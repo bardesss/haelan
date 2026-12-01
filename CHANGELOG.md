@@ -9,6 +9,13 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.24.2](https://github.com/bardesss/haelan/compare/v2.24.1...v2.24.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** pull cross-spawn past the Windows batch-file injection advisory ([#488](https://github.com/bardesss/haelan/issues/488)) ([2623fbe](https://github.com/bardesss/haelan/commit/2623fbe1187133855e3c552d06229a1478a6ed23))
+
 ## [2.24.1](https://github.com/bardesss/haelan/compare/v2.24.0...v2.24.1) (2026-11-13)
 
 
