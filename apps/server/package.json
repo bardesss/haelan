@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@haelan/core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "better-sqlite3": "^13.2.0",
