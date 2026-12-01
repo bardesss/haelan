@@ -18,3 +18,9 @@ overrides:
   # The deprecated @esbuild-kit chain, reached only through drizzle-kit, pins esbuild 0.18,
   # which carries the dev server advisory. Scoped so vite's own newer esbuild is untouched.
   '@esbuild-kit/core-utils>esbuild': ^0.25.0
+
+  # cross-spawn below 7.1.0 carries GHSA-ghv9-86vm-4v8m, a critical command injection on Windows
+  # when spawning batch files. It is reachable only through @modelcontextprotocol/sdk, whose own
+  # range (^7.0.5) already allows the fix - Dependabot would not raise it because its security
+  # updater read 7.0.6 as the ceiling. Scoped to that one parent so nothing else is touched.
+  '@modelcontextprotocol/sdk>cross-spawn': ^7.1.0
