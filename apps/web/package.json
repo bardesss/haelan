@@ -17,8 +17,8 @@
     "@haelan/tokens": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "echarts": "^6.1.0",
-    "i18next": "^27.2.9",
-    "maplibre-gl": "^6.19.0",
+    "i18next": "^27.2.10",
+    "maplibre-gl": "^6.20.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3"
