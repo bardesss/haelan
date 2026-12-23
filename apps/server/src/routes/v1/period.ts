@@ -252,7 +252,7 @@ export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
 }
 
 /** A weight to 100 g and a share to 0.1 point, the units the Weight page prints. Adding 0 turns a -0 into 0. */
-function roundBody(unit: BodyFigure['unit'], value: number): number {
+export function roundBody(unit: BodyFigure['unit'], value: number): number {
   return (unit === 'grams' ? Math.round(value / 100) * 100 : roundTo(1, value)) + 0
 }
 

@@ -3,7 +3,8 @@ import * as fc from 'fast-check'
 import { z } from 'zod'
 import {
   PersonQuery, createTestDatabase, seedPerson, schema, DERIVATION_VERSION, insertSample,
-  NoteStore, EventStore, ConfigError, PeopleStore, sampleTarget,
+  NoteStore, EventStore, ConfigError, PeopleStore, sampleTarget, dayMetricTarget,
+  DeriveQueue, OverrideStore,
 } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
@@ -447,6 +448,24 @@ describe('trend, filledDays', () => {
     }) as { filledDays: { filled: number, of: number } }
 
     expect(out.filledDays).toEqual({ filled: 2, of: 3 })
+  })
+
+  it('leaves a body fat reading off an excluded weigh-in out of the count, as the line does', () => {
+    for (const day of ['01', '02', '03']) seedDaily({ localDate: `2026-08-${day}`, metric: 'body_fat', agg: 'last', value: 25 })
+    new OverrideStore(test.db, new DeriveQueue(test.db)).put({
+      personId: 'robin', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-08-02', metric: 'weight' }),
+      action: 'exclude', reason: 'test', nowMs: 2,
+    })
+
+    const out = tool('trend').run(q(), {
+      metric: 'body_fat', agg: 'last', from: '2026-08-01', to: '2026-08-03',
+    }) as { points: unknown[], filledDays: { of: number }, formulaDays: { of: number } }
+
+    expect([out.points.length, out.filledDays.of, out.formulaDays.of]).toEqual([2, 2, 2])
+  })
+
+  it('says how weight and body fat are smoothed, apart from every other metric', () => {
+    expect(tool('trend').description).toMatch(/`weight` and `body_fat`.*days between readings/)
   })
 })
 

@@ -189,10 +189,6 @@
       "detail": "No card on this page has anything to show for the selected period. Try a wider range above."
     }
   },
-  "againstUsual": {
-    "below": "{{amount}} below your {{days}}-day average",
-    "above": "{{amount}} above your {{days}}-day average"
-  },
   "recovery": {
     "title": "Recovery",
     "units": {
