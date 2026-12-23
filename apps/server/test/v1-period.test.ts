@@ -856,7 +856,7 @@ describe('roundActivityPeriod', () => {
 function weightPeriod(over: Partial<WeightPeriod> = {}): WeightPeriod {
   return {
     period: { range: 'month', from: '2026-08-01', to: '2026-08-31', today: '2026-09-10', periodDays: 31, daysSoFar: 31, partial: false },
-    weight: null, usual: null, usualReason: null, yearAgo: { line: null, change: null, points: [] }, last: null,
+    measured: true, weight: null, usual: null, usualReason: null, yearAgo: { line: null, change: null, points: [] }, last: null,
     parts: [], months: [], highest: null, lowest: null, readings: [],
     method: { smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8 },
     ...over,
@@ -933,6 +933,7 @@ describe('GET /weight/period', () => {
     expect(response.statusCode).toBe(200)
     const body: WeightPeriod = response.json()
     expect(body.period).toMatchObject({ range: 'month', from: '2026-08-01', to: '2026-08-31' })
+    expect(body.measured).toBe(true)
     expect(body.parts.map((p) => p.metric)).toEqual(['body_fat', 'fat_mass', 'rest_mass'])
     const figures = [body.weight!, ...body.parts]
     const inUnit = (unit: BodyFigure['unit']) => figures.filter((f) => f.unit === unit)

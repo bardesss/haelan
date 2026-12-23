@@ -227,6 +227,16 @@ describe('weightPeriod', () => {
     expect(yearAgo.points.at(-1)!.localDate).toBe('2027-02-28')
   })
 
+  it("leaves 29 February out of last year's points, which have no place for it this year", () => {
+    const values = seed('weight', losing, { from: '2027-12-01', to: '2029-03-04' })
+    const { yearAgo } = read('week', '2029-03-01', { today: '2029-03-04' })
+    expect(yearAgo.points.map((p) => p.localDate)).toEqual([
+      '2028-02-26', '2028-02-27', '2028-02-28', '2028-03-01', '2028-03-02', '2028-03-03', '2028-03-04',
+    ])
+    expect(yearAgo.line).toBeCloseTo(lineAt(bodyLineOf(values), '2028-03-04')!, 6)
+    expect(yearAgo.change).toBeCloseTo(changesOver(values, [{ from: '2028-02-26', to: '2028-03-04' }])[0]!, 6)
+  })
+
   it('takes the last of two weigh-ins on one day', () => {
     const settings = new SettingsStore(test.db)
     settings.put({ baseUrl: 'http://localhost:4235', consentPath: 'localhost', nowMs: 1 })
@@ -305,6 +315,38 @@ describe('weightPeriod', () => {
     seed('weight', losing)
     const input = { range: 'month', anchor: AUGUST, today: TODAY } as const
     expect(read('month', AUGUST)).toEqual(readWeightPeriod(new PersonQuery(test.db, 'p1'), input))
+  })
+})
+
+describe('measured', () => {
+  it('is false for an empty archive', () => {
+    expect(read('month', AUGUST).measured).toBe(false)
+  })
+
+  it('is true with only body fat, also outside the period', () => {
+    seedDays('body_fat', { '2026-05-03': 25 })
+    expect(read('month', AUGUST)).toMatchObject({ measured: true, weight: null, parts: [], last: null })
+    // Up to today, not up to the end of the period.
+    expect(read('month', '2026-03-15').measured).toBe(true)
+    expect(read('month', '2026-03-15', { today: '2026-05-02' }).measured).toBe(false)
+  })
+
+  it('is true with every weigh-in excluded and another period open', () => {
+    seedDays('weight', { '2026-05-03': 80_000 })
+    exclude('weight', '2026-05-03')
+    expect(read('month', AUGUST)).toMatchObject({ measured: true, weight: null, last: null, readings: [] })
+    expect(read('month', '2026-03-15', { today: '2026-05-02' }).measured).toBe(false)
+  })
+
+  it('is true with only an excluded body fat day', () => {
+    exclude('body_fat', '2026-05-03')
+    expect(read('month', AUGUST).measured).toBe(true)
+  })
+
+  it('goes by the chosen source', () => {
+    seedDays('weight', { '2026-05-03': 80_000 }, { source: 'a' })
+    expect(read('month', AUGUST, { source: 'a' }).measured).toBe(true)
+    expect(read('month', AUGUST, { source: 'b' }).measured).toBe(false)
   })
 })
 
