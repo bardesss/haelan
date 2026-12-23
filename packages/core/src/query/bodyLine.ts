@@ -11,8 +11,8 @@ export const BODY_LINE = { smoothingDays: 10, gapDays: 30, swingDays: 90, minSur
 export interface LinePoint { localDate: string, reading: number, line: number, restart: boolean }
 
 interface BodyPoint extends LinePoint {
-  /** Each earlier reading's share of this line, by index. */
-  weights: ReadonlyMap<number, number>
+  /** The sum of the squared weights the readings have in this line. */
+  squares: number
   /** How far the reading fell from the line before it, scaled for that line's own noise. */
   surprise: number | null
 }
@@ -33,37 +33,26 @@ export interface BodyChange {
   reason: BodyReason
 }
 
-/** A share this small no longer moves a limit, and keeping it would grow every point with the archive. */
-const NEGLIGIBLE_WEIGHT = 1e-6
-
 const daysBetween = (from: string, to: string): number => daysIn({ from, to }) - 1
 
 export function bodyLineOf(values: ReadonlyMap<string, number>): BodyLine {
   const points: BodyPoint[] = []
   const readings = [...values].sort(([a], [b]) => (a < b ? -1 : 1))
-  for (const [index, [localDate, reading]] of readings.entries()) {
+  for (const [localDate, reading] of readings) {
     const previous = points.at(-1)
     const days = previous ? daysBetween(previous.localDate, localDate) : Infinity
     if (!previous || days > BODY_LINE.gapDays) {
-      points.push({ localDate, reading, line: reading, restart: true, weights: new Map([[index, 1]]), surprise: null })
+      points.push({ localDate, reading, line: reading, restart: true, squares: 1, surprise: null })
       continue
     }
     const share = 1 - Math.exp(-days / BODY_LINE.smoothingDays)
-    let squares = 0
-    const weights = new Map<number, number>()
-    for (const [earlier, weight] of previous.weights) {
-      squares += weight * weight
-      const kept = weight * (1 - share)
-      if (kept >= NEGLIGIBLE_WEIGHT) weights.set(earlier, kept)
-    }
-    weights.set(index, share)
     points.push({
       localDate,
       reading,
       line: previous.line + share * (reading - previous.line),
       restart: false,
-      weights,
-      surprise: (reading - previous.line) / Math.sqrt(1 + squares),
+      squares: previous.squares * (1 - share) ** 2 + share ** 2,
+      surprise: (reading - previous.line) / Math.sqrt(1 + previous.squares),
     })
   }
   return { points }
@@ -71,7 +60,9 @@ export function bodyLineOf(values: ReadonlyMap<string, number>): BodyLine {
 
 /** The last point on or before `date`, if the line still reaches that day. */
 function pointAt(line: BodyLine, date: string): BodyPoint | null {
-  const point = line.points.filter(p => p.localDate <= date).at(-1)
+  let i = line.points.length - 1
+  while (i >= 0 && line.points[i]!.localDate > date) i -= 1
+  const point = line.points[i]
   return point && daysBetween(point.localDate, date) <= BODY_LINE.gapDays ? point : null
 }
 
@@ -82,11 +73,11 @@ export function lineAt(line: BodyLine, date: string): number | null {
 /** The largest change the swings alone would produce between these two points of the line. */
 function limitOf(start: BodyPoint, end: BodyPoint, surprises: number[]): number {
   const swing = Math.sqrt(surprises.reduce((sum, s) => sum + s * s, 0) / surprises.length)
-  let squares = 0
-  for (const index of new Set([...start.weights.keys(), ...end.weights.keys()])) {
-    squares += ((end.weights.get(index) ?? 0) - (start.weights.get(index) ?? 0)) ** 2
-  }
-  return BODY_LINE.factor * swing * Math.sqrt(squares)
+  // The sum of (end weight - start weight) squared. Both points lie on one unbroken stretch, so every
+  // weight in the start is `kept` times as large in the end, and the end's other weights are new.
+  const kept = Math.exp(-daysBetween(start.localDate, end.localDate) / BODY_LINE.smoothingDays)
+  const squares = end.squares + start.squares * (1 - 2 * kept)
+  return BODY_LINE.factor * swing * Math.sqrt(Math.max(0, squares))
 }
 
 /** `step` is the unit the change is printed in: one that prints as zero is steady. Null without a reading in `span`. */
