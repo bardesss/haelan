@@ -1,3 +1,5 @@
+import type { EChartsOption } from 'echarts'
+
 /** About this many x labels at any range: enough to place a bar, few enough not to collide. */
 const TARGET_LABELS = 6
 
@@ -47,14 +49,26 @@ export function barDateLabels(dates: readonly string[]): string[] {
   return dates.map((date) => (spansMonths ? date.slice(5) : date.slice(8)))
 }
 
-/** An overview chart's own x labels: one per point, and which of them are printed. */
-export interface PeriodAxis { data: string[], shown: boolean[] }
+/**
+ * An overview chart's own x labels: one per point, and which of them are printed. `narrow` is which
+ * to print instead on a chart at most `maxWidth` pixels wide (periodAxisMedia).
+ */
+export interface PeriodAxis { data: string[], shown: boolean[], narrow?: { maxWidth: number, shown: boolean[] } }
+
+/**
+ * What a month's name needs of a chart's width, gap included: a name is up to 25px, and the shortest
+ * month is four weeks of the axis.
+ */
+const MONTH_LABEL_WIDTH = 32
+/** What the widest value axis (the balance's "-5h 00m") and the plot's margins leave the months without. */
+const MONTH_AXIS_GUTTER = 62
 
 /**
  * The x labels of an overview page's bar charts (the stages, the balance), by the range, as the
  * approved mockups print them: a week's weekdays ("ma di wo"), a month's day numbers every seventh
  * day ("1 8 15 22 29"), and on 3 months and Year, whose points are weeks, each month's name under
- * the first week that starts in it ("jan feb mrt"). The tooltip and the table keep the full dates.
+ * the first week that starts in it ("jan feb mrt"), every second one on a chart too narrow for them
+ * all ("jan mrt mei", a year on a phone). The tooltip and the table keep the full dates.
  * Memoise it: it reaches the chart build.
  */
 export function periodAxisLabels(dates: readonly string[], range: 'week' | 'month' | '3months' | 'year', language: string): PeriodAxis {
@@ -68,10 +82,27 @@ export function periodAxisLabels(dates: readonly string[], range: 'week' | 'mont
     return { data: dates.map((date) => String(day(date))), shown: dates.map((date) => (day(date) - 1) % 7 === 0) }
   }
   const month = new Intl.DateTimeFormat(language, { month: 'short', timeZone: 'UTC' })
+  const shown = dates.map((date, i) => i === 0 || date.slice(0, 7) !== dates[i - 1]!.slice(0, 7))
+  let months = 0
+  const everySecond = shown.map((starts) => starts && months++ % 2 === 0)
   return {
     data: dates.map((date) => month.format(at(date))),
-    shown: dates.map((date, i) => i === 0 || date.slice(0, 7) !== dates[i - 1]!.slice(0, 7)),
+    shown,
+    narrow: { maxWidth: months * MONTH_LABEL_WIDTH + MONTH_AXIS_GUTTER, shown: everySecond },
   }
+}
+
+/**
+ * The part of a chart's option that prints `axis.narrow`'s labels while the chart is that narrow.
+ * An echarts media query rather than useIsPhone: a chart beside the rail or in a third of a row is as
+ * narrow as a phone's, and echarts asks again on every resize. The entry without a query is what
+ * brings the full set back.
+ */
+export function periodAxisMedia(axis: PeriodAxis | undefined): Pick<EChartsOption, 'media'> {
+  if (axis?.narrow === undefined) return {}
+  const { shown, narrow } = axis
+  const print = (labels: boolean[]) => ({ xAxis: { axisLabel: { interval: (index: number) => labels[index] === true } } })
+  return { media: [{ query: { maxWidth: narrow.maxWidth }, option: print(narrow.shown) }, { option: print(shown) }] }
 }
 
 /**

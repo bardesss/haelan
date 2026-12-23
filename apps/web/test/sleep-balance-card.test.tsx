@@ -68,6 +68,8 @@ const drawn = (): unknown[] | undefined =>
   (echarts.getInstanceByDom(host())?.getOption() as { series?: { data?: unknown[] }[] } | undefined)?.series?.[0]?.data
 // The x axis's labels and the ones it prints (periodAxisLabels).
 const xLabels = (): string[] => {
+  // A desktop width: with no layout echarts takes the chart as 100px wide, where a year prints every second month.
+  act(() => echarts.getInstanceByDom(host())!.resize({ width: 740, height: 130 }))
   const axis = (echarts.getInstanceByDom(host())?.getOption() as { xAxis: { data: string[], axisLabel: { interval: (i: number) => boolean } }[] }).xAxis[0]!
   return axis.data.filter((_, i) => axis.axisLabel.interval(i))
 }

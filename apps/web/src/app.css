@@ -685,10 +685,6 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .detail-rows[data-columns="3"], .detail-side-rows[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .detail-rows[data-columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .detail-rows[data-columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-/* On the Health page a label wider than its column breaks rather than running into the next one's or
-   past the card: "Ademhalingsfrequentie" is 189px, over a 175px fifth at a 1201px window and a 152px
-   half on a 375px phone, and "Lichaamstemperatuur" is wider than that half too. */
-.health-rows .figure-row-label { overflow-wrap: anywhere; }
 /* A lone row across a full card (a strength session's one mini) takes the width one of three
    would, not the whole card: a strip and a verdict stretched to 1200px read as a chart of their
    own. One of two below 900px (the collapse block), the whole card on a phone. */
@@ -1355,8 +1351,11 @@ button.week-bar-slot { cursor: pointer; }
    workout pages. */
 .figure-row { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 /* The row's label is a .label (FigureRow.tsx), so it takes the card label's own type; this only
-   keeps a label that wraps to two lines ("Actieve minuten") from spreading them apart. */
-.figure-row-label { line-height: var(--leading-tight); }
+   keeps a label that wraps to two lines ("Actieve minuten") from spreading them apart, and breaks
+   one wider than its column rather than letting it run into the next: "Ademhalingsfrequentie" is
+   189px, over a 153px half on a 375px phone and Health's 175px fifth at a 1201px window. Health's
+   own .health-rows is named only because its markup still carries the class. */
+.figure-row-label, .health-rows .figure-row-label { line-height: var(--leading-tight); overflow-wrap: anywhere; }
 .figure-row-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); color: var(--text-primary); }
 /* The unit after a row's number (FigureRow), smaller, as the dashboard sets "18 min". */
 .figure-row-unit { font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }

@@ -68,6 +68,12 @@ describe('the detail pages\' stylesheet', () => {
     expect(collapse.find((r) => r.selectors.includes('.detail-side'))?.body).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/)
   })
 
+  // Issue 505: "Ademhalingsfrequentie" is 189px in a 153px column on a phone, on whatever page prints it.
+  it('breaks a figure row label wider than its column, on every page', () => {
+    const own = all.filter((r) => r.media === null && r.selectors.includes('.figure-row-label')).map((r) => r.body).join(';')
+    expect(own).toMatch(/overflow-wrap:\s*anywhere/)
+  })
+
   // One definition of a small uppercase label: FigureRow's label carries .label, and its own rule
   // must not restate the type with a different letter-spacing again.
   it('leaves a figure row label\'s type to .label', () => {

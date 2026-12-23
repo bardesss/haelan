@@ -9,7 +9,7 @@ import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatLocalDate, formatMetricValue } from '../format.js'
 import type { DayRow } from '../fixtures/july.js'
-import type { PeriodAxis } from './barAxis.js'
+import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
 import type { HeartRateWeek } from './heartRateWeeks.js'
 import { pointName } from './weekGroups.js'
 
@@ -81,6 +81,7 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
     return {
+      ...periodAxisMedia(axis),
       grid: base.grid({ top: 18 }),
       tooltip: {
         ...base.tooltip,

@@ -88,6 +88,24 @@ describe("an overview chart's x labels", () => {
     expect(axis.shown.slice(0, 2)).toEqual([true, false])
     expect(periodAxisLabels(['2025-01-01', '2025-03-03'], 'year', 'en').data).toEqual(['Jan', 'Mar'])
   })
+
+  // Issue 505: twelve names on a phone's 317px chart ran into each other ("febmrt").
+  it('prints every second month where the chart is too narrow for them all, and only there', () => {
+    const year = periodAxisLabels(datesIn('2025-01-01', '2025-12-31').filter((date, i) => i === 0 || new Date(`${date}T00:00:00Z`).getUTCDay() === 1), 'year', 'nl')
+    const printed = (width: number) => {
+      const shown = width <= year.narrow!.maxWidth ? year.narrow!.shown : year.shown
+      return year.data.filter((_, i) => shown[i])
+    }
+    expect(printed(317)).toEqual(['jan', 'mrt', 'mei', 'jul', 'sep', 'nov'])
+    // The balance card's chart at a 1201px window, the narrowest where twelve names fit.
+    expect(printed(448)).toEqual(['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'])
+  })
+
+  it('never thins a quarter on a phone, nor weekdays or day numbers at all', () => {
+    expect(periodAxisLabels(['2026-07-01', '2026-08-03', '2026-09-07'], '3months', 'nl').narrow!.maxWidth).toBeLessThan(262)
+    expect(periodAxisLabels(datesIn('2026-09-14', '2026-09-20'), 'week', 'nl').narrow).toBeUndefined()
+    expect(periodAxisLabels(datesIn('2026-08-01', '2026-08-31'), 'month', 'nl').narrow).toBeUndefined()
+  })
 })
 
 describe("a stepped value axis's top", () => {
