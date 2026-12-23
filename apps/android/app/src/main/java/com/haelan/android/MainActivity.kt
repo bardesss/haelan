@@ -317,8 +317,8 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
             }
             showPermissions(healthPermissions - granted)
             // A grant made in Health Connect's own settings reaches no launcher. Not after a run
-            // that threw since this resume: the next one asks again.
-            if (!runThrew) sendNewlyAllowed(granted)
+            // that threw or met a 401 since this resume: the next one asks again.
+            if (!runThrew && !sessionEnded) sendNewlyAllowed(granted)
         }
     }
 
