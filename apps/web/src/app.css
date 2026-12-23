@@ -2068,6 +2068,14 @@ button.week-bar-slot { cursor: pointer; }
 .night-row-link { display: block; color: inherit; text-decoration: none; break-inside: avoid; }
 .night-row-link:hover .night-row { background: var(--surface-hover); }
 .night-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* WeighIns.tsx: a night's row as a button, opening its panel under itself. */
+.weigh-in { position: relative; break-inside: avoid; border-bottom: 1px solid var(--border-subtle); }
+.weigh-in:last-child { border-bottom: 0; }
+.weigh-in-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); width: 100%; padding: var(--space-2) 0;
+  border: 0; background: none; font: inherit; font-size: var(--font-size-sm); text-align: left; cursor: pointer;
+}
+.weigh-in-row:hover { background: var(--surface-hover); }
 
 /* ConnectGoogle.tsx: the explanation reads at body size and secondary tone, the same pairing
    .setup-step's own intro paragraph uses, since this card is making the identical kind of ask (an

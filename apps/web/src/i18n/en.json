@@ -481,6 +481,38 @@
         "kilograms": "{{label}} in kilograms",
         "smoothed": "{{name}}, smoothed",
         "caption": "Your scale estimates these figures. The rest is everything that is not fat: muscle, bone, water and organs."
+      },
+      "emptyTitle": "No weight yet",
+      "emptyDetail": "This page fills in once a scale, Google Health or the phone app sends your weight or body fat.",
+      "allYears": {
+        "label": "All years",
+        "caption": "each point: a month's average",
+        "highest": "Highest: {{weight}} in {{month}}",
+        "lowest": "Lowest: {{weight}} in {{month}}",
+        "columns": {
+          "month": "Month",
+          "average": "Average",
+          "weighIns": "Weigh-ins"
+        }
+      },
+      "weighIns": {
+        "label": "Weigh-ins",
+        "caption": "newest first · tap a weigh-in to exclude it or add a note",
+        "showAll": "Show all {{count}} weigh-ins",
+        "fat": "{{value}} fat"
+      },
+      "panel": {
+        "openDay": "View day",
+        "excluded": "Excluded, so this page leaves the whole weigh-in out.",
+        "putBackFailed": "This weigh-in was not put back. Try again.",
+        "putBackWaiting": "Put back. The numbers behind it have not caught up yet."
+      },
+      "how": {
+        "title": "How this works",
+        "swings": "Food, water and the time of day move the scale from day to day. The line through your weigh-ins smooths those swings, and the large figure is where the line ends.",
+        "line": "The line follows your weigh-ins over about {{smoothing}} days, so it trails a quick change. A weigh-in counts for more the longer ago the one before it was. After more than {{gap}} days without one, the line starts again.",
+        "steady": "Steady means the change is no bigger than your own daily swings can explain, measured over the last {{swing}} days. A direction needs at least {{min}} weigh-ins in those days, each with an earlier one to compare with.",
+        "yourself": "This page compares you only with yourself, in your own earlier periods. It calls no change good or bad."
       }
     }
   },
@@ -2175,7 +2207,8 @@
     "rowLink": "{{label}}, on {{page}}",
     "panel": {
       "within": "within your usual",
-      "close": "Close"
+      "close": "Close",
+      "putBack": "Put back"
     }
   },
   "bodyAge": {

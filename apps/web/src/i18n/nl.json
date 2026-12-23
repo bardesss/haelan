@@ -481,6 +481,38 @@
         "kilograms": "{{label}} in kilogram",
         "smoothed": "{{name}}, afgevlakt",
         "caption": "Je weegschaal schat deze cijfers. De rest is alles wat geen vet is: spieren, botten, water en organen."
+      },
+      "emptyTitle": "Nog geen gewicht",
+      "emptyDetail": "Deze pagina vult zich zodra een weegschaal, Google Health of de telefoon-app je gewicht of vetpercentage doorgeeft.",
+      "allYears": {
+        "label": "Alle jaren",
+        "caption": "elk punt: het gemiddelde van een maand",
+        "highest": "Hoogste: {{weight}} in {{month}}",
+        "lowest": "Laagste: {{weight}} in {{month}}",
+        "columns": {
+          "month": "Maand",
+          "average": "Gemiddelde",
+          "weighIns": "Wegingen"
+        }
+      },
+      "weighIns": {
+        "label": "Wegingen",
+        "caption": "de nieuwste eerst · tik op een weging om die uit te sluiten of een notitie toe te voegen",
+        "showAll": "Toon alle {{count}} wegingen",
+        "fat": "{{value}} vet"
+      },
+      "panel": {
+        "openDay": "Bekijk dag",
+        "excluded": "Uitgesloten, dus deze pagina laat de hele weging weg.",
+        "putBackFailed": "Deze weging is niet teruggezet. Probeer het opnieuw.",
+        "putBackWaiting": "Teruggezet. De cijfers erachter zijn nog niet bijgewerkt."
+      },
+      "how": {
+        "title": "Hoe dit werkt",
+        "swings": "Eten, drinken en het tijdstip laten de weegschaal van dag tot dag schommelen. De lijn door je wegingen vlakt die schommelingen af, en het grote cijfer is waar de lijn eindigt.",
+        "line": "De lijn volgt je wegingen over ongeveer {{smoothing}} dagen en loopt dus achter bij een snelle verandering. Een weging telt zwaarder naarmate de vorige langer geleden is. Na meer dan {{gap}} dagen zonder weging begint de lijn opnieuw.",
+        "steady": "Stabiel betekent dat de verandering niet groter is dan je eigen dagelijkse schommelingen kunnen verklaren, gemeten over de afgelopen {{swing}} dagen. Voor een richting zijn in die dagen minstens {{min}} wegingen nodig, elk met een eerdere om mee te vergelijken.",
+        "yourself": "Deze pagina vergelijkt je alleen met jezelf, in je eigen eerdere periodes. Geen enkele verandering heet hier goed of slecht."
       }
     }
   },
@@ -2175,7 +2207,8 @@
     "rowLink": "{{label}}, op {{page}}",
     "panel": {
       "within": "binnen je gebruikelijke bereik",
-      "close": "Sluiten"
+      "close": "Sluiten",
+      "putBack": "Terugzetten"
     }
   },
   "bodyAge": {

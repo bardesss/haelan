@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import type { EChartsOption } from 'echarts'
 import { dayMetricTarget } from '@haelan/core/target-key'
 import { Dashboard } from '../src/pages/Dashboard.js'
 import { Activity } from '../src/pages/Activity.js'
@@ -15,6 +14,7 @@ import { SLEEP_PERIOD_MONTH } from './fixtures/sleepPeriod.js'
 import { ACTIVITY_PERIOD_MONTH } from './fixtures/activityPeriod.js'
 import { RECOVERY_PERIOD_MONTH } from './fixtures/recoveryPeriod.js'
 import { HEALTH_PERIOD_MONTH } from './fixtures/healthPeriod.js'
+import { weightPeriod } from './fixtures/weightPeriod.js'
 import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { Nutrition } from '../src/pages/Nutrition.js'
@@ -25,7 +25,7 @@ import { CHART_VARS } from '../src/charts/tokens.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import { seriesPoint, insightBody } from './metricCoverage.js'
+import { seriesPoint } from './metricCoverage.js'
 import { glanceBody } from './glanceFixture.js'
 import { flush } from './flush.js'
 
@@ -49,13 +49,6 @@ for (const variable of CHART_VARS) document.documentElement.style.setProperty(va
  * one test that needs it (`annotate wiring`, below) capture the click handler without asking
  * zrender to resolve a coordinate against a rendered SVG, which chart-marks.test.tsx already
  * established does not work under happy-dom no matter how the click is simulated.
- *
- * `lastOption` rides along the same tap, for the same reason and the same constraint: the weight
- * trend test below (`Weight specifics`) needs to see the real `series` array a chart was actually
- * given, not only that something painted, and re-deriving that from the rendered SVG's own path
- * data would be asserting against echarts' internal drawing rather than against what this
- * component built. `chart.setOption` still runs for real underneath the tap, so the SVG every
- * other assertion in this file depends on is unaffected.
  */
 // `dom` is the host `<div role="img">` ChartFigure.tsx renders (useChart.ts's own `echarts.init`
 // call passes it as the first argument): captured so a caller with more than one chart-bearing
@@ -67,12 +60,12 @@ for (const variable of CHART_VARS) document.documentElement.style.setProperty(va
 // layout. The rendered HTML string is not subject to that race (it always reflects the completed
 // tree), which is why every assertion reading the HTML directly (a `.card` lookup, an accessible
 // table's position) stays reliable without this.
-type CapturedChart = { onClick?: (event: unknown) => void, lastOption?: EChartsOption, dom?: Element }
+type CapturedChart = { onClick?: (event: unknown) => void, dom?: Element }
 const capturedCharts: CapturedChart[] = []
 
 vi.mock('echarts/core', async (importOriginal) => {
   const actual = (await importOriginal()) as {
-    init: (...args: unknown[]) => { on: (...a: unknown[]) => unknown, setOption: (...a: unknown[]) => unknown }
+    init: (...args: unknown[]) => { on: (...a: unknown[]) => unknown }
   } & Record<string, unknown>
   return {
     ...actual,
@@ -84,11 +77,6 @@ vi.mock('echarts/core', async (importOriginal) => {
       chart.on = (eventName: unknown, handler: unknown) => {
         if (eventName === 'click') entry.onClick = handler as (event: unknown) => void
         return originalOn(eventName, handler)
-      }
-      const originalSetOption = chart.setOption.bind(chart)
-      chart.setOption = (option: unknown, ...rest: unknown[]) => {
-        entry.lastOption = option as EChartsOption
-        return originalSetOption(option, ...rest)
       }
       return chart
     },
@@ -128,16 +116,10 @@ const HEALTH_DAY_ROUTE = '/health?range=day&on=2026-08-13'
  * a heatmap domain of "0 to 0": the one test that named the rule ("never renders absence as a
  * zero") looked only for the presence of a word elsewhere on the page and could not fail.
  *
- * `overrides`/`notes`/`events` all default to none: every page now issues its own GET /overrides,
- * /notes and /events through useAnnotations, and the four page describes below assert a page that
- * carries none of the three, the same shape the override alone asserted before this task wired
- * the other two requests in. The tests that want a real row (see 'annotate wiring' and 'notes and
- * events reach the charts' below) pass their own lists.
+ * `overrides` defaults to none: the page describes below assert a page without one, and 'annotate
+ * wiring' passes its own. Notes and events are empty throughout: no chart draws them, and notes-page.test.tsx lists them.
  */
-function stubFetch(
-  overrides: readonly unknown[] = [], notes: readonly unknown[] = [], events: readonly unknown[] = [],
-  trend: 'real' | 'none' = 'real',
-): () => void {
+function stubFetch(overrides: readonly unknown[] = []): () => void {
   const original = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
@@ -152,8 +134,8 @@ function stubFetch(
       })
     }
     if (url.includes('/overrides')) return json({ items: overrides })
-    if (url.includes('/notes')) return json({ items: notes })
-    if (url.includes('/events')) return json({ items: events })
+    if (url.includes('/notes')) return json({ items: [] })
+    if (url.includes('/events')) return json({ items: [] })
     if (url.includes('/series')) {
       const params = new URLSearchParams(url.split('?')[1] ?? '')
       // Real /series scopes every row to the requested from/to (personQuery's own requireRange),
@@ -210,6 +192,8 @@ function stubFetch(
     if (url.includes('/recovery/period')) return json(RECOVERY_PERIOD_MONTH)
     // The Health overview's one read, the same way. Its oxygen range still reads /series.
     if (url.includes('/health/period')) return json(HEALTH_PERIOD_MONTH)
+    // The Weight overview's one read, the same way.
+    if (url.includes('/weight/period')) return json(weightPeriod())
     if (url.includes('/sleep/nights')) {
       const start = Date.parse('2026-08-12T23:00:00Z')
       return json({
@@ -226,35 +210,9 @@ function stubFetch(
         cursor: null,
       })
     }
-    if (url.includes('/insights')) return json(insightBody(url))
     // The glance Dashboard's one read. Its own fixture rather than DAYS: the glance is today's, not
     // a week's, and has no range for this stub's week to be scoped to.
     if (url.includes('/glance')) return json(glanceBody())
-    // Weight's own trend line only (Weight.tsx wires useTrend to the weight metric alone), same
-    // DAYS-filtered-by-from/to shape as the /series branch above, so the two stay coherent: a day
-    // /series answers for is a day /trend can smooth too. Values an order of magnitude away from
-    // /series' own 60 + i*7, so a settled render cannot pass the "draws a second series" check
-    // below by coincidentally reusing the readings' own numbers, and so the trend column's own
-    // cells in the accessible table are legible apart from the reading cells beside them: these
-    // are grams, and 50000 + i*3000 formats to a distinct 50.0, 53.0, 56.0, 59.0 in the kilograms
-    // the weight card displays, where the readings all round to the same 0.1.
-    //
-    // `trend: 'none'` answers the same route with no points at all, which is what trendOf really
-    // sends for a range holding fewer than TREND_MIN_POINTS readings (packages/core/src/query/
-    // trend.ts) and the same dense-but-all-null array the page builds while the request is in
-    // flight or after it failed. Weight.tsx hands that array over regardless, so it is the shape
-    // the "no trend to draw" tests below need and the one nothing here could produce before.
-    if (url.includes('/trend')) {
-      if (trend === 'none') return json({ points: [] })
-      const params = new URLSearchParams(url.split('?')[1] ?? '')
-      const from = params.get('from') ?? ''
-      const to = params.get('to') ?? ''
-      const points = DAYS
-        .map((date, i) => ({ date, i }))
-        .filter(({ date }) => date >= from && date <= to)
-        .map(({ date, i }) => ({ localDate: date, value: 50_000 + i * 3_000 }))
-      return json({ points })
-    }
     return json({ baseline: { center: 62, spread: 4, n: 40, thin: false } })
   }) as typeof fetch
   return () => { globalThis.fetch = original }
@@ -369,7 +327,7 @@ restore()
 // Whether a page carries at least one dense, by-position chart that draws an explicit absence
 // mark for a calendar day nothing answered (Recovery's HeartRateRange; on Activity since M10b the
 // intensity and zone minute bars, whose tables row every day of the period's read). Recovery is true since M9b, when the heart rate range card moved there from the
-// Dashboard, and stays true on its overview, whose strips are the server's points. An ordinary Sparkline, which is every per-metric tile chart on Weight,
+// Dashboard, and stays true on its overview, whose strips are the server's points. An ordinary Sparkline
 // builds its accessible table straight from the points a query actually returned (SeriesPoint.value
 // is never null, so there is no gap value to render a word for; see useSeries.ts's own comment),
 // not from a dense day-by-day array with a placeholder for the days it left out. Sleep's other two
@@ -391,12 +349,8 @@ restore()
 // an intraday metric (packages/core/src/api/catalogue.ts: tier 'intraday'), so it carries a real
 // wear signal too, giving the range card two independent ways to state an absence rather than none.
 //
-// Weight is false for the same reason Recovery and Sleep are: both its cards are plain Sparklines,
-// built `episodic` (Weight.tsx's own card() comment), which drops a silent day from the accessible
-// table entirely rather than rowing it with an absence word (Sparkline.tsx's own `episodic` prop
-// comment). Neither weight nor body_fat carries a wear signal either (packages/core/src/api/
-// catalogue.ts gives both no tier override, so they default to 'daily'), so there is no second way
-// for this page to state an absence the way Health's spo2Range card can.
+// Weight is false because its charts' tables row the days and months that have a weigh-in and no others:
+// a day without one is no gap in something worn, so there is no absence to state.
 //
 // Every gate built on a map like this one is read as `=== false`, never as `!value`: `!undefined`
 // is true, so a page missing from the map would silently skip rather than run, and a page added to
@@ -426,16 +380,6 @@ const HAS_ABSENCE_CHART: Record<string, boolean> = {
 // unlisted page must run the assertion, not skip it by omission.
 const IS_CHART_PAGE: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: true, Health: true, Weight: true,
-  Nutrition: false, Notes: false, Settings: false, Account: false,
-}
-
-// Whether a chart page draws change badges. Sleep and Activity stopped in M10b, Recovery and Health
-// with their own overviews: an overview page leads with the period against its usual and says the change
-// against the period before in words, and every first-half/second-half percentage went
-// (sleep-page.test.tsx, activity.test.tsx, recovery.test.tsx and health-page.test.tsx hold each to
-// drawing none).
-const HAS_DELTAS: Record<string, boolean> = {
-  Activity: false, Recovery: false, Sleep: false, Health: false, Weight: true,
   Nutrition: false, Notes: false, Settings: false, Account: false,
 }
 
@@ -540,48 +484,6 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
     expect(new Set(labels).size).toBe(labels.length)
   })
 
-  // Gated the same way as the chart assertion above: Settings has no StatTile and so no delta at
-  // all, and "at least one delta" would be a false claim about a page that draws none.
-  // Asked per card rather than as a count over the page, which is what it used to be.
-  //
-  // One sentence per badge was a proxy for the thing actually worth holding - that a reader
-  // looking at a delta can see what it compared - and it stopped being true the moment a card
-  // carried more than one tile. Activity's zone minutes card holds three, and StatTile's own
-  // `basis` prop exists for exactly that case: the shared sentence moves up to the card and is
-  // said once instead of three times, which pages.test.tsx's own "at most one basis line per card"
-  // requires in the same breath. The two assertions were in direct contradiction, and a count
-  // could not tell "three badges sharing one sentence" apart from "two badges whose sentence is
-  // missing".
-  //
-  // So: every card that draws a delta must state a window somewhere inside itself. That is
-  // stronger than the count in the way that matters (it checks the sentence is in the same card as
-  // the badge, which the page-wide count never did) and weaker only in allowing badges to share.
-  it.skipIf(HAS_DELTAS[_name] === false)('states the window every delta compared', () => {
-    // Cards do not nest, so splitting on the opening tag gives one chunk per card.
-    const cards = html.split('<section class="card').slice(1)
-    const WINDOW = /change is the mean of the last (\d+) readings against the first (\d+)/g
-    let deltas = 0
-    let windows = 0
-    for (const card of cards) {
-      const badges = [...card.matchAll(/class="delta"/g)].length
-      const stated = [...card.matchAll(WINDOW)]
-      deltas += badges
-      windows += stated.length
-      if (badges > 0) {
-        expect(stated.length, `a card draws ${badges} delta(s) and states no window`).toBeGreaterThan(0)
-      }
-      // A window comparing nothing against nothing is not a window. The old assertion counted
-      // these on a page where every one of them read "the last 0 readings against the first 0".
-      for (const window of stated) {
-        expect(Number(window[1])).toBeGreaterThan(0)
-        expect(Number(window[2])).toBeGreaterThan(0)
-      }
-    }
-    // Both kept, so a page that quietly stopped drawing deltas at all cannot pass by having no
-    // cards left to check.
-    expect(deltas, 'a chart page should draw at least one delta').toBeGreaterThan(0)
-    expect(windows, 'a chart page should state at least one window').toBeGreaterThan(0)
-  })
 })
 
 // The glance Dashboard under the same harness, held to the rules above that are about a page's
@@ -774,237 +676,6 @@ describe('annotate wiring', () => {
       // (AnnotatePanel.tsx builds the target key itself; a page only ever hands it these two
       // fields, see its own doc comment).
       expect(dialogHtml).toContain(`${OVERRIDE_METRIC} on ${OVERRIDE_DATE}`)
-    } finally {
-      cleanup()
-    }
-  })
-})
-
-// Task 11b's own coverage: until this task useAnnotations issued GET /notes and GET /events on
-// every page and every range change and threw both away, the gap task-11b's own brief names.
-// Weight, where every chart on the page reads the same day level annotations, so a note or an
-// event landing on all of them (or on none) is unambiguous. It was Recovery and then Health until
-// their overviews, whose charts carry no notes or events, the way Sleep's and Activity's do; only
-// Recovery's heart rate range and Health's oxygen range still read their own overrides (annotate
-// wiring, above).
-describe('notes and events reach the charts', () => {
-  const DATE = '2026-08-11'
-  const NOTE_BODY = 'felt off today'
-
-  async function mountWeightWithDayAnnotations(): Promise<{ html: string, cleanup: () => void }> {
-    const restore = stubFetch(
-      [],
-      [{ id: 'n1', localDate: DATE, body: NOTE_BODY, updatedAtMs: 0 }],
-      [{
-        id: 'e1', kind: 'illness', startedAtMs: Date.parse(`${DATE}T09:00:00Z`), startedAtOffsetMinutes: 0,
-        endedAtMs: null, endedAtOffsetMinutes: null, value: null, note: null, localDate: DATE,
-      }],
-    )
-    const container = document.createElement('div')
-    document.body.appendChild(container)
-    const root = createRoot(container)
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-    client.setQueryData(queryKeys.session(), PERSON)
-    window.history.replaceState(null, '', WEIGHT_ROUTE)
-
-    act(() => {
-      root.render(
-        <I18nProvider lng="en"><QueryClientProvider client={client}><Weight /></QueryClientProvider></I18nProvider>,
-      )
-    })
-    await flush(client, () => container.innerHTML)
-
-    return {
-      html: container.innerHTML,
-      cleanup: () => {
-        act(() => { root.unmount() })
-        container.remove()
-        restore()
-      },
-    }
-  }
-
-  // The density judgment call task-11b's report states: a note or an event carries no metric of
-  // its own (unlike an override), so it reaches every chart on the page rather than being
-  // arbitrarily attached to whichever card happens to share its date. Weight draws exactly
-  // two charts, neither of which the note or the event above targets by metric, so both
-  // carrying the same date's mark is the decision under test, not an accident of the fixture.
-  it('carries a note onto every chart on the page, not just one', async () => {
-    const { html, cleanup } = await mountWeightWithDayAnnotations()
-    try {
-      const chartTables = [...html.matchAll(/<table class="sr-only">[\s\S]*?<\/table>/g)].map((m) => m[0])
-      expect(chartTables).toHaveLength(2)
-      for (const t of chartTables) {
-        const row = t.match(new RegExp(`<tr><th scope="row">${DATE}</th>[\\s\\S]*?</tr>`))?.[0]
-        if (!row) throw new Error(`no row for ${DATE}`)
-        expect(row, row).toContain(NOTE_BODY)
-      }
-    } finally {
-      cleanup()
-    }
-  })
-
-  // The note and the event share a date, so this also pins the multiplicity fix: both texts reach
-  // the same row, joined, rather than one silently replacing the other the way a find() (instead
-  // of the filter+join every chart table now uses) would.
-  it('translates a seed event kind and joins it with a note sharing its date', async () => {
-    const { html, cleanup } = await mountWeightWithDayAnnotations()
-    try {
-      const firstTable = html.match(/<table class="sr-only">[\s\S]*?<\/table>/)?.[0]
-      if (!firstTable) throw new Error('no accessible table rendered')
-      const row = firstTable.match(new RegExp(`<tr><th scope="row">${DATE}</th>[\\s\\S]*?</tr>`))?.[0]
-      if (!row) throw new Error(`no row for ${DATE}`)
-      expect(row).toContain(`${NOTE_BODY}, Illness`)
-    } finally {
-      cleanup()
-    }
-  })
-})
-
-// Task 6's own point, restated: task-6-brief.md's tests assert trendPath alone and nothing checks
-// that the weight card actually draws the trend it builds, exactly the shape PersonQuery.trend
-// shipped in already (specced and built, M3e-1 drew raw readings around it without a consumer).
-// Mounted fresh, not read off the module level `pages.Weight` above: a dedicated mount keeps
-// `chartsBefore` unambiguous (capturedCharts already carries one entry per chart from every page
-// settled above by the time this describe runs) and lets "the weight card's own chart" below mean
-// the first chart this specific mount captures, not however many charts every other page in this
-// file happens to draw before it.
-describe('Weight specifics', () => {
-  async function mountWeightWithTrend(
-    trend: 'real' | 'none' = 'real',
-  ): Promise<{ html: string, series: EChartsOption['series'], cleanup: () => void }> {
-    const restore = stubFetch([], [], [], trend)
-    const container = document.createElement('div')
-    document.body.appendChild(container)
-    const root = createRoot(container)
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-    client.setQueryData(queryKeys.session(), PERSON)
-    window.history.replaceState(null, '', WEIGHT_ROUTE)
-    const chartsBefore = capturedCharts.length
-
-    act(() => {
-      root.render(<I18nProvider lng="en"><QueryClientProvider client={client}><Weight /></QueryClientProvider></I18nProvider>)
-    })
-    await flush(client, () => container.innerHTML)
-
-    // The weight card is Weight.tsx's own first card() call, ahead of body_fat, so the first chart
-    // entry captured by this mount is unambiguously its Sparkline.
-    const entry = capturedCharts.slice(chartsBefore)[0]
-    if (!entry) throw new Error('no chart mounted')
-
-    return {
-      html: container.innerHTML,
-      series: entry.lastOption?.series,
-      cleanup: () => {
-        act(() => { root.unmount() })
-        container.remove()
-        restore()
-      },
-    }
-  }
-
-  it('draws the trend line as a second series, not instead of the readings', async () => {
-    const { series, cleanup } = await mountWeightWithTrend()
-    try {
-      const list = Array.isArray(series) ? series as Record<string, unknown>[] : []
-      // One series (the readings) before this task, on every other Sparkline caller still today;
-      // two once the weight card's own trend query has data to draw, the readings kept rather than
-      // replaced (see Sparkline.tsx's own `trend` prop comment for why the trend series is drawn
-      // first, under the readings, rather than the readings dropped in its favour).
-      expect(list).toHaveLength(2)
-      expect(list[0]?.['smooth']).toBe(true)
-    } finally {
-      cleanup()
-    }
-  })
-
-  // The two halves of the brief's own point 2 and point 3, checked from one render rather than
-  // two: a fix that satisfies "draws a second series" (the test above) by swapping the readings
-  // series for the trend line instead of adding to it would fail here on the missing series[1]
-  // alone, and the basis assertion rides along on the same render as a regression guard, since
-  // both readings.length and points.length come off the identical `metricGroups.pointsOf('weight')`
-  // call in Weight.tsx's own card().
-  it('keeps the readings drawn as points, and the basis still counting them, once the trend line is on the chart', async () => {
-    const { series, html, cleanup } = await mountWeightWithTrend()
-    try {
-      const list = Array.isArray(series) ? series as Record<string, unknown>[] : []
-      const readingsSeries = list[1]
-      // showSymbol true is what actually draws a marker at every reading; a fix that painted only
-      // the smooth trend line, the exact defect this task exists to rule out, would leave this
-      // false (Sparkline's own default) or drop the readings series altogether.
-      expect(readingsSeries?.['showSymbol']).toBe(true)
-      // Dense over the whole week (WEIGHT_ROUTE spans 2026-08-10 through 2026-08-16, the same seven
-      // day window RANGE gives Dashboard), not thinned down to the four days DAYS actually answers:
-      // a reading series that dropped to four entries would be showing only the days with data,
-      // which is what the accessible table does, not what the dense by-position canvas series does.
-      expect(readingsSeries?.['data']).toHaveLength(7)
-
-      const basis = [...html.matchAll(/<section class="card"[^>]*>[\s\S]*?<\/section>/g)]
-        .map((m) => m[0])
-        .find((card) => card.includes('>Weight<'))
-        ?.match(/<p class="basis"[^>]*>([\s\S]*?)<\/p>/)?.[1]
-      if (!basis) throw new Error('no basis line rendered for the Weight card')
-      // Four of DAYS' own dates fall inside the week WEIGHT_ROUTE requests, the same count the
-      // /series stub already answers for every other assertion against this fixture. M3e-1's own
-      // decision (basis counts readings, not calendar days) has to survive the trend line landing
-      // on the same card, not get displaced by it.
-      expect(basis).toContain('4 readings this period')
-      expect(basis).not.toMatch(/of \d+ days/)
-    } finally {
-      cleanup()
-    }
-  })
-
-  // Weight.tsx passes `trend` unconditionally and weightTrend is always a defined dense array, so
-  // "the prop is present" and "there is a line to draw" were never the same question. All-null is
-  // the ordinary shape three ways: the query still in flight, the query failed, and a range holding
-  // fewer than TREND_MIN_POINTS readings, which trendOf answers with nothing at all. Branching on
-  // `trend !== undefined` still hid the readings' own line and switched them to bare symbols in all
-  // three, so the card drew disconnected dots and no line, permanently, with nothing saying why.
-  it('leaves the readings as an ordinary connected line when the trend has no points to draw', async () => {
-    const { series, cleanup } = await mountWeightWithTrend('none')
-    try {
-      const list = Array.isArray(series) ? series as Record<string, unknown>[] : []
-      // One series, not two: no smooth line was added, which is the same chart every other
-      // Sparkline caller draws.
-      expect(list).toHaveLength(1)
-      const readingsSeries = list[0]
-      // The two halves of the degradation, asserted separately because either alone would leave a
-      // readable chart: bare symbols with a line still under them, or a hidden line with the
-      // symbols off, is not what shipped. Both together is.
-      expect(readingsSeries?.['showSymbol']).toBe(false)
-      expect((readingsSeries?.['lineStyle'] as Record<string, unknown> | undefined)?.['opacity'])
-        .toBeUndefined()
-    } finally {
-      cleanup()
-    }
-  })
-
-  // The other half: the trend line had no representation in the accessible table at all, which
-  // still carried date, value and note only. A table-only reader got the raw readings and nothing
-  // of the line drawn through them, the same canvas-and-table split the band toggle one card away
-  // exists to close.
-  it('gives the trend line a column in the accessible table, in the reading\'s own unit', async () => {
-    const { html, cleanup } = await mountWeightWithTrend()
-    try {
-      const table = [...html.matchAll(/<table class="sr-only">[\s\S]*?<\/table>/g)]
-        .map((m) => m[0])
-        .find((t) => t.includes('Weight in kilograms'))
-      if (!table) throw new Error(`no weight chart table in:\n${html}`)
-      expect(table).toContain('<th scope="col">Trend</th>')
-      // Kilograms, through the card's own formatValue, not the raw grams the series carries: the
-      // /trend stub answers 50000 grams for the first of DAYS' four dates, so that cell has to
-      // read "50.0" and never "50000". A trend column formatted by anything but the reading cell's
-      // own formatter would print grams beside kilograms under a header naming one of them, the
-      // exact defect an M3e review already caught on Activity's distance card.
-      expect(table).toContain('<td>50.0</td>')
-      expect(table).not.toContain('<td>50000</td>')
-      // Four cells per row now (date, reading, trend, note), not three: a column header added
-      // without the cells beneath it would leave the header row and the body rows disagreeing.
-      const bodyRows = [...table.matchAll(/<tr>(?:(?!<\/tr>)[\s\S])*<\/tr>/g)].map((m) => m[0])
-      const dataRows = bodyRows.filter((row) => row.includes('<td>'))
-      expect(dataRows.length).toBeGreaterThan(0)
-      for (const row of dataRows) expect((row.match(/<td>/g) ?? []).length).toBe(3)
     } finally {
       cleanup()
     }
