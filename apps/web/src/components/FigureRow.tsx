@@ -7,6 +7,8 @@
 // band from three nights looks exactly as authoritative as one from sixty (bandFrom's rule).
 import { Children, useId } from 'react'
 import type { ReactNode } from 'react'
+import { useTranslation } from '../i18n/index.js'
+import { Link } from '../router.js'
 import { gaugeFraction, gaugeScale } from '../pages/dashboard/UsualGauge.js'
 import { Sparkline } from '../charts/Sparkline.js'
 import { BasisContext } from './basis.js'
@@ -47,11 +49,12 @@ export function valueParts(value: string): { number: string, unit: string | null
 
 /**
  * A card's grid of FigureRows: as many columns as it has rows, up to `max` (four across a full
- * card, three where a card gives them three quarters), so one figure never sits in a quarter of its
- * card beside three empty ones. Two across below the grid's collapse width, where a card is as
- * narrow as a phone's (app.css). `side` is the same grid inside a SideCard, capped at three.
+ * card, five where a page asks for it, three where a card gives them three quarters), so one figure
+ * never sits in a quarter of its card beside three empty ones. Two across below the grid's collapse
+ * width, where a card is as narrow as a phone's (app.css). `side` is the same grid inside a
+ * SideCard, capped at three.
  */
-export function FigureRows({ max, side = false, children }: { max?: 1 | 2 | 3 | 4, side?: boolean, children: ReactNode }) {
+export function FigureRows({ max, side = false, children }: { max?: 1 | 2 | 3 | 4 | 5, side?: boolean, children: ReactNode }) {
   // Children.toArray drops the false and null a condition leaves, so only rows are counted.
   const columns = Math.max(1, Math.min(Children.toArray(children).length, max ?? (side ? 3 : 4)))
   return <div className={side ? 'detail-side-rows' : 'detail-rows'} data-columns={columns}>{children}</div>
@@ -66,14 +69,20 @@ export function FigureRows({ max, side = false, children }: { max?: 1 | 2 | 3 | 
  * `note` is a plain line under the verdict saying what the figure is or where it came from ("after
  * falling asleep, at 23:01"; an overview page's day counts, a total's per-day average); it never
  * takes the verdict's tone, since it judges nothing.
+ *
+ * `link` is the row's way to the page that covers its figure, last in the row. Its text is that page's
+ * name, so rows can share it; its accessible name adds the row's label ("Resting heart rate, on
+ * Recovery") to tell them apart, keeping the text as printed inside it.
  */
-export function FigureRow({ label, value, verdict, judged, standing, band, mark, strip, note }: {
+export function FigureRow({ label, value, verdict, judged, standing, band, mark, strip, note, link }: {
   /** Null for a row with nothing to say against a usual (a VO₂max with no trend): no verdict line is drawn. */
   label: string, value: string, verdict: string | null, judged: 'better' | 'worse' | null
   standing?: 'within' | 'above' | 'below' | null
   band: { center: number, low: number, high: number, thin: boolean } | null, mark: number | null, strip?: FigureRowStrip
   note?: string
+  link?: { to: string, text: string }
 }) {
+  const { t } = useTranslation()
   const verdictId = useId()
   const scale = band === null || band.thin ? null : gaugeScale(band)
   const tone = verdictTone(judged, standing)
@@ -100,6 +109,9 @@ export function FigureRow({ label, value, verdict, judged, standing, band, mark,
       )}
       {verdict !== null && <span id={verdictId} className={tone === null ? 'figure-row-verdict' : `figure-row-verdict ${tone}`}>{verdict}</span>}
       {note !== undefined && <span className="figure-row-note">{note}</span>}
+      {link !== undefined && (
+        <Link to={link.to} className="card-link" aria-label={t('period.rowLink', { label, page: link.text })}>{link.text}</Link>
+      )}
     </div>
   )
 }

@@ -32,8 +32,9 @@ export interface DayTooltipInput {
    * canvas and the table cannot disagree about a unit: Activity's distance plots millimetres and
    * displays kilometres, Weight's card plots grams and displays kilograms, and a tooltip going
    * through the catalogue default for either prints a number in a unit nothing on the card names.
+   * The day's own reading comes with its index; the lines beside it come without one.
    */
-  format: (value: number | null, absent: string) => string
+  format: (value: number | null, absent: string, index?: number) => string
   t: Translate
 }
 
@@ -84,7 +85,7 @@ export function dayTooltip(
   // "excluded", not "no reading", for a day the reader threw out: there was a reading, and the day
   // is blank because of something they did rather than because the device never reported.
   const absent = t(isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
-  const lines = dayTooltipLines(date, unit, format(value, absent), t)
+  const lines = dayTooltipLines(date, unit, format(value, absent, index), t)
   if (hasTrend) {
     // The same column name the table gives the trend, so the two channels cannot drift apart on
     // wording, and the same formatter, since a trend is a smoothed reading in the identical unit.

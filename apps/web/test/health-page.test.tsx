@@ -1,290 +1,529 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
-import { queryKeys } from '../src/api/queryKeys.js'
-import type { Session } from '../src/auth/session.js'
+import type { ComponentProps } from 'react'
 import { Health } from '../src/pages/Health.js'
+import type { Sparkline } from '../src/charts/Sparkline.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import type { SeriesPoint } from '../src/data/useSeries.js'
-import type { Insight } from '../src/data/useInsight.js'
+import type { HealthPeriodData, PeriodFigure } from '../src/data/periodTypes.js'
+import { HEALTH_PERIOD_MONTH, HEALTH_PERIOD_YEAR } from './fixtures/healthPeriod.js'
+import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
 import { flush } from './flush.js'
-import { seriesPoint, insightBody } from './metricCoverage.js'
+import { seriesPoint } from './metricCoverage.js'
 
-// Sparkline and Spo2Range both draw for real here, and echarts.init's effect throws "missing
-// chart token" without this, the same reason recovery.test.tsx and chart-lifecycle.test.tsx need
-// it.
+// The real strips, wrapped so a test can read what each was handed and click a dot the way the
+// chart would. Keyed by the chart's label.
+type SparklineProps = ComponentProps<typeof Sparkline>
+const { sparklines } = vi.hoisted(() => ({ sparklines: new Map<string, SparklineProps>() }))
+vi.mock('../src/charts/Sparkline.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/charts/Sparkline.js')>()
+  return {
+    ...actual,
+    Sparkline: (props: SparklineProps) => {
+      sparklines.set(props.label, props)
+      return <actual.Sparkline {...props} />
+    },
+  }
+})
+
+// The charts draw for real, and echarts.init throws "missing chart token" without these.
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
 
-let container: HTMLDivElement | null = null
-let root: Root | null = null
+const NO_REBUILD_NEWS = { quarantined: false, droppedPages: 0, lastError: null, drops: [] }
 
-beforeEach(() => {
-  container = document.createElement('div')
-  document.body.appendChild(container)
-  root = createRoot(container)
-  // range=day, on the same date every fixture below writes to: with no query params at all the
-  // page defaults to the current month, and every fixture row this file writes for 2026-08-14
-  // would fall outside it, rendering as a dense wall of "no reading" instead of the fixture.
-  window.history.replaceState(null, '', '/health?range=day&on=2026-08-14')
-})
+interface Stub { status?: number, spo2?: 'day' | 'none' | 'error', overrides?: unknown[] }
 
-afterEach(() => {
-  act(() => { root?.unmount() })
-  container?.remove()
-  container = null
-  root = null
-})
-
-// A plain sync act(), not act(async () => ...): an async act call awaits its own callback's
-// promise before returning, which here is enough time for the mocked fetch below (no real network
-// delay, just a microtask chain) to both start AND finish before flush() ever takes its first
-// sample. flush()'s own `sawFetch` guard then never arms, since queryClient.isFetching() reads 0
-// on every poll, and the whole call spins for its entire internal ceiling before throwing "the
-// page never settled." A plain sync act() only flushes the render's own synchronous effects, which
-// is what leaves the fetch genuinely in flight by the time flush() begins polling, the same
-// convention recovery.test.tsx's own mount() already follows.
-function mount(node: ReactNode): void {
-  act(() => { root?.render(node) })
-}
-
-const PERSON: Session = {
-  personId: 'p1', displayName: 'Test', username: 'test', isAdmin: true, timezone: 'Europe/Amsterdam', effectiveTimezone: 'Europe/Amsterdam', currentTimezone: null, followPhoneZone: true, birthDate: null, sex: null,
-  sleepTargetMinutes: 480,
-  sleepUseBaseline: true,
-  quickLogEnabled: true,
-  connected: true, credentialsUnreadable: false, baseUrl: 'http://localhost:4235',
-}
-
-function withQuery(node: ReactNode): { client: QueryClient, tree: ReactNode } {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  client.setQueryData(queryKeys.session(), PERSON)
-  return { client, tree: <QueryClientProvider client={client}>{node}</QueryClientProvider> }
-}
-
-/**
- * One SpO2 day's four aggregate readings, each built through `seriesPoint` so every one of the
- * four rows this file stubs back carries the real shape Health.tsx's four separate spo2 requests
- * actually get: a real coverage (spo2 is intraday, so `seriesPoint`'s own `coverageFor` gives it
- * 0.9, a real watch's worth of samples, not a fictional "device not worn"), a real source and a
- * real updatedAtMs. One fabricated SeriesPoint standing in for all four aggs at once cannot carry
- * the shape a count agg (a small whole number of readings) and a mean agg (a percentage) both need
- * simultaneously, which is what let a card claiming "device not worn" over real spo2 data survive
- * thirteen reviews elsewhere in this project.
- */
-function spo2Fixture(
-  date: string, mean: number, extra: { min: number, max: number, count: number },
-): { mean: SeriesPoint, min: SeriesPoint, max: SeriesPoint, count: SeriesPoint } {
-  return {
-    mean: seriesPoint('spo2', date, mean),
-    min: seriesPoint('spo2', date, extra.min),
-    max: seriesPoint('spo2', date, extra.max),
-    count: seriesPoint('spo2', date, extra.count),
-  }
-}
-
-/**
- * Answers every route Health calls: the session (seeded by withQuery, but a real render still
- * asks it once), /series for whichever agg each of Health's five requests names,
- * /api/sync/status, /overrides, /notes and /events. spo2 is routed by agg, not by metric name
- * alone: Health issues four separate spo2 requests (min, mean, max, count), and the four
- * `spo2Fixture` rows above carry different values for the identical metric name, so the agg on
- * the URL is what tells them apart.
- */
-function stubHealth(
-  urls: string[], spo2: ReturnType<typeof spo2Fixture>[], dailySpo2: SeriesPoint[],
-  insightOverrides: Partial<Insight> = {},
-): () => void {
+/** Stubs every route the page calls; every URL asked is pushed to `urls`. Returns the restore. */
+function stubHealth(urls: string[], period: HealthPeriodData, stub: Stub): () => void {
   const original = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
     urls.push(url)
-    const json = (body: unknown) =>
-      new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    const json = (body: unknown, code = 200) =>
+      new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } })
     if (url.includes('/api/auth/me')) return json(PERSON)
-    if (url.includes('/api/sync/status')) {
-      return json({ running: false, lastFinishedAtMs: null, rebuild: { quarantined: false, droppedPages: 0, lastError: null, drops: [] } })
-    }
-    if (url.includes('/overrides')) return json({ items: [] })
-    if (url.includes('/notes')) return json({ items: [] })
-    if (url.includes('/events')) return json({ items: [] })
+    if (url.includes('/health/period')) return stub.status === undefined ? json(period) : json({ error: 'refused' }, stub.status)
+    // The oxygen range card's own four reads, one day each.
     if (url.includes('/series')) {
-      const params = new URLSearchParams(url.split('?')[1] ?? '')
-      const agg = params.get('agg')
-      const body: Record<string, unknown> = {}
-      for (const metric of params.getAll('metric')) {
-        if (metric === 'spo2' && (agg === 'min' || agg === 'mean' || agg === 'max' || agg === 'count')) {
-          body.spo2 = { points: spo2.map((day) => day[agg]), reduction: null }
-        } else if (metric === 'daily_spo2') {
-          body.daily_spo2 = { points: dailySpo2, reduction: null }
-        } else {
-          body[metric] = { points: [], reduction: null }
-        }
-      }
-      return json(body)
+      if (stub.spo2 === 'error') return json({ error: 'refused' }, 400)
+      const points = stub.spo2 === 'none' ? [] : [seriesPoint('spo2', '2026-08-15', 96)]
+      return json({ spo2: { points, reduction: null } })
     }
-    if (url.includes('/baselines')) return json({ baseline: null })
-    if (url.includes('/insights')) return json(insightBody(url, insightOverrides))
+    if (url.includes('/sources')) return json({ items: [WATCH] })
+    if (url.includes('/overrides')) return json({ items: stub.overrides ?? [] })
+    if (url.includes('/notes') || url.includes('/events') || url.includes('/data-types')) return json({ items: [] })
+    if (url.includes('/api/sync/status')) return json({ running: false, lastFinishedAtMs: null, rebuild: NO_REBUILD_NEWS })
     return json({})
   }) as typeof fetch
   return () => { globalThis.fetch = original }
 }
 
-describe('the Health page', () => {
-  // A week, not this file's own default day route: both cards take oneDayRange now, so on a one
-  // day range each draws ChartNote in place of its chart and there are no chart tables to read a
-  // cell out of at all (pages.test.tsx's Day tab describe pins that behaviour). The fixture still
-  // writes one day, 2026-08-14, which sits inside this week, so the numbers below are unchanged;
-  // only the basis line's denominator moves from one day to seven.
-  it('draws the SpO2 interval and the daily summary, and names the reading count', async () => {
-    window.history.replaceState(null, '', '/health?range=week&on=2026-08-14')
-    const restore = stubHealth(
-      [],
-      [spo2Fixture('2026-08-14', 96.4, { min: 94, max: 99, count: 412 })],
-      [seriesPoint('daily_spo2', '2026-08-14', 96)],
-    )
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="en">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    const html = container!.innerHTML
-    const tables = [...html.matchAll(/<table class="sr-only">[\s\S]*?<\/table>/g)]
-    expect(tables).toHaveLength(2)
-    // The rendered cell, not a substring of it: formatNumber at precision 0 renders 412 as "412",
-    // and toContain('412') would stay green even if a precision regression rendered "412.0".
-    expect(tables[0]![0]).toContain('<td>412</td>')
-    // The count column and the tooltip both had this reading count already; this test's own title
-    // ("names the reading count") was true of neither until the visible basis line got it too
-    // (spec section 4, "SpO2 with interval and count"). The clause is pluralised on the readings
-    // themselves (412, so the plural form), which Health.tsx resolves before MetricCard ever sees
-    // it precisely so the wear branch's own `count` cannot win the plural from it.
-    expect(html).toContain('412 readings')
-    expect(html).not.toContain('NaN')
-    restore()
+let container: HTMLDivElement | null = null
+let root: Root | null = null
+let restore: () => void = () => {}
+
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+  sparklines.clear()
+})
+
+afterEach(() => {
+  act(() => { root?.unmount() })
+  restore()
+  restore = () => {}
+  container?.remove()
+  container = null
+  root = null
+})
+
+const MONTH_URL = '/health?range=month&on=2026-08-15'
+const YEAR_URL = '/health?range=year&on=2026-06-01'
+const HERO = 'Vitals outside your usual'
+const HERO_NL = 'Waarden buiten je gebruikelijke bereik'
+const VITALS = ['Resting heart rate', 'HRV', 'Breathing rate', 'Oxygen (SpO2)', 'Skin temperature']
+
+/** Mounts the page at `path` over `period`, settled; returns every URL it asked for. */
+async function renderAt(path: string, period: HealthPeriodData, lng = 'en', stub: Stub = {}): Promise<string[]> {
+  act(() => { root?.unmount() })
+  root = createRoot(container!)
+  sparklines.clear()
+  window.history.replaceState(null, '', path)
+  const urls: string[] = []
+  restore()
+  restore = stubHealth(urls, period, stub)
+  const { client, tree } = withQuery(<Health />)
+  act(() => { root?.render(<I18nProvider lng={lng}>{tree}</I18nProvider>) })
+  await flush(client, () => container!.innerHTML)
+  return urls
+}
+
+const cards = (): HTMLElement[] => [...container!.querySelectorAll<HTMLElement>('section.card')]
+const cardFor = (label: string): HTMLElement | undefined => cards()
+  .find((card) => card.querySelector(':scope > .label')?.textContent === label)
+const heroLines = (label = HERO): string[] => [...cardFor(label)!.querySelectorAll('.workout-hero-line')].map((line) => line.textContent ?? '')
+const heroValue = (label = HERO): string | null => cardFor(label)!.querySelector('.detail-hero-value')?.textContent ?? null
+const heroVerdict = (label = HERO): string | null => cardFor(label)!.querySelector('.detail-verdict')?.textContent ?? null
+const captions = (label = HERO): string | null => cardFor(label)!.querySelector('.period-hero-captions')?.textContent ?? null
+/** A text with its no-break and thin spaces (figureText's, Intl's date ranges) read as plain ones. */
+const spaced = (text: string | null | undefined): string | undefined => text?.replace(/[\u00a0\u2009\u202f]/g, ' ')
+const panelRows = (): (string | undefined)[][] => [...container!.querySelectorAll('.point-panel .point-panel-row')]
+  .map((row) => [...row.querySelectorAll('dt, dd')].map((cell) => spaced(cell.textContent)))
+const tableRow = (label: string, date: string): (string | null)[] => {
+  const host = [...container!.querySelectorAll('figure')].find((figure) => figure.querySelector('caption')?.textContent === label)!
+  const row = [...host.querySelectorAll('tbody tr')].find((tr) => tr.querySelector('th')?.textContent === date)!
+  return [...row.querySelectorAll('td')].map((cell) => cell.textContent)
+}
+
+const month = (patch: Partial<HealthPeriodData>): HealthPeriodData => ({ ...HEALTH_PERIOD_MONTH, ...patch })
+const MONTH_VITALS: PeriodFigure[] = HEALTH_PERIOD_MONTH.vitals
+/** The month's vitals with some patched, by metric. */
+const vitals = (patches: Record<string, Partial<PeriodFigure>>): PeriodFigure[] =>
+  MONTH_VITALS.map((figure) => ({ ...figure, ...patches[figure.metric] }))
+const unjudged = (reason: 'too-few-days' | 'thin-usual'): Partial<PeriodFigure> => ({ reason, standing: null, judged: null })
+const every = (patch: Partial<PeriodFigure>): PeriodFigure[] => MONTH_VITALS.map((figure) => ({ ...figure, ...patch }))
+/** No day has a count: a source with fewer vitals than a day needs. */
+const UNCOUNTED: Partial<HealthPeriodData> = {
+  hero: {
+    ...HEALTH_PERIOD_MONTH.hero, value: null, days: 0, usual: null, standing: null, reason: 'no-data',
+    counts: { within: 0, above: 0, below: 0, unjudged: 0 },
+    daily: HEALTH_PERIOD_MONTH.hero.daily.map((point) => ({ ...point, value: null, band: null, standing: null, days: 0 })),
+  },
+  high: null, days: [],
+  previous: { ...HEALTH_PERIOD_MONTH.previous, value: null, delta: null },
+  yearEarlier: { ...HEALTH_PERIOD_MONTH.yearEarlier, value: null, delta: null },
+}
+const NOTHING: HealthPeriodData = month({ ...UNCOUNTED, summary: { outside: 0, of: 0, reason: 'no-data' }, vitals: [], other: [] })
+
+describe('the Health page: header and requests', () => {
+  it('names the period and the source in the header line, and exports the vitals\' daily readings', async () => {
+    const urls = await renderAt(`${MONTH_URL}&source=watch`, HEALTH_PERIOD_MONTH)
+    expect(container!.querySelector('h1')?.textContent).toBe('Health')
+    expect(spaced(container!.querySelector('.dash-date')?.textContent)).toBe('Aug 1 – 31, 2026 · My watch')
+    expect(urls.some((url) => url.includes('/health/period') && url.includes('source=watch'))).toBe(true)
+    const exported = new URLSearchParams(container!.querySelector('a[href*="/export?"]')!.getAttribute('href')!.split('?')[1])
+    expect(exported.getAll('metric')).toEqual([
+      'resting_heart_rate', 'daily_hrv', 'respiratory_rate', 'sleep_respiratory_rate', 'daily_spo2', 'sleep_temperature',
+    ])
+    expect([exported.get('agg'), exported.get('from'), exported.get('to')]).toEqual(['last', '2026-08-01', '2026-08-31'])
   })
 
-  // spo2 needs four separate requests (min, mean, max, count all in one `agg` parameter each,
-  // requireMetricAndAgg in packages/core/src/query/personQuery.ts rejects a call mixing them), and
-  // daily_spo2 rides a fifth of its own under 'last'. Asserting the property rather than a pinned
-  // request count: a merged request would silently answer with only one agg's worth of numbers for
-  // all four series, which is exactly the defect this pins against.
-  it('asks for spo2 under four separate aggs, not one merged request', async () => {
-    const urls: string[] = []
-    const restore = stubHealth(
-      urls,
-      [spo2Fixture('2026-08-14', 96, { min: 94, max: 98, count: 300 })],
-      [seriesPoint('daily_spo2', '2026-08-14', 96)],
-    )
-    const { client, tree } = withQuery(<Health />)
-    mount(tree)
-    await flush(client, () => container!.innerHTML)
-    const spo2Urls = urls.filter((u) => u.includes('/series') && u.includes('metric=spo2') && !u.includes('daily_spo2'))
-    const aggs = spo2Urls.map((u) => new URLSearchParams(u.split('?')[1] ?? '').get('agg')).sort()
-    expect(aggs).toEqual(['count', 'max', 'mean', 'min'])
-    restore()
+  it('makes no insight or daily tile request', async () => {
+    const urls = await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expect(urls.filter((url) => url.includes('/health/period'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/insights') || url.includes('/baselines'))).toEqual([])
+    const series = urls.filter((url) => url.includes('/series'))
+    expect(series.filter((url) => url.includes('daily_spo2'))).toEqual([])
+    // The page's own question about oxygen shares the range card's mean read.
+    expect(series.map((url) => new URLSearchParams(url.split('?')[1]).get('agg')).sort()).toEqual(['count', 'max', 'mean', 'min'])
+    expect(container!.querySelector('.delta')).toBeNull()
+    expect(container!.querySelector('.insight-summary')).toBeNull()
   })
 
-  // MetricCard's wear branch fires for spo2 because it is an intraday metric
-  // (packages/core/src/api/catalogue.ts: tier 'intraday'), which is the fact
-  // coverageIsWearSignal reads. 1/24 is the lowest coverage a real row can carry (coverage.ts
-  // computes hours.size / 24, and a row is only emitted for at least one sample, so zero is not a
-  // value the wire ever sends), and it sits at NOT_WORN_MAX_COVERAGE's own ceiling
-  // (emptyState.ts), which reads as the device never having been worn that day and the empty
-  // state says so rather than drawing an empty chart.
-  it('says the device was not worn when every spo2 reading has the lowest possible coverage', async () => {
-    const point = seriesPoint('spo2', '2026-08-14', 96, { coverage: 1 / 24 })
-    const restore = stubHealth([], [{ mean: point, min: point, max: point, count: point }], [])
-    const { client, tree } = withQuery(<Health />)
-    mount(tree)
-    await flush(client, () => container!.innerHTML)
-    expect(container!.textContent).toContain('Device not worn')
-    restore()
+  it('opens the dashboard for the Day tab', async () => {
+    const urls = await renderAt('/health?range=day&on=2026-08-15&source=watch', HEALTH_PERIOD_MONTH)
+    expect(window.location.pathname).toBe('/')
+    expect(window.location.search).toBe('?day=2026-08-15')
+    expect(urls.filter((url) => url.includes('/health/period') && url.includes('anchor=2026-08-15'))).toEqual([])
   })
 
-  // Task 7's own deliverable: DailyPoint.filled (personQuery.ts) has to survive to a reader who
-  // never sees the dashed markLine the canvas draws for it, and the accessible table is that
-  // reader's only channel. Asserted through a real render of the whole page, not a call into
-  // filledAnnotationsFrom directly, because the point this pins is that the wiring between the
-  // wire field and the rendered note actually holds, which a unit test of the helper alone cannot
-  // show.
-  it('marks a filled daily_spo2 reading in its own accessible table note', async () => {
-    window.history.replaceState(null, '', '/health?range=week&on=2026-08-14')
-    const restore = stubHealth(
-      [],
-      [spo2Fixture('2026-08-14', 96.4, { min: 94, max: 99, count: 412 })],
-      [seriesPoint('daily_spo2', '2026-08-14', 96, { filled: true })],
-    )
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="en">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    expect(container!.innerHTML).toContain('Estimated from the intraday average')
-    restore()
+  it('keeps the header over an error', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH, 'en', { status: 400 })
+    expect(container!.querySelector('h1')?.textContent).toBe('Health')
+    expect(cardFor(HERO)).toBeUndefined()
+    expect(container!.querySelector('.empty .button')?.textContent).toBe('Try again')
+  })
+})
+
+describe('the Health page: the hero', () => {
+  it('leads with how many are outside, which, and the usual it is judged by', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expect(heroValue()).toBe('2 of 4')
+    expect(heroVerdict()).toBe('outside your usual for a month, last 12 months')
+    expect(heroLines().slice(0, 2)).toEqual(['Resting heart rate, above your usual', 'HRV, below your usual'])
+    // Each vital takes its own tone; the total, its average and its most take none.
+    expect(cardFor(HERO)!.querySelector('.detail-verdict')?.className).toBe('detail-verdict')
+    expect([...cardFor(HERO)!.querySelectorAll('.workout-hero-line')].map((line) => line.className)).toEqual([
+      'workout-hero-line worse', 'workout-hero-line worse', 'workout-hero-line', 'workout-hero-line', 'workout-hero-line', 'workout-hero-line',
+    ])
+    expect(captions()).toBe('every day this monthtap a day for its vitals')
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH, 'nl')
+    expect(heroValue(HERO_NL)).toBe('2 van 4')
+    expect(heroVerdict(HERO_NL)).toBe('buiten je gebruikelijke bereik voor een maand, afgelopen 12 maanden')
+    expect(heroLines(HERO_NL)).toEqual([
+      'Rusthartslag, boven je gebruikelijke bereik',
+      'HRV, onder je gebruikelijke bereik',
+      'Nog geen gebruikelijke waarde: Zuurstof (SpO2)',
+      'Gemiddeld 2,6 per dag, boven je gebruikelijke bereik',
+      'Meeste: 5 van 5 op ma 17 aug',
+      '+1,0 per dag tegenover juli',
+    ])
+    expect(captions(HERO_NL)).toBe('elke dag deze maandtik op een dag voor de waarden')
   })
 
-  it('translates its labels and its wear clause into Dutch', async () => {
-    const restore = stubHealth(
-      [],
-      [spo2Fixture('2026-08-14', 96, { min: 94, max: 98, count: 300 })],
-      [seriesPoint('daily_spo2', '2026-08-14', 96)],
-    )
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="nl">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    const text = container!.textContent!
-    expect(text).toContain('Zuurstofsaturatiebereik')
-    expect(text).toContain('Dagelijkse zuurstofsaturatie')
-    expect(text).not.toMatch(/\bhealth\.[a-zA-Z][a-zA-Z.]*\b/)
-    restore()
+  it('tones a vital on the better side as better, and a neutral one as outside', async () => {
+    await renderAt(MONTH_URL, month({
+      summary: { outside: 2, of: 4, reason: null },
+      vitals: vitals({
+        resting_heart_rate: { standing: 'below', judged: 'better' }, daily_hrv: { standing: 'within', judged: null },
+        sleep_temperature: { standing: 'above', judged: null },
+      }),
+    }))
+    const lines = [...cardFor(HERO)!.querySelectorAll('.workout-hero-line')].slice(0, 2)
+    expect(lines.map((line) => [line.textContent, line.className])).toEqual([
+      ['Resting heart rate, below your usual', 'workout-hero-line better'],
+      ['Skin temperature, above your usual', 'workout-hero-line is-out'],
+    ])
   })
 
-  // Task 4's own insight card. The daily summary card above carries a "%" suffix through
-  // StatTile's own unit prop; dailySpo2InsightFormat is what closes the gap InsightCard's default
-  // formatMetricValue call leaves (no unit at all), the same gap Recovery.tsx's own
-  // restingHrInsightFormat closes for its identically shaped card.
-  it('carries the daily summary tile\'s own percent suffix into its insight sentence', async () => {
-    window.history.replaceState(null, '', '/health?range=month&on=2026-08-15')
-    const restore = stubHealth(
-      [],
-      [spo2Fixture('2026-08-14', 96, { min: 94, max: 98, count: 300 })],
-      [seriesPoint('daily_spo2', '2026-08-14', 96)],
-      { current: 96.4, previous: 95.8, delta: 0.6 },
-    )
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="en">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Daily oxygen saturation, this period against the last')
-    // "96.4 %" with a space, not "96.4%": StatTile's own unit prop always renders a space before
-    // the unit (StatTile.tsx's `<span> {unit}</span>`), the same convention this card's own
-    // dailySpo2InsightFormat follows so it reads the same as the tile beside it.
-    expect(card?.querySelector('.insight-summary')?.textContent).toBe(
-      '96.4 % on average (Aug 1, 2026 to Aug 31, 2026) against 95.8 % on average in the previous period '
-      + '(Jul 1, 2026 to Jul 31, 2026), a change of 0.6 %.',
-    )
-    restore()
+  it('names the vitals without a usual, and those with too few days, apart', async () => {
+    const mixed = month({
+      summary: { outside: 0, of: 2, reason: null },
+      vitals: vitals({
+        resting_heart_rate: { standing: 'within', judged: null }, daily_hrv: unjudged('thin-usual'), sleep_temperature: unjudged('too-few-days'),
+      }),
+    })
+    await renderAt(MONTH_URL, mixed)
+    expect(heroValue()).toBe('0 of 2')
+    expect(heroLines().slice(0, 2)).toEqual(['No usual yet: HRV, Oxygen (SpO2)', 'Too few days so far: Skin temperature'])
+    await renderAt(MONTH_URL, mixed, 'nl')
+    expect(heroLines(HERO_NL).slice(0, 2)).toEqual(['Nog geen gebruikelijke waarde: HRV, Zuurstof (SpO2)', 'Nog te weinig dagen: Huidtemperatuur'])
   })
 
-  // Vary the fixture rather than reusing the same complete body every test in this file: a
-  // suppressed response (current/previous/delta all null) is a null field this card has to gate on
-  // rather than reach formatMetricValue with, which a fixture carrying only complete bodies could
-  // never catch. The gate now removes the whole card instead of swapping in an empty state, so the
-  // absent .card element is both halves of the claim: nothing was formatted, and nothing was drawn.
-  // This is a thin-days suppression specifically; thin-coverage is the deliberate exception that
-  // keeps its card, pinned separately in insight-card.test.tsx.
-  it('hides the daily summary insight card on a thin-days suppression', async () => {
-    const restore = stubHealth(
-      [], [], [],
-      { suppressed: true, reason: 'thin-days', current: null, previous: null, delta: null },
-    )
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="en">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Daily oxygen saturation, this period against the last')
-    expect(card).toBeUndefined()
-    restore()
+  it('says too few days so far, not no usual, on the first two days', async () => {
+    const early = month({ summary: { outside: 0, of: 0, reason: 'too-few-days' }, vitals: every(unjudged('too-few-days')) })
+    await renderAt(MONTH_URL, early)
+    expect(heroValue()).toBeNull()
+    expect(heroVerdict()).toBe('too few days so far for a verdict')
+    expect(cardFor(HERO)!.textContent).not.toContain('not enough history')
+    // Said once: no vital is listed for the headline's own reason. The count and its strip stay.
+    expect(heroLines()).toEqual(['On average 2.6 a day, above your usual', 'Most: 5 of 5 on Mon, Aug 17', '+1.0 a day against July'])
+    expect(sparklines.has(HERO)).toBe(true)
+    await renderAt(MONTH_URL, early, 'nl')
+    expect(heroVerdict(HERO_NL)).toBe('nog te weinig dagen voor een oordeel')
+  })
+
+  it('names only the vitals whose reason is not the headline\'s when none is judged', async () => {
+    await renderAt(MONTH_URL, month({
+      summary: { outside: 0, of: 0, reason: 'too-few-days' },
+      vitals: MONTH_VITALS.map((figure) => ({ ...figure, ...unjudged(figure.metric === 'daily_spo2' ? 'thin-usual' : 'too-few-days') })),
+    }))
+    expect(heroLines()[0]).toBe('No usual yet: Oxygen (SpO2)')
+    expect(cardFor(HERO)!.textContent).not.toContain('Too few days so far')
+    await renderAt(MONTH_URL, month({ summary: { outside: 0, of: 0, reason: 'thin-usual' }, vitals: every(unjudged('thin-usual')) }))
+    expect(heroVerdict()).toBe('not enough history for a usual yet')
+    expect(cardFor(HERO)!.textContent).not.toContain('No usual yet')
+  })
+
+  it('says how the average compares, the day with the most, and the changes', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expect(heroLines().slice(2)).toEqual([
+      'No usual yet: Oxygen (SpO2)',
+      'On average 2.6 a day, above your usual',
+      'Most: 5 of 5 on Mon, Aug 17',
+      '+1.0 a day against July',
+    ])
+    await renderAt(`${MONTH_URL}&compare=year`, HEALTH_PERIOD_MONTH)
+    expect(heroLines().slice(-2)).toEqual(['+1.0 a day against July', '+1.6 a day against last year'])
+    await renderAt(`${MONTH_URL}&compare=year`, HEALTH_PERIOD_MONTH, 'nl')
+    expect(heroLines(HERO_NL).at(-1)).toBe('+1,6 per dag tegenover vorig jaar')
+    // No usual count yet, and no day with any outside.
+    const plain = month({ high: null, hero: { ...HEALTH_PERIOD_MONTH.hero, usual: null, standing: null, reason: 'thin-usual' } })
+    await renderAt(MONTH_URL, plain)
+    expect(heroLines().slice(3)).toEqual(['On average 2.6 a day', '+1.0 a day against July'])
+    await renderAt(MONTH_URL, plain, 'nl')
+    expect(heroLines(HERO_NL)[3]).toBe('Gemiddeld 2,6 per dag')
+  })
+
+  it('leads a year against the year before, over weekly averages', async () => {
+    await renderAt(`${YEAR_URL}&compare=year`, HEALTH_PERIOD_YEAR)
+    expect(heroVerdict()).toBe('outside your usual for a year, from 2025')
+    // Both changes name 2025, so it is said once.
+    expect(heroLines().slice(3)).toEqual(['On average 1.4 a day, above your usual', 'Most: 5 of 5 on Mon, Aug 17', '+0.3 a day against 2025'])
+    expect(captions()).toBe('every week, as its averagetap a week for its averages')
+  })
+
+  it('keeps the verdict without a strip for a source with two vitals', async () => {
+    await renderAt(MONTH_URL, month({ ...UNCOUNTED, summary: { outside: 2, of: 2, reason: null }, vitals: MONTH_VITALS.slice(0, 2) }))
+    expect(heroValue()).toBe('2 of 2')
+    expect(heroVerdict()).toBe('outside your usual for a month, last 12 months')
+    expect(heroLines()).toEqual(['Resting heart rate, above your usual', 'HRV, below your usual'])
+    expect(cardFor(HERO)!.querySelector('.period-hero-strip')).toBeNull()
+    expect(container!.querySelector('.detail-rows')?.getAttribute('data-columns')).toBe('2')
+  })
+
+  // A new device can raise the count, so a day's count never stands without what it is out of.
+  it('says out of how many a day\'s count is, in the strip\'s table and its tooltip\'s text, and a week\'s average alone', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expect(tableRow(HERO, '2026-08-13')[0]).toBe('4 of 5')
+    expect(tableRow(HERO, '2026-08-08')[0]).toBe('no reading')
+    const index = HEALTH_PERIOD_MONTH.hero.daily.findIndex((point) => point.from === '2026-08-13')
+    expect(sparklines.get(HERO)!.formatValue!(4, '-', index)).toBe('4 of 5')
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH, 'nl')
+    expect(tableRow(HERO_NL, '2026-08-13')[0]).toBe('4 van 5')
+    await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
+    const week = HEALTH_PERIOD_YEAR.hero.weekly!.find((point) => !Number.isInteger(point.value))!
+    expect(tableRow(HERO, week.from)[0]).toBe(String(week.value))
+  })
+
+  it('marks no day as a good one', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expect(container!.textContent).not.toContain('✦')
+    expect(sparklines.get(HERO)!.pointMarks!.every((mark) => mark === undefined)).toBe(true)
+  })
+})
+
+describe('the Health page: the tap panel', () => {
+  it('opens a day with every vital, the dashboard link and a note', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-13') })
+    const panel = container!.querySelector('.point-panel')!
+    expect(panel.querySelector('.point-panel-title')?.textContent).toBe('Thursday, August 13')
+    expect(panel.querySelector('.point-panel-subtitle')?.textContent).toBe('4 of 5 outside your usual')
+    expect(panelRows()).toEqual([
+      ['Resting heart rate', '63 bpm', 'above your usual'],
+      ['HRV', '30 ms', 'below your usual'],
+      ['Breathing rate', '14.0 breaths/min', 'within your usual'],
+      ['Oxygen (SpO2)', '96.8 %', 'above your usual'],
+      ['Skin temperature', '33.8 °C', 'below your usual'],
+    ])
+    expect([...panel.querySelectorAll('.point-panel-verdict')].map((verdict) => verdict.className)).toEqual([
+      'point-panel-verdict worse', 'point-panel-verdict worse', 'point-panel-verdict', 'point-panel-verdict better', 'point-panel-verdict is-out',
+    ])
+    expect(panel.querySelector('a.card-link')?.getAttribute('href')).toBe('/?day=2026-08-13')
+    expect(panel.querySelector('a.card-link')?.textContent).toBe('View day')
+    const annotate = panel.querySelector<HTMLButtonElement>('.point-panel-actions .button')!
+    expect(annotate.textContent).toBe('Add a note or an event')
+    act(() => { annotate.click() })
+    expect(container!.querySelector('.point-panel')).toBeNull()
+    // The day itself: a count is worked out, so there is no reading to exclude.
+    const dialog = document.querySelector('.annotate-panel')!
+    expect(dialog.querySelector('h2')?.textContent).toBe('This day, 2026-08-13')
+    expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent)).toEqual(['Add a note', 'Add an event'])
+  })
+
+  it('says the same day panel in Dutch', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH, 'nl')
+    act(() => { sparklines.get(HERO_NL)!.onPointClick!('2026-08-13') })
+    const panel = container!.querySelector('.point-panel')!
+    expect(panel.querySelector('.point-panel-subtitle')?.textContent).toBe('4 van 5 buiten je gebruikelijke bereik')
+    expect(panelRows()[4]).toEqual(['Huidtemperatuur', '33,8 °C', 'onder je gebruikelijke bereik'])
+    expect(panel.querySelector('a.card-link')?.textContent).toBe('Bekijk dag')
+    expect(panel.querySelector('.point-panel-actions .button')?.textContent).toBe('Notitie of gebeurtenis toevoegen')
+  })
+
+  it('leaves out a vital without a reading that day', async () => {
+    const quiet = MONTH_VITALS.map((figure) => (figure.metric !== 'daily_hrv' ? figure : {
+      ...figure, daily: figure.daily.map((point) => (point.from === '2026-08-13' ? { ...point, value: null, standing: null, judged: null } : point)),
+    }))
+    await renderAt(MONTH_URL, month({ vitals: quiet }))
+    act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-13') })
+    expect(panelRows().map((row) => row[0])).toEqual(VITALS.filter((name) => name !== 'HRV'))
+  })
+
+  it('opens a week with every vital and no link', async () => {
+    await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
+    act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-10') })
+    const panel = container!.querySelector('.point-panel')!
+    expect(spaced(panel.querySelector('.point-panel-title')?.textContent)).toBe('Aug 10 – 16, 2026')
+    expect(panel.querySelector('.point-panel-subtitle')?.textContent).toBe('on average 3 a day outside your usual')
+    expect(panelRows()).toEqual([
+      ['Resting heart rate', '62 bpm', 'above your usual'],
+      ['HRV', '34 ms', 'below your usual'],
+      ['Breathing rate', '13.9 breaths/min', 'within your usual'],
+      ['Oxygen (SpO2)', '95.9 %', 'within your usual'],
+      ['Skin temperature', '34.0 °C', 'within your usual'],
+    ])
+    expect(panel.querySelector('a.card-link')).toBeNull()
+    expect(panel.querySelector('.point-panel-actions')).toBeNull()
+    await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR, 'nl')
+    act(() => { sparklines.get(HERO_NL)!.onPointClick!('2026-08-10') })
+    expect(container!.querySelector('.point-panel-subtitle')?.textContent).toBe('gemiddeld 3 per dag buiten je gebruikelijke bereik')
+  })
+})
+
+describe('the Health page: the vitals', () => {
+  const rows = () => [...container!.querySelectorAll('.detail-minis .figure-row')]
+  const rowsCaption = () => container!.querySelector('.detail-minis')!.parentElement!.querySelector(':scope > .dash-caption')?.textContent
+
+  it('lists the five vitals five across, skin temperature as a deviation, under one caption', async () => {
+    // A reading below its usual's centre, so the deviation has a sign and a size to get wrong.
+    const usual = { ...MONTH_VITALS[4]!.usual!, center: 34, low: 33.8, high: 34.2 }
+    await renderAt(MONTH_URL, month({ vitals: vitals({ sleep_temperature: { value: 33.6, usual, standing: 'below', judged: null } }) }))
+    expect(rows().map((row) => row.querySelector('.figure-row-label')?.textContent)).toEqual(VITALS)
+    expect(container!.querySelector('.detail-minis .detail-rows')?.getAttribute('data-columns')).toBe('5')
+    expect(spaced(rows()[4]!.querySelector('.figure-row-value')?.textContent)).toBe('-0.4 °C')
+    expect(spaced(rows()[4]!.querySelector('.figure-row-verdict')?.textContent)).toBe('average below your usual ±0.2 °C for a month')
+    expect(rowsCaption()).toBe('each line: every day this month · band = your usual day')
+    await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR, 'nl')
+    expect(rowsCaption()).toBe('elk lijntje: elke week, het gemiddelde van haar dagen · band = je gebruikelijke week')
+  })
+
+  it('names breathing in sleep when that is the reading the server sent', async () => {
+    await renderAt(MONTH_URL, month({ vitals: vitals({ respiratory_rate: { metric: 'sleep_respiratory_rate' } }) }))
+    expect(rows()[2]!.querySelector('.figure-row-label')?.textContent).toBe('Breathing in sleep')
+    expect(rows()[2]!.querySelector('a')?.getAttribute('href')).toBe('/recovery?range=month&on=2026-08-15')
+  })
+
+  it('sends each row to its page with the period kept', async () => {
+    const links = () => rows().map((row) => {
+      const link = row.querySelector('a.card-link')
+      return link === null ? null : [link.getAttribute('href'), link.textContent, link.getAttribute('aria-label')]
+    })
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    const recovery = '/recovery?range=month&on=2026-08-15'
+    expect(links()).toEqual([
+      [recovery, 'Recovery', 'Resting heart rate, on Recovery'],
+      [recovery, 'Recovery', 'HRV, on Recovery'],
+      [recovery, 'Recovery', 'Breathing rate, on Recovery'],
+      null,
+      ['/sleep?range=month&on=2026-08-15', 'Sleep', 'Skin temperature, on Sleep'],
+    ])
+    await renderAt(`${MONTH_URL}&source=watch&compare=year`, HEALTH_PERIOD_MONTH, 'nl')
+    expect(links()[4]).toEqual(['/sleep?range=month&on=2026-08-15&source=watch&compare=year', 'Slaap', 'Huidtemperatuur, op Slaap'])
+  })
+
+  it("opens a vital's own reading from its strip on Month, and nothing on Year", async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    act(() => { sparklines.get('Oxygen (SpO2)')!.onPointClick!('2026-08-03') })
+    const dialog = document.querySelector('.annotate-panel')!
+    expect(dialog.querySelector('h2')?.textContent).toBe('daily_spo2 on 2026-08-03')
+    expect(dialog.querySelector('.segment[aria-pressed="true"]')?.textContent).toBe('Exclude')
+    await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
+    expect(VITALS.map((label) => sparklines.get(label)?.onPointClick)).toEqual(VITALS.map(() => undefined))
+    expect(sparklines.get('HRV')!.values.length).toBeGreaterThan(0)
+  })
+
+  it('draws the oxygen range across the row after them, with its own exclusion', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH, 'en', {
+      overrides: [{ id: 'o1', scope: 'day_metric', targetKey: JSON.stringify({ localDate: '2026-08-15', metric: 'spo2' }), action: 'exclude', correctedValue: null, reason: 'Loose strap' }],
+    })
+    const range = cardFor('Oxygen saturation range')!
+    expect(range.dataset.span).toBe('12')
+    expect(cards().indexOf(range)).toBe(2)
+    expect(range.querySelector('table')?.textContent).toContain('Loose strap')
+    // Its minimum, mean and maximum have no usual to be shaded by; every strip above it has one.
+    expect(range.querySelector('[data-baseline-band]')).toBeNull()
+    expect(cardFor(HERO)!.querySelector('[data-baseline-band]')).not.toBeNull()
+  })
+})
+
+describe('the Health page: what else it draws', () => {
+  it('lists what was also measured: the latest reading, its date and the days with one', async () => {
+    const other: HealthPeriodData['other'] = [
+      { metric: 'blood_glucose', unit: 'mg_dl', precision: 0, latest: { localDate: '2026-08-12', value: 95 }, days: 1 },
+      { metric: 'core_body_temperature', unit: 'celsius', precision: 1, latest: { localDate: '2026-08-14', value: 37.2 }, days: 6 },
+    ]
+    const texts = (label: string) => [...cardFor(label)!.querySelectorAll('.figure-row')].map((row) =>
+      [...row.children].map((cell) => spaced(cell.textContent)))
+    await renderAt(MONTH_URL, month({ other }))
+    expect(texts('Also measured')).toEqual([
+      ['Blood glucose', '95 mg/dL', 'Wed, Aug 12 · 1 day with a reading'],
+      ['Body temperature', '37.2 °C', 'Fri, Aug 14 · 6 days with a reading'],
+    ])
+    await renderAt(MONTH_URL, month({ other }), 'nl')
+    expect(texts('Ook gemeten')).toEqual([
+      ['Bloedglucose', '95 mg/dL', 'wo 12 aug · 1 dag met een meting'],
+      ['Lichaamstemperatuur', '37,2 °C', 'vr 14 aug · 6 dagen met een meting'],
+    ])
+  })
+
+  it('hides also measured without readings', async () => {
+    await renderAt(MONTH_URL, month({ other: [] }))
+    expect(cardFor('Also measured')).toBeUndefined()
+    expect(cardFor(HERO)).toBeDefined()
+  })
+
+  it('shows glucose alone with no hero', async () => {
+    await renderAt(MONTH_URL, { ...NOTHING, other: HEALTH_PERIOD_MONTH.other }, 'en', { spo2: 'none' })
+    expect(cards()).toHaveLength(1)
+    expect(cardFor('Also measured')).toBeDefined()
+    expect(container!.querySelector('.empty')).toBeNull()
+  })
+
+  it('says the page is empty when nothing is there', async () => {
+    await renderAt(MONTH_URL, NOTHING, 'en', { spo2: 'none' })
+    expect(container!.querySelector('h1')?.textContent).toBe('Health')
+    expect(cards()).toHaveLength(1)
+    expect(container!.querySelector('.empty')?.textContent).toBe('No health readings for this period'
+      + 'This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose or body temperature.')
+    await renderAt(MONTH_URL, NOTHING, 'nl', { spo2: 'none' })
+    expect(container!.querySelector('.empty')?.textContent).toBe('Geen gezondheidsmetingen in deze periode'
+      + 'Deze pagina vult zich zodra een apparaat of app rusthartslag, HRV, ademhaling, zuurstof, huidtemperatuur, bloedglucose of lichaamstemperatuur doorgeeft.')
+  })
+
+  it('is not empty while oxygen has readings, or when their read failed', async () => {
+    await renderAt(MONTH_URL, NOTHING)
+    expect(cards()).toHaveLength(1)
+    expect(cardFor('Oxygen saturation range')).toBeDefined()
+    await renderAt(MONTH_URL, NOTHING, 'en', { spo2: 'error' })
+    expect(cardFor('Oxygen saturation range')?.querySelector('.empty .button')?.textContent).toBe('Try again')
+    expect(container!.textContent).not.toContain('No health readings for this period')
+  })
+
+  // Numbers no shipped constant has, so a sentence that typed one in would fail here.
+  it('closes on how the check works, every number from the read, and the way to Body age', async () => {
+    const paragraphs = (label: string) => [...cardFor(label)!.querySelectorAll('.prose-measured > p')].map((p) => p.textContent)
+    const method = { baselineDays: 45, minVitals: 4 }
+    await renderAt(MONTH_URL, month({ method }))
+    expect(paragraphs('How this check works')).toEqual([
+      'It counts five readings: resting heart rate, HRV, breathing rate, blood oxygen and skin temperature. Your usual is your own, from the 45 days before each day. A day counts once at least 4 of them can be compared. The number at the top compares the whole period with earlier periods of the same length.',
+      'Being outside your usual is common: it holds only about two in three ordinary days, and a reading can be outside on the good side too. That is why the number per day is compared with your own usual number.',
+      'This is not a medical assessment.',
+    ])
+    expect(cards().at(-1)).toBe(cardFor('How this check works'))
+    const link = cardFor('How this check works')!.querySelector('a.card-link')
+    expect([link?.getAttribute('href'), link?.textContent]).toEqual(['/body-age', 'Body age'])
+    await renderAt(MONTH_URL, month({ method }), 'nl')
+    expect(paragraphs('Hoe deze controle werkt')).toEqual([
+      'Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de 45 dagen vóór elke dag. Een dag telt mee zodra er minstens 4 te vergelijken zijn. Het aantal bovenaan vergelijkt de hele periode met eerdere periodes van dezelfde lengte.',
+      'Buiten je gebruikelijke bereik vallen is heel gewoon: ongeveer twee op de drie gewone dagen vallen erbinnen, en een meting kan er ook aan de goede kant buiten vallen. Daarom wordt het aantal per dag vergeleken met jouw gebruikelijke aantal.',
+      'Dit is geen medische beoordeling.',
+    ])
+    expect(cardFor('Hoe deze controle werkt')!.querySelector('a.card-link')?.textContent).toBe('Lichaamsleeftijd')
   })
 })

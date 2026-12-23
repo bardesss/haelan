@@ -5,6 +5,8 @@ import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18next from 'i18next'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { MetricCard } from '../src/components/MetricCard.js'
 import type { SeriesPoint } from '../src/data/useSeries.js'
 import { queryKeys } from '../src/api/queryKeys.js'
@@ -12,7 +14,7 @@ import type { Session } from '../src/auth/session.js'
 import { dataTypesKey } from '../src/data/useDataTypes.js'
 import type { DataTypeChoice } from '../src/data/useDataTypes.js'
 
-// No I18nProvider anywhere in this file, on purpose: with no i18next instance initialised, t()
+// No I18nProvider in this file, on purpose, outside the wear clause's own words: with no i18next instance initialised, t()
 // falls back to returning the key it was asked for, so asserting on 'errorState.title' or on the
 // literal basisKey/basisWornKey strings passed in below is asserting on the key MetricCard chose,
 // not on translated copy a locale file could change out from under this test.
@@ -138,6 +140,41 @@ describe('MetricCard', () => {
       basisKey="b" basisWornKey="bw">{(basis) => <span>{basis}</span>}</MetricCard>))
     expect(container!.textContent).toContain('b')
     expect(container!.textContent).not.toContain('bw')
+  })
+
+  // What a basis line counts. pages.test.tsx read these off a page's own wear clause until Health's
+  // overview, the last page to print one; the figures are this component's, so they are held here,
+  // over words of the test's own. Four of a week's seven days report, one at the lowest coverage a
+  // derivation can write.
+  describe('the wear clause', () => {
+    function basisOver(coverages: number[], lng: 'en' | 'nl'): string {
+      const words = (days: string, one: string, other: string) => ({ translation: {
+        bw_one: `{{reported}} ${days}, {{count}} ${one}`, bw_other: `{{reported}} ${days}, {{count}} ${other}`,
+      } })
+      const i18n = i18next.createInstance()
+      void i18n.use(initReactI18next).init({ lng, resources: {
+        en: words('of {{total}} days', 'day not worn', 'days not worn'),
+        nl: words('van {{total}} dagen', 'dag niet gedragen', 'dagen niet gedragen'),
+      } })
+      mount(<I18nextProvider i18n={i18n}>{withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
+        points={coverages.map((coverage) => point(900, coverage))} basisKey="b" basisWornKey="bw" basisValues={{ total: 7 }}>
+        {(basis) => <span>{basis}</span>}</MetricCard>)}</I18nextProvider>)
+      return container!.textContent ?? ''
+    }
+    const ONE_UNWORN = [0.9, 1 / 24, 0.9, 0.9]
+    const ALL_WORN = [0.9, 0.9, 0.9, 0.9]
+
+    // The denominator is the caller's range; the numerator is every reporting day, the days the figure
+    // was computed from, never the three worn ones among them.
+    it('leads with the days the figure was computed from, not the worn subset of them', () => {
+      expect(basisOver(ONE_UNWORN, 'en')).toBe('4 of 7 days, 1 day not worn')
+    })
+
+    it('counts one unworn day in the singular and none in the plural, in both languages', () => {
+      expect(basisOver(ALL_WORN, 'en')).toBe('4 of 7 days, 0 days not worn')
+      expect(basisOver(ONE_UNWORN, 'nl')).toBe('4 van 7 dagen, 1 dag niet gedragen')
+      expect(basisOver(ALL_WORN, 'nl')).toBe('4 van 7 dagen, 0 dagen niet gedragen')
+    })
   })
 
   // The Critical this component shipped once: Card renders `basis` unconditionally whenever it is

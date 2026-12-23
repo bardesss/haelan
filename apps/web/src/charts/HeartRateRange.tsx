@@ -11,14 +11,12 @@ import { formatLocalDate, formatMetricValue } from '../format.js'
 import type { DayRow } from '../fixtures/july.js'
 import type { PeriodAxis } from './barAxis.js'
 import type { HeartRateWeek } from './heartRateWeeks.js'
+import { pointName } from './weekGroups.js'
 
 /** A point of the range: a day, or on 3 months and Year a week (heartRateWeeks), which carries its last day. */
 type RangePoint = DayRow | HeartRateWeek
 
 const isWeek = (point: RangePoint): point is HeartRateWeek => 'to' in point
-
-/** What names a point in the tooltip and the table: a day's date, a week's first and last day. */
-const pointName = (point: RangePoint): string => (isWeek(point) ? `${point.date} – ${point.to}` : point.date)
 
 type Props = {
   /** The points, one per category: days on Week and Month, weeks on 3 months and Year. */

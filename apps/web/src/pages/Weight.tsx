@@ -27,7 +27,7 @@ import { useDayAnnotations, annotationsWithDay } from '../data/dayAnnotations.js
 import { useMetricGroups } from '../data/useMetricGroups.js'
 import { useLastYear } from '../data/lastYear.js'
 import type { MetricGroup } from '../data/useMetricGroups.js'
-import { distinctSources, exportPathFor } from '../data/pageShell.js'
+import { datesBetween, distinctSources, exportPathFor } from '../data/pageShell.js'
 import { deltaFor, formatMetricValue, formatNumber, formatWithUnit } from '../format.js'
 
 // weight and body_fat both carry `aggs: ['last', 'mean']` in packages/core/src/derive/metrics.ts;
@@ -52,15 +52,6 @@ const values = (points: SeriesPoint[]): number[] =>
   points.map((p) => p.value).filter((v): v is number => v !== null)
 
 const mean = (xs: number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length)
-
-function datesBetween(from: string, to: string): string[] {
-  const dates: string[] = []
-  const end = Date.parse(`${to}T00:00:00Z`)
-  for (let cursor = Date.parse(`${from}T00:00:00Z`); cursor <= end; cursor += 86_400_000) {
-    dates.push(new Date(cursor).toISOString().slice(0, 10))
-  }
-  return dates
-}
 
 export function Weight() {
   const { t, i18n } = useTranslation()
@@ -155,10 +146,8 @@ export function Weight() {
   // through formatNumber directly rather than formatMetricValue (see card()'s own comment and
   // format.ts's own comment on formatNumber for why a converted value can never reach it).
   // formatWithUnit (format.ts) supplies the "kg" suffix the headline carries through StatTile's
-  // own `unit` prop, which InsightCard's default has no way to add on its own, the same shared
-  // closure Dashboard.tsx, Recovery.tsx and Health.tsx's own copies of this card use; only the
-  // `format` callback here differs from theirs, since this is the one call site that converts a
-  // unit rather than reading the catalogue's stored one.
+  // own `unit` prop, which InsightCard's default has no way to add on its own; the `format` callback
+  // converts the unit rather than reading the catalogue's stored one.
   const weightInsightFormat = (value: number | null, absent: string): string =>
     formatWithUnit(value, absent, (v) => formatNumber(v / 1000, 1, i18n.language, ''), t('weight.units.kg'))
 
@@ -216,8 +205,8 @@ export function Weight() {
     const spark = sparklines.get(metric)!
     const { excluded } = annotationsFor(overridesByMetricMap, metric)
     const annotations = annotationsWithDay(dayAnnotationsByMetric, dayAnnotations, metric)
-    // D10: pre-resolved before MetricCard, the same reason Health.tsx's own spo2Readings is
-    // (that file's own comment on the idiom says why in full). MetricCard's plain-key branch
+    // D10: pre-resolved before MetricCard, the same reason Spo2RangeCard.tsx's own readings are
+    // (that file's own comment on the idiom says why). MetricCard's plain-key branch
     // interpolates `reported`, not `count`, so a template counting the reading itself has to
     // arrive already pluralised rather than lean on i18next's own count-based suffix picking,
     // which only fires for an option literally named `count`. This is also D10's actual fix, not

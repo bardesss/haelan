@@ -19,9 +19,9 @@ export interface SeriesPoint {
   updatedAtMs: number | null
   // True when the daily name itself had no row this date and the value is
   // DEVICE_ROLLED_EQUIVALENT's intraday mean standing in for it (personQuery.ts's own comment on
-  // DailyPoint.filled). Required, not optional: an omitted field here would read as false through
-  // every `point.filled` check downstream, which is exactly the silent "measured" claim this field
-  // exists to rule out.
+  // DailyPoint.filled). No page reads it at present; it is here because the server sends it on
+  // every point. Required, not optional: a later reader would take an omitted field for false, a
+  // silent claim that the value was measured.
   filled: boolean
   // `zone_formula` when the value rests on the heart rate zone formula (age and resting heart
   // rate) rather than a device's reading, else null (personQuery.ts's DailyPoint.basis). Required

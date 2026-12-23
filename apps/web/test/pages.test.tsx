@@ -14,6 +14,7 @@ import { Sleep } from '../src/pages/Sleep.js'
 import { SLEEP_PERIOD_MONTH } from './fixtures/sleepPeriod.js'
 import { ACTIVITY_PERIOD_MONTH } from './fixtures/activityPeriod.js'
 import { RECOVERY_PERIOD_MONTH } from './fixtures/recoveryPeriod.js'
+import { HEALTH_PERIOD_MONTH } from './fixtures/healthPeriod.js'
 import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { Nutrition } from '../src/pages/Nutrition.js'
@@ -116,15 +117,9 @@ const DASHBOARD_ROUTE = '/'
 // None of that existed in the render this file used to assert against, which resolved nothing.
 const DAYS = ['2026-08-10', '2026-08-11', '2026-08-12', '2026-08-13']
 const UNWORN_DAY = '2026-08-11'
-// The metrics whose UNWORN_DAY sits at that coverage floor. Emptied for one Health render below, so
-// the wear clause's plural ("0 days not worn") has a card to be read off as well as its singular.
-const UNWORN = { metrics: new Set(['heart_rate', 'spo2']) }
-// Recovery's Day tab, which is no period since its overview: it opens the dashboard on that day.
+// Recovery's and Health's Day tabs, which are no period since their overviews: each opens the
+// dashboard on that day. Two pages, so the cases below are a claim about the app, not about one file.
 const DAY_ROUTE = '/recovery?range=day&on=2026-08-13'
-// Health's own Day tab, on the same anchor and for the same reason. One page alone was mounted
-// here while five other pages carried the same flag, which is how Health.tsx shipped without it:
-// a second page settled on this range is what makes the Day tab tests below a claim about the
-// app rather than about one file.
 const HEALTH_DAY_ROUTE = '/health?range=day&on=2026-08-13'
 
 /**
@@ -178,11 +173,9 @@ function stubFetch(
             .map(({ date, i }) => seriesPoint(
               metric, date, metric.startsWith('sleep_') ? 420 + i * 5 : 60 + i * 7,
               {
-                // The one day heart rate and oxygen are at the derivation's coverage floor, which is
-                // what gives the wear clause a singular to render (see the unworn day assertions
-                // below). Oxygen since M10b: the Activity steps heatmap that carried the clause
-                // after M9b went with the Activity overview, and Health's oxygen range carries it now.
-                ...(UNWORN.metrics.has(metric) && date === UNWORN_DAY ? { coverage: 1 / 24 } : {}),
+                // The one day heart rate is at the derivation's coverage floor, which is what gives
+                // Recovery's heart rate range a day its table can honestly call unworn.
+                ...(metric === 'heart_rate' && date === UNWORN_DAY ? { coverage: 1 / 24 } : {}),
                 sourceMix: JSON.stringify([{ source: 'watch', hours: 24 }]),
                 // Null is as real on the wire as a stamp is (personQuery.ts: a row derived before
                 // M3b added the column), and this is the one stub that exercises that half.
@@ -215,6 +208,8 @@ function stubFetch(
     if (url.includes('/activity/period')) return json(ACTIVITY_PERIOD_MONTH)
     // The Recovery overview's one read, the same way. Its heart rate range still reads /series.
     if (url.includes('/recovery/period')) return json(RECOVERY_PERIOD_MONTH)
+    // The Health overview's one read, the same way. Its oxygen range still reads /series.
+    if (url.includes('/health/period')) return json(HEALTH_PERIOD_MONTH)
     if (url.includes('/sleep/nights')) {
       const start = Date.parse('2026-08-12T23:00:00Z')
       return json({
@@ -356,32 +351,25 @@ const pages = {
   // cards' worth of coverage.
   Account: await settledAccount('en'),
 }
-// Recovery and Health rather than the Dashboard this used to settle in Dutch: Recovery carries the
-// heart rate range chart whose table states absence (it moved there from the Dashboard), and
-// Health the oxygen range whose basis carries the wear clause (Activity's steps heatmap did until
-// the Activity overview, M10b). Health again with no day at the coverage floor, for the clause's
-// plural, which no other card on these pages can print.
+// Recovery rather than the Dashboard this used to settle in Dutch: it carries the heart rate range
+// chart whose table states absence (it moved there from the Dashboard).
 const recoveryNl = await settledRecovery('nl')
-const healthNl = await settledHealth('nl')
-UNWORN.metrics.delete('spo2')
-const healthAllWorn = await settledHealth('en')
-const healthAllWornNl = await settledHealth('nl')
-UNWORN.metrics.add('spo2')
 // Settled inside the same stub window as `pages`/`recoveryNl` above, rather than inside an `it`
 // after `restore()` runs below: every other settledPage call in this file happens while stubFetch
 // is installed, and the Day tab tests want the same real, resolved render those already get, not
-// a fresh mount racing the unstubbed global fetch. Recovery's Day tab is read off the address it
-// left the reader at.
+// a fresh mount racing the unstubbed global fetch. Recovery's and Health's Day tabs are read off the
+// address they left the reader at.
 await settledPage(Recovery, DAY_ROUTE, 'en')
 const recoveryDayAddress = `${window.location.pathname}${window.location.search}`
-const healthDay = await settledPage(Health, HEALTH_DAY_ROUTE, 'en')
+await settledPage(Health, HEALTH_DAY_ROUTE, 'en')
+const healthDayAddress = `${window.location.pathname}${window.location.search}`
 const glance = await settledPage(Dashboard, DASHBOARD_ROUTE, 'en')
 restore()
 
 // Whether a page carries at least one dense, by-position chart that draws an explicit absence
 // mark for a calendar day nothing answered (Recovery's HeartRateRange; on Activity since M10b the
 // intensity and zone minute bars, whose tables row every day of the period's read). Recovery is true since M9b, when the heart rate range card moved there from the
-// Dashboard, and stays true on its overview, whose strips are the server's points. An ordinary Sparkline, which is every per-metric tile chart on Weight and Health,
+// Dashboard, and stays true on its overview, whose strips are the server's points. An ordinary Sparkline, which is every per-metric tile chart on Weight,
 // builds its accessible table straight from the points a query actually returned (SeriesPoint.value
 // is never null, so there is no gap value to render a word for; see useSeries.ts's own comment),
 // not from a dense day-by-day array with a placeholder for the days it left out. Sleep's other two
@@ -396,7 +384,7 @@ restore()
 // nothing, the same reason Activity's own distance and floors cards cannot either despite steps,
 // right beside them, being able to through the one chart that draws densely.
 //
-// Health is true for the same reason Dashboard's heart rate range card is: Spo2Range (Health.tsx)
+// Health is true for the same reason Dashboard's heart rate range card is: Spo2Range (health/Spo2RangeCard.tsx)
 // is built the same way HeartRateRange is, one day per date in the range looked up by localDate
 // with a null left where a request answered nothing, and it draws the same markPoint/markLine
 // absence marks HeartRateRange does over that gap. Unlike Weight's metrics, spo2 is also
@@ -441,12 +429,13 @@ const IS_CHART_PAGE: Record<string, boolean> = {
   Nutrition: false, Notes: false, Settings: false, Account: false,
 }
 
-// Whether a chart page draws change badges. Sleep and Activity stopped in M10b, Recovery with its
-// own overview: an overview page leads with the period against its usual and says the change
+// Whether a chart page draws change badges. Sleep and Activity stopped in M10b, Recovery and Health
+// with their own overviews: an overview page leads with the period against its usual and says the change
 // against the period before in words, and every first-half/second-half percentage went
-// (sleep-page.test.tsx, activity.test.tsx and recovery.test.tsx hold each to drawing none).
+// (sleep-page.test.tsx, activity.test.tsx, recovery.test.tsx and health-page.test.tsx hold each to
+// drawing none).
 const HAS_DELTAS: Record<string, boolean> = {
-  Activity: false, Recovery: false, Sleep: false, Health: true, Weight: true,
+  Activity: false, Recovery: false, Sleep: false, Health: false, Weight: true,
   Nutrition: false, Notes: false, Settings: false, Account: false,
 }
 
@@ -531,7 +520,7 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
   // conditional on a query answering, so this one alternation sees every key it has.
   //
   // [a-zA-Z0-9], not [a-zA-Z]: a key path segment can carry a digit (health.spo2Range,
-  // health.dailySpo2, charts.spo2Tooltip all do), and the letters-only class could not see past
+  // charts.spo2Tooltip both do), and the letters-only class could not see past
   // one. Renaming health.spo2Range.label to a raw key used to render
   // `<span class="label">health.spo2Range.label</span>` straight into the settled HTML with this
   // test still green, because "spo2Range" broke the match at the digit and the regex never
@@ -679,91 +668,17 @@ describe('chart tables follow the active language', () => {
   // coverage, once Sleep left this file's static-render harness (see the comment above `pages`).
 })
 
-// These ran against the old Dashboard's tiles until M9b, then Activity's until its overview (M10b)
-// left the series for one judged read. Health carries the same shapes now: its cards count against
-// the same stubbed week, and its oxygen range's basis carries the wear clause over an oxygen day at
-// the coverage floor (and, settled with none there, the plural "0 days").
-describe('the wear clause', () => {
-  const html = pages.Health
-
-  it('counts the basis against every calendar day in the period, not the days that answered', () => {
-    // The stubbed week is seven calendar days and DAYS answers four of them, so every card reads
-    // "4 of 7": the denominator is the range and the numerator is the rows the headline figure was
-    // actually computed from.
-    expect(html).toContain('4 of 7 days')
-    expect(html).not.toMatch(/(\d+) of \1 days/)
-  })
-
-  // The numerator, which the denominator assertion above cannot see. Five wear-clause templates
-  // led with the worn count against the dense calendar denominator, so heart rate read "mean, 3 of
-  // 7 days, 1 day not worn" over a mean taken across all four reporting days: the stated count was
-  // not the count the number came from, and nothing on the card said which of the two it was.
-  // Falsifiable in the direction that matters, since reverting any of those templates to the worn
-  // count brings 3 back for this exact fixture (heart_rate has one day at the coverage floor).
-  it('leads with the days the figure was computed from, not the worn subset of them', () => {
-    expect(html).toContain('4 of 7 days, 1 day not worn')
-    expect(html).not.toContain('3 of 7 days')
-  })
-
-  // The wear clause was structurally always zero until the coverage fix, so it only ever rendered
-  // its plural and nothing noticed it had no singular. Oxygen has exactly one day at the
-  // derivation's coverage floor in the stubbed week (the singular), and none in the second render
-  // (the plural "0 days").
-  it('counts one unworn day in the singular and none in the plural', () => {
-    expect(html).toContain('1 day not worn')
-    expect(html).not.toContain('1 days not worn')
-    expect(healthAllWorn).toContain('0 days not worn')
-  })
-
-  it('picks the Dutch singular and plural too, not one form for both', () => {
-    expect(healthNl).toContain('1 dag niet gedragen')
-    expect(healthNl).not.toContain('1 dagen niet gedragen')
-    expect(healthAllWornNl).toContain('0 dagen niet gedragen')
-  })
-
-})
-
-// With from === to the daily series holds one point, and emptyState's only guard is length === 0,
-// so before this every metric card on all six pages drew a single dot on the Day tab. The daily
-// chart's own accessible name is the discriminator: it is an existing catalogue string, so this
-// assertion cannot be satisfied by whatever copy the new chart happens to get.
+// With from === to a daily series holds one point, and a card drew a single dot for it on every page.
+// A day is no period on an overview: its Day tab opens the dashboard on that day.
 describe('Day tab', () => {
-  // Recovery held these cases until its overview: a day is no period there, so its Day tab opens
-  // the dashboard on that day, which carries the day's own heart rate trace, and draws nothing of
-  // its own to swap a chart out of (recovery.test.tsx holds the rest of it).
+  // The dashboard carries the day's own figures and heart rate trace, so neither page draws anything
+  // of its own to swap a chart out of (recovery.test.tsx and health-page.test.tsx hold the rest).
   it('opens the dashboard on that day from Recovery', () => {
     expect(recoveryDayAddress).toBe('/?day=2026-08-13')
   })
 
-  // Health was the sixth page and the one this branch missed: both its cards passed no oneDayRange
-  // at all, so on ?range=day the spo2 card still drew a one point Spo2Range under a label promising
-  // a range "through {period}", and daily_spo2 still drew a one point Sparkline. Each chart's own
-  // accessible name is the discriminator, as the describe's own comment says: they are
-  // existing catalogue strings, so neither assertion can be satisfied by whatever copy replaces the
-  // chart.
-  it('replaces the spo2 range chart on a one day range', () => {
-    expect(healthDay).not.toContain('Daily oxygen saturation minimum, mean and maximum through')
-  })
-
-  it('replaces the daily spo2 sparkline on a one day range', () => {
-    expect(healthDay).not.toContain('Daily oxygen saturation summary through')
-  })
-
-  // Both cards, not one: a page that swapped the range chart and left the sparkline (or the other
-  // way round) still passes each single assertion above on its own, and a figure count is what
-  // catches the half done case. Health draws exactly two figures on a week and neither survives the
-  // Day tab, so this is zero rather than merely fewer.
-  it('draws no chart figures at all on a one day range, both cards swapped', () => {
-    expect((healthDay.match(/<figure/g) ?? []).length).toBe(0)
-    expect((pages.Health.match(/<figure/g) ?? []).length).toBeGreaterThan(1)
-  })
-
-  // The distinction the Day tab's cards are held to: the number, its delta and the basis line all
-  // stay, only the chart goes, and a day carrying real data is never described as empty.
-  it('keeps the Health cards\' own numbers on a one day range', () => {
-    expect(healthDay).toContain('<div class="value">')
-    expect(healthDay).not.toContain('No data yet')
-    expect(healthDay).toContain('A single day has no trend to plot.')
+  it('opens the dashboard on that day from Health', () => {
+    expect(healthDayAddress).toBe('/?day=2026-08-13')
   })
 })
 
@@ -867,15 +782,16 @@ describe('annotate wiring', () => {
 
 // Task 11b's own coverage: until this task useAnnotations issued GET /notes and GET /events on
 // every page and every range change and threw both away, the gap task-11b's own brief names.
-// Health, where every chart on the page reads the same day level annotations, so a note or an
-// event landing on all of them (or on none) is unambiguous. It was Recovery until its overview,
-// whose strips draw the server's points and carry no notes, the way Sleep's and Activity's do; only
-// its heart rate range still reads them (annotate wiring, above).
+// Weight, where every chart on the page reads the same day level annotations, so a note or an
+// event landing on all of them (or on none) is unambiguous. It was Recovery and then Health until
+// their overviews, whose charts carry no notes or events, the way Sleep's and Activity's do; only
+// Recovery's heart rate range and Health's oxygen range still read their own overrides (annotate
+// wiring, above).
 describe('notes and events reach the charts', () => {
   const DATE = '2026-08-11'
   const NOTE_BODY = 'felt off today'
 
-  async function mountHealthWithDayAnnotations(): Promise<{ html: string, cleanup: () => void }> {
+  async function mountWeightWithDayAnnotations(): Promise<{ html: string, cleanup: () => void }> {
     const restore = stubFetch(
       [],
       [{ id: 'n1', localDate: DATE, body: NOTE_BODY, updatedAtMs: 0 }],
@@ -889,11 +805,11 @@ describe('notes and events reach the charts', () => {
     const root = createRoot(container)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     client.setQueryData(queryKeys.session(), PERSON)
-    window.history.replaceState(null, '', HEALTH_ROUTE)
+    window.history.replaceState(null, '', WEIGHT_ROUTE)
 
     act(() => {
       root.render(
-        <I18nProvider lng="en"><QueryClientProvider client={client}><Health /></QueryClientProvider></I18nProvider>,
+        <I18nProvider lng="en"><QueryClientProvider client={client}><Weight /></QueryClientProvider></I18nProvider>,
       )
     })
     await flush(client, () => container.innerHTML)
@@ -910,11 +826,11 @@ describe('notes and events reach the charts', () => {
 
   // The density judgment call task-11b's report states: a note or an event carries no metric of
   // its own (unlike an override), so it reaches every chart on the page rather than being
-  // arbitrarily attached to whichever card happens to share its date. Health draws exactly
+  // arbitrarily attached to whichever card happens to share its date. Weight draws exactly
   // two charts, neither of which the note or the event above targets by metric, so both
   // carrying the same date's mark is the decision under test, not an accident of the fixture.
   it('carries a note onto every chart on the page, not just one', async () => {
-    const { html, cleanup } = await mountHealthWithDayAnnotations()
+    const { html, cleanup } = await mountWeightWithDayAnnotations()
     try {
       const chartTables = [...html.matchAll(/<table class="sr-only">[\s\S]*?<\/table>/g)].map((m) => m[0])
       expect(chartTables).toHaveLength(2)
@@ -932,7 +848,7 @@ describe('notes and events reach the charts', () => {
   // the same row, joined, rather than one silently replacing the other the way a find() (instead
   // of the filter+join every chart table now uses) would.
   it('translates a seed event kind and joins it with a note sharing its date', async () => {
-    const { html, cleanup } = await mountHealthWithDayAnnotations()
+    const { html, cleanup } = await mountWeightWithDayAnnotations()
     try {
       const firstTable = html.match(/<table class="sr-only">[\s\S]*?<\/table>/)?.[0]
       if (!firstTable) throw new Error('no accessible table rendered')

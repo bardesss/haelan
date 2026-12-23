@@ -12,6 +12,16 @@ import { sourceParam } from '../controls/source.js'
  * cheaper to fix now than after Activity and Sleep copy it a third and fourth time.
  */
 
+/** Every calendar day from `from` to `to`, both included: the days a page's charts are drawn along. */
+export function datesBetween(from: string, to: string): string[] {
+  const dates: string[] = []
+  const end = Date.parse(`${to}T00:00:00Z`)
+  for (let cursor = Date.parse(`${from}T00:00:00Z`); cursor <= end; cursor += 86_400_000) {
+    dates.push(new Date(cursor).toISOString().slice(0, 10))
+  }
+  return dates
+}
+
 // sourceMix is nullable, and when present is JSON this app did not itself just produce
 // (packages/core/src/derive/merge.ts's encodeMix writes it, but a row from an older mapping
 // version or a hand edited value is just a string as far as this reads it): a malformed value

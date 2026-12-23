@@ -1,16 +1,17 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from '../i18n/index.js'
-import { withQuery } from '../router.js'
 import { Card } from '../components/Card.js'
 import { EmptyState } from '../components/EmptyState.js'
 import { AnnotatePanel } from '../components/AnnotatePanel.js'
 import type { AnnotateTarget } from '../components/AnnotatePanel.js'
+import { dashboardLink } from '../controls/deepLink.js'
 import { ALL_SOURCES } from '../controls/source.js'
 import { useRecoveryPeriod } from '../data/usePeriodRead.js'
 import type { PeriodStripPoint } from '../data/periodTypes.js'
 import { useAnnotations } from '../data/useAnnotations.js'
 import { annotationsFor, overridesByMetric } from '../data/chartAnnotations.js'
 import type { MetricGroup } from '../data/useMetricGroups.js'
+import { datesBetween } from '../data/pageShell.js'
 import { verdictTone } from '../charts/base.js'
 import { formatLocalDateRange } from '../format.js'
 import { formatLongDate } from './dashboard/glanceText.js'
@@ -35,18 +36,6 @@ const EXPORT_METRICS = ['resting_heart_rate', 'daily_hrv', 'respiratory_rate', '
 const LAST_YEAR_GROUPS: readonly MetricGroup[] = []
 const HEART_RATE = 'heart_rate'
 
-/** The dashboard on a day: the Day tab's page, and a day point's. */
-const dayHref = (localDate: string) => withQuery('/', { day: localDate })
-
-function datesBetween(from: string, to: string): string[] {
-  const dates: string[] = []
-  const end = Date.parse(`${to}T00:00:00Z`)
-  for (let cursor = Date.parse(`${from}T00:00:00Z`); cursor <= end; cursor += 86_400_000) {
-    dates.push(new Date(cursor).toISOString().slice(0, 10))
-  }
-  return dates
-}
-
 /**
  * The Recovery overview: the period's recovery index against the usual for a period that long,
  * what stood out (its highest and lowest days, the change against the period before, and the input
@@ -67,7 +56,7 @@ function datesBetween(from: string, to: string): string[] {
 export function Recovery() {
   const { t, i18n } = useTranslation()
   const language = i18n.language
-  const page = usePeriodSource(dayHref)
+  const page = usePeriodSource(dashboardLink)
   const { controls, source } = page
   const query = useRecoveryPeriod({ range: controls.tab, anchor: controls.anchor, source })
   const { range, header, alone, gate } = usePeriodShell({
@@ -129,7 +118,7 @@ export function Recovery() {
     }))
     return (
       <PointPanel title={formatLongDate(point.from, language)} rows={[score, ...inputs]}
-        open={{ to: dayHref(point.from), text: t('recovery.period.panel.openDay') }}
+        open={{ to: dashboardLink(point.from), text: t('recovery.period.panel.openDay') }}
         onAnnotate={() => { close(); setAnnotateTarget({ scope: 'day', localDate: point.from }) }}
         annotateText={t('recovery.period.panel.annotate')}
         onClose={close} />

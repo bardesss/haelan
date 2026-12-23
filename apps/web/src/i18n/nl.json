@@ -298,26 +298,61 @@
   },
   "health": {
     "title": "Gezondheid",
-    "units": {
-      "percent": "Percentage",
-      "percentShort": "%"
-    },
     "spo2Range": {
       "label": "Zuurstofsaturatiebereik",
-      "basis": "dagelijks minimum, gemiddelde en maximum, {{reported}} van {{total}} dagen, {{readings}}",
-      "basisWorn_one": "dagelijks minimum, gemiddelde en maximum, {{reported}} van {{total}} dagen, {{count}} dag niet gedragen, {{readings}}",
-      "basisWorn_other": "dagelijks minimum, gemiddelde en maximum, {{reported}} van {{total}} dagen, {{count}} dagen niet gedragen, {{readings}}",
-      "readings_one": "{{count}} meting",
-      "readings_other": "{{count}} metingen",
       "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
     },
-    "dailySpo2": {
-      "label": "Dagelijkse zuurstofsaturatie",
-      "basis": "gemiddelde, {{reported}} van {{total}} dagen",
-      "chartLabel": "Dagelijkse samenvatting van de zuurstofsaturatie in {{period}}"
-    },
-    "insights": {
-      "dailySpo2": "Dagelijkse zuurstofsaturatie, deze periode tegenover de vorige"
+    "period": {
+      "hero": "Waarden buiten je gebruikelijke bereik",
+      "value": "{{outside}} van {{of}}",
+      "verdict": "buiten je gebruikelijke bereik {{window}}",
+      "noUsual": "Nog geen gebruikelijke waarde: {{vitals}}",
+      "tooFew": "Nog te weinig dagen: {{vitals}}",
+      "average": "Gemiddeld {{value}} per dag",
+      "averageJudged": "Gemiddeld {{value}} per dag, {{verdict}}",
+      "most": "Meeste: {{outside}} van {{of}} op {{date}}",
+      "caption": {
+        "daily": "elke dag {{period}}",
+        "weekly": "elke week, als gemiddelde"
+      },
+      "hint": {
+        "daily": "tik op een dag voor de waarden",
+        "weekly": "tik op een week voor de gemiddelden"
+      },
+      "lines": {
+        "daily": "elk lijntje: elke dag {{period}} · band = je gebruikelijke dag",
+        "weekly": "elk lijntje: elke week, het gemiddelde van haar dagen · band = je gebruikelijke week"
+      },
+      "panel": {
+        "day": "{{outside}} buiten je gebruikelijke bereik",
+        "week": "gemiddeld {{value}} per dag buiten je gebruikelijke bereik",
+        "openDay": "Bekijk dag",
+        "annotate": "Notitie of gebeurtenis toevoegen"
+      },
+      "other": "Ook gemeten",
+      "otherDays_one": "{{count}} dag met een meting",
+      "otherDays_other": "{{count}} dagen met een meting",
+      "glucose": "Bloedglucose",
+      "bodyTemperature": "Lichaamstemperatuur",
+      "how": {
+        "title": "Hoe deze controle werkt",
+        "counts": "Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de {{days}} dagen vóór elke dag. Een dag telt mee zodra er minstens {{min}} te vergelijken zijn. Het aantal bovenaan vergelijkt de hele periode met eerdere periodes van dezelfde lengte.",
+        "common": "Buiten je gebruikelijke bereik vallen is heel gewoon: ongeveer twee op de drie gewone dagen vallen erbinnen, en een meting kan er ook aan de goede kant buiten vallen. Daarom wordt het aantal per dag vergeleken met jouw gebruikelijke aantal.",
+        "medical": "Dit is geen medische beoordeling.",
+        "bodyAge": "Lichaamsleeftijd"
+      },
+      "emptyTitle": "Geen gezondheidsmetingen in deze periode",
+      "emptyDetail": "Deze pagina vult zich zodra een apparaat of app rusthartslag, HRV, ademhaling, zuurstof, huidtemperatuur, bloedglucose of lichaamstemperatuur doorgeeft.",
+      "range": {
+        "basis": "{{lines}} · {{readings}}",
+        "lines": {
+          "daily": "dagelijks minimum, gemiddelde en maximum, elke dag {{period}}",
+          "weekly": "elke week {{period}}: het laagste dagminimum, het gemiddelde van haar dagen en het hoogste dagmaximum"
+        },
+        "readings_one": "{{amount}} meting",
+        "readings_other": "{{amount}} metingen",
+        "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
+      }
     }
   },
   "weight": {
@@ -792,9 +827,6 @@
       "none": "geen",
       "notStaged": "Deze nacht is niet in fasen ingedeeld, dus is er niets te tellen."
     },
-    "filled": {
-      "note": "Geschat op basis van het gemiddelde over de dag, niet het eigen dagoverzicht van het apparaat"
-    },
     "hrTooltip": {
       "mean": "gemiddeld {{value}} {{unit}}",
       "range": "bereik {{min}} tot {{max}} {{unit}}"
@@ -803,7 +835,8 @@
       "bpm": "bpm",
       "percent": "%",
       "milliseconds": "ms",
-      "celsius": "°C"
+      "celsius": "°C",
+      "milligramsPerDecilitre": "mg/dL"
     },
     "tooltip": {
       "line": "{{label}}: {{value}}"
@@ -814,8 +847,8 @@
     "spo2Tooltip": {
       "mean": "gemiddeld {{value}}%",
       "range": "bereik {{min}} tot {{max}}%",
-      "count_one": "{{count}} meting",
-      "count_other": "{{count}} metingen"
+      "count_one": "{{amount}} meting",
+      "count_other": "{{amount}} metingen"
     },
     "event": {
       "withNote": "{{kind}}: {{note}}",
@@ -2027,6 +2060,7 @@
       "quarter": "tot nu toe; gebruikelijk {{value}} per 3 maanden",
       "year": "tot nu toe; gebruikelijk {{value}} per jaar"
     },
+    "rowLink": "{{label}}, op {{page}}",
     "panel": {
       "within": "binnen je gebruikelijke bereik",
       "close": "Sluiten"

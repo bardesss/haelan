@@ -48,7 +48,7 @@
 // resting from, and a bad night is actually short.
 //
 // Deterministic by construction: mulberry32 streams seeded once from the one seed (the day's
-// shared stream, and one each for the night page's and the workout page's readings), each
+// shared stream, and one each for the readings added to it later, such as the night page's), each
 // consumed in a fixed order, and nothing here ever reaches for Math.random. The same seed
 // produces the same bytes today and a year from now, which is the property both this unit's
 // rehearsal and the next unit's screenshots depend on.
@@ -691,6 +691,18 @@ function activeZoneMinutesPoint(o: {
   }
 }
 
+// Seeds the stream the occasional readings draw from (see putSpotReadings).
+const SPOT_STREAM = 0x73706f74
+// When each is taken, in days back from the last one and the local hour: glucose before breakfast
+// and, three days later, after lunch; a body temperature on a morning. Both glucose days fall in the
+// last week, so the demo's most recent week and month each show one.
+const SPOT_GLUCOSE: ReadonlyArray<{ daysBack: number, hour: number, mgPerDl: [number, number] }> = [
+  { daysBack: 5, hour: 7.75, mgPerDl: [82, 101] },
+  { daysBack: 2, hour: 14.5, mgPerDl: [98, 134] },
+]
+const SPOT_TEMPERATURE: { daysBack: number, everyDays: number, hour: number, celsius: [number, number] } =
+  { daysBack: 3, everyDays: 21, hour: 8.25, celsius: [36.3, 37.1] }
+
 // Seeds the night page's own stream (see nightRand in seedArchive). Any fixed nonzero value would
 // do; XORed into the caller's seed, a different seed still gets a different night stream.
 const NIGHT_STREAM = 0x6e696768
@@ -787,6 +799,13 @@ export interface SeedArchiveInput {
    * payload is what it was. scripts/seed-demo.mjs is the one caller.
    */
   dailyVo2Max?: boolean
+  /**
+   * Opt-in and false by default: the readings a person takes now and then, blood glucose twice a
+   * week and a body temperature every third week, for the Health page's "Also measured". Drawn from
+   * a stream of their own, so every other payload is what it was. Counted back from the last day
+   * and never on it, so lastDayUntilMs has nothing to cut. scripts/seed-demo.mjs is the one caller.
+   */
+  spotReadings?: boolean
 }
 
 export interface SeedArchiveResult { payloads: number }
@@ -829,6 +848,8 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   const SLEEP_TEMPERATURE = requireType('daily-sleep-temperature-derivations')
   const SLEEP_BREATHING = requireType('respiratory-rate-sleep-summary')
   const HEART_RATE_ZONES = requireType('daily-heart-rate-zones')
+  const BLOOD_GLUCOSE = requireType('blood-glucose')
+  const CORE_BODY_TEMPERATURE = requireType('core-body-temperature')
 
   const rand = mulberry32(input.seed ?? DEFAULT_SEED)
   // The night page's readings (the provider's sleep summary, the night's five-minute heart rate,
@@ -1332,10 +1353,32 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
     }
   }
 
+  if (input.spotReadings) putSpotReadings()
+
   putRollups(TOTAL_CALORIES, totalCaloriesWindows)
   putRollups(FLOORS, floorsWindows)
 
   return { payloads }
+
+  /** The readings `spotReadings` asks for, a payload each, oldest first. */
+  function putSpotReadings(): void {
+    const spotRand = mulberry32((input.seed ?? DEFAULT_SEED) ^ SPOT_STREAM)
+    const reading = (t: DataType, dayStart: number, hour: number, value: number): void => {
+      const atMs = dayStart + hour * HOUR_MS
+      put(t, dayStart, dayStart + DAY_MS, [samplePoint({
+        payloadKey: t.payloadKey, valuePath: t.valuePath, value,
+        physicalTime: new Date(atMs).toISOString(), utcOffset: amsterdamOffset(atMs),
+      })])
+    }
+    for (let daysBack = input.days - 1; daysBack > 0; daysBack--) {
+      const dayStart = input.endMs - (daysBack + 1) * DAY_MS
+      const glucose = SPOT_GLUCOSE.find((slot) => slot.daysBack === daysBack % 7)
+      if (glucose) reading(BLOOD_GLUCOSE, dayStart, glucose.hour, Math.round(range(spotRand, ...glucose.mgPerDl)))
+      if (daysBack % SPOT_TEMPERATURE.everyDays === SPOT_TEMPERATURE.daysBack) {
+        reading(CORE_BODY_TEMPERATURE, dayStart, SPOT_TEMPERATURE.hour, Number(range(spotRand, ...SPOT_TEMPERATURE.celsius).toFixed(1)))
+      }
+    }
+  }
 
   /**
    * PHONE_WORKOUT, as the companion would upload it: the exercise (type and interval, nothing

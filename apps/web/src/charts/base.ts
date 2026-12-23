@@ -323,7 +323,8 @@ export function dayTableRows(input: {
   labels: readonly string[]
   excluded: readonly string[]
   annotations: readonly Annotation[]
-  format: (value: number | null, absent: string) => string
+  /** A row's own reading comes with its index; the columns beside it come without one. */
+  format: (value: number | null, absent: string, index?: number) => string
   t: Translate
   episodic?: boolean
   trend?: readonly (number | null)[]
@@ -362,7 +363,7 @@ export function dayTableRows(input: {
       // day is blank because of something they did rather than because the device never reported.
       // "no reading" is the honest cell only for the second of those.
       const absent = t(isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
-      const cell = format(v, absent)
+      const cell = format(v, absent, i)
       return [date, cell, ...(hasTrend ? [format(trend?.[i] ?? null, absent)] : []),
         ...(lastYear !== undefined ? [format(lastYear[i] ?? null, t('charts.absence.noReading'))] : []),
         ...(reference !== undefined ? [format(reference[i] ?? null, t('charts.absence.noReading'))] : []),

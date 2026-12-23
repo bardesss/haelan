@@ -7,6 +7,8 @@ import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatLocalDate, formatMetricValue, formatNumber } from '../format.js'
+import type { PeriodAxis } from './barAxis.js'
+import { pointName } from './weekGroups.js'
 
 /**
  * A second copy of HeartRateRange's shape, not a rename of it. HeartRateRange names its own
@@ -27,12 +29,18 @@ export type Spo2Day = {
   count: number | null
 }
 
+/** A point of the range: a day, or on 3 months and Year a week, which carries its last day in `to`. */
+type RangePoint = Spo2Day & { to?: string }
+
 type Props = {
-  days: Spo2Day[]
+  /** The points, one per category: days, or weeks on 3 months and Year. */
+  days: RangePoint[]
   annotations: { date: string; text: string }[]
   excluded: string[]
   label: string
   onPointClick?: (localDate: string) => void
+  /** The x labels an overview page prints (periodAxisLabels), in place of the day numbers; keep it stable. */
+  axis?: PeriodAxis
 }
 
 /**
@@ -49,8 +57,10 @@ export function spo2RangePointDate(
   return days[event.dataIndex]?.date
 }
 
-export function Spo2Range({ days, annotations, excluded, label, onPointClick }: Props) {
+export function Spo2Range({ days, annotations, excluded, label, onPointClick, axis }: Props) {
   const { t, i18n } = useTranslation()
+  // Weeks are named as weeks in the table's first column.
+  const weekly = days[0]?.to !== undefined
 
   // Memoised, and read by both `build` and `onClick`, for the reason DayMarks' own doc comment
   // gives: the echarts entries and the click lookup have to come off the one list or they can
@@ -88,7 +98,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick }: 
           const day = days[p.dataIndex]
           if (!day) return ''
           if (day.mean === null || day.min === null || day.max === null) {
-            return tip`${day.date}<br/>${t('charts.absence.noReading')}`
+            return tip`${pointName(day)}<br/>${t('charts.absence.noReading')}`
           }
           // Every number here goes through formatMetricValue/formatNumber before it ever reaches
           // t(), the same rule hrTooltip.ts states: a raw /series float reaching a reader
@@ -97,21 +107,22 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick }: 
           const mean = formatMetricValue(day.mean, 'spo2', i18n.language, '')
           const min = formatMetricValue(day.min, 'spo2', i18n.language, '')
           const max = formatMetricValue(day.max, 'spo2', i18n.language, '')
-          // The one exception to the rule two lines up: `count` is the name i18next reads to pick
-          // between charts.spo2Tooltip.count_one and _other, and it only looks at that name when
-          // the option is a genuine number. formatNumber's own return type is a string, which is
-          // right for every value above (each is inert text by the time t() sees it) and wrong
-          // here specifically, since a preformatted "1" would make i18next skip plural selection
-          // and always fall through to _other ("1 readings"). day.count is already a whole number
-          // (packages/core/src/derive/metrics.ts's own `count` agg), so nothing here needs
-          // rounding or locale grouping; ?? 0 only guards the type (min/max/mean gate null above,
-          // but count is not itself part of that guard) and is never expected to fire in practice.
-          return tip`${day.date}<br/>${t('charts.spo2Tooltip.mean', { value: mean })}`
+          // Two options for one number. `count` is the name i18next reads to pick between
+          // charts.spo2Tooltip.count_one and _other, and only when it is a genuine number: a
+          // preformatted "1" would always fall through to _other ("1 readings"). `amount` is what
+          // is printed, grouped as the table and the caption group it, since a week's readings run
+          // to thousands. ?? 0 only guards the type (min/max/mean gate null above, but count is not
+          // itself part of that guard) and is never expected to fire in practice.
+          const count = day.count ?? 0
+          return tip`${pointName(day)}<br/>${t('charts.spo2Tooltip.mean', { value: mean })}`
             + tip`<br/>${t('charts.spo2Tooltip.range', { min, max })}`
-            + tip`<br/>${t('charts.spo2Tooltip.count', { count: day.count ?? 0 })}`
+            + tip`<br/>${t('charts.spo2Tooltip.count', { count, amount: formatNumber(count, 0, i18n.language, '') })}`
         },
       },
-      xAxis: { type: 'category' as const, data: days.map((d) => d.date.slice(8)), ...base.labelledAxis },
+      xAxis: {
+        type: 'category' as const, data: axis?.data ?? days.map((d) => d.date.slice(8)), ...base.labelledAxis,
+        ...(axis && { axisLabel: { ...base.axisLabel, interval: (index: number) => axis.shown[index] === true } }),
+      },
       yAxis: { type: 'value' as const, scale: true, splitLine: base.splitLine, axisLabel: base.axisLabel },
       series: [
         { name: 'min', type: 'line' as const, data: days.map((d) => d.min), showSymbol: false, connectNulls: false,
@@ -127,11 +138,11 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick }: 
             // is gone to `atDate`, where it is drawn by position and needs no y, so everything left here is a day whose
             // mean is still drawn under its mark.
             //
-            // xAxis is the day's own array position, never `date.slice(8)`: the axis itself is
-            // still labelled by day-of-month for display (below), but a category axis's
-            // markPoint/markLine `xAxis` resolves a string against that label by name, and the
-            // label repeats the moment a range crosses a month boundary. See this file's own top
-            // comment and HeartRateRange's identical note for the incident that made this the rule.
+            // xAxis is the day's own array position, never `date.slice(8)`: a category axis's
+            // markPoint/markLine `xAxis` resolves a string against the axis labels by name, and
+            // both sets repeat: day numbers once a range crosses a month boundary, `axis`'s month
+            // names from one week to the next. See this file's own top comment and HeartRateRange's
+            // identical note for the incident that made this the rule.
             data: marks.atValue.map((mark) => ({ name: 'excluded', xAxis: mark.index, yAxis: mark.value })) },
           markLine: { symbol: 'circle', lineStyle: { color: tokens.stageAwake, type: 'dashed' as const },
             label: { color: tokens.stageAwake, fontSize: base.axisLabel.fontSize, formatter: (p: { name: string }) => p.name },
@@ -146,7 +157,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick }: 
               ...(mark.excluded && { lineStyle: { color: tokens.excluded, type: 'solid' as const } }) })) } },
       ],
     }
-  }, [days, marks, t, i18n.language])
+  }, [days, marks, t, i18n.language, axis])
 
   const onClick = useCallback((event: ECElementEvent) => {
     const date = spo2RangePointDate(days, marks, event)
@@ -169,7 +180,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick }: 
     <ChartFigure label={label} host={host} style={style} tap={tap}
       table={{
         columns: [
-          t('charts.columns.date'), t('charts.columns.minimum'), t('charts.columns.mean'),
+          t(weekly ? 'charts.columns.week' : 'charts.columns.date'), t('charts.columns.minimum'), t('charts.columns.mean'),
           t('charts.columns.maximum'), t('charts.columns.count'), t('charts.columns.note'),
         ],
         rows: days.map((d) => {
@@ -180,7 +191,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick }: 
           // every agg on it leaves together. See HeartRateRange.tsx's own copy of this rule.
           const absent = t(isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
           return [
-            d.date,
+            pointName(d),
             formatMetricValue(d.min, 'spo2', i18n.language, absent),
             formatMetricValue(d.mean, 'spo2', i18n.language, absent),
             formatMetricValue(d.max, 'spo2', i18n.language, absent),

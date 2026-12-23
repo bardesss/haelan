@@ -12,22 +12,40 @@ import type { Emphasised } from '../detail/periodText.js'
 import { EmphasisedText } from './EmphasisedText.js'
 
 /**
+ * A lead of the page's own in place of the figure's: the Health page leads with how many vitals are
+ * outside their usual, where the figure under it (its strip) is that count's average per day. The
+ * verdict and the strip's dots take no tone, since a count of vitals is neither good nor bad; each
+ * line takes its own. The strip is described by its caption: the verdict only finishes the value ("0 of
+ * 5", "outside your usual ..."), so read alone it would say the opposite.
+ */
+export interface HeroLead {
+  /** Null when there is nothing to count yet: the verdict then says why. */
+  value: string | null
+  verdict: string
+  lines: { text: string, tone: 'better' | 'worse' | 'is-out' | null }[]
+}
+
+/**
  * An overview page's lead, NightHero's markup over the period read (PATTERNS.md's "Overview
  * pages"): the period's figure in display type, the verdict against the usual for a period of that
  * length with the window that usual comes from (the one place a page names it), then the day
- * counts and what stood out, each a quiet line under the verdict. Beside them the strip of the period's points (its days, or on 3 months and Year its weeks), each shaded
- * with its own usual, toned by its own verdict, and a good one ringed.
+ * counts and what stood out, each a quiet line under the verdict. Beside them the strip of the
+ * period's points (its days, or on 3 months and Year its weeks), each shaded with its own usual,
+ * toned by its own verdict, and a good one ringed.
  *
  * A dot opens a small panel under the strip rather than a page: `panel` gives its contents for the
  * point, a PointPanel, which the hero closes through the `close` it is handed. The day-metric
  * exclude and annotate stay reachable from there.
  *
- * Nothing at all without a value, so the grid closes up. The strip's arrays and formatter are
+ * Nothing at all without a value, so the grid closes up, unless the page gives a `lead`: that
+ * replaces the figure's value, verdict and counts, and stands without a strip too. The strip's arrays and formatter are
  * memoised on the figure: a fresh one every render would rebuild the chart.
  */
-export function PeriodHero({ label, figure, noun, standout, caption, hint, note, lastYear, panel }: {
+export function PeriodHero({ label, figure, lead, noun, standout, caption, hint, note, lastYear, pointText, panel }: {
   label: string
   figure: PeriodFigure
+  /** Printed in place of the figure's own value, verdict and counts; `standout` still follows it. */
+  lead?: HeroLead
   noun: 'night' | 'day'
   /** From standoutLines, a line each; empty when nothing stood out. */
   standout: readonly Emphasised[]
@@ -40,6 +58,9 @@ export function PeriodHero({ label, figure, noun, standout, caption, hint, note,
   note?: string | null
   /** The same days a year earlier, aligned to the daily points; ignored when the strip is weekly. */
   lastYear?: (number | null)[]
+  /** A point's own words in the tooltip and the table, in place of its value; null keeps the value.
+   *  Stable, since the chart's formatter is memoised on it (the Health page's "4 of 5"). */
+  pointText?: (point: PeriodStripPoint) => string | null
   /** The PointPanel for a tapped point, and how it closes itself. */
   panel: (point: PeriodStripPoint, close: () => void) => ReactNode
 }) {
@@ -52,8 +73,12 @@ export function PeriodHero({ label, figure, noun, standout, caption, hint, note,
   // The good points' rings (Sparkline's pointMarks): the server's judged better, and nothing else.
   const marks = useMemo(() => points.map((point) => (point.judged === 'better' ? 'good' as const : undefined)), [points])
   const formatValue = useMemo(
-    () => (value: number | null, absent: string) => (value === null ? absent : formatFigureValue(figure, value, language, t)),
-    [figure, language, t],
+    () => (value: number | null, absent: string, index?: number) => {
+      if (value === null) return absent
+      const point = index === undefined ? undefined : points[index]
+      return (point === undefined ? null : pointText?.(point) ?? null) ?? formatFigureValue(figure, value, language, t)
+    },
+    [figure, points, pointText, language, t],
   )
   // The labels name the band drawn behind the points, the latest point's own usual (the dashboard's
   // "the day shown, the last step"), not the period's: that one is printed in the verdict, and as a
@@ -84,30 +109,33 @@ export function PeriodHero({ label, figure, noun, standout, caption, hint, note,
   const close = useCallback(() => setOpened(null), [])
   const open = opened === null || opened.period !== period ? undefined : points.find((point) => point.from === opened.from)
 
-  if (figure.value === null) return null
-  const { value, under } = periodValueLine(figure, language, t)
-  const verdict = periodVerdictLine(figure, language, t, { window: true })
-  const counts = dayCountsLine(figure, noun, t)
-  const tone = verdictTone(figure.judged, figure.standing)
+  if (figure.value === null && lead === undefined) return null
+  const { value, under } = lead === undefined ? periodValueLine(figure, language, t) : { value: lead.value, under: null }
+  const verdict = lead === undefined ? periodVerdictLine(figure, language, t, { window: true }) : lead.verdict
+  const counts = lead === undefined ? dayCountsLine(figure, noun, t) : null
+  const tone = lead === undefined ? verdictTone(figure.judged, figure.standing) : null
 
   return (
     <Card span={12} label={label}>
       <div className="dash-lead detail-hero">
         <div>
-          <div className="dash-headline detail-hero-value">{value}</div>
+          {value !== null && <div className="dash-headline detail-hero-value">{value}</div>}
           {under !== null && <p className="workout-hero-line">{under}</p>}
           {verdict !== null && (
             <p id={verdictId} className={tone === null ? 'detail-verdict' : `detail-verdict ${tone}`}>{verdict}</p>
           )}
           {counts !== null && <p className="workout-hero-line">{counts}</p>}
+          {lead?.lines.map((line, index) => (
+            <p key={index} className={line.tone === null ? 'workout-hero-line' : `workout-hero-line ${line.tone}`}>{line.text}</p>
+          ))}
           {standout.map((line, index) => <p key={index} className="workout-hero-line"><EmphasisedText line={line} /></p>)}
         </div>
         {strip !== null && (
           <div className="dash-lead-strip period-hero-strip">
-            <BasisContext.Provider value={verdict !== null ? verdictId : captionId}>
+            <BasisContext.Provider value={lead === undefined && verdict !== null ? verdictId : captionId}>
               <Sparkline values={strip.values} labels={strip.labels} label={label} unit={label} metric={figure.metric}
                 formatValue={formatValue} baseline={band} bands={strip.bands} bandLabels={bandLabels}
-                pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} pointMarks={marks}
+                pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} dotTones={lead === undefined} pointMarks={marks}
                 lastYear={strip.weekly ? undefined : lastYear} height={64} dots tableToggle={false} onPointClick={openAt} opensDay={opens} />
             </BasisContext.Provider>
             <div className="period-hero-captions">

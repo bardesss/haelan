@@ -298,26 +298,61 @@
   },
   "health": {
     "title": "Health",
-    "units": {
-      "percent": "Percent",
-      "percentShort": "%"
-    },
     "spo2Range": {
       "label": "Oxygen saturation range",
-      "basis": "daily minimum, mean and maximum, {{reported}} of {{total}} days, {{readings}}",
-      "basisWorn_one": "daily minimum, mean and maximum, {{reported}} of {{total}} days, {{count}} day not worn, {{readings}}",
-      "basisWorn_other": "daily minimum, mean and maximum, {{reported}} of {{total}} days, {{count}} days not worn, {{readings}}",
-      "readings_one": "{{count}} reading",
-      "readings_other": "{{count}} readings",
       "chartLabel": "Daily oxygen saturation minimum, mean and maximum through {{period}}"
     },
-    "dailySpo2": {
-      "label": "Daily oxygen saturation",
-      "basis": "mean, {{reported}} of {{total}} days",
-      "chartLabel": "Daily oxygen saturation summary through {{period}}"
-    },
-    "insights": {
-      "dailySpo2": "Daily oxygen saturation, this period against the last"
+    "period": {
+      "hero": "Vitals outside your usual",
+      "value": "{{outside}} of {{of}}",
+      "verdict": "outside your usual {{window}}",
+      "noUsual": "No usual yet: {{vitals}}",
+      "tooFew": "Too few days so far: {{vitals}}",
+      "average": "On average {{value}} a day",
+      "averageJudged": "On average {{value}} a day, {{verdict}}",
+      "most": "Most: {{outside}} of {{of}} on {{date}}",
+      "caption": {
+        "daily": "every day {{period}}",
+        "weekly": "every week, as its average"
+      },
+      "hint": {
+        "daily": "tap a day for its vitals",
+        "weekly": "tap a week for its averages"
+      },
+      "lines": {
+        "daily": "each line: every day {{period}} · band = your usual day",
+        "weekly": "each line: every week, the average of its days · band = your usual week"
+      },
+      "panel": {
+        "day": "{{outside}} outside your usual",
+        "week": "on average {{value}} a day outside your usual",
+        "openDay": "View day",
+        "annotate": "Add a note or an event"
+      },
+      "other": "Also measured",
+      "otherDays_one": "{{count}} day with a reading",
+      "otherDays_other": "{{count}} days with a reading",
+      "glucose": "Blood glucose",
+      "bodyTemperature": "Body temperature",
+      "how": {
+        "title": "How this check works",
+        "counts": "It counts five readings: resting heart rate, HRV, breathing rate, blood oxygen and skin temperature. Your usual is your own, from the {{days}} days before each day. A day counts once at least {{min}} of them can be compared. The number at the top compares the whole period with earlier periods of the same length.",
+        "common": "Being outside your usual is common: it holds only about two in three ordinary days, and a reading can be outside on the good side too. That is why the number per day is compared with your own usual number.",
+        "medical": "This is not a medical assessment.",
+        "bodyAge": "Body age"
+      },
+      "emptyTitle": "No health readings for this period",
+      "emptyDetail": "This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose or body temperature.",
+      "range": {
+        "basis": "{{lines}} · {{readings}}",
+        "lines": {
+          "daily": "daily minimum, mean and maximum, every day {{period}}",
+          "weekly": "every week {{period}}: its lowest daily minimum, the average of its days and its highest daily maximum"
+        },
+        "readings_one": "{{amount}} reading",
+        "readings_other": "{{amount}} readings",
+        "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum through {{period}}"
+      }
     }
   },
   "weight": {
@@ -792,9 +827,6 @@
       "none": "none",
       "notStaged": "This night was not staged, so there is nothing to total."
     },
-    "filled": {
-      "note": "Estimated from the intraday average, not the device's own daily summary"
-    },
     "hrTooltip": {
       "mean": "mean {{value}} {{unit}}",
       "range": "range {{min}} to {{max}} {{unit}}"
@@ -803,7 +835,8 @@
       "bpm": "bpm",
       "percent": "%",
       "milliseconds": "ms",
-      "celsius": "°C"
+      "celsius": "°C",
+      "milligramsPerDecilitre": "mg/dL"
     },
     "tooltip": {
       "line": "{{label}}: {{value}}"
@@ -814,8 +847,8 @@
     "spo2Tooltip": {
       "mean": "mean {{value}}%",
       "range": "range {{min}} to {{max}}%",
-      "count_one": "{{count}} reading",
-      "count_other": "{{count}} readings"
+      "count_one": "{{amount}} reading",
+      "count_other": "{{amount}} readings"
     },
     "event": {
       "withNote": "{{kind}}: {{note}}",
@@ -2027,6 +2060,7 @@
       "quarter": "so far; usual {{value}} per 3 months",
       "year": "so far; usual {{value}} a year"
     },
+    "rowLink": "{{label}}, on {{page}}",
     "panel": {
       "within": "within your usual",
       "close": "Close"

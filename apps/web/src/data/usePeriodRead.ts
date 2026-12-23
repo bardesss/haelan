@@ -3,10 +3,10 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { apiGet } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
-import type { ActivityPeriodData, PeriodRange, RecoveryPeriodData, SleepPeriodData } from './periodTypes.js'
+import type { ActivityPeriodData, HealthPeriodData, PeriodRange, RecoveryPeriodData, SleepPeriodData } from './periodTypes.js'
 
 /** Every overview's read, the list useAnnotations invalidates after a write lands. */
-export const PERIOD_KINDS = ['sleep', 'activity', 'recovery'] as const
+export const PERIOD_KINDS = ['sleep', 'activity', 'recovery', 'health'] as const
 export type PeriodKind = (typeof PERIOD_KINDS)[number]
 export interface PeriodReadInput { range: PeriodRange | 'day', anchor: string, source: string }
 
@@ -16,7 +16,7 @@ export function periodKey(kind: PeriodKind, personId: string, range: string, anc
 }
 
 /**
- * An overview's read (GET /sleep/period or /activity/period). The Day tab has no period, so `day`
+ * An overview's read (GET /<kind>/period). The Day tab has no period, so `day`
  * fetches nothing. Source 'all' is the merge and is sent as no parameter; the page resolves an
  * unknown source to 'all' before it gets here, since the server answers one with a 400.
  */
@@ -43,3 +43,6 @@ export const useActivityPeriod = (input: PeriodReadInput): UseQueryResult<Activi
 
 /** The Recovery overview's read (GET /recovery/period). */
 export const useRecoveryPeriod = (input: PeriodReadInput): UseQueryResult<RecoveryPeriodData> => usePeriodRead<RecoveryPeriodData>('recovery', input)
+
+/** The Health overview's read (GET /health/period). */
+export const useHealthPeriod = (input: PeriodReadInput): UseQueryResult<HealthPeriodData> => usePeriodRead<HealthPeriodData>('health', input)

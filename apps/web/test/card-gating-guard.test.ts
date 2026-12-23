@@ -44,15 +44,17 @@ const USES_METRIC_CARD = /<MetricCard[\s>]/
 // followed it in the same milestone, over /activity/period, and Recovery.tsx after them, over
 // /recovery/period. Its one series card, the heart rate range, still gates through MetricCard
 // inside its own component (pages/recovery/HeartRateCard.tsx), outside this guard's directory.
+// Health.tsx is the last of them, over /health/period, its oxygen range gating the same way
+// (pages/health/Spo2RangeCard.tsx).
 // BodyAge.tsx joined them for the Records reason: one read (/body-age) of a payload with no metric
 // and no points, an age, its factors and a month per entry, gated once around that read.
-const NO_METRIC_TO_GATE = new Set(['WorkoutDetail.tsx', 'NightDetail.tsx', 'Records.tsx', 'Dashboard.tsx', 'Sleep.tsx', 'Activity.tsx', 'Recovery.tsx', 'BodyAge.tsx'])
+const NO_METRIC_TO_GATE = new Set(['WorkoutDetail.tsx', 'NightDetail.tsx', 'Records.tsx', 'Dashboard.tsx', 'Sleep.tsx', 'Activity.tsx', 'Recovery.tsx', 'Health.tsx', 'BodyAge.tsx'])
 
 // What this actually checks, read honestly: not "no card hand rolls gating" (it is file
 // granularity, so a page hand rolling two of its eight cards and routing the other six through
 // MetricCard still passes), but "no page hand rolls every card and says nothing about the shared
-// component existing." Health.tsx passes because most of its cards route through MetricCard; the
-// hand rolled cards beside those are not individually checked against it. A true per card
+// component existing." Weight.tsx, the one page of metric cards left, passes because its cards route
+// through MetricCard; a hand rolled card beside those would not be checked against it. A true per card
 // guard needs to attribute a given ErrorState/Loading/emptyState occurrence to the JSX block it
 // sits in, which needs more than a whole file regex; this is the cheap version, and its name and this comment describe what it is.
 describe('pages are not entirely hand rolled and silent about MetricCard', () => {
@@ -77,8 +79,9 @@ describe('pages are not entirely hand rolled and silent about MetricCard', () =>
   // trigger matched nothing on any real page would still show every case green. This is what
   // actually proves HAND_ROLLED_GATING fires on a real page rather than only in a regex someone
   // wrote and never ran. The old Dashboard's sleep stages card was that page until M9b, Sleep.tsx
-  // and Activity.tsx until M10b, Recovery.tsx until its overview; Health, the page checked above
-  // rather than excused, is it now.
+  // and Activity.tsx until M10b, Recovery.tsx until its overview. The pages that gate one read by
+  // hand (Records, BodyAge, Dashboard and the two detail pages) are it now: `withGating` is taken over
+  // every page, the excused ones included.
   it('the gating trigger actually fires on at least one real page', () => {
     expect(withGating.length).toBeGreaterThan(0)
   })
