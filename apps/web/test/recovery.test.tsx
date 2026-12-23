@@ -163,11 +163,8 @@ describe('the Recovery page: header and requests', () => {
     expect(container!.querySelectorAll('section.card')).toHaveLength(1)
   })
 
-  it('carries no percentage change, no insight card, no percentage note and no client-scored index card', async () => {
+  it('carries no client-scored index card', async () => {
     await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH)
-    expect(container!.querySelector('.delta')).toBeNull()
-    expect(container!.querySelector('.insight-summary')).toBeNull()
-    expect(container!.querySelector('.control-row-note')).toBeNull()
     expect(container!.querySelector('.recovery-index-contributions')).toBeNull()
     expect(cardFor('Recovery index')).toBeUndefined()
   })

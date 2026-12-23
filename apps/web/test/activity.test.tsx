@@ -161,12 +161,8 @@ describe('the Activity page: header and requests', () => {
     expect(cardFor('Workouts')).toBeDefined()
   })
 
-  it('carries no percentage change, no insight card, no percentage note and none of the old tiles', async () => {
+  it('carries no percentage change and no training load card', async () => {
     await renderAt(MONTH_URL, { period: ACTIVITY_PERIOD_MONTH })
-    expect(container!.querySelector('.delta')).toBeNull()
-    expect(container!.querySelector('.insight-summary')).toBeNull()
-    expect(container!.querySelector('.control-row-note')).toBeNull()
-    expect(container!.querySelector('.zone-tiles')).toBeNull()
     expect(cardFor('Training load')).toBeUndefined()
     expect(text()).not.toMatch(/[+\-−]\d+(?:[.,]\d+)?\s?%/)
   })

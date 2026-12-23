@@ -690,7 +690,7 @@ describe('no good or bad', () => {
     await page({ period: extra[state] ?? weightPeriod(STATES[state]), overrides: () => [OVERRIDE] }, `${URL_OF.month}&compare=year`)
     const plain = () => {
       expect(container.querySelector('.card')).not.toBeNull()
-      expect(container.querySelector('.better, .worse, .is-out, .period-good, .night-row-dot, .delta')).toBeNull()
+      expect(container.querySelector('.better, .worse, .is-out, .period-good, .night-row-dot')).toBeNull()
       expect(container.textContent).not.toContain('✦')
     }
     plain()

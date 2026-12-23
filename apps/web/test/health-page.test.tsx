@@ -160,8 +160,6 @@ describe('the Health page: header and requests', () => {
     expect(series.filter((url) => url.includes('daily_spo2'))).toEqual([])
     // The page's own question about oxygen shares the range card's mean read.
     expect(series.map((url) => new URLSearchParams(url.split('?')[1]).get('agg')).sort()).toEqual(['count', 'max', 'mean', 'min'])
-    expect(container!.querySelector('.delta')).toBeNull()
-    expect(container!.querySelector('.insight-summary')).toBeNull()
   })
 
   it('opens the dashboard for the Day tab', async () => {

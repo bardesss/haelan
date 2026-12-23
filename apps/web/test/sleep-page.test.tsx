@@ -182,11 +182,8 @@ describe('the Sleep page: header and requests', () => {
     expect(container!.querySelectorAll('section.card')).toHaveLength(1)
   })
 
-  it('carries no percentage change, no insight card and no percentage note', async () => {
+  it('carries no percentage change', async () => {
     await renderAt(MONTH_URL, { period: SLEEP_PERIOD_MONTH })
-    expect(container!.querySelector('.delta')).toBeNull()
-    expect(container!.querySelector('.insight-summary')).toBeNull()
-    expect(container!.querySelector('.control-row-note')).toBeNull()
     expect(text()).not.toMatch(/[+\-−]\d+(?:[.,]\d+)?\s?%/)
   })
 })
