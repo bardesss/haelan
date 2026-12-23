@@ -10,7 +10,7 @@ internal fun glanceFixture(name: String): String =
         "glance/$name is not on the test classpath"
     }.bufferedReader().readText()
 
-/** The store's bytes in memory: what the EncryptedFile holds on a phone. */
+/** The store's bytes in memory: what the sealed file holds on a phone. */
 internal class MemoryStorage : GlanceStore.Storage {
     var bytes: ByteArray? = null
     var failWrites = false

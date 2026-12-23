@@ -1,8 +1,7 @@
 package com.haelan.android.glance
 
 import android.content.Context
-import androidx.security.crypto.EncryptedFile
-import androidx.security.crypto.MasterKey
+import com.haelan.android.KeystoreWrap
 import org.json.JSONObject
 import java.io.File
 
@@ -20,7 +19,7 @@ import java.io.File
  */
 class GlanceStore(private val storage: Storage) {
 
-    /** Where the record's bytes live: an [EncryptedFile] on a phone, memory in a test. */
+    /** Where the record's bytes live: a [SealedFileStorage] on a phone, memory in a test. */
     interface Storage {
         /** The bytes, or null when nothing is stored. */
         fun read(): ByteArray?
@@ -86,52 +85,19 @@ class GlanceStore(private val storage: Storage) {
 
     /** Forgets the glance; signing out calls this. Never throws: there is nothing to do about it. */
     fun delete() {
-        runCatching { storage.delete() }
+        try {
+            storage.delete()
+        } catch (e: Exception) {
+            // As the comment above says.
+        }
     }
 
     companion object {
         /** The record's file. noBackupFilesDir: it is health data, and the key would not travel with it anyway. */
-        private const val FILE_NAME = "glance.bin"
+        private const val FILE_NAME = "glance.sealed"
 
-        /** The store the app uses, encrypted under a Keystore key built as [com.haelan.android.SessionStore] builds its own. */
-        fun encrypted(context: Context): GlanceStore = GlanceStore(EncryptedFileStorage(context.applicationContext))
-    }
-
-    /**
-     * The record in an [EncryptedFile] (AES256-GCM, streaming). No plaintext fallback, unlike the
-     * session: a Keystore that fails makes every call here throw, which [load] and [save] already
-     * read as "nothing kept", so the glance only loses its instant open.
-     */
-    private class EncryptedFileStorage(private val context: Context) : Storage {
-
-        private val file get() = File(context.noBackupFilesDir, FILE_NAME)
-
-        private fun encrypted(): EncryptedFile {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            return EncryptedFile.Builder(
-                context,
-                file,
-                masterKey,
-                EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB,
-            ).build()
-        }
-
-        override fun read(): ByteArray? {
-            if (!file.exists()) return null
-            return encrypted().openFileInput().use { it.readBytes() }
-        }
-
-        // EncryptedFile refuses to open an existing file for writing, so the old record goes first.
-        // A write cut short leaves a file that will not decrypt, which load() deletes.
-        override fun write(bytes: ByteArray) {
-            file.delete()
-            encrypted().openFileOutput().use { it.write(bytes) }
-        }
-
-        override fun delete() {
-            file.delete()
-        }
+        /** The store the app uses, encrypted under the same Keystore key as [com.haelan.android.SessionStore]. */
+        fun encrypted(context: Context): GlanceStore =
+            GlanceStore(SealedFileStorage(File(context.applicationContext.noBackupFilesDir, FILE_NAME), KeystoreWrap))
     }
 }

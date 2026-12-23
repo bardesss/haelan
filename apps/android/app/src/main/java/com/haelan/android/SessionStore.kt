@@ -3,29 +3,31 @@ package com.haelan.android
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 
 /**
  * Everything the app remembers - server address, username, session and toggles - lives
- * here, encrypted with a Keystore key (AES256-SIV for names, AES256-GCM
- * for values). The password is never persisted: it stays only in the text
- * field and in the login POST.
+ * here, encrypted under a Keystore key ([SealedPreferences]). The password is
+ * never persisted: it stays only in the text field and in the login POST.
  *
- * The first launch after the upgrade migrates the values once from the legacy
- * plaintext file and then clears it. If the Keystore is unavailable, it falls
- * back to the plaintext file and reports it (insecureFallback): a warning is
- * better than an app that does not start.
+ * The first launch after an upgrade moves the values over once from the file
+ * the earlier version kept ([openStore]). If the Keystore is unavailable, it
+ * falls back to a plaintext file and reports it (insecureFallback): a warning
+ * is better than an app that does not start.
  */
 object SessionStore {
 
-    private const val FILE_SECURE = "haelan_secure"
     internal const val FILE_PLAIN = "haelan"
     internal const val FILE_SEALED = "haelan_sealed"
     private const val KEY_SERVER = "server_url"
     private const val KEY_USERNAME = "username"
     private const val KEY_PERSON_ID = "person_id"
     private const val KEY_COOKIE = "cookie"
+
+    /** What [saveSession] writes. */
+    internal val SESSION_KEYS = listOf(KEY_SERVER, KEY_USERNAME, KEY_PERSON_ID, KEY_COOKIE)
+
+    /** A pause between tries of a Keystore that fails: short, because a screen may be waiting. */
+    private const val RETRY_PAUSE_MS = 100L
 
     data class Session(val server: String, val personId: String, val cookie: String, val username: String)
 
@@ -38,7 +40,7 @@ object SessionStore {
     /**
      * The one preferences instance for the process. Built once under a lock: two threads asking
      * first at the same moment (the glance screen opening while the background worker starts) must
-     * not get two instances, because EncryptedSharedPreferences tells only the listeners registered
+     * not get two instances, because [SealedPreferences] tells only the listeners registered
      * on the instance that wrote, and the glance hears a finished sync through exactly that
      * (glance/SyncSignal.kt).
      */
@@ -47,73 +49,22 @@ object SessionStore {
         return synchronized(this) { cached ?: build(context).also { cached = it } }
     }
 
-    /**
-     * Calls [create]; if it throws, calls [reset] once and [create] once more. Null when the
-     * second try fails too, so the caller can fall back.
-     */
-    internal fun <T : Any> createOrRecover(create: () -> T, reset: () -> Unit): T? {
-        try {
-            return create()
-        } catch (e: Exception) {
-            reset()
-        }
-        return try {
-            create()
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /**
-     * A restored secure file cannot be opened: its keyset is wrapped by a Keystore key, and that
-     * key does not travel with a backup. The backup rules (res/xml) exclude both prefs files so
-     * that never happens; the reset heals installs restored before the rules existed. The file is
-     * deleted and created again before the plaintext fallback is considered.
-     */
-    private fun build(context: Context): SharedPreferences {
-        val appCtx = context.applicationContext
-        val secure = createOrRecover(
-            create = {
-                val masterKey = MasterKey.Builder(appCtx)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                    .build()
-                EncryptedSharedPreferences.create(
-                    appCtx,
-                    FILE_SECURE,
-                    masterKey,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
-            },
-            reset = { appCtx.deleteSharedPreferences(FILE_SECURE) },
+    /** Opens the store without the shared instance. [openStore] decides which file that is. */
+    internal fun open(context: Context): OpenedStore {
+        val app = context.applicationContext
+        return openStore(
+            file = app.getSharedPreferences(FILE_SEALED, Context.MODE_PRIVATE),
+            wrap = KeystoreWrap,
+            old = LegacyStore(app),
+            plain = app.getSharedPreferences(FILE_PLAIN, Context.MODE_PRIVATE),
+            pause = { Thread.sleep(RETRY_PAUSE_MS) },
         )
-        val resolved = if (secure != null) {
-            migrateLegacy(appCtx, secure)
-            insecureFallback = false
-            secure
-        } else {
-            insecureFallback = true
-            appCtx.getSharedPreferences(FILE_PLAIN, Context.MODE_PRIVATE)
-        }
-        return resolved
     }
 
-    private fun migrateLegacy(appCtx: Context, secure: SharedPreferences) {
-        val plain = appCtx.getSharedPreferences(FILE_PLAIN, Context.MODE_PRIVATE)
-        if (plain.all.isEmpty()) return
-        secure.edit().apply {
-            for ((key, value) in plain.all) {
-                when (value) {
-                    is String -> putString(key, value)
-                    is Boolean -> putBoolean(key, value)
-                    is Int -> putInt(key, value)
-                    is Long -> putLong(key, value)
-                    is Float -> putFloat(key, value)
-                    is Set<*> -> @Suppress("UNCHECKED_CAST") putStringSet(key, value as Set<String>)
-                }
-            }
-        }.apply()
-        plain.edit().clear().apply()
+    private fun build(context: Context): SharedPreferences {
+        val opened = open(context)
+        insecureFallback = opened.insecure
+        return opened.prefs
     }
 
     fun saveSession(prefs: SharedPreferences, server: String, username: String, personId: String, cookie: String) {
@@ -135,6 +86,9 @@ object SessionStore {
         ) return null
         return Session(server, personId, cookie, username)
     }
+
+    /** Whether [saveSession] ever wrote here: signing out keeps the server address. */
+    internal fun hasSignedIn(prefs: SharedPreferences): Boolean = prefs.contains(KEY_SERVER)
 
     fun serverAndUsername(prefs: SharedPreferences): Pair<String, String> =
         (prefs.getString(KEY_SERVER, "") ?: "") to (prefs.getString(KEY_USERNAME, "") ?: "")
@@ -173,6 +127,9 @@ object SessionStore {
     fun loadWebOwner(prefs: SharedPreferences): String? = prefs.getString(KEY_WEB_OWNER, null)
 
     private const val KEY_WEB_OWNER = "web_owner"
+
+    /** Every text this object keeps, by name: what [LegacyStore] saves from a damaged file. */
+    internal val STRING_KEYS = SESSION_KEYS + listOf(KEY_TIMEZONE, KEY_TIMEZONE_FOR, KEY_WEB_OWNER)
 
     /** Forgets the session, keeps server address and username to prefill login. */
     fun clearSession(prefs: SharedPreferences) {

@@ -248,4 +248,19 @@ class StoreMoveTest {
         assertTrue(plain.values.isEmpty())
         assertFalse(old.exists())
     }
+
+    @Test
+    fun `one damaged value takes only itself along`() {
+        val prefs = MemoryPreferences()
+        signIn(prefs)
+        prefs.edit().putBoolean("sync_steps", false).putLong("last_steps", 9L).putString("other", "x").apply()
+        val damaged = object : SharedPreferences by prefs {
+            override fun getAll(): MutableMap<String, *> = throw SecurityException("Could not decrypt value")
+            override fun getLong(key: String?, defValue: Long): Long = throw SecurityException("Could not decrypt value")
+        }
+        val found = readable(damaged, SessionStore.STRING_KEYS, listOf("sync_steps", "sync_none"), listOf("last_steps"))
+        assertEquals(SessionStore.SESSION_KEYS.toSet() + "sync_steps", found.keys)
+        assertEquals("cookie-1", found["cookie"])
+        assertEquals(false, found["sync_steps"])
+    }
 }

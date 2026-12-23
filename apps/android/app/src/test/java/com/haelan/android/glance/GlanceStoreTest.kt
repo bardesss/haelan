@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The store through the in-memory [GlanceStore.Storage]: the EncryptedFile underneath it on a phone
- * is the platform's, and what this proves is the record around it - whose glance it is, and that a
+ * The store through the in-memory [GlanceStore.Storage]: the encrypted file underneath it on a phone
+ * has SealedFileStorageTest, and what this proves is the record around it - whose glance it is, and that a
  * record the app cannot use is gone after the first read that finds it.
  */
 class GlanceStoreTest {

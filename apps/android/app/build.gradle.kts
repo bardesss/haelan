@@ -113,6 +113,7 @@ android {
         val versionCodeRaw = signingVar("HAELAN_APP_VERSION_CODE")
         versionCode = versionCodeRaw?.let { it.toIntOrNull() ?: invalidVersionCodeError(it) } ?: 1
         versionName = signingVar("HAELAN_APP_VERSION") ?: "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -157,11 +158,27 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The emulator CI runs src/androidTest on: ./gradlew emulatorDebugAndroidTest. Gradle fetches
+    // and starts it itself, so there is no emulator to set up by hand. "aosp-atd" is Google's image
+    // for tests, without the apps a phone comes with.
+    testOptions {
+        managedDevices {
+            localDevices {
+                create("emulator") {
+                    device = "Pixel 2"
+                    apiLevel = 33
+                    systemImageSource = "aosp-atd"
+                }
+            }
+        }
+    }
 }
 
 dependencies {
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.health.connect:connect-client:1.1.0")
+    // Deprecated, and only LegacyStore uses it, to read what app versions up to 0.12 stored.
     implementation("androidx.security:security-crypto:1.1.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
@@ -199,6 +216,10 @@ dependencies {
     // classpath only, so a test can call toExercisePoints itself and assert the shape it returns
     // instead of a literal string standing in for it - which is the whole point of Step 4.
     testImplementation("org.json:json:20261213")
+
+    // For src/androidTest alone, the tests that need a real Keystore: how to run them, and JUnit.
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
 // afterEvaluate because preBuild is AGP's own task and may be registered after this script runs:
