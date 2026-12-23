@@ -336,7 +336,7 @@
       "bodyTemperature": "Lichaamstemperatuur",
       "how": {
         "title": "Hoe deze controle werkt",
-        "counts": "Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de {{days}} dagen vóór elke dag. Een dag telt mee zodra er minstens {{min}} te vergelijken zijn.",
+        "counts": "Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de {{days}} dagen vóór elke dag. Een dag telt mee zodra er minstens {{min}} te vergelijken zijn. Het aantal bovenaan vergelijkt de hele periode met eerdere periodes van dezelfde lengte.",
         "common": "Buiten je gebruikelijke bereik vallen is heel gewoon: ongeveer twee op de drie gewone dagen vallen erbinnen, en een meting kan er ook aan de goede kant buiten vallen. Daarom wordt het aantal per dag vergeleken met jouw gebruikelijke aantal.",
         "medical": "Dit is geen medische beoordeling.",
         "bodyAge": "Lichaamsleeftijd"

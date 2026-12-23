@@ -511,7 +511,7 @@ describe('the Health page: what else it draws', () => {
     const method = { baselineDays: 45, minVitals: 4 }
     await renderAt(MONTH_URL, month({ method }))
     expect(paragraphs('How this check works')).toEqual([
-      'It counts five readings: resting heart rate, HRV, breathing rate, blood oxygen and skin temperature. Your usual is your own, from the 45 days before each day. A day counts once at least 4 of them can be compared.',
+      'It counts five readings: resting heart rate, HRV, breathing rate, blood oxygen and skin temperature. Your usual is your own, from the 45 days before each day. A day counts once at least 4 of them can be compared. The number at the top compares the whole period with earlier periods of the same length.',
       'Being outside your usual is common: it holds only about two in three ordinary days, and a reading can be outside on the good side too. That is why the number per day is compared with your own usual number.',
       'This is not a medical assessment.',
     ])
@@ -520,7 +520,7 @@ describe('the Health page: what else it draws', () => {
     expect([link?.getAttribute('href'), link?.textContent]).toEqual(['/body-age', 'Body age'])
     await renderAt(MONTH_URL, month({ method }), 'nl')
     expect(paragraphs('Hoe deze controle werkt')).toEqual([
-      'Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de 45 dagen vóór elke dag. Een dag telt mee zodra er minstens 4 te vergelijken zijn.',
+      'Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de 45 dagen vóór elke dag. Een dag telt mee zodra er minstens 4 te vergelijken zijn. Het aantal bovenaan vergelijkt de hele periode met eerdere periodes van dezelfde lengte.',
       'Buiten je gebruikelijke bereik vallen is heel gewoon: ongeveer twee op de drie gewone dagen vallen erbinnen, en een meting kan er ook aan de goede kant buiten vallen. Daarom wordt het aantal per dag vergeleken met jouw gebruikelijke aantal.',
       'Dit is geen medische beoordeling.',
     ])

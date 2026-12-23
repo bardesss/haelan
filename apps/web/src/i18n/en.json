@@ -336,7 +336,7 @@
       "bodyTemperature": "Body temperature",
       "how": {
         "title": "How this check works",
-        "counts": "It counts five readings: resting heart rate, HRV, breathing rate, blood oxygen and skin temperature. Your usual is your own, from the {{days}} days before each day. A day counts once at least {{min}} of them can be compared.",
+        "counts": "It counts five readings: resting heart rate, HRV, breathing rate, blood oxygen and skin temperature. Your usual is your own, from the {{days}} days before each day. A day counts once at least {{min}} of them can be compared. The number at the top compares the whole period with earlier periods of the same length.",
         "common": "Being outside your usual is common: it holds only about two in three ordinary days, and a reading can be outside on the good side too. That is why the number per day is compared with your own usual number.",
         "medical": "This is not a medical assessment.",
         "bodyAge": "Body age"
