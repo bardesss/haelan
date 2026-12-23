@@ -130,9 +130,10 @@ try {
   // more than before, and no other payload changed (seed.test.ts proves both).
   // spotReadings: blood glucose twice a week and a body temperature now and then, which the Health
   // page lists under "Also measured".
+  // rhythmEvents: two ECGs and an irregular rhythm alert in the last week, for that page's list of them.
   const seeded = seedArchive({
     archive: instance.archive, personId: PERSON_ID, days, endMs, demoRoute: true, lastDayUntilMs: DEMO_CLOCK_MS,
-    phoneWorkout: true, dailyVo2Max: true, spotReadings: true,
+    phoneWorkout: true, dailyVo2Max: true, spotReadings: true, rhythmEvents: true,
   })
 
   const report = runRebuild({

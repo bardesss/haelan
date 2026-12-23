@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { DERIVATION_VERSION, highOf, lowOf, periodBounds, PersonQuery, schema, shiftLocalDate } from '@haelan/core'
+import { DERIVATION_VERSION, highOf, insertSample, lowOf, periodBounds, PersonQuery, schema, shiftLocalDate } from '@haelan/core'
 import type { ActivityPeriod, HealthPeriod, PeriodFigure, PeriodStripPoint, RecoveryDay, RecoveryPeriod, SleepPeriod } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
@@ -572,6 +572,7 @@ describe('roundHealthPeriod', () => {
       ],
       days: [{ localDate: '2026-08-31', outside: 0, of: 5 }, { localDate: '2026-09-01', outside: 3, of: 4 }],
       other: [{ metric: 'core_body_temperature', unit: 'celsius', precision: 1, latest: { localDate: '2026-09-01', value: 36.8421 }, days: 1 }],
+      events: [],
       method: { baselineDays: 60, minVitals: 3 },
       ...over,
     }
@@ -593,6 +594,15 @@ describe('roundHealthPeriod', () => {
     expect(rounded.other[0]!.latest).toEqual({ localDate: '2026-09-01', value: 36.8 })
     expect(rounded.days).toEqual(health().days)
     expect(rounded.method).toEqual(health().method)
+  })
+
+  it("rounds an ECG's rate to a whole number and leaves the rest of an event, a missing rate included", () => {
+    const event = {
+      id: 'e1', kind: 'ecg' as const, localDate: '2026-09-01', startedAtMs: 1_788_250_000_000, startedAtOffsetMinutes: 120,
+      endedAtMs: 1_788_250_030_000, endedAtOffsetMinutes: 120, result: 'NORMAL_SINUS_RHYTHM', heartRateBpm: 71.6,
+    }
+    const alert = { ...event, id: 'r1', kind: 'irregular_rhythm' as const, result: null, heartRateBpm: null }
+    expect(roundHealthPeriod(health({ events: [event, alert] })).events).toEqual([{ ...event, heartRateBpm: 72 }, alert])
   })
 })
 
@@ -711,6 +721,28 @@ describe('GET /health/period', () => {
       // Taken from the days before the trim.
       expect(body.high).toMatchObject({ localDate: '2026-08-10', value: 4, of: 5 })
     }
+  })
+
+  it('sends the events on every range, narrowed by a chosen source', async () => {
+    const { h, token } = await started()
+    for (const id of ['watch', 'phone']) seedSource(h, id)
+    const startedAtMs = Date.parse('2026-08-14T07:00:00Z')
+    const shared = {
+      localDate: '2026-08-14', startedAtMs, startedAtOffsetMinutes: 120, endedAtMs: startedAtMs + 30_000, endedAtOffsetMinutes: 120,
+    }
+    const row = { ...shared, personId: 'p1', rawPayloadId: null }
+    h.app.haelan.instance.observations.writeMany([
+      { ...row, id: 'e1', sourceId: 'watch', kind: 'ecg_classification', value: 'NORMAL_SINUS_RHYTHM' },
+      { ...row, id: 'r1', sourceId: 'phone', kind: 'irregular_rhythm', value: null },
+      { ...row, id: 'm1', sourceId: 'phone', kind: 'mood', value: 'HAPPY' },
+    ])
+    insertSample(h.app.haelan.instance.db, { personId: 'p1', sourceId: 'watch', metric: 'ecg_heart_rate', utcMs: startedAtMs, value: 71.6 })
+    const ecg = { ...shared, id: 'e1', kind: 'ecg', result: 'NORMAL_SINUS_RHYTHM', heartRateBpm: 72 }
+    const alert = { ...shared, id: 'r1', kind: 'irregular_rhythm', result: null, heartRateBpm: null }
+    for (const range of ['week', 'month', '3months', 'year'] as const) {
+      expect((await get(h, token, `/health/period?range=${range}&anchor=2026-08-14`)).json().events, range).toEqual([ecg, alert])
+    }
+    expect((await get(h, token, '/health/period?range=month&anchor=2026-08-14&source=phone')).json().events).toEqual([alert])
   })
 })
 

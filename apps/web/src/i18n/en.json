@@ -342,7 +342,7 @@
         "bodyAge": "Body age"
       },
       "emptyTitle": "No health readings for this period",
-      "emptyDetail": "This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose or body temperature.",
+      "emptyDetail": "This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose, body temperature, ECG results or rhythm alerts.",
       "range": {
         "basis": "{{lines}} · {{readings}}",
         "lines": {
@@ -353,6 +353,23 @@
         "readings_other": "{{amount}} readings",
         "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum through {{period}}"
       }
+    },
+    "events": {
+      "title": "ECG and rhythm alerts",
+      "alert": "Irregular rhythm notification",
+      "result": {
+        "NORMAL_SINUS_RHYTHM": "Normal sinus rhythm",
+        "ATRIAL_FIBRILLATION": "Atrial fibrillation",
+        "INCONCLUSIVE": "Inconclusive",
+        "INCONCLUSIVE_HIGH_HEART_RATE": "Inconclusive: high heart rate",
+        "INCONCLUSIVE_LOW_HEART_RATE": "Inconclusive: low heart rate",
+        "UNREADABLE": "Unreadable",
+        "NOT_ANALYZED": "Not analysed",
+        "RESULT_CLASSIFICATION_UNSPECIFIED": "No result given"
+      },
+      "notRecognised": "Result not recognised",
+      "foot": "This is what your device recorded. {{name}} does not assess it.",
+      "showAll": "Show all {{count}} ECGs and alerts"
     }
   },
   "weight": {

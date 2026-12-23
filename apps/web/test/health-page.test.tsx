@@ -490,10 +490,35 @@ describe('the Health page: what else it draws', () => {
     expect(container!.querySelector('h1')?.textContent).toBe('Health')
     expect(cards()).toHaveLength(1)
     expect(container!.querySelector('.empty')?.textContent).toBe('No health readings for this period'
-      + 'This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose or body temperature.')
+      + 'This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose, body temperature, ECG results or rhythm alerts.')
     await renderAt(MONTH_URL, NOTHING, 'nl', { spo2: 'none' })
     expect(container!.querySelector('.empty')?.textContent).toBe('Geen gezondheidsmetingen in deze periode'
-      + 'Deze pagina vult zich zodra een apparaat of app rusthartslag, HRV, ademhaling, zuurstof, huidtemperatuur, bloedglucose of lichaamstemperatuur doorgeeft.')
+      + 'Deze pagina vult zich zodra een apparaat of app rusthartslag, HRV, ademhaling, zuurstof, huidtemperatuur, bloedglucose, lichaamstemperatuur, ECG-uitslagen of ritmemeldingen doorgeeft.')
+  })
+
+  it('lists ECGs and rhythm alerts after what was also measured, and leaves the hero as it was', async () => {
+    const events = HEALTH_PERIOD_YEAR.events
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expect(cardFor('ECG and rhythm alerts')).toBeUndefined()
+    const hero = cardFor(HERO)!.textContent
+    await renderAt(MONTH_URL, month({ events }))
+    expect(cards().slice(-3)).toEqual([cardFor('Also measured'), cardFor('ECG and rhythm alerts'), cardFor('How this check works')])
+    expect(cardFor(HERO)!.textContent).toBe(hero)
+  })
+
+  it('shows an ECG alone with no hero, and not the empty state', async () => {
+    await renderAt(MONTH_URL, { ...NOTHING, events: HEALTH_PERIOD_YEAR.events.slice(0, 1) }, 'en', { spo2: 'none' })
+    expect(cards()).toEqual([cardFor('ECG and rhythm alerts')])
+    expect(container!.querySelector('.empty')).toBeNull()
+  })
+
+  it('opens the whole list of events', async () => {
+    const events = Array.from({ length: 8 }, (_, i) => ({ ...HEALTH_PERIOD_YEAR.events[0]!, id: `ecg-${i}` }))
+    await renderAt(MONTH_URL, month({ events }))
+    const shown = () => cardFor('ECG and rhythm alerts')!.querySelectorAll('.night-row').length
+    expect(shown()).toBe(7)
+    act(() => { cardFor('ECG and rhythm alerts')!.querySelector<HTMLButtonElement>('.period-list-toggle')!.click() })
+    expect(shown()).toBe(8)
   })
 
   it('is not empty while oxygen has readings, or when their read failed', async () => {

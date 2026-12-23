@@ -139,7 +139,8 @@ function listRequestParams(t: DataType, startMs: number, endMs: number): Record<
   const fmt = t.filterMember === 'interval.civil_start_time'
     ? (ms: number) => new Date(ms).toISOString().slice(0, 19)
     : (ms: number) => new Date(ms).toISOString()
-  return { filter: `${member} >= "${fmt(startMs)}" AND ${member} < "${fmt(endMs)}"`, pageSize: 10_000, pageToken: null }
+  const filter = `${member} >= "${fmt(startMs)}"` + (t.filterLowerBoundOnly ? '' : ` AND ${member} < "${fmt(endMs)}"`)
+  return { filter, pageSize: 10_000, pageToken: null }
 }
 
 // The offset Europe/Amsterdam actually had in force at `ms`: '3600s' (CET) outside daylight
@@ -703,6 +704,17 @@ const SPOT_GLUCOSE: ReadonlyArray<{ daysBack: number, hour: number, mgPerDl: [nu
 const SPOT_TEMPERATURE: { daysBack: number, everyDays: number, hour: number, celsius: [number, number] } =
   { daysBack: 3, everyDays: 21, hour: 8.25, celsius: [36.3, 37.1] }
 
+// Seeds the stream the ECGs and the rhythm alert draw from (see putRhythmEvents).
+const RHYTHM_STREAM = 0x72687974
+// When each falls, in days back from the last one and the local hour: all in the last six days, so
+// the demo's most recent week and its month so far both hold the three. The alert starts late enough
+// to run past midnight.
+const RHYTHM_ECGS: ReadonlyArray<{ daysBack: number, hour: number, result: string, bpm: [number, number] }> = [
+  { daysBack: 4, hour: 8, result: 'NORMAL_SINUS_RHYTHM', bpm: [58, 72] },
+  { daysBack: 2, hour: 19, result: 'INCONCLUSIVE', bpm: [76, 92] },
+]
+const RHYTHM_ALERT: { daysBack: number, hour: number, minutes: [number, number] } = { daysBack: 3, hour: 23, minutes: [90, 180] }
+
 // Seeds the night page's own stream (see nightRand in seedArchive). Any fixed nonzero value would
 // do; XORed into the caller's seed, a different seed still gets a different night stream.
 const NIGHT_STREAM = 0x6e696768
@@ -806,6 +818,14 @@ export interface SeedArchiveInput {
    * and never on it, so lastDayUntilMs has nothing to cut. scripts/seed-demo.mjs is the one caller.
    */
   spotReadings?: boolean
+  /**
+   * Opt-in and false by default: two ECGs, one normal and one inconclusive, and one irregular
+   * rhythm alert, for the Health page's list of them. Drawn from a stream of their own, so every
+   * other payload is what it was. Counted back from the last day and never on it, so lastDayUntilMs
+   * has nothing to cut; one before the span's first day is left out. scripts/seed-demo.mjs is the
+   * one caller.
+   */
+  rhythmEvents?: boolean
 }
 
 export interface SeedArchiveResult { payloads: number }
@@ -850,6 +870,8 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   const HEART_RATE_ZONES = requireType('daily-heart-rate-zones')
   const BLOOD_GLUCOSE = requireType('blood-glucose')
   const CORE_BODY_TEMPERATURE = requireType('core-body-temperature')
+  const ELECTROCARDIOGRAM = requireType('electrocardiogram')
+  const IRREGULAR_RHYTHM = requireType('irregular-rhythm-notification')
 
   const rand = mulberry32(input.seed ?? DEFAULT_SEED)
   // The night page's readings (the provider's sleep summary, the night's five-minute heart rate,
@@ -1354,6 +1376,7 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   }
 
   if (input.spotReadings) putSpotReadings()
+  if (input.rhythmEvents) putRhythmEvents()
 
   putRollups(TOTAL_CALORIES, totalCaloriesWindows)
   putRollups(FLOORS, floorsWindows)
@@ -1378,6 +1401,40 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
         reading(CORE_BODY_TEMPERATURE, dayStart, SPOT_TEMPERATURE.hour, Number(range(spotRand, ...SPOT_TEMPERATURE.celsius).toFixed(1)))
       }
     }
+  }
+
+  /**
+   * The events `rhythmEvents` asks for, a payload each: thirty-second ECGs without their waveform,
+   * which nothing reads, and an alert whose one window is its whole interval. On the platform's own
+   * source like every other reading here, so the demo gains no source.
+   */
+  function putRhythmEvents(): void {
+    const rhythmRand = mulberry32((input.seed ?? DEFAULT_SEED) ^ RHYTHM_STREAM)
+    const event = (
+      t: DataType, at: { daysBack: number, hour: number }, lengthMs: number, recordingMethod: string,
+      detail: (span: { startTime: string, endTime: string }) => Record<string, unknown>,
+    ): void => {
+      if (at.daysBack >= input.days) return
+      const dayStart = input.endMs - (at.daysBack + 1) * DAY_MS
+      const startMs = dayStart + at.hour * HOUR_MS + Math.floor(range(rhythmRand, 0, 60)) * 60_000
+      const endMs = startMs + lengthMs
+      const span = { startTime: new Date(startMs).toISOString(), endTime: new Date(endMs).toISOString() }
+      put(t, dayStart, dayStart + DAY_MS, [{
+        name: `users/me/dataTypes/${t.id}/dataPoints/seed-${at.daysBack}`,
+        dataSource: { platform: 'FITBIT', recordingMethod },
+        [t.payloadKey]: {
+          interval: { ...span, startUtcOffset: amsterdamOffset(startMs), endUtcOffset: amsterdamOffset(endMs) },
+          ...detail(span),
+        },
+      }])
+    }
+    for (const ecg of RHYTHM_ECGS) {
+      event(ELECTROCARDIOGRAM, ecg, 30_000, 'ACTIVELY_MEASURED', () => ({
+        beatsPerMinuteAvg: String(Math.round(range(rhythmRand, ...ecg.bpm))), resultClassification: ecg.result,
+      }))
+    }
+    const alertMinutes = Math.round(range(rhythmRand, ...RHYTHM_ALERT.minutes))
+    event(IRREGULAR_RHYTHM, RHYTHM_ALERT, alertMinutes * 60_000, 'DERIVED', (span) => ({ alertWindows: [span] }))
   }
 
   /**

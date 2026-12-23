@@ -184,11 +184,11 @@ export function registerTier2Routes(app: FastifyInstance): void {
     const type = request.query.type
 
     // SESSION_KINDS (personQuery's own runtime validator) now also allows 'ecg', a kind this
-    // route does not serve: WorkoutSession's attrs carries no ECG classification and nothing has
-    // designed what an ECG list response should look like yet. Checked here, ahead of the call
-    // below, so kind=ecg is refused with a clear error rather than silently taking the
-    // 'sleep' | 'exercise' branch a bare `as` cast used to assert into existence - the cast could
-    // no longer back that claim once SESSION_KINDS widened, and nothing would have caught it.
+    // route does not serve: WorkoutSession's attrs carries no ECG classification. ECG results are
+    // listed by /health/period (`events`) instead. Checked here, ahead of the call below, so
+    // kind=ecg is refused with a clear error rather than silently taking the 'sleep' | 'exercise'
+    // branch a bare `as` cast used to assert into existence - the cast could no longer back that
+    // claim once SESSION_KINDS widened, and nothing would have caught it.
     if (kind !== 'sleep' && kind !== 'exercise') {
       throw new ConfigError(`kind must be one of sleep, exercise, got '${kind}'`)
     }

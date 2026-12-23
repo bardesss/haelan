@@ -6,6 +6,7 @@ import { shiftLocalDate } from '../derive/localDay.ts'
 import { BASELINE_WINDOW_DAYS } from './baseline.ts'
 import { datesIn, minDate, periodBounds } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
+import type { HealthEvent } from './healthEvents.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader } from './periodFigure.ts'
 import { breathingRead, catalogueRead, periodChanges, periodHeader, readSpan, shown, valuesFigure } from './periodRead.ts'
 import { mostOutside, VITALS_MIN_JUDGED, vitalsDaysOf, vitalsSummaryOf } from './vitalsCount.ts'
@@ -31,6 +32,8 @@ export interface HealthPeriod {
   /** Every counted day, oldest first. */
   days: VitalsDay[]
   other: OtherReading[]
+  /** ECG results and rhythm alerts, newest local day first. Listed only: no count or verdict above includes them. */
+  events: HealthEvent[]
   method: { baselineDays: number, minVitals: number }
 }
 
@@ -71,6 +74,7 @@ export function readHealthPeriod(q: PersonQuery, input: HealthPeriodInput): Heal
     vitals,
     days,
     other: (['blood_glucose', 'core_body_temperature'] as const).flatMap((metric) => otherReading(q, metric, { from: bounds.from, to: lastDay }, source)),
+    events: q.healthEvents({ from: bounds.from, to: lastDay, source }),
     method: { baselineDays: BASELINE_WINDOW_DAYS, minVitals: VITALS_MIN_JUDGED },
   }
 }

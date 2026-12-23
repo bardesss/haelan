@@ -262,6 +262,11 @@ export function formatRecordedClock(utcMs: number, offsetMinutes: number): strin
   return formatClock(Math.floor((utcMs + offsetMinutes * 60_000) / 60_000))
 }
 
+/** The local date (YYYY-MM-DD) of an instant under the offset it was recorded with, beside formatRecordedClock. */
+export function recordedLocalDate(utcMs: number, offsetMinutes: number): string {
+  return new Date(utcMs + offsetMinutes * 60_000).toISOString().slice(0, 10)
+}
+
 export type Tone = 'good' | 'bad' | 'neutral'
 export type Delta = { text: string; dir: 'up' | 'down' | 'flat'; tone?: Tone; basis?: string }
 

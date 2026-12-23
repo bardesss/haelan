@@ -86,7 +86,8 @@ HRV's seven-day average against its usual week with the stretches it spent on on
 daily heart rate range, and closes with how the index is worked out. Health counts how many of five
 vitals (resting heart rate, HRV, breathing rate, blood oxygen and skin temperature) are outside
 their usual and names them, sets the count per day against your own usual count, draws the daily
-oxygen range, and lists blood glucose and body temperature without a verdict.
+oxygen range, and lists blood glucose, body temperature, ECG results and rhythm alerts without a
+verdict.
 
 A night's page sets time asleep, efficiency, deep sleep, REM and bedtime against their usual ranges,
 and draws the stages on one time axis with the heart rate, HRV and SpO2 traces. It says when the
@@ -620,12 +621,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 1576 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 1589 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 1576 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 1589 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.
