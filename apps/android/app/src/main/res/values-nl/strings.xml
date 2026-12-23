@@ -59,7 +59,7 @@
     <string name="type_failed">Dit type is niet verstuurd.</string>
     <string name="type_sent">Dit type is verstuurd.</string>
     <string name="skip_no_permission">Nog niet toegestaan in Health Connect</string>
-    <string name="skip_old_instance">Je haelan heeft hiervoor een update nodig</string>
+    <string name="skip_old_instance">Je Hælan heeft hiervoor een update nodig</string>
 
     <string name="status_never">Nooit gesynchroniseerd</string>
     <string name="status_at">%1$s (%2$s)</string>
