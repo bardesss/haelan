@@ -1353,10 +1353,12 @@ button.week-bar-slot { cursor: pointer; }
 /* The row's label is a .label (FigureRow.tsx), so it takes the card label's own type; this only
    keeps a label that wraps to two lines ("Actieve minuten") from spreading them apart, and breaks
    one wider than its column rather than letting it run into the next: "Ademhalingsfrequentie" is
-   189px, over a 153px half on a 375px phone and Health's 175px fifth at a 1201px window. Health's
-   own .health-rows is named only because its markup still carries the class. */
-.figure-row-label, .health-rows .figure-row-label { line-height: var(--leading-tight); overflow-wrap: anywhere; }
-.figure-row-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); color: var(--text-primary); }
+   189px, over a 153px half on a 375px phone and Health's 175px fifth at a 1201px window. */
+.figure-row-label { line-height: var(--leading-tight); overflow-wrap: anywhere; }
+/* A wrapping row, number and unit each an item, so a line may break between them despite the
+   no-break space: "13.7 breaths/min" is wider than a 125px half at 320px, and the unit goes whole
+   under the number there, on a line only as tall as itself. */
+.figure-row-value { display: flex; flex-wrap: wrap; align-items: baseline; font-size: var(--font-size-lg); font-weight: var(--weight-semibold); color: var(--text-primary); }
 /* The unit after a row's number (FigureRow), smaller, as the dashboard sets "18 min". */
 .figure-row-unit { font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }
 .figure-row-bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface-inset); }

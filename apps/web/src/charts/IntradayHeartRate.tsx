@@ -275,6 +275,8 @@ const NO_SPANS: readonly { startMs: number, endMs: number }[] = []
 
 // The compact form's height: a slim trace under its label, the approved mockup's 80-90px.
 const COMPACT_HEIGHT = 84
+// A source's only reading, drawn as a dot this wide: a line through one point paints nothing.
+const LONE_DOT = 6
 
 export function IntradayHeartRate({
   points, label, metric = 'heart_rate', onPointClick, eventMarks = NO_EVENT_MARKS,
@@ -461,6 +463,7 @@ export function IntradayHeartRate({
       series: [...series.flatMap(({ sourceId, points: ownPoints }, index) => {
         const color = colors[index % colors.length]!
         const label = nameOf(sourceId)
+        const lone = ownPoints.filter((p) => p.mean !== null).length === 1
         // The stack key stays the id. It is not a label: it is what keeps two sources' bands from
         // being drawn on top of each other, and two sources can share a label.
         return [
@@ -476,7 +479,9 @@ export function IntradayHeartRate({
             stack: `range-${sourceId}`, areaStyle: { color: tokens.stageLight, opacity: compact ? 0 : OPACITY.rangeBand } },
           { name: label, type: 'line' as const,
             data: ownPoints.map((p) => [x(p.utcMs), p.mean]),
-            showSymbol: false, connectNulls: false, lineStyle: { width: compact ? STROKE.sparkline : STROKE.series, color },
+            showSymbol: lone, connectNulls: false,
+            ...(lone && { symbol: 'circle', symbolSize: LONE_DOT, itemStyle: { color } }),
+            lineStyle: { width: compact ? STROKE.sparkline : STROKE.series, color },
             // Same marker Sparkline and HeartRateRange draw over an excluded value (SYMBOL.excluded,
             // tokens.excluded): unlike their day scoped exclusion, a sample scoped one does not
             // remove the point from readIntraday's own aggregation (readIntraday's own comment on

@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, gte, inArray, isNotNull, lt, lte, max, min } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
-import { dayMetricNotExcluded } from './dayExclusion.ts'
+import { dayMetricNotExcluded, excludedDatesOf } from './dayExclusion.ts'
 import { readSourceActivity } from './sourceActivity.ts'
 import { readAllTime } from './allTime.ts'
 import { readBodyAge } from './bodyAgeRead.ts'
@@ -128,6 +128,8 @@ export interface SeriesResult {
  * second derivation and not a bumped version: the mean it reads was already computed, and reading
  * it changes no row.
  *
+ * A day the person excluded under the daily name is not such a gap, and stays empty.
+ *
  * `respiratory_rate` is not here, and that is the asymmetry worth knowing. Google summarises a
  * whole day of breathing; a phone can only summarise the night, which is what
  * `sleep-respiratory-rate-sleep-summary` rolls up to under its own name, `sleep_respiratory_rate`.
@@ -223,6 +225,11 @@ export class PersonQuery {
     const rolledByDate = rolled === undefined
       ? new Map<string, DailyPoint>()
       : new Map(pointsFrom(rolled.metric, rolled.agg).map((point) => [point.localDate, point]))
+    // A day the person excluded is not a gap to fill: the exclusion is why the name is silent.
+    if (rolledByDate.size > 0) {
+      const { metric, from, to } = input
+      for (const localDate of excludedDatesOf(this.#db, { personId: this.#personId, metric, from, to })) rolledByDate.delete(localDate)
+    }
     const result = withFilledDays(ofName, rolledByDate)
 
     if (input.points === undefined) return { points: result, reduction: null }

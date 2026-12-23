@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterAll, afterEach, describe, expect, test } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { eq } from 'drizzle-orm'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
 import { sourceAliases, sources } from '../src/db/schema/index.ts'

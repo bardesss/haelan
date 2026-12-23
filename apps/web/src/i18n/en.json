@@ -1755,7 +1755,8 @@
   "records": {
     "title": "Records",
     "empty": "Nothing on record yet. Sync some history and come back.",
-    "span": "All time: {{from}} to {{to}}, {{days}} days",
+    "span_one": "All time: {{from}} to {{to}}, {{days}} day",
+    "span_other": "All time: {{from}} to {{to}}, {{days}} days",
     "metric": {
       "steps": "Steps",
       "distance": "Distance",
@@ -1766,12 +1767,15 @@
     "bests": {
       "label": "Best day on record",
       "basis": "The highest single day for each metric, and the day it happened.",
-      "outOf": "of {{days}} days since {{from}}"
+      "outOf_one": "of {{days}} day since {{from}}",
+      "outOf_other": "of {{days}} days since {{from}}"
     },
     "eddington": {
       "label": "Eddington number",
-      "meaning": "{{e}} days of at least {{e}},000 steps.",
-      "window": "Over {{days}} days with a step count, from {{from}}."
+      "meaning_one": "{{e}} day of at least {{e}},000 steps.",
+      "meaning_other": "{{e}} days of at least {{e}},000 steps.",
+      "window_one": "Over {{days}} day with a step count, from {{from}}.",
+      "window_other": "Over {{days}} days with a step count, from {{from}}."
     },
     "milestones": {
       "label": "Milestones",

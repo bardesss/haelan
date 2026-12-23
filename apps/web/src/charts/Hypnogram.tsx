@@ -86,7 +86,7 @@ export function clockHours(startMinute: number, endMinute: number): number[] {
   return out
 }
 
-export function Hypnogram({ segments, startLabel, label, startClock, totals: showTotals = true, compact = false, tall = false }: {
+export function Hypnogram({ segments, endMs, startLabel, label, startClock, totals: showTotals = true, compact = false, tall = false }: {
   // startMs/endMs: raw milliseconds from the night's own start, not pre-rounded minutes. The old
   // Sleep page and Dashboard.tsx used to round each boundary to a whole minute before building this prop; that
   // rounding now happens only here, per displayed value (the axis, a table cell), never before a
@@ -95,10 +95,14 @@ export function Hypnogram({ segments, startLabel, label, startClock, totals: sho
   // measured let those per-boundary errors show up as several minutes of drift in a stage's total,
   // against no error at all in stageTotals summing the real durations once.
   segments: { stage: Stage; startMs: number; endMs: number }[]
+  // The night's own end, in the segments' frame, for a chart that shares its time axis with others
+  // (the night page's traces): the axis runs to it when the last stage stops short of it. Unset, the
+  // axis ends with the latest segment.
+  endMs?: number
   startLabel: string
   label: string
   // The local clock minute the night began at, in the bed-time convention (minutes from the local
-  // midnight of the date the night ended, so 23:40 is -20). With it the axis reads clock time on
+  // midnight of the date the night ended, so 23:40 is -20), unrounded (exactLocalMinutesOf). With it the axis reads clock time on
   // whole hours; without it - a night whose bed time was never recorded - elapsed hours, as before.
   startClock?: number | null
   // False drops the stage totals row and its awake note, for a card that prints the night's asleep
@@ -122,7 +126,10 @@ export function Hypnogram({ segments, startLabel, label, startClock, totals: sho
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
-    const spanMinutes = (segments.at(-1)?.endMs ?? 480 * MINUTE_MS) / MINUTE_MS
+    // The latest end, not the last segment's: segments come ordered by start, and a piece nested in a
+    // longer one starts last and ends first.
+    const spanMs = segments.reduce((latest, s) => Math.max(latest, s.endMs), endMs ?? 0)
+    const spanMinutes = (spanMs || 480 * MINUTE_MS) / MINUTE_MS
     const shift = origin ?? 0
     // Clock time on whole hours. The axis is plotted in clock minutes, and the ticks are handed to
     // ECharts as the whole hours inside the night rather than left to an interval: an interval
@@ -190,7 +197,7 @@ export function Hypnogram({ segments, startLabel, label, startClock, totals: sho
       graphic: compact ? [] : [{ type: 'text' as const, left: 46, top: 0,
         style: { text: startLabel, fill: tokens.muted, fontSize: base.axisLabel.fontSize } }],
     }
-  }, [segments, startLabel, origin, t, compact, language])
+  }, [segments, endMs, startLabel, origin, t, compact, language])
 
   // The table's From and To say what the axis says: clock times when the night's start is known.
   const at = (ms: number) => origin === null ? formatDuration(ms / MINUTE_MS, language) : formatClock(origin + ms / MINUTE_MS)

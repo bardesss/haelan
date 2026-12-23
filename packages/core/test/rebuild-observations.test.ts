@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
-import { events, observations, sources } from '../src/db/schema/index.ts'
+import { DERIVATION_VERSION } from '../src/derive/version.ts'
+import { events, observations, people, sources } from '../src/db/schema/index.ts'
+import { PersonQuery } from '../src/query/personQuery.ts'
 import { EventStore } from '../src/store/events.ts'
 import { ObservationStore } from '../src/store/observations.ts'
 import { body, samplePoint } from '../src/testing/payloads.ts'
@@ -39,6 +41,40 @@ function archiveOvulationTest(rebuildable: Rebuildable, personId: string, value:
 }
 
 describe('runRebuild / observations', () => {
+  // The upgrade itself: a person stamped at mapping version 5 holds the payload and not the row,
+  // and the version check alone has to be what brings it in. No `force` here for that reason.
+  test('a person built at mapping version 5 gets the row of an archived ECG without a result', () => {
+    h = seedRebuildable()
+    const startedAtMs = OBSERVATION_WINDOW_START + 9 * 3_600_000
+    h.deps.archive.put({
+      personId: h.personId, dataType: 'electrocardiogram', requestParams: LIST_PARAMS,
+      windowStartMs: OBSERVATION_WINDOW_START, windowEndMs: OBSERVATION_WINDOW_START + 86_400_000,
+      fetchedAtMs: 1, httpStatus: 200,
+      body: body([{
+        name: 'users/me/dataTypes/electrocardiogram/dataPoints/reading1',
+        dataSource: { platform: 'FITBIT', recordingMethod: 'ACTIVELY_MEASURED' },
+        electrocardiogram: {
+          interval: {
+            startTime: new Date(startedAtMs).toISOString(), startUtcOffset: '0s',
+            endTime: new Date(startedAtMs + 30_000).toISOString(), endUtcOffset: '0s',
+          },
+          beatsPerMinuteAvg: '72',
+        },
+      }]),
+    })
+    h.db.update(people).set({ builtMappingVersion: 5, builtDerivationVersion: DERIVATION_VERSION })
+      .where(eq(people.id, h.personId)).run()
+
+    const report = runRebuild({ ...h.deps, nowMs: 1 })
+
+    expect(report.people.map((p) => [p.personId, p.observations])).toEqual([[h.personId, 1]])
+    // Through the read the Health page uses, which words a null ECG result as not recognised.
+    expect(new PersonQuery(h.db, h.personId).healthEvents({ from: REBUILDABLE_DATE, to: REBUILDABLE_DATE })).toMatchObject([
+      { kind: 'ecg', localDate: REBUILDABLE_DATE, startedAtMs, result: null, heartRateBpm: 72 },
+    ])
+    expect(runRebuild({ ...h.deps, nowMs: 2 }).people).toEqual([])
+  })
+
   // The property this table exists for. A rebuild has to delete and regenerate observations
   // exactly the way it does samples and sessions, while events - tier 1, user-authored - survives
   // untouched. If either half slipped, the other assertion here would still pass, which is why

@@ -1,0 +1,90 @@
+name: Gradle dependency graph
+
+# GitHub does not read Gradle builds itself. It raises Dependabot security alerts for the Android
+# app only from a dependency graph that a workflow submits, and this is that workflow.
+#
+# Only when a file that can change which dependencies Gradle resolves has moved. The app's Kotlin
+# sources cannot, so they are not in the list. Submitted once, a graph stays current until the next
+# one replaces it, and GitHub matches new advisories against it without another run.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'apps/android/**/*.gradle.kts'
+      - 'apps/android/gradle.properties'
+      - 'apps/android/gradle/**'
+      - '.github/workflows/gradle-dependency-graph.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gradle-dependency-graph
+  cancel-in-progress: false
+
+# Two jobs so that no build code runs beside the write permission. Gradle runs plugins and build
+# scripts from outside this repository, and they can read whatever token the step was given.
+# Both jobs carry the same condition: a dispatch can name any branch, and a fork has its own master.
+jobs:
+  generate:
+    if: github.repository == 'bardesss/haelan' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # What the app ships and what builds it: the release classpaths, the plugins on the buildscript
+      # classpath, and the Kotlin compiler. Left out are the test and debug classpaths and the
+      # emulator test runner the Android plugin fetches for itself, because an alert on one of those
+      # is not about anything a user installs. Each alternative has to match a whole name.
+      #
+      # The variable marks what is inside the APK as runtime and the rest as development, so an
+      # alert says which of the two it is about.
+      - name: Generate the dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        env:
+          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: releaseRuntimeClasspath
+        with:
+          build-root-directory: apps/android
+          dependency-graph: generate-and-upload
+          dependency-graph-include-configurations: >-
+            classpath|release(Compile|Runtime)Classpath|kotlin(Compiler|BuildToolsApi)Classpath|kotlinCompilerPluginClasspathRelease
+          # The shared cache is written by jobs that run install scripts, and this graph is what
+          # the alerts rest on.
+          cache-disabled: true
+          artifact-retention-days: 7
+
+      # A filter that stops matching, say after the Android plugin renames a configuration, would
+      # submit a graph without the app in it and quietly end the alerts. One name from each side.
+      - name: The graph holds the app and its build plugins
+        run: |
+          for package in androidx.health.connect/connect-client com.android.tools.build/gradle; do
+            if ! grep -rqF --include='*.json' "pkg:maven/$package@" dependency-graph-reports; then
+              echo "::error::$package is missing from the dependency graph, so it is not submitted"
+              exit 1
+            fi
+          done
+
+  # The one job here that may write. It downloads the graph from the job above and posts it to the
+  # dependency submission API, which accepts nothing less than contents: write.
+  submit:
+    needs: generate
+    if: github.repository == 'bardesss/haelan' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Submit the dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          dependency-graph: download-and-submit
+          cache-disabled: true

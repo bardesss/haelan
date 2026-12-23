@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { thin } from '../src/query/downsample.ts'
 
 const seriesArb = fc.array(fc.record({ x: fc.integer({ min: 0, max: 100_000 }), y: fc.integer({ min: -1000, max: 1000 }) }), { minLength: 1, maxLength: 500 })

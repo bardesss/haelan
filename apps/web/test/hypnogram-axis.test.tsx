@@ -43,10 +43,12 @@ type Axis = {
   axisLabel?: { customValues?: number[], formatter?: (v: number) => string, hideOverlap?: boolean },
 }
 
-function xAxisOf(startClock: number | null, lng = 'en'): Axis {
+type Segments = { stage: 'light' | 'deep' | 'rem' | 'awake', startMs: number, endMs: number }[]
+
+function xAxisOf(startClock: number | null, lng = 'en', segments: Segments = SEGMENTS, endMs?: number): Axis {
   act(() => {
     root!.render(<I18nProvider lng={lng}>
-      <Hypnogram segments={SEGMENTS} startLabel="Bed 00:40" label="stages" startClock={startClock} />
+      <Hypnogram segments={segments} endMs={endMs} startLabel="Bed 00:40" label="stages" startClock={startClock} />
     </I18nProvider>)
   })
   const host = container!.querySelector<HTMLDivElement>('div[role="img"]')
@@ -70,6 +72,21 @@ describe('the hypnogram axis', () => {
     expect(axis.axisLabel!.customValues).toEqual(axis.axisTick!.customValues)
     expect(axis.axisLabel!.customValues!.map((v) => axis.axisLabel!.formatter!(v)))
       .toEqual(['01:00', '02:00', '03:00', '04:00', '05:00', '06:00'])
+  })
+
+  // A piece nested inside a longer one starts last and ends first (sleepNights.ts orders segments by
+  // start), and the axis cut off at it drew the longer piece's block past the plot's edge.
+  it('runs to the latest end, not to the end of the segment that started last', () => {
+    const nested: Segments = [
+      { stage: 'light', startMs: 0, endMs: 480 * MIN },
+      { stage: 'deep', startMs: 390 * MIN, endMs: 420 * MIN },
+    ]
+    expect(xAxisOf(0, 'en', nested).max).toBe(480)
+  })
+
+  // The night page says its traces share the stages' time axis, and those run to the night's end.
+  it('runs to the night\'s own end when it is given one', () => {
+    expect(xAxisOf(40, 'en', SEGMENTS, 400 * MIN).max).toBe(40 + 400)
   })
 
   // On a phone the night's seven or eight hour labels ran into each other ("00:0001:00"): the

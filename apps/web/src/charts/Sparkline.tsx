@@ -32,6 +32,8 @@ const DOT = { day: 6, latest: 11, rim: 2, ring: 4 } as const
 // axis label font size would still touch the first day's dot or line the moment its own width was
 // measured exactly, since "just fits" and "touches" are the same pixel.
 const BAND_LABEL_GAP = 8
+// The room above and below a strip drawn without dots.
+const PLAIN_INSET = 4
 // Same font stack packages/tokens/src/primitives.ts's `font.sans` emits as `--font-sans`, read
 // straight off the document when one exists (measureLabelWidth below) rather than imported from
 // tokens: a chart has no CSS import of its own, and hardcoding the one property this needs is
@@ -75,6 +77,28 @@ function measureLabelWidth(text: string, fontSize: number): number {
   if (!ctx) return text.length * FALLBACK_CHAR_WIDTH
   ctx.font = `${fontSize}px ${labelFontFamily()}`
   return ctx.measureText(text).width
+}
+
+// How far the two edge labels move, in pixels down, so neither prints over the other: none while their
+// edges are a line of type apart. The usual shrinks to a few pixels whenever one day stretches the
+// axis (a night of two hours), and both labels are drawn at their own edge. Then they are set one
+// line apart around the usual's middle, kept whole inside the strip.
+const LABEL_LINE = AXIS_FONT_SIZE + 1
+export function labelShifts({ low, high, extent, height, inset, inverse }: {
+  low: number, high: number, extent: { min: number, max: number }, height: number, inset: number, inverse: boolean
+}): { low: number, high: number } {
+  const span = extent.max - extent.min
+  if (span <= 0) return { low: 0, high: 0 }
+  const yOf = (value: number) => {
+    const fromTop = (extent.max - value) / span
+    return inset + (inverse ? 1 - fromTop : fromTop) * (height - 2 * inset)
+  }
+  const yLow = yOf(low)
+  const yHigh = yOf(high)
+  if (Math.abs(yLow - yHigh) >= LABEL_LINE) return { low: 0, high: 0 }
+  const middle = Math.min(Math.max((yLow + yHigh) / 2, LABEL_LINE), height - LABEL_LINE)
+  const half = inverse ? -LABEL_LINE / 2 : LABEL_LINE / 2
+  return { low: middle + half - yLow, high: middle - half - yHigh }
 }
 
 // One day's step of the per-day band (`bands`): its whole category slot, centre +/- half a slot,
@@ -371,6 +395,21 @@ export function Sparkline({
   const ringed = dots && pointMarks.some((mark) => mark === 'good')
   const edge = DOT.latest / 2 + (ringed ? DOT.ring : 0)
 
+  // A line through one reading paints nothing, so a strip with a single one draws it as a dot.
+  const lone = !dots && !hasTrend && values.filter((v) => v !== null).length === 1
+  const loneLastYear = comparing && lastYear.filter((v) => v !== null).length === 1
+
+  // Worked out from every line and band the y axis fits (echarts fits the same ones), since the
+  // labels are placed before anything is drawn.
+  const shifts = useMemo(() => {
+    if (!edgeLabels) return { low: 0, high: 0 }
+    const drawn = [...values, ...(lastYear ?? []), ...(reference?.values ?? []), ...(trend ?? []),
+      ...(bands ?? []).flatMap((band) => (band === null ? [] : [band.low, band.high])),
+      widenTo?.low ?? null, widenTo?.high ?? null].filter((v): v is number => v !== null)
+    return labelShifts({ low: edgeLabels.low, high: edgeLabels.high, height, inset: dots ? edge : PLAIN_INSET, inverse,
+      extent: { min: Math.min(...drawn), max: Math.max(...drawn) } })
+  }, [edgeLabels, values, lastYear, reference, trend, bands, widenTo, height, dots, edge, inverse])
+
   const build = useCallback((tokens: ChartTokens): EChartsOption => ({
     // Room on the left for the band's own edge labels, anchored at the first day so the low label
     // never sits beside today's (latest) dot at the right end, where a reader would misread it as
@@ -384,7 +423,7 @@ export function Sparkline({
     // extreme is drawn whole rather than clipped by the grid.
     grid: dots
       ? { left: edgeLabels ? bandLabelMargin : edge, right: edge, top: edge, bottom: edge }
-      : { left: edgeLabels ? bandLabelMargin : 0, right: 0, top: 4, bottom: 4 },
+      : { left: edgeLabels ? bandLabelMargin : 0, right: 0, top: PLAIN_INSET, bottom: PLAIN_INSET },
     tooltip: {
       ...chartBase(tokens).tooltip,
       trigger: 'axis' as const,
@@ -430,7 +469,8 @@ export function Sparkline({
         max: (extent: { max: number }) => Math.max(extent.max, widenTo.high),
       }) },
     series: [
-      ...(comparing ? [{ type: 'line' as const, data: lastYear, showSymbol: false, connectNulls: episodic, silent: true,
+      ...(comparing ? [{ type: 'line' as const, data: lastYear, showSymbol: loneLastYear, connectNulls: episodic, silent: true,
+        ...(loneLastYear && { symbol: 'circle', symbolSize: DOT.day, itemStyle: { color: tokens.muted } }),
         lineStyle: { width: STROKE.sparkline, color: tokens.muted, type: 'dashed' as const } }] : []),
       ...(referenced ? [{ type: 'line' as const, data: [...referenced.values], showSymbol: false, connectNulls: true, silent: true,
         lineStyle: { width: STROKE.sparkline, color: tokens.muted, type: 'dashed' as const } }] : []),
@@ -469,7 +509,10 @@ export function Sparkline({
         // one. Unchanged (a plain connected line, no symbols) when there is no trend line to draw,
         // which is every caller but Weight's weight card and, on that card, every range whose own
         // trend query has not answered with a real point (see hasTrend above).
-        showSymbol: hasTrend || dots, ...(dots && { symbol: 'circle' }), connectNulls: episodic,
+        showSymbol: hasTrend || dots || lone, ...(dots && { symbol: 'circle' }),
+        // Named, since a symbol does not take the line's colour: without it echarts picks one of its own.
+        ...(!dots && { itemStyle: { color: tokens.series } }), ...(lone && { symbol: 'circle', symbolSize: DOT.day }),
+        connectNulls: episodic,
         lineStyle: { width: STROKE.sparkline, color: tokens.series, ...(hasTrend && { opacity: 0 }) },
         // Same markArea shape HeartRateRange draws its band with: a rectangle between two y values,
         // unbounded on x, so it sits behind the line regardless of how many points there are.
@@ -511,11 +554,11 @@ export function Sparkline({
               { name: 'band-high', xAxis: 0, yAxis: edgeLabels.high, symbolSize: 0,
                 label: { show: true, position: 'left' as const, distance: BAND_LABEL_GAP, color: tokens.muted,
                   fontSize: chartBase(tokens).axisLabel.fontSize, fontFamily: labelFontFamily(),
-                  formatter: () => edgeLabels.highText } },
+                  offset: [0, shifts.high], formatter: () => edgeLabels.highText } },
               { name: 'band-low', xAxis: 0, yAxis: edgeLabels.low, symbolSize: 0,
                 label: { show: true, position: 'left' as const, distance: BAND_LABEL_GAP, color: tokens.muted,
                   fontSize: chartBase(tokens).axisLabel.fontSize, fontFamily: labelFontFamily(),
-                  formatter: () => edgeLabels.lowText } },
+                  offset: [0, shifts.low], formatter: () => edgeLabels.lowText } },
             ] : []),
           ] },
         markLine: { symbol: 'circle', lineStyle: { color: tokens.stageAwake, type: 'dashed' as const },
@@ -551,7 +594,7 @@ export function Sparkline({
     // is memoised over `labels` as well; both are facts about today's call sites, not about this
     // component. Memoise `labels` separately anywhere and the bug returns with every test green.
     // Listing it makes the safety this chart's own, at no cost: `marks` already changes with it.
-  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans])
+  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, shifts])
 
   // The day already shown is not a point to act on when this strip opens days (`opensDay`).
   const current = opensDay?.current

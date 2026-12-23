@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "fast-check": "^4.11.0",
+    "fast-check": "^5.0.1",
     "happy-dom": "^21.0.4",
     "playwright": "1.66.1",
     "typescript": "^7.1.2",
