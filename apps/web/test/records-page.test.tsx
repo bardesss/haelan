@@ -138,6 +138,35 @@ describe('the all-time page', () => {
     expect(text('.milestone-label')).toBe('1,000,000 steps in total')
   })
 
+  it.each(['active_energy', 'total_calories'])('says %s is in kcal, as every other page does', (metric) => {
+    mountPage({
+      ...EMPTY,
+      records: [{ metric, tier: 'provider', localDate: '2026-03-14', value: 3456, from: '2026-01-21', days: 235, sourceName: null }],
+    })
+    expect(text(`[data-metric='${metric}'] .record-value`)).toBe(`3,456${NB}kcal`)
+  })
+
+  it.each([['en', '1,234'], ['nl', '1.234']])('groups a count of days past a thousand like the figures beside it (%s)', (lng, days) => {
+    mountPage({
+      span: { from: '2023-01-01', to: '2026-09-14', days: 1234 },
+      records: [{ metric: 'steps', tier: 'merged', localDate: '2026-03-14', value: 21000, from: '2023-01-01', days: 1234, sourceName: null }],
+      sessionRecords: [],
+      eddington: { e: 13, from: '2023-01-01', days: 1234 },
+      milestones: [{ kind: 'run', localDate: '2026-05-05', days: 1234 }],
+    }, lng)
+    for (const selector of ['.all-time-span', '.record-window', '.eddington-window', '.milestone-label']) {
+      expect(text(selector), selector).toContain(days)
+    }
+  })
+
+  it('draws no Eddington card before the first day of a thousand steps, rather than "0 days of at least 0,000"', () => {
+    mountPage({ ...EMPTY, eddington: { e: 0, from: '2026-01-21', days: 3 },
+      milestones: [{ kind: 'first', metric: 'steps', localDate: '2026-01-21' }] })
+    expect(container!.querySelector('.eddington-value')).toBeNull()
+    // Left alone in its row, the milestones card takes the whole of it.
+    expect(container!.querySelector('.milestone-list')?.closest('.card')?.getAttribute('data-span')).toBe('12')
+  })
+
   it('says how far back a record’s own history goes, not just how many days', () => {
     // Every figure on this page names the window it covers. The record row knew how many days
     // it beat and never said when they started, which for floors is 2024 and for steps 2026.

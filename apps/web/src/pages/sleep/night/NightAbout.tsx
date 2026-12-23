@@ -38,7 +38,9 @@ export function NightAbout({ night }: { night: Night }): ReactNode {
       <p className="detail-about-line">{line}</p>
       <details className="detail-about">
         <summary>{t('sleep.night.about.details')}</summary>
-        <NightSessions night={night} />
+        {/* Keyed by the night: stepping to one already in the cache keeps this card mounted, and an
+            open panel would then carry the last night's session over to this one's date. */}
+        <NightSessions key={night.localDate} night={night} />
         <NightExcludedSessions count={night.excludedSessions.length} />
       </details>
     </Card>

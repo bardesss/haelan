@@ -4,7 +4,7 @@ import { Hypnogram } from '../../charts/Hypnogram.js'
 import { Sparkline } from '../../charts/Sparkline.js'
 import { verdictTone } from '../../charts/base.js'
 import { BasisContext } from '../../components/basis.js'
-import { localMinutesOf, inWindow, DEFAULT_WINDOW } from '../../charts/schedule.js'
+import { exactLocalMinutesOf, inWindow, DEFAULT_WINDOW } from '../../charts/schedule.js'
 import { stageOf } from '../../data/nights.js'
 import { formatClock } from '../../format.js'
 import type { GlanceSleep } from '../../data/useGlance.js'
@@ -89,7 +89,7 @@ export function NightCard({ sleep, span, today, onOpenDay, finished = false }: {
     low: formatFigure({ ...sleep.asleep, value: band.low }, language) ?? '',
     high: formatFigure({ ...sleep.asleep, value: band.high }, language) ?? '',
   }, [band, language])
-  const bedMinutes = inWindow(localMinutesOf(sleep.localDate, sleep.startMs, sleep.startOffsetMinutes), DEFAULT_WINDOW)
+  const bedMinutes = inWindow(exactLocalMinutesOf(sleep.localDate, sleep.startMs, sleep.startOffsetMinutes), DEFAULT_WINDOW)
   const startLabel = bedMinutes !== null ? t('common.bedLabel', { time: formatClock(bedMinutes) }) : t('common.bedTimeNotRecorded')
   const minis = [
     { key: 'efficiency', label: t('glance.sleep.efficiency'), figure: sleep.efficiency, unit: t('charts.units.percent') },

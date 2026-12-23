@@ -1,4 +1,5 @@
 import { useTranslation } from '../i18n/index.js'
+import { METRICS } from '@haelan/core/metrics'
 import { effortDistancesOf } from '@haelan/core/fastest-efforts'
 import { PLAIN_TYPE, RATE_FIGURES, RECORD_CATEGORY_ORDER, rateOf } from '@haelan/core/exercise-category'
 import type { ExerciseCategory } from '@haelan/core/exercise-category'
@@ -63,17 +64,22 @@ type Translate = ReturnType<typeof useTranslation>['t']
 // back in the browser's zone. This file had its own copy of that formatting, without the pin.
 const onDate = formatLocalDate
 
+// A count of days, grouped like every other figure here: an archive passes a thousand of them.
+const dayCount = (days: number | undefined, language: string) => formatNumber(days ?? null, 0, language, '')
+
 /**
  * A record's value as a person reads it, which is not always the number in the row.
  *
  * `distance` is stored in millimetres (METRICS.distance, precision 0), so the catalogue's own
  * formatter would render a ten kilometre day as "10,000,000". It reads as every day's distance does
  * (formatFigureValue's millimetres: "41.8 km", the Activity page's), with no-break spaces like the
- * session records beside it. Every other metric goes through formatMetricValue so its precision
+ * session records beside it, and a day's energy carries its unit ("3,456 kcal"). Every other metric goes through formatMetricValue so its precision
  * comes off the catalogue rather than off a literal here.
  */
 function recordValue(metric: string, value: number, language: string, t: Translate): string {
   if (metric === 'distance') return formatFigureValue(figureAs('distance', 'millimeters'), value, language, t)
+  const { unit, precision } = METRICS[metric] ?? {}
+  if (unit === 'kcal') return formatFigureValue(figureAs(metric, unit, precision), value, language, t)
   return noBreak(formatMetricValue(value, metric, language, ''))
 }
 
@@ -90,13 +96,16 @@ function recordGroups(records: readonly SessionRecord[]): { category: ExerciseCa
 
 function AllTimeBody({ all, t, language }: { all: AllTime, t: Translate, language: string }) {
   const groups = recordGroups(all.sessionRecords)
+  // Not before the first day of a thousand steps: "0 days of at least 0,000 steps" is no figure.
+  const eddington = all.eddington !== null && all.eddington.e > 0 ? all.eddington : null
+  const hasMilestones = all.milestones.length > 0
   return (
     <>
       <p className="all-time-span">
         {t('records.span', {
           from: onDate(all.span.from, language),
           to: onDate(all.span.to, language),
-          days: all.span.days,
+          days: dayCount(all.span.days, language),
         })}
       </p>
 
@@ -132,26 +141,27 @@ function AllTimeBody({ all, t, language }: { all: AllTime, t: Translate, languag
           </Card>
         ))}
 
-        {all.eddington !== null && (
-          <Card span={6} label={t('records.eddington.label')}>
-            <p className="eddington-value">{all.eddington.e}</p>
+        {/* Eddington and milestones share a row; either one alone takes all of it. */}
+        {eddington !== null && (
+          <Card span={hasMilestones ? 6 : 12} label={t('records.eddington.label')}>
+            <p className="eddington-value">{eddington.e}</p>
             <p className="eddington-meaning">
-              {t('records.eddington.meaning', { e: all.eddington.e })}
+              {t('records.eddington.meaning', { e: eddington.e })}
             </p>
             {/* Its own window, not the page's. The two differ by eight months on the archive
                 this was designed against, and a figure labelled all-time that quietly covers a
                 third of it is exactly what the probe said to avoid. */}
             <p className="eddington-window">
               {t('records.eddington.window', {
-                days: all.eddington.days,
-                from: onDate(all.eddington.from, language),
+                days: dayCount(eddington.days, language),
+                from: onDate(eddington.from, language),
               })}
             </p>
           </Card>
         )}
 
-        {all.milestones.length > 0 && (
-          <Card span={6} label={t('records.milestones.label')}>
+        {hasMilestones && (
+          <Card span={eddington === null ? 12 : 6} label={t('records.milestones.label')}>
             <ol className="milestone-list">
               {all.milestones.map((milestone) => (
                 <MilestoneRow
@@ -195,7 +205,7 @@ function RecordRow({ record, t, language }: {
           back further than steps do on a real archive, and a record means less without knowing
           how many days it beat. */}
       <span className="record-window">
-        {t('records.bests.outOf', { days: record.days, from: onDate(record.from, language) })}
+        {t('records.bests.outOf', { days: dayCount(record.days, language), from: onDate(record.from, language) })}
       </span>
     </li>
   )
@@ -276,7 +286,7 @@ function MilestoneRow({ milestone, t, language }: {
           count: milestone.count,
           formatted: formatNumber(milestone.count ?? null, 0, language, ''),
         })
-        : t('records.milestones.run', { days: milestone.days })
+        : t('records.milestones.run', { days: dayCount(milestone.days, language) })
 
   return (
     <li className="milestone" data-kind={milestone.kind}>
