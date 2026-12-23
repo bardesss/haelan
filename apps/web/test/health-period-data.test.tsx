@@ -128,7 +128,13 @@ describe('the health period fixtures', () => {
     expect(month.high?.of).toBeGreaterThan(0)
     expect(month.days.length).toBeGreaterThan(0)
     expect(month.other.map((o) => o.metric)).toEqual(['blood_glucose'])
+    expect(month.previous.value).not.toBeNull()
+    expect(month.yearEarlier.value).not.toBeNull()
     const year = HEALTH_PERIOD_YEAR
+    expect(year.summary).toEqual({ outside: 2, of: 4, reason: null })
+    expect(year.hero.standing).not.toBeNull()
+    expect(year.yearEarlier.value).not.toBeNull()
+    expect(year.vitals.map((f) => f.metric)).toEqual(month.vitals.map((f) => f.metric))
     expect(year.days).toEqual([])
     expect(year.vitals.every((f) => f.daily.length === 0 && (f.weekly?.length ?? 0) > 0)).toBe(true)
     expect(year.hero.daily.length).toBeGreaterThan(0)
