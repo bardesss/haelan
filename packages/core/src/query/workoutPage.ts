@@ -647,7 +647,10 @@ function beforeOf(q: PersonQuery, subject: WorkoutSession, ctx: GlanceContext): 
   const night = oneNightPerDate(q.sleepNights({ from: localDate, to: localDate }))[0]
   const figure = (metric: string, asOfMs: number) =>
     pageFigureOf(dailyFigure(ctx, { metric, agg: 'sum', on: localDate, partial: false, asOfMs }), false)
-  const recovery = readRecovery(ctx)
+  // Read as a finished day's, today's workout included, as the night page reads its morning: until
+  // the watch has synced, the glance would fall back to the day before and put yesterday's score and
+  // resting heart rate under "that morning".
+  const recovery = readRecovery({ ...ctx, finished: true })
   const restingHeartRate = pageFigureOf(recovery.restingHeartRate, true)
   return {
     night: night === undefined ? null : {

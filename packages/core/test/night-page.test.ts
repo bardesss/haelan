@@ -206,6 +206,67 @@ describe('readNightPage', () => {
     expect(morning.hrv).toMatchObject({ value: 30, direction: 'up', standing: 'below', judged: 'worse' })
   })
 
+  describe('on today\'s night, before the watch has synced this morning', () => {
+    const YESTERDAY = shiftLocalDate(NIGHT, -1)
+    const todaysNight = () => readNightPage(q(), { ...input(NIGHT), today: NIGHT })!
+    /** Sixty mornings ending yesterday, every reading the index weighs among them, so yesterday scores. */
+    function seedMornings() {
+      for (let i = 1; i <= 60; i += 1) {
+        const date = shiftLocalDate(NIGHT, -i)
+        const odd = i % 2 === 1
+        seedDaily(date, 'sleep_asleep_minutes', 'sum', odd ? 420 : 430)
+        seedDaily(date, 'resting_heart_rate', 'last', odd ? 52 : 50)
+        seedDaily(date, 'daily_hrv', 'last', odd ? 44 : 40)
+        seedDaily(date, 'respiratory_rate', 'last', odd ? 15 : 14)
+      }
+      seedNight(NIGHT, {})
+    }
+
+    it('leaves out resting heart rate and HRV, and does not count them', () => {
+      seedMornings()
+      const page = todaysNight()
+      expect(page.morning.restingHeartRate).toMatchObject({ value: null, standing: null, judged: null })
+      expect(page.morning.hrv).toMatchObject({ value: null, standing: null, judged: null })
+      // The strip still ends on this morning, with yesterday's reading on yesterday's own day.
+      expect(page.morning.hrv.strip!.slice(-2)).toMatchObject([{ localDate: YESTERDAY, value: 44 }, { localDate: NIGHT, value: null }])
+      expect(page.morningSummary).toEqual({ outside: 0, of: 0 })
+    })
+
+    it('shows the one that has arrived without the other', () => {
+      seedMornings()
+      seedDaily(NIGHT, 'daily_hrv', 'last', 42)
+      const { morning } = todaysNight()
+      expect(morning.hrv).toMatchObject({ value: 42, standing: 'within' })
+      expect(morning.restingHeartRate.value).toBeNull()
+    })
+
+    it('leaves out the recovery the glance borrows from yesterday, which the glance itself keeps', () => {
+      seedMornings()
+      const glance = q().glance({ today: NIGHT, nowMs: at(NIGHT, '08:00') }).recovery
+      expect(glance.index.asOfDate).toBe(YESTERDAY)
+      expect(glance.restingHeartRate.asOfDate).toBe(YESTERDAY)
+      expect(glance.hrv.asOfDate).toBe(YESTERDAY)
+      const { recovery } = todaysNight().morning
+      expect(recovery.index).toMatchObject({ value: null, asOfDate: null })
+      expect(recovery.band).toBeNull()
+      expect(recovery.missing).toContain('hrv')
+      expect(recovery.restingHeartRate).toMatchObject({ value: null, asOfDate: null })
+      expect(recovery.hrv).toMatchObject({ value: null, asOfDate: null })
+      expect(recovery.respiratoryRate).toBeNull()
+    })
+
+    it('shows this morning\'s own readings and score once they are in', () => {
+      seedMornings()
+      seedDaily(NIGHT, 'resting_heart_rate', 'last', 51)
+      seedDaily(NIGHT, 'daily_hrv', 'last', 42)
+      seedDaily(NIGHT, 'respiratory_rate', 'last', 14.5)
+      const { morning } = todaysNight()
+      expect(morning.restingHeartRate.value).toBe(51)
+      expect(morning.hrv.value).toBe(42)
+      expect(morning.recovery.index).toMatchObject({ value: expect.any(Number), asOfDate: NIGHT })
+    })
+  })
+
   it('carries the morning\'s recovery index beside the night', () => {
     seedNight(NIGHT, {})
     const { recovery } = readNightPage(q(), input(NIGHT))!.morning
@@ -394,10 +455,8 @@ describe('readNightPage', () => {
       seedNight(NIGHT, {})
       hr(NIGHT, 40)
       seedDaily(shiftLocalDate(NIGHT, -1), 'resting_heart_rate', 'last', 60)
-      // Tonight is today's night, the one case where the morning figure falls back to the day
-      // before while the watch has not synced; the dip does not follow it.
+      // Tonight is today's night, before the watch has synced this morning's reading.
       const page = readNightPage(q(), { ...input(NIGHT), today: NIGHT })!
-      expect(page.morning.recovery.restingHeartRate.asOfDate).toBe(shiftLocalDate(NIGHT, -1))
       expect(page.morning.heartRateDip).toMatchObject({ value: null, standing: null })
     })
 

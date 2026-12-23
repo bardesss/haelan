@@ -48,7 +48,7 @@ export interface NightPage {
   /** Of the morning's judged figures, how many sat outside their usual. */
   morningSummary: MorningSummary
   morning: {
-    /** The index and its band; the two figures below are the same readings, judged. */
+    /** The index and its band, of the night's own date only; the two figures below are the same readings, judged. */
     recovery: GlanceRecovery
     restingHeartRate: PageFigure
     hrv: PageFigure
@@ -199,17 +199,18 @@ export function readNightPage(q: PersonQuery, input: NightPageInput): NightPage 
   const strip = asleep.strip ?? []
   const balanced = balanceOf(strip.map((d) => d.value), zeroLine.minutes)
   const skinBaseline = skinTemperature.baseline
-  const recovery = readRecovery(ctx)
+  // Read as a finished day's, today's night included: the morning after a night is that night's own
+  // date and no other. The glance's fallback to the day before, for a watch that has not synced yet,
+  // would put yesterday's score and readings under this morning's name; here each is left out until
+  // its own arrives.
+  const recovery = readRecovery({ ...ctx, finished: true })
   const heartRateHistory = nightTraceHistory(q, 'heart_rate', history)
   const heartRate = nightTrace(q, 'heart_rate', night, history, heartRateHistory)
   const restingHeartRate = pageFigureOf(recovery.restingHeartRate, true)
   const hrv = pageFigureOf(recovery.hrv, true)
   const breathing = figure('sleep_respiratory_rate', 'last')
   const spo2 = figure('daily_spo2', 'last')
-  // Only a resting heart rate recorded on the night's own date, as each history night's is; the
-  // glance's fallback to the day before would measure tonight against a different morning.
-  const restingTonight = recovery.restingHeartRate.asOfDate === localDate ? restingHeartRate.value : null
-  const dip = heartRateDip(q, restingTonight, heartRate.stat.lowest?.value ?? null, history, heartRateHistory, window)
+  const dip = heartRateDip(q, restingHeartRate.value, heartRate.stat.lowest?.value ?? null, history, heartRateHistory, window)
 
   return {
     localDate,
