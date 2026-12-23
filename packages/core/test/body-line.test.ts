@@ -55,6 +55,15 @@ describe('bodyLineOf', () => {
     expect(points[1]!.line).toBeCloseTo(80_632.1, 0)
   })
 
+  it('scales a surprise by the noise still in the line before it', () => {
+    const { points } = bodyLineOf(new Map([['2026-01-01', 80_000], ['2026-01-11', 81_000], ['2026-01-16', 80_000]]))
+    // Before the second reading the line is the first one alone, so the squared weights add to 1.
+    expect(points[1]!.surprise).toBeCloseTo(1000 / Math.sqrt(2))
+    // Ten days moved the line a share a of the 1000 g, leaving weights 1 - a and a.
+    const a = 1 - Math.exp(-1)
+    expect(points[2]!.surprise).toBeCloseTo(-1000 * a / Math.sqrt(1 + (1 - a) ** 2 + a ** 2))
+  })
+
   it('keeps the line over a gap of 30 days and restarts after 31', () => {
     const kept = bodyLineOf(new Map([['2026-01-01', 80_000], ['2026-01-31', 81_000]])).points[1]!
     expect(kept.restart).toBe(false)
@@ -81,6 +90,13 @@ describe('changeOver', () => {
     expect(change.direction).toBe('steady')
     expect(change.change).toBeCloseTo(0)
     expect(change.reason).toBeNull()
+  })
+
+  it('calls a change that prints as zero steady', () => {
+    // A gram a day without swings is beyond the limit, but prints as 0.0 kg over June.
+    const change = changeOver(bodyLineOf(on('2026-05-01', every(1, 61), offset => 80_000 + offset)), JUNE, STEP)!
+    expect(change.change).toBeGreaterThan(0)
+    expect(change.direction).toBe('steady')
   })
 
   it('stays steady on a flat weight with swings about nine times in ten', () => {
@@ -110,6 +126,15 @@ describe('changeOver', () => {
     expect(change.lastDate).toBe('2026-06-12')
     expect(change.value).toBe(line.points[4]!.line)
     expect(change.change).toBeCloseTo(line.points[4]!.line - 80_000)
+  })
+
+  it('gives neither when a restart is followed by no other reading, and still says since when', () => {
+    const line = bodyLineOf(new Map([['2026-04-01', 90_000], ['2026-04-02', 90_000], ['2026-06-10', 80_000]]))
+    const change = changeOver(line, { from: '2026-04-01', to: '2026-06-30' }, STEP)!
+    expect(change.reason).toBe('few-readings')
+    expect(change.change).toBeNull()
+    expect(change.direction).toBeNull()
+    expect(change.since).toBe('2026-06-10')
   })
 
   it('starts on the day before the span when the line reaches it', () => {
