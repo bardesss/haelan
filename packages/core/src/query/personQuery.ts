@@ -66,6 +66,8 @@ import { HEART_RATE_ZONE_METRICS, readActivityPeriod } from './activityPeriod.ts
 import type { ActivityPeriod, ActivityPeriodInput } from './activityPeriod.ts'
 import { readRecoveryPeriod } from './recoveryPeriod.ts'
 import type { RecoveryPeriod, RecoveryPeriodInput } from './recoveryPeriod.ts'
+import { readHealthPeriod } from './healthPeriod.ts'
+import type { HealthPeriod, HealthPeriodInput } from './healthPeriod.ts'
 import { periodBounds, PERIOD_RANGES } from './periodBounds.ts'
 import type { PeriodRange } from './periodBounds.ts'
 
@@ -365,6 +367,15 @@ export class PersonQuery {
   recoveryPeriod(input: RecoveryPeriodInput): RecoveryPeriod {
     this.#requirePeriod(input)
     return readRecoveryPeriod(this, input)
+  }
+
+  /**
+   * The Health overview: how many of five vitals are outside their usual around `anchor`, refused
+   * on the same grounds as `sleepPeriod`. The source narrows every read, the count included.
+   */
+  healthPeriod(input: HealthPeriodInput): HealthPeriod {
+    this.#requirePeriod(input)
+    return readHealthPeriod(this, input)
   }
 
   #requirePeriod(input: { range: PeriodRange, anchor: string, today: string, source?: string }): void {

@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { DERIVATION_VERSION, highOf, lowOf, periodBounds, schema, shiftLocalDate } from '@haelan/core'
-import type { ActivityPeriod, PeriodFigure, PeriodStripPoint, RecoveryDay, RecoveryPeriod, SleepPeriod } from '@haelan/core'
+import { DERIVATION_VERSION, highOf, lowOf, periodBounds, PersonQuery, schema, shiftLocalDate } from '@haelan/core'
+import type { ActivityPeriod, HealthPeriod, PeriodFigure, PeriodStripPoint, RecoveryDay, RecoveryPeriod, SleepPeriod } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
-import { roundActivityPeriod, roundPeriodFigure, roundRecoveryPeriod, roundSleepPeriod } from '../src/routes/v1/period.ts'
+import { roundActivityPeriod, roundHealthPeriod, roundPeriodFigure, roundRecoveryPeriod, roundSleepPeriod } from '../src/routes/v1/period.ts'
 
 let harness: Harness | null = null
 afterEach(async () => { await harness?.cleanup(); harness = null })
@@ -550,6 +550,167 @@ describe('GET /recovery/period', () => {
     expect(month.stretch.weeks).toBeNull()
     expect(month.stretch.days.at(-1).localDate).toBe('2026-08-31')
     expect(month.days.length).toBeGreaterThan(0)
+  })
+})
+
+describe('roundHealthPeriod', () => {
+  function health(over: Partial<HealthPeriod> = {}): HealthPeriod {
+    const hero = figure({
+      metric: 'vitals_outside', unit: 'count', precision: 1, direction: 'neutral', value: 1.26, total: null, usual: null, standing: null, judged: null,
+      daily: [point('2026-08-31', 0, band(0.52, 0.04, 1.04), 'below', null), point('2026-09-01', 3, band(0.52, 0.04, 1.04), 'above', null)],
+    })
+    return {
+      period: HEADER, hero,
+      summary: { outside: 1, of: 2, reason: null },
+      high: { localDate: '2026-09-01', value: 3, good: false, of: 4 },
+      previous: { from: '2026-08-24', to: '2026-08-30', value: 0.84, delta: 0.42 },
+      yearEarlier: { from: '2025-08-31', to: '2025-09-06', value: null, delta: null },
+      vitals: [
+        // 45.4 is above a usual reaching 45.3; at 45 against 45 it is within.
+        figure({ metric: 'daily_hrv', unit: 'ms', value: 45.4, total: null, usual: { ...band(44, 43, 45.3), window: WINDOW, periods: 12 } }),
+        figure({ metric: 'resting_heart_rate', unit: 'bpm', direction: 'down', value: 55, total: null, usual: { ...band(55, 54, 56), window: WINDOW, periods: 12 }, standing: 'within', judged: null }),
+      ],
+      days: [{ localDate: '2026-08-31', outside: 0, of: 5 }, { localDate: '2026-09-01', outside: 3, of: 4 }],
+      other: [{ metric: 'core_body_temperature', unit: 'celsius', precision: 1, latest: { localDate: '2026-09-01', value: 36.8421 }, days: 1 }],
+      method: { baselineDays: 60, minVitals: 3 },
+      ...over,
+    }
+  }
+
+  it('takes the summary and the high again from rounded figures', () => {
+    // A high the hero no longer supports, so only one taken again can be right.
+    const rounded = roundHealthPeriod(health({ high: { localDate: '2026-08-31', value: 9, good: true, of: 1 } }))
+    expect(rounded.vitals.map((f) => f.standing)).toEqual(['within', 'within'])
+    expect(rounded.summary).toEqual({ outside: 0, of: 2, reason: null })
+    expect(rounded.high).toEqual({ localDate: '2026-09-01', value: 3, good: false, of: 4 })
+  })
+
+  it('rounds the count to a tenth with its change taken again, and an other reading to its own precision, leaving the days', () => {
+    const rounded = roundHealthPeriod(health())
+    expect(rounded.hero.value).toBe(1.3)
+    // 1.3 against 0.8 is 0.5, though the unrounded difference is 0.42.
+    expect(rounded.previous).toEqual({ from: '2026-08-24', to: '2026-08-30', value: 0.8, delta: 0.5 })
+    expect(rounded.other[0]!.latest).toEqual({ localDate: '2026-09-01', value: 36.8 })
+    expect(rounded.days).toEqual(health().days)
+    expect(rounded.method).toEqual(health().method)
+  })
+})
+
+describe('GET /health/period', () => {
+  /** A repeatable -1 to 1 for each day, so the noise is the same on every run. */
+  const noise = (i: number): number => {
+    const x = Math.sin((i + 1) * 12.9898) * 43758.5453
+    return (x - Math.floor(x)) * 2 - 1
+  }
+  // Level, swing and jump of each vital. SpO2 does not jump.
+  const VITALS = [
+    ['resting_heart_rate', 55, 1, 15], ['daily_hrv', 45, 3, 25], ['respiratory_rate', 14, 0.2, 4],
+    ['daily_spo2', 96, 0.5, 0], ['sleep_temperature', 34, 0.2, 3],
+  ] as const
+  const JUMPS: Record<string, number> = { '2026-08-10': 1, '2026-08-11': 1, '2026-08-20': -1, '2026-08-21': -1 }
+
+  function seedVitals(h: Harness): void {
+    h.app.haelan.instance.db.transaction(() => {
+      let i = 0
+      for (let d = '2024-01-01'; d <= '2026-09-10'; d = shiftLocalDate(d, 1)) {
+        for (const [metric, level, swing, jump] of VITALS) {
+          const jumped = jump === 0 ? undefined : JUMPS[d]
+          let value = jumped === undefined ? level + (i % 2 === 0 ? swing : -swing) : level + jumped * jump
+          // Uneven HRV, so rounding moves some of its days across a band edge.
+          if (metric === 'daily_hrv') value = Number((value + noise(i)).toFixed(3))
+          seedDailyAgg(h, d, metric, 'last', value)
+        }
+        i += 1
+      }
+    })
+  }
+
+  it('answers each range with the count, the summary and the five vitals', async () => {
+    const { h, token } = await started()
+    seedVitals(h)
+    for (const range of ['week', 'month', '3months', 'year'] as const) {
+      const response = await get(h, token, `/health/period?range=${range}&anchor=2026-08-14`)
+      expect(response.statusCode, range).toBe(200)
+      const body = response.json()
+      const { from, to } = periodBounds(range, '2026-08-14')
+      expect(body.period).toMatchObject({ range, from, to })
+      expect(body.hero.metric).toBe('vitals_outside')
+      expect(body.summary.of).toBe(5)
+      expect(body.vitals.map((f: PeriodFigure) => f.metric)).toEqual(VITALS.map(([metric]) => metric))
+      expect(body.method).toEqual({ baselineDays: 60, minVitals: 3 })
+    }
+  })
+
+  it('refuses a day range, an unknown range, a missing or malformed anchor, a period not yet started and an unknown source', async () => {
+    const { h, token } = await started()
+    for (const query of [
+      'range=day&anchor=2026-09-01', 'range=quarter&anchor=2026-09-01', 'anchor=2026-09-01',
+      'range=month', 'range=month&anchor=2026-13-01', 'range=week&anchor=2026-09-14', 'range=week&anchor=2026-09-01&source=nope',
+    ]) {
+      const response = await get(h, token, `/health/period?${query}`)
+      expect(response.statusCode, query).toBe(400)
+      expect(response.json()).toMatchObject({ error: { kind: 'config' } })
+    }
+  })
+
+  it("answers 304 to a repeat request carrying the first one's ETag, and treats source=all as no source", async () => {
+    const { h, token } = await started()
+    seedVitals(h)
+    const first = await get(h, token, `/health/period?range=week&anchor=${WEEK}`)
+    expect(first.statusCode).toBe(200)
+    const again = await get(h, token, `/health/period?range=week&anchor=${WEEK}`, { 'if-none-match': first.headers.etag as string })
+    expect(again.statusCode).toBe(304)
+    expect((await get(h, token, `/health/period?range=week&anchor=${WEEK}&source=all`)).body).toBe(first.body)
+  })
+
+  it('names the first day of a short spell the averages do not show', async () => {
+    const { h, token } = await started()
+    seedVitals(h)
+    // Four vitals jump up on 10 and 11 August and down by as much on 20 and 21 August: the month's averages do not move.
+    const body = (await get(h, token, '/health/period?range=month&anchor=2026-08-14')).json()
+    expect(body.summary).toEqual({ outside: 0, of: 5, reason: null })
+    expect(body.high).toMatchObject({ localDate: '2026-08-10', value: 4, of: 5 })
+  })
+
+  it('counts for each day exactly the dots the rows draw outside', async () => {
+    const { h, token } = await started()
+    seedVitals(h)
+    const agrees = (p: HealthPeriod) => {
+      for (const day of p.days) {
+        const points = p.vitals.map((f) => f.daily.find((d) => d.from === day.localDate)).filter((d) => d?.standing != null)
+        expect([points.length, points.filter((d) => d!.standing !== 'within').length]).toEqual([day.of, day.outside])
+        expect(p.hero.daily.find((d) => d.from === day.localDate)!.value).toBe(day.outside)
+      }
+    }
+    // The running week: Monday up to today.
+    const week: HealthPeriod = (await get(h, token, '/health/period?range=week&anchor=2026-09-10')).json()
+    expect(week.days.map((d) => d.localDate)).toEqual(['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10'])
+    agrees(week)
+    const body: HealthPeriod = (await get(h, token, '/health/period?range=month&anchor=2026-08-14')).json()
+    expect(body.days.length).toBeGreaterThan(20)
+    agrees(body)
+    // Rounding has to have moved a dot, or the counts would agree without it.
+    const unrounded = new PersonQuery(h.app.haelan.instance.db, 'p1').healthPeriod({ range: 'month', anchor: '2026-08-14', today: '2026-09-10' })
+    const standings = (p: HealthPeriod) => p.vitals.map((f) => f.daily.map((d) => d.standing))
+    expect(standings(body)).not.toEqual(standings(unrounded))
+  })
+
+  it("on three months and a year sends the hero's days, no other days, and every weekly strip", async () => {
+    const { h, token } = await started()
+    seedVitals(h)
+    for (const range of ['3months', 'year'] as const) {
+      const body: HealthPeriod = (await get(h, token, `/health/period?range=${range}&anchor=2026-08-14`)).json()
+      expect(body.hero.daily.length).toBeGreaterThan(range === 'year' ? 200 : 60)
+      expect(body.hero.weekly!.length).toBeGreaterThan(0)
+      expect(body.days).toEqual([])
+      expect(body.vitals).toHaveLength(5)
+      for (const f of body.vitals) {
+        expect(f.daily).toEqual([])
+        expect(f.weekly!.length).toBe(body.hero.weekly!.length)
+      }
+      // Taken from the days before the trim.
+      expect(body.high).toMatchObject({ localDate: '2026-08-10', value: 4, of: 5 })
+    }
   })
 })
 

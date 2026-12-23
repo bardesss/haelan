@@ -93,6 +93,12 @@ export function valuesFigure(o: ValuesFigureInput): PeriodFigure {
 export const shown = (figure: PeriodFigure): boolean => figure.days > 0
 export const orNull = (figure: PeriodFigure): PeriodFigure | null => (shown(figure) ? figure : null)
 
+/** Breathing rate: the day's rate when the period has one, else the rate during sleep. */
+export function breathingRead(q: PersonQuery, o: Omit<CatalogueFigureInput, 'metric' | 'agg'>): { figure: PeriodFigure, series: PeriodSeries } {
+  const daily = catalogueRead(q, { ...o, metric: 'respiratory_rate', agg: 'last' })
+  return shown(daily.figure) ? daily : catalogueRead(q, { ...o, metric: 'sleep_respiratory_rate', agg: 'last' })
+}
+
 /** The period itself: its days, how many of them are finished (to `lastDay`), and whether it still runs. */
 export function periodHeader(range: PeriodRange, bounds: DateSpan, today: string, lastDay: string): PeriodHeader {
   return {

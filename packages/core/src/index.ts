@@ -326,3 +326,6 @@ export type {
   RecoveryPeriod, RecoveryPeriodInput, RecoveryDay, RecoveryStretch, RecoveryMethod, HrvStretchSpan, HrvStretchWeek,
 } from './query/recoveryPeriod.ts'
 export { carriedByOf } from './query/recoveryPeriod.ts'
+export type { HealthPeriod, HealthPeriodInput, OtherReading } from './query/healthPeriod.ts'
+export type { VitalsDay, VitalsHigh, VitalsSummary } from './query/vitalsCount.ts'
+export { mostOutside, vitalsSummaryOf } from './query/vitalsCount.ts'
