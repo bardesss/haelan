@@ -27,14 +27,17 @@ export interface WeightMonth { month: string, mean: number }
 export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null }
 export interface WeightPeriod {
   period: PeriodHeader
-  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period or source is asked for. */
+  /**
+   * Whether any weight or body fat was read up to today, whichever period or source is asked for. An
+   * excluded day counts too, with a source chosen only when that source has a reading on it.
+   */
   measured: boolean
   weight: BodyFigure | null
   /** The changes over earlier periods of the same length: over as many days as this one has had while it runs, whole once it is over. */
   usual: ChangeUsual | null
   /** Why there is no usual; `partial` when the change does not start at the period's start. */
   usualReason: 'thin' | 'partial' | 'year' | null
-  /** The line a year before the last weigh-in, the change over the same days, and on week and month that period's points, without a 29 February. */
+  /** The line on the day a year before the last weigh-in, as a chart draws it, the change over the same days, and on week and month that period's points, without a 29 February. */
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
   last: { localDate: string, value: number } | null
@@ -44,7 +47,7 @@ export interface WeightPeriod {
   months: (WeightMonth & { readings: number })[]
   highest: WeightMonth | null
   lowest: WeightMonth | null
-  /** Newest first. A day whose weight is excluded stays listed, without figures. */
+  /** Newest first. A day whose weight is excluded stays listed, without figures, for a chosen source only when it was weighed on then. */
   readings: WeightReading[]
   method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
 }
@@ -77,11 +80,18 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
   const weights = upTo(allWeights, lastDay)
   const allFat = read('body_fat', (d) => excludedWeights.has(d) || excludedFat.has(d))
   const fat = upTo(allFat, lastDay)
-  const excludedDays = [...excludedWeights.keys(), ...excludedFat.keys()]
+  // An exclusion is stored for the day, not the source, and derivation drops the day's rows, so only the samples say whose it was.
+  const readOn = (metric: string, excluded: ReadonlyMap<string, string>): Map<string, string> => {
+    if (source === undefined) return new Map(excluded)
+    const days = q.sampledDays({ metric, source, days: [...excluded.keys()] })
+    return new Map([...excluded].filter(([localDate]) => days.has(localDate)))
+  }
+  const listedWeights = readOn('weight', excludedWeights)
+  const excludedDays = [...listedWeights.keys(), ...readOn('body_fat', excludedFat).keys()]
   // A chosen source without any says nothing about the archive, so only then are the merged days looked up.
   const measured = allWeights.size > 0 || allFat.size > 0 || excludedDays.some((d) => d <= today)
-    || (source !== undefined && ['weight', 'body_fat'].some((metric) => (
-      q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today }).points.length > 0)))
+    || (source !== undefined && ([['weight', excludedWeights], ['body_fat', excludedFat]] as const).some(([metric, excluded]) => (
+      q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today }).points.some((p) => !excluded.has(p.localDate)))))
 
   const line = bodyLineOf(weights)
   const weight = figureOf('weight', 'grams', line, soFar)
@@ -99,7 +109,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
     months,
     highest: extreme(finished, (a, b) => a > b),
     lowest: extreme(finished, (a, b) => a < b),
-    readings: readingsOf(weights, fat, excludedWeights, soFar),
+    readings: readingsOf(weights, fat, listedWeights, soFar),
     method: {
       smoothingDays: BODY_LINE.smoothingDays, gapDays: BODY_LINE.gapDays,
       swingDays: BODY_LINE.swingDays, minSurprises: BODY_LINE.minSurprises,

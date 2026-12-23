@@ -405,6 +405,38 @@ export class PersonQuery {
     return exclusionIdsOf(this.#db, { personId: this.#personId, metric })
   }
 
+  /**
+   * Those of `days` on which one source has a sample of a metric that the person did not throw out by
+   * itself. For the days a `day_metric` exclusion names: derivation keeps no daily row on them, so
+   * the samples alone say which source they came from.
+   *
+   * One read over the span of `days` rather than one per day: drizzle prepares a statement per call.
+   */
+  sampledDays(input: { metric: string, source: string, days: readonly string[] }): Set<string> {
+    requireMetric(input.metric)
+    requireSource(this.#db, this.#personId, input.source, [])
+    if (input.days.length === 0) return new Set()
+    const asked = [...input.days].sort()
+    const keys = new SampleKeys(this.#db)
+    const personRef = keys.personRefIfKnown(this.#personId)
+    const metricRef = keys.metricRefIfKnown(input.metric)
+    const sourceRef = keys.sourceRefIfKnown(input.source)
+    if (personRef === undefined || metricRef === undefined || sourceRef === undefined) return new Set()
+    const rows = this.#db.select().from(samples).where(and(
+      eq(samples.personRef, personRef), eq(samples.sourceRef, sourceRef), eq(samples.metricRef, metricRef), isNotNull(samples.value),
+      gte(samples.utcMs, widenedUtcWindow(asked[0]!).start), lte(samples.utcMs, widenedUtcWindow(asked.at(-1)!).end),
+    )).all().map((row) => keys.sampleText(row))
+    const sampled = new Set(applyToSamples(rows, this.#sampleOverrides()).map((row) => localDateOf(row.utcMs, row.tzOffsetMinutes)))
+    return new Set(asked.filter((localDate) => sampled.has(localDate)))
+  }
+
+  /** The person's corrections and exclusions of single samples, read the way derivation's readWindow reads them. */
+  #sampleOverrides(): OverrideLike[] {
+    return this.#db.select().from(overridesTable)
+      .where(and(eq(overridesTable.personId, this.#personId), eq(overridesTable.scope, 'sample'))).all()
+      .map((row) => ({ scope: row.scope, targetKey: row.targetKey, action: row.action, correctedValue: row.correctedValue ?? null }))
+  }
+
   #requirePeriod(input: { range: PeriodRange, anchor: string, today: string, source?: string }): void {
     if (!PERIOD_RANGES.includes(input.range)) throw new ConfigError(`range must be one of ${PERIOD_RANGES.join(', ')}, got '${input.range}'`)
     requireDate('anchor', input.anchor)
@@ -656,14 +688,10 @@ export class PersonQuery {
       eq(samples.personRef, personRef), eq(samples.metricRef, metricRef),
       gte(samples.utcMs, widenedUtcWindow(input.from).start), lte(samples.utcMs, widenedUtcWindow(input.today).end),
     )).all().map((row) => keys.sampleText(row))
-    // The same sample-scope overrides derivation applies, read the way readWindow reads them.
-    const overrides: OverrideLike[] = this.#db.select().from(overridesTable)
-      .where(and(eq(overridesTable.personId, this.#personId), eq(overridesTable.scope, 'sample'))).all()
-      .map((row) => ({ scope: row.scope, targetKey: row.targetKey, action: row.action, correctedValue: row.correctedValue ?? null }))
     // 'raw' and 'sum' only: the same two sample aggregates rollUpDay's own FEEDS.sum reads for the
     // daily total (derive/rollup.ts), so a source that also reports a min/mean/max row for steps
     // cannot double count here what the daily total never counted from it either.
-    const kept = applyToSamples(rows, overrides).filter((r) => r.agg === 'raw' || r.agg === 'sum')
+    const kept = applyToSamples(rows, this.#sampleOverrides()).filter((r) => r.agg === 'raw' || r.agg === 'sum')
     const byDate = new Map<string, SampleLike[]>()
     for (const row of kept) {
       const date = localDateOf(row.utcMs, row.tzOffsetMinutes)
