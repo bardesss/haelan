@@ -161,11 +161,11 @@ dependencies {
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.security:security-crypto:1.1.0")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Periodic background sync: the only scheduler in this app. Version lives here,
     // next to the other five, so there is no catalog to drift (root build file, line 1).
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // Compose, for the glance. The BOM pins every Compose artifact to one release, which is why
     // the lines under it carry no version. activity-compose matches activity above, and the
