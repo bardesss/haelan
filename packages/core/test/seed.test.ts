@@ -524,6 +524,47 @@ describe('seedArchive', () => {
     expect(run(true)).toEqual(withVo2)
   })
 
+  // The demo's Health page lists these two under "Also measured", which nothing else in the seed files.
+  it('adds blood glucose twice a week and a few body temperatures on request, and nothing else', () => {
+    type Put = { dataType: string, windowStartMs: number, body: string }
+    const endMs = localMidnightMs('2026-09-07')
+    const run = (spotReadings: boolean): Put[] => {
+      const puts: Put[] = []
+      const archive = { put: (row: Put) => { puts.push({ dataType: row.dataType, windowStartMs: row.windowStartMs, body: row.body }) } }
+      seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days: 364, endMs, spotReadings })
+      return puts
+    }
+    const without = run(false)
+    const withReadings = run(true)
+    const added = ['blood-glucose', 'core-body-temperature']
+    expect(without.filter((p) => added.includes(p.dataType))).toEqual([])
+    // Every other payload is byte for byte what it was: the readings draw on a stream of their own.
+    expect(withReadings.filter((p) => !added.includes(p.dataType))).toEqual(without)
+    const readings = (dataType: string, payloadKey: string, valuePath: string) => withReadings
+      .filter((p) => p.dataType === dataType)
+      .map((p) => {
+        const [point, ...others] = JSON.parse(p.body).dataPoints
+        expect(others).toEqual([])
+        return { atMs: Date.parse(point[payloadKey].sampleTime.physicalTime), value: point[payloadKey][valuePath] as number }
+      })
+
+    const glucose = readings('blood-glucose', 'bloodGlucose', 'bloodGlucoseMilligramsPerDeciliter')
+    expect(glucose.length).toBe(104)
+    expect(Math.min(...glucose.map((r) => r.value))).toBeGreaterThanOrEqual(80)
+    expect(Math.max(...glucose.map((r) => r.value))).toBeLessThanOrEqual(135)
+    const temperatures = readings('core-body-temperature', 'coreBodyTemperature', 'temperatureCelsius')
+    expect(temperatures.length).toBe(18)
+    expect(Math.min(...temperatures.map((r) => r.value))).toBeGreaterThanOrEqual(36.3)
+    expect(Math.max(...temperatures.map((r) => r.value))).toBeLessThanOrEqual(37.1)
+
+    // The demo's last week and last month (both ending Sunday 6 September) each hold glucose, and
+    // nothing is taken on that last day, which the demo's clock cuts at midday.
+    expect(glucose.filter((r) => r.atMs >= localMidnightMs('2026-08-31')).length).toBe(2)
+    expect(glucose.filter((r) => r.atMs >= localMidnightMs('2026-09-01')).length).toBeGreaterThan(0)
+    expect(Math.max(...[...glucose, ...temperatures].map((r) => r.atMs))).toBeLessThan(localMidnightMs('2026-09-06'))
+    expect(run(true)).toEqual(withReadings)
+  })
+
   it('fills the phone-only walk from its samples after a rebuild, and marks it awaiting Google', () => {
     const dir = mkdtempSync(join(tmpdir(), 'haelan-seed-phone-walk-'))
     const instance = openHaelan(dir)
