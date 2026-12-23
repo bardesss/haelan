@@ -245,6 +245,39 @@ describe('weightPeriod', () => {
     expect(yearAgo.change).toBeCloseTo(changesOver(values, [{ from: '2028-02-26', to: '2028-03-04' }])[0]!, 6)
   })
 
+  /** The line straight from the weigh-in on `from` to the one on `to`, `share` of the way along. */
+  const between = (values: Map<string, number>, from: string, to: string, share: number): number => {
+    const { points } = bodyLineOf(values)
+    const [a, b] = [from, to].map((day) => points.find((p) => p.localDate === day)!.line) as [number, number]
+    return a + share * (b - a)
+  }
+
+  it("reads last year's line past 29 February straight between the drawn weigh-ins", () => {
+    const values = seedDays('weight', { '2028-02-26': 80_000, '2028-02-29': 90_000, '2028-03-04': 80_500, '2029-03-02': 81_000 }, { to: '2029-03-31' })
+    const { yearAgo } = read('week', '2029-03-02', { today: '2029-03-02' })
+    expect(yearAgo.points.map((p) => p.localDate)).toEqual(['2028-02-26', '2028-03-04'])
+    expect(yearAgo.line).toBeCloseTo(between(values, '2028-02-26', '2028-03-04', 5 / 7), 6)
+  })
+
+  it('joins the neighbours of 29 February also when they are over 30 days apart', () => {
+    const values = seedDays('weight', { '2028-02-10': 80_000, '2028-02-29': 90_000, '2028-03-20': 80_500, '2029-03-15': 81_000 }, { to: '2029-03-31' })
+    const { yearAgo } = read('month', '2029-03-15', { today: '2029-03-15' })
+    expect(yearAgo.line).toBeCloseTo(between(values, '2028-02-10', '2028-03-20', 34 / 39), 6)
+  })
+
+  it('keeps the line broken where 29 February started it again', () => {
+    const days = { '2028-01-20': 80_000, '2028-02-29': 90_000, '2028-03-10': 80_500 }
+    seedDays('weight', { ...days, '2029-03-05': 81_000 }, { to: '2029-03-31' })
+    const { yearAgo } = read('month', '2029-03-05', { today: '2029-03-05' })
+    expect(yearAgo.line).toBeNull()
+    expect(yearAgo.points.map((p) => [p.localDate, p.restart])).toEqual([['2028-03-10', true]])
+  })
+
+  it('does not read towards a weigh-in across the gap before 29 February', () => {
+    seedDays('weight', { '2028-01-20': 80_000, '2028-02-29': 90_000, '2028-03-10': 80_500, '2029-02-10': 81_000 }, { to: '2029-03-31' })
+    expect(read('month', '2029-02-10', { today: '2029-02-10' }).yearAgo.line).toBe(80_000)
+  })
+
   it('takes the last of two weigh-ins on one day', () => {
     const settings = new SettingsStore(test.db)
     settings.put({ baseUrl: 'http://localhost:4235', consentPath: 'localhost', nowMs: 1 })

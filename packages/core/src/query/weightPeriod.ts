@@ -40,7 +40,10 @@ export interface WeightPeriod {
   usual: ChangeUsual | null
   /** Why there is no usual; `partial` when the change does not start at the period's start. */
   usualReason: 'thin' | 'partial' | 'year' | null
-  /** The line on the day a year before the last weigh-in, as a chart draws it, the change over the same days, and on week and month that period's points, without a 29 February. */
+  /**
+   * The line on the day a year before the last weigh-in, the change over the same days, and on week and
+   * month that period's points. The line and the points are as a chart draws them, without a 29 February.
+   */
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
   last: { localDate: string, value: number } | null
@@ -181,15 +184,29 @@ function yearAgoOf(
 ): WeightPeriod['yearAgo'] {
   const from = yearEarlierDate(bounds.from)
   const change = changeOver(line, { from, to: yearEarlierDate(lastDay) }, STEP.grams)
-  // The chart puts these on this year's dates, and the year after a leap year has no 29 February.
-  const points = range === 'week' || range === 'month'
-    ? pointsIn(line, { from, to: yearEarlierDate(bounds.to) }).filter((p) => !p.localDate.endsWith('-02-29'))
-    : []
+  // The chart puts last year on this year's dates, and the year after a leap year has no 29 February.
+  const drawn = withoutLeapDays(line)
+  const points = range === 'week' || range === 'month' ? pointsIn(drawn, { from, to: yearEarlierDate(bounds.to) }) : []
   return {
-    line: weight === null ? null : lineAt(line, yearEarlierDate(weight.lastDate)),
+    line: weight === null ? null : lineAt(drawn, yearEarlierDate(weight.lastDate)),
     change: change === null || change.since !== null ? null : change.change,
     points,
   }
+}
+
+/** The line with its values as smoothed, less any 29 February. A restart on one moves to the next point. */
+function withoutLeapDays(line: BodyLine): BodyLine {
+  let restart = false
+  const points = line.points.flatMap((point) => {
+    if (point.localDate.endsWith('-02-29')) {
+      restart ||= point.restart
+      return []
+    }
+    const kept = restart ? { ...point, restart } : point
+    restart = false
+    return [kept]
+  })
+  return { points }
 }
 
 function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar: DateSpan): BodyFigure[] {
