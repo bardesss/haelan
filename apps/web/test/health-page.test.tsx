@@ -384,6 +384,33 @@ describe('the Health page: the tap panel', () => {
     act(() => { sparklines.get(HERO_NL)!.onPointClick!('2026-08-10') })
     expect(container!.querySelector('.point-panel-subtitle')?.textContent).toBe('gemiddeld 3 per dag buiten je gebruikelijke bereik')
   })
+
+  // The strips' own words for a reading estimated from the intraday average, on the row it is about.
+  const estimated = (data: HealthPeriodData, points: 'daily' | 'weekly', from: string, filledDays: number): HealthPeriodData => ({
+    ...data,
+    vitals: data.vitals.map((figure) => (!['daily_hrv', 'daily_spo2'].includes(figure.metric) ? figure
+      : { ...figure, [points]: figure[points]!.map((point) => (point.from === from ? { ...point, filledDays } : point)) })),
+  })
+
+  it.each([
+    ['en', HERO, "Estimated from the intraday average, not the device's own daily summary"],
+    ['nl', HERO_NL, 'Geschat op basis van het gemiddelde over de dag, niet het eigen dagoverzicht van het apparaat'],
+  ])('says which vitals of a day are estimated, after their verdict (%s)', async (lng, hero, words) => {
+    await renderAt(MONTH_URL, estimated(HEALTH_PERIOD_MONTH, 'daily', '2026-08-13', 1), lng)
+    act(() => { sparklines.get(hero)!.onPointClick!('2026-08-13') })
+    expect(panelRows().map((row) => row[3])).toEqual([undefined, words, undefined, words, undefined])
+    act(() => { sparklines.get(hero)!.onPointClick!('2026-08-12') })
+    expect(panelRows().map((row) => row.length)).toEqual([3, 3, 3, 3, 3])
+  })
+
+  it.each([
+    ['en', HERO, '2 of 7 days estimated from the intraday average'],
+    ['nl', HERO_NL, '2 van 7 dagen geschat op basis van het gemiddelde over de dag'],
+  ])('says how many days of a week are estimated (%s)', async (lng, hero, words) => {
+    await renderAt(YEAR_URL, estimated(HEALTH_PERIOD_YEAR, 'weekly', '2026-08-10', 2), lng)
+    act(() => { sparklines.get(hero)!.onPointClick!('2026-08-10') })
+    expect(panelRows().map((row) => row[3])).toEqual([undefined, words, undefined, words, undefined])
+  })
 })
 
 describe('the Health page: the vitals', () => {

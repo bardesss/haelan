@@ -3,9 +3,10 @@ import type { ReactNode } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { FigureRow, FigureRows } from '../../components/FigureRow.js'
 import type { FigureRowStrip } from '../../components/FigureRow.js'
+import { PointNotesContext } from '../../charts/pointNotes.js'
 import type { PeriodFigure } from '../../data/periodTypes.js'
 import { formatFigureValue } from '../detail/figureText.js'
-import { asPrinted, dayCountsLine, periodDeviationLine, periodStripOf, periodValueLine, periodVerdictLine } from '../detail/periodText.js'
+import { asPrinted, dayCountsLine, filledNotes, periodDeviationLine, periodStripOf, periodValueLine, periodVerdictLine } from '../detail/periodText.js'
 import type { CountNoun } from '../detail/periodText.js'
 
 const SEPARATOR = ' · '
@@ -28,6 +29,7 @@ const NONE: readonly string[] = []
  * `onDayClick` (stable too) makes a daily strip's dots open their day for that figure's metric; a
  * weekly strip's dots stay untappable, since a week is no reading to exclude. `linkOf` (stable too)
  * gives a figure's row a link to the page that covers it; null leaves the row without one.
+ * A strip with days filled from the intraday average says which in its tooltip and table (filledNotes).
  */
 export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, bars = false, deviation = NONE, noteOf, onDayClick, linkOf, children }: {
   figures: PeriodFigure[]
@@ -72,15 +74,20 @@ export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, ba
     // tone are its total's, against the usual for a total (asPrinted).
     const judged = asPrinted(figure)
     const mark = figure.per === 'period' && figure.total !== null ? figure.total : judged.value
-    return [{ key: figure.metric, label, value, verdict, note, figure: judged, strip, mark, link: linkOf?.(figure.metric) ?? undefined }]
+    return [{
+      key: figure.metric, label, value, verdict, note, figure: judged, strip, mark, link: linkOf?.(figure.metric) ?? undefined,
+      pointNotes: strip === undefined ? undefined : filledNotes(figure, t),
+    }]
   }), [figures, labelOf, noun, bars, deviation, noteOf, onDayClick, linkOf, language, t])
   if (rows.length === 0 && (children === undefined || children === null || children === false)) return null
 
   return (
     <FigureRows max={max} side={side}>
-      {rows.map(({ key, label, value, verdict, note, figure, strip, mark, link }) => (
-        <FigureRow key={key} label={label} value={value} verdict={verdict} note={note} judged={figure.judged} standing={figure.standing}
-          band={figure.usual} mark={mark} strip={strip} link={link} />
+      {rows.map(({ key, label, value, verdict, note, figure, strip, mark, link, pointNotes }) => (
+        <PointNotesContext.Provider key={key} value={pointNotes}>
+          <FigureRow label={label} value={value} verdict={verdict} note={note} judged={figure.judged} standing={figure.standing}
+            band={figure.usual} mark={mark} strip={strip} link={link} />
+        </PointNotesContext.Provider>
       ))}
       {children}
     </FigureRows>

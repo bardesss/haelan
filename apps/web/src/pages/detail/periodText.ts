@@ -260,6 +260,22 @@ export function periodStripOf(figure: PeriodFigure): {
 }
 
 /**
+ * Where a point came from: a day filled from the intraday average says so, and a week says how many
+ * of its days were, since its average can mix them with the device's own summaries. Undefined for a
+ * point without such a day.
+ */
+export function filledNote(figure: PeriodFigure, { filledDays, days }: PeriodStripPoint, t: Translate): string | undefined {
+  if (filledDays === undefined) return undefined
+  return figure.weekly === null ? t('charts.filled.day') : t('charts.filled.week', { filled: filledDays, count: days })
+}
+
+/** filledNote for each point periodStripOf draws. Undefined for a figure with nothing to say. */
+export function filledNotes(figure: PeriodFigure, t: Translate): (string | undefined)[] | undefined {
+  const notes = (figure.weekly ?? figure.daily).map((point) => filledNote(figure, point, t))
+  return notes.some((note) => note !== undefined) ? notes : undefined
+}
+
+/**
  * The usual of the most recent point that has one, a point's own (PATTERNS.md: strips shade each day's
  * own usual) rather than the period's usual for an average. A thin one is passed over, as stripBands
  * leaves it unshaded: it judges nothing. Null with none.

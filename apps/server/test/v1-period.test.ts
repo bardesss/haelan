@@ -110,6 +110,19 @@ describe('GET /sleep/period and /activity/period', () => {
     expect(body.nights.every((n: { good: boolean, asleepMinutes: number }) => !n.good && n.asleepMinutes === 400)).toBe(true)
   })
 
+  // The flag the CSV export carries, over the wire of every page that draws HRV: only on the filled
+  // day, and through the rounding, which builds each point again.
+  it('says which HRV days were filled from the intraday average, and nothing about the others', async () => {
+    const { h, token } = await started()
+    seedDailyAgg(h, '2026-09-01', 'daily_hrv', 'last', 45.04)
+    seedDailyAgg(h, '2026-09-02', 'hrv', 'mean', 41.26)
+    for (const [path, section] of [['/health/period', 'vitals'], ['/recovery/period', 'figures'], ['/sleep/period', 'mornings']] as const) {
+      const body = (await get(h, token, `${path}?range=week&anchor=${WEEK}`)).json()
+      const hrv = body[section].find((f: PeriodFigure) => f.metric === 'daily_hrv') as PeriodFigure
+      expect(hrv.daily.flatMap((p) => ('filledDays' in p ? [[p.from, p.filledDays]] : [])), path).toEqual([['2026-09-02', 1]])
+    }
+  })
+
   it('treats source=all as no source, and refuses an unknown or derived source as /insights does', async () => {
     const { h, token } = await started()
     seedSource(h, 'watch')

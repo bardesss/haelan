@@ -9,8 +9,11 @@ import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatLocalDate, formatMetricValue } from '../format.js'
 import { METRICS } from '@haelan/core/metrics'
-import { dayTooltip } from './dayTooltip.js'
+import { dayTooltip, notedTooltipPosition } from './dayTooltip.js'
+import { usePointNotes } from './pointNotes.js'
 import type { DayTooltipInput } from './dayTooltip.js'
+
+type TooltipPosition = NonNullable<Exclude<EChartsOption['tooltip'], unknown[] | undefined>>['position']
 
 // A stable reference for a caller that omits annotations/excluded, the same device Dashboard.tsx's
 // own EMPTY constant uses: a default parameter expression that is a fresh `[]` literal runs on
@@ -309,6 +312,7 @@ export function Sparkline({
   rangeLabels?: { low: number, high: number, lowText: string, highText: string }
 }) {
   const { t, i18n } = useTranslation()
+  const pointNotes = usePointNotes()
 
   // Memoised, and read by both `build` and `onClick`: `build` maps over these arrays to produce the
   // echarts entries, and a click on one of those entries indexes straight back into them, so the
@@ -352,7 +356,7 @@ export function Sparkline({
   useLayoutEffect(() => {
     tooltipRef.current = {
       values, labels, excluded, annotations, marks, trend, hasTrend, episodic, unit, format, t, lastYear: comparing ? lastYear : undefined,
-      reference: referenced,
+      reference: referenced, pointNotes,
     }
     opensRef.current = opensDay
     pointIdsRef.current = pointIds
@@ -423,6 +427,16 @@ export function Sparkline({
     tooltip: {
       ...chartBase(tokens).tooltip,
       trigger: 'axis' as const,
+      // A point with a note alone; undefined leaves every other tooltip where echarts puts it.
+      position: ((point: [number, number], params: unknown, el: unknown, _rect: unknown, size: { contentSize: [number, number], viewSize: [number, number] }) => {
+        const p = (Array.isArray(params) ? params[0] : params) as { dataIndex?: number } | undefined
+        const chart = (el as HTMLElement | null)?.parentElement
+        if (p?.dataIndex === undefined || !chart || tooltipRef.current?.pointNotes?.[p.dataIndex] === undefined) return undefined
+        return notedTooltipPosition({
+          point, content: size.contentSize, view: size.viewSize,
+          chartLeft: chart.getBoundingClientRect().left, screenWidth: document.documentElement.clientWidth,
+        })
+      }) as unknown as TooltipPosition,
       // Every input arrives through the ref rather than through this closure, so nothing here
       // widens `build`'s dependency array; see tooltipRef above for why that matters.
       formatter: (params: unknown) => {
@@ -625,7 +639,7 @@ export function Sparkline({
           // neither the trend column nor the episodic filter, so both default off there.
           rows: dayTableRows({ values, labels, excluded, annotations, format, t, episodic, trend, hasTrend,
             lastYear: comparing ? lastYear : undefined, reference: referenced?.values, standings: dots ? pointStandings : undefined,
-            standingUnit: standingUnit ?? METRICS[metric]?.unit }),
+            standingUnit: standingUnit ?? METRICS[metric]?.unit, pointNotes }),
         }} />
       {/* The band itself is drawn on the chart's canvas (markArea above), which a test cannot
           query. Same deliberate, invisible seam as HeartRateRange's own sentinel, so a test can
