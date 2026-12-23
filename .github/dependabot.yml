@@ -92,10 +92,10 @@ updates:
     open-pull-requests-limit: 5
     # A dependency joins the first group it matches, so kotlin has to stay on top.
     groups:
-      # The Kotlin plugin and the Compose compiler plugin are one release under two names and fail
-      # to build apart. The Compose BOM is here because a newer one asks for a newer Kotlin standard
-      # library (see app/build.gradle.kts). Majors are not split off: the plugins always share a
-      # version, and the BOM is numbered by year, so its major says nothing about risk.
+      # The Compose compiler plugin sets the Kotlin version (see build.gradle.kts). The Compose BOM
+      # is here because a newer one asks for a newer Kotlin standard library (see
+      # app/build.gradle.kts). Majors are not split off: the BOM is numbered by year, so its major
+      # says nothing about risk.
       kotlin:
         patterns:
           - 'org.jetbrains.kotlin.*'

@@ -2,7 +2,6 @@ import java.util.Base64
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -140,15 +139,14 @@ android {
     }
 
     // A resource directory, so the build compiles the generated palette exactly as it compiles
-    // res/, without the palette being source.
-    sourceSets.getByName("main").res.srcDir(tokensRes)
+    // res/, without the palette being source. A plain directory, because AGP 9 refuses a provider
+    // here; checkTokensGenerated is what guards that it has been filled.
+    sourceSets.getByName("main").res.srcDir(tokensRes.get().asFile)
 
+    // Kotlin's jvmTarget follows targetCompatibility, so 17 is said once.
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     // The glance is Compose; the sign-in and sync screens stay the views they are.
@@ -161,19 +159,18 @@ dependencies {
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.security:security-crypto:1.1.0")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Periodic background sync: the only scheduler in this app. Version lives here,
     // next to the other five, so there is no catalog to drift (root build file, line 1).
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // Compose, for the glance. The BOM pins every Compose artifact to one release, which is why
     // the lines under it carry no version. activity-compose matches activity above, and the
     // lifecycle artifact is not in the BOM, so it names the lifecycle release Compose resolves to.
-    // 2026.03.01 is chosen as the newest BOM whose Compose asks for a Kotlin 2.0 standard library,
-    // matching the Kotlin this module compiles with; later BOMs ask for 2.1, and moving to them is
-    // a Kotlin bump taken on purpose rather than a side effect of this one.
-    implementation(platform("androidx.compose:compose-bom:2026.03.01"))
+    // A BOM can ask for a newer Kotlin standard library than the compiler reads, so it moves
+    // together with the Kotlin version in the root build file (Dependabot's kotlin group).
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.3")
@@ -191,7 +188,7 @@ dependencies {
     // call a mapper and read its JSONObject back. This is the real implementation, on the test
     // classpath only, so a test can call toExercisePoints itself and assert the shape it returns
     // instead of a literal string standing in for it - which is the whole point of Step 4.
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
 }
 
 // afterEvaluate because preBuild is AGP's own task and may be registered after this script runs:
