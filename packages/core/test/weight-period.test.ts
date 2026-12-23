@@ -135,6 +135,20 @@ describe('weightPeriod', () => {
     expect(usual!.high).toBeCloseTo(expected.high, 6)
   })
 
+  it.each([
+    // Always 20 g a day up, so months of 28 to 31 days give a usual wholly above zero.
+    ['a rising month like the others', 20, 'up', 'within'],
+    ['a falling month after rising ones', -100, 'down', 'other'],
+  ] as const)('gives %s its exact standing', (_, perDay, direction, standing) => {
+    const august = 577 // days from FIRST to 1 August 2026
+    seed('weight', (_d, i) => 80_000 + 20 * Math.min(i, august) + perDay * Math.max(i - august, 0))
+    const { weight, usual } = read('month', AUGUST)
+    expect(usual!.low).toBeGreaterThan(500)
+    expect(usual!.high).toBeLessThan(700)
+    expect(weight!.direction).toBe(direction)
+    expect(usual!.standing).toBe(standing)
+  })
+
   it('gives no standing when steady', () => {
     seed('weight', swinging)
     const page = read('month', AUGUST)
