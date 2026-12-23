@@ -1,6 +1,6 @@
 {
   "name": "@haelan/android",
-  "version": "0.12.1",
+  "version": "2.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module"
