@@ -342,7 +342,7 @@
         "bodyAge": "Body age"
       },
       "emptyTitle": "No health readings for this period",
-      "emptyDetail": "This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose or body temperature.",
+      "emptyDetail": "This page fills in once a device or an app sends resting heart rate, HRV, breathing rate, blood oxygen, skin temperature, blood glucose, body temperature, ECG results or rhythm alerts.",
       "range": {
         "basis": "{{lines}} · {{readings}}",
         "lines": {
@@ -369,7 +369,7 @@
       },
       "notRecognised": "Result not recognised",
       "foot": "This is what your device recorded. {{name}} does not assess it.",
-      "showAll": "Show all ECGs and alerts"
+      "showAll": "Show all {{count}} ECGs and alerts"
     }
   },
   "weight": {

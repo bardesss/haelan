@@ -288,7 +288,7 @@ export interface HealthPeriodData {
   /** Every counted day, oldest first; `[]` on 3 months and a year. */
   days: VitalsDay[]
   other: OtherReading[]
-  /** Newest first, on every range; no count or verdict above includes them. */
+  /** Newest local day first, on every range; no count or verdict above includes them. */
   events: HealthEvent[]
   method: { baselineDays: number, minVitals: number }
 }

@@ -26,7 +26,7 @@ const render = (event: HealthEvent): ReactNode => <EventRow event={event} />
  * "ECG and rhythm alerts": what the device recorded in the period, newest first as the server sends
  * it, the seven most recent and the rest behind a button (ExpandableList), grouped by month on
  * 3 months and Year as the nights and workouts are. Each recorded result is shown and never
- * judged: no verdict, tone or mark on a row, and no count of them in a heading or on the button.
+ * judged: no verdict, tone or mark on a row, and a month's heading names the month alone.
  * Nothing at all without an event. The page owns `expanded`, as on Sleep and Activity.
  */
 export function HealthEvents({ events, range, expanded, onToggle }: {
@@ -38,7 +38,7 @@ export function HealthEvents({ events, range, expanded, onToggle }: {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const monthLabel = useCallback((month: string) => monthName(month, language), [language])
-  const showAll = useCallback(() => t('health.events.showAll'), [t])
+  const showAll = useCallback((count: number) => t('health.events.showAll', { count }), [t])
   if (events.length === 0) return null
   const grouped = range === '3months' || range === 'year'
   return (

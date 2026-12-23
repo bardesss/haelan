@@ -116,6 +116,18 @@ describe('PersonQuery.healthEvents', () => {
     expect(q().healthEvents(AUGUST).map((e) => e.id)).toEqual(['c', 'm', 'z'])
   })
 
+  // Half past midnight on 1 September in Amsterdam, then 20:00 on 31 August in New York, an hour and a half later.
+  it('orders by the local day first, so travel west over a month boundary leaves each month in one run', () => {
+    ecg('july', '2026-07-31', '09:00')
+    ecg('amsterdam', '2026-09-01', '00:30')
+    const startedAtMs = Date.parse('2026-09-01T00:00:00Z')
+    ecg('new-york', '2026-08-31', '20:00', { startedAtMs, startedAtOffsetMinutes: -240, endedAtMs: startedAtMs + MINUTE, endedAtOffsetMinutes: -240 })
+    expect(startedAtMs).toBeGreaterThan(at('2026-09-01', '00:30'))
+    expect(q().healthEvents({ from: '2026-07-01', to: '2026-09-30' }).map((e) => [e.id, e.localDate])).toEqual([
+      ['amsterdam', '2026-09-01'], ['new-york', '2026-08-31'], ['july', '2026-07-31'],
+    ])
+  })
+
   it('answers only its own person', () => {
     ecg('p2-ecg', '2026-08-12', '09:00', { personId: 'p2', sourceId: 'theirs' })
     alert('p2-alert', '2026-08-13', '09:00', { personId: 'p2', sourceId: 'theirs' })

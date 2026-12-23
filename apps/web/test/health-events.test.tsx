@@ -91,7 +91,7 @@ describe('HealthEvents', () => {
       .toEqual([['Tue, Aug 18', 'Irregular rhythm notification']])
   })
 
-  it('lists the read\'s events in its order under their months, without a tone, a mark or a count', () => {
+  it('lists the read\'s events in its order under their months, each heading its month alone', () => {
     const host = render(HEALTH_PERIOD_YEAR.events, 'en', { range: 'year' })
     expect(rows(host)).toEqual([
       ['Sat, Jun 20', '21:05', 'Inconclusive'],
@@ -101,7 +101,19 @@ describe('HealthEvents', () => {
     ])
     expect([...host.querySelectorAll('.period-list-heading')].map((heading) => heading.textContent)).toEqual(['June', 'May', 'February'])
     expect(render(HEALTH_PERIOD_YEAR.events).querySelector('.period-list-heading')).toBeNull()
-    expect(host.querySelector('.better, .worse, .is-out, .night-row-dot, .night-row-good, .period-good, svg')).toBeNull()
+  })
+
+  // Every class a row carries, so a tone, a dot or a mark under any name fails here.
+  it('gives a row its date, time, result and rate and nothing else', () => {
+    const host = render(HEALTH_PERIOD_YEAR.events)
+    const plain = ['night-row-date', 'night-row-clock', 'session-row-type']
+    expect([...host.querySelectorAll('.period-list-items > *')].map((row) => [...row.querySelectorAll('*')].map((part) => part.className))).toEqual([
+      ['night-row-main', ...plain],
+      ['night-row-main', ...plain, 'session-row-stats'],
+      ['night-row-main', ...plain],
+      ['night-row-main', ...plain, 'session-row-stats'],
+    ])
+    expect(new Set([...host.querySelectorAll('.period-list-items > *')].map((row) => row.className))).toEqual(new Set(['night-row']))
     expect(host.textContent).not.toContain('✦')
   })
 
@@ -116,12 +128,12 @@ describe('HealthEvents', () => {
     }
   })
 
-  it('shows seven of eight, and a button for all of them that names no number', () => {
+  it('shows seven of eight, and a button that names how many it shows', () => {
     const eight = Array.from({ length: 8 }, (_, i) => ecg({ id: `ecg-${i}` }))
     const host = render(eight)
     expect(rows(host)).toHaveLength(7)
-    expect(host.querySelector('.period-list-toggle')?.textContent).toBe('Show all ECGs and alerts')
-    expect(render(eight, 'nl').querySelector('.period-list-toggle')?.textContent).toBe('Toon alle ECG\'s en meldingen')
+    expect(host.querySelector('.period-list-toggle')?.textContent).toBe('Show all 8 ECGs and alerts')
+    expect(render(eight, 'nl').querySelector('.period-list-toggle')?.textContent).toBe('Toon alle 8 ECG\'s en meldingen')
     expect(rows(render(eight, 'en', { expanded: true }))).toHaveLength(8)
     expect(render(eight.slice(1)).querySelector('.period-list-toggle')).toBeNull()
   })

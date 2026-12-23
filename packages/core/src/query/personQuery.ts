@@ -1041,8 +1041,9 @@ export class PersonQuery {
   }
 
   /**
-   * The person's ECG results and irregular rhythm alerts in a local date range, newest first. Not
-   * `events`, which are typed by hand. See `readHealthEvents` for why no other kind can be asked for.
+   * The person's ECG results and irregular rhythm alerts in a local date range, newest local
+   * day first. Not `events`, which are typed by hand. See `readHealthEvents` for why no other kind
+   * can be asked for.
    */
   healthEvents(input: {
     from: string

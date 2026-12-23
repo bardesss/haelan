@@ -35,7 +35,11 @@ export interface HealthEvent {
   heartRateBpm: number | null
 }
 
-/** Newest first; events that start together go by id, so the order never depends on the table's. */
+/**
+ * Newest first by the local day each is filed under, then by start, then by id for events that start
+ * together. The day comes before the instant because a list shows and groups by it: after travel
+ * west a later event can fall on an earlier local day, which would split a month in two.
+ */
 export function readHealthEvents(db: DbOrTx, input: { personId: string, from: string, to: string, sourceId?: string }): HealthEvent[] {
   const rows = db.select({
     id: observations.id,
@@ -67,7 +71,7 @@ export function readHealthEvents(db: DbOrTx, input: { personId: string, from: st
       lte(observations.localDate, input.to),
       input.sourceId === undefined ? undefined : eq(observations.sourceId, input.sourceId),
     ))
-    .orderBy(desc(observations.startedAtMs), asc(observations.id))
+    .orderBy(desc(observations.localDate), desc(observations.startedAtMs), asc(observations.id))
     .all()
   if (rows.length === 0) return []
 

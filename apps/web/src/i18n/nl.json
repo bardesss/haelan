@@ -342,7 +342,7 @@
         "bodyAge": "Lichaamsleeftijd"
       },
       "emptyTitle": "Geen gezondheidsmetingen in deze periode",
-      "emptyDetail": "Deze pagina vult zich zodra een apparaat of app rusthartslag, HRV, ademhaling, zuurstof, huidtemperatuur, bloedglucose of lichaamstemperatuur doorgeeft.",
+      "emptyDetail": "Deze pagina vult zich zodra een apparaat of app rusthartslag, HRV, ademhaling, zuurstof, huidtemperatuur, bloedglucose, lichaamstemperatuur, ECG-uitslagen of ritmemeldingen doorgeeft.",
       "range": {
         "basis": "{{lines}} · {{readings}}",
         "lines": {
@@ -369,7 +369,7 @@
       },
       "notRecognised": "Uitslag niet herkend",
       "foot": "Dit is wat je apparaat heeft vastgelegd. {{name}} beoordeelt het niet.",
-      "showAll": "Toon alle ECG's en meldingen"
+      "showAll": "Toon alle {{count}} ECG's en meldingen"
     }
   },
   "weight": {

@@ -32,7 +32,7 @@ export interface HealthPeriod {
   /** Every counted day, oldest first. */
   days: VitalsDay[]
   other: OtherReading[]
-  /** ECG results and rhythm alerts, newest first. Listed only: no count or verdict above includes them. */
+  /** ECG results and rhythm alerts, newest local day first. Listed only: no count or verdict above includes them. */
   events: HealthEvent[]
   method: { baselineDays: number, minVitals: number }
 }
