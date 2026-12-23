@@ -13,6 +13,7 @@ import type { PageControlsState } from '../src/controls/usePageControls.js'
 import { sourceNamesKey } from '../src/data/useSourceNames.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
 import { PHONE_MAX_WIDTH } from '../src/ui/breakpoint.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 /**
  * The control row below the breakpoint: one line, and a sheet behind it.
@@ -63,6 +64,7 @@ const PERSON: Session = {
 }
 
 function withQuery(node: ReactNode): ReactNode {
+  leaveUnanswered(['/api/sync/status'])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   client.setQueryData(sourceNamesKey(PERSON.personId), { items: [] })

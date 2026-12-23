@@ -15,6 +15,7 @@ import { sourceNamesKey } from '../src/data/useSourceNames.js'
 import { membersKey } from '../src/data/useMembers.js'
 import { instanceUrlKey } from '../src/data/useInstanceUrl.js'
 import { flush } from './flush.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -90,6 +91,8 @@ function mountSection(data: MaintenanceStatus): QueryClient {
  * "not rendered for a non-admin" case below is asking about.
  */
 function mountSettingsAs(overrides: Partial<Session>): void {
+  // The info tab's own two reads, which is the tab a member lands on.
+  leaveUnanswered(['/api/settings/update', '/api/settings/route-basemap'])
   const session: Session = { ...ADMIN, ...overrides }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), session)

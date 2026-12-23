@@ -95,13 +95,16 @@ beforeEach(() => {
   root = createRoot(container)
 })
 
-afterEach(() => {
+afterEach(async () => {
+  vi.useRealTimers()
   act(() => { root?.unmount() })
+  // Unmounting saves unsaved text, and that write only reaches fetch some microtasks later. One turn
+  // of the event loop runs them all, so it lands on this test's stub and not on what is restored below.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   container?.remove()
   container = null
   root = null
   restoreFetch?.()
-  vi.useRealTimers()
 })
 
 interface Props { day?: string, initial?: GlanceLog | null }

@@ -9,6 +9,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { Account } from '../src/pages/Account.js'
 import { sourceNamesKey } from '../src/data/useSourceNames.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 /**
  * The page the account sections moved to when Settings split in two.
@@ -43,6 +44,13 @@ const SESSION: Session = {
 }
 
 function mountAs(overrides: Partial<Session> = {}): void {
+  leaveUnanswered([
+    '/api/v1/p/p1/data-types',
+    '/api/profile/mcp-tokens',
+    '/api/profile/mcp-calls',
+    '/api/v1/p/p1/sources?activity=1',
+    '/api/v1/p/p1/source-priority',
+  ])
   const session: Session = { ...SESSION, ...overrides }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), session)
