@@ -11,6 +11,7 @@ import {
 } from '../src/db/schema/index.ts'
 import { openHaelan } from '../src/instance.ts'
 import { PeopleStore } from '../src/store/people.ts'
+import { irregularWeighIns } from '../src/testing/weighIns.ts'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
 import { MERGED_SOURCE } from '../src/derive/rollup.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
@@ -667,14 +668,32 @@ describe('seedArchive', () => {
     expect(others(weighRun(true))).toEqual(others(weighRun(false)))
   }, 60_000)
 
+  const readingsOf = (puts: WeighPut[], dataType: string, key: string, path: string) => new Map(puts
+    .filter((p) => p.dataType === dataType)
+    .flatMap((p) => JSON.parse(p.body).dataPoints)
+    .map((point) => [Math.floor(Date.parse(point[key].sampleTime.physicalTime) / 86_400_000), Number(point[key][path])]))
+
+  it('weighs every morning without body fat with irregularWeight off', () => {
+    const puts = weighRun(false)
+    const weights = readingsOf(puts, 'weight', 'weight', 'weightGrams')
+    expect(weights.size).toBe(371)
+    const values = [...weights.values()]
+    expect([values.slice(0, 3), values.slice(-3)]).toEqual([[84_187, 84_156, 84_236], [85_186, 85_200, 85_154]])
+    expect(puts.filter((p) => p.dataType === 'body-fat')).toEqual([])
+  }, 60_000)
+
+  it('starts a span shorter than the diet at the weight and body fat it is given', () => {
+    // Every draw in the middle: no swings, a weigh-in with body fat every morning, 82 kg at 22%.
+    const middle = () => 0.5
+    expect(irregularWeighIns(30, middle)[0]).toEqual({ grams: 82_000, bodyFat: 22 })
+    expect(irregularWeighIns(30, middle)).toHaveLength(30)
+    expect(irregularWeighIns(371, middle)[0]).toEqual({ grams: 82_000, bodyFat: 22 })
+  })
+
   it('seeds weigh-ins on about half the days, with one gap of over 30 days and body fat on most', () => {
     const puts = weighRun(true)
-    const readings = (dataType: string, key: string, path: string) => new Map(puts
-      .filter((p) => p.dataType === dataType)
-      .flatMap((p) => JSON.parse(p.body).dataPoints)
-      .map((point) => [Math.floor(Date.parse(point[key].sampleTime.physicalTime) / 86_400_000), Number(point[key][path])]))
-    const weights = readings('weight', 'weight', 'weightGrams')
-    const fat = readings('body-fat', 'bodyFat', 'percentage')
+    const weights = readingsOf(puts, 'weight', 'weight', 'weightGrams')
+    const fat = readingsOf(puts, 'body-fat', 'bodyFat', 'percentage')
 
     expect(weights.size / 371).toBeGreaterThanOrEqual(0.4)
     expect(weights.size / 371).toBeLessThanOrEqual(0.7)
@@ -682,9 +701,11 @@ describe('seedArchive', () => {
     const days = [...weights.keys()]
     const intervals = days.slice(1).map((day, i) => day - days[i]!)
     expect(new Set(intervals).size).toBeGreaterThan(3)
-    const gaps = intervals.flatMap((length, i) => (length > 30 ? [days[i]! - days[0]!] : []))
+    const gaps = intervals.flatMap((length, i) => (length > 30 ? [{ from: days[i]! - days[0]!, to: days[i + 1]! - days[0]! }] : []))
     expect(gaps.length).toBe(1)
-    expect(gaps[0]).toBeLessThan(371 / 2 - 30)
+    // Over well before the half, so the later months can have a usual; 34 days and the at most 8 waited around them.
+    expect(gaps[0]!.to).toBeLessThan(371 / 2)
+    expect(gaps[0]!.to - gaps[0]!.from).toBeLessThanOrEqual(42)
 
     const meanAbs = (values: number[]) => values.reduce((sum, v) => sum + Math.abs(v), 0) / values.length
     const nextDaySteps = (values: Map<number, number>) => [...values]

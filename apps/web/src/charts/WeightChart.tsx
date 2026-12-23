@@ -28,8 +28,11 @@ const HEIGHT = { wide: 250, phone: 200 } as const
 
 // Smaller where the days are closer together than a circle is wide.
 const CIRCLE = { size: 8, dense: 5, denseFrom: 60 } as const
-/** A last year's point with no neighbour to draw a line to: filled and small, unlike a weigh-in. */
+/** A last year's point with no neighbour to draw a line to: filled and small, unlike a weigh-in, so it also shows inside one. */
 const LONE_DOT = 4
+
+/** Around the lines, which echarts draws at 3. The lone dot is silent, so a circle under it still opens. */
+const Z = { under: 2, over: 4, loneDot: 5 } as const
 
 /** The y axis' steps in grams, times ten as often as needed: never under the 0.1 kg a tick prints. */
 const AXIS_STEPS = [100, 200, 500] as const
@@ -167,14 +170,14 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
       series: [
         // No symbol on a line: hovering a day would otherwise draw a dot that is no weigh-in.
         ...lastYearSegments.map((data) => ({ type: 'line' as const, data, connectNulls: true, silent: true,
-          ...(drawable(data) ? { symbol: 'none' } : { symbol: 'circle', symbolSize: LONE_DOT, showAllSymbol: true, itemStyle: { color: tokens.muted } }),
+          ...(drawable(data) ? { symbol: 'none' } : { symbol: 'circle', symbolSize: LONE_DOT, showAllSymbol: true, itemStyle: { color: tokens.muted }, z: Z.loneDot }),
           lineStyle: { width: STROKE.sparkline, color: tokens.muted, type: 'dashed' as const } })),
         ...segments.map((data) => ({ type: 'line' as const, data, symbol: 'none', connectNulls: true, silent: true,
           lineStyle: { width: STROKE.series, color: tokens.series } })),
         // A scatter, since a line series leaves symbols out once its category axis is crowded. Over the
-        // lines (z 3 in echarts), so a circle stays hollow; under them where circles this close would hide them.
+        // lines, so a circle stays hollow; under them where circles this close would hide them.
         { type: 'scatter' as const, data: days.map((day) => day.reading), symbol: 'circle',
-          symbolSize: dense ? CIRCLE.dense : CIRCLE.size, z: dense ? 2 : 4,
+          symbolSize: dense ? CIRCLE.dense : CIRCLE.size, z: dense ? Z.under : Z.over,
           // Filled with the card's own colour, which also makes its middle clickable.
           itemStyle: { color: tokens.surface, borderColor: tokens.muted, borderWidth: STROKE.sparkline, opacity: 1 },
           markPoint: { symbolSize: SYMBOL.excluded, itemStyle: { color: tokens.excluded },

@@ -42,13 +42,16 @@ export function irregularWeighIns(days: number, rand: () => number): (WeighIn | 
   const gapFrom = Math.floor(days * GAP_AT)
   const gapTo = gapFrom + GAP_DAYS <= days / 2 ? gapFrom + GAP_DAYS : gapFrom
 
+  // From the first day on a span shorter than the diet, which would otherwise start with days of it behind it.
+  const dietFrom = Math.max(0, days - DIET_DAYS)
+
   let wander = 0
   let waited = LONGEST_WAIT_DAYS
   return Array.from({ length: days }, (_, i) => {
     // Pulled back towards the course, so it strays a few hundred grams and never runs off.
     wander = wander * 0.95 + swing(70)
     const trueGrams = startGrams + courseAt(i / days) + wander
-      - Math.max(0, i - (days - DIET_DAYS)) * DIET_GRAMS_PER_DAY
+      - Math.max(0, i - dietFrom) * DIET_GRAMS_PER_DAY
     if (i >= gapFrom && i < gapTo) return null
     waited += 1
     if (rand() >= SHARE && waited < LONGEST_WAIT_DAYS) return null

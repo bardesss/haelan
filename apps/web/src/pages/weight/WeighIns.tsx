@@ -67,6 +67,15 @@ function WeighInRow({ reading, onOpen, onClose, panel }: {
   // press must not open it again. A press without a click, or a key after one, leaves nothing behind.
   const pressClosed = useRef(false)
   const forgetPress = () => { pressClosed.current = false }
+  const onPointerDown = () => {
+    pressClosed.current = open
+    // Let go beside the row, the press makes no click, and no click may be left waiting for it.
+    if (open) {
+      document.addEventListener('pointerup', (event) => {
+        if (!(event.target instanceof Node && row.current?.contains(event.target))) forgetPress()
+      }, { once: true, capture: true })
+    }
+  }
   const onClick = () => {
     if (open || pressClosed.current) onClose()
     else onOpen(localDate)
@@ -80,7 +89,7 @@ function WeighInRow({ reading, onOpen, onClose, panel }: {
   return (
     <div className="weigh-in">
       <button ref={row} type="button" className="night-row-link weigh-in-row" aria-haspopup="dialog" aria-expanded={open}
-        onPointerDown={() => { pressClosed.current = open }} onPointerCancel={forgetPress} onKeyDown={forgetPress} onClick={onClick}>
+        onPointerDown={onPointerDown} onPointerCancel={forgetPress} onKeyDown={forgetPress} onClick={onClick}>
         <span className="night-row-date">{formatWeekdayDate(localDate, language)}</span>
         {excludedBy !== null
           ? <span className="night-row-clock">{t('charts.absence.excluded')}</span>

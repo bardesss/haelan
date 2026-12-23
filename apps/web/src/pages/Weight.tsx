@@ -43,7 +43,7 @@ export function Weight() {
   const query = useWeightPeriod({ range: controls.tab, anchor: controls.anchor, source })
   const { range, heroDates, periodKey, header, alone, gate, expanded, toggle } = usePeriodShell({
     title: t('weight.title'), page, query, exportMetrics: EXPORT_METRICS, exportAgg: 'last', lastYearGroups: LAST_YEAR_GROUPS,
-    heroDatesOf: datesOf,
+    heroDatesOf: datesOf, compareShortOnly: true,
   })
   const labelOf = useBodyLabel()
   const [annotateTarget, setAnnotateTarget] = useState<AnnotateTarget | null>(null)

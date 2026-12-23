@@ -522,6 +522,26 @@ describe('the page', () => {
     expect(panels()).toHaveLength(1)
   })
 
+  it('opens on the next click alone after a press dragged off the open row', async () => {
+    await page({ period: weightPeriod() })
+    press(rows()[0])
+    act(() => {
+      rows()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    })
+    expect(panels()).toHaveLength(0)
+    // As assistive technology presses it: no pointer or key event before the click.
+    act(() => { rows()[0]!.click() })
+    expect(panels()).toHaveLength(1)
+    // Let go on the row itself, the click that follows still only closes.
+    act(() => {
+      rows()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      rows()[0]!.firstElementChild!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+      rows()[0]!.click()
+    })
+    expect(panels()).toHaveLength(0)
+  })
+
   it('puts an excluded weigh-in back', async () => {
     let back = false
     const { calls, settle } = await page({
@@ -725,6 +745,15 @@ describe('the states', () => {
       expect(charts.at(-1)!.lastYear, range).toBeNull()
       expect(chartCaption(), range).not.toContain('dashed')
     }
+  })
+
+  it('offers Compare with last year only where the chart can draw it, and keeps the choice', async () => {
+    for (const range of ['week', 'month', '3months', 'year'] as const) {
+      await page({ period: weightPeriod({ period: RANGES[range] }) }, `${URL_OF[range]}&compare=year`)
+      expect(button('Compare with last year') !== undefined, range).toBe(range === 'week' || range === 'month')
+    }
+    act(() => { navigate(`${URL_OF.month}&compare=year`) })
+    expect(button('Compare with last year')?.getAttribute('aria-pressed')).toBe('true')
   })
 
   it.each([

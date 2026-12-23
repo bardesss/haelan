@@ -58,16 +58,30 @@ export function bodyLineOf(values: ReadonlyMap<string, number>): BodyLine {
   return { points }
 }
 
-/** The last point on or before `date`, if the line still reaches that day. */
-function pointAt(line: BodyLine, date: string): BodyPoint | null {
+/** The index of the last point on or before `date`, -1 without one. */
+function indexAt(line: BodyLine, date: string): number {
   let i = line.points.length - 1
   while (i >= 0 && line.points[i]!.localDate > date) i -= 1
-  const point = line.points[i]
+  return i
+}
+
+/** The last point on or before `date`, if the line still reaches that day. */
+function pointAt(line: BodyLine, date: string): BodyPoint | null {
+  const point = line.points[indexAt(line, date)]
   return point && daysBetween(point.localDate, date) <= BODY_LINE.gapDays ? point : null
 }
 
+/**
+ * The line on the day itself, as a chart draws it: straight between the readings on either side.
+ * Without a later reading that continues it, it stays where it was for as long as the line reaches.
+ */
 export function lineAt(line: BodyLine, date: string): number | null {
-  return pointAt(line, date)?.line ?? null
+  const before = pointAt(line, date)
+  if (before === null) return null
+  const after = line.points[indexAt(line, date) + 1]
+  if (after === undefined || after.restart) return before.line
+  const share = daysBetween(before.localDate, date) / daysBetween(before.localDate, after.localDate)
+  return before.line + share * (after.line - before.line)
 }
 
 /** The largest change the swings alone would produce between these two points of the line. */
