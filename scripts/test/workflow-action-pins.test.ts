@@ -27,3 +27,18 @@ describe('every workflow runs pinned actions', () => {
     expect(dependabot).toContain('package-ecosystem: github-actions')
   })
 })
+
+describe('the image builds on a pinned base', () => {
+  it('uses one tag and digest in every stage', () => {
+    const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8').replace(/\r\n/g, '\n')
+    const bases = [...dockerfile.matchAll(/^FROM (\S+)/gm)].map((m) => m[1])
+    expect(bases).toHaveLength(3)
+    expect(new Set(bases).size, `the stages disagree: ${bases.join(', ')}`).toBe(1)
+    expect(bases[0]).toMatch(/^node:\d+-alpine@sha256:[0-9a-f]{64}$/)
+  })
+
+  it('keeps Dependabot updating that pin', () => {
+    const dependabot = readFileSync(new URL('.github/dependabot.yml', root), 'utf8')
+    expect(dependabot).toContain('package-ecosystem: docker')
+  })
+})

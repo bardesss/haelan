@@ -10,7 +10,10 @@
 #
 # So nothing compiles in this image. If a third native dependency arrives, check that it ships musl
 # builds before adding it, or this goes back to Debian rather than growing a toolchain.
-FROM node:24-alpine AS build
+#
+# Pinned by the digest of the multi-platform index, so amd64 and arm64 both resolve from it. All
+# three stages carry the same one, and Dependabot moves them together.
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 RUN corepack enable
 
@@ -29,7 +32,7 @@ RUN pnpm build
 
 # A second install into a clean tree, production only. Cheaper and far more predictable than
 # pruning the first one, and it is what decides the size of the shipped image.
-FROM node:24-alpine AS deps
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS deps
 WORKDIR /app
 RUN corepack enable
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
@@ -60,7 +63,7 @@ COPY apps/android/package.json apps/android/
 # bundled them into apps/web/dist, and nothing in the runtime image ever imports them again.
 RUN pnpm install --filter @haelan/server... --no-frozen-lockfile --prod --config.autoInstallPeers=false
 
-FROM node:24-alpine AS runtime
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
