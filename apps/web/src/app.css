@@ -723,7 +723,10 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .period-hero-hint { font-style: italic; margin-left: auto; }
 /* PeriodHero's `note`, across the foot of the hero card. */
 .dash-caption.period-hero-source { margin: var(--space-3) 0 0; }
-.period-hero-panel { position: absolute; top: 100%; right: 0; z-index: 30; width: min(24rem, 100%); margin-top: var(--space-1); }
+/* 24rem, and wider only where a row's words need it: min-content is the label and value whole and
+   the verdict's column at its least (Dutch breathing rate, whose verdict ran over the edge). Held at
+   its right edge, so where the strip beside the hero's text is narrower it grows over that text. */
+.period-hero-panel { position: absolute; top: 100%; right: 0; z-index: 30; width: min-content; min-width: min(24rem, 100%); margin-top: var(--space-1); }
 .point-panel {
   box-sizing: border-box; padding: var(--space-3); background: var(--surface-card); color: var(--text-primary);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
@@ -739,7 +742,7 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .point-panel-close:hover { background: var(--surface-hover); color: var(--text-primary); }
 .point-panel-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .point-panel-subtitle { margin: var(--space-1) 0 0; font-size: var(--font-size-xs); color: var(--text-secondary); }
-.point-panel-rows { margin: var(--space-2) 0 0; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: var(--space-1) var(--space-3); align-items: baseline; }
+.point-panel-rows { margin: var(--space-2) 0 0; display: grid; grid-template-columns: max-content max-content minmax(5.25rem, 1fr); gap: var(--space-1) var(--space-3); align-items: baseline; }
 .point-panel-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
 .point-panel-row dt { color: var(--text-secondary); font-size: var(--font-size-sm); }
 .point-panel-row dd { margin: 0; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
@@ -751,10 +754,12 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .point-panel-actions .card-link { margin: 0; }
 /* On a phone the panel is a sheet along the bottom edge (the approved mockup's, .cal-sheet's
    edges): anchored under the strip it ran past the fold and over the next card. Still non-modal, so
-   a press outside closes it as before; its two ways onward stack, each a 44px target. */
+   a press outside closes it as before; its two ways onward stack, each a 44px target. The
+   tooltip of the tap that opened it stays behind it. */
 @media (max-width: 620px) {
   .period-hero-hint { display: none; }
-  .period-hero-panel { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: auto; margin: 0; z-index: 40; }
+  .period-hero-panel { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: auto; min-width: 0; margin: 0; z-index: 40; }
+  .period-hero-strip:has(> .period-hero-panel) > .chart-figure { isolation: isolate; }
   .period-hero-panel .point-panel {
     max-height: 85dvh; overflow-y: auto; padding: var(--space-4);
     border-width: 1px 0 0; border-radius: var(--radius-md) var(--radius-md) 0 0;
@@ -1592,6 +1597,13 @@ button.week-bar-slot { cursor: pointer; }
   .detail-rows[data-columns="1"], .detail-side-rows[data-columns="1"] { grid-template-columns: repeat(1, minmax(0, 1fr)); }
   .detail-rows[data-columns="1"], .card[data-span="6"] .detail-rows[data-columns="1"] { grid-template-columns: minmax(0, calc((100% - var(--space-3)) / 2)); }
   .detail-side { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  /* The day panel's three columns do not fit a phone's sheet, nor every strip here, so a row is its
+     label and, at the right edge, its value (whole on the next line where both are too long), and
+     the verdict on a line of its own under them. */
+  .point-panel-rows { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-2); }
+  .point-panel-row { display: flex; flex-wrap: wrap; column-gap: var(--space-3); }
+  .point-panel-row .point-panel-value { margin-left: auto; }
+  .point-panel-row .point-panel-verdict { flex: 0 0 100%; }
 }
 @media (max-width: 620px) {
   .detail-rows[data-columns="1"], .card[data-span="6"] .detail-rows[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
