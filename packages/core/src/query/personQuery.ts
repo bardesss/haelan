@@ -43,7 +43,7 @@ import { readRouteSummaries, readWorkoutCardioLoad, readWorkoutSplits, readWorko
 import type { CardioLoad, ZoneBounds } from '../api/cardioLoad.ts'
 import type { FilledSplit } from '../api/splitHeartRate.ts'
 import type { RoutePoint, RouteSummary } from './workoutDerived.ts'
-import { trendOf } from './trend.ts'
+import { smoothsByDays, trendByDays, trendOf } from './trend.ts'
 import type { TrendPoint } from './trend.ts'
 import { readChanges } from './changes.ts'
 import type { ChangesResult } from './changes.ts'
@@ -1013,6 +1013,9 @@ export class PersonQuery {
   /**
    * A smoothed line over the daily series. Days with no row are absent from the input to
    * `trendOf` rather than zero, the same treatment `series` already gives a day with no data.
+   *
+   * Weight and body fat are read from the first day of the archive, as the Weight page reads them, so
+   * a day's figure does not depend on `from`. Every other metric starts its line at `from`.
    */
   trend(input: {
     metric: string
@@ -1024,6 +1027,14 @@ export class PersonQuery {
     requireMetricAndAgg(input.metric, input.agg)
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, DERIVED_SOURCES)
+
+    if (smoothsByDays(input.metric)) {
+      // Dropped here as well as by derivation, by weightPeriod.ts's rule: a day not derived again yet
+      // is already right, and fat read off a weigh-in that is not believed is not believed either.
+      const excluded = new Set(['weight', input.metric].flatMap((metric) => [...this.exclusionsOf(metric).keys()]))
+      const readings = this.series({ ...input, from: '0001-01-01' }).points.filter((point) => !excluded.has(point.localDate))
+      return trendByDays(new Map(readings.map((point) => [point.localDate, point.value])), input)
+    }
 
     const { points } = this.series({
       metric: input.metric, agg: input.agg, from: input.from, to: input.to, source: input.source,

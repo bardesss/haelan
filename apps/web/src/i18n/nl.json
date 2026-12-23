@@ -189,10 +189,6 @@
       "detail": "Geen enkele kaart op deze pagina heeft iets te tonen voor de gekozen periode. Probeer hierboven een ruimere periode."
     }
   },
-  "againstUsual": {
-    "below": "{{amount}} onder je gemiddelde over {{days}} dagen",
-    "above": "{{amount}} boven je gemiddelde over {{days}} dagen"
-  },
   "recovery": {
     "title": "Herstel",
     "units": {

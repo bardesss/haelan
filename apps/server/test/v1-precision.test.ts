@@ -232,6 +232,13 @@ describe('GET /trend rounds its smoothed line to the metric\'s own precision', (
     // A flat input smooths to the same flat value: every point should round to exactly 14.7.
     expect(points.every((p: { value: number }) => p.value === 14.7)).toBe(true)
   })
+
+  it('rounds a weight to 100 g once, so just under a half prints as on the Weight page', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    seedDaily(harness, { localDate: '2026-08-01', metric: 'weight', agg: 'last', value: 80_049.96 })
+    const response = await get(harness, token, '/trend?metric=weight&agg=last&from=2026-08-01&to=2026-08-01')
+    expect(response.json().points).toEqual([{ localDate: '2026-08-01', value: 80_000 }])
+  })
 })
 
 describe('GET /insights rounds current, previous and delta to the metric\'s own precision', () => {
@@ -329,7 +336,7 @@ describe('GET /overrides rounds a correcting override\'s value to its own metric
 // covers /export, /intraday and the other hash backed routes: sendHashed computes the ETag from
 // the exact object it sends, so a validator computed against the old, unrounded body can never
 // collide with the one the server now sends for the same data. The stamp backed routes
-// (/series, /baselines, /insights, /trend) need a separate proof; see the describe block below.
+// (/series, /baselines, /insights) need a separate proof; see the describe block below.
 describe('rounding cannot leave a stale, unrounded body behind a matching ETag (hash backed routes)', () => {
   it('answers a fresh 200 for an If-None-Match built from what the unrounded body used to hash to', async () => {
     harness = await withServer(); const token = await harness.signIn()
@@ -358,7 +365,7 @@ describe('rounding cannot leave a stale, unrounded body behind a matching ETag (
   })
 })
 
-// The gap a reviewer found in this task's first pass: /series, /baselines, /insights and /trend
+// The gap a reviewer found in this task's first pass: /series, /baselines and /insights
 // all answer through stampEtag, whose basis is `updated_at_ms` and row count, never content. Both
 // figures are unmoved by this task's rounding, so a client holding an ETag computed by the
 // pre-rounding server would revalidate, match on stamp and count alone, and be told 304 to keep

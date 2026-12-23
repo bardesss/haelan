@@ -10,7 +10,7 @@ export interface Stamp {
 
 /**
  * Bumped whenever a stamped route (anything answered through `stampEtag`: /series, /baselines,
- * /insights, /trend) starts serializing the SAME rows, under the SAME stamp and row count,
+ * /insights) starts serializing the SAME rows, under the SAME stamp and row count,
  * differently than before -- which `newestMs` and `rows` have no way to express on their own,
  * since neither one moves when the change is in how a value is shown rather than in which rows
  * exist. This task is the first such change: rounding at the response boundary means a client

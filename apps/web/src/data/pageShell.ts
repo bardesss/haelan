@@ -1,11 +1,9 @@
-import type { UseQueryResult } from '@tanstack/react-query'
-import type { MetricSeries } from './useSeries.js'
 import { sourceParam } from '../controls/source.js'
 
 /**
  * The cross-cutting pieces every page with a real range and a real control row needs, beyond its
- * own metric groups: which sources this person's queries have actually seen, and the one download
- * link the control row offers. Extracted out of Dashboard.tsx once Recovery.tsx needed a byte
+ * own metric groups: the days its charts are drawn along, and the one download link the control row
+ * offers. Extracted out of Dashboard.tsx once Recovery.tsx needed a byte
  * identical copy of the first two functions and a copy of the third differing only in which
  * metrics and agg it names: MetricCard was extracted after eleven cards had already diverged
  * across one page, so two pages sharing this unextracted is the same shape one task earlier, and
@@ -25,7 +23,8 @@ export function datesBetween(from: string, to: string): string[] {
 // sourceMix is nullable, and when present is JSON this app did not itself just produce
 // (packages/core/src/derive/merge.ts's encodeMix writes it, but a row from an older mapping
 // version or a hand edited value is just a string as far as this reads it): a malformed value
-// must not take the page down over what is, at worst, a temporarily incomplete source list.
+// must not take the reader down over what is, at worst, an incomplete source list. The pages read
+// their sources from /source-names (usePeriodSource); this is for the demo capture (record.tsx).
 export function sourcesIn(raw: string | null): string[] {
   if (raw === null) return []
   let parsed: unknown
@@ -38,32 +37,6 @@ export function sourcesIn(raw: string | null): string[] {
   return parsed
     .map((entry) => (entry !== null && typeof entry === 'object' ? (entry as { source?: unknown }).source : undefined))
     .filter((source): source is string => typeof source === 'string')
-}
-
-// The device names in whichever query results are passed in. The control row's source selector was
-// built from it until every page read its sources from /source-names (usePeriodSource); what still
-// calls it is the tests of the demo's capture and overlay, which keep that set
-// intact. Every caller must pass a query scoped to the all sources sentinel: a page whose range scoped queries fed this directly used to silently
-// break the moment a device filter became active, since a per-source rollup carries no sourceMix
-// (packages/core/src/derive/rollup.ts writes it null; only mergeDay's merged rows carry a real
-// mix), so the enumeration went empty, the selector fell back to the sentinel, and the label
-// silently relabelled itself "All sources" while the charts above it kept showing the device
-// filtered numbers.
-//
-// This file used to hold `sourcesStoppedInRange` beside it too: the sources that fed a range and
-// went quiet inside it, judged in the browser off the same points, for a line in the control row.
-// That warning moved to the status panel (StatusPanel.tsx), which reads the server's verdict over
-// the person's whole history instead of one range's, so the page no longer judges anything itself.
-export function distinctSources(queries: readonly UseQueryResult<Record<string, MetricSeries>>[]): string[] {
-  const found = new Set<string>()
-  for (const query of queries) {
-    for (const series of Object.values(query.data ?? {})) {
-      for (const point of series.points) {
-        for (const source of sourcesIn(point.sourceMix)) found.add(source)
-      }
-    }
-  }
-  return [...found].sort()
 }
 
 /**

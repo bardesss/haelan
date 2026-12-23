@@ -225,7 +225,7 @@ A date range's mean against the equal-length period immediately before it, with 
 
 ### trend
 
-A smoothed line over the daily series for one metric over a date range, oldest first — an exponentially weighted moving average, not a stored value. Short of three contributing days it answers an empty list rather than a noisy line. Read `summary` for the true range rather than assuming the last point is representative. Report a shape (rising, falling, flat) with its coverage, and as association rather than cause. Heart rate zone minutes and cardio load can rest on days estimated from age and resting heart rate rather than measured; the formula days count says how many, and a finding should say so.
+A smoothed line over the daily series for one metric over a date range, oldest first — an exponentially weighted moving average, not a stored value. For `weight` and `body_fat` it is the line the Weight page shows: smoothed by the days between readings, over all earlier readings, so a day reads the same in every range, and starting again after more than 30 days without one. For every other metric it is smoothed per reading from the start of the range, and short of three contributing days it answers an empty list rather than a noisy line. Read `summary` for the true range rather than assuming the last point is representative. Report a shape (rising, falling, flat) with its coverage, and as association rather than cause. Heart rate zone minutes and cardio load can rest on days estimated from age and resting heart rate rather than measured; the formula days count says how many, and a finding should say so.
 
 **Input**
 
