@@ -103,6 +103,9 @@ export const METRICS: Record<string, MetricSpec> = {
   // Episodic. A weight is a reading, not a rate, so the day's figure is the last one taken.
   weight: { aggs: ['last', 'mean'], precision: 1, direction: 'neutral', unit: 'grams' },
   body_fat: { ...SPOT, unit: 'percent' },
+  lean_mass: { aggs: ['last', 'mean'], precision: 1, direction: 'neutral', unit: 'grams' },
+  bone_mass: { aggs: ['last', 'mean'], precision: 1, direction: 'neutral', unit: 'grams' },
+  body_water: { aggs: ['last', 'mean'], precision: 1, direction: 'neutral', unit: 'grams' },
 
   // Group A scalars, same episodic-reading shape as weight and body_fat above. height barely
   // moves for an adult, so 'neutral' rather than a direction that would imply taller or shorter

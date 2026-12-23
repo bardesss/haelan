@@ -669,6 +669,9 @@ const ROUTES: readonly RouteCase[] = [
         const localDate = new Date(Date.UTC(2026, 1, 2) - (69 - day) * 86_400_000).toISOString().slice(0, 10)
         seedDaily(h, { personId, localDate, metric: 'weight', agg: 'last', value: 999_900 })
         seedDaily(h, { personId, localDate, metric: 'body_fat', agg: 'last', value: 30 })
+        seedDaily(h, { personId, localDate, metric: 'lean_mass', agg: 'last', value: 999_900 })
+        seedDaily(h, { personId, localDate, metric: 'bone_mass', agg: 'last', value: 999_900 })
+        seedDaily(h, { personId, localDate, metric: 'body_water', agg: 'last', value: 999_900 })
       }
     },
     ownNeedle: '4200',

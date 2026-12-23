@@ -95,6 +95,13 @@ describe('SyncStateStore', () => {
     expect(types).toEqual(new Set(DATA_TYPES.filter((t) => t.actions.length > 0).map((t) => t.id)))
   })
 
+  it('never lists a job for a type only the phone sends', () => {
+    const companionOnly = DATA_TYPES.filter((t) => t.companionOnly).map((t) => t.id)
+    expect(companionOnly).toHaveLength(3)
+    const due = store.dueJobs(['p1'], 1000).map((j) => j.dataType)
+    expect(due.filter((id) => companionOnly.includes(id))).toEqual([])
+  })
+
   it('keeps one person state separate from another', () => {
     seedPerson(ctx.db, 'p2')
     store.recordSuccess({ personId: 'p1', dataType: 'steps', highWaterMs: 5000, nowMs: 6000 })

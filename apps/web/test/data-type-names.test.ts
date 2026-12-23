@@ -16,8 +16,12 @@ import nl from '../src/i18n/nl.json' with { type: 'json' }
  * GET /data-types through server-side (apps/server/src/routes/v1/dataTypes.ts) -- a type with no
  * actions can never appear on either screen this catalogue names for, and giving it a name nobody
  * can see would be untestable busywork.
+ *
+ * The companion-only types have no actions either, but they do arrive, from the phone, so they are
+ * held to a name as well.
  */
 const FETCHABLE_IDS = DATA_TYPES.filter((type) => type.actions.length > 0).map((type) => type.id)
+const COMPANION_ONLY_IDS = DATA_TYPES.filter((type) => type.companionOnly).map((type) => type.id)
 
 describe('data type names', () => {
   it('covers every fetchable catalogue id', () => {
@@ -34,5 +38,12 @@ describe('data type names', () => {
   it('names every fetchable catalogue id in Dutch', () => {
     const missing = FETCHABLE_IDS.filter((id) => typeof (nl.dataTypes as Record<string, string>)[id] !== 'string')
     expect(missing).toEqual([])
+  })
+
+  it('names every companion-only catalogue id in both languages', () => {
+    expect(COMPANION_ONLY_IDS.length).toBeGreaterThan(0)
+    for (const names of [en.dataTypes, nl.dataTypes] as Record<string, string>[]) {
+      expect(COMPANION_ONLY_IDS.filter((id) => typeof names[id] !== 'string')).toEqual([])
+    }
   })
 })

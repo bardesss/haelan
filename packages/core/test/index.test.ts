@@ -66,6 +66,7 @@ describe('package barrel', () => {
   it('exports the API catalogue', () => {
     expect(Array.isArray(core.DATA_TYPES)).toBe(true)
     expect(typeof core.dataTypeById).toBe('function')
+    expect(typeof core.companionAccepts).toBe('function')
     expect(Array.isArray(core.FILTER_MEMBERS)).toBe(true)
   })
 

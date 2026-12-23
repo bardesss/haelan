@@ -48,7 +48,10 @@ export function registerDataTypeRoutes(app: FastifyInstance): void {
       throw new ConfigError('excluded must be an array of strings')
     }
     for (const id of excluded) {
-      if (dataTypeById(id) === undefined) throw new ConfigError(`no such data type '${id}'`)
+      const type = dataTypeById(id)
+      if (type === undefined) throw new ConfigError(`no such data type '${id}'`)
+      // Storing it would promise something this list cannot do: the exclusion governs fetching.
+      if (type.companionOnly) throw new ConfigError(`'${id}' is only sent by the phone app, so there is no fetching to turn off`)
     }
     store().setFor({ personId, dataTypeIds: excluded, nowMs: app.haelan.now() })
     // Read back rather than echoing the request body, the same reason sources.ts's alias routes

@@ -52,8 +52,14 @@ describe('the metric catalogue', () => {
   it('never sums a metric whose sum is meaningless', () => {
     // Summing heart rate across a day is not a number anyone means. Averaging steps is not
     // what anyone means by steps either, but that direction is caught by reading the table.
-    for (const metric of ['heart_rate', 'hrv', 'spo2', 'weight', 'body_fat', 'resting_heart_rate']) {
+    for (const metric of ['heart_rate', 'hrv', 'spo2', 'weight', 'body_fat', 'lean_mass', 'bone_mass', 'body_water', 'resting_heart_rate']) {
       expect(METRICS[metric]?.aggs, metric).not.toContain('sum')
+    }
+  })
+
+  it('treats the masses a scale reports beside weight exactly as it treats weight', () => {
+    for (const metric of ['lean_mass', 'bone_mass', 'body_water']) {
+      expect(METRICS[metric], metric).toEqual(METRICS['weight'])
     }
   })
 
