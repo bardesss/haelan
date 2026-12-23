@@ -161,3 +161,9 @@ jobs:
 
       - name: Tests on an emulator
         run: ./gradlew emulatorDebugAndroidTest --console=plain -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+
+      # Gradle does not say which tests ran, and a green job that ran none would look the same.
+      - name: The tests that ran
+        run: |
+          results=$(find app/build/outputs/androidTest-results -name 'TEST-*.xml')
+          grep -hoE '<testcase name="[^"]+"' $results
