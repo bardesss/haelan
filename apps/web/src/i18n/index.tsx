@@ -12,6 +12,12 @@ export { useTranslation }
 // library is one import away from being replaced rather than spread across every component.
 export function initI18n(lng?: string): i18n {
   const instance = i18next.createInstance()
+  // <html lang> follows the catalogue on screen, not the browser's tag: a German browser reads
+  // English here. Subscribed before init so the first language is caught too. No document in the
+  // tests that run under node.
+  instance.on('languageChanged', () => {
+    if (typeof document !== 'undefined') document.documentElement.lang = instance.resolvedLanguage ?? 'en'
+  })
   void instance.use(initReactI18next).init({
     resources: { en: { translation: en }, nl: { translation: nl } },
     // The reader's browser choice, falling back to English rather than to the raw key.
