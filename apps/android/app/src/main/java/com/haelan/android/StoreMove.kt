@@ -56,6 +56,7 @@ internal fun openStore(
     val signedInSince = SessionStore.loadSession(plain) != null
 
     var sealed: SealedPreferences? = null
+    var leftBehind = false
     if (SealedPreferences.exists(file)) {
         try {
             sealed = patiently(pause) { SealedPreferences.open(file, wrap) }
@@ -76,7 +77,14 @@ internal fun openStore(
             emptyMap()
         }
         sealed = try {
-            patiently(pause) { SealedPreferences.create(file, wrap, values) }
+            patiently(pause) {
+                try {
+                    SealedPreferences.create(file, wrap, values)
+                } catch (e: RecordLeftBehind) {
+                    leftBehind = true
+                    throw e
+                }
+            }
         } catch (e: Exception) {
             null
         }
@@ -84,8 +92,12 @@ internal fun openStore(
 
     if (sealed == null) {
         // No new store this time. An old one that still opens keeps everybody signed in, encrypted.
+        // Not while a record is in the new file: the next start may open that one, and would undo
+        // whatever was done in the old one since, a sign-out included. The plaintext file is
+        // merged over either, so what is done there holds.
+        val mayUseOld = old.exists() && !leftBehind && !SealedPreferences.exists(file)
         val prefs = try {
-            if (old.exists()) old.open() else null
+            if (mayUseOld) old.open() else null
         } catch (e: Exception) {
             null
         }

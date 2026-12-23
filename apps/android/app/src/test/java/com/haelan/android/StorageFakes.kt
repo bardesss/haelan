@@ -15,6 +15,9 @@ internal class ProcessEnded : Error("the process ended here")
 internal class SoftwareWrap : KeyWrap {
     private var key = SecretKeySpec(Random.nextBytes(32), "AES")
     var failures = 0
+
+    /** Failures of [unwrap] alone: a store that is written but cannot be read back. */
+    var unwrapFailures = 0
     var unwraps = 0
 
     /** What a phone without its old key looks like: another key under the same name. */
@@ -39,6 +42,10 @@ internal class SoftwareWrap : KeyWrap {
     override fun unwrap(wrapped: ByteArray): ByteArray {
         unwraps++
         failFor()
+        if (unwrapFailures > 0) {
+            unwrapFailures--
+            throw IllegalStateException("Keystore is busy")
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, wrapped, 0, 12))
         return try {

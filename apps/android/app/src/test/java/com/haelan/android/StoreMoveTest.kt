@@ -134,6 +134,36 @@ class StoreMoveTest {
     }
 
     @Test
+    fun `a new file that cannot be read back is taken away, so a sign-out on the old one holds`() {
+        oldPhone()
+        wrap.unwrapFailures = 100
+        val opened = start()
+        assertFalse(opened.insecure)
+        assertFalse("it would win over the old file at the next start", SealedPreferences.exists(file))
+        SessionStore.clearSession(opened.prefs)
+
+        wrap.unwrapFailures = 0
+        assertNull(SessionStore.loadSession(start().prefs))
+    }
+
+    @Test
+    fun `a new file that can be neither read back nor taken away keeps the old one out of use`() {
+        oldPhone()
+        wrap.unwrapFailures = 100
+        // The first write lands and nothing after it does.
+        file.beforeCommit = { file.commitsLand = file.commits == 0 }
+        val fallback = start()
+        assertTrue(fallback.insecure)
+        signIn(fallback.prefs, session.copy(cookie = "cookie-2"))
+        SessionStore.clearSession(fallback.prefs)
+
+        file.beforeCommit = {}
+        file.commitsLand = true
+        wrap.unwrapFailures = 0
+        assertNull(SessionStore.loadSession(start().prefs))
+    }
+
+    @Test
     fun `an old file that fails twice and then opens is moved in the same start`() {
         oldPhone()
         old.passing = 2

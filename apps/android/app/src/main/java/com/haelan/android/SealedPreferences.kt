@@ -7,6 +7,9 @@ import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 
+/** A store that failed its check is still on the disk, and the next start may open it. */
+internal class RecordLeftBehind(cause: Throwable) : IOException("a store that failed its check could not be removed", cause)
+
 /**
  * Encrypted preferences. To a caller they are the platform's: values are read from memory, and a
  * write goes to the disk through [file]'s own `apply` or `commit`, with the promises those make.
@@ -116,12 +119,21 @@ class SealedPreferences private constructor(
 
         /**
          * A new store holding [values], in place of whatever was in [file]. Returns only once it is
-         * on the disk and has been read back the way the next start will; throws otherwise.
+         * on the disk and has been read back the way the next start will. Otherwise it throws and
+         * takes the record away again: left there, the next start would believe it over whatever
+         * was used in the meantime. [RecordLeftBehind] when even that failed.
          */
         fun create(file: SharedPreferences, wrap: KeyWrap, values: Map<String, Any>): SealedPreferences {
             val seal = Seal.create(PURPOSE, wrap)
-            if (!file.edit().putString(RECORD, record(seal, values)).commit()) throw IOException("the store did not reach the disk")
-            if (decode(unseal(file, wrap).plain) != values) throw IOException("the store does not read back as written")
+            var landed = false
+            try {
+                landed = file.edit().putString(RECORD, record(seal, values)).commit()
+                if (!landed) throw IOException("the store did not reach the disk")
+                if (decode(unseal(file, wrap).plain) != values) throw IOException("the store does not read back as written")
+            } catch (e: Exception) {
+                val gone = file.edit().remove(RECORD).commit()
+                throw if (landed && !gone) RecordLeftBehind(e) else e
+            }
             return SealedPreferences(file, seal, values)
         }
 
