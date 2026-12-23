@@ -165,6 +165,12 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Not used here by name: other libraries bring it in, at a version GitHub has a security alert
+    // for (GHSA-xxph-c9ww-hj94). A constraint only raises that version, and it can go once they ask
+    // for this one or later themselves.
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android")
+    }
     // Periodic background sync: the only scheduler in this app. Version lives here,
     // next to the other five, so there is no catalog to drift (root build file, line 1).
     implementation("androidx.work:work-runtime-ktx:2.12.0")
