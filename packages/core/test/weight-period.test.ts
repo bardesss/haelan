@@ -387,6 +387,15 @@ describe('parts', () => {
     test.db.delete(daily).where(and(eq(daily.localDate, '2026-07-21'), eq(daily.metric, 'body_fat'))).run()
     expect(metrics()).toEqual(['body_fat'])
   })
+
+  it('goes by the last day with both readings, not by a later fat reading without a weight', () => {
+    seed('weight', (d, i) => (d <= '2026-07-21' || d === '2026-08-20' ? swinging(d, i) : null))
+    seed('body_fat', (d) => (d <= '2026-07-21' || (d >= '2026-08-10' && d <= '2026-08-15') ? 25 : null))
+    const metrics = () => read('3months', AUGUST).parts.map((p) => p.metric)
+    expect(metrics()).toEqual(['body_fat', 'fat_mass', 'rest_mass'])
+    test.db.delete(daily).where(and(eq(daily.localDate, '2026-07-21'), eq(daily.metric, 'body_fat'))).run()
+    expect(metrics()).toEqual(['body_fat'])
+  })
 })
 
 describe('months', () => {

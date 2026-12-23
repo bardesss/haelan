@@ -172,8 +172,7 @@ function yearAgoOf(
 function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar: DateSpan): BodyFigure[] {
   const percent = figureOf('body_fat', 'percent', bodyLineOf(fat), soFar)
   if (percent === null) return []
-  // Fat last read long before the last weigh-in says nothing about what that weight is made of.
-  if (weight === null || outOfReach(lastOf(fat)!.localDate, weight.lastDate)) return [percent]
+  if (weight === null) return [percent]
 
   const fatGrams = new Map([...weights].flatMap(([localDate, grams]) => {
     const share = fat.get(localDate)
@@ -182,7 +181,8 @@ function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar:
   const restGrams = new Map([...fatGrams].map(([localDate, grams]) => [localDate, weights.get(localDate)! - grams]))
   const fatMass = figureOf('fat_mass', 'grams', bodyLineOf(fatGrams), soFar)
   const rest = figureOf('rest_mass', 'grams', bodyLineOf(restGrams), soFar)
-  if (fatMass === null || rest === null) return [percent]
+  // Judged by the last day with both readings: an older fat figure is never set against today's weight.
+  if (fatMass === null || rest === null || outOfReach(fatMass.lastDate, weight.lastDate)) return [percent]
   // Its own line covers only days with both readings; the printed parts have to add up to the weight.
   return [percent, fatMass, { ...rest, value: weight.value - fatMass.value }]
 }
