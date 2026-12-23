@@ -150,13 +150,13 @@ export const querySeries = defineTool({
  * named.
  *
  * `MetricSpec.aggs` is ordered for the range-chart display (min, mean, max, then the rest), not by
- * which one answers "what happened this day" — the app's own dashboard already answers that
- * question for heart_rate, hrv and spo2 by asking `query_series` for 'mean', never for the 'min'
- * their `aggs` lists first (Dashboard.tsx's mean-HR tile, and the mean series Health.tsx and
- * Recovery.tsx build spo2/hrv cards from). Every other metric's first entry already is the one
- * natural single-day reading: the metric's only aggregate, or 'last' for an episodic reading like
- * weight or body_fat, which is why `aggs[0]` is trusted everywhere else. This overrides it only for
- * the three metrics where the list is a display order rather than a priority order.
+ * which one answers "what happened this day". The app's own range cards draw a day's 'mean' as its
+ * line, never the 'min' their `aggs` lists first (HeartRateCard.tsx for heart_rate,
+ * Spo2RangeCard.tsx for spo2); hrv's list has the same order and takes the same answer. Every other
+ * metric's first entry already is the one natural single-day reading: the metric's only aggregate,
+ * or 'last' for an episodic reading like weight or body_fat, which is why `aggs[0]` is trusted
+ * everywhere else. This overrides it only for the three metrics where the list is a display order
+ * rather than a priority order.
  */
 export function defaultAggFor(spec: MetricSpec): string {
   return spec.aggs.includes('min') && spec.aggs.includes('mean') ? 'mean' : spec.aggs[0]!

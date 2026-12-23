@@ -15,7 +15,8 @@ import { EmphasisedText } from './EmphasisedText.js'
  * A lead of the page's own in place of the figure's: the Health page leads with how many vitals are
  * outside their usual, where the figure under it (its strip) is that count's average per day. The
  * verdict and the strip's dots take no tone, since a count of vitals is neither good nor bad; each
- * line takes its own.
+ * line takes its own. The strip is described by its caption: the verdict only finishes the value ("0 of
+ * 5", "outside your usual ..."), so read alone it would say the opposite.
  */
 export interface HeroLead {
   /** Null when there is nothing to count yet: the verdict then says why. */
@@ -131,7 +132,7 @@ export function PeriodHero({ label, figure, lead, noun, standout, caption, hint,
         </div>
         {strip !== null && (
           <div className="dash-lead-strip period-hero-strip">
-            <BasisContext.Provider value={verdict !== null ? verdictId : captionId}>
+            <BasisContext.Provider value={lead === undefined && verdict !== null ? verdictId : captionId}>
               <Sparkline values={strip.values} labels={strip.labels} label={label} unit={label} metric={figure.metric}
                 formatValue={formatValue} baseline={band} bands={strip.bands} bandLabels={bandLabels}
                 pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} dotTones={lead === undefined} pointMarks={marks}

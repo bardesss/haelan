@@ -142,14 +142,18 @@ describe('PeriodHero with a lead', () => {
     expect(colours).toContain(SERIES)
   })
 
-  it('describes the strip by the verdict that is printed, with and without a lead', () => {
-    for (const lead of [LEAD, undefined]) {
+  // A lead's verdict only finishes its value ("2 of 4", "outside your usual ..."), so on its own it
+  // would say something is outside even at 0 of 5.
+  it("describes a lead's strip by its caption, and a figure's own strip by its printed verdict", () => {
+    const describedBy = (lead?: HeroLead) => {
       const host = draw(hero(MONTH, lead))
       const id = host.querySelector('[role="img"]')?.getAttribute('aria-describedby')
       expect(id).toBeTruthy()
-      const described = [...host.querySelectorAll('[id]')].find((node) => node.id === id)
-      expect(described?.className).toMatch(/^detail-verdict/)
+      return [...host.querySelectorAll('[id]')].find((node) => node.id === id)
     }
+    expect(describedBy(LEAD)?.textContent).toBe('every day this month')
+    expect(describedBy({ ...LEAD, value: '0 of 5', lines: [] })?.textContent).toBe('every day this month')
+    expect(describedBy()?.className).toMatch(/^detail-verdict/)
   })
 })
 
