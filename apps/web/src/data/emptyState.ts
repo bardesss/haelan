@@ -12,8 +12,7 @@ export type EmptyStateKind = 'no_data' | 'not_worn' | 'not_synced'
  * the browser safe @haelan/core/coverage-signal subpath (catalogue.ts imports only a type from
  * the schema, erased by verbatimModuleSyntax, so nothing native rides along). A copy here used to
  * mean a ninth intraday metric added to core would silently make wornOn return null for it, so
- * not_worn could never fire and the basis line would quietly drop its wear clause, with nothing
- * in apps/web able to detect either.
+ * not_worn could never fire, with nothing in apps/web able to detect it.
  *
  * The distinction matters more here than the list does. Coverage is the fraction of the day's
  * hours carrying a sample, which is comparable within a metric and meaningless across metrics: a

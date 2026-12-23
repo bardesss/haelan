@@ -4,7 +4,7 @@ import { Card } from './Card.js'
 import { ErrorState } from './ErrorState.js'
 import { Loading } from './Loading.js'
 import { EmptyState } from './EmptyState.js'
-import { emptyStateFor, hidesWhenEmpty, wornOn, coverageIsWearSignal } from '../data/emptyState.js'
+import { emptyStateFor, hidesWhenEmpty } from '../data/emptyState.js'
 import { useDataTypes } from '../data/useDataTypes.js'
 import type { SeriesPoint } from '../data/useSeries.js'
 
@@ -39,7 +39,7 @@ import type { SeriesPoint } from '../data/useSeries.js'
  * right for a caller that says nothing, the same reasoning `worn` and `reported` are typed `never`
  * on `basisValues` rather than merely documented as reserved.
  */
-export function MetricCard({ metric, query, points, span, label, basisPlacement, basisKey, basisWornKey, basisValues, oneDayRange, after, children }: {
+export function MetricCard({ metric, query, points, span, label, basisPlacement, basisKey, basisValues, oneDayRange, after, children }: {
   metric: string
   // error is optional and read only by ErrorState's own not_found branch (see its comment): a
   // caller building a composite query out of several requests (the heart rate range and spo2
@@ -66,9 +66,8 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
   // value, and Card would otherwise print a second one above the label.
   basisPlacement: 'header' | 'body'
   basisKey: string
-  basisWornKey: string
-  // reported stays reserved because MetricCard always overwrites it after the spread, in both
-  // branches, so a caller's own copy could only ever be silently discarded.
+  // reported stays reserved because MetricCard always overwrites it after the spread, so a caller's
+  // own copy could only ever be silently discarded.
   //
   // worn stays reserved for a different reason now: this component no longer computes one, and no
   // basis template names one. A caller supplying it would therefore not be discarded, it would
@@ -76,10 +75,9 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
   // a headline computed from every reporting day. Reserving it is what makes that unbuildable
   // rather than merely absent today.
   //
-  // count is not reserved either way: it is only ever overwritten in the wear branch below, and a
-  // caller routed through the plain key (a card whose metric carries no wear signal, such as a
-  // night count) owns that clause outright and needs its own count to fill a plural i18next reads
-  // no other name for. See the wear/plain split lower in this file for which branch applies it.
+  // count is not reserved: a caller whose basis counts something (a night count, a workout count)
+  // owns that clause outright and needs its own count to fill a plural i18next reads no other name
+  // for.
   basisValues?: Record<string, unknown> & { worn?: never, reported?: never }
   // Rendered inside the Card shell in every branch, error, pending, empty and data alike: a card
   // link ("View activity") sits beside the metric content today and stayed visible through every
@@ -159,44 +157,14 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
     )
   }
 
-  // worn and unworn count only the points that can answer the wear question (see wornOn): a day
-  // with no row is neither, since a gap has no cause this data can name, and a metric whose
-  // coverage says nothing about wear contributes to neither. That is why the caller picks between
-  // a basis line carrying the wear clause and one without it, rather than printing a zero over a
-  // metric that could never have produced anything else.
+  // No worn count is computed, and that is the point rather than an omission. A basis line leads
+  // with `reported`, because `reported` is the set the headline figure above it was computed from:
+  // a mean over four reporting days headed "3 of 7 days" states a count the number does not come
+  // from, and the reader has no way to see which of the two is the real basis.
   //
-  // The unworn figure is named `count` because i18next reads that one name and no other when it
-  // picks between a key's _one and _other forms. It was `unworn` while the number was
-  // structurally always zero, which read as "0 days not worn" in every language and hid the
-  // missing plural; the coverage fix made one reachable, and one is where a missing plural shows.
-  //
-  // No worn count is computed, and that is the point rather than an omission. Every basis line
-  // leads with `reported`, because `reported` is the set the headline figure above it was computed
-  // from: a mean over four reporting days headed "3 of 7 days" states a count the number does not
-  // come from, and the reader has no way to see which of the two is the real basis. The wear
-  // clause below is a statement about those same reporting days, not a competing numerator.
-  const answers = points.map((point) => wornOn(metric, point))
-  const count = answers.filter((w) => w === false).length
-  const reported = points.length
-
-  // basisKey and basisWornKey both arrive as literal strings, and which of the two renders is
-  // decided here from the metric rather than at the call site: a card whose metric changed to one
-  // whose coverage cannot speak to wear would otherwise keep a wear clause that can only ever
-  // print zeroes, which is the Critical this page already fixed once.
-  //
-  // Only the wear clause carries `count`, and it is handed over only to the key that has an _one
-  // and an _other to choose between: passing it to a key with neither would ask i18next to
-  // pluralise a string nobody wrote a plural for.
-  //
-  // basisValues spreads first, not last, in the wear branch: count and reported are computed above
-  // from the same metric and points that gated the states above them, and a caller's own copy of
-  // those figures landing after them in the spread would silently overwrite a truthful computation
-  // with a second, independently derived one, the very split this component exists to make
-  // impossible. The plain branch only owns `reported` the same way, so a caller's own `count`
-  // (a night count, a workout count, anything the wear clause never speaks to) survives there.
-  const basis = coverageIsWearSignal(metric)
-    ? t(basisWornKey, { ...basisValues, count, reported })
-    : t(basisKey, { ...basisValues, reported })
+  // basisValues spreads first: reported is computed here from the same points that gated the states
+  // above, and a caller's own copy landing after it would silently overwrite it.
+  const basis = t(basisKey, { ...basisValues, reported: points.length })
 
   // children always receives the real basis string regardless of placement, since a 'body' caller
   // still needs it to hand to its own StatTile; only Card's own copy is conditional.

@@ -171,12 +171,6 @@ export function Weight() {
   // sampled continuously, so a day nobody weighed in is not a data quality problem the way a gap
   // in a wearable's own record would be (see Sparkline's own `episodic` prop comment for the full
   // reasoning, which lives there once rather than being restated here).
-  //
-  // basisWornKey is handed the same string as basisKey, not a distinct wear-clause template:
-  // neither metric carries a tier override in packages/core/src/api/catalogue.ts, so both default
-  // to 'daily' rather than 'intraday' and coverageIsWearSignal reads neither as a wear signal.
-  // MetricCard's wear branch can therefore never fire for either, the same choice Recovery.tsx's
-  // own card() and Dashboard.tsx's sleep schedule card already make for the identical reason.
   const card = (
     metric: string, labelKey: string, basisKey: string, readingsKey: string, chartLabelKey: string,
     unitKey: string, shortUnitKey: string,
@@ -206,9 +200,8 @@ export function Weight() {
     const { excluded } = annotationsFor(overridesByMetricMap, metric)
     const annotations = annotationsWithDay(dayAnnotationsByMetric, dayAnnotations, metric)
     // D10: pre-resolved before MetricCard, the same reason Spo2RangeCard.tsx's own readings are
-    // (that file's own comment on the idiom says why). MetricCard's plain-key branch
-    // interpolates `reported`, not `count`, so a template counting the reading itself has to
-    // arrive already pluralised rather than lean on i18next's own count-based suffix picking,
+    // (that file's own comment on the idiom says why). MetricCard
+    // interpolates `reported`, not `count`, so a template counting the reading itself has to arrive already pluralised rather than lean on i18next's own count-based suffix picking,
     // which only fires for an option literally named `count`. This is also D10's actual fix, not
     // only its plumbing: the basis line used to read "mean, {{reported}} of {{total}} days",
     // which stated every unweighed calendar day as a shortfall against a metric taken by hand
@@ -220,7 +213,7 @@ export function Weight() {
     return (
       <MetricCard metric={metric} span={6} basisPlacement="body" query={metricGroups.queryFor(metric)} points={points}
         oneDayRange={controls.tab === 'day'}
-        basisKey={basisKey} basisWornKey={basisKey} basisValues={{ readings }}>
+        basisKey={basisKey} basisValues={{ readings }}>
         {(basis, oneDayRange) => (
           <StatTile label={t(labelKey)} value={format(headline)} unit={t(shortUnitKey)}
             basis={basis} delta={deltaFor(t, metric, values(points), 'neutral')}
