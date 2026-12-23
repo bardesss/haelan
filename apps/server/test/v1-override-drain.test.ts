@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import {
   DERIVATION_VERSION, MAPPING_VERSION, dayMetricTarget, insertSample, runDerive, sampleTarget,
   schema, sessionTarget,
