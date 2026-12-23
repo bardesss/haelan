@@ -1,0 +1,227 @@
+// The Weight overview: the smoothed weight over a week, month, three months or year, whether it is
+// changing, and how that compares with the person's own earlier periods. Computed on read from
+// existing rows, as Health's. It calls no change good or bad.
+import type { PersonQuery } from './personQuery.ts'
+import { shiftLocalDate } from '../derive/localDay.ts'
+import { BODY_LINE, bodyLineOf, changeOver, lineAt } from './bodyLine.ts'
+import type { BodyChange, BodyLine, LinePoint } from './bodyLine.ts'
+import { usualOf } from './pageFigure.ts'
+import { earlierBlocks, minDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
+import type { DateSpan, PeriodRange } from './periodBounds.ts'
+import { PERIOD_MIN_PERIODS, windowOf } from './periodFigure.ts'
+import type { PeriodHeader, PeriodWindow } from './periodFigure.ts'
+import { periodHeader } from './periodRead.ts'
+
+export interface WeightPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
+export type BodyMetric = 'weight' | 'body_fat' | 'fat_mass' | 'rest_mass'
+export interface BodyFigure extends BodyChange {
+  metric: BodyMetric, unit: 'grams' | 'percent'
+  /** The last reading is over 30 days before the period's last day so far. */
+  stale: boolean
+  /** The period's own readings, oldest first. */
+  points: LinePoint[]
+}
+export type ChangeStanding = 'within' | 'more' | 'less' | 'other'
+export interface ChangeUsual { low: number, high: number, window: PeriodWindow, periods: number, standing: ChangeStanding | null }
+export interface WeightMonth { month: string, mean: number }
+export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null }
+export interface WeightPeriod {
+  period: PeriodHeader
+  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period is asked for. */
+  measured: boolean
+  weight: BodyFigure | null
+  /** The changes over earlier periods of the same length: over as many days as this one has had while it runs, whole once it is over. */
+  usual: ChangeUsual | null
+  /** Why there is no usual; `partial` when the change does not start at the period's start. */
+  usualReason: 'thin' | 'partial' | 'year' | null
+  /** The line a year before the last weigh-in, the change over the same days, and on week and month that period's points, without a 29 February. */
+  yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
+  /** The last weigh-in up to the period's last day so far, also from before the period. */
+  last: { localDate: string, value: number } | null
+  /** Body fat, fat in grams and the rest, in that order, those with readings. */
+  parts: BodyFigure[]
+  /** Every calendar month with a weigh-in up to today, oldest first, whichever period is asked for. */
+  months: (WeightMonth & { readings: number })[]
+  highest: WeightMonth | null
+  lowest: WeightMonth | null
+  /** Newest first. A day whose weight is excluded stays listed, without figures. */
+  readings: WeightReading[]
+  method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
+}
+
+type Values = ReadonlyMap<string, number>
+
+const ARCHIVE_START = '0001-01-01'
+/** The unit a change is printed in: 0.1 kg and 0.1 point. */
+const STEP = { grams: 100, percent: 0.1 } as const
+/** A month of one or two weigh-ins is a swing, not a high or a low. */
+const MIN_MONTH_READINGS = 3
+
+export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): WeightPeriod {
+  const { range, anchor, today, source } = input
+  const bounds = periodBounds(range, anchor)
+  const lastDay = minDate(today, bounds.to)
+  const soFar = { from: bounds.from, to: lastDay }
+  const period = periodHeader(range, bounds, today, lastDay)
+
+  // Applied here as well as by derivation, so a day not derived again yet is already right. Fat
+  // read off a weigh-in that is not believed is not believed either.
+  const excludedWeights = q.exclusionsOf('weight')
+  const excludedFat = q.exclusionsOf('body_fat')
+  const read = (metric: string, isExcluded: (localDate: string) => boolean): Values => new Map(
+    q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today, source }).points
+      .filter((p) => !isExcluded(p.localDate))
+      .map((p) => [p.localDate, p.value]),
+  )
+  const allWeights = read('weight', (d) => excludedWeights.has(d))
+  const weights = upTo(allWeights, lastDay)
+  const allFat = read('body_fat', (d) => excludedWeights.has(d) || excludedFat.has(d))
+  const fat = upTo(allFat, lastDay)
+  const excludedDays = [...excludedWeights.keys(), ...excludedFat.keys()]
+
+  const line = bodyLineOf(weights)
+  const weight = figureOf('weight', 'grams', line, soFar)
+  const months = monthsOf(allWeights)
+  const finished = months.filter((m) => m.month < today.slice(0, 7) && m.readings >= MIN_MONTH_READINGS)
+
+  return {
+    period,
+    measured: allWeights.size > 0 || allFat.size > 0 || excludedDays.some((d) => d <= today),
+    weight,
+    ...usualChange(line, weight, range, bounds, period),
+    yearAgo: yearAgoOf(line, weight, range, bounds, lastDay),
+    last: lastOf(weights),
+    parts: partsOf(weights, fat, weight, soFar),
+    months,
+    highest: extreme(finished, (a, b) => a > b),
+    lowest: extreme(finished, (a, b) => a < b),
+    readings: readingsOf(weights, fat, excludedWeights, soFar),
+    method: {
+      smoothingDays: BODY_LINE.smoothingDays, gapDays: BODY_LINE.gapDays,
+      swingDays: BODY_LINE.swingDays, minSurprises: BODY_LINE.minSurprises,
+    },
+  }
+}
+
+/**
+ * Where a change stands against the usual ones. `other` is the opposite way from every usual change,
+ * where a usual reaching exactly to zero counts as one-sided; `less` is the same way but smaller.
+ */
+export function standingOfChange(change: number, low: number, high: number): ChangeStanding {
+  if (low <= change && change <= high) return 'within'
+  if ((change < 0 && low >= 0) || (change > 0 && high <= 0)) return 'other'
+  if ((0 < change && change < low) || (high < change && change < 0)) return 'less'
+  return 'more'
+}
+
+const upTo = (values: Values, lastDay: string): Values => new Map([...values].filter(([localDate]) => localDate <= lastDay))
+
+/** Whether the line no longer reaches `day` from a reading on `localDate`. */
+const outOfReach = (localDate: string, day: string): boolean => localDate < shiftLocalDate(day, -BODY_LINE.gapDays)
+
+function lastOf(values: Values): { localDate: string, value: number } | null {
+  const last = [...values].at(-1)
+  return last === undefined ? null : { localDate: last[0], value: last[1] }
+}
+
+/** The span's points without the weights and surprises only the line's own arithmetic needs. */
+function pointsIn(line: BodyLine, span: DateSpan): LinePoint[] {
+  return line.points
+    .filter((p) => p.localDate >= span.from && p.localDate <= span.to)
+    .map(({ localDate, reading, line: value, restart }) => ({ localDate, reading, line: value, restart }))
+}
+
+function figureOf(metric: BodyMetric, unit: BodyFigure['unit'], line: BodyLine, soFar: DateSpan): BodyFigure | null {
+  const change = changeOver(line, soFar, STEP[unit])
+  if (change === null) return null
+  return { metric, unit, ...change, stale: outOfReach(change.lastDate, soFar.to), points: pointsIn(line, soFar) }
+}
+
+function usualChange(
+  line: BodyLine, weight: BodyFigure | null, range: PeriodRange, bounds: DateSpan, period: PeriodHeader,
+): Pick<WeightPeriod, 'usual' | 'usualReason'> {
+  if (weight === null) return { usual: null, usualReason: null }
+  // One earlier year has no spread, and a quarter's change says nothing about a year's.
+  if (range === 'year') return { usual: null, usualReason: 'year' }
+  if (weight.since !== null) return { usual: null, usualReason: 'partial' }
+
+  const { unit, blocks } = earlierBlocks(range, bounds)
+  const changes = blocks.flatMap(({ from, to }) => {
+    // A running period is compared over the days it has had; a finished one with whole blocks, whatever their length.
+    const end = period.partial ? minDate(to, shiftLocalDate(from, period.daysSoFar - 1)) : to
+    const block = changeOver(line, { from, to: end }, STEP.grams)
+    return block === null || block.change === null || block.since !== null ? [] : [block.change]
+  })
+  const usual = usualOf(changes, PERIOD_MIN_PERIODS[range])
+  if (usual === null || usual.thin) return { usual: null, usualReason: 'thin' }
+
+  const { low, high } = usual
+  // Without a direction the change is noise or unknown, and neither may be called unusual.
+  const moving = weight.change !== null && (weight.direction === 'up' || weight.direction === 'down')
+  const standing = moving ? standingOfChange(weight.change!, low, high) : null
+  return { usual: { low, high, window: windowOf(unit, blocks), periods: changes.length, standing }, usualReason: null }
+}
+
+function yearAgoOf(
+  line: BodyLine, weight: BodyFigure | null, range: PeriodRange, bounds: DateSpan, lastDay: string,
+): WeightPeriod['yearAgo'] {
+  const from = yearEarlierDate(bounds.from)
+  const change = changeOver(line, { from, to: yearEarlierDate(lastDay) }, STEP.grams)
+  // The chart puts these on this year's dates, and the year after a leap year has no 29 February.
+  const points = range === 'week' || range === 'month'
+    ? pointsIn(line, { from, to: yearEarlierDate(bounds.to) }).filter((p) => !p.localDate.endsWith('-02-29'))
+    : []
+  return {
+    line: weight === null ? null : lineAt(line, yearEarlierDate(weight.lastDate)),
+    change: change === null || change.since !== null ? null : change.change,
+    points,
+  }
+}
+
+function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar: DateSpan): BodyFigure[] {
+  const percent = figureOf('body_fat', 'percent', bodyLineOf(fat), soFar)
+  if (percent === null) return []
+  if (weight === null) return [percent]
+
+  const fatGrams = new Map([...weights].flatMap(([localDate, grams]) => {
+    const share = fat.get(localDate)
+    return share === undefined ? [] : [[localDate, grams * share / 100] as const]
+  }))
+  const restGrams = new Map([...fatGrams].map(([localDate, grams]) => [localDate, weights.get(localDate)! - grams]))
+  const fatMass = figureOf('fat_mass', 'grams', bodyLineOf(fatGrams), soFar)
+  const rest = figureOf('rest_mass', 'grams', bodyLineOf(restGrams), soFar)
+  // Judged by the last day with both readings: an older fat figure is never set against today's weight.
+  if (fatMass === null || rest === null || outOfReach(fatMass.lastDate, weight.lastDate)) return [percent]
+  // Its own line covers only days with both readings; the printed parts have to add up to the weight.
+  return [percent, fatMass, { ...rest, value: weight.value - fatMass.value }]
+}
+
+function monthsOf(weights: Values): WeightPeriod['months'] {
+  const byMonth = new Map<string, number[]>()
+  for (const [localDate, value] of weights) {
+    const month = localDate.slice(0, 7)
+    const values = byMonth.get(month)
+    if (values === undefined) byMonth.set(month, [value])
+    else values.push(value)
+  }
+  return [...byMonth].map(([month, values]) => ({
+    month, mean: values.reduce((sum, v) => sum + v, 0) / values.length, readings: values.length,
+  }))
+}
+
+/** The month no other beats, the most recent on a tie. */
+function extreme(months: WeightPeriod['months'], beats: (a: number, b: number) => boolean): WeightMonth | null {
+  let best: WeightMonth | null = null
+  for (const { month, mean } of months) if (best === null || !beats(best.mean, mean)) best = { month, mean }
+  return best
+}
+
+function readingsOf(weights: Values, fat: Values, excluded: ReadonlyMap<string, string>, soFar: DateSpan): WeightReading[] {
+  const dates = new Set([...weights.keys(), ...fat.keys(), ...excluded.keys()])
+  return [...dates]
+    .filter((d) => d >= soFar.from && d <= soFar.to)
+    .sort((a, b) => (a < b ? 1 : -1))
+    .map((localDate) => ({
+      localDate, weight: weights.get(localDate) ?? null, bodyFat: fat.get(localDate) ?? null, excludedBy: excluded.get(localDate) ?? null,
+    }))
+}

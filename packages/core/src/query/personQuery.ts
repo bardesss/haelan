@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, gte, inArray, isNotNull, lt, lte, max, min } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
-import { dayMetricNotExcluded, excludedDatesOf } from './dayExclusion.ts'
+import { dayMetricNotExcluded, excludedDatesOf, exclusionIdsOf } from './dayExclusion.ts'
 import { readSourceActivity } from './sourceActivity.ts'
 import { readAllTime } from './allTime.ts'
 import { readBodyAge } from './bodyAgeRead.ts'
@@ -68,6 +68,8 @@ import { readRecoveryPeriod } from './recoveryPeriod.ts'
 import type { RecoveryPeriod, RecoveryPeriodInput } from './recoveryPeriod.ts'
 import { readHealthPeriod } from './healthPeriod.ts'
 import type { HealthPeriod, HealthPeriodInput } from './healthPeriod.ts'
+import { readWeightPeriod } from './weightPeriod.ts'
+import type { WeightPeriod, WeightPeriodInput } from './weightPeriod.ts'
 import { readHealthEvents } from './healthEvents.ts'
 import type { HealthEvent } from './healthEvents.ts'
 import { periodBounds, PERIOD_RANGES } from './periodBounds.ts'
@@ -385,6 +387,22 @@ export class PersonQuery {
   healthPeriod(input: HealthPeriodInput): HealthPeriod {
     this.#requirePeriod(input)
     return readHealthPeriod(this, input)
+  }
+
+  /**
+   * The Weight overview: the smoothed weight around `anchor`, its change against the person's own
+   * earlier changes, and what the weight is made of, refused on the same grounds as `sleepPeriod`.
+   * The source narrows every read.
+   */
+  weightPeriod(input: WeightPeriodInput): WeightPeriod {
+    this.#requirePeriod(input)
+    return readWeightPeriod(this, input)
+  }
+
+  /** The local dates this person excluded a metric for, each with the id of the override that did. */
+  exclusionsOf(metric: string): Map<string, string> {
+    requireMetric(metric)
+    return exclusionIdsOf(this.#db, { personId: this.#personId, metric })
   }
 
   #requirePeriod(input: { range: PeriodRange, anchor: string, today: string, source?: string }): void {

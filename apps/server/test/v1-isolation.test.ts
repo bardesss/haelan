@@ -659,6 +659,26 @@ const ROUTES: readonly RouteCase[] = [
       expect([days, other, events]).toEqual([[], [], []])
     },
   },
+  {
+    name: 'weight/period',
+    template: '/api/v1/p/:personId/weight/period',
+    path: (p) => `/api/v1/p/${p}/weight/period?range=month&anchor=2026-02-01`,
+    seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: '2026-02-01', metric: 'weight', agg: 'last', value: 4200 }),
+    seedOther: (h, personId) => {
+      for (let day = 0; day < 70; day += 1) {
+        const localDate = new Date(Date.UTC(2026, 1, 2) - (69 - day) * 86_400_000).toISOString().slice(0, 10)
+        seedDaily(h, { personId, localDate, metric: 'weight', agg: 'last', value: 999_900 })
+        seedDaily(h, { personId, localDate, metric: 'body_fat', agg: 'last', value: 30 })
+      }
+    },
+    ownNeedle: '4200',
+    otherNeedle: '999900',
+    extraOwnAssertions: (body) => {
+      const { months, readings, parts } = body as { months: unknown[], readings: unknown[], parts: unknown[] }
+      // The owner has one weigh-in and no body fat.
+      expect([months.length, readings.length, parts]).toEqual([1, 1, []])
+    },
+  },
 ]
 
 describe.each(ROUTES)('the versioned surface is isolated per person: $name', (route) => {

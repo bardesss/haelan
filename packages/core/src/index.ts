@@ -328,5 +328,10 @@ export type {
 export { carriedByOf } from './query/recoveryPeriod.ts'
 export type { HealthPeriod, HealthPeriodInput, OtherReading } from './query/healthPeriod.ts'
 export type { HealthEvent } from './query/healthEvents.ts'
+export type { BodyChange, BodyDirection, BodyReason, LinePoint } from './query/bodyLine.ts'
+export type {
+  BodyFigure, BodyMetric, ChangeStanding, ChangeUsual, WeightMonth, WeightPeriod, WeightPeriodInput, WeightReading,
+} from './query/weightPeriod.ts'
+export { standingOfChange } from './query/weightPeriod.ts'
 export type { VitalsDay, VitalsHigh, VitalsSummary } from './query/vitalsCount.ts'
 export { mostOutside, vitalsSummaryOf } from './query/vitalsCount.ts'
