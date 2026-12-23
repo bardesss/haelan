@@ -18,14 +18,16 @@ export function AlsoMeasured({ other }: { other: readonly OtherReading[] }) {
   if (other.length === 0) return null
   return (
     <Card span={12} label={t('health.period.other')}>
-      <FigureRows>
-        {other.map(({ metric, unit, precision, latest, days }) => (
-          <FigureRow key={metric} label={labelOf(metric)}
-            value={formatFigureValue(figureAs(metric, unit, precision), latest.value, language, t)}
-            verdict={null} judged={null} band={null} mark={null}
-            note={`${formatWeekdayDate(latest.localDate, language)} · ${t('health.period.otherDays', { count: days })}`} />
-        ))}
-      </FigureRows>
+      <div className="health-rows">
+        <FigureRows>
+          {other.map(({ metric, unit, precision, latest, days }) => (
+            <FigureRow key={metric} label={labelOf(metric)}
+              value={formatFigureValue(figureAs(metric, unit, precision), latest.value, language, t)}
+              verdict={null} judged={null} band={null} mark={null}
+              note={`${formatWeekdayDate(latest.localDate, language)} · ${t('health.period.otherDays', { count: days })}`} />
+          ))}
+        </FigureRows>
+      </div>
     </Card>
   )
 }

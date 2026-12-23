@@ -8,6 +8,7 @@ import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatLocalDate, formatMetricValue, formatNumber } from '../format.js'
 import type { PeriodAxis } from './barAxis.js'
+import { pointName } from './weekGroups.js'
 
 /**
  * A second copy of HeartRateRange's shape, not a rename of it. HeartRateRange names its own
@@ -30,9 +31,6 @@ export type Spo2Day = {
 
 /** A point of the range: a day, or on 3 months and Year a week, which carries its last day in `to`. */
 type RangePoint = Spo2Day & { to?: string }
-
-/** What names a point in the tooltip and the table: a day's date, a week's first and last day. */
-const pointName = (point: RangePoint): string => (point.to === undefined ? point.date : `${point.date} – ${point.to}`)
 
 type Props = {
   /** The points, one per category: days, or weeks on 3 months and Year. */
@@ -109,18 +107,16 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
           const mean = formatMetricValue(day.mean, 'spo2', i18n.language, '')
           const min = formatMetricValue(day.min, 'spo2', i18n.language, '')
           const max = formatMetricValue(day.max, 'spo2', i18n.language, '')
-          // The one exception to the rule two lines up: `count` is the name i18next reads to pick
-          // between charts.spo2Tooltip.count_one and _other, and it only looks at that name when
-          // the option is a genuine number. formatNumber's own return type is a string, which is
-          // right for every value above (each is inert text by the time t() sees it) and wrong
-          // here specifically, since a preformatted "1" would make i18next skip plural selection
-          // and always fall through to _other ("1 readings"). day.count is already a whole number
-          // (packages/core/src/derive/metrics.ts's own `count` agg), so nothing here needs
-          // rounding or locale grouping; ?? 0 only guards the type (min/max/mean gate null above,
-          // but count is not itself part of that guard) and is never expected to fire in practice.
+          // Two options for one number. `count` is the name i18next reads to pick between
+          // charts.spo2Tooltip.count_one and _other, and only when it is a genuine number: a
+          // preformatted "1" would always fall through to _other ("1 readings"). `amount` is what
+          // is printed, grouped as the table and the caption group it, since a week's readings run
+          // to thousands. ?? 0 only guards the type (min/max/mean gate null above, but count is not
+          // itself part of that guard) and is never expected to fire in practice.
+          const count = day.count ?? 0
           return tip`${pointName(day)}<br/>${t('charts.spo2Tooltip.mean', { value: mean })}`
             + tip`<br/>${t('charts.spo2Tooltip.range', { min, max })}`
-            + tip`<br/>${t('charts.spo2Tooltip.count', { count: day.count ?? 0 })}`
+            + tip`<br/>${t('charts.spo2Tooltip.count', { count, amount: formatNumber(count, 0, i18n.language, '') })}`
         },
       },
       xAxis: {
@@ -145,7 +141,8 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
             // xAxis is the day's own array position, never `date.slice(8)`: a category axis's
             // markPoint/markLine `xAxis` resolves a string against the axis labels by name, and
             // both sets repeat: day numbers once a range crosses a month boundary, `axis`'s month
-            // names from one week to the next. See this file's own top comment and HeartRateRange's identical note for the incident that made this the rule.
+            // names from one week to the next. See this file's own top comment and HeartRateRange's
+            // identical note for the incident that made this the rule.
             data: marks.atValue.map((mark) => ({ name: 'excluded', xAxis: mark.index, yAxis: mark.value })) },
           markLine: { symbol: 'circle', lineStyle: { color: tokens.stageAwake, type: 'dashed' as const },
             label: { color: tokens.stageAwake, fontSize: base.axisLabel.fontSize, formatter: (p: { name: string }) => p.name },

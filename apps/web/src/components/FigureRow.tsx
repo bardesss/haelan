@@ -50,8 +50,9 @@ export function valueParts(value: string): { number: string, unit: string | null
 /**
  * A card's grid of FigureRows: as many columns as it has rows, up to `max` (four across a full
  * card, five where a page asks for it, three where a card gives them three quarters), so one figure
- * never sits in a quarter of its card beside three empty ones. Two across below the grid's collapse width, where a card is as
- * narrow as a phone's (app.css). `side` is the same grid inside a SideCard, capped at three.
+ * never sits in a quarter of its card beside three empty ones. Two across below the grid's collapse
+ * width, where a card is as narrow as a phone's (app.css). `side` is the same grid inside a
+ * SideCard, capped at three.
  */
 export function FigureRows({ max, side = false, children }: { max?: 1 | 2 | 3 | 4 | 5, side?: boolean, children: ReactNode }) {
   // Children.toArray drops the false and null a condition leaves, so only rows are counted.

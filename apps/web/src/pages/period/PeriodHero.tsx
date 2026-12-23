@@ -28,8 +28,9 @@ export interface HeroLead {
  * An overview page's lead, NightHero's markup over the period read (PATTERNS.md's "Overview
  * pages"): the period's figure in display type, the verdict against the usual for a period of that
  * length with the window that usual comes from (the one place a page names it), then the day
- * counts and what stood out, each a quiet line under the verdict. Beside them the strip of the period's points (its days, or on 3 months and Year its weeks), each shaded
- * with its own usual, toned by its own verdict, and a good one ringed.
+ * counts and what stood out, each a quiet line under the verdict. Beside them the strip of the
+ * period's points (its days, or on 3 months and Year its weeks), each shaded with its own usual,
+ * toned by its own verdict, and a good one ringed.
  *
  * A dot opens a small panel under the strip rather than a page: `panel` gives its contents for the
  * point, a PointPanel, which the hero closes through the `close` it is handed. The day-metric

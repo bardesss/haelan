@@ -4,7 +4,7 @@ import { BasisContext } from '../../components/basis.js'
 import { Spo2Range } from '../../charts/Spo2Range.js'
 import type { Spo2Day } from '../../charts/Spo2Range.js'
 import { periodAxisLabels } from '../../charts/barAxis.js'
-import { weekGroups } from '../../charts/weekGroups.js'
+import { overPresent, weekGroups } from '../../charts/weekGroups.js'
 import type { PeriodRange } from '../../data/periodTypes.js'
 import { useSeries } from '../../data/useSeries.js'
 import { useTranslation } from '../../i18n/index.js'
@@ -22,20 +22,14 @@ const sum = (values: number[]): number => values.reduce((total, value) => total 
  * carry it, and is null, a gap on the chart, in a week where none does.
  */
 export function spo2Weeks(days: readonly Spo2Day[]): (Spo2Day & { to: string })[] {
-  return weekGroups(days).map((group) => {
-    const over = (column: 'min' | 'mean' | 'max' | 'count', reduce: (values: number[]) => number): number | null => {
-      const present = group.map((day) => day[column]).filter((value): value is number => value !== null)
-      return present.length === 0 ? null : reduce(present)
-    }
-    return {
-      date: group[0]!.date,
-      to: group[group.length - 1]!.date,
-      min: over('min', (values) => Math.min(...values)),
-      mean: over('mean', (values) => sum(values) / values.length),
-      max: over('max', (values) => Math.max(...values)),
-      count: over('count', sum),
-    }
-  })
+  return weekGroups(days).map((group) => ({
+    date: group[0]!.date,
+    to: group[group.length - 1]!.date,
+    min: overPresent(group, (day) => day.min, (values) => Math.min(...values)),
+    mean: overPresent(group, (day) => day.mean, (values) => sum(values) / values.length),
+    max: overPresent(group, (day) => day.max, (values) => Math.max(...values)),
+    count: overPresent(group, (day) => day.count, sum),
+  }))
 }
 
 /**

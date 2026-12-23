@@ -115,7 +115,7 @@ describe('saving an override', () => {
 })
 
 describe('the health period fixtures', () => {
-  it('keep the shape the route sends', () => {
+  it('hold the states the page tests need', () => {
     const month = HEALTH_PERIOD_MONTH
     expect(month.hero.metric).toBe('vitals_outside')
     expect(month.vitals.map((f) => f.metric))

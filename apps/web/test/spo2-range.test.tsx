@@ -104,10 +104,10 @@ describe('tooltip reading count', () => {
   // is a pure function captured off the mocked echarts instance's own setOption call (the same
   // device the month boundary tests below use), since echarts only ever invokes it on a real hover,
   // which happy-dom cannot simulate.
-  function tooltipTextFor(count: number): string {
+  function tooltipTextFor(count: number, lng = 'en'): string {
     act(() => {
       root!.render(
-        <I18nProvider lng="en">
+        <I18nProvider lng={lng}>
           <Spo2Range days={[{ date: '2026-08-14', min: 94, mean: 96, max: 99, count }]}
             label="SpO2" annotations={[]} excluded={[]} />
         </I18nProvider>,
@@ -126,6 +126,11 @@ describe('tooltip reading count', () => {
 
   it('reads the plural for a count other than one', () => {
     expect(tooltipTextFor(412)).toContain('412 readings')
+  })
+
+  it('groups a week\'s thousands as the table and the caption do', () => {
+    expect(tooltipTextFor(2875)).toContain('2,875 readings')
+    expect(tooltipTextFor(2875, 'nl')).toContain('2.875 metingen')
   })
 })
 

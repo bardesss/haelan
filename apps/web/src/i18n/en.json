@@ -847,8 +847,8 @@
     "spo2Tooltip": {
       "mean": "mean {{value}}%",
       "range": "range {{min}} to {{max}}%",
-      "count_one": "{{count}} reading",
-      "count_other": "{{count}} readings"
+      "count_one": "{{amount}} reading",
+      "count_other": "{{amount}} readings"
     },
     "event": {
       "withNote": "{{kind}}: {{note}}",

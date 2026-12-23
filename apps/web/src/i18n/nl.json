@@ -847,8 +847,8 @@
     "spo2Tooltip": {
       "mean": "gemiddeld {{value}}%",
       "range": "bereik {{min}} tot {{max}}%",
-      "count_one": "{{count}} meting",
-      "count_other": "{{count}} metingen"
+      "count_one": "{{amount}} meting",
+      "count_other": "{{amount}} metingen"
     },
     "event": {
       "withNote": "{{kind}}: {{note}}",
