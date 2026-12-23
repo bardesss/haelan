@@ -14,10 +14,13 @@ import { asOfWords, changeLine, lastLine, usualLine, yearAgoLine } from './weigh
  * The Weight page's lead: PeriodHero's markup with the chart across the card under the words, and
  * every line plain, since the page calls no change good or bad. Without a weigh-in in the period it
  * says so and names the last one. Nothing at all for someone who never had one, unless a panel is open:
- * their only weigh-in may be excluded, and the panel is the way to put it back.
+ * their only weigh-in may be excluded, and the panel is the way to put it back. A chosen source with
+ * nothing at all does say so, since the archive may hold weigh-ins from another one.
  */
-export function WeightHero({ data, chart, panel }: {
+export function WeightHero({ data, oneSource = false, chart, panel }: {
   data: WeightPeriodData
+  /** Whether the read is of one chosen source. */
+  oneSource?: boolean
   /** The large chart, or null for a period with nothing to draw. */
   chart: ReactNode
   /** The PointPanel of the open weigh-in, which the list opens too, so it can stand without a chart. */
@@ -27,7 +30,8 @@ export function WeightHero({ data, chart, panel }: {
   const language = i18n.language
   const changeId = useId()
   const { period, weight } = data
-  if (weight === null && data.months.length === 0 && panel === null) return null
+  const emptySource = oneSource && data.parts.length === 0
+  if (weight === null && data.months.length === 0 && panel === null && !emptySource) return null
 
   const change: Emphasised = weight === null
     ? [{ text: t('weight.period.none', { period: thisPeriod(period.range, t) }), strong: false }]

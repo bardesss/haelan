@@ -2019,6 +2019,19 @@ button.week-bar-slot { cursor: pointer; }
   border: 0; background: none; font: inherit; font-size: var(--font-size-sm); text-align: left; cursor: pointer;
 }
 .weigh-in-row:hover { background: var(--surface-hover); }
+/* Expanded, the list flows in columns, and a panel positioned inside one is cut in two at the column's
+   end. So it is positioned against the list around the columns, and with top and right left auto it
+   still starts under its own row. Its least width is a column's, or the last one pushes it off the
+   page. A phone's panel is a fixed sheet and needs none of this. */
+@media (width > 620px) {
+  .period-list { position: relative; }
+  .period-list-expanded .weigh-in { position: static; }
+  .period-list-expanded .period-hero-panel { top: auto; right: auto; min-width: 18rem; }
+}
+/* Wide enough for the longest date in either language ("Wed, May 22"), so the weights line up. */
+@media (max-width: 620px) {
+  .weigh-in-row .night-row-date { min-width: 6rem; }
+}
 
 /* ConnectGoogle.tsx: the explanation reads at body size and secondary tone, the same pairing
    .setup-step's own intro paragraph uses, since this card is making the identical kind of ask (an

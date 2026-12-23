@@ -19,7 +19,7 @@ export const weighInsOf = (readings: WeightReading[]): WeightReading[] =>
  * The period's weigh-ins, newest first as the server sends them, by month on 3 months and Year. A row
  * opens the panel a circle opens, right after itself, so the keyboard reaches both.
  */
-export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, onOpen, panel }: {
+export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, onOpen, onClose, panel }: {
   /** From weighInsOf. */
   weighIns: WeightReading[]
   range: PeriodRange
@@ -29,6 +29,7 @@ export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, 
   /** The day whose panel is open at its row, or null. */
   openDate: string | null
   onOpen: (localDate: string) => void
+  onClose: () => void
   /** That day's PointPanel. */
   panel: ReactNode
 }) {
@@ -43,20 +44,34 @@ export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, 
       <p className="dash-caption night-list-caption">{t('weight.period.weighIns.caption')}</p>
       <ExpandableList items={weighIns} keyOf={keyOf} expanded={expanded} onToggle={onToggle} showAll={showAll}
         render={(reading) => (
-          <WeighInRow reading={reading} onOpen={onOpen} panel={reading.localDate === openDate ? panel : null} />
+          <WeighInRow reading={reading} onOpen={onOpen} onClose={onClose} panel={reading.localDate === openDate ? panel : null} />
         )}
         groupOf={grouped ? monthOf : undefined} groupLabel={grouped ? monthLabel : undefined} groupCollapsed={grouped} />
     </Card>
   )
 }
 
-function WeighInRow({ reading, onOpen, panel }: { reading: WeightReading, onOpen: (localDate: string) => void, panel: ReactNode }) {
+function WeighInRow({ reading, onOpen, onClose, panel }: {
+  reading: WeightReading
+  onOpen: (localDate: string) => void
+  onClose: () => void
+  panel: ReactNode
+}) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const { localDate, weight, bodyFat, excludedBy } = reading
   const row = useRef<HTMLButtonElement>(null)
   const open = panel !== null
   const wasOpen = useRef(false)
+  // The panel closes on any press outside it, this row's included, so the click that ends such a
+  // press must not open it again. A press without a click, or a key after one, leaves nothing behind.
+  const pressClosed = useRef(false)
+  const forgetPress = () => { pressClosed.current = false }
+  const onClick = () => {
+    if (open || pressClosed.current) onClose()
+    else onOpen(localDate)
+    forgetPress()
+  }
   // A panel closed from inside takes the focus with it; it goes back to the row that opened it.
   useEffect(() => {
     if (wasOpen.current && !open && document.activeElement === document.body) row.current?.focus({ preventScroll: true })
@@ -65,7 +80,7 @@ function WeighInRow({ reading, onOpen, panel }: { reading: WeightReading, onOpen
   return (
     <div className="weigh-in">
       <button ref={row} type="button" className="night-row-link weigh-in-row" aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => onOpen(localDate)}>
+        onPointerDown={() => { pressClosed.current = open }} onPointerCancel={forgetPress} onKeyDown={forgetPress} onClick={onClick}>
         <span className="night-row-date">{formatWeekdayDate(localDate, language)}</span>
         {excludedBy !== null
           ? <span className="night-row-clock">{t('charts.absence.excluded')}</span>

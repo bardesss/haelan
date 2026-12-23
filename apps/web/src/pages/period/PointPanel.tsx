@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { Link } from '../../router.js'
 
+/** What became of a press inside the panel, said above its actions. */
+export interface PointPanelNotice { kind: 'error' | 'status', text: string }
+
 /**
  * The small panel a tapped strip point opens on an overview page (PATTERNS.md's "Overview pages"):
  * that point's key figures, a way to its own page where it has one, and the day-metric exclude and
@@ -15,8 +18,6 @@ import { Link } from '../../router.js'
  * value, and under both a `note` on where the value came from (filledNote); `subtitle` is a plain line under the title ("naar bed 00:41 · wakker geworden 06:58"). The
  * close control is the panel's own, for a phone where no press lands outside it.
  */
-/** What became of a press inside the panel, said above its actions. */
-export interface PointPanelNotice { kind: 'error' | 'status', text: string }
 export interface PointPanelRow { label: string, value: string, verdict?: string, tone?: 'better' | 'worse' | 'is-out' | null, note?: string }
 
 // Across the row, and never wider than a phone's sheet: a long label and value make the row's columns

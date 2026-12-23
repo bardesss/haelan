@@ -6,6 +6,7 @@ import { EmptyState } from '../components/EmptyState.js'
 import { periodAxisLabels } from '../charts/barAxis.js'
 import { WeightChart } from '../charts/WeightChart.js'
 import { dashboardLink } from '../controls/deepLink.js'
+import { ALL_SOURCES } from '../controls/source.js'
 import { annotationsFor, overridesByMetric } from '../data/chartAnnotations.js'
 import { datesBetween } from '../data/pageShell.js'
 import type { WeightPeriodData, WeightReading } from '../data/periodTypes.js'
@@ -49,11 +50,16 @@ export function Weight() {
 
   // The one open weigh-in and where it was pressed. Kept with its period, so a new one shows none.
   const [opened, setOpened] = useState<{ period: string, date: string, at: 'chart' | 'list' } | null>(null)
-  const openFromChart = useCallback((date: string) => setOpened({ period: periodKey, date, at: 'chart' }), [periodKey])
-  const openFromList = useCallback((date: string) => setOpened((was) => (
-    was?.period === periodKey && was.date === date && was.at === 'list' ? null : { period: periodKey, date, at: 'list' })), [periodKey])
+  const { stateOf, putBack, forgetFailures } = usePutBack()
+  const openFromChart = useCallback((date: string) => {
+    forgetFailures()
+    setOpened({ period: periodKey, date, at: 'chart' })
+  }, [periodKey, forgetFailures])
+  const openFromList = useCallback((date: string) => {
+    forgetFailures()
+    setOpened({ period: periodKey, date, at: 'list' })
+  }, [periodKey, forgetFailures])
   const close = useCallback(() => setOpened(null), [])
-  const { stateOf, putBack } = usePutBack()
 
   const { data } = query
   // The person's own words on a weight, as on every overview: no day notes or events.
@@ -94,11 +100,11 @@ export function Weight() {
     <div className="detail-page">
       {header}
       <div className="grid">
-        <WeightHero data={data} chart={chart} panel={open?.at === 'chart' ? panel : null} />
+        <WeightHero data={data} oneSource={source !== ALL_SOURCES} chart={chart} panel={open?.at === 'chart' ? panel : null} />
         <MadeOf parts={data.parts} range={drawn} period={data.period} labelOf={labelOf} />
         <AllYears data={data} span={span} />
         <WeighIns weighIns={weighIns} range={drawn} span={span} expanded={expanded} onToggle={toggle}
-          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} panel={panel} />
+          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} onClose={close} panel={panel} />
         <HowWeightWorks method={data.method} />
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

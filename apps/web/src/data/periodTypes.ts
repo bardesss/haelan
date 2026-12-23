@@ -325,7 +325,7 @@ export interface WeightReading { localDate: string, weight: number | null, bodyF
 
 export interface WeightPeriodData {
   period: PeriodHeader
-  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period is asked for. */
+  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period or source is asked for. */
   measured: boolean
   weight: BodyFigure | null
   usual: ChangeUsual | null

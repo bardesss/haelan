@@ -420,6 +420,17 @@ describe('the page', () => {
     expect(calls.some(({ url }) => url.includes('/weight/period') && url.includes('source=watch'))).toBe(true)
   })
 
+  it('says a chosen source has no weigh-ins, not that there is no weight yet', async () => {
+    const none = weightPeriod({ ...EMPTY, last: null, months: [], highest: null, lowest: null, measured: true })
+    await page({ period: none }, `${URL_OF.month}&source=watch`)
+    expect(container.querySelector('.empty')).toBeNull()
+    expect(cardLabels()).toEqual([HERO, HOW])
+    expect(seen(cardFor(HERO)!.querySelector('.workout-hero-line')!.textContent)).toBe('No weigh-ins this month')
+    // Its body fat alone stays a page without a hero.
+    await page({ period: weightPeriod(ONLY_FAT) }, `${URL_OF.month}&source=watch`)
+    expect(cardLabels()).toEqual([MADE_OF, HOW])
+  })
+
   it('opens the same panel from a circle and from the list', async () => {
     await page({ period: weightPeriod() })
     tapCircle('2026-12-23')
@@ -466,6 +477,44 @@ describe('the page', () => {
     expect(document.activeElement).toBe(rows()[0])
   })
 
+  it('closes a row\'s panel on Escape and gives the focus back', async () => {
+    await page({ period: weightPeriod() })
+    act(() => { rows()[1]!.click() })
+    act(() => { container.querySelector<HTMLButtonElement>('.point-panel-close')!.focus() })
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    expect(panels()).toHaveLength(0)
+    expect(document.activeElement).toBe(rows()[1])
+  })
+
+  it('closes the panel on a second press of its row, by mouse, touch or keyboard', async () => {
+    await page({ period: weightPeriod() })
+    press(rows()[0])
+    expect(panels()).toHaveLength(1)
+    press(rows()[0])
+    expect(panels()).toHaveLength(0)
+    press(rows()[0])
+    expect(panels()).toHaveLength(1)
+    // A press that turns into a scroll closes it without a click; the next press opens it again.
+    act(() => {
+      rows()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      rows()[0]!.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))
+    })
+    expect(panels()).toHaveLength(0)
+    const byKey = () => act(() => {
+      rows()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      rows()[0]!.click()
+    })
+    byKey()
+    expect(panels()).toHaveLength(1)
+    byKey()
+    expect(panels()).toHaveLength(0)
+    // A mouse press let go beside the row makes no click either.
+    press(rows()[0])
+    act(() => { rows()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
+    byKey()
+    expect(panels()).toHaveLength(1)
+  })
+
   it('puts an excluded weigh-in back', async () => {
     let back = false
     const { calls, settle } = await page({
@@ -501,6 +550,11 @@ describe('the page', () => {
     await settle()
     expect(panels()[0]!.querySelector('[role="alert"]')?.textContent).toBe('This weigh-in was not put back. Try again.')
     expect(button('Put back')!.disabled).toBe(false)
+    // The message is about that attempt, so a panel opened again starts without it.
+    press(container.querySelector('.point-panel-close'))
+    press(rows()[2])
+    expect(panels()[0]!.querySelector('[role="alert"]')).toBeNull()
+    expect(button('Put back')).toBeDefined()
   })
 
   it('says so when a weigh-in is put back but not applied yet', async () => {
@@ -514,6 +568,17 @@ describe('the page', () => {
     press(container.querySelector('.point-panel-close'))
     press(rows()[2])
     expect(panels()[0]!.querySelector('[role="status"]')).not.toBeNull()
+    expect(button('Put back')).toBeUndefined()
+  })
+
+  it('takes an exclusion that is already gone as put back, not as failed', async () => {
+    // Put back before, the page left and opened again while the read had not caught up.
+    const { settle } = await page({ period: EXCLUDED, write: () => [404, { error: 'not_found' }] })
+    press(rows()[2])
+    press(button('Put back'))
+    await settle()
+    expect(panels()[0]!.querySelector('[role="alert"]')).toBeNull()
+    expect(panels()[0]!.querySelector('[role="status"]')?.textContent).toBe('Put back. The numbers behind it have not caught up yet.')
     expect(button('Put back')).toBeUndefined()
   })
 
@@ -567,6 +632,16 @@ describe('the weigh-ins', () => {
     }
     await page({ period: weightPeriod() })
     expect(container.querySelector('.period-list-name')).toBeNull()
+  })
+
+  it('opens a panel at its row in the whole list by month', async () => {
+    const readings = [...MONTH.readings, { localDate: '2026-11-30', weight: 85600, bodyFat: null, excludedBy: null }]
+    await page({ period: weightPeriod({ period: RANGES['3months'], readings }) }, URL_OF['3months'])
+    press(button('Show all 14 weigh-ins'))
+    press(rows()[13])
+    expect(panelText().map(({ title }) => title)).toEqual(['Monday, November 30'])
+    expect(rows()[13]!.nextElementSibling?.querySelector('.point-panel')).not.toBeNull()
+    expect(rows()[13]!.closest('.period-list-expanded')).not.toBeNull()
   })
 })
 
@@ -638,8 +713,10 @@ describe('the states', () => {
     expect(charts.at(-1)!.lastYear).toBeNull()
     await page({ period: weightPeriod() }, `${URL_OF.month}&compare=year`)
     expect(charts.at(-1)!.lastYear).toEqual(MONTH.yearAgo.points)
-    await page({ period: weightPeriod({ period: RANGES.year }) }, `${URL_OF.year}&compare=year`)
-    expect(charts.at(-1)!.lastYear).toBeNull()
+    for (const range of ['3months', 'year'] as const) {
+      await page({ period: weightPeriod({ period: RANGES[range] }) }, `${URL_OF[range]}&compare=year`)
+      expect(charts.at(-1)!.lastYear, range).toBeNull()
+    }
   })
 
   it('takes every number of how it works from the method', async () => {
