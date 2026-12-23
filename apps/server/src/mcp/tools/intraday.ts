@@ -78,11 +78,20 @@ export const getSleep = defineTool({
       endMs: z.number(),
       startOffsetMinutes: z.number(),
       endOffsetMinutes: z.number(),
+      offsetChangeAtMs: z.number().nullable().describe(
+        'The instant the clocks changed during the night: read times before it at '
+        + 'startOffsetMinutes and from it on at endOffsetMinutes. Null when the offsets are the '
+        + 'same, or when they differ through travel and the moment is not known.',
+      ),
       naps: z.array(z.number()),
       segments: z.array(z.object({
         stage: z.string(), startMs: z.number(), endMs: z.number(),
       })),
       excludedSessions: z.array(z.string()),
+      sessionSpans: z.array(z.object({
+        id: z.string(), startMs: z.number(), endMs: z.number(),
+        startOffsetMinutes: z.number(), endOffsetMinutes: z.number(),
+      })),
     })),
   },
   run: (q, args) => {

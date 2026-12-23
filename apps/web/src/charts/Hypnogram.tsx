@@ -6,7 +6,9 @@ import type { ChartTokens } from './tokens.js'
 import type { Stage } from '../fixtures/july.js'
 import { stageMark, STAGE_LABEL_KEY } from './stage.js'
 import { ChartFigure } from './ChartFigure.js'
-import { formatClock, formatDuration, hourUnit } from '../format.js'
+import { formatDuration, hourUnit } from '../format.js'
+import { clockInto } from './nightClock.js'
+import type { ClockChange } from './nightClock.js'
 import { useTranslation } from '../i18n/index.js'
 import { hypnogramTooltip } from './hypnogramTooltip.js'
 
@@ -76,17 +78,28 @@ export function stageTotals(
  * Strictly inside, because the bed-time end is rarely a whole hour and the "Bed 23:54" text above
  * the chart already names it. Exported so a test can pin the ticks without reading them back out
  * of a rendered chart.
+ *
+ * On a night the clocks change the axis stays linear in real time and each side ticks its own whole
+ * hours: the hour that happens twice is there twice, an hour apart, and the one that does not happen
+ * is not there. The change itself is read on its later side, as a real clock reads it.
  */
-export function clockHours(startMinute: number, endMinute: number): number[] {
+export function clockHours(startMinute: number, endMinute: number, change: ClockChange | null = null): number[] {
   const step = endMinute - startMinute > 10 * 60 ? 120 : 60
   const out: number[] = []
-  for (let v = Math.floor(startMinute / step) * step + step; v < endMinute; v += step) {
+  const changeAt = change === null ? endMinute : startMinute + change.atMs / MINUTE_MS
+  // An hour on the change itself belongs to the later side alone, whatever a bed time with seconds
+  // in it leaves in the last decimal.
+  const sameInstant = 1e-6
+  for (let v = Math.floor(startMinute / step) * step + step; v < (change === null ? endMinute : changeAt - sameInstant); v += step) {
     if (v > startMinute) out.push(v)
   }
+  if (change === null) return out
+  const { shiftMinutes } = change
+  for (let v = Math.ceil((changeAt + shiftMinutes - sameInstant) / step) * step - shiftMinutes; v < endMinute; v += step) out.push(v)
   return out
 }
 
-export function Hypnogram({ segments, endMs, startLabel, label, startClock, totals: showTotals = true, compact = false, tall = false }: {
+export function Hypnogram({ segments, endMs, startLabel, label, startClock, clockChange = null, totals: showTotals = true, compact = false, tall = false }: {
   // startMs/endMs: raw milliseconds from the night's own start, not pre-rounded minutes. The old
   // Sleep page and Dashboard.tsx used to round each boundary to a whole minute before building this prop; that
   // rounding now happens only here, per displayed value (the axis, a table cell), never before a
@@ -105,6 +118,9 @@ export function Hypnogram({ segments, endMs, startLabel, label, startClock, tota
   // midnight of the date the night ended, so 23:40 is -20), unrounded (exactLocalMinutesOf). With it the axis reads clock time on
   // whole hours; without it - a night whose bed time was never recorded - elapsed hours, as before.
   startClock?: number | null
+  // The clock change during the night, if there was one (clockChangeOf): the axis, the tooltip and
+  // the table then read each side in its own time. Memoise it: it is one of `build`'s dependencies.
+  clockChange?: ClockChange | null
   // False drops the stage totals row and its awake note, for a card that prints the night's asleep
   // total already. Nothing passes it: the dashboard's night card became the page's lead and now
   // draws `compact` instead, which keeps a totals line but drops the awake note from it; the
@@ -140,13 +156,15 @@ export function Hypnogram({ segments, endMs, startLabel, label, startClock, tota
           axisLabel: { ...base.axisLabel, formatter: (v: number) => `${Math.floor(v / 60)}${hourUnit(language)}` },
           splitLine: base.splitLine }
       : (() => {
-          const hours = clockHours(shift, shift + spanMinutes)
+          const hours = clockHours(shift, shift + spanMinutes, clockChange)
           return { type: 'value' as const, min: shift, max: shift + spanMinutes,
             axisTick: { customValues: hours },
             // hideOverlap: at a phone's width the hours ran into each other ("00:0001:00"); echarts
             // then drops each label that would overlap the one before it, at whatever width the chart
             // is drawn, so the labels thin with the width and the ticks still mark every hour.
-            axisLabel: { ...base.axisLabel, customValues: hours, hideOverlap: true, formatter: (v: number) => formatClock(v) },
+            axisLabel: { ...base.axisLabel, customValues: hours, hideOverlap: true, 
+              // Back to whole milliseconds, so a tick on the change reads its later side.
+              formatter: (v: number) => clockInto(shift, Math.round((v - shift) * MINUTE_MS), clockChange) },
             splitLine: base.splitLine }
         })()
     // Compact: the same axes, hidden. They still carry the extent the blocks are placed against;
@@ -161,7 +179,7 @@ export function Hypnogram({ segments, endMs, startLabel, label, startClock, tota
         trigger: 'item' as const,
         formatter: (params: unknown) => {
           const p = Array.isArray(params) ? params[0] : params
-          return hypnogramTooltip(segments, (p as { dataIndex?: number } | undefined)?.dataIndex, t, language, origin)
+          return hypnogramTooltip(segments, (p as { dataIndex?: number } | undefined)?.dataIndex, t, language, origin, clockChange)
         },
       },
       xAxis: shownX,
@@ -197,10 +215,10 @@ export function Hypnogram({ segments, endMs, startLabel, label, startClock, tota
       graphic: compact ? [] : [{ type: 'text' as const, left: 46, top: 0,
         style: { text: startLabel, fill: tokens.muted, fontSize: base.axisLabel.fontSize } }],
     }
-  }, [segments, endMs, startLabel, origin, t, compact, language])
+  }, [segments, endMs, startLabel, origin, clockChange, t, compact, language])
 
   // The table's From and To say what the axis says: clock times when the night's start is known.
-  const at = (ms: number) => origin === null ? formatDuration(ms / MINUTE_MS, language) : formatClock(origin + ms / MINUTE_MS)
+  const at = (ms: number) => origin === null ? formatDuration(ms / MINUTE_MS, language) : clockInto(origin, ms, clockChange)
 
   const { host, style } = useChart(build, compact ? (tall ? COMPACT_HEIGHT_TALL : COMPACT_HEIGHT) : 130)
 

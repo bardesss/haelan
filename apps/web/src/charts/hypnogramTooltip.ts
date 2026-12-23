@@ -1,5 +1,7 @@
 import type { Stage } from '../fixtures/july.js'
-import { formatClock, formatDuration } from '../format.js'
+import { formatDuration } from '../format.js'
+import { clockInto } from './nightClock.js'
+import type { ClockChange } from './nightClock.js'
 import type { Translate } from '../format.js'
 import { STAGE_LABEL_KEY } from './stage.js'
 import { tip } from './base.js'
@@ -29,10 +31,12 @@ export function hypnogramTooltip(
   // The night's start as a clock minute (Hypnogram's `startClock`): with it, from and to are clock
   // times, matching the axis and the table; without it, elapsed time since the night began.
   origin: number | null = null,
+  // The night's clock change (Hypnogram's `clockChange`), read the way the axis and the table read it.
+  change: ClockChange | null = null,
 ): string {
   const segment = index === undefined ? undefined : segments[index]
   if (!segment) return ''
-  const at = (ms: number) => origin === null ? formatDuration(ms / MINUTE_MS, language) : formatClock(origin + ms / MINUTE_MS)
+  const at = (ms: number) => origin === null ? formatDuration(ms / MINUTE_MS, language) : clockInto(origin, ms, change)
   const span = t('charts.hypnogramTooltip.span', { from: at(segment.startMs), to: at(segment.endMs) })
   const stage = t('charts.tooltip.line', {
     label: t(STAGE_LABEL_KEY[segment.stage]),

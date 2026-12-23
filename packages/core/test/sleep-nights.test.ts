@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { readExcludedNightSessions, readSleepNights } from '../src/query/sleepNights.ts'
-import { overrides, sessions, sessionSegments, sources } from '../src/db/schema/index.ts'
+import { overrides, people, sessions, sessionSegments, sources } from '../src/db/schema/index.ts'
 import { sessionTarget } from '../src/derive/targetKey.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 
@@ -28,10 +28,11 @@ afterEach(() => test.cleanup())
 // "the source says this day had no night" path at all.
 const insertSession = (o: {
   id: string, startMs: number, endMs: number, localDate: string, sourceId?: string, mainSleep?: boolean,
+  startOffset?: number, endOffset?: number,
 }) =>
   test.db.insert(sessions).values({
     id: o.id, personId: 'p1', sourceId: o.sourceId ?? 'watch', kind: 'sleep', externalId: o.id,
-    startMs: o.startMs, startOffsetMinutes: 120, endMs: o.endMs, endOffsetMinutes: 120,
+    startMs: o.startMs, startOffsetMinutes: o.startOffset ?? 120, endMs: o.endMs, endOffsetMinutes: o.endOffset ?? 120,
     localDate: o.localDate, rawPayloadId: null,
     attrs: JSON.stringify({ mainSleep: o.mainSleep ?? true }),
   }).run()
@@ -224,5 +225,74 @@ describe('readSleepNights', () => {
       action: 'exclude', correctedValue: null, reason: 'test', createdAtMs: 0,
     }).run()
     expect(readExcludedNightSessions(test.db, { personId: 'p1', localDate: '2026-08-22' })).toEqual(['p1'])
+  })
+})
+
+// The instant the clock changed during a night: where a zone the person is in or lives in moved from
+// the offset the night began at to the one it ended at. Amsterdam changes at 01:00Z on both dates.
+describe('the instant the clocks changed during a night', () => {
+  const AUTUMN = {
+    id: 'n', localDate: '2026-10-25', startOffset: 120, endOffset: 60,
+    // 23:00 at +120 to 07:00 at +60: nine hours.
+    startMs: Date.UTC(2026, 9, 24, 21, 0), endMs: Date.UTC(2026, 9, 25, 6, 0),
+  }
+  const AUTUMN_CHANGE = Date.UTC(2026, 9, 25, 1, 0)
+  const changeOf = (localDate: string) =>
+    readSleepNights(test.db, { personId: 'p1', from: localDate, to: localDate })[0]!.offsetChangeAtMs
+  const setZones = (zones: { timezone?: string, currentTimezone?: string }) =>
+    test.db.update(people).set({ ...zones, followPhoneZone: true }).run()
+
+  it('is the zone\'s own transition on the autumn night', () => {
+    insertSession(AUTUMN)
+    expect(changeOf('2026-10-25')).toBe(AUTUMN_CHANGE)
+  })
+
+  it('is the zone\'s own transition on the spring night', () => {
+    insertSession({
+      id: 'n', localDate: '2026-03-29', startOffset: 60, endOffset: 120,
+      startMs: Date.UTC(2026, 2, 28, 22, 0), endMs: Date.UTC(2026, 2, 29, 5, 0),
+    })
+    expect(changeOf('2026-03-29')).toBe(Date.UTC(2026, 2, 29, 1, 0))
+  })
+
+  it('is found in the home zone when the phone has since moved elsewhere', () => {
+    setZones({ currentTimezone: 'Asia/Tokyo' })
+    insertSession(AUTUMN)
+    expect(changeOf('2026-10-25')).toBe(AUTUMN_CHANGE)
+  })
+
+  it('is found in the phone\'s zone when the home zone does not explain it', () => {
+    setZones({ timezone: 'Asia/Tokyo', currentTimezone: 'Europe/Amsterdam' })
+    insertSession(AUTUMN)
+    expect(changeOf('2026-10-25')).toBe(AUTUMN_CHANGE)
+  })
+
+  it('is found between the pieces of a night the change fell between', () => {
+    insertSession({ ...AUTUMN, id: 'a', endMs: Date.UTC(2026, 9, 25, 0, 30), endOffset: 120 })
+    insertSession({ ...AUTUMN, id: 'b', startMs: Date.UTC(2026, 9, 25, 1, 10), startOffset: 60 })
+    expect(changeOf('2026-10-25')).toBe(AUTUMN_CHANGE)
+  })
+
+  // Two offsets no zone of the person's moved between: a flight. When the clock was changed is not
+  // recorded, so nothing is claimed.
+  it('is null on a night whose offsets differ because of travel', () => {
+    insertSession({
+      id: 'n', localDate: '2026-08-22', startOffset: 120, endOffset: -240,
+      startMs: BEDTIME, endMs: BEDTIME + 9 * H,
+    })
+    expect(changeOf('2026-08-22')).toBeNull()
+  })
+
+  // Asleep in London and awake in Amsterdam, an hour apart as a spring change is, on an ordinary date.
+  it('is null on a one hour difference with no transition behind it', () => {
+    insertSession({
+      id: 'n', localDate: '2026-08-22', startOffset: 60, endOffset: 120, startMs: BEDTIME, endMs: BEDTIME + 8 * H,
+    })
+    expect(changeOf('2026-08-22')).toBeNull()
+  })
+
+  it('is null on an ordinary night', () => {
+    insertSession({ id: 'n', startMs: BEDTIME, endMs: BEDTIME + 8 * H, localDate: '2026-08-22' })
+    expect(changeOf('2026-08-22')).toBeNull()
   })
 })

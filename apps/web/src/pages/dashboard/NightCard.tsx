@@ -5,6 +5,7 @@ import { Sparkline } from '../../charts/Sparkline.js'
 import { verdictTone } from '../../charts/base.js'
 import { BasisContext } from '../../components/basis.js'
 import { exactLocalMinutesOf, inWindow, DEFAULT_WINDOW } from '../../charts/schedule.js'
+import { clockChangeOf } from '../../charts/nightClock.js'
 import { stageOf } from '../../data/nights.js'
 import { formatClock } from '../../format.js'
 import type { GlanceSleep } from '../../data/useGlance.js'
@@ -72,6 +73,7 @@ export function NightCard({ sleep, span, today, onOpenDay, finished = false }: {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const segments = useMemo(() => hypnogramSegments(sleep), [sleep])
+  const clockChange = useMemo(() => clockChangeOf(sleep), [sleep])
   const opens = useOpensDay(today, onOpenDay)
   const verdictId = useId()
   const { values, labels, standings, judged, bands } = useMemo(() => ({
@@ -144,7 +146,7 @@ export function NightCard({ sleep, span, today, onOpenDay, finished = false }: {
       </div>
       {/* Named by the day the night ended, in words, on today and a past day alike. */}
       <Described hidden text={t('glance.sleep.stages', { date: formatLongDate(sleep.localDate, language) })}>
-        <Hypnogram segments={segments} startLabel={startLabel} startClock={bedMinutes} compact tall={span === 12}
+        <Hypnogram segments={segments} startLabel={startLabel} startClock={bedMinutes} clockChange={clockChange} compact tall={span === 12}
           label={t('glance.sleep.stagesChart', { date: formatLongDate(sleep.localDate, language) })} />
       </Described>
     </DashCard>

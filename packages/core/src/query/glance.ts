@@ -393,6 +393,8 @@ export interface GlanceSleep {
   endMs: number
   startOffsetMinutes: number
   endOffsetMinutes: number
+  /** The instant the clocks changed during the night, null when none is known (Night's own field). */
+  offsetChangeAtMs: number | null
   segments: NightSegment[]
   asleep: GlanceFigure
   efficiency: GlanceFigure
@@ -434,6 +436,7 @@ export function readLastNight(ctx: GlanceContext): GlanceSleep | null {
     endMs: night.endMs,
     startOffsetMinutes: night.startOffsetMinutes,
     endOffsetMinutes: night.endOffsetMinutes,
+    offsetChangeAtMs: night.offsetChangeAtMs,
     segments: night.segments,
     asleep: figure('sleep_asleep_minutes', 'sum'),
     efficiency: figure('sleep_efficiency', 'last'),

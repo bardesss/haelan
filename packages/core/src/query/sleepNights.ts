@@ -7,6 +7,7 @@ import { shiftLocalDate } from '../derive/localDay.ts'
 import { applyToSessions } from '../derive/overrides.ts'
 import type { OverrideLike } from '../derive/overrides.ts'
 import { SettingsStore } from '../store/settings.ts'
+import { offsetChangeAt, personZones } from './offsetChange.ts'
 
 export interface NightSegment {
   stage: string
@@ -22,6 +23,13 @@ export interface Night {
   endMs: number
   startOffsetMinutes: number
   endOffsetMinutes: number
+  /**
+   * The instant the clocks changed during the night: times before it are read at
+   * `startOffsetMinutes`, times from it on at `endOffsetMinutes`. Null when the two are the same,
+   * and when they differ with no known instant between them, a night slept while travelling
+   * (offsetChange.ts).
+   */
+  offsetChangeAtMs: number | null
   /**
    * The start of every sleep session on this date that was not part of the night, in order. An
    * empty array is a measurement (we looked and there were none), which is why it is always
@@ -197,6 +205,8 @@ export function readSleepNights(db: DbOrTx, input: {
   // Each session id maps to its night's segment list so segmentRows, already in start order, is
   // walked once rather than filtered whole for every night.
   const segmentsOf = new Map<string, Night['segments']>()
+  // Read once, and only for a night whose offsets differ: nearly every range has none.
+  let zones: string[] | null = null
   const nights: Night[] = []
   for (const [filedOn, bySource] of byDate) {
     for (const group of bySource.values()) {
@@ -226,14 +236,17 @@ export function readSleepNights(db: DbOrTx, input: {
       const segments: Night['segments'] = []
       for (const id of night.map((s) => s.id)) segmentsOf.set(id, segments)
 
+      const span = {
+        startMs: start, endMs: end, startOffsetMinutes: first.startOffsetMinutes, endOffsetMinutes: last.endOffsetMinutes,
+      }
+      if (span.startOffsetMinutes !== span.endOffsetMinutes) zones ??= personZones(db, input.personId)
+
       nights.push({
         localDate: filedOn,
         sourceId: group[0]!.sourceId,
         sessionIds: night.map((s) => s.id),
-        startMs: start,
-        endMs: end,
-        startOffsetMinutes: first.startOffsetMinutes,
-        endOffsetMinutes: last.endOffsetMinutes,
+        ...span,
+        offsetChangeAtMs: offsetChangeAt(span, zones ?? []),
         naps: naps.map((s) => s.startMs),
         segments,
         excludedSessions,

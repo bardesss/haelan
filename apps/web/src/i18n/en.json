@@ -986,7 +986,8 @@
         "firstRem": "First REM",
         "cycles": "Sleep cycles",
         "afterOnset": "after falling asleep, at {{clock}}",
-        "cycleNote": "one cycle: light, deep and REM, about 90 min"
+        "cycleNote": "one cycle: light, deep and REM, about 90 min",
+        "zoneUnknown": "The time zone changed during this night, but the moment was not recorded. Times in this card are in the zone the night began in."
       },
       "traces": {
         "heart_rate": "Heart rate",
