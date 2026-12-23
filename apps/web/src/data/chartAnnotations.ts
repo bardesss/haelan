@@ -86,7 +86,3 @@ export function overridesByMetric(items: readonly StoredOverride[]): Map<string,
 export function annotationsFor(byMetric: Map<string, MetricAnnotations>, metric: string): MetricAnnotations {
   return byMetric.get(metric) ?? NONE
 }
-
-// The same shared-empty-array device NONE above is, for the same reason: most calls carry no
-// filled day at all, and a fresh [] on every one of those would hand a chart's build callback a
-// new identity on a render that changed nothing (chart-lifecycle.test.tsx).

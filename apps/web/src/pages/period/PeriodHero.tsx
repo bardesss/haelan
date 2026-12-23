@@ -14,7 +14,8 @@ import { EmphasisedText } from './EmphasisedText.js'
 /**
  * A lead of the page's own in place of the figure's: the Health page leads with how many vitals are
  * outside their usual, where the figure under it (its strip) is that count's average per day. The
- * verdict takes no tone, since a count of vitals is neither good nor bad; each line takes its own.
+ * verdict and the strip's dots take no tone, since a count of vitals is neither good nor bad; each
+ * line takes its own.
  */
 export interface HeroLead {
   /** Null when there is nothing to count yet: the verdict then says why. */
@@ -132,7 +133,7 @@ export function PeriodHero({ label, figure, lead, noun, standout, caption, hint,
             <BasisContext.Provider value={verdict !== null ? verdictId : captionId}>
               <Sparkline values={strip.values} labels={strip.labels} label={label} unit={label} metric={figure.metric}
                 formatValue={formatValue} baseline={band} bands={strip.bands} bandLabels={bandLabels}
-                pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} pointMarks={marks}
+                pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} dotTones={lead === undefined} pointMarks={marks}
                 lastYear={strip.weekly ? undefined : lastYear} height={64} dots tableToggle={false} onPointClick={openAt} opensDay={opens} />
             </BasisContext.Provider>
             <div className="period-hero-captions">

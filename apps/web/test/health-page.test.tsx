@@ -391,11 +391,13 @@ describe('the Health page: the vitals', () => {
   const rowsCaption = () => container!.querySelector('.detail-minis')!.parentElement!.querySelector(':scope > .dash-caption')?.textContent
 
   it('lists the five vitals five across, skin temperature as a deviation, under one caption', async () => {
-    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    // A reading below its usual's centre, so the deviation has a sign and a size to get wrong.
+    const usual = { ...MONTH_VITALS[4]!.usual!, center: 34, low: 33.8, high: 34.2 }
+    await renderAt(MONTH_URL, month({ vitals: vitals({ sleep_temperature: { value: 33.6, usual, standing: 'below', judged: null } }) }))
     expect(rows().map((row) => row.querySelector('.figure-row-label')?.textContent)).toEqual(VITALS)
     expect(container!.querySelector('.detail-minis .detail-rows')?.getAttribute('data-columns')).toBe('5')
-    expect(rows()[4]!.querySelector('.figure-row-value')?.textContent).toMatch(/^[+-]?0\.0\s°C$/)
-    expect(rows()[4]!.querySelector('.figure-row-verdict')?.textContent).toMatch(/^average within your usual ±0\.0\s°C for a month$/)
+    expect(spaced(rows()[4]!.querySelector('.figure-row-value')?.textContent)).toBe('-0.4 °C')
+    expect(spaced(rows()[4]!.querySelector('.figure-row-verdict')?.textContent)).toBe('average below your usual ±0.2 °C for a month')
     expect(rowsCaption()).toBe('each line: every day this month · band = your usual day')
     await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR, 'nl')
     expect(rowsCaption()).toBe('elk lijntje: elke week, het gemiddelde van haar dagen · band = je gebruikelijke week')

@@ -4,10 +4,13 @@
 // captured read: its hero figure, `vitals_outside`, is no catalogue metric, so the chart here is the
 // real one, wrapped only to read what it was handed.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ComponentProps, ReactNode } from 'react'
 import { I18nProvider } from '../src/i18n/index.js'
 import type { Sparkline } from '../src/charts/Sparkline.js'
+import { CHART_VARS } from '../src/charts/tokens.js'
 import type { PeriodFigure } from '../src/data/periodTypes.js'
 import { PeriodHero } from '../src/pages/period/PeriodHero.js'
 import type { HeroLead } from '../src/pages/period/PeriodHero.js'
@@ -27,7 +30,32 @@ vi.mock('../src/charts/Sparkline.js', async (importOriginal) => {
     },
   }
 })
-beforeEach(() => { strips = [] })
+// The options the mounted charts hand echarts, and every token a dot can take under its own value, so
+// a colour names the token it came from.
+type Dot = { itemStyle?: { color: string } } | null
+let options: { series: { data?: Dot[] }[] }[] = []
+vi.mock('echarts/core', async (importOriginal) => ({
+  ...await importOriginal<Record<string, unknown>>(),
+  init: () => ({ on: vi.fn(), setOption: (option: (typeof options)[number]) => { options.push(option) }, dispose: vi.fn(), resize: vi.fn() }),
+}))
+const [SERIES, PRIMARY, NEGATIVE, POSITIVE] = ['#000001', '#000002', '#000003', '#000004']
+const TOKENS: Record<string, string> = { '--chart-series': SERIES!, '--text-primary': PRIMARY!, '--negative': NEGATIVE!, '--positive': POSITIVE! }
+for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, TOKENS[variable] ?? '#000000')
+
+beforeEach(() => { strips = []; options = [] })
+
+/** The colour of each dot of the one chart `node` mounts, null for a day without a reading, and its table's notes. */
+function drawnDots(node: ReactNode): { colours: (string | null)[], notes: (string | null | undefined)[] } {
+  options = []
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  act(() => { root.render(<I18nProvider lng="en">{node}</I18nProvider>) })
+  const colours = options.at(-1)!.series.find((series) => series.data?.some((dot) => dot?.itemStyle?.color !== undefined))!
+    .data!.map((dot) => dot?.itemStyle?.color ?? null)
+  const notes = [...host.querySelectorAll('tbody tr')].map((row) => [...row.querySelectorAll('td')].at(-1)?.textContent)
+  act(() => { root.unmount() })
+  return { colours, notes }
+}
 
 function draw(node: ReactNode, lng = 'en'): HTMLDivElement {
   const host = document.createElement('div')
@@ -89,6 +117,29 @@ describe('PeriodHero with a lead', () => {
     expect([...host.querySelectorAll('.workout-hero-line')].map((line) => line.className)).toEqual([
       'workout-hero-line worse', 'workout-hero-line better', 'workout-hero-line is-out', 'workout-hero-line', 'workout-hero-line',
     ])
+  })
+
+  // Fewer outside than usual is not worse, and more can be the better side: the count judges no day.
+  it('draws a day outside its usual count in the plain dot colour, either side, and still says so in words', () => {
+    const band = { center: 1.6, low: 0.6, high: 2.6, thin: false }
+    const day = (date: string, value: number, standing: 'within' | 'above' | 'below') =>
+      ({ from: date, to: date, value, band, standing, judged: null, days: 1 })
+    const figure: PeriodFigure = {
+      ...MONTH, daily: [day('2026-08-01', 0, 'below'), day('2026-08-02', 4, 'above'), day('2026-08-03', 2, 'within'), day('2026-08-04', 0, 'below')],
+    }
+    const led = drawnDots(hero(figure, LEAD))
+    expect(led.colours).toEqual([SERIES, SERIES, SERIES, PRIMARY])
+    expect(led.notes).toEqual(['below your usual', 'above your usual', '', 'below your usual'])
+    expect(strips.at(-1)!.bands).toEqual([band, band, band, band].map(({ low, high }) => ({ low, high })))
+    // A hero that leads with its own figure, as every sibling's does, keeps its days' tones.
+    expect(drawnDots(hero(figure)).colours).toEqual([NEGATIVE, NEGATIVE, SERIES, NEGATIVE])
+  })
+
+  it("keeps the tones on a vital's own strip", () => {
+    const heart = HEALTH_PERIOD_MONTH.vitals.filter((vital) => vital.metric === 'resting_heart_rate')
+    const { colours } = drawnDots(<PeriodFigureRows figures={heart} labelOf={(metric) => metric} noun="day" />)
+    expect(colours[heart[0]!.daily.findIndex((point) => point.from === '2026-08-13')]).toBe(NEGATIVE)
+    expect(colours).toContain(SERIES)
   })
 
   it('describes the strip by the verdict that is printed, with and without a lead', () => {

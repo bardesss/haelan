@@ -121,7 +121,7 @@ export type { PointJudged, PointStanding } from './base.js'
 // No grid or ticks: a sparkline is a shape, not a chart to consult; the table carries the numbers it stands in for.
 export function Sparkline({
   values, labels, label, unit, metric, formatValue, baseline, bandLabels, height = 34, annotations = EMPTY, excluded = EMPTY,
-  onPointClick, episodic = false, trend, lastYear, tableToggle = true, dots = false, pointStandings = EMPTY, pointJudged = EMPTY, pointMarks = EMPTY, opensDay, bands, pointIds,
+  onPointClick, episodic = false, trend, lastYear, tableToggle = true, dots = false, pointStandings = EMPTY, pointJudged = EMPTY, dotTones = true, pointMarks = EMPTY, opensDay, bands, pointIds,
   inverse = false, standingUnit, spans, reference, rangeLabels,
 }: {
   // The unit code the values are in, which picks the words a day's verdict takes in the table
@@ -233,6 +233,9 @@ export function Sparkline({
   // standings without judgements colours every day outside its usual as out.
   pointStandings?: readonly PointStanding[]
   pointJudged?: readonly PointJudged[]
+  // False draws every dot plain whatever its day's verdict, which the table still says in words: a
+  // figure whose either side can be the better one (the Health page's count of vitals).
+  dotTones?: boolean
   // One mark per entry of `values`, for an overview page's hero strip (PATTERNS.md's "Overview
   // pages"): a good day ('good', the server's judged better on the hero figure) gets a ring around
   // its dot, the one quiet good-day mark a strip draws. Ignored without `dots`; undefined, every
@@ -437,7 +440,7 @@ export function Sparkline({
         data: dots
           ? values.map((v, i) => {
             if (v === null) return null
-            const tone = verdictTone(pointJudged[i] ?? null, pointStandings[i] ?? null)
+            const tone = dotTones ? verdictTone(pointJudged[i] ?? null, pointStandings[i] ?? null) : null
             const isLatest = i === latest
             const color = tone === 'better' ? tokens.positive : tone !== null ? tokens.negative : isLatest ? tokens.primary : tokens.series
             return { value: v, symbolSize: isLatest ? DOT.latest : DOT.day,
@@ -534,7 +537,7 @@ export function Sparkline({
     // is memoised over `labels` as well; both are facts about today's call sites, not about this
     // component. Memoise `labels` separately anywhere and the bug returns with every test green.
     // Listing it makes the safety this chart's own, at no cost: `marks` already changes with it.
-  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, pointMarks, ringed, edge, latest, bands, inverse, spans])
+  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans])
 
   // The day already shown is not a point to act on when this strip opens days (`opensDay`).
   const current = opensDay?.current
