@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
-import { RawArchive } from '../src/store/rawArchive.ts'
+import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
 import { seedArchive, localMidnightMs, routedRunLengthTolerance } from '../src/testing/seed.ts'
 import {
   rawPayloads, samples, daily, sessions, sessionSegments, sessionRoutes, observations, sources,
@@ -654,14 +655,15 @@ describe('seedArchive', () => {
     }
   }, 60_000)
 
-  type WeighPut = { dataType: string, windowStartMs: number, body: string }
+  type WeighPut = { dataType: string, windowStartMs: number, requestParams: Record<string, unknown>, body: string }
   const weighRun = (irregularWeight: boolean): WeighPut[] => {
     const puts: WeighPut[] = []
-    const archive = { put: ({ dataType, windowStartMs, body }: WeighPut) => { puts.push({ dataType, windowStartMs, body }) } }
+    const archive = { put: ({ dataType, windowStartMs, requestParams, body }: WeighPut) => { puts.push({ dataType, windowStartMs, requestParams, body }) } }
     seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days: 371, endMs: localMidnightMs('2026-09-07'), irregularWeight })
     return puts
   }
-  const weighedTypes = ['weight', 'body-fat']
+  const massTypes = ['lean-body-mass', 'body-water-mass', 'bone-mass']
+  const weighedTypes = ['weight', 'body-fat', ...massTypes]
 
   it('leaves every other payload as it was with irregularWeight on', () => {
     const others = (puts: WeighPut[]) => puts.filter((p) => !weighedTypes.includes(p.dataType))
@@ -679,7 +681,70 @@ describe('seedArchive', () => {
     expect(weights.size).toBe(371)
     const values = [...weights.values()]
     expect([values.slice(0, 3), values.slice(-3)]).toEqual([[84_187, 84_156, 84_236], [85_186, 85_200, 85_154]])
-    expect(puts.filter((p) => p.dataType === 'body-fat')).toEqual([])
+    expect(puts.filter((p) => ['body-fat', ...massTypes].includes(p.dataType))).toEqual([])
+  }, 60_000)
+
+  it("keeps the weight and body fat payloads it had before the scale's masses came with them", () => {
+    const puts = weighRun(true)
+    const hashOf = (dataType: string) => createHash('sha256')
+      .update(puts.filter((p) => p.dataType === dataType).map((p) => p.body).join('\n')).digest('hex')
+    expect(hashOf('weight')).toBe('b36b9931a7357d61efd08759efa8abbf3e37d5a5d76d6b71f9ec0a647bcaf749')
+    expect(hashOf('body-fat')).toBe('535bd20451879093c296a9c2fca6527c08fe8d2535f560f14ef0a38d507abb40')
+  }, 60_000)
+
+  it('gives every weigh-in with body fat a lean mass, body water and bone mass that move slowly', () => {
+    const puts = weighRun(true)
+    const weights = readingsOf(puts, 'weight', 'weight', 'weightGrams')
+    const fat = readingsOf(puts, 'body-fat', 'bodyFat', 'percentage')
+    const lean = readingsOf(puts, 'lean-body-mass', 'leanBodyMass', 'massGrams')
+    const water = readingsOf(puts, 'body-water-mass', 'bodyWaterMass', 'massGrams')
+    const bone = readingsOf(puts, 'bone-mass', 'boneMass', 'massGrams')
+    for (const masses of [lean, water, bone]) expect([...masses.keys()]).toEqual([...fat.keys()])
+
+    for (const [day, percent] of fat) {
+      const weight = weights.get(day)!
+      const off = weight * (1 - percent / 100) - lean.get(day)!
+      // Never adding up as printed, which is what the page's caption says.
+      expect(off).toBeGreaterThan(300)
+      expect(off).toBeLessThan(1_800)
+      expect(water.get(day)! / weight).toBeGreaterThan(0.48)
+      expect(water.get(day)! / weight).toBeLessThan(0.58)
+      expect(bone.get(day)!).toBeGreaterThanOrEqual(3_000)
+      expect(bone.get(day)!).toBeLessThanOrEqual(4_000)
+    }
+    expect(Math.max(...bone.values()) - Math.min(...bone.values())).toBeLessThanOrEqual(200)
+  }, 60_000)
+
+  it("archives the scale's masses as the phone app's uploads, not as a Google fetch", () => {
+    const uploads = weighRun(true).filter((p) => massTypes.includes(p.dataType))
+    expect(new Set(uploads.map((p) => p.dataType))).toEqual(new Set(massTypes))
+    for (const { dataType, requestParams, body } of uploads) {
+      expect(requestParams).toEqual({ source: COMPANION_SOURCE, dataType })
+      const { dataPoints, dataSource } = JSON.parse(body)
+      expect(dataPoints).toHaveLength(1)
+      expect(dataSource.platform).toBe('HEALTH_CONNECT')
+    }
+  }, 60_000)
+
+  it("has the scale's masses on the Weight page after a rebuild, in place of the rest", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'haelan-seed-masses-'))
+    const instance = openHaelan(dir)
+    try {
+      seedPerson(instance.db, 'p1')
+      const endMs = localMidnightMs('2026-09-07')
+      seedArchive({ archive: instance.archive, personId: 'p1', days: 31, endMs, irregularWeight: true })
+      const report = runRebuild({
+        db: instance.db, archive: instance.archive, peopleStore: new PeopleStore(instance.db),
+        priority: instance.sourcePriority, overrides: instance.overrides, settings: instance.settings, nowMs: endMs,
+      })
+      expect(report.failures).toEqual([])
+      const { parts } = new PersonQuery(instance.db, 'p1').weightPeriod({ range: 'month', anchor: '2026-08-31', today: '2026-09-06' })
+      expect(parts.map((part) => part.metric)).toEqual(['body_fat', 'fat_mass', 'lean_mass', 'body_water', 'bone_mass'])
+      for (const part of parts) expect(part.points.map((p) => p.localDate)).toEqual(parts[0]!.points.map((p) => p.localDate))
+    } finally {
+      instance.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   }, 60_000)
 
   it('starts a span shorter than the diet at the weight and body fat it is given', () => {

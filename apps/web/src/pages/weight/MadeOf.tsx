@@ -57,6 +57,7 @@ export function MadeOf({ parts, range, period, labelOf }: {
       </FigureRows>
       <p className="dash-caption">
         {t('weight.period.madeOf.caption')}
+        {parts.some((part) => part.metric === 'lean_mass') && ` ${t('weight.period.madeOf.leanCaption')}`}
         {parts.some((part) => part.metric === 'rest_mass') && ` ${t('weight.period.madeOf.restCaption')}`}
       </p>
     </Card>

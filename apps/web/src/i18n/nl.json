@@ -446,6 +446,7 @@
         "kilograms": "{{label}} in kilogram",
         "smoothed": "{{name}}, afgevlakt",
         "caption": "Je weegschaal schat deze cijfers.",
+        "leanCaption": "Vetvrije massa is het cijfer van de weegschaal zelf en telt dus niet altijd op met het vet.",
         "restCaption": "De rest is alles wat geen vet is: spieren, botten, water en organen."
       },
       "emptyTitle": "Nog geen gewicht",

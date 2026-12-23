@@ -446,6 +446,7 @@
         "kilograms": "{{label}} in kilograms",
         "smoothed": "{{name}}, smoothed",
         "caption": "Your scale estimates these figures.",
+        "leanCaption": "Lean mass is the scale's own figure, so it need not add up with fat.",
         "restCaption": "The rest is everything that is not fat: muscle, bone, water and organs."
       },
       "emptyTitle": "No weight yet",

@@ -70,8 +70,9 @@ import { EXERCISE_TYPES } from '../api/enums.ts'
 import { ROUTE_DISTANCE_TOLERANCE, ROUTE_MATCH_METERS } from '../api/routeMatch.ts'
 import { localDateOf } from '../derive/localDay.ts'
 import { rollupRangeCapDays } from '../sync/runRollupJob.ts'
+import { COMPANION_SOURCE } from '../store/rawArchive.ts'
 import type { RawArchive } from '../store/rawArchive.ts'
-import { irregularWeighIns } from './weighIns.ts'
+import { irregularWeighIns, scaleMassesOf } from './weighIns.ts'
 import type { RollupWindow, SleepStage } from './payloads.ts'
 import { body, dailyPoint, dailyRollupBody, intervalPoint, nextDay, samplePoint, sleepPoint } from './payloads.ts'
 
@@ -718,6 +719,8 @@ const RHYTHM_ALERT: { daysBack: number, hour: number, minutes: [number, number] 
 
 // Seeds the stream irregularWeight draws from (weighIns.ts).
 const WEIGH_STREAM = 0x77656967
+// Seeds the stream the scale's masses draw from, so the weigh-ins they come with stay as they are.
+const MASS_STREAM = 0x6d617373
 
 // Seeds the night page's own stream (see nightRand in seedArchive). Any fixed nonzero value would
 // do; XORed into the caller's seed, a different seed still gets a different night stream.
@@ -832,8 +835,9 @@ export interface SeedArchiveInput {
   rhythmEvents?: boolean
   /**
    * Opt-in and false by default: weigh-ins on about half the days with one break of over a month,
-   * and body fat on most of them, in place of a weight every morning (weighIns.ts). Drawn from a
-   * stream of their own, so every other payload is what it was. scripts/seed-demo.mjs is the one
+   * and body fat on most of them, in place of a weight every morning (weighIns.ts). A weigh-in with
+   * body fat also has the lean mass, body water and bone mass the phone app sends. Drawn from
+   * streams of their own, so every other payload is what it was. scripts/seed-demo.mjs is the one
    * caller.
    */
   irregularWeight?: boolean
@@ -861,6 +865,9 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   const HEART_RATE = requireType('heart-rate')
   const WEIGHT = requireType('weight')
   const BODY_FAT = requireType('body-fat')
+  const LEAN_BODY_MASS = requireType('lean-body-mass')
+  const BODY_WATER_MASS = requireType('body-water-mass')
+  const BONE_MASS = requireType('bone-mass')
   const SLEEP = requireType('sleep')
   const EXERCISE = requireType('exercise')
   const MOODS = requireType('moods')
@@ -901,6 +908,8 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   const weighIns = input.irregularWeight
     ? irregularWeighIns(input.days, mulberry32((input.seed ?? DEFAULT_SEED) ^ WEIGH_STREAM))
     : null
+  const scaleMasses = weighIns === null ? null
+    : scaleMassesOf(weighIns, mulberry32((input.seed ?? DEFAULT_SEED) ^ MASS_STREAM))
   // The day indices of the scheduled runs, so RELABELLED_RUNS can count back from the last one.
   const runDays = Array.from({ length: input.days }, (_, i) => i)
     .filter((i) => i % 3 === 1 && WORKOUT_SCHEDULE[((i - 1) / 3) % WORKOUT_SCHEDULE.length] === 'RUNNING')
@@ -930,6 +939,30 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
       fetchedAtMs: windowEndMs,
       httpStatus: 200,
       body: body(points),
+    })
+    payloads++
+  }
+
+  // One reading as the ingest route archives an upload. Google has no such type to fetch, so a list
+  // request here would record a call nobody can make. The row names no source id: that comes from the
+  // instance's source registry, which a seed that only writes the archive does not have.
+  const putUpload = (t: DataType, atMs: number, value: string): void => {
+    input.archive.put({
+      personId: input.personId,
+      dataType: t.id,
+      requestParams: { source: COMPANION_SOURCE, dataType: t.id },
+      fetchEpisodeId: randomUUID(),
+      windowStartMs: atMs,
+      windowEndMs: atMs + 1,
+      fetchedAtMs: atMs + 1,
+      httpStatus: 200,
+      body: JSON.stringify({
+        dataPoints: [samplePoint({
+          payloadKey: t.payloadKey, valuePath: t.valuePath, value,
+          physicalTime: new Date(atMs).toISOString(), utcOffset: amsterdamOffset(atMs), dataSource: PHONE_DATA_SOURCE,
+        })],
+        dataSource: PHONE_DATA_SOURCE,
+      }),
     })
     payloads++
   }
@@ -1152,6 +1185,12 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
       const weighIn = weighIns[i]
       putWeighIn(WEIGHT, weighIn ? String(weighIn.grams) : null)
       putWeighIn(BODY_FAT, weighIn?.bodyFat ?? null)
+      const masses = scaleMasses?.[i]
+      if (masses && sampleDone(weighedAtMs)) {
+        putUpload(LEAN_BODY_MASS, weighedAtMs, String(masses.lean))
+        putUpload(BODY_WATER_MASS, weighedAtMs, String(masses.water))
+        putUpload(BONE_MASS, weighedAtMs, String(masses.bone))
+      }
     }
 
     const civilDate = civilDateOf(dayStart)
