@@ -12,6 +12,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 
+/** What a row says about a type a run left out. Outside [SyncRun], whose scope a JVM test cannot build. */
+internal fun sentenceFor(why: SyncEngine.Skip): Int = when (why) {
+    SyncEngine.Skip.NO_PERMISSION -> R.string.skip_no_permission
+    SyncEngine.Skip.OLD_INSTANCE -> R.string.skip_old_instance
+}
+
 /**
  * The button's sync: the cursors, the engine, and the scope the run lives in.
  *
@@ -103,6 +109,10 @@ object SyncRun {
                 state.mark(key, SyncRunState.Mark.FAILED, reason)
             }
 
+            // No timestamp: nothing was read, so the row must not claim a check that never ran.
+            override fun typeSkipped(key: String, why: SyncEngine.Skip) =
+                state.mark(key, SyncRunState.Mark.SKIPPED, context.getString(sentenceFor(why)))
+
             // The one answer that concerns every type: the cookie is dead and every later type
             // would answer 401. The engine already stopped the rest, so this stops the run.
             override fun sessionExpired() = expire(context)
@@ -144,6 +154,7 @@ object SyncRun {
             report = report,
             cursorEnds = answer.ends,
             cutovers = answer.cutovers,
+            knownTypes = answer.knownTypes,
         )
     }
 

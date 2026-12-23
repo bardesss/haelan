@@ -72,6 +72,9 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         "weight" -> R.string.type_weight
         "height" -> R.string.type_height
         "body_fat" -> R.string.type_body_fat
+        "lean_mass" -> R.string.type_lean_mass
+        "bone_mass" -> R.string.type_bone_mass
+        "body_water" -> R.string.type_body_water
         "body_temp" -> R.string.type_body_temp
         "glucose" -> R.string.type_glucose
         "hydration" -> R.string.type_hydration
@@ -342,24 +345,24 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     }
 
     /**
-     * Why a type failed, for the types that did, kept from the last paint.
+     * The run as last painted, which holds why a type failed or was skipped.
      *
      * The status line has two writers, this screen's own tick and the run's paint, and before this
      * they fought: paint set the reason, refreshSyncStatus overwrote the words from the prefs a
      * moment later and left the colour behind, so a row ended up red and still saying "never
      * synced". One writer now, and this is what it needs that the prefs cannot tell it.
      */
-    private var failureReasons: Map<String, String> = emptyMap()
+    private var painted = SyncRunState.Status()
 
     private fun refreshSyncStatus() {
         if (rowStatus.isEmpty()) return
         val nowMs = System.currentTimeMillis()
         for ((key, view) in rowStatus) {
-            // A failure outranks the prefs sentence. The prefs know when a type last succeeded,
-            // which stays true and stays useless while the reason it is failing now goes unsaid.
-            val reason = failureReasons[key]
-            view.text = reason ?: statusText(key, nowMs)
-            view.setTextColor(getColor(if (reason != null) R.color.negative else R.color.text_secondary))
+            // A reason outranks the prefs sentence. The prefs know when a type last succeeded,
+            // which stays true and stays useless while the reason it does not go now is unsaid.
+            view.text = painted.reasons[key] ?: statusText(key, nowMs)
+            // A skip's reason is no failure, so it keeps the colour every other sentence has.
+            view.setTextColor(getColor(if (painted.hasFailed(key)) R.color.negative else R.color.text_secondary))
         }
     }
 
@@ -876,7 +879,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     override fun paint(status: SyncRunState.Status) {
         // Handed to the one writer of the status line rather than written here, so a tick landing
         // a moment later cannot overwrite the words and leave the colour.
-        failureReasons = status.reasons
+        painted = status
         refreshSyncStatus()
         syncButton.isEnabled = !status.running
         syncButton.setText(if (status.running) R.string.sync_working else R.string.sync_action)
@@ -887,8 +890,9 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
                 SyncRunState.Mark.FAILED -> box.failed()
                 // A type with nothing behind it and a type the run never reached show the same box:
                 // what keeps "nothing there" and "never ran" apart is the sentence below, and that
-                // sentence is read from the prefs rather than drawn from the mark.
-                SyncRunState.Mark.EMPTY, SyncRunState.Mark.IDLE, null -> box.hide()
+                // sentence is read from the prefs rather than drawn from the mark. A skipped type
+                // has its own sentence there and no mark either: nothing went wrong.
+                SyncRunState.Mark.EMPTY, SyncRunState.Mark.SKIPPED, SyncRunState.Mark.IDLE, null -> box.hide()
             }
         }
         for (group in groups.values.toSet()) {
@@ -918,12 +922,11 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     }
 
     /**
-     * A run that ended Ok: it neither threw nor met a 401, no type failed, and it carried the
-     * workouts, so the instance is answering and exercise sessions are this household's to send.
+     * A run that ended Ok: it neither threw nor met a 401, which only this screen was told, and
+     * its own marks say the rest (SyncRunState.Status.endedOk).
      */
     private fun endedOk(status: SyncRunState.Status): Boolean =
-        !runThrew && !sessionEnded && "exercise" in status.sending &&
-            status.marks.values.none { it == SyncRunState.Mark.FAILED }
+        !runThrew && !sessionEnded && status.endedOk
 
     /**
      * The session is over. The cookie is already forgotten by the run that met the 401, so this

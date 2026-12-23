@@ -162,12 +162,49 @@ class SyncRunStateTest {
         )
     }
 
+    @Test
+    fun `a skipped type does not keep a run from ending ok, and a failed one does`() {
+        val state = SyncRunState()
+        state.begin(setOf("exercise", "lean_mass", "weight"))
+        state.mark("exercise", SyncRunState.Mark.SENT)
+        state.mark("lean_mass", SyncRunState.Mark.SKIPPED, "not allowed yet")
+        assertTrue(state.status().endedOk)
+
+        state.mark("weight", SyncRunState.Mark.FAILED, "refused")
+        assertFalse(state.status().endedOk)
+    }
+
+    @Test
+    fun `a run without the workouts does not end ok`() {
+        val state = SyncRunState()
+        state.begin(setOf("lean_mass"))
+        state.mark("lean_mass", SyncRunState.Mark.SKIPPED, "not allowed yet")
+        assertFalse(state.status().endedOk)
+    }
+
+    @Test
+    fun `a skip carries its sentence without counting as a failure, and a send clears it`() {
+        val state = SyncRunState()
+        state.begin(setOf("lean_mass", "weight"))
+        state.mark("lean_mass", SyncRunState.Mark.SKIPPED, "not allowed yet")
+        state.mark("weight", SyncRunState.Mark.FAILED, "refused")
+        state.finish()
+        assertEquals("not allowed yet", state.status().reasons["lean_mass"])
+        assertFalse(state.status().hasFailed("lean_mass"))
+        assertTrue(state.status().hasFailed("weight"))
+
+        state.begin(setOf("lean_mass"))
+        state.mark("lean_mass", SyncRunState.Mark.SENT)
+        assertEquals(null, state.status().reasons["lean_mass"])
+    }
+
     /** What a card's bar counts as done: an answer, and not a type the run is still carrying. */
     @Test
     fun `only an answer counts as done`() {
         assertTrue(SyncRunState.Mark.SENT.answered)
         assertTrue(SyncRunState.Mark.EMPTY.answered)
         assertTrue(SyncRunState.Mark.FAILED.answered)
+        assertTrue(SyncRunState.Mark.SKIPPED.answered)
         assertFalse(SyncRunState.Mark.RUNNING.answered)
         assertFalse(SyncRunState.Mark.IDLE.answered)
     }

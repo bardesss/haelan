@@ -58,6 +58,8 @@
     <string name="sync_failed">Synchronisatie gestopt: %1$s</string>
     <string name="type_failed">Dit type is niet verstuurd.</string>
     <string name="type_sent">Dit type is verstuurd.</string>
+    <string name="skip_no_permission">Nog niet toegestaan in Health Connect</string>
+    <string name="skip_old_instance">Je haelan heeft hiervoor een update nodig</string>
 
     <string name="status_never">Nooit gesynchroniseerd</string>
     <string name="status_at">%1$s (%2$s)</string>
@@ -94,6 +96,9 @@
     <string name="type_weight">Gewicht</string>
     <string name="type_height">Lengte</string>
     <string name="type_body_fat">Lichaamsvet</string>
+    <string name="type_lean_mass">Vetvrije massa</string>
+    <string name="type_bone_mass">Botmassa</string>
+    <string name="type_body_water">Lichaamswater</string>
     <string name="type_body_temp">Lichaamstemperatuur</string>
     <string name="type_glucose">Bloedglucose</string>
     <string name="type_hydration">Hydratatie</string>

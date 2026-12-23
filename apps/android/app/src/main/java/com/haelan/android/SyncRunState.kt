@@ -17,14 +17,14 @@ class SyncRunState {
 
     /** What the box at the end of one type's row shows. */
     enum class Mark {
-        IDLE, RUNNING, SENT, EMPTY, FAILED;
+        IDLE, RUNNING, SENT, EMPTY, FAILED, SKIPPED;
 
         /**
          * Whether this mark is an answer the run left, as opposed to a type on its way to one.
          * It is what a card's bar counts as done, so a run still going and a type not reached yet
          * both stay out of the count.
          */
-        val answered: Boolean get() = this == SENT || this == EMPTY || this == FAILED
+        val answered: Boolean get() = this == SENT || this == EMPTY || this == FAILED || this == SKIPPED
     }
 
     /**
@@ -37,7 +37,7 @@ class SyncRunState {
         val sending: Set<String> = emptySet(),
         val marks: Map<String, Mark> = emptyMap(),
         /**
-         * Why a type failed, for the types that did, in the reader's own language.
+         * Why a type failed or was skipped, for the types that were, in the reader's own language.
          *
          * The mark alone said only that something went wrong, and the screen drew a red dot for
          * it. A dot cannot be read: diagnosing a type that would not send meant reading the app's
@@ -45,7 +45,17 @@ class SyncRunState {
          * had went to a log line instead of to the person it concerned.
          */
         val reasons: Map<String, String> = emptyMap(),
-    )
+    ) {
+        /** Tells the sentence of a failure from that of a skip, which [reasons] holds side by side. */
+        fun hasFailed(key: String): Boolean = marks[key] == Mark.FAILED
+
+        /**
+         * No type failed, and the run carried the workouts, so the instance is answering and
+         * exercise sessions are this household's to send. A skipped type is not a failure.
+         */
+        val endedOk: Boolean
+            get() = "exercise" in sending && marks.values.none { it == Mark.FAILED }
+    }
 
     /**
      * The screen drawing this state, which is at most one: an activity attaches in onCreate and
