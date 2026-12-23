@@ -620,11 +620,13 @@ const ROUTES: readonly RouteCase[] = [
     seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: '2026-02-01', metric: 'resting_heart_rate', agg: 'last', value: 4242 }),
     // The other person's glucose is there for the readings taken by hand, a list of their own: the
     // owner has none, so a leak shows as an entry.
+    // They have three vitals, the fewest that count a day, so a leak can show in `days`.
     seedOther: (h, personId) => {
       for (let day = 0; day < 70; day += 1) {
         const localDate = new Date(Date.UTC(2026, 1, 2) - (69 - day) * 86_400_000).toISOString().slice(0, 10)
         seedDaily(h, { personId, localDate, metric: 'daily_hrv', agg: 'last', value: day % 2 === 0 ? 40 : 60 })
         seedDaily(h, { personId, localDate, metric: 'resting_heart_rate', agg: 'last', value: 999_999 })
+        seedDaily(h, { personId, localDate, metric: 'respiratory_rate', agg: 'last', value: 999_999 })
         seedDaily(h, { personId, localDate, metric: 'blood_glucose', agg: 'last', value: 999_999 })
       }
     },

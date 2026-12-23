@@ -26,7 +26,7 @@ describe('vitalsDaysOf', () => {
     expect(on(two)).toBeUndefined()
     expect(on([...two, series(96, 0.5, 1)])).toEqual({ localDate: DAY, outside: 0, of: 3 })
   })
-  it('does not count a vital that never varies', () => {
+  it('never counts a flat vital as outside', () => {
     expect(on([series(34.1, 0, 1), series(55, 1, 0), series(45, 3, 0)])).toEqual({ localDate: DAY, outside: 0, of: 3 })
   })
   it('judges the rounded value on the rounded band, as the page draws it', () => {
@@ -35,8 +35,10 @@ describe('vitalsDaysOf', () => {
   })
   it('does not count a vital in "of" until it has a usual of its own', () => {
     const late = series(96, 0.5, 1)
-    for (const d of DATES) if (d < '2026-08-10') late.values.delete(d)
-    expect(on([series(55, 1, 0), series(45, 3, 0), series(14, 0.2, 1), late])!.of).toBe(3)
+    for (const d of DATES) if (d < '2026-07-01') late.values.delete(d)
+    const all = [series(55, 1, 0), series(45, 3, 0), series(14, 0.2, 1), late]
+    // Ten days of its own on 11 July, then fifty on DAY: a usual needs 42 of the 60.
+    expect(vitalsDaysOf(all, ['2026-07-11', DAY]).map((d) => [d.localDate, d.of])).toEqual([['2026-07-11', 3], [DAY, 4]])
   })
 })
 

@@ -675,13 +675,20 @@ describe('GET /health/period', () => {
   it('counts for each day exactly the dots the rows draw outside', async () => {
     const { h, token } = await started()
     seedVitals(h)
+    const agrees = (p: HealthPeriod) => {
+      for (const day of p.days) {
+        const points = p.vitals.map((f) => f.daily.find((d) => d.from === day.localDate)).filter((d) => d?.standing != null)
+        expect([points.length, points.filter((d) => d!.standing !== 'within').length]).toEqual([day.of, day.outside])
+        expect(p.hero.daily.find((d) => d.from === day.localDate)!.value).toBe(day.outside)
+      }
+    }
+    // The running week: Monday up to today.
+    const week: HealthPeriod = (await get(h, token, '/health/period?range=week&anchor=2026-09-10')).json()
+    expect(week.days.map((d) => d.localDate)).toEqual(['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10'])
+    agrees(week)
     const body: HealthPeriod = (await get(h, token, '/health/period?range=month&anchor=2026-08-14')).json()
     expect(body.days.length).toBeGreaterThan(20)
-    for (const day of body.days) {
-      const points = body.vitals.map((f) => f.daily.find((p) => p.from === day.localDate)).filter((p) => p?.standing != null)
-      expect([points.length, points.filter((p) => p!.standing !== 'within').length]).toEqual([day.of, day.outside])
-      expect(body.hero.daily.find((p) => p.from === day.localDate)!.value).toBe(day.outside)
-    }
+    agrees(body)
     // Rounding has to have moved a dot, or the counts would agree without it.
     const unrounded = new PersonQuery(h.app.haelan.instance.db, 'p1').healthPeriod({ range: 'month', anchor: '2026-08-14', today: '2026-09-10' })
     const standings = (p: HealthPeriod) => p.vitals.map((f) => f.daily.map((d) => d.standing))

@@ -142,6 +142,25 @@ describe('readHealthPeriod', () => {
     expect(outsideOn()).toBe(0)
   })
 
+  it('takes the other readings from the source too', () => {
+    seed('blood_glucose', (d) => ({ '2026-08-03': 105, '2026-08-14': 98 } as Record<string, number>)[d] ?? null)
+    seed('blood_glucose', (d) => (d === '2026-08-09' ? 121 : null), { source: 'a' })
+    const otherOn = (source?: string) =>
+      readHealthPeriod(q(), input({ range: 'month', anchor: '2026-08-15', source })).other.map((o) => [o.latest, o.days])
+    expect(otherOn('a')).toEqual([[{ localDate: '2026-08-09', value: 121 }, 1]])
+    expect(otherOn()).toEqual([[{ localDate: '2026-08-14', value: 98 }, 2]])
+  })
+
+  it('stops a running period at today, whatever is stored after it', () => {
+    // Vitals run to TODAY, past the today this read is given.
+    seedVitals()
+    const readings: Record<string, number> = { '2026-08-03': 105, '2026-08-10': 98, '2026-08-20': 130 }
+    seed('blood_glucose', (d) => readings[d] ?? null)
+    const page = readHealthPeriod(q(), { range: 'month', anchor: '2026-08-12', today: '2026-08-12' })
+    expect(page.days.at(-1)!.localDate).toBe('2026-08-12')
+    expect(page.other.map((o) => [o.latest, o.days])).toEqual([[{ localDate: '2026-08-10', value: 98 }, 2]])
+  })
+
   it('names the day with the most, the first on a tie', () => {
     const both = (v: number) => ({ '2026-08-10': v, '2026-08-11': v })
     seedVitals({ over: {
