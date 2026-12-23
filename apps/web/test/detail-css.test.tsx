@@ -57,6 +57,29 @@ describe('the detail pages\' stylesheet', () => {
     expect(late).toEqual([])
   })
 
+  // The day panel's label and value took their full width and the verdict what was left: in Dutch
+  // that was nothing at 320px, and at 1440px it ran over the panel's edge.
+  it('keeps room for the verdict in the day panel, which grows for it rather than cutting it', () => {
+    const top = (selector: string) => all.find((r) => r.media === null && r.selectors.includes(selector))?.body
+    expect(top('.point-panel-rows')).toMatch(/grid-template-columns:\s*max-content max-content minmax\(5\.25rem, 1fr\)/)
+    expect(top('.period-hero-panel')).toMatch(/[^-]width:\s*min-content; min-width:\s*min\(24rem, 100%\); margin/)
+  })
+
+  it('puts the verdict on a line of its own in a narrow day panel, after the rules it overrides', () => {
+    const phone = (selector: string) => all.find((r) => /max-width: (700|620)px/.test(r.media ?? '') && r.selectors.includes(selector))
+    expect(phone('.point-panel-rows')?.body).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/)
+    expect(phone('.point-panel-row')?.body).toMatch(/display:\s*flex; flex-wrap:\s*wrap/)
+    expect(phone('.point-panel-row .point-panel-verdict')?.body).toMatch(/flex:\s*0 0 100%/)
+    // Beats `.point-panel-row dd`, whose margin would leave a wrapped value at the left.
+    expect(phone('.point-panel-row .point-panel-value')?.body).toMatch(/margin-left:\s*auto/)
+    // Its desktop width would leave the sheet narrower than the screen.
+    expect(phone('.period-hero-panel')?.body).toMatch(/width:\s*auto; min-width:\s*0/)
+    for (const selector of ['.period-hero-panel', '.point-panel-rows', '.point-panel-row', '.point-panel-row .point-panel-verdict']) {
+      const base = all.find((r) => r.media === null && r.selectors.includes(selector))!
+      expect(phone(selector)!.at, selector).toBeGreaterThan(base.at)
+    }
+  })
+
   // Between 620px and 900px the rail keeps its width and a card is as narrow as on a phone, so the
   // rows go two across where the grid collapses, not only at the phone breakpoint.
   it('takes the detail rows to two across where the grid collapses', () => {
