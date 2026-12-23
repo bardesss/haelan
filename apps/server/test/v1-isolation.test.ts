@@ -613,6 +613,30 @@ const ROUTES: readonly RouteCase[] = [
       expect([days, stretch]).toEqual([[], null])
     },
   },
+  {
+    name: 'health/period',
+    template: '/api/v1/p/:personId/health/period',
+    path: (p) => `/api/v1/p/${p}/health/period?range=month&anchor=2026-02-01`,
+    seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: '2026-02-01', metric: 'resting_heart_rate', agg: 'last', value: 4242 }),
+    // The other person's glucose is there for the readings taken by hand, a list of their own: the
+    // owner has none, so a leak shows as an entry.
+    seedOther: (h, personId) => {
+      for (let day = 0; day < 70; day += 1) {
+        const localDate = new Date(Date.UTC(2026, 1, 2) - (69 - day) * 86_400_000).toISOString().slice(0, 10)
+        seedDaily(h, { personId, localDate, metric: 'daily_hrv', agg: 'last', value: day % 2 === 0 ? 40 : 60 })
+        seedDaily(h, { personId, localDate, metric: 'resting_heart_rate', agg: 'last', value: 999_999 })
+        seedDaily(h, { personId, localDate, metric: 'blood_glucose', agg: 'last', value: 999_999 })
+      }
+    },
+    ownNeedle: '4242',
+    otherNeedle: '999999',
+    extraOwnAssertions: (body) => {
+      const { vitals, days, other } = body as { vitals: { metric: string, value: number, days: number }[], days: unknown[], other: unknown[] }
+      expect(vitals.map((f) => [f.metric, f.value, f.days])).toEqual([['resting_heart_rate', 4242, 1]])
+      // One vital is too few to count a day.
+      expect([days, other]).toEqual([[], []])
+    },
+  },
 ]
 
 describe.each(ROUTES)('the versioned surface is isolated per person: $name', (route) => {

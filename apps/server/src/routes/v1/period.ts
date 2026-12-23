@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
-import { balanceOf, balanceWeeks, carriedByOf, countsOf, highOf, judge, lowOf, nightMonths, standingOf, TYPE_COUNT_DIRECTION, vo2TrendOf, workoutMonths } from '@haelan/core'
+import { balanceOf, balanceWeeks, carriedByOf, countsOf, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
 import type {
-  ActivityPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
+  ActivityPeriod, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
 } from '@haelan/core'
 import {
   personAndToday, personIdOf, personQueryOf, requireString, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundTo, roundToOrNull, sendHashed,
@@ -226,6 +226,28 @@ export function roundRecoveryPeriod(p: RecoveryPeriod): RecoveryPeriod {
   }
 }
 
+/**
+ * The Health overview at the wire's precision. The hero and the vitals go through
+ * roundPeriodFigure; the changes and the high are taken again from the rounded hero, and the
+ * summary from the vitals' rounded verdicts, so it counts the verdicts the rows show. A reading
+ * taken by hand goes to its own metric's precision. The days need no rounding: core counted them
+ * from rounded values and bands, so each already equals the row dots drawn outside.
+ */
+export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
+  const hero = roundPeriodFigure(p.hero)
+  const vitals = p.vitals.map(roundPeriodFigure)
+  return {
+    ...p,
+    summary: vitalsSummaryOf(vitals),
+    hero,
+    high: mostOutside(hero, p.days),
+    previous: roundChange(p.previous, hero),
+    yearEarlier: roundChange(p.yearEarlier, hero),
+    vitals,
+    other: p.other.map((o) => ({ ...o, latest: { ...o.latest, value: roundMetricValue(o.metric, o.latest.value) } })),
+  }
+}
+
 const isFigure = (value: unknown): value is PeriodFigure =>
   typeof value === 'object' && value !== null && 'daily' in value && 'counts' in value && 'precision' in value
 
@@ -250,9 +272,10 @@ function trimFigures(value: unknown, trim: (f: PeriodFigure) => PeriodFigure): u
  *
  * The Recovery overview's stretch is drawn by its weeks there too, so it sends `stretch.days: []`
  * and keeps `weeks`, `runs` and `run`; its scored days (`days`, the tap panel's) go to `[]` as
- * well. Its `high`, `low` and `carriedBy` were taken from the full days before this runs.
+ * well. Its `high`, `low` and `carriedBy` were taken from the full days before this runs. The Health
+ * overview's `days` go the same way, and its `high` was taken from them first too.
  */
-export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPeriod>(payload: P, range: PeriodRange): P {
+export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPeriod | HealthPeriod>(payload: P, range: PeriodRange): P {
   const byWeek = range === '3months' || range === 'year'
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(payload)) {
@@ -269,8 +292,8 @@ export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPer
 
 /**
  * The range, anchor and source every period read takes. Only their presence is checked here: core's
- * sleepPeriod and activityPeriod refuse an unknown range (`day` included), a malformed anchor and a
- * period that starts after today, each with a ConfigError (400). `all` (or no source) is the merge;
+ * period reads refuse an unknown range (`day` included), a malformed anchor and a period that
+ * starts after today, each with a ConfigError (400). `all` (or no source) is the merge;
  * any other value is passed through, and core refuses an unknown or derived source name with a 400,
  * as /insights does.
  */
@@ -283,8 +306,9 @@ function periodQuery(query: PeriodQuery): { range: PeriodRange, anchor: string, 
 }
 
 /**
- * The two overview reads (M10b): a week, month, three months or year of Sleep or Activity. Hashed
- * rather than stamped, as the detail pages are: each body mixes sessions and daily rows.
+ * The overview reads: a week, month, three months or year of Sleep, Activity, Recovery or Health.
+ * Hashed rather than stamped, as the detail pages are: a Sleep or Activity body mixes sessions and
+ * daily rows, and the others keep to the same rule.
  */
 export function registerPeriodRoutes(app: FastifyInstance): void {
   app.get<{ Params: PersonParams, Querystring: PeriodQuery }>('/p/:personId/sleep/period', async (request, reply) => {
@@ -309,5 +333,12 @@ export function registerPeriodRoutes(app: FastifyInstance): void {
     const { range, anchor, source } = periodQuery(request.query)
     const period = personQueryOf(request).recoveryPeriod({ range, anchor, today, source })
     return sendHashed(reply, request, trimForWire(roundRecoveryPeriod(period), range))
+  })
+
+  app.get<{ Params: PersonParams, Querystring: PeriodQuery }>('/p/:personId/health/period', async (request, reply) => {
+    const { today } = personAndToday(app, personIdOf(request))
+    const { range, anchor, source } = periodQuery(request.query)
+    const period = personQueryOf(request).healthPeriod({ range, anchor, today, source })
+    return sendHashed(reply, request, trimForWire(roundHealthPeriod(period), range))
   })
 }
