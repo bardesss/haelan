@@ -157,8 +157,18 @@ export const NO_DATA_Y = noDataYFor(DEFAULT_WINDOW)
 // reading /sleep/nights directly (NightThrough's hypnogram bed label, the schedule's naps)
 // derives the same figure from a Night's timestamps, which carry no pre-computed minutes value of their own.
 export function localMinutesOf(localDate: string, utcMs: number, offsetMinutes: number): number {
+  return Math.round(exactLocalMinutesOf(localDate, utcMs, offsetMinutes))
+}
+
+/**
+ * localMinutesOf before its rounding, for a clock time that is either added to (the hypnogram's own
+ * axis, its segments counted from the bed time) or handed to formatClock, which rounds once itself.
+ * Stages sit on a 30 second grid, so adding to an already rounded bed time put half of them a minute
+ * late.
+ */
+export function exactLocalMinutesOf(localDate: string, utcMs: number, offsetMinutes: number): number {
   const wall = utcMs + offsetMinutes * 60_000
-  return Math.round((wall - Date.parse(`${localDate}T00:00:00Z`)) / 60_000)
+  return (wall - Date.parse(`${localDate}T00:00:00Z`)) / 60_000
 }
 
 // Shifts a single minutes-from-midnight reading into the window's own day: a reading already past

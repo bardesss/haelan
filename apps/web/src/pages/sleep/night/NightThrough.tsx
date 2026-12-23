@@ -6,8 +6,8 @@ import { Hypnogram, stageTotals } from '../../../charts/Hypnogram.js'
 import { STAGE_LABEL_KEY } from '../../../charts/stage.js'
 import { stageOf } from '../../../data/nights.js'
 import type { Stage } from '../../../fixtures/july.js'
-import { formatClock, formatDuration, formatNumber, formatRecordedClock } from '../../../format.js'
-import { localMinutesOf, inWindow, WIDE_WINDOW } from '../../../charts/schedule.js'
+import { formatClock, formatDuration, formatNumber } from '../../../format.js'
+import { exactLocalMinutesOf, inWindow, WIDE_WINDOW } from '../../../charts/schedule.js'
 import type { NightPageData } from '../../../data/useNightPage.js'
 import { NightTraces } from '../NightTraces.js'
 import { FigureRow, FigureRows } from '../../../components/FigureRow.js'
@@ -72,13 +72,13 @@ export function NightThrough({ page, chosenSource }: { page: NightPageData, chos
     const atMs = key === 'firstDeep' ? stageTiming.firstDeepAtMs : key === 'firstRem' ? stageTiming.firstRemAtMs : null
     const note = key === 'cycles'
       ? t('sleep.night.through.cycleNote')
-      : atMs === null ? undefined : t('sleep.night.through.afterOnset', { clock: formatRecordedClock(atMs, night.startOffsetMinutes) })
+      : atMs === null ? undefined : t('sleep.night.through.afterOnset', { clock: formatClock(exactLocalMinutesOf(night.localDate, atMs, night.startOffsetMinutes)) })
     return [{
       key, label: t(`sleep.night.through.${key}`), figure, note,
       value: formatFigureValue(figure, figure.value, language, t),
       verdict: verdictLine(figure, language, t) ?? t('glance.usual.none'),
     }]
-  }), [stageTiming, night.startOffsetMinutes, language, t])
+  }), [stageTiming, night.localDate, night.startOffsetMinutes, language, t])
 
   // Under the trace only while the night's lowest sat below the resting rate: "below" would contradict a dip of 0 or less.
   const dipText = heartRateDip.value === null || heartRateDip.value <= 0 ? null : formatFigureValue(heartRateDip, heartRateDip.value, language, t)
@@ -104,7 +104,7 @@ export function NightThrough({ page, chosenSource }: { page: NightPageData, chos
   const awakeDiffers = awakeLane !== undefined && awake.value !== null && Math.round(awake.value) !== awakeLane
 
   const bedMinutes = inWindow(
-    localMinutesOf(night.localDate, night.startMs, night.startOffsetMinutes), WIDE_WINDOW)
+    exactLocalMinutesOf(night.localDate, night.startMs, night.startOffsetMinutes), WIDE_WINDOW)
   const label = t('sleep.night.through.label')
   const anyTrace = [traces.heartRate, traces.hrv, traces.spo2].some((trace) => trace.stat.mean !== null)
   if (segments.length === 0 && !anyTrace) return null
@@ -114,7 +114,7 @@ export function NightThrough({ page, chosenSource }: { page: NightPageData, chos
       {segments.length > 0 && (
         <>
           <BasisContext.Provider value={legendId}>
-            <Hypnogram segments={segments} startLabel={t('common.bedLabel', { time: formatClock(bedMinutes) })}
+            <Hypnogram segments={segments} endMs={night.endMs - night.startMs} startLabel={t('common.bedLabel', { time: formatClock(bedMinutes) })}
               startClock={bedMinutes} label={label} totals={false} />
           </BasisContext.Provider>
           <ul className="detail-legend" id={legendId}>

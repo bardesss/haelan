@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { AnnotatePanel } from '../../components/AnnotatePanel.js'
 import type { Night } from '../../data/useNights.js'
 import { useSourceNames } from '../../data/useSourceNames.js'
-import { formatRecordedClock } from '../../format.js'
+import { formatClock } from '../../format.js'
+import { exactLocalMinutesOf } from '../../charts/schedule.js'
 
 /**
  * Every one of this date's sleep sessions this source produced - both the ones the night below
@@ -18,7 +19,7 @@ import { formatRecordedClock } from '../../format.js'
  *
  * Each row is named the way the workout page names a workout: the source that recorded it and its
  * own clock times ("Pixel Watch · 00:08–07:09"), read in the wall clock it was recorded in
- * (formatRecordedClock). The sync id it used to show is what the data calls the recording, but no
+ * and rounded to the minute as the page's header rounds the night's. The sync id it used to show is what the data calls the recording, but no
  * reader recognises one, and two recordings of one night are told apart by when they ran. The
  * button's words are the workout page's (`common.annotate`), one wording for one action.
  *
@@ -42,16 +43,18 @@ import { formatRecordedClock } from '../../format.js'
 export function NightSessions({ night }: { night: Night }): ReactNode {
   const { t } = useTranslation()
   const { nameOf } = useSourceNames()
+  const rowId = useId()
   const [openSessionId, setOpenSessionId] = useState<string | null>(null)
   const source = nameOf(night.sourceId)
   const spans = new Map((night.sessionSpans ?? []).map((span) => [span.id, span]))
+  const clock = (utcMs: number, offsetMinutes: number) => formatClock(exactLocalMinutesOf(night.localDate, utcMs, offsetMinutes))
   // A session with no span (a response from before the field existed) still gets its source.
   const labelOf = (sessionId: string): string => {
     const span = spans.get(sessionId)
     return span === undefined ? source : t('sleep.night.sessions.recording', {
       source,
-      start: formatRecordedClock(span.startMs, span.startOffsetMinutes),
-      end: formatRecordedClock(span.endMs, span.endOffsetMinutes),
+      start: clock(span.startMs, span.startOffsetMinutes),
+      end: clock(span.endMs, span.endOffsetMinutes),
     })
   }
 
@@ -62,11 +65,13 @@ export function NightSessions({ night }: { night: Night }): ReactNode {
           const excluded = night.excludedSessions.includes(sessionId)
           return (
             <li key={sessionId} className="night-session">
-              <span className="night-session-label">{labelOf(sessionId)}</span>
+              <span className="night-session-label" id={`${rowId}-${sessionId}`}>{labelOf(sessionId)}</span>
               {excluded
                 ? <span className="night-session-excluded">{t('sleep.night.sessions.excluded')}</span>
                 : (
-                  <button type="button" className="button" onClick={() => setOpenSessionId(sessionId)}>
+                  // Described by its row's name: several recordings of one night give several buttons of the same words.
+                  <button type="button" className="button" aria-describedby={`${rowId}-${sessionId}`}
+                    onClick={() => setOpenSessionId(sessionId)}>
                     {t('common.annotate')}
                   </button>
                 )}

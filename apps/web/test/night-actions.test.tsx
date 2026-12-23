@@ -100,6 +100,23 @@ describe('the night\'s sessions', () => {
     expect(container?.querySelectorAll('.night-session')).toHaveLength(3)
   })
 
+  // The page's header prints the night's bed and wake as derive/sleep.ts rounds them; a row that cut
+  // the seconds off instead named the same 23:15:30 a minute earlier.
+  it('rounds a recording\'s clock times to the minute, as the header above it does', () => {
+    const at = (h: number, m: number, s: number, day = 2) => Date.UTC(2026, 7, day, h, m, s)
+    mount({ ...NIGHT, sessionIds: ['s1'], excludedSessions: [], sessionSpans: [
+      { id: 's1', startMs: at(21, 15, 30), endMs: at(5, 1, 30, 3), startOffsetMinutes: 120, endOffsetMinutes: 120 },
+    ] })
+    expect(container?.querySelector('.night-session-label')?.textContent).toBe('watch · 23:16–07:02')
+  })
+
+  it('says which recording each button acts on, to a reader who cannot see the row', () => {
+    mount(NIGHT)
+    const described = [...(container?.querySelectorAll('.night-session button') ?? [])]
+      .map((el) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent)
+    expect(described).toEqual(['watch · 23:15–03:00', 'watch · 03:10–07:02'])
+  })
+
   // A row names its recording the way the workout page names a workout, by who recorded it and
   // its own clock times, never by the sync id no reader recognises; the button reads as the
   // workout's does.

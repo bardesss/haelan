@@ -67,7 +67,8 @@ export function NightWeek({ page }: { page: NightPageData }) {
   const variabilityTone = verdictTone(variability.judged, variability.standing)
   // The usual in the one range format every page prints (formatFigureRange, through variedLine):
   // spaced dash, the unit once after the high.
-  const variabilityLine = variedLine(variability, variability.baseline,
+  // None at all in a week with too few nights for one: "varied ±—" says nothing.
+  const variabilityLine = variability.value === null ? null : variedLine(variability, variability.baseline,
     { plain: 'sleep.night.week.variability', usual: 'sleep.night.week.variabilityUsual' }, language, t)
 
   const zeroLineValue = formatDuration(balance.zeroLine.minutes, language)
@@ -88,13 +89,15 @@ export function NightWeek({ page }: { page: NightPageData }) {
     <>
       {scheduleNights !== null && (
         <Card span={span} label={scheduleLabel}>
-          <BasisContext.Provider value={variabilityId}>
+          <BasisContext.Provider value={variabilityLine === null ? undefined : variabilityId}>
             <SleepSchedule nights={scheduleNights} showNaps={false} label={scheduleLabel} usualBands={usualBands} />
           </BasisContext.Provider>
-          <p id={variabilityId}
-            className={variabilityTone === null ? 'detail-verdict' : `detail-verdict ${variabilityTone}`}>
-            {variabilityLine}
-          </p>
+          {variabilityLine !== null && (
+            <p id={variabilityId}
+              className={variabilityTone === null ? 'detail-verdict' : `detail-verdict ${variabilityTone}`}>
+              {variabilityLine}
+            </p>
+          )}
         </Card>
       )}
       {hasBalance && (

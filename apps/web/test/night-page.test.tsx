@@ -80,12 +80,14 @@ function stubFetch(night: NightAnswer = NO_SUCH_NIGHT, heartRate: unknown[] = []
   restoreFetch = () => { globalThis.fetch = original }
 }
 
-async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?: NightAnswer, heartRate?: unknown[]): Promise<HTMLDivElement> {
+async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?: NightAnswer, heartRate?: unknown[],
+  previous?: NightPageData): Promise<HTMLDivElement> {
   stubFetch(night, heartRate)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   client.setQueryData(sourceNamesKey('p1'), { items: [] })
   if (page !== null) client.setQueryData(nightPageKey('p1', NIGHT_DATE), page)
+  if (previous !== undefined) client.setQueryData(nightPageKey('p1', NIGHT_PREVIOUS), previous)
   act(() => {
     root!.render(<I18nProvider lng={lng}><QueryClientProvider client={client}><NightDetail /></QueryClientProvider></I18nProvider>)
   })
@@ -129,6 +131,19 @@ describe('the night page\'s top', () => {
     const host = await mount(nightPageFixture())
     act(() => { button(host, 'Previous night')!.click() })
     expect(window.location.pathname + window.location.search).toBe(`/sleep/night/${NIGHT_PREVIOUS}?source=phone`)
+  })
+
+  // Both nights in the cache, so the page swaps one payload for the other without a loading state
+  // in between, and whatever a section kept in its own state came along.
+  it('closes an open recording\'s panel when the reader goes to another night', async () => {
+    const page = nightPageFixture()
+    const host = await mount(page, 'en', undefined, undefined,
+      { ...page, localDate: NIGHT_PREVIOUS, night: { ...page.night!, localDate: NIGHT_PREVIOUS } })
+    act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    act(() => { navigate(`/sleep/night/${NIGHT_PREVIOUS}`) })
+    expect(text(host, '.night-session-label')).toBeDefined()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('disables the arrow with no night behind it', async () => {
@@ -381,6 +396,17 @@ describe('the night page\'s week', () => {
     const host = await mount(nightPageFixture())
     const describedBy = host.querySelector('[role="img"][aria-label="Sleep schedule"]')!.getAttribute('aria-describedby')
     expect(document.getElementById(describedBy ?? '')?.textContent).toBe('Bedtime varied ±28\u00a0min this week · your usual ±20 – 35\u00a0min')
+  })
+
+  // Under four nights in the week there is no variability to print (derive's own floor), and the line
+  // printed the absent dash as if it were a figure.
+  it('leaves the variability line out in a week with no variability, and describes the chart by nothing', async () => {
+    const page = nightPageFixture()
+    const variability = { ...page.figures.bedtimeVariability, value: null, standing: null, judged: null }
+    const host = await mount({ ...page, figures: { ...page.figures, bedtimeVariability: variability } })
+    const chart = host.querySelector('[role="img"][aria-label="Sleep schedule"]')!
+    expect(chart.closest('.card')?.textContent).not.toContain('Bedtime varied')
+    expect(chart.getAttribute('aria-describedby')).toBeNull()
   })
 
   it('hides the schedule card when neither bedtime nor waketime carries a strip', async () => {
@@ -835,6 +861,34 @@ describe('the night page\'s stage timing', () => {
     expect(notes(host)).toEqual([
       'na het inslapen, om 01:00', 'na het inslapen, om 03:03', 'een cyclus: licht, diep en REM, ongeveer 90 min',
     ])
+  })
+
+  // Fitbit cuts its stages on the half minute. The table counted each stage from a bed time already
+  // rounded, so on such a night a stage on the hour read a minute past it.
+  it('lists a stage at the minute it came, on a night that began on the half minute', async () => {
+    const page = nightPageFixture()
+    const night = { ...page.night!, startMs: page.night!.startMs + 30_000 }
+    const host = await mount({ ...page, night })
+    const deep = [...host.querySelectorAll('tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent))
+      .find((cells) => cells[2] === 'Deep')
+    expect(deep?.[0]).toBe('01:00')
+    expect(notes(host)[0]).toBe('after falling asleep, at 01:00')
+  })
+
+  it('names a stage that began on the half minute at the minute the table lists it', async () => {
+    const page = nightPageFixture()
+    const stageTiming = { ...page.stageTiming, firstDeepAtMs: page.stageTiming.firstDeepAtMs! + 30_000 }
+    const host = await mount({ ...page, stageTiming })
+    expect(notes(host)[0]).toBe('after falling asleep, at 01:01')
+  })
+
+  it('runs the stages to the night\'s end, where its traces end, when the last stage stops short of it', async () => {
+    const page = nightPageFixture()
+    const night = { ...page.night!, endMs: page.night!.endMs + 20 * 60_000 }
+    const host = await mount({ ...page, night })
+    const chart = host.querySelector<HTMLDivElement>('[role="img"][aria-label="The night"]')!
+    const [axis] = (echarts.getInstanceByDom(chart)!.getOption() as { xAxis: { min: number, max: number }[] }).xAxis
+    expect(axis!.max - axis!.min).toBe((night.endMs - night.startMs) / 60_000)
   })
 
   it('leaves a first row\'s clock out when the server sent no instant for it', async () => {
