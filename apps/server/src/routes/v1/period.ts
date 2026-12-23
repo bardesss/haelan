@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify'
-import { balanceOf, balanceWeeks, carriedByOf, countsOf, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
+import { balanceOf, balanceWeeks, carriedByOf, countsOf, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
 import type {
-  ActivityPeriod, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
+  ActivityPeriod, BodyFigure, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
+  WeightPeriod,
 } from '@haelan/core'
 import {
   personAndToday, personIdOf, personQueryOf, requireString, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull, roundTo,
@@ -250,6 +251,64 @@ export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
   }
 }
 
+/** A weight to 100 g and a share to 0.1 point, the units the Weight page prints. Adding 0 turns a -0 into 0. */
+function roundBody(unit: BodyFigure['unit'], value: number): number {
+  return (unit === 'grams' ? Math.round(value / 100) * 100 : roundTo(1, value)) + 0
+}
+
+const roundBodyOrNull = (unit: BodyFigure['unit'], value: number | null) => (value === null ? null : roundBody(unit, value))
+
+const roundLinePoints = (unit: BodyFigure['unit'], points: BodyFigure['points']) =>
+  points.map((p) => ({ ...p, reading: roundBody(unit, p.reading), line: roundBody(unit, p.line) }))
+
+function roundBodyFigure(f: BodyFigure): BodyFigure {
+  return {
+    ...f, value: roundBody(f.unit, f.value), change: roundBodyOrNull(f.unit, f.change), points: roundLinePoints(f.unit, f.points),
+  }
+}
+
+/**
+ * The Weight overview at the wire's precision. The rest's value is taken again as the rounded weight
+ * less the rounded fat, so the printed parts add up to the printed weight, and the standing from the
+ * rounded change and edges, so it agrees with the numbers beside it. `direction` stays: core decided
+ * it on the exact values, against the person's own swings, which are not sent.
+ */
+export function roundWeightPeriod(p: WeightPeriod): WeightPeriod {
+  const weight = p.weight === null ? null : roundBodyFigure(p.weight)
+  const figures = p.parts.map(roundBodyFigure)
+  const fatMass = figures.find((f) => f.metric === 'fat_mass')
+  const parts = figures.map((f) => (
+    f.metric === 'rest_mass' && weight !== null && fatMass !== undefined ? { ...f, value: weight.value - fatMass.value } : f
+  ))
+  let usual: WeightPeriod['usual'] = null
+  if (p.usual !== null) {
+    const low = roundBody('grams', p.usual.low)
+    const high = roundBody('grams', p.usual.high)
+    const change = weight?.change ?? null
+    const standing = p.usual.standing === null || change === null ? null : standingOfChange(change, low, high)
+    usual = { ...p.usual, low, high, standing }
+  }
+  const month = <M extends { mean: number }>(m: M): M => ({ ...m, mean: roundBody('grams', m.mean) })
+  return {
+    ...p,
+    weight,
+    usual,
+    yearAgo: {
+      line: roundBodyOrNull('grams', p.yearAgo.line),
+      change: roundBodyOrNull('grams', p.yearAgo.change),
+      points: roundLinePoints('grams', p.yearAgo.points),
+    },
+    last: p.last === null ? null : { ...p.last, value: roundBody('grams', p.last.value) },
+    parts,
+    months: p.months.map(month),
+    highest: p.highest === null ? null : month(p.highest),
+    lowest: p.lowest === null ? null : month(p.lowest),
+    readings: p.readings.map((r) => ({
+      ...r, weight: roundBodyOrNull('grams', r.weight), bodyFat: roundBodyOrNull('percent', r.bodyFat),
+    })),
+  }
+}
+
 const isFigure = (value: unknown): value is PeriodFigure =>
   typeof value === 'object' && value !== null && 'daily' in value && 'counts' in value && 'precision' in value
 
@@ -308,9 +367,9 @@ function periodQuery(query: PeriodQuery): { range: PeriodRange, anchor: string, 
 }
 
 /**
- * The overview reads: a week, month, three months or year of Sleep, Activity, Recovery or Health.
- * Hashed rather than stamped, as the detail pages are: a Sleep or Activity body mixes sessions and
- * daily rows, and the others keep to the same rule.
+ * The overview reads: a week, month, three months or year of Sleep, Activity, Recovery, Health or
+ * Weight. Hashed rather than stamped, as the detail pages are: a Sleep or Activity body mixes
+ * sessions and daily rows, and the others keep to the same rule.
  */
 export function registerPeriodRoutes(app: FastifyInstance): void {
   app.get<{ Params: PersonParams, Querystring: PeriodQuery }>('/p/:personId/sleep/period', async (request, reply) => {
@@ -342,5 +401,13 @@ export function registerPeriodRoutes(app: FastifyInstance): void {
     const { range, anchor, source } = periodQuery(request.query)
     const period = personQueryOf(request).healthPeriod({ range, anchor, today, source })
     return sendHashed(reply, request, trimForWire(roundHealthPeriod(period), range))
+  })
+
+  // Not trimmed: a Weight body has no PeriodFigure, and the page draws every point it carries.
+  app.get<{ Params: PersonParams, Querystring: PeriodQuery }>('/p/:personId/weight/period', async (request, reply) => {
+    const { today } = personAndToday(app, personIdOf(request))
+    const { range, anchor, source } = periodQuery(request.query)
+    const period = personQueryOf(request).weightPeriod({ range, anchor, today, source })
+    return sendHashed(reply, request, roundWeightPeriod(period))
   })
 }

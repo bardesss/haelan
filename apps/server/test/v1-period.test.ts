@@ -1,9 +1,13 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { DERIVATION_VERSION, highOf, insertSample, lowOf, periodBounds, PersonQuery, schema, shiftLocalDate } from '@haelan/core'
-import type { ActivityPeriod, HealthPeriod, PeriodFigure, PeriodStripPoint, RecoveryDay, RecoveryPeriod, SleepPeriod } from '@haelan/core'
+import type {
+  ActivityPeriod, BodyFigure, HealthPeriod, PeriodFigure, PeriodStripPoint, RecoveryDay, RecoveryPeriod, SleepPeriod, WeightPeriod,
+} from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
-import { roundActivityPeriod, roundHealthPeriod, roundPeriodFigure, roundRecoveryPeriod, roundSleepPeriod } from '../src/routes/v1/period.ts'
+import {
+  roundActivityPeriod, roundHealthPeriod, roundPeriodFigure, roundRecoveryPeriod, roundSleepPeriod, roundWeightPeriod,
+} from '../src/routes/v1/period.ts'
 
 let harness: Harness | null = null
 afterEach(async () => { await harness?.cleanup(); harness = null })
@@ -845,5 +849,139 @@ describe('roundActivityPeriod', () => {
     }))
     // 42.2 against 41.3 is a rise of 0.9, short of a whole point.
     expect(rounded.vo2max).toMatchObject({ latest: 42.2, earlier: 41.3, trend: 'steady' })
+  })
+})
+
+/** A weight period with only what a test names; the rest is the empty answer. */
+function weightPeriod(over: Partial<WeightPeriod> = {}): WeightPeriod {
+  return {
+    period: { range: 'month', from: '2026-08-01', to: '2026-08-31', today: '2026-09-10', periodDays: 31, daysSoFar: 31, partial: false },
+    weight: null, usual: null, usualReason: null, yearAgo: { line: null, change: null, points: [] }, last: null,
+    parts: [], months: [], highest: null, lowest: null, readings: [],
+    method: { smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8 },
+    ...over,
+  }
+}
+
+function bodyFigure(over: Partial<BodyFigure> = {}): BodyFigure {
+  return {
+    metric: 'weight', unit: 'grams', value: 80_000, lastDate: '2026-08-31', change: -400, since: null, direction: 'down',
+    reason: null, stale: false, points: [], ...over,
+  }
+}
+
+const usualOfChange = (low: number, high: number) => (
+  { low, high, window: { unit: 'month' as const, count: 6, from: '2026-02-01', to: '2026-07-31' }, periods: 6, standing: 'more' as const }
+)
+
+describe('roundWeightPeriod', () => {
+  it('takes the standing from the rounded numbers', () => {
+    const sent = roundWeightPeriod(weightPeriod({ weight: bodyFigure({ change: -349 }), usual: usualOfChange(-304, 120) }))
+    expect([sent.weight!.change, sent.usual!.low, sent.usual!.high]).toEqual([-300, -300, 100])
+    expect(sent.usual!.standing).toBe('within')
+  })
+
+  it('keeps a standing core left null, and the direction decided on exact values', () => {
+    const sent = roundWeightPeriod(weightPeriod({
+      weight: bodyFigure({ change: -349, direction: 'steady' }), usual: { ...usualOfChange(-304, 120), standing: null },
+    }))
+    expect(sent.usual!.standing).toBeNull()
+    expect(sent.weight!.direction).toBe('steady')
+  })
+
+  it('makes fat and the rest add up to the weight as printed', () => {
+    // Each rounded on its own, the rest would be 60000 and the two parts 100 g short of 80100.
+    const sent = roundWeightPeriod(weightPeriod({
+      weight: bodyFigure({ value: 80_060 }),
+      parts: [
+        bodyFigure({ metric: 'body_fat', unit: 'percent', value: 25.04 }),
+        bodyFigure({ metric: 'fat_mass', value: 20_040 }),
+        bodyFigure({ metric: 'rest_mass', value: 60_020, change: -151 }),
+      ],
+    }))
+    expect([sent.weight!.value, sent.parts[1]!.value, sent.parts[2]!.value]).toEqual([80_100, 20_000, 60_100])
+    expect(sent.parts[2]!.change).toBe(-200)
+  })
+
+  it('never sends a negative zero', () => {
+    const sent = roundWeightPeriod(weightPeriod({
+      weight: bodyFigure({ change: -30 }),
+      parts: [bodyFigure({ metric: 'body_fat', unit: 'percent', value: 25, change: -0.01 })],
+      yearAgo: { line: null, change: -49, points: [] },
+    }))
+    for (const value of [sent.weight!.change, sent.parts[0]!.change, sent.yearAgo.change]) expect(Object.is(value, 0)).toBe(true)
+  })
+})
+
+describe('GET /weight/period', () => {
+  /** A weigh-in and a body fat reading every day, none of them a round number. */
+  function seedBody(h: Harness, from: string, to: string): void {
+    h.app.haelan.instance.db.transaction(() => {
+      let i = 0
+      for (let d = from; d <= to; d = shiftLocalDate(d, 1)) {
+        seedDailyAgg(h, d, 'weight', 'last', 80_037 - i * 3 + (i % 3) * 173)
+        seedDailyAgg(h, d, 'body_fat', 'last', 24.137 + (i % 5) * 0.219)
+        i += 1
+      }
+    })
+  }
+
+  it('answers the weight period rounded to 100 g and 0.1 percent', async () => {
+    const { h, token } = await started()
+    seedBody(h, '2025-01-01', '2026-09-10')
+    const response = await get(h, token, '/weight/period?range=month&anchor=2026-08-14')
+    expect(response.statusCode).toBe(200)
+    const body: WeightPeriod = response.json()
+    expect(body.period).toMatchObject({ range: 'month', from: '2026-08-01', to: '2026-08-31' })
+    expect(body.parts.map((p) => p.metric)).toEqual(['body_fat', 'fat_mass', 'rest_mass'])
+    const figures = [body.weight!, ...body.parts]
+    const inUnit = (unit: BodyFigure['unit']) => figures.filter((f) => f.unit === unit)
+      .flatMap((f) => [f.value, f.change!, ...f.points.flatMap((p) => [p.reading, p.line])])
+    const grams = [
+      ...inUnit('grams'), body.usual!.low, body.usual!.high, body.yearAgo.line!, body.yearAgo.change!,
+      ...body.yearAgo.points.flatMap((p) => [p.reading, p.line]), body.last!.value,
+      ...body.months.map((m) => m.mean), body.highest!.mean, body.lowest!.mean, ...body.readings.map((r) => r.weight!),
+    ]
+    const percents = [...inUnit('percent'), ...body.readings.map((r) => r.bodyFat!)]
+    expect(body.yearAgo.points.length).toBeGreaterThan(20)
+    expect(grams.length).toBeGreaterThan(200)
+    expect(grams.filter((v) => v === null || v % 100 !== 0)).toEqual([])
+    expect(percents.length).toBeGreaterThan(60)
+    expect(percents.filter((v) => v === null || v !== Number(v.toFixed(1)))).toEqual([])
+    expect(body.weight!.value).toBe(body.parts[1]!.value + body.parts[2]!.value)
+  })
+
+  it('answers 304 to a matching ETag', async () => {
+    const { h, token } = await started()
+    seedBody(h, '2026-08-01', '2026-09-10')
+    const first = await get(h, token, `/weight/period?range=week&anchor=${WEEK}`)
+    expect(first.statusCode).toBe(200)
+    const again = await get(h, token, `/weight/period?range=week&anchor=${WEEK}`, { 'if-none-match': first.headers.etag as string })
+    expect(again.statusCode).toBe(304)
+  })
+
+  it('treats source=all as no source', async () => {
+    const { h, token } = await started()
+    seedBody(h, '2026-08-01', '2026-09-10')
+    const bare = await get(h, token, `/weight/period?range=week&anchor=${WEEK}`)
+    expect(bare.statusCode).toBe(200)
+    expect((await get(h, token, `/weight/period?range=week&anchor=${WEEK}&source=all`)).body).toBe(bare.body)
+  })
+
+  it('refuses range=day with 400', async () => {
+    const { h, token } = await started()
+    const response = await get(h, token, '/weight/period?range=day&anchor=2026-09-01')
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({ error: { kind: 'config' } })
+  })
+
+  it('keeps a year under 250 kB', async () => {
+    const { h, token } = await started()
+    seedBody(h, '2021-01-01', '2025-12-31')
+    const response = await get(h, token, '/weight/period?range=year&anchor=2025-06-01')
+    expect(response.statusCode).toBe(200)
+    const body: WeightPeriod = response.json()
+    expect([body.readings.length, body.months.length, body.parts.length]).toEqual([365, 60, 3])
+    expect(Buffer.byteLength(response.body)).toBeLessThan(250_000)
   })
 })
