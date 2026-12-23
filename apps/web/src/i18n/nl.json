@@ -1015,7 +1015,6 @@
       },
       "morning": {
         "label": "De ochtend erna",
-        "labelDated": "Herstel op {{date}}",
         "restingHeartRate": "Rusthartslag",
         "heartRateDip": "Hartslagdaling in slaap",
         "hrv": "HRV",

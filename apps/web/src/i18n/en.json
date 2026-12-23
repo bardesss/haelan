@@ -1015,7 +1015,6 @@
       },
       "morning": {
         "label": "The morning after",
-        "labelDated": "Recovery on {{date}}",
         "restingHeartRate": "Resting heart rate",
         "heartRateDip": "Sleeping heart-rate dip",
         "hrv": "HRV",
