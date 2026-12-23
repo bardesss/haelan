@@ -9,6 +9,31 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.25.0](https://github.com/bardesss/haelan/compare/v2.24.2...v2.25.0) (2026-12-23)
+
+
+### Features
+
+* ECG results and rhythm alerts on the Health page ([#527](https://github.com/bardesss/haelan/issues/527)) ([3c11259](https://github.com/bardesss/haelan/commit/3c11259f1411c9c70fd87881ed07e678f702e94a))
+* mark estimated HRV and oxygen days ([#541](https://github.com/bardesss/haelan/issues/541)) ([088e441](https://github.com/bardesss/haelan/commit/088e441bf70f65f2f9ef1ad78f11367caac1cedc))
+* the Health page as a vitals check ([#507](https://github.com/bardesss/haelan/issues/507)) ([92c954e](https://github.com/bardesss/haelan/commit/92c954e11b5f89ec013eaf28c9bc6fa290c839c2))
+* the health period read, five vitals against your usual ([#501](https://github.com/bardesss/haelan/issues/501)) ([d619761](https://github.com/bardesss/haelan/commit/d619761c091b50ba9092201b6316827d6ad72fd7))
+
+
+### Bug Fixes
+
+* **android:** replace the deprecated encrypted storage ([#553](https://github.com/bardesss/haelan/issues/553)) ([04e514d](https://github.com/bardesss/haelan/commit/04e514d54543a090df6dd5e891adea95df969306))
+* **deps:** pull minimatch past the prototype key cache advisory ([#499](https://github.com/bardesss/haelan/issues/499)) ([2c7c998](https://github.com/bardesss/haelan/commit/2c7c99802fa9722aabbe88ebba5379c770f901c5))
+* keep an excluded HRV or oxygen day empty ([#545](https://github.com/bardesss/haelan/issues/545)) ([e694705](https://github.com/bardesss/haelan/commit/e694705a6fb45bc669ed2523d012f6da5b8b815b)), refs [#533](https://github.com/bardesss/haelan/issues/533)
+* keep stage times right on the night the clocks change ([#554](https://github.com/bardesss/haelan/issues/554)) ([ddb9818](https://github.com/bardesss/haelan/commit/ddb9818935bf3bbfae620be58ffe1ac2947db14f))
+* leave out yesterday's readings on today's Night page ([#546](https://github.com/bardesss/haelan/issues/546)) ([1ba4111](https://github.com/bardesss/haelan/commit/1ba41111583f0d331593786928ef5df4bdca0ce4))
+* list an ECG that has no result ([#543](https://github.com/bardesss/haelan/issues/543)) ([9e90a57](https://github.com/bardesss/haelan/commit/9e90a57095b57b8127581d0f082700b55b2b7ea6)), refs [#519](https://github.com/bardesss/haelan/issues/519)
+* **web:** chart, Night page and Records bugs found in review ([#531](https://github.com/bardesss/haelan/issues/531)) ([2bed8c0](https://github.com/bardesss/haelan/commit/2bed8c0bbf8115d74d77d8c26d3abe042ea8ef5f))
+* **web:** fit month names and figure labels on a phone ([#513](https://github.com/bardesss/haelan/issues/513)) ([0f22a6c](https://github.com/bardesss/haelan/commit/0f22a6c25bf937b55b56458451bd5d83f732ea48)), refs [#505](https://github.com/bardesss/haelan/issues/505)
+* **web:** keep figure units inside their column at 320px ([#542](https://github.com/bardesss/haelan/issues/542)) ([9c8a42d](https://github.com/bardesss/haelan/commit/9c8a42d3a7adf7612f788595192bf415200b1f23))
+* **web:** keep the day panel's verdict readable on a phone ([#551](https://github.com/bardesss/haelan/issues/551)) ([a959c71](https://github.com/bardesss/haelan/commit/a959c71fb161395e6912f7e6080dfae86e695945))
+* **web:** set the page language to the one the app shows ([#532](https://github.com/bardesss/haelan/issues/532)) ([decf64f](https://github.com/bardesss/haelan/commit/decf64f55a4b6d934baca8a16bde22fa8a240fc9))
+
 ## [2.24.2](https://github.com/bardesss/haelan/compare/v2.24.1...v2.24.2) (2026-12-01)
 
 
