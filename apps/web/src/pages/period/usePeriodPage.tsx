@@ -25,6 +25,13 @@ import { periodLine } from './periodLine.js'
 
 const NO_DATES: string[] = Object.freeze([]) as never[]
 
+/** The days the period is drawn over, for last year's overlay: a hero's own, or what a page without one says. */
+type HeroDates<D> = [D] extends [{ hero: PeriodFigure }]
+  ? { heroDatesOf?: (data: D) => string[] }
+  : { heroDatesOf: (data: D) => string[] }
+
+const dailyDates = (data: object): string[] => (data as { hero: PeriodFigure }).hero.daily.map((point) => point.from)
+
 /**
  * The first half of an overview page's shell (Sleep, Activity; PATTERNS.md's "Overview pages"): the
  * controls, and the source resolved against the sources this person has before anything is asked
@@ -58,7 +65,7 @@ type PeriodSource = ReturnType<typeof usePeriodSource>
  * `alone` puts a body in a single card under the header, in the detail page's root (PATTERNS.md's
  * page shell), for any other state.
  */
-export function usePeriodShell<D extends { hero: PeriodFigure }>(o: {
+export function usePeriodShell<D extends object>(o: {
   title: string
   page: PeriodSource
   query: { data: D | undefined, isError: boolean, error: unknown, refetch: () => unknown }
@@ -67,7 +74,7 @@ export function usePeriodShell<D extends { hero: PeriodFigure }>(o: {
    *  (Recovery's once-a-day readings, which the catalogue keeps as 'last'). */
   exportAgg?: DailyAgg
   lastYearGroups: readonly MetricGroup[]
-}) {
+} & HeroDates<D>) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const session = useSession()
@@ -75,7 +82,8 @@ export function usePeriodShell<D extends { hero: PeriodFigure }>(o: {
   const { data } = o.query
   const range = { from: controls.from, to: controls.to, source }
 
-  const heroDates = useMemo(() => data?.hero.daily.map((point) => point.from) ?? NO_DATES, [data])
+  // Only a new payload makes new dates, so a page may pass a fresh arrow: a chart disposes itself on a new array.
+  const heroDates = useMemo(() => (data === undefined ? NO_DATES : (o.heroDatesOf ?? dailyDates)(data)), [data])
   const overlaid = controls.tab === 'week' || controls.tab === 'month'
   const lastYear = useLastYear(o.lastYearGroups, { ...range, to: controls.historicalTo }, heroDates, controls.compareYear === true && overlaid)
 

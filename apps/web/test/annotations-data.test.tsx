@@ -355,7 +355,7 @@ describe('useWriteOverride, applied true', () => {
     await settle()
     globalThis.fetch = original
 
-    expect(PERIOD_KINDS).toEqual(['sleep', 'activity', 'recovery', 'health'])
+    expect(PERIOD_KINDS).toEqual(['sleep', 'activity', 'recovery', 'health', 'weight'])
     expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual(PERIOD_KINDS.map(() => true))
   })
 
