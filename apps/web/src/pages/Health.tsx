@@ -198,7 +198,7 @@ export function Health() {
               hint={t(weekly ? 'health.period.hint.weekly' : 'health.period.hint.daily')}
               pointText={countOn} panel={panel} />
             <Card span={12}>
-              <div className="detail-minis health-rows">
+              <div className="detail-minis">
                 <PeriodFigureRows figures={data.vitals} labelOf={labelOf} noun="day" max={5} deviation={DEVIATION} onDayClick={onReading} linkOf={linkOf} />
               </div>
               <p className="dash-caption">{weekly ? t('health.period.lines.weekly') : t('health.period.lines.daily', { period })}</p>

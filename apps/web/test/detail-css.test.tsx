@@ -74,6 +74,14 @@ describe('the detail pages\' stylesheet', () => {
     expect(own).toMatch(/overflow-wrap:\s*anywhere/)
   })
 
+  // Issue 514: "13.7 breaths/min" is wider than its 125px column at 320px. A no-break space joins the
+  // number and the unit, which holds in running text but not between the items of a wrapping row.
+  it('lets a figure row unit wrap whole under its value', () => {
+    const own = all.filter((r) => r.media === null && r.selectors.includes('.figure-row-value')).map((r) => r.body).join(';')
+    expect(own).toMatch(/display:\s*flex/)
+    expect(own).toMatch(/flex-wrap:\s*wrap/)
+  })
+
   // One definition of a small uppercase label: FigureRow's label carries .label, and its own rule
   // must not restate the type with a different letter-spacing again.
   it('leaves a figure row label\'s type to .label', () => {
