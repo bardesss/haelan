@@ -5,8 +5,6 @@ import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import i18next from 'i18next'
-import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { MetricCard } from '../src/components/MetricCard.js'
 import type { SeriesPoint } from '../src/data/useSeries.js'
 import { queryKeys } from '../src/api/queryKeys.js'
@@ -14,11 +12,10 @@ import type { Session } from '../src/auth/session.js'
 import { dataTypesKey } from '../src/data/useDataTypes.js'
 import type { DataTypeChoice } from '../src/data/useDataTypes.js'
 
-// No I18nProvider in this file, on purpose, outside the basis count's own words: with no i18next
-// instance initialised, t()
-// falls back to returning the key it was asked for, so asserting on 'errorState.title' or on the
-// literal basisKey strings passed in below is asserting on the key MetricCard chose,
-// not on translated copy a locale file could change out from under this test.
+// No I18nProvider in this file, on purpose: with no i18next instance initialised, t() falls back to
+// returning the key it was asked for, so asserting on 'errorState.title' or on the literal basisKey
+// strings passed in below is asserting on the key MetricCard chose, not on translated copy a locale
+// file could change out from under this test.
 let container: HTMLDivElement | null = null
 let root: Root | null = null
 
@@ -134,17 +131,6 @@ describe('MetricCard', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK} points={[point(900, 0.9)]}
       basisKey="b">{(basis) => <span>{basis}</span>}</MetricCard>))
     expect(container!.textContent).toBe('b')
-  })
-
-  // What a basis line counts, over words of the test's own: every reporting day, the days the figure
-  // was computed from, one of them at the lowest coverage a derivation can write.
-  it('leads with the days the figure was computed from, not the worn subset of them', () => {
-    const i18n = i18next.createInstance()
-    void i18n.use(initReactI18next).init({ lng: 'en', resources: { en: { translation: { b: '{{reported}} of {{total}} days' } } } })
-    mount(<I18nextProvider i18n={i18n}>{withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
-      points={[0.9, 1 / 24, 0.9, 0.9].map((coverage) => point(900, coverage))} basisKey="b" basisValues={{ total: 7 }}>
-      {(basis) => <span>{basis}</span>}</MetricCard>)}</I18nextProvider>)
-    expect(container!.textContent).toBe('4 of 7 days')
   })
 
   // The Critical this component shipped once: Card renders `basis` unconditionally whenever it is

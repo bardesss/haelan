@@ -36,8 +36,7 @@ import type { SeriesPoint } from '../data/useSeries.js'
  * `Card` the basis unconditionally, on top of a tile card that already renders it through
  * `StatTile`, printed the same sentence twice, the second copy carrying the delta clause the first
  * lacked. There is no placement that is right for every caller, so there is no placement that is
- * right for a caller that says nothing, the same reasoning `worn` and `reported` are typed `never`
- * on `basisValues` rather than merely documented as reserved.
+ * right for a caller that says nothing.
  */
 export function MetricCard({ metric, query, points, span, label, basisPlacement, basisKey, basisValues, oneDayRange, after, children }: {
   metric: string
@@ -66,19 +65,7 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
   // value, and Card would otherwise print a second one above the label.
   basisPlacement: 'header' | 'body'
   basisKey: string
-  // reported stays reserved because MetricCard always overwrites it after the spread, so a caller's
-  // own copy could only ever be silently discarded.
-  //
-  // worn stays reserved for a different reason now: this component no longer computes one, and no
-  // basis template names one. A caller supplying it would therefore not be discarded, it would
-  // reach i18next and render, which is the only way back to a card leading with a worn count over
-  // a headline computed from every reporting day. Reserving it is what makes that unbuildable
-  // rather than merely absent today.
-  //
-  // count is not reserved: a caller whose basis counts something (a night count, a workout count)
-  // owns that clause outright and needs its own count to fill a plural i18next reads no other name
-  // for.
-  basisValues?: Record<string, unknown> & { worn?: never, reported?: never }
+  basisValues?: Record<string, unknown>
   // Rendered inside the Card shell in every branch, error, pending, empty and data alike: a card
   // link ("View activity") sits beside the metric content today and stayed visible through every
   // state before this component owned the shell, so folding the shell in must not make it vanish
@@ -157,14 +144,7 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
     )
   }
 
-  // No worn count is computed, and that is the point rather than an omission. A basis line leads
-  // with `reported`, because `reported` is the set the headline figure above it was computed from:
-  // a mean over four reporting days headed "3 of 7 days" states a count the number does not come
-  // from, and the reader has no way to see which of the two is the real basis.
-  //
-  // basisValues spreads first: reported is computed here from the same points that gated the states
-  // above, and a caller's own copy landing after it would silently overwrite it.
-  const basis = t(basisKey, { ...basisValues, reported: points.length })
+  const basis = t(basisKey, { ...basisValues })
 
   // children always receives the real basis string regardless of placement, since a 'body' caller
   // still needs it to hand to its own StatTile; only Card's own copy is conditional.
