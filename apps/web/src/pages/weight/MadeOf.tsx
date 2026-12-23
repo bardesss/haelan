@@ -55,7 +55,10 @@ export function MadeOf({ parts, range, period, labelOf }: {
             note={asOfWords(part, period, language, t) ?? undefined} />
         ))}
       </FigureRows>
-      <p className="dash-caption">{t('weight.period.madeOf.caption')}</p>
+      <p className="dash-caption">
+        {t('weight.period.madeOf.caption')}
+        {parts.some((part) => part.metric === 'rest_mass') && ` ${t('weight.period.madeOf.restCaption')}`}
+      </p>
     </Card>
   )
 }

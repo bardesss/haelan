@@ -100,7 +100,8 @@ export function Weight() {
     <div className="detail-page">
       {header}
       <div className="grid">
-        <WeightHero data={data} oneSource={source !== ALL_SOURCES} chart={chart} panel={open?.at === 'chart' ? panel : null} />
+        <WeightHero data={data} oneSource={source !== ALL_SOURCES} chart={chart}
+          comparing={compared !== null && compared.length > 0} panel={open?.at === 'chart' ? panel : null} />
         <MadeOf parts={data.parts} range={drawn} period={data.period} labelOf={labelOf} />
         <AllYears data={data} span={span} />
         <WeighIns weighIns={weighIns} range={drawn} span={span} expanded={expanded} onToggle={toggle}

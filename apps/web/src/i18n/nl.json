@@ -437,6 +437,7 @@
         "same": "hetzelfde als een jaar geleden"
       },
       "caption": "cirkels = wegingen · lijn = je afgevlakte gewicht",
+      "captionCompared": "cirkels = wegingen · lijn = je afgevlakte gewicht · gestippeld = vorig jaar",
       "hint": "tik op een weging voor de details",
       "madeOf": {
         "label": "Waar het uit bestaat",
@@ -445,7 +446,8 @@
         "percent": "{{label}} in procenten",
         "kilograms": "{{label}} in kilogram",
         "smoothed": "{{name}}, afgevlakt",
-        "caption": "Je weegschaal schat deze cijfers. De rest is alles wat geen vet is: spieren, botten, water en organen."
+        "caption": "Je weegschaal schat deze cijfers.",
+        "restCaption": "De rest is alles wat geen vet is: spieren, botten, water en organen."
       },
       "emptyTitle": "Nog geen gewicht",
       "emptyDetail": "Deze pagina vult zich zodra een weegschaal, Google Health of de telefoon-app je gewicht of vetpercentage doorgeeft.",

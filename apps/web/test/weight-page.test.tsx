@@ -226,6 +226,12 @@ describe('what it is made of', () => {
     expect(texts('.figure-row-value')).toEqual(['28.4 %'])
   })
 
+  it.each([['en', 'Your scale estimates these figures.'], ['nl', 'Je weegschaal schat deze cijfers.']])(
+    'explains the rest only beside its row (%s)', (lng, said) => {
+      made(MONTH.parts.slice(0, 1), 'month', lng)
+      expect(texts('.dash-caption')).toEqual([said])
+    })
+
   it('lets five rows stand side by side', () => {
     made([...MONTH.parts, ...MONTH.parts].slice(0, 5).map((part, i) => ({ ...part, metric: `m${i}` as BodyFigure['metric'] })))
     expect(container.querySelector('.detail-rows')?.getAttribute('data-columns')).toBe('5')
@@ -364,6 +370,7 @@ const press = (element: Element | null | undefined) => {
   })
 }
 const button = (text: string) => [...container.querySelectorAll('button')].find((candidate) => candidate.textContent === text)
+const chartCaption = () => container.querySelector('.period-hero-captions .dash-caption')?.textContent
 const tapCircle = (localDate: string) => act(() => { charts.at(-1)!.onPointClick(localDate) })
 
 const EXCLUDED_DAY = '2026-12-20'
@@ -716,7 +723,20 @@ describe('the states', () => {
     for (const range of ['3months', 'year'] as const) {
       await page({ period: weightPeriod({ period: RANGES[range] }) }, `${URL_OF[range]}&compare=year`)
       expect(charts.at(-1)!.lastYear, range).toBeNull()
+      expect(chartCaption(), range).not.toContain('dashed')
     }
+  })
+
+  it.each([
+    ['en', 'circles = weigh-ins · line = your smoothed weight', 'dashed = last year'],
+    ['nl', 'cirkels = wegingen · lijn = je afgevlakte gewicht', 'gestippeld = vorig jaar'],
+  ])('names the dashed line only while it is drawn (%s)', async (lng, caption, dashed) => {
+    await page({ period: weightPeriod() }, URL_OF.month, lng)
+    expect(chartCaption()).toBe(caption)
+    await page({ period: weightPeriod() }, `${URL_OF.month}&compare=year`, lng)
+    expect(chartCaption()).toBe(`${caption} · ${dashed}`)
+    await page({ period: weightPeriod({ yearAgo: { line: null, change: null, points: [] } }) }, `${URL_OF.month}&compare=year`, lng)
+    expect(chartCaption()).toBe(caption)
   })
 
   it('takes every number of how it works from the method', async () => {

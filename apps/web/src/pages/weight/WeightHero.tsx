@@ -13,17 +13,19 @@ import { asOfWords, changeLine, lastLine, usualLine, yearAgoLine } from './weigh
 /**
  * The Weight page's lead: PeriodHero's markup with the chart across the card under the words, and
  * every line plain, since the page calls no change good or bad. Without a weigh-in in the period it
- * says so and names the last one. Nothing at all for someone who never had one, unless a panel is open:
- * their only weigh-in may be excluded, and the panel is the way to put it back. A chosen source with
- * nothing at all does say so, since the archive may hold weigh-ins from another one.
+ * says so and names the last one. Nothing at all for someone who never had one, unless a panel opened
+ * from the chart is still open. A chosen source with nothing at all does say so, since the archive may
+ * hold weigh-ins from another one.
  */
-export function WeightHero({ data, oneSource = false, chart, panel }: {
+export function WeightHero({ data, oneSource = false, chart, comparing = false, panel }: {
   data: WeightPeriodData
   /** Whether the read is of one chosen source. */
   oneSource?: boolean
   /** The large chart, or null for a period with nothing to draw. */
   chart: ReactNode
-  /** The PointPanel of the open weigh-in, which the list opens too, so it can stand without a chart. */
+  /** Whether the chart draws last year's line, which the caption then names. */
+  comparing?: boolean
+  /** The PointPanel of a weigh-in opened from the chart, which can outlast it; the list draws its own. */
   panel: ReactNode
 }) {
   const { t, i18n } = useTranslation()
@@ -56,7 +58,7 @@ export function WeightHero({ data, oneSource = false, chart, panel }: {
             <>
               <BasisContext.Provider value={changeId}>{chart}</BasisContext.Provider>
               <div className="period-hero-captions">
-                <p className="dash-caption">{t('weight.period.caption')}</p>
+                <p className="dash-caption">{t(comparing ? 'weight.period.captionCompared' : 'weight.period.caption')}</p>
                 <p className="dash-caption period-hero-hint">{t('weight.period.hint')}</p>
               </div>
             </>

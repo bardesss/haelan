@@ -437,6 +437,7 @@
         "same": "the same as a year ago"
       },
       "caption": "circles = weigh-ins · line = your smoothed weight",
+      "captionCompared": "circles = weigh-ins · line = your smoothed weight · dashed = last year",
       "hint": "tap a weigh-in for its details",
       "madeOf": {
         "label": "What it is made of",
@@ -445,7 +446,8 @@
         "percent": "{{label}} in percent",
         "kilograms": "{{label}} in kilograms",
         "smoothed": "{{name}}, smoothed",
-        "caption": "Your scale estimates these figures. The rest is everything that is not fat: muscle, bone, water and organs."
+        "caption": "Your scale estimates these figures.",
+        "restCaption": "The rest is everything that is not fat: muscle, bone, water and organs."
       },
       "emptyTitle": "No weight yet",
       "emptyDetail": "This page fills in once a scale, Google Health or the phone app sends your weight or body fat.",
