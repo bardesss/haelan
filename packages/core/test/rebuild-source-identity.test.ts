@@ -44,9 +44,9 @@ describe('rebuild re-derives source identity', () => {
 
 // Every property below shares one lab: openRebuildLab pays for a fresh sqlite file and its seven
 // migrations exactly once for the whole file, and reset() between fast-check iterations clears
-// rows instead. seedRebuildable's own "one live database at a time" contract is a separate
-// mechanism scoped to itself; this lab is a second, independent handle, which is fine because
-// nothing here holds two of the SAME kind of handle open at once.
+// rows instead. It also runs with disk syncs off. seedRebuildable's own "one live database at a
+// time" contract is a separate mechanism scoped to itself; this lab is a second, independent
+// handle, which is fine because nothing here holds two of the SAME kind of handle open at once.
 const lab = openRebuildLab()
 afterAll(() => { lab.cleanup() })
 
@@ -83,13 +83,13 @@ const passesThrough = (ds: GeneratedDataSource): boolean =>
   ds.device === undefined && ds.application === undefined && ds.recordingMethod !== 'MANUAL'
 
 // Each fast-check run against the lab creates a sqlite savepoint's worth of work instead of a
-// fresh file: reset() deletes rows and reseeds, runRebuild does one transaction. The migration
-// cost that used to dominate seedRebuildable's per-call time is gone, which is why numRuns: 50
-// fits inside vitest's default 20s budget even under the full suite's parallelism (measured, see
-// the report). No per-test timeout override anywhere in this file: issue #32 raised four
-// sync-runner tests to their own SPRINT_BUDGET_MS instead of making their setup cheaper, and
-// issue #47 is open right now because those same tests flake on timeout again anyway. Where a
-// property does not fit the budget, it runs fewer cases instead; see the one below that does.
+// fresh file: reset() deletes rows and reseeds, runRebuild does one transaction. Neither pays for
+// migrations or waits for the disk (see openRebuildLab), which is why numRuns: 50 fits inside
+// vitest's default 20s budget even beside other suites on the same machine. No per-test timeout
+// override anywhere in this file: issue #32 raised four sync-runner tests to their own
+// SPRINT_BUDGET_MS instead of making their setup cheaper, and issue #47 is open right now because
+// those same tests flake on timeout again anyway. Where a property does not fit the budget, it
+// runs fewer cases instead; see the one below that does.
 describe('rebuild source identity, as a property', () => {
   test('no unreferenced identity survives, and every surviving one is derived', () => {
     fc.assert(fc.property(
