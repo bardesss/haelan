@@ -26,9 +26,10 @@ const NONE: readonly string[] = []
  * the nap count's "3 naps, 0h 52m together"; null keeps the usual note. A total's usual note is its
  * per-day line alone, without the day counts. `children` are rows of the caller's own after these.
  * `onDayClick` (stable too) makes a daily strip's dots open their day for that figure's metric; a
- * weekly strip's dots stay untappable, since a week is no reading to exclude.
+ * weekly strip's dots stay untappable, since a week is no reading to exclude. `linkOf` (stable too)
+ * gives a figure's row a link to the page that covers it; null leaves the row without one.
  */
-export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, bars = false, deviation = NONE, noteOf, onDayClick, children }: {
+export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, bars = false, deviation = NONE, noteOf, onDayClick, linkOf, children }: {
   figures: PeriodFigure[]
   labelOf: (metric: string) => string
   /** What the day counts count ("nights", "mornings"), or 'none' where the card says it once. */
@@ -40,6 +41,8 @@ export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, ba
   noteOf?: (figure: PeriodFigure) => string | null
   /** A daily dot's click, with the figure's metric and the dot's day. */
   onDayClick?: (metric: string, localDate: string) => void
+  /** The page a figure's row links to, by its metric. */
+  linkOf?: (metric: string) => { to: string, text: string } | null
   /** Rows of the caller's own after these, in the same grid (the Activity page's VO₂max). */
   children?: ReactNode
 }) {
@@ -69,15 +72,15 @@ export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, ba
     // tone are its total's, against the usual for a total (asPrinted).
     const judged = asPrinted(figure)
     const mark = figure.per === 'period' && figure.total !== null ? figure.total : judged.value
-    return [{ key: figure.metric, label, value, verdict, note, figure: judged, strip, mark }]
-  }), [figures, labelOf, noun, bars, deviation, noteOf, onDayClick, language, t])
+    return [{ key: figure.metric, label, value, verdict, note, figure: judged, strip, mark, link: linkOf?.(figure.metric) ?? undefined }]
+  }), [figures, labelOf, noun, bars, deviation, noteOf, onDayClick, linkOf, language, t])
   if (rows.length === 0 && (children === undefined || children === null || children === false)) return null
 
   return (
     <FigureRows max={max} side={side}>
-      {rows.map(({ key, label, value, verdict, note, figure, strip, mark }) => (
+      {rows.map(({ key, label, value, verdict, note, figure, strip, mark, link }) => (
         <FigureRow key={key} label={label} value={value} verdict={verdict} note={note} judged={figure.judged} standing={figure.standing}
-          band={figure.usual} mark={mark} strip={strip} />
+          band={figure.usual} mark={mark} strip={strip} link={link} />
       ))}
       {children}
     </FigureRows>

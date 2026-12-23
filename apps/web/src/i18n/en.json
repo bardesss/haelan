@@ -2027,6 +2027,7 @@
       "quarter": "so far; usual {{value}} per 3 months",
       "year": "so far; usual {{value}} a year"
     },
+    "rowLink": "{{label}}, on {{page}}",
     "panel": {
       "within": "within your usual",
       "close": "Close"

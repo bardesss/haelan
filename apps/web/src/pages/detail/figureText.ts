@@ -69,6 +69,13 @@ export function formatStopwatch(totalSeconds: number): string {
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}` : clock
 }
 
+// The Health page's count of vitals outside their usual: a day's is a whole number and a period's an
+// average, both on the one figure, so its decimal is printed only where it says something ("3", "1.3").
+// Whole as printed, so an average of 2.96 reads "3" as well.
+function countPrecision(metric: string, value: number, precision: number): number {
+  return metric === 'vitals_outside' && Number.isInteger(Number(value.toFixed(precision))) ? 0 : precision
+}
+
 /**
  * A value that is not one of a page's figures, named the way formatFigureValue knows it: its unit,
  * a metric where the unit alone does not say how it reads (a swim's distance in whole metres), and
@@ -118,7 +125,7 @@ function figureValueText(
     case 'milliseconds': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.milliseconds')}`
     case 'breaths_per_minute': return `${formatNumber(value, figure.precision, language, absent)} ${t('recovery.units.breathsPerMinuteShort')}`
     case 'celsius': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.celsius')}`
-    case 'count': return formatNumber(value, figure.precision, language, absent)
+    case 'count': return formatNumber(value, countPrecision(figure.metric, value, figure.precision), language, absent)
     // The workout page's own units (workoutPage.ts's FIGURES table).
     case 'seconds_per_km': return `${formatStopwatch(value)} ${t('activity.units.paceSuffix')}`
     // A swim's pace, the stopwatch time for each 100 m, as a pool clock reads it. The space inside

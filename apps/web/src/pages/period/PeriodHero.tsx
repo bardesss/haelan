@@ -12,6 +12,18 @@ import type { Emphasised } from '../detail/periodText.js'
 import { EmphasisedText } from './EmphasisedText.js'
 
 /**
+ * A lead of the page's own in place of the figure's: the Health page leads with how many vitals are
+ * outside their usual, where the figure under it (its strip) is that count's average per day. The
+ * verdict takes no tone, since a count of vitals is neither good nor bad; each line takes its own.
+ */
+export interface HeroLead {
+  /** Null when there is nothing to count yet: the verdict then says why. */
+  value: string | null
+  verdict: string
+  lines: { text: string, tone: 'better' | 'worse' | 'is-out' | null }[]
+}
+
+/**
  * An overview page's lead, NightHero's markup over the period read (PATTERNS.md's "Overview
  * pages"): the period's figure in display type, the verdict against the usual for a period of that
  * length with the window that usual comes from (the one place a page names it), then the day
@@ -22,12 +34,15 @@ import { EmphasisedText } from './EmphasisedText.js'
  * point, a PointPanel, which the hero closes through the `close` it is handed. The day-metric
  * exclude and annotate stay reachable from there.
  *
- * Nothing at all without a value, so the grid closes up. The strip's arrays and formatter are
+ * Nothing at all without a value, so the grid closes up, unless the page gives a `lead`: that
+ * replaces the figure's value, verdict and counts, and stands without a strip too. The strip's arrays and formatter are
  * memoised on the figure: a fresh one every render would rebuild the chart.
  */
-export function PeriodHero({ label, figure, noun, standout, caption, hint, note, lastYear, panel }: {
+export function PeriodHero({ label, figure, lead, noun, standout, caption, hint, note, lastYear, panel }: {
   label: string
   figure: PeriodFigure
+  /** Printed in place of the figure's own value, verdict and counts; `standout` still follows it. */
+  lead?: HeroLead
   noun: 'night' | 'day'
   /** From standoutLines, a line each; empty when nothing stood out. */
   standout: readonly Emphasised[]
@@ -84,22 +99,25 @@ export function PeriodHero({ label, figure, noun, standout, caption, hint, note,
   const close = useCallback(() => setOpened(null), [])
   const open = opened === null || opened.period !== period ? undefined : points.find((point) => point.from === opened.from)
 
-  if (figure.value === null) return null
-  const { value, under } = periodValueLine(figure, language, t)
-  const verdict = periodVerdictLine(figure, language, t, { window: true })
-  const counts = dayCountsLine(figure, noun, t)
-  const tone = verdictTone(figure.judged, figure.standing)
+  if (figure.value === null && lead === undefined) return null
+  const { value, under } = lead === undefined ? periodValueLine(figure, language, t) : { value: lead.value, under: null }
+  const verdict = lead === undefined ? periodVerdictLine(figure, language, t, { window: true }) : lead.verdict
+  const counts = lead === undefined ? dayCountsLine(figure, noun, t) : null
+  const tone = lead === undefined ? verdictTone(figure.judged, figure.standing) : null
 
   return (
     <Card span={12} label={label}>
       <div className="dash-lead detail-hero">
         <div>
-          <div className="dash-headline detail-hero-value">{value}</div>
+          {value !== null && <div className="dash-headline detail-hero-value">{value}</div>}
           {under !== null && <p className="workout-hero-line">{under}</p>}
           {verdict !== null && (
             <p id={verdictId} className={tone === null ? 'detail-verdict' : `detail-verdict ${tone}`}>{verdict}</p>
           )}
           {counts !== null && <p className="workout-hero-line">{counts}</p>}
+          {lead?.lines.map((line, index) => (
+            <p key={index} className={line.tone === null ? 'workout-hero-line' : `workout-hero-line ${line.tone}`}>{line.text}</p>
+          ))}
           {standout.map((line, index) => <p key={index} className="workout-hero-line"><EmphasisedText line={line} /></p>)}
         </div>
         {strip !== null && (

@@ -2027,6 +2027,7 @@
       "quarter": "tot nu toe; gebruikelijk {{value}} per 3 maanden",
       "year": "tot nu toe; gebruikelijk {{value}} per jaar"
     },
+    "rowLink": "{{label}}, op {{page}}",
     "panel": {
       "within": "binnen je gebruikelijke bereik",
       "close": "Sluiten"

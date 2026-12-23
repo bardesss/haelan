@@ -668,8 +668,9 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 /* A verdict line under a figure. Coloured the way FigureRow colours its own (verdictTone): judged
    better or worse, or outside the usual on a figure judged neither way (the dashboard's is-out). */
 .detail-verdict { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
-.detail-verdict.better { color: var(--positive); }
-.detail-verdict.worse, .detail-verdict.is-out { color: var(--negative); }
+/* A hero lead's lines (PeriodHero) take the same tones, one each, under a verdict that has none. */
+.detail-verdict.better, .workout-hero-line.better { color: var(--positive); }
+.detail-verdict.worse, .detail-verdict.is-out, .workout-hero-line.worse, .workout-hero-line.is-out { color: var(--negative); }
 /* The morning summary's outside figures, named in their verdict tone inside a plain sentence. */
 .night-summary-name.better { color: var(--positive); }
 .night-summary-name.worse, .night-summary-name.is-out { color: var(--negative); }
@@ -1363,6 +1364,9 @@ button.week-bar-slot { cursor: pointer; }
 .figure-row-verdict.worse, .figure-row-verdict.is-out { color: var(--negative); }
 /* A line under the verdict that is not one (FigureRow's note): smaller and fainter than the verdict, never its tone. */
 .figure-row-note { font-size: var(--font-size-micro); color: var(--text-faint); }
+/* The row's link: as wide as its word, not the column the row would stretch it to, but never
+   narrower than a tap needs. The row's gap spaces it. */
+.figure-row > .card-link { align-self: flex-start; min-width: 44px; margin: 0; }
 
 /* The diverging contribution bar (PATTERNS.md, FactorRows.tsx): FigureRow's track, a hairline at
    zero, and a fill from the centre out to one side, toned as the years beside it. */
