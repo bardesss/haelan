@@ -20,7 +20,8 @@ import androidx.security.crypto.MasterKey
 object SessionStore {
 
     private const val FILE_SECURE = "haelan_secure"
-    private const val FILE_PLAIN = "haelan"
+    internal const val FILE_PLAIN = "haelan"
+    internal const val FILE_SEALED = "haelan_sealed"
     private const val KEY_SERVER = "server_url"
     private const val KEY_USERNAME = "username"
     private const val KEY_PERSON_ID = "person_id"
