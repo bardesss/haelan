@@ -1,0 +1,427 @@
+import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { and, eq } from 'drizzle-orm'
+import { createTestDatabase, insertSample, seedPerson } from '../src/testing/fixtures.ts'
+import type { TestDatabase } from '../src/testing/fixtures.ts'
+import { body, samplePoint } from '../src/testing/payloads.ts'
+import { dataTypeById } from '../src/api/catalogue.ts'
+import { mapSamples } from '../src/api/mapSamples.ts'
+import { daily, sources } from '../src/db/schema/index.ts'
+import { shiftLocalDate } from '../src/derive/localDay.ts'
+import { runDerive } from '../src/derive/runDerive.ts'
+import { dayMetricTarget } from '../src/derive/targetKey.ts'
+import { DERIVATION_VERSION } from '../src/derive/version.ts'
+import { ConfigError } from '../src/errors.ts'
+import { bodyLineOf, lineAt } from '../src/query/bodyLine.ts'
+import { usualOf } from '../src/query/pageFigure.ts'
+import { datesIn, periodBounds } from '../src/query/periodBounds.ts'
+import type { DateSpan, PeriodRange } from '../src/query/periodBounds.ts'
+import { PersonQuery } from '../src/query/personQuery.ts'
+import { readWeightPeriod, standingOfChange } from '../src/query/weightPeriod.ts'
+import type { WeightPeriod, WeightPeriodInput } from '../src/query/weightPeriod.ts'
+import { DeriveQueue } from '../src/store/deriveQueue.ts'
+import { OverrideStore } from '../src/store/overrides.ts'
+import { SettingsStore } from '../src/store/settings.ts'
+import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
+
+// Synthetic weigh-ins only, daily rows as the derive step stores them.
+const TODAY = '2026-09-20'
+const FIRST = '2025-01-01'
+const AUGUST = '2026-08-15'
+
+let test: TestDatabase
+let queue: DeriveQueue
+let store: OverrideStore
+beforeEach(() => {
+  test = createTestDatabase()
+  for (const personId of ['p1', 'p2']) seedPerson(test.db, personId)
+  for (const id of ['a', 'b']) {
+    test.db.insert(sources).values({ id, personId: 'p1', externalId: id, displayName: id, kind: 'device', createdAtMs: 0 }).run()
+  }
+  queue = new DeriveQueue(test.db)
+  store = new OverrideStore(test.db, queue)
+})
+afterEach(() => test.cleanup())
+
+const read = (range: PeriodRange, anchor: string, o: Partial<WeightPeriodInput> = {}): WeightPeriod =>
+  new PersonQuery(test.db, 'p1').weightPeriod({ range, anchor, today: TODAY, ...o })
+
+type ValueAt = (date: string, i: number) => number | null
+interface SeedOptions { from?: string, to?: string, source?: string, personId?: string }
+
+/** Seeds one row for each day with a value, and returns those values. */
+function seed(metric: string, value: ValueAt, o: SeedOptions = {}): Map<string, number> {
+  const values = new Map(datesIn({ from: o.from ?? FIRST, to: o.to ?? TODAY }).flatMap((localDate, i) => {
+    const v = value(localDate, i)
+    return v === null ? [] : [[localDate, v] as const]
+  }))
+  const rows = [...values].map(([localDate, v]) => ({
+    personId: o.personId ?? 'p1', localDate, metric, agg: 'last', source: o.source ?? 'merged', value: v, coverage: 1,
+    sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
+  }))
+  for (let i = 0; i < rows.length; i += 200) test.db.insert(daily).values(rows.slice(i, i + 200)).run()
+  return values
+}
+const seedDays = (metric: string, days: Record<string, number>, o: SeedOptions = {}) => seed(metric, (d) => days[d] ?? null, o)
+
+const swinging: ValueAt = (_, i) => 80_000 + (i % 2 === 0 ? 300 : -300)
+/** Losing 50 g a day. */
+const losing: ValueAt = (_, i) => 100_000 - 50 * i + (i % 2 === 0 ? 100 : -100)
+
+function exclude(metric: string, localDate: string, personId = 'p1'): string {
+  return store.put({ personId, scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric }), action: 'exclude', reason: 'test', nowMs: 2 })
+}
+const unexclude = (id: string) => store.remove({ personId: 'p1', id, nowMs: 3 })
+
+const month = (yyyyMm: string): DateSpan => periodBounds('month', `${yyyyMm}-01`)
+/** The change over each span, from the line itself. */
+function changesOver(values: Map<string, number>, spans: DateSpan[]): number[] {
+  const line = bodyLineOf(values)
+  return spans.map(({ from, to }) => lineAt(line, to)! - lineAt(line, shiftLocalDate(from, -1))!)
+}
+
+describe('weightPeriod', () => {
+  it('leads with the line at the last weigh-in, its change and its direction', () => {
+    const values = seed('weight', losing)
+    const line = bodyLineOf(values)
+    const page = read('month', AUGUST)
+    expect(page.period).toEqual({ range: 'month', from: '2026-08-01', to: '2026-08-31', today: TODAY, periodDays: 31, daysSoFar: 31, partial: false })
+    expect(page.weight).toMatchObject({
+      metric: 'weight', unit: 'grams', lastDate: '2026-08-31', since: null, direction: 'down', reason: null, stale: false,
+    })
+    expect(page.weight!.value).toBeCloseTo(lineAt(line, '2026-08-31')!, 6)
+    expect(page.weight!.change).toBeCloseTo(changesOver(values, [month('2026-08')])[0]!, 6)
+    expect(page.weight!.points).toHaveLength(31)
+    expect(page.weight!.points[0]).toEqual({
+      localDate: '2026-08-01', reading: values.get('2026-08-01'), line: expect.closeTo(lineAt(line, '2026-08-01')!, 6), restart: false,
+    })
+    expect(page.last).toEqual({ localDate: '2026-08-31', value: values.get('2026-08-31') })
+    expect(page.usual).toMatchObject({ periods: 12, window: { unit: 'month', count: 12, from: '2025-08-01', to: '2026-07-31' } })
+    expect(page.usual!.standing).not.toBeNull()
+    expect(page.usualReason).toBeNull()
+    expect(page.method).toEqual({ smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8 })
+  })
+
+  it('compares a running month with the same number of days of earlier months', () => {
+    // Every month loses a kilo at once on day 11, so nearly all of its change comes after day 10.
+    const months = (d: string) => (Number(d.slice(0, 4)) - 2025) * 12 + Number(d.slice(5, 7))
+    seed('weight', (d) => 100_000 - 1000 * (months(d) + (Number(d.slice(8)) > 10 ? 1 : 0)))
+    const running = read('month', '2026-09-01', { today: '2026-09-10' })
+    expect(running.period).toMatchObject({ daysSoFar: 10, partial: true })
+    expect(running.usual!.periods).toBe(12)
+    expect(running.usual!.low).toBeGreaterThan(-200)
+    expect(read('month', AUGUST).usual!.high).toBeLessThan(-800)
+  })
+
+  it('compares whole months of 28, 30 and 31 days once the month is over', () => {
+    const values = seed('weight', (d, i) => 80_000 + 500 * Math.sin(i / 7) + (Number(d.slice(8)) > 28 ? 2000 : 0))
+    const spans = ['2025-02', '2025-03', '2025-04', '2025-05', '2025-06', '2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12', '2026-01'].map(month)
+    const whole = usualOf(changesOver(values, spans), 8)!
+    const cut = usualOf(changesOver(values, spans.map(({ from }) => ({ from, to: shiftLocalDate(from, 27) }))), 8)!
+    const { usual } = read('month', '2026-02-10')
+    expect(usual!.low).toBeCloseTo(whole.low, 6)
+    expect(usual!.high).toBeCloseTo(whole.high, 6)
+    expect(Math.abs(usual!.high - cut.high)).toBeGreaterThan(50)
+  })
+
+  it('keeps an earlier month shorter than the days so far within its own end', () => {
+    const values = seed('weight', (_, i) => 80_000 + 500 * Math.sin(i / 7))
+    // Thirty days into August: February is taken whole rather than run into March.
+    const to = (yyyyMm: string) => (yyyyMm === '2026-02' ? '2026-02-28' : `${yyyyMm}-30`)
+    const spans = ['2025-08', '2025-09', '2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07']
+      .map((m) => ({ from: `${m}-01`, to: to(m) }))
+    const expected = usualOf(changesOver(values, spans), 8)!
+    const { usual } = read('month', AUGUST, { today: '2026-08-30' })
+    expect(usual!.low).toBeCloseTo(expected.low, 6)
+    expect(usual!.high).toBeCloseTo(expected.high, 6)
+  })
+
+  it('gives no standing when steady', () => {
+    seed('weight', swinging)
+    const page = read('month', AUGUST)
+    expect(page.weight!.direction).toBe('steady')
+    expect(page.usual).toMatchObject({ periods: 12, standing: null })
+    expect(page.usualReason).toBeNull()
+  })
+
+  it('keeps the usual, without a standing, when there are too few readings for a direction', () => {
+    seed('weight', (d, i) => (d < '2026-08-01' || d === '2026-08-05' ? swinging(d, i) : null))
+    const page = read('month', AUGUST)
+    expect(page.weight).toMatchObject({ change: null, since: null, direction: null, reason: 'few-readings' })
+    expect(page.usual).toMatchObject({ periods: 12, standing: null })
+    expect(page.usualReason).toBeNull()
+  })
+
+  it.each([
+    // The first day of the archive is the day before the earliest block that then counts.
+    ['week', '2026-08-12', '2026-06-14', 8],
+    ['month', AUGUST, '2025-11-30', 8],
+    ['3months', AUGUST, '2025-08-31', 3],
+  ] as const)('has no usual under 8 weeks, 8 months or 3 quarters: %s', (range, anchor, from, enough) => {
+    seed('weight', swinging, { from })
+    const page = read(range, anchor)
+    expect(page.usual).toMatchObject({ periods: enough })
+    expect(page.usualReason).toBeNull()
+    // A block whose line starts inside it does not count, and that is one too few.
+    test.db.delete(daily).where(eq(daily.localDate, from)).run()
+    expect(read(range, anchor)).toMatchObject({ usual: null, usualReason: 'thin' })
+  })
+
+  it('does not compare a change that starts inside the period', () => {
+    seed('weight', (d, i) => (d < '2026-07-01' || d >= '2026-08-10' ? swinging(d, i) : null))
+    const page = read('month', AUGUST)
+    expect(page.weight).toMatchObject({ since: '2026-08-10', direction: 'steady' })
+    expect(page).toMatchObject({ usual: null, usualReason: 'partial' })
+  })
+
+  it("has no usual on a year, and gives last year's change", () => {
+    const values = seed('weight', losing, { from: '2024-12-01' })
+    const page = read('year', AUGUST)
+    expect(page).toMatchObject({ usual: null, usualReason: 'year' })
+    // The same days so far, not the whole of last year.
+    expect(page.yearAgo.change).toBeCloseTo(changesOver(values, [{ from: '2025-01-01', to: TODAY.replace('2026', '2025') }])[0]!, 6)
+    expect(page.yearAgo.line).toBeCloseTo(lineAt(bodyLineOf(values), '2025-09-20')!, 6)
+  })
+
+  it('takes the line a year before the last weigh-in, not before the end of the period', () => {
+    const values = seed('weight', (d, i) => (d > '2026-08-20' ? null : losing(d, i)))
+    expect(read('month', AUGUST).yearAgo.line).toBeCloseTo(lineAt(bodyLineOf(values), '2025-08-20')!, 6)
+  })
+
+  it('gives no change for last year when it starts inside that period', () => {
+    seed('weight', losing, { from: '2025-08-10' })
+    const { yearAgo } = read('month', AUGUST)
+    expect(yearAgo.change).toBeNull()
+    expect(yearAgo.line).not.toBeNull()
+  })
+
+  it("sends last year's points on week and month only", () => {
+    seed('weight', losing)
+    const points = (range: PeriodRange, today = TODAY) => read(range, AUGUST, { today }).yearAgo.points.map((p) => p.localDate)
+    expect(points('month')).toEqual(datesIn({ from: '2025-08-01', to: '2025-08-31' }))
+    expect(points('week')).toEqual(datesIn({ from: '2025-08-10', to: '2025-08-16' }))
+    // The whole of last year's month, also while this one runs.
+    expect(points('month', AUGUST)).toHaveLength(31)
+    expect(points('3months')).toEqual([])
+    expect(points('year')).toEqual([])
+  })
+
+  it('compares 29 February with 28 February', () => {
+    const values = seed('weight', losing, { from: '2027-01-01', to: '2028-02-29' })
+    const { yearAgo } = read('month', '2028-02-10', { today: '2028-02-29' })
+    expect(yearAgo.line).toBeCloseTo(lineAt(bodyLineOf(values), '2027-02-28')!, 6)
+    expect(yearAgo.change).toBeCloseTo(changesOver(values, [month('2027-02')])[0]!, 6)
+    expect(yearAgo.points.at(-1)!.localDate).toBe('2027-02-28')
+  })
+
+  it('takes the last of two weigh-ins on one day', () => {
+    const settings = new SettingsStore(test.db)
+    settings.put({ baseUrl: 'http://localhost:4235', consentPath: 'localhost', nowMs: 1 })
+    const point = (value: string, physicalTime: string) => samplePoint({ payloadKey: 'weight', valuePath: 'weightGrams', value, physicalTime })
+    const rows = mapSamples({
+      dataType: dataTypeById('weight')!, personId: 'p1', resolveSource: () => 'a', rawPayloadId: 'r1',
+      body: body([point('81500', '2026-08-12T19:00:00Z'), point('80000', '2026-08-12T05:00:00Z')]),
+    })
+    expect(rows).toHaveLength(2)
+    for (const { recordId: _recordId, ...row } of rows) insertSample(test.db, { ...row, rawPayloadId: null })
+    queue.markDirty({ personId: 'p1', localDate: '2026-08-12', nowMs: 1 })
+    runDerive({ db: test.db, queue, priority: new SourcePriorityStore(test.db, queue), overrides: store, settings, nowMs: 1 })
+
+    const page = read('month', AUGUST)
+    expect(page.readings).toEqual([{ localDate: '2026-08-12', weight: 81_500, bodyFat: null, excludedBy: null }])
+    expect(page.weight!.points.map((p) => p.reading)).toEqual([81_500])
+  })
+
+  it('reads nothing after the last day so far, except into the months', () => {
+    const values = seed('weight', losing)
+    const page = read('month', '2026-06-15')
+    expect(page.last).toEqual({ localDate: '2026-06-30', value: values.get('2026-06-30') })
+    expect(page.months.at(-1)).toMatchObject({ month: '2026-09', readings: 20 })
+    // A running period stops at the today it is given, whatever is stored after it.
+    const running = read('month', AUGUST, { today: AUGUST })
+    expect(running.weight!.lastDate).toBe(AUGUST)
+    expect(running.readings[0]!.localDate).toBe(AUGUST)
+    expect(running.months.at(-1)).toMatchObject({ month: '2026-08', readings: 15 })
+  })
+
+  it('answers a period before the first weigh-in with nothing', () => {
+    seed('weight', swinging, { from: '2026-08-01' })
+    expect(read('month', '2026-05-15')).toMatchObject({
+      weight: null, usual: null, usualReason: null, last: null, readings: [], parts: [], yearAgo: { line: null, change: null, points: [] },
+    })
+  })
+
+  it('names the last weigh-in from before an empty period', () => {
+    seedDays('weight', { '2026-05-03': 81_000, '2026-05-20': 80_500, '2026-09-02': 79_000 })
+    const page = read('month', '2026-07-15')
+    expect(page.weight).toBeNull()
+    expect(page.last).toEqual({ localDate: '2026-05-20', value: 80_500 })
+  })
+
+  it('is stale at 31 days and not at 30', () => {
+    seed('weight', swinging, { to: '2026-08-10' })
+    expect(read('3months', '2026-09-10', { today: '2026-09-09' }).weight!.stale).toBe(false)
+    expect(read('3months', '2026-09-10', { today: '2026-09-10' }).weight!.stale).toBe(true)
+  })
+
+  it('reads one source when asked', () => {
+    seed('weight', swinging)
+    seedDays('weight', { '2026-08-03': 70_000, '2026-08-04': 70_000 }, { source: 'a' })
+    const page = read('month', AUGUST, { source: 'a' })
+    expect(page.weight!.value).toBe(70_000)
+    expect(page.readings.map((r) => r.localDate)).toEqual(['2026-08-04', '2026-08-03'])
+    expect(page.months).toEqual([{ month: '2026-08', mean: 70_000, readings: 2 }])
+  })
+
+  it("never shows a second person's weight or exclusions", () => {
+    seed('weight', losing)
+    seed('body_fat', () => 25)
+    const alone = read('month', AUGUST)
+    seed('weight', () => 60_000, { personId: 'p2', to: '2026-12-31', from: '2024-01-01' })
+    seed('body_fat', () => 40, { personId: 'p2' })
+    exclude('weight', '2026-08-12', 'p2')
+    expect(read('month', AUGUST)).toEqual(alone)
+  })
+
+  it('refuses a day range and a period after today', () => {
+    expect(() => read('day' as PeriodRange, AUGUST)).toThrow(ConfigError)
+    expect(() => read('month', '2026-10-15')).toThrow(ConfigError)
+  })
+
+  it('answers what readWeightPeriod reads', () => {
+    seed('weight', losing)
+    const input = { range: 'month', anchor: AUGUST, today: TODAY } as const
+    expect(read('month', AUGUST)).toEqual(readWeightPeriod(new PersonQuery(test.db, 'p1'), input))
+  })
+})
+
+describe('excluding', () => {
+  const DAY = '2026-08-12'
+  beforeEach(() => {
+    seed('weight', losing)
+    seed('body_fat', (_, i) => 25 + (i % 3) / 10)
+  })
+  const points = (page: WeightPeriod) => [page.weight!, ...page.parts].map((f) => f.points.length)
+
+  it('drops a whole weigh-in when its weight is excluded', () => {
+    expect(points(read('month', AUGUST))).toEqual([31, 31, 31, 31])
+    const id = exclude('weight', DAY)
+    const page = read('month', AUGUST)
+    expect(points(page)).toEqual([30, 30, 30, 30])
+    expect(page.months.find((m) => m.month === '2026-08')!.readings).toBe(30)
+    expect(page.readings).toHaveLength(31)
+    expect(page.readings.find((r) => r.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy: id })
+    // Derivation then deletes the weight row and keeps the fat row, and the answer stays the same.
+    test.db.delete(daily).where(and(eq(daily.localDate, DAY), eq(daily.metric, 'weight'))).run()
+    expect(read('month', AUGUST)).toEqual(page)
+  })
+
+  it('drops only fat when body fat is excluded', () => {
+    const before = read('month', AUGUST)
+    exclude('body_fat', DAY)
+    const page = read('month', AUGUST)
+    expect(page.weight).toEqual(before.weight)
+    expect(points(page)).toEqual([31, 30, 30, 30])
+    expect(page.readings.find((r) => r.localDate === DAY)).toEqual({
+      localDate: DAY, weight: before.readings.find((r) => r.localDate === DAY)!.weight, bodyFat: null, excludedBy: null,
+    })
+  })
+
+  it('is itself again once an exclusion is removed', () => {
+    const before = read('month', AUGUST)
+    const ids = [exclude('weight', DAY), exclude('body_fat', '2026-08-20')]
+    expect(read('month', AUGUST)).not.toEqual(before)
+    ids.forEach(unexclude)
+    expect(read('month', AUGUST)).toEqual(before)
+  })
+
+  it('gives back the old figures once a guest on the scale is excluded', () => {
+    test.db.delete(daily).where(eq(daily.localDate, DAY)).run()
+    const before = read('month', AUGUST)
+    seedDays('weight', { [DAY]: 52_000 })
+    seedDays('body_fat', { [DAY]: 33 })
+    expect(read('month', AUGUST).weight!.value).not.toBeCloseTo(before.weight!.value, 0)
+    const excludedBy = exclude('weight', DAY)
+    const { readings, ...page } = read('month', AUGUST)
+    const { readings: readingsBefore, ...pageBefore } = before
+    expect(page).toEqual(pageBefore)
+    expect(readings.filter((r) => r.localDate !== DAY)).toEqual(readingsBefore)
+    expect(readings.find((r) => r.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy })
+  })
+})
+
+describe('parts', () => {
+  it('gives fat, fat in kg and the rest in that order, the rest adding up to the weight', () => {
+    // Fat on every third day only, so the rest's own line is not the weight's line minus the fat's.
+    seed('weight', losing)
+    seed('body_fat', (_, i) => (i % 3 === 0 ? 30 - i / 100 : null))
+    const { weight, parts } = read('month', AUGUST)
+    expect(parts.map((p) => [p.metric, p.unit])).toEqual([['body_fat', 'percent'], ['fat_mass', 'grams'], ['rest_mass', 'grams']])
+    const [fat, fatMass, rest] = parts as [typeof parts[0], typeof parts[0], typeof parts[0]]
+    expect(fatMass.value + rest.value).toBeCloseTo(weight!.value, 6)
+    expect(rest.points.at(-1)!.line).not.toBeCloseTo(rest.value, 0)
+    expect([fat.direction, fatMass.direction]).toEqual(['down', 'down'])
+    const day = fat.points[0]!
+    const grams = weight!.points.find((p) => p.localDate === day.localDate)!.reading
+    expect(fatMass.points[0]!.reading).toBeCloseTo(grams * day.reading / 100, 6)
+    expect(rest.points[0]!.reading).toBeCloseTo(grams * (1 - day.reading / 100), 6)
+  })
+
+  it('calls a change of a few tenths of a percent a change', () => {
+    seed('body_fat', (_, i) => 30 - i / 100)
+    expect(read('month', AUGUST).parts[0]).toMatchObject({ metric: 'body_fat', direction: 'down' })
+  })
+
+  it('gives fat without weight as its percentage only', () => {
+    seed('body_fat', () => 25)
+    const page = read('month', AUGUST)
+    expect(page).toMatchObject({ weight: null, usual: null, usualReason: null, last: null })
+    expect(page.parts.map((p) => p.metric)).toEqual(['body_fat'])
+    expect(page.readings[0]).toEqual({ localDate: '2026-08-31', weight: null, bodyFat: 25, excludedBy: null })
+  })
+
+  it('leaves fat in kg out when fat was last read 31 days before the last weigh-in', () => {
+    seed('weight', swinging, { to: '2026-08-20' })
+    seed('body_fat', () => 25, { to: '2026-07-21' })
+    const metrics = () => read('3months', AUGUST).parts.map((p) => p.metric)
+    expect(metrics()).toEqual(['body_fat', 'fat_mass', 'rest_mass'])
+    test.db.delete(daily).where(and(eq(daily.localDate, '2026-07-21'), eq(daily.metric, 'body_fat'))).run()
+    expect(metrics()).toEqual(['body_fat'])
+  })
+})
+
+describe('months', () => {
+  it('picks the highest and lowest finished month with 3 weigh-ins', () => {
+    seedDays('weight', {
+      '2026-03-01': 82_000, '2026-03-02': 82_000, '2026-03-03': 82_000,
+      '2026-04-01': 90_000, '2026-04-02': 90_000,
+      '2026-05-01': 80_000, '2026-05-02': 81_000, '2026-05-03': 82_000,
+      '2026-07-01': 82_000, '2026-07-02': 82_000, '2026-07-03': 82_000,
+      '2026-09-01': 60_000, '2026-09-02': 60_000, '2026-09-03': 60_000,
+    })
+    const page = read('month', '2026-05-15')
+    expect(page.months).toEqual([
+      { month: '2026-03', mean: 82_000, readings: 3 },
+      { month: '2026-04', mean: 90_000, readings: 2 },
+      { month: '2026-05', mean: 81_000, readings: 3 },
+      { month: '2026-07', mean: 82_000, readings: 3 },
+      { month: '2026-09', mean: 60_000, readings: 3 },
+    ])
+    // March and July tie, and the later one is named.
+    expect(page.highest).toEqual({ month: '2026-07', mean: 82_000 })
+    expect(page.lowest).toEqual({ month: '2026-05', mean: 81_000 })
+  })
+
+  it('has neither without a finished month of 3', () => {
+    seedDays('weight', { '2026-08-01': 80_000, '2026-08-02': 80_000, '2026-09-01': 80_000 })
+    expect(read('month', AUGUST)).toMatchObject({ highest: null, lowest: null })
+  })
+})
+
+describe('standingOfChange', () => {
+  it.each([
+    [-800, -300, 200, 'more'], [100, -300, 200, 'within'], [300, 500, 900, 'less'], [-300, 0, 500, 'other'],
+    [300, -500, 0, 'other'], [-300, -900, -500, 'less'], [1000, 500, 900, 'more'], [200, -300, 200, 'within'],
+  ] as const)('stands %i against %i to %i as %s', (change, low, high, standing) => {
+    expect(standingOfChange(change, low, high)).toBe(standing)
+  })
+})

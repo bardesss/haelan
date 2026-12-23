@@ -23,6 +23,18 @@ export function dayMetricNotExcluded(): SQL {
     AND json_extract(${overrides.targetKey}, '$.metric') = ${daily.metric}))`
 }
 
+/** The days this person excluded a metric for, each with its override's id, which is what undoes it. */
+export function exclusionIdsOf(db: DbOrTx, input: { personId: string, metric: string }): Map<string, string> {
+  const localDate = sql<string>`json_extract(${overrides.targetKey}, '$.localDate')`
+  const rows = db.select({ localDate, id: overrides.id }).from(overrides).where(and(
+    eq(overrides.personId, input.personId),
+    eq(overrides.scope, 'day_metric'),
+    eq(overrides.action, 'exclude'),
+    sql`json_extract(${overrides.targetKey}, '$.metric') = ${input.metric}`,
+  )).all()
+  return new Map(rows.map((row) => [row.localDate, row.id]))
+}
+
 /**
  * The local dates in an inclusive range this person excluded a metric for.
  *
@@ -33,13 +45,5 @@ export function dayMetricNotExcluded(): SQL {
 export function excludedDatesOf(
   db: DbOrTx, input: { personId: string, metric: string, from: string, to: string },
 ): Set<string> {
-  const localDate = sql<string>`json_extract(${overrides.targetKey}, '$.localDate')`
-  const rows = db.select({ localDate }).from(overrides).where(and(
-    eq(overrides.personId, input.personId),
-    eq(overrides.scope, 'day_metric'),
-    eq(overrides.action, 'exclude'),
-    sql`json_extract(${overrides.targetKey}, '$.metric') = ${input.metric}`,
-    sql`${localDate} BETWEEN ${input.from} AND ${input.to}`,
-  )).all()
-  return new Set(rows.map((row) => row.localDate))
+  return new Set([...exclusionIdsOf(db, input).keys()].filter((d) => d >= input.from && d <= input.to))
 }
