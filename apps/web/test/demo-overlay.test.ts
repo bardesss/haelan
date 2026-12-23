@@ -3,7 +3,9 @@ import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/targe
 import { applyOverlay, createOverlay, writeThrough } from '../src/demo/overlay.js'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { distinctSources } from '../src/data/pageShell.js'
+import type { WeightPeriodData } from '../src/data/periodTypes.js'
 import type { MetricSeries } from '../src/data/useSeries.js'
+import { weightPeriod } from './fixtures/weightPeriod.js'
 
 const PERSON = 'demo'
 const notesUrl = `/api/v1/p/${PERSON}/notes?from=2026-09-01&to=2026-09-07`
@@ -153,6 +155,85 @@ describe('a day-metric exclusion', () => {
     }, overlay)
     const composed = applyOverlay(`/api/v1/p/${PERSON}/overrides`, { items: [] }, overlay) as { items: unknown[] }
     expect(composed.items).toHaveLength(1)
+  })
+})
+
+describe('a weigh-in excluded on the weight page', () => {
+  const weightUrl = `/api/v1/p/${PERSON}/weight/period?anchor=2026-12-15&range=month`
+  const exclude = (overlay: ReturnType<typeof createOverlay>, localDate: string, metric = 'weight') =>
+    (writeThrough('POST', `/api/v1/p/${PERSON}/overrides`, {
+      scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric }), action: 'exclude', reason: 'with shoes on',
+    }, overlay) as { id: string }).id
+  const read = (body: WeightPeriodData, overlay: ReturnType<typeof createOverlay>) => applyOverlay(weightUrl, body, overlay) as WeightPeriodData
+  const datesOf = (points: { localDate: string }[] | undefined) => points?.map((point) => point.localDate)
+  const DAY = '2026-12-20'
+
+  it('empties its row, names the override on it, and drops its point from the weight and every part', () => {
+    const overlay = createOverlay()
+    const id = exclude(overlay, DAY)
+    const body = weightPeriod()
+    const composed = read(body, overlay)
+    expect(composed.readings.find((day) => day.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy: id })
+    for (const [i, figure] of [body.weight!, ...body.parts].entries()) {
+      expect([composed.weight!, ...composed.parts][i]).toEqual({ ...figure, points: figure.points.filter((point) => point.localDate !== DAY) })
+    }
+  })
+
+  it('leaves every other day, and the hero\'s recorded figures, as they were', () => {
+    const overlay = createOverlay()
+    exclude(overlay, DAY)
+    const body = weightPeriod()
+    const { readings, weight, parts, ...rest } = read(body, overlay)
+    const { readings: were, weight: _weight, parts: _parts, ...recorded } = body
+    expect(readings.filter((day) => day.localDate !== DAY)).toEqual(were.filter((day) => day.localDate !== DAY))
+    expect(weight!.value).toBe(body.weight!.value)
+    expect(parts).toHaveLength(3)
+    expect(rest).toEqual(recorded)
+  })
+
+  it('does not mutate the recorded answer, and gives it back once the exclusion is removed', () => {
+    const overlay = createOverlay()
+    const body = weightPeriod()
+    const id = exclude(overlay, DAY)
+    read(body, overlay)
+    expect(body).toEqual(weightPeriod())
+    writeThrough('DELETE', `/api/v1/p/${PERSON}/overrides/${id}`, undefined, overlay)
+    expect(read(body, overlay)).toBe(body)
+  })
+
+  it('answers the recording itself for a day it does not hold, or another metric', () => {
+    const overlay = createOverlay()
+    exclude(overlay, '2026-11-20')
+    exclude(overlay, DAY, 'steps')
+    const body = weightPeriod()
+    expect(read(body, overlay)).toBe(body)
+  })
+
+  it('moves a restart on to the next point left, so the two stretches stay apart', () => {
+    const body = weightPeriod()
+    for (const figure of [body.weight!, ...body.parts]) figure.points.find((point) => point.localDate === '2026-12-10')!.restart = true
+    const overlay = createOverlay()
+    exclude(overlay, '2026-12-10')
+    exclude(overlay, '2026-12-12')
+    const composed = read(body, overlay)
+    for (const figure of [composed.weight!, ...composed.parts]) {
+      expect(datesOf(figure.points.filter((point) => point.restart))).toEqual(['2026-12-14'])
+    }
+    expect(body.weight!.points.find((point) => point.localDate === '2026-12-14')!.restart).toBe(false)
+  })
+
+  it('has no weight once no point is left, and no part without one', () => {
+    const body = weightPeriod()
+    // The 22nd holds only a body fat.
+    body.readings = body.readings.slice(0, 2).map((day) => (day.localDate === '2026-12-22' ? { ...day, weight: null } : day))
+    const last = (points: WeightPeriodData['parts'][number]['points'], from: string) => points.filter((point) => point.localDate >= from)
+    body.weight!.points = last(body.weight!.points, '2026-12-23')
+    body.parts = body.parts.map((part) => ({ ...part, points: last(part.points, part.metric === 'body_fat' ? '2026-12-22' : '2026-12-23') }))
+    const overlay = createOverlay()
+    exclude(overlay, '2026-12-23')
+    const composed = read(body, overlay)
+    expect(composed.weight).toBeNull()
+    expect(composed.parts.map((part) => [part.metric, datesOf(part.points)])).toEqual([['body_fat', ['2026-12-22']]])
   })
 })
 
