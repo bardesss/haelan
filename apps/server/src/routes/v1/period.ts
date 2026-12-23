@@ -4,8 +4,8 @@ import type {
   ActivityPeriod, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
 } from '@haelan/core'
 import {
-  personAndToday, personIdOf, personQueryOf, requireString, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundTo, roundToOrNull, sendHashed,
-  standingAfterRounding,
+  personAndToday, personIdOf, personQueryOf, requireString, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull, roundTo,
+  roundToOrNull, sendHashed, standingAfterRounding,
 } from './shared.ts'
 
 interface PersonParams { personId: string }
@@ -230,8 +230,9 @@ export function roundRecoveryPeriod(p: RecoveryPeriod): RecoveryPeriod {
  * The Health overview at the wire's precision. The hero and the vitals go through
  * roundPeriodFigure; the changes and the high are taken again from the rounded hero, and the
  * summary from the vitals' rounded verdicts, so it counts the verdicts the rows show. A reading
- * taken by hand goes to its own metric's precision. The days need no rounding: core counted them
- * from rounded values and bands, so each already equals the row dots drawn outside.
+ * taken by hand goes to its own metric's precision, and an ECG's rate to a whole number. The days
+ * need no rounding: core counted them from rounded values and bands, so each already equals the row
+ * dots drawn outside.
  */
 export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
   const hero = roundPeriodFigure(p.hero)
@@ -245,6 +246,7 @@ export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
     yearEarlier: roundChange(p.yearEarlier, hero),
     vitals,
     other: p.other.map((o) => ({ ...o, latest: { ...o.latest, value: roundMetricValue(o.metric, o.latest.value) } })),
+    events: p.events.map((e) => ({ ...e, heartRateBpm: roundMetricValueOrNull('ecg_heart_rate', e.heartRateBpm) })),
   }
 }
 

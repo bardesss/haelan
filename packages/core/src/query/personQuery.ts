@@ -68,6 +68,8 @@ import { readRecoveryPeriod } from './recoveryPeriod.ts'
 import type { RecoveryPeriod, RecoveryPeriodInput } from './recoveryPeriod.ts'
 import { readHealthPeriod } from './healthPeriod.ts'
 import type { HealthPeriod, HealthPeriodInput } from './healthPeriod.ts'
+import { readHealthEvents } from './healthEvents.ts'
+import type { HealthEvent } from './healthEvents.ts'
 import { periodBounds, PERIOD_RANGES } from './periodBounds.ts'
 import type { PeriodRange } from './periodBounds.ts'
 
@@ -1036,6 +1038,20 @@ export class PersonQuery {
   }): StoredEvent[] {
     requireRange(input.from, input.to)
     return new EventStore(this.#db).listFor(this.#personId, input.from, input.to)
+  }
+
+  /**
+   * The person's ECG results and irregular rhythm alerts in a local date range, newest first. Not
+   * `events`, which are typed by hand. See `readHealthEvents` for why no other kind can be asked for.
+   */
+  healthEvents(input: {
+    from: string
+    to: string
+    source?: string
+  }): HealthEvent[] {
+    requireRange(input.from, input.to)
+    requireSource(this.#db, this.#personId, input.source, [])
+    return readHealthEvents(this.#db, { personId: this.#personId, from: input.from, to: input.to, sourceId: input.source })
   }
 
   /** The zone the person's days are read in now: the phone's while it is followed, else home. */
