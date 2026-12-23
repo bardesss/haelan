@@ -7,7 +7,7 @@ import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatLocalDate, formatMetricValue, formatNumber } from '../format.js'
-import type { PeriodAxis } from './barAxis.js'
+import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
 import { pointName } from './weekGroups.js'
 
 /**
@@ -73,6 +73,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
     return {
+      ...periodAxisMedia(axis),
       grid: base.grid({ top: 18 }),
       tooltip: {
         ...base.tooltip,

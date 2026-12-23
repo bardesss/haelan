@@ -545,6 +545,8 @@ describe('the Sleep page: the nights, the stages, the mornings', () => {
 
   const stageLabels = () => {
     const host = cardFor('De nachten')!.querySelector<HTMLDivElement>('div[role="img"]')!
+    // A desktop width: with no layout echarts takes the chart as 100px wide, where a year prints every second month.
+    act(() => echarts.getInstanceByDom(host)!.resize({ width: 740, height: 130 }))
     const axis = (echarts.getInstanceByDom(host)?.getOption() as { xAxis: { data: string[], axisLabel: { interval: (i: number) => boolean } }[] }).xAxis[0]!
     return axis.data.filter((_, i) => axis.axisLabel.interval(i))
   }

@@ -279,6 +279,8 @@ const option = (): DrawnOption =>
 const meanDrawn = () => option().series.find((series) => series.name === 'mean')!.data
 // The x labels the axis prints (periodAxisLabels' `shown`).
 const xLabels = (): string[] => {
+  // A desktop width: with no layout echarts takes the chart as 100px wide, where a year prints every second month.
+  act(() => echarts.getInstanceByDom(container!.querySelector<HTMLDivElement>('.card div[role="img"]')!)!.resize({ width: 740, height: 170 }))
   const axis = option().xAxis[0]!
   return axis.data.filter((_, index) => axis.axisLabel.interval(index))
 }

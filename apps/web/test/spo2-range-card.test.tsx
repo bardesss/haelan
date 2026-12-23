@@ -109,6 +109,8 @@ const chart = () => echarts.getInstanceByDom(container!.querySelector<HTMLDivEle
 const drawn = () => chart().getOption() as unknown as DrawnOption
 const meanDrawn = () => drawn().series.find((series) => series.name === 'mean')!.data
 const xLabels = (): string[] => {
+  // A desktop width: with no layout echarts takes the chart as 100px wide, where a year prints every second month.
+  act(() => chart().resize({ width: 740, height: 170 }))
   const axis = drawn().xAxis[0]!
   return axis.data.filter((_, index) => axis.axisLabel.interval(index))
 }

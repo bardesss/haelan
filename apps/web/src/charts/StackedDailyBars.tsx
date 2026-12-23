@@ -7,7 +7,7 @@ import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatMetricValue } from '../format.js'
-import { barLabelInterval, barDateLabels, stepAxisMax } from './barAxis.js'
+import { barLabelInterval, barDateLabels, periodAxisMedia, stepAxisMax } from './barAxis.js'
 import type { PeriodAxis } from './barAxis.js'
 import { dayTooltip } from './dayTooltip.js'
 
@@ -108,6 +108,7 @@ export function StackedDailyBars({
     const base = chartBase(tokens)
     const stops = scaleStops(tokens)
     return {
+      ...periodAxisMedia(axis),
       grid: base.grid({ left: 44, right: 12, top: 12, bottom: 24 }),
       tooltip: {
         ...base.tooltip,

@@ -6,7 +6,7 @@ import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatLocalDate, formatSignedDuration } from '../format.js'
-import { barLabelInterval, barDateLabels } from './barAxis.js'
+import { barLabelInterval, barDateLabels, periodAxisMedia } from './barAxis.js'
 import type { PeriodAxis } from './barAxis.js'
 import { dayTooltip } from './dayTooltip.js'
 import type { DayTooltipInput } from './dayTooltip.js'
@@ -115,6 +115,7 @@ export function BalanceBars({
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
     return {
+      ...periodAxisMedia(axis),
       grid: base.grid({ left: 44, right: 12, top: 12, bottom: 24 }),
       tooltip: {
         ...base.tooltip,
