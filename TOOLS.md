@@ -309,12 +309,19 @@ Sleep nights in a local date range, one entry per night per source, with their s
   - **endMs** (number)
   - **startOffsetMinutes** (number)
   - **endOffsetMinutes** (number)
+  - **offsetChangeAtMs** (number, nullable) — The instant the clocks changed during the night: read times before it at startOffsetMinutes and from it on at endOffsetMinutes. Null when the offsets are the same, or when they differ through travel and the moment is not known.
   - **naps** (array of number)
   - **segments** (array of object)
     - **stage** (string)
     - **startMs** (number)
     - **endMs** (number)
   - **excludedSessions** (array of string)
+  - **sessionSpans** (array of object)
+    - **id** (string)
+    - **startMs** (number)
+    - **endMs** (number)
+    - **startOffsetMinutes** (number)
+    - **endOffsetMinutes** (number)
 
 ### search_notes
 
