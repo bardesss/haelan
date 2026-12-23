@@ -61,6 +61,36 @@ function store(ctx: TestDatabase, rows: SampleRow[], withLinks = true): void {
   if (withLinks) new CompanionRecords(db).link('p1', rows, keys)
 }
 
+/** Counts how often each SQL text runs on this connection, until stop(). */
+function countStatements(ctx: TestDatabase): { runs: Map<string, number>, stop: () => void } {
+  const client = ctx.db.$client
+  const prepare = client.prepare
+  const runs = new Map<string, number>()
+  client.prepare = ((source: string) => {
+    const statement = prepare.call(client, source)
+    for (const method of ['run', 'get', 'all', 'iterate'] as const) {
+      const original = statement[method] as (...args: unknown[]) => unknown
+      Object.defineProperty(statement, method, {
+        value: (...args: unknown[]) => {
+          runs.set(source, (runs.get(source) ?? 0) + 1)
+          return original.apply(statement, args)
+        },
+      })
+    }
+    return statement
+  }) as typeof client.prepare
+  return { runs, stop: () => { client.prepare = prepare } }
+}
+
+/** The steps of a statement's query plan that read the link table. */
+function linkSteps(ctx: TestDatabase, sql: string): string[] {
+  const values = Array.from(sql.matchAll(/\?/g), () => null)
+  const plan = ctx.db.$client.prepare(`explain query plan ${sql}`).all(...values) as { detail: string }[]
+  const steps = plan.map((step) => step.detail).filter((detail) => detail.includes('companion_record_samples'))
+  expect(steps, `no step of the plan reads the links: ${sql}`).not.toEqual([])
+  return steps
+}
+
 describe('CompanionRecords', () => {
   it('deleting a weight by record id removes its row and names its day', () => {
     const ctx = createTestDatabase()
@@ -373,40 +403,40 @@ describe('CompanionRecords', () => {
 
   // A range delete once asked, for every candidate row, whether any live link covered it, and that
   // scanned the whole link table per row: 200 heart-rate records took minutes inside the deletions
-  // route's write transaction. The bound is generous for a loaded machine; the scan blows it many
-  // times over.
-  it('deleting 200 heart-rate records among thousands of links stays fast', () => {
+  // route's write transaction. Counted rather than timed, because a clock measures the machine too:
+  // how often the links are read, and by which plan, is the same on an idle machine and a busy one.
+  it('deleting heart-rate records reads the links once per record, never once per row', () => {
     const ctx = createTestDatabase()
     seedPerson(ctx.db, 'p1')
-    store(ctx, [row({ metric: 'heart_rate', recordId: 'seed' })])
-    const keys = new SampleKeys(ctx.db)
-    const ref = keys.sampleRefs({ ...row({ metric: 'heart_rate' }), rawPayloadId: null })
-    const client = ctx.db.$client
-    const insertSample = client.prepare(`insert or ignore into samples
-      (person_ref, source_ref, metric_ref, utc_ms, tz_offset_minutes, agg_ref, value, n)
-      values (?, ?, ?, ?, 120, ?, 60, 1)`)
-    const insertLink = client.prepare(`insert into companion_record_samples
-      (person_ref, record_id, source_ref, metric_ref, first_utc_ms, last_utc_ms) values (?, ?, ?, ?, ?, ?)`)
-    const LINKS = 5000
+    const RECORDS = 20
+    const MINUTES = 60
     const HOUR = 3_600_000
-    client.transaction(() => {
-      for (let i = 0; i < LINKS; i++) {
-        const first = T0 + (i + 1) * HOUR
-        for (let m = 0; m < 60; m++) {
-          insertSample.run(ref.personRef, ref.sourceRef, ref.metricRef, first + m * 60_000, ref.aggRef)
-        }
-        insertLink.run(ref.personRef, `hc-hr-${i}`, ref.sourceRef, ref.metricRef, first, first + 59 * 60_000)
-      }
-    })()
-    const ids = Array.from({ length: 200 }, (_, i) => `hc-hr-${LINKS - 1 - i}`)
-    const started = performance.now()
+    store(ctx, Array.from({ length: RECORDS * MINUTES }, (_, i) => row({
+      metric: 'heart_rate', recordId: `hc-hr-${Math.floor(i / MINUTES)}`,
+      utcMs: T0 + Math.floor(i / MINUTES) * HOUR + (i % MINUTES) * 60_000,
+    })))
+    const ids = Array.from({ length: RECORDS / 2 }, (_, i) => `hc-hr-${RECORDS - 1 - i}`)
+    const keys = new SampleKeys(ctx.db)
+    const statements = countStatements(ctx)
     const out = new CompanionRecords(ctx.db)
       .deleteRecords({ personId: 'p1', dataType: HEART_RATE, recordIds: ids, nowMs: 5 }, keys)
-    const elapsed = performance.now() - started
-    expect(out.rowsDeleted).toBe(200 * 60)
-    expect(elapsed).toBeLessThan(3000)
+    statements.stop()
+    expect(out.rowsDeleted).toBe(ids.length * MINUTES)
+
+    const onLinks = [...statements.runs].filter(([sql]) => sql.includes('companion_record_samples'))
+    // Statements that reach a link by its record id or by a closed stretch of time do the same work
+    // however many links there are. Any other statement walks all the links of a series.
+    const bounded = (sql: string): boolean => linkSteps(ctx, sql).every((step) =>
+      step.includes('record_id=?') || (step.includes('first_utc_ms>?') && step.includes('first_utc_ms<?')))
+    const runs = (of: typeof onLinks): number => of.reduce((sum, [, n]) => sum + n, 0)
+    // The longest link of the series, read once for the whole delete.
+    expect(runs(onLinks.filter(([sql]) => !bounded(sql)))).toBe(1)
+    // One overlap read per record, plus the read and the delete of the chunk's own links.
+    expect(runs(onLinks.filter(([sql]) => bounded(sql)))).toBe(ids.length + 2)
+    // SQLite runs a subquery once per candidate row, which the counts above cannot see.
+    expect(onLinks.map(([sql]) => sql).filter((sql) => /\bsamples\b/.test(sql))).toEqual([])
     ctx.cleanup()
-  }, 300_000)
+  })
 })
 
 describe('uncovered', () => {

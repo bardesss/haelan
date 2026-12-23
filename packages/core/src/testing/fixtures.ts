@@ -639,6 +639,10 @@ export interface RebuildLab {
 export function openRebuildLab(): RebuildLab {
   const t = createTestDatabase()
   const db = t.db
+  // Every commit otherwise waits for the disk, and a case makes dozens: reset() alone commits each
+  // of its statements. On a busy machine single cases stalled for up to 2.4s. Syncing only
+  // protects the file against a power cut, and this one is deleted when the tests end.
+  db.$client.pragma('synchronous = OFF')
   const personId = 'p1'
   const archive = new RawArchive(db)
   const queue = new DeriveQueue(db)
