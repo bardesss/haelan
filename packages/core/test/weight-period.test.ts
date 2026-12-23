@@ -421,6 +421,15 @@ describe('excluding with a source chosen', () => {
     seedDays(metric, { '2026-05-03': 80 })
     expect(read('month', AUGUST, { source: 'b' }).measured).toBe(false)
   })
+
+  it("does not count the body fat left on another source's excluded weigh-in as measured", () => {
+    sample('b', 'weight', '2026-05-03T07:00:00')
+    seedDays('body_fat', { '2026-05-03': 25 })
+    expect(read('month', AUGUST, { source: 'a' }).measured).toBe(true)
+    exclude('weight', '2026-05-03')
+    expect(read('month', AUGUST, { source: 'a' }).measured).toBe(false)
+    expect(read('month', AUGUST, { source: 'b' }).measured).toBe(true)
+  })
 })
 
 describe('excluding', () => {

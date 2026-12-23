@@ -5,6 +5,7 @@ import type { PersonQuery } from './personQuery.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { BODY_LINE, bodyLineOf, changeOver, lineAt } from './bodyLine.ts'
 import type { BodyChange, BodyLine, LinePoint } from './bodyLine.ts'
+import { bodyReadingsOf } from './bodyReadings.ts'
 import { usualOf } from './pageFigure.ts'
 import { earlierBlocks, minDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
@@ -54,7 +55,6 @@ export interface WeightPeriod {
 
 type Values = ReadonlyMap<string, number>
 
-const ARCHIVE_START = '0001-01-01'
 /** The unit a change is printed in: 0.1 kg and 0.1 point. */
 const STEP = { grams: 100, percent: 0.1 } as const
 /** A month of one or two weigh-ins is a swing, not a high or a low. */
@@ -67,31 +67,23 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
   const soFar = { from: bounds.from, to: lastDay }
   const period = periodHeader(range, bounds, today, lastDay)
 
-  // Applied here as well as by derivation, so a day not derived again yet is already right. Fat
-  // read off a weigh-in that is not believed is not believed either.
-  const excludedWeights = q.exclusionsOf('weight')
-  const excludedFat = q.exclusionsOf('body_fat')
-  const read = (metric: string, isExcluded: (localDate: string) => boolean): Values => new Map(
-    q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today, source }).points
-      .filter((p) => !isExcluded(p.localDate))
-      .map((p) => [p.localDate, p.value]),
-  )
-  const allWeights = read('weight', (d) => excludedWeights.has(d))
+  const read = (metric: 'weight' | 'body_fat', from?: string): Values => bodyReadingsOf(q, { metric, agg: 'last', to: today, source: from })
+  const allWeights = read('weight', source)
   const weights = upTo(allWeights, lastDay)
-  const allFat = read('body_fat', (d) => excludedWeights.has(d) || excludedFat.has(d))
+  const allFat = read('body_fat', source)
   const fat = upTo(allFat, lastDay)
   // An exclusion is stored for the day, not the source, and derivation drops the day's rows, so only the samples say whose it was.
-  const readOn = (metric: string, excluded: ReadonlyMap<string, string>): Map<string, string> => {
-    if (source === undefined) return new Map(excluded)
+  const excludedOf = (metric: 'weight' | 'body_fat'): Map<string, string> => {
+    const excluded = q.exclusionsOf(metric)
+    if (source === undefined) return excluded
     const days = q.sampledDays({ metric, source, days: [...excluded.keys()] })
     return new Map([...excluded].filter(([localDate]) => days.has(localDate)))
   }
-  const listedWeights = readOn('weight', excludedWeights)
-  const excludedDays = [...listedWeights.keys(), ...readOn('body_fat', excludedFat).keys()]
+  const excludedWeights = excludedOf('weight')
+  const excludedDays = [...excludedWeights.keys(), ...excludedOf('body_fat').keys()]
   // A chosen source without any says nothing about the archive, so only then are the merged days looked up.
   const measured = allWeights.size > 0 || allFat.size > 0 || excludedDays.some((d) => d <= today)
-    || (source !== undefined && ([['weight', excludedWeights], ['body_fat', excludedFat]] as const).some(([metric, excluded]) => (
-      q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today }).points.some((p) => !excluded.has(p.localDate)))))
+    || (source !== undefined && (read('weight').size > 0 || read('body_fat').size > 0))
 
   const line = bodyLineOf(weights)
   const weight = figureOf('weight', 'grams', line, soFar)
@@ -109,7 +101,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
     months,
     highest: extreme(finished, (a, b) => a > b),
     lowest: extreme(finished, (a, b) => a < b),
-    readings: readingsOf(weights, fat, listedWeights, soFar),
+    readings: readingsOf(weights, fat, excludedWeights, soFar),
     method: {
       smoothingDays: BODY_LINE.smoothingDays, gapDays: BODY_LINE.gapDays,
       swingDays: BODY_LINE.swingDays, minSurprises: BODY_LINE.minSurprises,

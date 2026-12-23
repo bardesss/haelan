@@ -43,6 +43,7 @@ import { readRouteSummaries, readWorkoutCardioLoad, readWorkoutSplits, readWorko
 import type { CardioLoad, ZoneBounds } from '../api/cardioLoad.ts'
 import type { FilledSplit } from '../api/splitHeartRate.ts'
 import type { RoutePoint, RouteSummary } from './workoutDerived.ts'
+import { bodyReadingsOf } from './bodyReadings.ts'
 import { smoothsByDays, trendByDays, trendOf } from './trend.ts'
 import type { TrendPoint } from './trend.ts'
 import { readChanges } from './changes.ts'
@@ -1028,13 +1029,7 @@ export class PersonQuery {
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, DERIVED_SOURCES)
 
-    if (smoothsByDays(input.metric)) {
-      // Dropped here as well as by derivation, by weightPeriod.ts's rule: a day not derived again yet
-      // is already right, and fat read off a weigh-in that is not believed is not believed either.
-      const excluded = new Set(['weight', input.metric].flatMap((metric) => [...this.exclusionsOf(metric).keys()]))
-      const readings = this.series({ ...input, from: '0001-01-01' }).points.filter((point) => !excluded.has(point.localDate))
-      return trendByDays(new Map(readings.map((point) => [point.localDate, point.value])), input)
-    }
+    if (smoothsByDays(input.metric)) return trendByDays(bodyReadingsOf(this, input), input)
 
     const { points } = this.series({
       metric: input.metric, agg: input.agg, from: input.from, to: input.to, source: input.source,
