@@ -948,8 +948,10 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
             // Only while the screen is in front: a run outlives a stopped screen, and a pass from
             // there could post, then meet a 401 and open the login, or toast over another app.
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                // A run started here ends here too, and the routes wait for that end.
-                val again = granted != null && !sessionEnded && sendNewlyAllowed(granted)
+                // A run started here ends here too, and the routes wait for that end. None starts
+                // after one that threw: it would likely fail the same way, and the stored skip
+                // asks again on the next resume.
+                val again = granted != null && !sessionEnded && !runThrew && sendNewlyAllowed(granted)
                 if (!again && endedOk(status)) startReadableRoutes()
             }
         }
