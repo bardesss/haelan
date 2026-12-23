@@ -23,8 +23,8 @@ const monthOf = (event: HealthEvent) => event.localDate.slice(0, 7)
 const render = (event: HealthEvent): ReactNode => <EventRow event={event} />
 
 /**
- * "ECG and rhythm alerts": what the device recorded in the period, newest first as the server sends
- * it, the seven most recent and the rest behind a button (ExpandableList), grouped by month on
+ * "ECG and rhythm alerts": what the device recorded in the period, newest local day first as the
+ * server sends it, seven shown and the rest behind a button (ExpandableList), grouped by month on
  * 3 months and Year as the nights and workouts are. Each recorded result is shown and never
  * judged: no verdict, tone or mark on a row, and a month's heading names the month alone.
  * Nothing at all without an event. The page owns `expanded`, as on Sleep and Activity.
