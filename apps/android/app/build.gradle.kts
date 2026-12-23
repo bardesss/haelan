@@ -83,7 +83,11 @@ fun invalidVersionCodeError(raw: String): Nothing = throw GradleException(
 
 android {
     namespace = "com.haelan.android"
-    compileSdk = 36
+    // The Compose release in the BOM below asks for 37.1 or later. Only what the app is compiled
+    // against: targetSdk and minSdk decide how and where it runs.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.haelan.android"
@@ -139,9 +143,9 @@ android {
     }
 
     // A resource directory, so the build compiles the generated palette exactly as it compiles
-    // res/, without the palette being source. A plain directory, because AGP 9 refuses a provider
+    // res/, without the palette being source. A plain path, because AGP 9 refuses a provider
     // here; checkTokensGenerated is what guards that it has been filled.
-    sourceSets.getByName("main").res.srcDir(tokensRes.get().asFile)
+    sourceSets.getByName("main").res.directories.add(tokensRes.get().asFile.path)
 
     // Kotlin's jvmTarget follows targetCompatibility, so 17 is said once.
     compileOptions {
