@@ -24,3 +24,8 @@ overrides:
   # range (^7.0.5) already allows the fix - Dependabot would not raise it because its security
   # updater read 7.0.6 as the ceiling. Scoped to that one parent so nothing else is touched.
   '@modelcontextprotocol/sdk>cross-spawn': ^7.1.0
+
+  # minimatch 11.0.6 to 11.0.9 carries a low severity prototype key advisory in its matcher cache.
+  # It is reachable only through glob, under @fastify/static, whose own range (^11.0.5) already
+  # allows the fix, but Dependabot gave up with security_update_not_possible. Scoped to that parent.
+  'glob>minimatch': ^11.0.10
