@@ -678,7 +678,7 @@ const ROUTES: readonly RouteCase[] = [
     otherNeedle: '999900',
     extraOwnAssertions: (body) => {
       const { months, readings, parts } = body as { months: unknown[], readings: unknown[], parts: unknown[] }
-      // The owner has one weigh-in and no body fat.
+      // The owner has one weigh-in and none of the parts, so any part here is the other person's.
       expect([months.length, readings.length, parts]).toEqual([1, 1, []])
     },
   },

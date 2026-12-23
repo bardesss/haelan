@@ -910,6 +910,17 @@ describe('roundWeightPeriod', () => {
     expect(sent.parts[2]!.change).toBe(-200)
   })
 
+  it("rounds the scale's own parts to 100 g, each by itself", () => {
+    const sent = roundWeightPeriod(weightPeriod({
+      weight: bodyFigure({ value: 80_060 }),
+      parts: [
+        bodyFigure({ metric: 'fat_mass', value: 20_040 }), bodyFigure({ metric: 'lean_mass', value: 57_260 }),
+        bodyFigure({ metric: 'body_water', value: 43_849 }), bodyFigure({ metric: 'bone_mass', value: 3_151 }),
+      ],
+    }))
+    expect(sent.parts.map((p) => p.value)).toEqual([20_000, 57_300, 43_800, 3_200])
+  })
+
   it('never sends a negative zero', () => {
     const sent = roundWeightPeriod(weightPeriod({
       weight: bodyFigure({ change: -30 }),

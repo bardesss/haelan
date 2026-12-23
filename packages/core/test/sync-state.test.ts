@@ -89,8 +89,8 @@ describe('SyncStateStore', () => {
     // only equality against every id in DATA_TYPES actually detects that regression.
     // floors rejects list but answers rollUp, dailyRollUp and reconcile, so it is due too;
     // runJob is what dispatches on which action a type actually gets, not dueJobs.
-    // food is the one id excluded: it carries no action at all (catalogue.ts's own comment on
-    // the entry - there is no field to build a fetch from), and dueJobs filters on exactly that,
+    // food (catalogue.ts's own comment on the entry - there is no field to build a fetch from) and
+    // the types only the phone sends carry no action at all, and dueJobs filters on exactly that,
     // the same predicate this test's own title names.
     expect(types).toEqual(new Set(DATA_TYPES.filter((t) => t.actions.length > 0).map((t) => t.id)))
   })

@@ -23,6 +23,9 @@ interface ExcludedBody { excluded?: unknown }
  * its store, and deliberately so: a request naming an id the catalogue has never declared is not
  * history to preserve, it is a client sending nonsense, and refusing it here is what keeps that
  * distinction from being "fixed" into the store later by someone who assumes the two should agree.
+ *
+ * GET leaves a `companionOnly` type out and PUT refuses one: an exclusion only stops fetching from
+ * Google, and these are never fetched. What the phone sends is switched off in the phone app.
  */
 export function registerDataTypeRoutes(app: FastifyInstance): void {
   // app.haelan.stores.excludedDataTypes, not app.haelan.instance.excludedDataTypes: the same

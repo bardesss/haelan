@@ -216,6 +216,12 @@ describe('what it is made of', () => {
       .toBe('Je weegschaal schat deze cijfers. De rest is alles wat geen vet is: spieren, botten, water en organen.')
   })
 
+  it.each([['en', ['Lean mass', 'Body water', 'Bone mass']], ['nl', ['Vetvrije massa', 'Lichaamswater', 'Botmassa']]])(
+    "names the scale's own parts (%s)", (lng, names) => {
+      made((['lean_mass', 'body_water', 'bone_mass'] as const).map((metric) => ({ ...MONTH.parts[1]!, metric })), 'month', lng)
+      expect(texts('.figure-row-label')).toEqual(names)
+    })
+
   it('hides the card without parts', () => {
     made([])
     expect(container.innerHTML).toBe('')

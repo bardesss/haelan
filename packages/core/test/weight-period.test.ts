@@ -309,7 +309,7 @@ describe('weightPeriod', () => {
     seed('body_fat', () => 25)
     const alone = read('month', AUGUST)
     seed('weight', () => 60_000, { personId: 'p2', to: '2026-12-31', from: '2024-01-01' })
-    seed('body_fat', () => 40, { personId: 'p2' })
+    for (const metric of ['body_fat', 'lean_mass', 'body_water', 'bone_mass']) seed(metric, () => 40, { personId: 'p2' })
     exclude('weight', '2026-08-12', 'p2')
     expect(read('month', AUGUST)).toEqual(alone)
   })
@@ -533,6 +533,95 @@ describe('parts', () => {
     expect(metrics()).toEqual(['body_fat', 'fat_mass', 'rest_mass'])
     test.db.delete(daily).where(and(eq(daily.localDate, '2026-07-21'), eq(daily.metric, 'body_fat'))).run()
     expect(metrics()).toEqual(['body_fat'])
+  })
+})
+
+describe("the scale's own parts", () => {
+  const LEAN: ValueAt = (_, i) => 60_000 - 10 * i
+  const WATER: ValueAt = (_, i) => 45_000 - 8 * i
+  const metrics = (page: WeightPeriod) => page.parts.map((p) => p.metric)
+  const part = (page: WeightPeriod, metric: string) => page.parts.find((p) => p.metric === metric)!
+  const seedWeighIns = () => {
+    seed('weight', losing)
+    seed('body_fat', () => 25)
+  }
+
+  it('gives lean mass, water and bone after the fat, in place of the rest', () => {
+    seedWeighIns()
+    const lean = seed('lean_mass', LEAN)
+    const water = seed('body_water', WATER)
+    const bone = seed('bone_mass', () => 3200)
+    const page = read('month', AUGUST)
+    expect(page.parts.map((p) => [p.metric, p.unit])).toEqual([
+      ['body_fat', 'percent'], ['fat_mass', 'grams'], ['lean_mass', 'grams'], ['body_water', 'grams'], ['bone_mass', 'grams'],
+    ])
+    // Each is its own line through what the scale sent, never the weight less the fat.
+    for (const [metric, values] of [['lean_mass', lean], ['body_water', water], ['bone_mass', bone]] as const) {
+      const figure = part(page, metric)
+      expect(figure).toMatchObject({ lastDate: '2026-08-31', since: null, stale: false })
+      expect(figure.value).toBeCloseTo(lineAt(bodyLineOf(values), '2026-08-31')!, 6)
+      expect(figure.change).toBeCloseTo(changesOver(values, [month('2026-08')])[0]!, 6)
+      expect(figure.points.map((p) => p.reading)).toEqual(datesIn(month('2026-08')).map((d) => values.get(d)))
+    }
+    expect([part(page, 'lean_mass').direction, part(page, 'bone_mass').direction]).toEqual(['down', 'steady'])
+  })
+
+  it('keeps the rest, with water and bone after it, without a lean reading', () => {
+    seedWeighIns()
+    const before = read('month', AUGUST).parts
+    seed('body_water', WATER)
+    seed('bone_mass', () => 3200)
+    const page = read('month', AUGUST)
+    expect(metrics(page)).toEqual(['body_fat', 'fat_mass', 'rest_mass', 'body_water', 'bone_mass'])
+    expect(page.parts.slice(0, 3)).toEqual(before)
+  })
+
+  it('keeps the rest when lean mass was read only outside the period', () => {
+    seedWeighIns()
+    const before = read('month', AUGUST)
+    seedDays('lean_mass', { '2026-07-31': 58_000, '2026-09-01': 58_000 })
+    expect(read('month', AUGUST)).toEqual(before)
+    seedDays('lean_mass', { '2026-08-31': 58_000 })
+    expect(metrics(read('month', AUGUST))).toEqual(['body_fat', 'fat_mass', 'lean_mass'])
+  })
+
+  it.each([
+    ['without body fat', 'weight', []],
+    ['without weight', 'body_fat', ['body_fat']],
+  ])('shows all three %s', (_, metric, first) => {
+    seed(metric, () => 25)
+    seed('lean_mass', LEAN)
+    seed('body_water', WATER)
+    seed('bone_mass', () => 3200)
+    expect(metrics(read('month', AUGUST))).toEqual([...first, 'lean_mass', 'body_water', 'bone_mass'])
+  })
+
+  it('shows them with neither, and still counts only weight and body fat as measured', () => {
+    seed('lean_mass', LEAN)
+    expect(read('month', AUGUST)).toMatchObject({ measured: false, weight: null, parts: [{ metric: 'lean_mass' }], readings: [] })
+  })
+
+  it('reads them from the chosen source', () => {
+    seed('lean_mass', LEAN)
+    seed('bone_mass', () => 3200)
+    seedDays('body_water', { '2026-08-03': 41_000 }, { source: 'a' })
+    seedDays('bone_mass', { '2026-08-03': 2900 }, { source: 'a' })
+    expect(read('month', AUGUST, { source: 'a' }).parts.map((p) => [p.metric, p.value])).toEqual([['body_water', 41_000], ['bone_mass', 2900]])
+    expect(read('month', AUGUST, { source: 'b' }).parts).toEqual([])
+  })
+
+  it('drops a day whose weight is excluded from their lines too', () => {
+    const day = '2026-08-12'
+    const own = ['lean_mass', 'body_water', 'bone_mass']
+    seedWeighIns()
+    for (const metric of own) seed(metric, (d) => (d === day ? null : 40_000))
+    const before = read('month', AUGUST).parts.slice(2)
+    // Someone else on the scale.
+    for (const metric of own) seedDays(metric, { [day]: 20_000 })
+    expect(read('month', AUGUST).parts.slice(2).map((p) => p.points.length)).toEqual([31, 31, 31])
+    exclude('weight', day)
+    expect(before.map((p) => p.metric)).toEqual(own)
+    expect(read('month', AUGUST).parts.slice(2)).toEqual(before)
   })
 })
 

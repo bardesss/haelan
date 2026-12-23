@@ -299,7 +299,8 @@ export interface HealthPeriodData {
 export interface LinePoint { localDate: string, reading: number, line: number, restart: boolean }
 export type BodyDirection = 'up' | 'down' | 'steady'
 export type BodyReason = 'few-readings' | 'few-surprises' | null
-export type BodyMetric = 'weight' | 'body_fat' | 'fat_mass' | 'rest_mass'
+/** `fat_mass` and `rest_mass` are worked out from weight and body fat; the others are what the scale sent. */
+export type BodyMetric = 'weight' | 'body_fat' | 'fat_mass' | 'rest_mass' | 'lean_mass' | 'body_water' | 'bone_mass'
 
 /** The weight or one of its parts over the period. Grams to 100 g, percent to 0.1. */
 export interface BodyFigure {
@@ -335,7 +336,10 @@ export interface WeightPeriodData {
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
   last: { localDate: string, value: number } | null
-  /** Body fat, fat in grams and the rest, in that order, those with readings. */
+  /**
+   * Body fat, fat in grams, lean mass, body water and bone mass, in that order, those with readings.
+   * Without a lean mass reading in the period the rest, the weight less the fat, takes its place.
+   */
   parts: BodyFigure[]
   /** Every calendar month with a weigh-in up to today, oldest first, whichever period is asked for. */
   months: (WeightMonth & { readings: number })[]
