@@ -1144,3 +1144,53 @@ describe('the night page on a phone', () => {
     expect(text(host, '.dash-header h1')).toBe('Sun, Sep 6')
   })
 })
+
+describe('the night page on a night the offset changed', () => {
+  const START = Date.UTC(2026, 9, 24, 21, 0)
+  const CHANGE = Date.UTC(2026, 9, 25, 1, 0)
+  const END = Date.UTC(2026, 9, 25, 6, 0)
+  /** 23:00 at +120 to 07:00 at +60, its first REM an hour after the change. */
+  function changed(offsetChangeAtMs: number | null): NightPageData {
+    const page = nightPageFixture()
+    return {
+      ...page,
+      night: {
+        ...page.night, localDate: '2026-10-25', startMs: START, endMs: END,
+        startOffsetMinutes: 120, endOffsetMinutes: 60, offsetChangeAtMs,
+        segments: [
+          { stage: 'DEEP', startMs: START, endMs: CHANGE + 3_600_000 },
+          { stage: 'REM', startMs: CHANGE + 3_600_000, endMs: END },
+        ],
+      },
+      stageTiming: { ...page.stageTiming, firstDeepAtMs: START, firstRemAtMs: CHANGE + 3_600_000 },
+    }
+  }
+  const stageRows = (host: ParentNode) => [...host.querySelectorAll('table')][0]!.querySelectorAll('tbody tr')
+  const spans = (host: ParentNode) => [...stageRows(host)].map((row) => [...row.children].slice(0, 2).map((c) => c.textContent))
+  const card = (host: ParentNode) => host.querySelector('.detail-legend')!.parentElement!
+  const zoneNote = (host: ParentNode) => [...host.querySelectorAll('p')].map((p) => p.textContent)
+    .find((words) => words?.startsWith('The time zone changed'))
+
+  it('agrees with the wake time in the stage table and in the stage notes', async () => {
+    const host = card(await mount(changed(CHANGE)))
+    expect(spans(host)).toEqual([['23:00', '03:00'], ['03:00', '07:00']])
+    expect(host.textContent).toContain('after falling asleep, at 23:00')
+    expect(host.textContent).toContain('after falling asleep, at 03:00')
+    expect(zoneNote(host)).toBeUndefined()
+  })
+
+  // A flight: the wake time above is in the zone the person woke in and the stages are not, so the
+  // card says so rather than leaving the two to disagree.
+  it('keeps a travel night at its start offset, and says so', async () => {
+    const host = card(await mount(changed(null)))
+    expect(spans(host)).toEqual([['23:00', '04:00'], ['04:00', '08:00']])
+    expect(zoneNote(host))
+      .toBe('The time zone changed during this night, but the moment was not recorded. Times in this card are in the zone the night began in.')
+  })
+
+  it('says nothing about a time zone on an ordinary night', async () => {
+    const page = nightPageFixture()
+    const host = await mount({ ...page, night: { ...page.night, offsetChangeAtMs: null } })
+    expect(zoneNote(host)).toBeUndefined()
+  })
+})

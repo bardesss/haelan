@@ -403,3 +403,37 @@ describe('the overnight traces', () => {
     } finally { restore() }
   })
 })
+
+describe('the overnight traces on a night the clocks change', () => {
+  // 23:00 at +120 to 07:00 at +60, the clocks going back at 01:00Z.
+  const AUTUMN: Night = {
+    ...NIGHT, localDate: '2026-10-25', startMs: Date.UTC(2026, 9, 24, 21, 0), endMs: Date.UTC(2026, 9, 25, 6, 0),
+    startOffsetMinutes: 120, endOffsetMinutes: 60, offsetChangeAtMs: Date.UTC(2026, 9, 25, 1, 0),
+  }
+  const reading = (utcMs: number) => ({ ...point('watch'), utcMs })
+
+  async function read(night: Night): Promise<{ times: (string | null)[], summary: string | null | undefined }> {
+    const restore = stub({ 'heart_rate|watch': [reading(Date.UTC(2026, 9, 25, 0, 30)), reading(Date.UTC(2026, 9, 25, 4, 0))] })
+    try {
+      const figures = traces()
+      const lowest = { value: 56, atMs: Date.UTC(2026, 9, 25, 4, 0) }
+      const { client, html } = mount(<NightTraces night={night} chosenSource={null}
+        traces={{ ...figures, heart_rate: { ...figures.heart_rate!, stat: { ...figures.heart_rate!.stat, lowest } } }} />)
+      await flush(client, html)
+      await pumpUntil(() => container?.querySelector('table tbody tr') !== null, 'the trace table to render')
+      return {
+        times: [...container!.querySelectorAll('table tbody tr')].map((row) => row.firstElementChild!.textContent),
+        summary: container!.querySelector('.night-trace-summary')?.textContent,
+      }
+    } finally { restore() }
+  }
+
+  it('reads each side of the change in its own time', async () => {
+    expect(await read(AUTUMN)).toEqual({ times: ['02:30', '05:00'], summary: 'lowest 56\u00a0bpm at 05:00' })
+  })
+
+  it('keeps the whole night at its start offset when the instant is not known', async () => {
+    expect(await read({ ...AUTUMN, offsetChangeAtMs: null }))
+      .toEqual({ times: ['02:30', '06:00'], summary: 'lowest 56\u00a0bpm at 06:00' })
+  })
+})

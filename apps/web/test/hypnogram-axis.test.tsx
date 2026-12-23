@@ -144,3 +144,92 @@ describe('the hypnogram tooltip', () => {
     expect(hypnogramTooltip(SEGMENTS, 1, t, 'en')).toContain('1h 30m to 2h 50m')
   })
 })
+
+// The nights the clocks change. The axis stays linear in real time, so an hour is always as wide as
+// an hour, and each label is the clock's own reading at that instant: the hour that happens twice is
+// labelled twice, and the one that does not happen is not labelled at all.
+describe('the hypnogram on a night the clocks change', () => {
+  // 23:00 to 07:00 with the clocks going back at 03:00: nine hours, the change four hours in.
+  const AUTUMN = { atMs: 240 * MIN, shiftMinutes: -60 }
+  const AUTUMN_NIGHT: Segments = [
+    { stage: 'light', startMs: 0, endMs: 210 * MIN },
+    { stage: 'rem', startMs: 210 * MIN, endMs: 270 * MIN },
+    { stage: 'deep', startMs: 270 * MIN, endMs: 540 * MIN },
+  ]
+  // 23:00 to 07:00 with the clocks going forward at 02:00: seven hours, the change three hours in.
+  const SPRING = { atMs: 180 * MIN, shiftMinutes: 60 }
+  const SPRING_NIGHT: Segments = [
+    { stage: 'light', startMs: 0, endMs: 150 * MIN },
+    { stage: 'rem', startMs: 150 * MIN, endMs: 210 * MIN },
+    { stage: 'deep', startMs: 210 * MIN, endMs: 420 * MIN },
+  ]
+  type Change = { atMs: number, shiftMinutes: number } | null
+
+  function draw(segments: Segments, clockChange: Change, startClock = -60): Axis {
+    act(() => {
+      root!.render(<I18nProvider lng="en">
+        <Hypnogram segments={segments} startLabel="Bed 23:00" label="stages" startClock={startClock} clockChange={clockChange} />
+      </I18nProvider>)
+    })
+    const host = container!.querySelector<HTMLDivElement>('div[role="img"]')!
+    return (echarts.getInstanceByDom(host)!.getOption() as { xAxis: Axis[] }).xAxis[0]!
+  }
+  const labels = (axis: Axis) => axis.axisLabel!.customValues!.map((v) => axis.axisLabel!.formatter!(v))
+  const table = () => [...container!.querySelectorAll('table tbody tr')]
+    .map((row) => [...row.children].map((cell) => cell.textContent))
+
+  it('labels the repeated hour twice in autumn, an hour apart', () => {
+    const axis = draw(AUTUMN_NIGHT, AUTUMN)
+    expect(labels(axis)).toEqual(['00:00', '01:00', '02:00', '02:00', '03:00', '04:00', '05:00', '06:00'])
+    expect(axis.axisLabel!.customValues).toEqual([0, 60, 120, 180, 240, 300, 360, 420])
+    expect(axis.axisTick!.customValues).toEqual(axis.axisLabel!.customValues)
+    expect([axis.min, axis.max]).toEqual([-60, 480])
+  })
+
+  it('leaves the missing hour out in spring, the hours either side an hour apart', () => {
+    const axis = draw(SPRING_NIGHT, SPRING)
+    expect(labels(axis)).toEqual(['00:00', '01:00', '03:00', '04:00', '05:00', '06:00'])
+    expect(axis.axisLabel!.customValues).toEqual([0, 60, 120, 180, 240, 300])
+    expect([axis.min, axis.max]).toEqual([-60, 360])
+  })
+
+  // Bed times carry seconds, so the change sits at a fraction of a minute from the axis's own start.
+  it('labels the change itself on its later side for a bed time that is not a whole minute', () => {
+    const early = 20_000
+    const axis = draw(SPRING_NIGHT, { ...SPRING, atMs: SPRING.atMs + early }, -60 - early / MIN)
+    expect(labels(axis)).toEqual(['23:00', '00:00', '01:00', '03:00', '04:00', '05:00', '06:00'])
+  })
+
+  it('ends the autumn night at its wake time, with every duration the real one', () => {
+    draw(AUTUMN_NIGHT, AUTUMN)
+    expect(table()).toEqual([
+      ['23:00', '02:30', 'Light', '3h 30m'],
+      ['02:30', '02:30', 'REM', '1h 00m'],
+      ['02:30', '07:00', 'Deep', '4h 30m'],
+    ])
+    expect(container!.querySelector('.hypnogram-totals')!.textContent).toContain('REM 1h 00m')
+  })
+
+  it('ends the spring night at its wake time, with every duration the real one', () => {
+    draw(SPRING_NIGHT, SPRING)
+    expect(table()).toEqual([
+      ['23:00', '01:30', 'Light', '2h 30m'],
+      ['01:30', '03:30', 'REM', '1h 00m'],
+      ['03:30', '07:00', 'Deep', '3h 30m'],
+    ])
+  })
+
+  it('says in the tooltip what the table says', () => {
+    const t = ((key: string, options?: Record<string, unknown>) =>
+      key === 'charts.hypnogramTooltip.span' ? `${String(options?.from)} to ${String(options?.to)}`
+        : `${String(options?.label)}: ${String(options?.value)}`) as never
+    expect(hypnogramTooltip(SPRING_NIGHT, 1, t, 'en', -60, SPRING)).toContain('01:30 to 03:30')
+    expect(hypnogramTooltip(AUTUMN_NIGHT, 2, t, 'en', -60, AUTUMN)).toContain('02:30 to 07:00')
+  })
+
+  it('draws a night with no change exactly as before', () => {
+    const without = draw(AUTUMN_NIGHT, null)
+    expect(labels(without)).toEqual(['00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00'])
+    expect(table().at(-1)).toEqual(['03:30', '08:00', 'Deep', '4h 30m'])
+  })
+})

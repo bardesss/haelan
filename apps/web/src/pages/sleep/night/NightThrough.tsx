@@ -8,6 +8,7 @@ import { stageOf } from '../../../data/nights.js'
 import type { Stage } from '../../../fixtures/july.js'
 import { formatClock, formatDuration, formatNumber } from '../../../format.js'
 import { exactLocalMinutesOf, inWindow, WIDE_WINDOW } from '../../../charts/schedule.js'
+import { clockChangeOf, nightOffsetAt } from '../../../charts/nightClock.js'
 import type { NightPageData } from '../../../data/useNightPage.js'
 import { NightTraces } from '../NightTraces.js'
 import { FigureRow, FigureRows } from '../../../components/FigureRow.js'
@@ -44,6 +45,11 @@ const LEGEND: Stage[] = ['deep', 'light', 'rem', 'awake']
  * has no timing at all. First deep and first REM each note the clock time they began, at the night's
  * own offset (the clock the hypnogram reads); cycles notes what one cycle is.
  *
+ * On a night the clocks change, every time here is read on its own side of the change
+ * (charts/nightClock.ts). A night whose offsets differ with no known change between them was slept
+ * while travelling: it keeps the zone it began in throughout, and a line says so, since the wake time
+ * above the card is in the zone it ended in.
+ *
  * The heart-rate trace's row adds how far the heart rate dipped below the resting rate, the
  * morning card's dip figure, when the server sent one.
  *
@@ -72,13 +78,13 @@ export function NightThrough({ page, chosenSource }: { page: NightPageData, chos
     const atMs = key === 'firstDeep' ? stageTiming.firstDeepAtMs : key === 'firstRem' ? stageTiming.firstRemAtMs : null
     const note = key === 'cycles'
       ? t('sleep.night.through.cycleNote')
-      : atMs === null ? undefined : t('sleep.night.through.afterOnset', { clock: formatClock(exactLocalMinutesOf(night.localDate, atMs, night.startOffsetMinutes)) })
+      : atMs === null ? undefined : t('sleep.night.through.afterOnset', { clock: formatClock(exactLocalMinutesOf(night.localDate, atMs, nightOffsetAt(night, atMs))) })
     return [{
       key, label: t(`sleep.night.through.${key}`), figure, note,
       value: formatFigureValue(figure, figure.value, language, t),
       verdict: verdictLine(figure, language, t) ?? t('glance.usual.none'),
     }]
-  }), [stageTiming, night.localDate, night.startOffsetMinutes, language, t])
+  }), [stageTiming, night, language, t])
 
   // Under the trace only while the night's lowest sat below the resting rate: "below" would contradict a dip of 0 or less.
   const dipText = heartRateDip.value === null || heartRateDip.value <= 0 ? null : formatFigureValue(heartRateDip, heartRateDip.value, language, t)
@@ -105,6 +111,8 @@ export function NightThrough({ page, chosenSource }: { page: NightPageData, chos
 
   const bedMinutes = inWindow(
     exactLocalMinutesOf(night.localDate, night.startMs, night.startOffsetMinutes), WIDE_WINDOW)
+  const clockChange = useMemo(() => clockChangeOf(night), [night])
+  const zoneUnknown = night.offsetChangeAtMs === null && night.startOffsetMinutes !== night.endOffsetMinutes
   const label = t('sleep.night.through.label')
   const anyTrace = [traces.heartRate, traces.hrv, traces.spo2].some((trace) => trace.stat.mean !== null)
   if (segments.length === 0 && !anyTrace) return null
@@ -115,7 +123,7 @@ export function NightThrough({ page, chosenSource }: { page: NightPageData, chos
         <>
           <BasisContext.Provider value={legendId}>
             <Hypnogram segments={segments} endMs={night.endMs - night.startMs} startLabel={t('common.bedLabel', { time: formatClock(bedMinutes) })}
-              startClock={bedMinutes} label={label} totals={false} />
+              startClock={bedMinutes} clockChange={clockChange} label={label} totals={false} />
           </BasisContext.Provider>
           <ul className="detail-legend" id={legendId}>
             {legend.map(({ stage, text }) => (
@@ -133,6 +141,7 @@ export function NightThrough({ page, chosenSource }: { page: NightPageData, chos
           {awakeDiffers && <p className="hypnogram-totals">{t('charts.hypnogram.awakeNote')}</p>}
         </>
       )}
+      {zoneUnknown && <p className="hypnogram-totals">{t('sleep.night.through.zoneUnknown')}</p>}
       <NightTraces night={night} chosenSource={chosenSource} traces={figures} heartRateDip={dipText} />
     </Card>
   )

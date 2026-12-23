@@ -986,7 +986,8 @@
         "firstRem": "Eerste REM",
         "cycles": "Slaapcycli",
         "afterOnset": "na het inslapen, om {{clock}}",
-        "cycleNote": "een cyclus: licht, diep en REM, ongeveer 90 min"
+        "cycleNote": "een cyclus: licht, diep en REM, ongeveer 90 min",
+        "zoneUnknown": "De tijdzone veranderde tijdens deze nacht, maar het moment is niet vastgelegd. De tijden in deze kaart staan in de tijdzone waarin de nacht begon."
       },
       "traces": {
         "heart_rate": "Hartslag",

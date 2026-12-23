@@ -7,6 +7,7 @@
     "endMs": 1787029800000,
     "startOffsetMinutes": 120,
     "endOffsetMinutes": 120,
+    "offsetChangeAtMs": null,
     "segments": [],
     "asleep": {
       "metric": "sleep_asleep_minutes",

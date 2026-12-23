@@ -948,3 +948,19 @@ describe('WeekCard opens a bar\'s day', () => {
     expect(renderWeek()).not.toContain('<button')
   })
 })
+
+// The hidden table is the only place this card says a stage's clock time.
+describe('the night card on a night the clocks change', () => {
+  const lastRow = (html: string) => [...html.matchAll(/<tr>.*?<\/tr>/g)].at(-1)![0].replace(/<[^>]+>/g, ' ')
+  const night = (startMs: number, endMs: number, startOffsetMinutes: number, endOffsetMinutes: number, offsetChangeAtMs: number | null) => ({
+    ...sleepFixture(), startMs, endMs, startOffsetMinutes, endOffsetMinutes, offsetChangeAtMs,
+    segments: [{ stage: 'LIGHT', startMs, endMs }],
+  })
+
+  it('ends its table at the wake time in autumn and in spring', () => {
+    const autumn = night(Date.UTC(2026, 9, 24, 21), Date.UTC(2026, 9, 25, 6), 120, 60, Date.UTC(2026, 9, 25, 1))
+    expect(lastRow(renderNight({ sleep: { ...autumn, localDate: '2026-10-25' } }))).toMatch(/23:00\s+07:00\s+Light\s+9h 00m/)
+    const spring = night(Date.UTC(2026, 2, 28, 22), Date.UTC(2026, 2, 29, 5), 60, 120, Date.UTC(2026, 2, 29, 1))
+    expect(lastRow(renderNight({ sleep: { ...spring, localDate: '2026-03-29' } }))).toMatch(/23:00\s+07:00\s+Light\s+7h 00m/)
+  })
+})

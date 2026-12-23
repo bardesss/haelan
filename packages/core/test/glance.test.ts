@@ -246,6 +246,25 @@ describe('readLastNight', () => {
     sleep({ id: 'future', localDate: TODAY, startIso: '2026-08-20T09:00:00Z', endIso: '2026-08-20T11:00:00Z' })
     expect(readLastNight(ctx())).toBeNull()
   })
+
+  // The dashboard's night card reads its stage times on the same clock the night page does.
+  it('carries the instant the clocks changed during the night, null on an ordinary one', () => {
+    const spring = { startMs: Date.parse('2026-03-28T22:00:00Z'), endMs: Date.parse('2026-03-29T05:00:00Z') }
+    for (const [id, times] of [
+      ['spring', { ...spring, startOffsetMinutes: 60, endOffsetMinutes: 120, localDate: '2026-03-29' }],
+      ['ordinary', {
+        startMs: Date.parse('2026-08-19T21:00:00Z'), endMs: Date.parse('2026-08-20T05:00:00Z'),
+        startOffsetMinutes: 120, endOffsetMinutes: 120, localDate: TODAY,
+      }],
+    ] as const) {
+      test.db.insert(sessions).values({
+        id, personId: 'p1', sourceId: 'watch', kind: 'sleep', externalId: id, ...times, attrs: '{}', rawPayloadId: null,
+      }).run()
+    }
+    const onSpring = contextFor(new PersonQuery(test.db, 'p1'), { today: '2026-03-29', nowMs: spring.endMs + 1, nameOf: (id) => id })
+    expect(readLastNight(onSpring)!.offsetChangeAtMs).toBe(Date.parse('2026-03-29T01:00:00Z'))
+    expect(readLastNight(ctx())!.offsetChangeAtMs).toBeNull()
+  })
 })
 
 describe('readRecovery', () => {

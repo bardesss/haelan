@@ -71,6 +71,8 @@ export interface GlanceSleep {
   endMs: number
   startOffsetMinutes: number
   endOffsetMinutes: number
+  /** The instant the clocks changed during the night (Night's own field, useNights.ts). */
+  offsetChangeAtMs?: number | null
   segments: GlanceNightSegment[]
   asleep: GlanceFigure
   efficiency: GlanceFigure

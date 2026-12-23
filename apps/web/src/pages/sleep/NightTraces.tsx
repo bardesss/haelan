@@ -3,6 +3,7 @@ import { useTranslation } from '../../i18n/index.js'
 import { BasisContext } from '../../components/basis.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
+import { nightOffsetAt } from '../../charts/nightClock.js'
 import { IntradayHeartRate, intradayBasis } from '../../charts/IntradayHeartRate.js'
 import { useSourceTrace } from '../../data/useSourceTrace.js'
 import { useSourceNames } from '../../data/useSourceNames.js'
@@ -46,7 +47,8 @@ const drawsNothing = (trace: Trace) => !trace.isError && !trace.isPending && tra
  * span, the approved mockup's layout.
  *
  * The extreme is the night's lowest heart rate and blood oxygen and its highest HRV, the end of
- * each that says the most about a night, at the night's own offset (the clock the chart reads).
+ * each that says the most about a night, at the night's own offset at that moment (nightOffsetAt,
+ * the clock the chart reads).
  * The chart's accessible description is the row's own label and summary, published the way a
  * card publishes its basis line, since a row has no basis line of its own.
  */
@@ -66,6 +68,10 @@ function NightTraceRow({ metric, trace, night, figures, dip }: {
   const chartLabel = metric === 'hrv' ? t('sleep.night.traces.hrvChart') : label
   // Memoised on the payload's own figures: the chart rebuilds whenever the band's reference changes.
   const usualBand = useMemo(() => usualBandOf(figures), [figures])
+  const { offsetChangeAtMs = null, endOffsetMinutes } = night
+  const offsetChange = useMemo(
+    () => (offsetChangeAtMs === null ? null : { atMs: offsetChangeAtMs, offsetMinutes: endOffsetMinutes }),
+    [offsetChangeAtMs, endOffsetMinutes])
 
   // Absent, not an empty chart: nobody recorded this metric in this window, and the fallback has
   // already been tried (useSourceTrace's own rule), so there is nothing to draw and no claim to
@@ -78,7 +84,7 @@ function NightTraceRow({ metric, trace, night, figures, dip }: {
     highest ? 'sleep.night.traces.highest' : 'sleep.night.traces.lowest',
     {
       value: formatFigureValue(figures.lowestFigure, extreme.value, i18n.language, t),
-      time: formatRecordedClock(extreme.atMs, night.startOffsetMinutes),
+      time: formatRecordedClock(extreme.atMs, nightOffsetAt(night, extreme.atMs)),
     },
   )
 
@@ -97,7 +103,7 @@ function NightTraceRow({ metric, trace, night, figures, dip }: {
               {/* Compact, bounded to the night itself rather than to the readings inside it, so the
                   three rows share one span with each other and with the stages above. */}
               <IntradayHeartRate points={trace.points} reduction={trace.reduction} label={chartLabel} metric={metric}
-                compact offsetMinutes={night.startOffsetMinutes} startMs={night.startMs} endMs={night.endMs}
+                compact offsetMinutes={night.startOffsetMinutes} offsetChange={offsetChange} startMs={night.startMs} endMs={night.endMs}
                 usualBand={usualBand} />
             </BasisContext.Provider>
           )}

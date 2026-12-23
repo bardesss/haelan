@@ -30,6 +30,10 @@ export interface Night {
   endMs: number
   startOffsetMinutes: number
   endOffsetMinutes: number
+  /** The instant the clocks changed during the night; null when they did not, or when the offsets
+   *  differ and no instant is known (a journey). Optional: a response cached from before the field
+   *  existed has none. Read through nightOffsetAt (charts/nightClock.ts). */
+  offsetChangeAtMs?: number | null
   /** Nap start times, in order. Empty means the route looked and found none, never "not asked". */
   naps: number[]
   segments: NightSegment[]

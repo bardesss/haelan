@@ -166,6 +166,12 @@ type Props = {
    */
   offsetMinutes?: number | null
   /**
+   * With `offsetMinutes`, the offset clock times are read under from an instant on: a night the
+   * clocks changed in, whose two sides each keep their own time. Memoise it, for the same reason as
+   * `usualBand`.
+   */
+  offsetChange?: { atMs: number, offsetMinutes: number } | null
+  /**
    * The zone clock times are read in when `offsetMinutes` is unset: a finished day a real zone
    * explains (recordedDayClock), which keeps a daylight saving change's hour. Unset, the person's
    * effective zone.
@@ -280,7 +286,7 @@ const LONE_DOT = 6
 
 export function IntradayHeartRate({
   points, label, metric = 'heart_rate', onPointClick, eventMarks = NO_EVENT_MARKS,
-  compact = false, startMs, endMs, spans = NO_SPANS, offsetMinutes = null, timeZone,
+  compact = false, startMs, endMs, spans = NO_SPANS, offsetMinutes = null, offsetChange = null, timeZone,
   axis = 'clock', usualBand, zoneBands, single, xLabels = true, height = 170, tableShown, tableId,
 }: Props) {
   const { t, i18n } = useTranslation()
@@ -294,7 +300,8 @@ export function IntradayHeartRate({
   const timezone = timeZone ?? session.data?.effectiveTimezone ?? 'UTC'
   const clock = useCallback((utcMs: number) => offsetMinutes === null
     ? timeOfDay(utcMs, timezone, i18n.language)
-    : formatRecordedClock(utcMs, offsetMinutes), [offsetMinutes, timezone, i18n.language])
+    : formatRecordedClock(utcMs, offsetChange !== null && utcMs >= offsetChange.atMs ? offsetChange.offsetMinutes : offsetMinutes),
+  [offsetMinutes, offsetChange, timezone, i18n.language])
 
   // The axis labels' and the tooltip's shared reading of time, so a workout's tooltip never says a
   // clock time while its axis says elapsed (or the reverse). Falls back to `clock` whenever
