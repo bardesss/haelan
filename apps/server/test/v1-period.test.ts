@@ -733,16 +733,18 @@ describe('GET /health/period', () => {
     const row = { ...shared, personId: 'p1', rawPayloadId: null }
     h.app.haelan.instance.observations.writeMany([
       { ...row, id: 'e1', sourceId: 'watch', kind: 'ecg_classification', value: 'NORMAL_SINUS_RHYTHM' },
+      { ...row, id: 'e2', sourceId: 'phone', kind: 'ecg_classification', value: null },
       { ...row, id: 'r1', sourceId: 'phone', kind: 'irregular_rhythm', value: null },
       { ...row, id: 'm1', sourceId: 'phone', kind: 'mood', value: 'HAPPY' },
     ])
     insertSample(h.app.haelan.instance.db, { personId: 'p1', sourceId: 'watch', metric: 'ecg_heart_rate', utcMs: startedAtMs, value: 71.6 })
     const ecg = { ...shared, id: 'e1', kind: 'ecg', result: 'NORMAL_SINUS_RHYTHM', heartRateBpm: 72 }
+    const unclassified = { ...shared, id: 'e2', kind: 'ecg', result: null, heartRateBpm: null }
     const alert = { ...shared, id: 'r1', kind: 'irregular_rhythm', result: null, heartRateBpm: null }
     for (const range of ['week', 'month', '3months', 'year'] as const) {
-      expect((await get(h, token, `/health/period?range=${range}&anchor=2026-08-14`)).json().events, range).toEqual([ecg, alert])
+      expect((await get(h, token, `/health/period?range=${range}&anchor=2026-08-14`)).json().events, range).toEqual([ecg, unclassified, alert])
     }
-    expect((await get(h, token, '/health/period?range=month&anchor=2026-08-14&source=phone')).json().events).toEqual([alert])
+    expect((await get(h, token, '/health/period?range=month&anchor=2026-08-14&source=phone')).json().events).toEqual([unclassified, alert])
   })
 })
 

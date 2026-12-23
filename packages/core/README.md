@@ -257,8 +257,8 @@ archived payloads in tier 1, one person at a time, each inside a single transact
 reads a person whose samples and daily rows disagree, and the rest of the household keeps reading
 throughout while one member's rebuild runs.
 
-Two constants decide when it happens. `DERIVATION_VERSION`, currently 4, says what the numbers
-computed from tier 2 mean. `MAPPING_VERSION`, currently 2 and in `src/api/version.ts`, says what a
+Two constants decide when it happens. `DERIVATION_VERSION`, currently 11, says what the numbers
+computed from tier 2 mean. `MAPPING_VERSION`, currently 6 and in `src/api/version.ts`, says what a
 payload turns into, including how `describe()` decides a source's identity, which
 `DERIVATION_VERSION` cannot express because a mapping change alters tier 2 itself. Either one
 moving, in either direction, triggers a rebuild on the next boot. Both are stamped on each `people`

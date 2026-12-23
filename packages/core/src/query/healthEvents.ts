@@ -29,7 +29,7 @@ export interface HealthEvent {
   startedAtOffsetMinutes: number
   endedAtMs: number | null
   endedAtOffsetMinutes: number | null
-  /** An ECG's classification, as stored. Null for an alert. */
+  /** An ECG's classification, as stored. Null for an alert and for an ECG without one. */
   result: string | null
   /** An ECG's average. Null for an alert and for an ECG without one. */
   heartRateBpm: number | null

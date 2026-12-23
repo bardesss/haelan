@@ -19,6 +19,12 @@ const moods = dataTypeById('moods')!
 const symptoms = dataTypeById('symptoms')!
 const menstrualPeriod = dataTypeById('menstrual-period')!
 const irregularRhythm = dataTypeById('irregular-rhythm-notification')!
+const electrocardiogram = dataTypeById('electrocardiogram')!
+
+/** The ways a result can fail to arrive: left out, empty, or something other than a string. */
+const NO_RESULT: [string, Record<string, unknown>][] = [
+  ['missing', {}], ['empty', { value: '' }], ['null', { value: null }], ['a number', { value: 3 }], ['an object', { value: {} }],
+]
 
 describe('mapObservations', () => {
   it('maps an ovulation test to one row carrying the API\'s own enum spelling', () => {
@@ -124,6 +130,58 @@ describe('mapObservations', () => {
       endedAtMs: Date.parse('2026-08-18T09:05:00Z'), endedAtOffsetMinutes: 120,
       value: null,
     })
+  })
+
+  it.each(NO_RESULT)('maps an ECG whose result is %s to its row with a null value', (_, given) => {
+    const rows = mapObservations({
+      dataType: electrocardiogram, ...ctx,
+      body: body([{
+        dataSource: { platform: 'FITBIT', recordingMethod: 'ACTIVELY_MEASURED' },
+        electrocardiogram: {
+          interval: {
+            startTime: '2026-08-18T09:00:00Z', startUtcOffset: '7200s',
+            endTime: '2026-08-18T09:00:30Z', endUtcOffset: '7200s',
+          },
+          beatsPerMinuteAvg: '72',
+          ...('value' in given ? { resultClassification: given.value } : {}),
+        },
+      }]),
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      personId: 'p1', sourceId: 's1', kind: 'ecg_classification',
+      startedAtMs: Date.parse('2026-08-18T09:00:00Z'), startedAtOffsetMinutes: 120,
+      endedAtMs: Date.parse('2026-08-18T09:00:30Z'), endedAtOffsetMinutes: 120,
+      localDate: '2026-08-18', value: null, rawPayloadId: 'r1',
+    })
+  })
+
+  // An ECG was taken whether or not it was classified. A test without a result says nothing.
+  it.each(NO_RESULT)('writes no row for an ovulation test whose result is %s', (_, given) => {
+    const rows = mapObservations({
+      dataType: ovulationTest, ...ctx,
+      body: body([{
+        dataSource: {},
+        ovulationTest: {
+          sampleTime: { physicalTime: '2026-08-18T09:00:00Z', utcOffset: '7200s' },
+          ...('value' in given ? { result: given.value } : {}),
+        },
+      }]),
+    })
+    expect(rows).toEqual([])
+  })
+
+  it('writes no row for an ECG without a usable time, with a result or without', () => {
+    const interval = { startTime: '2026-08-18T09:00:00Z', startUtcOffset: '7200s' }
+    const rows = mapObservations({
+      dataType: electrocardiogram, ...ctx,
+      body: body([
+        { dataSource: {}, electrocardiogram: {} },
+        { dataSource: {}, electrocardiogram: { interval } },
+        { dataSource: {}, electrocardiogram: { interval, resultClassification: 'INCONCLUSIVE' } },
+      ]),
+    })
+    expect(rows).toEqual([])
   })
 
   it('writes no row for a point type with no sampleTime, rather than inventing a clock', () => {
