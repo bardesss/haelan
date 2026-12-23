@@ -79,6 +79,19 @@ class SyncStatusTest {
     }
 
     @Test
+    fun `a type that synced since its skip is not among the skips`() {
+        fun skipsAfter(lastMs: Long): Set<String> {
+            val prefs = MemoryPreferences()
+            SyncStatus.finished(prefs, "lean_mass", lastMs, empty = false)
+            SyncStatus.skipped(prefs, "lean_mass", SyncEngine.Skip.NO_PERMISSION, 1_000L)
+            return SyncStatus.skips(prefs).keys
+        }
+        assertEquals("synced before", setOf("lean_mass"), skipsAfter(999L))
+        assertEquals("the same time", setOf("lean_mass"), skipsAfter(1_000L))
+        assertEquals("synced since", emptySet<String>(), skipsAfter(1_001L))
+    }
+
+    @Test
     fun `a skip that does not read back whole is none`() {
         val why = SyncStatus.skippedWhyKey("lean_mass")
         val at = SyncStatus.skippedAtKey("lean_mass")

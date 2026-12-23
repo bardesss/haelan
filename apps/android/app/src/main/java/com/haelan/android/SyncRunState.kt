@@ -87,7 +87,7 @@ class SyncRunState {
             lastSyncMs: Long,
             skip: SyncStatus.Skipped?,
             sentenceOf: (SyncEngine.Skip) -> String,
-        ): String? = reasons[key] ?: skip?.takeIf { lastSyncMs <= it.atMs }?.let { sentenceOf(it.why) }
+        ): String? = reasons[key] ?: skip?.takeIf { it.holdsOver(lastSyncMs) }?.let { sentenceOf(it.why) }
     }
 
     /**

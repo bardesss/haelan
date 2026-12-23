@@ -31,7 +31,10 @@ object SyncStatus {
     fun skippedAtKey(key: String): String = "skipped_at_$key"
 
     /** A type a run left out: why, and [atMs], the run's own time, which a last-sent time is too. */
-    data class Skipped(val why: SyncEngine.Skip, val atMs: Long)
+    data class Skipped(val why: SyncEngine.Skip, val atMs: Long) {
+        /** Whether the type has not synced since, given its last sync at [lastSyncMs]. */
+        fun holdsOver(lastSyncMs: Long): Boolean = lastSyncMs <= atMs
+    }
 
     /** The run that began at [atMs] sent the type, or found nothing to send when [empty]. */
     fun finished(prefs: SharedPreferences, key: String, atMs: Long, empty: Boolean) {
@@ -67,9 +70,11 @@ object SyncStatus {
         return if (atMs > 0L) Skipped(why, atMs) else null
     }
 
-    /** Every stored skip, by toggle. */
+    /** Every stored skip the type has not synced since, by toggle. */
     fun skips(prefs: SharedPreferences): Map<String, Skipped> =
-        SyncTypes.KEYS.mapNotNull { key -> skipOf(prefs, key)?.let { key to it } }.toMap()
+        SyncTypes.KEYS.mapNotNull { key ->
+            skipOf(prefs, key)?.takeIf { it.holdsOver(prefs.getLong(lastKey(key), 0L)) }?.let { key to it }
+        }.toMap()
 
     /**
      * When the last run that counts for [keys], the types that travel, was; zero when none does.

@@ -308,6 +308,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         refreshSyncStatus()
         refreshBatteryCard()
         refreshRoutes()
+        runThrew = false
         scope.launch { syncIfStale() }
         scope.launch {
             val client = healthClient(silent = true) ?: return@launch
@@ -315,8 +316,9 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
                 client.permissionController.getGrantedPermissions()
             }
             showPermissions(healthPermissions - granted)
-            // A grant made in Health Connect's own settings reaches no launcher.
-            sendNewlyAllowed(granted)
+            // A grant made in Health Connect's own settings reaches no launcher. Not after a run
+            // that threw since this resume: the next one asks again.
+            if (!runThrew) sendNewlyAllowed(granted)
         }
     }
 
@@ -812,7 +814,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     /** This screen has painted the current run as going, so the end it paints next is that run's. */
     private var watchingRun = false
 
-    /** The run being watched threw, which is not a run that ended Ok. */
+    /** The latest run threw, since this screen last resumed: not a run that ended Ok. */
     private var runThrew = false
 
     /**
