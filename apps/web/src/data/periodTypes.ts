@@ -1,7 +1,7 @@
-// Mirrors the wire shape of packages/core/src/query/periodFigure.ts, sleepPeriod.ts, activityPeriod.ts and recoveryPeriod.ts, after
-// apps/server/src/routes/v1/period.ts rounds, re-judges and trims it, field for field rather than
-// imported: @haelan/core's root export pulls in better-sqlite3 and drizzle, which have no business in
-// a browser bundle (the precedent is useNightPage.ts).
+// Mirrors the wire shape of packages/core/src/query/periodFigure.ts, sleepPeriod.ts, activityPeriod.ts, recoveryPeriod.ts
+// and healthPeriod.ts (with vitalsCount.ts), after apps/server/src/routes/v1/period.ts rounds, re-judges and trims it,
+// field for field rather than imported: @haelan/core's root export pulls in better-sqlite3 and
+// drizzle, which have no business in a browser bundle (the precedent is useNightPage.ts).
 import type { GlanceBaseline, GlanceStanding } from './useGlance.js'
 import type { SessionRate } from '@haelan/core/exercise-category'
 
@@ -247,4 +247,32 @@ export interface RecoveryPeriodData {
   /** Every scored day, oldest first; `[]` on 3 months and a year. */
   days: RecoveryDay[]
   method: RecoveryMethod
+}
+
+/** A day with enough judged vitals: how many were outside their usual, above or below, out of those judged. */
+export interface VitalsDay { localDate: string, outside: number, of: number }
+/** The period's verdict over the vitals' own standings; `reason` says why when none is judged. */
+export interface VitalsSummary { outside: number, of: number, reason: PeriodReason }
+export type VitalsHigh = PeriodHigh & { of: number }
+/** A reading taken by hand now and then: its latest in the period and how many days have one. Never judged. */
+export interface OtherReading {
+  metric: 'blood_glucose' | 'core_body_temperature', unit: string, precision: number
+  latest: { localDate: string, value: number }, days: number
+}
+
+export interface HealthPeriodData {
+  period: PeriodHeader
+  summary: VitalsSummary
+  /** The number of vitals outside per day, against the person's own usual count. */
+  hero: PeriodFigure
+  /** The day with the most vitals outside; null when no day had any. */
+  high: VitalsHigh | null
+  previous: PeriodChange
+  yearEarlier: PeriodChange
+  /** Resting heart rate, HRV, breathing rate, SpO2, skin temperature, those with days; `daily` is `[]` on 3 months and a year. */
+  vitals: PeriodFigure[]
+  /** Every counted day, oldest first; `[]` on 3 months and a year. */
+  days: VitalsDay[]
+  other: OtherReading[]
+  method: { baselineDays: number, minVitals: number }
 }
