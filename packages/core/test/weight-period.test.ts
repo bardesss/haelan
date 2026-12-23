@@ -1,14 +1,14 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { createTestDatabase, insertSample, seedPerson } from '../src/testing/fixtures.ts'
-import type { TestDatabase } from '../src/testing/fixtures.ts'
+import type { InsertSampleInput, TestDatabase } from '../src/testing/fixtures.ts'
 import { body, samplePoint } from '../src/testing/payloads.ts'
 import { dataTypeById } from '../src/api/catalogue.ts'
 import { mapSamples } from '../src/api/mapSamples.ts'
 import { daily, sources } from '../src/db/schema/index.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
-import { dayMetricTarget } from '../src/derive/targetKey.ts'
+import { dayMetricTarget, sampleTarget } from '../src/derive/targetKey.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { ConfigError } from '../src/errors.ts'
 import { bodyLineOf, lineAt } from '../src/query/bodyLine.ts'
@@ -201,6 +201,14 @@ describe('weightPeriod', () => {
     expect(read('month', AUGUST).yearAgo.line).toBeCloseTo(lineAt(bodyLineOf(values), '2025-08-20')!, 6)
   })
 
+  it("reads last year's line on the day itself, between the weigh-ins on either side", () => {
+    seedDays('weight', { '2025-09-02': 84_100, '2025-09-07': 84_900, '2026-08-20': 84_000, '2026-09-06': 84_200 })
+    const { yearAgo } = read('month', TODAY, { today: '2026-09-06' })
+    const [before, after] = yearAgo.points.map((p) => p.line) as [number, number]
+    expect(after).toBeGreaterThan(before)
+    expect(yearAgo.line).toBeCloseTo(before + 4 * (after - before) / 5, 6)
+  })
+
   it('gives no change for last year when it starts inside that period', () => {
     seed('weight', losing, { from: '2025-08-10' })
     const { yearAgo } = read('month', AUGUST)
@@ -354,6 +362,73 @@ describe('measured', () => {
 
   it('stays false for a chosen source in an empty archive', () => {
     expect(read('month', AUGUST, { source: 'b' }).measured).toBe(false)
+  })
+})
+
+describe('excluding with a source chosen', () => {
+  // As sync leaves them: a sample per weigh-in, and the daily rows derivation keeps, none on an excluded day.
+  const sample = (sourceId: string, metric: string, localTime: string, o: Partial<InsertSampleInput> = {}) =>
+    insertSample(test.db, { personId: 'p1', sourceId, metric, utcMs: Date.parse(`${localTime}Z`), value: 80_000, ...o })
+  const listed = (source?: string) => read('month', AUGUST, { source }).readings.map((r) => r.localDate)
+
+  it('lists an excluded day only for a source that has a weigh-in on it', () => {
+    sample('a', 'weight', '2026-08-12T07:00:00')
+    sample('b', 'weight', '2026-08-13T07:00:00')
+    const a = exclude('weight', '2026-08-12')
+    exclude('weight', '2026-08-13')
+    exclude('weight', '2026-08-14')
+    expect(listed('a')).toEqual(['2026-08-12'])
+    expect(read('month', AUGUST, { source: 'a' }).readings).toEqual([{ localDate: '2026-08-12', weight: null, bodyFat: null, excludedBy: a }])
+    expect(listed('b')).toEqual(['2026-08-13'])
+    expect(listed()).toEqual(['2026-08-14', '2026-08-13', '2026-08-12'])
+  })
+
+  it('goes by the local day of the weigh-in, and by its own metric and person', () => {
+    sample('a', 'weight', '2026-08-11T22:30:00', { tzOffsetMinutes: 120 })
+    sample('a', 'body_fat', '2026-08-13T07:00:00', { value: 25 })
+    sample('a', 'weight', '2026-08-14T07:00:00', { value: null })
+    for (const day of ['2026-08-11', '2026-08-12', '2026-08-13', '2026-08-14']) exclude('weight', day)
+    expect(listed('a')).toEqual(['2026-08-12'])
+  })
+
+  it('does not count a weigh-in that was itself thrown out', () => {
+    const utcMs = Date.parse('2026-08-12T07:00:00Z')
+    sample('a', 'weight', '2026-08-12T07:00:00')
+    store.put({ personId: 'p1', scope: 'sample', targetKey: sampleTarget({ source: 'a', metric: 'weight', utcMs }), action: 'exclude', reason: 'test', nowMs: 2 })
+    exclude('weight', '2026-08-12')
+    expect(listed('a')).toEqual([])
+  })
+
+  it('leaves the figures as they are, whichever source the excluded day is from', () => {
+    seed('weight', (d, i) => (d === '2026-08-12' ? null : losing(d, i)), { source: 'a' })
+    seed('body_fat', () => 25, { source: 'a' })
+    sample('b', 'weight', '2026-08-12T07:00:00')
+    exclude('weight', '2026-08-12')
+    const page = read('month', AUGUST, { source: 'a' })
+    expect(page.weight!.points).toHaveLength(30)
+    expect(page.parts.map((p) => p.points.length)).toEqual([30, 30, 30])
+    expect(page.readings.map((r) => r.localDate)).not.toContain('2026-08-12')
+  })
+
+  it.each(['weight', 'body_fat'])('counts an excluded day as measured only for the source that has it: %s', (metric) => {
+    sample('a', metric, '2026-05-03T07:00:00')
+    exclude(metric, '2026-05-03')
+    expect(read('month', AUGUST, { source: 'a' }).measured).toBe(true)
+    expect(read('month', AUGUST, { source: 'b' }).measured).toBe(false)
+    expect(read('month', AUGUST).measured).toBe(true)
+    // Up to today only, and the same before derivation has dropped the merged row.
+    expect(read('month', '2026-03-15', { source: 'a', today: '2026-05-02' }).measured).toBe(false)
+    seedDays(metric, { '2026-05-03': 80 })
+    expect(read('month', AUGUST, { source: 'b' }).measured).toBe(false)
+  })
+
+  it("does not count the body fat left on another source's excluded weigh-in as measured", () => {
+    sample('b', 'weight', '2026-05-03T07:00:00')
+    seedDays('body_fat', { '2026-05-03': 25 })
+    expect(read('month', AUGUST, { source: 'a' }).measured).toBe(true)
+    exclude('weight', '2026-05-03')
+    expect(read('month', AUGUST, { source: 'a' }).measured).toBe(false)
+    expect(read('month', AUGUST, { source: 'b' }).measured).toBe(true)
   })
 })
 

@@ -5,6 +5,7 @@ import type { PersonQuery } from './personQuery.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { BODY_LINE, bodyLineOf, changeOver, lineAt } from './bodyLine.ts'
 import type { BodyChange, BodyLine, LinePoint } from './bodyLine.ts'
+import { bodyReadingsOf } from './bodyReadings.ts'
 import { usualOf } from './pageFigure.ts'
 import { earlierBlocks, minDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
@@ -27,14 +28,17 @@ export interface WeightMonth { month: string, mean: number }
 export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null }
 export interface WeightPeriod {
   period: PeriodHeader
-  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period or source is asked for. */
+  /**
+   * Whether any weight or body fat was read up to today, whichever period or source is asked for. An
+   * excluded day counts too, with a source chosen only when that source has a reading on it.
+   */
   measured: boolean
   weight: BodyFigure | null
   /** The changes over earlier periods of the same length: over as many days as this one has had while it runs, whole once it is over. */
   usual: ChangeUsual | null
   /** Why there is no usual; `partial` when the change does not start at the period's start. */
   usualReason: 'thin' | 'partial' | 'year' | null
-  /** The line a year before the last weigh-in, the change over the same days, and on week and month that period's points, without a 29 February. */
+  /** The line on the day a year before the last weigh-in, as a chart draws it, the change over the same days, and on week and month that period's points, without a 29 February. */
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
   last: { localDate: string, value: number } | null
@@ -44,14 +48,13 @@ export interface WeightPeriod {
   months: (WeightMonth & { readings: number })[]
   highest: WeightMonth | null
   lowest: WeightMonth | null
-  /** Newest first. A day whose weight is excluded stays listed, without figures. */
+  /** Newest first. A day whose weight is excluded stays listed, without figures, for a chosen source only when it was weighed on then. */
   readings: WeightReading[]
   method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
 }
 
 type Values = ReadonlyMap<string, number>
 
-const ARCHIVE_START = '0001-01-01'
 /** The unit a change is printed in: 0.1 kg and 0.1 point. */
 const STEP = { grams: 100, percent: 0.1 } as const
 /** A month of one or two weigh-ins is a swing, not a high or a low. */
@@ -64,24 +67,23 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
   const soFar = { from: bounds.from, to: lastDay }
   const period = periodHeader(range, bounds, today, lastDay)
 
-  // Applied here as well as by derivation, so a day not derived again yet is already right. Fat
-  // read off a weigh-in that is not believed is not believed either.
-  const excludedWeights = q.exclusionsOf('weight')
-  const excludedFat = q.exclusionsOf('body_fat')
-  const read = (metric: string, isExcluded: (localDate: string) => boolean): Values => new Map(
-    q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today, source }).points
-      .filter((p) => !isExcluded(p.localDate))
-      .map((p) => [p.localDate, p.value]),
-  )
-  const allWeights = read('weight', (d) => excludedWeights.has(d))
+  const read = (metric: 'weight' | 'body_fat', from?: string): Values => bodyReadingsOf(q, { metric, agg: 'last', to: today, source: from })
+  const allWeights = read('weight', source)
   const weights = upTo(allWeights, lastDay)
-  const allFat = read('body_fat', (d) => excludedWeights.has(d) || excludedFat.has(d))
+  const allFat = read('body_fat', source)
   const fat = upTo(allFat, lastDay)
-  const excludedDays = [...excludedWeights.keys(), ...excludedFat.keys()]
+  // An exclusion is stored for the day, not the source, and derivation drops the day's rows, so only the samples say whose it was.
+  const excludedOf = (metric: 'weight' | 'body_fat'): Map<string, string> => {
+    const excluded = q.exclusionsOf(metric)
+    if (source === undefined) return excluded
+    const days = q.sampledDays({ metric, source, days: [...excluded.keys()] })
+    return new Map([...excluded].filter(([localDate]) => days.has(localDate)))
+  }
+  const excludedWeights = excludedOf('weight')
+  const excludedDays = [...excludedWeights.keys(), ...excludedOf('body_fat').keys()]
   // A chosen source without any says nothing about the archive, so only then are the merged days looked up.
   const measured = allWeights.size > 0 || allFat.size > 0 || excludedDays.some((d) => d <= today)
-    || (source !== undefined && ['weight', 'body_fat'].some((metric) => (
-      q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today }).points.length > 0)))
+    || (source !== undefined && (read('weight').size > 0 || read('body_fat').size > 0))
 
   const line = bodyLineOf(weights)
   const weight = figureOf('weight', 'grams', line, soFar)

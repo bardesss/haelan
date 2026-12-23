@@ -268,6 +268,15 @@ describe('last year', () => {
     expect(tooltip(8)).toContain('Last year: 90.0 kg')
   })
 
+  it('paints that dot over a weigh-in of nearly the same weight on the same day', () => {
+    mount({ lastYear: [point(`2025${POINTS[4]!.localDate.slice(4)}`, POINTS[4]!.reading)] })
+    const svg = draw()
+    const [dot] = lastYearDots(svg)
+    const hollow = paths(svg, MUTED).filter((path) => path.includes('fill="#000000"'))
+    expect(hollow).toHaveLength(POINTS.length)
+    for (const circle of hollow) expect(svg.indexOf(dot!)).toBeGreaterThan(svg.indexOf(circle))
+  })
+
   it('draws and lists a lone stretch beside a longer one', () => {
     mount({ lastYear: [point('2025-12-01', 84000), point('2025-12-03', 84100), point('2025-12-20', 90000, 90000, true)] })
     expect(lastYearLines()).toHaveLength(2)

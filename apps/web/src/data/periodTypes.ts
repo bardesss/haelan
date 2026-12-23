@@ -325,13 +325,13 @@ export interface WeightReading { localDate: string, weight: number | null, bodyF
 
 export interface WeightPeriodData {
   period: PeriodHeader
-  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period or source is asked for. */
+  /** Whether any weight or body fat was read up to today, whichever period or source is asked for. An excluded day counts, for a chosen source only one it has a reading on. */
   measured: boolean
   weight: BodyFigure | null
   usual: ChangeUsual | null
   /** Why there is no usual; `partial` when the change does not start at the period's start. */
   usualReason: 'thin' | 'partial' | 'year' | null
-  /** The line a year before the last weigh-in, the change over the same days, and on week and month that period's points, dated last year. */
+  /** The line on the day a year before the last weigh-in, as the chart draws it, the change over the same days, and on week and month that period's points, dated last year. */
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
   last: { localDate: string, value: number } | null
@@ -341,7 +341,7 @@ export interface WeightPeriodData {
   months: (WeightMonth & { readings: number })[]
   highest: WeightMonth | null
   lowest: WeightMonth | null
-  /** Newest first. A day whose weight is excluded stays listed, without figures. */
+  /** Newest first. A day whose weight is excluded stays listed, without figures, for a chosen source only when it was weighed on then. */
   readings: WeightReading[]
   method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
 }

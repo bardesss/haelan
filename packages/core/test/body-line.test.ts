@@ -81,6 +81,25 @@ describe('lineAt', () => {
     expect(lineAt(line, '2026-01-31')).toBe(80_000)
     expect(lineAt(line, '2026-02-01')).toBeNull()
   })
+
+  it('runs straight from one reading to the next, as the chart draws it', () => {
+    const line = bodyLineOf(new Map([['2026-01-01', 80_000], ['2026-01-05', 82_000]]))
+    const [start, end] = line.points.map(p => p.line) as [number, number]
+    expect(lineAt(line, '2026-01-01')).toBe(start)
+    expect(lineAt(line, '2026-01-02')).toBeCloseTo(start + (end - start) / 4, 6)
+    expect(lineAt(line, '2026-01-04')).toBeCloseTo(start + 3 * (end - start) / 4, 6)
+    expect(lineAt(line, '2026-01-05')).toBe(end)
+    expect(lineAt(line, '2026-01-06')).toBe(end)
+  })
+
+  it('joins readings 30 days apart, and never reads towards one further on', () => {
+    const joined = bodyLineOf(new Map([['2026-01-01', 80_000], ['2026-01-31', 82_000]]))
+    expect(lineAt(joined, '2026-01-16')).toBeCloseTo((80_000 + joined.points[1]!.line) / 2, 6)
+    const broken = bodyLineOf(new Map([['2026-01-01', 80_000], ['2026-02-01', 82_000]]))
+    expect(lineAt(broken, '2026-01-16')).toBe(80_000)
+    expect(lineAt(broken, '2026-01-31')).toBe(80_000)
+    expect(lineAt(broken, '2026-02-01')).toBe(82_000)
+  })
 })
 
 describe('changeOver', () => {
