@@ -1,6 +1,7 @@
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '@haelan/core/target-key'
 import { ApiError } from '../api/apiError.js'
 import { sourcesIn } from '../data/pageShell.js'
+import type { BodyFigure, LinePoint, WeightPeriodData } from '../data/periodTypes.js'
 import { DEMO_CLOCK_MS, amsterdamOffsetSeconds } from './instant.js'
 
 // Mirrors OverrideAction in apps/web/src/data/useAnnotations.ts, mirrored there by value for the
@@ -107,6 +108,7 @@ const SOURCE_PANEL = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/panel$/
 // /api/sync/status beside it, never off a path segment the way every /p/:personId route is.
 const STATUS = /^\/api\/status$/
 const SERIES = /^\/api\/v1\/p\/[^/]+\/series$/
+const WEIGHT_PERIOD = /^\/api\/v1\/p\/[^/]+\/weight\/period$/
 const INTRADAY = /^\/api\/v1\/p\/[^/]+\/intraday(?:\/window)?$/
 const SESSIONS_LIST = /^\/api\/v1\/p\/[^/]+\/sessions$/
 const SESSION_ITEM = /^\/api\/v1\/p\/[^/]+\/sessions\/([^/]+)$/
@@ -142,6 +144,7 @@ export function applyOverlay(url: string, body: unknown, overlay: Overlay): unkn
   if (SOURCES_LIST.test(path)) return composeSources(body, overlay)
   if (STATUS.test(path)) return composeStatusPanel(body, overlay)
   if (SERIES.test(path)) return composeSeries(body, overlay)
+  if (WEIGHT_PERIOD.test(path)) return composeWeightPeriod(body, overlay)
   if (INTRADAY.test(path)) return composeIntraday(params, body, overlay)
   if (SESSIONS_LIST.test(path)) return composeSessionsList(body, overlay)
   const sessionItem = path.match(SESSION_ITEM)
@@ -368,9 +371,9 @@ function composeOverrides(body: unknown, overlay: Overlay): unknown {
   return { items: [...captured, ...overlay.overrides.values()] }
 }
 
-/** Every `day_metric` exclusion this session has written, grouped by the metric it names. */
-function dayMetricExclusions(overlay: Overlay): Map<string, Set<string>> {
-  const byMetric = new Map<string, Set<string>>()
+/** Every `day_metric` exclusion this session has written: by the metric it names, each day with its override's id. */
+function dayMetricExclusions(overlay: Overlay): Map<string, Map<string, string>> {
+  const byMetric = new Map<string, Map<string, string>>()
   for (const override of overlay.overrides.values()) {
     if (override.scope !== 'day_metric' || override.action !== 'exclude') continue
     // Skipped, not thrown, the same guard chartAnnotations.ts's overridesByMetric keeps: a
@@ -382,8 +385,8 @@ function dayMetricExclusions(overlay: Overlay): Map<string, Set<string>> {
     } catch {
       continue
     }
-    const dates = byMetric.get(target.metric) ?? new Set<string>()
-    dates.add(target.localDate)
+    const dates = byMetric.get(target.metric) ?? new Map<string, string>()
+    dates.set(target.localDate, override.id)
     byMetric.set(target.metric, dates)
   }
   return byMetric
@@ -398,7 +401,7 @@ function dayMetricExclusions(overlay: Overlay): Map<string, Set<string>> {
  * `localDate` (the real wire field, per apps/web/src/data/useSeries.ts's SeriesPoint) or `date`
  * (this task's own fixtures), for the same reason.
  */
-function removeSeriesPoints(node: unknown, metric: string, dates: ReadonlySet<string>): void {
+function removeSeriesPoints(node: unknown, metric: string, dates: ReadonlyMap<string, string>): void {
   if (node === null || typeof node !== 'object') return
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
     if (value === null || typeof value !== 'object') continue
@@ -466,6 +469,49 @@ function composeSeries(body: unknown, overlay: Overlay): unknown {
   const clone = structuredClone(body)
   for (const [metric, dates] of excludedByMetric) removeSeriesPoints(clone, metric, dates)
   return clone
+}
+
+// ---- the weight page ----------------------------------------------------------------------------
+
+/** `points` without the excluded days. A restart on one moves to the next point left, or the line would join across the gap. */
+function withoutDays(points: LinePoint[], excluded: ReadonlyMap<string, string>): LinePoint[] {
+  const kept: LinePoint[] = []
+  let restart = false
+  for (const point of points) {
+    if (excluded.has(point.localDate)) {
+      restart ||= point.restart
+    } else {
+      kept.push(restart ? { ...point, restart } : point)
+      restart = false
+    }
+  }
+  return kept
+}
+
+/**
+ * Marks each weigh-in this session excluded in the list, and takes its point off the weight and its
+ * parts, since the fat read off a weigh-in goes with it. That is what the page needs to say "excluded"
+ * and offer "Put back". The limit: the smoothed values, changes, usual, last weigh-in and months stay
+ * as recorded, because only the server smooths and judges.
+ */
+function composeWeightPeriod(body: unknown, overlay: Overlay): unknown {
+  const excluded = dayMetricExclusions(overlay).get('weight')
+  const data = body as WeightPeriodData
+  if (excluded === undefined || !data.readings.some((day) => excluded.has(day.localDate))) return body
+  // Without a point there is no figure, as on the server.
+  const figures = (figure: BodyFigure): BodyFigure[] => {
+    const points = withoutDays(figure.points, excluded)
+    return points.length === 0 ? [] : [{ ...figure, points }]
+  }
+  return {
+    ...data,
+    weight: data.weight === null ? null : figures(data.weight)[0] ?? null,
+    parts: data.parts.flatMap(figures),
+    readings: data.readings.map((day) => {
+      const excludedBy = excluded.get(day.localDate)
+      return excludedBy === undefined ? day : { ...day, weight: null, bodyFat: null, excludedBy }
+    }),
+  }
 }
 
 // ---- intraday -----------------------------------------------------------------------------------

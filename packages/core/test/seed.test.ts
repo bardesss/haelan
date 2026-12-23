@@ -653,6 +653,52 @@ describe('seedArchive', () => {
     }
   }, 60_000)
 
+  type WeighPut = { dataType: string, windowStartMs: number, body: string }
+  const weighRun = (irregularWeight: boolean): WeighPut[] => {
+    const puts: WeighPut[] = []
+    const archive = { put: ({ dataType, windowStartMs, body }: WeighPut) => { puts.push({ dataType, windowStartMs, body }) } }
+    seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days: 371, endMs: localMidnightMs('2026-09-07'), irregularWeight })
+    return puts
+  }
+  const weighedTypes = ['weight', 'body-fat']
+
+  it('leaves every other payload as it was with irregularWeight on', () => {
+    const others = (puts: WeighPut[]) => puts.filter((p) => !weighedTypes.includes(p.dataType))
+    expect(others(weighRun(true))).toEqual(others(weighRun(false)))
+  }, 60_000)
+
+  it('seeds weigh-ins on about half the days, with one gap of over 30 days and body fat on most', () => {
+    const puts = weighRun(true)
+    const readings = (dataType: string, key: string, path: string) => new Map(puts
+      .filter((p) => p.dataType === dataType)
+      .flatMap((p) => JSON.parse(p.body).dataPoints)
+      .map((point) => [Math.floor(Date.parse(point[key].sampleTime.physicalTime) / 86_400_000), Number(point[key][path])]))
+    const weights = readings('weight', 'weight', 'weightGrams')
+    const fat = readings('body-fat', 'bodyFat', 'percentage')
+
+    expect(weights.size / 371).toBeGreaterThanOrEqual(0.4)
+    expect(weights.size / 371).toBeLessThanOrEqual(0.7)
+
+    const days = [...weights.keys()]
+    const intervals = days.slice(1).map((day, i) => day - days[i]!)
+    expect(new Set(intervals).size).toBeGreaterThan(3)
+    const gaps = intervals.flatMap((length, i) => (length > 30 ? [days[i]! - days[0]!] : []))
+    expect(gaps.length).toBe(1)
+    expect(gaps[0]).toBeLessThan(371 / 2 - 30)
+
+    const meanAbs = (values: number[]) => values.reduce((sum, v) => sum + Math.abs(v), 0) / values.length
+    const nextDaySteps = (values: Map<number, number>) => [...values]
+      .flatMap(([day, v]) => (values.has(day + 1) ? [values.get(day + 1)! - v] : []))
+    expect(meanAbs(nextDaySteps(weights))).toBeGreaterThan(300)
+    expect(meanAbs(nextDaySteps(weights))).toBeLessThan(700)
+
+    expect(fat.size / weights.size).toBeGreaterThan(0.7)
+    expect(fat.size / weights.size).toBeLessThan(0.9)
+    expect([...fat.keys()].every((day) => weights.has(day))).toBe(true)
+    expect(meanAbs(nextDaySteps(fat))).toBeLessThan(0.6)
+    expect(Math.max(...fat.values()) - Math.min(...fat.values())).toBeLessThan(4)
+  }, 60_000)
+
   describe('lastDayUntilMs', () => {
     // A stand-in archive that keeps every put in order, so two runs can be compared put by put.
     interface Put { dataType: string, windowStartMs: number, body: string }

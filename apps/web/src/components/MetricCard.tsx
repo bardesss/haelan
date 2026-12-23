@@ -33,12 +33,11 @@ import type { SeriesPoint } from '../data/useSeries.js'
  * the header basis comes from the exact place that decided what to draw.
  *
  * `basisPlacement` has no default because one is the exact bug this component then shipped: giving
- * `Card` the basis unconditionally, on top of a tile card that already renders it through
- * `StatTile`, printed the same sentence twice, the second copy carrying the delta clause the first
- * lacked. There is no placement that is right for every caller, so there is no placement that is
- * right for a caller that says nothing.
+ * `Card` the basis unconditionally, on top of a card whose own content already renders it, printed
+ * the same sentence twice. There is no placement that is right for every caller, so there is no
+ * placement that is right for a caller that says nothing.
  */
-export function MetricCard({ metric, query, points, span, label, basisPlacement, basisKey, basisValues, oneDayRange, after, children }: {
+export function MetricCard({ metric, query, points, span, label, basisPlacement, basisKey, basisValues, after, children }: {
   metric: string
   // error is optional and read only by ErrorState's own not_found branch (see its comment): a
   // caller building a composite query out of several requests (the heart rate range and spo2
@@ -48,21 +47,10 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
   points: SeriesPoint[]
   span: number
   label?: string
-  // Whether the page this card sits on is showing a single calendar day (controls.tab === 'day'),
-  // not whether points happens to hold one row (a sparse week can hold exactly one row too, and
-  // that is real data, not a one day range). Handed straight to `children` rather than folded into
-  // `emptyStateFor`'s own gate: a one day range with a value is not "nothing to show", it is a
-  // number with no chart worth drawing beside it, and the early return below discards everything
-  // (the StatTile, its delta, the basis line) a caller still needs on this range. `children` is
-  // where the chart itself lives, so it is the only place that can swap it out and leave the rest
-  // of the card alone. Optional and left undefined by most callers, which `children` below reads
-  // as false; a caller with no Day tab of its own (Settings, or a card gated on something other
-  // than a metric range) has nothing to pass here and nothing changes for it.
-  oneDayRange?: boolean
   // 'header' hands the basis to Card, which renders it above children the way the heart rate range
   // and sleep schedule cards want it. 'body' withholds it from Card and leaves it to `children`,
-  // which is what a tile card needs: StatTile renders its own basis paragraph directly beneath the
-  // value, and Card would otherwise print a second one above the label.
+  // which is what a card needs that prints it itself, as a caption under its chart: Card would
+  // otherwise print a second one above it.
   basisPlacement: 'header' | 'body'
   basisKey: string
   basisValues?: Record<string, unknown>
@@ -71,12 +59,7 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
   // state before this component owned the shell, so folding the shell in must not make it vanish
   // the moment a request fails or a period comes back empty.
   after?: ReactNode
-  // The second argument is `oneDayRange` as-is: a caller whose content is a chart uses it to swap
-  // that chart for a short note instead (ChartNote.tsx); a caller with no chart of its own (the
-  // heart rate range and sleep schedule cards, whose `children` is entirely a chart) uses it the
-  // same way at the top level. Every existing single-argument callback keeps compiling and keeps
-  // its old behaviour, since a function that ignores its second parameter is still assignable here.
-  children: (basis: string, oneDayRange: boolean) => ReactNode
+  children: (basis: string) => ReactNode
 }): ReactNode {
   const { t } = useTranslation()
   // Called unconditionally, ahead of every early return below, because it is a hook: a page whose
@@ -147,10 +130,10 @@ export function MetricCard({ metric, query, points, span, label, basisPlacement,
   const basis = t(basisKey, { ...basisValues })
 
   // children always receives the real basis string regardless of placement, since a 'body' caller
-  // still needs it to hand to its own StatTile; only Card's own copy is conditional.
+  // still needs it to print itself; only Card's own copy is conditional.
   return (
     <Card span={span} label={label} basis={basisPlacement === 'header' ? basis : undefined}>
-      {children(basis, oneDayRange ?? false)}{after}
+      {children(basis)}{after}
     </Card>
   )
 }

@@ -881,6 +881,13 @@ describe('roundWeightPeriod', () => {
     expect(sent.usual!.standing).toBe('within')
   })
 
+  it.each([-1000, 1000])('calls a change of %i more than a usual that prints as 0.0 to 0.0', (change) => {
+    const sent = roundWeightPeriod(weightPeriod({
+      weight: bodyFigure({ change, direction: change < 0 ? 'down' : 'up' }), usual: usualOfChange(-40, 30),
+    }))
+    expect(sent.usual).toMatchObject({ low: 0, high: 0, standing: 'more' })
+  })
+
   it('keeps a standing core left null, and the direction decided on exact values', () => {
     const sent = roundWeightPeriod(weightPeriod({
       weight: bodyFigure({ change: -349, direction: 'steady' }), usual: { ...usualOfChange(-304, 120), standing: null },

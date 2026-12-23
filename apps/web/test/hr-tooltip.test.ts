@@ -3,8 +3,7 @@ import { hrTooltip } from '../src/charts/hrTooltip.js'
 import type { DayRow } from '../src/fixtures/july.js'
 import type { Translate } from '../src/format.js'
 
-// A hand rolled stand-in for i18next's own t(), the same device dayAnnotations.test.ts's own
-// header comment explains: MESSAGES mirrors the real keys hrTooltip.ts reads
+// A hand rolled stand-in for i18next's own t(): MESSAGES mirrors the real keys hrTooltip.ts reads
 // (charts.absence.notWorn, charts.absence.noReading, charts.hrTooltip.mean,
 // charts.hrTooltip.range, charts.units.bpm), interpolated the same {{token}} way i18next itself
 // does, so this file asserts what hrTooltip actually asked t() for rather than pinning translated

@@ -11,13 +11,14 @@ import { SLEEP_PERIOD_YEAR } from './fixtures/sleepPeriod.js'
 import { ACTIVITY_PERIOD_YEAR } from './fixtures/activityPeriod.js'
 import { RECOVERY_PERIOD_YEAR } from './fixtures/recoveryPeriod.js'
 import { HEALTH_PERIOD_YEAR } from './fixtures/healthPeriod.js'
+import { weightPeriod } from './fixtures/weightPeriod.js'
 import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import { seriesPoint, insightBody } from './metricCoverage.js'
+import { seriesPoint } from './metricCoverage.js'
 import { flush } from './flush.js'
 
 /**
@@ -89,9 +90,8 @@ beforeAll(() => {
     if (url.includes('/activity/period')) return json(ACTIVITY_PERIOD_YEAR)
     if (url.includes('/recovery/period')) return json(RECOVERY_PERIOD_YEAR)
     if (url.includes('/health/period')) return json(HEALTH_PERIOD_YEAR)
+    if (url.includes('/weight/period')) return json(weightPeriod())
     if (url.includes('/sleep/nights')) return json({ items: [], cursor: null })
-    if (url.includes('/insights')) return json(insightBody(url))
-    if (url.includes('/trend')) return json({ points: [] })
     return json({ baseline: { center: 62, spread: 4, n: 40, thin: false } })
   }) as typeof fetch
   restore = () => { globalThis.fetch = original }
@@ -115,15 +115,13 @@ async function settled(Page: () => ReactNode, path: string): Promise<HTMLDivElem
   return snapshot
 }
 
-// The last column is the paragraphs the control row carries: the trend note on Weight, whose tiles
-// draw change badges, and none on Sleep, Activity, Recovery and Health, whose overviews draw none.
 describe.each([
-  ['Activity', Activity, '/activity', []],
-  ['Recovery', Recovery, '/recovery', []],
-  ['Sleep', Sleep, '/sleep', []],
-  ['Health', Health, '/health', []],
-  ['Weight', Weight, '/weight', ['control-row-note']],
-] as const)('%s, with a source that went quiet inside the range', (_name, Page, path, notes) => {
+  ['Activity', Activity, '/activity'],
+  ['Recovery', Recovery, '/recovery'],
+  ['Sleep', Sleep, '/sleep'],
+  ['Health', Health, '/health'],
+  ['Weight', Weight, '/weight'],
+] as const)('%s, with a source that went quiet inside the range', (_name, Page, path) => {
   let page: HTMLDivElement
   beforeAll(async () => { page = await settled(Page, path) })
 
@@ -139,9 +137,8 @@ describe.each([
   })
 
   it('says nothing about it under the control row', () => {
-    // The row's only paragraph is the trend note, on the pages that ask for one.
     const controls = page.querySelector('.controls')!
-    expect([...controls.querySelectorAll('p')].map((p) => p.className)).toEqual(notes)
+    expect([...controls.querySelectorAll('p')].map((p) => p.className)).toEqual([])
     expect(page.textContent).not.toMatch(/stopped reporting|has not reported/i)
   })
 })

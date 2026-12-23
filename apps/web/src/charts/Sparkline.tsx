@@ -145,11 +145,22 @@ export function spanStep(tokens: ChartTokens) {
 // here a second time: every existing caller imports `PointStanding` from this module.
 export type { PointJudged, PointStanding } from './base.js'
 
+/**
+ * `line` cut before each index in `breaks`: an array per stretch with a value, every other slot null.
+ * Null when that leaves one stretch or none, which is the line as it stands.
+ */
+function stretchesOf(line: readonly (number | null)[], breaks: readonly number[]): (number | null)[][] | null {
+  const starts = [0, ...breaks, line.length]
+  const stretches = starts.slice(0, -1).map((from, k) => line.map((v, i) => (i >= from && i < starts[k + 1]! ? v : null)))
+    .filter((stretch) => stretch.some((v) => v !== null))
+  return stretches.length > 1 ? stretches : null
+}
+
 // No grid or ticks: a sparkline is a shape, not a chart to consult; the table carries the numbers it stands in for.
 export function Sparkline({
   values, labels, label, unit, metric, formatValue, baseline, bandLabels, height = 34, annotations = EMPTY, excluded = EMPTY,
   onPointClick, episodic = false, trend, lastYear, tableToggle = true, dots = false, pointStandings = EMPTY, pointJudged = EMPTY, dotTones = true, pointMarks = EMPTY, opensDay, bands, pointIds,
-  inverse = false, standingUnit, spans, reference, rangeLabels,
+  inverse = false, standingUnit, spans, reference, rangeLabels, breaks = EMPTY, straightTrend = false,
 }: {
   // The unit code the values are in, which picks the words a day's verdict takes in the table
   // (standingShort: a clock time later or earlier, a pace slower or faster). Defaults to the
@@ -157,8 +168,8 @@ export function Sparkline({
   // its own.
   standingUnit?: string
   // Dense over the range the reader asked for, one entry per calendar day, with null where nothing
-  // was reported: denseSeries (useSeries.ts) is what every caller builds them with, and its own
-  // comment says why a points array straight off /series is not enough. A day with no position on
+  // was reported: a caller builds them from the period's own days (datesBetween,
+  // pageShell.ts), since a read answers only the days that reported. A day with no position on
   // this axis cannot be marked, and an applied exclusion is exactly a day /series stops answering
   // for, so a sparse pair here silently loses the mark, the reason and the table row for the one
   // day the reader acted on.
@@ -219,10 +230,9 @@ export function Sparkline({
   excluded?: string[]
   onPointClick?: (localDate: string) => void
   // Dense over the same `labels` axis as `values`, one entry per calendar day with null where the
-  // trend has nothing to draw (packages/core/src/query/trend.ts's trendOf only emits a point for a
-  // day carrying a real reading, so a day between two sparse readings is null here exactly as it is
-  // in `values`). Undefined for every caller but Weight's weight card: PersonQuery.trend was
-  // specced and built for that one card and had no consumer until this prop.
+  // trend has nothing to draw (the server's line has a point only for a day carrying a real reading,
+  // so a day between two sparse readings is null here exactly as it is in `values`). Undefined for
+  // every caller but the Weight page's part strips.
   //
   // Drawn as a second series rather than folded into `values`, and drawn UNDER it (first in the
   // `series` array below, so echarts paints it before the reading series and the readings land on
@@ -310,6 +320,14 @@ export function Sparkline({
   // is none. The body age strip's lowest and highest age. Ignored when `baseline` and `bandLabels`
   // are both given, which label the band instead. A caller keeps it memoised.
   rangeLabels?: { low: number, high: number, lowText: string, highText: string }
+  // Where a line that joins across its missing days must not: ascending indexes into `values`, each the
+  // first point of a new stretch (a weight read again after a long gap). Cuts `trend` where there is one,
+  // otherwise the values line of an `episodic` strip; any other line breaks at its own nulls. The points
+  // and the table are untouched. A caller keeps it memoised, since it is a dependency of the built option.
+  breaks?: readonly number[]
+  // Joins the trend's points straight and in the readings' own colour, for a line that has to read as the
+  // one a larger chart on the page draws; a spline bends past the points it is given.
+  straightTrend?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const pointNotes = usePointNotes()
@@ -323,16 +341,14 @@ export function Sparkline({
   }), [labels, values, excluded, annotations, t])
 
   // Whether there is a trend to draw, not merely whether a caller passed the prop. `trend` is a
-  // dense array built from a query, so it is defined and all-null in three ordinary states: while
-  // /trend is still in flight, after it failed, and when trendOf legitimately emitted nothing
-  // because the range holds fewer than TREND_MIN_POINTS readings (packages/core/src/query/trend.ts).
-  // Branching on `trend !== undefined` treated all three as "a trend line is on the chart" and
-  // switched the readings to bare symbols with their own line hidden, so a two reading range, or a
-  // /trend that 500ed, drew two disconnected dots under a smooth line that was never painted, with
-  // nothing on the card saying why. With nothing to draw, this chart is exactly the chart every
-  // other Sparkline caller gets.
+  // dense array, so it can be defined and all-null. Branching on `trend !== undefined` would treat
+  // that as "a trend line is on the chart" and switch the readings to bare symbols with their own
+  // line hidden: disconnected dots under a line that was never painted, with nothing on the card
+  // saying why. With nothing to draw, this chart is exactly the chart every other Sparkline caller gets.
   const hasTrend = trend !== undefined && trend.some((v) => v !== null)
-  // Drawn only when a year earlier holds something; the tile says so in words when it holds nothing.
+  const stretches = useMemo(() => (hasTrend ? stretchesOf(trend, breaks) : episodic ? stretchesOf(values, breaks) : null),
+    [hasTrend, trend, episodic, values, breaks])
+  // Drawn only when a year earlier holds something; with nothing there the strip is this year's alone.
   const comparing = lastYear !== undefined && lastYear.some((v) => v !== null)
   const referenced = reference !== undefined && reference.values.some((v) => v !== null) ? reference : undefined
 
@@ -345,10 +361,9 @@ export function Sparkline({
     formatValue ? formatValue(value, absent, index) : formatMetricValue(value, metric, i18n.language, absent)
 
   // A ref, not `build` dependencies, and for the reason useChart's own pointRef exists: the
-  // tooltip reads `formatValue`, `t` and the language, and `formatValue` is a fresh arrow on every
-  // render at two call sites (Activity.tsx's distance card, Weight.tsx's weight card). In `build`'s
-  // dependency array those would dispose and re-initialise the chart on every render, which is the
-  // exact defect chart-lifecycle.test.tsx guards. The formatter runs on hover, long after the
+  // tooltip reads `formatValue`, `t` and the language, and `formatValue` may be a fresh arrow on
+  // every render. In `build`'s dependency array those would dispose and re-initialise the chart on
+  // every render, which is the exact defect chart-lifecycle.test.tsx guards. The formatter runs on hover, long after the
   // option was set, so reading the ref at that moment hands it the current values anyway.
   const tooltipRef = useRef<DayTooltipInput | null>(null)
   const opensRef = useRef(opensDay)
@@ -479,8 +494,15 @@ export function Sparkline({
       // smooth, and connectNulls is unconditionally true here regardless of `episodic`, since a
       // smooth line spanning the gaps between sparse readings is the entire reason this series
       // exists, not a fact about whether the metric is taken by hand.
-      ...(hasTrend ? [{ type: 'line' as const, data: trend, showSymbol: false, smooth: true,
-        connectNulls: true, lineStyle: { width: STROKE.sparkline, color: tokens.seriesAlt } }] : []),
+      ...(stretches !== null ? stretches.map((data) => {
+        const color = hasTrend && !straightTrend ? tokens.seriesAlt : tokens.series
+        // A line through one point paints nothing, so a stretch of one is a dot.
+        const alone = data.filter((v) => v !== null).length === 1
+        return { type: 'line' as const, data, showSymbol: alone, silent: true, smooth: hasTrend && !straightTrend, connectNulls: true,
+          ...(alone && { symbol: 'circle', symbolSize: DOT.day, showAllSymbol: true, itemStyle: { color } }),
+          lineStyle: { width: STROKE.sparkline, color } }
+      }) : hasTrend ? [{ type: 'line' as const, data: trend, showSymbol: false, smooth: !straightTrend,
+        connectNulls: true, lineStyle: { width: STROKE.sparkline, color: straightTrend ? tokens.series : tokens.seriesAlt } }] : []),
       // The good days' rings, a hollow circle a little wider than the dot it sits around, drawn before
       // the reading series so the dot lands inside it. Silent, so a click or a hover still reaches the
       // dot beneath: the ring marks a day, it is not a point of its own.
@@ -507,13 +529,14 @@ export function Sparkline({
         // reading, and lineStyle opacity 0 (the same idiom IntradayHeartRate uses to hide a
         // stacking helper series) keeps its own jagged line from also being drawn under the smooth
         // one. Unchanged (a plain connected line, no symbols) when there is no trend line to draw,
-        // which is every caller but Weight's weight card and, on that card, every range whose own
-        // trend query has not answered with a real point (see hasTrend above).
+        // which is every caller but the Weight page's part strips on Week and Month (see hasTrend above).
         showSymbol: hasTrend || dots || lone, ...(dots && { symbol: 'circle' }),
+        // Every reading taken by hand keeps its dot: echarts drops some once the axis is crowded, a month on a phone.
+        ...(dots && episodic && { showAllSymbol: true }),
         // Named, since a symbol does not take the line's colour: without it echarts picks one of its own.
         ...(!dots && { itemStyle: { color: tokens.series } }), ...(lone && { symbol: 'circle', symbolSize: DOT.day }),
         connectNulls: episodic,
-        lineStyle: { width: STROKE.sparkline, color: tokens.series, ...(hasTrend && { opacity: 0 }) },
+        lineStyle: { width: STROKE.sparkline, color: tokens.series, ...((hasTrend || stretches !== null) && { opacity: 0 }) },
         // Same markArea shape HeartRateRange draws its band with: a rectangle between two y values,
         // unbounded on x, so it sits behind the line regardless of how many points there are.
         ...(baseline && !bands && { markArea: { silent: true, itemStyle: { color: tokens.band, opacity: OPACITY.baselineBand },
@@ -589,12 +612,12 @@ export function Sparkline({
     // useChart keys its stale-tap reset on `build`'s identity, and the resolvers below (onClick,
     // describe) index into `labels` - so a `labels` that can change without `build` changing is a
     // stored tap replayed against data the chart no longer draws, the exact defect 75878d3 exists
-    // to prevent. That never happened only because denseSeries (data/useSeries.ts) returns
-    // `labels` and `values` from one call, so their identities move together, and because `marks`
-    // is memoised over `labels` as well; both are facts about today's call sites, not about this
-    // component. Memoise `labels` separately anywhere and the bug returns with every test green.
+    // to prevent. That never happened only because a caller builds `labels` and
+    // `values` together, so their identities move together, and because `marks` is memoised over
+    // `labels` as well; the first is a fact about today's call sites, not about this component.
+    // Memoise `labels` separately anywhere and the bug returns with every test green.
     // Listing it makes the safety this chart's own, at no cost: `marks` already changes with it.
-  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, shifts])
+  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, stretches, straightTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, shifts])
 
   // The day already shown is not a point to act on when this strip opens days (`opensDay`).
   const current = opensDay?.current

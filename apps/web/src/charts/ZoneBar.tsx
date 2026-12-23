@@ -102,7 +102,7 @@ export function ZoneBar({ rows, label, distinct = false }: {
       style={style}
       table={{
         // "Duration", not "Minutes": each cell carries its own unit ("2 min"), and a header of
-        // "Minutes" over it would say the unit twice (activity.units.minutes is a StatTile unit).
+        // "Minutes" over it would say the unit twice (activity.units.minutes is a figure's unit).
         columns: [t('activity.workout.zones.column'), t('activity.workout.zones.duration')],
         rows: rows.map((row) => [row.label, minutes(row.minutes)]),
       }}

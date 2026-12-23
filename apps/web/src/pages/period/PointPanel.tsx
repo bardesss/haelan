@@ -2,6 +2,15 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { Link } from '../../router.js'
 
+/** What became of a press inside the panel, said above its actions. */
+export interface PointPanelNotice { kind: 'error' | 'status', text: string }
+
+export interface PointPanelRow { label: string, value: string, verdict?: string, tone?: 'better' | 'worse' | 'is-out' | null, note?: string }
+
+// Across the row, and never wider than a phone's sheet: a long label and value make the row's columns
+// wider than it (at 320px in Dutch), and the note would run past its edge with them.
+const NOTE_STYLE = { gridColumn: '1 / -1', maxWidth: 'calc(100vw - 2 * var(--space-4))' }
+
 /**
  * The small panel a tapped strip point opens on an overview page (PATTERNS.md's "Overview pages"):
  * that point's key figures, a way to its own page where it has one, and the day-metric exclude and
@@ -15,13 +24,7 @@ import { Link } from '../../router.js'
  * value, and under both a `note` on where the value came from (filledNote); `subtitle` is a plain line under the title ("naar bed 00:41 · wakker geworden 06:58"). The
  * close control is the panel's own, for a phone where no press lands outside it.
  */
-export interface PointPanelRow { label: string, value: string, verdict?: string, tone?: 'better' | 'worse' | 'is-out' | null, note?: string }
-
-// Across the row, and never wider than a phone's sheet: a long label and value make the row's columns
-// wider than it (at 320px in Dutch), and the note would run past its edge with them.
-const NOTE_STYLE = { gridColumn: '1 / -1', maxWidth: 'calc(100vw - 2 * var(--space-4))' }
-
-export function PointPanel({ title, subtitle = null, rows, open, onAnnotate, annotateText, onClose }: {
+export function PointPanel({ title, subtitle = null, rows, open, onAnnotate, annotateText, onPutBack, busy = false, notice = null, onClose }: {
   title: string
   subtitle?: string | null
   rows: PointPanelRow[]
@@ -30,6 +33,11 @@ export function PointPanel({ title, subtitle = null, rows, open, onAnnotate, ann
   /** The annotate button's words where the panel it opens offers less than an exclude (Recovery's
    *  index, a day that takes a note or an event only); the shared "Exclude or add a note" otherwise. */
   annotateText?: string
+  /** For an excluded reading, in place of the annotate button: takes the exclusion away. */
+  onPutBack?: () => void
+  /** While that is being saved. */
+  busy?: boolean
+  notice?: PointPanelNotice | null
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -82,10 +90,15 @@ export function PointPanel({ title, subtitle = null, rows, open, onAnnotate, ann
           ))}
         </dl>
       )}
-      {(open !== null || onAnnotate !== null) && (
+      {notice !== null && (notice.kind === 'error'
+        ? <p className="form-error" role="alert">{notice.text}</p>
+        : <p className="annotate-note" role="status">{notice.text}</p>)}
+      {(open !== null || onAnnotate !== null || onPutBack !== undefined) && (
         <div className="point-panel-actions">
           {open !== null && <Link to={open.to} className="card-link">{open.text}</Link>}
-          {onAnnotate !== null && <button type="button" className="button" onClick={onAnnotate}>{annotateText ?? t('common.annotate')}</button>}
+          {onPutBack !== undefined ? (
+            <button type="button" className="button" disabled={busy} onClick={onPutBack}>{t(busy ? 'annotate.saving' : 'period.panel.putBack')}</button>
+          ) : onAnnotate !== null && <button type="button" className="button" onClick={onAnnotate}>{annotateText ?? t('common.annotate')}</button>}
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
-// Mirrors the wire shape of packages/core/src/query/periodFigure.ts, sleepPeriod.ts, activityPeriod.ts, recoveryPeriod.ts
-// and healthPeriod.ts (with vitalsCount.ts and healthEvents.ts), after apps/server/src/routes/v1/period.ts rounds,
+// Mirrors the wire shape of packages/core/src/query/periodFigure.ts, sleepPeriod.ts, activityPeriod.ts, recoveryPeriod.ts,
+// healthPeriod.ts (with vitalsCount.ts and healthEvents.ts) and weightPeriod.ts (with bodyLine.ts), after apps/server/src/routes/v1/period.ts rounds,
 // re-judges and trims it, field for field rather than imported: @haelan/core's root export pulls in better-sqlite3 and
 // drizzle, which have no business in a browser bundle (the precedent is useNightPage.ts).
 import type { GlanceBaseline, GlanceStanding } from './useGlance.js'
@@ -294,4 +294,54 @@ export interface HealthPeriodData {
   /** Newest local day first, on every range; no count or verdict above includes them. */
   events: HealthEvent[]
   method: { baselineDays: number, minVitals: number }
+}
+
+export interface LinePoint { localDate: string, reading: number, line: number, restart: boolean }
+export type BodyDirection = 'up' | 'down' | 'steady'
+export type BodyReason = 'few-readings' | 'few-surprises' | null
+export type BodyMetric = 'weight' | 'body_fat' | 'fat_mass' | 'rest_mass'
+
+/** The weight or one of its parts over the period. Grams to 100 g, percent to 0.1. */
+export interface BodyFigure {
+  metric: BodyMetric
+  unit: 'grams' | 'percent'
+  /** The line at the period's last reading. */
+  value: number
+  lastDate: string
+  change: number | null
+  /** Set when the change does not start at the period's start. */
+  since: string | null
+  direction: BodyDirection | null
+  reason: BodyReason
+  /** The last reading is over 30 days before the period's last day so far. */
+  stale: boolean
+  /** The period's own readings, oldest first. */
+  points: LinePoint[]
+}
+export type ChangeStanding = 'within' | 'more' | 'less' | 'other'
+export interface ChangeUsual { low: number, high: number, window: PeriodWindow, periods: number, standing: ChangeStanding | null }
+export interface WeightMonth { month: string, mean: number }
+export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null }
+
+export interface WeightPeriodData {
+  period: PeriodHeader
+  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period or source is asked for. */
+  measured: boolean
+  weight: BodyFigure | null
+  usual: ChangeUsual | null
+  /** Why there is no usual; `partial` when the change does not start at the period's start. */
+  usualReason: 'thin' | 'partial' | 'year' | null
+  /** The line a year before the last weigh-in, the change over the same days, and on week and month that period's points, dated last year. */
+  yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
+  /** The last weigh-in up to the period's last day so far, also from before the period. */
+  last: { localDate: string, value: number } | null
+  /** Body fat, fat in grams and the rest, in that order, those with readings. */
+  parts: BodyFigure[]
+  /** Every calendar month with a weigh-in up to today, oldest first, whichever period is asked for. */
+  months: (WeightMonth & { readings: number })[]
+  highest: WeightMonth | null
+  lowest: WeightMonth | null
+  /** Newest first. A day whose weight is excluded stays listed, without figures. */
+  readings: WeightReading[]
+  method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
 }

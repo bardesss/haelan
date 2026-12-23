@@ -343,9 +343,16 @@ describe('measured', () => {
     expect(read('month', AUGUST).measured).toBe(true)
   })
 
-  it('goes by the chosen source', () => {
-    seedDays('weight', { '2026-05-03': 80_000 }, { source: 'a' })
+  it.each(['weight', 'body_fat'])('covers every source whichever is chosen: %s', (metric) => {
+    // As derivation stores them: the source's own row and the merged one.
+    for (const source of ['a', 'merged']) seedDays(metric, { '2026-05-03': 80 }, { source })
     expect(read('month', AUGUST, { source: 'a' }).measured).toBe(true)
+    expect(read('month', AUGUST, { source: 'b' })).toMatchObject({ measured: true, weight: null, parts: [], months: [], last: null, readings: [] })
+    // Still up to today only.
+    expect(read('month', '2026-03-15', { source: 'b', today: '2026-05-02' }).measured).toBe(false)
+  })
+
+  it('stays false for a chosen source in an empty archive', () => {
     expect(read('month', AUGUST, { source: 'b' }).measured).toBe(false)
   })
 })
@@ -486,6 +493,7 @@ describe('standingOfChange', () => {
   it.each([
     [-800, -300, 200, 'more'], [100, -300, 200, 'within'], [300, 500, 900, 'less'], [-300, 0, 500, 'other'],
     [300, -500, 0, 'other'], [-300, -900, -500, 'less'], [1000, 500, 900, 'more'], [200, -300, 200, 'within'],
+    [-1000, 0, 0, 'more'], [1000, 0, 0, 'more'], [0, 0, 0, 'within'],
   ] as const)('stands %i against %i to %i as %s', (change, low, high, standing) => {
     expect(standingOfChange(change, low, high)).toBe(standing)
   })

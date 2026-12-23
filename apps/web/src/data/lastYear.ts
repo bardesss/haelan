@@ -35,31 +35,16 @@ export function alignYearEarlier(labels: readonly string[], points: readonly Ser
 }
 
 export interface LastYear {
-  /** Whether the reader has the comparison on. Everything below is empty while it is off. */
-  on: boolean
-  /** A metric's points from the year-earlier range, for a tile to summarise the way it summarises
-   *  its own; empty while off or before the request answers. */
-  pointsOf: (metric: string) => SeriesPoint[]
-  /** Whether the year-earlier requests have all answered, so "nothing recorded" is a finding and
-   *  not a page still loading. */
-  settled: boolean
   /** A metric's year-earlier values dense over `labels`, for its sparkline. Stable per metric
    *  across renders, since a chart disposes itself when handed a new array (chart-lifecycle). */
   alignedOf: (metric: string) => (number | null)[] | undefined
-  /**
-   * A tile's "Last year" figure: the year-earlier points put through the tile's own `format`, so
-   * a sum tile sums and a mean tile averages exactly as its headline does. Undefined while off or
-   * loading (the tile draws nothing), null when a year earlier holds nothing for this metric.
-   */
-  summarise: (metric: string, format: (points: SeriesPoint[]) => string) => string | null | undefined
 }
 
 /**
  * The page's own metric groups, read again over the range a year earlier.
  *
- * The same `groups` constant the page already passes to useMetricGroups, so the hook order is the
- * same on every render and the comparison asks for exactly the metrics and aggs the tiles above it
- * draw. Disabled rather than unmounted while the comparison is off, which keeps the hooks in one
+ * `groups` is a module constant naming the metric and agg the page's hero strip draws, so the hook
+ * order is the same on every render. Disabled rather than unmounted while the comparison is off, which keeps the hooks in one
  * order and sends nothing.
  */
 export function useLastYear(
@@ -68,11 +53,6 @@ export function useLastYear(
   const earlier = yearEarlierRange(range)
   const lastYear = useMetricGroups(groups, earlier, on)
   const data = lastYear.queries.map((query) => query.data)
-  const settled = on && lastYear.queries.every((query) => !query.isPending)
-  // A failed read is not an empty year. Saying "nothing recorded a year earlier" over a request
-  // that errored would state something about the reader's history that nobody checked.
-  const failed = lastYear.queries.some((query) => query.isError)
-
   const aligned = useMemo(() => {
     const out = new Map<string, (number | null)[]>()
     if (!on) return out
@@ -86,17 +66,5 @@ export function useLastYear(
     // at every caller, so its length never changes and neither does this list's.
   }, [on, labels, ...data])
 
-  return {
-    on,
-    settled,
-    pointsOf: (metric) => (on ? lastYear.pointsOf(metric) : EMPTY),
-    alignedOf: (metric) => aligned.get(metric),
-    summarise: (metric, format) => {
-      if (!settled || failed) return undefined
-      const points = lastYear.pointsOf(metric)
-      return points.length === 0 ? null : format(points)
-    },
-  }
+  return { alignedOf: (metric) => aligned.get(metric) }
 }
-
-const EMPTY = Object.freeze([]) as never[]

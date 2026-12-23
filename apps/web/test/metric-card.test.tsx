@@ -134,7 +134,7 @@ describe('MetricCard', () => {
   })
 
   // The Critical this component shipped once: Card renders `basis` unconditionally whenever it is
-  // handed one, so a 'body' caller whose children already print the basis through its own StatTile
+  // handed one, so a 'body' caller whose children already print the basis themselves
   // must not also receive it on Card, or the reader sees the same sentence twice.
   it('prints the basis exactly once when placement is body', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK} points={[point(900, 0.9)]}

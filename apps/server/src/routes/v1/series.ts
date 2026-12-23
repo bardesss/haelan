@@ -152,13 +152,10 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     const windowDays = optionalPositiveInt(request.query.windowDays, 'windowDays') ?? BASELINE_WINDOW_DAYS
     const source = request.query.source
     // Deliberately not rounded, unlike every other body in this file. center and spread are not
-    // themselves a number a reader ever sees: three separate call sites compute
-    // `low = center - spread` and `high = center + spread` from these exact raw fields first --
-    // Recovery.tsx's baselineNote and bandFrom, and the other pages' bands (the Sleep page read
-    // this through its own baselineNote until M10b moved it to /sleep/period, whose usuals the
-    // period route rounds itself) -- and only then format
-    // whatever low/high came out of that arithmetic. Rounding center and spread here first would
-    // make that subtraction the difference of two already-rounded numbers rather than of the real
+    // themselves a number a reader ever sees: the web's HeartRateCard.tsx computes
+    // `low = center - spread` and `high = center + spread` from these exact raw fields first, and
+    // only then formats whatever low/high came out of that arithmetic. Rounding center and spread
+    // here first would make that subtraction the difference of two already-rounded numbers rather than of the real
     // ones, which can move the displayed band edge by a whole unit of precision from what the
     // same arithmetic gives today on the raw values: a reviewed example, center 60.4 and spread
     // 0.5, gives a true low of 59.9 (rounds to 60) against 60 - 1 = 59 from rounded operands, a

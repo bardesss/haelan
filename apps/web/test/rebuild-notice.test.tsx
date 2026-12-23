@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { RebuildNotice } from '../src/components/RebuildNotice.js'
 import { I18nProvider } from '../src/i18n/index.js'
 
-// I18nProvider lng="en" wraps every render here, the same reason InsightCard's own suite does:
+// I18nProvider lng="en" wraps every render here:
 // with no language pinned, useTranslation resolves against whichever locale a previous test in
 // this process happened to initialise last, not the one this file's assertions are written for.
 const render = (node: React.ReactNode): string =>

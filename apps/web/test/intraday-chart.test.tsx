@@ -222,7 +222,7 @@ describe('seriesBySource', () => {
   })
 })
 
-// A stub, not a real i18n instance, the same device format.test.ts's own stubT uses for trend():
+// A stub, not a real i18n instance:
 // intradayBasis only needs something call-shaped like `t`, and pinning one language's prose here
 // would test a translator's wording rather than what intradayBasis itself decided to ask for.
 function stubT(): { t: Translate, calls: [string, Record<string, unknown> | undefined][] } {

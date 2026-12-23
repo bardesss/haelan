@@ -717,6 +717,8 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
    strip anchors the small panel a tapped point opens (PointPanel): under the strip, over the cards
    below it, card surface and a border and no shadow, as .cal-popover. */
 .period-hero-strip { position: relative; }
+/* A chart across the card stands under the hero's words (the Weight page) rather than beside them. */
+.dash-lead + .period-hero-strip { margin-top: var(--space-4); }
 /* Under the strip: what its points are, and on the right what a tap on one does. A phone draws its
    own tap control under the strip (Sparkline's), so the hint gives way to it there. */
 .period-hero-captions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); }
@@ -902,23 +904,6 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
    WorkoutMap.tsx's own comment (the kilometre table, M10a-3) on why it never appears under a table
    of provider values. */
 .workout-splits-footnote { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: var(--font-size-sm); }
-/* Activity's zone minutes card: up to three StatTiles in a span-12 card, deliberately not an
-   auto-fit `1fr` track (which reads well in a narrower card, but across this card's 1214px gave
-   each of three tiles some 400px, and StatTile's header is a space-between flex row, so every
-   label sat a third of a screen away from its own delta badge). A capped track keeps the three
-   figures close enough to compare, which is the only reason they share a card, and
-   `justify-content: start` stops the grid spreading the tracks out again once they stop filling
-   the row. */
-.zone-tiles {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 230px));
-  justify-content: start; gap: var(--space-4) var(--space-5);
-}
-/* One box per tile. Without it the grid's children are StatTile's own three elements rather than
-   its tiles, and auto-fit flows label, value and basis into separate columns. min-width: 0 for the
-   same reason .today-workouts carries it: a grid child defaults to min-content and a long label would
-   push the track wider than its share. */
-.workout-dynamic-tile { min-width: 0; }
-
 /* RouteDrawing's own trace (WorkoutRoute.tsx), sized by the viewBox drawn there, never by a fixed
    pixel box here: `height: auto` is what lets that viewBox's own aspect ratio, not this
    stylesheet, decide the drawn shape.
@@ -969,16 +954,11 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 h2.label { margin: 0; }
 .value { font-size: var(--font-size-xl); font-weight: var(--weight-bold); letter-spacing: -.02em; margin-top: var(--space-1); }
 .basis { font-size: var(--font-size-xs); color: var(--text-muted); margin-top: var(--space-1); line-height: var(--leading-tight); }
-.delta { font-size: var(--font-size-xs); padding: 2px 7px; border-radius: 20px; background: var(--surface-inset); }
-.delta[data-tone='good'] { color: var(--positive); }
-.delta[data-tone='bad'] { color: var(--negative); }
-.delta[data-tone='neutral'] { color: var(--text-secondary); }
 .empty { color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--leading-normal); padding: var(--space-4) 0 var(--space-1); }
 .empty small { color: var(--text-faint); }
 
-/* Stands in for a chart on a one day range (ChartNote.tsx), not for a card's whole content the
-   way .empty is: the value, delta and basis around it still render, so this reads as a small,
-   muted caption like .basis rather than as the padded, body sized block .empty is. */
+/* NightExcludedSessions.tsx: a line beside a chart, not a card's whole content the way .empty is, so
+   it reads as a small, muted caption like .basis rather than as the padded block .empty is. */
 .chart-note { font-size: var(--font-size-xs); color: var(--text-muted); margin-top: var(--space-1); line-height: var(--leading-tight); }
 /* How the day on screen sat against the person's own recent history, shown only when it sat far
    enough out to be worth a sentence. The same quiet register as .chart-note beside it, and
@@ -997,31 +977,6 @@ h2.label { margin: 0; }
 .hypnogram-totals, .hypnogram-absence { font-size: var(--font-size-xs); color: var(--text-muted); margin-top: var(--space-1); line-height: var(--leading-tight); }
 /* The dashboard's compact hypnogram: its totals as one faint line under the stage blocks. */
 .hypnogram-totals.is-compact { margin: 0; color: var(--text-faint); }
-
-/* The sentence an insight card exists to print, not a caption beside a value: unlike .basis
-   (muted, font-size-xs) this is the whole content of the card, so it reads at body size in the
-   primary text colour rather than as a subordinate line under something else. */
-.insight-summary { font-size: var(--font-size-sm); color: var(--text-primary); line-height: var(--leading-normal); margin: var(--space-1) 0 0; }
-/* InsightCard: this period and the previous one side by side, the difference at the end of the
-   row, and two bars on one scale beneath. The previous period is quieter throughout, because it
-   is the reference, not the news. */
-.insight-compare {
-  display: grid; grid-template-columns: 1fr 1fr auto; align-items: start; gap: var(--space-3);
-  margin-top: var(--space-1);
-}
-.insight-period { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.insight-period-label { font-size: var(--font-size-xs); color: var(--text-muted); }
-.insight-value {
-  font-size: var(--font-size-lg); font-weight: var(--weight-semibold); color: var(--text-primary);
-  font-variant-numeric: tabular-nums; line-height: var(--leading-tight);
-}
-.insight-period-previous .insight-value { color: var(--text-secondary); }
-.insight-range { font-size: var(--font-size-xs); color: var(--text-faint); }
-.insight-delta { align-self: center; font-variant-numeric: tabular-nums; }
-.insight-bars { display: grid; gap: 4px; margin-top: var(--space-3); }
-.insight-bar { display: block; height: 6px; border-radius: 3px; background: var(--surface-inset); overflow: hidden; }
-.insight-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.insight-bar-previous > span { background: var(--text-faint); }
 
 /* A card's own entry point to its detail page, so the reader who wants more than the summary
    has somewhere to go without hunting the rail for it. */
@@ -1854,19 +1809,9 @@ button.week-bar-slot { cursor: pointer; }
 }
 .milestone-date { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 7rem; }
 .milestone-label { color: var(--text-primary); }
-/* What every change badge on the page compares, said once instead of under every tile. A line of
-   its own, the full width of the wrapping row, and quiet: it is a method, not a warning. */
-.control-row-note {
-  flex-basis: 100%; margin: 0; font-size: var(--font-size-xs); color: var(--text-muted);
-  line-height: var(--leading-normal);
-}
-/* The year-over-year comparison: the toggle in the control row, pressed like a range button when
-   on, and the tile's "Last year" line under its headline, quieter than the headline it follows. */
+/* The year-over-year comparison: the toggle in the control row, pressed like a range button when on. */
 .compare-toggle { font-size: var(--font-size-xs); color: var(--text-secondary); }
 .compare-toggle[aria-pressed='true'] { background: var(--surface-inset); color: var(--text-primary); border-color: var(--accent); }
-.last-year { margin: 2px 0 0; font-size: var(--font-size-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
-/* The badge now carries its own method sentence as a tooltip, and says so to a pointer. */
-.delta[title] { cursor: help; }
 /* The group, not a hiding place: these rows are rendered in full, with their inputs, because a
    household may still want to rename or prioritise a source that has stopped. */
 .source-names-dormant-heading {
@@ -1925,8 +1870,8 @@ button.week-bar-slot { cursor: pointer; }
   font-variant-numeric: tabular-nums;
 }
 .member-state { color: var(--text-secondary); font-size: var(--font-size-xs); }
-/* A disabled account is not a wrong value the way .delta's bad tone is, only an inactive one, so
-   this reads as .source-name-kind's own faint, no-alarm treatment rather than borrowing --negative. */
+/* A disabled account is not a wrong value, only an inactive one, so this reads as
+   .source-name-kind's own faint, no-alarm treatment rather than borrowing --negative. */
 .member-state[data-state='disabled'] { color: var(--text-faint); }
 /* Hugging the right edge of the column rather than its left: rows carry one, two or three buttons,
    and left-aligned they ended wherever the row's own buttons ran out - five different edges down
@@ -2066,6 +2011,27 @@ button.week-bar-slot { cursor: pointer; }
 .night-row-link { display: block; color: inherit; text-decoration: none; break-inside: avoid; }
 .night-row-link:hover .night-row { background: var(--surface-hover); }
 .night-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* WeighIns.tsx: a night's row as a button, opening its panel under itself. */
+.weigh-in { position: relative; break-inside: avoid; border-bottom: 1px solid var(--border-subtle); }
+.weigh-in:last-child { border-bottom: 0; }
+.weigh-in-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); width: 100%; padding: var(--space-2) 0;
+  border: 0; background: none; font: inherit; font-size: var(--font-size-sm); text-align: left; cursor: pointer;
+}
+.weigh-in-row:hover { background: var(--surface-hover); }
+/* Expanded, the list flows in columns, and a panel positioned inside one is cut in two at the column's
+   end. So it is positioned against the list around the columns, and with top and right left auto it
+   still starts under its own row. Its least width is a column's, or the last one pushes it off the
+   page. A phone's panel is a fixed sheet and needs none of this. */
+@media (width > 620px) {
+  .period-list { position: relative; }
+  .period-list-expanded .weigh-in { position: static; }
+  .period-list-expanded .period-hero-panel { top: auto; right: auto; min-width: 18rem; }
+}
+/* Wide enough for the longest date in either language ("Wed, May 22"), so the weights line up. */
+@media (max-width: 620px) {
+  .weigh-in-row .night-row-date { min-width: 6rem; }
+}
 
 /* ConnectGoogle.tsx: the explanation reads at body size and secondary tone, the same pairing
    .setup-step's own intro paragraph uses, since this card is making the identical kind of ask (an

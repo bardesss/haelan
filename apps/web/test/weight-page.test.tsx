@@ -1,280 +1,800 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import * as echarts from 'echarts'
 import { createRoot } from 'react-dom/client'
+import { dayMetricTarget } from '@haelan/core/target-key'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
-import { dayMetricTarget } from '@haelan/core/target-key'
-import { queryKeys } from '../src/api/queryKeys.js'
-import type { Session } from '../src/auth/session.js'
-import type { SeriesPoint } from '../src/data/useSeries.js'
-import type { StoredOverride } from '../src/data/useAnnotations.js'
-import { Weight } from '../src/pages/Weight.js'
+import type { ComponentProps, ReactNode } from 'react'
+import type { Sparkline } from '../src/charts/Sparkline.js'
+import type { WeightChart } from '../src/charts/WeightChart.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
+import type { BodyFigure, PeriodHeader, PeriodRange, WeightPeriodData } from '../src/data/periodTypes.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import type { Insight } from '../src/data/useInsight.js'
+import { navigate } from '../src/router.js'
+import { Weight } from '../src/pages/Weight.js'
+import { MadeOf } from '../src/pages/weight/MadeOf.js'
+import { WeightHero } from '../src/pages/weight/WeightHero.js'
+import { useBodyLabel } from '../src/pages/weight/labels.js'
+import { weightPeriod } from './fixtures/weightPeriod.js'
 import { flush } from './flush.js'
-import { seriesPoint, insightBody } from './metricCoverage.js'
+import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
 
-// Sparkline draws for real here, and echarts.init's effect throws "missing chart token" without
-// this, the same reason recovery.test.tsx and health-page.test.tsx need it.
+let strips: ComponentProps<typeof Sparkline>[] = []
+vi.mock('../src/charts/Sparkline.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/charts/Sparkline.js')>()
+  return {
+    ...actual,
+    Sparkline: (props: ComponentProps<typeof Sparkline>) => {
+      strips.push(props)
+      return <actual.Sparkline {...props} />
+    },
+  }
+})
+let charts: ComponentProps<typeof WeightChart>[] = []
+vi.mock('../src/charts/WeightChart.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/charts/WeightChart.js')>()
+  return {
+    ...actual,
+    WeightChart: (props: ComponentProps<typeof WeightChart>) => {
+      charts.push(props)
+      return <actual.WeightChart {...props} />
+    },
+  }
+})
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
 
-let container: HTMLDivElement | null = null
-let root: Root | null = null
-
+let container: HTMLDivElement
+let root: Root
 beforeEach(() => {
+  strips = []
+  charts = []
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
 })
-
+let restore: () => void = () => {}
 afterEach(() => {
-  act(() => { root?.unmount() })
-  container?.remove()
-  container = null
-  root = null
+  act(() => { root.unmount() })
+  restore()
+  restore = () => {}
+  container.remove()
 })
 
-const PERSON: Session = {
-  personId: 'p1', displayName: 'Test', username: 'test', isAdmin: true, timezone: 'Europe/Amsterdam', effectiveTimezone: 'Europe/Amsterdam', currentTimezone: null, followPhoneZone: true, birthDate: null, sex: null,
-  sleepTargetMinutes: 480,
-  sleepUseBaseline: true,
-  quickLogEnabled: true,
-  connected: true, credentialsUnreadable: false, baseUrl: 'http://localhost:4235',
+const NB = '\u00a0'
+const seen = (text: string | null | undefined) => text?.replaceAll(NB, ' ')
+const mount = (node: ReactNode, lng = 'en') => act(() => { root.render(<I18nProvider lng={lng}>{node}</I18nProvider>) })
+const lines = () => [...container.querySelectorAll('.workout-hero-line')].map((line) => seen(line.textContent))
+const bold = () => [...container.querySelectorAll('.workout-hero-line strong')].map((run) => seen(run.textContent))
+
+const CHART = <div data-testid="chart" />
+const hero = (overrides: Partial<WeightPeriodData> = {}, lng = 'en', chart: ReactNode = CHART, panel: ReactNode = null) =>
+  mount(<WeightHero data={weightPeriod(overrides)} chart={chart} panel={panel} />, lng)
+
+const MONTH = weightPeriod()
+const RANGES: Record<PeriodRange, PeriodHeader> = {
+  week: { ...MONTH.period, range: 'week', from: '2026-12-21', to: '2026-12-27', periodDays: 7, daysSoFar: 3 },
+  month: MONTH.period,
+  '3months': { ...MONTH.period, range: '3months', from: '2026-10-01', periodDays: 92, daysSoFar: 84 },
+  year: { ...MONTH.period, range: 'year', from: '2026-01-01', periodDays: 365, daysSoFar: 357 },
+}
+const figure = (overrides: Partial<BodyFigure>): BodyFigure => ({ ...MONTH.weight!, ...overrides })
+const EMPTY: Partial<WeightPeriodData> = {
+  weight: null, usual: null, usualReason: null, parts: [], readings: [],
+  yearAgo: { line: null, change: null, points: [] }, last: { localDate: '2025-11-03', value: 80800 },
+}
+const ONE: Partial<WeightPeriodData> = {
+  weight: figure({ change: null, direction: null, reason: 'few-readings', points: MONTH.weight!.points.slice(-1) }),
+}
+const STALE: Partial<WeightPeriodData> = {
+  period: RANGES.year, weight: figure({ lastDate: '2026-03-12', stale: true }), usual: null, usualReason: 'year',
+  last: { localDate: '2026-03-12', value: 84400 },
 }
 
-// The control row's own rebuild field, carrying no news: ControlRow now trusts SyncStatus.rebuild
-// to exist whenever status.data does (see its own comment), so a fixture whose /api/sync/status
-// answer omits it is not a smaller, harmless stub -- it is a shape the real route never sends.
-const NO_REBUILD_NEWS = { quarantined: false, droppedPages: 0, lastError: null, drops: [] }
-
-/**
- * Answers the session, /series for whichever metrics land in Weight's one 'last' request (from
- * `series`, keyed by metric name), /api/sync/status with a real (empty) rebuild block -- Control
- * Row now trusts SyncStatus.rebuild to exist whenever the query has data, so a bare `{}` here
- * would crash it rather than stand in for it -- and notes/events empty:
- * Weight issues the same three annotation requests every other page does through useAnnotations,
- * and none of this file's tests need a real row on notes or events. /overrides defaults to empty
- * too, and `overrides` is the one seam a caller can fill: what deriveDay actually leaves behind
- * once an exclusion has applied is an override row that outlives the /series row it excluded (see
- * the episodic exclusion test below), so a fixed empty list here would make that shape unreachable.
- */
-/**
- * insightOverrides feeds metricCoverage.ts's own insightBody, unset by default: a caller that
- * does not care what the insight card shows gets a real, unsuppressed period back rather than a
- * fixed shape of its own, the same default insightBody itself takes.
- */
-function stubWeight(
-  series: Record<string, SeriesPoint[]>, urls: string[] = [], overrides: readonly StoredOverride[] = [],
-  insightOverrides: Partial<Insight> = {},
-): () => void {
-  const original = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    urls.push(url)
-    const json = (body: unknown) =>
-      new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
-    if (url.includes('/api/auth/me')) return json(PERSON)
-    if (url.includes('/series')) {
-      const metrics = new URLSearchParams(url.split('?')[1] ?? '').getAll('metric')
-      const body: Record<string, unknown> = {}
-      for (const metric of metrics) body[metric] = { points: series[metric] ?? [], reduction: null }
-      return json(body)
-    }
-    if (url.includes('/overrides')) return json({ items: overrides })
-    if (url.includes('/notes')) return json({ items: [] })
-    if (url.includes('/events')) return json({ items: [] })
-    if (url.includes('/insights')) return json(insightBody(url, insightOverrides))
-    if (url.includes('/api/sync/status')) {
-      return json({ running: false, lastFinishedAtMs: null, rebuild: NO_REBUILD_NEWS })
-    }
-    return json({})
-  }) as typeof fetch
-  return () => { globalThis.fetch = original }
-}
-
-/**
- * Mounts <Weight /> for real against `series` and waits for every query to settle. The default
- * route is the week holding 2026-08-10 through 2026-08-16, wide enough that a fixture carrying
- * only 2026-08-14 leaves 2026-08-15 (among others) as a day nothing answered, which is what the
- * episodic filter test below needs; a caller naming its own `route` overrides it.
- */
-async function mount(
-  node: ReactNode, series: Record<string, SeriesPoint[]>,
-  route = '/weight?range=week&on=2026-08-14', urls: string[] = [], overrides: readonly StoredOverride[] = [],
-  insightOverrides: Partial<Insight> = {},
-): Promise<void> {
-  const restore = stubWeight(series, urls, overrides, insightOverrides)
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  client.setQueryData(queryKeys.session(), PERSON)
-  window.history.replaceState(null, '', route)
-  act(() => {
-    root!.render(<I18nProvider lng="en"><QueryClientProvider client={client}>{node}</QueryClientProvider></I18nProvider>)
+describe('the hero', () => {
+  it('prints the smoothed weight and a line for each thing it says', () => {
+    hero()
+    expect(container.querySelector('h2.label')?.textContent).toBe('Weight, smoothed')
+    expect(container.querySelector('.dash-headline')?.textContent).toBe(`84.7${NB}kg`)
+    expect(lines()).toEqual([
+      'Going down: 0.8 kg so far this month',
+      'more than your usual by day 23 of a month, 0.2 kg down to 0.3 kg up, last 12 months',
+      'Last weigh-in: 84.4 kg on Wed, Dec 23',
+      '0.4 kg lower than a year ago',
+    ])
   })
-  await flush(client, () => container!.innerHTML)
+
+  it('says the same in Dutch', () => {
+    hero({}, 'nl')
+    expect(container.querySelector('h2.label')?.textContent).toBe('Gewicht, afgevlakt')
+    expect(container.querySelector('.dash-headline')?.textContent).toBe(`84,7${NB}kg`)
+    expect(lines()).toEqual([
+      'Gaat omlaag: tot nu toe 0,8 kg deze maand',
+      'meer dan gebruikelijk voor jou op dag 23 van een maand, 0,2 kg omlaag tot 0,3 kg omhoog, afgelopen 12 maanden',
+      'Laatste weging: 84,4 kg op wo 23 dec',
+      '0,4 kg lager dan een jaar geleden',
+    ])
+    expect([...container.querySelectorAll('.dash-caption')].map((caption) => caption.textContent))
+      .toEqual(['cirkels = wegingen · lijn = je afgevlakte gewicht', 'tik op een weging voor de details'])
+  })
+
+  it('sets the figure each line turns on in bold', () => {
+    hero()
+    expect(bold()).toEqual(['0.8 kg', '84.4 kg', '0.4 kg lower'])
+  })
+
+  it('draws the chart under the words across the card, not beside them, with its captions', () => {
+    hero()
+    const chart = container.querySelector('[data-testid="chart"]')!
+    expect(chart.closest('.dash-lead')).toBeNull()
+    expect(chart.closest('.period-hero-strip')?.previousElementSibling?.className).toContain('dash-lead')
+    const [caption, hint] = container.querySelectorAll('.period-hero-captions .dash-caption')
+    expect(caption!.textContent).toBe('circles = weigh-ins · line = your smoothed weight')
+    expect(hint!.textContent).toBe('tap a weigh-in for its details')
+    // The class a phone hides, where the chart's own tap control says it.
+    expect(hint!.className).toContain('period-hero-hint')
+  })
+
+  it('draws neither a chart nor its captions without one', () => {
+    hero(EMPTY, 'en', null)
+    expect(container.querySelector('.period-hero-strip')).toBeNull()
+    expect(container.querySelector('.period-hero-captions')).toBeNull()
+  })
+
+  it('anchors the panel under the chart, and keeps it without one', () => {
+    hero({}, 'en', CHART, <p>panel</p>)
+    expect(container.querySelector('.period-hero-strip > .period-hero-panel')?.textContent).toBe('panel')
+    hero(EMPTY, 'en', null, <p>panel</p>)
+    expect(container.querySelector('.period-hero-strip > .period-hero-panel')?.textContent).toBe('panel')
+    expect(container.querySelector('.period-hero-captions')).toBeNull()
+  })
+
+  it.each([
+    ['en', 'No weigh-ins this month', 'Last weigh-in: 80.8 kg on Mon, Nov 3, 2025'],
+    ['nl', 'Geen wegingen deze maand', 'Laatste weging: 80,8 kg op ma 3 nov 2025'],
+  ])('says there were no weigh-ins, and when the last one was (%s)', (lng, none, last) => {
+    hero(EMPTY, lng, null)
+    expect(container.querySelector('.dash-headline')).toBeNull()
+    expect(lines()).toEqual([none, last])
+  })
+
+  it('says a period before the first weigh-in has none, and draws nothing for someone who was never weighed', () => {
+    hero({ ...EMPTY, last: null }, 'en', null)
+    expect(lines()).toEqual(['No weigh-ins this month'])
+    hero({ ...EMPTY, last: null, months: [] }, 'en', null)
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('gives one reading its value and no direction, usual or range', () => {
+    hero(ONE)
+    expect(container.querySelector('.dash-headline')?.textContent).toBe(`84.7${NB}kg`)
+    expect(lines()).toEqual(['Too few weigh-ins this month for a direction', 'Last weigh-in: 84.4 kg on Wed, Dec 23',
+      '0.4 kg lower than a year ago'])
+  })
+
+  it.each([
+    ['en', '2026-03-12', 'as of March 12'], ['nl', '2026-03-12', 'per 12 maart'],
+    ['en', '2025-03-12', 'as of March 12, 2025'], ['nl', '2025-03-12', 'per 12 maart 2025'],
+  ])('dates a stale value beside it (%s, %s)', (lng, lastDate, said) => {
+    hero({ ...STALE, weight: figure({ lastDate, stale: true }) }, lng)
+    expect(container.querySelector('.dash-headline')?.nextElementSibling?.textContent).toBe(said)
+  })
+})
+
+function Made({ parts, range = 'month' }: { parts: BodyFigure[], range?: PeriodRange }) {
+  const labelOf = useBodyLabel()
+  return <MadeOf parts={parts} range={range} period={RANGES[range]} labelOf={labelOf} />
+}
+const made = (parts = MONTH.parts, range: PeriodRange = 'month', lng = 'en') => {
+  strips = []
+  mount(<Made parts={parts} range={range} />, lng)
+}
+const texts = (selector: string) => [...container.querySelectorAll(selector)].map((node) => seen(node.textContent))
+const tableRows = (index: number) => [...container.querySelectorAll('table')[index]!.querySelectorAll('tbody tr')]
+  .map((row) => [...row.children].map((cell) => seen(cell.textContent)))
+
+describe('what it is made of', () => {
+  it('gives each part its label, value and direction', () => {
+    made()
+    expect(container.querySelector('h2.label')?.textContent).toBe('What it is made of')
+    expect(texts('.figure-row-label')).toEqual(['Body fat', 'Body fat', 'The rest'])
+    expect(texts('.figure-row-value')).toEqual(['28.4 %', '24.1 kg', '60.6 kg'])
+    expect(texts('.figure-row-verdict')).toEqual(['going down: 1.4 percentage points this month',
+      'going down: 1.4 kg this month', 'going up: 0.6 kg this month'])
+    expect(container.querySelector('.dash-caption')?.textContent)
+      .toBe('Your scale estimates these figures. The rest is everything that is not fat: muscle, bone, water and organs.')
+  })
+
+  it('says the same in Dutch', () => {
+    made(MONTH.parts, 'month', 'nl')
+    expect(container.querySelector('h2.label')?.textContent).toBe('Waar het uit bestaat')
+    expect(texts('.figure-row-label')).toEqual(['Vet', 'Vet', 'De rest'])
+    expect(texts('.figure-row-value')).toEqual(['28,4 %', '24,1 kg', '60,6 kg'])
+    expect(texts('.figure-row-verdict')).toEqual(['gaat omlaag: 1,4 procentpunt deze maand',
+      'gaat omlaag: 1,4 kg deze maand', 'gaat omhoog: 0,6 kg deze maand'])
+    expect(container.querySelector('.dash-caption')?.textContent)
+      .toBe('Je weegschaal schat deze cijfers. De rest is alles wat geen vet is: spieren, botten, water en organen.')
+  })
+
+  it('hides the card without parts', () => {
+    made([])
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('gives no kg rows for fat without weight', () => {
+    made(MONTH.parts.slice(0, 1))
+    expect(texts('.figure-row-value')).toEqual(['28.4 %'])
+  })
+
+  it.each([['en', 'Your scale estimates these figures.'], ['nl', 'Je weegschaal schat deze cijfers.']])(
+    'explains the rest only beside its row (%s)', (lng, said) => {
+      made(MONTH.parts.slice(0, 1), 'month', lng)
+      expect(texts('.dash-caption')).toEqual([said])
+    })
+
+  it('lets five rows stand side by side', () => {
+    made([...MONTH.parts, ...MONTH.parts].slice(0, 5).map((part, i) => ({ ...part, metric: `m${i}` as BodyFigure['metric'] })))
+    expect(container.querySelector('.detail-rows')?.getAttribute('data-columns')).toBe('5')
+  })
+
+  it.each([['en', ['Body fat in percent', 'Body fat in kilograms', 'The rest in kilograms']],
+    ['nl', ['Vet in procenten', 'Vet in kilogram', 'De rest in kilogram']]])('names each strip apart (%s)', (lng, names) => {
+    made(MONTH.parts, 'month', lng)
+    expect([...container.querySelectorAll('[role="img"]')].map((chart) => chart.getAttribute('aria-label'))).toEqual(names)
+  })
+
+  it.each(['week', 'month'] as const)('draws circles and a line on %s', (range) => {
+    made(MONTH.parts, range)
+    const [strip] = strips
+    const points = MONTH.parts[0]!.points.filter((point) => point.localDate >= RANGES[range].from)
+    expect(strip!.labels).toHaveLength(RANGES[range].periodDays)
+    expect(strip!.values.filter((value) => value !== null)).toEqual(points.map((point) => point.reading))
+    expect(strip!.trend?.filter((value) => value !== null)).toEqual(points.map((point) => point.line))
+    expect(strip).toMatchObject({ dots: true, episodic: true, height: 30 })
+  })
+
+  // A line series drops symbols once its axis is crowded, which a month in a phone's column is.
+  it('keeps every circle in a narrow column', () => {
+    made()
+    const chart = echarts.getInstanceByDom(container.querySelector<HTMLDivElement>('[role="img"]')!)!
+    const drawn = echarts.init(null, undefined, { renderer: 'svg', ssr: true, width: 120, height: 30 })
+    drawn.setOption({ ...chart.getOption(), animation: false } as unknown as echarts.EChartsOption)
+    const circles = drawn.renderToSVGString().match(/<path [^>]*transform="matrix/g) ?? []
+    drawn.dispose()
+    expect(circles).toHaveLength(MONTH.parts[0]!.points.length)
+  })
+
+  it.each(['3months', 'year'] as const)('draws the line alone on %s', (range) => {
+    made(MONTH.parts, range)
+    const [strip] = strips
+    expect(strip!.values.filter((value) => value !== null)).toEqual(MONTH.parts[0]!.points.map((point) => point.line))
+    expect(strip!.trend).toBeUndefined()
+    expect(strip).toMatchObject({ dots: false, episodic: true })
+  })
+
+  it('prints its table in kg, and says on a long range that the values are smoothed', () => {
+    made()
+    expect(tableRows(1)[0]).toEqual(['2026-12-01', '25.3 kg', '25.5 kg', ''])
+    expect(tableRows(1)).toHaveLength(MONTH.parts[1]!.points.length)
+    made(MONTH.parts, 'year')
+    expect(container.querySelectorAll('table')[1]!.querySelectorAll('th')[1]!.textContent).toBe('Body fat in kilograms, smoothed')
+    expect(tableRows(1)[0]).toEqual(['2026-12-01', '25.5 kg', ''])
+  })
+
+  it('keeps the readings from before a gap, and breaks the line there', () => {
+    const point = (localDate: string, line: number, restart = false) => ({ localDate, reading: line, line, restart })
+    made([{ ...MONTH.parts[1]!, since: '2026-06-01', points: [point('2026-01-05', 25000), point('2026-01-20', 24900),
+      point('2026-06-01', 24000, true), point('2026-06-11', 23800)] }], 'year')
+    expect(strips[0]!.values.filter((value) => value !== null)).toEqual([25000, 24900, 24000, 23800])
+    expect(strips[0]!.breaks?.map((index) => strips[0]!.labels[index])).toEqual(['2026-06-01'])
+  })
+
+  it('keeps every strip\'s arrays while nothing it draws has changed', () => {
+    const labelOf = (metric: string) => metric
+    const draw = () => mount(<MadeOf parts={MONTH.parts} range="month" period={MONTH.period} labelOf={labelOf} />)
+    draw()
+    const before = strips.at(-1)!
+    draw()
+    expect(strips.at(-1)!.values).toBe(before.values)
+    expect(strips.at(-1)!.labels).toBe(before.labels)
+    expect(strips.at(-1)!.trend).toBe(before.trend)
+  })
+})
+
+interface Stub {
+  period: WeightPeriodData | ((url: string) => WeightPeriodData)
+  overrides?: () => unknown[]
+  /** The answer to a write: its status and body. */
+  write?: () => [number, unknown]
+}
+interface Call { method: string, url: string }
+
+const URL_OF: Record<PeriodRange, string> = {
+  week: '/weight?range=week&on=2026-12-23', month: '/weight?range=month&on=2026-12-15',
+  '3months': '/weight?range=3months&on=2026-12-15', year: '/weight?range=year&on=2026-12-15',
+}
+
+/** Mounts the whole page at `path`, settled; returns every request it made and a way to settle again. */
+async function page(stub: Stub, path = URL_OF.month, lng = 'en'): Promise<{ calls: Call[], settle: () => Promise<void> }> {
+  act(() => { root.unmount() })
+  root = createRoot(container)
+  charts = []
+  window.history.replaceState(null, '', path)
+  const calls: Call[] = []
   restore()
+  const original = globalThis.fetch
+  restore = () => { globalThis.fetch = original }
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? 'GET'
+    calls.push({ method, url })
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (method !== 'GET') {
+      const [status, body] = stub.write?.() ?? [500, { error: 'refused' }]
+      return json(body, status)
+    }
+    if (url.includes('/api/auth/me')) return json(PERSON)
+    if (url.includes('/weight/period')) return json(typeof stub.period === 'function' ? stub.period(url) : stub.period)
+    if (url.includes('/sources')) return json({ items: [WATCH] })
+    if (url.includes('/overrides')) return json({ items: stub.overrides?.() ?? [] })
+    if (url.includes('/api/sync/status')) {
+      return json({ running: false, lastFinishedAtMs: null, rebuild: { quarantined: false, droppedPages: 0, lastError: null, drops: [] } })
+    }
+    return json({ items: [] })
+  }) as typeof fetch
+  const { client, tree } = withQuery(<Weight />)
+  act(() => { root.render(<I18nProvider lng={lng}>{tree}</I18nProvider>) })
+  const settle = () => flush(client, () => container.innerHTML)
+  await settle()
+  return { calls, settle }
 }
 
-describe('the Weight page', () => {
-  // The trap this page exists to get right: METRICS.weight.precision is declared in grams, the
-  // stored unit, and this card displays kilograms. formatMetricValue('weight') would read that
-  // precision straight off the catalogue and print "81200.0"; getting it right means never calling
-  // it here at all.
-  //
-  // <td>81.2</td>, not a substring match: precision breaking to 81.20 or a missed conversion to
-  // 81200.0 would both still contain "81.2" as a fragment, exactly the gap Task 3's own report
-  // named for this same idiom.
-  it('shows weight in kilograms at one decimal, not the stored grams', async () => {
-    await mount(<Weight />, { weight: [seriesPoint('weight', '2026-08-14', 81_200)] })
-    const html = container!.innerHTML
-    expect(html).toContain('<td>81.2</td>')
-    expect(html).not.toContain('81200')
+const cardFor = (label: string) => [...container.querySelectorAll<HTMLElement>('section.card')]
+  .find((card) => card.querySelector(':scope > .label')?.textContent === label)
+const cardLabels = () => [...container.querySelectorAll('section.card > .label')].map((label) => label.textContent)
+const spanOf = (label: string) => cardFor(label)?.getAttribute('data-span')
+const rows = () => [...container.querySelectorAll<HTMLButtonElement>('button.weigh-in-row')]
+const rowTexts = () => rows().map((row) => [...row.querySelectorAll('span')].map((cell) => seen(cell.textContent)))
+const panels = () => [...container.querySelectorAll('.point-panel')]
+const panelText = () => panels().map((panel) => ({
+  title: panel.querySelector('.point-panel-title')?.textContent,
+  rows: [...panel.querySelectorAll('.point-panel-row')].map((row) => [...row.children].map((cell) => seen(cell.textContent))),
+  actions: [...panel.querySelectorAll('.point-panel-actions > *')].map((action) => action.textContent),
+}))
+const press = (element: Element | null | undefined) => {
+  if (!(element instanceof HTMLElement)) throw new Error('nothing to press')
+  act(() => {
+    element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    element.click()
+  })
+}
+const button = (text: string) => [...container.querySelectorAll('button')].find((candidate) => candidate.textContent === text)
+const chartCaption = () => container.querySelector('.period-hero-captions .dash-caption')?.textContent
+const tapCircle = (localDate: string) => act(() => { charts.at(-1)!.onPointClick(localDate) })
+
+const EXCLUDED_DAY = '2026-12-20'
+const OVERRIDE = {
+  id: 'o1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: EXCLUDED_DAY, metric: 'weight' }),
+  action: 'exclude', correctedValue: null, reason: 'with shoes on',
+}
+/** The month with its weigh-in of 20 December excluded, as the server sends it. */
+const EXCLUDED = weightPeriod({
+  weight: figure({ points: MONTH.weight!.points.filter((point) => point.localDate !== EXCLUDED_DAY) }),
+  readings: MONTH.readings.map((reading) => (
+    reading.localDate === EXCLUDED_DAY ? { ...reading, weight: null, bodyFat: null, excludedBy: 'o1' } : reading)),
+})
+const ONLY_FAT: Partial<WeightPeriodData> = {
+  weight: null, usual: null, last: null, months: [], highest: null, lowest: null, parts: MONTH.parts.slice(0, 1),
+  readings: MONTH.readings.map((reading) => ({ ...reading, weight: null })),
+}
+const APPLIED = { id: 'o1', affected: { from: EXCLUDED_DAY, to: EXCLUDED_DAY }, applied: true }
+
+const HERO = 'Weight, smoothed'
+const MADE_OF = 'What it is made of'
+const ALL_YEARS = 'All years'
+const WEIGH_INS = 'Weigh-ins'
+const HOW = 'How this works'
+
+describe('the page', () => {
+  it('draws the sections in order, two of them side by side', async () => {
+    await page({ period: weightPeriod() })
+    expect(cardLabels()).toEqual([HERO, MADE_OF, ALL_YEARS, WEIGH_INS, HOW])
+    expect(cardLabels().map((label) => spanOf(label!))).toEqual(['12', '12', '6', '6', '12'])
   })
 
-  // The second consequence the brief calls out: the card's headline is not the chart's own table
-  // cell, so it converts separately, through formatNumber rather than formatMetricValue, same as
-  // the table but a different call site. A headline that skipped this would print "81,200.0 kg".
-  it('shows the headline figure in kilograms too, converted separately from the table', async () => {
-    await mount(<Weight />, { weight: [seriesPoint('weight', '2026-08-14', 81_200)] })
-    const value = [...container!.querySelectorAll('.card')]
-      .find((card) => card.querySelector('.label')?.textContent === 'Weight')
-      ?.querySelector('.value')
-    expect(value?.textContent).toBe('81.2 kg')
+  it('says the same in Dutch', async () => {
+    await page({ period: weightPeriod() }, URL_OF.month, 'nl')
+    expect(cardLabels()).toEqual(['Gewicht, afgevlakt', 'Waar het uit bestaat', 'Alle jaren', 'Wegingen', 'Hoe dit werkt'])
+    expect(rowTexts()[0]).toEqual(['wo 23 dec', '84,4 kg', '27,9 % vet'])
+    expect(button('Toon alle 13 wegingen')).toBeDefined()
+    press(rows()[0])
+    expect(panelText()[0]).toEqual({
+      title: 'woensdag 23 december', rows: [['Gewicht', '84,4 kg'], ['Vet', '27,9 %']],
+      actions: ['Bekijk dag', 'Uitsluiten of een notitie toevoegen'],
+    })
   })
 
-  // D10: the basis line used to read "mean, {{reported}} of {{total}} days", counting every
-  // unweighed calendar day as a shortfall in words, the exact framing M3e-1 removed from the
-  // chart itself (no absence marks) because 130 readings across 236 days is normal for a metric
-  // taken by hand. One reading in a seven day route (2026-08-10 through 2026-08-16) is what the
-  // old wording would have called "1 of 7 days"; the fix states only the count that is true, and
-  // pluralises it correctly rather than printing "1 readings".
-  it('states the reading count without counting unweighed days as a shortfall', async () => {
-    await mount(<Weight />, { weight: [seriesPoint('weight', '2026-08-14', 81_200)] })
-    const basis = [...container!.querySelectorAll('.card')]
-      .find((card) => card.querySelector('.label')?.textContent === 'Weight')
-      ?.querySelector('.basis')
-    expect(basis?.textContent).toBe('mean, 1 reading this period')
-    expect(container!.textContent).not.toContain('of 7 days')
+  it('exports the last weight and body fat of each day', async () => {
+    await page({ period: weightPeriod() })
+    const exported = new URLSearchParams(container.querySelector('a[href*="/export?"]')!.getAttribute('href')!.split('?')[1])
+    expect(exported.getAll('metric')).toEqual(['weight', 'body_fat'])
+    expect(exported.get('agg')).toBe('last')
   })
 
-  // Sparkline's own episodic filter (Sparkline.tsx): a silent day, one nothing answered and the
-  // reader did nothing to, is not a row this table states anything about. The range spans
-  // 2026-08-10 through 2026-08-16; only 2026-08-14 carries a reading, so every other day, 08-15
-  // included, must be absent from the accessible table rather than rowed as "no reading".
-  it('lists only the days that carry a reading', async () => {
-    await mount(<Weight />, { weight: [seriesPoint('weight', '2026-08-14', 81_200)] })
-    const table = container!.innerHTML.match(/<table class="sr-only">[\s\S]*?<\/table>/)?.[0]
-    if (!table) throw new Error('no accessible table rendered')
-    expect(table).toContain('2026-08-14')
-    expect(table).not.toContain('2026-08-15')
+  it('asks for the chosen source', async () => {
+    const { calls } = await page({ period: weightPeriod() }, `${URL_OF.month}&source=watch`)
+    expect(calls.some(({ url }) => url.includes('/weight/period') && url.includes('source=watch'))).toBe(true)
   })
 
-  // The whole-branch review's own finding: the test above pins the episodic filter with an empty
-  // /overrides every time, so it only ever exercises the SILENT half of Sparkline's own filter (a
-  // day nothing answered). The other half, an EXCLUDED day, runs through a different chain on this
-  // page: overridesByMetric groups the /overrides row, annotationsFor reads it back out for
-  // 'weight', and the sparkFormat closure in Weight.tsx's own `card()` turns the day's null value
-  // into the word "excluded" rather than a fabricated number. chart-marks.test.tsx already pins
-  // Sparkline's own half of this with hand-built props; nothing before this test exercised the
-  // page's own wiring into it, which is exactly the shape M3c's blocker survived in (an applied
-  // exclusion vanishing from the accessible table while the canvas still drew its mark).
-  //
-  // What deriveDay actually leaves behind once an exclusion has applied: the excluded metric's own
-  // day row is gone from /series (dashboard-cards.test.tsx's own stubAppliedExclusion carries the
-  // identical shape for Dashboard's steps card), and only GET /overrides still names the day, so
-  // that is what this fixture reproduces rather than a shape this page would never actually see.
-  it('keeps an excluded weight day in the table with its reason, once the exclusion has applied', async () => {
-    const overrides: StoredOverride[] = [{
-      id: 'o1', scope: 'day_metric',
-      targetKey: dayMetricTarget({ localDate: '2026-08-15', metric: 'weight' }),
-      action: 'exclude', correctedValue: null, reason: 'scale was wrong',
-    }]
-    await mount(<Weight />, { weight: [seriesPoint('weight', '2026-08-14', 81_200)] }, undefined, [], overrides)
-    const table = container!.innerHTML.match(/<table class="sr-only">[\s\S]*?<\/table>/)?.[0]
-    if (!table) throw new Error('no accessible table rendered')
-    expect(table).toContain('2026-08-14')
-    const row = table.slice(table.indexOf('2026-08-15'), table.indexOf('2026-08-15') + 200)
-    // The value cell reads the absence word outright, `<td>excluded</td>`, never a fabricated
-    // number: /series is silent for this day (deriveDay deleted its row), so any number here would
-    // be this test's own fixture leaking through rather than what the page actually renders.
-    expect(row).toContain('<td>excluded</td>')
-    expect(row).toContain('excluded, scale was wrong')
+  it('says a chosen source has no weigh-ins, not that there is no weight yet', async () => {
+    const none = weightPeriod({ ...EMPTY, last: null, months: [], highest: null, lowest: null, measured: true })
+    await page({ period: none }, `${URL_OF.month}&source=watch`)
+    expect(container.querySelector('.empty')).toBeNull()
+    expect(cardLabels()).toEqual([HERO, HOW])
+    expect(seen(cardFor(HERO)!.querySelector('.workout-hero-line')!.textContent)).toBe('No weigh-ins this month')
+    // Its body fat alone stays a page without a hero.
+    await page({ period: weightPeriod(ONLY_FAT) }, `${URL_OF.month}&source=watch`)
+    expect(cardLabels()).toEqual([MADE_OF, HOW])
   })
 
-  // body_fat is a percent and is never converted: it takes the default path (formatMetricValue),
-  // reading its own precision (1, packages/core/src/derive/metrics.ts's SPOT) straight off the
-  // catalogue rather than through a call site that would need to know to skip the weight card's
-  // own conversion.
-  it('renders body fat as a plain percent, through the catalogue precision, not converted', async () => {
-    await mount(<Weight />, { body_fat: [seriesPoint('body_fat', '2026-08-14', 22.34)] })
-    const html = container!.innerHTML
-    expect(html).toContain('<td>22.3</td>')
+  it('opens the same panel from a circle and from the list', async () => {
+    await page({ period: weightPeriod() })
+    tapCircle('2026-12-23')
+    const fromChart = panelText()
+    expect(fromChart).toEqual([{
+      title: 'Wednesday, December 23', rows: [['Weight', '84.4 kg'], ['Body fat', '27.9 %']],
+      actions: ['View day', 'Exclude or add a note'],
+    }])
+    expect(cardFor(HERO)!.querySelector('.period-hero-panel')).not.toBeNull()
+    expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/?day=2026-12-23')
+    press(rows()[0])
+    expect(panelText()).toEqual(fromChart)
+    expect(rows()[0]!.nextElementSibling?.querySelector('.point-panel')).not.toBeNull()
+    expect(cardFor(HERO)!.querySelector('.point-panel')).toBeNull()
   })
 
-  // Both cards share an agg, so the page costs one round trip, the same property every sibling
-  // page's own version of this test pins rather than a literal request count.
-  it('asks for its two metrics in one request, at agg last', async () => {
-    const urls: string[] = []
-    await mount(<Weight />, {}, undefined, urls)
-    const series = urls.filter((u) => u.includes('/series') && u.includes('agg=last'))
-    expect(series).toHaveLength(1)
-    expect(series[0]!.match(/metric=/g)).toHaveLength(2)
+  it('opens the exclusion of that day\'s weight', async () => {
+    await page({ period: weightPeriod() })
+    press(rows()[1])
+    press(button('Exclude or add a note'))
+    expect(panels()).toHaveLength(0)
+    expect(container.querySelector('.annotate-panel h2')?.textContent).toBe('weight on 2026-12-22')
   })
 
-  // Task 4's own trap, restated for the insight card: METRICS.weight.precision is 1, declared in
-  // grams, and this card displays kilograms, so it must never reach formatMetricValue (which
-  // would read the stored unit's precision against an already converted number and print
-  // "81,200.0 kg"). The card's own formatValue converts and formats through formatNumber with its
-  // own precision instead, the same conversion the headline above already makes.
-  //
-  // not.toContain('81,200'), not a bare '81200': the wrong path's own output groups thousands
-  // ("81,200.0 kg", toLocaleString's own comma), so a check for the ungrouped digit string would
-  // never actually appear in either path's output and would pass whether the conversion was right
-  // or wrong -- exactly the kind of assertion that never fires. Confirmed by hand: swapping
-  // weightInsightFormat in Weight.tsx for `(v, absent) => formatMetricValue(v, 'weight', ...)`
-  // failed this test with "Received: 81,200.0 kg on average ..." where it expects to contain
-  // "81.2 kg", then reverted.
-  it('shows the weight insight in kilograms, not the stored grams', async () => {
-    await mount(<Weight />, {}, undefined, [], [], { current: 81_234.5, previous: 81_469.0, delta: -234.5 })
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Weight, this period against the last')
-    const summary = card?.querySelector('.insight-summary')?.textContent
-    expect(summary).toContain('81.2 kg')
-    expect(summary).toContain('81.5 kg')
-    expect(summary).not.toContain('81,200')
+  it('keeps one panel open, and none in a new period', async () => {
+    await page({ period: weightPeriod() })
+    act(() => { rows()[0]!.click() })
+    act(() => { rows()[2]!.click() })
+    expect(panelText().map(({ title }) => title)).toEqual(['Sunday, December 20'])
+    act(() => { navigate(URL_OF.year) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    expect(rows().length).toBeGreaterThan(0)
+    expect(panels()).toHaveLength(0)
   })
 
-  // The whole-branch review's own blocker: the server's guarantee that a reader's own subtraction
-  // of the two numbers shown agrees with the delta beside them is computed at gram precision
-  // (series.ts), and this card displays kilograms. current and previous round to 81.2 kg and
-  // 81.5 kg, a difference of -0.3, but the fixture's own delta (-234.5 g, the server's own correct
-  // answer at gram precision) divides naively into -0.2 kg, a number that disagrees with the two
-  // figures right beside it. delta is deliberately not current minus previous either (81234.5
-  // minus 81469.0 is exactly -234.5, matching the server's own shape at gram precision), so this
-  // only catches a broken conversion, not a fixture that disagrees with itself.
-  it('derives the weight insight delta from the two displayed kilogram figures, not the stored gram delta', async () => {
-    await mount(<Weight />, {}, undefined, [], [], { current: 81_234.5, previous: 81_469.0, delta: -234.5 })
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Weight, this period against the last')
-    const summary = card?.querySelector('.insight-summary')?.textContent
-    expect(summary).toContain('-0.3 kg')
-    expect(summary).not.toContain('-0.2 kg')
+  it('reaches every row by keyboard and gives the focus back when its panel closes', async () => {
+    await page({ period: EXCLUDED })
+    expect(rows().every((row) => row.tabIndex === 0 && !row.disabled)).toBe(true)
+    act(() => { rows()[0]!.click() })
+    expect(rows()[0]!.getAttribute('aria-expanded')).toBe('true')
+    const close = container.querySelector<HTMLButtonElement>('.point-panel-close')!
+    act(() => { close.focus(); close.click() })
+    expect(panels()).toHaveLength(0)
+    expect(document.activeElement).toBe(rows()[0])
   })
 
-  // The other half of the brief's own note: weight will suppress often, and correctly, because a
-  // seven day window frequently holds too few of the household's 130 readings across 236 days.
-  // A thin-days suppression now draws no card at all rather than a card saying "too few days":
-  // that sentence is not news to the reader and it landed on every insight on the page at once.
-  // Pinned on the .card element, not on the page's text, because the absence of a phrase was
-  // already true of plenty of pages that do render this card; only the missing shell is the claim.
-  // insight-card.test.tsx pins the same rule for the generic component, including the
-  // thin-coverage reason that deliberately keeps its card.
-  it('hides the weight insight rather than guessing across a thin window', async () => {
-    await mount(<Weight />, {}, undefined, [], [], { suppressed: true, reason: 'thin-days' })
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Weight, this period against the last')
-    expect(card).toBeUndefined()
+  it('closes a row\'s panel on Escape and gives the focus back', async () => {
+    await page({ period: weightPeriod() })
+    act(() => { rows()[1]!.click() })
+    act(() => { container.querySelector<HTMLButtonElement>('.point-panel-close')!.focus() })
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    expect(panels()).toHaveLength(0)
+    expect(document.activeElement).toBe(rows()[1])
+  })
+
+  it('closes the panel on a second press of its row, by mouse, touch or keyboard', async () => {
+    await page({ period: weightPeriod() })
+    press(rows()[0])
+    expect(panels()).toHaveLength(1)
+    press(rows()[0])
+    expect(panels()).toHaveLength(0)
+    press(rows()[0])
+    expect(panels()).toHaveLength(1)
+    // A press that turns into a scroll closes it without a click; the next press opens it again.
+    act(() => {
+      rows()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      rows()[0]!.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))
+    })
+    expect(panels()).toHaveLength(0)
+    const byKey = () => act(() => {
+      rows()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      rows()[0]!.click()
+    })
+    byKey()
+    expect(panels()).toHaveLength(1)
+    byKey()
+    expect(panels()).toHaveLength(0)
+    // A mouse press let go beside the row makes no click either.
+    press(rows()[0])
+    act(() => { rows()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
+    byKey()
+    expect(panels()).toHaveLength(1)
+  })
+
+  it('puts an excluded weigh-in back', async () => {
+    let back = false
+    const { calls, settle } = await page({
+      period: () => (back ? weightPeriod() : EXCLUDED), overrides: () => (back ? [] : [OVERRIDE]),
+      write: () => { back = true; return [200, APPLIED] },
+    })
+    expect(rowTexts()[2]).toEqual(['Sun, Dec 20', 'excluded'])
+    expect(charts.at(-1)!.excluded).toEqual([EXCLUDED_DAY])
+    expect(charts.at(-1)!.annotations).toEqual([{ date: EXCLUDED_DAY, text: 'with shoes on' }])
+    press(rows()[2])
+    expect(panelText()[0]!.actions).toEqual(['View day', 'Put back'])
+    expect(panels()[0]!.querySelector('.point-panel-subtitle')?.textContent).toBe('Excluded, so this page leaves the whole weigh-in out.')
+    const asked = calls.filter(({ url }) => url.includes('/weight/period')).length
+    press(button('Put back'))
+    await settle()
+    expect(calls.filter(({ method }) => method === 'DELETE').map(({ url }) => url)).toEqual(['/api/v1/p/p1/overrides/o1'])
+    expect(calls.filter(({ url }) => url.includes('/weight/period'))).toHaveLength(asked + 1)
+    expect(panels()).toHaveLength(0)
+    expect(rowTexts()[2]).toEqual(['Sun, Dec 20', '84.4 kg', '28.0 % fat'])
+  })
+
+  it('offers the same from the mark on the chart', async () => {
+    await page({ period: EXCLUDED, overrides: () => [OVERRIDE] })
+    tapCircle(EXCLUDED_DAY)
+    expect(cardFor(HERO)!.querySelector('.point-panel')).not.toBeNull()
+    expect(panelText()[0]!.actions).toEqual(['View day', 'Put back'])
+  })
+
+  it('keeps the panel open with a message when putting back fails', async () => {
+    const { settle } = await page({ period: EXCLUDED, overrides: () => [OVERRIDE], write: () => [500, { error: 'internal' }] })
+    press(rows()[2])
+    press(button('Put back'))
+    await settle()
+    expect(panels()[0]!.querySelector('[role="alert"]')?.textContent).toBe('This weigh-in was not put back. Try again.')
+    expect(button('Put back')!.disabled).toBe(false)
+    // The message is about that attempt, so a panel opened again starts without it.
+    press(container.querySelector('.point-panel-close'))
+    press(rows()[2])
+    expect(panels()[0]!.querySelector('[role="alert"]')).toBeNull()
+    expect(button('Put back')).toBeDefined()
+  })
+
+  it('says so when a weigh-in is put back but not applied yet', async () => {
+    const { settle } = await page({ period: EXCLUDED, overrides: () => [], write: () => [200, { ...APPLIED, applied: false }] })
+    press(rows()[2])
+    press(button('Put back'))
+    await settle()
+    expect(panels()[0]!.querySelector('[role="status"]')?.textContent).toBe('Put back. The numbers behind it have not caught up yet.')
+    // The exclusion is gone already, so there is nothing left to remove a second time.
+    expect(button('Put back')).toBeUndefined()
+    press(container.querySelector('.point-panel-close'))
+    press(rows()[2])
+    expect(panels()[0]!.querySelector('[role="status"]')).not.toBeNull()
+    expect(button('Put back')).toBeUndefined()
+  })
+
+  it('takes an exclusion that is already gone as put back, not as failed', async () => {
+    // Put back before, the page left and opened again while the read had not caught up.
+    const { settle } = await page({ period: EXCLUDED, write: () => [404, { error: 'not_found' }] })
+    press(rows()[2])
+    press(button('Put back'))
+    await settle()
+    expect(panels()[0]!.querySelector('[role="alert"]')).toBeNull()
+    expect(panels()[0]!.querySelector('[role="status"]')?.textContent).toBe('Put back. The numbers behind it have not caught up yet.')
+    expect(button('Put back')).toBeUndefined()
+  })
+
+  it('says so when an exclusion is saved but not applied yet', async () => {
+    const { settle } = await page({ period: weightPeriod(), write: () => [200, { ...APPLIED, applied: false }] })
+    press(rows()[2])
+    press(button('Exclude or add a note'))
+    const reason = container.querySelector<HTMLInputElement>('.annotate-panel input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(reason, 'with shoes on')
+      reason.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => { container.querySelector<HTMLButtonElement>('.annotate-panel [type="submit"]')!.click() })
+    await settle()
+    expect(container.querySelector('.annotate-panel')?.textContent).toContain('The exclusion is saved. The numbers behind it have not caught up yet.')
+  })
+})
+
+describe('the weigh-ins', () => {
+  it('lists 7 weigh-ins and shows all 13', async () => {
+    await page({ period: weightPeriod() })
+    expect(cardFor(WEIGH_INS)!.querySelector('.dash-caption')?.textContent).toBe('newest first · tap a weigh-in to exclude it or add a note')
+    expect(rowTexts()).toHaveLength(7)
+    expect(rowTexts()[0]).toEqual(['Wed, Dec 23', '84.4 kg', '27.9 % fat'])
+    press(button('Show all 13 weigh-ins'))
+    expect(rows()).toHaveLength(13)
+    // Open, the list takes the row and the card beside it widens with it.
+    expect([spanOf(ALL_YEARS), spanOf(WEIGH_INS)]).toEqual(['12', '12'])
+  })
+
+  it('leaves out and does not count a day with only body fat', async () => {
+    const readings = MONTH.readings.map((reading, index) => (index === 0 ? { ...reading, weight: null } : reading))
+    await page({ period: weightPeriod({ readings }) })
+    expect(rowTexts()[0]![0]).toBe('Tue, Dec 22')
+    expect(button('Show all 12 weigh-ins')).toBeDefined()
+  })
+
+  it('stays with an excluded only weigh-in', async () => {
+    await page({ period: weightPeriod({ ...EMPTY, readings: [{ localDate: EXCLUDED_DAY, weight: null, bodyFat: null, excludedBy: 'o1' }] }) })
+    expect(charts).toHaveLength(0)
+    press(rows()[0])
+    expect(panelText()[0]!.actions).toEqual(['View day', 'Put back'])
+  })
+
+  it('groups the list by month on 3 months and year', async () => {
+    const readings = [...MONTH.readings.slice(0, 3), { localDate: '2026-11-30', weight: 85600, bodyFat: null, excludedBy: null }]
+    for (const range of ['3months', 'year'] as const) {
+      await page({ period: weightPeriod({ period: RANGES[range], readings }) }, URL_OF[range])
+      expect([...container.querySelectorAll('.period-list-name')].map((name) => name.textContent)).toEqual(['December', 'November'])
+      expect(rowTexts().at(-1)).toEqual(['Mon, Nov 30', '85.6 kg'])
+    }
+    await page({ period: weightPeriod() })
+    expect(container.querySelector('.period-list-name')).toBeNull()
+  })
+
+  it('opens a panel at its row in the whole list by month', async () => {
+    const readings = [...MONTH.readings, { localDate: '2026-11-30', weight: 85600, bodyFat: null, excludedBy: null }]
+    await page({ period: weightPeriod({ period: RANGES['3months'], readings }) }, URL_OF['3months'])
+    press(button('Show all 14 weigh-ins'))
+    press(rows()[13])
+    expect(panelText().map(({ title }) => title)).toEqual(['Monday, November 30'])
+    expect(rows()[13]!.nextElementSibling?.querySelector('.point-panel')).not.toBeNull()
+    expect(rows()[13]!.closest('.period-list-expanded')).not.toBeNull()
+  })
+})
+
+describe('all years', () => {
+  it('says what a point is, and the highest and lowest month', async () => {
+    await page({ period: weightPeriod() })
+    const card = cardFor(ALL_YEARS)!
+    expect(card.querySelector('.dash-caption')?.textContent).toBe('each point: a month\'s average')
+    expect([...card.querySelectorAll('.workout-hero-line')].map((line) => seen(line.textContent)))
+      .toEqual(['Highest: 85.6 kg in Nov 2026', 'Lowest: 84.2 kg in Mar 2025'])
+    await page({ period: weightPeriod({ lowest: null }) }, URL_OF.month, 'nl')
+    expect([...cardFor('Alle jaren')!.querySelectorAll('.workout-hero-line')].map((line) => seen(line.textContent)))
+      .toEqual(['Hoogste: 85,6 kg in nov 2026'])
+  })
+
+  it('hides all years under 3 months with readings', async () => {
+    await page({ period: weightPeriod({ months: MONTH.months.slice(-2) }) })
+    expect(cardFor(ALL_YEARS)).toBeUndefined()
+    await page({ period: weightPeriod({ months: MONTH.months.slice(-3) }) })
+    expect(cardFor(ALL_YEARS)).toBeDefined()
+  })
+
+  it('gives the list the full row when all years is hidden, and the other way round', async () => {
+    await page({ period: weightPeriod({ months: MONTH.months.slice(-2) }) })
+    expect(spanOf(WEIGH_INS)).toBe('12')
+    await page({ period: weightPeriod(EMPTY) })
+    expect(cardFor(WEIGH_INS)).toBeUndefined()
+    expect(spanOf(ALL_YEARS)).toBe('12')
+  })
+})
+
+describe('the states', () => {
+  it('shows the last weigh-in, all years and how it works in an empty period', async () => {
+    await page({ period: weightPeriod(EMPTY) })
+    expect(cardLabels()).toEqual([HERO, ALL_YEARS, HOW])
+    expect([...cardFor(HERO)!.querySelectorAll('.workout-hero-line')].map((line) => seen(line.textContent)))
+      .toEqual(['No weigh-ins this month', 'Last weigh-in: 80.8 kg on Mon, Nov 3, 2025'])
+    expect(charts).toHaveLength(0)
+  })
+
+  it('shows the empty state only when nothing was ever measured', async () => {
+    const nothing = { ...EMPTY, last: null, months: [], highest: null, lowest: null }
+    await page({ period: weightPeriod({ ...nothing, measured: false }) })
+    expect(container.querySelector('.empty')?.textContent)
+      .toBe('No weight yetThis page fills in once a scale, Google Health or the phone app sends your weight or body fat.')
+    expect(container.querySelectorAll('section.card')).toHaveLength(1)
+    await page({ period: weightPeriod({ ...nothing, measured: false }) }, URL_OF.month, 'nl')
+    expect(container.querySelector('.empty')?.textContent)
+      .toBe('Nog geen gewichtDeze pagina vult zich zodra een weegschaal, Google Health of de telefoon-app je gewicht of vetpercentage doorgeeft.')
+    // Someone with body fat alone, in a period without any.
+    await page({ period: weightPeriod({ ...nothing, measured: true }) })
+    expect(container.querySelector('.empty')).toBeNull()
+    expect(cardLabels()).toEqual([HOW])
+  })
+
+  it('shows body fat without a weight', async () => {
+    await page({ period: weightPeriod(ONLY_FAT) })
+    expect(cardLabels()).toEqual([MADE_OF, HOW])
+  })
+
+  it('sends the Day tab to the dashboard', async () => {
+    const { calls } = await page({ period: weightPeriod() }, '/weight?range=day&on=2026-12-15&source=watch')
+    expect(window.location.pathname + window.location.search).toBe('/?day=2026-12-15')
+    expect(calls.some(({ url }) => url.includes('/weight/period') && url.includes('range=day'))).toBe(false)
+  })
+
+  it('draws last year only while Compare with last year is on', async () => {
+    await page({ period: weightPeriod() })
+    expect(charts.at(-1)!.lastYear).toBeNull()
+    await page({ period: weightPeriod() }, `${URL_OF.month}&compare=year`)
+    expect(charts.at(-1)!.lastYear).toEqual(MONTH.yearAgo.points)
+    for (const range of ['3months', 'year'] as const) {
+      await page({ period: weightPeriod({ period: RANGES[range] }) }, `${URL_OF[range]}&compare=year`)
+      expect(charts.at(-1)!.lastYear, range).toBeNull()
+      expect(chartCaption(), range).not.toContain('dashed')
+    }
+  })
+
+  it.each([
+    ['en', 'circles = weigh-ins · line = your smoothed weight', 'dashed = last year'],
+    ['nl', 'cirkels = wegingen · lijn = je afgevlakte gewicht', 'gestippeld = vorig jaar'],
+  ])('names the dashed line only while it is drawn (%s)', async (lng, caption, dashed) => {
+    await page({ period: weightPeriod() }, URL_OF.month, lng)
+    expect(chartCaption()).toBe(caption)
+    await page({ period: weightPeriod() }, `${URL_OF.month}&compare=year`, lng)
+    expect(chartCaption()).toBe(`${caption} · ${dashed}`)
+    await page({ period: weightPeriod({ yearAgo: { line: null, change: null, points: [] } }) }, `${URL_OF.month}&compare=year`, lng)
+    expect(chartCaption()).toBe(caption)
+  })
+
+  it('takes every number of how it works from the method', async () => {
+    const method = { smoothingDays: 11, gapDays: 32, swingDays: 93, minSurprises: 14 }
+    for (const lng of ['en', 'nl']) {
+      await page({ period: weightPeriod({ method }) }, URL_OF.month, lng)
+      const prose = [...container.querySelectorAll('.prose-measured p')].map((paragraph) => paragraph.textContent ?? '')
+      expect(prose).toHaveLength(4)
+      expect([...new Set(prose.join(' ').match(/\d+/g))].sort()).toEqual(['11', '14', '32', '93'])
+    }
+  })
+
+  it('hands the chart the same arrays when a panel opens', async () => {
+    await page({ period: EXCLUDED, overrides: () => [OVERRIDE] })
+    const before = charts.at(-1)!
+    press(rows()[0])
+    const after = charts.at(-1)!
+    expect(after).not.toBe(before)
+    for (const key of ['dates', 'points', 'lastYear', 'annotations', 'excluded', 'axis', 'onPointClick'] as const) {
+      expect(after[key], key).toBe(before[key])
+    }
+  })
+})
+
+describe('no good or bad', () => {
+  const STATES: Record<string, Partial<WeightPeriodData>> = {
+    running: {}, empty: EMPTY, one: ONE, stale: STALE,
+    finished: { period: { ...MONTH.period, partial: false, daysSoFar: 31 } },
+    up: { weight: figure({ change: 800, direction: 'up' }) },
+    steady: { weight: figure({ change: 100, direction: 'steady' }), usual: { ...MONTH.usual!, standing: null } },
+    fewSurprises: { weight: figure({ direction: null, reason: 'few-surprises' }), usual: null, usualReason: 'thin' },
+    since: { weight: figure({ since: '2026-12-08' }), usual: null, usualReason: 'partial' },
+    ...Object.fromEntries((['within', 'more', 'less', 'other'] as const).map((standing) => [standing, { usual: { ...MONTH.usual!, standing } }])),
+  }
+
+  it.each(Object.keys(STATES))('uses no toned class in any state: %s', (state) => {
+    const data = weightPeriod(STATES[state])
+    mount(<><WeightHero data={data} chart={CHART} panel={null} /><Made parts={data.parts} range={data.period.range} /></>)
+    expect(container.querySelector('.card')).not.toBeNull()
+    expect(container.querySelector('.better, .worse, .is-out, .period-good')).toBeNull()
+    expect(container.textContent).not.toContain('✦')
+  })
+
+  it.each([...Object.keys(STATES), 'excluded', 'onlyFat', 'neverMeasured'])('nor anywhere on the whole page: %s', async (state) => {
+    const extra: Record<string, WeightPeriodData> = {
+      excluded: EXCLUDED, onlyFat: weightPeriod(ONLY_FAT), neverMeasured: weightPeriod({ ...EMPTY, last: null, months: [], measured: false }),
+    }
+    await page({ period: extra[state] ?? weightPeriod(STATES[state]), overrides: () => [OVERRIDE] }, `${URL_OF.month}&compare=year`)
+    const plain = () => {
+      expect(container.querySelector('.card')).not.toBeNull()
+      expect(container.querySelector('.better, .worse, .is-out, .period-good, .night-row-dot')).toBeNull()
+      expect(container.textContent).not.toContain('✦')
+    }
+    plain()
+    for (const index of rows().keys()) {
+      press(rows()[index])
+      expect(panels()).toHaveLength(1)
+      plain()
+    }
   })
 })

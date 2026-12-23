@@ -27,7 +27,7 @@ export interface WeightMonth { month: string, mean: number }
 export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null }
 export interface WeightPeriod {
   period: PeriodHeader
-  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period is asked for. */
+  /** Whether any weight or body fat was read up to today, an excluded day included, whichever period or source is asked for. */
   measured: boolean
   weight: BodyFigure | null
   /** The changes over earlier periods of the same length: over as many days as this one has had while it runs, whole once it is over. */
@@ -78,6 +78,10 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
   const allFat = read('body_fat', (d) => excludedWeights.has(d) || excludedFat.has(d))
   const fat = upTo(allFat, lastDay)
   const excludedDays = [...excludedWeights.keys(), ...excludedFat.keys()]
+  // A chosen source without any says nothing about the archive, so only then are the merged days looked up.
+  const measured = allWeights.size > 0 || allFat.size > 0 || excludedDays.some((d) => d <= today)
+    || (source !== undefined && ['weight', 'body_fat'].some((metric) => (
+      q.series({ metric, agg: 'last', from: ARCHIVE_START, to: today }).points.length > 0)))
 
   const line = bodyLineOf(weights)
   const weight = figureOf('weight', 'grams', line, soFar)
@@ -86,7 +90,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
 
   return {
     period,
-    measured: allWeights.size > 0 || allFat.size > 0 || excludedDays.some((d) => d <= today),
+    measured,
     weight,
     ...usualChange(line, weight, range, bounds, period),
     yearAgo: yearAgoOf(line, weight, range, bounds, lastDay),
@@ -106,9 +110,11 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
 /**
  * Where a change stands against the usual ones. `other` is the opposite way from every usual change,
  * where a usual reaching exactly to zero counts as one-sided; `less` is the same way but smaller.
+ * A usual of exactly zero has no side to be opposite to, so any change against it is `more`.
  */
 export function standingOfChange(change: number, low: number, high: number): ChangeStanding {
   if (low <= change && change <= high) return 'within'
+  if (low === 0 && high === 0) return 'more'
   if ((change < 0 && low >= 0) || (change > 0 && high <= 0)) return 'other'
   if ((0 < change && change < low) || (high < change && change < 0)) return 'less'
   return 'more'

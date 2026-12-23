@@ -45,27 +45,9 @@ export function formatMetricValue(value: number | null, metric: string, language
   return formatNumber(value, spec.precision, language, absent)
 }
 
-/**
- * `(value, absent) => string`, `InsightCard`'s own `formatValue` shape, for an insight card whose
- * tile carries a unit through `StatTile`'s own `unit` prop. That prop's rendering
- * (`StatTile.tsx`'s `<span> {unit}</span>`) puts a space before the unit, which this matches, so
- * an insight sentence built from the returned string reads the same as the tile beside it rather
- * than unitless.
- *
- * `format` is the caller's own non-null formatter, not a metric id: some callers read the
- * catalogue's stored-unit precision through `formatMetricValue` (resting heart rate, daily SpO2),
- * and one converts to a displayed unit first through `formatNumber` (weight's grams to kilograms,
- * `formatMetricValue`'s own comment says why that path can never go through it), so this stays
- * agnostic between the two rather than picking one.
- *
- * First extracted here after the identical `value === null ? absent : \`${...} ${unit}\`` closure
- * appeared at four separate call sites (Dashboard's resting heart rate card, and Recovery's,
- * Health's and Weight's own copies of it) with no shared owner.
- */
-export function formatWithUnit(
-  value: number | null, absent: string, format: (value: number) => string, unit: string,
-): string {
-  return value === null ? absent : `${format(value)} ${unit}`
+/** Grams as a weight is printed, with a no-break space: "80.9 kg", "80,9 kg". */
+export function kg(grams: number, language: string): string {
+  return `${formatNumber(grams / 1000, 1, language, '')}\u00a0kg`
 }
 
 /**
@@ -94,11 +76,12 @@ export function formatLocalDate(date: string, language: string): string {
  * Shared by the status panel's day labels (dayLabel) and a source's disambiguating "since" date
  * (sourceLabel), so the two can never decide the year differently for the same reader on the same
  * day - the review of PR 383 found them doing exactly that. Same UTC anchoring as formatLocalDate.
+ * `month` 'long' spells the month out, for a date inside a sentence ("since March 12").
  */
-export function formatShortDate(date: string, today: string, language: string): string {
+export function formatShortDate(date: string, today: string, language: string, month: 'short' | 'long' = 'short'): string {
   const otherYear = date.slice(0, 4) !== today.slice(0, 4)
   return new Date(`${date}T00:00:00Z`).toLocaleString(language, {
-    day: 'numeric', month: 'short', timeZone: 'UTC', ...(otherYear ? { year: 'numeric' } : {}),
+    day: 'numeric', month, timeZone: 'UTC', ...(otherYear ? { year: 'numeric' } : {}),
   })
 }
 
@@ -134,10 +117,12 @@ export function formatSessionDateHeading(date: string, language: string): string
  * A local date with its weekday, short: "ma 31 aug", "Mon, Aug 31". An overview page's nights list
  * (NightRow), whose expanded columns are too narrow for formatSessionDateHeading's long form: the
  * good-night mark wrapped onto a line of its own. Same UTC anchoring as formatLocalDate.
+ * With `today`, a date from another year says its year, as formatShortDate's does.
  */
-export function formatWeekdayDate(date: string, language: string): string {
+export function formatWeekdayDate(date: string, language: string, today?: string): string {
+  const otherYear = today !== undefined && date.slice(0, 4) !== today.slice(0, 4)
   return new Date(`${date}T00:00:00Z`).toLocaleString(language, {
-    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC', ...(otherYear ? { year: 'numeric' } : {}),
   })
 }
 
@@ -198,10 +183,9 @@ export function formatDuration(minutes: number, language: string): string {
 /**
  * formatDuration for a value that can be negative, which formatDuration itself was never written
  * to take: every other caller in this app (a tile's own headline, a chart's baseline note) hands
- * it a summed or averaged span of real time, which cannot go negative. An insight's delta can, on
- * a period where the mean fell, and formatDuration's own Math.floor(total / 60) paired with a
- * sign-carrying total % 60 (JavaScript's % keeps the dividend's sign) puts the minus on both
- * halves independently: -7 comes out "-1h -7m", not the single leading minus a duration reads as.
+ * it a summed or averaged span of real time, which cannot go negative. A balance can, and
+ * formatDuration's own Math.floor(total / 60) paired with a sign-carrying total % 60 (JavaScript's %
+ * keeps the dividend's sign) puts the minus on both halves independently: -7 comes out "-1h -7m", not the single leading minus a duration reads as.
  * Negating before the call and reapplying the sign after gives one leading minus.
  *
  * Under an hour it keeps the empty hour ("-0h 07m"), formatDuration's own shape: it used to drop
@@ -209,11 +193,8 @@ export function formatDuration(minutes: number, language: string): string {
  * two formats for one unit. One format everywhere (the M10a joint review's F23). A value that
  * rounds to no minutes at all carries no sign.
  *
- * Takes `absent` second, after the value, the order `InsightCard`'s own `(value, absent) => string`
- * `formatValue` prop uses; `language` comes last, so a caller binds it in a one-line arrow. First extracted here after the identical
- * closure, each carrying its own copy of this comment, drifted onto two pages (Dashboard's own
- * sleep card and Sleep's own asleep card) with no shared owner: a future fix to one was not a fix
- * to the other.
+ * Takes `absent` second, after the value, the order a chart's `(value, absent) => string`
+ * `formatValue` prop uses; `language` comes last, so a caller binds it in a one-line arrow.
  */
 export function formatSignedDuration(value: number | null, absent: string, language: string): string {
   if (value === null) return absent
@@ -267,22 +248,6 @@ export function recordedLocalDate(utcMs: number, offsetMinutes: number): string 
   return new Date(utcMs + offsetMinutes * 60_000).toISOString().slice(0, 10)
 }
 
-export type Tone = 'good' | 'bad' | 'neutral'
-export type Delta = { text: string; dir: 'up' | 'down' | 'flat'; tone?: Tone; basis?: string }
-
-// 'neutral' means the metric's polarity is genuinely ambiguous, not that no one bothered to state it.
-export type Polarity = 'higher-is-better' | 'lower-is-better' | 'neutral'
-
-export function toneFor(dir: Delta['dir'], polarity: Polarity): Tone {
-  if (dir === 'flat' || polarity === 'neutral') return 'neutral'
-  const goodDirection = polarity === 'higher-is-better' ? 'up' : 'down'
-  return dir === goodDirection ? 'good' : 'bad'
-}
-
-export function toneOf(delta: Delta | undefined): Tone {
-  return delta?.tone ?? 'neutral'
-}
-
 // The shape react-i18next's `t` actually has, kept local rather than importing i18next's own
 // type surface for one parameter: format.ts has no JSX and no hook access, so the caller (a
 // component) resolves `t` and hands it down.
@@ -297,69 +262,4 @@ export function toneOf(delta: Delta | undefined): Tone {
 export type Translate = {
   (key: string): string
   (key: string, options: Record<string, unknown>): string
-}
-
-/**
- * Whether a metric's values are positions on a clock rather than quantities, so no percentage
- * change over them means anything.
- *
- * Read off the catalogue's own `unit` rather than a list kept here, because the catalogue is where
- * the fact lives and where the next such metric will be declared:
- * packages/core/src/derive/metrics.ts gives sleep_bedtime_minutes and sleep_waketime_minutes
- * `minutes_from_local_midnight` precisely to say this, in a comment that spells out the
- * consequence ("-30 is not thirty minutes of anything, it is thirty minutes before midnight").
- * trend() over that scale rendered a fortnight moving from 23:58 to 23:30, a person going to bed
- * earlier, as "up 1400%", and 00:10 moving to 23:50 as "down 200%".
- *
- * A predicate over the metric rather than an argument at the call site: the delta was first
- * suppressed by passing null for a positional `polarity`, which meant only the one helper that
- * grew the parameter could express it, the other three page helpers could not, and the next clock
- * scaled metric would take whatever a future call site typed. This is the shape MetricCard already
- * uses for its empty states, where emptyStateFor decides inside the component and no caller is
- * asked to know.
- */
-export function metricIsClockOffset(metric: string): boolean {
-  return METRICS[metric]?.unit === 'minutes_from_local_midnight'
-}
-
-/**
- * The delta a card should show for a metric, which for a clock offset is none.
- *
- * Every page tile goes through this rather than calling trend() directly, so the decision is made
- * once from the metric a card already names instead of once per page helper. trend() itself keeps
- * its narrower contract (a percentage over a list of numbers, no opinion about what they mean),
- * because that is what its own unit tests hold it to and it has no metric to consult.
- */
-export function deltaFor(
-  t: Translate, metric: string, values: number[], polarity: Polarity,
-): Delta | undefined {
-  if (metricIsClockOffset(metric)) return undefined
-  return trend(t, values, polarity)
-}
-
-// Flat below 1% swing: smaller reads as noise, not a real trend.
-//
-// Undefined rather than a Delta whose text lies: a series with fewer than two points (the "day"
-// range yields exactly one) hands slice() an empty first half, and 0 reduced over nothing divided
-// by a length of zero is NaN before either mean is even compared. A series whose first half
-// legitimately averages to zero (a real reading, not a gap, for a metric like
-// sleep_asleep_minutes on a night with no sleep) divides by that zero instead and produces
-// Infinity. Both are "no percentage exists to report" rather than two different bugs, so one
-// finite check after computing pct catches both without special-casing either.
-export function trend(t: Translate, values: number[], polarity: Polarity = 'neutral'): Delta | undefined {
-  const half = Math.floor(values.length / 2)
-  const first = values.slice(0, half)
-  const second = values.slice(half)
-  const meanFirst = first.reduce((sum, v) => sum + v, 0) / first.length
-  const meanSecond = second.reduce((sum, v) => sum + v, 0) / second.length
-  const pct = ((meanSecond - meanFirst) / meanFirst) * 100
-  if (!Number.isFinite(pct)) return undefined
-  const dir: Delta['dir'] = Math.abs(pct) < 1 ? 'flat' : pct > 0 ? 'up' : 'down'
-  const arrow = dir === 'up' ? '↑' : dir === 'down' ? '↓' : '→'
-  return {
-    text: `${arrow} ${Math.abs(pct).toFixed(0)}%`,
-    dir,
-    tone: toneFor(dir, polarity),
-    basis: t('common.trendBasis', { recent: second.length, earlier: first.length }),
-  }
 }

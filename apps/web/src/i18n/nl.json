@@ -46,7 +46,6 @@
     "pickDate": "Kies een datum",
     "sources": "Bronnen",
     "compareYear": "Vergelijk met vorig jaar",
-    "trendNote": "Elk percentage vergelijkt de tweede helft van de metingen op die kaart met de eerste helft.",
     "sourceAll": "Alle bronnen",
     "downloadTotals": "Dagtotalen downloaden",
     "periodSheetTitle": "Periode",
@@ -69,10 +68,6 @@
       "close": "Een venster sluiten",
       "note": "De periodetoetsen werken op pagina's met een periode om door te bladeren. Geen van deze toetsen doet iets terwijl je in een veld typt."
     }
-  },
-  "lastYear": {
-    "value": "Vorig jaar: {{value}}",
-    "none": "Een jaar eerder niets vastgelegd"
   },
   "status": {
     "title": "Status",
@@ -167,7 +162,6 @@
     "annotate": "Uitsluiten of een notitie toevoegen",
     "to": "tot en met",
     "loading": "Laden",
-    "trendBasis": "verandering is het gemiddelde van de laatste {{recent}} metingen tegenover de eerste {{earlier}}",
     "absent": "—"
   },
   "errorState": {
@@ -198,15 +192,6 @@
   "againstUsual": {
     "below": "{{amount}} onder je gemiddelde over {{days}} dagen",
     "above": "{{amount}} boven je gemiddelde over {{days}} dagen"
-  },
-  "insightCard": {
-    "current": "Deze periode",
-    "previous": "Vorige periode",
-    "summary": "{{current}} gemiddeld ({{currentFrom}} tot en met {{currentTo}}) tegenover {{previous}} gemiddeld in de vorige periode ({{previousFrom}} tot en met {{previousTo}}), een verandering van {{delta}}.",
-    "thinCoverage": {
-      "title": "Onvoldoende dekking van het apparaat om samen te vatten",
-      "detail": "Dit apparaat heeft niet genoeg van deze dagen geregistreerd om ze te vergelijken. Vaker dragen dicht dit gat, langer wachten niet."
-    }
   },
   "recovery": {
     "title": "Herstel",
@@ -375,27 +360,127 @@
   "weight": {
     "title": "Gewicht",
     "units": {
-      "kilograms": "Gewicht in kilogram",
-      "kg": "kg",
-      "percent": "Percentage",
-      "percentShort": "%"
+      "kilograms": "Gewicht in kilogram"
     },
-    "insights": {
-      "weight": "Gewicht, deze periode tegenover de vorige"
-    },
-    "weight": {
-      "label": "Gewicht",
-      "basis": "gemiddelde, {{readings}} deze periode",
-      "readings_one": "{{count}} meting",
-      "readings_other": "{{count}} metingen",
-      "chartLabel": "Gewicht in {{period}}"
-    },
-    "bodyFat": {
-      "label": "Vetpercentage",
-      "basis": "gemiddelde, {{readings}} deze periode",
-      "readings_one": "{{count}} meting",
-      "readings_other": "{{count}} metingen",
-      "chartLabel": "Vetpercentage in {{period}}"
+    "period": {
+      "columns": {
+        "weighIn": "Weging",
+        "smoothed": "Afgevlakt gewicht"
+      },
+      "hero": "Gewicht, afgevlakt",
+      "none": "Geen wegingen {{period}}",
+      "asOf": "per {{date}}",
+      "since": "sinds {{date}}",
+      "last": "Laatste weging: {{weight}} op {{date}}",
+      "points": "procentpunt",
+      "up": "{{amount}} omhoog",
+      "down": "{{amount}} omlaag",
+      "change": {
+        "up": "Gaat omhoog: {{change}} {{when}}",
+        "down": "Gaat omlaag: {{change}} {{when}}",
+        "upSoFar": "Gaat omhoog: tot nu toe {{change}} {{when}}",
+        "downSoFar": "Gaat omlaag: tot nu toe {{change}} {{when}}",
+        "steady": "Stabiel {{when}}",
+        "steadyBy": "Stabiel {{when}}: {{change}}",
+        "fewReadings": "Te weinig wegingen {{when}} voor een richting",
+        "fewSurprises": "{{change}}. Nog te weinig wegingen om te zeggen of dit een echte verandering is",
+        "fewSurprisesSince": "{{change}} {{when}}. Nog te weinig wegingen om te zeggen of dit een echte verandering is",
+        "fewSurprisesFlat": "Nog te weinig wegingen om te zeggen of er iets verandert"
+      },
+      "part": {
+        "up": "gaat omhoog: {{change}} {{when}}",
+        "down": "gaat omlaag: {{change}} {{when}}",
+        "steady": "stabiel {{when}}",
+        "steadyBy": "stabiel {{when}}: {{change}}",
+        "fewReadings": "te weinig metingen {{when}} voor een richting",
+        "fewSurprises": "{{change}} {{when}}, nog te weinig metingen om te zeggen of dit een echte verandering is",
+        "fewSurprisesFlat": "nog te weinig metingen om te zeggen of er iets verandert"
+      },
+      "usual": {
+        "range": "{{low}} tot {{high}}",
+        "byDay": {
+          "week": "op dag {{day}} van een week",
+          "month": "op dag {{day}} van een maand",
+          "quarter": "op dag {{day}} van 3 maanden"
+        },
+        "whole": {
+          "week": "in een week",
+          "month": "in een maand",
+          "quarter": "in 3 maanden"
+        },
+        "within": "binnen je gebruikelijke bereik {{span}}, {{range}}, {{window}}",
+        "more": "meer dan gebruikelijk voor jou {{span}}, {{range}}, {{window}}",
+        "less": "minder dan gebruikelijk voor jou {{span}}, {{range}}, {{window}}",
+        "other": "andersom dan gebruikelijk voor jou {{span}}, {{range}}, {{window}}",
+        "window": {
+          "week": "afgelopen {{count}} weken",
+          "month": "afgelopen {{count}} maanden",
+          "quarter": "afgelopen {{count}} periodes van 3 maanden"
+        },
+        "plain": {
+          "byDay": "gebruikelijk voor jou {{span}}: {{range}}",
+          "week": "een gebruikelijke week voor jou: {{range}}",
+          "month": "een gebruikelijke maand voor jou: {{range}}",
+          "quarter": "gebruikelijk voor jou in 3 maanden: {{range}}"
+        },
+        "thin": "nog geen gebruikelijke waarde {{span}}"
+      },
+      "lastYear": {
+        "whole": "vorig jaar: {{change}}",
+        "soFar": "vorig jaar: {{change}} over dezelfde dagen",
+        "flat": "geen verandering"
+      },
+      "yearAgo": {
+        "line": "{{difference}} dan een jaar geleden",
+        "lower": "{{amount}} lager",
+        "higher": "{{amount}} hoger",
+        "same": "hetzelfde als een jaar geleden"
+      },
+      "caption": "cirkels = wegingen · lijn = je afgevlakte gewicht",
+      "captionCompared": "cirkels = wegingen · lijn = je afgevlakte gewicht · gestippeld = vorig jaar",
+      "hint": "tik op een weging voor de details",
+      "madeOf": {
+        "label": "Waar het uit bestaat",
+        "bodyFat": "Vet",
+        "rest": "De rest",
+        "percent": "{{label}} in procenten",
+        "kilograms": "{{label}} in kilogram",
+        "smoothed": "{{name}}, afgevlakt",
+        "caption": "Je weegschaal schat deze cijfers.",
+        "restCaption": "De rest is alles wat geen vet is: spieren, botten, water en organen."
+      },
+      "emptyTitle": "Nog geen gewicht",
+      "emptyDetail": "Deze pagina vult zich zodra een weegschaal, Google Health of de telefoon-app je gewicht of vetpercentage doorgeeft.",
+      "allYears": {
+        "label": "Alle jaren",
+        "caption": "elk punt: het gemiddelde van een maand",
+        "highest": "Hoogste: {{weight}} in {{month}}",
+        "lowest": "Laagste: {{weight}} in {{month}}",
+        "columns": {
+          "month": "Maand",
+          "average": "Gemiddelde",
+          "weighIns": "Wegingen"
+        }
+      },
+      "weighIns": {
+        "label": "Wegingen",
+        "caption": "de nieuwste eerst · tik op een weging om die uit te sluiten of een notitie toe te voegen",
+        "showAll": "Toon alle {{count}} wegingen",
+        "fat": "{{value}} vet"
+      },
+      "panel": {
+        "openDay": "Bekijk dag",
+        "excluded": "Uitgesloten, dus deze pagina laat de hele weging weg.",
+        "putBackFailed": "Deze weging is niet teruggezet. Probeer het opnieuw.",
+        "putBackWaiting": "Teruggezet. De cijfers erachter zijn nog niet bijgewerkt."
+      },
+      "how": {
+        "title": "Hoe dit werkt",
+        "swings": "Eten, drinken en het tijdstip laten de weegschaal van dag tot dag schommelen. De lijn door je wegingen vlakt die schommelingen af, en het grote cijfer is waar de lijn eindigt.",
+        "line": "De lijn volgt je wegingen over ongeveer {{smoothing}} dagen en loopt dus achter bij een snelle verandering. Een weging telt zwaarder naarmate de vorige langer geleden is. Na meer dan {{gap}} dagen zonder weging begint de lijn opnieuw.",
+        "steady": "Stabiel betekent dat de verandering niet groter is dan je eigen dagelijkse schommelingen kunnen verklaren, gemeten over de afgelopen {{swing}} dagen. Voor een richting zijn in die dagen minstens {{min}} wegingen nodig, elk met een eerdere om mee te vergelijken.",
+        "yourself": "Deze pagina vergelijkt je alleen met jezelf, in je eigen eerdere periodes. Geen enkele verandering heet hier goed of slecht."
+      }
     }
   },
   "activity": {
@@ -872,10 +957,6 @@
       "count_one": "{{amount}} meting",
       "count_other": "{{amount}} metingen"
     },
-    "event": {
-      "withNote": "{{kind}}: {{note}}",
-      "multiDay": "{{kind}}, gestart"
-    },
     "intradayBasis": {
       "thinned": "{{from}} metingen teruggebracht tot {{to}} punten",
       "full_one": "dit {{count}} punt is de meting",
@@ -884,7 +965,6 @@
     "hypnogram": {
       "awakeNote": "Wakker telt alleen de wakkere fasen die hierboven getekend zijn. De wakkere minuten van de nacht tellen daarnaast onrustige tijd en de gaten tussen de losse delen van de nacht mee, dus dat getal ligt hoger."
     },
-    "singleDayNote": "Eén dag laat geen trend zien.",
     "bandToggle": {
       "hide": "Dagbereik verbergen",
       "show": "Dagbereik tonen"
@@ -2089,7 +2169,8 @@
     "rowLink": "{{label}}, op {{page}}",
     "panel": {
       "within": "binnen je gebruikelijke bereik",
-      "close": "Sluiten"
+      "close": "Sluiten",
+      "putBack": "Terugzetten"
     }
   },
   "bodyAge": {

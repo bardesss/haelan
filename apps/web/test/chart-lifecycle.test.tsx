@@ -17,7 +17,7 @@ import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { NightDetail } from '../src/pages/NightDetail.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import { seriesPoint, insightBody } from './metricCoverage.js'
+import { seriesPoint } from './metricCoverage.js'
 import { glanceBody } from './glanceFixture.js'
 import { nightPageFixture } from './fixtures/nightPage.js'
 import { workoutPageFixture } from './fixtures/workoutPage.js'
@@ -64,13 +64,10 @@ function stubFetch(): () => void {
     if (url.includes('/api/sync/status')) {
       return json({ running: false, lastFinishedAtMs: null, rebuild: { quarantined: false, droppedPages: 0, lastError: null, drops: [] } })
     }
-    // A real override plus a real note and a real event, all on the same day: task 11b's own merge
-    // has to keep every one of these arrays stable across a rerender, on both branches, not only on
-    // an empty page. The override is on heart_rate because Recovery's week tab draws that metric's
-    // range chart (the case below that mounts it), so the "metric already has annotations" branch
-    // of mergeDayAnnotations, the one that concatenates a fresh array, reaches a chart. It sat on
-    // resting_heart_rate while the old Recovery drew that metric's own sparkline, and on steps
-    // before that, which only the old Dashboard drew; the glance reads no annotations.
+    // A real override plus a real note and a real event, all on the same day: every array
+    // built from them has to stay stable across a rerender, not only on an empty page. The
+    // override is on heart_rate because Recovery's week tab draws that metric's
+    // range chart (the case below that mounts it), so an annotated metric's own arrays reach a chart; the glance reads no annotations.
     if (url.includes('/overrides')) {
       return json({
         items: [{
@@ -117,7 +114,6 @@ function stubFetch(): () => void {
         cursor: null,
       })
     }
-    if (url.includes('/insights')) return json(insightBody(url))
     // The glance Dashboard's one read, carrying a night (the hypnogram) and today's heart rate
     // points (the trace), so both of its echarts instances mount.
     if (url.includes('/glance')) return json(glanceBody())
@@ -298,7 +294,6 @@ function stubSleepFetch(): () => void {
         cursor: null,
       })
     }
-    if (url.includes('/insights')) return json(insightBody(url))
     // One baseline for the whole page answered without a `thin` flag set, which is what puts the
     // balance card on the person's own usual rather than on their target: the branch that reads
     // `center` is the one whose memo a lifecycle defect would be hiding in.
@@ -320,8 +315,7 @@ describe('the charts across a rerender', () => {
   // today's points, and a seven-day strip per card). The segments are mapped on the page, so a
   // mapping recomputed on every render rather than memoised on the night would hand the hypnogram
   // a new array each commit and fail this the same way the original defect did. The glance reads
-  // no annotations, so the annotation merge (mergeDayAnnotations) is not exercised here: the
-  // Recovery week-tab case below is the one that guards it.
+  // no annotations, so the Recovery week-tab case below is the one that guards theirs.
   it('are not disposed and re-initialised when nothing they draw has changed', async () => {
     const restore = stubFetch()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })

@@ -534,3 +534,73 @@ describe('a sparkline with shaded spans', () => {
     expect(dispose).toHaveBeenCalled()
   })
 })
+
+describe('Sparkline breaks', () => {
+  type Series = { data: unknown[], connectNulls?: boolean, showSymbol?: boolean, silent?: boolean, lineStyle?: { opacity?: number } }
+  const LABELS = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05', '2026-09-06']
+  const LINE = [10, null, 11, null, 20, 21]
+  const READINGS = [9, null, 12, null, 20, 22]
+  type Extra = Partial<Parameters<typeof Sparkline>[0]>
+  const optionOf = (extra: Extra) => {
+    act(() => {
+      root!.render(<I18nProvider lng="en"><Sparkline values={LINE} labels={LABELS} label="strip" unit="u" metric="weight"
+        episodic {...extra} /></I18nProvider>)
+    })
+    return lastOption as { series: Series[] }
+  }
+  const plain = (option: unknown) => JSON.parse(JSON.stringify(option)) as unknown
+  const rows = () => [...container!.querySelectorAll('tbody tr')].map((row) => row.children[0]!.textContent)
+
+  it('draws an episodic strip as one joined line without the prop, and with a break nothing comes before', () => {
+    const today = optionOf({})
+    expect(today.series).toHaveLength(1)
+    expect(today.series[0]).toMatchObject({ data: LINE, connectNulls: true, showSymbol: false })
+    expect(today.series[0]!.lineStyle).not.toHaveProperty('opacity')
+    const before = plain(today)
+    expect(plain(optionOf({ breaks: [] }))).toEqual(before)
+    expect(plain(optionOf({ breaks: [0] }))).toEqual(before)
+  })
+
+  it('draws the trend as one joined line without the prop', () => {
+    const { series } = optionOf({ values: READINGS, trend: LINE, dots: true })
+    expect(series).toHaveLength(2)
+    expect(series[0]).toMatchObject({ data: LINE, connectNulls: true, showSymbol: false })
+    expect(series[0]).not.toHaveProperty('silent')
+  })
+
+  it('breaks an episodic line where a stretch begins, keeps every reading, and fills nothing in', () => {
+    const { series } = optionOf({ breaks: [4] })
+    expect(series.map((s) => s.data)).toEqual([[10, null, 11, null, null, null], [null, null, null, null, 20, 21], LINE])
+    // The whole series stays for the tooltip, a click and the table, its own line unseen.
+    expect(series[2]!.lineStyle!.opacity).toBe(0)
+    expect(rows()).toEqual(['2026-09-01', '2026-09-03', '2026-09-05', '2026-09-06'])
+  })
+
+  it('breaks the trend the same way, under the readings', () => {
+    const { series } = optionOf({ values: READINGS, trend: LINE, dots: true, breaks: [4] })
+    expect(series.slice(0, 2).map((s) => s.data)).toEqual([[10, null, 11, null, null, null], [null, null, null, null, 20, 21]])
+    expect(series).toHaveLength(3)
+    expect(rows()).toEqual(['2026-09-01', '2026-09-03', '2026-09-05', '2026-09-06'])
+  })
+
+  it('draws the trend smooth in its own colour, or straight in the readings\' colour where a caller asks', () => {
+    document.documentElement.style.setProperty('--chart-series', '#0000aa')
+    const trend = { values: READINGS, trend: LINE, dots: true }
+    const lines = (extra: Extra, count: number) => optionOf({ ...trend, ...extra }).series.slice(0, count)
+      .map((s) => [(s as { smooth?: boolean }).smooth, (s.lineStyle as { color: string }).color === '#0000aa'])
+    expect(lines({}, 1)).toEqual([[true, false]])
+    expect(lines({ breaks: [4] }, 2)).toEqual([[true, false], [true, false]])
+    expect(lines({ straightTrend: true }, 1)).toEqual([[false, true]])
+    expect(lines({ straightTrend: true, breaks: [4] }, 2)).toEqual([[false, true], [false, true]])
+    document.documentElement.style.setProperty('--chart-series', '#000000')
+  })
+
+  it('shows a stretch of one point as a dot', () => {
+    expect(optionOf({ breaks: [5] }).series.map((s) => s.showSymbol)).toEqual([false, true, false])
+  })
+
+  it('ignores the prop on a line that already breaks at every missing day', () => {
+    const before = plain(optionOf({ episodic: false }))
+    expect(plain(optionOf({ episodic: false, breaks: [4] }))).toEqual(before)
+  })
+})

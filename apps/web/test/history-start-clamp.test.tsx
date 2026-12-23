@@ -11,7 +11,7 @@ import { Recovery } from '../src/pages/Recovery.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { flush } from './flush.js'
 import { RECOVERY_PERIOD_MONTH } from './fixtures/recoveryPeriod.js'
-import { seriesPoint, insightBody } from './metricCoverage.js'
+import { seriesPoint } from './metricCoverage.js'
 
 // The heart rate range draws a real chart once it has a point, and echarts.init throws
 // without the chart tokens happy-dom never applies.
@@ -93,9 +93,6 @@ function stubFetch(seen: string[], googleConnected: boolean): () => void {
     }
     if (url.includes('/sleep/nights')) {
       return new Response(JSON.stringify({ items: [], cursor: null }), { status: 200, headers: { 'content-type': 'application/json' } })
-    }
-    if (url.includes('/insights')) {
-      return new Response(JSON.stringify(insightBody(url)), { status: 200, headers: { 'content-type': 'application/json' } })
     }
     return new Response(JSON.stringify({ baseline: null }), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch

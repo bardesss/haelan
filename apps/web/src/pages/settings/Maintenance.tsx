@@ -12,7 +12,7 @@ import {
 import type { BackupDeclineReason, VacuumDeclineReason } from '../../data/useMaintenance.js'
 
 // Decimal, not the binary 1024*1024 an OS "MB" usually means: nothing else in this app's own
-// unit conversions (Activity.tsx's millimeters-to-kilometers, Weight.tsx's grams-to-kilograms)
+// unit conversions (Activity.tsx's millimeters-to-kilometers, format.ts's grams-to-kilograms)
 // reaches for a binary base, and a reader comparing this figure against du or df on the machine
 // itself is better served by matching what those tools already call a megabyte.
 const BYTES_PER_MB = 1_000_000

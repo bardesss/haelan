@@ -17,7 +17,7 @@ export function DashTitle({ title, subtitle }: { title: string, subtitle: string
 }
 
 /**
- * A chart and the line that describes it, wired the way Card and StatTile wire a basis line: the
+ * A chart and the line that describes it, wired the way Card wires a basis line: the
  * line's id goes into BasisContext, and ChartFigure points the chart's aria-describedby at it. A
  * glance card hands Card no basis (its columns say what they are in their own words), so without
  * this a chart inside one had a name and no description, which pages.test.tsx's chart rule refuses.

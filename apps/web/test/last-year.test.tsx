@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { yearEarlier, yearEarlierRange, alignYearEarlier } from '../src/data/lastYear.js'
 import { dayTableRows } from '../src/charts/base.js'
 import { dayTooltip } from '../src/charts/dayTooltip.js'
 import { deepLink } from '../src/controls/deepLink.js'
-import { StatTile } from '../src/components/StatTile.js'
-import { I18nProvider } from '../src/i18n/index.js'
 import type { SeriesPoint } from '../src/data/useSeries.js'
 import type { Translate } from '../src/format.js'
 
@@ -86,30 +83,5 @@ describe('deepLink', () => {
       .toBe('/sleep?range=month&on=2026-08-15&compare=year')
     expect(deepLink('/sleep', { tab: 'month', anchor: '2026-08-15', source: 'all' }))
       .toBe('/sleep?range=month&on=2026-08-15')
-  })
-})
-
-describe('the tile\'s "Last year" line', () => {
-  const tile = (lastYear?: string | null) => renderToStaticMarkup(
-    <I18nProvider lng="en"><StatTile label="Steps" value="56,814" lastYear={lastYear} /></I18nProvider>,
-  )
-
-  it('states last year\'s figure under the headline', () => {
-    expect(tile('52,110')).toContain('<p class="last-year">Last year: 52,110</p>')
-  })
-
-  it('says so when a year earlier holds nothing', () => {
-    expect(tile(null)).toContain('<p class="last-year">Nothing recorded a year earlier</p>')
-  })
-
-  it('draws nothing while the comparison is off or still loading', () => {
-    expect(tile(undefined)).not.toContain('last-year')
-  })
-
-  it('carries the unit the headline carries', () => {
-    const html = renderToStaticMarkup(
-      <I18nProvider lng="en"><StatTile label="Resting heart rate" value="58" unit="bpm" lastYear="61" /></I18nProvider>,
-    )
-    expect(html).toContain('Last year: 61 bpm')
   })
 })

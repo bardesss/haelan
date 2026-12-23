@@ -71,6 +71,7 @@ import { ROUTE_DISTANCE_TOLERANCE, ROUTE_MATCH_METERS } from '../api/routeMatch.
 import { localDateOf } from '../derive/localDay.ts'
 import { rollupRangeCapDays } from '../sync/runRollupJob.ts'
 import type { RawArchive } from '../store/rawArchive.ts'
+import { irregularWeighIns } from './weighIns.ts'
 import type { RollupWindow, SleepStage } from './payloads.ts'
 import { body, dailyPoint, dailyRollupBody, intervalPoint, nextDay, samplePoint, sleepPoint } from './payloads.ts'
 
@@ -715,6 +716,9 @@ const RHYTHM_ECGS: ReadonlyArray<{ daysBack: number, hour: number, result: strin
 ]
 const RHYTHM_ALERT: { daysBack: number, hour: number, minutes: [number, number] } = { daysBack: 3, hour: 23, minutes: [90, 180] }
 
+// Seeds the stream irregularWeight draws from (weighIns.ts).
+const WEIGH_STREAM = 0x77656967
+
 // Seeds the night page's own stream (see nightRand in seedArchive). Any fixed nonzero value would
 // do; XORed into the caller's seed, a different seed still gets a different night stream.
 const NIGHT_STREAM = 0x6e696768
@@ -826,6 +830,13 @@ export interface SeedArchiveInput {
    * one caller.
    */
   rhythmEvents?: boolean
+  /**
+   * Opt-in and false by default: weigh-ins on about half the days with one break of over a month,
+   * and body fat on most of them, in place of a weight every morning (weighIns.ts). Drawn from a
+   * stream of their own, so every other payload is what it was. scripts/seed-demo.mjs is the one
+   * caller.
+   */
+  irregularWeight?: boolean
 }
 
 export interface SeedArchiveResult { payloads: number }
@@ -849,6 +860,7 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   const STEPS = requireType('steps')
   const HEART_RATE = requireType('heart-rate')
   const WEIGHT = requireType('weight')
+  const BODY_FAT = requireType('body-fat')
   const SLEEP = requireType('sleep')
   const EXERCISE = requireType('exercise')
   const MOODS = requireType('moods')
@@ -886,6 +898,9 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   const workoutRand = mulberry32((input.seed ?? DEFAULT_SEED) ^ WORKOUT_STREAM)
   const recoveryRand = mulberry32((input.seed ?? DEFAULT_SEED) ^ RECOVERY_STREAM)
   const rideRand = mulberry32((input.seed ?? DEFAULT_SEED) ^ RIDE_STREAM)
+  const weighIns = input.irregularWeight
+    ? irregularWeighIns(input.days, mulberry32((input.seed ?? DEFAULT_SEED) ^ WEIGH_STREAM))
+    : null
   // The day indices of the scheduled runs, so RELABELLED_RUNS can count back from the last one.
   const runDays = Array.from({ length: input.days }, (_, i) => i)
     .filter((i) => i % 3 === 1 && WORKOUT_SCHEDULE[((i - 1) / 3) % WORKOUT_SCHEDULE.length] === 'RUNNING')
@@ -1122,12 +1137,22 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
     })
     put(HEART_RATE, dayStart, dayEnd, hrPoints.filter((_, h) => sampleDone(dayStart + h * HOUR_MS)))
 
+    // Drawn with or without weighIns, so the day's stream stays where it was.
     weightGrams += weightTrendPerDay + range(rand, -80, 80)
-    const weightPoints = [samplePoint({
-      payloadKey: WEIGHT.payloadKey, valuePath: WEIGHT.valuePath, value: String(Math.round(weightGrams)),
-      physicalTime: new Date(dayStart + 7 * HOUR_MS).toISOString(), utcOffset: amsterdamOffset(dayStart + 7 * HOUR_MS),
-    })]
-    put(WEIGHT, dayStart, dayEnd, sampleDone(dayStart + 7 * HOUR_MS) ? weightPoints : [])
+    const weighedAtMs = dayStart + 7 * HOUR_MS
+    const putWeighIn = (t: DataType, value: string | number | null): void => {
+      put(t, dayStart, dayEnd, value === null || !sampleDone(weighedAtMs) ? [] : [samplePoint({
+        payloadKey: t.payloadKey, valuePath: t.valuePath, value,
+        physicalTime: new Date(weighedAtMs).toISOString(), utcOffset: amsterdamOffset(weighedAtMs),
+      })])
+    }
+    if (weighIns === null) {
+      putWeighIn(WEIGHT, String(Math.round(weightGrams)))
+    } else {
+      const weighIn = weighIns[i]
+      putWeighIn(WEIGHT, weighIn ? String(weighIn.grams) : null)
+      putWeighIn(BODY_FAT, weighIn?.bodyFat ?? null)
+    }
 
     const civilDate = civilDateOf(dayStart)
 

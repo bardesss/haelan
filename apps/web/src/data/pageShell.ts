@@ -40,9 +40,10 @@ export function sourcesIn(raw: string | null): string[] {
     .filter((source): source is string => typeof source === 'string')
 }
 
-// The device names offered in the control row's source selector, pulled off whichever query
-// results are passed in rather than a route of its own. Every caller must pass a query scoped to
-// the all sources sentinel: a page whose range scoped queries fed this directly used to silently
+// The device names in whichever query results are passed in. The control row's source selector was
+// built from it until every page read its sources from /source-names (usePeriodSource); what still
+// calls it is the tests of the demo's capture and overlay, which keep that set
+// intact. Every caller must pass a query scoped to the all sources sentinel: a page whose range scoped queries fed this directly used to silently
 // break the moment a device filter became active, since a per-source rollup carries no sourceMix
 // (packages/core/src/derive/rollup.ts writes it null; only mergeDay's merged rows carry a real
 // mix), so the enumeration went empty, the selector fell back to the sentinel, and the label
@@ -73,11 +74,11 @@ export function distinctSources(queries: readonly UseQueryResult<Record<string, 
  * numbers is a reader downloading this page most likely to mean," not two configurations of one
  * answer.
  *
- * Routes `source` through sourceParam the same as baselinePath, seriesPath, nightsPath and
- * insightPath do, so the all sources sentinel is omitted rather than sent literally. This one used
+ * Routes `source` through sourceParam the same as baselinePath, seriesPath and nightsPath do,
+ * so the all sources sentinel is omitted rather than sent literally. This one used
  * to set it unconditionally: requireSource in packages/core/src/query/personQuery.ts knows no
  * source called 'all', so the default view's download link 400ed on every page while every chart
- * above it, built through one of those other four functions, rendered fine.
+ * above it, built through one of those other functions, rendered fine.
  */
 export function exportPathFor(
   personId: string, metrics: readonly string[], agg: string, range: { from: string, to: string, source: string },

@@ -4,7 +4,7 @@
 // the dashboard gauge's scale, the usual band in the middle fifth, so "inside" and "outside" read the
 // same on every page. A strip of the last days replaces the bar where the trend is the point.
 // `band` takes a figure's baseline as the server sends it; a thin one draws no bar at all, since a
-// band from three nights looks exactly as authoritative as one from sixty (bandFrom's rule).
+// band from three nights looks exactly as authoritative as one from sixty.
 import { Children, useId } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../i18n/index.js'
@@ -34,6 +34,14 @@ export interface FigureRowStrip {
   onPointClick?: (id: string) => void
   opensDay?: { current: string, tail: string, idle: string, named: (name: string) => string }
   inverse?: boolean
+  // A figure read now and then (a weigh-in): its smoothed line, dense over the same labels, and a
+  // strip that skips a day without a reading, its line cut where `breaks` says a new stretch begins
+  // (Sparkline's own props). `dots` false draws a line alone.
+  trend?: (number | null)[]
+  straightTrend?: boolean
+  episodic?: boolean
+  breaks?: readonly number[]
+  dots?: boolean
 }
 
 const pct = (f: number) => `${(f * 100).toFixed(1)}%`
@@ -98,7 +106,8 @@ export function FigureRow({ label, value, verdict, judged, standing, band, mark,
       {strip !== undefined ? (
         <BasisContext.Provider value={verdict === null ? undefined : verdictId}>
           <Sparkline values={strip.values} labels={strip.labels} label={strip.label ?? label} unit={strip.unit} metric={strip.metric}
-            formatValue={strip.formatValue} bands={strip.bands} pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} height={30} dots tableToggle={false}
+            formatValue={strip.formatValue} bands={strip.bands} pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} height={30} dots={strip.dots ?? true} tableToggle={false}
+            trend={strip.trend} straightTrend={strip.straightTrend} episodic={strip.episodic} breaks={strip.breaks}
             pointIds={strip.pointIds} onPointClick={strip.onPointClick} opensDay={strip.opensDay} inverse={strip.inverse} />
         </BasisContext.Provider>
       ) : scale !== null && band !== null && (

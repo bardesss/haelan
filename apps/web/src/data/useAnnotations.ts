@@ -45,8 +45,8 @@ export interface StoredEvent {
   // apps/server/src/routes/v1/annotations.ts (it already needs the answer to decide whether this
   // row belongs in the requested range) and handed back on the wire rather than recomputed here:
   // that arithmetic is DST sensitive and lives in packages/core/src/derive/localDay.ts, which has
-  // no browser safe subpath the way ./target-key and ./metrics do. dayAnnotations.ts is the one
-  // place this field is read.
+  // no browser safe subpath the way ./target-key and ./metrics do. The Notes page's
+  // list and its flagged days read it.
   localDate: string
 }
 
