@@ -173,7 +173,7 @@ dependencies {
     // 2026.03.01 is chosen as the newest BOM whose Compose asks for a Kotlin 2.0 standard library,
     // matching the Kotlin this module compiles with; later BOMs ask for 2.1, and moving to them is
     // a Kotlin bump taken on purpose rather than a side effect of this one.
-    implementation(platform("androidx.compose:compose-bom:2026.03.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.3")
