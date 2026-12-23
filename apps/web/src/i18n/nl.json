@@ -318,6 +318,18 @@
     },
     "insights": {
       "dailySpo2": "Dagelijkse zuurstofsaturatie, deze periode tegenover de vorige"
+    },
+    "period": {
+      "range": {
+        "basis": "{{lines}} · {{readings}}",
+        "lines": {
+          "daily": "dagelijks minimum, gemiddelde en maximum, elke dag {{period}}",
+          "weekly": "elke week {{period}}: het laagste dagminimum, het gemiddelde van haar dagen en het hoogste dagmaximum"
+        },
+        "readings_one": "{{amount}} meting",
+        "readings_other": "{{amount}} metingen",
+        "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
+      }
     }
   },
   "weight": {

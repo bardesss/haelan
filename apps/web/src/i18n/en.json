@@ -318,6 +318,18 @@
     },
     "insights": {
       "dailySpo2": "Daily oxygen saturation, this period against the last"
+    },
+    "period": {
+      "range": {
+        "basis": "{{lines}} · {{readings}}",
+        "lines": {
+          "daily": "daily minimum, mean and maximum, every day {{period}}",
+          "weekly": "every week {{period}}: its lowest daily minimum, the average of its days and its highest daily maximum"
+        },
+        "readings_one": "{{amount}} reading",
+        "readings_other": "{{amount}} readings",
+        "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum through {{period}}"
+      }
     }
   },
   "weight": {

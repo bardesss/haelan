@@ -170,3 +170,35 @@ describe('mark positioning across a month boundary', () => {
     }
   })
 })
+
+describe('points that are weeks', () => {
+  const weeks = [
+    { date: '2026-07-27', to: '2026-08-02', min: 92, mean: 96, max: 99, count: 700 },
+    { date: '2026-08-03', to: '2026-08-09', min: null, mean: null, max: null, count: null },
+  ]
+
+  it('names a week by its first and last day, in the table and the tooltip', () => {
+    act(() => {
+      root!.render(
+        <I18nProvider lng="en"><Spo2Range days={weeks} label="SpO2" annotations={[]} excluded={[]} /></I18nProvider>,
+      )
+    })
+    expect(container!.querySelector('thead th')!.textContent).toBe('Week')
+    expect([...container!.querySelectorAll('tbody tr')].map((row) => row.firstElementChild!.textContent))
+      .toEqual(['2026-07-27 – 2026-08-02', '2026-08-03 – 2026-08-09'])
+    const option = chartStubs.at(-1)!.setOption.mock.calls[0]![0] as { tooltip: { formatter: (p: unknown) => string } }
+    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 0 }])).toMatch(/^2026-07-27 – 2026-08-02<br\/>/)
+    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 1 }])).toBe('2026-08-03 – 2026-08-09<br/>no reading')
+  })
+
+  it('prints the labels it is handed, and day numbers without them', () => {
+    const axisOf = () => (chartStubs.at(-1)!.setOption.mock.calls[0]![0] as
+      { xAxis: { data: string[], axisLabel: { interval?: (index: number) => boolean } } }).xAxis
+    const axis = { data: ['Jul', 'Aug'], shown: [true, false] }
+    act(() => { root!.render(<Spo2Range days={weeks} label="SpO2" annotations={[]} excluded={[]} axis={axis} />) })
+    expect(axisOf().data).toEqual(['Jul', 'Aug'])
+    expect([0, 1].map((index) => axisOf().axisLabel.interval!(index))).toEqual([true, false])
+    act(() => { root!.render(<Spo2Range days={weeks} label="SpO2" annotations={[]} excluded={[]} />) })
+    expect(axisOf().data).toEqual(['27', '03'])
+  })
+})
