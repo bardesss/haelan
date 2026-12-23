@@ -191,7 +191,7 @@ dependencies {
     // call a mapper and read its JSONObject back. This is the real implementation, on the test
     // classpath only, so a test can call toExercisePoints itself and assert the shape it returns
     // instead of a literal string standing in for it - which is the whole point of Step 4.
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
 }
 
 // afterEvaluate because preBuild is AGP's own task and may be registered after this script runs:
