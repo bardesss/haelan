@@ -11,10 +11,10 @@ import com.haelan.android.SyncTypes
  * just reached the instance, whichever path sent it; nothing in the app observes the sync jobs
  * themselves, and this needs nothing that does.
  *
- * SharedPreferences holds its listeners weakly, so the listener is a field here and this object is
+ * The platform's SharedPreferences holds its listeners weakly, so the listener is a field here and this object is
  * held for as long as it should hear anything: a lambda handed straight to register would be
  * collected and go quiet with no error. [onSync] runs on whichever thread wrote the preference
- * (EncryptedSharedPreferences calls back on the writer's thread, the worker's included), once per
+ * (SealedPreferences calls back on the writer's thread, the worker's included), once per
  * type, so the caller moves it to the main thread and folds a run's burst into one refresh.
  */
 class SyncSignal(private val prefs: SharedPreferences, private val onSync: () -> Unit) : AutoCloseable {

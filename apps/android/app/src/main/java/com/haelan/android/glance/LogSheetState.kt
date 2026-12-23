@@ -180,7 +180,7 @@ data class LogSheetState(
     fun moodSaved(seq: Int, score: Int?): LogSheetState {
         val fold = seq > moodSettled && log != null
         return copy(
-            log = if (fold) log?.copy(mood = score) else log,
+            log = if (fold) log.copy(mood = score) else log,
             moodSettled = if (fold) seq else moodSettled,
             moodMark = if (seq == moodSeq) null else moodMark,
             inFlight = inFlight - 1,
