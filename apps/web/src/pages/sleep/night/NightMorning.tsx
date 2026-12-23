@@ -5,7 +5,7 @@ import { Card } from '../../../components/Card.js'
 import { FigureRow, FigureRows } from '../../../components/FigureRow.js'
 import type { FigureRowStrip } from '../../../components/FigureRow.js'
 import { ScoreRing } from '../../dashboard/ScoreRing.js'
-import { formatLocalDate, formatSignedNumber } from '../../../format.js'
+import { formatSignedNumber } from '../../../format.js'
 import { verdictTone } from '../../../charts/base.js'
 import type { Translate } from '../../../format.js'
 import { usualLine } from '../../dashboard/glanceText.js'
@@ -70,12 +70,8 @@ function madeOf(missing: readonly string[] | null, t: Translate): string | null 
  * The morning after this night: the recovery index as a ring, and beside it the five readings that
  * make it up or accompany it, each against its own usual. The mockup's "De ochtend erna".
  *
- * Labelled "The morning after" only when the recovery the server scored is THIS night's own
- * morning (M10a-1's ruling, restated in constraints.md); a recovery that belongs to a different
- * day - the picker can still reach a night whose morning has not synced yet, or one recovery
- * skipped - names its own date instead, so the card never claims a morning it is not showing. A
- * recovery with no date at all (never scored) falls back to the plain label rather than trying to
- * print one.
+ * Always "The morning after": the server sends only a score and readings of this night's own date
+ * (core's readNightPage), so there is never another day's morning here to name.
  *
  * Skin temperature is printed as a signed deviation from the usual ("+0.6 °C"), not the raw reading
  * ("33.6 °C") - the one figure on this page the mockup reads as a departure rather than a value -
@@ -101,7 +97,7 @@ function madeOf(missing: readonly string[] | null, t: Translate): string | null 
 export function NightMorning({ page }: { page: NightPageData }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
-  const { morning, localDate, morningSummary } = page
+  const { morning, morningSummary } = page
   const { recovery } = morning
 
   const rows = useMemo(() => {
@@ -159,10 +155,6 @@ export function NightMorning({ page }: { page: NightPageData }) {
   const score = recovery.index.value
   if (rows.length === 0 && score === null) return null
 
-  const asOfDate = recovery.index.asOfDate
-  const label = asOfDate !== null && asOfDate !== localDate
-    ? t('sleep.night.morning.labelDated', { date: formatLocalDate(asOfDate, language) })
-    : t('sleep.night.morning.label')
   const bandWords = recovery.band === null ? null : t(`recoveryIndex.band.${recovery.band}`)
   const recoveryUsual = usualLine(recovery.index, t, language)
   const from = madeOf(recovery.missing, t)
@@ -171,7 +163,7 @@ export function NightMorning({ page }: { page: NightPageData }) {
     : [`${t('glance.recovery.index')} ${Math.round(score)}`, bandWords].filter(Boolean).join(', ')
 
   return (
-    <Card span={12} label={label}>
+    <Card span={12} label={t('sleep.night.morning.label')}>
       {morningSummary.of > 0 && (
         <p className="detail-verdict">
           {morningSummary.outside === 0

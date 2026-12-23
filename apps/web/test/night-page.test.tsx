@@ -480,20 +480,10 @@ describe('the night page\'s week', () => {
 })
 
 describe('the night page\'s morning after', () => {
-  it('labels the card "The morning after" when the recovery it shows is this same night\'s morning', async () => {
+  it('labels the card "The morning after"', async () => {
     const host = await mount(nightPageFixture())
     const card = host.querySelector('.night-grp')?.closest('.card')
     expect(card?.querySelector('.label')?.textContent).toBe('The morning after')
-  })
-
-  it('names the recovery\'s own date instead when it belongs to a different day', async () => {
-    const page = nightPageFixture()
-    const host = await mount({
-      ...page,
-      morning: { ...page.morning, recovery: { ...page.morning.recovery, index: { ...page.morning.recovery.index, asOfDate: NIGHT_PREVIOUS } } },
-    })
-    const card = host.querySelector('.night-grp')?.closest('.card')
-    expect(card?.querySelector('.label')?.textContent).toBe('Recovery on Sep 5, 2026')
   })
 
   it('draws the recovery ring with the index and its band, resting HR, HRV and skin temperature as strips, and breathing and oxygen as bars', async () => {
