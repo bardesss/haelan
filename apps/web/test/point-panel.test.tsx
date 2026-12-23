@@ -92,6 +92,17 @@ describe('PointPanel', () => {
     expect(container.querySelector('.point-panel-subtitle')).toBeNull()
   })
 
+  it('prints a row\'s note across the whole row, never wider than a phone\'s sheet', () => {
+    mount({ rows: [{ label: 'HRV', value: '46 ms', verdict: 'within your usual', note: 'Estimated' }, { label: 'Bedtime', value: '23:10' }] })
+    const [noted, plain] = [...container.querySelectorAll('.point-panel-row')]
+    const note = noted!.lastElementChild as HTMLElement
+    expect(note.textContent).toBe('Estimated')
+    expect(note.style.gridColumn).toBe('1 / -1')
+    // A long label and value make the row's columns wider than the sheet; the note keeps to the sheet.
+    expect(note.style.maxWidth).toBe('calc(100vw - 2 * var(--space-4))')
+    expect(plain!.children).toHaveLength(2)
+  })
+
   it('draws no action row with neither a link nor annotate', () => {
     mount({ open: null, onAnnotate: null })
     expect(container.querySelector('.point-panel-actions')).toBeNull()

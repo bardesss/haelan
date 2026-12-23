@@ -12,10 +12,14 @@ import { Link } from '../../router.js'
  * The rows are the caller's, so a week's point (which reads only that week's hero value, and has
  * no page of its own) is one row and no link. A row may carry that point's own verdict words
  * (pointVerdictWords), in its tone (verdictTone), as the approved mockup lists them beside each
- * value; `subtitle` is a plain line under the title ("naar bed 00:41 · wakker geworden 06:58"). The
+ * value, and under both a `note` on where the value came from (filledNote); `subtitle` is a plain line under the title ("naar bed 00:41 · wakker geworden 06:58"). The
  * close control is the panel's own, for a phone where no press lands outside it.
  */
-export interface PointPanelRow { label: string, value: string, verdict?: string, tone?: 'better' | 'worse' | 'is-out' | null }
+export interface PointPanelRow { label: string, value: string, verdict?: string, tone?: 'better' | 'worse' | 'is-out' | null, note?: string }
+
+// Across the row, and never wider than a phone's sheet: a long label and value make the row's columns
+// wider than it (at 320px in Dutch), and the note would run past its edge with them.
+const NOTE_STYLE = { gridColumn: '1 / -1', maxWidth: 'calc(100vw - 2 * var(--space-4))' }
 
 export function PointPanel({ title, subtitle = null, rows, open, onAnnotate, annotateText, onClose }: {
   title: string
@@ -73,6 +77,7 @@ export function PointPanel({ title, subtitle = null, rows, open, onAnnotate, ann
               {row.verdict !== undefined && row.verdict !== '' && (
                 <dd className={row.tone === null || row.tone === undefined ? 'point-panel-verdict' : `point-panel-verdict ${row.tone}`}>{row.verdict}</dd>
               )}
+              {row.note !== undefined && <dd className="point-panel-verdict" style={NOTE_STYLE}>{row.note}</dd>}
             </div>
           ))}
         </dl>

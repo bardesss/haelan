@@ -19,7 +19,7 @@ import type { MetricGroup } from '../../data/useMetricGroups.js'
 import { exportPathFor } from '../../data/pageShell.js'
 import { verdictTone } from '../../charts/base.js'
 import { formatFigureValue } from '../detail/figureText.js'
-import { pointVerdictWords } from '../detail/periodText.js'
+import { filledNote, pointVerdictWords } from '../detail/periodText.js'
 import type { PointPanelRow } from './PointPanel.js'
 import { periodLine } from './periodLine.js'
 
@@ -103,10 +103,11 @@ export function usePeriodShell<D extends { hero: PeriodFigure }>(o: {
   return { range, heroDates, lastYear, periodKey, expanded, toggle, header, alone, gate }
 }
 
-/** A point's row in a panel: its figure's value and that point's own verdict, in its tone (the server's). */
+/** A point's row in a panel: its figure's value, that point's own verdict in its tone (the server's), and whether it was estimated. */
 export function pointRow(figure: PeriodFigure, point: PeriodStripPoint, label: string, language: string, t: Translate): PointPanelRow {
   return {
     label, value: formatFigureValue(figure, point.value, language, t),
     verdict: pointVerdictWords(point.standing, figure.unit, t), tone: verdictTone(point.judged, point.standing),
+    note: filledNote(figure, point, t),
   }
 }

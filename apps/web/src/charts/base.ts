@@ -341,8 +341,10 @@ export function dayTableRows(input: {
   standings?: readonly PointStanding[]
   /** The unit code the values are in, which picks the verdict's words (standingShort). */
   standingUnit?: string
+  /** Words about single points (pointNotes.ts), in the note cell after the verdict. */
+  pointNotes?: readonly (string | undefined)[]
 }): (string | number)[][] {
-  const { values, labels, excluded, annotations, format, t, episodic = false, trend, hasTrend = false, lastYear, reference, standings, standingUnit } = input
+  const { values, labels, excluded, annotations, format, t, episodic = false, trend, hasTrend = false, lastYear, reference, standings, standingUnit, pointNotes } = input
   return values
     .map((v, i) => [v, i] as const)
     // Filtered before the map, not after: under episodic a SILENT day (no value, nothing the
@@ -368,6 +370,7 @@ export function dayTableRows(input: {
         ...(lastYear !== undefined ? [format(lastYear[i] ?? null, t('charts.absence.noReading'))] : []),
         ...(reference !== undefined ? [format(reference[i] ?? null, t('charts.absence.noReading'))] : []),
         [standingShort(standings?.[i], standingUnit, t),
+          pointNotes?.[i],
           isExcluded ? t('charts.absence.excluded') : '',
           // filter, not find: several annotations can land on the same date now that day level
           // marks join the per-metric ones, and a single find() here would silently show only the

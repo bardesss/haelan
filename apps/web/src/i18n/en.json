@@ -844,6 +844,11 @@
       "none": "none",
       "notStaged": "This night was not staged, so there is nothing to total."
     },
+    "filled": {
+      "day": "Estimated from the intraday average, not the device's own daily summary",
+      "week_one": "{{filled}} of {{count}} day estimated from the intraday average",
+      "week_other": "{{filled}} of {{count}} days estimated from the intraday average"
+    },
     "hrTooltip": {
       "mean": "mean {{value}} {{unit}}",
       "range": "range {{min}} to {{max}} {{unit}}"

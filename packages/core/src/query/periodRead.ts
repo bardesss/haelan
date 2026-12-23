@@ -18,7 +18,11 @@ import type { PeriodChange, PeriodFigure, PeriodHeader } from './periodFigure.ts
  * day, and never a second read for the bands: `PersonQuery.baselines` reads the series itself, so
  * calling it here would read each metric twice for the same rows.
  */
-export interface PeriodSeries { values: Map<string, number>, bands: Map<string, Baseline | null> }
+export interface PeriodSeries {
+  values: Map<string, number>, bands: Map<string, Baseline | null>
+  /** The dates whose value is the intraday average, as the series read marks them (DailyPoint.filled). */
+  filled: Set<string>
+}
 
 
 /**
@@ -51,10 +55,10 @@ export function readPeriodSeries(
   const { points } = q.series({ metric: o.metric, agg: o.agg, from: o.span.from, to: minDate(o.bounds.to, o.lastDay), source: o.source })
   // The same coverage rule `baselines` applies: a barely observed day is an undercount, not a reading.
   const judgeCoverage = coverageIsMeaningful(o.metric)
-  const values = new Map(points
-    .filter((p) => !(judgeCoverage && p.coverage !== null && p.coverage < INSIGHT_MIN_COVERAGE))
-    .map((p) => [p.localDate, p.value]))
-  return { values, bands: bandsOver(values, o.bounds, o.lastDay) }
+  const read = points.filter((p) => !(judgeCoverage && p.coverage !== null && p.coverage < INSIGHT_MIN_COVERAGE))
+  const values = new Map(read.map((p) => [p.localDate, p.value]))
+  const filled = new Set(read.filter((p) => p.filled).map((p) => p.localDate))
+  return { values, bands: bandsOver(values, o.bounds, o.lastDay), filled }
 }
 
 export interface CatalogueFigureInput {
@@ -69,7 +73,7 @@ export function catalogueRead(q: PersonQuery, o: CatalogueFigureInput): { figure
   const series = readPeriodSeries(q, o)
   const figure = periodFigureOf({
     metric: o.metric, unit: spec.unit, precision: spec.precision, direction: spec.direction as FigureDirection,
-    range: o.range, anchor: o.anchor, lastDay: o.lastDay, values: series.values, dailyBands: series.bands,
+    range: o.range, anchor: o.anchor, lastDay: o.lastDay, values: series.values, dailyBands: series.bands, filled: series.filled,
     per: o.per, additive: o.additive ?? spec.aggs[0] === 'sum',
   })
   return { figure, series }

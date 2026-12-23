@@ -844,6 +844,11 @@
       "none": "geen",
       "notStaged": "Deze nacht is niet in fasen ingedeeld, dus is er niets te tellen."
     },
+    "filled": {
+      "day": "Geschat op basis van het gemiddelde over de dag, niet het eigen dagoverzicht van het apparaat",
+      "week_one": "{{filled}} van {{count}} dag geschat op basis van het gemiddelde over de dag",
+      "week_other": "{{filled}} van {{count}} dagen geschat op basis van het gemiddelde over de dag"
+    },
     "hrTooltip": {
       "mean": "gemiddeld {{value}} {{unit}}",
       "range": "bereik {{min}} tot {{max}} {{unit}}"
