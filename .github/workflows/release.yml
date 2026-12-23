@@ -67,6 +67,83 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      # A package with `skip-github-release` gets its tag from another workflow: android-tag.yml,
+      # which the same merge starts at the same moment as this one. The pass below looks up the tag
+      # of the version in the manifest, and when that is missing it does not stop: it takes the
+      # whole history as unreleased. For android-v0.12.1 it looked one second too early and opened
+      # a release pull request for Android 2.0.0 with 75 old commits (#557).
+      #
+      # So this waits for each of those tags, and for the `autorelease: pending` label that
+      # android-tag.yml clears after pushing the tag. release-please proposes nothing for any
+      # package while a merged release pull request still has it, and says so only in a log line.
+      #
+      # Both files are read from the branch on every try rather than from $GITHUB_SHA, because that
+      # is where release-please reads them: a release merged while this run was going counts too.
+      #
+      # Running out of time skips the pass below and does not fail the job. `publish` needs this
+      # job, so a failure here would leave a haelan release cut above as an unpublished draft.
+      # `ready` is only written on success, so any other way for this step to go wrong skips too.
+      - name: Wait for the tags release-please does not create
+        id: tags
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIES: 30
+          WAIT_SECONDS: 10
+        run: |
+          read_file() {
+            gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$GITHUB_REPOSITORY/contents/$1?ref=$GITHUB_REF_NAME"
+          }
+
+          # Prints what there still is to wait for, and nothing when release-please can go
+          # ahead. A call that fails counts as something to wait for: not knowing is not a reason to go on.
+          missing() {
+            local config manifest tags tag closed error absent=
+            config=$(read_file release-please-config.json) &&
+              manifest=$(read_file .release-please-manifest.json) &&
+              tags=$(CONFIG="$config" MANIFEST="$manifest" node -e '
+                const manifest = JSON.parse(process.env.MANIFEST)
+                for (const [path, pkg] of Object.entries(JSON.parse(process.env.CONFIG).packages)) {
+                  if (!pkg["skip-github-release"]) continue
+                  const inTag = pkg["include-component-in-tag"] !== false
+                  if (!manifest[path]) throw new Error(`${path} has no version in the manifest`)
+                  if (inTag && !pkg.component) throw new Error(`${path} has no component in the config`)
+                  console.log(`${inTag ? `${pkg.component}-` : ""}v${manifest[path]}`)
+                }') ||
+              { echo "the tag names, which could not be worked out"; return; }
+
+            for tag in $tags; do
+              error=$(gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1) ||
+                { echo "tag $tag ($error)"; absent=yes; }
+            done
+            # The label only changes after the tag is pushed, so there is no point in asking yet.
+            if [ -n "$absent" ]; then return; fi
+
+            # Closed without merging keeps the label for good, and release-please ignores those.
+            closed=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=autorelease:%20pending&state=closed&per_page=100") &&
+              CLOSED="$closed" node -e '
+                for (const { number, pull_request } of JSON.parse(process.env.CLOSED)) {
+                  if (pull_request?.merged_at) console.log(`#${number} to lose its "autorelease: pending" label`)
+                }' ||
+              echo "the pending release pull requests, which could not be read"
+          }
+
+          for ((try = 1; try <= TRIES; try++)); do
+            waiting=$(missing)
+            if [ -z "$waiting" ]; then
+              echo "every tag is there"
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "try $try of $TRIES, still waiting for:"
+            echo "$waiting"
+            if [ "$try" -lt "$TRIES" ]; then sleep "$WAIT_SECONDS"; fi
+          done
+
+          echo "::error::Release pull requests were not opened or refreshed: gave up waiting for ${waiting//$'\n'/, }. Check the Android tag workflow; the next push to $GITHUB_REF_NAME tries again."
+
       # Second, and after the pass above, which is load bearing rather than incidental. This pass
       # rebuilds release-please's picture of the repository from scratch, and what it finds
       # decides which commits the next release pull request claims. The tag the pass above
@@ -78,6 +155,7 @@ jobs:
       # string, which is falsy. The PAT needs contents:write and pull-requests:write on this
       # repository and nothing else.
       - name: Open or refresh the release pull request
+        if: steps.tags.outputs.ready == 'true'
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
