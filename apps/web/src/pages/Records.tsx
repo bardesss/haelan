@@ -64,7 +64,8 @@ type Translate = ReturnType<typeof useTranslation>['t']
 // back in the browser's zone. This file had its own copy of that formatting, without the pin.
 const onDate = formatLocalDate
 
-// A count of days, grouped like every other figure here: an archive passes a thousand of them.
+// A count of days, grouped like every other figure here: an archive passes a thousand of them. Each
+// text it goes into also takes the plain number as `count`, which picks "1 day" or "2 days".
 const dayCount = (days: number | undefined, language: string) => formatNumber(days ?? null, 0, language, '')
 
 /**
@@ -105,6 +106,7 @@ function AllTimeBody({ all, t, language }: { all: AllTime, t: Translate, languag
         {t('records.span', {
           from: onDate(all.span.from, language),
           to: onDate(all.span.to, language),
+          count: all.span.days,
           days: dayCount(all.span.days, language),
         })}
       </p>
@@ -146,13 +148,14 @@ function AllTimeBody({ all, t, language }: { all: AllTime, t: Translate, languag
           <Card span={hasMilestones ? 6 : 12} label={t('records.eddington.label')}>
             <p className="eddington-value">{eddington.e}</p>
             <p className="eddington-meaning">
-              {t('records.eddington.meaning', { e: eddington.e })}
+              {t('records.eddington.meaning', { count: eddington.e, e: eddington.e })}
             </p>
             {/* Its own window, not the page's. The two differ by eight months on the archive
                 this was designed against, and a figure labelled all-time that quietly covers a
                 third of it is exactly what the probe said to avoid. */}
             <p className="eddington-window">
               {t('records.eddington.window', {
+                count: eddington.days,
                 days: dayCount(eddington.days, language),
                 from: onDate(eddington.from, language),
               })}
@@ -205,7 +208,7 @@ function RecordRow({ record, t, language }: {
           back further than steps do on a real archive, and a record means less without knowing
           how many days it beat. */}
       <span className="record-window">
-        {t('records.bests.outOf', { days: dayCount(record.days, language), from: onDate(record.from, language) })}
+        {t('records.bests.outOf', { count: record.days, days: dayCount(record.days, language), from: onDate(record.from, language) })}
       </span>
     </li>
   )

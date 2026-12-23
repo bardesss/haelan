@@ -159,6 +159,24 @@ describe('the all-time page', () => {
     }
   })
 
+  it.each([
+    ['en', 1, 1, ['1 day', 'of 1 day since', 'Over 1 day with', '1 day of at least 1,000 steps.']],
+    ['nl', 1, 1, ['1 dag', 'van 1 dag sinds', 'Over 1 dag met', '1 dag met minstens 1.000 stappen.']],
+    ['en', 1234, 13, ['1,234 days', 'of 1,234 days since', 'Over 1,234 days with', '13 days of at least 13,000 steps.']],
+    ['nl', 1234, 13, ['1.234 dagen', 'van 1.234 dagen sinds', 'Over 1.234 dagen met', '13 dagen met minstens 13.000 stappen.']],
+  ] as const)('counts days in words that fit the number (%s, %i)', (lng, days, e, [span, outOf, over, meaning]) => {
+    mountPage({
+      ...EMPTY,
+      span: { from: '2026-09-14', to: '2026-09-14', days },
+      records: [{ metric: 'steps', tier: 'merged', localDate: '2026-09-14', value: 1200, from: '2026-09-14', days, sourceName: null }],
+      eddington: { e, from: '2026-09-14', days },
+    }, lng)
+    expect(text('.all-time-span').endsWith(`, ${span}`)).toBe(true)
+    expect(text('.record-window').startsWith(outOf)).toBe(true)
+    expect(text('.eddington-window').startsWith(over)).toBe(true)
+    expect(text('.eddington-meaning')).toBe(meaning)
+  })
+
   it('draws no Eddington card before the first day of a thousand steps, rather than "0 days of at least 0,000"', () => {
     mountPage({ ...EMPTY, eddington: { e: 0, from: '2026-01-21', days: 3 },
       milestones: [{ kind: 'first', metric: 'steps', localDate: '2026-01-21' }] })
