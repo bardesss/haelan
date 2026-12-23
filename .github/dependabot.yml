@@ -52,3 +52,59 @@ updates:
     commit-message:
       prefix: 'build(deps)'
       prefix-development: 'build(deps-dev)'
+
+  # The base image in Dockerfile, pinned to a digest so that what a release is built on changes in
+  # a reviewable pull request instead of on whatever day the image happens to be built. Dependabot
+  # rewrites the digest behind node:24-alpine in every stage at once.
+  #
+  # No update-types on the group: a new digest under the same tag is neither a major, a minor nor a
+  # patch, so a group that names them turns it away.
+  #
+  # Docker has version updates only, no Dependabot security updates, so this weekly run is the
+  # only thing that proposes a rebuilt base.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      docker:
+        patterns: ['*']
+    # The Node major is chosen by hand, LTS or not. 24 is what CI verifies as the shipped runtime,
+    # and the Proxmox scripts install the same major (scripts/test/proxmox-scripts.test.ts holds
+    # them to it), so a pull request that moves only the Dockerfile cannot pass. Dependabot also
+    # cannot tell an LTS line from an odd numbered one. Moving to the next LTS means changing the
+    # Dockerfile, both Proxmox scripts and the workflows together.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: 'build(deps)'
+
+  # The Android app: the plugins in build.gradle.kts, the libraries in app/build.gradle.kts and the
+  # Gradle wrapper with its checksum. Gradle has no production and development split here, so the
+  # groups divide on majors alone and the prefix has no development form.
+  - package-ecosystem: gradle
+    directory: /apps/android
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    # A dependency joins the first group it matches, so kotlin has to stay on top.
+    groups:
+      # The Kotlin plugin and the Compose compiler plugin are one release under two names and fail
+      # to build apart. The Compose BOM is here because a newer one asks for a newer Kotlin standard
+      # library (see app/build.gradle.kts). Majors are not split off: the plugins always share a
+      # version, and the BOM is numbered by year, so its major says nothing about risk.
+      kotlin:
+        patterns:
+          - 'org.jetbrains.kotlin.*'
+          - 'androidx.compose:compose-bom'
+      gradle:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+      gradle-major:
+        patterns: ['*']
+        update-types: ['major']
+    commit-message:
+      prefix: 'build(deps)'

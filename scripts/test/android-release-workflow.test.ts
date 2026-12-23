@@ -209,7 +209,10 @@ describe('the android release workflow', () => {
 
   it('checks the Gradle distribution it downloads', () => {
     const props = readFileSync(new URL('../../apps/android/gradle/wrapper/gradle-wrapper.properties', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-    expect(props).toContain('distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-bin.zip')
-    expect(props).toMatch(/^distributionSha256Sum=f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6$/m)
+    // The shape rather than the version, so a Dependabot bump of the wrapper can pass. Whether the
+    // checksum belongs to the distribution is Gradle's to say, and it refuses a mismatch when the
+    // Android workflow downloads it.
+    expect(props).toMatch(/^distributionUrl=https\\:\/\/services\.gradle\.org\/distributions\/gradle-\d+(\.\d+)+-bin\.zip$/m)
+    expect(props).toMatch(/^distributionSha256Sum=[0-9a-f]{64}$/m)
   })
 })
