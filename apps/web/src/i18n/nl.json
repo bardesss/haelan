@@ -456,7 +456,7 @@
           "byDay": "gebruikelijk voor jou {{span}}: {{range}}",
           "week": "een gebruikelijke week voor jou: {{range}}",
           "month": "een gebruikelijke maand voor jou: {{range}}",
-          "quarter": "3 gebruikelijke maanden voor jou: {{range}}"
+          "quarter": "gebruikelijk voor jou in 3 maanden: {{range}}"
         },
         "thin": "nog geen gebruikelijke waarde {{span}}"
       },

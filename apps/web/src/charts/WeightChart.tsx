@@ -7,7 +7,8 @@ import { ChartFigure } from './ChartFigure.js'
 import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
 import type { LinePoint } from '../data/periodTypes.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatNumber, formatWithUnit } from '../format.js'
+import { formatLocalDate, formatNumber } from '../format.js'
+import { kg as kgText } from '../pages/weight/weightText.js'
 import { useIsPhone } from '../ui/breakpoint.js'
 
 type Props = {
@@ -67,7 +68,7 @@ const drawable = (segment: (number | null)[]) => segment.filter((value) => value
  * The y axis around every value drawn. Set here rather than left to echarts, which gives a constant
  * weight an axis from half of it to one and a half times it.
  */
-function weightAxis(values: number[]): { min: number, max: number, interval: number } | null {
+export function weightAxis(values: number[]): { min: number, max: number, interval: number } | null {
   if (values.length === 0) return null
   let low = Math.min(...values)
   let high = Math.max(...values)
@@ -118,8 +119,9 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
     dates, values: days.map((day) => day.reading), excluded, annotations, excludedText: t('charts.absence.excluded'),
   }), [dates, days, excluded, annotations, t])
 
-  const kg = useCallback((grams: number | null, absent: string) => formatWithUnit(
-    grams, absent, (value) => formatNumber(value / 1000, 1, language, ''), t('weight.units.kg')), [language, t])
+  // With a plain space: a table's cell may wrap where the hero's value may not.
+  const kg = useCallback((grams: number | null, absent: string) =>
+    (grams === null ? absent : kgText(grams, language).replace('\u00a0', ' ')), [language])
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)

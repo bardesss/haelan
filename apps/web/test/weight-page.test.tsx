@@ -254,11 +254,12 @@ describe('what it is made of', () => {
     expect(tableRows(1)[0]).toEqual(['2026-12-01', '25.5 kg', ''])
   })
 
-  it('never joins the line over a gap: it draws the stretch the change is measured over', () => {
+  it('keeps the readings from before a gap, and breaks the line there', () => {
     const point = (localDate: string, line: number, restart = false) => ({ localDate, reading: line, line, restart })
     made([{ ...MONTH.parts[1]!, since: '2026-06-01', points: [point('2026-01-05', 25000), point('2026-01-20', 24900),
       point('2026-06-01', 24000, true), point('2026-06-11', 23800)] }], 'year')
-    expect(strips[0]!.values.filter((value) => value !== null)).toEqual([24000, 23800])
+    expect(strips[0]!.values.filter((value) => value !== null)).toEqual([25000, 24900, 24000, 23800])
+    expect(strips[0]!.breaks?.map((index) => strips[0]!.labels[index])).toEqual(['2026-06-01'])
   })
 
   it('keeps every strip\'s arrays while nothing it draws has changed', () => {

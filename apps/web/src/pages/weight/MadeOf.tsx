@@ -5,15 +5,7 @@ import { FigureRow, FigureRows } from '../../components/FigureRow.js'
 import type { FigureRowStrip } from '../../components/FigureRow.js'
 import { datesBetween } from '../../data/pageShell.js'
 import type { BodyFigure, BodyMetric, LinePoint, PeriodHeader, PeriodRange } from '../../data/periodTypes.js'
-import { bodyValue, changeWords } from './weightText.js'
-
-/**
- * The points from the last restart on, which the printed change is measured over. A strip joins every
- * point it is given, and nothing joins the two sides of a gap.
- */
-function lastStretch(points: LinePoint[]): LinePoint[] {
-  return points.slice(Math.max(0, points.map((point) => point.restart).lastIndexOf(true)))
-}
+import { asOfWords, bodyValue, changeWords } from './weightText.js'
 
 /** Each day's value from `points`, null on a day without one. */
 function onDates(points: LinePoint[], dates: string[], key: 'reading' | 'line'): (number | null)[] {
@@ -41,12 +33,13 @@ export function MadeOf({ parts, range, period, labelOf }: {
     return parts.map((part): FigureRowStrip => {
       // Two rows are called "Body fat", so a strip's name says the unit its row shows.
       const name = t(`weight.period.madeOf.${part.unit === 'percent' ? 'percent' : 'kilograms'}`, { label: labelOf(part.metric) })
-      const line = onDates(lastStretch(part.points), dates, 'line')
+      const line = onDates(part.points, dates, 'line')
+      const breaks = part.points.filter((point) => point.restart).map((point) => dates.indexOf(point.localDate))
       return {
-        labels: dates, metric: part.metric, label: name, episodic: true,
+        labels: dates, metric: part.metric, label: name, episodic: true, breaks,
         formatValue: (value, absent) => (value === null ? absent : bodyValue(part.unit, value, language, t)),
         ...(range === 'week' || range === 'month'
-          ? { values: onDates(part.points, dates, 'reading'), trend: line, unit: name }
+          ? { values: onDates(part.points, dates, 'reading'), trend: line, straightTrend: true, unit: name }
           : { values: line, dots: false, unit: t('weight.period.madeOf.smoothed', { name }) }),
       }
     })
@@ -58,7 +51,8 @@ export function MadeOf({ parts, range, period, labelOf }: {
       <FigureRows max={5}>
         {parts.map((part, index) => (
           <FigureRow key={part.metric} label={labelOf(part.metric)} value={bodyValue(part.unit, part.value, language, t)}
-            verdict={changeWords(part, period, language, t)} judged={null} standing={null} band={null} mark={null} strip={strips[index]} />
+            verdict={changeWords(part, period, language, t)} judged={null} standing={null} band={null} mark={null} strip={strips[index]}
+            note={asOfWords(part, period, language, t) ?? undefined} />
         ))}
       </FigureRows>
       <p className="dash-caption">{t('weight.period.madeOf.caption')}</p>

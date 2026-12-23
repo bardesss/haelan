@@ -57,7 +57,8 @@ export function changeLine(figure: BodyFigure, period: PeriodHeader, language: s
   if (direction === 'steady') {
     return change === 0 ? say('steady', { when }) : say('steadyBy', { change: moved(unit, change, language, t), when })
   }
-  const soFar = isWeight && period.partial && since === null
+  // A stale change runs to its last reading, not to today, and the value above it says so.
+  const soFar = isWeight && period.partial && since === null && !figure.stale
   return say(soFar ? `${direction}SoFar` : direction, { change: amountOf(unit, change, language, t), when })
 }
 

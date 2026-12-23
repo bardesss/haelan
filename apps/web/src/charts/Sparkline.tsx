@@ -145,11 +145,22 @@ export function spanStep(tokens: ChartTokens) {
 // here a second time: every existing caller imports `PointStanding` from this module.
 export type { PointJudged, PointStanding } from './base.js'
 
+/**
+ * `line` cut before each index in `breaks`: an array per stretch with a value, every other slot null.
+ * Null when that leaves one stretch or none, which is the line as it stands.
+ */
+function stretchesOf(line: readonly (number | null)[], breaks: readonly number[]): (number | null)[][] | null {
+  const starts = [0, ...breaks, line.length]
+  const stretches = starts.slice(0, -1).map((from, k) => line.map((v, i) => (i >= from && i < starts[k + 1]! ? v : null)))
+    .filter((stretch) => stretch.some((v) => v !== null))
+  return stretches.length > 1 ? stretches : null
+}
+
 // No grid or ticks: a sparkline is a shape, not a chart to consult; the table carries the numbers it stands in for.
 export function Sparkline({
   values, labels, label, unit, metric, formatValue, baseline, bandLabels, height = 34, annotations = EMPTY, excluded = EMPTY,
   onPointClick, episodic = false, trend, lastYear, tableToggle = true, dots = false, pointStandings = EMPTY, pointJudged = EMPTY, dotTones = true, pointMarks = EMPTY, opensDay, bands, pointIds,
-  inverse = false, standingUnit, spans, reference, rangeLabels,
+  inverse = false, standingUnit, spans, reference, rangeLabels, breaks = EMPTY, straightTrend = false,
 }: {
   // The unit code the values are in, which picks the words a day's verdict takes in the table
   // (standingShort: a clock time later or earlier, a pace slower or faster). Defaults to the
@@ -310,6 +321,14 @@ export function Sparkline({
   // is none. The body age strip's lowest and highest age. Ignored when `baseline` and `bandLabels`
   // are both given, which label the band instead. A caller keeps it memoised.
   rangeLabels?: { low: number, high: number, lowText: string, highText: string }
+  // Where a line that joins across its missing days must not: ascending indexes into `values`, each the
+  // first point of a new stretch (a weight read again after a long gap). Cuts `trend` where there is one,
+  // otherwise the values line of an `episodic` strip; any other line breaks at its own nulls. The points
+  // and the table are untouched. A caller keeps it memoised, since it is a dependency of the built option.
+  breaks?: readonly number[]
+  // Joins the trend's points straight and in the readings' own colour, for a line that has to read as the
+  // one a larger chart on the page draws; a spline bends past the points it is given.
+  straightTrend?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const pointNotes = usePointNotes()
@@ -332,6 +351,8 @@ export function Sparkline({
   // nothing on the card saying why. With nothing to draw, this chart is exactly the chart every
   // other Sparkline caller gets.
   const hasTrend = trend !== undefined && trend.some((v) => v !== null)
+  const stretches = useMemo(() => (hasTrend ? stretchesOf(trend, breaks) : episodic ? stretchesOf(values, breaks) : null),
+    [hasTrend, trend, episodic, values, breaks])
   // Drawn only when a year earlier holds something; the tile says so in words when it holds nothing.
   const comparing = lastYear !== undefined && lastYear.some((v) => v !== null)
   const referenced = reference !== undefined && reference.values.some((v) => v !== null) ? reference : undefined
@@ -479,8 +500,15 @@ export function Sparkline({
       // smooth, and connectNulls is unconditionally true here regardless of `episodic`, since a
       // smooth line spanning the gaps between sparse readings is the entire reason this series
       // exists, not a fact about whether the metric is taken by hand.
-      ...(hasTrend ? [{ type: 'line' as const, data: trend, showSymbol: false, smooth: true,
-        connectNulls: true, lineStyle: { width: STROKE.sparkline, color: tokens.seriesAlt } }] : []),
+      ...(stretches !== null ? stretches.map((data) => {
+        const color = hasTrend && !straightTrend ? tokens.seriesAlt : tokens.series
+        // A line through one point paints nothing, so a stretch of one is a dot.
+        const alone = data.filter((v) => v !== null).length === 1
+        return { type: 'line' as const, data, showSymbol: alone, silent: true, smooth: hasTrend && !straightTrend, connectNulls: true,
+          ...(alone && { symbol: 'circle', symbolSize: DOT.day, showAllSymbol: true, itemStyle: { color } }),
+          lineStyle: { width: STROKE.sparkline, color } }
+      }) : hasTrend ? [{ type: 'line' as const, data: trend, showSymbol: false, smooth: !straightTrend,
+        connectNulls: true, lineStyle: { width: STROKE.sparkline, color: straightTrend ? tokens.series : tokens.seriesAlt } }] : []),
       // The good days' rings, a hollow circle a little wider than the dot it sits around, drawn before
       // the reading series so the dot lands inside it. Silent, so a click or a hover still reaches the
       // dot beneath: the ring marks a day, it is not a point of its own.
@@ -515,7 +543,7 @@ export function Sparkline({
         // Named, since a symbol does not take the line's colour: without it echarts picks one of its own.
         ...(!dots && { itemStyle: { color: tokens.series } }), ...(lone && { symbol: 'circle', symbolSize: DOT.day }),
         connectNulls: episodic,
-        lineStyle: { width: STROKE.sparkline, color: tokens.series, ...(hasTrend && { opacity: 0 }) },
+        lineStyle: { width: STROKE.sparkline, color: tokens.series, ...((hasTrend || stretches !== null) && { opacity: 0 }) },
         // Same markArea shape HeartRateRange draws its band with: a rectangle between two y values,
         // unbounded on x, so it sits behind the line regardless of how many points there are.
         ...(baseline && !bands && { markArea: { silent: true, itemStyle: { color: tokens.band, opacity: OPACITY.baselineBand },
@@ -596,7 +624,7 @@ export function Sparkline({
     // is memoised over `labels` as well; both are facts about today's call sites, not about this
     // component. Memoise `labels` separately anywhere and the bug returns with every test green.
     // Listing it makes the safety this chart's own, at no cost: `marks` already changes with it.
-  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, shifts])
+  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, stretches, straightTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, shifts])
 
   // The day already shown is not a point to act on when this strip opens days (`opensDay`).
   const current = opensDay?.current
