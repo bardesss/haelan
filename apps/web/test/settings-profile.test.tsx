@@ -15,6 +15,7 @@ import { sourceNamesKey } from '../src/data/useSourceNames.js'
 import { glanceKey } from '../src/data/useGlance.js'
 import { glanceBody } from './glanceFixture.js'
 import { flush } from './flush.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -60,10 +61,16 @@ function mountSection(overrides: Partial<Session> = {}, lng = 'en'): QueryClient
 /**
  * The whole Settings page as a given session, so the question "is this card gated on isAdmin"
  * is asked of the page that does the gating rather than of the card. Every sibling section's own
- * query is seeded for settings-members.test.tsx's reason: an unseeded query reaches the real
- * network in this environment.
+ * query is either seeded or left unanswered, so none of them reaches the network.
  */
 function mountAccountAs(overrides: Partial<Session>): void {
+  leaveUnanswered([
+    '/api/v1/p/p1/data-types',
+    '/api/profile/mcp-tokens',
+    '/api/profile/mcp-calls',
+    '/api/v1/p/p1/sources?activity=1',
+    '/api/v1/p/p1/source-priority',
+  ])
   const session: Session = { ...SESSION, ...overrides }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), session)

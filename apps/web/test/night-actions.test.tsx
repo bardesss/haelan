@@ -10,6 +10,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import type { Night } from '../src/data/useNights.js'
 import { NightSessions } from '../src/pages/sleep/NightSessions.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -73,6 +74,8 @@ async function settle(): Promise<void> {
 }
 
 function mount(night: Night): QueryClient {
+  // The source names: a row falls back to the source's own id until they arrive.
+  leaveUnanswered(['/api/v1/p/p1/sources'])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   act(() => {

@@ -9,6 +9,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { usePageControls } from '../src/controls/usePageControls.js'
 import type { PageControlsState } from '../src/controls/usePageControls.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -75,6 +76,7 @@ function Probe() {
 }
 
 function mountProbe(session?: Session): void {
+  leaveUnanswered(['/api/v1/p/p1/companion/cursors?platform=android'])
   mount(withQuery(<Probe />, session))
 }
 

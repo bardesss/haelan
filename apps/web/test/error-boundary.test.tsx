@@ -11,6 +11,7 @@ import { Shell } from '../src/Shell.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { navigate } from '../src/router.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 // A stand-in route table, not the real pages: Shell renders whichever `.element` the matched
 // route carries, and a real page pulls in its own data hooks and charts, none of which this file
@@ -174,6 +175,7 @@ describe('ErrorBoundary', () => {
   // main's boundary at all and, without a boundary of its own, propagates straight out of Shell
   // and takes the whole page with it.
   it('leaves the main content standing when the rail throws', () => {
+    leaveUnanswered(['/api/v1/p/p1/data-types'])
     window.history.replaceState(null, '', '/')
     // staleTime: Infinity, not just retry: false, because the seeded data alone leaves the query
     // stale from the moment it mounts, and a real ECONNREFUSED fetch to a server that is not

@@ -11,6 +11,7 @@ import { Settings } from '../src/pages/Settings.js'
 import { instanceUrlKey } from '../src/data/useInstanceUrl.js'
 import { maintenanceKey } from '../src/data/useMaintenance.js'
 import { membersKey } from '../src/data/useMembers.js'
+import { leaveUnanswered } from './leaveUnanswered.js'
 
 /**
  * The tab strip Settings gained when the account sections moved to their own page.
@@ -53,6 +54,8 @@ const ADMIN: Session = {
  * instead of failing on the assertion it was written for.
  */
 function mountAt(path: string, overrides: Partial<Session> = {}): void {
+  // The info tab's own two reads, which is the tab a member lands on.
+  leaveUnanswered(['/api/settings/update', '/api/settings/route-basemap'])
   const session: Session = { ...ADMIN, ...overrides }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), session)
