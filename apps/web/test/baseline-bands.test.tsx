@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
-import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { Activity } from '../src/pages/Activity.js'
 import { ACTIVITY_PERIOD_MONTH } from './fixtures/activityPeriod.js'
@@ -62,47 +61,10 @@ function withQuery(node: ReactNode): { client: QueryClient, tree: ReactNode } {
 type BaselineStub = { center: number, spread: number, n: number, thin: boolean } | null
 
 /**
- * Answers every route Health calls, the same shape health-page.test.tsx's own stubHealth does,
- * with one difference: /baselines answers `baseline` rather than that file's fixed null, since
- * this file is the one that needs to vary it. week, not that file's own default day route: a one
- * day range takes MetricCard's oneDayRange branch and draws ChartNote in place of the sparkline,
- * which would leave no `[data-baseline-band]` marker to find whether or not one was ever passed.
- */
-function stubHealth(baseline: BaselineStub): () => void {
-  const original = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    const json = (body: unknown) =>
-      new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
-    if (url.includes('/api/auth/me')) return json(PERSON)
-    if (url.includes('/series')) {
-      const params = new URLSearchParams(url.split('?')[1] ?? '')
-      const agg = params.get('agg')
-      const body: Record<string, unknown> = {}
-      for (const metric of params.getAll('metric')) {
-        if (metric === 'spo2' && (agg === 'min' || agg === 'mean' || agg === 'max' || agg === 'count')) {
-          body.spo2 = { points: [seriesPoint('spo2', '2026-08-14', 96)], reduction: null }
-        } else if (metric === 'daily_spo2') {
-          body.daily_spo2 = { points: [seriesPoint('daily_spo2', '2026-08-14', 96)], reduction: null }
-        } else {
-          body[metric] = { points: [], reduction: null }
-        }
-      }
-      return json(body)
-    }
-    if (url.includes('/baselines')) return json({ baseline })
-    if (url.includes('/insights')) return json(insightBody(url))
-    if (url.includes('/api/sync/status')) {
-      return json({ running: false, lastFinishedAtMs: null, rebuild: NO_REBUILD_NEWS })
-    }
-    return json({})
-  }) as typeof fetch
-  return () => { globalThis.fetch = original }
-}
-
-/**
- * Same shape as weight-page.test.tsx's own stubWeight, with the same one difference stubHealth
- * above has: /baselines answers `baseline` rather than a fixed value.
+ * Same shape as weight-page.test.tsx's own stubWeight, with one difference: /baselines answers
+ * `baseline` rather than a fixed value, since this file is the one that needs to vary it. Mounted on
+ * a week, not a day: a one day range draws ChartNote in place of the sparkline, which would leave no
+ * `[data-baseline-band]` marker to find whether or not one was ever passed.
  */
 function stubWeight(baseline: BaselineStub): () => void {
   const original = globalThis.fetch
@@ -151,53 +113,13 @@ function stubActivity(urls: string[] = []): () => void {
 }
 
 describe('baseline bands on the charts that gained one this task', () => {
-  // The rule the band exists for, restated for daily_spo2: a band computed from a handful of days
-  // looks exactly as authoritative as one computed from sixty, and thin is the reader's only
-  // signal that it is not. Same assertion Recovery.tsx's own suite makes for its three cards.
-  it('draws no band on the daily oxygen saturation card when the baseline is thin', async () => {
-    window.history.replaceState(null, '', '/health?range=week&on=2026-08-14')
-    const restore = stubHealth({ center: 96, spread: 1, n: 3, thin: true })
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="en">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Daily oxygen saturation')
-    expect(card?.querySelector('[data-baseline-band]')).toBeNull()
-    restore()
-  })
-
-  it('draws a band on the daily oxygen saturation card when the baseline is not thin', async () => {
-    window.history.replaceState(null, '', '/health?range=week&on=2026-08-14')
-    const restore = stubHealth({ center: 96, spread: 1, n: 28, thin: false })
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="en">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Daily oxygen saturation')
-    expect(card?.querySelector('[data-baseline-band]')).not.toBeNull()
-    restore()
-  })
-
-  // The SpO2 interval card (Spo2Range) draws no band either way: that chart carries no baseline
-  // prop at all (Spo2Range.tsx's own top comment says why -- min/mean/max on category axes has no
-  // y position a band could sit behind, the same reason HeartRateRange has one and this chart's
-  // own sibling does not), so a real, non-thin baseline for daily_spo2 must still leave it bare.
-  it('leaves the oxygen saturation range chart bare even when daily_spo2 has a real baseline', async () => {
-    window.history.replaceState(null, '', '/health?range=week&on=2026-08-14')
-    const restore = stubHealth({ center: 96, spread: 1, n: 28, thin: false })
-    const { client, tree } = withQuery(<Health />)
-    mount(<I18nProvider lng="en">{tree}</I18nProvider>)
-    await flush(client, () => container!.innerHTML)
-    const card = [...container!.querySelectorAll('.card')]
-      .find((c) => c.querySelector('.label')?.textContent === 'Oxygen saturation range')
-    expect(card?.querySelector('[data-baseline-band]')).toBeNull()
-    restore()
-  })
-
-  // Same rule, restated for weight: this is the card the audit named ("Weight's trend"), the one
-  // sibling metric on this page (body_fat) already carries a trend line of its own, and useTrend's
-  // presence is not what gates the band -- useBaseline is a separate request, asked for weight
-  // alone (Weight.tsx's own weightBaseline comment says why).
+  // The rule the band exists for: a band computed from a handful of days looks exactly as
+  // authoritative as one computed from sixty, and thin is the reader's only signal that it is not.
+  // Weight is the card the audit named ("Weight's trend"), the one sibling metric on this page
+  // (body_fat) already carries a trend line of its own, and useTrend's presence is not what gates the
+  // band -- useBaseline is a separate request, asked for weight alone (Weight.tsx's own
+  // weightBaseline comment says why). It is the last page that asks for one: the overviews' strips
+  // carry each point's own usual, thin ones left unshaded (period-hero.test.tsx).
   it('draws no band on the weight card when the baseline is thin', async () => {
     window.history.replaceState(null, '', '/weight?range=week&on=2026-08-14')
     const restore = stubWeight({ center: 81_000, spread: 500, n: 3, thin: true })

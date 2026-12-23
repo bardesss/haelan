@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
 import { METRICS } from '@haelan/core/metrics'
 import { useTranslation } from '../i18n/index.js'
-import { navigate, withQuery } from '../router.js'
+import { navigate } from '../router.js'
 import { Card } from '../components/Card.js'
 import { EmptyState } from '../components/EmptyState.js'
 import { AnnotatePanel } from '../components/AnnotatePanel.js'
 import type { AnnotateTarget } from '../components/AnnotatePanel.js'
+import { dashboardLink } from '../controls/deepLink.js'
 import { useActivityPeriod } from '../data/usePeriodRead.js'
 import type { PeriodFigure, PeriodStripPoint } from '../data/periodTypes.js'
 import type { MetricGroup } from '../data/useMetricGroups.js'
@@ -41,9 +42,6 @@ const LAST_YEAR_GROUPS: readonly MetricGroup[] = [{ agg: 'sum', metrics: [STEPS]
 const PANEL_METRICS: readonly string[] = ['active_minutes', 'distance']
 const WORKOUT_TIME = 'workout_minutes'
 
-/** The dashboard on a day: the Day tab's page, and a day point's. */
-const dayHref = (localDate: string) => withQuery('/', { day: localDate })
-
 /**
  * The Activity overview (M10b): the period's steps against the usual for a period that long, what
  * stood out, the four figures under it, then (on 3 months and Year) every day's steps as a
@@ -60,7 +58,7 @@ const dayHref = (localDate: string) => withQuery('/', { day: localDate })
 export function Activity() {
   const { t, i18n } = useTranslation()
   const language = i18n.language
-  const page = usePeriodSource(dayHref)
+  const page = usePeriodSource(dashboardLink)
   const { controls, source } = page
   const query = useActivityPeriod({ range: controls.tab, anchor: controls.anchor, source })
   const { lastYear, periodKey, expanded, toggle, header, alone, gate } = usePeriodShell({
@@ -70,7 +68,7 @@ export function Activity() {
   const [annotateTarget, setAnnotateTarget] = useState<AnnotateTarget | null>(null)
   const labelOf = useActivityLabel()
   const nameOfMetric = useActivityName()
-  const openDay = useCallback((localDate: string) => navigate(dayHref(localDate)), [])
+  const openDay = useCallback((localDate: string) => navigate(dashboardLink(localDate)), [])
 
   const { data } = query
   if (gate !== null || data === undefined) return gate
@@ -100,7 +98,7 @@ export function Activity() {
     })]
     return (
       <PointPanel title={formatLongDate(point.from, language)} rows={rows}
-        open={{ to: dayHref(point.from), text: t('activity.period.openDay') }}
+        open={{ to: dashboardLink(point.from), text: t('activity.period.openDay') }}
         onAnnotate={() => { close(); setAnnotateTarget({ scope: 'day_metric', localDate: point.from, metric: STEPS }) }}
         onClose={close} />
     )

@@ -120,6 +120,14 @@ describe('the sparkline tooltip', () => {
       .toBe('2026-08-10<br/>Steps: 9,000<br/>Trend: 8,800')
   })
 
+  // A caller that says more about a day than its value (the Health page's "4 of 5") looks the day up by
+  // its index; the lines beside the reading are not that day's own and carry none.
+  it('hands the formatter the index with the day\'s own reading alone', () => {
+    const indexed = input({ trend: [8800, null, 8700, null, null], hasTrend: true, format: (value, _absent, index) => `${value} at ${index}` })
+    expect(dayTooltip(indexed, { componentType: 'series', dataIndex: 2 }))
+      .toBe('2026-08-12<br/>Steps: 8600 at 2<br/>Trend: 8700 at undefined')
+  })
+
   it('renders nothing for an index that is not a day', () => {
     expect(dayTooltip(input(), { componentType: 'series', dataIndex: 99 })).toBe('')
     expect(dayTooltip(input(), { componentType: 'series', dataIndex: undefined })).toBe('')

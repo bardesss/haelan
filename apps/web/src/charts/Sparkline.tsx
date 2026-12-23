@@ -165,8 +165,10 @@ export function Sparkline({
   // formatNumber explains why formatMetricValue has no parameter for this). `values` above stay in
   // the stored unit regardless (the chart's own y axis is hidden, so nothing there needs a
   // conversion); this formatter runs per row against the same raw values, so it takes and converts
-  // one value itself rather than being handed an already-converted array.
-  formatValue?: (value: number | null, absent: string) => string
+  // one value itself rather than being handed an already-converted array. A point's own reading
+  // comes with its index, for a caller that says more about a point than its value (the Health
+  // page's "4 of 5"); a trend's, a year earlier's and a reference's come without one.
+  formatValue?: (value: number | null, absent: string, index?: number) => string
   // Optional and, when present, never thin: the same rule HeartRateRange's own `baseline` prop
   // documents. A band this project cannot stand behind reads as more authoritative than one built
   // from thirty real days, not less, so the caller (Recovery.tsx) only ever hands this over once
@@ -308,8 +310,8 @@ export function Sparkline({
   // stored one (Activity's millimetres shown as kilometres, Weight's grams as kilograms), and a
   // tooltip that took the catalogue default while the table took the override would print two
   // different numbers for one day.
-  const format = (value: number | null, absent: string): string =>
-    formatValue ? formatValue(value, absent) : formatMetricValue(value, metric, i18n.language, absent)
+  const format = (value: number | null, absent: string, index?: number): string =>
+    formatValue ? formatValue(value, absent, index) : formatMetricValue(value, metric, i18n.language, absent)
 
   // A ref, not `build` dependencies, and for the reason useChart's own pointRef exists: the
   // tooltip reads `formatValue`, `t` and the language, and `formatValue` is a fresh arrow on every

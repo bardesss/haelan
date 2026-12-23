@@ -10,6 +10,7 @@ import { Sleep } from '../src/pages/Sleep.js'
 import { SLEEP_PERIOD_YEAR } from './fixtures/sleepPeriod.js'
 import { ACTIVITY_PERIOD_YEAR } from './fixtures/activityPeriod.js'
 import { RECOVERY_PERIOD_YEAR } from './fixtures/recoveryPeriod.js'
+import { HEALTH_PERIOD_YEAR } from './fixtures/healthPeriod.js'
 import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -87,6 +88,7 @@ beforeAll(() => {
     if (url.includes('/sleep/period')) return json(SLEEP_PERIOD_YEAR)
     if (url.includes('/activity/period')) return json(ACTIVITY_PERIOD_YEAR)
     if (url.includes('/recovery/period')) return json(RECOVERY_PERIOD_YEAR)
+    if (url.includes('/health/period')) return json(HEALTH_PERIOD_YEAR)
     if (url.includes('/sleep/nights')) return json({ items: [], cursor: null })
     if (url.includes('/insights')) return json(insightBody(url))
     if (url.includes('/trend')) return json({ points: [] })
@@ -113,13 +115,13 @@ async function settled(Page: () => ReactNode, path: string): Promise<HTMLDivElem
   return snapshot
 }
 
-// The last column is the paragraphs the control row carries: the trend note on every page whose
-// tiles draw change badges, and none on Sleep, Activity and Recovery, whose overviews draw none.
+// The last column is the paragraphs the control row carries: the trend note on Weight, whose tiles
+// draw change badges, and none on Sleep, Activity, Recovery and Health, whose overviews draw none.
 describe.each([
   ['Activity', Activity, '/activity', []],
   ['Recovery', Recovery, '/recovery', []],
   ['Sleep', Sleep, '/sleep', []],
-  ['Health', Health, '/health', ['control-row-note']],
+  ['Health', Health, '/health', []],
   ['Weight', Weight, '/weight', ['control-row-note']],
 ] as const)('%s, with a source that went quiet inside the range', (_name, Page, path, notes) => {
   let page: HTMLDivElement

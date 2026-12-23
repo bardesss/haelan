@@ -38,7 +38,7 @@ export interface HeroLead {
  * replaces the figure's value, verdict and counts, and stands without a strip too. The strip's arrays and formatter are
  * memoised on the figure: a fresh one every render would rebuild the chart.
  */
-export function PeriodHero({ label, figure, lead, noun, standout, caption, hint, note, lastYear, panel }: {
+export function PeriodHero({ label, figure, lead, noun, standout, caption, hint, note, lastYear, pointText, panel }: {
   label: string
   figure: PeriodFigure
   /** Printed in place of the figure's own value, verdict and counts; `standout` still follows it. */
@@ -55,6 +55,9 @@ export function PeriodHero({ label, figure, lead, noun, standout, caption, hint,
   note?: string | null
   /** The same days a year earlier, aligned to the daily points; ignored when the strip is weekly. */
   lastYear?: (number | null)[]
+  /** A point's own words in the tooltip and the table, in place of its value; null keeps the value.
+   *  Stable, since the chart's formatter is memoised on it (the Health page's "4 of 5"). */
+  pointText?: (point: PeriodStripPoint) => string | null
   /** The PointPanel for a tapped point, and how it closes itself. */
   panel: (point: PeriodStripPoint, close: () => void) => ReactNode
 }) {
@@ -67,8 +70,12 @@ export function PeriodHero({ label, figure, lead, noun, standout, caption, hint,
   // The good points' rings (Sparkline's pointMarks): the server's judged better, and nothing else.
   const marks = useMemo(() => points.map((point) => (point.judged === 'better' ? 'good' as const : undefined)), [points])
   const formatValue = useMemo(
-    () => (value: number | null, absent: string) => (value === null ? absent : formatFigureValue(figure, value, language, t)),
-    [figure, language, t],
+    () => (value: number | null, absent: string, index?: number) => {
+      if (value === null) return absent
+      const point = index === undefined ? undefined : points[index]
+      return (point === undefined ? null : pointText?.(point) ?? null) ?? formatFigureValue(figure, value, language, t)
+    },
+    [figure, points, pointText, language, t],
   )
   // The labels name the band drawn behind the points, the latest point's own usual (the dashboard's
   // "the day shown, the last step"), not the period's: that one is printed in the verdict, and as a

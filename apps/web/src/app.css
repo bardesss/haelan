@@ -684,6 +684,10 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .detail-rows[data-columns="2"], .detail-side-rows[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .detail-rows[data-columns="3"], .detail-side-rows[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .detail-rows[data-columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.detail-rows[data-columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* A label wider than its column breaks rather than running into the next one's: "Ademhalingsfrequentie"
+   is 189px, over a 175px fifth at a 1201px window and a 152px half on a 375px phone. */
+.detail-rows[data-columns="5"] .figure-row-label { overflow-wrap: anywhere; }
 /* A lone row across a full card (a strength session's one mini) takes the width one of three
    would, not the whole card: a strip and a verdict stretched to 1200px read as a chart of their
    own. One of two below 900px (the collapse block), the whole card on a phone. */
@@ -1627,6 +1631,9 @@ button.week-bar-slot { cursor: pointer; }
   .grid [data-span='11'] {
     grid-column: span 12 !important;
   }
+  /* Five rows across (the Health page's vitals) go three across here: a fifth of a ~660px column is
+     narrower than one Dutch label ("Huidtemperatuur"). */
+  .detail-rows[data-columns="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* The Records page's category cards take the row here: four record columns do not fit half of
      a ~660px column. All of them, so the run stays uniform. */
   .grid .card:has(> .record-list[data-category]) { grid-column: span 12 !important; }

@@ -34,7 +34,7 @@ export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, ba
   labelOf: (metric: string) => string
   /** What the day counts count ("nights", "mornings"), or 'none' where the card says it once. */
   noun: CountNoun
-  max?: 1 | 2 | 3 | 4
+  max?: 1 | 2 | 3 | 4 | 5
   side?: boolean
   bars?: boolean
   deviation?: readonly string[]

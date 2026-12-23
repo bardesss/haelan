@@ -126,6 +126,7 @@ function figureValueText(
     case 'breaths_per_minute': return `${formatNumber(value, figure.precision, language, absent)} ${t('recovery.units.breathsPerMinuteShort')}`
     case 'celsius': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.celsius')}`
     case 'count': return formatNumber(value, countPrecision(figure.metric, value, figure.precision), language, absent)
+    case 'mg_dl': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.milligramsPerDecilitre')}`
     // The workout page's own units (workoutPage.ts's FIGURES table).
     case 'seconds_per_km': return `${formatStopwatch(value)} ${t('activity.units.paceSuffix')}`
     // A swim's pace, the stopwatch time for each 100 m, as a pool clock reads it. The space inside

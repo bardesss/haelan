@@ -2,6 +2,9 @@ import { withQuery } from '../router.js'
 import type { RangeKey } from './range.js'
 import { ALL_SOURCES } from './source.js'
 
+/** The dashboard on a day: an overview page's Day tab, and a day point's way in. It reads no source, so none is carried. */
+export const dashboardLink = (localDate: string): string => withQuery('/', { day: localDate })
+
 /**
  * A Dashboard card's link to its detail page, carrying the period the reader is looking at.
  * Without this a card drops them on today and makes them navigate back to where they already
