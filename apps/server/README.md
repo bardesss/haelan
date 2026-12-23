@@ -21,6 +21,12 @@ when both arrive, so a native client is not a browser session's passenger — an
 `apps/server/src/routes/v1/` is where every one of those routes lives; the table below stays
 scoped to setup, auth, sync and settings.
 
+`/trend` smooths in two ways. `weight` and `body_fat` answer the Weight page's line: smoothed by the
+days between readings, over every earlier reading, so a day has one figure whichever range is asked
+for, and starting again after more than 30 days without a reading. Weight is rounded to 100 g there,
+as on the page. Every other metric is smoothed per reading from the start of the asked range, and
+answers no points for fewer than three readings.
+
 M4a-2 adds a second way to read the same data: the MCP tool surface in
 [`TOOLS.md`](../../TOOLS.md), reached over stdio
 (`node --experimental-strip-types apps/server/src/mcp.ts --person <name>`) and, since M4a-3, over

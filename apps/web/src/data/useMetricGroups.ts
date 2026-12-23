@@ -41,19 +41,8 @@ export interface MetricGroup {
 export interface MetricGroups {
   /** The query that answers a given metric's group. Throws if `metric` is in none of `groups`. */
   queryFor: (metric: string) => UseQueryResult<Record<string, MetricSeries>>
-  /**
-   * The query for the group that requested a given agg, by the agg itself rather than by naming
-   * one of its member metrics as a stand in. `queryFor('steps')` reads right at the call site but
-   * ties a caller to a metric that has nothing to do with what it actually wants (the sum group's
-   * query, not steps specifically), and a later edit that drops 'steps' from that group (a
-   * catalogue change, a card removed) breaks a call site nowhere near the one that changed. Throws
-   * for an agg nothing in `groups` requested, the same loud-on-a-typo posture as `queryFor`.
-   */
-  queryForAgg: (agg: string) => UseQueryResult<Record<string, MetricSeries>>
   /** `metric`'s points, or the one shared EMPTY array below when its query has none. */
   pointsOf: (metric: string) => SeriesPoint[]
-  /** The agg the card for this metric is reading, resolved through the same group lookup. */
-  aggOf: (metric: string) => string
   /** Every group's query, in the same order as `groups`, for a caller that needs to await or
    *  retry all of them together rather than one metric at a time. */
   queries: readonly UseQueryResult<Record<string, MetricSeries>>[]
@@ -121,20 +110,6 @@ function assertNoOverlap(groups: readonly MetricGroup[]): void {
       owner.set(metric, index)
     }
   })
-
-  // The same silent-first-match failure, one level up: queryForAgg resolves an agg to a group by
-  // findIndex too, so two groups sharing an agg would bind every caller of that agg to whichever
-  // group happened to come first, exactly the mistake this function exists to rule out for a
-  // metric. A page building GROUPS by hand from a per agg loop is the shape most likely to
-  // reintroduce this without meaning to.
-  const aggOwner = new Map<string, number>()
-  groups.forEach((group, index) => {
-    const first = aggOwner.get(group.agg)
-    if (first !== undefined) {
-      throw new Error(`useMetricGroups: agg '${group.agg}' is requested by both group ${first} and group ${index}`)
-    }
-    aggOwner.set(group.agg, index)
-  })
 }
 
 /**
@@ -153,24 +128,7 @@ export function useMetricGroups(groups: readonly MetricGroup[], range: SeriesRan
   const queryFor = (metric: string): UseQueryResult<Record<string, MetricSeries>> =>
     queries[indexOfGroup(groups, metric)]!
 
-  const queryForAgg = (agg: string): UseQueryResult<Record<string, MetricSeries>> => {
-    const index = groups.findIndex((group) => group.agg === agg)
-    if (index === -1) throw new Error(`useMetricGroups: no group in this call requests agg '${agg}'`)
-    return queries[index]!
-  }
-
   const pointsOf = (metric: string): SeriesPoint[] => queryFor(metric).data?.[metric]?.points ?? EMPTY
 
-  /**
-   * Which aggregate this metric's card is actually reading.
-   *
-   * Resolved through the same group lookup queryFor uses, so it can never disagree with the series
-   * the card is drawing - and it cannot be answered from the catalogue instead, because the
-   * catalogue says which aggs a metric HAS rows under and never which one a given card asked to
-   * see. A baseline fetched under a different agg than the series it is compared against would be
-   * two different numbers held up beside each other, which is the mistake this exists to prevent.
-   */
-  const aggOf = (metric: string): string => groups[indexOfGroup(groups, metric)]!.agg
-
-  return { queryFor, queryForAgg, pointsOf, aggOf, queries }
+  return { queryFor, pointsOf, queries }
 }

@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { metricSpec } from '@haelan/core/metrics'
 import type { MetricSpec } from '@haelan/core/metrics'
-import { BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, INSIGHT_MIN_COVERAGE, ZONE_FORMULA_BASIS } from '@haelan/core'
+import {
+  BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, daysBehindTrend, INSIGHT_MIN_COVERAGE, ZONE_FORMULA_BASIS,
+} from '@haelan/core'
 import type { DailyPoint } from '@haelan/core'
 import type { Tool } from '../contract.ts'
 import { budgetFor, defineTool, summaryOf, DEFAULT_DAILY_POINTS, REDUCTION, SUMMARY } from '../contract.ts'
@@ -338,8 +340,12 @@ export const trend = defineTool({
   name: 'trend',
   description:
     'A smoothed line over the daily series for one metric over a date range, oldest first — an '
-    + 'exponentially weighted moving average, not a stored value. Short of three contributing days '
-    + 'it answers an empty list rather than a noisy line. Read `summary` for the true range rather '
+    + 'exponentially weighted moving average, not a stored value. For `weight` and `body_fat` it is '
+    + 'the line the Weight page shows: smoothed by the days between readings, over all earlier '
+    + 'readings, so a day reads the same in every range, and starting again after more than 30 days '
+    + 'without one. For every other metric it is smoothed per reading from the start of the range, '
+    + 'and short of three contributing days it answers an empty list rather than a noisy line. '
+    + 'Read `summary` for the true range rather '
     + 'than assuming the last point is representative. Report a shape (rising, falling, flat) with '
     + 'its coverage, and as association rather than cause.'
     + FORMULA_DAYS_SENTENCE,
@@ -361,14 +367,14 @@ export const trend = defineTool({
     const points = q.trend({
       metric: args.metric, agg: args.agg, from: args.from, to: args.to, source: args.source,
     })
-    // trend smooths the same series() this reads again, over the same from/to: no window math to
-    // redo here, only the read of `filled` the smoothed points themselves do not carry.
+    // Only the read of `filled` and `basis`, which the smoothed points themselves do not carry.
     const raw = q.series({
       metric: args.metric, agg: args.agg, from: args.from, to: args.to, source: args.source,
     })
+    const days = daysBehindTrend(args.metric, raw.points, points)
     return {
       points, summary: summaryOf(points.map((p) => p.value)),
-      filledDays: filledCountOf(raw.points), formulaDays: formulaCountOf(raw.points),
+      filledDays: filledCountOf(days), formulaDays: formulaCountOf(days),
     }
   },
 })

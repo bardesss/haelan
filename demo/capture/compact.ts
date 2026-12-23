@@ -8,14 +8,9 @@
 // reach, so dropping a recording would leave a page answering "not in the demo". What goes is only
 // what no reader of a series point in apps/web/src looks at:
 //
-// - `updatedAtMs` and `source`: SeriesPoint (data/useSeries.ts) types them, and nothing reads them.
-//   A daily point's `source` is "merged" or the source the url already names.
-// - `sourceMix` after its first and last appearance in a series: its one reader is distinctSources
-//   (data/pageShell.ts), which collects the set of sources across every point of every query. A
-//   mix repeated on each day adds nothing to that set. The last appearance is kept as well as the
-//   first so a demo visitor excluding the first day (overlay.ts deletes that point) still leaves
-//   the source in the picker, and excluding both is caught at runtime: overlay.ts's
-//   handOnSourceMixes moves an excluded point's mix to a surviving point with none.
+// - `updatedAtMs`, `source` and `sourceMix`: SeriesPoint (data/useSeries.ts) types them, and nothing
+//   reads them. A daily point's `source` is "merged" or the source the url already names, and the
+//   source picker reads /source-names. record.tsx reads the mixes from the server, before this runs.
 //
 // `coverage` (data/emptyState.ts) and `filled` (data/chartAnnotations.ts, pages/Recovery.tsx) are
 // read, and stay. Should a page start reading one of the dropped fields, it has to come off this
@@ -23,23 +18,17 @@
 
 const SERIES = /^\/api\/v1\/p\/[^/]+\/series$/
 
-interface WirePoint { sourceMix?: string | null, updatedAtMs?: unknown, source?: unknown }
+interface WirePoint { sourceMix?: unknown, updatedAtMs?: unknown, source?: unknown }
 
 /** One /series body with its points trimmed as above. A copy. */
 export function compactSeries(body: Record<string, { points: WirePoint[] }>): Record<string, { points: WirePoint[] }> {
   const out = structuredClone(body)
   for (const series of Object.values(out)) {
-    const last = new Map<string, number>()
-    series.points.forEach((point, i) => { if (typeof point.sourceMix === 'string') last.set(point.sourceMix, i) })
-    const seen = new Set<string>()
-    series.points.forEach((point, i) => {
+    for (const point of series.points) {
       delete point.updatedAtMs
       delete point.source
-      const mix = point.sourceMix
-      if (typeof mix !== 'string') return
-      if (seen.has(mix) && last.get(mix) !== i) delete point.sourceMix
-      seen.add(mix)
-    })
+      delete point.sourceMix
+    }
   }
   return out
 }
