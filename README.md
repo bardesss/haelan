@@ -67,22 +67,26 @@ mirror is the only place minute-level history stays available at that resolution
 ### 📊 Ten pages of it
 
 Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Notes: sleep with
-stages and nap detection, resting heart rate and HRV, SpO2 with its confidence interval, steps,
+stages and nap detection, resting heart rate and HRV, SpO2 with its daily range, steps,
 active minutes and every workout, with a page behind each night and each workout. There is also an
 intraday chart, a weight trend, and period-over-period insight cards that withhold themselves, each
 with its own reason, when the data behind them is thin.
 
-Sleep, Activity and Recovery read a week, a month, three months or a year as a period. Each figure
-is the period's average, or its total where a sum means something, set against its usual, with the
-verdict in words: how many days were usual, lower or higher, the longest night or busiest day, and
-the change against the period before. On three months and a year the strips draw one point per week.
+Sleep, Activity, Recovery and Health read a week, a month, three months or a year as a period. Each
+figure is the period's average, or its total where a sum means something, set against its usual,
+with the verdict in words: how many days were usual, lower or higher, the longest night or busiest
+day, and the change against the period before. On three months and a year the strips draw one point
+per week.
 Sleep adds the stages and their shares, the schedule with weekday against weekend, the sleep balance
 and the mornings after; Activity adds a heatmap of each day's steps on three months and a year, the
 intensity split, zone minutes, the workouts with each type's count against its usual, cardio load
 and the VO2 max trend. Recovery sets the recovery index against its usual with its day counts and
 the input that moved it most, shows resting heart rate, HRV and breathing rate under it, follows
 HRV's seven-day average against its usual week with the stretches it spent on one side, draws the
-daily heart rate range, and closes with how the index is worked out.
+daily heart rate range, and closes with how the index is worked out. Health counts how many of five
+vitals (resting heart rate, HRV, breathing rate, blood oxygen and skin temperature) are outside
+their usual and names them, sets the count per day against your own usual count, draws the daily
+oxygen range, and lists blood glucose and body temperature without a verdict.
 
 A night's page sets time asleep, efficiency, deep sleep, REM and bedtime against their usual ranges,
 and draws the stages on one time axis with the heart rate, HRV and SpO2 traces. It says when the
@@ -114,12 +118,12 @@ says so rather than inventing a data model to have something to draw.
 A reading is shown against your own usual, because "96 bpm" carries no information on its own and
 "1.4 standard deviations above your baseline" does. On the dashboard and a night's page that is your
 own last 60 days, and the recovery index keeps its 60 day baseline wherever it appears. A workout
-stands against earlier workouts of the same type. The Sleep, Activity and Recovery pages compare a
-period with the ones before it: a month with the twelve months before it, a week with the twelve
-weeks before, three months with the four quarters before them, and a year with the previous year's
-four quarters, since one year has no spread of its own. An earlier period counts only when at least
-half of its days have data. A baseline computed from too few days is flagged as thin rather than
-quietly presented as one.
+stands against earlier workouts of the same type. The Sleep, Activity, Recovery and Health pages
+compare a period with the ones before it: a month with the twelve months before it, a week with the
+twelve weeks before, three months with the four quarters before them, and a year with the previous
+year's four quarters, since one year has no spread of its own. An earlier period counts only when at
+least half of its days have data. A baseline computed from too few days is flagged as thin rather
+than quietly presented as one.
 
 ### 📝 Context a stateless dashboard cannot have
 
@@ -560,7 +564,7 @@ the small screen, the night and workout detail pages, and the glance with its na
 phone. The agent surface is an MCP server with typed tools, reachable over stdio and over HTTP
 behind a per-account token, including `sql_query` behind its own sandbox. The tenth, M10, is under
 way: it redesigns the screens page by page so every figure stands against its usual, and the night
-and workout pages and the Sleep, Activity and Recovery pages are done.
+and workout pages and the Sleep, Activity, Recovery and Health pages are done.
 
 **[ROADMAP.md](ROADMAP.md)** has the table, every milestone's pull request, and why the order is
 what it is.
