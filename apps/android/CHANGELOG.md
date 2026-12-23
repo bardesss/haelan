@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.1](https://github.com/bardesss/haelan/compare/android-v0.12.0...android-v0.12.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **android:** raise Guava past a security alert ([#544](https://github.com/bardesss/haelan/issues/544)) ([136be89](https://github.com/bardesss/haelan/commit/136be892780b25e2d2ee347068bae8a39d19bdb4))
+* **android:** replace the deprecated encrypted storage ([#553](https://github.com/bardesss/haelan/issues/553)) ([04e514d](https://github.com/bardesss/haelan/commit/04e514d54543a090df6dd5e891adea95df969306))
+* **android:** use the current bottom sheet state call ([#550](https://github.com/bardesss/haelan/issues/550)) ([2336efd](https://github.com/bardesss/haelan/commit/2336efdcf057a86e6db6e025a59f783ec60932a9))
+* keep stage times right on the night the clocks change ([#554](https://github.com/bardesss/haelan/issues/554)) ([ddb9818](https://github.com/bardesss/haelan/commit/ddb9818935bf3bbfae620be58ffe1ac2947db14f))
+
 ## [0.12.0](https://github.com/bardesss/haelan/compare/android-v0.11.0...android-v0.12.0) (2026-11-13)
 
 
