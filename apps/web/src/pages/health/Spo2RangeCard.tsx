@@ -93,8 +93,8 @@ export function Spo2RangeCard({
   const points = useMemo(() => (weekly ? spo2Weeks(days) : days), [weekly, days])
   const axis = useMemo(() => periodAxisLabels(points.map((point) => point.date), tab, language), [points, tab, language])
 
-  // Worded here, not in the basis template: MetricCard fills `count` with its own days-not-worn
-  // figure for spo2, and i18next picks a plural by that name alone.
+  // Worded here, not in the basis template: i18next picks a plural by `count` alone, and the figure
+  // beside it is formatted for the language.
   const readingCount = sum(countPoints.map((point) => point.value))
   const readings = t('health.period.range.readings', { count: readingCount, amount: formatNumber(readingCount, 0, language, '') })
 
@@ -108,8 +108,7 @@ export function Spo2RangeCard({
         error: all.find((series) => series.isError)?.error,
       }}
       points={meanPoints}
-      // One key for both: the caption carries no days-not-worn clause, as HeartRateCard's does not.
-      basisKey="health.period.range.basis" basisWornKey="health.period.range.basis"
+      basisKey="health.period.range.basis"
       basisValues={{ lines: t(weekly ? 'health.period.range.lines.weekly' : 'health.period.range.lines.daily', { period: periodWords }), readings }}>
       {(basis) => (
         <>

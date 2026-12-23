@@ -153,24 +153,13 @@ export function HeartRateCard({
   }
   const heartRatePending = meanSeries.isPending || minHrSeries.isPending || maxHrSeries.isPending
 
-  // basisKey and basisWornKey are the same string here on purpose: this card's basis is a four
-  // way choice driven by the baseline's own validity (unknown, absent, thin, real), not by
-  // whether heart_rate carries a wear signal (it does, so MetricCard would otherwise always pick
-  // basisWornKey), and MetricCard has no third slot for that choice. Collapsing both props to the
-  // one key heartRateBasisKey already selected means MetricCard's own wear/plain switch has
-  // nothing left to decide between; whichever branch it takes renders the same text. worn/count/
-  // reported still land in the call MetricCard makes for the wear branch, but heartRateBasisKey's
-  // four templates reference none of them, so they are unused interpolation values, not a second,
-  // competing basis. heartRateBand goes to HeartRateRange below, never to MetricCard: a thin
-  // baseline should blank only the band that chart draws around its lines, not the lines
-  // themselves, and MetricCard's own `baseline` prop, which once fed emptyStateFor's `insufficient`
-  // branch, went with that branch: M3e-2 marked both for removal, and this task removed them as
-  // dead code no caller ever reached.
+  // heartRateBand goes to HeartRateRange below, never to MetricCard: a thin baseline should blank
+  // only the band that chart draws around its lines, not the lines themselves.
   return (
     <MetricCard metric="heart_rate" span={span} label={t('recovery.heartRateRange.label')} basisPlacement="body"
       query={{ isError: heartRateFailed, isPending: heartRatePending, refetch: retryHeartRate, error: heartRateError }}
       points={meanHrPoints}
-      basisKey={heartRateBasisKey} basisWornKey={heartRateBasisKey}
+      basisKey={heartRateBasisKey}
       basisValues={{ lines: t(weekly ? 'recovery.heartRateRange.lines.weekly' : 'recovery.heartRateRange.lines.daily', { period: periodWords }) }}>
       {(basis) => (
         <>

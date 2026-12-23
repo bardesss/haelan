@@ -14,9 +14,10 @@ import type { Session } from '../src/auth/session.js'
 import { dataTypesKey } from '../src/data/useDataTypes.js'
 import type { DataTypeChoice } from '../src/data/useDataTypes.js'
 
-// No I18nProvider in this file, on purpose, outside the wear clause's own words: with no i18next instance initialised, t()
+// No I18nProvider in this file, on purpose, outside the basis count's own words: with no i18next
+// instance initialised, t()
 // falls back to returning the key it was asked for, so asserting on 'errorState.title' or on the
-// literal basisKey/basisWornKey strings passed in below is asserting on the key MetricCard chose,
+// literal basisKey strings passed in below is asserting on the key MetricCard chose,
 // not on translated copy a locale file could change out from under this test.
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -96,7 +97,7 @@ describe('MetricCard', () => {
   // a 500 would render as a statement about the person's record.
   it('renders the error state for a failed request, not an empty period', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={{ isError: true, isPending: false, refetch: () => {} }}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.textContent).toContain('errorState.title')
     expect(container!.textContent).not.toContain('emptyState.no_data.title')
   })
@@ -109,21 +110,21 @@ describe('MetricCard', () => {
   // failed while another is still in flight. That is the case this test pins.
   it('still shows the error when a composite query is both errored and pending', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={{ isError: true, isPending: true, refetch: () => {} }}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.textContent).toContain('errorState.title')
     expect(container!.textContent).not.toContain('common.loading')
   })
 
   it('claims nothing at all while the query is pending', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={{ isError: false, isPending: true, refetch: () => {} }}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.textContent).not.toContain('drawn')
     expect(container!.textContent).not.toContain('emptyState')
   })
 
   it('renders a genuine zero as data rather than as emptiness', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK} points={[point(0, 0.9)]}
-      basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.textContent).toContain('drawn')
   })
 
@@ -131,50 +132,19 @@ describe('MetricCard', () => {
   // print one claim while drawing another.
   it('hands the basis to the renderer rather than letting a page compute its own', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK} points={[point(900, 0.9)]}
-      basisKey="b" basisWornKey="bw">{(basis) => <span>{basis}</span>}</MetricCard>))
-    expect(container!.textContent).toContain('bw')
+      basisKey="b">{(basis) => <span>{basis}</span>}</MetricCard>))
+    expect(container!.textContent).toBe('b')
   })
 
-  it('chooses the plain basis for a metric that carries no wear signal', () => {
-    mount(withQuery(<MetricCard metric="sleep_asleep_minutes" span={1} basisPlacement="body" query={OK} points={[point(420, null)]}
-      basisKey="b" basisWornKey="bw">{(basis) => <span>{basis}</span>}</MetricCard>))
-    expect(container!.textContent).toContain('b')
-    expect(container!.textContent).not.toContain('bw')
-  })
-
-  // What a basis line counts. pages.test.tsx read these off a page's own wear clause until Health's
-  // overview, the last page to print one; the figures are this component's, so they are held here,
-  // over words of the test's own. Four of a week's seven days report, one at the lowest coverage a
-  // derivation can write.
-  describe('the wear clause', () => {
-    function basisOver(coverages: number[], lng: 'en' | 'nl'): string {
-      const words = (days: string, one: string, other: string) => ({ translation: {
-        bw_one: `{{reported}} ${days}, {{count}} ${one}`, bw_other: `{{reported}} ${days}, {{count}} ${other}`,
-      } })
-      const i18n = i18next.createInstance()
-      void i18n.use(initReactI18next).init({ lng, resources: {
-        en: words('of {{total}} days', 'day not worn', 'days not worn'),
-        nl: words('van {{total}} dagen', 'dag niet gedragen', 'dagen niet gedragen'),
-      } })
-      mount(<I18nextProvider i18n={i18n}>{withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
-        points={coverages.map((coverage) => point(900, coverage))} basisKey="b" basisWornKey="bw" basisValues={{ total: 7 }}>
-        {(basis) => <span>{basis}</span>}</MetricCard>)}</I18nextProvider>)
-      return container!.textContent ?? ''
-    }
-    const ONE_UNWORN = [0.9, 1 / 24, 0.9, 0.9]
-    const ALL_WORN = [0.9, 0.9, 0.9, 0.9]
-
-    // The denominator is the caller's range; the numerator is every reporting day, the days the figure
-    // was computed from, never the three worn ones among them.
-    it('leads with the days the figure was computed from, not the worn subset of them', () => {
-      expect(basisOver(ONE_UNWORN, 'en')).toBe('4 of 7 days, 1 day not worn')
-    })
-
-    it('counts one unworn day in the singular and none in the plural, in both languages', () => {
-      expect(basisOver(ALL_WORN, 'en')).toBe('4 of 7 days, 0 days not worn')
-      expect(basisOver(ONE_UNWORN, 'nl')).toBe('4 van 7 dagen, 1 dag niet gedragen')
-      expect(basisOver(ALL_WORN, 'nl')).toBe('4 van 7 dagen, 0 dagen niet gedragen')
-    })
+  // What a basis line counts, over words of the test's own: every reporting day, the days the figure
+  // was computed from, one of them at the lowest coverage a derivation can write.
+  it('leads with the days the figure was computed from, not the worn subset of them', () => {
+    const i18n = i18next.createInstance()
+    void i18n.use(initReactI18next).init({ lng: 'en', resources: { en: { translation: { b: '{{reported}} of {{total}} days' } } } })
+    mount(<I18nextProvider i18n={i18n}>{withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
+      points={[0.9, 1 / 24, 0.9, 0.9].map((coverage) => point(900, coverage))} basisKey="b" basisValues={{ total: 7 }}>
+      {(basis) => <span>{basis}</span>}</MetricCard>)}</I18nextProvider>)
+    expect(container!.textContent).toBe('4 of 7 days')
   })
 
   // The Critical this component shipped once: Card renders `basis` unconditionally whenever it is
@@ -182,7 +152,7 @@ describe('MetricCard', () => {
   // must not also receive it on Card, or the reader sees the same sentence twice.
   it('prints the basis exactly once when placement is body', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK} points={[point(900, 0.9)]}
-      basisKey="b" basisWornKey="bw">{(basis) => <p className="basis">{basis}</p>}</MetricCard>))
+      basisKey="b">{(basis) => <p className="basis">{basis}</p>}</MetricCard>))
     expect([...container!.innerHTML.matchAll(/class="basis"/g)]).toHaveLength(1)
   })
 
@@ -190,7 +160,7 @@ describe('MetricCard', () => {
   // renders content of its own.
   it('prints the basis exactly once when placement is header', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="header" query={OK} points={[point(900, 0.9)]}
-      basisKey="b" basisWornKey="bw">{() => <span>chart</span>}</MetricCard>))
+      basisKey="b">{() => <span>chart</span>}</MetricCard>))
     expect([...container!.innerHTML.matchAll(/class="basis"/g)]).toHaveLength(1)
   })
 
@@ -200,7 +170,7 @@ describe('MetricCard', () => {
   it('renders not synced when the metric belongs to a data type the person excluded', () => {
     mount(withQuery(
       <MetricCard metric="steps" span={1} basisPlacement="body" query={OK} points={[point(900, 0.9)]}
-        basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>,
+        basisKey="b">{() => <span>drawn</span>}</MetricCard>,
       [{ id: 'steps', tier: 'intraday', excluded: true }],
     ))
     expect(container!.textContent).toContain('emptyState.not_synced.title')
@@ -211,7 +181,7 @@ describe('MetricCard', () => {
   it('draws real data when a different data type was excluded', () => {
     mount(withQuery(
       <MetricCard metric="steps" span={1} basisPlacement="body" query={OK} points={[point(900, 0.9)]}
-        basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>,
+        basisKey="b">{() => <span>drawn</span>}</MetricCard>,
       [{ id: 'weight', tier: 'daily', excluded: true }],
     ))
     expect(container!.textContent).toContain('drawn')
@@ -221,7 +191,7 @@ describe('MetricCard', () => {
   // this period, is a sentence the reader already knows the answer to.
   it('renders nothing at all for a period with no rows', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.querySelectorAll('.card')).toHaveLength(0)
     expect(container!.textContent).toBe('')
   })
@@ -238,7 +208,7 @@ describe('MetricCard', () => {
   // so the honest answer is that nothing is known yet.
   it('keeps the card while the exclusion list is still loading', () => {
     mount(withDataTypesInFlight(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.querySelectorAll('.card')).toHaveLength(1)
     expect(container!.textContent).toContain('common.loading')
     expect(container!.textContent).not.toContain('drawn')
@@ -249,7 +219,7 @@ describe('MetricCard', () => {
   // list. Same in-flight query as the test above, so the only difference is that there are points.
   it('draws data without waiting for the exclusion list', () => {
     mount(withDataTypesInFlight(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
-      points={[point(900, 0.9)]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[point(900, 0.9)]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.textContent).toContain('drawn')
   })
 
@@ -258,7 +228,7 @@ describe('MetricCard', () => {
   // not_worn rather than no_data.
   it('keeps the card for a period where nothing was worn', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
-      points={[point(0, 0)]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[point(0, 0)]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.querySelectorAll('.card')).toHaveLength(1)
     expect(container!.textContent).toContain('emptyState.not_worn.title')
   })
@@ -267,7 +237,7 @@ describe('MetricCard', () => {
   // Settings, and it is the last trace that the data type exists.
   it('keeps the card for a data type the person excluded', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body" query={OK}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>,
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>,
       [{ id: 'steps', tier: 'intraday', excluded: true }]))
     expect(container!.querySelectorAll('.card')).toHaveLength(1)
     expect(container!.textContent).toContain('emptyState.not_synced.title')
@@ -278,14 +248,14 @@ describe('MetricCard', () => {
   it('keeps the card for a failed request', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body"
       query={{ isError: true, isPending: false, refetch: () => {} }}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.querySelectorAll('.card')).toHaveLength(1)
   })
 
   it('keeps the card while the request is still in flight', () => {
     mount(withQuery(<MetricCard metric="steps" span={1} basisPlacement="body"
       query={{ isError: false, isPending: true, refetch: () => {} }}
-      points={[]} basisKey="b" basisWornKey="bw">{() => <span>drawn</span>}</MetricCard>))
+      points={[]} basisKey="b">{() => <span>drawn</span>}</MetricCard>))
     expect(container!.querySelectorAll('.card')).toHaveLength(1)
   })
 })

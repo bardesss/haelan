@@ -310,8 +310,8 @@ export type Translate = {
  * suppressed by passing null for a positional `polarity`, which meant only the one helper that
  * grew the parameter could express it, the other three page helpers could not, and the next clock
  * scaled metric would take whatever a future call site typed. This is the shape MetricCard already
- * uses for the wear clause, where coverageIsWearSignal decides inside the component and no caller
- * is asked to know.
+ * uses for its empty states, where emptyStateFor decides inside the component and no caller is
+ * asked to know.
  */
 export function metricIsClockOffset(metric: string): boolean {
   return METRICS[metric]?.unit === 'minutes_from_local_midnight'
