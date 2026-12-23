@@ -42,7 +42,8 @@ export interface WeightPeriod {
   usualReason: 'thin' | 'partial' | 'year' | null
   /**
    * The line on the day a year before the last weigh-in, the change over the same days, and on week and
-   * month that period's points. The line and the points are as a chart draws them, without a 29 February.
+   * month that period's points, under last year's dates. The line and the points are as a chart draws
+   * them: without a 29 February, and the line measured in this year's days.
    */
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
@@ -188,7 +189,8 @@ function yearAgoOf(
   const drawn = withoutLeapDays(line)
   const points = range === 'week' || range === 'month' ? pointsIn(drawn, { from, to: yearEarlierDate(bounds.to) }) : []
   return {
-    line: weight === null ? null : lineAt(drawn, yearEarlierDate(weight.lastDate)),
+    // There and back turns a last weigh-in on 29 February into the 28th and leaves every other date as it is.
+    line: weight === null ? null : lineAt(onNextYear(drawn), nextYear(yearEarlierDate(weight.lastDate))),
     change: change === null || change.since !== null ? null : change.change,
     points,
   }
@@ -208,6 +210,12 @@ function withoutLeapDays(line: BodyLine): BodyLine {
   })
   return { points }
 }
+
+/** Only for a date that is not a 29 February. */
+const nextYear = (date: string): string => `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`
+
+/** The points where a chart puts them, so the days between two are this year's. */
+const onNextYear = (line: BodyLine): BodyLine => ({ points: line.points.map((p) => ({ ...p, localDate: nextYear(p.localDate) })) })
 
 function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar: DateSpan): BodyFigure[] {
   const percent = figureOf('body_fat', 'percent', bodyLineOf(fat), soFar)
