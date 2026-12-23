@@ -16,7 +16,7 @@ import { minDate, periodBounds, weeksIn } from './periodBounds.ts'
 import type { PeriodRange } from './periodBounds.ts'
 import { highOf, lowOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh } from './periodFigure.ts'
-import { catalogueRead, periodChanges, periodHeader, readSpan, shown } from './periodRead.ts'
+import { breathingRead, catalogueRead, periodChanges, periodHeader, readSpan, shown } from './periodRead.ts'
 
 export interface RecoveryPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
 /** One scored day, for the tap panel: its score, its band, and what each input added. */
@@ -139,10 +139,6 @@ export function readRecoveryPeriod(q: PersonQuery, input: RecoveryPeriodInput): 
     .map(([localDate, day]: [string, RecoveryIndexAvailable]) => ({ localDate, score: day.score, band: bandOf(day.score), inputs: [...day.inputs] }))
   const values = new Map([...scores].map(([date, day]) => [date, day.score] as const))
 
-  // Breathing rate where the archive has it, else the rate during sleep.
-  const respiratory = figure('respiratory_rate')
-  const breathing = shown(respiratory) ? respiratory : figure('sleep_respiratory_rate')
-
   return {
     period: periodHeader(range, bounds, input.today, lastDay),
     hero,
@@ -150,7 +146,7 @@ export function readRecoveryPeriod(q: PersonQuery, input: RecoveryPeriodInput): 
     low: lowOf(hero.daily),
     ...periodChanges(values, range, anchor, bounds, hero.value, lastDay),
     carriedBy: carriedByOf(days, hero.value, hero.standing),
-    figures: [figure('resting_heart_rate'), figure('daily_hrv'), breathing].filter(shown),
+    figures: [figure('resting_heart_rate'), figure('daily_hrv'), breathingRead(q, base).figure].filter(shown),
     stretch: stretchOf(q, range, bounds.from, lastDay),
     days,
     method: {
