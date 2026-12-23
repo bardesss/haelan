@@ -486,6 +486,7 @@ describe('standingOfChange', () => {
   it.each([
     [-800, -300, 200, 'more'], [100, -300, 200, 'within'], [300, 500, 900, 'less'], [-300, 0, 500, 'other'],
     [300, -500, 0, 'other'], [-300, -900, -500, 'less'], [1000, 500, 900, 'more'], [200, -300, 200, 'within'],
+    [-1000, 0, 0, 'more'], [1000, 0, 0, 'more'], [0, 0, 0, 'within'],
   ] as const)('stands %i against %i to %i as %s', (change, low, high, standing) => {
     expect(standingOfChange(change, low, high)).toBe(standing)
   })

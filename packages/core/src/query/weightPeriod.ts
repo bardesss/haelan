@@ -106,9 +106,11 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
 /**
  * Where a change stands against the usual ones. `other` is the opposite way from every usual change,
  * where a usual reaching exactly to zero counts as one-sided; `less` is the same way but smaller.
+ * A usual of exactly zero has no side to be opposite to, so any change against it is `more`.
  */
 export function standingOfChange(change: number, low: number, high: number): ChangeStanding {
   if (low <= change && change <= high) return 'within'
+  if (low === 0 && high === 0) return 'more'
   if ((change < 0 && low >= 0) || (change > 0 && high <= 0)) return 'other'
   if ((0 < change && change < low) || (high < change && change < 0)) return 'less'
   return 'more'
