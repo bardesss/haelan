@@ -67,6 +67,12 @@ describe('PersonQuery.healthEvents', () => {
     ])
   })
 
+  it('answers an ECG stored without a result, its rate with it', () => {
+    ecg('e1', '2026-08-12', '09:00', { value: null })
+    rate('2026-08-12', '09:00', 72)
+    expect(q().healthEvents(AUGUST)).toMatchObject([{ id: 'e1', kind: 'ecg', result: null, heartRateBpm: 72 }])
+  })
+
   it('never answers a mood, a symptom, an ovulation test or a period', () => {
     for (const kind of ['mood', 'symptom', 'ovulation_test', 'menstrual_period']) observe(kind, kind, '2026-08-12', '09:00', { value: 'X' })
     expect(q().healthEvents(AUGUST)).toEqual([])

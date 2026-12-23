@@ -46,6 +46,12 @@ interface ObservationSpec {
    * needs its own leaf name for `resultClassification` rather than sharing that one field.
    */
   valuePath?: string
+  /**
+   * Only read for `value: 'field'`: write the row with a null value when the leaf is missing, empty
+   * or not a string, rather than no row. Set for ECG, where the recording happened whether or not
+   * it was classified. An ovulation test without a result has nothing to say, so it stays unset.
+   */
+  keepWithoutValue?: true
 }
 
 const SPEC_BY_ID: Readonly<Record<string, ObservationSpec>> = {
@@ -66,7 +72,9 @@ const SPEC_BY_ID: Readonly<Record<string, ObservationSpec>> = {
   // entry here, since every such type is one of the five below by construction of the catalogue,
   // so a miss means this map fell out of sync with catalogue.ts rather than a payload shape to
   // shrug off.
-  electrocardiogram: { kind: 'ecg_classification', clock: 'interval', value: 'field', valuePath: 'resultClassification' },
+  electrocardiogram: {
+    kind: 'ecg_classification', clock: 'interval', value: 'field', valuePath: 'resultClassification', keepWithoutValue: true,
+  },
 }
 
 export function mapObservations(input: MapObservationsInput): ObservationRow[] {
@@ -147,6 +155,7 @@ export function mapObservations(input: MapObservationsInput): ObservationRow[] {
     } else if (spec.value === 'field') {
       const raw = valueAt(payload, spec.valuePath ?? t.valuePath)
       if (typeof raw === 'string' && raw !== '') pushRow(raw, 0)
+      else if (spec.keepWithoutValue) pushRow(null, 0)
     } else {
       const raw = valueAt(payload, spec.valuePath ?? t.valuePath)
       const elements = Array.isArray(raw) ? raw : []

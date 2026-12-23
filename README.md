@@ -513,19 +513,25 @@ works. Measured on the author's database, upgrading from the pre-M5d schema: **2
 MB handed back**, taking the file from 891 MB to 247 MB. The app stalls for those 21 seconds rather
 than stopping, and it happens once - the boots after it find too little dead space to bother.
 
-**This release costs one rebuild as well.** Workout detail pages read fields the session mapper
-used to drop on the floor - the automatic splits, the pause markers, moving time, the workout's own
-name - so the mapping version moves from 4 to 5 and every person's derived rows are rebuilt from
-the raw archive on the first boot after the upgrade. That is the point of spending it: the archive
+**The release that added workout detail pages cost one rebuild as well.** Those pages read
+fields the session mapper used to drop on the floor - the automatic splits, the pause markers,
+moving time, the workout's own name - so the mapping version moved from 4 to 5 and every person's
+derived rows were rebuilt from the raw archive on the first boot after the upgrade. That is the point of spending it: the archive
 still holds the full payload of every workout you have ever synced, so the runs you recorded last
 year become as detailed as the ones you record tomorrow, with nothing re-fetched from the provider.
 
-What it costs is set by how much archive you have, not by what changed in this release, because a
-rebuild reads every archived payload back and re-derives from it either way. **One rebuild has ever
+**Upgrading past 2.24.2 costs one rebuild.** An ECG that was stored without a result used to be left
+out of the ECG and rhythm alerts on the Health page, and is now listed there as "Result not
+recognised". The mapping version moves from 5 to 6 so that recordings already in the archive are
+listed too, with nothing re-fetched from the provider. Every person is rebuilt once, whether or not
+they have such an ECG.
+
+What a rebuild costs is set by how much archive you have, not by what changed in the release,
+because a rebuild reads every archived payload back and re-derives from it either way. **One rebuild has ever
 been timed on this project**, the M5d-A one above: 11 minutes 36 seconds on 1.6 million sample rows
 over 741 days. The author's instance has grown since that measurement was taken and now holds
 2,138,327 sample rows, 15,982 archived payloads and 434 sessions - about a third more rows - and no
-rebuild has been timed at that size. Scaling the one measured figure by that growth puts this one a
+rebuild has been timed at that size. Scaling the one measured figure by that growth puts one a
 little over 15 minutes, which is an extrapolation from a single measurement rather than something
 anybody has observed, and it is the only basis this README has for a number. A smaller history is
 quicker in proportion; a slower disk is not.

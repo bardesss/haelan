@@ -77,5 +77,12 @@
  * The distinction reaches a new upload without a rebuild, because ingest maps and writes it at the
  * point it arrives. What a bump would buy is a re-map of history, and history has nothing to
  * re-map: the field did not exist when those workouts were sent.
+ *
+ * 6: an ECG that arrives without a result gets its `ecg_classification` row, with a null value.
+ *    Under 5 it had a session and a heart rate sample and no such row, so the Health page's card
+ *    of ECG results and rhythm alerts, which reads those rows, left the recording out. Unlike the
+ *    two declined above, this changes what an already archived body maps to. How many households
+ *    hold such a body is not known: the case was found by reading the mapper, not in real data.
+ *    The bump is what lists the ones already archived rather than only those synced from now on.
  */
-export const MAPPING_VERSION = 5
+export const MAPPING_VERSION = 6
