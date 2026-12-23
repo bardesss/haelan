@@ -24,7 +24,7 @@ import { WeightHero } from './weight/WeightHero.js'
 import { useBodyLabel } from './weight/labels.js'
 import { usePutBack } from './weight/usePutBack.js'
 
-const EXPORT_METRICS = ['weight', 'body_fat']
+const EXPORT_METRICS = ['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass']
 // Last year's line comes with the period read, smoothed; the raw days useLastYear reads would not compare.
 const LAST_YEAR_GROUPS: readonly MetricGroup[] = []
 const datesOf = ({ period }: WeightPeriodData) => datesBetween(period.from, period.to)

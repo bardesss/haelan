@@ -1015,10 +1015,20 @@ describe('GET /weight/period', () => {
   it('keeps a year under 250 kB', async () => {
     const { h, token } = await started()
     seedBody(h, '2021-01-01', '2025-12-31')
+    h.app.haelan.instance.db.transaction(() => {
+      let i = 0
+      for (let d = '2021-01-01'; d <= '2025-12-31'; d = shiftLocalDate(d, 1)) {
+        seedDailyAgg(h, d, 'lean_mass', 'last', 59_137 - i * 2 + (i % 3) * 173)
+        seedDailyAgg(h, d, 'body_water', 'last', 41_213 - i + (i % 5) * 119)
+        seedDailyAgg(h, d, 'bone_mass', 'last', 3_337 + (i % 2) * 61)
+        i += 1
+      }
+    })
     const response = await get(h, token, '/weight/period?range=year&anchor=2025-06-01')
     expect(response.statusCode).toBe(200)
     const body: WeightPeriod = response.json()
-    expect([body.readings.length, body.months.length, body.parts.length]).toEqual([365, 60, 3])
+    expect([body.readings.length, body.months.length, body.parts.length]).toEqual([365, 60, 5])
+    expect(body.parts.map((part) => part.points.length)).toEqual([365, 365, 365, 365, 365])
     expect(Buffer.byteLength(response.body)).toBeLessThan(250_000)
   })
 })

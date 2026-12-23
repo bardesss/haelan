@@ -238,6 +238,13 @@ describe('what it is made of', () => {
     expect(texts('.dash-caption')).toEqual([caption])
   })
 
+  it.each([['en', 'Your scale estimates these figures.'], ['nl', 'Je weegschaal schat deze cijfers.']])(
+    'does not set lean mass against a fat in kg that is not shown (%s)', (lng, said) => {
+      made(scaleParts().filter((part) => part.metric !== 'fat_mass'), 'month', lng)
+      expect(texts('.figure-row-label')).toHaveLength(4)
+      expect(texts('.dash-caption')).toEqual([said])
+    })
+
   it('says nothing of lean mass beside water and bone alone', () => {
     made([...MONTH.parts, ...scaleParts().slice(3)])
     expect(texts('.figure-row-label')).toEqual(['Body fat', 'Body fat', 'The rest', 'Body water', 'Bone mass'])
@@ -455,10 +462,10 @@ describe('the page', () => {
     expect(container.textContent).not.toMatch(added)
   })
 
-  it('exports the last weight and body fat of each day', async () => {
+  it('exports the last value of every measured figure of each day', async () => {
     await page({ period: weightPeriod() })
     const exported = new URLSearchParams(container.querySelector('a[href*="/export?"]')!.getAttribute('href')!.split('?')[1])
-    expect(exported.getAll('metric')).toEqual(['weight', 'body_fat'])
+    expect(exported.getAll('metric')).toEqual(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
     expect(exported.get('agg')).toBe('last')
   })
 
