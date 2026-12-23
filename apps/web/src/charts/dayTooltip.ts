@@ -1,6 +1,7 @@
 import type { ECElementEvent } from 'echarts'
 import { annotates, escapeHtml, tip } from './base.js'
 import type { Annotation, DayMarks } from './base.js'
+import type { PointNotes } from './pointNotes.js'
 import type { Translate } from '../format.js'
 
 /**
@@ -24,6 +25,8 @@ export interface DayTooltipInput {
   lastYear?: readonly (number | null)[]
   /** A reference line under its own label (Sparkline's `reference`); undefined without one. */
   reference?: { values: readonly (number | null)[], label: string }
+  /** Words about single points (pointNotes.ts), one entry per value; undefined for a strip without any. */
+  pointNotes?: PointNotes
   episodic: boolean
   /** The accessible table's own value-column header, reused verbatim as the tooltip's label. */
   unit: string
@@ -53,7 +56,7 @@ export function dayTooltip(
   input: DayTooltipInput,
   event: Pick<ECElementEvent, 'componentType'> & { dataIndex?: number },
 ): string {
-  const { marks, labels, values, excluded, annotations, trend, hasTrend, lastYear, reference, episodic, unit, format, t } = input
+  const { marks, labels, values, excluded, annotations, trend, hasTrend, lastYear, reference, pointNotes, episodic, unit, format, t } = input
   const index = event.dataIndex
 
   if (event.componentType === 'markPoint') {
@@ -112,7 +115,36 @@ export function dayTooltip(
   //
   // `format` is the caller's own formatter here, so a metric whose display unit is produced
   // outside this file still arrives as text rather than as markup.
-  return lines.map(escapeHtml).join('<br/>')
+  const html = lines.map(escapeHtml)
+  const note = pointNotes?.[index]
+  // Under the value it is about, before the lines beside it. A sentence, where every other line is a
+  // few words, so it wraps: echarts sets a tooltip in one line per break, wider than a phone here.
+  if (note !== undefined) {
+    html.splice(2, 0, tip`<span style="display:inline-block;max-width:240px;white-space:normal">${note}</span>`)
+  }
+  return html.join('<br/>')
+}
+
+// The gap echarts keeps between the pointer and a tooltip, on both axes, and the two pixels it adds to the width.
+const TOOLTIP_GAP = 20
+const TOOLTIP_SLACK = 2
+
+/**
+ * Where a tooltip with a note goes, in pixels from the chart's top left. echarts flips a tooltip to
+ * the pointer's other side when it runs past the chart's own right edge; a figure row's strip on a
+ * phone is narrower than a sentence, so it always flipped, and off the screen's left edge. This is
+ * echarts' own placement, moved sideways no further than keeps the whole tooltip on the screen.
+ */
+export function notedTooltipPosition(o: {
+  point: readonly [number, number], content: readonly [number, number], view: readonly [number, number]
+  chartLeft: number, screenWidth: number
+}): [number, number] {
+  const [x, y] = o.point
+  const [width, height] = o.content
+  const left = x + width + TOOLTIP_GAP + TOOLTIP_SLACK > o.view[0] ? x - width - TOOLTIP_GAP : x + TOOLTIP_GAP
+  const top = y + height + TOOLTIP_GAP > o.view[1] ? y - height - TOOLTIP_GAP : y + TOOLTIP_GAP
+  const onScreen = Math.max(0, Math.min(o.chartLeft + left, o.screenWidth - width))
+  return [onScreen - o.chartLeft, top]
 }
 
 /**

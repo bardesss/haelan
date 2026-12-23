@@ -29,6 +29,9 @@ export interface PeriodStripPoint {
   standing: GlanceStanding | null
   judged: Judged
   days: number
+  /** How many of `days` rest on the intraday average rather than the device's own daily summary (the
+   *  series read's `filled`): 1 on such a day, the count on a week with an average. Absent for none. */
+  filledDays?: number
 }
 export type PeriodReason = 'no-data' | 'too-few-days' | 'thin-usual' | null
 export interface PeriodFigure {
@@ -74,6 +77,8 @@ export interface PeriodFigureInput {
   lastDay: string
   values: ReadonlyMap<string, number>
   dailyBands: ReadonlyMap<string, Baseline | null>
+  /** The dates of `values` filled from the intraday average; none for a figure that has no such days. */
+  filled?: ReadonlySet<string>
   per?: 'day' | 'week' | 'period'
   additive: boolean
 }
@@ -152,9 +157,12 @@ export function changeOf(
   return { from: span.from, to: span.to, value, delta: current !== null && value !== null ? current - value : null }
 }
 
+const NONE_FILLED: ReadonlySet<string> = new Set()
+
 export function periodFigureOf(input: PeriodFigureInput): PeriodFigure {
   const { range, values, lastDay, direction } = input
   const per = input.per ?? 'day'
+  const filled = input.filled ?? NONE_FILLED
   const bounds = periodBounds(range, input.anchor)
   // A per-period figure is scaled to the whole period, running or not, so a running month's usual
   // and value are a whole month's worth; it is judged only once the month is over.
@@ -192,7 +200,12 @@ export function periodFigureOf(input: PeriodFigureInput): PeriodFigure {
 
   const point = (span: DateSpan, v: number | null, band: GlanceBaseline | null, n: number): PeriodStripPoint => {
     const st = standingOf(v, band, false)
-    return { from: span.from, to: span.to, value: v, band, standing: st, judged: judge(st, direction), days: n }
+    // Left off a point without a filled day, and off one without a value: there is nothing to qualify.
+    const filledDays = v === null || filled.size === 0 ? 0 : datesIn(span).filter((d) => filled.has(d)).length
+    return {
+      from: span.from, to: span.to, value: v, band, standing: st, judged: judge(st, direction), days: n,
+      ...(filledDays > 0 && { filledDays }),
+    }
   }
 
   // A day point is that day's own value against that day's own band, never scaled: a per-week

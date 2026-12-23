@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { dayTooltip } from '../src/charts/dayTooltip.js'
+import { dayTooltip, notedTooltipPosition } from '../src/charts/dayTooltip.js'
 import type { DayTooltipInput } from '../src/charts/dayTooltip.js'
 import { dayMarks } from '../src/charts/base.js'
 import { formatMetricValue } from '../src/format.js'
@@ -47,6 +47,15 @@ describe('the sparkline tooltip', () => {
   it('names the day and the value, labelled by the same header the table column carries', () => {
     expect(dayTooltip(input(), { componentType: 'series', dataIndex: 0 }))
       .toBe('2026-08-10<br/>Steps: 9,000')
+  })
+
+  // Said on a line of its own, after the value it is about and before the lines beside it, and
+  // escaped like every other part of the string.
+  it("puts a point's own note on a line after its value, and on no other point", () => {
+    const pointNotes = [undefined, undefined, 'estimated <b>']
+    const noted = dayTooltip(input({ pointNotes, hasTrend: true, trend: [9000, null, 8700, null, null] }), { componentType: 'series', dataIndex: 2 })
+    expect(noted.replace(/<span[^>]*>/, '<span>')).toBe('2026-08-12<br/>Steps: 8,600<br/><span>estimated &lt;b&gt;</span><br/>Trend: 8,700')
+    expect(dayTooltip(input({ pointNotes }), { componentType: 'series', dataIndex: 0 })).toBe('2026-08-10<br/>Steps: 9,000')
   })
 
   it('says no reading for a silent day rather than printing the literal null', () => {
@@ -140,5 +149,27 @@ describe('the sparkline tooltip', () => {
       (options ? t(key, options) : t(key)).toUpperCase()
     expect(dayTooltip(input({ t: shoutingT }), { componentType: 'series', dataIndex: 1 }))
       .toBe('2026-08-11<br/>STEPS: NO READING')
+  })
+})
+
+// echarts places a tooltip by the chart's own width, and a figure row's strip on a phone is narrower
+// than a sentence: left to itself it flips to the far side of the finger and off the screen.
+describe('where a tooltip with a note goes', () => {
+  // A 160px strip whose left edge is 40px into a 375px screen, and a tooltip 180px wide.
+  const at = (x: number, o: { left?: number, screen?: number, chart?: number } = {}) => notedTooltipPosition({
+    point: [x, 15], content: [180, 90], view: [o.chart ?? 160, 30], chartLeft: o.left ?? 40, screenWidth: o.screen ?? 375,
+  })
+
+  it('keeps the whole tooltip on the screen, on either side', () => {
+    for (const [x, left] of [[10, 40], [150, 40], [10, 210], [150, 210]] as const) {
+      const [offset] = at(x, { left })
+      expect(left + offset).toBeGreaterThanOrEqual(0)
+      expect(left + offset + 180).toBeLessThanOrEqual(375)
+    }
+  })
+
+  it('goes where echarts puts any other tooltip when there is room', () => {
+    expect(at(100, { left: 300, screen: 1440, chart: 400 })).toEqual([120, -95])
+    expect(at(350, { left: 300, screen: 1440, chart: 400 })).toEqual([150, -95])
   })
 })

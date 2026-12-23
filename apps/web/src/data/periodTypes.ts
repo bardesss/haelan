@@ -23,6 +23,9 @@ export interface PeriodStripPoint {
   standing: GlanceStanding | null
   judged: Judged
   days: number
+  /** How many of `days` rest on the intraday average rather than the device's own daily summary (the
+   *  series read's `filled`): 1 on such a day, the count on a week with an average. Absent for none. */
+  filledDays?: number
 }
 
 export type PeriodReason = 'no-data' | 'too-few-days' | 'thin-usual' | null
