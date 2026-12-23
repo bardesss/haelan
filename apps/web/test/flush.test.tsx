@@ -34,22 +34,16 @@ function LateGreeting() {
  * start until the first has resolved AND React has re-rendered with the result - and in the window
  * between those, nothing is in flight and the page still says exactly what it said before.
  *
- * The gate here is opened by a timer rather than directly by the first query's data, and that is
- * the one liberty this fixture takes: it makes the window wide enough to span two pumps every
- * time, instead of only on a machine where the scheduling happens to land that way. The window
- * itself is not invented - it is the same window, and 30ms is barely twice a pump.
+ * The gate here is opened by the test rather than directly by the first query's data, and that is
+ * the one liberty this fixture takes: it holds the window open for as long as the test is looking
+ * at it. A timer cannot do that. This used to be a 30ms one, and a machine that stalled for longer
+ * than that opened the gate before flush() had taken its samples (#506).
  */
-function GatedChain() {
+function GatedChain({ gateOpen }: { gateOpen: boolean }) {
   const me = useQuery({ queryKey: ['me'], queryFn: () => Promise.resolve('p1') })
-  const [gateOpen, setGateOpen] = useState(false)
-  useEffect(() => {
-    if (me.data === undefined) return undefined
-    const timer = setTimeout(() => { setGateOpen(true) }, 30)
-    return () => { clearTimeout(timer) }
-  }, [me.data])
   const workout = useQuery({
     queryKey: ['workout'],
-    enabled: gateOpen,
+    enabled: gateOpen && me.data !== undefined,
     queryFn: () => Promise.resolve('Morning run'),
   })
   return <span>{workout.data ?? 'Loading'}</span>
@@ -89,17 +83,21 @@ describe('the flush helpers', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    act(() => {
+    const render = (gateOpen: boolean) => act(() => {
       root!.render(
-        <QueryClientProvider client={queryClient}><GatedChain /></QueryClientProvider>,
+        <QueryClientProvider client={queryClient}><GatedChain gateOpen={gateOpen} /></QueryClientProvider>,
       )
     })
+    render(false)
 
     await flush(queryClient, () => container!.innerHTML)
     expect(container.textContent, 'flush() returned before the gated query ran').toBe('Loading')
+    // Not because nothing had happened yet: the first query is done, and only the gate is left.
+    expect(queryClient.getQueryData(['me'])).toBe('p1')
 
     // ...and the condition-based helper gets it right on the same tree, which is the remedy this
     // gap points a caller at rather than a hypothetical stricter flush().
+    render(true)
     await pumpUntil(() => container!.textContent === 'Morning run', 'the gated query')
     expect(container.textContent).toBe('Morning run')
   })
