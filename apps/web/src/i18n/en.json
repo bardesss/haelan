@@ -396,6 +396,12 @@
       "readings_one": "{{count}} reading",
       "readings_other": "{{count}} readings",
       "chartLabel": "Body fat through {{period}}"
+    },
+    "period": {
+      "columns": {
+        "weighIn": "Weigh-in",
+        "smoothed": "Smoothed weight"
+      }
     }
   },
   "activity": {

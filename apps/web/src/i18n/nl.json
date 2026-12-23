@@ -396,6 +396,12 @@
       "readings_one": "{{count}} meting",
       "readings_other": "{{count}} metingen",
       "chartLabel": "Vetpercentage in {{period}}"
+    },
+    "period": {
+      "columns": {
+        "weighIn": "Weging",
+        "smoothed": "Afgevlakt gewicht"
+      }
     }
   },
   "activity": {
