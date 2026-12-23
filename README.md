@@ -69,8 +69,8 @@ mirror is the only place minute-level history stays available at that resolution
 Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Notes: sleep with
 stages and nap detection, resting heart rate and HRV, SpO2 with its daily range, steps,
 active minutes and every workout, with a page behind each night and each workout. There is also an
-intraday chart, a weight trend, and period-over-period insight cards that withhold themselves, each
-with its own reason, when the data behind them is thin.
+intraday chart, and a weight page that says whether your weight is changing and calls no change good
+or bad.
 
 Sleep, Activity, Recovery and Health read a week, a month, three months or a year as a period. Each
 figure is the period's average, or its total where a sum means something, set against its usual,
