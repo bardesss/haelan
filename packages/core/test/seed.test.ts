@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
+import { sourceIdOf } from '../src/store/sources.ts'
 import { seedArchive, localMidnightMs, routedRunLengthTolerance } from '../src/testing/seed.ts'
 import {
   rawPayloads, samples, daily, sessions, sessionSegments, sessionRoutes, observations, sources,
@@ -719,14 +720,14 @@ describe('seedArchive', () => {
     const uploads = weighRun(true).filter((p) => massTypes.includes(p.dataType))
     expect(new Set(uploads.map((p) => p.dataType))).toEqual(new Set(massTypes))
     for (const { dataType, requestParams, body } of uploads) {
-      expect(requestParams).toEqual({ source: COMPANION_SOURCE, dataType })
       const { dataPoints, dataSource } = JSON.parse(body)
+      expect(requestParams).toEqual({ source: COMPANION_SOURCE, dataType, dataSource: sourceIdOf('p1', dataSource) })
       expect(dataPoints).toHaveLength(1)
       expect(dataSource.platform).toBe('HEALTH_CONNECT')
     }
   }, 60_000)
 
-  it("has the scale's masses on the Weight page after a rebuild, in place of the rest", () => {
+  it("has the scale's masses on the Weight page after a rebuild, in place of the rest, from the phone", () => {
     const dir = mkdtempSync(join(tmpdir(), 'haelan-seed-masses-'))
     const instance = openHaelan(dir)
     try {
@@ -741,6 +742,9 @@ describe('seedArchive', () => {
       const { parts } = new PersonQuery(instance.db, 'p1').weightPeriod({ range: 'month', anchor: '2026-08-31', today: '2026-09-06' })
       expect(parts.map((part) => part.metric)).toEqual(['body_fat', 'fat_mass', 'lean_mass', 'body_water', 'bone_mass'])
       for (const part of parts) expect(part.points.map((p) => p.localDate)).toEqual(parts[0]!.points.map((p) => p.localDate))
+      const phone = instance.db.select().from(sources).where(eq(sources.displayName, 'Phone')).all()
+      expect(phone).toHaveLength(1)
+      expect(instance.archive.lastFetchedByDataSource('p1', COMPANION_SOURCE).map((row) => row.dataSource)).toEqual([phone[0]!.id])
     } finally {
       instance.close()
       rmSync(dir, { recursive: true, force: true })

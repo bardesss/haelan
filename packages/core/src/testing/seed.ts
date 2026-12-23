@@ -53,7 +53,9 @@
 // produces the same bytes today and a year from now, which is the property both this unit's
 // rehearsal and the next unit's screenshots depend on.
 //
-// Floors and total-calories are the two exceptions to every `put` call above: the catalogue gives
+// Three kinds of payload are exceptions to every `put` call above. The scale's masses are uploads
+// from the phone app, which Google has no type for, so `putUpload` archives them the way the ingest
+// route does. Floors and total-calories are the other two: the catalogue gives
 // them no `list` filter at all - `filterMember` is null, and `dailyRollUp` is the only action that
 // answers a per-day figure for either - so they cannot go through `listRequestParams`, which
 // assumes a filter exists to build. `putRollups`, below, mirrors client.ts's own
@@ -72,6 +74,7 @@ import { localDateOf } from '../derive/localDay.ts'
 import { rollupRangeCapDays } from '../sync/runRollupJob.ts'
 import { COMPANION_SOURCE } from '../store/rawArchive.ts'
 import type { RawArchive } from '../store/rawArchive.ts'
+import { sourceIdOf } from '../store/sources.ts'
 import { irregularWeighIns, scaleMassesOf } from './weighIns.ts'
 import type { RollupWindow, SleepStage } from './payloads.ts'
 import { body, dailyPoint, dailyRollupBody, intervalPoint, nextDay, samplePoint, sleepPoint } from './payloads.ts'
@@ -944,13 +947,13 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   }
 
   // One reading as the ingest route archives an upload. Google has no such type to fetch, so a list
-  // request here would record a call nobody can make. The row names no source id: that comes from the
-  // instance's source registry, which a seed that only writes the archive does not have.
+  // request here would record a call nobody can make. The row names its source, which is how the
+  // status panel tells the phone's devices from Google's.
   const putUpload = (t: DataType, atMs: number, value: string): void => {
     input.archive.put({
       personId: input.personId,
       dataType: t.id,
-      requestParams: { source: COMPANION_SOURCE, dataType: t.id },
+      requestParams: { source: COMPANION_SOURCE, dataType: t.id, dataSource: sourceIdOf(input.personId, PHONE_DATA_SOURCE) },
       fetchEpisodeId: randomUUID(),
       windowStartMs: atMs,
       windowEndMs: atMs + 1,

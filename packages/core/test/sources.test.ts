@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
-import { SourceRegistry } from '../src/store/sources.ts'
+import { SourceRegistry, sourceIdOf } from '../src/store/sources.ts'
 import { sources } from '../src/db/schema/index.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 
@@ -27,6 +27,11 @@ describe('SourceRegistry', () => {
     const rows = ctx.db.select().from(sources).all()
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ id, personId: 'p1', displayName: 'Sense 2', kind: 'device' })
+  })
+
+  it('works the id out from the person and the payload alone, and never changes it', () => {
+    expect(sourceIdOf('p1', fitbitWatch)).toBe('9d2fbcacbdfff0a56cd633cb807790f6')
+    expect(registry.resolve('p1', fitbitWatch, 1000)).toBe(sourceIdOf('p1', fitbitWatch))
   })
 
   it('returns the same id for the same source rather than accumulating rows', () => {
