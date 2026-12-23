@@ -33,7 +33,7 @@ import { useShortcutKeys } from '../ui/shortcuts.js'
  * action and must not cost a sheet.
  */
 export function ControlRow({
-  controls, sources, exportPath, trendNote = false, yearCompare = false,
+  controls, sources, exportPath, yearCompare = false,
 }: {
   controls: PageControlsState
   sources: string[]
@@ -41,13 +41,7 @@ export function ControlRow({
   // the link is left out rather than rendered with no href.
   exportPath?: string
   /**
-   * For a page whose tiles carry change badges: says once, under the controls, what every badge's
-   * percentage compares. Each badge still carries its own exact numbers as its tooltip and spoken
-   * text (StatTile); this is the sentence a reader needs before pointing at any of them.
-   */
-  trendNote?: boolean
-  /**
-   * For a page whose tiles can draw the same days a year earlier: offers the toggle for it, here
+   * For a page whose chart can draw the same days a year earlier: offers the toggle for it, here
    * and in the phone's period sheet. Left off on a page with nothing to compare (Notes).
    */
   yearCompare?: boolean
@@ -110,9 +104,7 @@ export function ControlRow({
     />
   )
 
-  const note = trendNote && <p className="control-row-note">{t('controlRow.trendNote')}</p>
-
-  // Only on a page whose tiles draw the comparison, and never on Day, where a tile has no line.
+  // Only on a page whose chart draws the comparison, and never on Day, which has no line.
   const canCompare = yearCompare && controls.tab !== 'day' && controls.setCompareYear !== undefined
   const compareToggle = canCompare && (
     <button type="button" className="button compare-toggle" aria-pressed={controls.compareYear === true}
@@ -144,7 +136,6 @@ export function ControlRow({
         </div>
         <PeriodSheet controls={controls} sources={sources} exportPath={exportPath} label={period} yearCompare={yearCompare}
           open={sheetOpen} onClose={() => setSheetOpen(false)} />
-        {note}
       </div>
     )
   }
@@ -224,7 +215,6 @@ export function ControlRow({
           </a>
         )}
       </div>
-      {note}
     </div>
   )
 }

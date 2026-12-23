@@ -79,11 +79,15 @@ const values = (series: Series) => series.data
 const circles = () => values(option().series.find((s) => s.type === 'scatter')!)
 const lines = () => option().series.filter((s) => s.type === 'line' && s.lineStyle?.type !== 'dashed')
 const lastYearLines = () => option().series.filter((s) => s.type === 'line' && s.lineStyle?.type === 'dashed')
-const tooltip = (dataIndex: number, componentType = 'series') => option().tooltip[0]!.formatter([{ componentType, dataIndex }])
+/** What a reader sees: the no-break spaces are asserted once, on their own. */
+const seen = (text: string) => text.replaceAll('\u00a0', ' ')
+const rawTooltip = (dataIndex: number, componentType = 'series') => option().tooltip[0]!.formatter([{ componentType, dataIndex }])
+const tooltip = (dataIndex: number, componentType = 'series') => seen(rawTooltip(dataIndex, componentType))
 const click = (event: { componentType: string, dataIndex: number }) =>
   act(() => { (instance() as unknown as { trigger: (name: string, event: unknown) => void }).trigger('click', event) })
 const headers = () => [...container.querySelectorAll('thead th')].map((cell) => cell.textContent)
-const rows = () => [...container.querySelectorAll('tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent))
+const cells = () => [...container.querySelectorAll('tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent))
+const rows = () => cells().map((row) => row.map(seen))
 
 function draw(width = 900, height = 250): string {
   const drawn = echarts.init(null, undefined, { renderer: 'svg', ssr: true, width, height })
@@ -210,6 +214,8 @@ describe('the weight axis', () => {
     expect(tooltip(0)).toContain('Weging: 85,4 kg')
     expect(tooltip(0)).toContain('Afgevlakt gewicht: 85,5 kg')
     expect(rows()[0]).toEqual(['2026-12-01', '85,4 kg', '85,5 kg', ''])
+    expect(rawTooltip(0)).toContain('85,4\u00a0kg')
+    expect(cells()[0]![1]).toBe('85,4\u00a0kg')
   })
 
   it('draws without a single weigh-in', () => {

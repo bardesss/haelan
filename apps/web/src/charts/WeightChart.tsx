@@ -7,8 +7,7 @@ import { ChartFigure } from './ChartFigure.js'
 import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
 import type { LinePoint } from '../data/periodTypes.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatNumber } from '../format.js'
-import { kg as kgText } from '../pages/weight/weightText.js'
+import { formatLocalDate, formatNumber, kg as kgText } from '../format.js'
 import { useIsPhone } from '../ui/breakpoint.js'
 
 type Props = {
@@ -119,9 +118,7 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
     dates, values: days.map((day) => day.reading), excluded, annotations, excludedText: t('charts.absence.excluded'),
   }), [dates, days, excluded, annotations, t])
 
-  // With a plain space: a table's cell may wrap where the hero's value may not.
-  const kg = useCallback((grams: number | null, absent: string) =>
-    (grams === null ? absent : kgText(grams, language).replace('\u00a0', ' ')), [language])
+  const kg = useCallback((grams: number | null, absent: string) => (grams === null ? absent : kgText(grams, language)), [language])
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)

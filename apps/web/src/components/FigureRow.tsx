@@ -4,7 +4,7 @@
 // the dashboard gauge's scale, the usual band in the middle fifth, so "inside" and "outside" read the
 // same on every page. A strip of the last days replaces the bar where the trend is the point.
 // `band` takes a figure's baseline as the server sends it; a thin one draws no bar at all, since a
-// band from three nights looks exactly as authoritative as one from sixty (bandFrom's rule).
+// band from three nights looks exactly as authoritative as one from sixty.
 import { Children, useId } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../i18n/index.js'

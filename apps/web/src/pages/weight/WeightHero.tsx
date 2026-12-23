@@ -4,10 +4,11 @@ import { useTranslation } from '../../i18n/index.js'
 import { Card } from '../../components/Card.js'
 import { BasisContext } from '../../components/basis.js'
 import type { WeightPeriodData } from '../../data/periodTypes.js'
+import { kg } from '../../format.js'
 import { thisPeriod } from '../detail/periodText.js'
 import type { Emphasised } from '../detail/periodText.js'
 import { EmphasisedText } from '../period/EmphasisedText.js'
-import { asOfWords, changeLine, kg, lastLine, usualLine, yearAgoLine } from './weightText.js'
+import { asOfWords, changeLine, lastLine, usualLine, yearAgoLine } from './weightText.js'
 
 /**
  * The Weight page's lead: PeriodHero's markup with the chart across the card under the words, and

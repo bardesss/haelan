@@ -119,7 +119,7 @@ describe('Sparkline', () => {
   const labels = ['2026-08-01', '2026-08-02', '2026-08-03']
   // What an exclusion actually looks like once it has applied, and the fixture every excluded case
   // in this file used to get wrong: deriveDay deletes the excluded metric's daily row, /series then
-  // omits that day, and the page's denseSeries turns the omission back into a position holding
+  // omits that day, and the page's dense array turns the omission back into a position holding
   // null. Pairing an excluded date with a values array that still contains its number described
   // only the window before the derive caught up, which is precisely the window in which the
   // exclusion had NOT taken effect.

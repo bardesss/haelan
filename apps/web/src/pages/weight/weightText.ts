@@ -1,5 +1,5 @@
 import type { BodyFigure, ChangeUsual, PeriodHeader, PeriodRange, WeightPeriodData } from '../../data/periodTypes.js'
-import { formatNumber, formatShortDate, formatWeekdayDate } from '../../format.js'
+import { formatNumber, formatShortDate, formatWeekdayDate, kg } from '../../format.js'
 import type { Translate } from '../../format.js'
 import { emphasise, plainText, thisPeriod } from '../detail/periodText.js'
 import type { Emphasised } from '../detail/periodText.js'
@@ -10,11 +10,6 @@ import type { Emphasised } from '../detail/periodText.js'
 const NBSP = '\u00a0'
 
 const oneDecimal = (value: number, language: string) => formatNumber(value, 1, language, '')
-
-/** Grams as they are printed: "80.9 kg", "80,9 kg". */
-export function kg(grams: number, language: string): string {
-  return `${oneDecimal(grams / 1000, language)}${NBSP}kg`
-}
 
 /** A weight or a part of it, by the unit it came in: "24.1 kg", "28.4 %". */
 export function bodyValue(unit: BodyFigure['unit'], value: number, language: string, t: Translate): string {

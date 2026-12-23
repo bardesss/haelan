@@ -46,7 +46,6 @@
     "pickDate": "Pick a date",
     "sources": "Sources",
     "compareYear": "Compare with last year",
-    "trendNote": "Each percentage compares the later half of that card's readings with the earlier half.",
     "sourceAll": "All sources",
     "downloadTotals": "Download daily totals",
     "periodSheetTitle": "Period",
@@ -69,10 +68,6 @@
       "close": "Close a dialog",
       "note": "The period keys work on pages that have a period to step. None of these keys do anything while you are typing in a field."
     }
-  },
-  "lastYear": {
-    "value": "Last year: {{value}}",
-    "none": "Nothing recorded a year earlier"
   },
   "status": {
     "title": "Status",
@@ -167,7 +162,6 @@
     "annotate": "Exclude or add a note",
     "to": "to",
     "loading": "Loading",
-    "trendBasis": "change is the mean of the last {{recent}} readings against the first {{earlier}}",
     "absent": "—"
   },
   "errorState": {
@@ -198,15 +192,6 @@
   "againstUsual": {
     "below": "{{amount}} below your {{days}}-day average",
     "above": "{{amount}} above your {{days}}-day average"
-  },
-  "insightCard": {
-    "current": "This period",
-    "previous": "Previous period",
-    "summary": "{{current}} on average ({{currentFrom}} to {{currentTo}}) against {{previous}} on average in the previous period ({{previousFrom}} to {{previousTo}}), a change of {{delta}}.",
-    "thinCoverage": {
-      "title": "Not enough device coverage to summarise",
-      "detail": "This device did not record enough of these days to compare them. Wearing it more consistently closes this gap; waiting longer will not."
-    }
   },
   "recovery": {
     "title": "Recovery",
@@ -375,27 +360,7 @@
   "weight": {
     "title": "Weight",
     "units": {
-      "kilograms": "Weight in kilograms",
-      "kg": "kg",
-      "percent": "Percent",
-      "percentShort": "%"
-    },
-    "insights": {
-      "weight": "Weight, this period against the last"
-    },
-    "weight": {
-      "label": "Weight",
-      "basis": "mean, {{readings}} this period",
-      "readings_one": "{{count}} reading",
-      "readings_other": "{{count}} readings",
-      "chartLabel": "Weight through {{period}}"
-    },
-    "bodyFat": {
-      "label": "Body fat",
-      "basis": "mean, {{readings}} this period",
-      "readings_one": "{{count}} reading",
-      "readings_other": "{{count}} readings",
-      "chartLabel": "Body fat through {{period}}"
+      "kilograms": "Weight in kilograms"
     },
     "period": {
       "columns": {
@@ -990,10 +955,6 @@
       "count_one": "{{amount}} reading",
       "count_other": "{{amount}} readings"
     },
-    "event": {
-      "withNote": "{{kind}}: {{note}}",
-      "multiDay": "{{kind}}, started"
-    },
     "intradayBasis": {
       "thinned": "{{from}} readings thinned to {{to}} points",
       "full_one": "this {{count}} point is the reading",
@@ -1002,7 +963,6 @@
     "hypnogram": {
       "awakeNote": "Awake counts the awake stages drawn above and nothing else. The night's own awake minutes also count restless time and the gaps between the night's separate pieces, so that figure reads higher."
     },
-    "singleDayNote": "A single day has no trend to plot.",
     "bandToggle": {
       "hide": "Hide daily range",
       "show": "Show daily range"

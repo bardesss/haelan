@@ -59,8 +59,8 @@ export interface AdminDeps {
 
 /**
  * The `kind` harvested Google Health recovery scores are stored under. Re-exported from
- * `@haelan/core/recovery-index` rather than declared here: `apps/web/src/data/dayAnnotations.ts`
- * needs the same string, to keep a harvested score from marking every chart on every page (see
+ * `@haelan/core/recovery-index` rather than declared here: `apps/web/src/data/useAnnotations.ts`
+ * needs the same string, to keep a harvested score out of the lists of events (see
  * RECOVERY_HARVEST_EVENT_KIND's own comment).
  */
 export const HARVEST_KIND = RECOVERY_HARVEST_EVENT_KIND

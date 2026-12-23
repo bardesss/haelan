@@ -3,10 +3,10 @@ import type { ReactNode } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { Card } from '../../components/Card.js'
 import type { PeriodRange, WeightReading } from '../../data/periodTypes.js'
-import { formatWeekdayDate } from '../../format.js'
+import { formatWeekdayDate, kg } from '../../format.js'
 import { monthName } from '../detail/periodText.js'
 import { ExpandableList } from '../period/ExpandableList.js'
-import { bodyValue, kg } from './weightText.js'
+import { bodyValue } from './weightText.js'
 
 const keyOf = (reading: WeightReading) => reading.localDate
 const monthOf = (reading: WeightReading) => reading.localDate.slice(0, 7)

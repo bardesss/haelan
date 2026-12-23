@@ -33,7 +33,7 @@ export interface DayTooltipInput {
   /**
    * Already resolved by the caller to `formatValue` or the `formatMetricValue` default, so the
    * canvas and the table cannot disagree about a unit: Activity's distance plots millimetres and
-   * displays kilometres, Weight's card plots grams and displays kilograms, and a tooltip going
+   * displays kilometres, Weight's strips plot grams and display kilograms, and a tooltip going
    * through the catalogue default for either prints a number in a unit nothing on the card names.
    * The day's own reading comes with its index; the lines beside it come without one.
    */

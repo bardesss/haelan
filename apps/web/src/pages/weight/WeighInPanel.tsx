@@ -1,10 +1,11 @@
 import { useTranslation } from '../../i18n/index.js'
 import { dashboardLink } from '../../controls/deepLink.js'
 import type { BodyMetric, WeightReading } from '../../data/periodTypes.js'
+import { kg } from '../../format.js'
 import { formatLongDate } from '../dashboard/glanceText.js'
 import { PointPanel } from '../period/PointPanel.js'
 import type { PutBackState } from './usePutBack.js'
-import { bodyValue, kg } from './weightText.js'
+import { bodyValue } from './weightText.js'
 
 /**
  * One weigh-in's panel, the same from its circle and from its row: what the scale read that day, the

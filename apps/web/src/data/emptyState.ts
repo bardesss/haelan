@@ -69,11 +69,8 @@ export function wornOn(metric: string, point: SeriesPoint): boolean | null {
  * A third state, `insufficient`, lived here until M3e-2 marked it for removal: no caller in
  * apps/web ever passed a baseline, since Dashboard.tsx withholds one on purpose (a thin baseline
  * should blank the band a chart draws rather than the lines themselves), so the branch could
- * never fire through this function. Its copy used to live on as a suppressed insight card's own
- * `thin-days` reason (InsightCard.tsx), reusing the `emptyState.insufficient` translation key
- * verbatim without ever calling this function; the hide-empty-cards feature retired that branch
- * too, so `thin-days` now renders nothing and the `insufficient` key is gone from both catalogues.
- * This paragraph stays as the record of why `emptyStateFor` has three kinds and not four.
+ * never fire through this function. This paragraph stays as the record of why `emptyStateFor` has
+ * three kinds and not four.
  */
 export function emptyStateFor(
   metric: string, points: SeriesPoint[] | undefined, excludedTypes: readonly string[] = [],
@@ -87,14 +84,6 @@ export function emptyStateFor(
   const dataType = dataTypeForMetric(metric)
   if (dataType !== null && excludedTypes.includes(dataType)) return 'not_synced'
 
-  // A one day range with a value is deliberately not read here at all, even though MetricCard
-  // knows it (its own `oneDayRange` prop): this function answers "is there nothing to show", and
-  // a one day range with a value has something to show, a number with no chart worth drawing
-  // beside it. That is not the same question, and folding it in here once meant the early return
-  // below MetricCard takes for every kind in this union discarded the StatTile, its delta and the
-  // basis line along with the chart, on a range where none of the three had anything wrong with
-  // them. MetricCard reads `oneDayRange` itself and hands it to `children`, which is the one place
-  // that can swap out the chart alone and leave the rest of the card standing.
   if (points === undefined || points.length === 0) return 'no_data'
 
   // Only the rows that can answer the coverage question get a vote, and a metric with no such

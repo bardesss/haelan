@@ -367,15 +367,13 @@ const HAS_ABSENCE_CHART: Record<string, boolean> = {
   Nutrition: false, Notes: false, Settings: false, Account: false,
 }
 
-// Whether a page carries any chart (and, riding on the same StatTile/MetricCard machinery, any
-// delta) at all. Settings has neither: it is a table, not a metric page, so "names every chart"
-// and "states the window every delta compared" have nothing to check on it and are gated here by
-// name rather than by leaving Settings out of `pages` entirely, the same instinct HAS_ABSENCE_CHART
+// Whether a page carries any chart at all. Settings has none: it is a table, not a metric page, so
+// "names every chart" has nothing to check on it and is gated here by name rather than by
+// leaving Settings out of `pages` entirely, the same instinct HAS_ABSENCE_CHART
 // above already states for a narrower case (a page with charts that just do not draw absences).
-// Notes joins Settings here for the same reason: a list of notes and events is not a metric card,
-// so it draws no StatTile and no delta either. Nutrition joins both: its single EmptyState is not
-// a metric card either, and unlike Notes and Settings it draws no query of any kind (its own doc
-// comment says why), so there is nothing here for it to summarise a change against. Read as
+// Notes joins Settings here for the same reason: a list of notes and events is no chart.
+// Nutrition joins both with its single EmptyState and no query of any kind (its own doc comment
+// says why). Read as
 // `=== false` at each call site, not `!value`, for the same reason HAS_ABSENCE_CHART is: an
 // unlisted page must run the assertion, not skip it by omission.
 const IS_CHART_PAGE: Record<string, boolean> = {
@@ -421,9 +419,8 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
   })
 
   // The Critical MetricCard shipped once it owned the Card shell: giving Card a basis unconditionally
-  // on top of a tile card that already prints one through its own StatTile put the same sentence on
-  // the page twice, the second copy carrying the delta clause the first lacked. Cards do not nest in
-  // this markup, so a non-greedy match up to the next closing section stays inside one card's own
+  // on top of a card that already prints it itself put the same sentence on the page twice.
+  // Cards do not nest in this markup, so a non-greedy match up to the next closing section stays inside one card's own
   // subtree.
   it('draws at most one basis line per card', () => {
     const cards = [...html.matchAll(/<section class="card"[^>]*>[\s\S]*?<\/section>/g)].map((m) => m[0])

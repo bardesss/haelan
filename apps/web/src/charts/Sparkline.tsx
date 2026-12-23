@@ -168,8 +168,8 @@ export function Sparkline({
   // its own.
   standingUnit?: string
   // Dense over the range the reader asked for, one entry per calendar day, with null where nothing
-  // was reported: denseSeries (useSeries.ts) is what every caller builds them with, and its own
-  // comment says why a points array straight off /series is not enough. A day with no position on
+  // was reported: a caller builds them from the period's own days (datesBetween,
+  // pageShell.ts), since a read answers only the days that reported. A day with no position on
   // this axis cannot be marked, and an applied exclusion is exactly a day /series stops answering
   // for, so a sparse pair here silently loses the mark, the reason and the table row for the one
   // day the reader acted on.
@@ -230,10 +230,9 @@ export function Sparkline({
   excluded?: string[]
   onPointClick?: (localDate: string) => void
   // Dense over the same `labels` axis as `values`, one entry per calendar day with null where the
-  // trend has nothing to draw (packages/core/src/query/trend.ts's trendOf only emits a point for a
-  // day carrying a real reading, so a day between two sparse readings is null here exactly as it is
-  // in `values`). Undefined for every caller but Weight's weight card: PersonQuery.trend was
-  // specced and built for that one card and had no consumer until this prop.
+  // trend has nothing to draw (the server's line has a point only for a day carrying a real reading,
+  // so a day between two sparse readings is null here exactly as it is in `values`). Undefined for
+  // every caller but the Weight page's part strips.
   //
   // Drawn as a second series rather than folded into `values`, and drawn UNDER it (first in the
   // `series` array below, so echarts paints it before the reading series and the readings land on
@@ -342,18 +341,14 @@ export function Sparkline({
   }), [labels, values, excluded, annotations, t])
 
   // Whether there is a trend to draw, not merely whether a caller passed the prop. `trend` is a
-  // dense array built from a query, so it is defined and all-null in three ordinary states: while
-  // /trend is still in flight, after it failed, and when trendOf legitimately emitted nothing
-  // because the range holds fewer than TREND_MIN_POINTS readings (packages/core/src/query/trend.ts).
-  // Branching on `trend !== undefined` treated all three as "a trend line is on the chart" and
-  // switched the readings to bare symbols with their own line hidden, so a two reading range, or a
-  // /trend that 500ed, drew two disconnected dots under a smooth line that was never painted, with
-  // nothing on the card saying why. With nothing to draw, this chart is exactly the chart every
-  // other Sparkline caller gets.
+  // dense array, so it can be defined and all-null. Branching on `trend !== undefined` would treat
+  // that as "a trend line is on the chart" and switch the readings to bare symbols with their own
+  // line hidden: disconnected dots under a line that was never painted, with nothing on the card
+  // saying why. With nothing to draw, this chart is exactly the chart every other Sparkline caller gets.
   const hasTrend = trend !== undefined && trend.some((v) => v !== null)
   const stretches = useMemo(() => (hasTrend ? stretchesOf(trend, breaks) : episodic ? stretchesOf(values, breaks) : null),
     [hasTrend, trend, episodic, values, breaks])
-  // Drawn only when a year earlier holds something; the tile says so in words when it holds nothing.
+  // Drawn only when a year earlier holds something; with nothing there the strip is this year's alone.
   const comparing = lastYear !== undefined && lastYear.some((v) => v !== null)
   const referenced = reference !== undefined && reference.values.some((v) => v !== null) ? reference : undefined
 
@@ -366,10 +361,9 @@ export function Sparkline({
     formatValue ? formatValue(value, absent, index) : formatMetricValue(value, metric, i18n.language, absent)
 
   // A ref, not `build` dependencies, and for the reason useChart's own pointRef exists: the
-  // tooltip reads `formatValue`, `t` and the language, and `formatValue` is a fresh arrow on every
-  // render at two call sites (Activity.tsx's distance card, Weight.tsx's weight card). In `build`'s
-  // dependency array those would dispose and re-initialise the chart on every render, which is the
-  // exact defect chart-lifecycle.test.tsx guards. The formatter runs on hover, long after the
+  // tooltip reads `formatValue`, `t` and the language, and `formatValue` may be a fresh arrow on
+  // every render. In `build`'s dependency array those would dispose and re-initialise the chart on
+  // every render, which is the exact defect chart-lifecycle.test.tsx guards. The formatter runs on hover, long after the
   // option was set, so reading the ref at that moment hands it the current values anyway.
   const tooltipRef = useRef<DayTooltipInput | null>(null)
   const opensRef = useRef(opensDay)
@@ -535,8 +529,7 @@ export function Sparkline({
         // reading, and lineStyle opacity 0 (the same idiom IntradayHeartRate uses to hide a
         // stacking helper series) keeps its own jagged line from also being drawn under the smooth
         // one. Unchanged (a plain connected line, no symbols) when there is no trend line to draw,
-        // which is every caller but Weight's weight card and, on that card, every range whose own
-        // trend query has not answered with a real point (see hasTrend above).
+        // which is every caller but the Weight page's part strips on Week and Month (see hasTrend above).
         showSymbol: hasTrend || dots || lone, ...(dots && { symbol: 'circle' }),
         // Every reading taken by hand keeps its dot: echarts drops some once the axis is crowded, a month on a phone.
         ...(dots && episodic && { showAllSymbol: true }),
@@ -619,10 +612,10 @@ export function Sparkline({
     // useChart keys its stale-tap reset on `build`'s identity, and the resolvers below (onClick,
     // describe) index into `labels` - so a `labels` that can change without `build` changing is a
     // stored tap replayed against data the chart no longer draws, the exact defect 75878d3 exists
-    // to prevent. That never happened only because denseSeries (data/useSeries.ts) returns
-    // `labels` and `values` from one call, so their identities move together, and because `marks`
-    // is memoised over `labels` as well; both are facts about today's call sites, not about this
-    // component. Memoise `labels` separately anywhere and the bug returns with every test green.
+    // to prevent. That never happened only because a caller builds `labels` and
+    // `values` together, so their identities move together, and because `marks` is memoised over
+    // `labels` as well; the first is a fact about today's call sites, not about this component.
+    // Memoise `labels` separately anywhere and the bug returns with every test green.
     // Listing it makes the safety this chart's own, at no cost: `marks` already changes with it.
   }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, stretches, straightTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, shifts])
 

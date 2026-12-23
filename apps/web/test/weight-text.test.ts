@@ -4,7 +4,7 @@ import type { BodyFigure, ChangeUsual, PeriodHeader, PeriodRange, PeriodWindow, 
 import type { Translate } from '../src/format.js'
 import { plainText, windowPhrase } from '../src/pages/detail/periodText.js'
 import type { Emphasised } from '../src/pages/detail/periodText.js'
-import { changeWords, kg, lastLine, usualWords, yearAgoLine } from '../src/pages/weight/weightText.js'
+import { changeWords, lastLine, usualWords, yearAgoLine } from '../src/pages/weight/weightText.js'
 import { weightPeriod } from './fixtures/weightPeriod.js'
 
 const translate = { en: initI18n('en').t as unknown as Translate, nl: initI18n('nl').t as unknown as Translate }
@@ -29,13 +29,6 @@ const WINDOWS: Record<Exclude<PeriodRange, 'year'>, PeriodWindow> = {
 }
 const weight = (overrides: Partial<BodyFigure> = {}): BodyFigure => ({ ...MONTH.weight!, ...overrides })
 const usual = (overrides: Partial<ChangeUsual> = {}): ChangeUsual => ({ ...MONTH.usual!, ...overrides })
-
-describe('kg', () => {
-  it.each([[84700, 'en', '84.7'], [84700, 'nl', '84,7'], [80000, 'en', '80.0'], [0, 'nl', '0,0']])(
-    'prints %i grams in %s with one decimal and a no-break space', (grams, language, printed) => {
-      expect(kg(grams, language)).toBe(`${printed}${NB}kg`)
-    })
-})
 
 const SINCE = '2026-03-12'
 const CHANGES: [string, Partial<BodyFigure>, PeriodHeader, string, string][] = [

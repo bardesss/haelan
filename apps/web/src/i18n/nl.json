@@ -46,7 +46,6 @@
     "pickDate": "Kies een datum",
     "sources": "Bronnen",
     "compareYear": "Vergelijk met vorig jaar",
-    "trendNote": "Elk percentage vergelijkt de tweede helft van de metingen op die kaart met de eerste helft.",
     "sourceAll": "Alle bronnen",
     "downloadTotals": "Dagtotalen downloaden",
     "periodSheetTitle": "Periode",
@@ -69,10 +68,6 @@
       "close": "Een venster sluiten",
       "note": "De periodetoetsen werken op pagina's met een periode om door te bladeren. Geen van deze toetsen doet iets terwijl je in een veld typt."
     }
-  },
-  "lastYear": {
-    "value": "Vorig jaar: {{value}}",
-    "none": "Een jaar eerder niets vastgelegd"
   },
   "status": {
     "title": "Status",
@@ -167,7 +162,6 @@
     "annotate": "Uitsluiten of een notitie toevoegen",
     "to": "tot en met",
     "loading": "Laden",
-    "trendBasis": "verandering is het gemiddelde van de laatste {{recent}} metingen tegenover de eerste {{earlier}}",
     "absent": "—"
   },
   "errorState": {
@@ -198,15 +192,6 @@
   "againstUsual": {
     "below": "{{amount}} onder je gemiddelde over {{days}} dagen",
     "above": "{{amount}} boven je gemiddelde over {{days}} dagen"
-  },
-  "insightCard": {
-    "current": "Deze periode",
-    "previous": "Vorige periode",
-    "summary": "{{current}} gemiddeld ({{currentFrom}} tot en met {{currentTo}}) tegenover {{previous}} gemiddeld in de vorige periode ({{previousFrom}} tot en met {{previousTo}}), een verandering van {{delta}}.",
-    "thinCoverage": {
-      "title": "Onvoldoende dekking van het apparaat om samen te vatten",
-      "detail": "Dit apparaat heeft niet genoeg van deze dagen geregistreerd om ze te vergelijken. Vaker dragen dicht dit gat, langer wachten niet."
-    }
   },
   "recovery": {
     "title": "Herstel",
@@ -375,27 +360,7 @@
   "weight": {
     "title": "Gewicht",
     "units": {
-      "kilograms": "Gewicht in kilogram",
-      "kg": "kg",
-      "percent": "Percentage",
-      "percentShort": "%"
-    },
-    "insights": {
-      "weight": "Gewicht, deze periode tegenover de vorige"
-    },
-    "weight": {
-      "label": "Gewicht",
-      "basis": "gemiddelde, {{readings}} deze periode",
-      "readings_one": "{{count}} meting",
-      "readings_other": "{{count}} metingen",
-      "chartLabel": "Gewicht in {{period}}"
-    },
-    "bodyFat": {
-      "label": "Vetpercentage",
-      "basis": "gemiddelde, {{readings}} deze periode",
-      "readings_one": "{{count}} meting",
-      "readings_other": "{{count}} metingen",
-      "chartLabel": "Vetpercentage in {{period}}"
+      "kilograms": "Gewicht in kilogram"
     },
     "period": {
       "columns": {
@@ -990,10 +955,6 @@
       "count_one": "{{amount}} meting",
       "count_other": "{{amount}} metingen"
     },
-    "event": {
-      "withNote": "{{kind}}: {{note}}",
-      "multiDay": "{{kind}}, gestart"
-    },
     "intradayBasis": {
       "thinned": "{{from}} metingen teruggebracht tot {{to}} punten",
       "full_one": "dit {{count}} punt is de meting",
@@ -1002,7 +963,6 @@
     "hypnogram": {
       "awakeNote": "Wakker telt alleen de wakkere fasen die hierboven getekend zijn. De wakkere minuten van de nacht tellen daarnaast onrustige tijd en de gaten tussen de losse delen van de nacht mee, dus dat getal ligt hoger."
     },
-    "singleDayNote": "Eén dag laat geen trend zien.",
     "bandToggle": {
       "hide": "Dagbereik verbergen",
       "show": "Dagbereik tonen"

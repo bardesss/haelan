@@ -27,7 +27,7 @@ export interface PageControlsState {
   // not started yet. A baseline anchored on a date that has not happened has nothing behind it,
   // which is the case this exists for (`to` is a Month or Year view's calendar end, not the last
   // day anything could have happened), but the floor at `from` matters just as much as the cap at
-  // `today`: useInsight sends this value as one end of a `from`/`to` pair, and requireRange in
+  // `today`: useLastYear is sent this value as the end of a `from`/`to` pair, and requireRange in
   // packages/core/src/query/personQuery.ts refuses any request where `from` is after `to`. A cap
   // with no floor inverted into exactly that refusal the moment a period lay entirely in the
   // future (the stepper in ControlRow.tsx, or a hand typed date, reaches one in a single step) --
@@ -41,7 +41,7 @@ export interface PageControlsState {
   // actually shows.
   historicalTo: string
   /**
-   * Whether the tiles also draw the same days a year earlier (`?compare=year`). In the URL like
+   * Whether a page's chart also draws the same days a year earlier (`?compare=year`). In the URL like
    * the range, so it follows the reader from page to page and survives a reload. Optional so a
    * caller building controls by hand (a test's stub) is not made to name it.
    */
@@ -102,7 +102,7 @@ export function usePageControls(): PageControlsState {
     // datesFor), so clamping today to at most `to` and at least `from`, in either order, lands on
     // the same value; capping first reads closer to "today, unless the period has already ended".
     historicalTo: today > to ? to : today < from ? from : today,
-    // Off on a Day range, where a tile draws no line to compare against.
+    // Off on a Day range, which draws no line to compare against.
     compareYear: controls.tab !== 'day' && new URLSearchParams(search).get('compare') === 'year',
     // Replaces rather than pushes: it changes how the period is drawn, not which period it is,
     // the same ruling the stepper takes.

@@ -8,7 +8,7 @@ import type { PeriodAxis } from './barAxis.js'
 import { weightAxis } from './WeightChart.js'
 import type { WeightPeriodData } from '../data/periodTypes.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatNumber, formatWithUnit } from '../format.js'
+import { formatNumber, kg } from '../format.js'
 import { useIsPhone } from '../ui/breakpoint.js'
 
 type Months = WeightPeriodData['months']
@@ -64,8 +64,6 @@ export function WeightMonths({ months, label }: { months: Months, label: string 
   const slots = useMemo(() => monthSlots(months), [months])
   const axis = useMemo(() => monthsAxis(slots.map((slot) => slot.month), language), [slots, language])
 
-  const kg = useCallback((grams: number | null) => formatWithUnit(
-    grams, '', (value) => formatNumber(value / 1000, 1, language, ''), t('weight.units.kg')), [language, t])
   const monthName = useCallback((month: string) => monthText(month, language, { month: 'long', year: 'numeric' }), [language])
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
@@ -78,7 +76,7 @@ export function WeightMonths({ months, label }: { months: Months, label: string 
         formatter: (params) => {
           const slot = slots[(Array.isArray(params) ? params[0] : params)?.dataIndex ?? -1]
           if (slot === undefined || slot.mean === null) return ''
-          return [monthName(slot.month), line('average', kg(slot.mean)), line('weighIns', String(slot.readings))].map(escapeHtml).join('<br/>')
+          return [monthName(slot.month), line('average', kg(slot.mean, language)), line('weighIns', String(slot.readings))].map(escapeHtml).join('<br/>')
         },
       },
       xAxis: {
@@ -96,13 +94,13 @@ export function WeightMonths({ months, label }: { months: Months, label: string 
         itemStyle: { color: tokens.series }, lineStyle: { width: STROKE.series, color: tokens.series },
       }],
     }
-  }, [months, slots, axis, kg, monthName, language, t])
+  }, [months, slots, axis, monthName, language, t])
 
   const { host, style } = useChart(build, isPhone ? HEIGHT.phone : HEIGHT.wide)
   return (
     <ChartFigure label={label} host={host} style={style} table={{
       columns: [t('weight.period.allYears.columns.month'), t('weight.period.allYears.columns.average'), t('weight.period.allYears.columns.weighIns')],
-      rows: months.map((month) => [monthName(month.month), kg(month.mean), month.readings]),
+      rows: months.map((month) => [monthName(month.month), kg(month.mean, language), month.readings]),
     }} />
   )
 }

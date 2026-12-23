@@ -145,14 +145,6 @@ describe('ControlRow', () => {
     expect(container!.querySelectorAll('.stepper .icon-button')).toHaveLength(2)
   })
 
-  it('says what the change badges compare only on a page that asks for it', () => {
-    mount(withQuery(<ControlRow controls={stubControls()} sources={['merged']} trendNote />))
-    expect(container!.querySelector('.control-row-note')?.textContent)
-      .toBe("Each percentage compares the later half of that card's readings with the earlier half.")
-    act(() => { root?.render(<I18nProvider lng="en">{withQuery(<ControlRow controls={stubControls()} sources={['merged']} />)}</I18nProvider>) })
-    expect(container!.querySelector('.control-row-note')).toBeNull()
-  })
-
   // One act() per key press, so each key's own effect is flushed and observed on its own.
   describe('the period keys', () => {
     const press = (key: string, init: KeyboardEventInit = {}, target: EventTarget = document.body) => {

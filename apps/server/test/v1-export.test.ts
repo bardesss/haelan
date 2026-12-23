@@ -323,13 +323,13 @@ describe('GET /export', () => {
     expect(response.json().error.message).toContain('hart_rate')
   })
 
-  // apps/web's four other range builders (baselinePath, seriesPath, nightsPath, insightPath) all
+  // apps/web's other range builders (baselinePath, seriesPath, nightsPath) all
   // route `source` through sourceParam, which omits the web app's own all sources sentinel rather
   // than sending it literally. exportPathFor did not: it set `source=all` unconditionally, and
   // requireSource in packages/core/src/query/personQuery.ts knows no source called 'all', only
   // registered device ids plus 'merged' and 'provider'. The result was every data page's download
-  // link 400ing on the default view while every chart above it, built through one of the other
-  // four functions, rendered fine. Omitting `source` entirely, the way a fixed link now does,
+  // link 400ing on the default view while every chart above it, built through one of the
+  // others, rendered fine. Omitting `source` entirely, the way a fixed link now does,
   // still answers 200 (the case two above this one, 'writes each row once when the same metric is
   // asked for twice': its own query string carries no source param at all).
   it('answers 400 for the web app\'s own all sources sentinel rather than treating it as a real source', async () => {

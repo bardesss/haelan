@@ -83,6 +83,7 @@ export function usePeriodShell<D extends object>(o: {
   const range = { from: controls.from, to: controls.to, source }
 
   // Only a new payload makes new dates, so a page may pass a fresh arrow: a chart disposes itself on a new array.
+  // So `heroDatesOf` may read the payload only: anything else it read would not make new dates when it changed.
   const heroDates = useMemo(() => (data === undefined ? NO_DATES : (o.heroDatesOf ?? dailyDates)(data)), [data])
   const overlaid = controls.tab === 'week' || controls.tab === 'month'
   const lastYear = useLastYear(o.lastYearGroups, { ...range, to: controls.historicalTo }, heroDates, controls.compareYear === true && overlaid)

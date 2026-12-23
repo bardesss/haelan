@@ -297,11 +297,10 @@ export const RECOVERY_METRIC_SOURCES: readonly RecoveryMetricSource[] = [
  * than a schema change).
  *
  * Shared here, a browser-safe module, rather than kept only in admin.ts: `apps/web/src/data/
- * dayAnnotations.ts` needs to name it too. A harvested score is real household data worth keeping,
+ * useAnnotations.ts` needs to name it too. A harvested score is real household data worth keeping,
  * but it is not something that happened to the person that day the way a note or an illness event
- * is, and every chart on every page marking a day an `events` row falls on would otherwise grow a
- * marker for each of the (up to) sixty scores one harvest run writes - sixty markers on every chart
- * in the app for what is, to every one of those charts, unrelated data.
+ * is, and one harvest run writes up to sixty of them, so the web leaves them out of every list of
+ * events.
  */
 export const RECOVERY_HARVEST_EVENT_KIND = 'google_recovery_score'
 

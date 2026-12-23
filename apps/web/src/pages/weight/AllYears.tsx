@@ -4,9 +4,9 @@ import { Card } from '../../components/Card.js'
 import { BasisContext } from '../../components/basis.js'
 import { WeightMonths } from '../../charts/WeightMonths.js'
 import type { WeightMonth, WeightPeriodData } from '../../data/periodTypes.js'
+import { kg } from '../../format.js'
 import { emphasise } from '../detail/periodText.js'
 import { EmphasisedText } from '../period/EmphasisedText.js'
-import { kg } from './weightText.js'
 
 /** Fewer months than this is no history to draw. */
 const MIN_MONTHS = 3

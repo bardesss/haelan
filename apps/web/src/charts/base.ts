@@ -195,9 +195,9 @@ export interface DayMarks { atValue: ValueMark[]; atDate: DateMark[] }
  * at all, and the reader sees a marked, explained gap instead of a day that quietly disappeared.
  *
  * `dates` must be dense over the range the reader asked for, not just the days that reported, or
- * an applied exclusion has no index to be drawn at either: `denseSeries` (useSeries.ts) is what
- * every caller builds them with. A date this chart is not drawing is dropped rather than placed,
- * the same membership rule the per chart lookups have carried since the two month positioning fix.
+ * an applied exclusion has no index to be drawn at either: a caller builds
+ * them from the period's own days (`datesBetween`, pageShell.ts). A date this chart is not drawing is
+ * dropped rather than placed, the same membership rule the per chart lookups have carried since the two month positioning fix.
  *
  * `excludedText` is folded into an excluded gap's own text so the canvas says the same sentence
  * the accessible table's note cell does for that date, rather than two independently assembled
@@ -314,9 +314,8 @@ export function dayPointDate(
  * than let a second, byte-identical copy sit beside it (`dayTooltip.ts` and `dayPointDate` above
  * are the other two).
  *
- * `episodic`, `trend` and `hasTrend` all default to off, which is every caller but Weight's
- * weight card: see Sparkline's own comments on these three props for what each means and why only
- * one metric on the whole dashboard needs them.
+ * `episodic`, `trend` and `hasTrend` all default to off, which is every caller but the
+ * Weight page's part strips: see Sparkline's own comments on these three props for what each means.
  */
 export function dayTableRows(input: {
   values: readonly (number | null)[]

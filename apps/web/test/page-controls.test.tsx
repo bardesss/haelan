@@ -176,7 +176,7 @@ describe('usePageControls', () => {
   })
 
   // M3 phase review B2: a Month or Year view's `to` is the period's calendar end, which is in the
-  // future for all but the last day of the period. A baseline or an insight window anchored on it
+  // future for all but the last day of the period. A baseline or a last year's window anchored on it
   // read the tomorrows of a period still in progress as though they had already happened.
   describe('historicalTo', () => {
     it('is today, not the calendar end, when the range reaches into the future', () => {
@@ -210,7 +210,7 @@ describe('usePageControls', () => {
 
     // Round 2 of the same defect: capping at today alone is not enough. A period that has not
     // started yet has `from` itself after today, and a `to` capped at today with no floor would
-    // fall behind `from`, inverting the range useInsight sends. requireRange in
+    // fall behind `from`, inverting the range useLastYear sends. requireRange in
     // packages/core/src/query/personQuery.ts refuses any from-after-to request with a 400, so this
     // is not only a display glitch: it is a real 400 reachable in one stepper click.
     it('is the range\'s own start, not today, when the whole range has not started yet', () => {
@@ -221,7 +221,7 @@ describe('usePageControls', () => {
       expect(seen!.to).toBe('2026-10-31')
       expect(seen!.historicalTo).toBe('2026-10-01')
       // The invariant this whole field exists to keep: whatever the period, historicalTo never
-      // falls before `from`, or every caller that pairs it with `from` (useInsight) would be one
+      // falls before `from`, or every caller that pairs it with `from` (useLastYear) would be one
       // future period away from sending a range the server refuses.
       expect(seen!.from <= seen!.historicalTo).toBe(true)
       vi.useRealTimers()
