@@ -1,6 +1,6 @@
 // The one place that still uses androidx.security:security-crypto, which is deprecated as a whole and
 // gets no further releases. It reads what app versions up to 0.12 wrote. The library, this file and
-// the suppression go together, once phones have had time to update.
+// the suppression go together, once phones have had time to update (#555).
 @file:Suppress("DEPRECATION")
 
 package com.haelan.android
