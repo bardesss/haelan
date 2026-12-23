@@ -141,6 +141,8 @@ describe('the weigh-ins and their line', () => {
     expect(lines()[0]!.connectNulls).toBe(true)
     const svg = draw()
     expect(paths(svg, MUTED)).toHaveLength(POINTS.length)
+    // Opaque, or the line shows through a circle; a scatter is see-through by default in echarts.
+    for (const circle of paths(svg, MUTED)) expect(circle).not.toContain('opacity')
     // One pen-down: the line is unbroken.
     expect(paths(svg, SERIES)).toHaveLength(1)
     expect(paths(svg, SERIES)[0]!.match(/M/g)).toHaveLength(1)
@@ -243,6 +245,31 @@ describe('last year', () => {
     }
     expect(circles().filter((v) => v !== null)).toHaveLength(POINTS.length)
     expectFittedAxis(lastYear.map((p) => p.line))
+  })
+
+  // A filled dot, where a weigh-in is a hollow circle in the card's colour.
+  const lastYearDots = (svg: string) => [...svg.matchAll(/<path [^>]*>/g)].map(([path]) => path)
+    .filter((path) => path.includes(`fill="${MUTED}"`))
+
+  it('draws a single point as a small filled dot, and lists it', () => {
+    mount({ lastYear: [point('2025-12-09', 91000, 90000)] })
+    const svg = draw()
+    expect(lastYearDots(svg)).toHaveLength(1)
+    expect(paths(svg, MUTED).filter((path) => path.includes('fill="#000000"'))).toHaveLength(POINTS.length)
+    expectFittedAxis([90000, ...POINTS.map((p) => p.reading)])
+    expect(headers()).toContain('Last year')
+    expect(rows().find(([date]) => date === '2026-12-09')).toEqual(['2026-12-09', 'no reading', 'no reading', '90.0 kg', ''])
+    expect(tooltip(8)).toContain('Last year: 90.0 kg')
+  })
+
+  it('draws and lists a lone stretch beside a longer one', () => {
+    mount({ lastYear: [point('2025-12-01', 84000), point('2025-12-03', 84100), point('2025-12-20', 90000, 90000, true)] })
+    expect(lastYearLines()).toHaveLength(2)
+    const svg = draw()
+    expect(lastYearDots(svg)).toHaveLength(1)
+    expectFittedAxis([84000, 84100, 90000])
+    expect(rows().find(([date]) => date === '2026-12-20')).toEqual(['2026-12-20', '84.4 kg', '84.9 kg', '90.0 kg', ''])
+    expect(tooltip(19)).toContain('Last year: 90.0 kg')
   })
 
   it('has a column in the table and a line in the tooltip only when it is drawn', () => {

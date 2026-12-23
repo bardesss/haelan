@@ -28,6 +28,8 @@ const HEIGHT = { wide: 250, phone: 200 } as const
 
 // Smaller where the days are closer together than a circle is wide.
 const CIRCLE = { size: 8, dense: 5, denseFrom: 60 } as const
+/** A last year's point with no neighbour to draw a line to: filled and small, unlike a weigh-in. */
+const LONE_DOT = 4
 
 /** The y axis' steps in grams, times ten as often as needed: never under the 0.1 kg a tick prints. */
 const AXIS_STEPS = [100, 200, 500] as const
@@ -58,7 +60,7 @@ function onThisYear(points: LinePoint[], dates: string[]): LinePoint[] {
   return points.map((point) => ({ ...point, localDate: byDay.get(point.localDate.slice(5)) ?? point.localDate }))
 }
 
-/** A line needs two points; a stretch of one paints nothing. */
+/** A line needs two points; a stretch of one paints none. */
 const drawable = (segment: (number | null)[]) => segment.filter((value) => value !== null).length > 1
 
 /**
@@ -92,7 +94,7 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
 
   const segments = useMemo(() => lineSegments(points, dates).filter(drawable), [points, dates])
   const lastYearSegments = useMemo(
-    () => (lastYear === null ? [] : lineSegments(onThisYear(lastYear, dates), dates).filter(drawable)), [lastYear, dates])
+    () => (lastYear === null ? [] : lineSegments(onThisYear(lastYear, dates), dates)), [lastYear, dates])
   const comparing = lastYearSegments.length > 0
 
   // One entry per day, read by the circles, the tooltip and the table alike.
@@ -121,7 +123,7 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
-    const drawn = [...days.flatMap((day) => [day.reading, day.line]), ...lastYearSegments.flat()]
+    const drawn = days.flatMap((day) => [day.reading, day.line, day.lastYear])
       .filter((value): value is number => value !== null)
     const fitted = weightAxis(drawn)
     const dense = dates.length > CIRCLE.denseFrom
@@ -164,8 +166,9 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
         axisLabel: { ...base.axisLabel, show: fitted !== null, formatter: (value: number) => formatNumber(value / 1000, 1, language, '') },
       },
       series: [
-        // No symbol on either line: hovering a day would otherwise draw a dot that is no weigh-in.
-        ...lastYearSegments.map((data) => ({ type: 'line' as const, data, symbol: 'none', connectNulls: true, silent: true,
+        // No symbol on a line: hovering a day would otherwise draw a dot that is no weigh-in.
+        ...lastYearSegments.map((data) => ({ type: 'line' as const, data, connectNulls: true, silent: true,
+          ...(drawable(data) ? { symbol: 'none' } : { symbol: 'circle', symbolSize: LONE_DOT, showAllSymbol: true, itemStyle: { color: tokens.muted } }),
           lineStyle: { width: STROKE.sparkline, color: tokens.muted, type: 'dashed' as const } })),
         ...segments.map((data) => ({ type: 'line' as const, data, symbol: 'none', connectNulls: true, silent: true,
           lineStyle: { width: STROKE.series, color: tokens.series } })),
@@ -174,7 +177,7 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
         { type: 'scatter' as const, data: days.map((day) => day.reading), symbol: 'circle',
           symbolSize: dense ? CIRCLE.dense : CIRCLE.size, z: dense ? 2 : 4,
           // Filled with the card's own colour, which also makes its middle clickable.
-          itemStyle: { color: tokens.surface, borderColor: tokens.muted, borderWidth: STROKE.sparkline },
+          itemStyle: { color: tokens.surface, borderColor: tokens.muted, borderWidth: STROKE.sparkline, opacity: 1 },
           markPoint: { symbolSize: SYMBOL.excluded, itemStyle: { color: tokens.excluded },
             data: marks.atValue.map((mark) => ({ name: 'excluded', xAxis: mark.index, yAxis: mark.value })) },
           markLine: { symbol: 'circle', lineStyle: { color: tokens.stageAwake, type: 'dashed' as const },
