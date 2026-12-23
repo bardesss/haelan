@@ -1,6 +1,6 @@
 // Mirrors the wire shape of packages/core/src/query/periodFigure.ts, sleepPeriod.ts, activityPeriod.ts, recoveryPeriod.ts
-// and healthPeriod.ts (with vitalsCount.ts), after apps/server/src/routes/v1/period.ts rounds, re-judges and trims it,
-// field for field rather than imported: @haelan/core's root export pulls in better-sqlite3 and
+// and healthPeriod.ts (with vitalsCount.ts and healthEvents.ts), after apps/server/src/routes/v1/period.ts rounds,
+// re-judges and trims it, field for field rather than imported: @haelan/core's root export pulls in better-sqlite3 and
 // drizzle, which have no business in a browser bundle (the precedent is useNightPage.ts).
 import type { GlanceBaseline, GlanceStanding } from './useGlance.js'
 import type { SessionRate } from '@haelan/core/exercise-category'
@@ -260,6 +260,20 @@ export interface OtherReading {
   latest: { localDate: string, value: number }, days: number
 }
 
+/** An ECG or an irregular rhythm alert the device recorded. `result` and `heartRateBpm` are an ECG's, null when it has none. */
+export interface HealthEvent {
+  id: string
+  kind: 'ecg' | 'irregular_rhythm'
+  localDate: string
+  startedAtMs: number
+  startedAtOffsetMinutes: number
+  endedAtMs: number | null
+  endedAtOffsetMinutes: number | null
+  /** The classification as stored. */
+  result: string | null
+  heartRateBpm: number | null
+}
+
 export interface HealthPeriodData {
   period: PeriodHeader
   summary: VitalsSummary
@@ -274,5 +288,7 @@ export interface HealthPeriodData {
   /** Every counted day, oldest first; `[]` on 3 months and a year. */
   days: VitalsDay[]
   other: OtherReading[]
+  /** Newest local day first, on every range; no count or verdict above includes them. */
+  events: HealthEvent[]
   method: { baselineDays: number, minVitals: number }
 }

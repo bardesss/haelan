@@ -112,6 +112,22 @@ function seedBodyAgePerson(h: Harness, personId: string, vo2: number): void {
   }
 }
 
+// An ECG with its rate and a rhythm alert on 2026-02-01, for the Health overview's events.
+function seedEcgAndAlert(h: Harness, personId: string): void {
+  const sourceId = 'leaked-source-999999'
+  seedSource(h, personId, sourceId)
+  const startedAtMs = Date.parse('2026-02-01T08:00:00Z')
+  const row = {
+    personId, sourceId, startedAtMs, startedAtOffsetMinutes: 60, endedAtMs: startedAtMs + 30_000, endedAtOffsetMinutes: 60,
+    localDate: '2026-02-01', rawPayloadId: null,
+  }
+  h.app.haelan.instance.observations.writeMany([
+    { ...row, id: 'leaked-ecg-999999', kind: 'ecg_classification', value: 'ATRIAL_FIBRILLATION' },
+    { ...row, id: 'leaked-alert-999999', kind: 'irregular_rhythm', value: null },
+  ])
+  insertSample(h.app.haelan.instance.db, { personId, sourceId, metric: 'ecg_heart_rate', utcMs: startedAtMs, value: 999_999 })
+}
+
 interface RouteCase {
   name: string
   // The literal path pattern fastify registers, prefix included: what the route-coverage guard
@@ -619,7 +635,8 @@ const ROUTES: readonly RouteCase[] = [
     path: (p) => `/api/v1/p/${p}/health/period?range=month&anchor=2026-02-01`,
     seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: '2026-02-01', metric: 'resting_heart_rate', agg: 'last', value: 4242 }),
     // The other person's glucose is there for the readings taken by hand, a list of their own: the
-    // owner has none, so a leak shows as an entry.
+    // owner has none, so a leak shows as an entry. Their ECG and rhythm alert are there for the
+    // events in the same way.
     // They have three vitals, the fewest that count a day, so a leak can show in `days`.
     seedOther: (h, personId) => {
       for (let day = 0; day < 70; day += 1) {
@@ -629,14 +646,17 @@ const ROUTES: readonly RouteCase[] = [
         seedDaily(h, { personId, localDate, metric: 'respiratory_rate', agg: 'last', value: 999_999 })
         seedDaily(h, { personId, localDate, metric: 'blood_glucose', agg: 'last', value: 999_999 })
       }
+      seedEcgAndAlert(h, personId)
     },
     ownNeedle: '4242',
     otherNeedle: '999999',
     extraOwnAssertions: (body) => {
-      const { vitals, days, other } = body as { vitals: { metric: string, value: number, days: number }[], days: unknown[], other: unknown[] }
+      const { vitals, days, other, events } = body as {
+        vitals: { metric: string, value: number, days: number }[], days: unknown[], other: unknown[], events: unknown[]
+      }
       expect(vitals.map((f) => [f.metric, f.value, f.days])).toEqual([['resting_heart_rate', 4242, 1]])
       // One vital is too few to count a day.
-      expect([days, other]).toEqual([[], []])
+      expect([days, other, events]).toEqual([[], [], []])
     },
   },
 ]
