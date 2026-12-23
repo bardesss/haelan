@@ -3,6 +3,7 @@
 // happy-dom, and echarts/core mocked, for the reasons band-toggle.test.tsx's header gives: this
 // file mounts a real chart component and re-renders it, and nothing here needs zrender.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import * as echarts from 'echarts'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
@@ -535,6 +536,24 @@ describe('a sparkline with shaded spans', () => {
   })
 })
 
+describe('a strip with a dot per day', () => {
+  // echarts leaves symbols out of a line once its category axis is crowded, a verdict's colour with them.
+  it.each([[31, 200], [31, 500], [53, 300]])('draws every one of %i dots at %ipx wide', (days, width) => {
+    document.documentElement.style.setProperty('--negative', '#ff0000')
+    const dates = Array.from({ length: days }, (_, i) => new Date(Date.UTC(2026, 7, 1 + i)).toISOString().slice(0, 10))
+    act(() => {
+      root!.render(<I18nProvider lng="en"><Sparkline values={dates.map((_, i) => 50 + (i % 5))} labels={dates} label="strip" unit="u" metric="steps"
+        dots pointStandings={dates.map(() => 'above' as const)} /></I18nProvider>)
+    })
+    const chart = echarts.init(null, undefined, { renderer: 'svg', ssr: true, width, height: 64 })
+    chart.setOption({ ...(lastOption as object), animation: false })
+    const svg = chart.renderToSVGString()
+    chart.dispose()
+    document.documentElement.style.setProperty('--negative', '#000000')
+    expect(svg.match(/<path [^>]*fill="#ff0000"/g)).toHaveLength(days)
+  })
+})
+
 describe('Sparkline breaks', () => {
   type Series = { data: unknown[], connectNulls?: boolean, showSymbol?: boolean, silent?: boolean, lineStyle?: { opacity?: number } }
   const LABELS = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05', '2026-09-06']
@@ -597,6 +616,14 @@ describe('Sparkline breaks', () => {
 
   it('shows a stretch of one point as a dot', () => {
     expect(optionOf({ breaks: [5] }).series.map((s) => s.showSymbol)).toEqual([false, true, false])
+  })
+
+  it('leaves room for half a dot at the edges where a stretch of one point is drawn, and only there', () => {
+    const grid = (extra: Extra) => (optionOf(extra) as unknown as { grid: { left: number, right: number } }).grid
+    expect(grid({ breaks: [4] })).toMatchObject({ left: 0, right: 0 })
+    expect(grid({ breaks: [5] })).toMatchObject({ left: 3, right: 3 })
+    expect(grid({ values: [10, null, null, null, null, null] })).toMatchObject({ left: 3, right: 3 })
+    expect(grid({ lastYear: [null, null, null, null, null, 10] })).toMatchObject({ left: 3, right: 3 })
   })
 
   it('ignores the prop on a line that already breaks at every missing day', () => {

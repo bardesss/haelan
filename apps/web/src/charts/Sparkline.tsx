@@ -156,6 +156,8 @@ function stretchesOf(line: readonly (number | null)[], breaks: readonly number[]
   return stretches.length > 1 ? stretches : null
 }
 
+const isLone = (stretch: readonly (number | null)[]): boolean => stretch.filter((v) => v !== null).length === 1
+
 // No grid or ticks: a sparkline is a shape, not a chart to consult; the table carries the numbers it stands in for.
 export function Sparkline({
   values, labels, label, unit, metric, formatValue, baseline, bandLabels, height = 34, annotations = EMPTY, excluded = EMPTY,
@@ -411,8 +413,10 @@ export function Sparkline({
   const edge = DOT.latest / 2 + (ringed ? DOT.ring : 0)
 
   // A line through one reading paints nothing, so a strip with a single one draws it as a dot.
-  const lone = !dots && !hasTrend && values.filter((v) => v !== null).length === 1
-  const loneLastYear = comparing && lastYear.filter((v) => v !== null).length === 1
+  const lone = !dots && !hasTrend && isLone(values)
+  const loneLastYear = comparing && isLone(lastYear)
+  // Such a dot can sit on the first or last day, whose slot on a year is far narrower than half of it.
+  const loneRoom = lone || loneLastYear || stretches?.some(isLone) === true ? DOT.day / 2 : 0
 
   // Worked out from every line and band the y axis fits (echarts fits the same ones), since the
   // labels are placed before anything is drawn.
@@ -438,7 +442,7 @@ export function Sparkline({
     // extreme is drawn whole rather than clipped by the grid.
     grid: dots
       ? { left: edgeLabels ? bandLabelMargin : edge, right: edge, top: edge, bottom: edge }
-      : { left: edgeLabels ? bandLabelMargin : 0, right: 0, top: PLAIN_INSET, bottom: PLAIN_INSET },
+      : { left: edgeLabels ? bandLabelMargin : loneRoom, right: loneRoom, top: PLAIN_INSET, bottom: PLAIN_INSET },
     tooltip: {
       ...chartBase(tokens).tooltip,
       trigger: 'axis' as const,
@@ -497,7 +501,7 @@ export function Sparkline({
       ...(stretches !== null ? stretches.map((data) => {
         const color = hasTrend && !straightTrend ? tokens.seriesAlt : tokens.series
         // A line through one point paints nothing, so a stretch of one is a dot.
-        const alone = data.filter((v) => v !== null).length === 1
+        const alone = isLone(data)
         return { type: 'line' as const, data, showSymbol: alone, silent: true, smooth: hasTrend && !straightTrend, connectNulls: true,
           ...(alone && { symbol: 'circle', symbolSize: DOT.day, showAllSymbol: true, itemStyle: { color } }),
           lineStyle: { width: STROKE.sparkline, color } }
@@ -506,7 +510,7 @@ export function Sparkline({
       // The good days' rings, a hollow circle a little wider than the dot it sits around, drawn before
       // the reading series so the dot lands inside it. Silent, so a click or a hover still reaches the
       // dot beneath: the ring marks a day, it is not a point of its own.
-      ...(ringed ? [{ type: 'line' as const, silent: true, showSymbol: true,
+      ...(ringed ? [{ type: 'line' as const, silent: true, showSymbol: true, showAllSymbol: true,
         symbol: 'circle', lineStyle: { opacity: 0 }, connectNulls: false,
         data: values.map((v, i) => (v === null || pointMarks[i] !== 'good' ? null : {
           value: v, symbolSize: (i === latest ? DOT.latest : DOT.day) + 2 * DOT.ring,
@@ -531,8 +535,8 @@ export function Sparkline({
         // one. Unchanged (a plain connected line, no symbols) when there is no trend line to draw,
         // which is every caller but the Weight page's part strips on Week and Month (see hasTrend above).
         showSymbol: hasTrend || dots || lone, ...(dots && { symbol: 'circle' }),
-        // Every reading taken by hand keeps its dot: echarts drops some once the axis is crowded, a month on a phone.
-        ...(dots && episodic && { showAllSymbol: true }),
+        // echarts drops symbols once the axis is crowded (a month on a phone), whatever verdict their colour says.
+        ...(dots && { showAllSymbol: true }),
         // Named, since a symbol does not take the line's colour: without it echarts picks one of its own.
         ...(!dots && { itemStyle: { color: tokens.series } }), ...(lone && { symbol: 'circle', symbolSize: DOT.day }),
         connectNulls: episodic,
@@ -617,7 +621,7 @@ export function Sparkline({
     // `labels` as well; the first is a fact about today's call sites, not about this component.
     // Memoise `labels` separately anywhere and the bug returns with every test green.
     // Listing it makes the safety this chart's own, at no cost: `marks` already changes with it.
-  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, stretches, straightTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, shifts])
+  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, stretches, straightTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, loneRoom, shifts])
 
   // The day already shown is not a point to act on when this strip opens days (`opensDay`).
   const current = opensDay?.current
