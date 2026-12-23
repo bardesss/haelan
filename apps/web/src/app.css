@@ -752,15 +752,6 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .point-panel-verdict.worse, .point-panel-verdict.is-out { color: var(--negative); }
 .point-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-3); }
 .point-panel-actions .card-link { margin: 0; }
-/* Three columns do not fit a phone's sheet, nor every strip where the grid is stacked, so there a row is
-   its label and, at the right edge, its value (whole on the next line where both are too long), and
-   the verdict on a line of its own under them. */
-@media (max-width: 900px) {
-  .point-panel-rows { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-2); }
-  .point-panel-row { display: flex; flex-wrap: wrap; column-gap: var(--space-3); }
-  .point-panel-row .point-panel-value { margin-left: auto; }
-  .point-panel-row .point-panel-verdict { flex: 0 0 100%; }
-}
 /* On a phone the panel is a sheet along the bottom edge (the approved mockup's, .cal-sheet's
    edges): anchored under the strip it ran past the fold and over the next card. Still non-modal, so
    a press outside closes it as before; its two ways onward stack, each a 44px target. The
@@ -1606,6 +1597,13 @@ button.week-bar-slot { cursor: pointer; }
   .detail-rows[data-columns="1"], .detail-side-rows[data-columns="1"] { grid-template-columns: repeat(1, minmax(0, 1fr)); }
   .detail-rows[data-columns="1"], .card[data-span="6"] .detail-rows[data-columns="1"] { grid-template-columns: minmax(0, calc((100% - var(--space-3)) / 2)); }
   .detail-side { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  /* The day panel's three columns do not fit a phone's sheet, nor every strip here, so a row is its
+     label and, at the right edge, its value (whole on the next line where both are too long), and
+     the verdict on a line of its own under them. */
+  .point-panel-rows { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-2); }
+  .point-panel-row { display: flex; flex-wrap: wrap; column-gap: var(--space-3); }
+  .point-panel-row .point-panel-value { margin-left: auto; }
+  .point-panel-row .point-panel-verdict { flex: 0 0 100%; }
 }
 @media (max-width: 620px) {
   .detail-rows[data-columns="1"], .card[data-span="6"] .detail-rows[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
