@@ -7,7 +7,7 @@ import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import { RawArchive } from '../src/store/rawArchive.ts'
 import { seedArchive, localMidnightMs, routedRunLengthTolerance } from '../src/testing/seed.ts'
 import {
-  rawPayloads, samples, daily, sessions, sessionSegments, sessionRoutes, observations,
+  rawPayloads, samples, daily, sessions, sessionSegments, sessionRoutes, observations, sources,
 } from '../src/db/schema/index.ts'
 import { openHaelan } from '../src/instance.ts'
 import { PeopleStore } from '../src/store/people.ts'
@@ -564,6 +564,63 @@ describe('seedArchive', () => {
     expect(Math.max(...[...glucose, ...temperatures].map((r) => r.atMs))).toBeLessThan(localMidnightMs('2026-09-06'))
     expect(run(true)).toEqual(withReadings)
   })
+
+  // The demo's Health page lists these under "ECG and rhythm alerts".
+  it('adds two ECGs and a rhythm alert on request, and nothing else', () => {
+    type Put = { dataType: string, windowStartMs: number, requestParams: Record<string, unknown>, body: string }
+    const endMs = localMidnightMs('2026-09-07')
+    const run = (rhythmEvents: boolean): Put[] => {
+      const puts: Put[] = []
+      const archive = { put: ({ dataType, windowStartMs, requestParams, body }: Put) => { puts.push({ dataType, windowStartMs, requestParams, body }) } }
+      seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days: 31, endMs, spotReadings: true, rhythmEvents })
+      return puts
+    }
+    const without = run(false)
+    const withEvents = run(true)
+    const added = ['electrocardiogram', 'irregular-rhythm-notification']
+    expect(without.filter((p) => added.includes(p.dataType))).toEqual([])
+    // Every other payload is byte for byte what it was: the events draw on a stream of their own.
+    expect(withEvents.filter((p) => !added.includes(p.dataType))).toEqual(without)
+    expect(withEvents.length - without.length).toBe(3)
+    // Google filters ECGs by a start alone (the catalogue's filterLowerBoundOnly).
+    for (const { requestParams } of withEvents.filter((p) => p.dataType === 'electrocardiogram')) {
+      expect(requestParams['filter']).toMatch(/^electrocardiogram\.interval\.start_time >= "[^"]+"$/)
+    }
+    expect(run(true)).toEqual(withEvents)
+  })
+
+  it('has the seeded ECGs and alert in the demo\'s last week and month after a rebuild, on the sources it already had', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'haelan-seed-rhythm-'))
+    const instance = openHaelan(dir)
+    try {
+      seedPerson(instance.db, 'p1')
+      const endMs = localMidnightMs('2026-09-07')
+      seedArchive({ archive: instance.archive, personId: 'p1', days: 10, endMs, rhythmEvents: true })
+      const report = runRebuild({
+        db: instance.db, archive: instance.archive, peopleStore: new PeopleStore(instance.db),
+        priority: instance.sourcePriority, overrides: instance.overrides, settings: instance.settings, nowMs: endMs,
+      })
+      expect(report.failures).toEqual([])
+      const events = new PersonQuery(instance.db, 'p1').healthEvents({ from: '2026-08-01', to: '2026-09-30' })
+      expect(events.map(({ kind, localDate, result }) => [kind, localDate, result])).toEqual([
+        ['ecg', '2026-09-04', 'INCONCLUSIVE'],
+        ['irregular_rhythm', '2026-09-03', null],
+        ['ecg', '2026-09-02', 'NORMAL_SINUS_RHYTHM'],
+      ])
+      for (const { heartRateBpm } of events.filter((event) => event.kind === 'ecg')) {
+        expect(heartRateBpm).toBeGreaterThanOrEqual(58)
+        expect(heartRateBpm).toBeLessThanOrEqual(92)
+      }
+      // The alert runs past midnight, and ends before the ECG taken after it.
+      const [after, alert] = events
+      expect(alert!.endedAtMs).toBeGreaterThan(localMidnightMs('2026-09-04'))
+      expect(alert!.endedAtMs).toBeLessThan(after!.startedAtMs)
+      expect(instance.db.select().from(sources).all().map((source) => source.externalId).sort()).toEqual(['FITBIT', 'IOS'])
+    } finally {
+      instance.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60_000)
 
   it('fills the phone-only walk from its samples after a rebuild, and marks it awaiting Google', () => {
     const dir = mkdtempSync(join(tmpdir(), 'haelan-seed-phone-walk-'))

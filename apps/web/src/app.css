@@ -2028,9 +2028,10 @@ button.week-bar-slot { cursor: pointer; }
 .today-workouts { min-width: 0; }
 
 /* NightRow.tsx: a night in the Sleep page's list (M10b; M8c's list before it), one row per night
-   with the date as its first column; the rows' own bottom borders separate them, as .record-row's do. */
+   with the date as its first column; the rows' own bottom borders separate them, as .record-row's do.
+   HealthEvents.tsx's rows are the same without a link, so the row itself keeps whole in the expanded columns. */
 .night-row-date { color: var(--text-secondary); font-weight: var(--weight-medium); min-width: 6.5rem; }
-.night-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); }
+.night-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; }
 .night-row:last-child { border-bottom: 0; }
 /* One line in the mockup's order, date · time asleep · dot · bed to wake · ✦, each column a fixed
    width so they line up down the list; the ✦ and its words wrap under the rest where the row runs out. */

@@ -24,6 +24,7 @@ import { PeriodFigureRows } from './period/PeriodFigureRows.js'
 import { PointPanel } from './period/PointPanel.js'
 import { pointRow, usePeriodShell, usePeriodSource } from './period/usePeriodPage.js'
 import { AlsoMeasured } from './health/AlsoMeasured.js'
+import { HealthEvents } from './health/HealthEvents.js'
 import { HowTheCheckWorks } from './health/HowTheCheckWorks.js'
 import { Spo2RangeCard } from './health/Spo2RangeCard.js'
 import { useHealthLabel } from './health/labels.js'
@@ -88,16 +89,17 @@ function leadOf(data: HealthPeriodData, labelOf: (metric: string) => string, lan
 /**
  * The Health overview, a check of five vitals: how many are outside their usual for a period this
  * long and which, over a strip of how many were outside each day; the five as figure rows, each with a
- * link to the page that covers it; the oxygen saturation range; what was also measured; and last how
- * the check works. One read (/health/period) the server has already judged, counted, rounded and
- * trimmed; the page only words and draws it (PATTERNS.md's "Overview pages"). The oxygen range keeps
- * its own /series reads, the one card here the period read does not carry.
+ * link to the page that covers it; the oxygen saturation range; what was also measured; the ECGs and
+ * rhythm alerts as the device recorded them, in no count above; and last how the check works. One read
+ * (/health/period) the server has already judged, counted, rounded and trimmed; the page only words and
+ * draws it (PATTERNS.md's "Overview pages"). The oxygen range keeps its own /series reads, the one card
+ * here the period read does not carry.
  *
  * A day's count is always said out of how many vitals it could compare, since a new device raises both;
  * a week's point is an average over days that can differ in that, so it stands alone.
  *
  * The hero, the rows and the explanation go together: with no vital in the period there is nothing to
- * check, and the oxygen range or a glucose reading stands on its own.
+ * check, and the oxygen range, a glucose reading or an ECG stands on its own.
  *
  * The Day tab is no period: it opens the dashboard on that day, as Recovery's does. The header, the
  * source, the comparison with last year and the states before there is a period to draw are the
@@ -109,7 +111,7 @@ export function Health() {
   const page = usePeriodSource(dashboardLink)
   const { controls, source, isDay } = page
   const query = useHealthPeriod({ range: controls.tab, anchor: controls.anchor, source })
-  const { range, header, alone, gate } = usePeriodShell({
+  const { range, header, alone, gate, expanded, toggle } = usePeriodShell({
     title: t('health.title'), page, query, exportMetrics: EXPORT_METRICS, exportAgg: 'last', lastYearGroups: LAST_YEAR_GROUPS,
   })
   // Whether oxygen has any reading, which the period read does not say: the range card's own read of
@@ -143,7 +145,7 @@ export function Health() {
 
   if (gate !== null || data === undefined) return gate
   const checked = data.vitals.length > 0
-  if (!checked && data.other.length === 0 && oxygen.data !== undefined && (oxygen.data[SPO2]?.points ?? []).length === 0) {
+  if (!checked && data.other.length === 0 && data.events.length === 0 && oxygen.data !== undefined && (oxygen.data[SPO2]?.points ?? []).length === 0) {
     return alone(<EmptyState title={t('health.period.emptyTitle')} detail={t('health.period.emptyDetail')} />)
   }
 
@@ -208,6 +210,7 @@ export function Health() {
           annotations={spo2Marks.annotations} excluded={spo2Marks.excluded}
           onDayClick={(localDate) => onReading(SPO2, localDate)} span={12} />
         <AlsoMeasured other={data.other} />
+        <HealthEvents events={data.events} range={data.period.range} expanded={expanded} onToggle={toggle} />
         {checked && <HowTheCheckWorks method={data.method} />}
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

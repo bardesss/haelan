@@ -353,6 +353,23 @@
         "readings_other": "{{amount}} readings",
         "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum through {{period}}"
       }
+    },
+    "events": {
+      "title": "ECG and rhythm alerts",
+      "alert": "Irregular rhythm notification",
+      "result": {
+        "NORMAL_SINUS_RHYTHM": "Normal sinus rhythm",
+        "ATRIAL_FIBRILLATION": "Atrial fibrillation",
+        "INCONCLUSIVE": "Inconclusive",
+        "INCONCLUSIVE_HIGH_HEART_RATE": "Inconclusive: high heart rate",
+        "INCONCLUSIVE_LOW_HEART_RATE": "Inconclusive: low heart rate",
+        "UNREADABLE": "Unreadable",
+        "NOT_ANALYZED": "Not analysed",
+        "RESULT_CLASSIFICATION_UNSPECIFIED": "No result given"
+      },
+      "notRecognised": "Result not recognised",
+      "foot": "This is what your device recorded. {{name}} does not assess it.",
+      "showAll": "Show all ECGs and alerts"
     }
   },
   "weight": {

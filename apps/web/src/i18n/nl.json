@@ -353,6 +353,23 @@
         "readings_other": "{{amount}} metingen",
         "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
       }
+    },
+    "events": {
+      "title": "ECG en ritmemeldingen",
+      "alert": "Melding van een onregelmatig ritme",
+      "result": {
+        "NORMAL_SINUS_RHYTHM": "Normaal sinusritme",
+        "ATRIAL_FIBRILLATION": "Atriumfibrilleren",
+        "INCONCLUSIVE": "Niet eenduidig",
+        "INCONCLUSIVE_HIGH_HEART_RATE": "Niet eenduidig: hoge hartslag",
+        "INCONCLUSIVE_LOW_HEART_RATE": "Niet eenduidig: lage hartslag",
+        "UNREADABLE": "Onleesbaar",
+        "NOT_ANALYZED": "Niet geanalyseerd",
+        "RESULT_CLASSIFICATION_UNSPECIFIED": "Geen uitslag opgegeven"
+      },
+      "notRecognised": "Uitslag niet herkend",
+      "foot": "Dit is wat je apparaat heeft vastgelegd. {{name}} beoordeelt het niet.",
+      "showAll": "Toon alle ECG's en meldingen"
     }
   },
   "weight": {
