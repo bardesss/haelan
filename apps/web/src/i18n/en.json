@@ -401,6 +401,86 @@
       "columns": {
         "weighIn": "Weigh-in",
         "smoothed": "Smoothed weight"
+      },
+      "hero": "Weight, smoothed",
+      "none": "No weigh-ins {{period}}",
+      "asOf": "as of {{date}}",
+      "since": "since {{date}}",
+      "last": "Last weigh-in: {{weight}} on {{date}}",
+      "points": "percentage points",
+      "up": "{{amount}} up",
+      "down": "{{amount}} down",
+      "change": {
+        "up": "Going up: {{change}} {{when}}",
+        "down": "Going down: {{change}} {{when}}",
+        "upSoFar": "Going up: {{change}} so far {{when}}",
+        "downSoFar": "Going down: {{change}} so far {{when}}",
+        "steady": "Steady {{when}}",
+        "steadyBy": "Steady {{when}}: {{change}}",
+        "fewReadings": "Too few weigh-ins {{when}} for a direction",
+        "fewSurprises": "{{change}}. Too few weigh-ins yet to say whether this is a real change",
+        "fewSurprisesSince": "{{change}} {{when}}. Too few weigh-ins yet to say whether this is a real change",
+        "fewSurprisesFlat": "Too few weigh-ins yet to say whether anything is changing"
+      },
+      "part": {
+        "up": "going up: {{change}} {{when}}",
+        "down": "going down: {{change}} {{when}}",
+        "steady": "steady {{when}}",
+        "steadyBy": "steady {{when}}: {{change}}",
+        "fewReadings": "too few readings {{when}} for a direction",
+        "fewSurprises": "{{change}} {{when}}, too few readings yet to say whether this is a real change",
+        "fewSurprisesFlat": "too few readings yet to say whether anything is changing"
+      },
+      "usual": {
+        "range": "{{low}} to {{high}}",
+        "byDay": {
+          "week": "by day {{day}} of a week",
+          "month": "by day {{day}} of a month",
+          "quarter": "by day {{day}} of 3 months"
+        },
+        "whole": {
+          "week": "week",
+          "month": "month",
+          "quarter": "3 months"
+        },
+        "within": "within your usual {{span}}, {{range}}, {{window}}",
+        "more": "more than your usual {{span}}, {{range}}, {{window}}",
+        "less": "less than your usual {{span}}, {{range}}, {{window}}",
+        "other": "the other way from your usual {{span}}, {{range}}, {{window}}",
+        "window": {
+          "week": "last {{count}} weeks",
+          "month": "last {{count}} months",
+          "quarter": "last {{count}} periods of 3 months"
+        },
+        "plain": {
+          "byDay": "your usual {{span}}: {{range}}",
+          "week": "your usual week: {{range}}",
+          "month": "your usual month: {{range}}",
+          "quarter": "your usual 3 months: {{range}}"
+        },
+        "thin": "no usual yet {{span}}"
+      },
+      "lastYear": {
+        "whole": "last year: {{change}}",
+        "soFar": "last year: {{change}} over the same days",
+        "flat": "no change"
+      },
+      "yearAgo": {
+        "line": "{{difference}} than a year ago",
+        "lower": "{{amount}} lower",
+        "higher": "{{amount}} higher",
+        "same": "the same as a year ago"
+      },
+      "caption": "circles = weigh-ins · line = your smoothed weight",
+      "hint": "tap a weigh-in for its details",
+      "madeOf": {
+        "label": "What it is made of",
+        "bodyFat": "Body fat",
+        "rest": "The rest",
+        "percent": "{{label}} in percent",
+        "kilograms": "{{label}} in kilograms",
+        "smoothed": "{{name}}, smoothed",
+        "caption": "Your scale estimates these figures. The rest is everything that is not fat: muscle, bone, water and organs."
       }
     }
   },

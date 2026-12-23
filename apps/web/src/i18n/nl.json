@@ -401,6 +401,86 @@
       "columns": {
         "weighIn": "Weging",
         "smoothed": "Afgevlakt gewicht"
+      },
+      "hero": "Gewicht, afgevlakt",
+      "none": "Geen wegingen {{period}}",
+      "asOf": "per {{date}}",
+      "since": "sinds {{date}}",
+      "last": "Laatste weging: {{weight}} op {{date}}",
+      "points": "procentpunt",
+      "up": "{{amount}} omhoog",
+      "down": "{{amount}} omlaag",
+      "change": {
+        "up": "Gaat omhoog: {{change}} {{when}}",
+        "down": "Gaat omlaag: {{change}} {{when}}",
+        "upSoFar": "Gaat omhoog: tot nu toe {{change}} {{when}}",
+        "downSoFar": "Gaat omlaag: tot nu toe {{change}} {{when}}",
+        "steady": "Stabiel {{when}}",
+        "steadyBy": "Stabiel {{when}}: {{change}}",
+        "fewReadings": "Te weinig wegingen {{when}} voor een richting",
+        "fewSurprises": "{{change}}. Nog te weinig wegingen om te zeggen of dit een echte verandering is",
+        "fewSurprisesSince": "{{change}} {{when}}. Nog te weinig wegingen om te zeggen of dit een echte verandering is",
+        "fewSurprisesFlat": "Nog te weinig wegingen om te zeggen of er iets verandert"
+      },
+      "part": {
+        "up": "gaat omhoog: {{change}} {{when}}",
+        "down": "gaat omlaag: {{change}} {{when}}",
+        "steady": "stabiel {{when}}",
+        "steadyBy": "stabiel {{when}}: {{change}}",
+        "fewReadings": "te weinig metingen {{when}} voor een richting",
+        "fewSurprises": "{{change}} {{when}}, nog te weinig metingen om te zeggen of dit een echte verandering is",
+        "fewSurprisesFlat": "nog te weinig metingen om te zeggen of er iets verandert"
+      },
+      "usual": {
+        "range": "{{low}} tot {{high}}",
+        "byDay": {
+          "week": "op dag {{day}} van een week",
+          "month": "op dag {{day}} van een maand",
+          "quarter": "op dag {{day}} van 3 maanden"
+        },
+        "whole": {
+          "week": "in een week",
+          "month": "in een maand",
+          "quarter": "in 3 maanden"
+        },
+        "within": "binnen je gebruikelijke bereik {{span}}, {{range}}, {{window}}",
+        "more": "meer dan gebruikelijk voor jou {{span}}, {{range}}, {{window}}",
+        "less": "minder dan gebruikelijk voor jou {{span}}, {{range}}, {{window}}",
+        "other": "andersom dan gebruikelijk voor jou {{span}}, {{range}}, {{window}}",
+        "window": {
+          "week": "afgelopen {{count}} weken",
+          "month": "afgelopen {{count}} maanden",
+          "quarter": "afgelopen {{count}} periodes van 3 maanden"
+        },
+        "plain": {
+          "byDay": "gebruikelijk voor jou {{span}}: {{range}}",
+          "week": "een gebruikelijke week voor jou: {{range}}",
+          "month": "een gebruikelijke maand voor jou: {{range}}",
+          "quarter": "3 gebruikelijke maanden voor jou: {{range}}"
+        },
+        "thin": "nog geen gebruikelijke waarde {{span}}"
+      },
+      "lastYear": {
+        "whole": "vorig jaar: {{change}}",
+        "soFar": "vorig jaar: {{change}} over dezelfde dagen",
+        "flat": "geen verandering"
+      },
+      "yearAgo": {
+        "line": "{{difference}} dan een jaar geleden",
+        "lower": "{{amount}} lager",
+        "higher": "{{amount}} hoger",
+        "same": "hetzelfde als een jaar geleden"
+      },
+      "caption": "cirkels = wegingen · lijn = je afgevlakte gewicht",
+      "hint": "tik op een weging voor de details",
+      "madeOf": {
+        "label": "Waar het uit bestaat",
+        "bodyFat": "Vet",
+        "rest": "De rest",
+        "percent": "{{label}} in procenten",
+        "kilograms": "{{label}} in kilogram",
+        "smoothed": "{{name}}, afgevlakt",
+        "caption": "Je weegschaal schat deze cijfers. De rest is alles wat geen vet is: spieren, botten, water en organen."
       }
     }
   },

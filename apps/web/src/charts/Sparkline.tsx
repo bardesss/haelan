@@ -510,6 +510,8 @@ export function Sparkline({
         // which is every caller but Weight's weight card and, on that card, every range whose own
         // trend query has not answered with a real point (see hasTrend above).
         showSymbol: hasTrend || dots || lone, ...(dots && { symbol: 'circle' }),
+        // Every reading taken by hand keeps its dot: echarts drops some once the axis is crowded, a month on a phone.
+        ...(dots && episodic && { showAllSymbol: true }),
         // Named, since a symbol does not take the line's colour: without it echarts picks one of its own.
         ...(!dots && { itemStyle: { color: tokens.series } }), ...(lone && { symbol: 'circle', symbolSize: DOT.day }),
         connectNulls: episodic,

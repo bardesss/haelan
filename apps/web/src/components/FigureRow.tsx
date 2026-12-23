@@ -34,6 +34,11 @@ export interface FigureRowStrip {
   onPointClick?: (id: string) => void
   opensDay?: { current: string, tail: string, idle: string, named: (name: string) => string }
   inverse?: boolean
+  // A figure read now and then (a weigh-in): its smoothed line, dense over the same labels, and a
+  // strip that skips a day without a reading (Sparkline's own props). `dots` false draws a line alone.
+  trend?: (number | null)[]
+  episodic?: boolean
+  dots?: boolean
 }
 
 const pct = (f: number) => `${(f * 100).toFixed(1)}%`
@@ -98,7 +103,8 @@ export function FigureRow({ label, value, verdict, judged, standing, band, mark,
       {strip !== undefined ? (
         <BasisContext.Provider value={verdict === null ? undefined : verdictId}>
           <Sparkline values={strip.values} labels={strip.labels} label={strip.label ?? label} unit={strip.unit} metric={strip.metric}
-            formatValue={strip.formatValue} bands={strip.bands} pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} height={30} dots tableToggle={false}
+            formatValue={strip.formatValue} bands={strip.bands} pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} height={30} dots={strip.dots ?? true} tableToggle={false}
+            trend={strip.trend} episodic={strip.episodic}
             pointIds={strip.pointIds} onPointClick={strip.onPointClick} opensDay={strip.opensDay} inverse={strip.inverse} />
         </BasisContext.Provider>
       ) : scale !== null && band !== null && (

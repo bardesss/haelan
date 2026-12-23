@@ -94,11 +94,12 @@ export function formatLocalDate(date: string, language: string): string {
  * Shared by the status panel's day labels (dayLabel) and a source's disambiguating "since" date
  * (sourceLabel), so the two can never decide the year differently for the same reader on the same
  * day - the review of PR 383 found them doing exactly that. Same UTC anchoring as formatLocalDate.
+ * `month` 'long' spells the month out, for a date inside a sentence ("since March 12").
  */
-export function formatShortDate(date: string, today: string, language: string): string {
+export function formatShortDate(date: string, today: string, language: string, month: 'short' | 'long' = 'short'): string {
   const otherYear = date.slice(0, 4) !== today.slice(0, 4)
   return new Date(`${date}T00:00:00Z`).toLocaleString(language, {
-    day: 'numeric', month: 'short', timeZone: 'UTC', ...(otherYear ? { year: 'numeric' } : {}),
+    day: 'numeric', month, timeZone: 'UTC', ...(otherYear ? { year: 'numeric' } : {}),
   })
 }
 
@@ -134,10 +135,12 @@ export function formatSessionDateHeading(date: string, language: string): string
  * A local date with its weekday, short: "ma 31 aug", "Mon, Aug 31". An overview page's nights list
  * (NightRow), whose expanded columns are too narrow for formatSessionDateHeading's long form: the
  * good-night mark wrapped onto a line of its own. Same UTC anchoring as formatLocalDate.
+ * With `today`, a date from another year says its year, as formatShortDate's does.
  */
-export function formatWeekdayDate(date: string, language: string): string {
+export function formatWeekdayDate(date: string, language: string, today?: string): string {
+  const otherYear = today !== undefined && date.slice(0, 4) !== today.slice(0, 4)
   return new Date(`${date}T00:00:00Z`).toLocaleString(language, {
-    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC', ...(otherYear ? { year: 'numeric' } : {}),
   })
 }
 

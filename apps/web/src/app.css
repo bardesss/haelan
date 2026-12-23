@@ -717,6 +717,8 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
    strip anchors the small panel a tapped point opens (PointPanel): under the strip, over the cards
    below it, card surface and a border and no shadow, as .cal-popover. */
 .period-hero-strip { position: relative; }
+/* A chart across the card stands under the hero's words (the Weight page) rather than beside them. */
+.dash-lead + .period-hero-strip { margin-top: var(--space-4); }
 /* Under the strip: what its points are, and on the right what a tap on one does. A phone draws its
    own tap control under the strip (Sparkline's), so the hint gives way to it there. */
 .period-hero-captions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); }
