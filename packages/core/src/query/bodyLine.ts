@@ -59,7 +59,11 @@ export function bodyLineOf(values: ReadonlyMap<string, number>): BodyLine {
 }
 
 /** The index of the last point on or before `date`, -1 without one. */
-const indexAt = (line: BodyLine, date: string): number => line.points.findLastIndex((p) => p.localDate <= date)
+function indexAt(line: BodyLine, date: string): number {
+  let i = line.points.length - 1
+  while (i >= 0 && line.points[i]!.localDate > date) i -= 1
+  return i
+}
 
 /** The last point on or before `date`, if the line still reaches that day. */
 function pointAt(line: BodyLine, date: string): BodyPoint | null {
