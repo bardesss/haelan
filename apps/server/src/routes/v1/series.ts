@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, INSIGHT_MIN_COVERAGE, readHrvDeviation, requireDate } from '@haelan/core'
+import { BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, daysBehindTrend, INSIGHT_MIN_COVERAGE, readHrvDeviation, requireDate } from '@haelan/core'
 import type { DailyPoint, SeriesResult } from '@haelan/core'
 import { notModified, stampEtag } from '../../api/etag.ts'
 import type { Stamp } from '../../api/etag.ts'
 import {
   metricsFrom, optionalPositiveInt, personQueryOf, requireBoundedRange, requireDateRange, requireString,
-  roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull, roundSeriesResult,
+  roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull, roundSeriesResult, sendHashed,
 } from './shared.ts'
+import { roundBody } from './period.ts'
 
 interface PersonParams { personId: string }
 
@@ -240,6 +241,9 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     return sendStamped(reply, request, body, [stampOf(currentWindow.points), stampOf(previousWindow.points)])
   })
 
+  // Weight and body fat answer the Weight page's line: smoothed by the days between readings (10), from
+  // the first reading in the archive, starting again after more than 30 days without one. Every other
+  // metric is smoothed per reading, from the first one in the asked range, and needs three of them.
   app.get<{ Params: PersonParams, Querystring: TrendQuery }>('/p/:personId/trend', async (request, reply) => {
     const personQuery = personQueryOf(request)
     const metric = requireString(request.query.metric, 'metric')
@@ -254,13 +258,17 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     // Rounded to the metric's own precision the same way a /series point is: a smoothed line is
     // still a reading of this metric, in its own unit, and a reader looking at a trend chart's
     // accessible table deserves the same rounded figure /series would give them for the same day.
+    // Except a weight, which goes to 100 g as on the Weight page: rounded to 0.1 g first, a value just
+    // under a half would print as the next 0.1 kg up.
     const smoothed = personQuery.trend({ metric, agg, from, to, source })
-      .map((point) => ({ ...point, value: roundMetricValue(metric, point.value) }))
+    const rounded = smoothed.map((point) => ({
+      ...point, value: metric === 'weight' ? roundBody('grams', point.value) : roundMetricValue(metric, point.value),
+    }))
 
-    // trend smooths the same series() this reads again, over the same from/to: no window math to
-    // redo here, only the read of updatedAtMs and filled the smoothed points themselves do not
-    // carry.
+    // Only the read of `filled`, which the smoothed points themselves do not carry.
     const { points } = personQuery.series({ metric, agg, from, to, source })
-    return sendStamped(reply, request, { points: smoothed, filledDays: filledCountOf(points) }, [stampOf(points)])
+    // Hashed rather than stamped: a weigh-in or an exclusion before `from` moves the line for weight
+    // and body fat, and no stamp or count of the rows in range moves with it.
+    return sendHashed(reply, request, { points: rounded, filledDays: filledCountOf(daysBehindTrend(metric, points, smoothed)) })
   })
 }

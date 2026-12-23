@@ -959,6 +959,24 @@ describe('GET /weight/period', () => {
     expect(body.weight!.value).toBe(body.parts[1]!.value + body.parts[2]!.value)
   })
 
+  it('gives the same printed line as /trend on irregular weigh-ins', async () => {
+    const { h, token } = await started()
+    // A few days, then a week or more, between weigh-ins, and values that fall on no round number.
+    let i = 0
+    for (let d = '2026-03-02'; d <= '2026-09-10'; d = shiftLocalDate(d, [1, 6, 2, 9, 1, 12][i % 6]!)) {
+      seedDailyAgg(h, d, 'weight', 'last', 80_037 - i * 61 + (i % 3) * 773)
+      seedDailyAgg(h, d, 'body_fat', 'last', 24.137 + (i % 5) * 0.419)
+      i += 1
+    }
+    const body: WeightPeriod = (await get(h, token, '/weight/period?range=month&anchor=2026-08-14')).json()
+    const lineOf = (f: BodyFigure) => f.points.map((p) => ({ localDate: p.localDate, value: p.line }))
+    const trend = async (metric: string) =>
+      (await get(h, token, `/trend?metric=${metric}&agg=last&from=2026-08-01&to=2026-08-31`)).json().points
+    expect(body.weight!.points.length).toBeGreaterThan(4)
+    expect(await trend('weight')).toEqual(lineOf(body.weight!))
+    expect(await trend('body_fat')).toEqual(lineOf(body.parts[0]!))
+  })
+
   it('answers 304 to a matching ETag', async () => {
     const { h, token } = await started()
     seedBody(h, '2026-08-01', '2026-09-10')

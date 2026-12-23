@@ -1,7 +1,13 @@
+import { bodyLineOf } from './bodyLine.ts'
+import type { DateSpan } from './periodBounds.ts'
+
 /**
- * The weight trend, computed rather than stored, for the reason M2d recorded about baselines: a
- * smoothed line over a series is a reading of the series, and storing it means a second thing to
- * rebuild whenever the series changes.
+ * The trend of a daily series, computed rather than stored, for the reason M2d recorded about
+ * baselines: a smoothed line over a series is a reading of the series, and storing it means a second
+ * thing to rebuild whenever the series changes.
+ *
+ * Weight and body fat take the Weight page's line (bodyLine.ts), which smooths by the days between
+ * readings, so the two never quote a different figure for one day. Every other metric takes `trendOf`.
  */
 
 export interface TrendPoint {
@@ -46,4 +52,27 @@ export function trendOf(points: readonly { localDate: string, value: number | nu
     out.push({ localDate: readings[i]!.localDate, value: smoothed })
   }
   return out
+}
+
+const SMOOTHED_BY_DAYS: ReadonlySet<string> = new Set(['weight', 'body_fat'])
+
+export const smoothsByDays = (metric: string): boolean => SMOOTHED_BY_DAYS.has(metric)
+
+/**
+ * The part inside `span` of the line through every reading in `values`. With no minimum of readings,
+ * as on the page: the line already holds the earlier ones, so a single day in a range is still smoothed.
+ */
+export function trendByDays(values: ReadonlyMap<string, number>, span: DateSpan): TrendPoint[] {
+  return bodyLineOf(values).points
+    .filter((point) => point.localDate >= span.from && point.localDate <= span.to)
+    .map((point) => ({ localDate: point.localDate, value: point.line }))
+}
+
+/** The days in range the trend rests on: for weight and body fat not the ones it left out as excluded. */
+export function daysBehindTrend<Day extends { localDate: string }>(
+  metric: string, days: readonly Day[], trend: readonly TrendPoint[],
+): readonly Day[] {
+  if (!smoothsByDays(metric)) return days
+  const smoothed = new Set(trend.map((point) => point.localDate))
+  return days.filter((day) => smoothed.has(day.localDate))
 }

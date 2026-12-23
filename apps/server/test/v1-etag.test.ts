@@ -32,14 +32,14 @@ it('does not let one window\'s lost row cancel another window\'s gained one', ()
 
 // Every route that reads one window still emits the same stamp-and-count body it always did, only
 // with the serialization version now prefixed onto it. The window-folding change above is not a
-// second cache invalidation on top of the one below for /baselines and /trend clients as well.
+// second cache invalidation on top of the one below for /baselines clients as well.
 it('renders a single window the way it always did, under today\'s serialization version', () => {
   expect(oneWindow(1000, 10)).toBe(`W/"v${SERIALIZATION_VERSION}.1000-10"`)
   expect(oneWindow(null, 0)).toBe(`W/"v${SERIALIZATION_VERSION}.none-0"`)
 })
 
 // The reason SERIALIZATION_VERSION exists at all: rounding at the response boundary changed what
-// /series, /baselines, /insights and /trend send for the exact same rows under the exact same
+// /series, /baselines and /insights send for the exact same rows under the exact same
 // stamp and count, which newestMs and rows alone cannot see move. A validator computed the way
 // this route rendered one before that change must fail to match today's, or a client holding it
 // would revalidate, get a stamp-and-count match, and be told 304 to keep the old, unrounded body
@@ -318,6 +318,21 @@ describe('conditional requests on the daily backed routes', () => {
     seedDaily(harness, { localDate: '2026-08-03', value: 20, updatedAtMs: 5000 })
     const after = await get(harness, token, '/baselines?metric=steps&agg=sum&on=2026-08-06&windowDays=5')
     expect(after.headers.etag).not.toBe(before.headers.etag)
+  })
+
+  // The line for weight starts at the first weigh-in, so a row before the asked range moves the answer
+  // while no stamp or count inside the range does.
+  it('does not answer 304 to /trend for weight after a weigh-in before the range changed', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const weighIn = (localDate: string, value: number) =>
+      seedDaily(harness!, { localDate, value, updatedAtMs: 1000, metric: 'weight', agg: 'last' })
+    weighIn('2026-08-10', 80_000)
+    const path = '/trend?metric=weight&agg=last&from=2026-08-05&to=2026-08-10'
+    const before = await get(harness, token, path)
+    weighIn('2026-08-01', 90_000)
+    const after = await get(harness, token, path, before.headers.etag as string)
+    expect(after.statusCode).toBe(200)
+    expect(after.json().points).not.toEqual(before.json().points)
   })
 
   it('answers /trend and /insights with an ETag honoured by If-None-Match', async () => {
