@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import type { DbOrTx } from '../db/open.ts'
 import { daily, overrides } from '../db/schema/index.ts'
 
 /**
@@ -20,4 +21,25 @@ export function dayMetricNotExcluded(): SQL {
     AND ${overrides.scope} = 'day_metric' AND ${overrides.action} = 'exclude'
     AND json_extract(${overrides.targetKey}, '$.localDate') = ${daily.localDate}
     AND json_extract(${overrides.targetKey}, '$.metric') = ${daily.metric}))`
+}
+
+/**
+ * The local dates in an inclusive range this person excluded a metric for.
+ *
+ * For a value read under one name to answer another (DEVICE_ROLLED_EQUIVALENT in personQuery.ts).
+ * The person excluded the name they saw, and the row standing in for it carries a different one, so
+ * neither derivation nor `dayMetricNotExcluded` can tell that the exclusion is about that row.
+ */
+export function excludedDatesOf(
+  db: DbOrTx, input: { personId: string, metric: string, from: string, to: string },
+): Set<string> {
+  const localDate = sql<string>`json_extract(${overrides.targetKey}, '$.localDate')`
+  const rows = db.select({ localDate }).from(overrides).where(and(
+    eq(overrides.personId, input.personId),
+    eq(overrides.scope, 'day_metric'),
+    eq(overrides.action, 'exclude'),
+    sql`json_extract(${overrides.targetKey}, '$.metric') = ${input.metric}`,
+    sql`${localDate} BETWEEN ${input.from} AND ${input.to}`,
+  )).all()
+  return new Set(rows.map((row) => row.localDate))
 }

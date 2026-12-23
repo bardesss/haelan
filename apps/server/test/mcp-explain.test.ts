@@ -107,6 +107,14 @@ describe('explain, kind empty', () => {
     expect(answer.evidence['dayHasOtherData']).toBeNull()
   })
 
+  it('stops at dayMetricExcluded on an excluded day that has intraday readings to estimate from', () => {
+    for (const offset of [-1, 0, 1]) daily(shiftLocalDate(D, offset), 'hrv', 'mean', 44)
+    exclude('day_metric', dayMetricTarget({ localDate: D, metric: 'daily_hrv' }))
+    const answer = explain({ metric: 'daily_hrv' })
+    expect(answer.stoppedAt).toBe('dayMetricExcluded')
+    expect(answer.evidence['value']).toBeNull()
+  })
+
   it('stops at sessionExcluded for a sleep metric whose night was excluded', () => {
     const start = Date.UTC(2026, 7, 9, 22)
     insertSession(test.db, 'night', 'robin', 'robin-watch', 'sleep', start, start + 8 * H, D)
