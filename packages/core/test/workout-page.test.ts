@@ -595,6 +595,45 @@ describe('readWorkoutPage: the morning before', () => {
     expect(before.restingHeartRate!.strip).toHaveLength(7)
   })
 
+  describe('on the day of the workout, before the watch has synced that morning', () => {
+    const YESTERDAY = shiftLocalDate(SUBJECT_DATE, -1)
+    const readToday = () => readWorkoutPage(q(), { ...input('subject'), today: SUBJECT_DATE })!.before
+
+    it("leaves out the recovery index and resting heart rate rather than showing yesterday's", () => {
+      seedRun('subject', SUBJECT_DATE, { pace: 300 })
+      seedRecoveryInputs(YESTERDAY)
+      seedDaily(YESTERDAY, 'sleep_asleep_minutes', 'sum', 410)
+      // What there was to borrow: the glance shows yesterday's score and reading until today's arrive.
+      const { recovery } = q().glance({ today: SUBJECT_DATE, nowMs: at(SUBJECT_DATE, '08:00') })
+      expect(recovery.index).toMatchObject({ value: expect.any(Number), asOfDate: YESTERDAY })
+      expect(recovery.restingHeartRate).toMatchObject({ value: 55, asOfDate: YESTERDAY })
+      expect(readToday()).toEqual({ night: null, recovery: null, restingHeartRate: null })
+    })
+
+    it('shows a resting heart rate that has arrived without the index', () => {
+      seedRun('subject', SUBJECT_DATE, { pace: 300 })
+      seedRecoveryInputs(YESTERDAY)
+      seedDaily(YESTERDAY, 'sleep_asleep_minutes', 'sum', 410)
+      seedDaily(SUBJECT_DATE, 'resting_heart_rate', 'last', 57)
+      expect(readToday()).toMatchObject({ recovery: null, restingHeartRate: { value: 57 } })
+    })
+
+    it("shows that morning's own index and resting heart rate once they are in", () => {
+      seedRun('subject', SUBJECT_DATE, { pace: 300 })
+      seedRecoveryInputs(SUBJECT_DATE)
+      seedNight(SUBJECT_DATE, { asleep: 410, deep: 70 })
+      expect(readToday()).toMatchObject({
+        recovery: { index: { value: expect.any(Number), asOfDate: SUBJECT_DATE } }, restingHeartRate: { value: 55 },
+      })
+    })
+  })
+
+  it('borrows nothing from the day before for a workout on a past day', () => {
+    seedRun('subject', SUBJECT_DATE, { pace: 300 })
+    seedRecoveryInputs(shiftLocalDate(SUBJECT_DATE, -1))
+    expect(readWorkoutPage(q(), input('subject'))!.before).toEqual({ night: null, recovery: null, restingHeartRate: null })
+  })
+
   it('has nothing before a workout on a date without a night or morning readings', () => {
     seedRun('subject', SUBJECT_DATE, { pace: 300 })
     seedNight(shiftLocalDate(SUBJECT_DATE, 1), {})
