@@ -167,7 +167,7 @@ class SyncRunStateTest {
         val state = SyncRunState()
         state.begin(setOf("exercise", "lean_mass", "weight"))
         state.mark("exercise", SyncRunState.Mark.SENT)
-        state.skip("lean_mass", SyncEngine.Skip.NO_PERMISSION, "not allowed yet", 1_000L)
+        state.mark("lean_mass", SyncRunState.Mark.SKIPPED)
         assertTrue(state.status().endedOk)
 
         state.mark("weight", SyncRunState.Mark.FAILED, "refused")
@@ -178,92 +178,100 @@ class SyncRunStateTest {
     fun `a run without the workouts does not end ok`() {
         val state = SyncRunState()
         state.begin(setOf("lean_mass"))
-        state.skip("lean_mass", SyncEngine.Skip.NO_PERMISSION, "not allowed yet", 1_000L)
+        state.mark("lean_mass", SyncRunState.Mark.SKIPPED)
         assertFalse(state.status().endedOk)
     }
 
     @Test
-    fun `a skip carries its sentence without counting as a failure, and a send clears it`() {
+    fun `a skip is no failure, and a type answered again drops its failure`() {
         val state = SyncRunState()
         state.begin(setOf("lean_mass", "weight"))
-        state.skip("lean_mass", SyncEngine.Skip.NO_PERMISSION, "not allowed yet", 1_000L)
+        state.mark("lean_mass", SyncRunState.Mark.SKIPPED)
         state.mark("weight", SyncRunState.Mark.FAILED, "refused")
         state.finish()
-        assertEquals("not allowed yet", state.status().reasons["lean_mass"])
+        assertEquals("only failures have a reason here", mapOf("weight" to "refused"), state.status().reasons)
         assertFalse(state.status().hasFailed("lean_mass"))
         assertTrue(state.status().hasFailed("weight"))
 
-        state.begin(setOf("lean_mass"))
-        state.mark("lean_mass", SyncRunState.Mark.SENT)
-        assertEquals(null, state.status().reasons["lean_mass"])
+        state.mark("weight", SyncRunState.Mark.SENT)
+        assertEquals(null, state.status().reasons["weight"])
     }
 
-    /** A finished run that skipped [key] for [why], begun at 1000. */
-    private fun skipped(key: String, why: SyncEngine.Skip): SyncRunState {
-        val state = SyncRunState()
-        state.begin(setOf(key))
-        state.skip(key, why, "the skip", 1_000L)
-        state.finish()
-        return state
-    }
+    /** What a run that skipped [key] for [why], begun at 1000, left in the preferences. */
+    private fun skipped(key: String, why: SyncEngine.Skip): MemoryPreferences =
+        MemoryPreferences().also { SyncStatus.skipped(it, key, why, 1_000L) }
+
+    /** The row's reason over what [prefs] hold, with the skip's name for its sentence. */
+    private fun SyncRunState.Status.rowReason(prefs: MemoryPreferences, key: String): String? =
+        reasonOver(key, prefs.getLong(SyncStatus.lastKey(key), 0L), SyncStatus.skipOf(prefs, key)) { it.name }
 
     @Test
-    fun `a permission granted after a skip syncs now`() {
-        val status = skipped("lean_mass", SyncEngine.Skip.NO_PERMISSION).status()
+    fun `the next start of the app still knows the skip`() {
+        val prefs = MemoryPreferences(skipped("lean_mass", SyncEngine.Skip.NO_PERMISSION).values)
+        val status = SyncRunState().status()
         val granted = setOf(SyncEngine.readPermissionOf("lean_mass"))
-        assertEquals(SyncRunState.AfterGrant.SYNC_NOW, status.afterGrant(granted) { true })
+        assertEquals("NO_PERMISSION", status.rowReason(prefs, "lean_mass"))
+        assertEquals(SyncRunState.AfterGrant.SYNC_NOW, status.afterGrant(granted, SyncStatus.skips(prefs)) { true })
     }
 
     @Test
     fun `a grant that changes nothing for a skipped type starts nothing`() {
-        val status = skipped("lean_mass", SyncEngine.Skip.NO_PERMISSION).status()
+        val status = SyncRunState.Status()
+        val skips = SyncStatus.skips(skipped("lean_mass", SyncEngine.Skip.NO_PERMISSION))
         val own = setOf(SyncEngine.readPermissionOf("lean_mass"))
         val other = setOf(SyncEngine.readPermissionOf("bone_mass"))
-        assertEquals("still not allowed", SyncRunState.AfterGrant.NOTHING, status.afterGrant(other) { true })
-        assertEquals("switched off", SyncRunState.AfterGrant.NOTHING, status.afterGrant(own) { it != "lean_mass" })
+        assertEquals("still not allowed", SyncRunState.AfterGrant.NOTHING, status.afterGrant(other, skips) { true })
+        assertEquals("switched off", SyncRunState.AfterGrant.NOTHING, status.afterGrant(own, skips) { it != "lean_mass" })
 
-        val old = skipped("lean_mass", SyncEngine.Skip.OLD_INSTANCE).status()
-        assertEquals("the instance is what is missing", SyncRunState.AfterGrant.NOTHING, old.afterGrant(own) { true })
-        assertEquals("nothing was skipped", SyncRunState.AfterGrant.NOTHING, SyncRunState.Status().afterGrant(own) { true })
+        val old = SyncStatus.skips(skipped("lean_mass", SyncEngine.Skip.OLD_INSTANCE))
+        assertEquals("the instance is what is missing", SyncRunState.AfterGrant.NOTHING, status.afterGrant(own, old) { true })
+        assertEquals("nothing was skipped", SyncRunState.AfterGrant.NOTHING, status.afterGrant(own, emptyMap()) { true })
     }
 
     /** The run going read its permissions before the grant, so it may still skip a type it has not reached. */
     @Test
-    fun `a grant during a run waits for its end, and is then answered from its marks`() {
+    fun `a grant during a run waits for its end, and is then answered from what it stored`() {
         val state = SyncRunState()
+        val prefs = MemoryPreferences()
         val granted = setOf(SyncEngine.readPermissionOf("lean_mass"))
+        fun answer() = state.status().afterGrant(granted, SyncStatus.skips(prefs)) { true }
         state.begin(setOf("weight", "lean_mass"))
-        assertEquals(SyncRunState.AfterGrant.SYNC_AFTER_RUN, state.status().afterGrant(granted) { true })
+        assertEquals(SyncRunState.AfterGrant.SYNC_AFTER_RUN, answer())
 
-        state.skip("lean_mass", SyncEngine.Skip.NO_PERMISSION, "not allowed yet", 1_000L)
-        assertEquals(SyncRunState.AfterGrant.SYNC_AFTER_RUN, state.status().afterGrant(granted) { true })
+        SyncStatus.skipped(prefs, "lean_mass", SyncEngine.Skip.NO_PERMISSION, 1_000L)
+        state.mark("lean_mass", SyncRunState.Mark.SKIPPED)
+        assertEquals(SyncRunState.AfterGrant.SYNC_AFTER_RUN, answer())
 
         state.finish()
-        assertEquals(SyncRunState.AfterGrant.SYNC_NOW, state.status().afterGrant(granted) { true })
+        assertEquals(SyncRunState.AfterGrant.SYNC_NOW, answer())
 
         state.begin(setOf("lean_mass"))
+        SyncStatus.finished(prefs, "lean_mass", 2_000L, empty = false)
         state.mark("lean_mass", SyncRunState.Mark.SENT)
         state.finish()
-        assertEquals("one more run is enough", SyncRunState.AfterGrant.NOTHING, state.status().afterGrant(granted) { true })
+        assertEquals("one more run is enough", SyncRunState.AfterGrant.NOTHING, answer())
     }
 
     @Test
     fun `a skip's sentence gives way to a sync newer than the skip`() {
-        val status = skipped("lean_mass", SyncEngine.Skip.NO_PERMISSION).status()
-        assertEquals("never sent", "the skip", status.reasonOver("lean_mass", 0L))
-        assertEquals("sent before the skip", "the skip", status.reasonOver("lean_mass", 999L))
-        assertEquals("the same run", "the skip", status.reasonOver("lean_mass", 1_000L))
-        assertEquals("sent since", null, status.reasonOver("lean_mass", 1_001L))
+        val status = SyncRunState.Status()
+        val skip = SyncStatus.Skipped(SyncEngine.Skip.NO_PERMISSION, 1_000L)
+        fun reason(lastSyncMs: Long) = status.reasonOver("lean_mass", lastSyncMs, skip) { it.name }
+        assertEquals("never sent", "NO_PERMISSION", reason(0L))
+        assertEquals("sent before the skip", "NO_PERMISSION", reason(999L))
+        assertEquals("the same run", "NO_PERMISSION", reason(1_000L))
+        assertEquals("sent since", null, reason(1_001L))
     }
 
     @Test
-    fun `a failure's sentence stays, whatever was sent since`() {
+    fun `a failure's sentence goes before a stored skip and stays, whatever was sent since`() {
         val state = SyncRunState()
+        val skip = SyncStatus.Skipped(SyncEngine.Skip.NO_PERMISSION, 1_000L)
         state.begin(setOf("weight"))
-        state.skip("weight", SyncEngine.Skip.NO_PERMISSION, "the skip", 1_000L)
         state.mark("weight", SyncRunState.Mark.FAILED, "refused")
-        assertEquals("refused", state.status().reasonOver("weight", Long.MAX_VALUE))
-        assertEquals("no reason at all", null, state.status().reasonOver("steps", 0L))
+        assertEquals("refused", state.status().reasonOver("weight", 0L, skip) { it.name })
+        assertEquals("refused", state.status().reasonOver("weight", Long.MAX_VALUE, null) { it.name })
+        assertEquals("no reason at all", null, state.status().reasonOver("steps", 0L, null) { it.name })
     }
 
     /** What a card's bar counts as done: an answer, and not a type the run is still carrying. */

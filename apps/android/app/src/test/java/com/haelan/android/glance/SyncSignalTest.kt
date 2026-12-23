@@ -47,9 +47,13 @@ class SyncSignalTest {
     }
 
     @Test
-    fun `the empty flag beside it, a toggle, the session and a cleared file are not`() {
+    fun `the empty flag and the skip beside it, a toggle, the session and a cleared file are not`() {
         val steps = SyncTypes.ALL.first().key
         assertFalse(SyncSignal.isSyncKey(SyncStatus.emptyKey(steps)))
+        for (key in SyncTypes.KEYS) {
+            assertFalse(key, SyncSignal.isSyncKey(SyncStatus.skippedWhyKey(key)))
+            assertFalse(key, SyncSignal.isSyncKey(SyncStatus.skippedAtKey(key)))
+        }
         assertFalse(SyncSignal.isSyncKey(steps))
         assertFalse(SyncSignal.isSyncKey("cookie"))
         assertFalse(SyncSignal.isSyncKey("person_timezone"))
@@ -66,6 +70,8 @@ class SyncSignalTest {
         val key = SyncTypes.ALL.first().key
 
         prefs.changed(SyncStatus.emptyKey(key))
+        prefs.changed(SyncStatus.skippedWhyKey(key))
+        prefs.changed(SyncStatus.skippedAtKey(key))
         prefs.changed("cookie")
         assertEquals(0, fired)
 

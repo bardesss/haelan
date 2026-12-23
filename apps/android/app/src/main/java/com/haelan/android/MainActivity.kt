@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
      * True when it did.
      */
     private fun sendNewlyAllowed(granted: Set<String>): Boolean =
-        when (painted.afterGrant(granted) { isOn(it) }) {
+        when (painted.afterGrant(granted, SyncStatus.skips(prefs())) { isOn(it) }) {
             SyncRunState.AfterGrant.NOTHING -> false
             SyncRunState.AfterGrant.SYNC_AFTER_RUN -> {
                 grantedDuringRun = granted
@@ -371,7 +371,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     }
 
     /**
-     * The run as last painted, which holds why a type failed or was skipped.
+     * The run as last painted, which holds why a type failed.
      *
      * The status line has two writers, this screen's own tick and the run's paint, and before this
      * they fought: paint set the reason, refreshSyncStatus overwrote the words from the prefs a
@@ -386,9 +386,11 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         for ((key, view) in rowStatus) {
             // A reason outranks the prefs sentence. The prefs know when a type last succeeded,
             // which stays true and stays useless while the reason it does not go now is unsaid.
-            // Except for a skip the type has synced since (SyncRunState.Status.reasonOver).
+            // Except for a skip the type has synced since (SyncRunState.Status.reasonOver). The
+            // skip comes from the prefs too, so it is there after a restart or a background run.
             val lastSyncMs = prefs().getLong(SyncStatus.lastKey(key), 0L)
-            view.text = painted.reasonOver(key, lastSyncMs) ?: statusText(key, nowMs)
+            view.text = painted.reasonOver(key, lastSyncMs, SyncStatus.skipOf(prefs(), key)) { getString(sentenceFor(it)) }
+                ?: statusText(key, nowMs)
             // A skip's reason is no failure, so it keeps the colour every other sentence has.
             view.setTextColor(getColor(if (painted.hasFailed(key)) R.color.negative else R.color.text_secondary))
         }
@@ -818,7 +820,8 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
      * cancels - and this only refuses the taps that cannot start one.
      */
     /**
-     * How long after the last successful type a reopened screen starts a run of its own.
+     * How long after the last run that counts (SyncStatus.lastRunMs) a reopened screen starts one
+     * of its own.
      *
      * The background schedule is every two hours, which answers "later today" and does not answer
      * "I just finished a run and want to see it". Opening the app is the clearest signal there is
@@ -832,9 +835,9 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     private val onOpenGapMs = 15L * 60L * 1000L
 
     /**
-     * A run when the screen comes back and nothing has synced for a while. Silent either way:
-     * this is not a tap, so a screen that decides against it says nothing, and one that decides
-     * for it draws the run it already knows how to draw.
+     * A run when the screen comes back and the last one that counts is a while ago. Silent either
+     * way: this is not a tap, so a screen that decides against it says nothing, and one that
+     * decides for it draws the run it already knows how to draw.
      */
     private suspend fun syncIfStale() {
         // No check for a run already going: SyncRun.start refuses a second one itself, because
@@ -842,11 +845,8 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         // wrong.
         val sending = (activityOptions + bodyOptions + heartOptions).filter { isOn(it.key) }
         if (sending.isEmpty()) return
-        // The newest across the types that travel, not the oldest: one type that has never had
-        // anything in Health Connect would otherwise hold the whole screen at zero for ever and
-        // start a run on every resume.
-        val newest = sending.maxOfOrNull { prefs().getLong(SyncStatus.lastKey(it.key), 0L) } ?: 0L
-        if (System.currentTimeMillis() - newest < onOpenGapMs) return
+        val lastRun = SyncStatus.lastRunMs(prefs(), sending.map { it.key })
+        if (System.currentTimeMillis() - lastRun < onOpenGapMs) return
         startSync()
     }
 

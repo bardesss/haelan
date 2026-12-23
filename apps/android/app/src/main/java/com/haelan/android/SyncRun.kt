@@ -1,7 +1,6 @@
 package com.haelan.android
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import kotlinx.coroutines.CancellationException
@@ -78,8 +77,9 @@ object SyncRun {
 
     /**
      * One run: what the instance already holds, then every type whose toggle is on. The reporter
-     * draws nothing itself - it moves [state] and writes what a type did where the rows read it,
-     * so a run with no screen attached leaves the same trail a watched one does.
+     * draws nothing itself - it writes what a type did where the rows read it and moves [state],
+     * so a run with no screen attached leaves the same trail a watched one does. In that order:
+     * moving the state paints the rows, which read what was written.
      */
     private suspend fun run(context: Context, client: HealthConnectClient, session: SyncEngine.Session) {
         val prefs = SessionStore.prefs(context)
@@ -89,15 +89,15 @@ object SyncRun {
             override fun typeStarted(key: String) = state.mark(key, SyncRunState.Mark.RUNNING)
 
             override fun typeOk(key: String) {
+                SyncStatus.finished(prefs, key, runEndMs, empty = false)
                 state.mark(key, SyncRunState.Mark.SENT)
-                record(prefs, key, runEndMs, empty = false)
             }
 
             override fun typeEmpty(key: String) {
                 // A finished read with nothing behind it: no tick, because nothing was sent, and
                 // its own sentence, because never ran and nothing there are two answers.
+                SyncStatus.finished(prefs, key, runEndMs, empty = true)
                 state.mark(key, SyncRunState.Mark.EMPTY)
-                record(prefs, key, runEndMs, empty = true)
             }
 
             override fun typeFailed(key: String, error: Throwable) {
@@ -106,12 +106,14 @@ object SyncRun {
                 // and the reason the app already knew went nowhere a person could see it.
                 val reason = reasonFor(context, error)
                 Log.w(TAG, "${SyncTypes.forKey(key).dataTypeId} not sent: $reason")
+                SyncStatus.failed(prefs, key)
                 state.mark(key, SyncRunState.Mark.FAILED, reason)
             }
 
-            // No timestamp: nothing was read, so the row must not claim a check that never ran.
-            override fun typeSkipped(key: String, why: SyncEngine.Skip) =
-                state.skip(key, why, context.getString(sentenceFor(why)), runEndMs)
+            override fun typeSkipped(key: String, why: SyncEngine.Skip) {
+                SyncStatus.skipped(prefs, key, why, runEndMs)
+                state.mark(key, SyncRunState.Mark.SKIPPED)
+            }
 
             // The one answer that concerns every type: the cookie is dead and every later type
             // would answer 401. The engine already stopped the rest, so this stops the run.
@@ -167,17 +169,6 @@ object SyncRun {
     private fun expire(context: Context) {
         SessionStore.clearSession(SessionStore.prefs(context))
         state.expired()
-    }
-
-    /**
-     * What one type's run left behind, under the same two keys the background worker writes, so
-     * that a row cannot tell which of the two moved it.
-     */
-    private fun record(prefs: SharedPreferences, key: String, atMs: Long, empty: Boolean) {
-        prefs.edit()
-            .putLong(SyncStatus.lastKey(key), atMs)
-            .putBoolean(SyncStatus.emptyKey(key), empty)
-            .apply()
     }
 
     /**
