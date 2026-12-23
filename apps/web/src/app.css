@@ -752,10 +752,10 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .point-panel-verdict.worse, .point-panel-verdict.is-out { color: var(--negative); }
 .point-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-3); }
 .point-panel-actions .card-link { margin: 0; }
-/* Three columns do not fit a phone's sheet, nor a strip across the page up to 700px, so there a row is
+/* Three columns do not fit a phone's sheet, nor every strip where the grid is stacked, so there a row is
    its label and, at the right edge, its value (whole on the next line where both are too long), and
    the verdict on a line of its own under them. */
-@media (max-width: 700px) {
+@media (max-width: 900px) {
   .point-panel-rows { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-2); }
   .point-panel-row { display: flex; flex-wrap: wrap; column-gap: var(--space-3); }
   .point-panel-row .point-panel-value { margin-left: auto; }

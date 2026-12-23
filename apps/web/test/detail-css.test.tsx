@@ -66,7 +66,7 @@ describe('the detail pages\' stylesheet', () => {
   })
 
   it('puts the verdict on a line of its own in a narrow day panel, after the rules it overrides', () => {
-    const phone = (selector: string) => all.find((r) => /max-width: (700|620)px/.test(r.media ?? '') && r.selectors.includes(selector))
+    const phone = (selector: string) => all.find((r) => [`@media (max-width: ${GRID_STACK_WIDTH}px)`, '@media (max-width: 620px)'].includes(r.media ?? '') && r.selectors.includes(selector))
     expect(phone('.point-panel-rows')?.body).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/)
     expect(phone('.point-panel-row')?.body).toMatch(/display:\s*flex; flex-wrap:\s*wrap/)
     expect(phone('.point-panel-row .point-panel-verdict')?.body).toMatch(/flex:\s*0 0 100%/)
