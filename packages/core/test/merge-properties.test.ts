@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { mergeDay } from '../src/derive/merge.ts'
 import { rollUpDay } from '../src/derive/rollup.ts'
 import { priorityFrom } from '../src/derive/priority.ts'
