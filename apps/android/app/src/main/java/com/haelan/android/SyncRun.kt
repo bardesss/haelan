@@ -111,7 +111,7 @@ object SyncRun {
 
             // No timestamp: nothing was read, so the row must not claim a check that never ran.
             override fun typeSkipped(key: String, why: SyncEngine.Skip) =
-                state.mark(key, SyncRunState.Mark.SKIPPED, context.getString(sentenceFor(why)))
+                state.skip(key, why, context.getString(sentenceFor(why)), runEndMs)
 
             // The one answer that concerns every type: the cookie is dead and every later type
             // would answer 401. The engine already stopped the rest, so this stops the run.

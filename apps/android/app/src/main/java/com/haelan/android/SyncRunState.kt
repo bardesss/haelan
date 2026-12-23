@@ -27,6 +27,12 @@ class SyncRunState {
         val answered: Boolean get() = this == SENT || this == EMPTY || this == FAILED || this == SKIPPED
     }
 
+    /** A type a run left out: why, and [atMs], the run's own time, which a last-sent time is too. */
+    data class Skipped(val why: SyncEngine.Skip, val atMs: Long)
+
+    /** What a permission that was just granted asks of the screen. */
+    enum class AfterGrant { NOTHING, SYNC_NOW, SYNC_AFTER_RUN }
+
     /**
      * The run as a screen draws it. [sending] is the set of types this run carries, which is what
      * each card's bar counts against, and [marks] holds the types the run has answered for: a key
@@ -45,6 +51,8 @@ class SyncRunState {
          * had went to a log line instead of to the person it concerned.
          */
         val reasons: Map<String, String> = emptyMap(),
+        /** The types this run skipped, each of which has its sentence in [reasons]. */
+        val skips: Map<String, Skipped> = emptyMap(),
     ) {
         /** Tells the sentence of a failure from that of a skip, which [reasons] holds side by side. */
         fun hasFailed(key: String): Boolean = marks[key] == Mark.FAILED
@@ -55,6 +63,29 @@ class SyncRunState {
          */
         val endedOk: Boolean
             get() = "exercise" in sending && marks.values.none { it == Mark.FAILED }
+
+        /**
+         * Whether [granted], the permissions held now, lets a type go that was skipped for lack of
+         * its own and that [isOn] still says to send. A run that is going read its permissions when
+         * it began and may skip the type yet, so the question is asked again once it ends.
+         */
+        fun afterGrant(granted: Set<String>, isOn: (String) -> Boolean): AfterGrant = when {
+            running -> AfterGrant.SYNC_AFTER_RUN
+            skips.any { (key, skip) ->
+                skip.why == SyncEngine.Skip.NO_PERMISSION && isOn(key) && SyncEngine.readPermissionOf(key) in granted
+            } -> AfterGrant.SYNC_NOW
+            else -> AfterGrant.NOTHING
+        }
+
+        /**
+         * The reason a row shows instead of its last sync at [lastSyncMs], or null when that sync
+         * is what it should show. A failure always shows. A skip does until the type has synced
+         * since, which the background worker can do without this state hearing of it.
+         */
+        fun reasonOver(key: String, lastSyncMs: Long): String? {
+            val skip = skips[key]
+            return if (skip != null && lastSyncMs > skip.atMs) null else reasons[key]
+        }
     }
 
     /**
@@ -110,7 +141,17 @@ class SyncRunState {
         // A reason replaces whatever the last run left, and its absence clears it: a type that
         // failed and then succeeded must not keep explaining a failure that is over.
         val reasons = if (reason == null) status.reasons - key else status.reasons + (key to reason)
-        status = status.copy(marks = status.marks + (key to mark), reasons = reasons)
+        status = status.copy(marks = status.marks + (key to mark), reasons = reasons, skips = status.skips - key)
+        publish()
+    }
+
+    /** A type the run that began at [atMs] left out, with the sentence its row shows. */
+    fun skip(key: String, why: SyncEngine.Skip, reason: String, atMs: Long) {
+        status = status.copy(
+            marks = status.marks + (key to Mark.SKIPPED),
+            reasons = status.reasons + (key to reason),
+            skips = status.skips + (key to Skipped(why, atMs)),
+        )
         publish()
     }
 

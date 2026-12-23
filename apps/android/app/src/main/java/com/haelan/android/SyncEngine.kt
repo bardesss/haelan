@@ -152,6 +152,9 @@ object SyncEngine {
     /** Why a run left an optional type out: something outside the run has to change first. */
     enum class Skip { NO_PERMISSION, OLD_INSTANCE }
 
+    /** The Health Connect permission one toggle's type is read with. */
+    internal fun readPermissionOf(key: String): String = HealthPermission.getReadPermission(recordTypeOf(key))
+
     /**
      * Whether a run leaves [type] out, given the permissions [granted] now and the types the
      * instance accepts, [known]. Only an optional type can be: every other one is tried and
@@ -160,7 +163,7 @@ object SyncEngine {
      */
     internal fun skipFor(type: SyncTypes.Type, granted: Set<String>, known: Set<String>): Skip? = when {
         !type.optional -> null
-        HealthPermission.getReadPermission(recordTypeOf(type.key)) !in granted -> Skip.NO_PERMISSION
+        readPermissionOf(type.key) !in granted -> Skip.NO_PERMISSION
         type.dataTypeId !in known -> Skip.OLD_INSTANCE
         else -> null
     }

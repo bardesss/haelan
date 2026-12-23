@@ -100,9 +100,9 @@ class TypeChunkLimitTest {
 
     /**
      * The sample envelope the sample-time mappers share (toWeightPoints, toHeightPoints,
-     * toBodyFatPoints, toLeanMassPoints, toBoneMassPoints, toBodyWaterPoints, toHeartRatePoints, toHrvPoints, toSpo2Points, toBodyTempPoints,
-     * toBloodGlucosePoints, toVo2Points and toSleepRespPoints): the reading's own instant and
-     * offset, with the value beside them.
+     * toBodyFatPoints, toLeanMassPoints, toBoneMassPoints, toBodyWaterPoints, toHeartRatePoints,
+     * toHrvPoints, toSpo2Points, toBodyTempPoints, toBloodGlucosePoints, toVo2Points and
+     * toSleepRespPoints): the reading's own instant and offset, with the value beside them.
      */
     private fun sample(key: String, value: String): String =
         """{"$key":{"sampleTime":{"physicalTime":"$startAt","utcOffset":"$offset"},$value}}"""
