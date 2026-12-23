@@ -69,7 +69,7 @@ if (dataDir === undefined || outDir === undefined || reportFile === undefined) {
 const DEMO_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(DEMO_CLOCK_MS)
 
 // The routes whose ControlRow offers a real source picker (Activity.tsx through Weight.tsx all
-// build `sources` from distinctSources and pass it down). Notes has a ControlRow but no sources
+// read theirs through usePeriodSource and pass them down). Notes has a ControlRow but no sources
 // (its own comment: a note is not read off a device); Settings, Account and Nutrition have no
 // ControlRow at all - routes.tsx's own table names every unparameterised path, and this is that
 // table minus those four. The Dashboard is not here either since M9b: it is the glance now, which
@@ -250,12 +250,11 @@ describe('the capture sweep', () => {
     const wideFrom = addDays(DEMO_DATE, -(seededDays - 1))
 
     // Real source ids this seed produced, discovered from the server rather than guessed at:
-    // `sourcesIn` is the exact parser the control row itself uses on a merged row's sourceMix, so
-    // this asks the same question the app does instead of hardcoding what today's fixtures happen
-    // to be named. heart_rate/mean, omitting `source`, is the one request in this whole sweep
+    // `sourcesIn` parses a merged row's sourceMix, so this asks the server's own rows instead of
+    // hardcoding what today's fixtures happen to be named. heart_rate/mean, omitting `source`, is the one request in this whole sweep
     // guaranteed to carry a real mix on every point that has one at all (rollup.ts writes
     // sourceMix null on every per-source row; only a merged row - the all-sources sentinel query -
-    // carries one, per pageShell.ts's own comment on distinctSources).
+    // carries one).
     const mixReply = await server.fetch(
       `/api/v1/p/${server.personId}/series?agg=mean&metric=heart_rate&from=${wideFrom}&to=${DEMO_DATE}`,
     )

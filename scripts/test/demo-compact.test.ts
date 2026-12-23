@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { UseQueryResult } from '@tanstack/react-query'
 import { compactRecorded, compactSeries } from '../../demo/capture/compact.ts'
-import { distinctSources } from '../../apps/web/src/data/pageShell.ts'
-import type { MetricSeries } from '../../apps/web/src/data/useSeries.ts'
 
 const mixA = '[{"source":"a","hours":24}]'
 const mixAB = '[{"source":"a","hours":12},{"source":"b","hours":12}]'
@@ -21,35 +18,19 @@ function body() {
   }
 }
 
-const sourcesOf = (data: unknown) => distinctSources([{ data } as UseQueryResult<Record<string, MetricSeries>>])
-
 describe('compactSeries', () => {
-  it('drops updatedAtMs and source, and keeps what the pages read', () => {
+  it('drops updatedAtMs, source and sourceMix, and keeps what the pages read', () => {
     const compacted = compactSeries(body())
     for (const series of Object.values(compacted)) {
       for (const p of series.points) {
         expect(p).not.toHaveProperty('updatedAtMs')
         expect(p).not.toHaveProperty('source')
+        expect(p).not.toHaveProperty('sourceMix')
       }
     }
     expect(compacted.steps!.points.map((p) => [(p as { localDate: string }).localDate, (p as { filled: boolean }).filled]))
       .toEqual([['2026-01-01', false], ['2026-01-02', false], ['2026-01-03', false], ['2026-01-04', false], ['2026-01-05', true]])
     expect(compacted.steps!.points.every((p) => (p as { coverage: number }).coverage === 0.9)).toBe(true)
-    expect(compacted.floors!.points[0]!.sourceMix).toBeNull()
-  })
-
-  it('keeps each mix on its first and last point only, and the source picker offers the same sources', () => {
-    const original = body()
-    const compacted = compactSeries(original)
-    expect(compacted.steps!.points.map((p) => p.sourceMix)).toEqual([mixA, undefined, mixAB, undefined, mixA])
-    expect(sourcesOf(compacted)).toEqual(sourcesOf(original))
-    expect(sourcesOf(compacted)).toEqual(['a', 'b'])
-  })
-
-  it('still offers every source once a visitor excludes the first day', () => {
-    const compacted = compactSeries(body())
-    compacted.steps!.points = compacted.steps!.points.slice(1)
-    expect(sourcesOf(compacted)).toEqual(['a', 'b'])
   })
 
   it('leaves the captured body untouched', () => {
