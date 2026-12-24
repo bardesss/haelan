@@ -735,15 +735,15 @@ describe('entries deleted in Google Health', () => {
     const OTHER = '7d0f7c52-0000-4000-8000-000000000002'
 
     /** What the ingest route does with an upload: archive, lift, write and link in one transaction. */
-    const upload = (type: string, records: Array<string | null>, at = GONE_AT, personId = 'p1') => {
+    const upload = (type: string, records: Array<string | null>, at = GONE_AT, personId = 'p1', source: Record<string, unknown> = FITBIT) => {
       clock += 60_000
       const dataType = dataTypeById(type)!
       const body = JSON.stringify({
-        dataPoints: records.map((id) => ({ ...entry(type, id, at), dataSource: undefined })), dataSource: FITBIT,
+        dataPoints: records.map((id) => ({ ...entry(type, id, at), dataSource: undefined })), dataSource: source,
       })
       ctx.db.transaction((tx) => {
         const keys = new SampleKeys(tx)
-        const sourceId = new SourceRegistry(tx).resolve(personId, FITBIT, clock)
+        const sourceId = new SourceRegistry(tx).resolve(personId, source, clock)
         const atMs = Date.parse(at)
         const { id } = new RawArchive(tx).put({
           personId, dataType: type, requestParams: { source: COMPANION_SOURCE, dataType: type, dataSource: sourceId },
@@ -819,6 +819,104 @@ describe('entries deleted in Google Health', () => {
       expect(readings(type)).toHaveLength(1)
       await sync()
       expect(readings(type)).toEqual([])
+      rebuiltEqualsLive()
+    })
+
+    const MOVED_AT = '2026-08-18T06:00:00Z'
+    const everywhere = (type: string) => readSamples(ctx.db)
+      .filter((r) => r.metric === dataTypeById(type)!.metric && r.utcMs !== Date.parse(KEPT_AT)).map((r) => r.utcMs)
+
+    it.each(READINGS)('%s: goes when the phone moved its record and Google deleted the entry', async (type) => {
+      googleLists(type)
+      await sync()
+      upload(type, [RECORD])
+      upload(type, [RECORD], MOVED_AT)
+      expect(readings(type)).toHaveLength(1)
+      google.remove(gone(type))
+      await sync()
+      expect(everywhere(type)).toEqual([Date.parse(MOVED_AT)])
+      expect(tombstones()).toEqual([['p1', type, gone(type)]])
+      expect(marked()).toContain('2026-08-17')
+      rebuiltEqualsLive()
+    })
+
+    it('goes when the phone moved its record and Google has the entry there under a new name', async () => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD])
+      upload('weight', [RECORD], MOVED_AT)
+      google.remove(gone('weight'))
+      google.add('weight', entry('weight', nameOf('weight', 'renamed'), MOVED_AT))
+      await sync()
+      expect(everywhere('weight')).toEqual([Date.parse(MOVED_AT)])
+      rebuiltEqualsLive()
+    })
+
+    it('goes when one record of the upload moved away and the other was deleted', async () => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD, OTHER])
+      upload('weight', [RECORD], MOVED_AT)
+      google.remove(gone('weight'))
+      deleteOnPhone('weight', OTHER)
+      await sync()
+      expect(everywhere('weight')).toEqual([Date.parse(MOVED_AT)])
+      rebuiltEqualsLive()
+    })
+
+    it.each<[string, () => void]>([
+      ['the phone moved its record away and back', () => {
+        upload('weight', [RECORD], MOVED_AT)
+        upload('weight', [RECORD])
+      }],
+      ['a second record of the phone stands there', () => {
+        upload('weight', [OTHER])
+        upload('weight', [RECORD])
+        upload('weight', [RECORD], MOVED_AT)
+      }],
+      ['another record of the upload still stands there', () => {
+        upload('weight', [RECORD, OTHER])
+        upload('weight', [RECORD], MOVED_AT)
+      }],
+      ['the link of the record spans the moment', () => {
+        ctx.db.update(companionRecordSamples).set({ firstUtcMs: Date.parse(GONE_AT) - 1, lastUtcMs: Date.parse(MOVED_AT) })
+          .where(eq(companionRecordSamples.recordId, RECORD)).run()
+      }],
+      ['the record moved to another source only', () => upload('weight', [RECORD], MOVED_AT, 'p1', DIARY)],
+      ['the record was deleted and came back under another source', () => {
+        deleteOnPhone('weight')
+        upload('weight', [RECORD], MOVED_AT, 'p1', DIARY)
+      }],
+      ['an upload without an id was there too', () => {
+        upload('weight', [null])
+        upload('weight', [RECORD])
+        upload('weight', [RECORD], MOVED_AT)
+      }],
+    ])('stays when %s', async (reason, uploads) => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD])
+      uploads()
+      expect(readings('weight')).toHaveLength(1)
+      google.remove(gone('weight'))
+      await sync()
+      expect(readings('weight')).toHaveLength(1)
+      // The next sync does not change its mind.
+      await sync()
+      expect(readings('weight')).toHaveLength(1)
+      // The second record keeps the reading through its own link, so Google's entry can go.
+      expect(tombstones()).toEqual(reason === 'a second record of the phone stands there'
+        ? [['p1', 'weight', gone('weight')]] : [])
+    })
+
+    it('stays when the phone moved its record and Google still lists the entry', async () => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD])
+      upload('weight', [RECORD], MOVED_AT)
+      await sync()
+      expectReadingKept('weight')
+      expect(everywhere('weight')).toHaveLength(2)
       rebuiltEqualsLive()
     })
 

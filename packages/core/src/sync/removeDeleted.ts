@@ -159,7 +159,7 @@ function missingEntries(db: DbOrTx, input: {
     .filter((name) => !seen.names.has(name) && pointIdOf(name, t.id) !== null))
 
   const wroteReading = readingWriters(db, personId, t)
-  const phoneLetGo = phoneDeletions(db, personId, t, input.connectedAtMs)
+  const phoneLetGo = phoneLetGoOf(db, personId, t, input.connectedAtMs)
   const qualifies = (row: StoredEntry): boolean =>
     row.oneInstant
     && listedCompletely(row, t, seen)
@@ -230,19 +230,19 @@ function readingWriters(db: DbOrTx, personId: string, t: DataType): (row: Stored
 }
 
 /**
- * Whether a reading the phone wrote last is one the phone has deleted, so that only Google can still
- * have it. The entry's link kept the reading when the phone deleted its record, and nothing else
- * would ever take it out.
+ * Whether a reading the phone wrote last is one the phone no longer has there, so that only Google
+ * can still have it. The entry's link kept the reading when the phone deleted or moved its record,
+ * and nothing else would ever take it out.
  *
- * Every point of that upload at the reading has to carry a record id the person's phone has since
- * deleted. A record of another upload at the same moment needs no look here: its own link keeps the
+ * Every point of that upload at the reading has to carry the id of a record the person's phone has
+ * since deleted, or has since moved to another time under the same source. A record of another upload at the same moment needs no look here: its own link keeps the
  * reading. A point without a name has no link, so one in any archived answer or upload of those days
  * keeps the entry.
  *
  * The time of an upload says nothing about Google, so the connection is checked on Google's own
  * answers: one fetched since the person connected has to have listed the entry.
  */
-function phoneDeletions(
+function phoneLetGoOf(
   db: DbOrTx, personId: string, t: DataType, connectedAtMs: number,
 ): (row: StoredEntry) => boolean {
   // A session has a row of its own for each name, so no phone record shares one with Google's.
@@ -257,10 +257,19 @@ function phoneDeletions(
       eq(companionDeletions.personId, personId), eq(companionDeletions.recordId, recordId),
       eq(companionDeletions.dataType, t.id),
     )).get() !== undefined
+  // Its link says where a record is now. One under another source says nothing about this reading,
+  // and one that spans time may still cover it.
+  const hasMoved = (recordId: string | undefined, row: StoredEntry): boolean => {
+    if (recordId === undefined) return false
+    const links = storedEntries(db, personId, t, (column) => and(
+      eq(column.name, recordId), eq(column.sourceId, row.sourceId),
+    ))
+    return links.length > 0 && links.every((link) => link.oneInstant && link.atMs !== row.atMs)
+  }
   return (row) => {
     if (row.rawPayloadId === null) return false
     const written = pointsAt(archive.getBody(personId, row.rawPayloadId), row)
-    if (written.length === 0 || !written.every((point) => isDeleted(point.recordId))) return false
+    if (written.length === 0 || !written.every((point) => isDeleted(point.recordId) || hasMoved(point.recordId, row))) return false
 
     let listedByGoogle = false
     for (const payload of db.select({
