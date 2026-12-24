@@ -3,7 +3,7 @@ import type { RawArchive } from '../store/rawArchive.ts'
 import type { DataType } from './catalogue.ts'
 import { supports } from './catalogue.ts'
 import { readEnvelope } from './envelope.ts'
-import { ConfigError, HaelanError, RateLimitedError, SchemaDriftError, TransientError, classifyHttp } from '../errors.ts'
+import { ConfigError, HaelanError, RateLimitedError, TransientError, httpError } from '../errors.ts'
 import type { RateLimiter } from '../sync/runJob.ts'
 
 const API_ROOT = 'https://health.googleapis.com/v4'
@@ -217,8 +217,7 @@ export class HealthClient {
       })
 
       if (status !== 200) {
-        const message = `${status} listing ${t.id}: ${body.slice(0, 200)}`
-        throw classifyHttp(status) === 'transient' ? new TransientError(message) : new SchemaDriftError(message)
+        throw httpError(status, `listing ${t.id}`, body)
       }
 
       payloadIds.push(id)
@@ -271,10 +270,7 @@ export class HealthClient {
       body: fetched.body,
     })
     if (fetched.status !== 200) {
-      const message = `${fetched.status} rolling up ${t.id}: ${fetched.body.slice(0, 200)}`
-      throw classifyHttp(fetched.status) === 'transient'
-        ? new TransientError(message)
-        : new SchemaDriftError(message)
+      throw httpError(fetched.status, `rolling up ${t.id}`, fetched.body)
     }
     return { payloadId: id }
   }

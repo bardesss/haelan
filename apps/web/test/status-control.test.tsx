@@ -12,7 +12,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { StatusControl } from '../src/components/StatusControl.js'
 import { dayLabel, failureKind } from '../src/components/StatusPanel.js'
-import { AuthError, ConfigError, DataQualityError, SchemaDriftError, TransientError } from '@haelan/core'
+import { AuthError, ConfigError, DataQualityError, MissingScopeError, SchemaDriftError, TransientError } from '@haelan/core'
 import { navigate } from '../src/router.js'
 import { statusKey } from '../src/data/useStatusPanel.js'
 import type { StatusPanel, StatusConnection } from '../src/data/useStatusPanel.js'
@@ -621,7 +621,7 @@ describe('what failed in the last sync', () => {
   // errors.ts gains without a reason here (or a tag format that changes) goes red in this file
   // instead of quietly dropping every failure of that kind to "Details" only.
   it('has a reason for every error kind core records', () => {
-    const errors = [new AuthError('a'), new TransientError('b'), new SchemaDriftError('c'), new DataQualityError('d'), new ConfigError('e')]
+    const errors = [new AuthError('a'), new TransientError('b'), new SchemaDriftError('c'), new DataQualityError('d'), new ConfigError('e'), new MissingScopeError('f')]
     expect(errors.map((error) => failureKind(error.message))).toEqual(errors.map((error) => error.kind))
     mount(failing(errors.map((error, i) => ({ dataType: `type-${i}`, lastError: error.message, lastErrorAtMs: NOW }))))
     press(icon())
@@ -902,5 +902,30 @@ describe('dayLabel', () => {
   it('names the year only when it is not this one', () => {
     expect(dayLabel('2026-08-01', '2026-09-24', 'en')).toBe('Aug 1')
     expect(dayLabel('2025-12-30', '2026-09-24', 'en')).toBe('Dec 30, 2025')
+  })
+})
+
+/**
+ * One line and a way to fix it, where the same cause used to print an identical error per type.
+ */
+describe('a missing Google permission', () => {
+  const missingPermission = { dataTypes: ['electrocardiogram', 'irregular-rhythm-notification'], scopes: ['a', 'b'] }
+
+  it('says so once, names the types, and links to the card that fixes it', () => {
+    mount(panel({ connections: [google({ problem: 'missing_permission', failures: [], missingPermission })], problems: 1 }))
+    press(icon())
+    const block = popover()!.querySelector('.status-permission')!
+    expect(block.textContent).toContain('Haelan is missing Google permission for 2 data types:')
+    expect(block.textContent).toContain('ECG, Irregular rhythm notification')
+    expect(block.querySelector('a')!.getAttribute('href')).toBe('/account#google')
+    expect(popover()!.querySelectorAll('.status-failure')).toHaveLength(0)
+  })
+
+  it('stands beside a sync that failed for another reason', () => {
+    const failures = [{ dataType: 'steps', lastError: '[transient] 503', lastErrorAtMs: NOW }]
+    mount(panel({ connections: [google({ problem: 'sync_failed', failures, missingPermission })], problems: 1 }, { lastFailed: 1 }))
+    press(icon())
+    expect(popover()!.querySelectorAll('.status-failure')).toHaveLength(1)
+    expect(popover()!.querySelector('.status-permission')).not.toBeNull()
   })
 })

@@ -238,6 +238,12 @@ googleConnection.devices.unshift({
 if (googleConnection.problem === null) capturedStatus.problems += 1
 googleConnection.problem = 'sync_failed'
 googleConnection.failures = [{ dataType: 'steps', lastError: LONG_FAILURE, lastErrorAtMs: googleConnection.lastDeliveryAtMs }]
+// Beside the failure rather than instead of it: the panel shows both, and the Account page's
+// permission card, which no capture has a reason to hold, is drawn from the same field.
+googleConnection.missingPermission = {
+  dataTypes: ['electrocardiogram', 'irregular-rhythm-notification'],
+  scopes: ['ecg', 'irn'].map((name) => `https://www.googleapis.com/auth/googlehealth.${name}.readonly`),
+}
 const INJECTED_STATUS = JSON.stringify(capturedStatus)
 
 /**
@@ -265,6 +271,7 @@ async function statusPanelFits(page, selector, where) {
       sameLine: nameEl !== null && day !== null
         && Math.abs(nameEl.getBoundingClientRect().top - day.getBoundingClientRect().top) < 2,
       failure: panel.querySelector('.status-failure details .status-failure-raw') !== null,
+      permission: panel.querySelector('.status-permission a') !== null,
     }
   }, { selector, name: LONG_SOURCE_NAME })
   check(fit !== null, `${where}: not found to measure`)
@@ -275,6 +282,7 @@ async function statusPanelFits(page, selector, where) {
   check(fit.truncated, `${where}: the long device name is not truncated inside its own box`)
   check(fit.sameLine, `${where}: the long device name pushed its day onto another line`)
   check(fit.failure, `${where} did not render the injected sync failure`)
+  check(fit.permission, `${where} did not render the injected missing permission`)
 
   // Then again with every Details open: a closed <details> lays out nothing of its content, so the
   // raw HTTP body only reaches the panel's width once a reader asks for it. Closed again after, so

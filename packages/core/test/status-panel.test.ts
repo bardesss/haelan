@@ -149,6 +149,22 @@ describe('composeStatus', () => {
     expect(panel.connections.map((c) => [c.kind, c.failures])).toEqual([['google', []], ['phone', undefined]])
   })
 
+  const MISSING = { dataTypes: ['electrocardiogram'], scopes: ['https://www.googleapis.com/auth/googlehealth.ecg.readonly'] }
+
+  it('says a permission is missing when nothing else is wrong', () => {
+    const panel = composeStatus(input({ missingPermission: MISSING }))
+    expect(panel.connections[0]).toMatchObject({ problem: 'missing_permission', missingPermission: MISSING })
+    expect(panel.problems).toBe(1)
+  })
+
+  it('lets a failed sync or a dead connection name the problem first', () => {
+    const failed = composeStatus(input({ run: { ...RUN, lastFailed: 1 }, missingPermission: MISSING }))
+    expect(failed.connections[0]).toMatchObject({ problem: 'sync_failed', missingPermission: MISSING })
+    // Reconnecting is already the answer to a revoked grant, so its scopes are not a second one.
+    const revoked = composeStatus(input({ google: { state: 'revoked' }, missingPermission: MISSING }))
+    expect(revoked.connections[0]).toMatchObject({ problem: 'revoked', missingPermission: null })
+  })
+
   it('does not reorder the caller\'s own failures array', () => {
     const failures = [
       { dataType: 'steps', lastError: 'a', lastErrorAtMs: 1 },

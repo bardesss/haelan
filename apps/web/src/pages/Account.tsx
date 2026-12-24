@@ -2,7 +2,9 @@ import { useEffect } from 'react'
 import { useTranslation } from '../i18n/index.js'
 import { scrollToHashTarget } from '../router.js'
 import { Card } from '../components/Card.js'
+import { ErrorBoundary } from '../components/ErrorBoundary.js'
 import { ConnectGoogle } from '../auth/ConnectGoogle.js'
+import { GooglePermissions } from '../auth/GooglePermissions.js'
 import { Profile } from './settings/Profile.js'
 import { McpTokens } from './settings/McpTokens.js'
 import { OverrideList } from './settings/OverrideList.js'
@@ -41,6 +43,10 @@ export function Account() {
             is silent for the common case. It lives here and not on the Dashboard, where a
             phone-only member would read it as an instruction seconds after choosing not to. */}
         <ConnectGoogle />
+        {/* The connected half of the same question: silent unless a permission is missing, or
+            Google has just sent the reader back here. Its own boundary, because it reads the
+            status before it draws the Card whose boundary holds every other section here. */}
+        <ErrorBoundary><GooglePermissions /></ErrorBoundary>
         {/* Half width and side by side, the pairing Settings.tsx established: a form of three
             fields and a list of checkboxes are both narrow enough to earn it, where the three
             sections below are a table and two rows of name-plus-controls that only lose columns

@@ -113,6 +113,26 @@ describe('the consent handoff', () => {
     expect(harness.app.haelan.stores.credentials.listConnectedPeople()).toContain(personId)
   })
 
+  // Somebody who was connected already came from the Account page to add a permission, so that is
+  // where the answer to "did it work" belongs.
+  it('sends a person who reconnects back to the Google card on their account', async () => {
+    harness = await withServer({ google: 'ok' })
+    await harness.connectPerson()
+    const login = await harness.app.inject({
+      method: 'POST', url: '/api/auth/login', headers,
+      payload: { username: 'robin', password: 'a good long password' },
+    })
+    const cookie = login.cookies.find((c) => c.name === 'haelan_session')!.value
+    const start = await harness.app.inject({
+      method: 'GET', url: '/oauth/start', headers, cookies: { haelan_session: cookie },
+    })
+    const state = new URL(start.headers.location as string).searchParams.get('state')!
+    const callback = await harness.app.inject({
+      method: 'GET', url: `/oauth/callback?code=good&state=${encodeURIComponent(state)}`, headers, cookies: { haelan_session: cookie },
+    })
+    expect(callback.headers.location).toBe('/account?google=connected#google')
+  })
+
   it('refuses to start consent without a session', async () => {
     harness = await withServer()
     await readyForConsent(harness)

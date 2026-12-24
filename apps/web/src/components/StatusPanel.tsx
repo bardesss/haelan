@@ -7,7 +7,7 @@ import { addDays } from '../controls/range.js'
 import { dataTypeForMetric } from '@haelan/core/metric-data-type'
 import { dataTypeName } from '../data/dataTypeName.js'
 import { syncButtonState } from '../data/useStatusPanel.js'
-import type { StatusPanel as StatusPanelData, StatusConnection, StatusFailure } from '../data/useStatusPanel.js'
+import type { StatusPanel as StatusPanelData, StatusConnection, StatusFailure, MissingPermission } from '../data/useStatusPanel.js'
 
 /**
  * What the sync button's last press, or the last run this panel watched, came to. Decided by
@@ -71,7 +71,8 @@ export function StatusPanel({ status, today, syncPending, outcome, onSync }: {
           </div>
           {connection.problem === 'sync_failed' && (connection.failures ?? []).length > 0
             ? <SyncFailures failures={connection.failures!} />
-            : connection.problem !== null && <p className="status-problem">{t(`status.problem.${connection.problem}`)}</p>}
+            : connection.problem !== null && connection.problem !== 'missing_permission' && <p className="status-problem">{t(`status.problem.${connection.problem}`)}</p>}
+          {connection.missingPermission != null && <PermissionNotice missing={connection.missingPermission} />}
           {connection.kind === 'google' && outcome !== null && (
             <p className="status-result" role="status">{t(`status.sync.${outcome}`)}</p>
           )}
@@ -128,6 +129,23 @@ function QuietMetrics({ metrics }: { metrics: readonly string[] }) {
 }
 
 /**
+ * One line for every type Google withholds, because one consent answers for all of them. The steps
+ * live on the Account page (GooglePermissions), where there is room to say what Google will show.
+ */
+function PermissionNotice({ missing }: { missing: MissingPermission }) {
+  const { t, i18n } = useTranslation()
+  const names = new Intl.ListFormat(i18n.language, { type: 'unit', style: 'short' })
+    .format(missing.dataTypes.map((id) => dataTypeName(t, id)))
+  return (
+    <div className="status-permission">
+      <p className="status-problem">{t('status.permission.heading', { count: missing.dataTypes.length })}</p>
+      <p className="status-permission-types">{names}</p>
+      <Link to="/account#google" className="button">{t('status.permission.fix')}</Link>
+    </div>
+  )
+}
+
+/**
  * What the last sync failed on: "2 data types failed in the last sync:", then each type by its
  * readable name, a plain reason where one can be given, and the stored message under Details.
  *
@@ -179,7 +197,7 @@ function SyncFailures({ failures }: { failures: readonly StatusFailure[] }) {
  * as a rate limit. So the reasons are said at the level the kind is certain of, and the rest stays
  * in Details, raw.
  */
-const FAILURE_KINDS = ['auth', 'transient', 'schema_drift', 'data_quality', 'config'] as const
+const FAILURE_KINDS = ['auth', 'transient', 'schema_drift', 'data_quality', 'config', 'missing_scope'] as const
 type FailureKind = typeof FAILURE_KINDS[number]
 
 export function failureKind(message: string | null): FailureKind | null {

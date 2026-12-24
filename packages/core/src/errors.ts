@@ -1,6 +1,6 @@
 // Spec section 13 gives each failure class one defined behaviour. A caller that has to match on
 // message text to find the class will eventually treat a schema change as a rate limit.
-export type ErrorKind = 'auth' | 'transient' | 'schema_drift' | 'data_quality' | 'config'
+export type ErrorKind = 'auth' | 'transient' | 'schema_drift' | 'data_quality' | 'config' | 'missing_scope'
 
 export class HaelanError extends Error {
   // Declared and assigned rather than written as a constructor parameter property. Node's
@@ -89,4 +89,38 @@ export class CredentialsUnreadableError extends AuthError {
 // schema drift is what puts the archived payload in front of a human instead of in a retry loop.
 export function classifyHttp(status: number): 'transient' | 'schema_drift' {
   return status === 429 || status >= 500 ? 'transient' : 'schema_drift'
+}
+
+/**
+ * Google accepted the token and refused this one data type, because consent did not cover it.
+ * Not an AuthError: the connection works and every other type keeps syncing. Not schema drift
+ * either: nothing about the request is wrong, and the person can fix it by reconnecting.
+ */
+export class MissingScopeError extends HaelanError {
+  constructor(message: string, options?: { cause?: unknown }) { super('missing_scope', message, options) }
+}
+
+/**
+ * The error for a data API answer that is not a 200. `action` names the call, for the message.
+ */
+export function httpError(status: number, action: string, body: string): HaelanError {
+  const message = `${status} ${action}: ${body.slice(0, 200)}`
+  if (status === 403 && refusesScope(body)) return new MissingScopeError(message)
+  return classifyHttp(status) === 'transient' ? new TransientError(message) : new SchemaDriftError(message)
+}
+
+// Google's documented reason first. The wording second, read from the error's own message field
+// and only on a 403, because the reason was not visible in the one real refusal measured
+// (2026-12-24: "Required OAuth scope(s) are missing for this operation."): that body was cut
+// before its details.
+function refusesScope(body: string): boolean {
+  let error: { message?: unknown, details?: unknown } | undefined
+  try {
+    error = (JSON.parse(body) as { error?: typeof error } | null)?.error
+  } catch {
+    return false
+  }
+  const details = Array.isArray(error?.details) ? error.details as Array<{ reason?: unknown } | null> : []
+  return details.some((detail) => detail?.reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+    || (typeof error?.message === 'string' && /\bscopes?\b/i.test(error.message))
 }

@@ -40,7 +40,7 @@ export { mapObservations } from './api/mapObservations.ts'
 export type { MapObservationsInput } from './api/mapObservations.ts'
 export {
   HaelanError, AuthError, TransientError, RateLimitedError, SchemaDriftError, DataQualityError, ConfigError,
-  CredentialsUnreadableError, classifyHttp,
+  CredentialsUnreadableError, MissingScopeError, classifyHttp,
 } from './errors.ts'
 export type { ErrorKind } from './errors.ts'
 export { openHaelan } from './instance.ts'
@@ -312,8 +312,9 @@ export { readGlanceCalendarRaw, judgeCalendarDay } from './query/glanceCalendar.
 // StatusInput from stores this package does not reach.
 export { composeStatus, shownByDefault, PANEL_DEFAULT_WINDOW_DAYS, PHONE_QUIET_MS } from './api/statusPanel.ts'
 export type {
-  StatusPanel, StatusInput, StatusConnection, StatusDevice, StatusSync, StatusFailure, ConnectionKind, ConnectionProblem,
+  StatusPanel, StatusInput, StatusConnection, StatusDevice, StatusSync, StatusFailure, ConnectionKind, ConnectionProblem, MissingPermission,
 } from './api/statusPanel.ts'
+export { missingPermission } from './api/missingPermission.ts'
 
 // M10b: the overview pages' period reads: the payload types, and what the route and the parity test use.
 export type { PeriodRange } from './query/periodBounds.ts'

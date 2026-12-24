@@ -478,6 +478,8 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .status-sync { margin-left: auto; white-space: nowrap; }
 .status-problem { font-size: var(--font-size-xs); color: var(--negative); margin: var(--space-1) 0 0; }
 .status-result { font-size: var(--font-size-xs); color: var(--text-muted); margin: var(--space-1) 0 0; }
+.status-permission { margin-top: var(--space-1); }
+.status-permission-types { font-size: var(--font-size-xs); color: var(--text-secondary); margin: var(--space-1) 0 var(--space-2); }
 .status-devices { list-style: none; margin: var(--space-2) 0 0; padding: 0 0 0 var(--space-3); }
 .status-device { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-2); font-size: var(--font-size-xs); color: var(--text-secondary); padding: 2px 0; }
 .status-device[data-stale='true'] { color: var(--negative); }
@@ -2035,6 +2037,22 @@ button.week-bar-slot { cursor: pointer; }
    that never submits anything. */
 .connect-detail { font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-relaxed); margin: 0 0 var(--space-3); }
 .connect-action { margin-top: var(--space-2); }
+/* GooglePermissions.tsx, beside the connect card and in its tone. min-width: 0 lets the copy
+   field's scope URLs scroll inside the list item instead of widening the card. */
+.permission-types, .permission-steps {
+  font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-relaxed);
+  margin: 0 0 var(--space-3); padding-left: var(--space-5);
+}
+.permission-types { color: var(--text-primary); }
+.permission-steps li { min-width: 0; margin-bottom: var(--space-1); }
+.permission-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+.permission-console summary { color: var(--text-secondary); cursor: pointer; font-size: var(--font-size-sm); }
+.permission-console[open] summary { margin-bottom: var(--space-2); }
+/* One scope to a line, under the label rather than beside it: beside it the value was left with a
+   few characters on a phone, and it is the one thing here a reader has to recognise. */
+.permission-console .copy-field { flex-wrap: wrap; }
+.permission-console .copy-field .label { width: 100%; }
+.permission-console .copy-value { white-space: pre; }
 .connect-warning {
   font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal);
   background: color-mix(in srgb, var(--negative) 10%, transparent);
@@ -2373,7 +2391,7 @@ button.week-bar-slot { cursor: pointer; }
   /* The same for a failure's "Details" toggle, which is micro text too. Kept a list item rather than
      made a flex box like the link above, because a <summary> draws its disclosure triangle only as
      a list item; align-content centres the text in the taller block instead. */
-  .status-failure-details summary { display: list-item; min-height: 44px; align-content: center; }
+  .status-failure-details summary, .permission-console summary { display: list-item; min-height: 44px; align-content: center; }
 }
 
 /* The demo's own banner (apps/web/src/demo/DemoBanner.tsx), styled through classes rather than the

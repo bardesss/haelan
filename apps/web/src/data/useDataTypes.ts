@@ -5,6 +5,7 @@ import type { ApiError } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
 import { requirePersonId } from './useAnnotations.js'
+import { statusKey } from './useStatusPanel.js'
 
 // Mirrors the shape GET /api/v1/p/:personId/data-types sends (apps/server/src/routes/v1/dataTypes.ts):
 // every catalogue type the sync engine can fetch at all, not only the ones it fetches through a
@@ -63,7 +64,10 @@ export function useSetDataTypes(): UseMutationResult<{ excluded: string[] }, Api
       return apiSend<{ excluded: string[] }>('PUT', `/api/v1/p/${id}/data-types`, input)
     },
     onSuccess: () => {
-      if (personId !== undefined) void queryClient.invalidateQueries({ queryKey: dataTypesKey(personId) })
+      if (personId === undefined) return
+      void queryClient.invalidateQueries({ queryKey: dataTypesKey(personId) })
+      // A type turned off leaves the status panel's failures and missing permissions too.
+      void queryClient.invalidateQueries({ queryKey: statusKey(personId) })
     },
   })
 }

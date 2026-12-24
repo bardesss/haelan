@@ -96,6 +96,11 @@
       "sync_failed": "Een deel van de laatste synchronisatie is mislukt.",
       "phone_quiet": "De telefoon heeft al meer dan een dag niets geüpload."
     },
+    "permission": {
+      "heading_one": "Haelan mist toestemming van Google voor {{count}} gegevenstype:",
+      "heading_other": "Haelan mist toestemming van Google voor {{count}} gegevenstypen:",
+      "fix": "Oplossen"
+    },
     "failures": {
       "heading_one": "Bij de laatste synchronisatie is {{count}} gegevenstype mislukt:",
       "heading_other": "Bij de laatste synchronisatie zijn {{count}} gegevenstypen mislukt:",
@@ -105,7 +110,8 @@
         "transient": "Een tijdelijke fout. De volgende synchronisatie probeert het opnieuw.",
         "schema_drift": "Google weigerde het verzoek, of stuurde een antwoord dat Haelan niet kan lezen.",
         "data_quality": "De gegevens van Google kwamen niet door de controles van Haelan.",
-        "config": "Een instellingsprobleem op deze server."
+        "config": "Een instellingsprobleem op deze server.",
+        "missing_scope": "Er is geen toestemming van Google voor deze gegevens. Geef die onder Account."
       }
     },
     "sync": {
@@ -1852,6 +1858,26 @@
     "removeAria": "Verwijder {{kind}}, {{date}}",
     "removeNoteAria": "Verwijder notitie, {{date}}",
     "removeFailed": "Dat is niet verwijderd. Probeer het opnieuw."
+  },
+  "googlePermissions": {
+    "title": "Toestemming van Google",
+    "allGranted": "Google is verbonden, met toestemming voor alles wat je synchroniseert.",
+    "stillMissing": "Google is verbonden, maar niet elke toestemming is gegeven.",
+    "detail": "haelan heeft van Google geen toestemming om de gegevens hieronder te lezen. Al het andere blijft gewoon synchroniseren.",
+    "stepsIntro": "Toestemming geven duurt een minuut. Google vraagt je om:",
+    "stepAccount": "Het Google-account te kiezen waarin je gezondheidsgegevens staan.",
+    "stepUnverified": "Door te gaan voorbij de waarschuwing over een niet-geverifieerde app, onder Geavanceerd. Die hoort erbij: dit is de eigen app van je huishouden.",
+    "stepTick": "Elke toestemming aan te vinken, ook die je al eerder gaf. Daarna stuurt Google je hierheen terug.",
+    "give": "Toestemming geven",
+    "skip": "Niet synchroniseren",
+    "skipHint": "Je kunt ze weer aanzetten onder Wat wordt gesynchroniseerd.",
+    "askAdmin": "Staat een van deze toestemmingen niet bij Google, vraag dan degene die haelan heeft ingesteld om die eerst toe te voegen in de Google-console.",
+    "consoleTitle": "Staan deze toestemmingen niet bij Google?",
+    "consoleOpen": "Open de pagina Data Access van het project dat haelan gebruikt:",
+    "consoleAdd": "Kies voor het toevoegen van scopes en plak deze in het veld om ze handmatig toe te voegen.",
+    "consoleScopes_one": "Ontbrekende scope",
+    "consoleScopes_other": "Ontbrekende scopes",
+    "consoleSave": "Sla op, kom hier terug en geef toestemming."
   },
   "connect": {
     "title": "Verbind je Google-account",

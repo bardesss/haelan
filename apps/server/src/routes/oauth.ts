@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { buildConsentUrl, exchangeAuthorizationCode, probeAccess, setupStep } from '@haelan/core'
+import { buildConsentUrl, exchangeAuthorizationCode, missingPermission, probeAccess, setupStep } from '@haelan/core'
 import { redirectUriFor } from '../oauth/redirectUri.ts'
 import { ConsumedStates, signState, verifyState } from '../oauth/state.ts'
 import { SESSION_COOKIE } from '../auth/cookie.ts'
@@ -96,6 +96,8 @@ export function registerOauth(app: FastifyInstance): void {
     // (it is also how a revoked admin's own fresh grant clears the revocation), so checking after it
     // would find every caller 'done' and this distinction would never fire.
     const alreadySetUp = currentStep() === 'done'
+    // Read here for the same reason. Revoked counts: that person came from the Account page too.
+    const reconnecting = stores().credentials.grantFor(payload.personId) !== null
 
     try {
       const exchanged = await exchangeAuthorizationCode({
@@ -132,7 +134,15 @@ export function registerOauth(app: FastifyInstance): void {
       // reachable regardless of who is signed in, and setupGate.ts's own gate is already 'done' by
       // this point (this route runs unauthenticated, and stays open past 'done' by that file's own
       // design), so there is nothing this redirect needs to route around.
-      return reply.redirect(alreadySetUp ? '/' : '/setup/backfill', 302)
+      //
+      // Somebody reconnecting goes back to the Google card on their Account page, and so does a
+      // new member who left a permission unticked: that card says whether everything was granted.
+      if (!alreadySetUp) return reply.redirect('/setup/backfill', 302)
+      const { missing } = missingPermission({
+        grant: { scopes: exchanged.scopes, obtainedAtMs: app.haelan.now() }, failures: [],
+        syncedTypes: stores().syncState.dueJobs([payload.personId], app.haelan.now()).map((job) => job.dataType),
+      })
+      return reply.redirect(reconnecting || missing !== null ? '/account?google=connected#google' : '/', 302)
     } catch (error) {
       return fail(payload.personId, 'exchange_failed', error instanceof Error ? error.message : 'the exchange failed')
     }
