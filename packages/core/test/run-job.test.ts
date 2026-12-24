@@ -988,6 +988,12 @@ describe('runJob', () => {
       expect(queue.claim(10).map((e) => e.localDate).sort()).toEqual(['2026-08-17', '2026-08-18'])
     })
 
+    it('moves a weight to an earlier day', async () => {
+      await run('weight', bothDays, answering([], [weighing('2026-08-18T07:00:00Z', weightName)]))
+      await run('weight', bothDays, answering([weighing('2026-08-17T07:00:00Z', weightName)], []))
+      expect(readSamples(ctx.db).map((r) => r.utcMs)).toEqual([Date.parse('2026-08-17T07:00:00Z')])
+    })
+
     it('leaves an unnamed sample unlinked', async () => {
       await run('weight', monday, answering([weighing('2026-08-17T07:00:00Z')]))
       expect(readSamples(ctx.db)).toHaveLength(1)

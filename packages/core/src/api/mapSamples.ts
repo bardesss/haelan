@@ -14,7 +14,8 @@ export interface SampleRow {
   value: number | null
   n: number
   rawPayloadId: string
-  // The Health Connect record the point came from, so a deleted record can find its samples.
+  // The Health Connect record the point came from, or a Google point's name, so a deleted entry can
+  // find its samples.
   recordId?: string
 }
 

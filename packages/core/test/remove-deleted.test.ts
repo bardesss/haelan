@@ -1,0 +1,642 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { createTestDatabase, readSamples, seedPerson } from '../src/testing/fixtures.ts'
+import type { TestDatabase } from '../src/testing/fixtures.ts'
+import { FakeGoogle, jsonAnswer, notFound } from '../src/testing/fakeGoogle.ts'
+import type { GoogleRequest } from '../src/testing/fakeGoogle.ts'
+import { samplePoint, sleepPoint } from '../src/testing/payloads.ts'
+import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
+import { SourceRegistry } from '../src/store/sources.ts'
+import { SyncStateStore } from '../src/store/syncState.ts'
+import { DeriveQueue } from '../src/store/deriveQueue.ts'
+import { CredentialStore } from '../src/store/credentials.ts'
+import { ExcludedDataTypeStore } from '../src/store/excludedDataTypes.ts'
+import { HealthClient } from '../src/api/client.ts'
+import { RevokedError } from '../src/api/tokens.ts'
+import { DATA_TYPES, DEFAULT_USER_HORIZON_DAYS, DELETION_CHECKED_TYPES, dataTypeById } from '../src/api/catalogue.ts'
+import { sessionKindOf } from '../src/api/mapSessions.ts'
+import { runSync } from '../src/sync/runSync.ts'
+import { runBackfill } from '../src/sync/runBackfill.ts'
+import {
+  companionDeletions, companionRecordSamples, rawPayloads, samples, sessionRoutes, sessionSegments, sessions, syncState,
+} from '../src/db/schema/index.ts'
+
+const AMS = 'Europe/Amsterdam'
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
+const NOW = Date.parse('2026-08-19T12:00:00Z')
+const FITBIT = { platform: 'FITBIT', recordingMethod: 'PASSIVELY_MEASURED' }
+const DIARY = { platform: 'HEALTH_CONNECT', application: { packageName: 'com.example.diary' } }
+
+const FOOD = 'nutrition-log'
+const DRINK = 'hydration-log'
+const nameOf = (type: string, id: string, user = '111') => `users/${user}/dataTypes/${type}/dataPoints/${id}`
+
+interface PointOptions { offset?: string, dataSource?: Record<string, unknown>, value?: number }
+
+/** One made-up entry of a checked type. `at` is its start, or for a night its end. */
+function entry(type: string, name: string | null, at: string, o: PointOptions = {}): Record<string, unknown> {
+  const offset = o.offset ?? '7200s'
+  const dataSource = o.dataSource ?? FITBIT
+  const named = name === null ? {} : { name }
+  const later = (ms: number) => new Date(Date.parse(at) + ms).toISOString()
+  const interval = { startTime: at, startUtcOffset: offset, endTime: later(HOUR_MS / 2), endUtcOffset: offset }
+  const sample = (payloadKey: string, valuePath: string, value: number) =>
+    ({ ...named, ...samplePoint({ payloadKey, valuePath, value: o.value ?? value, physicalTime: at, utcOffset: offset, dataSource }) })
+  switch (type) {
+    case 'weight': return sample('weight', 'weightGrams', 80_000)
+    case 'body-fat': return sample('bodyFat', 'percentage', 20)
+    case 'height': return sample('height', 'heightMillimeters', 1800)
+    case DRINK: return { ...named, dataSource, hydrationLog: { interval, amountConsumed: { milliliters: o.value ?? 250 } } }
+    case FOOD: return { ...named, dataSource, nutritionLog: { interval, foodDisplayName: 'Soup', energy: { kcal: o.value ?? 300 } } }
+    case 'exercise': return { ...named, dataSource, exercise: { interval, exerciseType: 'RUNNING' } }
+    case 'sleep': {
+      const startTime = later(-8 * HOUR_MS)
+      const { name: _, ...night } = sleepPoint({
+        startTime, endTime: at, utcOffset: offset, dataSource, stages: [{ type: 'LIGHT', startTime, endTime: at }],
+      })
+      return { ...named, ...night }
+    }
+    default: throw new Error(`no made-up entry for ${type}`)
+  }
+}
+
+describe('entries deleted in Google Health', () => {
+  let ctx: TestDatabase
+  let google: FakeGoogle
+  let accounts: Record<string, FakeGoogle>
+  let credentials: CredentialStore
+  let queue: DeriveQueue
+  let errors: ReturnType<typeof vi.spyOn>
+  let clock: number
+  let revoked: boolean
+
+  beforeEach(() => {
+    ctx = createTestDatabase()
+    google = new FakeGoogle()
+    accounts = { p1: google }
+    credentials = new CredentialStore(ctx.db, Buffer.alloc(32, 5))
+    queue = new DeriveQueue(ctx.db)
+    errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    clock = NOW
+    revoked = false
+    connect('p1')
+  })
+  afterEach(() => { ctx.cleanup(); vi.restoreAllMocks() })
+
+  const switchOff = (personId: string, ...types: string[]) => new ExcludedDataTypeStore(ctx.db).setFor({
+    personId, nowMs: 0,
+    dataTypeIds: [...DATA_TYPES.map((t) => t.id).filter((id) => !DELETION_CHECKED_TYPES.has(id)), ...types],
+  })
+  const reconnect = (personId = 'p1') =>
+    credentials.putRefreshToken({ personId, refreshToken: 'rt', scopes: [], nowMs: clock })
+  // Only the checked types are switched on, so a run is no longer than it has to be.
+  const connect = (personId: string) => {
+    seedPerson(ctx.db, personId, { timezone: AMS })
+    credentials.putRefreshToken({ personId, refreshToken: 'rt', scopes: [], nowMs: 0 })
+    switchOff(personId)
+  }
+
+  const deps = () => {
+    const archive = new RawArchive(ctx.db)
+    return {
+      db: ctx.db, archive, deriveQueue: queue,
+      sources: new SourceRegistry(ctx.db),
+      syncState: new SyncStateStore(ctx.db),
+      client: new HealthClient({
+        accessTokenFor: async (personId: string) => {
+          if (revoked) throw new RevokedError(personId)
+          return personId
+        },
+      }, archive, {
+        fetch: async (url, init) => {
+          const personId = new Headers(init?.headers).get('authorization')!.replace('Bearer ', '')
+          return accounts[personId]!.fetch(url, init)
+        },
+        now: () => clock, sleep: async () => {}, random: () => 0,
+      }),
+      now: () => clock,
+    }
+  }
+  /** One ordinary sync, an hour after the last, with an empty derive queue before it. */
+  const sync = async (o: { personIds?: string[], shouldStop?: () => boolean } = {}) => {
+    clock += HOUR_MS
+    queue.clear(queue.claim(1000))
+    return runSync({
+      personIds: o.personIds ?? ['p1'], trailingDays: 7, userHorizonDays: DEFAULT_USER_HORIZON_DAYS, deps: deps(),
+      ...(o.shouldStop ? { shouldStop: o.shouldStop } : {}),
+    })
+  }
+
+  /** Whether the entry's row is stored: its session, or the reading at the instant it is linked to. */
+  const stored = (type: string, name: string, personId = 'p1'): boolean => {
+    const t = dataTypeById(type)!
+    if (t.target === 'sessions') {
+      return ctx.db.select().from(sessions).all()
+        .some((s) => s.personId === personId && s.kind === sessionKindOf(t) && s.externalId === name)
+    }
+    const links = ctx.db.select().from(companionRecordSamples).where(eq(companionRecordSamples.recordId, name)).all()
+    return readSamples(ctx.db, personId).some((r) => r.metric === t.metric && links.some((l) => l.firstUtcMs === r.utcMs))
+  }
+  const tombstones = () => ctx.db.select().from(companionDeletions).all().map((r) => [r.personId, r.dataType, r.recordId])
+  const marked = (personId = 'p1') => queue.claim(1000).filter((e) => e.personId === personId).map((e) => e.localDate).sort()
+  const expectKept = (type: string, name: string) => {
+    expect(stored(type, name)).toBe(true)
+    expect(tombstones()).toEqual([])
+  }
+  const gets = (name: string) => google.asked.filter((asked) => asked === name).length
+
+  // Every entry a test deletes is on 17 August, a Monday, and the ones that stay are on the 14th.
+  const GONE_AT = '2026-08-17T06:00:00Z'
+  const KEPT_AT = '2026-08-14T06:00:00Z'
+  const gone = (type: string) => nameOf(type, 'gone')
+  const kept = (type: string) => nameOf(type, 'kept')
+
+  /** An entry and one that stays, both synced, and the first then deleted at Google. */
+  const deletedAtGoogle = async (type: string) => {
+    google.add(type, entry(type, gone(type), GONE_AT), entry(type, kept(type), KEPT_AT))
+    await sync()
+    expect(stored(type, gone(type))).toBe(true)
+    expect(stored(type, kept(type))).toBe(true)
+    expect(google.asked).toEqual([])
+    google.remove(gone(type))
+  }
+  /** Answers one kind of request in its own way and leaves the rest to the account. */
+  const answer = (when: (request: GoogleRequest) => boolean, response: () => Response) => {
+    google.override = (request) => when(request) ? response() : undefined
+  }
+  const named = (name: string) => (request: GoogleRequest) => request.name === name
+  const listOfGoneDay = (type: string) => (request: GoogleRequest) =>
+    request.kind === 'list' && request.dataType === type && request.filter!.includes('>= "2026-08-17')
+
+  describe('are removed', () => {
+    it.each([...DELETION_CHECKED_TYPES])('%s: the row goes, the tombstone stays and the day is recalculated', async (type) => {
+      await deletedAtGoogle(type)
+      await sync()
+      expect(stored(type, gone(type))).toBe(false)
+      expect(stored(type, kept(type))).toBe(true)
+      expect(tombstones()).toEqual([['p1', type, gone(type)]])
+      expect(marked()).toContain('2026-08-17')
+      expect(google.asked).toEqual([kept(type), gone(type), kept(type)])
+      expect(errors).not.toHaveBeenCalled()
+    })
+
+    it('takes the stages of a night along and marks the days beside it', async () => {
+      await deletedAtGoogle('sleep')
+      expect(ctx.db.select().from(sessionSegments).all()).toHaveLength(2)
+      await sync()
+      expect(ctx.db.select().from(sessionSegments).all()).toHaveLength(1)
+      expect(marked()).toEqual(expect.arrayContaining(['2026-08-16', '2026-08-17', '2026-08-18']))
+    })
+
+    it('takes the route of a workout along', async () => {
+      await deletedAtGoogle('exercise')
+      const workout = ctx.db.select().from(sessions).where(eq(sessions.externalId, gone('exercise'))).get()!
+      ctx.db.insert(sessionRoutes).values({
+        id: 'r1', sessionId: workout.id, ordinal: 0, atMs: workout.startMs, latitude: 1, longitude: 2,
+      }).run()
+      await sync()
+      expect(ctx.db.select().from(sessionRoutes).all()).toEqual([])
+    })
+
+    it('reaches as far back as a sync after an outage does', async () => {
+      clock = NOW - 9 * DAY_MS
+      google.add(FOOD, entry(FOOD, gone(FOOD), '2026-08-09T06:00:00Z'), entry(FOOD, kept(FOOD), KEPT_AT))
+      await sync()
+      google.remove(gone(FOOD))
+      // The last good sync of the type is 14 days ago, so the next one starts there.
+      ctx.db.update(syncState).set({ highWaterMs: NOW - 14 * DAY_MS }).where(eq(syncState.dataType, FOOD)).run()
+      clock = NOW
+      await sync()
+      expect(stored(FOOD, gone(FOOD))).toBe(false)
+    })
+
+    it('removes 25 at once', async () => {
+      const many = Array.from({ length: 25 }, (_, i) => nameOf(FOOD, `gone-${i}`))
+      google.add(FOOD, ...many.map((name) => entry(FOOD, name, GONE_AT)), entry(FOOD, kept(FOOD), KEPT_AT))
+      await sync()
+      for (const name of many) google.remove(name)
+      await sync()
+      expect(ctx.db.select().from(sessions).all().map((s) => s.externalId)).toEqual([kept(FOOD)])
+      expect(tombstones()).toHaveLength(25)
+    })
+
+    it('tries a second control when the first is itself gone', async () => {
+      const newest = nameOf(FOOD, 'newest')
+      google.add(FOOD, entry(FOOD, newest, '2026-08-18T06:00:00Z'))
+      await deletedAtGoogle(FOOD)
+      answer(named(newest), notFound)
+      await sync()
+      expect(google.asked).toEqual([newest, kept(FOOD), gone(FOOD), kept(FOOD)])
+      expect(tombstones()).toEqual([['p1', FOOD, gone(FOOD)]])
+    })
+
+    it('lets an entry from before the fetched days answer for its source', async () => {
+      clock = NOW - 9 * DAY_MS
+      google.add(FOOD, entry(FOOD, kept(FOOD), '2026-08-08T06:00:00Z'))
+      await sync()
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT))
+      clock = NOW
+      await sync()
+      google.remove(gone(FOOD))
+      await sync()
+      expect(tombstones()).toEqual([['p1', FOOD, gone(FOOD)]])
+    })
+
+    it('removes only the entries of a source that has a control', async () => {
+      const lonely = nameOf(FOOD, 'lonely')
+      google.add(FOOD, entry(FOOD, lonely, GONE_AT, { dataSource: DIARY }))
+      await deletedAtGoogle(FOOD)
+      google.remove(lonely)
+      await sync()
+      expect(stored(FOOD, lonely)).toBe(true)
+      expect(google.asked).not.toContain(lonely)
+      expect(tombstones()).toEqual([['p1', FOOD, gone(FOOD)]])
+    })
+
+    it("leaves another person's entries alone, also when they have the same names", async () => {
+      connect('p2')
+      accounts['p2'] = new FakeGoogle()
+      for (const type of [FOOD, DRINK]) {
+        accounts['p2'].add(type, entry(type, gone(type), GONE_AT), entry(type, kept(type), KEPT_AT))
+      }
+      google.add(DRINK, entry(DRINK, gone(DRINK), GONE_AT), entry(DRINK, kept(DRINK), KEPT_AT))
+      await sync({ personIds: ['p2'] })
+      await deletedAtGoogle(FOOD)
+      google.remove(gone(DRINK))
+      await sync()
+      expect(tombstones()).toEqual([['p1', DRINK, gone(DRINK)], ['p1', FOOD, gone(FOOD)]])
+      expect(stored(FOOD, gone(FOOD), 'p2')).toBe(true)
+      expect(stored(DRINK, gone(DRINK), 'p2')).toBe(true)
+      expect(marked('p2')).toEqual([])
+      expect(accounts['p2'].asked).toEqual([])
+    })
+  })
+
+  describe('are never removed', () => {
+    it('when the list of their day fails', async () => {
+      await deletedAtGoogle(FOOD)
+      answer(listOfGoneDay(FOOD), () => new Response('{}', { status: 500 }))
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it.each([
+      ['fails', () => new Response('{}', { status: 500 })],
+      ['cannot be read', () => new Response('<html>', { status: 200 })],
+    ])('when a second page of their day %s', async (_, response) => {
+      google.add(FOOD, entry(FOOD, nameOf(FOOD, 'a'), GONE_AT), entry(FOOD, nameOf(FOOD, 'b'), GONE_AT))
+      await deletedAtGoogle(FOOD)
+      google.pageSize = 1
+      answer((request) => listOfGoneDay(FOOD)(request) && request.pageToken !== null, response)
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when a list meets the rate limit', async () => {
+      await deletedAtGoogle(FOOD)
+      // The day after, so the deleted entry's own day did arrive complete.
+      answer((r) => r.kind === 'list' && r.dataType === FOOD && r.filter!.includes('>= "2026-08-18'),
+        () => new Response('{}', { status: 429 }))
+      const report = await sync()
+      expect(report.rateLimitedPersonIds).toEqual(['p1'])
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when the permission for the type is missing', async () => {
+      await deletedAtGoogle(FOOD)
+      answer((r) => r.kind === 'list' && r.dataType === FOOD, () => jsonAnswer(403, {
+        error: { code: 403, status: 'PERMISSION_DENIED', details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] },
+      }))
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when the connection was revoked', async () => {
+      await deletedAtGoogle(FOOD)
+      revoked = true
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+    })
+
+    it('when the type is switched off', async () => {
+      await deletedAtGoogle(FOOD)
+      switchOff('p1', FOOD)
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when every list comes back empty while the entries are still there', async () => {
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT))
+      google.add(FOOD, entry(FOOD, kept(FOOD), KEPT_AT))
+      clock = NOW - 9 * DAY_MS
+      google.add(FOOD, entry(FOOD, nameOf(FOOD, 'old'), '2026-08-08T06:00:00Z'))
+      await sync()
+      clock = NOW
+      await sync()
+      answer((r) => r.kind === 'list', () => jsonAnswer(200, {}))
+      await sync()
+      expect(gets(gone(FOOD))).toBe(1)
+      expectKept(FOOD, gone(FOOD))
+      expectKept(FOOD, kept(FOOD))
+    })
+
+    it.each<[string, () => Response]>([
+      ['the entry', () => jsonAnswer(200, entry(FOOD, gone(FOOD), GONE_AT))],
+      ['a 200 that names nothing', () => jsonAnswer(200, {})],
+      ['400', () => jsonAnswer(400, { error: { code: 400, status: 'INVALID_ARGUMENT' } })],
+      ['401', () => jsonAnswer(401, { error: { code: 401, status: 'UNAUTHENTICATED' } })],
+      ['403', () => jsonAnswer(403, { error: { code: 403, status: 'PERMISSION_DENIED' } })],
+      ['404 as a web page', () => new Response('<html>Not Found</html>', { status: 404 })],
+      ['500', () => new Response('{}', { status: 500 })],
+      ['no network', () => { throw new TypeError('fetch failed') }],
+    ])('when the question is answered with %s', async (_, response) => {
+      await deletedAtGoogle(FOOD)
+      answer(named(gone(FOOD)), response)
+      const report = await sync()
+      expect(gets(gone(FOOD))).toBeGreaterThan(0)
+      expectKept(FOOD, gone(FOOD))
+      expect(report.failed).toBe(0)
+      expect(report.rateLimitedPersonIds).toEqual([])
+    })
+
+    it('when the question meets the rate limit, which also ends the run of that person only', async () => {
+      connect('p2')
+      accounts['p2'] = new FakeGoogle()
+      await deletedAtGoogle('weight')
+      answer(named(gone('weight')), () => new Response('{}', { status: 429 }))
+      google.requests.length = 0
+      const report = await sync({ personIds: ['p1', 'p2'] })
+      expect(report.rateLimitedPersonIds).toEqual(['p1'])
+      expectKept('weight', gone('weight'))
+      expect(google.requests.at(-1)!.name).toBe(gone('weight'))
+      expect(new Set(google.requests.map((r) => r.dataType))).not.toContain(FOOD)
+      expect(new Set(accounts['p2'].requests.map((r) => r.dataType))).toContain(FOOD)
+    })
+
+    it('when a question throws, and the sync goes on with the next type', async () => {
+      await deletedAtGoogle('weight')
+      answer(named(gone('weight')), () => {
+        const broken = new Response('{}', { status: 404 })
+        vi.spyOn(broken, 'text').mockRejectedValue(new Error('terminated'))
+        return broken
+      })
+      google.requests.length = 0
+      await sync()
+      expectKept('weight', gone('weight'))
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('[transient] Error: terminated'))
+      expect(new Set(google.requests.map((r) => r.dataType))).toContain(FOOD)
+    })
+
+    it('when one of three has no clear answer', async () => {
+      const others = [nameOf(FOOD, 'gone-2'), nameOf(FOOD, 'gone-3')]
+      google.add(FOOD, ...others.map((name) => entry(FOOD, name, GONE_AT)))
+      await deletedAtGoogle(FOOD)
+      for (const name of others) google.remove(name)
+      let asked = 0
+      answer((r) => [gone(FOOD), ...others].includes(r.name ?? '') && ++asked === 3,
+        () => jsonAnswer(403, { error: { status: 'PERMISSION_DENIED' } }))
+      await sync()
+      expect(asked).toBe(3)
+      for (const name of [gone(FOOD), ...others]) expectKept(FOOD, name)
+    })
+
+    it('when nothing of the same source can serve as a control', async () => {
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT))
+      await sync()
+      google.remove(gone(FOOD))
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when the only control belongs to another Google user', async () => {
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT), entry(FOOD, nameOf(FOOD, 'kept', '222'), KEPT_AT))
+      await sync()
+      google.remove(gone(FOOD))
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when Google says not found for the control too', async () => {
+      await deletedAtGoogle(FOOD)
+      answer((r) => r.kind === 'get', notFound)
+      await sync()
+      expect(google.asked).toEqual([kept(FOOD)])
+      expectKept(FOOD, gone(FOOD))
+    })
+
+    it('when the control has no clear answer', async () => {
+      await deletedAtGoogle(FOOD)
+      answer(named(kept(FOOD)), () => jsonAnswer(403, {}))
+      await sync()
+      expect(google.asked).toEqual([kept(FOOD)])
+      expectKept(FOOD, gone(FOOD))
+    })
+
+    it('when the control is not found after the questions', async () => {
+      await deletedAtGoogle(FOOD)
+      answer((r) => r.name === kept(FOOD) && gets(kept(FOOD)) === 2, notFound)
+      await sync()
+      expect(google.asked).toEqual([kept(FOOD), gone(FOOD), kept(FOOD)])
+      expectKept(FOOD, gone(FOOD))
+    })
+
+    it.each([[26, 25], [101, 100]])('when %i are deleted at once', async (count, limit) => {
+      const many = Array.from({ length: count }, (_, i) => nameOf(FOOD, `gone-${i}`))
+      google.add(FOOD, ...many.map((name) => entry(FOOD, name, GONE_AT)), entry(FOOD, kept(FOOD), KEPT_AT))
+      await sync()
+      for (const name of many) google.remove(name)
+      await sync()
+      expect(ctx.db.select().from(sessions).all()).toHaveLength(count + 1)
+      expect(tombstones()).toEqual([])
+      if (limit === 100) expect(google.asked).toEqual([])
+      expect(errors.mock.calls).toEqual([
+        [`sync: held back nutrition-log removals for p1: more than ${limit} entries look deleted at once`],
+      ])
+    })
+
+    /** Makes the entry's stored row point at an upload from the phone that carries the same name. */
+    const writtenByPhone = (type: string, name: string) => {
+      const { id } = new RawArchive(ctx.db).put({
+        personId: 'p1', dataType: type, requestParams: { source: COMPANION_SOURCE, dataType: type },
+        windowStartMs: 0, windowEndMs: 1, fetchedAtMs: clock, httpStatus: 200,
+        body: JSON.stringify({ dataPoints: [entry(type, name, GONE_AT)] }),
+      })
+      const { ref } = ctx.db.select({ ref: rawPayloads.ref }).from(rawPayloads).where(eq(rawPayloads.id, id)).get()!
+      ctx.db.update(sessions).set({ rawPayloadId: id }).where(eq(sessions.externalId, name)).run()
+      ctx.db.update(samples).set({ rawPayloadRef: ref }).where(eq(samples.utcMs, Date.parse(GONE_AT))).run()
+    }
+
+    it.each(['weight', 'exercise'])('when the phone wrote the %s last', async (type) => {
+      await deletedAtGoogle(type)
+      writtenByPhone(type, gone(type))
+      await sync()
+      expectKept(type, gone(type))
+      expect(google.asked).toEqual([])
+    })
+
+    it.each([
+      ['a phone id', '7d0f7c52-0000-4000-8000-000000000000'],
+      ['a name of another type', nameOf('exercise', 'gone')],
+    ])('when they carry %s', async (_, name) => {
+      google.add('sleep', entry('sleep', name, GONE_AT), entry('sleep', kept('sleep'), KEPT_AT))
+      await sync()
+      google.remove(name)
+      await sync()
+      expectKept('sleep', name)
+      expect(google.asked).toEqual([])
+      expect(errors).not.toHaveBeenCalled()
+    })
+
+    it('when Google gave them no name', async () => {
+      google.add('exercise', entry('exercise', null, GONE_AT), entry('exercise', kept('exercise'), KEPT_AT))
+      await sync()
+      answer(listOfGoneDay('exercise'), () => jsonAnswer(200, {}))
+      await sync()
+      expect(ctx.db.select().from(sessions).all()).toHaveLength(2)
+      expect(tombstones()).toEqual([])
+      expect(google.asked).toEqual([])
+    })
+
+    it('when they are older than the fetched days', async () => {
+      clock = NOW - 9 * DAY_MS
+      google.add(FOOD, entry(FOOD, gone(FOOD), '2026-08-08T06:00:00Z'))
+      await sync()
+      google.add(FOOD, entry(FOOD, kept(FOOD), KEPT_AT))
+      clock = NOW
+      await sync()
+      google.remove(gone(FOOD))
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when they were last listed before the person connected again', async () => {
+      await deletedAtGoogle(FOOD)
+      clock += HOUR_MS
+      reconnect()
+      await sync()
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when a second row of the same name is from before the person connected again', async () => {
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT), entry(FOOD, kept(FOOD), KEPT_AT, { dataSource: DIARY }))
+      await sync()
+      clock += HOUR_MS
+      reconnect()
+      google.remove(gone(FOOD))
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT, { dataSource: DIARY }))
+      await sync()
+      google.remove(gone(FOOD))
+      await sync()
+      expect(ctx.db.select().from(sessions).where(eq(sessions.externalId, gone(FOOD))).all()).toHaveLength(2)
+      expectKept(FOOD, gone(FOOD))
+    })
+
+    it.each<[string, () => void]>([
+      ['connects again', () => reconnect()],
+      ['is disconnected', () => credentials.markRevoked('p1', clock)],
+    ])('when the person %s during the questions', async (_, happens) => {
+      await deletedAtGoogle(FOOD)
+      google.override = (request) => {
+        if (request.name === gone(FOOD)) happens()
+        return undefined
+      }
+      await sync()
+      // Every question was asked and answered, so only the check at the removal is left.
+      expect(google.asked).toEqual([kept(FOOD), gone(FOOD), kept(FOOD)])
+      expectKept(FOOD, gone(FOOD))
+    })
+
+    it('when the phone writes them during the questions', async () => {
+      await deletedAtGoogle('weight')
+      google.override = (request) => {
+        if (request.name === gone('weight')) writtenByPhone('weight', gone('weight'))
+        return undefined
+      }
+      await sync()
+      expect(google.asked).toHaveLength(3)
+      expectKept('weight', gone('weight'))
+    })
+
+    it.each([1, 2])('when the server stops after %i questions', async (questions) => {
+      await deletedAtGoogle(FOOD)
+      await sync({ shouldStop: () => google.asked.length >= questions })
+      expect(google.asked).toHaveLength(questions)
+      expectKept(FOOD, gone(FOOD))
+    })
+
+    it('by a backfill of history', async () => {
+      await deletedAtGoogle(FOOD)
+      const result = await runBackfill({
+        personId: 'p1', timezone: AMS, dataType: dataTypeById(FOOD)!, nowMs: clock, horizonDays: 30, deps: deps(),
+      })
+      expect(result.windowsFetched).toBeGreaterThan(5)
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it.each(['weight', FOOD])('when a %s moved to another day', async (type) => {
+      await deletedAtGoogle(type)
+      google.add(type, entry(type, gone(type), '2026-08-15T06:00:00Z'))
+      await sync()
+      expectKept(type, gone(type))
+      expect(google.asked).toEqual([])
+      const rows = type === FOOD ? ctx.db.select().from(sessions).all() : readSamples(ctx.db)
+      expect(rows).toHaveLength(2)
+    })
+
+    it('when a drink from another time zone falls before the oldest fetched day', async () => {
+      // 05:00 UTC on the 12th is the 12th in Amsterdam and still the evening of the 11th in Hawaii.
+      google.add(DRINK,
+        entry(DRINK, gone(DRINK), '2026-08-12T05:00:00Z', { offset: '-36000s' }), entry(DRINK, kept(DRINK), KEPT_AT))
+      clock = NOW - DAY_MS
+      await sync()
+      google.remove(gone(DRINK))
+      clock = NOW
+      await sync()
+      expectKept(DRINK, gone(DRINK))
+      expect(google.asked).toEqual([])
+    })
+  })
+
+  describe('two drinks at the same moment', () => {
+    const second = nameOf(DRINK, 'second')
+    const readings = () => readSamples(ctx.db).filter((r) => r.utcMs === Date.parse(GONE_AT)).map((r) => r.value)
+
+    it('keeps the reading with the amount of the one that is left, and drops it with the last', async () => {
+      google.add(DRINK, entry(DRINK, second, GONE_AT, { value: 100 }))
+      await deletedAtGoogle(DRINK)
+      expect(readings()).toEqual([250])
+      await sync()
+      expect(tombstones()).toEqual([['p1', DRINK, gone(DRINK)]])
+      expect(readings()).toEqual([100])
+      google.remove(second)
+      await sync()
+      expect(readings()).toEqual([])
+    })
+
+    it('keeps the reading when the one that is left has no name', async () => {
+      google.add(DRINK, entry(DRINK, null, GONE_AT, { value: 100 }))
+      await deletedAtGoogle(DRINK)
+      await sync()
+      expect(readings()).toEqual([100])
+      expect(tombstones()).toEqual([])
+    })
+  })
+
+  it('asks nothing by name while nothing is missing', async () => {
+    for (const type of DELETION_CHECKED_TYPES) google.add(type, entry(type, kept(type), KEPT_AT))
+    await sync()
+    await sync()
+    expect(google.requests.every((r) => r.kind === 'list')).toBe(true)
+  })
+})

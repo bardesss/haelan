@@ -49,7 +49,9 @@ export class CompanionRecords {
    * still covers it: nothing else ever would, and a later delete of the record only reaches
    * where it is now. Only when the old link is a single instant. A wider one of a one-reading
    * metric was widened before 2.24.0, and a row inside it may belong to a record with no link.
-   * An unnamed point at the old instant is the same row and goes too (no phone sends one now).
+   * An unnamed point at the old instant is the same row and goes too. No phone sends one now, and
+   * Google names the points of the types it matters for; the next sync of that day would write it
+   * again.
    * Replay runs the same deletes in the same order, so live and rebuild agree.
    */
   link(personId: string, rows: readonly SampleRow[], keys: SampleKeys): DeletedRows {

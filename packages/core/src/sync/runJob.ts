@@ -55,7 +55,10 @@ export interface JobDeps {
 
 /** What a run saw, for a caller that has to tell which stored entries Google no longer lists. */
 export interface SeenInRun {
-  /** The `name` of every point in every readable page, whether or not its window was written. */
+  /**
+   * The `name` of every point in every readable page, whether or not its window was written. Only
+   * from lists that finished: the pages of one that failed halfway are not read.
+   */
   names: Set<string>
   /** Windows whose list finished with every page readable and whose rows committed. */
   completeWindows: Window[]
@@ -370,7 +373,7 @@ export function classify(error: unknown): HaelanError {
 }
 
 /** Every non-empty point name on the readable pages. */
-function namesIn(pages: ReadonlyArray<{ body: string }>): string[] {
+export function namesIn(pages: ReadonlyArray<{ body: string }>): string[] {
   return pages.flatMap((page) => {
     const envelope = readEnvelope(page.body, 'dataPoints')
     if (!envelope.readable) return []
