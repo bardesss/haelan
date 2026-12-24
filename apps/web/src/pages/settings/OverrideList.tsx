@@ -77,7 +77,7 @@ function sessionWord({ kind, exerciseType }: OverriddenSession): 'workout' | 'ac
 
 /** When it began on the clock it was recorded by, wherever the reader is now (formatRecordedClock's rule). */
 function recordedStart({ startMs, startOffsetMinutes = 0, localDate }: OverriddenSession, language: string): string {
-  if (startMs === undefined) return localDate
+  if (startMs === undefined) return formatLocalDate(localDate, language)
   return new Date(startMs + startOffsetMinutes * 60_000)
     .toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 }

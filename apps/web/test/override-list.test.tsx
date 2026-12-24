@@ -344,13 +344,13 @@ describe('every scope renders a complete row', () => {
   })
 
   // The demo's recording knows a food's day and no time.
-  it('says the day alone of a food that comes without its time', async () => {
+  it.each([['en', 'Food', 'Aug 18, 2026'], ['nl', 'Eten', '18 aug 2026']])('says in %s the day alone of a food that comes without its time', async (lng, name, day) => {
     stubFetch([{ ...SESSION, session: { kind: 'food', localDate: '2026-08-18' } }])
-    const c = mount(<OverrideList />)
+    const c = mount(<OverrideList />, lng)
     await flush(c, html)
 
     const [, target, , , date] = cells(rows()[0]!)
-    expect([target, date]).toEqual(['Food', '2026-08-18'])
+    expect([target, date]).toEqual([name, day])
   })
 
   it.each([
