@@ -81,29 +81,25 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             report = object : SyncEngine.Reporter {
                 override fun typeStarted(key: String) = Unit
                 override fun typeOk(key: String) {
-                    // The same timestamp the screen reads, so a background run moves the rows
+                    // Stored where the screen reads it, so a background run moves the rows
                     // even when nobody watched it go.
-                    prefs.edit()
-                        .putLong(SyncStatus.lastKey(key), runEnd.toEpochMilli())
-                        .putBoolean(SyncStatus.emptyKey(key), false)
-                        .apply()
+                    SyncStatus.finished(prefs, key, runEnd.toEpochMilli(), empty = false)
                 }
                 override fun typeEmpty(key: String) {
-                    prefs.edit()
-                        .putLong(SyncStatus.lastKey(key), runEnd.toEpochMilli())
-                        .putBoolean(SyncStatus.emptyKey(key), true)
-                        .apply()
+                    SyncStatus.finished(prefs, key, runEnd.toEpochMilli(), empty = true)
                 }
                 override fun typeFailed(key: String, error: Throwable) {
                     Log.w(SyncEngine.TAG, "${SyncTypes.forKey(key).dataTypeId} not sent: ${error.message}")
+                    SyncStatus.failed(prefs, key)
                     // A socket is weather; a refusal is an answer. Only weather is worth waking
                     // for again, because the answer would be the same on retry.
                     if (error is IOException) transient = true
                 }
                 override fun typeSkipped(key: String, why: SyncEngine.Skip) {
-                    // Not transient: only a grant or an instance update changes this answer. And no
-                    // timestamp, because nothing was read.
+                    // Not transient: only a grant or an instance update changes this answer. Stored,
+                    // so the row can say why and a grant given later finds it.
                     Log.i(SyncEngine.TAG, "${SyncTypes.forKey(key).dataTypeId} skipped: $why")
+                    SyncStatus.skipped(prefs, key, why, runEnd.toEpochMilli())
                 }
                 override fun sessionExpired() {
                     expired = true
