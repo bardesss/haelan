@@ -94,8 +94,8 @@ export function rowVerdict(figure: PeriodFigure, language: string, t: Translate)
   return periodVerdictLine(figure, language, t) ?? t('glance.usual.none')
 }
 
-/** Whether there is anything to draw, and so to explain: every bar can be a gap, as with only weeks of too few days. */
-export const anyBarIn = (bars: readonly DailyBar[]): boolean => bars.some((bar) => bar.value !== null)
+/** Whether there is anything to draw or to open, and so to explain: every bar can be a gap, as with only weeks of too few days. */
+export const anyBarIn = (bars: readonly DailyBar[]): boolean => bars.some((bar) => bar.value !== null || bar.opens === true)
 
 /** The period's Monday-to-Sunday weeks, clipped to it. */
 function weeksOf(from: string, to: string): { from: string, to: string }[] {
@@ -145,12 +145,15 @@ export function intakeBars(
   const counted = new Map(section.figure.daily.map((day) => [day.from, day.value]))
   const partly = new Map('partly' in section ? section.partly.map((day) => [day.localDate, day.value]) : [])
   const withFood = new Set(log.map((row) => row.localDate))
+  // Excluded one by one, which leaves no reason to show as a note.
+  const emptied = new Set('excludedDays' in section ? section.excludedDays : log.filter((row) => row.state === 'excluded' && row.entries === 0).map((row) => row.localDate))
   return datesBetween(from, to).map((date): DailyBar => {
     const slot = { from: date, to: date }
     if (date > today) return { ...slot, ...later }
     const value = partly.get(date) ?? counted.get(date) ?? null
     const bar = { ...slot, value, striped: partly.has(date), note: notes.get(date) ?? null }
     if (value !== null) return bar
+    if (emptied.has(date)) return { ...bar, absent: t('charts.absence.excluded'), opens: true }
     if (excluded.has(date)) return { ...bar, absent: t('charts.absence.excluded') }
     if (date === today) return { ...bar, absent: unfinished.absent }
     return withFood.has(date) ? { ...bar, absent: t('nutrition.period.absent.noCalories') } : bar

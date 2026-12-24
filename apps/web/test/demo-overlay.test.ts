@@ -373,6 +373,57 @@ describe('a day corrected on the nutrition page', () => {
     expect(readDay(overlay)).toBe(NUTRITION_DAY)
   })
 
+  describe('one food or drink', () => {
+    const leaveOut = (overlay: Overlay, scope: string, targetKey: string) =>
+      writeThrough('POST', LIST, { scope, targetKey, action: 'exclude', reason: 'because' }, overlay) as { id: string, applied: boolean, affected: unknown }
+    const foodKey = (n: number) => sessionTarget(`food-${n}`)
+    const drinkKey = (n: number) => sampleTarget({ source: 'watch', metric: 'hydration', utcMs: NUTRITION_DAY.drinks[n]!.utcMs })
+    const AFFECTED = { from: DAY, to: DAY }
+
+    it('leaves a food out of its meal, its day and the bar, keeps it listed, and gives the recording back', () => {
+      const overlay = createOverlay()
+      readDay(overlay)
+      const { id, affected, applied } = leaveOut(overlay, 'session', foodKey(1))
+      expect([affected, applied]).toEqual([AFFECTED, true])
+      const day = readDay(overlay)
+      expect(day).toMatchObject({ state: 'logged', kcal: 1800, drinksMilliliters: 1900 })
+      expect(day.meals[0]).toEqual({ meal: 'breakfast', kcal: null, foods: [{ id: 'food-1', name: 'Porridge', kcal: 470, excludedBy: id }] })
+      expect(day.meals[1]).toEqual(NUTRITION_DAY.meals[1])
+      const was = rowOf(NUTRITION_MONTH, DAY)!
+      const data = read(overlay)
+      expect(rowOf(data, DAY)).toEqual({ ...was, kcal: was.kcal! - 470, entries: was.entries - 1 })
+      expect(valueOf(data.calories!.figure, DAY)).toBe(was.kcal! - 470)
+      expect(data.drinks).toEqual(NUTRITION_MONTH.drinks)
+      writeThrough('DELETE', `${LIST}/${id}`, undefined, overlay)
+      expect(readDay(overlay)).toBe(NUTRITION_DAY)
+      expect(read(overlay)).toBe(NUTRITION_MONTH)
+    })
+
+    it('leaves the day in the log, excluded, once each of its foods is', () => {
+      const overlay = createOverlay()
+      readDay(overlay)
+      for (const n of [1, 2, 3, 4]) leaveOut(overlay, 'session', foodKey(n))
+      expect(readDay(overlay)).toMatchObject({ state: 'excluded', kcal: null, overrideId: null })
+      const data = read(overlay)
+      expect(rowOf(data, DAY)).toMatchObject({ kcal: null, entries: 0, state: 'excluded', overrideId: null })
+      expect(valueOf(data.calories!.figure, DAY)).toBeNull()
+    })
+
+    it('leaves a drink out of its day and its bar, and names the day once all are', () => {
+      const overlay = createOverlay()
+      readDay(overlay)
+      const { id, affected } = leaveOut(overlay, 'sample', drinkKey(1))
+      expect(affected).toEqual(AFFECTED)
+      expect(readDay(overlay)).toMatchObject({ kcal: 2270, drinksMilliliters: 1400, drinks: [{ excludedBy: null }, { milliliters: 500, excludedBy: id }, {}, {}, {}] })
+      expect(valueOf(read(overlay).drinks!.figure, DAY)).toBe(valueOf(NUTRITION_MONTH.drinks.figure, DAY)! - 500)
+      for (const n of [0, 2, 3, 4]) leaveOut(overlay, 'sample', drinkKey(n))
+      expect(readDay(overlay).drinksMilliliters).toBeNull()
+      const { drinks } = read(overlay)
+      expect(valueOf(drinks!.figure, DAY)).toBeNull()
+      expect(drinks!.excludedDays).toEqual([DAY])
+    })
+  })
+
   it('refuses what the server refuses, and keeps nothing of it', () => {
     const overlay = createOverlay()
     const refused = (body: object) => expect(() => send(overlay, body)).toThrow(expect.objectContaining({ kind: 'config', status: 400 }))

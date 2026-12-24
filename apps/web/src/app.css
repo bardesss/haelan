@@ -768,6 +768,15 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .day-foods-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-foods li .day-foods-name { color: var(--text-secondary); }
 .day-foods-amount { flex: none; font-variant-numeric: tabular-nums; }
+/* A food or drink that opens in its place, to be excluded or put back. */
+.day-foods-hint { margin: var(--space-2) 0 0; }
+button.day-foods-line { width: 100%; min-height: 28px; align-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font-family: inherit; text-align: start; cursor: pointer; }
+button.day-foods-line:hover { background: var(--surface-hover); }
+button.day-foods-line:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.day-foods li.is-open { margin: 2px 0; padding: 0 var(--space-2) var(--space-2); border-radius: var(--radius-md); background: var(--surface-inset); }
+.day-foods li.is-out .day-foods-name { text-decoration: line-through; }
+.day-foods li.is-out .day-foods-amount { color: var(--text-muted); }
+.day-foods-act { display: flex; justify-content: flex-end; }
 /* On a phone the panel is a sheet along the bottom edge (the approved mockup's, .cal-sheet's
    edges): anchored under the strip it ran past the fold and over the next card. Still non-modal, so
    a press outside closes it as before; its two ways onward stack, each a 44px target. The
@@ -783,6 +792,8 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
   /* The foods give way, not the actions under them, down to one meal with one food. */
   .period-hero-panel .point-panel:has(> .day-foods) { display: flex; flex-direction: column; }
   .day-foods { max-height: none; min-height: 2.75rem; }
+  button.day-foods-line { min-height: 44px; }
+  .day-foods-act .button { flex: 1; min-height: 44px; justify-content: center; }
   .point-panel-actions { flex-direction: column; align-items: stretch; }
   .point-panel-actions .card-link, .point-panel-actions .button { min-height: 44px; display: flex; align-items: center; justify-content: center; }
   .point-panel-close { width: 44px; height: 44px; margin: calc(-1 * var(--space-2)); }

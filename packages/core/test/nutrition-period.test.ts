@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { createTestDatabase, insertSample, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, rawPayloads, sessions, sources } from '../src/db/schema/index.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
-import { dayMetricTarget, sessionTarget } from '../src/derive/targetKey.ts'
+import { dayMetricTarget, sampleTarget, sessionTarget } from '../src/derive/targetKey.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { ConfigError } from '../src/errors.ts'
 import type { NutritionDay } from '../src/query/nutritionDay.ts'
@@ -69,8 +70,8 @@ function eatDaily(from: string, to: string, kcal: number | ((date: string) => nu
   }
 }
 
-function drink(localDate: string, milliliters: number, sourceId = 'a'): void {
-  insertSample(test.db, { personId: 'p1', sourceId, metric: 'hydration', utcMs: Date.parse(`${localDate}T10:00:00Z`), value: milliliters })
+function drink(localDate: string, milliliters: number, sourceId = 'a', at = '10:00'): void {
+  insertSample(test.db, { personId: 'p1', sourceId, metric: 'hydration', utcMs: Date.parse(`${localDate}T${at}:00Z`), value: milliliters })
   queue.markDirty({ personId: 'p1', localDate, nowMs: 1 })
 }
 
@@ -88,6 +89,13 @@ function derive(): void {
 }
 const override = (action: 'exclude' | 'confirm', localDate: string, metric = 'nutrition') =>
   store.put({ personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric }), action, reason: 'test', nowMs: 2 })
+/** Throws one food out by itself, and returns the id that undoes it. */
+const leaveOut = (sessionId: string): string =>
+  store.put({ personId: 'p1', scope: 'session', targetKey: sessionTarget(sessionId), action: 'exclude', reason: 'test', nowMs: 2 })
+const leaveOutDrink = (localDate: string, at: string, sourceId = 'a'): string => store.put({
+  personId: 'p1', scope: 'sample', action: 'exclude', reason: 'test', nowMs: 2,
+  targetKey: sampleTarget({ source: sourceId, metric: 'hydration', utcMs: Date.parse(`${localDate}T${at}:00Z`) }),
+})
 
 function read(range: PeriodRange, anchor: string, o: Partial<NutritionPeriodInput> = {}): NutritionPeriod {
   derive()
@@ -352,12 +360,51 @@ describe('nutritionPeriod: the food log', () => {
   it('does not count an entry that was thrown out by itself', () => {
     const [, thrown] = eat('2026-08-01', [{ kcal: 700 }, { kcal: 9000 }])
     const [only] = eat('2026-08-02', [{ kcal: 400 }])
-    for (const id of [thrown!, only!]) {
-      store.put({ personId: 'p1', scope: 'session', targetKey: sessionTarget(id), action: 'exclude', reason: 'test', nowMs: 2 })
-    }
+    const ids = [thrown!, only!].map(leaveOut)
     const page = read('month', AUGUST)
-    expect(page.log).toEqual([{ localDate: '2026-08-01', kcal: 700, entries: 1, state: 'logged', overrideId: null }])
+    // The day with nothing left stays listed, or its food could not be put back.
+    expect(page.log).toEqual([
+      { localDate: '2026-08-02', kcal: null, entries: 0, state: 'excluded', overrideId: null },
+      { localDate: '2026-08-01', kcal: 700, entries: 1, state: 'logged', overrideId: null },
+    ])
     expect(page.lastLogged).toBe('2026-08-01')
+    expect(page.calories).toMatchObject({ loggedDays: 1, figure: { value: 700 } })
+    for (const id of ids) store.remove({ personId: 'p1', id, nowMs: 3 })
+    expect(read('month', AUGUST).log.map((row) => [row.kcal, row.entries, row.state])).toEqual([[400, 1, 'logged'], [9700, 2, 'logged']])
+  })
+
+  it("does not count another source's copy in the place of an entry thrown out by itself", () => {
+    const [only] = eat('2026-08-01', [{ kcal: 410 }])
+    eat('2026-08-01', [{ kcal: 400 }], 'b')
+    leaveOut(only!)
+    expect(read('month', AUGUST).log).toEqual([{ localDate: '2026-08-01', kcal: null, entries: 0, state: 'excluded', overrideId: null }])
+    expect(readDay('2026-08-01')).toMatchObject({ state: 'excluded', kcal: null })
+    // The source by itself still has what it logged.
+    expect(read('month', AUGUST, { source: 'b' }).log).toMatchObject([{ kcal: 400, entries: 1, state: 'logged' }])
+  })
+
+  it('names the days whose drinks were all thrown out one by one', () => {
+    drink('2026-08-01', 1000)
+    drink('2026-08-02', 200, 'a', '08:00')
+    drink('2026-08-02', 300, 'a', '12:00')
+    drink('2026-08-03', 500)
+    leaveOutDrink('2026-08-02', '08:00')
+    expect(read('month', AUGUST).drinks).toMatchObject({ figure: { days: 3 }, excludedDays: [] })
+    leaveOutDrink('2026-08-02', '12:00')
+    // A whole day thrown out has an override of its own to say so.
+    override('exclude', '2026-08-03', 'hydration')
+    leaveOutDrink('2026-08-03', '10:00')
+    expect(read('month', AUGUST).drinks).toMatchObject({ figure: { days: 1, value: 1000 }, excludedDays: ['2026-08-02'] })
+    expect(read('month', AUGUST, { source: 'a' }).drinks!.excludedDays).toEqual(['2026-08-02'])
+  })
+
+  it('keeps the drinks without a figure while there is one to put back, but not for today alone', () => {
+    drink('2026-08-02', 200)
+    drink(TODAY, 300)
+    leaveOutDrink(TODAY, '10:00')
+    leaveOutDrink('2026-08-02', '10:00')
+    expect(read('month', AUGUST).drinks).toMatchObject({ figure: { value: null, days: 0 }, excludedDays: ['2026-08-02'] })
+    expect(read('month', TODAY).drinks).toBeNull()
   })
 
   it('follows a chosen source', () => {
@@ -470,15 +517,56 @@ describe('nutritionDay', () => {
       { name: 'Soup', kcal: 300.5, meal: 'DINNER', minute: 600 }, { name: 'Odd', kcal: 1, meal: 'constructor', minute: 700 },
     ])
     drink('2026-08-01', 1250)
+    const food = (n: number, name: string | null, kcal: number | null) => ({ id: `food-0000${n}`, name, kcal, excludedBy: null })
     expect(readDay('2026-08-01')).toEqual({
       localDate: '2026-08-01', state: 'logged', kcal: 551.5, overrideId: null, drinksMilliliters: 1250,
       meals: [
-        { meal: 'breakfast', kcal: 200, foods: [{ name: 'Bread', kcal: 200 }, { name: 'Coffee', kcal: 0 }] },
-        { meal: 'dinner', kcal: 300.5, foods: [{ name: 'Soup', kcal: 300.5 }] },
-        { meal: 'snacks', kcal: null, foods: [{ name: null, kcal: null }] },
-        { meal: null, kcal: 51, foods: [{ name: 'Something', kcal: 50 }, { name: 'Odd', kcal: 1 }] },
+        { meal: 'breakfast', kcal: 200, foods: [food(1, 'Bread', 200), food(0, 'Coffee', 0)] },
+        { meal: 'dinner', kcal: 300.5, foods: [food(4, 'Soup', 300.5)] },
+        { meal: 'snacks', kcal: null, foods: [food(3, null, null)] },
+        { meal: null, kcal: 51, foods: [food(2, 'Something', 50), food(5, 'Odd', 1)] },
       ],
+      drinks: [{ sourceId: 'a', utcMs: Date.parse('2026-08-01T10:00:00Z'), tzOffsetMinutes: 0, milliliters: 1250, excludedBy: null }],
     })
+  })
+
+  it('keeps a food thrown out by itself in its place, out of its meal and the day, until it is put back', () => {
+    const [bread, , soup] = eat('2026-08-01', [
+      { name: 'Bread', kcal: 200, meal: 'LUNCH' }, { name: 'Milk', kcal: 100, meal: 'LUNCH' }, { name: 'Soup', kcal: 300, meal: 'DINNER' },
+    ])
+    const before = readDay('2026-08-01')
+    const ids = [leaveOut(bread!), leaveOut(soup!)]
+    const day = readDay('2026-08-01')
+    expect(day).toMatchObject({ state: 'logged', kcal: 100 })
+    expect(day.meals).toMatchObject([
+      { meal: 'lunch', kcal: 100, foods: [{ name: 'Bread', kcal: 200, excludedBy: ids[0] }, { name: 'Milk', kcal: 100, excludedBy: null }] },
+      { meal: 'dinner', kcal: null, foods: [{ name: 'Soup', kcal: 300, excludedBy: ids[1] }] },
+    ])
+    for (const id of ids) store.remove({ personId: 'p1', id, nowMs: 3 })
+    expect(readDay('2026-08-01')).toEqual(before)
+  })
+
+  it('gives no id for a food its sender did not name, whose place another can take', () => {
+    const [id, named] = eat('2026-08-01', [{ name: 'Bread', kcal: 200 }, { name: 'Milk', kcal: 100 }])
+    test.db.update(sessions).set({ externalId: 'nutrition-log:1786000000000:0' }).where(eq(sessions.id, id!)).run()
+    expect(readDay('2026-08-01').meals[0]!.foods.map((food) => food.id)).toEqual([null, named])
+  })
+
+  it("lists each drink that counts with its time, and does not fill a thrown out one's hour from another source", () => {
+    drink('2026-08-01', 330, 'a', '12:00')
+    drink('2026-08-01', 200, 'a', '08:15')
+    drink('2026-08-01', 300, 'b', '12:10')
+    drink('2026-08-01', 150, 'b', '18:00')
+    const drinksOf = (source?: string) => readDay('2026-08-01', { source }).drinks.map((d) => [d.sourceId, d.milliliters, d.excludedBy])
+    expect(drinksOf()).toEqual([['a', 200, null], ['a', 330, null], ['b', 150, null]])
+    expect(drinksOf('b')).toEqual([['b', 300, null], ['b', 150, null]])
+    expect(readDay('2026-08-01').drinksMilliliters).toBe(680)
+    const id = leaveOutDrink('2026-08-01', '12:00')
+    expect(readDay('2026-08-01').drinksMilliliters).toBe(350)
+    expect(drinksOf()).toEqual([['a', 200, null], ['a', 330, id], ['b', 150, null]])
+    expect(readDay('2026-08-01', { source: 'b' }).drinksMilliliters).toBe(450)
+    store.remove({ personId: 'p1', id, nowMs: 3 })
+    expect(readDay('2026-08-01').drinksMilliliters).toBe(680)
   })
 
   it("agrees with the period's log row in every state and for every source", () => {
@@ -494,7 +582,7 @@ describe('nutritionDay', () => {
       const { log } = read('week', TODAY, { source })
       expect(log.length).toBeGreaterThan(0)
       for (const { entries, ...row } of log) {
-        const { meals, drinksMilliliters: _drinks, ...day } = readDay(row.localDate, { source })
+        const { meals, drinksMilliliters: _total, drinks: _drinks, ...day } = readDay(row.localDate, { source })
         expect(day).toEqual(row)
         expect(meals.flatMap((m) => m.foods)).toHaveLength(entries)
       }
@@ -506,6 +594,7 @@ describe('nutritionDay', () => {
     drink('2026-08-01', 700)
     expect(readDay('2026-08-01')).toEqual({
       localDate: '2026-08-01', state: null, kcal: null, overrideId: null, meals: [], drinksMilliliters: 700,
+      drinks: [expect.objectContaining({ milliliters: 700 })],
     })
     expect(readDay('2026-08-02').drinksMilliliters).toBeNull()
   })

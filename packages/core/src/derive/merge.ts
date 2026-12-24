@@ -13,7 +13,21 @@ export interface MergeDayInput {
   localDate: string
   /** One person, one local day, per source, and already override applied. */
   rows: readonly SampleLike[]
+  /** heldDrinks' rows: they hold their hour for their source and are in no figure. */
+  held?: readonly SampleLike[]
   priority: Priority
+}
+
+/**
+ * The drinks thrown out by themselves. A reading thrown out is a device's error, and another device
+ * may fill its hour. A drink thrown out was not drunk or was logged twice, and the hour's other
+ * source can hold its copy: counting that instead would leave the day as it was, or raise it.
+ */
+export function heldDrinks(rows: readonly SampleLike[], kept: readonly SampleLike[]): SampleLike[] {
+  const drinks = rows.filter((row) => row.metric === 'hydration')
+  if (drinks.length === 0) return drinks
+  const counted = new Set(kept)
+  return drinks.filter((row) => !counted.has(row))
 }
 
 /**
@@ -23,29 +37,32 @@ export interface MergeDayInput {
  * the daily total is counted (query/glance.ts, readStepsPace); two copies of this loop would be two
  * answers to "how many steps by 14:05" that could disagree.
  */
-export function selectHourWinners(
-  rows: readonly SampleLike[], priority: Priority,
-): { winning: SampleLike[], mixes: Map<string, Map<string, number>> } {
+export function selectHourWinners<R extends SampleLike>(
+  rows: readonly R[], priority: Priority, held: readonly R[] = [],
+): { winning: R[], mixes: Map<string, Map<string, number>> } {
   // metric -> instant the local hour began -> source -> rows
   // Sources that disagree on the offset by a fraction of an hour get different keys. That is rare,
   // and the instant key is right for whole-hour mismatches.
-  const byMetric = new Map<string, Map<number, Map<string, SampleLike[]>>>()
+  const byMetric = new Map<string, Map<number, Map<string, R[]>>>()
 
-  for (const row of rows) {
+  const bucketOf = (row: R): R[] | null => {
     // A null is a reading the device did not take, so it cannot win an hour. Letting it win
     // would hand the hour to a source that observed nothing and hide the one that did.
-    if (row.value === null) continue
+    if (row.value === null) return null
     const hour = localHourStartUtcMs(row.utcMs, row.tzOffsetMinutes)
     let byHour = byMetric.get(row.metric)
     if (!byHour) { byHour = new Map(); byMetric.set(row.metric, byHour) }
     let bySource = byHour.get(hour)
     if (!bySource) { bySource = new Map(); byHour.set(hour, bySource) }
-    const bucket = bySource.get(row.sourceId)
-    if (bucket) bucket.push(row)
-    else bySource.set(row.sourceId, [row])
+    let bucket = bySource.get(row.sourceId)
+    if (!bucket) { bucket = []; bySource.set(row.sourceId, bucket) }
+    return bucket
   }
+  for (const row of rows) bucketOf(row)?.push(row)
+  // An empty bucket can win its hour, which then counts nothing.
+  for (const row of held) bucketOf(row)
 
-  const winning: SampleLike[] = []
+  const winning: R[] = []
   const mixes = new Map<string, Map<string, number>>()
 
   for (const [metric, byHour] of byMetric) {
@@ -63,7 +80,7 @@ export function selectHourWinners(
           winner = source
         }
       }
-      if (winner === null) continue
+      if (winner === null || bySource.get(winner)!.length === 0) continue
       for (const row of bySource.get(winner)!) winning.push({ ...row, sourceId: MERGED_SOURCE })
       hoursWon.set(winner, (hoursWon.get(winner) ?? 0) + 1)
     }
@@ -87,7 +104,7 @@ export function selectHourWinners(
  * disagree about what a mean is.
  */
 export function mergeDay(input: MergeDayInput): DailyRow[] {
-  const { winning, mixes } = selectHourWinners(input.rows, input.priority)
+  const { winning, mixes } = selectHourWinners(input.rows, input.priority, input.held)
   const rows = rollUpDay({ personId: input.personId, localDate: input.localDate, rows: winning })
   return rows.map((row) => ({
     ...row,

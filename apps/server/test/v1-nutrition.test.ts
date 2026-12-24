@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { DERIVATION_VERSION, dayMetricTarget, highOf, insertSample, runDerive, schema, shiftLocalDate } from '@haelan/core'
+import { DERIVATION_VERSION, dayMetricTarget, highOf, insertSample, runDerive, sampleTarget, schema, sessionTarget, shiftLocalDate } from '@haelan/core'
 import type { NutritionDay, NutritionPeriod, PeriodFigure, PeriodStripPoint } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
@@ -134,7 +134,7 @@ describe('roundNutritionPeriod', () => {
     const { drinks } = roundNutritionPeriod(period({
       drinks: {
         figure: figure({ metric: 'hydration', unit: 'milliliters', value: 1851, usual: { ...band(1700, 1600, 1849), window: WINDOW, periods: 12 } }),
-        weeks: [{ from: '2026-08-31', to: '2026-09-06', value: 1949, days: 7 }],
+        weeks: [{ from: '2026-08-31', to: '2026-09-06', value: 1949, days: 7 }], excludedDays: ['2026-09-01'],
       },
     }))
     expect(drinks).toMatchObject({ figure: { value: 1900, usual: { high: 1800 }, standing: 'above' }, weeks: [{ value: 1900 }] })
@@ -163,7 +163,7 @@ describe('trimNutritionPeriod', () => {
     },
     macros: { protein: strips(), carbs: strips(), fat: strips(), shares: { protein: 1, carbs: 1, fat: 98 } },
     meals: { meals: [{ meal: 'lunch', figure: strips() }], unknownKcal: null },
-    drinks: { figure: strips(), weeks: [] },
+    drinks: { figure: strips(), weeks: [], excludedDays: [] },
     nutrients: [{ key: 'sugar', unit: 'grams', figure: strips(), days: 1, ofDays: 1 }],
   })
   const lengths = (p: NutritionPeriod) => ({
@@ -186,11 +186,17 @@ describe('roundNutritionDay', () => {
   it("sends foods and meals to 1 kcal, the day to the log row's 10 and drinks to 100 ml", () => {
     const day: NutritionDay = {
       localDate: WEEK, state: 'logged', kcal: 1234.6, overrideId: null, drinksMilliliters: 1249,
-      meals: [{ meal: 'lunch', kcal: 1234.6, foods: [{ name: 'Soup', kcal: 1234.4 }, { name: null, kcal: null }] }, { meal: null, kcal: null, foods: [] }],
+      meals: [{ meal: 'lunch', kcal: 1234.6, foods: [
+        { id: 's1', name: 'Soup', kcal: 1234.4, excludedBy: 'o1' }, { id: null, name: null, kcal: null, excludedBy: null },
+      ] }, { meal: null, kcal: null, foods: [] }],
+      drinks: [{ sourceId: 'a', utcMs: 1, tzOffsetMinutes: 0, milliliters: 236.6, excludedBy: null }],
     }
     expect(roundNutritionDay(day)).toEqual({
       ...day, kcal: 1230, drinksMilliliters: 1200,
-      meals: [{ meal: 'lunch', kcal: 1235, foods: [{ name: 'Soup', kcal: 1234 }, { name: null, kcal: null }] }, { meal: null, kcal: null, foods: [] }],
+      meals: [{ meal: 'lunch', kcal: 1235, foods: [
+        { id: 's1', name: 'Soup', kcal: 1234, excludedBy: 'o1' }, { id: null, name: null, kcal: null, excludedBy: null },
+      ] }, { meal: null, kcal: null, foods: [] }],
+      drinks: [{ sourceId: 'a', utcMs: 1, tzOffsetMinutes: 0, milliliters: 237, excludedBy: null }],
     })
     expect(roundNutritionDay({ ...day, kcal: null, drinksMilliliters: null })).toMatchObject({ kcal: null, drinksMilliliters: null })
   })
@@ -287,6 +293,38 @@ describe('GET /nutrition/day/:date', () => {
     expect(day.drinksMilliliters).toBe(1600)
   })
 
+  it('takes one food and one drink out of the day and puts them back, by what the day read sends', async () => {
+    const { h, token } = await started()
+    eat(h, WEEK, [{ name: 'Soup', kcal: 300, meal: 'LUNCH' }, { name: 'Bread', kcal: 200, meal: 'LUNCH' }])
+    drink(h, WEEK, 1500)
+    drink(h, shiftLocalDate(WEEK, 1), 1000)
+    derive(h)
+    const readDay = async () => (await get(h, token, `/nutrition/day/${WEEK}`)).json() as NutritionDay
+    const readPeriod = async () => (await get(h, token, PERIOD)).json() as NutritionPeriod
+    const send = async (method: 'POST' | 'DELETE', path: string, payload?: Record<string, string>) => {
+      const response = await h.app.inject({ method, url: `/api/v1/p/p1/overrides${path}`, headers: { authorization: `Bearer ${token}` }, ...(payload && { payload }) })
+      expect(response.statusCode).toBe(200)
+      expect(response.json()).toMatchObject({ applied: true, affected: { from: WEEK, to: WEEK } })
+      return (response.json() as { id: string }).id
+    }
+    const before = [await readDay(), await readPeriod()] as const
+    const [soup] = before[0].meals[0]!.foods
+    const [glass] = before[0].drinks
+    const ids = [
+      await send('POST', '', { scope: 'session', targetKey: sessionTarget(soup!.id!), action: 'exclude', reason: 'test' }),
+      await send('POST', '', {
+        scope: 'sample', targetKey: sampleTarget({ source: glass!.sourceId, metric: 'hydration', utcMs: glass!.utcMs }), action: 'exclude', reason: 'test',
+      }),
+    ]
+    expect(await readDay()).toMatchObject({
+      kcal: 200, drinksMilliliters: null, meals: [{ kcal: 200, foods: [{ name: 'Soup', kcal: 300, excludedBy: ids[0] }, { name: 'Bread', excludedBy: null }] }],
+      drinks: [{ milliliters: 1500, excludedBy: ids[1] }],
+    })
+    expect(await readPeriod()).toMatchObject({ log: [{ kcal: 200, entries: 1 }], drinks: { excludedDays: [WEEK], figure: { value: 1000 } } })
+    for (const id of ids) await send('DELETE', `/${id}`)
+    expect([await readDay(), await readPeriod()]).toEqual(before)
+  })
+
   it('refuses a date after today, a malformed one and an unknown source, and answers a day without food', async () => {
     const { h, token } = await started()
     for (const path of ['2026-09-11', '2026-02-30', 'yesterday', `${WEEK}?source=nope`]) {
@@ -295,7 +333,7 @@ describe('GET /nutrition/day/:date', () => {
       expect(response.json()).toMatchObject({ error: { kind: 'config' } })
     }
     expect((await get(h, token, `/nutrition/day/${TODAY}`)).json()).toEqual({
-      localDate: TODAY, state: null, kcal: null, overrideId: null, meals: [], drinksMilliliters: null,
+      localDate: TODAY, state: null, kcal: null, overrideId: null, meals: [], drinksMilliliters: null, drinks: [],
     })
   })
 })

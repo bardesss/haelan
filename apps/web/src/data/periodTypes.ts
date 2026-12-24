@@ -391,7 +391,8 @@ export interface NutritionPeriodData {
    */
   meals: { meals: { meal: Meal, figure: PeriodFigure }[], unknownKcal: number | null } | null
   /** In milliliters, to a tenth of a litre. Null without a drink before today: today's is in `lastLogged` and in no figure. */
-  drinks: { figure: PeriodFigure, weeks: WeekBar[] | null } | null
+  /** `excludedDays` are the finished days whose every drink was excluded one by one; with one of them the figure can be null. */
+  drinks: { figure: PeriodFigure, weeks: WeekBar[] | null, excludedDays: string[] } | null
   /** `days` of the `ofDays` counted days with an entry carry the nutrient. Its `counts` are unjudged, and its `daily` empty and `weekly` null on every range. */
   nutrients: { key: string, unit: string, figure: PeriodFigure, days: number, ofDays: number }[]
   /** Newest first, today included. */
@@ -406,6 +407,11 @@ export interface NutritionPeriodData {
   method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
 }
 
+/** `id` is null for a food that came without an ID of its own, which cannot be excluded by itself; `excludedBy` is the override that did it. */
+export interface FoodEntry { id: string | null, name: string | null, kcal: number | null, excludedBy: string | null }
+/** To 1 ml. `sourceId` and `utcMs` are what an override names it by. */
+export interface DrinkEntry { sourceId: string, utcMs: number, tzOffsetMinutes: number, milliliters: number, excludedBy: string | null }
+
 /** One day of the food log, the only answer that names foods. */
 export interface NutritionDayData {
   localDate: string
@@ -415,6 +421,8 @@ export interface NutritionDayData {
   kcal: number | null
   overrideId: string | null
   /** Breakfast, lunch, dinner, snacks, then the foods that name no meal; only those with foods. To 1 kcal, so they need not add up to the total. */
-  meals: { meal: Meal | null, kcal: number | null, foods: { name: string | null, kcal: number | null }[] }[]
+  meals: { meal: Meal | null, kcal: number | null, foods: FoodEntry[] }[]
   drinksMilliliters: number | null
+  /** The drinks behind that total in the order they were drunk, and those excluded one by one. */
+  drinks: DrinkEntry[]
 }

@@ -5,21 +5,27 @@ import { dayMetricTarget } from '@haelan/core/target-key'
 import { queryKeys } from '../../api/queryKeys.js'
 import { useSession } from '../../auth/session.js'
 import { useWriteOverride } from '../../data/useAnnotations.js'
+import type { WriteOverrideInput } from '../../data/useAnnotations.js'
 import { useTranslation } from '../../i18n/index.js'
 import { usePutBack } from '../period/usePutBack.js'
 import type { PutBackState } from '../period/usePutBack.js'
 
+/** One food or one drink, by the scope and the key an override names it with. */
+export type EntryTarget = Pick<WriteOverrideInput, 'targetKey'> & { scope: 'session' | 'sample' }
+
 export interface DayCorrections {
-  /** How the last correction of a day went; `overrideId` is what now stands on it, or null. */
-  stateOf: (localDate: string, overrideId: string | null) => PutBackState
-  /** While the period or the overrides are read again: their ids may be old, so nothing is sent. */
+  /** How the last correction of a day, or of an entry by its target key, went; `overrideId` is what now stands on it, or null. */
+  stateOf: (key: string, overrideId: string | null) => PutBackState
+  /** While the period, the open day or the overrides are read again: their ids may be old, so nothing is sent. */
   refreshing: boolean
   /** The overrides could not be read again, so the list of them may be old. */
   overridesFailed: boolean
   /** Marks a partly logged day as complete. */
   complete: (localDate: string) => void
-  /** Takes away what stands on a day: its confirmation, or an exclusion. */
-  remove: (localDate: string, overrideId: string, onApplied?: () => void) => void
+  /** Excludes one food or one drink. `name` is what Settings lists it by. */
+  exclude: (target: EntryTarget, name: string) => void
+  /** Takes away what stands on a day or an entry: a confirmation, or an exclusion. */
+  remove: (key: string, overrideId: string, onApplied?: () => void) => void
   /** For a panel opened anew: a failure belongs to the attempt before it. */
   forgetFailures: () => void
 }
@@ -34,9 +40,9 @@ function settled(was: Readonly<Record<string, Correction>>): Readonly<Record<str
 }
 
 /**
- * Marking a day complete, undoing that, and putting an excluded day back. Held by the page for
- * usePutBack's reason. A day's override gets a new id every time, so the next correction waits for
- * the read that has it.
+ * Marking a day complete, undoing that, excluding one food or drink, and putting an excluded day or
+ * entry back. Held by the page for usePutBack's reason. An override gets a new id every time, so the
+ * next correction waits for the read that has it.
  */
 export function useDayCorrections(): DayCorrections {
   const { t } = useTranslation()
@@ -44,13 +50,16 @@ export function useDayCorrections(): DayCorrections {
   const queryClient = useQueryClient()
   const { mutateAsync } = useWriteOverride()
   const { stateOf: removalOf, putBack, forgetFailures: forgetRemovals } = usePutBack()
-  const [completions, setCompletions] = useState<Readonly<Record<string, Correction>>>({})
+  // By the day it marks complete, or the target key of the entry it excludes.
+  const [writes, setWrites] = useState<Readonly<Record<string, Correction>>>({})
   // By override id, which never comes back: one that is still in the read is old.
   const [removed, setRemoved] = useState<Readonly<Record<string, Correction>>>({})
   const sending = useRef(new Set<string>())
   const reads = {
-    predicate: ({ queryKey }: Query) => queryKey[0] === 'person' && queryKey[1] === personId
-      && (queryKey[2] === 'nutrition-period' || queryKey[2] === 'overrides'),
+    predicate: ({ queryKey, state }: Query) => queryKey[0] === 'person' && queryKey[1] === personId
+      && (queryKey[2] === 'nutrition-period' || queryKey[2] === 'overrides'
+        // Not its first read: nothing of the day is shown yet, and the day itself can be put right.
+        || (queryKey[2] === 'nutrition-day' && state.data !== undefined)),
   }
   const refreshing = useIsFetching(reads) > 0
   const overridesFailed = useSyncExternalStore(
@@ -60,26 +69,29 @@ export function useDayCorrections(): DayCorrections {
   // A read that failed or does not show the correction yet leaves it saved, not to be offered again.
   useEffect(() => {
     if (refreshing) return
-    setCompletions(settled)
+    setWrites(settled)
     setRemoved(settled)
   }, [refreshing])
-  const setCompletion = (localDate: string, state: Correction) => setCompletions((was) => ({ ...was, [localDate]: state }))
+  const setWrite = (key: string, state: Correction) => setWrites((was) => ({ ...was, [key]: state }))
 
-  const complete = (localDate: string) => {
+  const write = (key: string, input: WriteOverrideInput) => {
     // Asked of the client, which knows of a new read before this is drawn again.
-    if (sending.current.has(localDate) || queryClient.isFetching(reads) > 0) return
-    sending.current.add(localDate)
-    setCompletion(localDate, 'saving')
-    mutateAsync({
-      scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric: 'nutrition' }), action: 'confirm',
-      reason: t('nutrition.period.panel.completeReason'),
-    }).then(({ applied }) => setCompletion(localDate, applied ? 'applied' : 'waiting'), () => setCompletion(localDate, 'failed'))
-      .finally(() => sending.current.delete(localDate))
+    if (sending.current.has(key) || queryClient.isFetching(reads) > 0) return
+    sending.current.add(key)
+    setWrite(key, 'saving')
+    mutateAsync(input).then(({ applied }) => setWrite(key, applied ? 'applied' : 'waiting'), () => setWrite(key, 'failed'))
+      .finally(() => sending.current.delete(key))
   }
-  const remove = (localDate: string, overrideId: string, onApplied: () => void = () => {}) => {
+  const complete = (localDate: string) => write(localDate, {
+    scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric: 'nutrition' }), action: 'confirm',
+    reason: t('nutrition.period.panel.completeReason'),
+  })
+  const exclude = (target: EntryTarget, name: string) =>
+    write(target.targetKey, { ...target, action: 'exclude', reason: t('nutrition.period.panel.excludeReason', { name }) })
+  const remove = (key: string, overrideId: string, onApplied: () => void = () => {}) => {
     if (queryClient.isFetching(reads) > 0) return
-    // What was said of marking it complete is over, or it would be said again once this is undone.
-    setCompletion(localDate, null)
+    // What was said of writing it is over, or it would be said again once this is undone.
+    setWrite(key, null)
     putBack(overrideId, () => {
       setRemoved((was) => ({ ...was, [overrideId]: 'applied' }))
       onApplied()
@@ -87,12 +99,12 @@ export function useDayCorrections(): DayCorrections {
   }
   const forgetFailures = useCallback(() => {
     forgetRemovals()
-    setCompletions((was) => Object.fromEntries(Object.entries(was).filter(([, state]) => state !== 'failed')))
+    setWrites((was) => Object.fromEntries(Object.entries(was).filter(([, state]) => state !== 'failed')))
   }, [forgetRemovals])
-  const stateOf = (localDate: string, overrideId: string | null): PutBackState => {
-    const state = (overrideId === null ? completions[localDate] : removalOf(overrideId) ?? removed[overrideId]) ?? null
+  const stateOf = (key: string, overrideId: string | null): PutBackState => {
+    const state = (overrideId === null ? writes[key] : removalOf(overrideId) ?? removed[overrideId]) ?? null
     if (state !== 'applied') return state
     return refreshing ? 'saving' : 'waiting'
   }
-  return { stateOf, refreshing, overridesFailed, complete, remove, forgetFailures }
+  return { stateOf, refreshing, overridesFailed, complete, exclude, remove, forgetFailures }
 }

@@ -29,8 +29,9 @@ const entry = (attrs: Partial<FoodAttrs>, sourceId = 'google'): FoodEntryLike =>
   attrs: JSON.stringify({ name: null, mealType: null, kcal: null, nutrients: {}, ...attrs }),
 })
 
-const derive = (entries: FoodEntryLike[], priority = priorityOf()): DailyRow[] =>
-  deriveFoodDay({ personId: 'p1', localDate: DAY, entries, priority })
+/** `without` names the entries thrown out by themselves. */
+const derive = (entries: FoodEntryLike[], priority = priorityOf(), without: string[] = []): DailyRow[] =>
+  deriveFoodDay({ personId: 'p1', localDate: DAY, entries, kept: new Set(entries.map(({ id }) => id).filter((id) => !without.includes(id))), priority })
 
 const figures = (rows: readonly { metric: string, source: string, value: number | null }[], source = 'merged') =>
   Object.fromEntries(rows.filter((r) => r.source === source).map((r) => [r.metric, r.value]))
@@ -63,6 +64,14 @@ describe('deriveFoodDay', () => {
       { ...row, source: 'phone', value: 300, sourceMix: null },
       { ...row, source: 'merged', value: 700, sourceMix: '[{"source":"google","hours":24}]' },
     ])
+  })
+
+  it('keeps the day with its source when that source has nothing left', () => {
+    const [mine, copy] = [entry({ kcal: 410 }), entry({ kcal: 400 }, 'phone')]
+    const rows = derive([mine, copy], priorityOf(), [mine.id])
+    expect(figures(rows)).toEqual({})
+    expect(figures(rows, 'google')).toEqual({})
+    expect(figures(rows, 'phone')).toEqual({ nutrition: 400 })
   })
 
   it('follows the priority list of nutrition', () => {
@@ -182,13 +191,13 @@ describe('deriveDayInto with food', () => {
       .toEqual({ nutrition: 700, protein: 20 })
   })
 
-  it('leaves an excluded entry out, and its source with it when that was its last', () => {
+  it('leaves an excluded entry out, and counts no other source when that was the last', () => {
     store('g1', { attrs: { kcal: 700 } })
     store('g2', { attrs: { kcal: 100 } })
     store('p', { attrs: { kcal: 650 }, sourceId: 'phone' })
     expect(figures(run([exclude('session', sessionTarget('g1'))]))).toEqual({ nutrition: 100 })
     expect(figures(run([exclude('session', sessionTarget('g1')), exclude('session', sessionTarget('g2'))])))
-      .toEqual({ nutrition: 650 })
+      .toEqual({})
   })
 
   it('derives a day without food exactly as before', () => {
