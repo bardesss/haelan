@@ -45,6 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlin.reflect.KClass
@@ -786,10 +787,14 @@ object SyncEngine {
      * Both spellings of the offset are accepted because the API carries both: this app writes
      * seconds ("7200s"), and the field map records a bare number in the provider's own answers.
      * A value with no `s` is already minutes, which is the unit the server's parse.ts reads it in.
+     *
+     * Read with OffsetDateTime and not with Instant.parse: `WireTime` leaves zero seconds out, and
+     * Instant.parse refuses a time without them, so every interval on a whole minute would count
+     * as unknown. OffsetDateTime reads the `Z` form the samples carry as well.
      */
     private fun instantMsOf(iso: String, offset: Any?): Long? {
         val utcMs = try {
-            Instant.parse(iso).toEpochMilli()
+            OffsetDateTime.parse(iso).toInstant().toEpochMilli()
         } catch (e: Exception) {
             return null
         }
