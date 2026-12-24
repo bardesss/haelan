@@ -19,7 +19,8 @@ const ID_CHUNK = 500
 const SERIES_METRICS: ReadonlySet<string> = new Set(['heart_rate'])
 
 /**
- * Deleting what a companion record produced, and remembering that it was deleted.
+ * Deleting what a companion record produced, and remembering that it was deleted. A named Google
+ * entry is a record too, under its name: the sync links it and lifts its tombstone as ingest does.
  *
  * Links, not a samples column: `samples` holds millions of heart-rate rows and a text column there
  * would cost every one of them. A link is one row per (record, metric, source) with the utc range
