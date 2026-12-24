@@ -448,6 +448,34 @@ describe('heart rate that the phone and Google share', () => {
   })
 })
 
+// Of equal answers the rebuild writes the last one only, unless what lies between depends on the first.
+describe('an answer that came twice with something in between', () => {
+  it('a deletion that left a minute inside the range of a record', async () => {
+    open('heart-rate')
+    const sent: Parameters<Household['upload']>[0] = [['a', { at: minute(0), value: 60 }], ['a', { at: minute(2), value: 62 }]]
+    h.upload([['b', { at: minute(1), value: 61 }]])
+    h.upload(sent)
+    h.phoneDeletes('b')
+    h.googleHasUnnamed({ at: minute(0), value: 90 })
+    await h.sync()
+    h.upload(sent)
+    expect(h.readings()).toEqual([60, 61, 62].map((value, i) => `0 2026-08-17T06:0${i} ${value}`))
+    h.expectRebuildEqualsLive()
+  })
+
+  it('a reading at the moment an entry was moved away from', async () => {
+    open('weight')
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.upload([['a', { at: TUESDAY, value: 80_000 }]])
+    h.googleHasUnnamed({ at: MONDAY, value: 82_000 })
+    h.googleHasUnnamed({ at: TUESDAY, value: 83_000 })
+    await h.sync()
+    h.upload([['a', { at: TUESDAY, value: 80_000 }]])
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 82000', '0 2026-08-18T06:00 80000'])
+    h.expectRebuildEqualsLive()
+  })
+})
+
 describe('a row that names an answer which cannot be read any more', () => {
   it('counts every row of an answer that is written once', async () => {
     open('heart-rate')
