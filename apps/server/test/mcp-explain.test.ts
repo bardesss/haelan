@@ -128,6 +128,18 @@ describe('explain, kind empty', () => {
     expect(answer.evidence['excludedMetrics']).toEqual(['nutrition'])
   })
 
+  it('does not take a day marked complete for an excluded one', () => {
+    for (const offset of [-1, 1]) daily(shiftLocalDate(D, offset), 'nutrition', 'sum', 1850)
+    test.db.insert(schema.overrides).values({
+      id: 'o-confirm', personId: 'robin', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: D, metric: 'nutrition' }),
+      action: 'confirm', reason: 'test', createdAtMs: 0,
+    }).run()
+    const answer = explain({ metric: 'nutrition' })
+    expect(answer.walked).toContain('dayMetricExcluded')
+    expect(answer.stoppedAt).not.toBe('dayMetricExcluded')
+    expect(answer.evidence['excludedMetrics']).toEqual([])
+  })
+
   it('does not blame an excluded nutrient for missing calories', () => {
     for (const offset of [-1, 1]) daily(shiftLocalDate(D, offset), 'nutrition', 'sum', 1850)
     exclude('day_metric', dayMetricTarget({ localDate: D, metric: 'protein' }))

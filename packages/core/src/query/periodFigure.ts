@@ -81,6 +81,8 @@ export interface PeriodFigureInput {
   filled?: ReadonlySet<string>
   per?: 'day' | 'week' | 'period'
   additive: boolean
+  /** False for a figure drawn without a strip: a year's 53 weeks each take a usual of their own to judge. */
+  weekly?: boolean
 }
 
 /** The mean of the values in a span up to lastDay; a mean only when 70% of those dates carry one. */
@@ -216,7 +218,7 @@ export function periodFigureOf(input: PeriodFigureInput): PeriodFigure {
   })
 
   let weekly: PeriodStripPoint[] | null = null
-  if (range === '3months' || range === 'year') {
+  if (input.weekly !== false && (range === '3months' || range === 'year')) {
     weekly = dates.length === 0 ? [] : weeksIn({ from: bounds.from, to: end }).map((week) => {
       const { mean, days: n } = blockMean(values, week, lastDay)
       // The full Monday-Sunday week holding the point, so earlierBlocks gives the twelve weeks before it.

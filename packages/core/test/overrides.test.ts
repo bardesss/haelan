@@ -141,3 +141,23 @@ describe('applyToSessions', () => {
     ])).toEqual(sessions)
   })
 })
+
+describe('a confirmation', () => {
+  const confirm = (scope: OverrideLike['scope'], targetKey: string, correctedValue: number | null = null): OverrideLike =>
+    ({ scope, targetKey, action: 'confirm', correctedValue })
+
+  it('excludes no metric of its day', () => {
+    const target = dayMetricTarget({ localDate: LOCAL_DATE, metric: 'nutrition' })
+    expect(excludedMetrics([confirm('day_metric', target)], LOCAL_DATE)).toEqual(new Set())
+  })
+
+  // OverrideStore writes neither of these. The value is what shows that a reading is only replaced
+  // by a correction, not by whatever is not an exclusion.
+  it('leaves samples and sessions as they are', () => {
+    const rows = [sample({ metric: 'weight', value: 80 })]
+    const key = sampleTarget({ source: 'watch', metric: 'weight', utcMs: 1000 })
+    expect(applyToSamples(rows, [confirm('sample', key, 5)])).toEqual(rows)
+    const session: SessionLike = { id: 's1', sourceId: 'watch', kind: 'food', startMs: 0, endMs: 1 }
+    expect(applyToSessions([session], [confirm('session', sessionTarget('s1'))])).toEqual([session])
+  })
+})

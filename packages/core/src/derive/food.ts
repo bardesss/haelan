@@ -1,6 +1,6 @@
 import { foodAttrsFrom } from '../api/mapFood.ts'
 import type { FoodAttrs } from '../api/mapFood.ts'
-import { FOOD_METRICS, MEAL_OF, NUTRIENTS } from '../api/nutrients.ts'
+import { FOOD_METRICS, MEAL_OF, mealOf, NUTRIENTS } from '../api/nutrients.ts'
 import { encodeMix } from './merge.ts'
 import type { Priority } from './priority.ts'
 import { MERGED_SOURCE } from './rollup.ts'
@@ -46,13 +46,13 @@ export function pickFoodSource(sourceIds: readonly string[], priority: Priority)
  * drops what binary fractions leave behind (0.1 + 0.2 g is 300 mg, not 300.00000000000006). It is
  * not the rounding to a metric's precision, which happens where a number is shown.
  */
-function sumOf(amounts: readonly number[], factor = 1): number | null {
+export function sumOf(amounts: readonly number[], factor = 1): number | null {
   if (amounts.length === 0) return null
   const total = [...amounts].sort((a, b) => a - b).reduce((sum, amount) => sum + amount, 0)
   return Number((total * factor).toPrecision(12))
 }
 
-const present = (amount: number | null | undefined): amount is number => amount !== null && amount !== undefined
+export const present = (amount: number | null | undefined): amount is number => amount !== null && amount !== undefined
 
 /** What one source's entries add up to, by metric. A metric no entry gives a value for is left out. */
 function totalsOf(foods: readonly FoodAttrs[]): Map<string, number> {
@@ -61,9 +61,7 @@ function totalsOf(foods: readonly FoodAttrs[]): Map<string, number> {
 
   put(TOTAL, sumOf(foods.map((food) => food.kcal).filter(present)))
   for (const meal of new Set(Object.values(MEAL_OF))) {
-    const eaten = foods.filter((food) => (
-      food.mealType !== null && Object.hasOwn(MEAL_OF, food.mealType) && MEAL_OF[food.mealType] === meal
-    ))
+    const eaten = foods.filter((food) => mealOf(food.mealType) === meal)
     put(`${TOTAL}_${meal}`, sumOf(eaten.map((food) => food.kcal).filter(present)))
   }
   for (const { google, metric, perGram } of NUTRIENTS) {

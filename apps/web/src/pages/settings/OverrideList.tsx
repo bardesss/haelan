@@ -112,10 +112,10 @@ function dateText(t: Translate, info: TargetInfo): string {
   return info.date ?? t('settings.overrides.date.unavailable')
 }
 
-/** "Exclude" or "Correct", plus the value for a correction: a bare "Correct" tells a reader
- * something was changed and not what to.
+/** "Exclude", "Correct" or "Marked as complete", plus the value for a correction: a bare "Correct"
+ * tells a reader something was changed and not what to.
  *
- * These two words are this list's own (`settings.overrides.action.*`), not the annotate panel's
+ * These words are this list's own (`settings.overrides.action.*`), not the annotate panel's
  * (`annotate.actions.*`), even though the panel offers a Correct action too now (sample scope
  * only, off a click on an intraday chart; AnnotatePanel.tsx's own actionsFor has the guard). This
  * list renders a row regardless of which of the two ever wrote it, and reading its label out of

@@ -3,6 +3,7 @@ import type { DbOrTx } from '../db/open.ts'
 import { samples, overrides as overridesTable } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { localDateOf, widenedUtcWindow } from '../derive/localDay.ts'
+import type { OverrideAction } from '../derive/overrides.ts'
 import { parseSampleTarget, sampleTarget } from '../derive/targetKey.ts'
 import { thinBand } from './downsample.ts'
 import type { Thinned } from './downsample.ts'
@@ -221,11 +222,11 @@ function readWindow(db: DbOrTx, input: {
   // person and scope) beats a caller that forgot to pass corrections and silently saw none.
   // A sample override names one exact (source, metric, utcMs) instant, which is a raw row's own
   // key, not a bucket's — the map is checked per row below, before rows are folded into a bucket.
-  // Both actions are kept, not just exclude: a tier-2 reader applies exactly the overrides
+  // Corrections are kept, not just exclusions: a tier-2 reader applies exactly the overrides
   // derivation applies (applyToSamples, packages/core/src/derive/overrides.ts), and a sample scope
   // correct is one of the two, or a correction written from this chart would change the daily
   // rollup and leave the chart it was corrected on still drawing the original value.
-  const sampleOverrides = new Map<string, { action: 'exclude' | 'correct', correctedValue: number | null }>()
+  const sampleOverrides = new Map<string, { action: OverrideAction, correctedValue: number | null }>()
   for (const row of db.select().from(overridesTable)
     .where(and(eq(overridesTable.personId, input.personId), eq(overridesTable.scope, 'sample'))).all()) {
     // Parsed and re-encoded rather than trusted as written, the same reason applyToSamples gives

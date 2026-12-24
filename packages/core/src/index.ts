@@ -338,5 +338,10 @@ export type {
   BodyFigure, BodyMetric, ChangeStanding, ChangeUsual, WeightMonth, WeightPeriod, WeightPeriodInput, WeightReading,
 } from './query/weightPeriod.ts'
 export { standingOfChange } from './query/weightPeriod.ts'
+export type { NutritionPeriod, NutritionPeriodInput } from './query/nutritionPeriod.ts'
+export { macroSharesOf } from './query/nutritionPeriod.ts'
+export type { NutritionDay, NutritionDayInput } from './query/nutritionDay.ts'
+export type { FoodDayState } from './query/foodDays.ts'
+export type { StoredIntake } from './query/foodEntries.ts'
 export type { VitalsDay, VitalsHigh, VitalsSummary } from './query/vitalsCount.ts'
 export { mostOutside, vitalsSummaryOf } from './query/vitalsCount.ts'

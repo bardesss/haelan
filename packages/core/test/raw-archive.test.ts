@@ -422,6 +422,54 @@ describe('listForSource', () => {
   })
 })
 
+describe('hasFetchFrom', () => {
+  let dir: string
+  let db: Database
+  let archive: RawArchive
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'haelan-'))
+    db = openDatabase(dir)
+    migrateToLatest(db)
+    for (const id of ['p1', 'p2']) {
+      db.insert(people).values({ id, displayName: id, timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+    }
+    archive = new RawArchive(db)
+  })
+  afterEach(() => { closeDatabase(db); rmSync(dir, { recursive: true, force: true }) })
+
+  const upload = (over: { personId?: string, dataType?: string, source?: string, dataSource?: string, httpStatus?: number }) => {
+    const { personId = 'p1', dataType = 'weight', source = COMPANION_SOURCE, dataSource = 'src-a', httpStatus = 200 } = over
+    archive.put({
+      personId, dataType, requestParams: { source, dataType, dataSource },
+      windowStartMs: 1, windowEndMs: 2, fetchedAtMs: 1, httpStatus, body: JSON.stringify(over),
+    })
+  }
+  const asked = (dataSources: string[]) => archive.hasFetchFrom({ personId: 'p1', dataType: 'weight', source: COMPANION_SOURCE, dataSources })
+
+  it('finds an upload by person, type, source and data source together', () => {
+    upload({ personId: 'p2' })
+    upload({ dataType: 'steps' })
+    upload({ source: 'another' })
+    upload({ dataSource: 'src-b' })
+    expect(asked(['src-a'])).toBe(false)
+    expect(asked([])).toBe(false)
+    expect(asked(['src-c', 'src-b'])).toBe(true)
+  })
+
+  it('skips a row it cannot parse and leaves out non-200 responses, as listForSource does', () => {
+    db.insert(rawPayloads).values({
+      id: 'broken-0000-0000-0000-000000000000', personId: 'p1', dataType: 'weight',
+      requestParams: 'not json at all', windowStartMs: 1, windowEndMs: 2,
+      fetchedAtMs: 1, httpStatus: 200, bodyGzip: Buffer.from('{}'), bodyHash: 'h-broken', bodyBytes: 2,
+    }).run()
+    upload({ httpStatus: 429 })
+    expect(asked(['src-a'])).toBe(false)
+    upload({})
+    expect(asked(['src-a'])).toBe(true)
+  })
+})
+
 /**
  * The status panel's read of the phone: when it last uploaded, and which of the person's sources
  * its uploads resolved to. GET /api/status asks this every three seconds while a run is going, so

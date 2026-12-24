@@ -5,7 +5,7 @@ import { DEMO_CLOCK_MS, amsterdamOffsetSeconds } from './instant.js'
 
 // Mirrors OverrideAction in apps/web/src/data/useAnnotations.ts, mirrored there by value for the
 // same reason this is: the enum has no browser safe subpath of its own.
-type OverrideAction = 'exclude' | 'correct'
+type OverrideAction = 'exclude' | 'correct' | 'confirm'
 
 interface OverlayNote { id: string, localDate: string, body: string, updatedAtMs: number }
 
@@ -336,11 +336,23 @@ function affectedRangeFor(scope: string, targetKey: string, overlay: Overlay): A
   return null
 }
 
+/** As OverrideStore.put does: a day of nutrition holds one override, and a new one replaces it. */
+function dropReplaced(targetKey: string, overlay: Overlay): void {
+  const target = parseDayMetricTarget(targetKey)
+  if (target.metric !== 'nutrition') return
+  for (const [id, held] of overlay.overrides) {
+    if (held.scope !== 'day_metric') continue
+    const other = parseDayMetricTarget(held.targetKey)
+    if (other.metric === target.metric && other.localDate === target.localDate) overlay.overrides.delete(id)
+  }
+}
+
 function addOverride(payload: unknown, overlay: Overlay): { id: string, affected: AffectedRange | null, applied: boolean } {
   const body = payload as {
     scope: string, targetKey: string, action: OverrideAction, reason: string, correctedValue?: number
   }
   const affected = affectedRangeFor(body.scope, body.targetKey, overlay)
+  if (body.scope === 'day_metric') dropReplaced(body.targetKey, overlay)
   const id = crypto.randomUUID()
   overlay.overrides.set(id, {
     id, scope: body.scope, targetKey: body.targetKey, action: body.action, reason: body.reason,
@@ -513,7 +525,7 @@ function composeIntraday(params: URLSearchParams, body: unknown, overlay: Overla
     if (!override) continue
     if (override.action === 'exclude') {
       point['excluded'] = true
-    } else if (override.correctedValue !== null) {
+    } else if (override.action === 'correct' && override.correctedValue !== null) {
       point['min'] = override.correctedValue
       point['mean'] = override.correctedValue
       point['max'] = override.correctedValue

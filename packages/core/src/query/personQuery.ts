@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, gte, inArray, isNotNull, lt, lte, max, min } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
-import { dayMetricNotExcluded, excludedDatesOf, exclusionIdsOf } from './dayExclusion.ts'
+import { dayMetricNotExcluded, dayOverrideIdsOf, excludedDatesOf } from './dayExclusion.ts'
 import { readSourceActivity } from './sourceActivity.ts'
 import { readAllTime } from './allTime.ts'
 import { readBodyAge } from './bodyAgeRead.ts'
@@ -71,6 +71,13 @@ import { readHealthPeriod } from './healthPeriod.ts'
 import type { HealthPeriod, HealthPeriodInput } from './healthPeriod.ts'
 import { readWeightPeriod } from './weightPeriod.ts'
 import type { WeightPeriod, WeightPeriodInput } from './weightPeriod.ts'
+import { readNutritionPeriod } from './nutritionPeriod.ts'
+import type { NutritionPeriod, NutritionPeriodInput } from './nutritionPeriod.ts'
+import { readNutritionDay } from './nutritionDay.ts'
+import type { NutritionDay, NutritionDayInput } from './nutritionDay.ts'
+import { readFoodCounts, readFoodsOn, readLastIntakeDate, readStoredIntake } from './foodEntries.ts'
+import type { StoredIntake } from './foodEntries.ts'
+import type { FoodAttrs } from '../api/mapFood.ts'
 import { readHealthEvents } from './healthEvents.ts'
 import type { HealthEvent } from './healthEvents.ts'
 import { periodBounds, PERIOD_RANGES } from './periodBounds.ts'
@@ -400,10 +407,60 @@ export class PersonQuery {
     return readWeightPeriod(this, input)
   }
 
+  /**
+   * The Nutrition overview: what was eaten and drunk around `anchor`, over the days that count, refused
+   * on the same grounds as `sleepPeriod`. The source narrows every read. It names no food.
+   */
+  nutritionPeriod(input: NutritionPeriodInput): NutritionPeriod {
+    this.#requirePeriod(input)
+    return readNutritionPeriod(this, input)
+  }
+
+  /** One day's foods by meal, with the state and calories its row in `nutritionPeriod` has. */
+  nutritionDay(input: NutritionDayInput): NutritionDay {
+    requireDate('localDate', input.localDate)
+    requireDate('today', input.today)
+    requireSource(this.#db, this.#personId, input.source, [])
+    if (input.localDate > input.today) throw new ConfigError(`localDate '${input.localDate}' is after today '${input.today}'`)
+    return readNutritionDay(this, input)
+  }
+
   /** The local dates this person excluded a metric for, each with the id of the override that did. */
   exclusionsOf(metric: string): Map<string, string> {
     requireMetric(metric)
-    return exclusionIdsOf(this.#db, { personId: this.#personId, metric })
+    return dayOverrideIdsOf(this.#db, { personId: this.#personId, metric, action: 'exclude' })
+  }
+
+  /** The local dates this person said a metric was complete for, each with the id of the override that did. */
+  confirmationsOf(metric: string): Map<string, string> {
+    requireMetric(metric)
+    return dayOverrideIdsOf(this.#db, { personId: this.#personId, metric, action: 'confirm' })
+  }
+
+  /** The foods of one day, in the order they were logged, from the source that day is counted from. */
+  foodsOn(input: { localDate: string, source?: string }): FoodAttrs[] {
+    requireDate('localDate', input.localDate)
+    requireSource(this.#db, this.#personId, input.source, [])
+    return readFoodsOn(this.#db, { personId: this.#personId, ...input })
+  }
+
+  /** How many foods each day has, from the source that day is counted from. A day without any is absent. */
+  foodCounts(input: { from: string, to: string, source?: string }): Map<string, number> {
+    requireRange(input.from, input.to)
+    requireSource(this.#db, this.#personId, input.source, [])
+    return readFoodCounts(this.#db, { personId: this.#personId, ...input })
+  }
+
+  /** The last day up to `to` with a food or a drink on it, from any source unless one is asked for. */
+  lastIntakeDate(input: { to: string, source?: string }): string | null {
+    requireDate('to', input.to)
+    requireSource(this.#db, this.#personId, input.source, [])
+    return readLastIntakeDate(this.#db, { personId: this.#personId, ...input })
+  }
+
+  /** Whether any food and any drink is stored, and whether the phone app sent some of it. */
+  storedIntake(): StoredIntake {
+    return readStoredIntake(this.#db, this.#personId)
   }
 
   /**

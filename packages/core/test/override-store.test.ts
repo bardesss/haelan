@@ -252,6 +252,82 @@ describe('OverrideStore', () => {
     })).toThrow(ConfigError)
   })
 
+  describe('on a day of nutrition', () => {
+    const DAY = dayMetricTarget({ localDate: LOCAL_DATE, metric: 'nutrition' })
+    const put = (action: 'exclude' | 'confirm', o: { targetKey?: string, personId?: string } = {}) => store.put({
+      personId: o.personId ?? 'p1', scope: 'day_metric', targetKey: o.targetKey ?? DAY, action, reason: action, nowMs: 1,
+    })
+    const held = (personId = 'p1') => store.listFor(personId).map((row) => [row.id, row.action])
+
+    it('stores a confirmation and marks the day', () => {
+      const id = put('confirm')
+      expect(store.get('p1', id)).toEqual({
+        id, scope: 'day_metric', targetKey: DAY, action: 'confirm', correctedValue: null, reason: 'confirm',
+      })
+      expect(queue.claim(10)).toEqual([{ personId: 'p1', localDate: LOCAL_DATE }])
+    })
+
+    it.each([
+      ['confirm', 'exclude'], ['exclude', 'confirm'], ['exclude', 'exclude'], ['confirm', 'confirm'],
+    ] as const)('replaces %s with %s, under a new id', (first, second) => {
+      const old = put(first)
+      const id = put(second)
+      expect(id).not.toBe(old)
+      expect(held()).toEqual([[id, second]])
+    })
+
+    it('replaces an override whose key was written with other spacing and order', () => {
+      put('exclude', { targetKey: `{ "metric": "nutrition", "localDate": "${LOCAL_DATE}" }` })
+      const id = put('confirm')
+      expect(held()).toEqual([[id, 'confirm']])
+    })
+
+    it('leaves the day before, another metric and another person alone', () => {
+      seedPerson(test.db, 'p2')
+      const kept = [
+        put('confirm', { targetKey: dayMetricTarget({ localDate: '2026-08-21', metric: 'nutrition' }) }),
+        put('exclude', { targetKey: dayMetricTarget({ localDate: LOCAL_DATE, metric: 'protein' }) }),
+      ]
+      const theirs = put('exclude', { personId: 'p2' })
+      const id = put('confirm')
+      expect(held().map(([held]) => held).sort()).toEqual([...kept, id].sort())
+      expect(held('p2')).toEqual([[theirs, 'exclude']])
+    })
+
+    it('keeps the earlier override when the new one cannot be stored', () => {
+      const id = put('confirm')
+      test.db.$client.exec("CREATE TRIGGER refuse BEFORE INSERT ON overrides BEGIN SELECT RAISE(ABORT, 'refused'); END")
+      expect(() => put('exclude')).toThrow('refused')
+      expect(held()).toEqual([[id, 'confirm']])
+    })
+  })
+
+  it.each(['steps', 'protein'])('still refuses a second override on a day of %s', (metric) => {
+    const exclude = () => store.put({
+      personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOCAL_DATE, metric }),
+      action: 'exclude', reason: 'r', nowMs: 1,
+    })
+    const id = exclude()
+    expect(exclude).toThrow(/UNIQUE/)
+    expect(store.listFor('p1').map((row) => row.id)).toEqual([id])
+  })
+
+  it('still refuses a second override on a sample', () => {
+    excludeSample()
+    expect(excludeSample).toThrow(/UNIQUE/)
+  })
+
+  it.each([
+    ['another metric', { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOCAL_DATE, metric: 'steps' }) }],
+    ['one meal', { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOCAL_DATE, metric: 'nutrition_lunch' }) }],
+    ['a sample', { scope: 'sample', targetKey: sampleTarget({ source: 'watch', metric: 'nutrition', utcMs: NINE_AM }) }],
+    ['a session', { scope: 'session', targetKey: sessionTarget('food-1') }],
+    ['a value', { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOCAL_DATE, metric: 'nutrition' }), correctedValue: 1850 }],
+  ] as const)('refuses a confirmation with %s', (_label, target) => {
+    expect(() => store.put({ personId: 'p1', ...target, action: 'confirm', reason: 'r', nowMs: 1 })).toThrow(ConfigError)
+    expect(store.listFor('p1')).toEqual([])
+  })
+
   it('refuses to remove another person override, even when the id is known', () => {
     // An override id is not a secret, and master design section 15 gives each account only its
     // own data with no sharing. M3 puts this id on the wire in a delete request, so scoping by

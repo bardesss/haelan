@@ -1,4 +1,6 @@
-export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
+/** In the order a day has them. */
+export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
+export type Meal = typeof MEALS[number]
 
 export interface NutrientSpec {
   /** Google's name, and the key in a food entry's stored `nutrients`. */
@@ -62,6 +64,10 @@ export const MEAL_OF: Readonly<Record<string, Meal>> = {
   AFTER_DINNER: 'snacks',
   SNACK: 'snacks',
 }
+
+/** The meal an entry counts toward, null for one that names none we know. */
+export const mealOf = (mealType: string | null): Meal | null =>
+  (mealType !== null && Object.hasOwn(MEAL_OF, mealType) ? MEAL_OF[mealType]! : null)
 
 /** Every daily metric that comes from food entries. */
 export const FOOD_METRICS: readonly string[] = [

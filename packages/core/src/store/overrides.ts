@@ -10,17 +10,20 @@ import { sleepNeighbourDates } from '../derive/sleep.ts'
 import { exerciseDatesSpanning } from '../sync/dirtyDates.ts'
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '../derive/targetKey.ts'
 import type { OverrideScope } from '../derive/targetKey.ts'
-import type { OverrideLike } from '../derive/overrides.ts'
+import type { OverrideAction, OverrideLike } from '../derive/overrides.ts'
 
 export interface PutOverrideInput {
   personId: string
   scope: OverrideScope
   targetKey: string
-  action: 'exclude' | 'correct'
+  action: OverrideAction
   correctedValue?: number
   reason: string
   nowMs: number
 }
+
+/** The one metric a day can be confirmed for: food is logged by hand, so its day can be unfinished. */
+const CONFIRMABLE = 'nutrition'
 
 export type StoredOverride = OverrideLike & { id: string, reason: string }
 
@@ -39,10 +42,16 @@ export class OverrideStore {
     this.#queue = queue
   }
 
+  /**
+   * A day of nutrition holds one override at a time, and a new one takes the place of the last:
+   * excluded and complete are two answers to the same question. On every other target a second
+   * override is refused by the unique index.
+   */
   put(input: PutOverrideInput): string {
     validate(input)
     const id = randomUUID()
     this.#db.transaction((tx) => {
+      this.#dropReplaced(tx, input)
       tx.insert(overrides).values({
         id,
         personId: input.personId,
@@ -56,6 +65,22 @@ export class OverrideStore {
       this.#markAffected(tx, input.personId, input.scope, input.targetKey, input.nowMs)
     })
     return id
+  }
+
+  #dropReplaced(tx: DbOrTx, input: PutOverrideInput): void {
+    if (input.scope !== 'day_metric') return
+    const target = parseDayMetricTarget(input.targetKey)
+    if (target.metric !== CONFIRMABLE) return
+    const rows = tx.select({ id: overrides.id, targetKey: overrides.targetKey }).from(overrides)
+      .where(and(eq(overrides.personId, input.personId), eq(overrides.scope, 'day_metric'))).all()
+    for (const row of rows) {
+      // Compared parsed, because a key is stored as it was sent: other spacing or field order is
+      // the same day under a text the unique index does not recognise.
+      const held = parseDayMetricTarget(row.targetKey)
+      if (held.metric === target.metric && held.localDate === target.localDate) {
+        tx.delete(overrides).where(eq(overrides.id, row.id)).run()
+      }
+    }
   }
 
   remove(input: { personId: string, id: string, nowMs: number }): void {
@@ -199,10 +224,18 @@ function validate(input: PutOverrideInput): void {
   else if (input.scope === 'session') parseSessionTarget(input.targetKey)
   else parseDayMetricTarget(input.targetKey)
 
+  if (input.action === 'confirm') {
+    if (input.scope !== 'day_metric' || parseDayMetricTarget(input.targetKey).metric !== CONFIRMABLE) {
+      throw new ConfigError(`a confirming override can only name a day of ${CONFIRMABLE}`)
+    }
+    if (input.correctedValue !== undefined) {
+      throw new ConfigError('a confirming override cannot carry a corrected value')
+    }
+  }
   if (input.action === 'correct' && input.scope !== 'sample') {
     throw new ConfigError(
-      `a ${input.scope} override can only exclude: a corrected figure at that scope names none of `
-      + 'the values derived from it, and nothing per source to be inspected against',
+      `a ${input.scope} override can only exclude a figure, not correct it: a corrected figure at `
+      + 'that scope names none of the values derived from it, and nothing per source to be inspected against',
     )
   }
   if (input.action === 'correct' && input.correctedValue === undefined) {

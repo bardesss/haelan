@@ -107,6 +107,38 @@ describe('a day-metric exclusion', () => {
   })
 })
 
+describe('a day of nutrition marked complete', () => {
+  const LISTED = `/api/v1/p/${PERSON}/overrides`
+  const write = (overlay: ReturnType<typeof createOverlay>, action: string, metric = 'nutrition', targetKey = dayMetricTarget({ localDate: '2026-09-02', metric })) =>
+    (writeThrough('POST', LISTED, { scope: 'day_metric', targetKey, action, reason: action }, overlay) as { id: string }).id
+  const listed = (overlay: ReturnType<typeof createOverlay>) =>
+    (applyOverlay(LISTED, { items: [] }, overlay) as { items: { id: string, action: string }[] }).items.map((item) => [item.id, item.action])
+  const captured = { nutrition: { points: [{ localDate: '2026-09-01', value: 1900 }, { localDate: '2026-09-02', value: 700 }] } }
+  const datesIn = (overlay: ReturnType<typeof createOverlay>) =>
+    (applyOverlay(seriesUrl.replace('steps', 'nutrition'), captured, overlay) as typeof captured).nutrition.points.map((p) => p.localDate)
+
+  it('keeps its point, loses it to an exclusion and gets it back, with one override at a time', () => {
+    const overlay = createOverlay()
+    const first = write(overlay, 'confirm')
+    expect(listed(overlay)).toEqual([[first, 'confirm']])
+    expect(datesIn(overlay)).toEqual(['2026-09-01', '2026-09-02'])
+    const excluded = write(overlay, 'exclude', 'nutrition', '{ "metric": "nutrition", "localDate": "2026-09-02" }')
+    expect(listed(overlay)).toEqual([[excluded, 'exclude']])
+    expect(datesIn(overlay)).toEqual(['2026-09-01'])
+    const again = write(overlay, 'confirm')
+    expect(listed(overlay)).toEqual([[again, 'confirm']])
+    expect(datesIn(overlay)).toEqual(['2026-09-01', '2026-09-02'])
+  })
+
+  it('replaces nothing on another metric or another day', () => {
+    const overlay = createOverlay()
+    write(overlay, 'exclude', 'steps')
+    write(overlay, 'exclude', 'nutrition', dayMetricTarget({ localDate: '2026-09-01', metric: 'nutrition' }))
+    write(overlay, 'confirm')
+    expect(listed(overlay).map(([, action]) => action)).toEqual(['exclude', 'exclude', 'confirm'])
+  })
+})
+
 describe('a weigh-in excluded on the weight page', () => {
   const weightUrl = `/api/v1/p/${PERSON}/weight/period?anchor=2026-12-15&range=month`
   const exclude = (overlay: ReturnType<typeof createOverlay>, localDate: string, metric = 'weight') =>

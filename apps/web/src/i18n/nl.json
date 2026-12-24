@@ -2055,7 +2055,8 @@
       },
       "action": {
         "exclude": "Uitsluiten",
-        "correct": "Corrigeren"
+        "correct": "Corrigeren",
+        "confirm": "Als compleet gemarkeerd"
       },
       "correctedTo": "Corrigeren naar {{value}}",
       "remove": "Verwijderen",

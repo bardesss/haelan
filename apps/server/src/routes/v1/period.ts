@@ -5,17 +5,21 @@ import type {
   WeightPeriod,
 } from '@haelan/core'
 import {
-  personAndToday, personIdOf, personQueryOf, requireString, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull, roundTo,
-  roundToOrNull, sendHashed, standingAfterRounding,
+  personAndToday, personIdOf, personQueryOf, requireString, roundBandBy, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull,
+  roundTo, roundToOrNull, roundToStep, sendHashed, standingAfterRounding,
 } from './shared.ts'
 
 interface PersonParams { personId: string }
-interface PeriodQuery { range?: string, anchor?: string, source?: string }
+export interface PeriodQuery { range?: string, anchor?: string, source?: string }
 
-/** One strip point at `precision`, re-judged against its own rounded band. */
-function roundPoint(precision: number, direction: PeriodFigure['direction'], point: PeriodStripPoint): PeriodStripPoint {
-  const value = roundToOrNull(precision, point.value)
-  const band = roundBandTo(precision, point.band)
+export type Round = (value: number) => number
+
+export const roundedOrNull = (round: Round, value: number | null): number | null => (value === null ? null : round(value))
+
+/** One strip point rounded, and re-judged against its own rounded band. */
+function roundPoint(round: Round, direction: PeriodFigure['direction'], point: PeriodStripPoint): PeriodStripPoint {
+  const value = roundedOrNull(round, point.value)
+  const band = roundBandBy(round, point.band)
   const standing = standingAfterRounding(point.standing, value, band)
   return { ...point, value, band, standing, judged: judge(standing, direction) }
 }
@@ -26,16 +30,18 @@ function roundPoint(precision: number, direction: PeriodFigure['direction'], poi
  * against its own rounded band. The counts are recomputed from the rounded daily points last, so
  * "12 within" always matches the dots the page draws. `reason` stays: rounding never turns a
  * non-null band null, so it cannot change why a figure is or is not judged.
+ *
+ * `round` replaces the precision for a figure printed in steps of more than one, such as 10 kcal.
  */
-export function roundPeriodFigure(f: PeriodFigure): PeriodFigure {
-  const { precision, direction } = f
-  const value = roundToOrNull(precision, f.value)
-  const usual = roundBandTo(precision, f.usual)
+export function roundPeriodFigure(f: PeriodFigure, round: Round = (value) => roundTo(f.precision, value)): PeriodFigure {
+  const { direction } = f
+  const value = roundedOrNull(round, f.value)
+  const usual = roundBandBy(round, f.usual)
   const standing = standingAfterRounding(f.standing, value, usual)
-  const total = roundToOrNull(precision, f.total)
-  const usualTotal = roundBandTo(precision, f.usualTotal)
+  const total = roundedOrNull(round, f.total)
+  const usualTotal = roundBandBy(round, f.usualTotal)
   const totalStanding = standingAfterRounding(f.totalStanding, total, usualTotal)
-  const daily = f.daily.map((p) => roundPoint(precision, direction, p))
+  const daily = f.daily.map((p) => roundPoint(round, direction, p))
   return {
     ...f,
     value,
@@ -47,7 +53,7 @@ export function roundPeriodFigure(f: PeriodFigure): PeriodFigure {
     standing,
     judged: judge(standing, direction),
     daily,
-    weekly: f.weekly === null ? null : f.weekly.map((p) => roundPoint(precision, direction, p)),
+    weekly: f.weekly === null ? null : f.weekly.map((p) => roundPoint(round, direction, p)),
     counts: countsOf(daily),
   }
 }
@@ -55,9 +61,11 @@ export function roundPeriodFigure(f: PeriodFigure): PeriodFigure {
 const roundOrNull = (f: PeriodFigure | null) => (f === null ? null : roundPeriodFigure(f))
 
 /** The change against an earlier period, taken again from the two rounded numbers, as /insights sends its delta. */
-function roundChange(change: PeriodChange, hero: PeriodFigure): PeriodChange {
-  const value = roundToOrNull(hero.precision, change.value)
-  const delta = hero.value === null || value === null ? null : roundToOrNull(hero.precision, hero.value - value)
+export function roundChange(
+  change: PeriodChange, hero: PeriodFigure, round: Round = (value) => roundTo(hero.precision, value),
+): PeriodChange {
+  const value = roundedOrNull(round, change.value)
+  const delta = hero.value === null || value === null ? null : round(hero.value - value)
   return { ...change, value, delta }
 }
 
@@ -97,7 +105,7 @@ export function roundSleepPeriod(p: SleepPeriod): SleepPeriod {
     high: highOf(hero.daily),
     previous: roundChange(p.previous, hero),
     yearEarlier: roundChange(p.yearEarlier, hero),
-    figures: p.figures.map(roundPeriodFigure),
+    figures: p.figures.map((f) => roundPeriodFigure(f)),
     stages: {
       deep: roundOrNull(p.stages.deep), light: roundOrNull(p.stages.light),
       rem: roundOrNull(p.stages.rem), awake: roundOrNull(p.stages.awake),
@@ -109,8 +117,8 @@ export function roundSleepPeriod(p: SleepPeriod): SleepPeriod {
       sides: { weekday: side(p.schedule.sides.weekday), weekend: side(p.schedule.sides.weekend) },
     },
     balance,
-    mornings: p.mornings.map(roundPeriodFigure),
-    more: p.more.map(roundPeriodFigure),
+    mornings: p.mornings.map((f) => roundPeriodFigure(f)),
+    more: p.more.map((f) => roundPeriodFigure(f)),
     nights: p.nights.map((row) => {
       const point = heroOn(row.localDate)
       const judged = point?.judged ?? null
@@ -156,7 +164,7 @@ export function roundActivityPeriod(p: ActivityPeriod): ActivityPeriod {
     high: highOf(hero.daily),
     previous: roundChange(p.previous, hero),
     yearEarlier: roundChange(p.yearEarlier, hero),
-    figures: p.figures.map(roundPeriodFigure),
+    figures: p.figures.map((f) => roundPeriodFigure(f)),
     intensity: {
       light: roundOrNull(p.intensity.light), moderate: roundOrNull(p.intensity.moderate), vigorous: roundOrNull(p.intensity.vigorous),
     },
@@ -189,7 +197,7 @@ export function roundActivityPeriod(p: ActivityPeriod): ActivityPeriod {
       const earlier = roundToOrNull(1, vo2max.earlier)
       return { ...vo2max, latest, earlier, trend: vo2TrendOf(latest, earlier) }
     })(),
-    more: p.more.map(roundPeriodFigure),
+    more: p.more.map((f) => roundPeriodFigure(f)),
   }
 }
 
@@ -213,7 +221,7 @@ export function roundRecoveryPeriod(p: RecoveryPeriod): RecoveryPeriod {
     previous: roundChange(p.previous, hero),
     yearEarlier: roundChange(p.yearEarlier, hero),
     carriedBy: carriedByOf(p.days, hero.value, hero.standing),
-    figures: p.figures.map(roundPeriodFigure),
+    figures: p.figures.map((f) => roundPeriodFigure(f)),
     stretch: p.stretch === null ? null : {
       ...p.stretch,
       days: p.stretch.days.map(roundHrvDeviationDay),
@@ -237,7 +245,7 @@ export function roundRecoveryPeriod(p: RecoveryPeriod): RecoveryPeriod {
  */
 export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
   const hero = roundPeriodFigure(p.hero)
-  const vitals = p.vitals.map(roundPeriodFigure)
+  const vitals = p.vitals.map((f) => roundPeriodFigure(f))
   return {
     ...p,
     summary: vitalsSummaryOf(vitals),
@@ -253,7 +261,7 @@ export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
 
 /** A weight to 100 g and a share to 0.1 point, the units the Weight page prints. Adding 0 turns a -0 into 0. */
 export function roundBody(unit: BodyFigure['unit'], value: number): number {
-  return (unit === 'grams' ? Math.round(value / 100) * 100 : roundTo(1, value)) + 0
+  return (unit === 'grams' ? roundToStep(100, value) : roundTo(1, value) + 0)
 }
 
 const roundBodyOrNull = (unit: BodyFigure['unit'], value: number | null) => (value === null ? null : roundBody(unit, value))
@@ -313,7 +321,7 @@ const isFigure = (value: unknown): value is PeriodFigure =>
   typeof value === 'object' && value !== null && 'daily' in value && 'counts' in value && 'precision' in value
 
 /** Applies `trim` to every figure inside `value`, however deep (a section of figures, an array of them), leaving everything else alone. */
-function trimFigures(value: unknown, trim: (f: PeriodFigure) => PeriodFigure): unknown {
+export function trimFigures(value: unknown, trim: (f: PeriodFigure) => PeriodFigure): unknown {
   if (isFigure(value)) return trim(value)
   if (Array.isArray(value)) return value.map((v) => trimFigures(v, trim))
   if (typeof value === 'object' && value !== null) {
@@ -351,6 +359,9 @@ export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPer
   return out as P
 }
 
+/** The source a read is narrowed to, undefined for the merge. */
+export const sourceOf = (source: string | undefined): string | undefined => (source === 'all' ? undefined : source)
+
 /**
  * The range, anchor and source every period read takes. Only their presence is checked here: core's
  * period reads refuse an unknown range (`day` included), a malformed anchor and a period that
@@ -358,12 +369,11 @@ export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPer
  * any other value is passed through, and core refuses an unknown or derived source name with a 400,
  * as /insights does.
  */
-function periodQuery(query: PeriodQuery): { range: PeriodRange, anchor: string, source: string | undefined } {
+export function periodQuery(query: PeriodQuery): { range: PeriodRange, anchor: string, source: string | undefined } {
   // Narrowed by cast only: core refuses a range outside PERIOD_RANGES before it reads anything.
   const range = requireString(query.range, 'range') as PeriodRange
   const anchor = requireString(query.anchor, 'anchor')
-  const source = query.source === undefined || query.source === 'all' ? undefined : query.source
-  return { range, anchor, source }
+  return { range, anchor, source: sourceOf(query.source) }
 }
 
 /**

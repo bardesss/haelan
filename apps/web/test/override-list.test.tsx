@@ -50,12 +50,12 @@ const PERSON: Session = {
  * session, the same shape annotate-panel.test.tsx's own withSession/mount pair uses: this
  * component sets real fetch backed queries and mutations, which only exist once the tree is
  * mounted for real. Returns the QueryClient so a test can wait on it with flush(). */
-function mount(node: ReactNode): QueryClient {
+function mount(node: ReactNode, lng = 'en'): QueryClient {
   const c = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   })
   c.setQueryData(queryKeys.session(), PERSON)
-  act(() => { root?.render(<I18nProvider lng="en"><QueryClientProvider client={c}>{node}</QueryClientProvider></I18nProvider>) })
+  act(() => { root?.render(<I18nProvider lng={lng}><QueryClientProvider client={c}>{node}</QueryClientProvider></I18nProvider>) })
   return c
 }
 
@@ -208,6 +208,18 @@ describe('every scope renders a complete row', () => {
     expect(action).toBe('Exclude')
     expect(reason).toBe('travelling, phone left at home')
     expect(date).toBe('2026-08-15')
+  })
+
+  it.each([['en', 'Marked as complete'], ['nl', 'Als compleet gemarkeerd']])('says in %s that a day was marked complete', async (lng, words) => {
+    stubFetch([{
+      id: 'o10', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-08-15', metric: 'nutrition' }),
+      action: 'confirm', correctedValue: null, reason: 'ate little',
+    }])
+    const c = mount(<OverrideList />, lng)
+    await flush(c, html)
+
+    const [, target, action, reason, date] = cells(rows()[0]!)
+    expect([target, action, reason, date]).toEqual(['nutrition', words, 'ate little', '2026-08-15'])
   })
 
   // The one case the brief names directly: a corrected day was once labelled "excluded" while
