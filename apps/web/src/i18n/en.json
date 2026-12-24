@@ -1342,7 +1342,11 @@
       "percent": "%",
       "milliseconds": "ms",
       "celsius": "°C",
-      "milligramsPerDecilitre": "mg/dL"
+      "milligramsPerDecilitre": "mg/dL",
+      "grams": "g",
+      "milligrams": "mg",
+      "micrograms": "µg",
+      "litres": "L"
     },
     "tooltip": {
       "line": "{{label}}: {{value}}"
@@ -1832,6 +1836,38 @@
     "empty": {
       "title": "No food logged yet",
       "detail": "This would show calories and water once meals are logged through Google Health. Nobody in this household has logged any yet, so there is nothing here to draw."
+    },
+    "period": {
+      "hero": "Calories eaten a day",
+      "average": "Average of {{days}}",
+      "averageWithout": "Average of {{days}}. {{leftOut}}",
+      "loggedDays_one": "{{count}} logged day",
+      "loggedDays_other": "{{count}} logged days",
+      "leftOut_one": "Left out: {{count}} day that looks partly logged",
+      "leftOut_other": "Left out: {{count}} days that look partly logged",
+      "most": "Most: {{value}} on {{date}}",
+      "burned_one": "On that same day you burned about {{value}}",
+      "burned_other": "On those same days you burned about {{value}} a day",
+      "unfinished": "No finished day yet",
+      "allPartly": "Every logged day looks partly logged",
+      "nothing": "Nothing logged {{period}}",
+      "nothingLast": "Nothing logged {{period}}. Last logged: {{date}}",
+      "caption": {
+        "striped": "striped = looks partly logged",
+        "weekly": "each bar: a week's average, from 3 logged days",
+        "band": "shaded = your usual",
+        "lastYear": "dashed = last year"
+      },
+      "hint": {
+        "daily": "tap a day for what you ate",
+        "weekly": "tap a week for the figures"
+      },
+      "absent": {
+        "today": "not finished yet",
+        "future": "still to come",
+        "fewDays": "fewer than 3 logged days",
+        "noCalories": "no calories known"
+      }
     }
   },
   "notes": {

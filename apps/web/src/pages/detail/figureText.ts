@@ -157,6 +157,12 @@ function figureValueText(
     }
     case 'trimp': return formatNumber(value, figure.precision, language, absent)
     case 'kcal': return `${formatNumber(value, figure.precision, language, absent)} ${t('activity.units.kcalShort')}`
+    // What is eaten (METRICS and NUTRIENTS). A weight is in grams too, but the Weight page words its own.
+    case 'grams': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.grams')}`
+    case 'milligrams': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.milligrams')}`
+    case 'micrograms': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.micrograms')}`
+    // Drinks, in litres: a converted unit, so its own precision.
+    case 'milliliters': return `${formatNumber(value / 1000, 1, language, absent)} ${t('charts.units.litres')}`
     case 'steps_per_minute': return `${formatNumber(value, figure.precision, language, absent)} ${t('activity.units.perMin')}`
     case 'ratio': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.percent')}`
     case 'ml_per_kg_min': return formatNumber(value, figure.precision, language, absent)
