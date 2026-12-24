@@ -207,32 +207,35 @@ export function OverrideList() {
         : items.length === 0 ? (
           <EmptyState title={t('settings.overrides.empty.title')} detail={t('settings.overrides.empty.detail')} />
         ) : (
-          <table className="override-table">
+          // The roles are the ones these elements already have. On a narrow screen app.css lays each row
+          // out as a block (.corrections-table), and a browser may stop calling a table one once its
+          // display says otherwise; stated, a screen reader hears rows and column names at any width.
+          <table className="override-table corrections-table" role="table">
             <caption className="sr-only">{t('settings.overrides.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('settings.overrides.columns.scope')}</th>
-                <th scope="col">{t('settings.overrides.columns.target')}</th>
-                <th scope="col">{t('settings.overrides.columns.action')}</th>
-                <th scope="col">{t('settings.overrides.columns.reason')}</th>
-                <th scope="col">{t('settings.overrides.columns.date')}</th>
-                <th scope="col"><span className="sr-only">{t('settings.overrides.columns.remove')}</span></th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader" className="correction-scope">{t('settings.overrides.columns.scope')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.target')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.action')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.reason')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.date')}</th>
+                <th scope="col" role="columnheader"><span className="sr-only">{t('settings.overrides.columns.remove')}</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {items.map((item) => {
                 const info = targetInfo(t, i18n.language, item, names)
                 const date = dateText(t, info)
                 const scope = t(`settings.overrides.scope.${item.scope}`)
                 const removing = removeOverride.isPending && removeOverride.variables?.overrideId === item.id
                 return (
-                  <tr key={item.id}>
-                    <td>{scope}</td>
-                    <td>{info.target}</td>
-                    <td>{actionText(t, i18n.language, item, info.metric)}</td>
-                    <td>{item.reason}</td>
-                    <td>{date}</td>
-                    <td>
+                  <tr key={item.id} role="row">
+                    <td role="cell" className="correction-scope">{scope}</td>
+                    <td role="cell" className="correction-target">{info.target}</td>
+                    <td role="cell" className="correction-action">{actionText(t, i18n.language, item, info.metric)}</td>
+                    <td role="cell" className="correction-reason">{item.reason}</td>
+                    <td role="cell" className="correction-date">{date}</td>
+                    <td role="cell" className="correction-remove">
                       <button type="button" className="button"
                         // id folded in only where target and date cannot tell two rows apart (see
                         // TargetInfo's own comment):

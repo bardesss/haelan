@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { samplePoint, schema, sleepPoint } from '@haelan/core'
+import { readSamples, samplePoint, schema, sleepPoint } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 import { rebuildIfNeeded } from '../src/rebuild.ts'
@@ -225,6 +225,97 @@ describe('a rebuild after companion moves ends where live did', () => {
     expect((live as { samples: { utcMs: number }[] }).samples.map((r) => r.utcMs))
       .toEqual([Date.parse('2026-08-17T07:00:00Z')])
     expect(rebuilt).toEqual(live)
+  })
+
+  it('an upload without ids sent again after a deletion took its reading', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const unnamed = [samplePoint({
+      payloadKey: 'weight', valuePath: 'weightGrams', value: '81000', physicalTime: '2026-08-17T07:00:00Z',
+    })]
+    const first = await ingest(token, 'weight', unnamed)
+    harness.clock.nowMs += 60_000
+    await ingest(token, 'weight', [weightAt('2026-08-17T07:00:00Z', 'hc-weight-1')])
+    harness.clock.nowMs += 60_000
+    await remove(token, 'weight', ['hc-weight-1'])
+    harness.clock.nowMs += 60_000
+    const again = await ingest(token, 'weight', unnamed)
+    expect(again.json()).toMatchObject({ deduplicated: false, rowsWritten: 1 })
+    expect((again.json() as { payloadId: string }).payloadId).not.toBe((first.json() as { payloadId: string }).payloadId)
+    harness.clock.nowMs += 60_000
+    // Nothing between it and the last one, so this one is not kept.
+    expect((await ingest(token, 'weight', unnamed)).json()).toMatchObject({ deduplicated: true })
+    expect(harness.app.haelan.instance.db.select().from(schema.rawPayloads).all()).toHaveLength(3)
+    const { live, rebuilt } = await liveThenRebuilt()
+    expect((live as { samples: { value: number }[] }).samples.map((r) => r.value)).toEqual([81_000])
+    expect(rebuilt).toEqual(live)
+  })
+
+  const from = (packageName: string) => ({ platform: 'HEALTH_CONNECT', application: { packageName } })
+
+  it.each([
+    ['weight', () => weightAt('2026-08-17T07:00:00Z', 'hc-weight-1')], ['sleep', nightPoint],
+  ])('a %s deleted and restored under another source leaves nothing under the first', async (type, pointOf) => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    const send = async (packageName: string) => {
+      const response = await post(token, `/api/v1/p/p1/ingest/${type}`, {
+        dataPoints: [{ ...pointOf(), dataSource: undefined }], dataSource: from(packageName),
+      })
+      expect(response.statusCode).toBe(200)
+      harness!.clock.nowMs += 60_000
+    }
+    const stored = () => [
+      ...db.select().from(schema.sessions).all().map((r) => r.sourceId), ...readSamples(db, 'p1').map((r) => r.sourceId),
+    ]
+    await send('com.example.first')
+    const before = stored()
+    expect((await remove(token, type, [pointOf().name])).statusCode).toBe(200)
+    harness.clock.nowMs += 60_000
+    await send('com.example.second')
+    const live = stored()
+    expect(live).toHaveLength(1)
+    expect(live).not.toEqual(before)
+    await liveThenRebuilt()
+    expect(stored()).toEqual(live)
+  })
+
+  it('a deleted night sent again byte for byte is archived again, with the deletion it ended', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    const first = await ingest(token, 'sleep', [nightPoint()])
+    harness.clock.nowMs += 60_000
+    const deletedAtMs = harness.clock.nowMs
+    await remove(token, 'sleep', ['hc-night-1'])
+    harness.clock.nowMs += 60_000
+    const again = await ingest(token, 'sleep', [nightPoint()])
+    expect(again.json()).toMatchObject({ deduplicated: false })
+    const params = new Map(db.select().from(schema.rawPayloads).all().map((r) => [r.id, JSON.parse(r.requestParams)]))
+    expect(params.size).toBe(2)
+    expect(params.get((first.json() as { payloadId: string }).payloadId)).not.toHaveProperty('lifted')
+    expect(params.get((again.json() as { payloadId: string }).payloadId))
+      .toMatchObject({ lifted: [{ recordId: 'hc-night-1', dataType: 'sleep', deletedAtMs }] })
+    await liveThenRebuilt()
+    expect(db.select().from(schema.sessions).all().map((r) => r.externalId)).toEqual(['hc-night-1'])
+  })
+
+  it('the cursors do not see the deletion an upload ended', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const weight = [weightAt('2026-08-17T07:00:00Z', 'hc-weight-1')]
+    const cursors = async () => (await harness!.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/companion/cursors', headers: { authorization: `Bearer ${token}` },
+    })).json()
+    await ingest(token, 'weight', weight)
+    const before = await cursors()
+    await remove(token, 'weight', ['hc-weight-1'])
+    const restored = await ingest(token, 'weight', weight)
+    expect(restored.json()).toMatchObject({ deduplicated: false })
+    const params = harness.app.haelan.instance.db.select().from(schema.rawPayloads).all().map((r) => r.requestParams)
+    expect(params.filter((p) => p.includes('"lifted"'))).toHaveLength(1)
+    expect(await cursors()).toEqual(before)
   })
 
   it('a weight deleted and then restored under the same id at another time', async () => {

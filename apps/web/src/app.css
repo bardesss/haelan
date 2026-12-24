@@ -1696,6 +1696,29 @@ button.week-bar-slot { cursor: pointer; }
 /* The last row draws no rule under any of its cells, its row header included, so the table never
    ends in a rule under its first column alone. */
 .override-table tbody tr:last-child td, .override-table tbody tr:last-child th { border-bottom: 0; }
+/* OverrideList.tsx only. What was corrected and why hold words with no space in them (a source named by
+   its package, a pasted address), which break rather than set the width of the table. */
+.correction-target, .correction-reason { overflow-wrap: anywhere; }
+/* Six columns do not fit a phone, nor the column beside the rail up to 900px, and the Remove button is
+   the last of them. So each correction is a block: what it is about with Remove beside it, then what was
+   done and for when, then why. The scope goes, since the first line already says whether it is a day, a
+   reading or a session, and the header is clipped rather than dropped, for a screen reader. */
+@media (max-width: 900px) {
+  .corrections-table, .corrections-table tbody { display: block; }
+  .corrections-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .corrections-table .correction-scope { display: none; }
+  .corrections-table tbody tr {
+    display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr) auto; column-gap: var(--space-3);
+    row-gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle);
+  }
+  .corrections-table tbody tr:last-child { border-bottom: 0; }
+  .corrections-table tbody td { padding: 0; border-bottom: 0; }
+  .corrections-table .correction-target { grid-area: 1 / 1 / 2 / 3; align-self: center; font-weight: var(--weight-medium); }
+  .corrections-table .correction-action { grid-area: 2 / 1 / 3 / 2; }
+  .corrections-table .correction-date { grid-area: 2 / 2 / 3 / 4; color: var(--text-muted); }
+  .corrections-table .correction-reason { grid-area: 3 / 1 / 4 / 4; color: var(--text-secondary); }
+  .corrections-table .correction-remove { grid-area: 1 / 3 / 2 / 4; }
+}
 /* NotesList.tsx's table in a scroller of its own, so a table wider than its card (five columns
    and a Remove button, at phone width in Dutch) scrolls inside the card rather than widening the
    page. Found once the demo seed gave the Notes page rows (M9c). */

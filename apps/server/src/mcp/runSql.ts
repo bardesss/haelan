@@ -85,6 +85,12 @@ function asAgentError(reply: { message: string }): ConfigError {
   return new ConfigError(m)
 }
 
+/** Node's own message names the path of this server's node binary, so it goes to the log alone. */
+function couldNotStart(error: unknown): ConfigError {
+  console.error('mcp: sql_query process failed', error)
+  return new ConfigError('the query could not be started. Try again in a moment.')
+}
+
 export async function runSql(
   input: { projectionPath: string, sql: string, cleanup: () => void },
 ): Promise<SqlResult> {
@@ -134,10 +140,12 @@ export async function runSql(
         // child.kill() against a query spinning in the same uninterruptible native call
         // worker.terminate() could only wait out. 'exit' below still does the resolving and the
         // cleanup, for the same reasons it always did.
-        child?.kill()
+        // Rejected first: a kill that fails emits 'error' before it returns, and the caller should
+        // still read this sentence.
         reject(new ConfigError(
           `that query did not finish within ${SQL_DEADLINE_MS / 1000} seconds. Narrow it - add a WHERE clause, or aggregate over fewer rows.`,
         ))
+        child?.kill()
       }, SQL_DEADLINE_MS)
       timer.unref?.()
 
@@ -151,13 +159,29 @@ export async function runSql(
       // A forked child's own 'error' event is not the equivalent of a worker's: it fires only for
       // a spawn, kill or send failure, never for an uncaught exception in the child's code -
       // sqlWorker.ts now catches everything itself and always sends a reply for exactly that
-      // reason. What reaches here is genuinely operational (the child could not be started or
-      // signalled), and still wrapped the same way every other refusal is: Node's own message can
-      // carry a stack or a module path, and that should not reach an agent unfiltered either.
-      child.on('error', (error: Error) => { clearTimeout(timer); reject(asAgentError(error)) })
-      // `busy` is released HERE and nowhere else, and that is the whole of the concurrency
-      // guarantee. Releasing it when the caller stops waiting would be worse than useless: a
-      // timeout rejects while kill() is still landing - measured at single-digit milliseconds,
+      // reason. What reaches here is genuinely operational: the child could not be started, sent
+      // its query or signalled.
+      let startFailed = false
+      child.on('error', (error: Error) => {
+        // A second report of the same failed start must not release `busy` again: by now it may
+        // belong to the next query.
+        if (startFailed) return
+        reject(couldNotStart(error))
+        // No pid means the child never started (no process or file handle to spare, say). Node then
+        // fires 'error' and never 'exit', so without this every later query is refused as busy
+        // until the server restarts. A child that does have a pid may still be running, waiting
+        // for a query that never came: the timer stays on to kill it, and its 'exit' does the
+        // releasing. A kill that fails is not tried again.
+        if (child?.pid === undefined) {
+          startFailed = true
+          clearTimeout(timer)
+          busy = false
+          input.cleanup()
+        }
+      })
+      // For a child that started, `busy` is released HERE and nowhere else, and that is the whole
+      // of the concurrency guarantee. Releasing it when the caller stops waiting would be worse than
+      // useless: a timeout rejects while kill() is still landing - measured at single-digit milliseconds,
       // but not zero - so the next caller would start a second child beside the first, exactly in
       // the case the limit exists for.
       child.on('exit', (_code) => {
@@ -200,7 +224,8 @@ export async function runSql(
       const payload: SqlChildInput = {
         projectionPath: input.projectionPath, sql: input.sql, rowCap: SQL_ROW_CAP,
       }
-      child.send(payload)
+      // Out of file handles, fork() returns a child with no send() at all; 'error' above answers.
+      if (child.pid !== undefined) child.send(payload)
     })
   } catch (error) {
     // The child never started, so nothing will ever fire 'exit' to release the flag - or to
@@ -208,6 +233,7 @@ export async function runSql(
     if (child === undefined) {
       busy = false
       input.cleanup()
+      throw couldNotStart(error)
     }
     throw error
   }

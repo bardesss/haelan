@@ -112,6 +112,8 @@ let personMenusOpened = 0
 let calendarsOpened = 0
 // The quick-log panel (M9c), opened once as the phone sheet and once as the popover above it.
 let logPanelsOpened = 0
+// The corrections list, measured with rows once per language.
+let correctionsListsSeen = 0
 
 // Every control `isExemptInlineLink` excused from the 44px rule across this whole run, with the
 // sweep that found it. An exemption that nothing counts is an exemption that can widen in
@@ -246,6 +248,29 @@ googleConnection.missingPermission = {
 }
 const INJECTED_STATUS = JSON.stringify(capturedStatus)
 
+// The corrections list on /account, which the capture holds empty: the seeded person never corrected
+// anything, so every sweep measured the empty message and none of them the table. It was 854px wide on
+// a 390px screen in Dutch, with its Remove buttons out of sight (issue #618).
+//
+// Injected for the reasons the status above is. One row of each scope and action, and in them the
+// words that cannot wrap at a space: a source named by its package, a session's id, a pasted address.
+// The page's own words come from its catalogues, so a row is only as wide as its language makes it.
+const OVERRIDES_FILE = manifest['/api/v1/p/demo/overrides'] ?? null
+if (OVERRIDES_FILE === null) {
+  console.error('layout:check found no corrections list in the capture manifest to put rows in')
+  process.exit(1)
+}
+const INJECTED_CORRECTIONS = [
+  { scope: 'day_metric', targetKey: { localDate: '2026-08-15', metric: 'active_zone_minutes' }, action: 'confirm', reason: 'Ok' },
+  { scope: 'day_metric', targetKey: { localDate: '2026-08-14', metric: 'steps' }, action: 'exclude', reason: 'The phone stayed at home on the kitchen table all day' },
+  { scope: 'sample', targetKey: { source: LONG_SOURCE_NAME, metric: 'respiratory_rate', utcMs: 1786700000000 }, action: 'correct', correctedValue: 14.5, reason: 'https://example.test/a-page-somebody-pasted-as-their-reason-0a1b2c3d4e5f' },
+  { scope: 'session', targetKey: { session: '0a1b2c3d4e5f60718293a4b5c6d7e8f9' }, action: 'exclude', reason: 'Imported twice' },
+  { scope: 'session', targetKey: {}, action: 'exclude', reason: 'A key nothing can read' },
+].map((row, i) => ({ correctedValue: null, ...row, id: `layout-check-correction-${i}`, targetKey: JSON.stringify(row.targetKey) }))
+const INJECTED_OVERRIDES = JSON.stringify({ items: INJECTED_CORRECTIONS })
+const CORRECTIONS_ROUTE = '/account'
+const CORRECTIONS_LOCALES = ['en', 'nl']
+
 /**
  * Whether an open status panel scrolls sideways, and whether the long name above is really in it.
  * scrollWidth over clientWidth on the panel's own scroll container, the popover or the dialog: the
@@ -355,6 +380,10 @@ try {
   // too, which is what a real instance's shell carries.
   await page.route(`**${DEMO_PREFIX}/demo-api/${STATUS_FILE}`, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_STATUS }))
+  // And the corrections list its rows, in every language's page below as well as this one.
+  const withCorrections = (target) => target.route(`**${DEMO_PREFIX}/demo-api/${OVERRIDES_FILE}`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_OVERRIDES }))
+  await withCorrections(page)
 
   const measure = () => page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -513,6 +542,46 @@ try {
       `${RECORDS_ROUTE} at ${width}px: category cards ${paired ? 'pair' : 'each take the row'}, `
         + `expected them to ${width > RECORDS_PAIRED_FROM ? 'pair' : 'take the row'}`,
     )
+  }
+
+  // The corrections list with rows in it, on a phone in each language the app ships: a table's width is
+  // its words', and the Dutch ones are longer. The page's own width says the list fits; the button's
+  // box says the reader can reach what they came for, which a list clipped inside its card would hide.
+  for (const locale of CORRECTIONS_LOCALES) {
+    const words = JSON.parse(await readFile(resolve(`apps/web/src/i18n/${locale}.json`), 'utf8')).settings.overrides
+    const context = await browser.newContext({ viewport: PHONE, locale })
+    try {
+      const listPage = await context.newPage()
+      await withCorrections(listPage)
+      await listPage.goto(routeUrl(CORRECTIONS_ROUTE), { waitUntil: 'networkidle' })
+      const where = `the corrections list in ${locale} at ${PHONE.width}px`
+      const remove = listPage.locator('.corrections-table button', { hasText: words.remove })
+      const shown = await remove.first().waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)
+      check(shown, `${where} did not show its rows`)
+      if (!shown) continue
+      const { scrollWidth, clientWidth } = await listPage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+      }))
+      check(scrollWidth <= clientWidth, `${where} makes the page ${scrollWidth}px wide in a ${clientWidth}px viewport`)
+      const boxes = await remove.evaluateAll((nodes) => nodes.map((node) => {
+        const { left, right, width, height } = node.getBoundingClientRect()
+        return { left, right, width, height }
+      }))
+      check(boxes.length === INJECTED_CORRECTIONS.length,
+        `${where} has ${boxes.length} Remove buttons for ${INJECTED_CORRECTIONS.length} corrections`)
+      const away = boxes.filter((box) => box.left < 0 || box.right > clientWidth)
+      check(away.length === 0, `${where}: ${away.length} Remove button(s) off the screen, `
+        + `the furthest ending at ${Math.round(Math.max(0, ...away.map((box) => box.right)))}px of ${clientWidth}px`)
+      const small = boxes.filter((box) => Math.min(box.width, box.height) < TOUCH_MIN)
+      check(small.length === 0, `${where}: ${small.length} Remove button(s) below ${TOUCH_MIN}px`)
+      // Text wider than its own cell paints over the next one, or past the card, without widening the page.
+      const spilled = await listPage.locator('.corrections-table tbody td').evaluateAll((cells) => cells
+        .filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => `"${cell.textContent}"`))
+      check(spilled.length === 0, `${where}: ${spilled.length} cell(s) narrower than their words: ${spilled.join(', ')}`)
+      correctionsListsSeen += 1
+    } finally {
+      await context.close()
+    }
   }
 
   // Crossing the breakpoint upward with no reload in between: a tablet rotating portrait to
@@ -1083,5 +1152,6 @@ console.log(
     + `the person menu opened ${personMenusOpened} times (collapsed and expanded rail), `
     + `and the dashboard on a past day (${DAY_ROUTE}) at both widths with its calendar opened `
     + `${calendarsOpened} times (phone sheet with hit areas, grey days included; popover), `
-    + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover).`,
+    + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover), `
+    + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages.`,
 )
