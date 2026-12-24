@@ -184,7 +184,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         // write rather than let it land, but the window it rejected would be a good one.
         const keys = new SampleKeys(tx)
         const ids = archiveForReplay(tx, {
-          personId: input.personId, dataType: t, payloadIds: listed.payloadIds, repeated: listed.repeated,
+          personId: input.personId, dataType: t, fromPhone: false, payloadIds: listed.payloadIds, repeated: listed.repeated,
           fetchEpisodeId: listed.fetchEpisodeId, lifted, keys,
           rows: () => mapWindowSamples({ dataType: t, personId: input.personId, resolveSource, pages: fetchedPages }),
         })

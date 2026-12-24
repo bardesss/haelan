@@ -235,9 +235,9 @@ function readingWriters(db: DbOrTx, personId: string, t: DataType): (row: Stored
  * and nothing else would ever take it out.
  *
  * Every point of that upload at the reading has to carry the id of a record the person's phone has
- * since deleted, or has since moved to another time under the same source. A record of another upload at the same moment needs no look here: its own link keeps the
- * reading. A point without a name has no link, so one in any archived answer or upload of those days
- * keeps the entry.
+ * since deleted, or has since moved to another time under the same source. A record of another
+ * upload at the same moment needs no look here: its own link keeps the reading. A point without a
+ * name has no link, so one in any archived answer or upload of those days keeps the entry.
  *
  * The time of an upload says nothing about Google, so the connection is checked on Google's own
  * answers: one fetched since the person connected has to have listed the entry.

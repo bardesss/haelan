@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { createTestDatabase, readSamples, seedPerson } from '../src/testing/fixtures.ts'
 import { FakeGoogle, jsonAnswer } from '../src/testing/fakeGoogle.ts'
 import { samplePoint } from '../src/testing/payloads.ts'
@@ -39,15 +39,20 @@ export interface Reading { at: string, value: number, source?: number }
 
 /**
  * One person with a phone and a Google account that write under the same sources, for one type of
- * reading at a time. Every step moves the clock on, since two requests never overlap here.
+ * reading at a time. Every step moves the clock on, since two requests never overlap here. `within`
+ * puts the person in a database that is already there, which the caller closes.
  */
-export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', personId = 'p1') {
-  const ctx = createTestDatabase()
+export function openHousehold(
+  type: 'weight' | 'hydration-log' | 'heart-rate', personId = 'p1', within?: ReturnType<typeof createTestDatabase>,
+) {
+  const ctx = within ?? createTestDatabase()
   const { db } = ctx
   // Every commit otherwise waits for the disk, and a series makes hundreds.
   db.$client.pragma('synchronous = OFF')
   const t = dataTypeById(type)!
   let clock = Date.parse('2026-08-19T06:00:00Z')
+  // Two requests of one sync are never asked for at the same time, and a replay orders on that time.
+  const tick = () => (clock += 1)
   const google = new FakeGoogle()
   const credentials = new CredentialStore(db, Buffer.alloc(32, 5))
   const queue = new DeriveQueue(db)
@@ -91,6 +96,8 @@ export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', p
     },
     googleHasUnnamed(reading: Reading) { google.add(type, point(null, reading)) },
     googleDeletes(id: string) { google.remove(nameOf(id)) },
+    /** Deletes every entry without a name from the Google account. */
+    googleDeletesUnnamed() { google.remove(undefined as unknown as string) },
     /** The person signs in to the same account again. */
     reconnect() {
       clock += MINUTE_MS
@@ -107,9 +114,9 @@ export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', p
         deps: {
           db, archive, deriveQueue: queue, sources, syncState: new SyncStateStore(db),
           client: new HealthClient({ accessTokenFor: async () => 'token' }, archive, {
-            fetch: google.fetch, now: () => clock, sleep: async () => {}, random: () => 0,
+            fetch: google.fetch, now: tick, sleep: async () => {}, random: () => 0,
           }),
-          now: () => clock,
+          now: tick,
         },
       })
     },
@@ -136,7 +143,7 @@ export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', p
           dataType: t, personId, resolveSource: () => sourceId, pages: [{ body, rawPayloadId }],
         })
         const [payloadId] = archiveForReplay(tx, {
-          personId, dataType: t, fetchEpisodeId: `upload ${clock}`, lifted, keys, payloadIds: [put.id],
+          personId, dataType: t, fromPhone: true, fetchEpisodeId: `upload ${clock}`, lifted, keys, payloadIds: [put.id],
           repeated: put.deduplicated ? [{ payloadId: put.id, atMs: clock }] : [], rows: () => rowsFrom(put.id),
         })
         const rows = rowsFrom(payloadId!)
@@ -163,19 +170,22 @@ export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', p
       .filter((r) => (r.agg === 'raw' || r.agg === 'mean') && r.utcMs !== Date.parse(KEPT_AT))
       .map((r) => `${SOURCES.findIndex((_, i) => h.sourceId(i) === r.sourceId)} ${new Date(r.utcMs).toISOString().slice(0, 16)} ${r.value}`)
       .sort(),
-    archivedRows: () => db.select({ n: sql<number>`count(*)` }).from(rawPayloads).get()!.n,
+    archivedRows: () => db.select({ n: sql<number>`count(*)` }).from(rawPayloads)
+      .where(eq(rawPayloads.personId, personId)).get()!.n,
     state: () => {
       const keys = new SampleKeys(db)
       return {
         samples: readSamples(db, personId).map(({ rawPayloadId: _, ...row }) => row),
-        links: db.select().from(companionRecordSamples).all()
+        links: db.select().from(companionRecordSamples)
+          .where(eq(companionRecordSamples.personRef, keys.personRef(personId))).all()
           .map((l) => `${l.recordId} ${keys.sourceId(l.sourceRef)} ${l.firstUtcMs} ${l.lastUtcMs}`).sort(),
-        deletions: db.select().from(companionDeletions).all().map((d) => `${d.recordId} ${d.dataType} ${d.deletedAtMs}`).sort(),
+        deletions: db.select().from(companionDeletions).where(eq(companionDeletions.personId, personId)).all()
+          .map((d) => `${d.recordId} ${d.dataType} ${d.deletedAtMs}`).sort(),
       }
     },
     derive() { runDerive({ db, queue, ...stores, nowMs: clock, batch: 1000 }) },
     rebuild() {
-      const report = runRebuild({ db, archive, peopleStore: new PeopleStore(db), ...stores, nowMs: clock, force: true })
+      const report = runRebuild({ db, archive, peopleStore: new PeopleStore(db), ...stores, nowMs: clock, force: true, personIds: [personId] })
       expect(report.failures).toEqual([])
       return report.people[0]!
     },

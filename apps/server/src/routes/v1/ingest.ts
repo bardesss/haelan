@@ -208,7 +208,7 @@ export function registerIngestRoutes(app: FastifyInstance): void {
       // An upload the archive already had can still change a reading, when Google or a deletion came
       // between. It is archived again then, or a rebuild would end without the change.
       const id = archiveForReplay(tx, {
-        personId, dataType, fetchEpisodeId, lifted, keys: new SampleKeys(tx), payloadIds: [put.id],
+        personId, dataType, fromPhone: true, fetchEpisodeId, lifted, keys: new SampleKeys(tx), payloadIds: [put.id],
         repeated: put.deduplicated ? [{ payloadId: put.id, atMs: nowMs }] : [], rows: () => mapped.samples,
       })[0]!
       const deduplicated = put.deduplicated && id === put.id

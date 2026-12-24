@@ -19,8 +19,13 @@ export interface RepeatedPage { payloadId: string, atMs: number }
  * The archive keeps a repeated body once, at the time it first came. Written again it normally
  * changes nothing. When something else wrote or removed a reading in between it does, and a rebuild
  * ends where the live data did only if the archive holds the answer at this time too. All repeated
- * pages go together, since a replay maps the pages of one call as one. Only for the types whose
- * deletions are checked: their readings are few, and they are the ones a phone and Google both write.
+ * pages go together, since a replay maps the pages of one call as one.
+ *
+ * Every change counts for the types whose deletions are checked: their readings are few, and they
+ * are the ones a phone and Google both write. For another type an upload of the phone counts only
+ * when it puts back something that is gone, which takes a deletion. A phone sends the last day of a
+ * type again every two hours, so a value it and Google disagree on would archive a day of heart rate
+ * each time. A Google answer of such a type is not looked at.
  *
  * An answer that brought deleted records back is archived again for every type, sessions included,
  * because the deletions it ended are noted on its first row. Without them a rebuild takes the return
@@ -29,6 +34,7 @@ export interface RepeatedPage { payloadId: string, atMs: number }
 export function archiveForReplay(tx: DbOrTx, input: {
   personId: string
   dataType: DataType
+  fromPhone: boolean
   payloadIds: readonly string[]
   /** Those of `payloadIds` the archive already had. */
   repeated: readonly RepeatedPage[]
@@ -41,9 +47,10 @@ export function archiveForReplay(tx: DbOrTx, input: {
 }): string[] {
   const { personId, dataType: t, repeated, fetchEpisodeId, lifted } = input
   const archive = new RawArchive(tx)
-  const comparable = t.target === 'samples' && DELETION_CHECKED_TYPES.has(t.id)
+  const everyChange = DELETION_CHECKED_TYPES.has(t.id)
+  const comparable = t.target === 'samples' && (everyChange || input.fromPhone)
   const again = repeated.length > 0
-    && (lifted.length > 0 || (comparable && changesReadings(tx, input.rows(), input.keys)))
+    && (lifted.length > 0 || (comparable && changesReadings(tx, input.rows(), input.keys, everyChange)))
   const newIds = new Map(again
     ? repeated.map(({ payloadId, atMs }) =>
         [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId })])
@@ -54,11 +61,13 @@ export function archiveForReplay(tx: DbOrTx, input: {
 }
 
 /**
- * Whether writing and linking these rows leaves the stored readings or links different. Only the
- * last row of a stored reading counts: two entries at one moment overwrite each other in every
+ * Whether writing and linking these rows leaves the stored readings or links different, or with
+ * `everyChange` false, whether it adds a reading or a link that is not there. Only the last row of a stored reading counts: two entries at one moment overwrite each other in every
  * write, and would otherwise look like a change every hour.
  */
-function changesReadings(tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKeys): boolean {
+function changesReadings(
+  tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKeys, everyChange: boolean,
+): boolean {
   const last = new Map<string, SampleRow>()
   const spans = new Map<string, { row: SampleRow, recordId: string, first: number, last: number }>()
   for (const row of rows) {
@@ -82,7 +91,8 @@ function changesReadings(tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKey
   for (const row of last.values()) {
     const { personRef, sourceRef, metricRef, utcMs, aggRef } = keys.sampleRefs({ ...row, rawPayloadId: null })
     const now = stored.get({ personRef, sourceRef, metricRef, utcMs, aggRef })
-    if (!now || now.value !== row.value || now.n !== row.n || now.offset !== row.tzOffsetMinutes) return true
+    if (!now) return true
+    if (everyChange && (now.value !== row.value || now.n !== row.n || now.offset !== row.tzOffsetMinutes)) return true
   }
 
   const linked = tx.select({ first: companionRecordSamples.firstUtcMs, last: companionRecordSamples.lastUtcMs })
@@ -97,7 +107,10 @@ function changesReadings(tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKey
       personRef: keys.personRef(span.row.personId), recordId: span.recordId,
       metricRef: keys.metricRef(span.row.metric), sourceRef: keys.sourceRef(span.row.sourceId),
     })
-    if (!now || now.first !== span.first || now.last !== span.last) return true
+    if (!now) return true
+    // A link of heart rate holds every part of its record, so one part is mostly narrower.
+    if (everyChange ? now.first !== span.first || now.last !== span.last
+      : now.first > span.first || now.last < span.last) return true
   }
   return false
 }

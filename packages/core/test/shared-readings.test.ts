@@ -250,3 +250,31 @@ describe('a deleted record that comes back', () => {
     h.expectRebuildEqualsLive()
   })
 })
+
+describe('an upload that puts back what a deletion took', () => {
+  // The first upload after the deletion ends it, so nothing says any more that the second one brings
+  // a reading back. Heart rate is not compared by value, only by what is missing.
+  it('is archived again for heart rate after the record came back under another source first', () => {
+    open('heart-rate')
+    const sent: Parameters<Household['upload']>[0] = [['a', { at: MONDAY, value: 60, source: 1 }]]
+    h.upload(sent)
+    h.phoneDeletes('a')
+    h.upload([['a', { at: MONDAY, value: 70, source: 0 }]])
+    h.upload(sent)
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 70', '1 2026-08-17T06:00 60'])
+    h.expectRebuildEqualsLive()
+    const rows = h.archivedRows()
+    h.upload(sent)
+    expect(h.archivedRows()).toBe(rows)
+  })
+
+  it('and a part of a longer heart rate record that is sent again is not', () => {
+    open('heart-rate')
+    h.upload([0, 1, 2, 3].map((i) => ['a', { at: minute(i), value: 60 + i }]))
+    const last: Parameters<Household['upload']>[0] = [2, 3].map((i) => ['a', { at: minute(i), value: 60 + i }])
+    h.upload(last)
+    const rows = h.archivedRows()
+    h.upload(last)
+    expect(h.archivedRows()).toBe(rows)
+  })
+})
