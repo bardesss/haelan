@@ -104,6 +104,64 @@ describe('RawArchive', () => {
     expect(put('{"b":1}', 11)).toEqual({ id, deduplicated: true })
   })
 
+  // The other row is stored after the first and has an earlier time, as after a clock correction.
+  it.each([['person', { personId: 'p2' }], ['type', { dataType: 'weight' }]])(
+    'does not take the later upload of another %s for the newest', (_, other) => {
+      db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+      const put = (b: string, fetchedAtMs: number, over = {}) => archive.put({
+        ...base, requestParams: { source: COMPANION_SOURCE, dataSource: 's1' }, body: b, fetchedAtMs, deduplicate: 'latest', ...over,
+      })
+      const { id } = put(body, 100)
+      put('{"b":1}', 10, other)
+      expect(put(body, 11)).toEqual({ id, deduplicated: true })
+    },
+  )
+
+  it('finds the row stored last over random uploads, syncs, reconnects and clock changes', () => {
+    db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+    let state = 7
+    const random = (n: number) => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff
+      return (state >>> 8) % n
+    }
+    const stored: Array<{ id: string, key: string, body: string, at: number, phone: boolean }> = []
+    const connectedAt = new Map<string, number>()
+    let now = 1_000
+    let again = 0
+    for (let i = 0; i < 3_000; i++) {
+      now += random(4)
+      if (random(60) === 0) now += [-300, 300, -40, 40][random(4)]!
+      const personId = `p${1 + random(2)}`
+      if (random(80) === 0) {
+        connectedAt.set(personId, now)
+        const row = { personId, refreshTokenEncrypted: 'x', grantedScopes: '[]', obtainedAtMs: now }
+        db.insert(credentials).values(row).onConflictDoUpdate({ target: credentials.personId, set: row }).run()
+        continue
+      }
+      const phone = random(3) > 0
+      // One type comes far more often than the other, so both ways of looking are used.
+      const dataType = random(12) === 0 ? 'weight' : 'steps'
+      const part = `${random(phone ? 3 : 2)}`
+      const text = `{"b":${random(2)}}`
+      const key = [personId, dataType, phone, part].join()
+      const last = stored.filter((r) => r.key === key && (r.phone || r.at > (connectedAt.get(personId) ?? -Infinity))).at(-1)
+      const result = archive.put({
+        personId, dataType, body: text, fetchedAtMs: now, httpStatus: 200, windowStartMs: 1, windowEndMs: 2,
+        requestParams: phone ? { source: COMPANION_SOURCE, dataSource: part } : { filter: 'x', pageToken: part },
+        deduplicate: phone ? 'latest' : 'window',
+      })
+      if (last?.body === text) {
+        expect(result, `step ${i}`).toEqual({ id: last.id, deduplicated: true })
+        again++
+      } else {
+        expect(result.deduplicated, `step ${i}`).toBe(false)
+        stored.push({ id: result.id, key, body: text, at: now, phone })
+      }
+    }
+    expect(again).toBeGreaterThan(500)
+    expect(stored.length).toBeGreaterThan(500)
+  })
+
   it('does not read the body of another person through a repeat', () => {
     db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
     const theirs = archive.put({ ...base, personId: 'p2', body, fetchedAtMs: 10 }).id

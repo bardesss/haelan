@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm'
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { credentials, rawPayloads } from '../db/schema/index.ts'
@@ -140,7 +140,7 @@ const stringParam = (input: PutInput, key: string): string | null => {
 /** What put needs of the newest row it compares an answer with. */
 const LATEST = {
   id: rawPayloads.id, ref: rawPayloads.ref, bodyHash: rawPayloads.bodyHash, requestParams: rawPayloads.requestParams,
-  windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs,
+  windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs, fetchedAtMs: rawPayloads.fetchedAtMs,
 }
 
 export class RawArchive {
@@ -309,14 +309,32 @@ export class RawArchive {
     const byTime = this.#matching(input, sameSource)
       .orderBy(desc(rawPayloads.fetchedAtMs), desc(rawPayloads.id)).limit(1).get()
     if (!byTime) return undefined
-    // The unary plus keeps SQLite off the person's index, which would read every row of the type.
+
+    // What was stored later has no later fetch time, or it would have been found. So it is among the
+    // rows stored since and among those of the type up to that time. The shorter of the two is read:
+    // the first is long for a type that seldom comes, the second for one that comes all the time.
+    const newest = this.#db.select({ ref: sql<number>`max(${rawPayloads.ref})` }).from(rawPayloads).get()!.ref
+    const since = newest - byTime.ref
+    if (since === 0) return byTime
+    const ofType = and(
+      eq(rawPayloads.personId, input.personId), eq(rawPayloads.dataType, input.dataType),
+      lte(rawPayloads.fetchedAtMs, byTime.fetchedAtMs),
+    )
+    const upToThen = this.#db.select({ n: sql<number>`count(*)` })
+      .from(this.#db.select({ one: sql`1`.as('one') }).from(rawPayloads).where(ofType).limit(since).as('older')).get()!.n
+    // The unary plus keeps SQLite on the index that belongs to the choice.
     const storedLater = this.#db.select(LATEST).from(rawPayloads).where(and(
-      gt(rawPayloads.ref, byTime.ref),
-      sql`+${rawPayloads.personId} = ${input.personId}`,
-      sql`+${rawPayloads.dataType} = ${input.dataType}`,
+      upToThen < since
+        ? and(ofType, sql`+${rawPayloads.ref} > ${byTime.ref}`)
+        : and(
+            gt(rawPayloads.ref, byTime.ref),
+            sql`+${rawPayloads.personId} = ${input.personId}`,
+            sql`+${rawPayloads.dataType} = ${input.dataType}`,
+            sql`+${rawPayloads.fetchedAtMs} <= ${byTime.fetchedAtMs}`,
+          ),
       eq(rawPayloads.httpStatus, 200),
       sameSource,
-    )).orderBy(desc(rawPayloads.ref)).limit(1).get()
+    )).orderBy(upToThen < since ? sql`+${rawPayloads.ref} desc` : desc(rawPayloads.ref)).limit(1).get()
     return storedLater ?? byTime
   }
 
