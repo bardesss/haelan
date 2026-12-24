@@ -1934,6 +1934,7 @@
         "complete": "This day was complete",
         "completeReason": "Marked as complete on the Nutrition page",
         "undo": "Undo",
+        "putFoodBack": "Put the food back",
         "putDrinksBack": "Put the drinks back",
         "waiting": "Saved. The numbers behind it have not caught up yet."
       }

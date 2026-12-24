@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
+import type { Query } from '@tanstack/react-query'
 import { dayMetricTarget } from '@haelan/core/target-key'
-import { queryKeys } from '../../api/queryKeys.js'
 import { useSession } from '../../auth/session.js'
 import { useWriteOverride } from '../../data/useAnnotations.js'
 import { useTranslation } from '../../i18n/index.js'
@@ -11,7 +11,7 @@ import type { PutBackState } from '../period/usePutBack.js'
 export interface DayCorrections {
   /** How the last correction of a day went; `overrideId` is what now stands on it, or null. */
   stateOf: (localDate: string, overrideId: string | null) => PutBackState
-  /** While the period is read again: its override ids may be old, so nothing is sent. */
+  /** While the period or the overrides are read again: their ids may be old, so nothing is sent. */
   refreshing: boolean
   /** Marks a partly logged day as complete. */
   complete: (localDate: string) => void
@@ -19,6 +19,15 @@ export interface DayCorrections {
   remove: (localDate: string, overrideId: string, onApplied?: () => void) => void
   /** For a panel opened anew: a failure belongs to the attempt before it. */
   forgetFailures: () => void
+}
+
+/** `applied` is saved and worked out, and waits only for the read that shows it. */
+type Correction = PutBackState | 'applied'
+
+/** Each `applied` as waiting; the same object when there is none, so nothing is drawn again. */
+function settled(was: Readonly<Record<string, Correction>>): Readonly<Record<string, Correction>> {
+  if (!Object.values(was).includes('applied')) return was
+  return Object.fromEntries(Object.entries(was).map(([key, state]) => [key, state === 'applied' ? 'waiting' : state]))
 }
 
 /**
@@ -32,39 +41,51 @@ export function useDayCorrections(): DayCorrections {
   const queryClient = useQueryClient()
   const { mutateAsync } = useWriteOverride()
   const { stateOf: removalOf, putBack, forgetFailures: forgetRemovals } = usePutBack()
-  const [completions, setCompletions] = useState<Readonly<Record<string, PutBackState>>>({})
-  // The day corrected last, which stays "saving" until the period is read again.
-  const [latest, setLatest] = useState<string | null>(null)
+  const [completions, setCompletions] = useState<Readonly<Record<string, Correction>>>({})
+  // By override id, which never comes back: one that is still in the read is old.
+  const [removed, setRemoved] = useState<Readonly<Record<string, Correction>>>({})
   const sending = useRef(new Set<string>())
-  const period = { queryKey: queryKeys.resource(personId ?? '', 'nutrition-period') }
-  const refreshing = useIsFetching(period) > 0
-  const setCompletion = (localDate: string, state: PutBackState) => setCompletions((was) => ({ ...was, [localDate]: state }))
+  const reads = {
+    predicate: ({ queryKey }: Query) => queryKey[0] === 'person' && queryKey[1] === personId
+      && (queryKey[2] === 'nutrition-period' || queryKey[2] === 'overrides'),
+  }
+  const refreshing = useIsFetching(reads) > 0
+  // A read that failed or does not show the correction yet leaves it saved, not to be offered again.
+  useEffect(() => {
+    if (refreshing) return
+    setCompletions(settled)
+    setRemoved(settled)
+  }, [refreshing])
+  const setCompletion = (localDate: string, state: Correction) => setCompletions((was) => ({ ...was, [localDate]: state }))
 
   const complete = (localDate: string) => {
     // Asked of the client, which knows of a new read before this is drawn again.
-    if (sending.current.has(localDate) || queryClient.isFetching(period) > 0) return
+    if (sending.current.has(localDate) || queryClient.isFetching(reads) > 0) return
     sending.current.add(localDate)
-    setLatest(localDate)
     setCompletion(localDate, 'saving')
     mutateAsync({
       scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric: 'nutrition' }), action: 'confirm',
       reason: t('nutrition.period.panel.completeReason'),
-    }).then(({ applied }) => setCompletion(localDate, applied ? null : 'waiting'), () => setCompletion(localDate, 'failed'))
+    }).then(({ applied }) => setCompletion(localDate, applied ? 'applied' : 'waiting'), () => setCompletion(localDate, 'failed'))
       .finally(() => sending.current.delete(localDate))
   }
   const remove = (localDate: string, overrideId: string, onApplied: () => void = () => {}) => {
-    if (queryClient.isFetching(period) > 0) return
-    setLatest(localDate)
+    if (queryClient.isFetching(reads) > 0) return
     // What was said of marking it complete is over, or it would be said again once this is undone.
     setCompletion(localDate, null)
-    putBack(overrideId, onApplied)
+    putBack(overrideId, () => {
+      setRemoved((was) => ({ ...was, [overrideId]: 'applied' }))
+      onApplied()
+    })
   }
   const forgetFailures = useCallback(() => {
     forgetRemovals()
-    setLatest(null)
     setCompletions((was) => Object.fromEntries(Object.entries(was).filter(([, state]) => state !== 'failed')))
   }, [forgetRemovals])
-  const stateOf = (localDate: string, overrideId: string | null): PutBackState =>
-    (overrideId === null ? completions[localDate] : removalOf(overrideId)) ?? (refreshing && latest === localDate ? 'saving' : null)
+  const stateOf = (localDate: string, overrideId: string | null): PutBackState => {
+    const state = (overrideId === null ? completions[localDate] : removalOf(overrideId) ?? removed[overrideId]) ?? null
+    if (state !== 'applied') return state
+    return refreshing ? 'saving' : 'waiting'
+  }
   return { stateOf, refreshing, complete, remove, forgetFailures }
 }

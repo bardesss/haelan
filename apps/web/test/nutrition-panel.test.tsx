@@ -62,9 +62,9 @@ const dayOf = (change: Partial<NutritionDayData>): NutritionDayData => ({ ...NUT
 
 interface Call { method: string, url: string, body: unknown }
 interface Stub {
-  period?: () => NutritionPeriodData | Promise<NutritionPeriodData>
+  period?: () => NutritionPeriodData | Promise<NutritionPeriodData | number> | number
   day?: () => NutritionDayData | Promise<NutritionDayData> | number
-  overrides?: () => unknown[]
+  overrides?: () => unknown[] | Promise<unknown[]> | number
   write?: (call: Call) => [number, unknown] | Promise<[number, unknown]>
 }
 
@@ -102,12 +102,18 @@ async function open(date: string, stub: Stub = {}, { of = 'calories' as Intake, 
       return json(body, status)
     }
     if (url.includes('/api/auth/me')) return json(PERSON)
-    if (url.includes('/nutrition/period')) return json(await (stub.period?.() ?? NUTRITION_MONTH))
+    if (url.includes('/nutrition/period')) {
+      const period = await (stub.period?.() ?? NUTRITION_MONTH)
+      return typeof period === 'number' ? json({ error: 'internal' }, period) : json(period)
+    }
     if (url.includes('/nutrition/day/')) {
       const day = await (stub.day?.() ?? NUTRITION_DAY)
       return typeof day === 'number' ? json({ error: 'internal' }, day) : json(day)
     }
-    if (url.includes('/overrides')) return json({ items: stub.overrides?.() ?? [] })
+    if (url.includes('/overrides')) {
+      const items = await (stub.overrides?.() ?? [])
+      return typeof items === 'number' ? json({ error: 'internal' }, items) : json({ items })
+    }
     return json({ items: [] })
   }) as typeof fetch
   const { client, tree } = withQuery(<Page date={date} of={of} />)
@@ -116,7 +122,7 @@ async function open(date: string, stub: Stub = {}, { of = 'calories' as Intake, 
   if (settled) await settle()
   else await pumpUntil(() => panel() !== null, 'the panel')
   const asked = (part: string) => calls.filter(({ method, url }) => method === 'GET' && url.includes(part)).length
-  return { calls, settle, asked, writes: () => calls.filter(({ method }) => method !== 'GET') }
+  return { client, calls, settle, asked, writes: () => calls.filter(({ method }) => method !== 'GET') }
 }
 
 const RESULT = { affected: { from: PARTLY, to: PARTLY }, applied: true }
@@ -180,6 +186,8 @@ describe('what a day was made of', () => {
     expect(cell.getAttribute('title')).toBe(name)
     expect(cell.children).toHaveLength(0)
     expect(cell.nextElementSibling?.textContent).toBe(`300${NB}kcal`)
+    // A right-to-left name is cut at its own end, not at its beginning.
+    expect(cell.getAttribute('dir')).toBe('auto')
   })
 
   it('prints a food of 0 kcal as 0, and no number for one without calories', async () => {
@@ -374,6 +382,93 @@ describe('putting a day right', () => {
     expect(writes().map(({ method, url }) => [method, url])).toEqual([['DELETE', '/api/v1/p/p1/overrides/excluded-1']])
     expect(asked('/nutrition/period')).toBe(before + 1)
     expect(panel()).toBeNull()
+  })
+
+  const stored = (localDate: string, metric: string, action: string, id: string) =>
+    ({ id, scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric }), action, correctedValue: null, reason: 'a feast' })
+  const WAITING = 'Saved. The numbers behind it have not caught up yet.'
+
+  it.each([
+    ['an exclusion on a partly logged day', PARTLY, stored(PARTLY, 'nutrition', 'exclude', 'fresh'), ['View day']],
+    ['an exclusion on a confirmed day', CONFIRMED, stored(CONFIRMED, 'nutrition', 'exclude', 'fresh'), ['View day']],
+    ['a confirmation on a partly logged day', PARTLY, stored(PARTLY, 'nutrition', 'confirm', 'fresh'), ['View day', 'Exclude or add a note']],
+  ])('replaces nothing that is stored but not in the period yet: %s', async (_, date, override, offered) => {
+    await open(date, { overrides: () => [override] })
+    expect(actions()).toEqual(offered)
+    expect(texts('[role="status"]')).toEqual([WAITING])
+  })
+
+  it('offers no confirmation while the overrides are not known, and takes no press while they are read again', async () => {
+    const { wait, release } = held()
+    let answer: () => Promise<unknown[]> = async () => { await wait; return [] }
+    const { client, settle, writes, asked } = await open(PARTLY, { ...correctable().stub, overrides: () => answer() }, { settled: false })
+    expect(button('This day was complete')).toBeUndefined()
+    release()
+    await settle()
+    expect(isBusy(button('This day was complete'))).toBe(false)
+    const again = held()
+    answer = async () => { await again.wait; return [stored(PARTLY, 'nutrition', 'exclude', 'fresh')] }
+    const before = asked('/overrides')
+    act(() => { void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === 'overrides' }) })
+    await pumpUntil(() => asked('/overrides') > before, 'the overrides to be asked again')
+    // Nothing is being saved, so it does not say so.
+    expect(isBusy(button('This day was complete'))).toBe(true)
+    click(button('This day was complete'))
+    again.release()
+    await settle()
+    expect(writes()).toEqual([])
+    expect(texts('[role="status"]')).toEqual([WAITING])
+  })
+
+  it('offers no confirmation when the overrides cannot be read', async () => {
+    await open(PARTLY, { overrides: () => 500 })
+    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+  })
+
+  it.each([
+    ['confirming', PARTLY, 'This day was complete'], ['undoing', CONFIRMED, 'Undo'],
+  ])('stays with "saved" when the period cannot be read again after %s', async (_, date, text) => {
+    let written = false
+    const { client, settle, writes } = await open(date, {
+      period: () => (written ? 500 : NUTRITION_MONTH), write: () => { written = true; return [200, { id: 'x', ...RESULT }] },
+    })
+    click(button(text))
+    await settle()
+    expect(button(text)).toBeUndefined()
+    expect(texts('[role="status"]')).toEqual([WAITING])
+    // A later read that fails as well is no new attempt to save.
+    act(() => { void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === 'nutrition-period' }) })
+    expect(button('Saving')).toBeUndefined()
+    await settle()
+    expect(texts('[role="status"]')).toEqual([WAITING])
+    expect(writes()).toHaveLength(1)
+  })
+
+  it.each([
+    ['en', ['View day', 'Put the food back', 'Put the drinks back']], ['nl', ['Bekijk dag', 'Eten terugzetten', 'Drinken terugzetten']],
+  ])('says which of the two is put back when both are excluded (%s)', async (lng, offered) => {
+    await open(EXCLUDED, {
+      day: () => dayOf({ drinksMilliliters: null }), overrides: () => [stored(EXCLUDED, 'hydration', 'exclude', 'drinks-1')],
+    }, { of: 'drinks', lng })
+    expect(actions()).toEqual(offered)
+  })
+
+  it('does not say the drinks are being saved while the period is only read again', async () => {
+    const gate: { wait: Promise<void> | null } = { wait: null }
+    const { client, settle, writes, asked } = await open(LOGGED, {
+      period: async () => { await gate.wait; return NUTRITION_MONTH }, overrides: () => [stored(LOGGED, 'hydration', 'exclude', 'drinks-1')],
+    }, { of: 'drinks' })
+    const { wait, release } = held()
+    gate.wait = wait
+    const before = asked('/nutrition/period')
+    act(() => { void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === 'nutrition-period' }) })
+    await pumpUntil(() => asked('/nutrition/period') > before, 'the period to be asked again')
+    expect(isBusy(button('Put the drinks back'))).toBe(true)
+    click(button('Put the drinks back'))
+    release()
+    await settle()
+    expect(writes()).toEqual([])
+    expect(isBusy(button('Put the drinks back'))).toBe(false)
   })
 
   const DRINKS_OUT = { id: 'drinks-1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOGGED, metric: 'hydration' }), action: 'exclude', correctedValue: null, reason: 'spilled' }

@@ -21,17 +21,17 @@ const METRIC_OF = { calories: 'nutrition', drinks: 'hydration' } as const
 const CALORIES = figureAs('nutrition', 'kcal')
 const DRINKS = figureAs('hydration', 'milliliters')
 
-/** The id of the override that excludes a day's drinks, or null. The day's read leaves them out without a word. */
-function drinksExclusion(overrides: readonly StoredOverride[] | undefined, localDate: string): string | null {
+/** What is stored on a day's food or drinks, or undefined. */
+function storedOn(overrides: readonly StoredOverride[] | undefined, metric: 'nutrition' | 'hydration', localDate: string): StoredOverride | undefined {
   return overrides?.find((row) => {
-    if (row.scope !== 'day_metric' || row.action !== 'exclude') return false
+    if (row.scope !== 'day_metric') return false
     try {
       const target = parseDayMetricTarget(row.targetKey)
-      return target.metric === 'hydration' && target.localDate === localDate
+      return target.metric === metric && target.localDate === localDate
     } catch {
       return false // Not a key this build can read, as in overridesByMetric.
     }
-  })?.id ?? null
+  })
 }
 
 /**
@@ -66,24 +66,29 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
 
   const state = row?.state
   const overrideId = row?.overrideId ?? null
-  const drinksOut = drinksExclusion(overrides, localDate)
+  // The day's read leaves excluded drinks out without a word, so that is read here.
+  const drinks = storedOn(overrides, 'hydration', localDate)
+  const drinksOut = drinks?.action === 'exclude' ? drinks.id : null
   const ownDrinksOut = of === 'drinks' ? drinksOut : null
-  const foodState = corrections.stateOf(localDate, overrideId)
+  // Stored, but not in the period yet. A confirmation sent now would replace it, an exclusion's reason included.
+  const food = storedOn(overrides, 'nutrition', localDate)
+  const said = corrections.stateOf(localDate, overrideId)
+  const foodState = said === null && !corrections.refreshing && food !== undefined && food.id !== overrideId ? 'waiting' : said
   const drinksState = ownDrinksOut === null ? null : corrections.stateOf(localDate, ownDrinksOut)
 
   const press = (text: string, onPress: () => void): PointPanelAction =>
     ({ text: foodState === 'saving' ? t('annotate.saving') : text, onPress, busy: foodState === 'saving' || corrections.refreshing })
   const action = foodState === 'waiting' ? undefined
-    : state === 'partly' ? press(t('nutrition.period.panel.complete'), () => corrections.complete(localDate))
+    : state === 'partly' ? (overrides === undefined ? undefined : press(t('nutrition.period.panel.complete'), () => corrections.complete(localDate)))
       : overrideId === null ? undefined
         : state === 'confirmed' ? press(t('nutrition.period.panel.undo'), () => corrections.remove(localDate, overrideId))
-          : state === 'excluded' ? press(t('period.panel.putBack'), () => corrections.remove(localDate, overrideId, closeOwn))
+          : state === 'excluded' ? press(t(ownDrinksOut === null ? 'period.panel.putBack' : 'nutrition.period.panel.putFoodBack'), () => corrections.remove(localDate, overrideId, closeOwn))
             : undefined
 
-  const said = [foodState, drinksState]
+  const states = [foodState, drinksState]
   const subtitle = state === 'partly' || state === 'confirmed' || state === 'excluded' ? t(`nutrition.period.panel.${state}`) : null
   const kcal = row?.kcal ?? null
-  const isExcluded = of === 'drinks' ? drinksOut !== null : state === 'excluded'
+  const isExcluded = of === 'drinks' ? drinksOut !== null : state === 'excluded' || food?.action === 'exclude'
 
   return (
     <PointPanel title={formatLongDate(localDate, language)} subtitle={subtitle}
@@ -97,9 +102,9 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
       action={action}
       onAnnotate={isExcluded ? null : () => onAnnotate(METRIC_OF[of])}
       onPutBack={ownDrinksOut !== null && drinksState !== 'waiting' ? () => corrections.remove(localDate, ownDrinksOut, closeOwn) : undefined}
-      putBackText={t('nutrition.period.panel.putDrinksBack')} busy={drinksState === 'saving' || corrections.refreshing}
-      notice={said.includes('failed') ? { kind: 'error', text: t('annotate.saveFailed') }
-        : said.includes('waiting') ? { kind: 'status', text: t('nutrition.period.panel.waiting') } : null}
+      putBackText={t('nutrition.period.panel.putDrinksBack')} busy={drinksState === 'saving'} putBackHeld={corrections.refreshing}
+      notice={states.includes('failed') ? { kind: 'error', text: t('annotate.saveFailed') }
+        : states.includes('waiting') ? { kind: 'status', text: t('nutrition.period.panel.waiting') } : null}
       onClose={onClose}>
       {day.data !== undefined ? <Foods meals={day.data.meals} language={language} t={t} />
         : day.isError ? <ErrorState onRetry={() => void day.refetch()} error={day.error} />
@@ -136,7 +141,7 @@ function Foods({ meals, language, t }: { meals: NutritionDayData['meals'], langu
 function Line({ name, amount, meal = false }: { name: string, amount: string | null, meal?: boolean }) {
   return (
     <p className={meal ? 'day-foods-line day-foods-meal' : 'day-foods-line'}>
-      <span className="day-foods-name" title={name}>{name}</span>
+      <span className="day-foods-name" dir="auto" title={name}>{name}</span>
       {amount !== null && <span className="day-foods-amount">{amount}</span>}
     </p>
   )

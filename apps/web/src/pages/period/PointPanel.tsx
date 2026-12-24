@@ -28,7 +28,7 @@ export interface PointPanelAction { text: string, onPress: () => void, busy?: bo
  * value, and under both a `note` on where the value came from (filledNote); `subtitle` is a plain line under the title ("naar bed 00:41 · wakker geworden 06:58"). The
  * close control is the panel's own, for a phone where no press lands outside it.
  */
-export function PointPanel({ title, subtitle = null, rows, children, open, action, onAnnotate, annotateText, onPutBack, putBackText, busy = false, notice = null, onClose }: {
+export function PointPanel({ title, subtitle = null, rows, children, open, action, onAnnotate, annotateText, onPutBack, putBackText, putBackHeld = false, busy = false, notice = null, onClose }: {
   title: string
   subtitle?: string | null
   rows: PointPanelRow[]
@@ -44,6 +44,8 @@ export function PointPanel({ title, subtitle = null, rows, children, open, actio
   onPutBack?: () => void
   /** Its words where a plain "Put back" does not say what. */
   putBackText?: string
+  /** Not to be pressed for now, though nothing is being saved. */
+  putBackHeld?: boolean
   /** While that is being saved. */
   busy?: boolean
   notice?: PointPanelNotice | null
@@ -77,13 +79,15 @@ export function PointPanel({ title, subtitle = null, rows, children, open, actio
     }
   }, [])
 
-  // An action that is gone once it is done takes the focus with it; it stays in the panel.
+  // A button that is gone once it is done takes the focus with it; it stays in the panel.
   const hasAction = action !== undefined
-  const hadAction = useRef(hasAction)
+  const hasPutBack = onPutBack !== undefined
+  const had = useRef({ hasAction, hasPutBack })
   useEffect(() => {
-    if (hadAction.current && !hasAction && document.activeElement === document.body) closeButton.current?.focus({ preventScroll: true })
-    hadAction.current = hasAction
-  }, [hasAction])
+    const gone = (had.current.hasAction && !hasAction) || (had.current.hasPutBack && !hasPutBack)
+    if (gone && document.activeElement === document.body) closeButton.current?.focus({ preventScroll: true })
+    had.current = { hasAction, hasPutBack }
+  }, [hasAction, hasPutBack])
 
   return (
     <div ref={panel} className="point-panel" role="dialog" aria-label={title}>
@@ -112,14 +116,14 @@ export function PointPanel({ title, subtitle = null, rows, children, open, actio
       {notice !== null && (notice.kind === 'error'
         ? <p className="form-error" role="alert">{notice.text}</p>
         : <p className="annotate-note" role="status">{notice.text}</p>)}
-      {(open !== null || hasAction || onAnnotate !== null || onPutBack !== undefined) && (
+      {(open !== null || hasAction || onAnnotate !== null || hasPutBack) && (
         <div className="point-panel-actions">
           {open !== null && <Link to={open.to} className="card-link">{open.text}</Link>}
           {action !== undefined && (
             <button type="button" className="button" aria-disabled={action.busy === true} onClick={() => { if (action.busy !== true) action.onPress() }}>{action.text}</button>
           )}
           {onPutBack !== undefined ? (
-            <button type="button" className="button" disabled={busy} onClick={onPutBack}>{busy ? t('annotate.saving') : putBackText ?? t('period.panel.putBack')}</button>
+            <button type="button" className="button" aria-disabled={busy || putBackHeld} onClick={() => { if (!busy && !putBackHeld) onPutBack() }}>{busy ? t('annotate.saving') : putBackText ?? t('period.panel.putBack')}</button>
           ) : onAnnotate !== null && <button type="button" className="button" onClick={onAnnotate}>{annotateText ?? t('common.annotate')}</button>}
         </div>
       )}

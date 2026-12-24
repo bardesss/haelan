@@ -134,6 +134,26 @@ describe('PointPanel', () => {
     expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
   })
 
+  it('keeps the focus on "Put back" while it is saved, and in the panel once it is gone', () => {
+    const onPutBack = vi.fn()
+    const putBack = () => container.querySelector<HTMLButtonElement>('.point-panel-actions button')!
+    mount({ onPutBack })
+    putBack().focus()
+    mount({ onPutBack, busy: true })
+    expect(putBack().textContent).toBe('Saving')
+    expect(putBack().disabled).toBe(false)
+    expect(putBack().getAttribute('aria-disabled')).toBe('true')
+    click(putBack())
+    mount({ onPutBack, putBackHeld: true })
+    expect(putBack().textContent).toBe('Put back')
+    click(putBack())
+    expect(onPutBack).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(putBack())
+    // Its own button stays beside it, and does not hide that this one went.
+    mount({ onAnnotate: null, action: { text: 'Undo', onPress: vi.fn() } })
+    expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
+  })
+
   it('closes on Escape', () => {
     const props = mount()
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
