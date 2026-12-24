@@ -291,7 +291,7 @@ in the order it asks:
 1. Open [console.cloud.google.com](https://console.cloud.google.com) and create a project, or pick
    an existing one.
 2. Under **APIs and services**, enable the **Google Health API**.
-3. Configure the OAuth consent screen and declare the eleven read-only scopes the wizard lists,
+3. Configure the OAuth consent screen and declare the eight read-only scopes the wizard lists,
    including the data types you do not want today: declaring is once, granting is per person, and
    a scope you skip now means a second visit later.
 4. Set publishing status to **In production**. Leaving it in Testing gives every refresh token a
@@ -627,12 +627,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2099 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2095 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2099 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2095 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

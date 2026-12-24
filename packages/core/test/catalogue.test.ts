@@ -59,11 +59,13 @@ describe('data type catalogue', () => {
 
   it('gives every type at least one action it can actually be read with', () => {
     // The companion-only types are never read from Google at all, so they have no action either.
-    // food is the other exception: every action here is a windowed date-range read (list) or a
+    // Nor can the four an app may write but not read (catalogue-group-c.test.ts pins those).
+    const WRITE_ONLY = ['ovulation-test', 'moods', 'symptoms', 'menstrual-period']
+    // food is the last exception: every action here is a windowed date-range read (list) or a
     // civil-interval one (rollUp/dailyRollUp/reconcile), and Food carries no field either shape
     // could be built from. An empty set is what keeps dueJobs (syncState.ts) from ever scheduling
     // a fetch this codebase cannot actually make, rather than declaring an action untrue of it.
-    for (const t of DATA_TYPES.filter((t) => t.id !== 'food' && !t.companionOnly)) {
+    for (const t of DATA_TYPES.filter((t) => t.id !== 'food' && !t.companionOnly && !WRITE_ONLY.includes(t.id))) {
       expect(t.actions.length, t.id).toBeGreaterThan(0)
       for (const action of t.actions) expect(ACTIONS).toContain(action)
     }

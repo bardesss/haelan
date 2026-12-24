@@ -195,14 +195,20 @@ describe('runJob', () => {
     // id from the natural key (person, source, type, instant, index), so a re-fetch of this same
     // window remaps to the same id on the second run - which is exactly the case a plain insert
     // cannot survive twice.
-    const point = () => samplePoint({
-      payloadKey: 'ovulationTest', valuePath: 'result', value: 'positive', physicalTime: '2026-08-18T10:00:00Z',
+    const point = () => ({
+      dataSource: { platform: 'FITBIT', recordingMethod: 'DERIVED' },
+      irregularRhythmNotification: {
+        interval: {
+          startTime: '2026-08-18T10:00:00Z', startUtcOffset: '7200s',
+          endTime: '2026-08-18T10:30:00Z', endUtcOffset: '7200s',
+        },
+      },
     })
     // A single local day, not the shared full-UTC-day window: that one spans two AMS calendar
     // days and would fetch (and therefore map) this same point twice on the very first sync,
     // which is a different thing from the second-sync duplication this test is checking.
     const args = {
-      personId: 'p1', dataType: dataTypeById('ovulation-test')!, timezone: AMS,
+      personId: 'p1', dataType: dataTypeById('irregular-rhythm-notification')!, timezone: AMS,
       fromMs: Date.parse('2026-08-18T00:00:00Z'), toMs: Date.parse('2026-08-18T22:00:00Z'),
     }
     const rows = () => ctx.db.select().from(observations).all()
@@ -217,13 +223,13 @@ describe('runJob', () => {
       id: after[0]?.id,
       personId: 'p1',
       sourceId: after[0]?.sourceId,
-      kind: 'ovulation_test',
+      kind: 'irregular_rhythm',
       startedAtMs: Date.parse('2026-08-18T10:00:00Z'),
       startedAtOffsetMinutes: 120,
-      endedAtMs: null,
-      endedAtOffsetMinutes: null,
+      endedAtMs: Date.parse('2026-08-18T10:30:00Z'),
+      endedAtOffsetMinutes: 120,
       localDate: '2026-08-18',
-      value: 'positive',
+      value: null,
       rawPayloadId: after[0]?.rawPayloadId,
     })
 
@@ -264,7 +270,7 @@ describe('runJob', () => {
         medicalDeviceInfo: { manufacturer: 'Acme', model: 'Watch 9' },
       },
     }
-    // A single local day, the same pattern the ovulation-test upsert test above uses, so the one
+    // A single local day, the same pattern the observation upsert test above uses, so the one
     // point is fetched (and therefore mapped) exactly once rather than by two overlapping windows.
     const args = {
       personId: 'p1', dataType: dataTypeById('electrocardiogram')!, timezone: AMS,

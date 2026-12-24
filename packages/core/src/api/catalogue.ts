@@ -118,7 +118,8 @@ export interface DataType {
   /**
    * Google has no such data type, so only the phone app can send it. `actions` is empty, which is
    * what keeps every Google path away from it; this flag is what tells it apart from `food`, whose
-   * `actions` are empty because it has no clock. `scope` and `filterMember` are never used for it.
+   * `actions` are empty because it has no clock, and from the write-only types of Group C.
+   * `scope` and `filterMember` are never used for it.
    */
   companionOnly?: true
 }
@@ -139,25 +140,12 @@ const NUTRITION = 'googlehealth.nutrition.readonly'
 // treated as a list of what exists. A re-read on 2026-09-08 found the document had grown from 18
 // scopes to 21 and now names all three; `googlehealth.nutrition.readonly` is still missing from it
 // and still real. The document corrects itself, so its silence dates rather than disproves.
+//
+// Real, and still not requested (oauth.ts): every type under them is one Google lets an app write
+// but not read. See Group C.
 const REPRODUCTIVE = 'googlehealth.reproductive_health.readonly'
 const SYMPTOMS = 'googlehealth.logged_symptoms.readonly'
 const MINDFULNESS = 'googlehealth.mindfulness.readonly'
-
-/**
- * Scopes a data type may declare that consent cannot carry.
- *
- * Empty, and the emptiness is the point. It briefly held NUTRITION on the reasoning that
- * `auth.oauth2.scopes` in the v4 discovery document names no readonly form for the category. That
- * reasoning was wrong: the console's Data Access page lists `googlehealth.nutrition.readonly` with
- * a Google-authored description (probe/findings/scopes.md), and hydration-log returned 33 real
- * points under it (probe/findings/field-map.md). The registry is incomplete, so its silence is not
- * evidence of absence.
- *
- * Kept rather than deleted because the guard test needs somewhere to put a scope that is genuinely
- * unreachable, and because a future entry here is a claim that must be measured against the
- * console rather than inferred from the discovery document.
- */
-export const UNGRANTABLE_SCOPES: readonly string[] = []
 
 /**
  * The cap on types that report many times a day. Cost is density multiplied by horizon, and
@@ -463,17 +451,23 @@ export const DATA_TYPES: readonly DataType[] = [
   // REPRODUCTIVE, SYMPTOMS, MINDFULNESS and IRN are declared above; this group was briefly cut to
   // IRN alone on the reasoning that the other three have no readonly scope, which was wrong the
   // same way NUTRITION's absence from auth.oauth2.scopes was wrong - all three are on the
-  // console's Data Access page with Google's own description, confirmed 2026-09-08, and all four
-  // scopes here are already requested (catalogue-scopes.test.ts).
-  listable('ovulation-test', 'ovulationTest', 'sample_time.physical_time', REPRODUCTIVE, '', '', 'result', { target: 'observations' }),
+  // console's Data Access page with Google's own description, confirmed 2026-09-08.
+  //
+  // A scope that exists turned out not to mean a type that can be read. On 2026-12-24 a live
+  // account answered 400 for the first four: "List is not supported for data type moods, but the
+  // following actions are supported: create, update, batchDelete", and Google's data types page
+  // lists the same three operations for each. Their actions are therefore empty, which keeps
+  // every Google path away from them. The entries stay so that an archive or an observation
+  // already naming one of these types still replays.
+  listable('ovulation-test', 'ovulationTest', 'sample_time.physical_time', REPRODUCTIVE, '', '', 'result', { target: 'observations', actions: [] }),
   // moods carries valences[] alongside moods[], a parallel array over the same instant. Only
   // moods[] becomes a row; pairing a mood with its valence is a second decision nothing has asked
   // for yet, so valences stays archived rather than guessed at - see mapObservations.ts.
-  listable('moods', 'moods', 'sample_time.physical_time', MINDFULNESS, '', '', 'moods', { target: 'observations' }),
-  listable('symptoms', 'symptoms', 'sample_time.physical_time', SYMPTOMS, '', '', 'symptoms', { target: 'observations' }),
+  listable('moods', 'moods', 'sample_time.physical_time', MINDFULNESS, '', '', 'moods', { target: 'observations', actions: [] }),
+  listable('symptoms', 'symptoms', 'sample_time.physical_time', SYMPTOMS, '', '', 'symptoms', { target: 'observations', actions: [] }),
   // interval.start_time, the same convention every other interval type but sleep uses. notes is
   // archived rather than stored: nothing has asked this table to hold free text yet.
-  listable('menstrual-period', 'menstrualPeriod', 'interval.start_time', REPRODUCTIVE, '', '', '', { target: 'observations' }),
+  listable('menstrual-period', 'menstrualPeriod', 'interval.start_time', REPRODUCTIVE, '', '', '', { target: 'observations', actions: [] }),
   // alertWindows[] and medicalDeviceInfo are archived rather than stored, for the same reason
   // notes is above - this type's own interval is the only thing mapObservations reads from it.
   //
