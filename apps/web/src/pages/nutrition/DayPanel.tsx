@@ -66,8 +66,8 @@ const kcalText = (kcal: number | null, language: string, t: Translate) => (kcal 
 
 /**
  * One day's panel, from the calories, the drinks and the food log: what the day came to, its foods by
- * meal with the total of its drinks (from the drinks, each drink instead), and putting right the day,
- * or one food or drink in its own line. The total and the state are the period's row, so they show at
+ * meal and its drinks (from the drinks, those alone), and putting right the day, or one food or drink
+ * in its own line. The total and the state are the period's row, so they show at
  * once; the entries are read when it opens. Key it by the day.
  */
 export function DayPanel({ localDate, row, of, source, overrides, corrections, onAnnotate, onClose }: {
@@ -124,22 +124,27 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
 
   const foodOut = (state === 'excluded' && !isEmptied) || food?.action === 'exclude'
   const isOut = of === 'drinks' ? drinksOut !== null : foodOut
-  // On a day excluded as a whole its entries are only listed.
-  const listed = (entries: Entry[]) => (isOut ? entries.map((entry) => ({ ...entry, target: null })) : entries)
-  const groups = day.data === undefined ? []
-    : of === 'drinks' ? [listed(day.data.drinks.map((drink) => drinkEntry(drink, language)))]
-      : day.data.meals.map(({ foods }) => listed(foods.map((one) => foodEntry(one, language, t))))
-  const entries = groups.flat()
+  // What is excluded as a whole is only listed.
+  const listed = (entries: Entry[], out: boolean) => (out ? entries.map((entry) => ({ ...entry, target: null })) : entries)
+  const drinksAmount = drinksOut !== null || (day.data !== undefined && day.data.drinks.length > 0 && day.data.drinks.every((drink) => drink.excludedBy !== null))
+    ? t('charts.absence.excluded')
+    : day.data === undefined || day.data.drinksMilliliters === null ? null : formatFigureValue(DRINKS, day.data.drinksMilliliters, language, t)
+  const drinksName = t('nutrition.period.drinks.label')
+  const groups = day.data === undefined ? [] : [
+    ...(of === 'drinks' ? [] : day.data.meals.map(({ meal, kcal, foods }) => ({
+      name: meal === null ? t('nutrition.period.panel.noMeal') : t(`nutrition.period.meals.${meal}`), amount: kcalText(kcal, language, t),
+      entries: listed(foods.map((one) => foodEntry(one, language, t)), foodOut),
+    }))),
+    ...(drinksAmount === null ? [] : [{
+      name: drinksName, amount: drinksAmount, entries: listed(day.data.drinks.map((drink) => drinkEntry(drink, language)), isOut || drinksOut !== null),
+    }]),
+  ]
+  const entries = groups.flatMap((group) => group.entries)
   const lineOf = (entry: Entry, index: number) => (
     <EntryLine key={entry.target?.targetKey ?? index} entry={entry} corrections={corrections} t={t}
       open={entry.target !== null && entry.target.targetKey === openEntry}
       onToggle={() => setOpenEntry((was) => (entry.target === null || was === entry.target.targetKey ? null : entry.target.targetKey))} />
   )
-  const drinksAmount = drinksOut !== null || (day.data !== undefined && day.data.drinks.length > 0 && day.data.drinks.every((drink) => drink.excludedBy !== null))
-    ? t('charts.absence.excluded')
-    : day.data === undefined || day.data.drinksMilliliters === null ? null : formatFigureValue(DRINKS, day.data.drinksMilliliters, language, t)
-  const drinksLine = drinksAmount !== null && <Line meal name={t('nutrition.period.drinks.label')} amount={drinksAmount} />
-
   const states = [foodState, drinksState, ...entries.map(({ target, excludedBy }) => (target === null ? null : corrections.stateOf(target.targetKey, excludedBy)))]
   const subtitle = state === 'partly' || state === 'confirmed' || state === 'excluded' ? t(`nutrition.period.panel.${state}`) : null
   const kcal = row?.kcal ?? null
@@ -162,21 +167,23 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
       onClose={onClose}>
       {entries.some(({ target, excludedBy }) => target !== null && excludedBy === null)
         && <p className="dash-caption day-foods-hint">{t('nutrition.period.panel.excludeHint')}</p>}
-      {day.data !== undefined ? entries.length > 0 && (
+      {day.data !== undefined ? groups.length > 0 && (
         // In the tab order, so the keyboard can scroll a long day.
         <div className="day-foods" role="group" aria-label={t(of === 'drinks' ? 'nutrition.period.panel.drinks' : 'nutrition.period.panel.foods')} tabIndex={0}>
-          {of === 'drinks' ? <div>{drinksLine}<ul>{groups[0]!.map(lineOf)}</ul></div>
-            : day.data.meals.map(({ meal, kcal }, index) => (
-              <div key={meal ?? 'none'}>
-                <Line meal name={meal === null ? t('nutrition.period.panel.noMeal') : t(`nutrition.period.meals.${meal}`)} amount={kcalText(kcal, language, t)} />
-                <ul>{groups[index]!.map(lineOf)}</ul>
-              </div>
-            ))}
+          {groups.map(({ name, amount, entries: lines }) => (
+            <div key={name}>
+              <Line meal name={name} amount={amount} />
+              {lines.length > 0 && <ul>{lines.map(lineOf)}</ul>}
+            </div>
+          ))}
         </div>
       )
-        : day.isError ? <ErrorState onRetry={() => void day.refetch()} error={day.error} />
-          : <Loading />}
-      {(of === 'calories' || entries.length === 0) && drinksLine}
+        : (
+          <>
+            {day.isError ? <ErrorState onRetry={() => void day.refetch()} error={day.error} /> : <Loading />}
+            {drinksAmount !== null && <Line meal name={drinksName} amount={drinksAmount} />}
+          </>
+        )}
     </PointPanel>
   )
 }

@@ -1930,7 +1930,7 @@
         "openDay": "View day",
         "openWeek": "View week",
         "about": "about {{value}}",
-        "foods": "What you ate",
+        "foods": "What you ate and drank",
         "drinks": "What you drank",
         "annotate": "Exclude the day or add a note",
         "excludeHint": "Tap a food or drink to exclude it",
