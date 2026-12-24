@@ -54,8 +54,9 @@ export interface StoredEvent {
 /** What a left out session was. `exerciseType` comes with kind exercise only. */
 export interface OverriddenSession {
   kind: 'sleep' | 'exercise' | 'ecg' | 'food'
-  startMs: number
-  startOffsetMinutes: number
+  /** Always sent by the server. The demo's recording holds no time for a food, only its day. */
+  startMs?: number
+  startOffsetMinutes?: number
   /** The day it is filed under, which for a night is the morning after its start. */
   localDate: string
   exerciseType?: string | null

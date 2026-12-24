@@ -809,8 +809,8 @@ const ROUTES: readonly RouteCase[] = [
     otherNeedle: 'leaked-food-999999',
     extraOwnAssertions: (body) => {
       expect(body).toEqual({
-        localDate: '2026-02-01', state: 'logged', kcal: 4240, overrideId: null, drinksMilliliters: null,
-        meals: [{ meal: 'lunch', kcal: 4240, foods: [{ name: 'own-food-ok', kcal: 4240 }] }],
+        localDate: '2026-02-01', state: 'logged', kcal: 4240, overrideId: null, drinksMilliliters: null, drinks: [],
+        meals: [{ meal: 'lunch', kcal: 4240, foods: [{ id: 'p1-food-2026-02-01', name: 'own-food-ok', kcal: 4240, excludedBy: null }] }],
       })
     },
   },

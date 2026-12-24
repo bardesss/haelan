@@ -49,11 +49,15 @@ export function Drinks({ data, overrides, span, onOpen, panel }: {
   const caption = chartCaption({ striped: false, weekly, band: band !== null, lastYear: false }, method, t)
   return (
     <Card span={span} label={label}>
-      <p className="drinks-value">
-        <span className="dash-headline-sm">{formatFigureValue(figure, figure.value, language, t)}</span>{' '}
-        <span className="figure-row-unit">{t('nutrition.period.aDay')}</span>
-      </p>
-      <p id={verdictId} className="detail-verdict">{periodVerdictLine(figure, language, t, { window: true }) ?? t('glance.usual.none')}</p>
+      {figure.value === null ? <p id={verdictId} className="workout-hero-line">{t('nutrition.period.drinks.allExcluded')}</p> : (
+        <>
+          <p className="drinks-value">
+            <span className="dash-headline-sm">{formatFigureValue(figure, figure.value, language, t)}</span>{' '}
+            <span className="figure-row-unit">{t('nutrition.period.aDay')}</span>
+          </p>
+          <p id={verdictId} className="detail-verdict">{periodVerdictLine(figure, language, t, { window: true }) ?? t('glance.usual.none')}</p>
+        </>
+      )}
       {(drawn || panel !== null) && (
         <div className="period-hero-strip drinks-chart">
           {drawn && (
@@ -71,9 +75,11 @@ export function Drinks({ data, overrides, span, onOpen, panel }: {
           {panel !== null && <div className="period-hero-panel">{panel}</div>}
         </div>
       )}
-      <p className="dash-caption">
-        {[t('nutrition.period.drinks.days', { count: figure.days }), t('nutrition.period.drinks.caption')].join(SEPARATOR)}
-      </p>
+      {figure.value !== null && (
+        <p className="dash-caption">
+          {[t('nutrition.period.drinks.days', { count: figure.days }), t('nutrition.period.drinks.caption')].join(SEPARATOR)}
+        </p>
+      )}
     </Card>
   )
 }

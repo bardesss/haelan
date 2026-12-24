@@ -1,4 +1,4 @@
-import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '@haelan/core/target-key'
+import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { ApiError } from '../api/apiError.js'
 import type { OverriddenSession } from '../data/useAnnotations.js'
 import type { Night } from '../data/useNights.js'
@@ -71,6 +71,9 @@ export interface Overlay {
   // or a night regardless of whether that session carries an override: affectedRangeFor needs its date
   // for a session-scope write, and the corrections list names the session by the rest.
   sessions: Map<string, OverriddenSession>
+  // localDate -> what was logged on it, recorded by every read of a Nutrition day: a food's id and a
+  // drink's instant name no day, and the period read lists neither.
+  nutritionDays: Map<string, NutritionDayData>
   // localDate -> the mood this session set, or null once cleared: the same explicit-null reason as
   // `aliases`, since a captured day can already carry a mood this session then clears.
   moods: Map<string, number | null>
@@ -89,6 +92,7 @@ export function createOverlay(): Overlay {
     aliases: new Map(),
     panelChoices: new Map(),
     sessions: new Map(),
+    nutritionDays: new Map(),
     moods: new Map(),
     presets: null,
   }
@@ -316,9 +320,10 @@ function composeEvents(params: URLSearchParams, body: unknown, overlay: Overlay)
  * demo visitor who excludes a workout and returns to Activity within `staleTime` used to see as a
  * row that forgot it was just excluded.
  *
- * `sample` has no equivalent read path to close the same way: nothing in this app reads one
- * intraday sample by itself the way `/sessions/:id` reads one session, so there is no captured
- * body this module could record an instant off before a `sample` write needs one.
+ * One food (`session`) or drink (`sample`) of the Nutrition page is found in the day it was read
+ * with. Any other `sample` has no equivalent read path: nothing in this app reads one intraday sample
+ * by itself the way `/sessions/:id` reads one session, so there is no captured body this module could
+ * record an instant off before a `sample` write needs one.
  */
 function affectedRangeFor(scope: string, targetKey: string, overlay: Overlay): AffectedRange | null {
   if (scope === 'day_metric') {
@@ -330,6 +335,9 @@ function affectedRangeFor(scope: string, targetKey: string, overlay: Overlay): A
       // and the shared 400 it answers with is the right answer for a demo write too.
       throw new ApiError('config', 400, `malformed day_metric target key: ${targetKey}`)
     }
+  }
+  for (const [localDate, day] of scope === 'day_metric' ? [] : overlay.nutritionDays) {
+    if (entryKeysOf(day).has(targetKey)) return { from: localDate, to: localDate }
   }
   if (scope === 'session') {
     let sessionId: string
@@ -398,7 +406,9 @@ function removeOverride(overrideId: string, overlay: Overlay): { id: string, aff
 function named(item: OverlayOverride, overlay: Overlay): OverlayOverride & { session?: OverriddenSession } {
   if (item.scope !== 'session') return item
   const session = overlay.sessions.get(parseSessionTarget(item.targetKey))
-  return session === undefined ? item : { ...item, session }
+  if (session !== undefined) return { ...item, session }
+  const food = [...overlay.nutritionDays].find(([, day]) => entryKeysOf(day).has(item.targetKey))
+  return food === undefined ? item : { ...item, session: { kind: 'food', localDate: food[0] } }
 }
 
 function composeOverrides(body: unknown, overlay: Overlay): unknown {
@@ -511,6 +521,76 @@ function composeWeightPeriod(body: unknown, overlay: Overlay): unknown {
 
 // ---- the nutrition page -------------------------------------------------------------------------
 
+const foodKeyOf = (id: string | null) => (id === null ? null : sessionTarget(id))
+const drinkKeyOf = ({ sourceId, utcMs }: NutritionDayData['drinks'][number]) => sampleTarget({ source: sourceId, metric: 'hydration', utcMs })
+const entryKeysOf = ({ meals, drinks }: NutritionDayData): Set<string | null> =>
+  new Set([...meals.flatMap((meal) => meal.foods.map((food) => foodKeyOf(food.id))), ...drinks.map(drinkKeyOf)])
+
+/** What this session excluded of a day, food by food and drink by drink: how many, and what the rest adds up to, null with nothing left. */
+interface EntriesOut { foods: number, kcal: number | null, drinks: number, milliliters: number | null }
+
+/** The day with what this session excluded one by one marked and taken off, rounded as the server does, or null where it excluded none of it. */
+function withoutEntries(day: NutritionDayData, overlay: Overlay): { day: NutritionDayData, out: EntriesOut } | null {
+  const ids = new Map([...overlay.overrides].filter(([, held]) => held.scope !== 'day_metric' && held.action === 'exclude').map(([id, held]) => [held.targetKey, id]))
+  const isOut = (key: string | null): key is string => key !== null && ids.has(key)
+  if (![...entryKeysOf(day)].some(isOut)) return null
+  const sum = (values: (number | null)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0)
+  const kept = <E extends { excludedBy: string | null }>(entries: E[]) => entries.filter((entry) => entry.excludedBy === null)
+  const total = (values: (number | null)[], step: number) => (values.every((value) => value === null) ? null : Math.round(sum(values) / step) * step)
+  const meals = day.meals.map((meal) => {
+    const foods = meal.foods.map((food) => { const key = foodKeyOf(food.id); return isOut(key) ? { ...food, excludedBy: ids.get(key)! } : food })
+    return { ...meal, foods, kcal: total(kept(foods).map((food) => food.kcal), 1) }
+  })
+  const drinks = day.drinks.map((drink) => (isOut(drinkKeyOf(drink)) ? { ...drink, excludedBy: ids.get(drinkKeyOf(drink))! } : drink))
+  const foods = meals.flatMap((meal) => meal.foods)
+  // Added up again from what is left: taken off the rounded total it could be a step out.
+  const out: EntriesOut = {
+    foods: foods.length - kept(foods).length, kcal: total(kept(foods).map((food) => food.kcal), 10),
+    drinks: drinks.length - kept(drinks).length, milliliters: total(kept(drinks).map((drink) => drink.milliliters), 100),
+  }
+  return { out, day: {
+    ...day, meals, drinks,
+    ...(out.foods > 0 && { kcal: out.kcal }), ...(foods.length > 0 && out.foods === foods.length && { state: 'excluded' as const }),
+    ...(out.drinks > 0 && { drinksMilliliters: out.milliliters }),
+  } }
+}
+
+/** The period with each day's foods and drinks this session excluded one by one taken off its row and its bars. */
+function withoutPeriodEntries(data: NutritionPeriodData, overlay: Overlay): { data: NutritionPeriodData, noFood: string[], noDrinks: string[] } {
+  const changed = [...overlay.nutritionDays].flatMap(([localDate, recorded]) => {
+    const composed = withoutEntries(recorded, overlay)
+    return composed === null ? [] : [{ localDate, ...composed }]
+  })
+  if (changed.length === 0) return { data, noFood: [], noDrinks: [] }
+  const food = new Map(changed.filter(({ out }) => out.foods > 0).map(({ localDate, out }) => [localDate, out]))
+  const drunk = new Map(changed.filter(({ out }) => out.drinks > 0).map(({ localDate, out }) => [localDate, out.milliliters]))
+  const noFood = changed.filter(({ day }) => day.state === 'excluded').map(({ localDate }) => localDate)
+  const noDrinks = changed.filter(({ day }) => day.drinks.length > 0 && day.drinks.every((drink) => drink.excludedBy !== null)).map(({ localDate }) => localDate)
+  // Only a day that counts has a value to change; one with nothing left is emptied by the caller.
+  const drawn = (figure: PeriodFigure, left: (localDate: string) => number | null | undefined): PeriodFigure =>
+    ({ ...figure, daily: figure.daily.map((day) => (day.value === null ? day : { ...day, value: left(day.from) ?? day.value })) })
+  const kcalOf = (localDate: string) => food.get(localDate)?.kcal
+  const { calories, drinks } = data
+  const figure = calories === null ? null : drawn(calories.figure, kcalOf)
+  return {
+    noFood, noDrinks,
+    data: {
+      ...data,
+      log: data.log.map((row) => {
+        const out = food.get(row.localDate)
+        if (out === undefined) return row
+        return noFood.includes(row.localDate) ? { ...row, kcal: null, entries: 0, state: 'excluded' as const }
+          : { ...row, kcal: out.kcal, entries: row.entries - out.foods }
+      }),
+      calories: calories === null || figure === null || food.size === 0 ? calories : {
+        ...calories, figure, high: highestOf(figure),
+        partly: calories.partly.map((day) => ({ ...day, value: kcalOf(day.localDate) ?? day.value })),
+      },
+      drinks: drinks === null || drunk.size === 0 ? drinks : { ...drinks, figure: drawn(drinks.figure, (localDate) => drunk.get(localDate)) },
+    },
+  }
+}
+
 /** Empties the excluded days. With no day left there is no average either, as on the server. */
 function withoutFigureDays(figure: PeriodFigure, excluded: ReadonlyMap<string, string>): PeriodFigure {
   if (!figure.daily.some((day) => day.value !== null && excluded.has(day.from))) return figure
@@ -530,14 +610,20 @@ const highestOf = ({ daily }: PeriodFigure): PeriodHigh | null => daily.reduce<P
  * the panel needs to say so and to offer "Put back" or "Undo". The limit is the weight page's: the
  * averages, shares, usual, nutrients and weeks stay as recorded, because only the server averages and judges.
  * The one exception is in caloriesLeft: a recording without an average has none to keep.
+ *
+ * A food or drink excluded by itself comes off its day's row and its calorie or drink bar; a day with
+ * none left is emptied as an excluded one is, though no override stands on the day.
  */
-function composeNutritionPeriod(data: NutritionPeriodData, overlay: Overlay): NutritionPeriodData {
+function composeNutritionPeriod(recorded: NutritionPeriodData, overlay: Overlay): NutritionPeriodData {
+  const { data, noFood, noDrinks } = withoutPeriodEntries(recorded, overlay)
   const exclusions = dayMetricOverrides(overlay)
   const food = exclusions.get('nutrition') ?? new Map<string, string>()
   const drunk = exclusions.get('hydration') ?? new Map<string, string>()
   const confirmed = dayMetricOverrides(overlay, 'confirm').get('nutrition') ?? new Map<string, string>()
-  const hasFood = data.log.some(({ localDate }) => food.has(localDate) || confirmed.has(localDate))
-  const hasDrinks = data.drinks?.figure.daily.some((day) => day.value !== null && drunk.has(day.from)) === true
+  const emptied = new Map([...food, ...noFood.map((localDate) => [localDate, ''] as const)])
+  const dry = new Map([...drunk, ...noDrinks.map((localDate) => [localDate, ''] as const)])
+  const hasFood = data.log.some(({ localDate }) => emptied.has(localDate) || confirmed.has(localDate))
+  const hasDrinks = data.drinks?.figure.daily.some((day) => day.value !== null && dry.has(day.from)) === true
   if (!hasFood && !hasDrinks) return data
 
   const log = data.log.map((row) => {
@@ -545,22 +631,26 @@ function composeNutritionPeriod(data: NutritionPeriodData, overlay: Overlay): Nu
     if (excludedBy !== undefined) return { ...row, kcal: null, state: 'excluded' as const, overrideId: excludedBy }
     const confirmedBy = confirmed.get(row.localDate)
     if (confirmedBy === undefined) return row
+    if (noFood.includes(row.localDate)) return { ...row, overrideId: confirmedBy }
     // Today counts once it is over, whatever was said of it.
     return { ...row, state: row.state === 'today' ? row.state : 'confirmed' as const, overrideId: confirmedBy }
   })
-  const left = (figure: PeriodFigure) => withoutFigureDays(figure, food)
+  const left = (figure: PeriodFigure) => withoutFigureDays(figure, emptied)
   const { calories, macros, meals } = data
   const protein = macros === null ? null : left(macros.protein)
   const mealFigures = meals === null ? [] : meals.meals.map((meal) => ({ ...meal, figure: left(meal.figure) }))
-  const drinks = data.drinks === null ? null : { ...data.drinks, figure: withoutFigureDays(data.drinks.figure, drunk) }
+  const drinks = data.drinks === null ? null : {
+    ...data.drinks, figure: withoutFigureDays(data.drinks.figure, dry),
+    excludedDays: [...data.drinks.excludedDays, ...data.drinks.figure.daily.map((day) => day.from).filter((from) => noDrinks.includes(from) && !drunk.has(from))].sort(),
+  }
   return {
     ...data,
     log,
-    calories: calories === null || !log.some((row) => row.kcal !== null) ? null : caloriesLeft(calories, food, confirmed),
+    calories: calories === null || !log.some((row) => row.kcal !== null) ? null : caloriesLeft(calories, emptied, confirmed),
     macros: macros === null || protein === null || protein.value === null ? null
       : { ...macros, protein, carbs: left(macros.carbs), fat: left(macros.fat) },
     meals: meals === null || mealFigures.every(({ figure }) => figure.value === null) ? null : { ...meals, meals: mealFigures },
-    drinks: drinks === null || drinks.figure.value === null ? null : drinks,
+    drinks: drinks === null || (drinks.figure.value === null && drinks.excludedDays.length === 0) ? null : drinks,
     nutrients: log.some(({ state }) => state === 'logged' || state === 'confirmed') ? data.nutrients : [],
   }
 }
@@ -597,7 +687,9 @@ function caloriesLeft(calories: Calories, excluded: ReadonlyMap<string, string>,
 }
 
 /** The open day, in step with its row above. Its foods stay listed on an excluded day, as the server keeps them. */
-function composeNutritionDay(localDate: string, day: NutritionDayData, overlay: Overlay): NutritionDayData {
+function composeNutritionDay(localDate: string, recorded: NutritionDayData, overlay: Overlay): NutritionDayData {
+  overlay.nutritionDays.set(localDate, recorded)
+  const day = withoutEntries(recorded, overlay)?.day ?? recorded
   const exclusions = dayMetricOverrides(overlay)
   const excludedBy = exclusions.get('nutrition')?.get(localDate)
   const confirmedBy = dayMetricOverrides(overlay, 'confirm').get('nutrition')?.get(localDate)
@@ -605,7 +697,7 @@ function composeNutritionDay(localDate: string, day: NutritionDayData, overlay: 
   // A day without foods has no state to change.
   if (day.state !== null && excludedBy !== undefined) composed = { ...day, state: 'excluded', kcal: null, overrideId: excludedBy }
   else if (day.state !== null && confirmedBy !== undefined) {
-    composed = { ...day, state: day.state === 'today' ? day.state : 'confirmed', overrideId: confirmedBy }
+    composed = { ...day, state: day.state === 'today' || day.state === 'excluded' ? day.state : 'confirmed', overrideId: confirmedBy }
   }
   return exclusions.get('hydration')?.has(localDate) === true ? { ...composed, drinksMilliliters: null } : composed
 }

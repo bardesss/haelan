@@ -379,7 +379,7 @@ describe('the open panel', () => {
   ])('excludes what it was opened from: %s', async (_name, metric, open) => {
     await page({ period: NUTRITION_MONTH })
     open()
-    press(button('Exclude or add a note'))
+    press(button('Exclude the day or add a note'))
     expect(panels()).toHaveLength(0)
     expect(container.querySelector('.annotate-panel h2')?.textContent).toBe(`${metric} on Dec 22, 2026`)
   })
@@ -439,14 +439,14 @@ const override = (id: string, localDate: string, action: string, metric = 'nutri
 const EXCLUSION = override('excluded-1', EXCLUDED, 'exclude')
 const applied = (id: string, localDate: string) => ({ id, affected: { from: localDate, to: localDate }, applied: true })
 
-describe('the focus, through "Exclude or add a note"', () => {
+describe('the focus, through "Exclude the day or add a note"', () => {
   const DAY = '2026-12-22'
   const barOf = (label: string) =>
     [...cardFor(label)!.querySelectorAll<HTMLButtonElement>('.chart-keys button')].find((one) => one.getAttribute('aria-label')?.includes('Dec 22'))
   const dialog = () => container.querySelector<HTMLElement>('.annotate-panel')
   const openDialog = (opener: HTMLElement) => {
     act(() => { opener.focus(); opener.click() })
-    const annotate = button('Exclude or add a note')!
+    const annotate = button('Exclude the day or add a note')!
     act(() => { annotate.focus(); annotate.click() })
     expect(dialog()).not.toBeNull()
     // Nothing under the dialog takes it meanwhile.
@@ -472,7 +472,7 @@ describe('the focus, through "Exclude or add a note"', () => {
     })
     const after = (metric === 'nutrition'
       ? { ...monthWith(DAY, { state: 'excluded', overrideId: 'o3' }), calories: without(NUTRITION_MONTH.calories) }
-      : { ...NUTRITION_MONTH, drinks: without(NUTRITION_MONTH.drinks as NutritionPeriodData['calories']) }) as NutritionPeriodData
+      : { ...NUTRITION_MONTH, drinks: without(NUTRITION_MONTH.drinks as unknown as NutritionPeriodData['calories']) }) as NutritionPeriodData
     const { calls, settle } = await page({
       period: () => (excluded ? after : NUTRITION_MONTH),
       overrides: () => (excluded ? [override('o3', DAY, 'exclude', metric)] : []),

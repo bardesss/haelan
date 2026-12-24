@@ -320,6 +320,16 @@ describe('every scope renders a complete row', () => {
     expect(html()).not.toContain('s1')
   })
 
+  // The demo's recording knows a food's day and no time.
+  it('says the day alone of a food that comes without its time', async () => {
+    stubFetch([{ ...SESSION, session: { kind: 'food', localDate: '2026-08-18' } }])
+    const c = mount(<OverrideList />)
+    await flush(c, html)
+
+    const [, target, , , date] = cells(rows()[0]!)
+    expect([target, date]).toEqual(['Food', '2026-08-18'])
+  })
+
   it.each([
     ['en', 'Recording not found', 'Date unknown', 'Remove'], ['nl', 'Opname niet gevonden', 'Datum onbekend', 'Verwijder'],
   ])('says in %s that a session is not there any more, with a button of its own for each', async (lng, name, when, remove) => {

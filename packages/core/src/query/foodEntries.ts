@@ -1,10 +1,17 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { daily, overrides, samples, sessions, sources } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { foodAttrsFrom } from '../api/mapFood.ts'
 import type { FoodAttrs } from '../api/mapFood.ts'
+import { isUnnamedFood } from '../api/mapSessions.ts'
 import { pickFoodSource } from '../derive/food.ts'
+import { localDateOf, widenedUtcWindow } from '../derive/localDay.ts'
+import { selectHourWinners } from '../derive/merge.ts'
+import { applyToSamples } from '../derive/overrides.ts'
+import type { SampleLike } from '../derive/rollup.ts'
+import { parseSampleTarget, parseSessionTarget, sampleTarget } from '../derive/targetKey.ts'
 import { MERGED_SOURCE, PROVIDER_SOURCE } from '../derive/rollup.ts'
 import { COMPANION_SOURCE, RawArchive } from '../store/rawArchive.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
@@ -13,33 +20,38 @@ import { dayMetricNotExcluded } from './dayExclusion.ts'
 /**
  * The SQL behind the Nutrition reads: which foods and drinks are stored, not what they add up to.
  *
- * - **Session kinds:** `food` only. Drinks are not sessions: they come from the `hydration` rows of
- *   `daily`, and from `samples` where the question is only whether there are any.
- * - **Override actions:** `exclude`. A food thrown out by itself is left out, and so is an excluded
- *   day of `hydration` in the last date. An excluded day of `nutrition` keeps its foods here, since
+ * - **Session kinds:** `food` only. Drinks are not sessions: their totals come from the `hydration`
+ *   rows of `daily`, and `samples` say which there are.
+ * - **Override actions:** `exclude`. A food or a drink thrown out by itself counts nowhere. A day lists
+ *   it with the override that did it, and a day with nothing left counts 0 foods. It still decides
+ *   which source its day or its hour is read from, as in derivation. An excluded day of `hydration`
+ *   is left out of the last date. An excluded day of `nutrition` keeps its foods here, since
  *   the log lists that day; the callers leave it out of every average. `readStoredIntake` honours
- *   none, because it asks what is stored. There is no `correct` for a session or a day, and
- *   `confirm` changes no row.
+ *   none, because it asks what is stored. `correct` changes a drink's amount and exists for no food
+ *   or day, and `confirm` changes no row.
  * - **Thinned:** no. Every entry.
  */
 
-/** One person's foods, less any thrown out by itself, which derivation does not count either. */
+/** One person's foods, those thrown out by themselves included. */
 const foodsOf = (personId: string, source: string | undefined) => and(
   eq(sessions.personId, personId),
   eq(sessions.kind, 'food'),
   source === undefined ? undefined : eq(sessions.sourceId, source),
+)
+
+/** Whether a food was not thrown out by itself. Derivation does not count one that was either. */
+const isKept = (personId: string): SQL =>
   // Not correlated, so the overrides are read once. IS NOT NULL because NOT IN is never true
   // against a list holding a null.
   sql`${sessions.id} NOT IN (SELECT json_extract(${overrides.targetKey}, '$.session') FROM ${overrides}
     WHERE ${overrides.personId} = ${personId} AND ${overrides.scope} = 'session' AND ${overrides.action} = 'exclude'
-    AND json_extract(${overrides.targetKey}, '$.session') IS NOT NULL)`,
-)
+    AND json_extract(${overrides.targetKey}, '$.session') IS NOT NULL)`
 
-/** Counted in SQL: a year holds thousands of entries, and only the day read needs what is in them. */
+/** The foods that count, 0 on a day whose every food was thrown out. Counted in SQL: a year holds thousands of entries, and only the day read needs what is in them. */
 export function readFoodCounts(
   db: DbOrTx, input: { personId: string, from: string, to: string, source?: string },
 ): Map<string, number> {
-  const rows = db.select({ localDate: sessions.localDate, sourceId: sessions.sourceId, entries: count() }).from(sessions)
+  const rows = db.select({ localDate: sessions.localDate, sourceId: sessions.sourceId, entries: count(sql`CASE WHEN ${isKept(input.personId)} THEN 1 END`) }).from(sessions)
     .where(and(foodsOf(input.personId, input.source), gte(sessions.localDate, input.from), lte(sessions.localDate, input.to)))
     .groupBy(sessions.localDate, sessions.sourceId).orderBy(asc(sessions.localDate)).all()
   const byDate = new Map<string, Map<string, number>>()
@@ -52,18 +64,78 @@ export function readFoodCounts(
   return new Map([...byDate].map(([localDate, bySource]) => [localDate, bySource.get(pickFoodSource([...bySource.keys()], priority)!)!]))
 }
 
-export function readFoodsOn(db: DbOrTx, input: { personId: string, localDate: string, source?: string }): FoodAttrs[] {
+const exclusionsBy = (db: DbOrTx, personId: string, scope: 'session' | 'sample') => db.select().from(overrides)
+  .where(and(eq(overrides.personId, personId), eq(overrides.scope, scope), eq(overrides.action, 'exclude'))).all()
+
+export interface LoggedFood extends FoodAttrs {
+  /** The session an override names, or null for a food that came without an ID of its own (isUnnamedFood). */
+  id: string | null
+  /** The override that threw it out by itself, which is what undoes that. */
+  excludedBy: string | null
+}
+
+export function readFoodsOn(db: DbOrTx, input: { personId: string, localDate: string, source?: string }): LoggedFood[] {
   // The id settles foods logged at the same moment, as it does in readSessions.
-  const rows = db.select({ sourceId: sessions.sourceId, attrs: sessions.attrs }).from(sessions)
+  const rows = db.select({ id: sessions.id, externalId: sessions.externalId, sourceId: sessions.sourceId, attrs: sessions.attrs }).from(sessions)
     .where(and(foodsOf(input.personId, input.source), eq(sessions.localDate, input.localDate)))
     .orderBy(asc(sessions.startMs), asc(sessions.id)).all()
   const picked = pickFoodSource(rows.map((row) => row.sourceId), loadPriority(db, input.personId))
-  return rows.filter((row) => row.sourceId === picked).map((row) => foodAttrsFrom(row.attrs))
+  const thrownOut = new Map(exclusionsBy(db, input.personId, 'session').map((row) => [parseSessionTarget(row.targetKey), row.id]))
+  return rows.filter((row) => row.sourceId === picked).map((row) => ({
+    ...foodAttrsFrom(row.attrs), id: isUnnamedFood(row.externalId) ? null : row.id, excludedBy: thrownOut.get(row.id) ?? null,
+  }))
 }
+
+export interface LoggedDrink {
+  /** With `utcMs`, what an override names it by. */
+  sourceId: string
+  utcMs: number
+  tzOffsetMinutes: number
+  milliliters: number
+  excludedBy: string | null
+}
+
+/**
+ * The drinks of each day in the order they were drunk: one source's, or those of the source each hour
+ * is counted from, chosen with the ones thrown out still in it, as derivation does.
+ */
+export function readDrinks(db: DbOrTx, input: { personId: string, from: string, to: string, source?: string }): Map<string, LoggedDrink[]> {
+  const byDate = new Map<string, LoggedDrink[]>()
+  const keys = new SampleKeys(db)
+  const personRef = keys.personRefIfKnown(input.personId)
+  const metricRef = keys.metricRefIfKnown('hydration')
+  if (personRef === undefined || metricRef === undefined) return byDate
+  const stored = db.select().from(samples).where(and(
+    eq(samples.personRef, personRef), eq(samples.metricRef, metricRef),
+    gte(samples.utcMs, widenedUtcWindow(input.from).start), lte(samples.utcMs, widenedUtcWindow(input.to).end),
+  )).orderBy(asc(samples.utcMs)).all().map((row) => keys.sampleText(row))
+  const corrections = db.select().from(overrides)
+    .where(and(eq(overrides.personId, input.personId), eq(overrides.scope, 'sample'), eq(overrides.action, 'correct'))).all()
+  // Its own source beside the one selectHourWinners renames to merged.
+  const rows = applyToSamples(stored, corrections).map((row) => ({ ...row, from: row.sourceId }))
+  const listed = input.source === undefined ? selectHourWinners(rows, loadPriority(db, input.personId)).winning
+    : rows.filter((row) => row.from === input.source)
+  const thrownOut = new Map(exclusionsBy(db, input.personId, 'sample').map((row) => [sampleTarget(parseSampleTarget(row.targetKey)), row.id]))
+  for (const { from, metric, utcMs, tzOffsetMinutes, value } of listed.sort((a, b) => a.utcMs - b.utcMs)) {
+    const localDate = localDateOf(utcMs, tzOffsetMinutes)
+    if (value === null || localDate < input.from || localDate > input.to) continue
+    const drink = { sourceId: from, utcMs, tzOffsetMinutes, milliliters: value, excludedBy: thrownOut.get(sampleTarget({ source: from, metric, utcMs })) ?? null }
+    const day = byDate.get(localDate)
+    if (day) day.push(drink)
+    else byDate.set(localDate, [drink])
+  }
+  return byDate
+}
+
+/** Whether any drink was thrown out by itself, which most people never do: it saves reading a period's drinks. */
+export const hasDrinksOut = (db: DbOrTx, personId: string): boolean => db.select({ id: overrides.id }).from(overrides).where(and(
+  eq(overrides.personId, personId), eq(overrides.scope, 'sample'), eq(overrides.action, 'exclude'),
+  sql`json_extract(${overrides.targetKey}, '$.metric') = 'hydration'`,
+)).limit(1).get() !== undefined
 
 export function readLastIntakeDate(db: DbOrTx, input: { personId: string, to: string, source?: string }): string | null {
   const food = db.select({ localDate: sessions.localDate }).from(sessions)
-    .where(and(foodsOf(input.personId, input.source), lte(sessions.localDate, input.to)))
+    .where(and(foodsOf(input.personId, input.source), isKept(input.personId), lte(sessions.localDate, input.to)))
     .orderBy(desc(sessions.localDate)).limit(1).get()
   const drink = db.select({ localDate: daily.localDate }).from(daily).where(and(
     eq(daily.personId, input.personId), eq(daily.metric, 'hydration'), lte(daily.localDate, input.to), isNotNull(daily.value),
