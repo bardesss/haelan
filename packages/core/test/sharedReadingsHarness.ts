@@ -18,6 +18,7 @@ import { SettingsStore } from '../src/store/settings.ts'
 import { HealthClient } from '../src/api/client.ts'
 import { mapWindowSamples } from '../src/api/mapSamples.ts'
 import { DATA_TYPES, DEFAULT_USER_HORIZON_DAYS, dataTypeById } from '../src/api/catalogue.ts'
+import { archiveAgainIfChanged } from '../src/sync/repeatedAnswer.ts'
 import { runSync } from '../src/sync/runSync.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
@@ -126,14 +127,19 @@ export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', p
         const records = new CompanionRecords(tx)
         const sourceId = sources.resolve(personId, dataSource, clock, tx)
         records.lift(personId, ids)
-        const { id: payloadId } = new RawArchive(tx).put({
+        const put = new RawArchive(tx).put({
           personId, dataType: type, requestParams: { source: COMPANION_SOURCE, dataType: type, dataSource: sourceId },
           windowStartMs: Math.min(...times), windowEndMs: Math.max(...times) + 1, fetchedAtMs: clock,
           httpStatus: 200, body, deduplicate: ids.length > 0 ? 'latest' : 'any',
         })
-        const rows = mapWindowSamples({
-          dataType: t, personId, resolveSource: () => sourceId, pages: [{ body, rawPayloadId: payloadId }],
+        const rowsFrom = (rawPayloadId: string) => mapWindowSamples({
+          dataType: t, personId, resolveSource: () => sourceId, pages: [{ body, rawPayloadId }],
         })
+        const again = archiveAgainIfChanged(tx, {
+          personId, dataType: t, fetchEpisodeId: `upload ${clock}`, keys,
+          repeated: put.deduplicated ? [{ payloadId: put.id, atMs: clock }] : [], rows: () => rowsFrom(put.id),
+        })
+        const rows = rowsFrom(again.get(put.id) ?? put.id)
         for (const row of rows) {
           const refs = keys.sampleRefs(row)
           tx.insert(samples).values(refs).onConflictDoUpdate({

@@ -77,3 +77,104 @@ describe('a deletion counts from its own time', () => {
     h.expectRebuildEqualsLive()
   })
 })
+
+describe('an answer that comes again and changes a reading', () => {
+  const PHONE = ['0 2026-08-17T06:00 81000']
+  const GOOGLE = ['0 2026-08-17T06:00 80000']
+
+  it.each(['the phone', 'Google'])('phone and Google disagree about a value at one moment, %s first', async (first) => {
+    open('weight')
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    if (first === 'Google') await h.sync()
+    h.upload([['a', { at: MONDAY, value: 81_000 }]])
+    if (first === 'Google') h.expectRebuildEqualsLive()
+    await h.sync()
+    expect(h.readings()).toEqual(GOOGLE)
+    h.expectRebuildEqualsLive()
+    const rows = h.archivedRows()
+    await h.sync()
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows)
+    h.expectRebuildEqualsLive()
+  })
+
+  it('a reading without a name that Google lists again after a deletion took its row', async () => {
+    open('weight')
+    h.googleHasUnnamed({ at: MONDAY, value: 80_000 })
+    await h.sync()
+    h.upload([['a', { at: MONDAY, value: 81_000 }]])
+    h.phoneDeletes('a')
+    expect(h.readings()).toEqual([])
+    await h.sync()
+    expect(h.readings()).toEqual(GOOGLE)
+    h.expectRebuildEqualsLive()
+  })
+
+  it('a weight that moved, a day that failed, and a weight that moved back', async () => {
+    open('weight')
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    await h.sync()
+    h.googleHas('g', { at: TUESDAY, value: 80_000 })
+    // Monday's list fails, so Monday's newest answer still names the weight.
+    await h.sync('2026-08-16T22')
+    expect(h.readings()).toEqual(['0 2026-08-18T06:00 80000'])
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    await h.sync()
+    expect(h.readings()).toEqual(GOOGLE)
+    h.expectRebuildEqualsLive()
+  })
+
+  it.each([
+    ['a phone upload', 'a'], ['a phone upload without ids', null],
+  ])('%s sent again after Google wrote another value', async (_, id) => {
+    open('weight')
+    const sent: Parameters<Household['upload']>[0] = [[id, { at: MONDAY, value: 81_000 }]]
+    h.upload(sent)
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    await h.sync()
+    expect(h.readings()).toEqual(GOOGLE)
+    h.upload(sent)
+    expect(h.readings()).toEqual(PHONE)
+    h.expectRebuildEqualsLive()
+    const rows = h.archivedRows()
+    h.upload(sent)
+    expect(h.archivedRows()).toBe(rows)
+  })
+
+  it('a phone upload without ids sent again after a deletion took its row', () => {
+    open('weight')
+    h.upload([[null, { at: MONDAY, value: 81_000 }]])
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.phoneDeletes('a')
+    expect(h.readings()).toEqual([])
+    h.upload([[null, { at: MONDAY, value: 81_000 }]])
+    expect(h.readings()).toEqual(PHONE)
+    h.expectRebuildEqualsLive()
+  })
+
+  it('two entries at one moment in an unchanged day archive nothing', async () => {
+    open('hydration-log')
+    h.googleHas('small', { at: MONDAY, value: 200 })
+    h.googleHas('large', { at: MONDAY, value: 300 })
+    await h.sync()
+    const rows = h.archivedRows()
+    await h.sync()
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows)
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 300'])
+  })
+
+  // The pages of one call are mapped together, so a page that is archived again takes the others along.
+  it('a day of several pages is archived again whole', async () => {
+    open('weight')
+    h.google.pageSize = 1
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    h.googleHas('later', { at: '2026-08-17T07:00:00Z', value: 80_500 })
+    await h.sync()
+    h.upload([['a', { at: MONDAY, value: 81_000 }]])
+    const rows = h.archivedRows()
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows + 2)
+    h.expectRebuildEqualsLive()
+  })
+})

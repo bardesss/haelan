@@ -46,7 +46,7 @@ function buildDeps(ctx: TestDatabase): {
         client.failNextWith = null
         throw error
       }
-      return { payloadIds: [], pointCount: 0, unreadablePages: client.unreadablePages ?? 0, pagesFetched: 1, attempts: 1, lastRetriedStatus: null }
+      return { payloadIds: [], repeated: [], fetchEpisodeId: 'call', pointCount: 0, unreadablePages: client.unreadablePages ?? 0, pagesFetched: 1, attempts: 1, lastRetriedStatus: null }
     },
   }
   const deps = {

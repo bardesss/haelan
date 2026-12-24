@@ -27,13 +27,14 @@ export interface PutInput {
    * otherwise archives the body as a row of its own. For a companion upload carrying record ids,
    * where a later upload can move a record and an identical one can move it back: replay
    * applies each row once, at its own place in fetch order, so a move back deduplicated onto an
-   * older row would never be replayed. An identical re-send of the newest body changes nothing
-   * a replay could see, so it still deduplicates.
+   * older row would never be replayed. An identical re-send of the newest body still deduplicates.
+   * When it changes a reading all the same, because Google or a deletion came between, the caller
+   * stores it with `repeat`.
    *
    * 'window' is the same rule for a Google list page: a 200 deduplicates only onto the newest 200
    * row of the same person, data type, both window bounds and requestParams `pageToken`, so an
    * answer that returns to an earlier state is replayed and an unchanged re-fetch still stores
-   * nothing. A row fetched at or before the person's current connection to Google does not count: it
+   * nothing, unless writing it changes a reading (see `repeat`). A row fetched at or before the person's current connection to Google does not count: it
    * may be another account's, so the first answer after a reconnect gets a row of its own, and its
    * fetch time says the entries in it were listed again. A non-200 is deduplicated as under 'any'.
    */
@@ -155,6 +156,26 @@ export class RawArchive {
     )).get()
     if (!existing) throw new TransientError('insert conflicted but no existing row found')
     return { id: existing.id, deduplicated: true }
+  }
+
+  /**
+   * Stores the answer of one archived row again, as a row of its own at `fetchedAtMs`, and answers
+   * its id. For a repeated answer that changed a stored reading: a replay applies each row once, at
+   * its own time, so this time needs one too. See archiveAgainIfChanged.
+   */
+  repeat(input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }): string {
+    const row = this.#db.select().from(rawPayloads)
+      .where(and(eq(rawPayloads.id, input.payloadId), eq(rawPayloads.personId, input.personId))).get()
+    if (!row) throw new ConfigError(`raw payload ${input.payloadId} not found for person ${input.personId}`)
+    const id = randomUUID()
+    // Left out so a trigger gives the copy a ref of its own, as it does for a row from put.
+    const { ref: _, ...answer } = row
+    this.#db.insert(rawPayloads).values({
+      ...answer, id, fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
+      // As put does for a row that must not be deduplicated onto an older one.
+      bodyHash: `${row.bodyHash.split(':')[0]}:${id}`,
+    }).run()
+    return id
   }
 
   /** The row listFor would list last among `input`'s person, data type, source and data source. */

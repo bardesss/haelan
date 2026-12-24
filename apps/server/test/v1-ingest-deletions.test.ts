@@ -227,6 +227,30 @@ describe('a rebuild after companion moves ends where live did', () => {
     expect(rebuilt).toEqual(live)
   })
 
+  it('an upload without ids sent again after a deletion took its reading', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const unnamed = [samplePoint({
+      payloadKey: 'weight', valuePath: 'weightGrams', value: '81000', physicalTime: '2026-08-17T07:00:00Z',
+    })]
+    const first = await ingest(token, 'weight', unnamed)
+    harness.clock.nowMs += 60_000
+    await ingest(token, 'weight', [weightAt('2026-08-17T07:00:00Z', 'hc-weight-1')])
+    harness.clock.nowMs += 60_000
+    await remove(token, 'weight', ['hc-weight-1'])
+    harness.clock.nowMs += 60_000
+    const again = await ingest(token, 'weight', unnamed)
+    expect(again.json()).toMatchObject({ deduplicated: false, rowsWritten: 1 })
+    expect((again.json() as { payloadId: string }).payloadId).not.toBe((first.json() as { payloadId: string }).payloadId)
+    harness.clock.nowMs += 60_000
+    // Nothing between it and the last one, so this one is not kept.
+    expect((await ingest(token, 'weight', unnamed)).json()).toMatchObject({ deduplicated: true })
+    expect(harness.app.haelan.instance.db.select().from(schema.rawPayloads).all()).toHaveLength(3)
+    const { live, rebuilt } = await liveThenRebuilt()
+    expect((live as { samples: { value: number }[] }).samples.map((r) => r.value)).toEqual([81_000])
+    expect(rebuilt).toEqual(live)
+  })
+
   it('a weight deleted and then restored under the same id at another time', async () => {
     harness = await withServer()
     const token = await harness.signIn()

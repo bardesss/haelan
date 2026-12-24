@@ -46,6 +46,22 @@ describe('RawArchive', () => {
     expect(() => archive.getBody('p2', id)).toThrow(/not found/)
   })
 
+  it('repeats an archived answer as a row of its own, at its own time', () => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10, fetchEpisodeId: 'one', deduplicate: 'window' })
+    const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    expect(archive.getBody('p1', again)).toBe(body)
+    expect(archive.listFor('p1')).toMatchObject([
+      { id, fetchedAtMs: 10, fetchEpisodeId: 'one' },
+      { id: again, fetchedAtMs: 20, fetchEpisodeId: 'two', windowStartMs: 1000, windowEndMs: 2000, requestParams: '{"filter":"x"}' },
+    ])
+    const refs = db.select({ ref: rawPayloads.ref }).from(rawPayloads).all().map((r) => r.ref)
+    expect(new Set(refs).size).toBe(2)
+    expect(refs).not.toContain(0)
+    // The next identical answer is compared with the newest row, which is the repeated one.
+    expect(archive.put({ ...base, body, fetchedAtMs: 30, deduplicate: 'window' })).toEqual({ id: again, deduplicated: true })
+    expect(() => archive.repeat({ personId: 'p2', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })).toThrow(/not found/)
+  })
+
   it('compresses the body, because heart rate alone is 23 MB per person-day', () => {
     const repetitive = JSON.stringify({ dataPoints: Array.from({ length: 500 }, () => ({ heartRate: { beatsPerMinute: '60' } })) })
     const { id } = archive.put({ ...base, body: repetitive, fetchedAtMs: 10 })

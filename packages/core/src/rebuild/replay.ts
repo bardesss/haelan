@@ -802,7 +802,7 @@ function isRollupRequest(requestParams: string): boolean {
  * all the call mapped, since the sync downsampled the deduplicated page together with the rest,
  * so withLeadingPages finds it again for a recorded episode and the replay maps it in front.
  * For the types in DELETION_CHECKED_TYPES that is only an unchanged page: one that returns to an
- * earlier state is archived again, and the once-only storage above holds for the other types.
+ * earlier state, or whose write changed a stored reading, is archived again, and the once-only storage above holds for the other types.
  */
 function splitIntoEpisodes(pages: readonly ArchivedPayload[]): ArchivedPayload[][] {
   const episodes: ArchivedPayload[][] = []

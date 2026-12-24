@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { eq, sql } from 'drizzle-orm'
 import {
-  COMPANION_SOURCE, CompanionRecords, ConfigError, RawArchive, SampleKeys, TransientError, companionAccepts, dataTypeById,
+  COMPANION_SOURCE, CompanionRecords, ConfigError, RawArchive, SampleKeys, TransientError, archiveAgainIfChanged,
+  companionAccepts, dataTypeById,
   isKnownTimezone, isOriginScoped, mapSessions, mapWindowSamples, sampleDirtyDates, schema, sleepNeighbourDates,
 } from '@haelan/core'
 import type { DataType, DbOrTx, RouteRow, SampleRow, SegmentRow, SessionRow } from '@haelan/core'
@@ -182,15 +183,15 @@ export function registerIngestRoutes(app: FastifyInstance): void {
 
     const written = instance.db.transaction((tx) => {
       if (recordIds.length > 0) new CompanionRecords(tx).lift(personId, recordIds)
-      const archive = new RawArchive(tx)
-      const { id, deduplicated } = archive.put({
+      const fetchEpisodeId = randomUUID()
+      const put = new RawArchive(tx).put({
         personId,
         dataType: dataType.id,
         // `identity` lets /companion/cursors tell the identities apart: 'origin' is the new one,
         // 'upgraded' is the old one sent by a phone that already knows the cutover, and a row
         // without the key came from a 0.1.0 phone. Only those last rows may move the cutover.
         requestParams: { source: COMPANION_SOURCE, dataType: dataType.id, dataSource: resolvedSourceId, ...identityOf(dataSource) },
-        fetchEpisodeId: randomUUID(),
+        fetchEpisodeId,
         windowStartMs,
         windowEndMs,
         fetchedAtMs: nowMs,
@@ -204,6 +205,13 @@ export function registerIngestRoutes(app: FastifyInstance): void {
         // deduplicates. The archive grows by a body that returns after another came between.
         deduplicate: recordIds.length > 0 ? 'latest' : 'any',
       })
+      // An upload the archive already had can still change a reading, when Google or a deletion came
+      // between. It is archived again then, or a rebuild would end without the change.
+      const again = archiveAgainIfChanged(tx, {
+        personId, dataType, fetchEpisodeId, keys: new SampleKeys(tx),
+        repeated: put.deduplicated ? [{ payloadId: put.id, atMs: nowMs }] : [], rows: () => mapped.samples,
+      }).get(put.id)
+      const { id, deduplicated } = again === undefined ? put : { id: again, deduplicated: false }
       const localDates = new Set<string>()
       const rowsWritten = dataType.target === 'samples'
         ? writeSamples(tx, mapped.samples, id, localDates, personId)
