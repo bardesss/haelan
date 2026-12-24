@@ -7,7 +7,7 @@ import { useSourceNames } from '../../../data/useSourceNames.js'
 import { exerciseTypeLabel } from '../../../data/exerciseTypeLabel.js'
 import { syncButtonState, syncRefusal, useRunSync, useStatusSnapshot } from '../../../data/useStatusPanel.js'
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
-import { gpsSentenceKey } from './workoutText.js'
+import { gpsSentenceKey, wordsFor } from './workoutText.js'
 
 /**
  * The workout page's last card, folded shut by default (the mockup's "Over deze training"), the
@@ -66,7 +66,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   ]
 
   return (
-    <Card span={12} label={t('activity.workout.page.about.label')}>
+    <Card span={12} label={t('activity.workout.page.about.label', wordsFor(exerciseType))}>
       <p className="detail-about-line">
         {parts.map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}
       </p>
@@ -83,7 +83,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
                 : t('activity.sessions.excludedNoReason')}
             </p>
           )}
-          {gpsKey !== null && <p className="workout-gps basis">{t(gpsKey)}</p>}
+          {gpsKey !== null && <p className="workout-gps basis">{t(gpsKey, wordsFor(exerciseType))}</p>}
           <div className="workout-actions">
             <button type="button" className="button" onClick={onAnnotate}>{t('common.annotate')}</button>
           </div>

@@ -7,7 +7,7 @@ import { exerciseTypeLabel } from '../../../data/exerciseTypeLabel.js'
 import { DetailNav, PageHeader } from '../../../components/PageHeader.js'
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
 import type { WorkoutPageData } from '../../../data/useWorkoutPage.js'
-import { workoutPath } from './workoutText.js'
+import { wordsFor, workoutPath } from './workoutText.js'
 
 /**
  * Opens another workout's page, keeping the reader's `source` from the URL for the trace below it,
@@ -41,6 +41,8 @@ export function WorkoutTop({ page, session }: { page?: WorkoutPageData, session?
   const { nameOf } = useSourceNames()
   const onPick = useOpenWorkout()
 
+  // Without a payload there is no type to go by, so the generic words stand.
+  const words = wordsFor(page?.exerciseType ?? null)
   const title = page === undefined ? t('activity.workout.page.untitled') : exerciseTypeLabel(t, page.exerciseType)
   const line = session === undefined ? undefined : t('activity.workout.when', {
     date: formatSessionDateHeading(session.localDate, i18n.language),
@@ -50,10 +52,10 @@ export function WorkoutTop({ page, session }: { page?: WorkoutPageData, session?
   })
   // The live route map pans on the arrow keys; pressed there, they must not also step to another workout.
   const nav = (
-    <DetailNav label={t('activity.workout.page.nav')} previous={page?.nav.previous ?? null} next={page?.nav.next ?? null}
+    <DetailNav label={t('activity.workout.page.nav', words)} previous={page?.nav.previous ?? null} next={page?.nav.next ?? null}
       onPick={onPick} ignoreKeysInside=".workout-route-map"
-      labels={{ previous: t('activity.workout.page.previous'), next: t('activity.workout.page.next') }}
-      back={{ to: '/activity', text: t('activity.workout.page.allWorkouts') }} />
+      labels={{ previous: t('activity.workout.page.previous', words), next: t('activity.workout.page.next', words) }}
+      back={{ to: '/activity', text: t('activity.workout.page.allWorkouts', words) }} />
   )
   return <PageHeader title={title} line={line} nav={nav} />
 }

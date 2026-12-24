@@ -7,7 +7,7 @@ import { formatShortDate } from '../../../format.js'
 import type { WorkoutPageData } from '../../../data/useWorkoutPage.js'
 import { workoutStripOf } from '../../detail/figureText.js'
 import { WorkoutFigureRow } from './WorkoutFigureRow.js'
-import { bestMonth, filledNote, workoutPath } from './workoutText.js'
+import { bestMonth, filledNote, wordsFor, workoutPath } from './workoutText.js'
 
 /**
  * "This route" (the mockup's "Deze route"), beside the fastest efforts under the route card: how
@@ -45,7 +45,8 @@ export function WorkoutRouteUsual({ page, span, onOpenWorkout }: {
     ...(drawn.length === 0 ? [] : [t('activity.workout.page.higherFaster')]),
     ...(drawn.some((strip) => strip.bands !== undefined) ? [t('activity.workout.page.stripBand')] : []),
   ].join(' · ')
-  const opens = { current: page.sessionId, onOpen: onOpenWorkout }
+  const words = wordsFor(page.exerciseType)
+  const opens = { current: page.sessionId, onOpen: onOpenWorkout, kind: words.context }
   return (
     <Card span={span} label={t('activity.workout.page.sameRoute.label')}>
       {/* The server's count, this workout already in it: "6 times on this route since May". */}
@@ -57,7 +58,7 @@ export function WorkoutRouteUsual({ page, span, onOpenWorkout }: {
           <WorkoutFigureRow figure={rate} label={t(`activity.workout.page.figures.${rate.key}`)} withStrip inverse={rate.direction === 'down'} opens={opens}
             note={filledNote(page, rate.key, t)} />
         )}
-        <WorkoutFigureRow figure={time} label={t(`activity.workout.page.figures.${time.key}`)} withStrip words="pace" inverse opens={opens} />
+        <WorkoutFigureRow figure={time} label={t(`activity.workout.page.figures.${time.key}`, words)} withStrip words="pace" inverse opens={opens} />
       </FigureRows>
       <p className="dash-caption">{caption}</p>
       {previous !== null && (

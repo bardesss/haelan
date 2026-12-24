@@ -10,7 +10,7 @@ import type { Translate } from '../../../format.js'
 import { useOpensDay } from '../../dashboard/cardShared.js'
 import type { WorkoutFigure, WorkoutPageData } from '../../../data/useWorkoutPage.js'
 import { formatFigureValue, verdictLine, workoutStripOf } from '../../detail/figureText.js'
-import { bestMonth, filledNote, workoutPath } from './workoutText.js'
+import { bestMonth, filledNote, wordsFor, workoutPath } from './workoutText.js'
 
 /**
  * How far this workout's rate lies from the previous one's, as printed and without its sign, and
@@ -110,6 +110,7 @@ export function WorkoutHero({ page, onOpenWorkout }: {
   const language = i18n.language
   const verdictId = useId()
   const captionId = useId()
+  const words = wordsFor(page.exerciseType)
   const hero = page.figures[page.hero]
   const strip = useMemo(() => (hero === undefined ? null : workoutStripOf(hero)), [hero])
   const formatValue = useMemo(
@@ -126,7 +127,7 @@ export function WorkoutHero({ page, onOpenWorkout }: {
   // ids, Sparkline's pointIds): two sessions of a type can share a day, and by date only one of
   // them could be reached. The one already open is this session, not this day (useOpensDay's
   // `current`), so a same-day sibling still opens.
-  const opens = useOpensDay(page.sessionId, onOpenWorkout, 'workout')
+  const opens = useOpensDay(page.sessionId, onOpenWorkout, words.context ?? 'workout')
   // A filled rate's own dot, among rates the watch took over moving time, carries the same words
   // as the line under the verdict: the strip's annotation for this session's own point, found by
   // its id rather than its date, since a same-type sibling on the same day is a dot of its own and
@@ -139,7 +140,7 @@ export function WorkoutHero({ page, onOpenWorkout }: {
     [filledWords, page.localDate, ownIndex],
   )
   if (hero === undefined || hero.value === null) return null
-  const label = t(`activity.workout.page.figures.${hero.key}`)
+  const label = t(`activity.workout.page.figures.${hero.key}`, words)
   const verdict = verdictLine(hero, language, t)
   const tone = verdictTone(hero.judged, hero.standing)
   const { comparison } = page
@@ -165,7 +166,7 @@ export function WorkoutHero({ page, onOpenWorkout }: {
   const inverse = hero.direction === 'down'
   const earlier = strip === null ? 0 : strip.values.length - 1
   const caption = [
-    t('activity.workout.page.heroStrip', { count: earlier }),
+    t('activity.workout.page.heroStrip', { count: earlier, ...words }),
     ...(inverse ? [t('activity.workout.page.higherFaster')] : []),
   ].join(' · ')
 

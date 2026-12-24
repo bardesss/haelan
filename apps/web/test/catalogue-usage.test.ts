@@ -26,6 +26,15 @@ function tsFiles(dir: string): string[] {
 
 const SOURCE = tsFiles(SRC).map((f) => readFileSync(f, 'utf8')).join('\n')
 
+// Its context suffix, the same way: "label_activity" is reached through "label" with the context the
+// page of a session that is not a workout passes (workoutText.ts's wordsFor).
+const CONTEXT_SUFFIX = '_activity'
+
+function withoutSuffixes(key: string): string {
+  const base = withoutPluralSuffix(key)
+  return base.endsWith(CONTEXT_SUFFIX) ? base.slice(0, -CONTEXT_SUFFIX.length) : base
+}
+
 function withoutPluralSuffix(key: string): string {
   const at = key.lastIndexOf('_')
   if (at === -1) return key
@@ -49,7 +58,7 @@ function isReferenced(key: string): boolean {
 
 describe('the message catalogue', () => {
   it('has no key that nothing in src references', () => {
-    const orphans = paths(en).filter((key) => !isReferenced(key) && !isReferenced(withoutPluralSuffix(key)))
+    const orphans = paths(en).filter((key) => !isReferenced(key) && !isReferenced(withoutPluralSuffix(key)) && !isReferenced(withoutSuffixes(key)))
     expect(orphans).toEqual([])
   })
 })

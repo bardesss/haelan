@@ -78,8 +78,10 @@ function actionsFor(target: AnnotateTarget): readonly Action[] {
  * reader walk away believing a number that has not moved. The panel stays open and says so
  * instead of closing on a write that only half finished.
  */
-export function AnnotatePanel({ target, onClose }: {
+export function AnnotatePanel({ target, words, onClose }: {
   target: AnnotateTarget
+  /** The page's own word for a session target (workoutText.ts's wordsFor): a workout, unless told otherwise. */
+  words?: { context?: 'activity' }
   onClose: () => void
 }): ReactNode {
   const { t } = useTranslation()
@@ -214,7 +216,7 @@ export function AnnotatePanel({ target, onClose }: {
               separate copy that shape needs rather than a blank or a made-up metric name. */}
           <h2 id={titleId}>
             {target.scope === 'session'
-              ? t('annotate.sessionTitle', { date: target.localDate })
+              ? t('annotate.sessionTitle', { date: target.localDate, ...words })
               : target.scope === 'day'
                 ? t('annotate.dayTitle', { date: target.localDate })
                 : t('annotate.title', { metric: target.metric, date: target.localDate })}

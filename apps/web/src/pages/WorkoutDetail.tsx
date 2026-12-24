@@ -25,6 +25,7 @@ import { WorkoutAfter, hasAfter } from './activity/workout/WorkoutAfter.js'
 import { WorkoutBefore, hasBefore } from './activity/workout/WorkoutBefore.js'
 import { WorkoutRecovery } from './activity/workout/WorkoutRecovery.js'
 import { WorkoutAbout } from './activity/workout/WorkoutAbout.js'
+import { wordsFor } from './activity/workout/workoutText.js'
 import { Card } from '../components/Card.js'
 import { ErrorState } from '../components/ErrorState.js'
 import { Loading } from '../components/Loading.js'
@@ -155,6 +156,7 @@ export function WorkoutDetail() {
             scope: 'session', localDate: query.data.localDate, sessionId: query.data.id,
             alsoSessionIds: query.data.alternateIds ?? [],
           }}
+          words={wordsFor(page.exerciseType)}
           onClose={() => setAnnotating(false)}
         />
       )}

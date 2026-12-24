@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ConfigError, kilometreSplitsOf, standingOf, usualOf } from '@haelan/core'
 import type { PersonQuery, WorkoutFigure, WorkoutFigureKey, WorkoutPage } from '@haelan/core'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import { workoutDetail } from '@haelan/core/workout-summary'
 import { exerciseCategory, rateOf } from '@haelan/core/exercise-category'
 
@@ -244,7 +245,8 @@ function readPage(q: PersonQuery, c: Context, localDate: string, nowMs: number, 
     key: f.key, value: f.value, unit: f.unit, usualLow: f.baseline?.low ?? null, usualHigh: f.baseline?.high ?? null,
     thin: f.baseline?.thin ?? null, standing: f.standing,
   }]))
-  const peak = workoutDetail(attrs).zones?.peakSeconds ?? null
+  // A session that is not a workout has no zone minutes anywhere in the app, so none are said here.
+  const peak = countsAsWorkout(page.exerciseType) ? workoutDetail(attrs).zones?.peakSeconds ?? null : null
   e.peakMinutes = peak === null ? null : Math.round(peak / 60)
   // Only a category that reads a pace narrates a kilometre as the time it took: a ride reads in
   // speed everywhere, so its kilometre splits are not a clock time here either.

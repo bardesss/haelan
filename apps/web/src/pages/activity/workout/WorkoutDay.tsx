@@ -6,6 +6,7 @@ import { formatLongDate } from '../../dashboard/glanceText.js'
 import { TodayWorkouts } from '../../dashboard/TodayWorkouts.js'
 import { DayLogBlock, SideCard, hasDayLog } from '../../detail/DayLogBlock.js'
 import { WorkoutFigureRow } from './WorkoutFigureRow.js'
+import { wordsFor } from './workoutText.js'
 
 /**
  * The day the workout was done on (the mockup's "Die dag"), in the detail pages' shared side
@@ -26,7 +27,7 @@ export function WorkoutDay({ page, note = null }: { page: WorkoutPageData, note?
 
   return (
     <SideCard label={t('activity.workout.page.day.label')}
-      caption={t('activity.workout.page.day.caption', { date: formatLongDate(page.localDate, i18n.language) })}>
+      caption={t('activity.workout.page.day.caption', { date: formatLongDate(page.localDate, i18n.language), ...wordsFor(page.exerciseType) })}>
       <DayLogBlock log={log} note={note} />
       {hasFigures && (
         <FigureRows side>

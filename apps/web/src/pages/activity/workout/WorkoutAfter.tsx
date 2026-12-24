@@ -6,6 +6,7 @@ import type { WorkoutPageData } from '../../../data/useWorkoutPage.js'
 import { nightPath } from '../../sleep/NightRow.js'
 import { SideCard } from '../../detail/DayLogBlock.js'
 import { WorkoutFigureRow } from './WorkoutFigureRow.js'
+import { wordsFor } from './workoutText.js'
 
 // Which of the card's two parts has a reading.
 function presentAfter({ night, restingHeartRate }: WorkoutPageData['after']) {
@@ -35,7 +36,7 @@ export function WorkoutAfter({ page, span }: { page: WorkoutPageData, span: 6 | 
   if (!hasNight && !hasResting) return null
 
   return (
-    <SideCard label={t('activity.workout.page.after.label')} caption={t('activity.workout.page.after.caption')} span={span}>
+    <SideCard label={t('activity.workout.page.after.label')} caption={t('activity.workout.page.after.caption', wordsFor(page.exerciseType))} span={span}>
       <FigureRows side>
         {night !== null && night.asleep.value !== null && <WorkoutFigureRow figure={night.asleep} label={t('activity.workout.page.after.asleep')} />}
         {night !== null && night.deep.value !== null && <WorkoutFigureRow figure={night.deep} label={t('activity.workout.page.after.deep')} />}
