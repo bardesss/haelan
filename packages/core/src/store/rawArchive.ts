@@ -35,9 +35,10 @@ export interface PutInput {
    * 'window' is the same rule for a Google list page: a 200 deduplicates only onto the newest 200
    * row of the same person, data type, both window bounds and requestParams `pageToken`, so an
    * answer that returns to an earlier state is replayed and an unchanged re-fetch still stores
-   * nothing, unless writing it changes a reading (see `repeat`). A row fetched at or before the person's current connection to Google does not count: it
-   * may be another account's, so the first answer after a reconnect gets a row of its own, and its
-   * fetch time says the entries in it were listed again. A non-200 is deduplicated as under 'any'.
+   * nothing, unless writing it changes a reading (see `repeat`). A row fetched at or before the
+   * person's current connection to Google does not count: it may be another account's, so the first
+   * answer after a reconnect gets a row of its own, and its fetch time says the entries in it were
+   * listed again. A non-200 is deduplicated as under 'any'.
    */
   deduplicate?: 'any' | 'latest' | 'window'
 }

@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { gzipSync } from 'node:zlib'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
+import { DeletionReplay } from '../src/rebuild/deletionReplay.ts'
 import { dropUnreferencedSources, runRebuild } from '../src/rebuild/runRebuild.ts'
 import { MAPPING_VERSION } from '../src/api/version.ts'
 import { SampleKeys } from '../src/db/keys.ts'
@@ -125,6 +127,53 @@ describe('a rebuild keeps companion deletions', () => {
     runRebuild({ ...h.deps, nowMs: 100, force: true })
     expect(weights()).toEqual([T2])
     expect(tombstones()).toEqual(before)
+  })
+
+  // The page that ended the deletion holds the only later word on the record. Without it the older
+  // reading is all there is, and it stays.
+  it.each([
+    ['cannot be unpacked', (id: string) => h.db.update(rawPayloads)
+      .set({ bodyGzip: Buffer.from('not gzip at all') }).where(eq(rawPayloads.id, id)).run()],
+    ['is not JSON', (id: string) => h.db.update(rawPayloads)
+      .set({ bodyGzip: gzipSync('<html>') }).where(eq(rawPayloads.id, id)).run()],
+  ])('a deletion that a page ended takes nothing when that page %s', (_, damage) => {
+    h = seedRebuildable()
+    putPage(h, [point('hc-weight-1', T1, '80000')])
+    putPage(h, [point('hc-weight-1', T2, '80500')], 9)
+    const back = h.db.select().from(rawPayloads).where(eq(rawPayloads.fetchedAtMs, 9)).get()!.id
+    h.deps.archive.noteLifted(h.personId, back, [{ recordId: 'hc-weight-1', dataType: 'weight', deletedAtMs: 5 }])
+    runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(weights()).toEqual([T2])
+    damage(back)
+    runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(weights()).toEqual([T1])
+    expect(tombstones()).toEqual([])
+  })
+
+  it('prepares no more statements for many deletions than for a few', () => {
+    const preparedFor = (count: number): number => {
+      h = seedRebuildable()
+      const pages = Array.from({ length: count }, (_, i) => i)
+      for (const i of pages) putPage(h, [point(`hc-weight-${i}`, T1 + i * 60_000, '80000')], 2 * i + 1)
+      h.db.insert(companionDeletions).values(pages.flatMap((i) => [
+        { personId: h.personId, dataType: 'weight', recordId: `hc-weight-${i}`, deletedAtMs: 2 * i + 2 },
+        { personId: h.personId, dataType: 'sleep', recordId: `hc-night-${i}`, deletedAtMs: 2 * i + 2 },
+      ])).run()
+      const payloads = h.deps.archive.listFor(h.personId)
+      const prepare = vi.spyOn(h.db.$client, 'prepare')
+      h.db.transaction((tx) => {
+        const keys = new SampleKeys(tx)
+        const deletions = new DeletionReplay(tx, h.personId, new Map(), keys)
+        for (const payload of payloads) deletions.before([payload])
+        deletions.finish()
+      })
+      const calls = prepare.mock.calls.length
+      prepare.mockRestore()
+      h.cleanup()
+      return calls
+    }
+    expect(preparedFor(40)).toBe(preparedFor(4))
+    h = seedRebuildable()
   })
 
   it('a person whose only entries were all deleted is rebuilt and not reported as empty', () => {

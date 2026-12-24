@@ -9,11 +9,15 @@ import { mapRollups } from '../api/mapRollups.ts'
 import { mapObservations } from '../api/mapObservations.ts'
 import { localDateOf } from '../derive/localDay.ts'
 import { PROVIDER_SOURCE } from '../derive/rollup.ts'
+import { liftedBy } from '../store/rawArchive.ts'
 import type { ArchivedPayload, RawArchive } from '../store/rawArchive.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
+import type { Deletion } from '../store/companionRecords.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
+import { namesIn } from '../sync/runJob.ts'
 import { DeletionReplay } from './deletionReplay.ts'
+import { isFatalRebuildError } from './fatalError.ts'
 import { makeDropCollector, withPage } from './withPage.ts'
 import type { Drop, PageConnection } from './withPage.ts'
 
@@ -277,10 +281,13 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   const plan = planUnits(groupIntoWindows(input.payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
-  const deletions = new DeletionReplay(tx, input.personId, input.payloads, keys)
+  const deletions = new DeletionReplay(tx, input.personId, endedDeletions(input, plan.units), keys)
+  // One for the whole replay, since it holds the statements it prepares.
+  const records = new CompanionRecords(tx)
   for (const planned of plan.units) {
     // At the first page's time, which is what the units are ordered on. Outside the unit's savepoint,
-    // so a deletion holds whether or not the unit goes in.
+    // so a tombstone's deletion holds whether or not the unit goes in. Those a page ended are only
+    // here when the page can be replayed, see endedDeletions.
     deletions.before(planned.pages)
     // planUnits only plans a unit for a type the catalogue still describes.
     const t = dataTypeById(planned.dataType)!
@@ -487,10 +494,10 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
       }
       // Rows without a recordId (a point its sender did not name) are skipped by link, and a named
       // Google point is linked as the sync links it, so no page needs telling apart. Links are
-      // tier 2 and only the archive can bring them back. The dates of rows a move or a deletion removes are not
-      // needed: tier 2 was emptied first, so this replay wrote each such row earlier and its date
-      // is in localDates already.
-      new CompanionRecords(tx).link(input.personId, rows, keys)
+      // tier 2 and only the archive can bring them back. The dates of rows a move or a deletion
+      // removes are not needed: tier 2 was emptied first, so this replay wrote each such row earlier
+      // and its date is in localDates already.
+      records.link(input.personId, rows, keys)
     })
     afterUnit(committed)
   }
@@ -681,6 +688,52 @@ function planUnits(
 }
 
 /**
+ * The deletions that a replayed page ended, by the id of that page.
+ *
+ * Such a deletion is repeated at its own time, before the page that brought the record back. If that
+ * page then turned out not to replay, the deletion would have taken the older reading and nothing
+ * would put the record back. So each noted page is mapped once ahead, writing nothing, and its
+ * deletions count only when that works and the page still names the record. Few pages have a note.
+ * A page that maps but whose rows the database refuses is not caught here.
+ */
+function endedDeletions(input: ReplayInput, units: readonly ReplayUnit[]): Map<string, Deletion[]> {
+  const ended = new Map<string, Deletion[]>()
+  for (const unit of units) {
+    for (const page of unit.pages) {
+      const noted = ended.get(page.id) ?? liftedBy(page.requestParams)
+      if (noted.length === 0) continue
+      const names = namesOfReplayable(input, unit)
+      ended.set(page.id, noted.filter((deletion) => names.has(deletion.recordId)))
+    }
+  }
+  return ended
+}
+
+/** The names on a unit's pages, or none when the unit cannot be read or mapped. */
+function namesOfReplayable(input: ReplayInput, unit: ReplayUnit): Set<string> {
+  // planUnits only plans a unit for a type the catalogue still describes.
+  const dataType = dataTypeById(unit.dataType)!
+  // The registry would create a source, and nothing here is kept.
+  const { personId } = input
+  const resolveSource = (): string => ''
+  try {
+    const read = (page: ArchivedPayload) => ({ body: input.archive.getBody(personId, page.id), rawPayloadId: page.id })
+    const pages = unit.pages.map(read)
+    if (unit.kind === 'samples') {
+      mapWindowSamples({ dataType, personId, resolveSource, pages: [...unit.leading.map(read), ...pages] })
+    } else if (unit.kind === 'sessions') {
+      for (const page of pages) mapSessions({ dataType, personId, resolveSource, ...page })
+    } else if (unit.kind === 'observations') {
+      for (const page of pages) mapObservations({ dataType, personId, resolveSource, ...page })
+    }
+    return new Set(namesIn(pages))
+  } catch (error) {
+    if (isFatalRebuildError(error)) throw error
+    return new Set()
+  }
+}
+
+/**
  * The leading pages of a recorded fetch that the archive deduplicated away, found again.
  *
  * RawArchive.put stores a body once per person, so a re-fetch whose first page came back byte
@@ -802,7 +855,8 @@ function isRollupRequest(requestParams: string): boolean {
  * all the call mapped, since the sync downsampled the deduplicated page together with the rest,
  * so withLeadingPages finds it again for a recorded episode and the replay maps it in front.
  * For the types in DELETION_CHECKED_TYPES that is only an unchanged page: one that returns to an
- * earlier state, or whose write changed a stored reading, is archived again, and the once-only storage above holds for the other types.
+ * earlier state, or whose write changed a stored reading, is archived again, and the once-only
+ * storage above holds for the other types.
  */
 function splitIntoEpisodes(pages: readonly ArchivedPayload[]): ArchivedPayload[][] {
   const episodes: ArchivedPayload[][] = []

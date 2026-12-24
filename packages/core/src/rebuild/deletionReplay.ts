@@ -2,7 +2,6 @@ import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
-import { liftedBy } from '../store/rawArchive.ts'
 import type { ArchivedPayload } from '../store/rawArchive.ts'
 
 /**
@@ -16,7 +15,8 @@ import type { ArchivedPayload } from '../store/rawArchive.ts'
  *
  * A record that was deleted and came back has no tombstone any more. The archive row it came back in
  * names the deletion, which is repeated as well and ends just before that row. Rows from before that
- * was noted name none, and there a rebuild cannot tell that the record was ever gone.
+ * was noted name none, and there a rebuild cannot tell that the record was ever gone. `ended` holds
+ * those deletions by the id of the row that names them.
  *
  * The caller's transaction is what gives a failed rebuild its tombstones back.
  */
@@ -25,17 +25,19 @@ export class DeletionReplay {
   readonly #personId: string
   readonly #keys: SampleKeys
   readonly #tombstones: readonly Deletion[]
+  readonly #ended: ReadonlyMap<string, readonly Deletion[]>
   /** Oldest first. */
   #waiting: Deletion[]
   /** How many rows the deletions took out: rows the replay did produce. */
   rowsDeleted = 0
 
-  constructor(tx: DbOrTx, personId: string, payloads: readonly ArchivedPayload[], keys: SampleKeys) {
+  constructor(tx: DbOrTx, personId: string, ended: ReadonlyMap<string, readonly Deletion[]>, keys: SampleKeys) {
     this.#records = new CompanionRecords(tx)
     this.#personId = personId
     this.#keys = keys
+    this.#ended = ended
     this.#tombstones = this.#records.takeDeletions(personId)
-    this.#waiting = [...this.#tombstones, ...payloads.flatMap((payload) => liftedBy(payload.requestParams))]
+    this.#waiting = [...this.#tombstones, ...[...ended.values()].flat()]
       .sort((a, b) => a.deletedAtMs - b.deletedAtMs)
   }
 
@@ -43,6 +45,7 @@ export class DeletionReplay {
   until(atMs: number): void {
     let due = 0
     while (due < this.#waiting.length && this.#waiting[due]!.deletedAtMs < atMs) due++
+    if (due === 0) return
     const now = this.#waiting.slice(0, due)
     this.#waiting = this.#waiting.slice(due)
     for (let i = 0; i < now.length;) {
@@ -56,7 +59,7 @@ export class DeletionReplay {
   /** Brings the table to where it was when the answer in `pages` was written. */
   before(pages: readonly ArchivedPayload[]): void {
     this.until(pages[0]!.fetchedAtMs)
-    const ended = pages.flatMap((page) => liftedBy(page.requestParams))
+    const ended = pages.flatMap((page) => this.#ended.get(page.id) ?? [])
     if (ended.length === 0) return
     // An answer carries the time it was asked for, so a deletion it ended can be from after that.
     const same = (a: Deletion) => (b: Deletion) => a.recordId === b.recordId && a.deletedAtMs === b.deletedAtMs

@@ -62,8 +62,9 @@ export function archiveForReplay(tx: DbOrTx, input: {
 
 /**
  * Whether writing and linking these rows leaves the stored readings or links different, or with
- * `everyChange` false, whether it adds a reading or a link that is not there. Only the last row of a stored reading counts: two entries at one moment overwrite each other in every
- * write, and would otherwise look like a change every hour.
+ * `everyChange` false, whether it adds a reading or a link that is not there. Only the last row of a
+ * stored reading counts: two entries at one moment overwrite each other in every write, and would
+ * otherwise look like a change every hour.
  */
 function changesReadings(
   tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKeys, everyChange: boolean,
