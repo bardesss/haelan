@@ -78,7 +78,7 @@ describe('retargetOverrides', () => {
     const outcome = retargetOverrides(db, { personId: 'p1', oldSessions: new Map() })
 
     expect(outcome.retargeted).toBe(0)
-    expect(outcome.orphaned.map((o) => o.reason)).toEqual(['its source no longer has a reading at that instant'])
+    expect(outcome.orphaned.map((o) => o.reason)).toEqual(['its source has no reading at that instant'])
     expect(keyOf(db, id)).toBe(key)
   })
 

@@ -163,7 +163,7 @@ describe('a rebuild keeps what a person said about removed entries', () => {
     expect(keyOf(id)).toBe(key)
     expect(report.people[0]?.overridesRetargeted).toBe(0)
     expect(report.people[0]?.overridesOrphaned.map((o) => o.reason))
-      .toEqual(['its source no longer has a reading at that instant'])
+      .toEqual(['its source has no reading at that instant'])
     // The watch's reading counted while the scale's was excluded, and still does.
     expect(weightDays()).toEqual(excluded)
   })

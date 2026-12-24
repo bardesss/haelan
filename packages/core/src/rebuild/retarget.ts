@@ -129,8 +129,10 @@ function resolveSample(
 
   // The rebuild drops a source the replay no longer produces before this runs, so a source that
   // is still here lost this reading, not its identity.
+  // A future change of source identity that moves only part of a source's readings would leave
+  // their corrections behind here.
   if (getSource(tx, personId, target.source) !== undefined) {
-    return { reason: 'its source no longer has a reading at that instant' }
+    return { reason: 'its source has no reading at that instant' }
   }
 
   if (sourceIds.length === 0) return { reason: 'no sample at that instant' }
