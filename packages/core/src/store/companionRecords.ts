@@ -25,7 +25,7 @@ const isOneOf = (column: SQLWrapper) => sql`${column} in (select value from json
 // Metrics whose one record is a series of readings: a heart-rate record is chunked across
 // uploads, so its link has to widen to hold every chunk. Every other companion record is one
 // reading, and an upload of it says where the whole record now is.
-const SERIES_METRICS: ReadonlySet<string> = new Set(['heart_rate'])
+export const SERIES_METRICS: ReadonlySet<string> = new Set(['heart_rate'])
 
 /**
  * Deleting what a companion record produced, and remembering that it was deleted. A named Google

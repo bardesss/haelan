@@ -72,6 +72,24 @@ export function liftedBy(requestParams: string): Deletion[] {
   }
 }
 
+/** What a row that repeats another one holds itself. See RawArchive.repeat. */
+const NO_POINTS = '{"dataPoints":[]}'
+
+/**
+ * The id of the archived row that holds the answer of the row `id`: its own, or for a row that
+ * `repeat` stored the one it names under `requestParams.repeats`.
+ */
+export function answerRowOf({ id, requestParams }: { id: string, requestParams: string }): string {
+  // As in liftedBy: nearly every row has none.
+  if (!requestParams.includes('"repeats"')) return id
+  try {
+    const { repeats } = JSON.parse(requestParams) as { repeats?: unknown }
+    return typeof repeats === 'string' ? repeats : id
+  } catch {
+    return id
+  }
+}
+
 export interface ArchivedPayload {
   id: string
   dataType: string
@@ -123,7 +141,7 @@ export class RawArchive {
     let bodyHash = contentHash
     if (input.deduplicate === 'latest' || (input.deduplicate === 'window' && input.httpStatus === 200)) {
       const latest = input.deduplicate === 'latest' ? this.#latestOfSource(input) : this.#latestOfWindow(input)
-      if (latest && latest.bodyHash.split(':')[0] === contentHash
+      if (latest && this.#contentHashOf(latest) === contentHash
         && latest.windowStartMs === input.windowStartMs && latest.windowEndMs === input.windowEndMs) {
         return { id: latest.id, deduplicated: true }
       }
@@ -176,9 +194,13 @@ export class RawArchive {
   }
 
   /**
-   * Stores the answer of one archived row again, as a row of its own at `fetchedAtMs`, and answers
-   * its id. For a repeated answer that changed a stored reading: a replay applies each row once, at
-   * its own time, so this time needs one too. See archiveForReplay.
+   * Stores that the answer of one archived row came again, as a row of its own at `fetchedAtMs`, and
+   * answers its id. For a repeated answer that changed a stored reading: a replay applies each row
+   * once, at its own time, so this time needs one too. See archiveForReplay.
+   *
+   * The row names the one with the body and holds an answer without points itself, since a day of
+   * heart rate would otherwise be stored again each time. `getBody` looks the body up. A version from
+   * before this reads a quiet window, and never deduplicates onto it.
    */
   repeat(input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }): string {
     const row = this.#db.select().from(rawPayloads)
@@ -190,11 +212,40 @@ export class RawArchive {
     // Those deletions ended at the row that is copied.
     const { lifted: __, ...requestParams } = JSON.parse(row.requestParams) as Record<string, unknown>
     this.#db.insert(rawPayloads).values({
-      ...answer, id, requestParams: JSON.stringify(requestParams), fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
+      ...answer, id, fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
+      // Never the id of another repeat, so one lookup always finds the body.
+      requestParams: JSON.stringify({ ...requestParams, repeats: answerRowOf(row) }),
+      bodyGzip: gzipSync(Buffer.from(NO_POINTS, 'utf8')),
+      bodyBytes: Buffer.byteLength(NO_POINTS, 'utf8'),
       // As put does for a row that must not be deduplicated onto an older one.
-      bodyHash: `${row.bodyHash.split(':')[0]}:${id}`,
+      bodyHash: `${createHash('sha256').update(NO_POINTS).digest('hex')}:${id}`,
     }).run()
     return id
+  }
+
+  /**
+   * Whether the newest answer to the request that archived `payloadId` is the answer it holds. A
+   * replay that looks for a page the archive did not store again takes the newest one, so only then
+   * does it find this one.
+   */
+  isNewestAnswer(personId: string, payloadId: string): boolean {
+    const row = this.#db.select().from(rawPayloads)
+      .where(and(eq(rawPayloads.id, payloadId), eq(rawPayloads.personId, personId))).get()
+    if (!row) return false
+    const newest = this.#latestMatching(row, and(
+      eq(rawPayloads.windowStartMs, row.windowStartMs), eq(rawPayloads.windowEndMs, row.windowEndMs),
+      sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.pageToken')
+        IS json_extract(${row.requestParams}, '$.pageToken')`,
+    ))
+    return newest !== undefined && answerRowOf(newest) === answerRowOf(row)
+  }
+
+  /** The hash of the answer a row holds, or undefined when it repeats a row that is gone. */
+  #contentHashOf(row: { id: string, requestParams: string, bodyHash: string }): string | undefined {
+    const holder = answerRowOf(row)
+    const bodyHash = holder === row.id ? row.bodyHash
+      : this.#db.select({ bodyHash: rawPayloads.bodyHash }).from(rawPayloads).where(eq(rawPayloads.id, holder)).get()?.bodyHash
+    return bodyHash?.split(':')[0]
   }
 
   /** Notes on an archived row which deletions its write ended. See liftedBy. */
@@ -226,9 +277,9 @@ export class RawArchive {
     ))
   }
 
-  #latestMatching(input: PutInput, narrowing: SQL | undefined) {
+  #latestMatching(input: Pick<PutInput, 'personId' | 'dataType'>, narrowing: SQL | undefined) {
     return this.#db.select({
-      id: rawPayloads.id, bodyHash: rawPayloads.bodyHash,
+      id: rawPayloads.id, bodyHash: rawPayloads.bodyHash, requestParams: rawPayloads.requestParams,
       windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs,
     }).from(rawPayloads).where(and(
       eq(rawPayloads.personId, input.personId),
@@ -352,10 +403,16 @@ export class RawArchive {
 
   // The person is part of the lookup rather than checked after it, so a caller cannot forget.
   // Every surface in section 11 reads through this, and there is no sharing mechanism in v1.
+  // The one place that reads a body, so a repeated answer is whole for every reader.
   getBody(personId: string, id: string): string {
-    const row = this.#db.select({ bodyGzip: rawPayloads.bodyGzip }).from(rawPayloads)
-      .where(and(eq(rawPayloads.id, id), eq(rawPayloads.personId, personId))).get()
-    if (!row) throw new ConfigError(`raw payload ${id} not found for person ${personId}`)
-    return gunzipSync(row.bodyGzip).toString('utf8')
+    const find = (rowId: string) => {
+      const row = this.#db.select({ id: rawPayloads.id, requestParams: rawPayloads.requestParams, bodyGzip: rawPayloads.bodyGzip })
+        .from(rawPayloads).where(and(eq(rawPayloads.id, rowId), eq(rawPayloads.personId, personId))).get()
+      if (!row) throw new ConfigError(`raw payload ${rowId} not found for person ${personId}`)
+      return row
+    }
+    const row = find(id)
+    const holder = answerRowOf(row)
+    return gunzipSync((holder === id ? row : find(holder)).bodyGzip).toString('utf8')
   }
 }

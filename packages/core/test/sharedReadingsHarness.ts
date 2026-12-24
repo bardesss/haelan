@@ -143,7 +143,7 @@ export function openHousehold(
           dataType: t, personId, resolveSource: () => sourceId, pages: [{ body, rawPayloadId }],
         })
         const [payloadId] = archiveForReplay(tx, {
-          personId, dataType: t, fromPhone: true, fetchEpisodeId: `upload ${clock}`, lifted, keys, payloadIds: [put.id],
+          personId, dataType: t, fetchEpisodeId: `upload ${clock}`, lifted, keys, payloadIds: [put.id],
           repeated: put.deduplicated ? [{ payloadId: put.id, atMs: clock }] : [], rows: () => rowsFrom(put.id),
         })
         const rows = rowsFrom(payloadId!)
@@ -172,6 +172,9 @@ export function openHousehold(
       .sort(),
     archivedRows: () => db.select({ n: sql<number>`count(*)` }).from(rawPayloads)
       .where(eq(rawPayloads.personId, personId)).get()!.n,
+    archivedBytes: () => db.select({ n: sql<number>`sum(length(${rawPayloads.bodyGzip}))` }).from(rawPayloads)
+      .where(eq(rawPayloads.personId, personId)).get()!.n,
+    bodyOf: (id: string) => archive.getBody(personId, id),
     state: () => {
       const keys = new SampleKeys(db)
       return {

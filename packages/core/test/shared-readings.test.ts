@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readSamples } from '../src/testing/fixtures.ts'
+import { eq } from 'drizzle-orm'
+import { rawPayloads, samples } from '../src/db/schema/index.ts'
+import { CompanionRecords } from '../src/store/companionRecords.ts'
 import { RawArchive } from '../src/store/rawArchive.ts'
 import { KEPT_AT, MONDAY, TUESDAY, openHousehold } from './sharedReadingsHarness.ts'
 import type { Household } from './sharedReadingsHarness.ts'
@@ -337,4 +340,167 @@ describe('two heart rate records in one minute of one upload', () => {
       h.expectRebuildEqualsLive()
     },
   )
+})
+
+describe('heart rate that the phone and Google share', () => {
+  const GOOGLE = ['0 2026-08-17T06:00 60']
+  const PHONE = ['0 2026-08-17T06:00 80']
+
+  it('a minute the next sync puts back after the phone deleted its record', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync()
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    h.phoneDeletes('a')
+    expect(h.readings()).toEqual([])
+    await h.sync()
+    expect(h.readings()).toEqual(GOOGLE)
+    h.expectRebuildEqualsLive()
+    const rows = h.archivedRows()
+    await h.sync()
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows)
+  })
+
+  it.each(['the phone', 'Google'])('a value they disagree on, %s last', async (last) => {
+    open('heart-rate')
+    const sent: Parameters<Household['upload']>[0] = [['a', { at: MONDAY, value: 80 }]]
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync()
+    h.upload(sent)
+    await h.sync()
+    h.upload(sent)
+    if (last === 'Google') await h.sync()
+    expect(h.readings()).toEqual(last === 'Google' ? GOOGLE : PHONE)
+    h.expectRebuildEqualsLive()
+    const rows = h.archivedRows()
+    if (last === 'Google') {
+      await h.sync()
+      await h.sync()
+    } else h.upload(sent)
+    expect(h.archivedRows()).toBe(rows)
+  })
+
+  // Nothing of the page that repeats is stored again: the row names the one that has the body.
+  it('a page in the middle of a day of several pages', async () => {
+    open('heart-rate')
+    h.google.pageSize = 1
+    for (const i of [0, 1, 2]) h.googleHasUnnamed({ at: minute(i), value: 60 + i })
+    await h.sync()
+    h.upload([['a', { at: minute(1), value: 90 }]])
+    const [rows, bytes] = [h.archivedRows(), h.archivedBytes()]
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows + 3)
+    expect(h.archivedBytes() - bytes).toBeLessThan(3 * 60)
+    expect(h.readings()).toEqual([60, 61, 62].map((value, i) => `0 2026-08-17T06:0${i} ${value}`))
+    h.expectRebuildEqualsLive()
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows + 3)
+  })
+
+  // Only the new page is news. The ones before it say what is stored, and the replay finds them.
+  it('a day that grows by a page archives only that page', async () => {
+    open('heart-rate')
+    h.google.pageSize = 2
+    for (const i of [0, 1, 2]) h.googleHasUnnamed({ at: minute(i), value: 60 + i })
+    await h.sync()
+    const rows = h.archivedRows()
+    h.googleHasUnnamed({ at: minute(3), value: 63 })
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows + 1)
+    h.expectRebuildEqualsLive()
+  })
+
+  it('a page that comes again behind a new one', async () => {
+    open('heart-rate')
+    h.google.pageSize = 1
+    for (const i of [0, 1]) h.googleHasUnnamed({ at: minute(i), value: 60 + i })
+    await h.sync()
+    h.googleDeletesUnnamed()
+    for (const [i, value] of [[0, 70], [1, 61]] as const) h.googleHasUnnamed({ at: minute(i), value })
+    h.upload([['a', { at: minute(1), value: 90 }]])
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 70', '0 2026-08-17T06:01 61'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('an answer that keeps coming back is replayed once, unless a deletion came between', async () => {
+    open('heart-rate')
+    const sent: Parameters<Household['upload']>[0] = [['a', { at: MONDAY, value: 80 }]]
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    for (let i = 0; i < 5; i++) {
+      await h.sync()
+      h.upload(sent)
+    }
+    const units = () => {
+      const link = vi.spyOn(CompanionRecords.prototype, 'link')
+      h.expectRebuildEqualsLive()
+      const calls = link.mock.calls.length
+      link.mockRestore()
+      return calls
+    }
+    const once = units()
+    h.phoneDeletes('a')
+    await h.sync()
+    h.upload(sent)
+    // Google's answer and the upload each count once on both sides of the deletion.
+    expect(units()).toBe(once + 2)
+  })
+})
+
+describe('a row that names an answer which cannot be read any more', () => {
+  it('counts every row of an answer that is written once', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    for (let i = 0; i < 4; i++) {
+      await h.sync()
+      h.upload([['a', { at: MONDAY, value: 80 }]])
+    }
+    const google = new RawArchive(h.db).listFor(h.personId).filter((r) => r.requestParams.includes('filter') && h.bodyOf(r.id).includes('60'))
+    expect(google).toHaveLength(4)
+    ruin('is damaged', google[0]!.id)
+    expect(h.rebuild().drops.reduce((sum, d) => sum + d.pages, 0)).toBe(4)
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 80'])
+  })
+
+  const ruin = (how: string, rowId: string) => {
+    if (how === 'is damaged') {
+      h.db.update(rawPayloads).set({ bodyGzip: Buffer.from('not gzip') }).where(eq(rawPayloads.id, rowId)).run()
+      return
+    }
+    h.db.update(samples).set({ rawPayloadRef: null }).run()
+    h.db.delete(rawPayloads).where(eq(rawPayloads.id, rowId)).run()
+  }
+
+  it.each([
+    ['is missing', 1], ['is damaged', 1], ['is missing', 2], ['is damaged', 2],
+  ])('keeps the reading that was there when the answer %s, over %d pages', async (how, pages) => {
+    open('weight')
+    if (pages === 2) h.google.pageSize = 1
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    if (pages === 2) h.googleHas('later', { at: '2026-08-17T07:00:00Z', value: 80_500 })
+    await h.sync()
+    const first = new RawArchive(h.db).listFor(h.personId).filter((r) => h.bodyOf(r.id).includes('dataPoints/')).at(-1)!
+    h.upload([['a', { at: MONDAY, value: 81_000 }]])
+    await h.sync()
+    ruin(how, first.id)
+    const report = h.rebuild()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 81000'])
+    expect(report.drops.reduce((sum, d) => sum + d.pages, 0)).toBeGreaterThanOrEqual(pages)
+  })
+
+  it.each(['is missing', 'is damaged'])('ends no deletion when the answer %s', (how) => {
+    open('heart-rate')
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    // The older reading of the record, in an answer of its own.
+    h.upload([['a', { at: TUESDAY, value: 70 }]])
+    const again: Parameters<Household['upload']>[0] = [['a', { at: TUESDAY, value: 70 }]]
+    const named = new RawArchive(h.db).listFor(h.personId).at(-1)!
+    h.phoneDeletes('a')
+    h.upload(again)
+    expect(h.readings()).toEqual(['0 2026-08-18T06:00 70'])
+    ruin(how, named.id)
+    h.rebuild()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
+  })
 })

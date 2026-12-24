@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sql } from 'drizzle-orm'
+import { gunzipSync } from 'node:zlib'
+import { eq, sql } from 'drizzle-orm'
 import { openDatabase, closeDatabase } from '../src/db/open.ts'
 import { migrateToLatest } from '../src/db/migrate.ts'
 import { credentials, people, rawPayloads } from '../src/db/schema/index.ts'
-import { COMPANION_SOURCE, RawArchive, liftedBy } from '../src/store/rawArchive.ts'
+import { COMPANION_SOURCE, RawArchive, answerRowOf, liftedBy } from '../src/store/rawArchive.ts'
 import type { PutInput } from '../src/store/rawArchive.ts'
 import type { Database } from '../src/db/open.ts'
 
@@ -46,20 +47,48 @@ describe('RawArchive', () => {
     expect(() => archive.getBody('p2', id)).toThrow(/not found/)
   })
 
-  it('repeats an archived answer as a row of its own, at its own time', () => {
+  it('repeats an archived answer as a row of its own that names the first and holds no points', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10, fetchEpisodeId: 'one', deduplicate: 'window' })
     const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
     expect(archive.getBody('p1', again)).toBe(body)
     expect(archive.listFor('p1')).toMatchObject([
       { id, fetchedAtMs: 10, fetchEpisodeId: 'one' },
-      { id: again, fetchedAtMs: 20, fetchEpisodeId: 'two', windowStartMs: 1000, windowEndMs: 2000, requestParams: '{"filter":"x"}' },
+      { id: again, fetchedAtMs: 20, fetchEpisodeId: 'two', windowStartMs: 1000, windowEndMs: 2000 },
     ])
+    const stored = db.select().from(rawPayloads).where(eq(rawPayloads.id, again)).get()!
+    expect(JSON.parse(stored.requestParams)).toEqual({ filter: 'x', repeats: id })
+    // What a version from before this reads: a quiet window.
+    expect(gunzipSync(stored.bodyGzip).toString()).toBe('{"dataPoints":[]}')
     const refs = db.select({ ref: rawPayloads.ref }).from(rawPayloads).all().map((r) => r.ref)
     expect(new Set(refs).size).toBe(2)
     expect(refs).not.toContain(0)
     // The next identical answer is compared with the newest row, which is the repeated one.
     expect(archive.put({ ...base, body, fetchedAtMs: 30, deduplicate: 'window' })).toEqual({ id: again, deduplicated: true })
     expect(() => archive.repeat({ personId: 'p2', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })).toThrow(/not found/)
+    // A repeat of a repeat names the row that has the body.
+    const third = archive.repeat({ personId: 'p1', payloadId: again, fetchedAtMs: 40, fetchEpisodeId: 'three' })
+    expect(archive.getBody('p1', third)).toBe(body)
+    expect(archive.listFor('p1').map(answerRowOf)).toEqual([id, id, id])
+  })
+
+  it('stores an answer whole again when the row its repeat names is gone', () => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10, deduplicate: 'window' })
+    const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    db.delete(rawPayloads).where(eq(rawPayloads.id, id)).run()
+    expect(() => archive.getBody('p1', again)).toThrow(/not found/)
+    const next = archive.put({ ...base, body, fetchedAtMs: 30, deduplicate: 'window' })
+    expect(next.deduplicated).toBe(false)
+    expect(archive.getBody('p1', next.id)).toBe(body)
+  })
+
+  it('knows whether an answer is still the newest to its request', () => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
+    const page = archive.put({ ...base, requestParams: { filter: 'x', pageToken: 't' }, body: '{"b":1}', fetchedAtMs: 15 })
+    expect(archive.isNewestAnswer('p1', id)).toBe(true)
+    const other = archive.put({ ...base, body: '{"dataPoints":[],"c":1}', fetchedAtMs: 20 })
+    expect(archive.isNewestAnswer('p1', id)).toBe(false)
+    archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 30, fetchEpisodeId: 'two' })
+    expect([id, other.id, page.id].map((row) => archive.isNewestAnswer('p1', row))).toEqual([true, false, true])
   })
 
   it('notes which deletions a write ended, and does not copy the note along', () => {

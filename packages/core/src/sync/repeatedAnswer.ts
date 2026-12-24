@@ -1,11 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
-import { DELETION_CHECKED_TYPES } from '../api/catalogue.ts'
 import type { DataType } from '../api/catalogue.ts'
 import { recordIdsOf } from '../api/mapSamples.ts'
 import type { SampleRow } from '../api/mapSamples.ts'
 import { companionRecordSamples, samples } from '../db/schema/index.ts'
+import { SERIES_METRICS } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
 import { RawArchive } from '../store/rawArchive.ts'
 
@@ -19,23 +19,17 @@ export interface RepeatedPage { payloadId: string, atMs: number }
  *
  * The archive keeps a repeated body once, at the time it first came. Written again it normally
  * changes nothing. When something else wrote or removed a reading in between it does, and a rebuild
- * ends where the live data did only if the archive holds the answer at this time too. All repeated
- * pages go together, since a replay maps the pages of one call as one.
+ * ends where the live data did only if the archive holds the answer at this time too: a small row
+ * that names the first one (`RawArchive.repeat`). All repeated pages go together, since a replay
+ * maps the pages of one call as one.
  *
- * Every change counts for the types whose deletions are checked: their readings are few, and they
- * are the ones a phone and Google both write. For another type an upload of the phone counts only
- * when it puts back something that is gone, which takes a deletion. A phone sends the last day of a
- * type again every two hours, so a value it and Google disagree on would archive a day of heart rate
- * each time. A Google answer of such a type is not looked at.
- *
- * An answer that brought deleted records back is archived again for every type, sessions included,
- * because the deletions it ended are noted on its first row. Without them a rebuild takes the return
- * of a record for a move, and keeps what it left under another source.
+ * Only readings are compared. An answer that brought deleted records back is archived again for
+ * every type, sessions included, because the deletions it ended are noted on its first row. Without
+ * them a rebuild takes the return of a record for a move, and keeps what it left under another source.
  */
 export function archiveForReplay(tx: DbOrTx, input: {
   personId: string
   dataType: DataType
-  fromPhone: boolean
   payloadIds: readonly string[]
   /** Those of `payloadIds` the archive already had. */
   repeated: readonly RepeatedPage[]
@@ -48,10 +42,10 @@ export function archiveForReplay(tx: DbOrTx, input: {
 }): string[] {
   const { personId, dataType: t, repeated, fetchEpisodeId, lifted } = input
   const archive = new RawArchive(tx)
-  const everyChange = DELETION_CHECKED_TYPES.has(t.id)
-  const comparable = t.target === 'samples' && (everyChange || input.fromPhone)
-  const again = repeated.length > 0
-    && (lifted.length > 0 || (comparable && changesReadings(tx, input.rows(), input.keys, everyChange)))
+  const again = repeated.length > 0 && (lifted.length > 0 || (t.target === 'samples' && (
+    repeated.length === input.payloadIds.length
+      ? changesReadings(tx, input.rows(), input.keys)
+      : !findsRepeated(archive, input))))
   const newIds = new Map(again
     ? repeated.map(({ payloadId, atMs }) =>
         [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId })])
@@ -62,14 +56,24 @@ export function archiveForReplay(tx: DbOrTx, input: {
 }
 
 /**
- * Whether writing and linking these rows leaves the stored readings or links different, or with
- * `everyChange` false, whether it adds a reading or a link that is not there. Only the last row of a
- * stored reading counts: two entries at one moment overwrite each other in every write, and would
- * otherwise look like a change every hour.
+ * Whether a replay of a call with new pages finds the repeated ones by itself (withLeadingPages in
+ * replay.ts). It looks only for pages ahead of the first new one, and takes the newest answer.
  */
-function changesReadings(
-  tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKeys, everyChange: boolean,
+function findsRepeated(
+  archive: RawArchive, input: { personId: string, payloadIds: readonly string[], repeated: readonly RepeatedPage[] },
 ): boolean {
+  const had = new Set(input.repeated.map((page) => page.payloadId))
+  const firstNew = input.payloadIds.findIndex((id) => !had.has(id))
+  return input.payloadIds.every((id, i) =>
+    i < firstNew ? archive.isNewestAnswer(input.personId, id) : !had.has(id))
+}
+
+/**
+ * Whether writing and linking these rows leaves the stored readings or links different. Only the
+ * last row of a stored reading counts: two entries at one moment overwrite each other in every
+ * write, and would otherwise look like a change every hour.
+ */
+function changesReadings(tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKeys): boolean {
   const last = new Map<string, SampleRow>()
   const spans = new Map<string, { row: SampleRow, recordId: string, first: number, last: number }>()
   for (const row of rows) {
@@ -94,8 +98,7 @@ function changesReadings(
   for (const row of last.values()) {
     const { personRef, sourceRef, metricRef, utcMs, aggRef } = keys.sampleRefs({ ...row, rawPayloadId: null })
     const now = stored.get({ personRef, sourceRef, metricRef, utcMs, aggRef })
-    if (!now) return true
-    if (everyChange && (now.value !== row.value || now.n !== row.n || now.offset !== row.tzOffsetMinutes)) return true
+    if (now?.value !== row.value || now.n !== row.n || now.offset !== row.tzOffsetMinutes) return true
   }
 
   const linked = tx.select({ first: companionRecordSamples.firstUtcMs, last: companionRecordSamples.lastUtcMs })
@@ -112,8 +115,8 @@ function changesReadings(
     })
     if (!now) return true
     // A link of heart rate holds every part of its record, so one part is mostly narrower.
-    if (everyChange ? now.first !== span.first || now.last !== span.last
-      : now.first > span.first || now.last < span.last) return true
+    if (SERIES_METRICS.has(span.row.metric) ? now.first > span.first || now.last < span.last
+      : now.first !== span.first || now.last !== span.last) return true
   }
   return false
 }
