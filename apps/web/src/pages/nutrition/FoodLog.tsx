@@ -29,7 +29,7 @@ function stateWords({ state, entries }: FoodLogRow, t: Translate): string {
  * The period's days with food, newest first as the server sends them, by month on 3 months and Year.
  * A row opens the panel a bar opens, right after itself, as on Weight's list.
  */
-export function FoodLog({ log, range, span, expanded, onToggle, openDate, onOpen, onClose, panel }: {
+export function FoodLog({ log, range, span, expanded, onToggle, openDate, onOpen, onClose, panel, dialogOpen }: {
   log: FoodLogRow[]
   range: PeriodRange
   span: number
@@ -41,6 +41,8 @@ export function FoodLog({ log, range, span, expanded, onToggle, openDate, onOpen
   onClose: () => void
   /** That day's panel. */
   panel: ReactNode
+  /** As PanelRow's. */
+  dialogOpen?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
@@ -53,7 +55,8 @@ export function FoodLog({ log, range, span, expanded, onToggle, openDate, onOpen
       <p className="dash-caption night-list-caption">{t('nutrition.period.log.caption')}</p>
       <ExpandableList items={log} keyOf={keyOf} expanded={expanded} onToggle={onToggle} showAll={showAll}
         render={(row) => (
-          <PanelRow localDate={row.localDate} onOpen={onOpen} onClose={onClose} panel={row.localDate === openDate ? panel : null}>
+          <PanelRow localDate={row.localDate} onOpen={onOpen} onClose={onClose}
+            panel={row.localDate === openDate ? panel : null} dialogOpen={dialogOpen}>
             <span className="night-row-date">{formatWeekdayDate(row.localDate, language)}</span>
             {row.kcal !== null && <span className="night-row-duration food-log-kcal">{formatFigureValue(KCAL, row.kcal, language, t)}</span>}
             <span className="night-row-clock">{stateWords(row, t)}</span>

@@ -5,17 +5,19 @@ import type { ReactNode } from 'react'
  * A day in an overview page's list (Weight's weigh-ins, Nutrition's food log) as a button that opens
  * that day's panel right after itself, so the keyboard reaches both. `children` are its cells.
  */
-export function PanelRow({ localDate, onOpen, onClose, panel, children }: {
+export function PanelRow({ localDate, onOpen, onClose, panel, dialogOpen = false, children }: {
   localDate: string
   onOpen: (localDate: string) => void
   onClose: () => void
   /** The day's panel while it is open at this row, or null. */
   panel: ReactNode
+  /** Whether a dialog the panel led to is open over the page; the focus comes back once it closes. */
+  dialogOpen?: boolean
   children: ReactNode
 }) {
   const row = useRef<HTMLButtonElement>(null)
   const open = panel !== null
-  const wasOpen = useRef(false)
+  const focusDue = useRef(false)
   // The panel closes on any press outside it, this row's included, so the click that ends such a
   // press must not open it again. A press without a click, or a key after one, leaves nothing behind.
   const pressClosed = useRef(false)
@@ -36,9 +38,11 @@ export function PanelRow({ localDate, onOpen, onClose, panel, children }: {
   }
   // A panel closed from inside takes the focus with it; it goes back to the row that opened it.
   useEffect(() => {
-    if (wasOpen.current && !open && document.activeElement === document.body) row.current?.focus({ preventScroll: true })
-    wasOpen.current = open
-  }, [open])
+    if (open) focusDue.current = true
+    if (open || dialogOpen || !focusDue.current) return
+    focusDue.current = false
+    if (document.activeElement === document.body) row.current?.focus({ preventScroll: true })
+  }, [open, dialogOpen])
   return (
     <div className="weigh-in">
       <button ref={row} type="button" className="night-row-link weigh-in-row" aria-haspopup="dialog" aria-expanded={open}

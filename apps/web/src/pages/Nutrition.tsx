@@ -71,11 +71,12 @@ export function Nutrition() {
   const stored = everLoggedIntake(useDataTypes().answer) ?? undefined
   const corrections = useDayCorrections()
 
-  // The one open day or week, by its first day, and where it was pressed. Kept with its period, so a new one shows none.
+  // The one open day or week, by its first day, and where it was pressed. A new period closes it for good.
   const [opened, setOpened] = useState<{ period: string, from: string, at: 'hero' | 'drinks' | 'log' } | null>(null)
+  if (opened !== null && opened.period !== periodKey) setOpened(null)
   const open = opened?.period === periodKey ? opened : null
   const { forgetFailures, refreshing } = corrections
-  const rememberOpener = useFocusReturn(open !== null && open.at !== 'log', refreshing)
+  const rememberOpener = useFocusReturn(open !== null && open.at !== 'log', refreshing || annotateTarget !== null)
   const openAt = useCallback((from: string, at: 'hero' | 'drinks' | 'log') => {
     forgetFailures()
     rememberOpener()
@@ -93,10 +94,11 @@ export function Nutrition() {
 
   const panelOf = ({ from, at }: NonNullable<typeof open>) => {
     const of = at === 'drinks' ? 'drinks' : 'calories'
-    const section = at === 'log' ? null : data[of]
-    if (section !== null && section.weeks !== null) {
-      const week = section.weeks.find((sent) => sent.from === from)
-      return week === undefined ? null : (
+    // By the range, as a bar is a week there even when a new read no longer has it.
+    if (at !== 'log' && (data.period.range === '3months' || data.period.range === 'year')) {
+      const section = data[of]
+      const week = section?.weeks?.find((sent) => sent.from === from)
+      return section === null || week === undefined ? null : (
         <WeekPanel key={from} week={week} figure={section.figure} of={of} controls={{ source, compareYear: controls.compareYear }} onClose={close} />
       )
     }
@@ -124,7 +126,8 @@ export function Nutrition() {
         <Drinks data={data} overrides={overrides} span={drinks} onOpen={openFromDrinks} panel={open?.at === 'drinks' ? panel : null} />
         <MoreNutrients nutrients={data.nutrients} span={nutrients} expanded={nutrientsExpanded} onToggle={toggleNutrients} />
         <FoodLog log={data.log} range={data.period.range} span={log} expanded={expanded} onToggle={toggle}
-          openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel} />
+          openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel}
+          dialogOpen={annotateTarget !== null} />
         <HowNutritionWorks method={data.method} />
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

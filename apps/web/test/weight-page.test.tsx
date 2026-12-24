@@ -506,7 +506,7 @@ describe('the page', () => {
     press(rows()[1])
     press(button('Exclude or add a note'))
     expect(panels()).toHaveLength(0)
-    expect(container.querySelector('.annotate-panel h2')?.textContent).toBe('weight on 2026-12-22')
+    expect(container.querySelector('.annotate-panel h2')?.textContent).toBe('Weight on 2026-12-22')
   })
 
   it('keeps one panel open, and none in a new period', async () => {

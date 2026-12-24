@@ -65,14 +65,16 @@ interface Stub {
   write?: (call: Call) => [number, unknown]
   /** Whether the period now answers after everything else. */
   slowPeriod?: () => boolean
+  /** What the answer on stored data waits for. */
+  storedAfter?: Promise<void>
 }
 const URL_OF = {
   week: '/nutrition?range=week&on=2026-12-15', month: '/nutrition?range=month&on=2026-12-15',
   '3months': '/nutrition?range=3months&on=2026-12-15', year: '/nutrition?range=year&on=2026-12-15',
 } as const
 
-/** Mounts the whole page at `path`, settled; returns every request it made and a way to settle again. */
-async function page(stub: Stub, path: string = URL_OF.month, lng = 'en'): Promise<{ calls: Call[], settle: () => Promise<void> }> {
+/** Mounts the whole page at `path`, settled; returns every request it made and ways to settle and to read everything again. */
+async function page(stub: Stub, path: string = URL_OF.month, lng = 'en'): Promise<{ calls: Call[], settle: () => Promise<void>, readAgain: () => Promise<void> }> {
   act(() => { root.unmount() })
   root = createRoot(container)
   charts = []
@@ -97,6 +99,7 @@ async function page(stub: Stub, path: string = URL_OF.month, lng = 'en'): Promis
     if (url.includes('/nutrition/day/')) return json(NUTRITION_DAY)
     if (url.includes('/data-types')) {
       const { stored = { food: true, drinks: true } } = stub
+      await stub.storedAfter
       if (stored === null) return json({ error: 'refused' }, 500)
       const type = (id: string, hasData: boolean) => ({ id, tier: 'daily', excluded: false, hasData, fromPhone: false })
       return json({ items: [type('nutrition-log', stored.food), type('hydration-log', stored.drinks)] })
@@ -112,7 +115,11 @@ async function page(stub: Stub, path: string = URL_OF.month, lng = 'en'): Promis
   act(() => { root.render(<I18nProvider lng={lng}>{tree}</I18nProvider>) })
   const settle = () => flush(client, () => container.innerHTML)
   await settle()
-  return { calls, settle }
+  const readAgain = async () => {
+    act(() => { void client.invalidateQueries() })
+    await settle()
+  }
+  return { calls, settle, readAgain }
 }
 
 const seen = (text: string | null | undefined) => text?.replaceAll('\u00a0', ' ')
@@ -269,6 +276,17 @@ describe('the states', () => {
     expect(cardFor(HERO)!.textContent).toContain('Nothing logged this month')
   })
 
+  it('is not empty while it is still asking whether anything is stored', async () => {
+    let answer = () => {}
+    const storedAfter = new Promise<void>((resolve) => { answer = resolve })
+    const settled = page({ period: NUTRITION_NEVER, stored: { food: false, drinks: false }, storedAfter })
+    await vi.waitFor(() => { expect(cardFor(HERO)).toBeDefined() })
+    expect(container.querySelector('.empty')).toBeNull()
+    answer()
+    await settled
+    expect(container.querySelector('.empty')).not.toBeNull()
+  })
+
   it.each<[string, NutritionPeriodData, string]>([
     ['nothing in the period', NUTRITION_NOTHING, 'Nothing logged this month. Last logged: Sat, Nov 14'],
     ['only a drink today', NUTRITION_ONLY_DRINK_TODAY, 'No finished day yet'],
@@ -330,19 +348,24 @@ describe('the open panel', () => {
     expect(cardFor(LOG)!.querySelector('.point-panel')).toBeNull()
   })
 
-  it('closes with a change of period', async () => {
+  it.each([
+    ['period', '/nutrition?range=month&on=2026-11-15'], ['source', `${URL_OF.month}&source=watch`],
+  ])('closes with a change of %s, and stays closed on the way back', async (_name, elsewhere) => {
     const { settle } = await page({ period: NUTRITION_MONTH })
     tapBar(DRINKS_CHART, '2026-12-21')
-    act(() => { navigate('/nutrition?range=month&on=2026-11-15') })
-    await settle()
-    expect(cardFor(DRINKS)).toBeDefined()
-    expect(panels()).toHaveLength(0)
+    expect(panels()).toHaveLength(1)
+    for (const path of [elsewhere, URL_OF.month]) {
+      act(() => { navigate(path) })
+      await settle()
+      expect(cardFor(DRINKS)).toBeDefined()
+      expect(panels(), path).toHaveLength(0)
+    }
   })
 
   it.each([
-    ['the calories', 'nutrition', () => tapBar(HERO_CHART, '2026-12-22')],
-    ['the food log', 'nutrition', () => press(rowOf('2026-12-22'))],
-    ['the drinks', 'hydration', () => tapBar(DRINKS_CHART, '2026-12-22')],
+    ['the calories', 'Calories eaten', () => tapBar(HERO_CHART, '2026-12-22')],
+    ['the food log', 'Calories eaten', () => press(rowOf('2026-12-22'))],
+    ['the drinks', 'Hydration', () => tapBar(DRINKS_CHART, '2026-12-22')],
   ])('excludes what it was opened from: %s', async (_name, metric, open) => {
     await page({ period: NUTRITION_MONTH })
     open()
@@ -364,6 +387,18 @@ describe('the open panel', () => {
     press(rowOf('2026-12-22', NUTRITION_QUARTER))
     expect(titles()).toEqual(['Tuesday, December 22'])
   })
+
+  it.each([['without calories', { calories: null }], ['without that week', { calories: { ...NUTRITION_QUARTER.calories, weeks: [] } }]] as const)(
+    'never turns a week into a day when a new read comes %s', async (_name, change) => {
+      let later = false
+      const { readAgain } = await page({ period: () => (later ? { ...NUTRITION_QUARTER, ...change } as NutritionPeriodData : NUTRITION_QUARTER) }, URL_OF['3months'])
+      tapBar(HERO_CHART, '2026-10-05')
+      expect(titles()).toEqual(['Oct 5 – 11, 2026'])
+      later = true
+      await readAgain()
+      expect(cardFor(LOG)).toBeDefined()
+      expect(titles()).toEqual([])
+    })
 
   it('opens from the keyboard and gives the focus back to its bar', async () => {
     await page({ period: NUTRITION_MONTH })
@@ -393,6 +428,62 @@ const override = (id: string, localDate: string, action: string, metric = 'nutri
 // The id the period's own row has.
 const EXCLUSION = override('excluded-1', EXCLUDED, 'exclude')
 const applied = (id: string, localDate: string) => ({ id, affected: { from: localDate, to: localDate }, applied: true })
+
+describe('the focus, through "Exclude or add a note"', () => {
+  const DAY = '2026-12-22'
+  const barOf = (label: string) =>
+    [...cardFor(label)!.querySelectorAll<HTMLButtonElement>('.chart-keys button')].find((one) => one.getAttribute('aria-label')?.includes('Dec 22'))
+  const dialog = () => container.querySelector<HTMLElement>('.annotate-panel')
+  const openDialog = (opener: HTMLElement) => {
+    act(() => { opener.focus(); opener.click() })
+    const annotate = button('Exclude or add a note')!
+    act(() => { annotate.focus(); annotate.click() })
+    expect(dialog()).not.toBeNull()
+    // Nothing under the dialog takes it meanwhile.
+    expect(document.activeElement).toBe(document.body)
+  }
+  const PLACES: [string, string, () => HTMLElement][] = [
+    ['the calories', 'nutrition', () => barOf(HERO)!], ['the drinks', 'hydration', () => barOf(DRINKS)!], ['the food log', 'nutrition', () => rowOf(DAY)!],
+  ]
+
+  it.each(PLACES)('comes back when it is cancelled, from %s', async (_name, _metric, opener) => {
+    await page({ period: NUTRITION_MONTH })
+    openDialog(opener())
+    const close = dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!
+    act(() => { close.focus(); close.click() })
+    expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(opener())
+  })
+
+  it.each(PLACES)('comes back when the day is excluded, from %s', async (_name, metric, opener) => {
+    let excluded = false
+    const without = (section: NutritionPeriodData['calories']) => (section === null ? null : {
+      ...section, figure: { ...section.figure, daily: section.figure.daily.filter(({ from }) => from !== DAY) },
+    })
+    const after = (metric === 'nutrition'
+      ? { ...monthWith(DAY, { state: 'excluded', overrideId: 'o3' }), calories: without(NUTRITION_MONTH.calories) }
+      : { ...NUTRITION_MONTH, drinks: without(NUTRITION_MONTH.drinks as NutritionPeriodData['calories']) }) as NutritionPeriodData
+    const { calls, settle } = await page({
+      period: () => (excluded ? after : NUTRITION_MONTH),
+      overrides: () => (excluded ? [override('o3', DAY, 'exclude', metric)] : []),
+      write: () => { excluded = true; return [200, applied('o3', DAY)] },
+      slowPeriod: () => excluded,
+    })
+    openDialog(opener())
+    const reason = dialog()!.querySelector<HTMLInputElement>('form input')!
+    act(() => {
+      reason.focus()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(reason, 'on holiday')
+      reason.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => { dialog()!.querySelector<HTMLButtonElement>('[type="submit"]')!.click() })
+    await settle()
+    expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(1)
+    expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(opener())
+    if (metric === 'hydration' || opener() !== rowOf(DAY)) expect(document.activeElement?.getAttribute('aria-label')).toContain('on holiday')
+  })
+})
 
 describe('putting a day right', () => {
   it.each([

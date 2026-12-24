@@ -352,7 +352,7 @@ describe('the Recovery page: the figures and the heart rate', () => {
     await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH)
     act(() => { sparklines.get('HRV')!.onPointClick!('2026-08-03') })
     const dialog = document.querySelector('.annotate-panel')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('daily_hrv on 2026-08-03')
+    expect(dialog.querySelector('h2')?.textContent).toBe('HRV on 2026-08-03')
     expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent))
       .toEqual(['Exclude', 'Add a note', 'Add an event'])
     expect(dialog.querySelector('.segment[aria-pressed="true"]')?.textContent).toBe('Exclude')

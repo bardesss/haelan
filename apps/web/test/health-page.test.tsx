@@ -456,7 +456,7 @@ describe('the Health page: the vitals', () => {
     await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
     act(() => { sparklines.get('Oxygen (SpO2)')!.onPointClick!('2026-08-03') })
     const dialog = document.querySelector('.annotate-panel')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('daily_spo2 on 2026-08-03')
+    expect(dialog.querySelector('h2')?.textContent).toBe('Oxygen (SpO2) on 2026-08-03')
     expect(dialog.querySelector('.segment[aria-pressed="true"]')?.textContent).toBe('Exclude')
     await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
     expect(VITALS.map((label) => sparklines.get(label)?.onPointClick)).toEqual(VITALS.map(() => undefined))

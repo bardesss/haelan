@@ -221,6 +221,22 @@ describe('the panel\'s actions depend on what the click named', () => {
     expect(withheldText()).toBe('This point combines 6 readings, so there is no single value to correct.')
   })
 
+  // Every metric a page opens it for today: Activity, Sleep, Weight, Nutrition, and the rows of
+  // Recovery and Health.
+  it.each([
+    ['steps', 'Steps', 'Stappen'], ['sleep_asleep_minutes', 'Time asleep', 'Tijd in slaap'], ['weight', 'Weight', 'Gewicht'],
+    ['nutrition', 'Calories eaten', 'Gegeten calorieën'], ['hydration', 'Hydration', 'Vochtinname'], ['heart_rate', 'Heart rate', 'Hartslag'],
+    ['resting_heart_rate', 'Resting heart rate', 'Rusthartslag'], ['daily_hrv', 'HRV', 'HRV'],
+    ['respiratory_rate', 'Breathing rate', 'Ademhalingsfrequentie'], ['sleep_respiratory_rate', 'Breathing in sleep', 'Ademhaling in slaap'],
+    ['daily_spo2', 'Oxygen (SpO2)', 'Zuurstof (SpO2)'], ['sleep_temperature', 'Skin temperature', 'Huidtemperatuur'],
+    ['not_named_yet', 'not_named_yet', 'not_named_yet'],
+  ])('names what was measured in its heading: %s', (metric, en, nl) => {
+    for (const [lng, heading] of [['en', `${en} on 2026-08-21`], ['nl', `${nl} op 2026-08-21`]] as const) {
+      act(() => { root?.render(<I18nProvider key={lng} lng={lng}>{withSession(<AnnotatePanel target={{ scope: 'day_metric', localDate: '2026-08-21', metric }} onClose={() => {}} />)}</I18nProvider>) })
+      expect(container!.querySelector('h2')?.textContent).toBe(heading)
+    }
+  })
+
   // A day itself (the Recovery overview's index): nothing stored to exclude or correct, so neither
   // is offered, the panel opens on the note, and the note is written against that day.
   it('offers only a note and an event for a day, and writes the note against it', async () => {
