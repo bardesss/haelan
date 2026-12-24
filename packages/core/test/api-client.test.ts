@@ -482,7 +482,99 @@ describe('HealthClient', () => {
     expect(error).toBeInstanceOf(TransientError)
     expect((error as Error).message).toBe('[transient] network: TypeError: fetch failed')
     expect((error as Error).cause).toBeInstanceOf(TypeError)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  // One retry covers a short drop. More would make every request of a sync wait out a long outage.
+  describe('a request that gets no answer at all', () => {
+    const none = () => { throw new TypeError('fetch failed') }
+    const status = (code: number) => () => new Response('{}', { status: code })
+    const brokenBody = () => new Response(new ReadableStream({
+      pull(controller) { controller.error(new TypeError('terminated')) },
+    }), { status: 200 })
+    /** Answers in the given order; a request past the end is a test failure of its own. */
+    const setup = (...answers: Array<() => Response>) => {
+      const slept: number[] = []
+      const left = [...answers]
+      const fetchMock = vi.fn().mockImplementation(async () => left.shift()!())
+      const client = new HealthClient(tokens, archive, {
+        fetch: fetchMock, now: () => 1, sleep: async (ms) => { slept.push(ms) }, random: () => 0,
+      })
+      return { client, slept, fetchMock }
+    }
+    const list = (client: HealthClient) =>
+      client.listDataPoints({ personId: 'p1', dataType: dataTypeById('steps')!, ...WINDOW })
+    const rollUp = (client: HealthClient) => client.dailyRollUpDataPoints({
+      personId: 'p1', dataType: dataTypeById('steps')!, fromLocalDate: '2026-08-01', toLocalDate: '2026-08-15',
+    })
+    const name = 'users/me/dataTypes/weight/dataPoints/abc'
+    const ask = (client: HealthClient) =>
+      client.askDataPoint({ personId: 'p1', dataType: dataTypeById('weight')!, name })
+
+    it('is tried once more on a list, and the retry is reported', async () => {
+      const { client, slept } = setup(none, () => page([{ a: 1 }]))
+      expect(await list(client)).toMatchObject({ pointCount: 1, pagesFetched: 1, attempts: 2, lastRetriedStatus: null })
+      expect(slept).toEqual([500])
+    })
+
+    it('is thrown on a list after the second time', async () => {
+      const { client, slept, fetchMock } = setup(none, none)
+      await expect(list(client)).rejects.toThrow('[transient] network: TypeError: fetch failed')
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(slept).toEqual([500])
+    })
+
+    it('is tried once more on a rollup, with the same request', async () => {
+      const { client, slept, fetchMock } = setup(none, status(200))
+      await rollUp(client)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0])
+      expect(slept).toEqual([500])
+    })
+
+    it('is thrown on a rollup after the second time', async () => {
+      const { client, fetchMock } = setup(none, none)
+      await expect(rollUp(client)).rejects.toBeInstanceOf(TransientError)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
+    it('is tried once more on a question about one entry', async () => {
+      const { client } = setup(none, () => new Response(JSON.stringify({ name }), { status: 200 }))
+      expect(await ask(client)).toBe('present')
+    })
+
+    it('is unclear on a question about one entry after the second time', async () => {
+      const { client, fetchMock } = setup(none, none)
+      expect(await ask(client)).toBe('unclear')
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
+    it('is still tried once more after a 503', async () => {
+      const { client, slept, fetchMock } = setup(status(503), none, none)
+      await expect(list(client)).rejects.toThrow('fetch failed')
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+      expect(slept).toEqual([500, 1000])
+    })
+
+    it('counts across the request, also when other answers come in between', async () => {
+      const { client, fetchMock } = setup(none, status(503), brokenBody, none)
+      await expect(list(client)).rejects.toThrow('fetch failed')
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+    })
+
+    it('leaves the other retries their five attempts in total', async () => {
+      const { client, slept, fetchMock } = setup(none, status(503), status(503), status(503), status(503))
+      await expect(list(client)).rejects.toThrow(/503/)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(slept).toEqual([500, 1000, 2000, 4000])
+    })
+
+    it('is not tried a sixth time when it is the fifth attempt', async () => {
+      const { client, slept, fetchMock } = setup(status(503), status(503), status(503), status(503), none)
+      await expect(list(client)).rejects.toThrow('fetch failed')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(slept).toHaveLength(4)
+    })
   })
 
   describe('askDataPoint', () => {

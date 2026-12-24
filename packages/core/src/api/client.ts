@@ -10,6 +10,8 @@ import type { RateLimiter } from '../sync/runJob.ts'
 const API_ROOT = 'https://health.googleapis.com/v4'
 const PAGE_SIZE = 10_000
 const MAX_ATTEMPTS = 5
+// How often one request may get no answer at all before that is thrown.
+const MAX_UNANSWERED = 2
 const BASE_BACKOFF_MS = 500
 // A Retry-After beyond this is not waited out inside a sync run: the caller gets a RateLimitedError
 // at once and the next run asks again.
@@ -61,7 +63,7 @@ export interface ListResult {
   /**
    * The status of the most recent response that triggered a backoff, or null if none did.
    * Null with `attempts` above `pagesFetched` means the retries were on the token endpoint,
-   * which answers with no data plane status of its own.
+   * which answers with no data plane status of its own, or on a request that got no answer at all.
    */
   lastRetriedStatus: number | null
 }
@@ -340,6 +342,7 @@ export class HealthClient {
     let lastBody = ''
     let attempts = 0
     let retriedStatus: number | null = null
+    let unanswered = 0
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       attempts++
@@ -374,8 +377,12 @@ export class HealthClient {
       } catch (err) {
         // A rejection here is the network (fetch TypeError, DNS, timeout), never a verdict on
         // the day being fetched. Raised as transient so sync does not count it toward skipping
-        // the window.
-        throw networkError(err)
+        // the window. Tried once more and no oftener: one retry covers a short drop, and a long
+        // outage must not make a sync slow.
+        unanswered++
+        if (unanswered === MAX_UNANSWERED || attempt === MAX_ATTEMPTS - 1) throw networkError(err)
+        await this.#deps.sleep(this.backoffMs(attempt))
+        continue
       }
       lastStatus = res.status
       const retriable = res.status === 429 || res.status >= 500
