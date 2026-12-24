@@ -17,7 +17,7 @@ import { railItemsFor, PERSON_MENU_PATHS } from './Sidebar.js'
  * behind are the browser's behaviour, not code of ours - and an open one silences every shortcut,
  * including these two (isForeignKey), so "/" typed into the go-to box is a character, not a reopen.
  */
-export function Shortcuts({ excludedDataTypes }: { excludedDataTypes: ReadonlySet<string> }) {
+export function Shortcuts({ hiddenPages }: { hiddenPages: ReadonlySet<string> }) {
   const [open, setOpen] = useState<'goto' | 'help' | null>(null)
 
   useShortcutKeys((event) => {
@@ -28,7 +28,7 @@ export function Shortcuts({ excludedDataTypes }: { excludedDataTypes: ReadonlySe
   const close = () => setOpen(null)
   return (
     <>
-      <GoTo open={open === 'goto'} onClose={close} excludedDataTypes={excludedDataTypes} />
+      <GoTo open={open === 'goto'} onClose={close} hiddenPages={hiddenPages} />
       <Help open={open === 'help'} onClose={close} />
     </>
   )
@@ -38,10 +38,10 @@ export function Shortcuts({ excludedDataTypes }: { excludedDataTypes: ReadonlySe
 // without the accents a Dutch or English name might one day carry.
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase()
 
-function GoTo({ open, onClose, excludedDataTypes }: {
+function GoTo({ open, onClose, hiddenPages }: {
   open: boolean
   onClose: () => void
-  excludedDataTypes: ReadonlySet<string>
+  hiddenPages: ReadonlySet<string>
 }) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
@@ -50,7 +50,7 @@ function GoTo({ open, onClose, excludedDataTypes }: {
   // The rail's own list, with the same pages hidden that the rail hides, plus the account page the
   // person menu leads to: every page a reader could reach by pointing, and no page they could not.
   const pages = [
-    ...railItemsFor(excludedDataTypes),
+    ...railItemsFor(hiddenPages),
     ...PERSON_MENU_PATHS.map((path) => ({ path, nameKey: 'sidebar.items.account' })),
   ].map((item) => ({ path: item.path, name: t(item.nameKey) }))
   const matches = pages.filter((page) => fold(page.name).includes(fold(query.trim())))

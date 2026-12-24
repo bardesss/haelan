@@ -26,7 +26,8 @@ function railItems(collapsed: boolean): Element[] {
   if (collapsed) localStorage.setItem('haelan.rail.collapsed', 'true')
   else localStorage.removeItem('haelan.rail.collapsed')
   host.innerHTML = renderToStaticMarkup(
-    <Sidebar person="Wilma" active="/" onSignOut={() => {}} />,
+    // Nothing hidden: a page that is only sometimes in the menu needs its icon too.
+    <Sidebar person="Wilma" active="/" onSignOut={() => {}} hiddenPages={new Set()} />,
   )
   return Array.from(host.querySelectorAll('.rail-item'))
 }

@@ -81,7 +81,8 @@ const EXPECTED_NAMES: Record<string, string> = {
 
 function renderRailNamed(): string {
   return renderToStaticMarkup(
-    <I18nProvider lng="en"><Sidebar person="Robin" active="/sleep" onSignOut={() => {}} /></I18nProvider>,
+    // Nothing hidden: a page that is only sometimes in the menu needs its name too.
+    <I18nProvider lng="en"><Sidebar person="Robin" active="/sleep" onSignOut={() => {}} hiddenPages={new Set()} /></I18nProvider>,
   )
 }
 
