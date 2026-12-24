@@ -87,7 +87,11 @@ describe('the state of the page', () => {
     ['entries without calories', NUTRITION_NO_CALORIES, true, 'noCalories'],
     ['only drinks', NUTRITION_ONLY_DRINKS, true, 'noCalories'],
     ['drinks, and food without calories today', { ...NUTRITION_ONLY_TODAY, calories: null, drinks: MONTH.drinks }, true, 'noCalories'],
-    ['only an excluded day', { ...NUTRITION_NOTHING, log: [excluded] }, true, 'noCalories'],
+    ['only an excluded day', { ...NUTRITION_NOTHING, log: [excluded] }, true, 'excluded'],
+    ['an excluded day, and drinks', { ...NUTRITION_ONLY_DRINKS, log: [excluded] }, true, 'excluded'],
+    ['an excluded day, and food today', { ...NUTRITION_ONLY_TODAY, log: [...NUTRITION_ONLY_TODAY.log, excluded] }, true, 'excluded'],
+    ['today excluded', { ...NUTRITION_NOTHING, log: [{ ...excluded, localDate: '2026-12-23' }] }, true, 'unfinished'],
+    ['an excluded day beside one without calories', { ...NUTRITION_NO_CALORIES, log: [...NUTRITION_NO_CALORIES.log, excluded] }, true, 'noCalories'],
     ['fewer meals than calories', NUTRITION_FEWER_MEALS, true, 'figure'],
     ['an earlier month without entries, with today logged',
       { ...NUTRITION_NOTHING, period: { ...MONTH.period, from: '2026-10-01', to: '2026-10-31', partial: false }, lastLogged: '2026-12-23' }, true, 'nothing'],
@@ -98,6 +102,10 @@ describe('the state of the page', () => {
   it.each<[string, NutritionPeriodData, string, string]>([
     ['only today', NUTRITION_ONLY_TODAY, 'No finished day yet', 'Nog geen afgeronde dag'],
     ['all partly', NUTRITION_ALL_PARTLY, 'Every logged day looks partly logged', 'Elke gelogde dag lijkt deels gelogd'],
+    ['the only day excluded', { ...NUTRITION_NOTHING, log: [excluded] },
+      'The only finished day with food is excluded, so there is no average', 'De enige afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde'],
+    ['every day excluded, with food today', { ...NUTRITION_ONLY_TODAY, log: [...NUTRITION_ONLY_TODAY.log, excluded, { ...excluded, localDate: '2026-12-10' }] },
+      'Every finished day with food is excluded, so there is no average', 'Elke afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde'],
     ['nothing this week', over('week', NUTRITION_NOTHING), 'Nothing logged this week. Last logged: Sat, Nov 14', 'Niets gelogd deze week. Laatst gelogd: za 14 nov'],
     ['nothing this month', NUTRITION_NOTHING, 'Nothing logged this month. Last logged: Sat, Nov 14', 'Niets gelogd deze maand. Laatst gelogd: za 14 nov'],
     ['nothing these 3 months', over('3months', { ...NUTRITION_NOTHING, lastLogged: '2025-11-14' }),
@@ -128,8 +136,17 @@ describe('the caption', () => {
       'elke balk: het gemiddelde van een week, vanaf 3 gelogde dagen · band = je gebruikelijke bereik'],
     ['last year', { striped: false, weekly: false, band: false, lastYear: true }, 'dashed = last year', 'gestippeld = vorig jaar'],
   ])('names only what is drawn: %s', (_name, drawn, en, nl) => {
-    expect(chartCaption(drawn, translate.en)).toBe(en)
-    expect(chartCaption(drawn, translate.nl)).toBe(nl)
+    expect(chartCaption(drawn, MONTH.method, translate.en)).toBe(en)
+    expect(chartCaption(drawn, MONTH.method, translate.nl)).toBe(nl)
+  })
+
+  it('takes the days a week needs from the read', () => {
+    const method = { ...QUARTER.method, weekMinDays: 5 }
+    const weekly = { striped: false, weekly: true, band: false, lastYear: false }
+    expect(chartCaption(weekly, method, translate.en)).toBe("each bar: a week's average, from 5 logged days")
+    expect(chartCaption(weekly, method, translate.nl)).toBe('elke balk: het gemiddelde van een week, vanaf 5 gelogde dagen')
+    const short = (language: 'en' | 'nl') => intakeBars({ ...QUARTER, method }, 'calories', undefined, translate[language]).find((bar) => bar.from === '2026-12-21')!.absent
+    expect([short('en'), short('nl')]).toEqual(['fewer than 5 days that count', 'minder dan 5 dagen die meetellen'])
   })
 })
 

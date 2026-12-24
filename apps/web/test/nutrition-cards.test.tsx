@@ -10,7 +10,7 @@ import { FIRST_NUTRIENTS as CORE_FIRST_NUTRIENTS } from '../../../packages/core/
 import type { DailyBarChart } from '../src/charts/DailyBarChart.js'
 import type { Sparkline } from '../src/charts/Sparkline.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
-import type { NutritionPeriodData } from '../src/data/periodTypes.js'
+import type { NutritionPeriodData, PeriodFigure } from '../src/data/periodTypes.js'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import nl from '../src/i18n/nl.json' with { type: 'json' }
 import { I18nProvider, initI18n } from '../src/i18n/index.js'
@@ -62,7 +62,7 @@ function drinksCard(data: NutritionPeriodData, props: Partial<ComponentProps<typ
   return <Drinks data={data} overrides={undefined} span={6} onOpen={nothing} panel={null} {...props} />
 }
 function nutrientsCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof MoreNutrients>> = {}) {
-  return <MoreNutrients nutrients={data.nutrients} span={6} expanded={false} onToggle={nothing} {...props} />
+  return <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={6} expanded={false} onToggle={nothing} {...props} />
 }
 function logCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof FoodLog>> = {}) {
   return (
@@ -109,7 +109,7 @@ describe('protein, carbs and fat', () => {
     draw(<Macros data={MONTH} />)
     expect(seen('.macro-shares li')).toEqual(['Protein 16%', 'Carbs 48%', 'Fat 36%'])
     expect(container.querySelectorAll('.macro-bar > span')).toHaveLength(3)
-    expect(seen('.dash-caption')).toEqual(['share of the calories from these three'])
+    expect(seen('.dash-caption')).toEqual(['share of the calories from these three', 'each line: every day this month · band = your usual day'])
     expect(seen('.figure-row-label')).toEqual(['Protein', 'Carbs', 'Fat'])
     expect(seen('.figure-row-value')).toEqual(['83 g a day', '248 g a day', '81 g a day'])
     expect(seen('.figure-row-verdict')[0]).toBe('average below your usual 86 – 87 g for a month')
@@ -118,7 +118,7 @@ describe('protein, carbs and fat', () => {
   it('says it in Dutch', () => {
     draw(<Macros data={MONTH} />, 'nl')
     expect(seen('.macro-shares li')).toEqual(['Eiwit 16%', 'Koolhydraten 48%', 'Vet 36%'])
-    expect(seen('.dash-caption')).toEqual(['aandeel in de calorieën van deze drie'])
+    expect(seen('.dash-caption')).toEqual(['aandeel in de calorieën van deze drie', 'elk lijntje: elke dag deze maand · band = je gebruikelijke dag'])
     expect(seen('.figure-row-value')[0]).toBe('83 g per dag')
   })
 
@@ -130,16 +130,27 @@ describe('protein, carbs and fat', () => {
       macros: { ...macros, protein: on12(macros.protein), carbs: on12(macros.carbs), fat: on12(macros.fat) },
     }
     draw(<Macros data={data} />)
-    expect(seen('.dash-caption')).toEqual(['share of the calories from these three · on 12 of 19 days'])
+    expect(seen('.macro-caption')).toEqual(['share of the calories from these three · on 12 of 19 days'])
     draw(<Macros data={data} />, 'nl')
-    expect(seen('.dash-caption')).toEqual(['aandeel in de calorieën van deze drie · op 12 van 19 dagen'])
+    expect(seen('.macro-caption')).toEqual(['aandeel in de calorieën van deze drie · op 12 van 19 dagen'])
   })
 
   it('draws no bar for three measured zeros', () => {
     draw(<Macros data={{ ...MONTH, macros: { ...NUTRITION_MONTH.macros, shares: { protein: 0, carbs: 0, fat: 0 } } }} />)
     expect(container.querySelector('.macro-bar')).toBeNull()
-    expect(seen('.dash-caption')).toEqual([])
+    expect(seen('.macro-caption')).toEqual([])
     expect(container.querySelectorAll('.figure-row')).toHaveLength(3)
+  })
+
+  it('names the band of its strips by the range, and only while one is drawn', () => {
+    draw(<Macros data={NUTRITION_QUARTER} />)
+    expect(seen('.dash-caption').at(-1)).toBe('each line: every week, the average of its days · band = your usual week')
+    draw(<Macros data={NUTRITION_QUARTER} />, 'nl')
+    expect(seen('.dash-caption').at(-1)).toBe('elk lijntje: elke week, het gemiddelde van haar dagen · band = je gebruikelijke week')
+    const { macros } = NUTRITION_MONTH
+    const unshaded = (figure: PeriodFigure): PeriodFigure => ({ ...figure, daily: figure.daily.map((day) => ({ ...day, band: null })) })
+    draw(<Macros data={{ ...MONTH, macros: { ...macros, protein: unshaded(macros.protein), carbs: unshaded(macros.carbs), fat: unshaded(macros.fat) } }} />)
+    expect(seen('.dash-caption')).toEqual(['share of the calories from these three'])
   })
 
   it('keeps every strip\'s arrays through a render that changes nothing', () => {
@@ -311,13 +322,26 @@ describe('more nutrients', () => {
 
   it('names its days only under half of them', () => {
     const verdict = (days: number, ofDays: number, lng = 'en') => {
-      draw(nutrientsCard(carrying(['iron'], days, ofDays)), lng)
+      draw(nutrientsCard(carrying(['iron'], days, ofDays), { loggedDays: ofDays }), lng)
       return seen('.nutrient-verdict')[0]
     }
     expect(verdict(6, 19)).toMatch(/ · on 6 of 19 days$/)
     expect(verdict(6, 19, 'nl')).toMatch(/ · op 6 van 19 dagen$/)
     expect(verdict(9, 18)).not.toContain('of 18 days')
     expect(verdict(19, 19)).not.toContain('19 days')
+  })
+
+  it('names no second total beside the hero\'s when some logged days have no calories', () => {
+    const verdict = (loggedDays: number | null, days = 6, lng = 'en') => {
+      draw(nutrientsCard(carrying(['iron'], days, 19), { loggedDays }), lng)
+      return seen('.nutrient-verdict')[0]
+    }
+    expect(verdict(18)).toMatch(/ · on 6 days$/)
+    expect(verdict(18, 1)).toMatch(/ · on 1 day$/)
+    expect(verdict(18, 6, 'nl')).toMatch(/ · op 6 dagen$/)
+    expect(verdict(18, 1, 'nl')).toMatch(/ · op 1 dag$/)
+    // Without calories there is no hero to disagree with.
+    expect(verdict(null)).toMatch(/ · on 6 of 19 days$/)
   })
 
   it('says when there is no usual yet', () => {
@@ -425,7 +449,7 @@ describe('the food log', () => {
 
 describe('how this works', () => {
   it('makes five points, every number the read\'s own', () => {
-    const method = { windowDays: 45, minDays: 9, share: 0.4 }
+    const method = { windowDays: 45, minDays: 9, share: 0.4, weekMinDays: 3 }
     for (const lng of ['en', 'nl']) {
       draw(<HowNutritionWorks method={method} />, lng)
       expect(seen('p')).toHaveLength(5)

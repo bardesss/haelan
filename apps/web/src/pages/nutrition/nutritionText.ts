@@ -22,18 +22,21 @@ type Calories = NonNullable<NutritionPeriodData['calories']>
  * - `nothing`: nothing in this period.
  * - `unfinished`: only today, which no figure counts yet.
  * - `partly`: every logged day looks partly logged, so there are bars and no figure.
+ * - `excluded`: every finished day with food is excluded.
  * - `noCalories`: something to show, but no calories, so no hero.
  * - `figure`: an average to lead with.
  */
-export type NutritionState = 'empty' | 'nothing' | 'unfinished' | 'partly' | 'noCalories' | 'figure'
+export type NutritionState = 'empty' | 'nothing' | 'unfinished' | 'partly' | 'excluded' | 'noCalories' | 'figure'
 
 /** `stored` is whether food or a drink was ever stored, undefined while that is loading or could not be read. */
 export function nutritionState(data: NutritionPeriodData, stored: boolean | undefined): NutritionState {
   const { period, calories, drinks, log, lastLogged } = data
   if (calories !== null) {
     if (calories.figure.value !== null) return 'figure'
-    return calories.partly.length > 0 ? 'partly' : 'unfinished'
+    if (calories.partly.length > 0) return 'partly'
+    return excludedDays(data) > 0 ? 'excluded' : 'unfinished'
   }
+  if (excludedDays(data) > 0) return 'excluded'
   if (drinks !== null) return 'noCalories'
   if (log.length > 0) return log.every((row) => row.localDate === period.today) ? 'unfinished' : 'noCalories'
   // A drink of today is in no section, only in `lastLogged`.
@@ -42,10 +45,18 @@ export function nutritionState(data: NutritionPeriodData, stored: boolean | unde
   return stored === false && lastLogged === null ? 'empty' : 'nothing'
 }
 
+/** How many finished days have food, when every one of them is excluded; otherwise 0. */
+function excludedDays({ log, period: { today } }: NutritionPeriodData): number {
+  const finished = log.filter((row) => row.localDate !== today)
+  return finished.every((row) => row.state === 'excluded') ? finished.length : 0
+}
+
 /** What stands in the figure's place, or null where there is a figure or no hero to say it in. */
-export function stateLine(state: NutritionState, { period, lastLogged }: NutritionPeriodData, language: string, t: Translate): string | null {
+export function stateLine(state: NutritionState, data: NutritionPeriodData, language: string, t: Translate): string | null {
+  const { period, lastLogged } = data
   if (state === 'unfinished') return t('nutrition.period.unfinished')
   if (state === 'partly') return t('nutrition.period.allPartly')
+  if (state === 'excluded') return t('nutrition.period.allExcluded', { count: excludedDays(data) })
   if (state !== 'nothing') return null
   const said = thisPeriod(period.range, t)
   // An earlier period can lie before the last logged day, which then says nothing about it.
@@ -67,9 +78,11 @@ export function heroLines({ figure, loggedDays, partly, high, burned }: Calories
 }
 
 /** The key to the chart, naming only what it draws; empty for plain bars. */
-export function chartCaption(drawn: { striped: boolean, weekly: boolean, band: boolean, lastYear: boolean }, t: Translate): string {
+export function chartCaption(
+  drawn: { striped: boolean, weekly: boolean, band: boolean, lastYear: boolean }, { weekMinDays }: NutritionPeriodData['method'], t: Translate,
+): string {
   return (['striped', 'weekly', 'band', 'lastYear'] as const)
-    .filter((part) => drawn[part]).map((part) => t(`nutrition.period.caption.${part}`)).join(SEPARATOR)
+    .filter((part) => drawn[part]).map((part) => t(`nutrition.period.caption.${part}`, { min: weekMinDays })).join(SEPARATOR)
 }
 
 /** A row's verdict as the overview pages' rows word it, without the window, which the hero names. Never toned here. */
@@ -117,7 +130,7 @@ export function intakeBars(
       if (week === undefined) return { ...slot, ...unfinished }
       const bar = { from: week.from, to: week.to, value: week.value, striped: false, note: null }
       const logged = week.days > 0 || log.some((row) => row.localDate >= week.from && row.localDate <= week.to)
-      return week.value === null && logged ? { ...bar, absent: t('nutrition.period.absent.fewDays') } : bar
+      return week.value === null && logged ? { ...bar, absent: t('nutrition.period.absent.fewDays', { min: data.method.weekMinDays }) } : bar
     })
   }
 

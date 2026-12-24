@@ -40,7 +40,7 @@ export function NutritionHero({ data, state, overrides, comparing, onOpen, panel
   const language = i18n.language
   const height = useIsPhone() ? HEIGHT.phone : HEIGHT.wide
   const leadId = useId()
-  const { calories, period: { range } } = data
+  const { calories, period: { range }, method } = data
   const bars = useMemo(() => intakeBars(data, 'calories', overrides, t), [data, overrides, t])
   const axis = useMemo(() => periodAxisLabels(bars.map((bar) => bar.from), range, language), [bars, range, language])
   const band = useMemo(() => {
@@ -59,7 +59,7 @@ export function NutritionHero({ data, state, overrides, comparing, onOpen, panel
   const weekly = calories !== null && calories.weeks !== null
   const caption = chartCaption({
     striped: bars.some((bar) => bar.striped), weekly: weekly && anyBar, band: band !== null, lastYear: lastYear !== null,
-  }, t)
+  }, method, t)
 
   return (
     <Card span={12} label={t('nutrition.period.hero')}>

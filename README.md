@@ -132,7 +132,8 @@ stands against earlier workouts of the same type. The Sleep, Activity, Recovery,
 Nutrition pages compare a period with the ones before it: a month with the twelve months before it,
 a week with the twelve weeks before, three months with the four quarters before them, and a year
 with the previous year's four quarters, since one year has no spread of its own. An earlier period
-counts only when at least half of its days have data. A baseline computed from too few days is
+counts only when at least 70% of its days have data, and on Nutrition a day that looks partly logged
+is not one of them. A baseline computed from too few days is
 flagged as thin rather than quietly presented as one.
 
 ### 📝 Context a stateless dashboard cannot have
@@ -636,12 +637,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2205 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2209 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2205 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2209 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

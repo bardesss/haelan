@@ -5,6 +5,7 @@ import type { Translate } from '../format.js'
 const READING_KEYS: Readonly<Record<string, string>> = {
   sleep_asleep_minutes: 'sleep.night.hero.label',
   weight: 'weight.title',
+  hydration: 'nutrition.period.drinks.label',
   heart_rate: 'sleep.night.traces.heart_rate',
   resting_heart_rate: 'sleep.night.morning.restingHeartRate',
   daily_hrv: 'sleep.night.morning.hrv',

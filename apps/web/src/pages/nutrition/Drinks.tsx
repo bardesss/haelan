@@ -32,7 +32,7 @@ export function Drinks({ data, overrides, span, onOpen, panel }: {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const verdictId = useId()
-  const { drinks, period: { range } } = data
+  const { drinks, period: { range }, method } = data
   const bars = useMemo(() => intakeBars(data, 'drinks', overrides, t), [data, overrides, t])
   const axis = useMemo(() => periodAxisLabels(bars.map((bar) => bar.from), range, language), [bars, range, language])
   const band = useMemo(() => {
@@ -46,7 +46,7 @@ export function Drinks({ data, overrides, span, onOpen, panel }: {
   const weekly = weeks !== null
   const drawn = anyBarIn(bars)
   const label = t('nutrition.period.drinks.label')
-  const caption = chartCaption({ striped: false, weekly, band: band !== null, lastYear: false }, t)
+  const caption = chartCaption({ striped: false, weekly, band: band !== null, lastYear: false }, method, t)
   return (
     <Card span={span} label={label}>
       <p className="drinks-value">

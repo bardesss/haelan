@@ -1851,10 +1851,14 @@
       "burned_other": "Op diezelfde dagen verbrandde je zo'n {{value}} per dag",
       "unfinished": "Nog geen afgeronde dag",
       "allPartly": "Elke gelogde dag lijkt deels gelogd",
+      "allExcluded_one": "De enige afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde",
+      "allExcluded_other": "Elke afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde",
       "nothing": "Niets gelogd {{period}}",
       "nothingLast": "Niets gelogd {{period}}. Laatst gelogd: {{date}}",
       "aDay": "per dag",
       "onDays": "op {{days}} van {{count}} dagen",
+      "onDaysAlone_one": "op {{count}} dag",
+      "onDaysAlone_other": "op {{count}} dagen",
       "macros": {
         "label": "Eiwit, koolhydraten en vet",
         "protein": "Eiwit",
@@ -1905,7 +1909,7 @@
       },
       "caption": {
         "striped": "gestreept = lijkt deels gelogd",
-        "weekly": "elke balk: het gemiddelde van een week, vanaf 3 gelogde dagen",
+        "weekly": "elke balk: het gemiddelde van een week, vanaf {{min}} gelogde dagen",
         "band": "band = je gebruikelijke bereik",
         "lastYear": "gestippeld = vorig jaar"
       },
@@ -1916,7 +1920,7 @@
       "absent": {
         "today": "nog niet afgerond",
         "future": "nog niet geweest",
-        "fewDays": "minder dan 3 dagen die meetellen",
+        "fewDays": "minder dan {{min}} dagen die meetellen",
         "noCalories": "geen calorieën bekend"
       },
       "panel": {

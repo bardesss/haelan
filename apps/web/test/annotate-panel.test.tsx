@@ -225,7 +225,7 @@ describe('the panel\'s actions depend on what the click named', () => {
   // Recovery and Health.
   it.each([
     ['steps', 'Steps', 'Stappen'], ['sleep_asleep_minutes', 'Time asleep', 'Tijd in slaap'], ['weight', 'Weight', 'Gewicht'],
-    ['nutrition', 'Calories eaten', 'Gegeten calorieën'], ['hydration', 'Hydration', 'Vochtinname'], ['heart_rate', 'Heart rate', 'Hartslag'],
+    ['nutrition', 'Calories eaten', 'Gegeten calorieën'], ['hydration', 'Drinks', 'Drinken'], ['heart_rate', 'Heart rate', 'Hartslag'],
     ['resting_heart_rate', 'Resting heart rate', 'Rusthartslag'], ['daily_hrv', 'HRV', 'HRV'],
     ['respiratory_rate', 'Breathing rate', 'Ademhalingsfrequentie'], ['sleep_respiratory_rate', 'Breathing in sleep', 'Ademhaling in slaap'],
     ['daily_spo2', 'Oxygen (SpO2)', 'Zuurstof (SpO2)'], ['spo2', 'Blood oxygen', 'Zuurstof'], ['sleep_temperature', 'Skin temperature', 'Huidtemperatuur'],

@@ -178,7 +178,7 @@ describe('what a day was made of', () => {
       expect(lines()).toEqual([[noMeal, '120 kcal'], [unnamed, '120 kcal']])
     })
 
-  it('shows a name with quotes, an emoji and 200 characters as one cut line', async () => {
+  it('keeps a name with quotes, an emoji and 200 characters whole, as plain text beside its calories', async () => {
     const name = `"Oma's" <b>soep</b> 🍲 ${'lang '.repeat(40)}`.slice(0, 200)
     await open(LOGGED, { day: () => dayOf({ meals: [{ meal: 'lunch', kcal: 300, foods: [{ name, kcal: 300 }] }] }) })
     const cell = container.querySelector('.day-foods li .day-foods-name')!

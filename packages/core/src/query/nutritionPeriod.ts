@@ -70,7 +70,8 @@ export interface NutritionPeriod {
    * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
    */
   lastLogged: string | null
-  method: { windowDays: number, minDays: number, share: number }
+  /** The numbers behind "partly logged", and the logged days a week's bar needs. */
+  method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
 }
 
 type Values = ReadonlyMap<string, number>
@@ -139,7 +140,7 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
     nutrients: nutrientsOf(counted, bounds, log.filter((row) => row.state === 'logged' || row.state === 'confirmed').length, figureOf),
     log,
     lastLogged: q.lastIntakeDate({ to: today, source }),
-    method: { windowDays: LOGGED_DAYS.windowDays, minDays: LOGGED_DAYS.minDays, share: LOGGED_DAYS.share },
+    method: { windowDays: LOGGED_DAYS.windowDays, minDays: LOGGED_DAYS.minDays, share: LOGGED_DAYS.share, weekMinDays: LOGGED_DAYS.weekMinDays },
   }
 }
 

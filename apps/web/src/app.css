@@ -803,6 +803,8 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .period-list-name { margin: 0; font-size: inherit; font-weight: var(--weight-bold); }
 .period-list-aside { font-size: var(--font-size-xs); color: var(--text-secondary); }
 .period-list-group:first-child .period-list-heading { margin-top: 0; }
+/* The gap above the first heading is the list's own: on the heading it would push down the first column alone. */
+.night-list-caption + .period-list:has(.period-list-group) { margin-top: var(--space-3); }
 .period-list-toggle { margin-top: var(--space-3); }
 @media (max-width: 620px) {
   .period-list-expanded { columns: 1; }
@@ -2061,7 +2063,7 @@ button.week-bar-slot { cursor: pointer; }
 .meal-name { font-weight: var(--weight-bold); }
 .meal-value { white-space: nowrap; }
 .meal-bar-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--chart-series); }
-.drinks-value { margin: 0; }
+.drinks-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: 0; }
 .drinks-chart { margin-top: var(--space-3); }
 /* MoreNutrients.tsx: name, amount and verdict in columns; the verdict goes under them where the row runs out. */
 .nutrient-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; }

@@ -1851,10 +1851,14 @@
       "burned_other": "On those same days you burned about {{value}} a day",
       "unfinished": "No finished day yet",
       "allPartly": "Every logged day looks partly logged",
+      "allExcluded_one": "The only finished day with food is excluded, so there is no average",
+      "allExcluded_other": "Every finished day with food is excluded, so there is no average",
       "nothing": "Nothing logged {{period}}",
       "nothingLast": "Nothing logged {{period}}. Last logged: {{date}}",
       "aDay": "a day",
       "onDays": "on {{days}} of {{count}} days",
+      "onDaysAlone_one": "on {{count}} day",
+      "onDaysAlone_other": "on {{count}} days",
       "macros": {
         "label": "Protein, carbs and fat",
         "protein": "Protein",
@@ -1905,7 +1909,7 @@
       },
       "caption": {
         "striped": "striped = looks partly logged",
-        "weekly": "each bar: a week's average, from 3 logged days",
+        "weekly": "each bar: a week's average, from {{min}} logged days",
         "band": "shaded = your usual",
         "lastYear": "dashed = last year"
       },
@@ -1916,7 +1920,7 @@
       "absent": {
         "today": "not finished yet",
         "future": "still to come",
-        "fewDays": "fewer than 3 days that count",
+        "fewDays": "fewer than {{min}} days that count",
         "noCalories": "no calories known"
       },
       "panel": {

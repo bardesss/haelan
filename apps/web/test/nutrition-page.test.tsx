@@ -252,6 +252,14 @@ describe('the control row', () => {
     expect(chartOf(HERO_CHART)!.lastYear).toEqual(data.calories.lastYear)
     expect(cardFor(HERO)!.querySelector('.period-hero-captions')?.textContent).toContain('dashed = last year')
   })
+
+  it('offers the comparison only when there are calories', async () => {
+    await page({ period: NUTRITION_ONLY_DRINKS }, `${URL_OF.month}&compare=year`)
+    expect(cardFor(DRINKS)).toBeDefined()
+    expect(button('Compare with last year')).toBeUndefined()
+    await page({ period: NUTRITION_ONLY_TODAY })
+    expect(button('Compare with last year')).toBeDefined()
+  })
 })
 
 describe('the states', () => {
@@ -292,6 +300,8 @@ describe('the states', () => {
     ['only a drink today', NUTRITION_ONLY_DRINK_TODAY, 'No finished day yet'],
     ['only food today', NUTRITION_ONLY_TODAY, 'No finished day yet'],
     ['every day partly logged', NUTRITION_ALL_PARTLY, 'Every logged day looks partly logged'],
+    ['the only day excluded', { ...NUTRITION_NOTHING, log: [{ localDate: '2026-12-11', kcal: null, entries: 4, state: 'excluded', overrideId: 'x' }] },
+      'The only finished day with food is excluded, so there is no average'],
   ])('says why there is no figure: %s', async (_name, period, said) => {
     await page({ period })
     expect(seen(cardFor(HERO)!.querySelector('.workout-hero-line')?.textContent)).toBe(said)
@@ -365,7 +375,7 @@ describe('the open panel', () => {
   it.each([
     ['the calories', 'Calories eaten', () => tapBar(HERO_CHART, '2026-12-22')],
     ['the food log', 'Calories eaten', () => press(rowOf('2026-12-22'))],
-    ['the drinks', 'Hydration', () => tapBar(DRINKS_CHART, '2026-12-22')],
+    ['the drinks', 'Drinks', () => tapBar(DRINKS_CHART, '2026-12-22')],
   ])('excludes what it was opened from: %s', async (_name, metric, open) => {
     await page({ period: NUTRITION_MONTH })
     open()

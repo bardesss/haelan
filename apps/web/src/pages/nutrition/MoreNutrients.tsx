@@ -17,8 +17,10 @@ export const hasNutrients = ({ nutrients }: Pick<NutritionPeriodData, 'nutrients
 const keyOf = ({ key }: Nutrient) => key
 
 /** The other nutrients the food app sent, a line each: the amount a day, its verdict, and the days it rests on where those are few. */
-export function MoreNutrients({ nutrients, span, expanded, onToggle }: {
+export function MoreNutrients({ nutrients, loggedDays, span, expanded, onToggle }: {
   nutrients: Nutrient[]
+  /** The days the hero's average rests on, null without calories. */
+  loggedDays: number | null
   span: number
   expanded: boolean
   onToggle: () => void
@@ -32,6 +34,9 @@ export function MoreNutrients({ nutrients, span, expanded, onToggle }: {
   ], [nutrients, language, t])
   const showAll = useCallback((count: number) => t('nutrition.period.nutrients.showAll', { count }), [t])
   if (nutrients.length === 0) return null
+  // `ofDays` counts days without calories too, which the hero's days leave out, so beside another number it goes unsaid.
+  const onDays = (days: number, ofDays: number) => (loggedDays === null || loggedDays === ofDays
+    ? t('nutrition.period.onDays', { days, count: ofDays }) : t('nutrition.period.onDaysAlone', { count: days }))
   return (
     <Card span={span} label={t('nutrition.period.nutrients.label')}>
       <p className="dash-caption night-list-caption">{[t('nutrition.period.aDay'), t('nutrition.period.nutrients.caption')].join(SEPARATOR)}</p>
@@ -42,7 +47,7 @@ export function MoreNutrients({ nutrients, span, expanded, onToggle }: {
             <span className="nutrient-value">{formatFigureValue(figure, figure.value, language, t)}</span>
             <span className="nutrient-verdict">
               {rowVerdict(figure, language, t)}
-              {days * 2 < ofDays && `${SEPARATOR}${t('nutrition.period.onDays', { days, count: ofDays })}`}
+              {days * 2 < ofDays && `${SEPARATOR}${onDays(days, ofDays)}`}
             </span>
           </div>
         )} />

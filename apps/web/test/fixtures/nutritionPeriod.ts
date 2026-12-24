@@ -53,7 +53,7 @@ export const NUTRITION_MONTH = {
   ],
   log: [{"localDate":"2026-12-23","kcal":940,"entries":2,"state":"today","overrideId":null},{"localDate":"2026-12-22","kcal":2270,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-21","kcal":2260,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-20","kcal":640,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-19","kcal":2370,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-18","kcal":1860,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-17","kcal":630,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-16","kcal":2130,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-15","kcal":1990,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-14","kcal":720,"entries":2,"state":"confirmed","overrideId":"confirmed-1"},{"localDate":"2026-12-13","kcal":2050,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-12","kcal":2030,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-11","kcal":null,"entries":4,"state":"excluded","overrideId":"excluded-1"},{"localDate":"2026-12-10","kcal":2060,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-09","kcal":670,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-08","kcal":2280,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-07","kcal":2020,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-05","kcal":2130,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-04","kcal":2110,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-03","kcal":2300,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-02","kcal":2200,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-01","kcal":2440,"entries":4,"state":"logged","overrideId":null}],
   lastLogged: "2026-12-23",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** Three months, drawn by week: the last week has two logged days and so no average, and last year runs on past today. */
@@ -100,7 +100,7 @@ export const NUTRITION_QUARTER = {
   ],
   log: [{"localDate":"2026-12-23","kcal":940,"entries":2,"state":"today","overrideId":null},{"localDate":"2026-12-22","kcal":2270,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-21","kcal":2260,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-20","kcal":640,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-19","kcal":2370,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-18","kcal":1860,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-17","kcal":630,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-16","kcal":2130,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-15","kcal":1990,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-14","kcal":720,"entries":2,"state":"confirmed","overrideId":"confirmed-1"},{"localDate":"2026-12-13","kcal":2050,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-12","kcal":2030,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-11","kcal":null,"entries":4,"state":"excluded","overrideId":"excluded-1"},{"localDate":"2026-12-10","kcal":2060,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-09","kcal":670,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-08","kcal":2280,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-07","kcal":2020,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-05","kcal":2130,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-04","kcal":2110,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-03","kcal":2300,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-02","kcal":2200,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-01","kcal":2440,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-30","kcal":2110,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-29","kcal":2270,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-28","kcal":2250,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-27","kcal":2260,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-26","kcal":2270,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-25","kcal":2400,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-24","kcal":2080,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-23","kcal":2070,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-22","kcal":2070,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-21","kcal":2170,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-19","kcal":2030,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-18","kcal":2150,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-17","kcal":2210,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-16","kcal":2220,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-15","kcal":1980,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-14","kcal":2190,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-13","kcal":2010,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-12","kcal":2100,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-11","kcal":740,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-11-10","kcal":2120,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-09","kcal":1980,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-08","kcal":2030,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-06","kcal":2310,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-05","kcal":2380,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-04","kcal":2120,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-03","kcal":1980,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-02","kcal":2300,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-11-01","kcal":2100,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-31","kcal":1960,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-30","kcal":2140,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-29","kcal":2300,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-28","kcal":2250,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-27","kcal":1900,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-26","kcal":2210,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-24","kcal":2080,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-23","kcal":2220,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-22","kcal":2320,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-21","kcal":2330,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-20","kcal":2330,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-19","kcal":2170,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-18","kcal":2120,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-17","kcal":2320,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-16","kcal":2390,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-15","kcal":1990,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-14","kcal":2270,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-13","kcal":1930,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-11","kcal":2190,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-10","kcal":2080,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-09","kcal":2250,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-08","kcal":2050,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-07","kcal":2110,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-06","kcal":2020,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-05","kcal":2140,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-04","kcal":2210,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-03","kcal":1940,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-02","kcal":1950,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-10-01","kcal":2380,"entries":4,"state":"logged","overrideId":null}],
   lastLogged: "2026-12-23",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** The first food ever, logged today: a food log and no figure. */
@@ -122,7 +122,7 @@ export const NUTRITION_ONLY_TODAY = {
   nutrients: [],
   log: [{"localDate":"2026-12-23","kcal":940,"entries":2,"state":"today","overrideId":null}],
   lastLogged: "2026-12-23",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** Only a drink today, which is in `lastLogged` and nowhere else. */
@@ -135,7 +135,7 @@ export const NUTRITION_ONLY_DRINK_TODAY = {
   nutrients: [],
   log: [],
   lastLogged: "2026-12-23",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** A week in which every logged day looks partly logged: no figure, and bars to draw. */
@@ -157,7 +157,7 @@ export const NUTRITION_ALL_PARTLY = {
   nutrients: [],
   log: [{"localDate":"2026-12-19","kcal":670,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-18","kcal":540,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-17","kcal":630,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-16","kcal":640,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-15","kcal":580,"entries":2,"state":"partly","overrideId":null},{"localDate":"2026-12-14","kcal":720,"entries":2,"state":"partly","overrideId":null}],
   lastLogged: "2026-12-19",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** A week with too few earlier weeks to have a usual. */
@@ -201,7 +201,7 @@ export const NUTRITION_THIN_USUAL = {
   ],
   log: [{"localDate":"2026-12-20","kcal":2320,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-19","kcal":2370,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-18","kcal":1860,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-17","kcal":2140,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-16","kcal":2130,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-15","kcal":1990,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-14","kcal":2370,"entries":4,"state":"logged","overrideId":null}],
   lastLogged: "2026-12-20",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** A week of entries without calories: no calories and no meals, the rest stays. */
@@ -228,7 +228,7 @@ export const NUTRITION_NO_CALORIES = {
   ],
   log: [{"localDate":"2026-12-20","kcal":null,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-19","kcal":null,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-18","kcal":null,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-17","kcal":null,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-16","kcal":null,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-15","kcal":null,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-14","kcal":null,"entries":4,"state":"logged","overrideId":null}],
   lastLogged: "2026-12-20",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** A week whose foods name a meal on some days only, so the meals rest on fewer days than the calories. */
@@ -272,7 +272,7 @@ export const NUTRITION_FEWER_MEALS = {
   ],
   log: [{"localDate":"2026-12-20","kcal":2320,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-19","kcal":2370,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-18","kcal":1860,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-17","kcal":2140,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-16","kcal":2130,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-15","kcal":1990,"entries":4,"state":"logged","overrideId":null},{"localDate":"2026-12-14","kcal":2370,"entries":4,"state":"logged","overrideId":null}],
   lastLogged: "2026-12-20",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** Nothing in the period, and something before it. */
@@ -285,7 +285,7 @@ export const NUTRITION_NOTHING = {
   nutrients: [],
   log: [],
   lastLogged: "2026-11-14",
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** Nothing in the period and nothing known before it. */
@@ -298,7 +298,7 @@ export const NUTRITION_NEVER = {
   nutrients: [],
   log: [],
   lastLogged: null,
-  method: {"windowDays":60,"minDays":14,"share":0.5},
+  method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
 /** Somebody who logs food and no drinks. */

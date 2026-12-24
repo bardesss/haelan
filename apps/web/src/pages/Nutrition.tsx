@@ -61,6 +61,8 @@ export function Nutrition() {
   const query = useNutritionPeriod({ range: controls.tab, anchor: controls.anchor, source })
   const { range, periodKey, header, alone, gate, expanded, toggle } = usePeriodShell({
     title: t('nutrition.title'), page, query, exportMetrics: EXPORT_METRICS, lastYearGroups: LAST_YEAR_GROUPS, heroDatesOf: noDates,
+    // Last year is a line over the calories. Offered while loading, or it would blink at every step.
+    comparable: query.data?.calories !== null,
   })
   // The shell holds one list's expansion, the food log's; the nutrients' is kept the same way.
   const [nutrientsFor, setNutrientsFor] = useState<string | null>(null)
@@ -124,7 +126,8 @@ export function Nutrition() {
         <Macros data={data} />
         <Meals data={data} span={meals} />
         <Drinks data={data} overrides={overrides} span={drinks} onOpen={openFromDrinks} panel={open?.at === 'drinks' ? panel : null} />
-        <MoreNutrients nutrients={data.nutrients} span={nutrients} expanded={nutrientsExpanded} onToggle={toggleNutrients} />
+        <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={nutrients}
+          expanded={nutrientsExpanded} onToggle={toggleNutrients} />
         <FoodLog log={data.log} range={data.period.range} span={log} expanded={expanded} onToggle={toggle}
           openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel}
           dialogOpen={annotateTarget !== null} />
