@@ -88,6 +88,23 @@ describe('sourceLabel', () => {
     expect(sourceLabel(SOURCES[2]!, nl, 'nl', TODAY)).toBe('Bathroom scale')
   })
 
+  // Issue 591: one platform, one name, two sources.
+  it('says which of two same-named sources is entered by hand, in the reader\'s language', () => {
+    const hand = { name: 'FITBIT, entered by hand', defaultName: { key: null, plain: 'FITBIT', byHand: true, since: null, tag: null } }
+    expect(sourceLabel(hand, en, 'en', TODAY)).toBe('FITBIT, entered by hand')
+    expect(sourceLabel(hand, nl, 'nl', TODAY)).toBe('FITBIT, handmatig ingevoerd')
+    expect(sourceLabel({ ...hand, alias: 'Food diary' }, nl, 'nl', TODAY)).toBe('Food diary')
+    const phone = { name: 'x', defaultName: { key: 'haelanPhone', byHand: true, since: SEP_4, tag: 'aaaa' } }
+    expect(sourceLabel(phone, en, 'en', TODAY)).toBe('Haelan (phone), entered by hand, since Sep 4 (aaaa)')
+    expect(sourceLabel(phone, nl, 'nl', TODAY)).toBe('Haelan (telefoon), handmatig ingevoerd, sinds 4 sep (aaaa)')
+  })
+
+  it('dates two same-named sources of one kind in the reader\'s language', () => {
+    const watch = { name: 'x', defaultName: { key: null, plain: 'Pixel Watch 4', since: SEP_4, tag: null } }
+    expect(sourceLabel(watch, en, 'en', TODAY)).toBe('Pixel Watch 4, since Sep 4')
+    expect(sourceLabel(watch, nl, 'nl', TODAY)).toBe('Pixel Watch 4, sinds 4 sep')
+  })
+
   it('prints the server\'s name for an unknown app, and for a key this catalogue lacks', () => {
     expect(sourceLabel(SOURCES[3]!, nl, 'nl', TODAY)).toBe('com.lyfta')
     expect(sourceLabel({ name: 'Newer app', defaultName: { key: 'notYetKnown', since: null, tag: null } }, nl, 'nl', TODAY))

@@ -23,7 +23,7 @@ export interface MetricRecord {
   /** The device behind the record day, or null when no single one can be named. */
   sourceName: string | null
   /**
-   * Set when `sourceName` is a known app's default, for sourceLabel to say it locally. Optional
+   * Set when `sourceName` is a default name, for sourceLabel to say it locally. Optional
    * because the demo's captured responses predate it until they are next regenerated, and a
    * missing one just means the server's English `sourceName` is printed as sent.
    */
