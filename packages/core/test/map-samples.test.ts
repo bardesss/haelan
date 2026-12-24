@@ -153,16 +153,18 @@ describe('mapSamples', () => {
     }
   })
 
-  it('maps nutrition-log to zero rows even given a well formed payload with a numeric calories field', () => {
-    const nutritionLog = dataTypeById('nutrition-log')!
-    const rows = mapSamples({
-      dataType: nutritionLog, ...ctx,
+  it('maps a deferred type to zero rows even given a payload its valuePath reads', () => {
+    // Synthetic: food, the one type the catalogue defers, has no valuePath to read.
+    const hydration = dataTypeById('hydration-log')!
+    const input = {
+      ...ctx,
       body: body([intervalPoint({
-        payloadKey: 'nutritionLog', valuePath: 'calories', value: 500,
+        payloadKey: hydration.payloadKey, valuePath: hydration.valuePath, value: 500,
         physicalTime: '2026-08-18T10:00:00Z', endTime: '2026-08-18T10:30:00Z',
       })]),
-    })
-    expect(rows).toHaveLength(0)
+    }
+    expect(mapSamples({ dataType: hydration, ...input })).toHaveLength(1)
+    expect(mapSamples({ dataType: { ...hydration, mappingDeferred: true }, ...input })).toHaveLength(0)
   })
 
   it('tolerates a body that parses to a JSON null rather than an object', () => {
@@ -357,9 +359,8 @@ describe('mapSamples', () => {
     expect(rows.every((r) => r.metric !== 'active_minutes')).toBe(true)
   })
 
-  // The new capability the same generalisation exists to add: Task 7's nutrition log needs both
-  // an ordinary row (its top-level energy) and sub-dimension rows (its macronutrient array) from
-  // one payload. No catalogue entry declares this combination yet, so it is exercised here
+  // The new capability the same generalisation exists to add: an ordinary row and sub-dimension
+  // rows from one payload. No catalogue entry declares this combination yet, so it is exercised here
   // against a synthetic type built from active-minutes' own sub-dimension.
   it('writes an ordinary row and sub-dimension rows from the same point when a type declares both', () => {
     const hybrid = { ...dataTypeById('active-minutes')!, valuePath: 'totalMinutes' }

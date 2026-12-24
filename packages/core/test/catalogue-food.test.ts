@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dataTypeById } from '../src/api/catalogue.ts'
 import { mapSamples } from '../src/api/mapSamples.ts'
+import { sessionKindOf } from '../src/api/mapSessions.ts'
 import { body } from '../src/testing/payloads.ts'
 
 const ctx = { personId: 'p1', resolveSource: () => 'watch', rawPayloadId: 'raw1' }
@@ -65,16 +66,23 @@ describe('the catalogue declares food', () => {
   })
 })
 
-describe('nutrition-log stays deferred', () => {
-  // Verification, not a change: the entry was already correct before this task. Its valuePath was
-  // corrected from an invented 'calories' to the measured 'energy.kcal' when the scope was added,
-  // and mapping stays deferred for a different reason than food - the payload also carries
-  // nutrients[], totalFat and totalCarbohydrate, so a single kcal column answers less than the
-  // type holds, and the household has logged no food at all for a fuller mapping to be designed
-  // against. That second reason is temporary; food's is not.
-  it('still reads energy.kcal and is still mappingDeferred', () => {
+describe('nutrition-log is mapped', () => {
+  // Each entry is a session of kind 'food'. metric is a placeholder like that of sleep and
+  // exercise: the daily figures are derived from the sessions, so no METRICS entry may carry it.
+  it('is a session type the way sleep and exercise are', () => {
     const dt = dataTypeById('nutrition-log')!
-    expect(dt.valuePath).toBe('energy.kcal')
-    expect(dt.mappingDeferred).toBe(true)
+    expect({
+      id: dt.id, payloadKey: dt.payloadKey, filterMember: dt.filterMember, scope: dt.scope,
+      target: dt.target, metric: dt.metric, unit: dt.unit, valuePath: dt.valuePath,
+      actions: dt.actions, mappingDeferred: dt.mappingDeferred,
+    }).toEqual({
+      id: 'nutrition-log', payloadKey: 'nutritionLog', filterMember: 'interval.civil_start_time', scope: NUTRITION_SCOPE,
+      target: 'sessions', metric: 'nutrition_log', unit: 'session', valuePath: '',
+      actions: ['list'], mappingDeferred: undefined,
+    })
+  })
+
+  it('writes sessions of kind food', () => {
+    expect(sessionKindOf(dataTypeById('nutrition-log')!)).toBe('food')
   })
 })

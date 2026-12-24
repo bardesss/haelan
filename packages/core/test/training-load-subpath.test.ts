@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { CHRONIC_DAYS, chronicWindowStart, trainingLoad } from '../src/api/trainingLoad.ts'
 
 // The tenth browser-safe entry point (metrics-subpath.test.ts's own comment explains why apps/web
-// cannot depend on the barrel at all). trainingLoad.ts is not import-free the way metrics.ts is:
+// cannot depend on the barrel at all). trainingLoad.ts is not import-free the way sourceCadence.ts is:
 // it imports shiftLocalDate from ../derive/localDay.ts, which imports nothing, the same one-hop
 // shape baseline-window-subpath.test.ts checks for baseline.ts.
 

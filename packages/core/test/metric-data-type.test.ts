@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dataTypeForMetric } from '../src/api/metricDataType.ts'
 import { DATA_TYPES } from '../src/api/catalogue.ts'
+import { FOOD_METRICS } from '../src/api/nutrients.ts'
 import { SLEEP_METRICS } from '../src/derive/metrics.ts'
 
 describe('dataTypeForMetric', () => {
@@ -28,6 +29,10 @@ describe('dataTypeForMetric', () => {
   it('maps both workout metrics to the exercise session type', () => {
     expect(dataTypeForMetric('workout_count')).toBe('exercise')
     expect(dataTypeForMetric('workout_minutes')).toBe('exercise')
+  })
+
+  it('maps every food metric to the nutrition log', () => {
+    for (const metric of FOOD_METRICS) expect(dataTypeForMetric(metric), metric).toBe('nutrition-log')
   })
 
   // cardio_load_edwards is derived from the four time-in-heart-rate-zone metrics after exclusions

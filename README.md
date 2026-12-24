@@ -110,9 +110,9 @@ fastest kilometre to its fastest marathon and a ride's fastest 100 km. A treadmi
 bike never sets a distance or speed record, and neither does a distance estimated from a phone's
 own readings. Each figure states the span it was computed over rather than claiming the whole
 archive, since a metric's history can begin long after the archive's does.
-English and Dutch throughout. Nutrition is the one page with nothing on it: this household has
-never logged food, and the API's Food type carries no timestamp to file a meal under, so the page
-says so rather than inventing a data model to have something to draw.
+English and Dutch throughout. Nutrition is the one page with nothing on it. Food and drinks
+logged in Google Health are stored and available through export and MCP, but the page does not show
+them yet.
 
 ### 📐 Personal baselines
 
@@ -627,12 +627,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2052 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2099 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2052 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2099 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

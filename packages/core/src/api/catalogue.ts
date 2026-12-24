@@ -81,8 +81,9 @@ export interface DataType {
    */
   tier: TypeTier
   /**
-   * Fetched and archived, but not mapped to tier 2 yet. Set when a type's shape is not yet
-   * confirmed against a real payload, so a valuePath would be a guess.
+   * Not mapped to tier 2. Set when a type's shape is not yet confirmed against a real payload, so
+   * a valuePath would be a guess; such a type is still fetched and archived. Only `food` has it
+   * now, for a reason of its own: see its entry.
    */
   mappingDeferred?: true
   /** Set when a dimension in the payload becomes part of the metric name instead of a column. */
@@ -356,13 +357,12 @@ export const DATA_TYPES: readonly DataType[] = [
   listable('exercise', 'exercise', 'interval.civil_start_time', ACTIVITY, 'exercise', 'session', '', { target: 'sessions' }),
 
   listable('hydration-log', 'hydrationLog', 'interval.civil_start_time', NUTRITION, 'hydration', 'milliliters', 'amountConsumed.milliliters'),
-  // The valuePath is measured now rather than guessed: read off the v4 schema on 2026-09-06, the
-  // leaf is `energy.kcal`, correcting the `calories` this entry invented. Mapping stays deferred
-  // for a different and smaller reason - the payload also carries `nutrients[]`, `totalFat` and
-  // `totalCarbohydrate`, so a single kcal column answers less than the type holds, and the
-  // household has logged no food at all (0 points in probe/findings/field-map.md) for the shape of
-  // a fuller mapping to be designed against.
-  listable('nutrition-log', 'nutritionLog', 'interval.civil_start_time', NUTRITION, 'nutrition', 'kcal', 'energy.kcal', { mappingDeferred: true }),
+  // Each logged food is a session rather than samples: the foods of one meal can share a start,
+  // and a second sample of one metric, source and millisecond overwrites the first. mapFood.ts
+  // reads the payload, whose fields come from the v4 schema (revision 20261217) and not from a real
+  // entry: the probed household has logged none (0 points in probe/findings/field-map.md). The
+  // metric is a placeholder like sleep's; a day's figures are FOOD_METRICS in nutrients.ts.
+  listable('nutrition-log', 'nutritionLog', 'interval.civil_start_time', NUTRITION, 'nutrition_log', 'session', '', { target: 'sessions' }),
 
   // food replaces the group D the spec described, which named the wrong type: the spec expected
   // Food to carry the macronutrients and map to samples, but Food has no time field at all - no
@@ -370,8 +370,8 @@ export const DATA_TYPES: readonly DataType[] = [
   // .superpowers/sdd/2026-09-06-catalogue-catches-up/api-schemas.md. It is a food *definition* -
   // displayName, brand, accessLevel, servings, nutrients and three energy figures - not an
   // occurrence of eating one, and nothing without a clock can become a dated row. mappingDeferred
-  // here is therefore permanent, not a placeholder for later design work the way nutrition-log's
-  // is: there is no future payload shape that gives this type a clock. It is declared but never
+  // here is therefore permanent, not a placeholder for later design work: there is no future
+  // payload shape that gives this type a clock. It is declared but never
   // fetched - see the actions note below - and kept rather than left out of the catalogue entirely
   // because NutritionLog.food references a Food by name, and the entry is the record of what that
   // reference points at and why nothing resolves it yet.
@@ -388,7 +388,7 @@ export const DATA_TYPES: readonly DataType[] = [
   // metric and unit exist only to satisfy metrics.test.ts's completeness guard over every
   // samples-target entry (mapSamples needs target: 'samples' to return [] rather than throw for a
   // deferred type, per its own ConfigError guard) - mapSamples' mappingDeferred check returns
-  // before either is ever read, the same as nutrition-log's own 'nutrition' spec never fires today.
+  // before either is ever read.
   listable('food', 'food', null, NUTRITION, 'food', 'kcal', '', { actions: [], mappingDeferred: true }),
 
   // Group F: six data types named by neither the release notes nor the drift check - the drift

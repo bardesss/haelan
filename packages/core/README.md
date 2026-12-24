@@ -152,9 +152,9 @@ sum of heart rate readings is not a number anyone means), how many decimals to s
 a higher reading is better, worse or neither. The two catalogues change on different clocks. A
 field map correction to `DATA_TYPES` is measured against the live API; a decision about whether
 weight should show its mean or only its last reading belongs to product judgement instead, and
-lives in `METRICS`. Sleep and exercise carry no entry here, deliberately: their daily figures come
-from sessions and segments, not from a sample rollup, and a test asserts that neither of the two
-session types has an entry, so nobody adds one by habit.
+lives in `METRICS`. Sleep, exercise and the nutrition log carry no entry here, deliberately: their
+daily figures come from sessions and segments, not from a sample rollup, and a test asserts that
+none of the three session types has an entry, so nobody adds one by habit.
 
 **Coverage** is the fraction of the local day's hours, out of 24, that carry at least one sample:
 computed by `coverageOf`, stored on every derived `daily` row. It is hours rather than a sample
@@ -257,8 +257,8 @@ archived payloads in tier 1, one person at a time, each inside a single transact
 reads a person whose samples and daily rows disagree, and the rest of the household keeps reading
 throughout while one member's rebuild runs.
 
-Two constants decide when it happens. `DERIVATION_VERSION`, currently 11, says what the numbers
-computed from tier 2 mean. `MAPPING_VERSION`, currently 6 and in `src/api/version.ts`, says what a
+Two constants decide when it happens. `DERIVATION_VERSION`, currently 12, says what the numbers
+computed from tier 2 mean. `MAPPING_VERSION`, currently 7 and in `src/api/version.ts`, says what a
 payload turns into, including how `describe()` decides a source's identity, which
 `DERIVATION_VERSION` cannot express because a mapping change alters tier 2 itself. Either one
 moving, in either direction, triggers a rebuild on the next boot. Both are stamped on each `people`

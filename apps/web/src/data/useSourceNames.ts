@@ -93,7 +93,10 @@ export interface SourceActivityFields {
   lastReportedDate: string | null
   reportingDates: number
   medianGapDays: number | null
-  /** 'unjudged' means too little history to have a cadence, not that it is fine. */
+  /**
+   * 'unjudged' means too little history to have a cadence, or a source that only sent food and
+   * drinks and went quiet. It does not mean the source is fine.
+   */
   status: 'reporting' | 'stale' | 'unjudged'
   /**
    * Whether the card lists it among the live sources. Computed by the server, not here: the

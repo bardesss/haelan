@@ -1,10 +1,12 @@
+import { NUTRIENTS } from '../api/nutrients.ts'
+
 // What DATA_TYPES is to Google, this is to the dashboard. DATA_TYPES describes what the API
 // offers and how to fetch it; this describes what a metric means once it is ours. They change
 // for different reasons and on different clocks, which is why they are two modules.
 //
 // A metric declares its own unit. The truth test in metrics.test.ts holds it to the matching
 // DATA_TYPES entry's unit wherever one exists; the sleep family, which has no data type, is
-// hand-authored instead.
+// hand-authored instead, and the nutrients take theirs from their own table (api/nutrients.ts).
 
 export const DAILY_AGGS = ['min', 'mean', 'max', 'last', 'sum', 'count', 'p50'] as const
 export type DailyAgg = (typeof DAILY_AGGS)[number]
@@ -53,6 +55,8 @@ export interface MetricSpec {
 }
 
 const TOTAL = { aggs: ['sum'], precision: 0, direction: 'up' } as const
+// Food and drink are neutral: how much somebody eats or drinks is not better for being more or less.
+const INTAKE = { aggs: ['sum'], precision: 0, direction: 'neutral' } as const
 const SPOT = { aggs: ['last', 'mean'], precision: 1, direction: 'neutral' } as const
 
 export const METRICS: Record<string, MetricSpec> = {
@@ -61,12 +65,21 @@ export const METRICS: Record<string, MetricSpec> = {
   active_energy: { ...TOTAL, unit: 'kcal' },
   total_calories: { ...TOTAL, unit: 'kcal' },
   floors: { ...TOTAL, unit: 'count' },
-  hydration: { aggs: ['sum'], precision: 0, direction: 'up', unit: 'milliliters' },
-  nutrition: { ...TOTAL, unit: 'kcal' },
-  // food (catalogue.ts) is mappingDeferred with no clock to ever produce a row from, so this spec
-  // is never read by a rollup - it exists only because metrics.test.ts's "declares every sample
-  // metric the data type catalogue names" guard holds every samples-target catalogue entry to a
-  // spec, deferred or not, the same as nutrition just above.
+  hydration: { ...INTAKE, unit: 'milliliters' },
+  // What a day's logged food adds up to: calories, calories per meal, and each nutrient. From food
+  // sessions (derive/food.ts) rather than from samples, so nothing here is ever rolled up.
+  nutrition: { ...INTAKE, unit: 'kcal' },
+  nutrition_breakfast: { ...INTAKE, unit: 'kcal' },
+  nutrition_lunch: { ...INTAKE, unit: 'kcal' },
+  nutrition_dinner: { ...INTAKE, unit: 'kcal' },
+  nutrition_snacks: { ...INTAKE, unit: 'kcal' },
+  ...Object.fromEntries(NUTRIENTS.map(
+    ({ metric, unit, precision }): [string, MetricSpec] => [metric, { ...INTAKE, unit, precision }],
+  )),
+  // food (catalogue.ts) is the definition of a food rather than an entry of eating one. It is
+  // mappingDeferred with no clock to ever produce a row from, so this spec is never read by a
+  // rollup - it exists only because metrics.test.ts's "declares every sample metric the data type
+  // catalogue names" guard holds every samples-target catalogue entry to a spec, deferred or not.
   food: { aggs: ['last'], precision: 0, direction: 'neutral', unit: 'kcal' },
 
   // One metric per activity level and per heart rate zone. The sub-dimension is in the name,

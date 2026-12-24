@@ -8,7 +8,7 @@ import { oneNightPerDate } from '../src/api/nights.ts'
 // sleep pages. Two copies of "the longest recording of a date wins" is how the dashboard and the
 // Sleep page would come to show two different nights for one date, so the rule lives once, here.
 //
-// nights.ts is import-free, the same contract metrics.ts and sourceCadence.ts hold themselves to,
+// nights.ts is import-free, the same contract sourceCadence.ts holds itself to,
 // so the allow-list below is empty rather than enumerated.
 
 const SUBPATH = './nights'

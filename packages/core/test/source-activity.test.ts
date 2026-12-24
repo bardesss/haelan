@@ -182,6 +182,52 @@ describe('readSourceActivity', () => {
     })
   })
 
+  describe('a source that only sent food and drinks', () => {
+    const DIARY = ['nutrition', 'nutrition_lunch', 'protein', 'hydration']
+    const activityOf = (sourceId: string, today: string) =>
+      readSourceActivity(test.db, 'p1', { today }).find((a) => a.sourceId === sourceId)!
+
+    it('never calls a source that only sent food and drinks stopped', () => {
+      for (const metric of DIARY) seedDates({ sourceId: 's-diary', from: '2026-01-01', days: 20, metric })
+      // Another source carrying on with the drinks makes no difference: it is not judged at all.
+      seedDates({ sourceId: 's-phone', from: '2026-01-01', days: 50, metric: 'hydration' })
+      expect(activityOf('s-diary', '2026-02-19')).toMatchObject({
+        status: 'unjudged', reportingDates: 20, medianGapDays: 1, lastReportedDate: '2026-01-20',
+        continuedElsewhere: false, routineMetrics: [], reportingNow: true,
+      })
+    })
+
+    it('leaves the live list once it has been silent as long as any source without a verdict', () => {
+      seedDates({ sourceId: 's-diary', from: '2026-01-01', days: 20, metric: 'nutrition' })
+      // 60 days is UNJUDGED_FLOOR_DAYS, the last day it is still listed.
+      expect(activityOf('s-diary', '2026-03-21')).toMatchObject({ status: 'unjudged', reportingNow: true })
+      expect(activityOf('s-diary', '2026-03-22')).toMatchObject({ status: 'unjudged', reportingNow: false })
+    })
+
+    it('is reporting like any other source while it is', () => {
+      seedDates({ sourceId: 's-diary', from: '2026-01-01', days: 20, metric: 'nutrition' })
+      expect(activityOf('s-diary', '2026-01-21')).toMatchObject({ status: 'reporting', reportingNow: true })
+    })
+
+    it('still calls a watch stopped that also sent drinks', () => {
+      seedDates({ sourceId: 's-watch', from: '2026-01-01', days: 20, metric: 'steps' })
+      seedDates({ sourceId: 's-watch', from: '2026-01-01', days: 20, metric: 'hydration' })
+      expect(activityOf('s-watch', '2026-02-19')).toMatchObject({
+        status: 'stale', routineMetrics: ['hydration', 'steps'], reportingNow: false,
+      })
+    })
+
+    it('still calls it stopped when its last week held only drinks', () => {
+      // One day of steps, the first of its history: the last week alone would take it for a diary.
+      seedDates({ sourceId: 's-watch', from: '2026-01-01', days: 1, metric: 'steps' })
+      seedDates({ sourceId: 's-watch', from: '2026-01-01', days: 20, metric: 'hydration' })
+      // A diary beside it, so one verdict cannot stand in for the other.
+      seedDates({ sourceId: 's-diary', from: '2026-01-01', days: 20, metric: 'nutrition' })
+      expect(activityOf('s-watch', '2026-02-19')).toMatchObject({ status: 'stale', routineMetrics: ['hydration'] })
+      expect(activityOf('s-diary', '2026-02-19').status).toBe('unjudged')
+    })
+  })
+
   it('reports a source with a single reporting date without dividing by a gap it has not got', () => {
     seedDates({ sourceId: 's-one', from: '2026-01-01', days: 1 })
     const [activity] = readSourceActivity(test.db, 'p1', { today: '2026-01-02' })

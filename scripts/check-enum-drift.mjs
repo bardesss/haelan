@@ -8,6 +8,7 @@
 const URL = 'https://health.googleapis.com/$discovery/rest?version=v4'
 
 const { EXERCISE_TYPES, SLEEP_STAGE_TYPES } = await import('../packages/core/src/api/enums.ts')
+const { MEAL_OF, NUTRIENTS } = await import('../packages/core/src/api/nutrients.ts')
 const { DATA_TYPES } = await import('../packages/core/src/api/catalogue.ts')
 const { dataTypesNamedIn, LEFT_OUT_DATA_TYPES } = await import('../packages/core/src/api/discoveryDataTypes.ts')
 
@@ -73,26 +74,44 @@ function resolve(property, checkedIn) {
 
 let drifted = false
 
-for (const [property, checkedIn] of [['exerciseType', EXERCISE_TYPES], ['type', SLEEP_STAGE_TYPES]]) {
+// `label` is what a line of output says: `type`, `mealType` and `nutrient` alone do not name what
+// they belong to. BloodGlucose has a shorter `mealType` of its own, which resolve() passes over
+// because it lacks most of these values.
+const checks = [
+  { label: 'exercise types', property: 'exerciseType', checkedIn: EXERCISE_TYPES },
+  { label: 'sleep stages', property: 'type', checkedIn: SLEEP_STAGE_TYPES },
+  {
+    label: 'food meal types', property: 'mealType',
+    // The two that count toward no meal, so MEAL_OF leaves them out.
+    checkedIn: [...Object.keys(MEAL_OF), 'ANYTIME', 'MEAL_TYPE_UNSPECIFIED'],
+  },
+  {
+    label: 'food nutrients', property: 'nutrient',
+    // TOTAL_FAT is our own key for the totalFat field, so Google's list never has it.
+    checkedIn: [...NUTRIENTS.map((n) => n.google).filter((n) => n !== 'TOTAL_FAT'), 'NUTRIENT_UNSPECIFIED'],
+  },
+]
+
+for (const { label, property, checkedIn } of checks) {
   const result = resolve(property, checkedIn)
 
   if (result.status === 'not-found') {
-    console.error(`${property}: no enum declared under that property name anywhere in the document. The schema may have moved it.`)
+    console.error(`${label}: no enum declared named ${property} anywhere in the document. The schema may have moved it.`)
     drifted = true
     continue
   }
   if (result.status === 'no-superset') {
-    console.error(`${property}: found ${result.candidateCount} enum(s) under that name, but none contains every checked in value. The schema may have removed one.`)
+    console.error(`${label}: found ${result.candidateCount} enum(s) under that name, but none contains every checked in value. The schema may have removed one.`)
     drifted = true
     continue
   }
   if (result.status === 'ambiguous') {
-    console.error(`${property}: ${result.supersets.length} candidate enums under that name each contain every checked in value, but they disagree with each other, so which one this should be compared against is not decidable from the property name alone:`)
+    console.error(`${label}: ${result.supersets.length} candidate enums under that name each contain every checked in value, but they disagree with each other, so which one this should be compared against is not decidable from the property name alone:`)
     result.supersets.forEach((values, i) => {
       const extra = values.filter((v) => !result.supersets[0].includes(v))
       const missing = result.supersets[0].filter((v) => !values.includes(v))
       const diff = i === 0 ? '' : ` (vs candidate 1: +${extra.length}/-${missing.length})`
-      console.error(`${property}: candidate ${i + 1}: ${values.length} values${diff}`)
+      console.error(`${label}: candidate ${i + 1}: ${values.length} values${diff}`)
     })
     drifted = true
     continue
@@ -102,12 +121,12 @@ for (const [property, checkedIn] of [['exerciseType', EXERCISE_TYPES], ['type', 
   const added = found.filter((v) => !checkedIn.includes(v))
   const removed = checkedIn.filter((v) => !found.includes(v))
   if (added.length === 0 && removed.length === 0) {
-    console.log(`${property}: ${found.length} values, unchanged.`)
+    console.log(`${label}: ${found.length} values, unchanged.`)
     continue
   }
   drifted = true
-  if (added.length > 0) console.error(`${property}: ${added.length} added -> ${added.join(', ')}`)
-  if (removed.length > 0) console.error(`${property}: ${removed.length} removed -> ${removed.join(', ')}`)
+  if (added.length > 0) console.error(`${label}: ${added.length} added -> ${added.join(', ')}`)
+  if (removed.length > 0) console.error(`${label}: ${removed.length} removed -> ${removed.join(', ')}`)
 }
 
 // Data types are a different shape of check than the enums above: there is no `dataTypes.list`

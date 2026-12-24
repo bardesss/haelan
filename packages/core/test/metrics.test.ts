@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DATA_TYPES } from '../src/api/catalogue.ts'
+import { FOOD_METRICS, NUTRIENTS } from '../src/api/nutrients.ts'
 import { METRICS, DAILY_AGGS, metricSpec, SLEEP_METRICS } from '../src/derive/metrics.ts'
 
 describe('the metric catalogue', () => {
@@ -87,6 +88,7 @@ describe('the metric catalogue', () => {
     // that cannot exist.
     expect(METRICS['sleep']).toBeUndefined()
     expect(METRICS['exercise']).toBeUndefined()
+    expect(METRICS['nutrition_log']).toBeUndefined()
   })
 
   // A unit that disagrees with the data type it came from is worse than no unit: a chart would
@@ -128,6 +130,22 @@ describe('the metric catalogue', () => {
       expect(METRICS[metric]!.unit, metric).toBe('minutes')
       expect(METRICS[metric]!.aggs, metric).toEqual(['sum'])
       expect(METRICS[metric]!.precision, metric).toBe(0)
+    }
+  })
+
+  it('reads food, drink and every nutrient as neutral', () => {
+    for (const metric of ['hydration', 'food', ...FOOD_METRICS]) {
+      expect(METRICS[metric]?.direction, metric).toBe('neutral')
+    }
+  })
+
+  it('sums every food metric, calories in kcal and a nutrient as its table says', () => {
+    for (const metric of FOOD_METRICS) {
+      const nutrient = NUTRIENTS.find((n) => n.metric === metric)
+      expect(METRICS[metric], metric).toEqual({
+        aggs: ['sum'], direction: 'neutral',
+        unit: nutrient?.unit ?? 'kcal', precision: nutrient?.precision ?? 0,
+      })
     }
   })
 })

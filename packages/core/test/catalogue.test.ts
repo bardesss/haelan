@@ -96,7 +96,9 @@ describe('data type catalogue', () => {
   it('keeps every mapping-deferred type listable, since it is still fetched and archived', () => {
     // food is the one exception: it is deferred because it has no clock, not because its shape
     // is undecided, so it is never listable in the first place - see the previous test and
-    // catalogue.ts's own comment on the entry.
+    // catalogue.ts's own comment on the entry. It is also the only deferred type today, so the
+    // loop below has nothing to check until another type is deferred.
+    expect(DATA_TYPES.filter((t) => t.mappingDeferred).map((t) => t.id)).toEqual(['food'])
     for (const t of DATA_TYPES.filter((t) => t.mappingDeferred && t.id !== 'food')) {
       expect(supports(t, 'list'), t.id).toBe(true)
     }
@@ -140,13 +142,13 @@ describe('the companion-only types', () => {
 
 describe('what the companion app may send', () => {
   it('is every single-table type Google can list, plus the companion-only ones', () => {
-    for (const id of ['weight', 'sleep', 'exercise', 'lean-body-mass', 'bone-mass', 'body-water-mass']) {
+    for (const id of ['weight', 'sleep', 'exercise', 'nutrition-log', 'lean-body-mass', 'bone-mass', 'body-water-mass']) {
       expect(companionAccepts(dataTypeById(id)!), id).toBe(true)
     }
   })
 
   it('is not a type with no clock, no mapping, no list or more than one table', () => {
-    for (const id of ['food', 'nutrition-log', 'floors', 'total-calories', 'moods', 'electrocardiogram']) {
+    for (const id of ['food', 'floors', 'total-calories', 'moods', 'electrocardiogram']) {
       expect(companionAccepts(dataTypeById(id)!), id).toBe(false)
     }
   })

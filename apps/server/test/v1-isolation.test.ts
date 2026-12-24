@@ -1,6 +1,9 @@
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { DEFAULT_LIST, DERIVATION_VERSION, RawArchive, dayMetricTarget, insertSample, samplePoint, schema } from '@haelan/core'
+import {
+  DEFAULT_LIST, DERIVATION_VERSION, RawArchive, dayMetricTarget, deriveDayInto, insertSample, priorityFrom,
+  samplePoint, schema,
+} from '@haelan/core'
 import { registeredRoutes, withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -101,6 +104,38 @@ function seedPeriodNight(h: Harness, input: { personId: string, sourceId: string
   seedDaily(h, { personId: input.personId, localDate: '2026-02-01', metric: 'sleep_asleep_minutes', value: 420 })
 }
 
+// Logged foods and the daily figures derived from them, so a leak on either side of the derivation
+// moves the answer. Both people eat on the same days, and the other person's source id sorts
+// first: food is counted from one source a day and a tie goes to the lower id, so an entry of
+// theirs read into the owner's day would win it.
+const FOOD_DATES = ['2026-08-01', '2026-08-02']
+function seedFood(h: Harness, input: { personId: string, sourceId: string, name: string, kcal: number, dates: readonly string[] }): void {
+  const db = h.app.haelan.instance.db
+  seedSource(h, input.personId, input.sourceId)
+  for (const localDate of input.dates) {
+    const id = `${input.personId}-food-${localDate}`
+    const startMs = Date.parse(`${localDate}T12:00:00Z`) - OFFSET_MINUTES * 60_000
+    db.insert(schema.sessions).values({
+      id, personId: input.personId, sourceId: input.sourceId, kind: 'food', externalId: id,
+      startMs, startOffsetMinutes: OFFSET_MINUTES, endMs: startMs + 60_000, endOffsetMinutes: OFFSET_MINUTES,
+      localDate, rawPayloadId: null,
+      attrs: JSON.stringify({ name: input.name, mealType: 'LUNCH', kcal: input.kcal, nutrients: { PROTEIN: input.kcal } }),
+    }).run()
+  }
+}
+
+// Derived after both people's food is in, or the owner's day would be settled before there was
+// anything to leak into it.
+function deriveFood(h: Harness, personId: string): void {
+  for (const localDate of FOOD_DATES) {
+    deriveDayInto(h.app.haelan.instance.db, {
+      personId, localDate, birthDate: null,
+      priority: priorityFrom({ lists: new Map(), sources: [] }), overrides: [], gapMinutes: 60, overlapRatio: 0.5,
+      nowMs: h.clock.nowMs,
+    })
+  }
+}
+
 // The four things a body age is withheld without, for the body-age entry below. The harness clock
 // reads 2026-02-02, so these January days have happened.
 function seedBodyAgePerson(h: Harness, personId: string, vo2: number): void {
@@ -169,6 +204,27 @@ const ROUTES: readonly RouteCase[] = [
     seedOther: (h, personId) => seedDaily(h, { personId, localDate: '2026-08-02', value: 999_999 }),
     ownNeedle: '4242',
     otherNeedle: '999999',
+  },
+  {
+    name: 'series (food)',
+    template: '/api/v1/p/:personId/series',
+    // The owner logged food on the first day only, so a leak shows as the second day appearing as
+    // well as in the first day's amounts.
+    path: (p) => `/api/v1/p/${p}/series?metric=nutrition&metric=nutrition_lunch&metric=protein&agg=sum&from=2026-08-01&to=2026-08-02`,
+    seedOwn: (h) => seedFood(h, { personId: 'p1', sourceId: 'own-source-ok', name: 'own-food-ok', kcal: 4242, dates: ['2026-08-01'] }),
+    seedOther: (h, personId) => {
+      seedFood(h, { personId, sourceId: 'leaked-source-999999', name: 'leaked-food-999999', kcal: 999_999, dates: FOOD_DATES })
+      deriveFood(h, 'p1')
+      deriveFood(h, personId)
+    },
+    ownNeedle: '4242',
+    otherNeedle: '999999',
+    extraOwnAssertions: (body) => {
+      const series = body as Record<string, { points: { localDate: string, value: number }[] }>
+      for (const metric of ['nutrition', 'nutrition_lunch', 'protein']) {
+        expect(series[metric]!.points.map((p) => [p.localDate, p.value]), metric).toEqual([['2026-08-01', 4242]])
+      }
+    },
   },
   {
     name: 'baselines',

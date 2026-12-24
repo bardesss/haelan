@@ -5,10 +5,10 @@
  * Pure, and in `api/` rather than `query/` so the browser can import it through its own subpath.
  * The range pages used to ask the same question about the range on screen, for a "stopped in
  * this range" line under their control row; that line is gone, and the status panel reads the
- * server's verdict instead, so today only the server asks; the browser subpath is kept, unused by
- * the web for now, rather than removed in the same change. Two copies of one rule is
- * how a threshold drifts, so there is one, and `query/sourceActivity.ts` is a database read that
- * ends in a call to this.
+ * server's verdict instead, so today only the server asks. The web's settings card reads
+ * MIN_REPORTING_DATES here, to word a source without a verdict. Two copies of one rule is how a
+ * threshold drifts, so there is one, and `query/sourceActivity.ts` is a database read that ends in
+ * a call to this.
  *
  * Measured against a real household archive 2026-09-15: a flat seven day threshold flags 13 of 17
  * sources, because most are apps that reported for two days and stopped, and one manual source
@@ -32,7 +32,8 @@ export const STALE_GAP_MULTIPLIER = 4
 export const STALE_FLOOR_DAYS = 14
 
 /**
- * How long a source with no cadence must be silent before a surface stops listing it as live.
+ * How long an unjudged source must be silent before a surface stops listing it as live: one with
+ * no cadence, or one that has a cadence but only sent food and drinks (`withoutVerdict`).
  *
  * The one arbitrary number here. It is a display choice rather than a verdict - such a source is
  * never called stale, because nothing about it supports the claim - and it hides nothing.
@@ -54,6 +55,10 @@ export interface SourceCadence {
 }
 
 const DAY_MS = 86_400_000
+
+/** How many days a source with this median gap may be silent, never fewer than `floor`. */
+const silenceLimit = (medianGapDays: number | null, floor: number): number =>
+  Math.max(STALE_GAP_MULTIPLIER * (medianGapDays ?? 1), floor)
 
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
@@ -181,9 +186,8 @@ export function cadenceOf(dates: readonly string[], asOf: string): SourceCadence
   // threshold below zero too, so every such source would be stale the moment it paused.
   const median = gaps.length === 0 ? null : Math.max(1, gaps[Math.floor(gaps.length / 2)]!)
   const judged = distinct.length >= MIN_REPORTING_DATES && median !== null
-  const limit = (floor: number): number => Math.max(STALE_GAP_MULTIPLIER * (median ?? 1), floor)
   const status: SourceStatus = judged
-    ? (silent > limit(STALE_FLOOR_DAYS) ? 'stale' : 'reporting')
+    ? (silent > silenceLimit(median, STALE_FLOOR_DAYS) ? 'stale' : 'reporting')
     : 'unjudged'
 
   return {
@@ -193,6 +197,20 @@ export function cadenceOf(dates: readonly string[], asOf: string): SourceCadence
     status,
     reportingNow: status === 'stale'
       ? false
-      : silent <= limit(judged ? STALE_FLOOR_DAYS : UNJUDGED_FLOOR_DAYS),
+      : silent <= silenceLimit(median, judged ? STALE_FLOOR_DAYS : UNJUDGED_FLOOR_DAYS),
+  }
+}
+
+/**
+ * The same cadence with its verdict withdrawn, for a source whose silence says nothing about the
+ * source (query/sourceActivity.ts: one that only sent food and drinks). It is listed as live by
+ * the floor every other source without a verdict gets, not by the stale one it was judged on.
+ */
+export function withoutVerdict(cadence: SourceCadence, asOf: string): SourceCadence {
+  return {
+    ...cadence,
+    status: 'unjudged',
+    reportingNow: cadence.lastReportedDate !== null
+      && daysBetween(cadence.lastReportedDate, asOf) <= silenceLimit(cadence.medianGapDays, UNJUDGED_FLOOR_DAYS),
   }
 }

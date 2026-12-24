@@ -1,4 +1,5 @@
 import { DATA_TYPES } from './catalogue.ts'
+import { FOOD_METRICS } from './nutrients.ts'
 import { SLEEP_METRICS } from '../derive/metrics.ts'
 
 /**
@@ -36,8 +37,10 @@ for (const type of DATA_TYPES) {
  */
 for (const metric of SLEEP_METRICS) DATA_TYPE_BY_METRIC.set(metric, 'sleep')
 for (const metric of ['workout_count', 'workout_minutes']) DATA_TYPE_BY_METRIC.set(metric, 'exercise')
+// The nutrition log is a third such type, whose metrics have one list already.
+for (const metric of FOOD_METRICS) DATA_TYPE_BY_METRIC.set(metric, 'nutrition-log')
 
-// cardio_load_edwards (derive/cardioLoad.ts) is a third metric with no catalogue entry of its
+// cardio_load_edwards (derive/cardioLoad.ts) is another metric with no catalogue entry of its
 // own to inherit a data type from: it is derived from the four time-in-heart-rate-zone metrics
 // after they have already had exclusions and source priority applied, not read from the catalogue
 // directly, so the loop above never sees it. Mapped to the type it is derived from rather than

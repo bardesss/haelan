@@ -1,5 +1,8 @@
 import { sql } from 'drizzle-orm'
-import { cadenceOf, continuedElsewhere, routineMetrics, routineWindowStart } from '../api/sourceCadence.ts'
+import { FOOD_METRICS } from '../api/nutrients.ts'
+import {
+  cadenceOf, continuedElsewhere, routineMetrics, routineWindowStart, withoutVerdict,
+} from '../api/sourceCadence.ts'
 import type { SourceCadence, SourceReport, SourceStatus } from '../api/sourceCadence.ts'
 import type { DbOrTx } from '../db/open.ts'
 
@@ -9,6 +12,11 @@ import type { DbOrTx } from '../db/open.ts'
  * The rule itself is `api/sourceCadence.ts`, pure and importable by the browser (the range pages
  * once asked it about the range on screen). This file is the database half: which dates each
  * source reported on, and for a stale source, what it reported in its last week.
+ *
+ * One kind of source is not judged by that rule: one that has only ever sent food and drinks. Those
+ * are entered by hand, so its silence means somebody stopped logging and not that anything broke,
+ * and it is `unjudged` where the rule says `stale`. Every metric it ever sent counts, so a watch
+ * that also sends drinks is still judged, even when its last week held nothing else.
  *
  * Reads `daily`, never `samples`. The same question costs 3,380 ms against 2.18M sample rows and
  * 23 ms against 29,676 daily rows, because `samples` is indexed (person_ref, metric_ref, utc_ms)
@@ -40,6 +48,8 @@ import type { DbOrTx } from '../db/open.ts'
  */
 
 export type { SourceStatus }
+
+const LOGGED_BY_HAND: ReadonlySet<string> = new Set([...FOOD_METRICS, 'hydration'])
 
 export interface SourceActivity extends SourceCadence {
   sourceId: string
@@ -88,28 +98,41 @@ export function readSourceActivity(
 
   // Only stale sources are asked whether they carried on, so a household with none pays nothing
   // beyond the read above.
-  const stale = activities.filter((a) => a.status === 'stale' && a.lastReportedDate !== null)
+  const quiet = activities.filter((a) => a.status === 'stale' && a.lastReportedDate !== null)
+  const stale: { activity: SourceActivity, ownReports: SourceReport[] }[] = []
+  for (const activity of quiet) {
+    const { sourceId } = activity
+    const lastDate = activity.lastReportedDate!
+    // The stale source's own final week does need every date, since "routine" counts them. Seven
+    // days of one source on the (person_id, local_date, ...) unique index.
+    const ownReports = db.all<{ date: string, metric: string }>(sql`
+      SELECT DISTINCT local_date AS date, metric FROM daily
+       WHERE person_id = ${personId} AND source = ${sourceId}
+         AND local_date BETWEEN ${routineWindowStart(lastDate)} AND ${lastDate}`)
+      .map((row) => ({ source: sourceId, ...row }))
+    // That week settles it for every device that measures anything. Only a source with nothing but
+    // food and drinks in it is worth the read of its whole history.
+    if (ownReports.every((row) => LOGGED_BY_HAND.has(row.metric))
+      && !hasMeasured(db, personId, sourceId, bySource.get(sourceId)![0]!, lastDate)) {
+      Object.assign(activity, withoutVerdict(activity, input.today))
+    } else {
+      stale.push({ activity, ownReports })
+    }
+  }
   if (stale.length === 0) return activities
 
   // Of every other source, only whether it reported a metric after a given date matters, so each
   // (source, metric) pair's latest date stands in for all its rows. Measured against a real
   // archive with a source stale for months: a few dozen times fewer rows, in about a third of the
   // time, than reading the distinct (source, date, metric) rows over the same span. One read
-  // serves every stale source, from the earliest routine window any of them needs, on the (person_id,
-  // local_date, ...) unique index.
-  const from = stale.map((a) => routineWindowStart(a.lastReportedDate!)).sort()[0]!
+  // serves every stale source, from the earliest routine window any of them needs, on that same
+  // index.
+  const from = stale.map(({ activity }) => routineWindowStart(activity.lastReportedDate!)).sort()[0]!
   const latest = db.all<SourceReport>(sql`
     SELECT source, metric, MAX(local_date) AS date FROM daily
      WHERE person_id = ${personId} AND local_date >= ${from} AND source NOT IN ('merged', 'provider')
      GROUP BY source, metric`)
-  for (const activity of stale) {
-    // The stale source's own final week does need every date, since "routine" counts them. Seven
-    // days of one source on the same index.
-    const own = db.all<{ date: string, metric: string }>(sql`
-      SELECT DISTINCT local_date AS date, metric FROM daily
-       WHERE person_id = ${personId} AND source = ${activity.sourceId}
-         AND local_date BETWEEN ${routineWindowStart(activity.lastReportedDate!)} AND ${activity.lastReportedDate!}`)
-    const ownReports = own.map((row) => ({ source: activity.sourceId, ...row }))
+  for (const { activity, ownReports } of stale) {
     // Off the same seven days just read, so the panel's list costs no read of its own.
     activity.routineMetrics = routineMetrics(activity.sourceId, activity.lastReportedDate!, ownReports)
     activity.continuedElsewhere = continuedElsewhere(activity.sourceId, activity.lastReportedDate!, [
@@ -118,4 +141,14 @@ export function readSourceActivity(
     ])
   }
   return activities
+}
+
+/** Whether a source ever sent a metric that is not logged by hand, between its first and last date. */
+function hasMeasured(db: DbOrTx, personId: string, sourceId: string, from: string, to: string): boolean {
+  const byHand = sql.join([...LOGGED_BY_HAND].map((metric) => sql`${metric}`), sql`, `)
+  return db.all(sql`
+    SELECT 1 FROM daily
+     WHERE person_id = ${personId} AND source = ${sourceId} AND local_date BETWEEN ${from} AND ${to}
+       AND metric NOT IN (${byHand})
+     LIMIT 1`).length > 0
 }

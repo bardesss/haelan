@@ -8,6 +8,13 @@ import { HealthClient } from '../src/api/client.ts'
 import { dataTypeById } from '../src/api/catalogue.ts'
 import { runJob } from '../src/sync/runJob.ts'
 import { daily, samples, sessions, sessionRoutes, sources } from '../src/db/schema/index.ts'
+import { runDerive } from '../src/derive/runDerive.ts'
+import { runRebuild } from '../src/rebuild/runRebuild.ts'
+import { DeriveQueue } from '../src/store/deriveQueue.ts'
+import { OverrideStore } from '../src/store/overrides.ts'
+import { PeopleStore } from '../src/store/people.ts'
+import { SettingsStore } from '../src/store/settings.ts'
+import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
 import { samplePoint, sleepPoint, dailyRollupBody, body } from '../src/testing/payloads.ts'
 
 import { createTestDatabase, readSamples, seedPerson } from '../src/testing/fixtures.ts'
@@ -867,6 +874,56 @@ describe('replayPerson', () => {
     const rows = db.select().from(daily).where(eq(daily.personId, 'p1')).all()
     expect(rows).toHaveLength(1)
     expect(rows[0]?.updatedAtMs).toBe(1_700_000_000_000)
+  })
+})
+
+describe('a rebuild of logged food', () => {
+  test('gives the same figures after a rebuild', async () => {
+    const db = freshDb()
+    seedPerson(db, 'p1', { timezone: 'UTC' })
+    const archive = new RawArchive(db)
+    const queue = new DeriveQueue(db)
+    const stores = {
+      priority: new SourcePriorityStore(db, queue), overrides: new OverrideStore(db, queue), settings: new SettingsStore(db),
+    }
+    const food = (id: string, packageName: string, kcal: number, sodium: number) => ({
+      name: `users/me/dataTypes/nutrition-log/dataPoints/${id}`,
+      dataSource: { platform: 'HEALTH_CONNECT', application: { packageName } },
+      nutritionLog: {
+        interval: {
+          startTime: '2026-08-18T18:00:00Z', startUtcOffset: '0s', endTime: '2026-08-18T18:01:00Z', endUtcOffset: '0s',
+        },
+        energy: { kcal }, mealType: 'DINNER', nutrients: [{ nutrient: 'SODIUM', quantity: { grams: sodium } }],
+      },
+    })
+    const answer = body([
+      food('a', 'one.app', 100.1, 0.1), food('b', 'one.app', 200.2, 0.2), food('c', 'one.app', 300.3, 0.3),
+      food('d', 'two.app', 900, 1),
+    ])
+    await runJob({
+      personId: 'p1', dataType: dataTypeById('nutrition-log')!, timezone: 'UTC',
+      fromMs: Date.parse('2026-08-18T00:00:00Z'), toMs: Date.parse('2026-08-19T00:00:00Z'),
+      deps: {
+        db, archive, sources: new SourceRegistry(db), syncState: new SyncStateStore(db), deriveQueue: queue,
+        client: new HealthClient({ accessTokenFor: async () => 'at' }, archive, {
+          fetch: async () => new Response(answer, { status: 200 }), now: () => 1_000_000, sleep: async () => {}, random: () => 0,
+        }),
+        now: () => Date.parse('2026-08-19T12:00:00Z'),
+      },
+    })
+    runDerive({ db, queue, ...stores, nowMs: 1 })
+
+    const figures = () => db.select().from(daily).all().sort((a, b) => (
+      `${a.source} ${a.metric}` < `${b.source} ${b.metric}` ? -1 : 1
+    ))
+    const live = figures()
+    // Two apps and the merged view, each with the day, the dinner and the sodium.
+    expect(live).toHaveLength(9)
+
+    db.delete(daily).run()
+    const report = runRebuild({ db, archive, peopleStore: new PeopleStore(db), ...stores, nowMs: 1, force: true })
+    expect(report.failures).toEqual([])
+    expect(figures()).toEqual(live)
   })
 })
 

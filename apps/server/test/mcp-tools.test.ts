@@ -9,7 +9,7 @@ import {
 import type { TestDatabase } from '@haelan/core'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 import { budgetFor, MAX_POINTS, DEFAULT_DAILY_POINTS, PRAGMA_REFUSAL } from '../src/mcp/contract.ts'
-import { insertSession } from './mcp-fixtures.ts'
+import { TOOL_INPUTS, insertSession, seedToolData } from './mcp-fixtures.ts'
 
 let test: TestDatabase
 beforeEach(() => {
@@ -1193,6 +1193,60 @@ describe('sql_query', () => {
     ]) {
       await expect(tool('sql_query').run(q(), { sql }), sql).rejects.toThrow(PRAGMA_REFUSAL)
     }
+  })
+})
+
+// The adapter hands an agent whatever a tool returns, so this asks every tool in CATALOGUE, the way
+// mcp-no-coordinates.test.ts does for a route.
+describe('food names', () => {
+  const NAME = 'Lentil soup'
+  let alice: PersonQuery
+
+  beforeEach(() => {
+    seedPerson(test.db, 'alice')
+    seedPerson(test.db, 'bart')
+    seedToolData(test.db)
+    const noon = Date.UTC(2026, 7, 1, 12, 0)
+    insertSession(test.db, 'alice-food', 'alice', 'alice-watch', 'food', noon, noon + 60_000, '2026-08-01', {
+      name: NAME, mealType: 'LUNCH', kcal: 420, nutrients: { PROTEIN: 21 },
+    })
+    alice = new PersonQuery(test.db, 'alice')
+  })
+
+  it('gives no food name in any MCP tool answer', async () => {
+    for (const t of CATALOGUE) {
+      const input = TOOL_INPUTS[t.name]
+      if (input === undefined) throw new Error(`no representative input for tool '${t.name}' in mcp-fixtures.ts`)
+      expect(JSON.stringify(await t.run(alice, input)), t.name).not.toContain(NAME)
+    }
+    // The one tool that reaches the entry itself: its amounts are there and its name is not.
+    const { rows } = await tool('sql_query').run(alice, {
+      sql: "SELECT * FROM sessions WHERE kind = 'food'",
+    }) as { rows: unknown[][] }
+    expect(rows).toHaveLength(1)
+    expect(JSON.stringify(rows)).toContain('420')
+    expect(JSON.stringify(rows)).not.toContain(NAME)
+  })
+
+  it('answers the id of a food entry as an unknown id', () => {
+    const messageOf = (run: () => unknown): string => {
+      try { run() } catch (error) { expect(error).toBeInstanceOf(ConfigError); return (error as Error).message }
+      throw new Error('the tool answered')
+    }
+    const calls = {
+      get_workout: (sessionId: string) => tool('get_workout').run(alice, { sessionId }),
+      explain: (sessionId: string) => tool('explain').run(alice, { kind: 'workout', sessionId }),
+    }
+    for (const [name, call] of Object.entries(calls)) {
+      const unknown = messageOf(() => call('nothing-here'))
+      expect(unknown, name).toContain('nothing-here')
+      expect(messageOf(() => call('alice-food')), name).toBe(unknown.replace('nothing-here', 'alice-food'))
+    }
+  })
+
+  it('says in the description of sql_query that the name is left out', () => {
+    expect(tool('sql_query').description).toContain('kind `food`')
+    expect(tool('sql_query').description).toContain('not the food\'s name, which is left out')
   })
 })
 

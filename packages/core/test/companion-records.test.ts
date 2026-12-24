@@ -4,10 +4,21 @@ import { createTestDatabase, seedPerson, seedSession, readSamples } from '../src
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { CompanionRecords, uncovered } from '../src/store/companionRecords.ts'
 import { SampleKeys } from '../src/db/keys.ts'
-import { samples, sources, sessions, companionDeletions, companionRecordSamples } from '../src/db/schema/index.ts'
+import { daily, samples, sources, sessions, companionDeletions, companionRecordSamples } from '../src/db/schema/index.ts'
 import { dataTypeById } from '../src/api/catalogue.ts'
 import { downsampleToMinute } from '../src/api/downsample.ts'
 import type { SampleRow } from '../src/api/mapSamples.ts'
+import { HealthClient } from '../src/api/client.ts'
+import { runJob } from '../src/sync/runJob.ts'
+import { runDerive } from '../src/derive/runDerive.ts'
+import { DeriveQueue } from '../src/store/deriveQueue.ts'
+import { OverrideStore } from '../src/store/overrides.ts'
+import { RawArchive } from '../src/store/rawArchive.ts'
+import { SettingsStore } from '../src/store/settings.ts'
+import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
+import { SourceRegistry } from '../src/store/sources.ts'
+import { SyncStateStore } from '../src/store/syncState.ts'
+import { body } from '../src/testing/payloads.ts'
 
 describe('companion record links and tombstones', () => {
   it('the latest migration creates the record link and tombstone tables', () => {
@@ -435,6 +446,79 @@ describe('CompanionRecords', () => {
     expect(runs(onLinks.filter(([sql]) => bounded(sql)))).toBe(ids.length + 2)
     // SQLite runs a subquery once per candidate row, which the counts above cannot see.
     expect(onLinks.map(([sql]) => sql).filter((sql) => /\bsamples\b/.test(sql))).toEqual([])
+    ctx.cleanup()
+  })
+})
+
+// Food is written as a sync writes it, because the sessions' own writer is what notices a changed
+// day. The phone's upload has the same rule in the ingest route, tested in v1-ingest.test.ts.
+describe('a day of food whose entries change', () => {
+  const FOOD = dataTypeById('nutrition-log')!
+  const foodAt = (name: string, startTime: string, kcal: number) => ({
+    name,
+    dataSource: { platform: 'HEALTH_CONNECT', application: { packageName: 'food.app' } },
+    nutritionLog: {
+      interval: { startTime, startUtcOffset: '0s', endTime: startTime, endUtcOffset: '0s' },
+      energy: { kcal }, mealType: 'LUNCH',
+    },
+  })
+
+  const withFood = () => {
+    const ctx = createTestDatabase()
+    seedPerson(ctx.db, 'p1', { timezone: 'UTC' })
+    const { db } = ctx
+    const archive = new RawArchive(db)
+    const queue = new DeriveQueue(db)
+    const derive = () => runDerive({
+      db, queue, priority: new SourcePriorityStore(db, queue), overrides: new OverrideStore(db, queue),
+      settings: new SettingsStore(db), nowMs: 1,
+    })
+    return {
+      ctx, queue, derive,
+      sync: async (...points: unknown[]) => {
+        await runJob({
+          personId: 'p1', dataType: FOOD, timezone: 'UTC',
+          fromMs: Date.parse('2026-08-18T00:00:00Z'), toMs: Date.parse('2026-08-19T00:00:00Z'),
+          deps: {
+            db, archive, sources: new SourceRegistry(db), syncState: new SyncStateStore(db), deriveQueue: queue,
+            client: new HealthClient({ accessTokenFor: async () => 'at' }, archive, {
+              fetch: async () => new Response(body(points), { status: 200 }),
+              now: () => 1_000_000, sleep: async () => {}, random: () => 0,
+            }),
+            now: () => Date.parse('2026-08-20T12:00:00Z'),
+          },
+        })
+        derive()
+      },
+      merged: () => db.select().from(daily).where(eq(daily.source, 'merged')).all()
+        .map((r) => [r.localDate, r.metric, r.value]).sort(),
+    }
+  }
+
+  it('takes an entry deleted by the phone out of its day', async () => {
+    const { ctx, queue, derive, sync, merged } = withFood()
+    await sync(foodAt('hc-food-1', '2026-08-18T12:00:00Z', 420), foodAt('hc-food-2', '2026-08-18T12:00:00Z', 80))
+    expect(merged()).toEqual([['2026-08-18', 'nutrition', 500], ['2026-08-18', 'nutrition_lunch', 500]])
+
+    const remove = (recordId: string) => {
+      const out = new CompanionRecords(ctx.db).deleteRecords(
+        { personId: 'p1', dataType: FOOD, recordIds: [recordId], nowMs: 5 }, new SampleKeys(ctx.db))
+      expect(out).toEqual({ rowsDeleted: 1, localDates: ['2026-08-18'] })
+      for (const localDate of out.localDates) queue.markDirty({ personId: 'p1', localDate, nowMs: 5 })
+      derive()
+    }
+    remove('hc-food-1')
+    expect(merged()).toEqual([['2026-08-18', 'nutrition', 80], ['2026-08-18', 'nutrition_lunch', 80]])
+    remove('hc-food-2')
+    expect(merged()).toEqual([])
+    ctx.cleanup()
+  })
+
+  it('moves an edited entry to its new day and clears the old one', async () => {
+    const { ctx, sync, merged } = withFood()
+    await sync(foodAt('hc-food-1', '2026-08-18T12:00:00Z', 420))
+    await sync(foodAt('hc-food-1', '2026-08-19T12:00:00Z', 400))
+    expect(merged()).toEqual([['2026-08-19', 'nutrition', 400], ['2026-08-19', 'nutrition_lunch', 400]])
     ctx.cleanup()
   })
 })

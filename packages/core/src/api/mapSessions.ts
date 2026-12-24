@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { DataType } from './catalogue.ts'
 import type { SessionKind } from '../db/schema/derived.ts'
+import { foodAttrsOf } from './mapFood.ts'
 import { parseInstant, valueAt } from './parse.ts'
+import type { Instant } from './parse.ts'
 import { ConfigError } from '../errors.ts'
 
 export interface SessionRow {
@@ -52,15 +54,18 @@ export interface MapSessionsInput {
 const stableId = (...parts: string[]) =>
   createHash('sha256').update(parts.join(' ')).digest('hex').slice(0, 32)
 
-// A night belongs to the morning it ended in. Spec invariant 3: "last night" on the 31st means
-// the 30th to 31st night, so the local date comes from the end instant and its own offset.
-function localDateOfEnd(endMs: number, endOffsetMinutes: number): string {
-  return new Date(endMs + endOffsetMinutes * 60_000).toISOString().slice(0, 10)
+function localDateAt(instant: Instant): string {
+  return new Date(instant.utcMs + instant.tzOffsetMinutes * 60_000).toISOString().slice(0, 10)
 }
 
 /** The session kind a sessions data type writes. */
 export function sessionKindOf(dataType: { id: string }): SessionKind {
-  return dataType.id === 'sleep' ? 'sleep' : dataType.id === 'electrocardiogram' ? 'ecg' : 'exercise'
+  switch (dataType.id) {
+    case 'sleep': return 'sleep'
+    case 'electrocardiogram': return 'ecg'
+    case 'nutrition-log': return 'food'
+    default: return 'exercise'
+  }
 }
 
 export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], segments: SegmentRow[], routes: RouteRow[] } {
@@ -105,6 +110,10 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
   const segments = new Map<string, Map<string, SegmentRow>>()
   const routes = new Map<string, Map<string, RouteRow>>()
 
+  const kind = sessionKindOf(t)
+  // How many foods without a name each source has had at each start so far in this body.
+  const unnamedFoodsAt = new Map<string, number>()
+
   for (const point of points) {
     const payload = valueAt(point, t.payloadKey)
     if (payload === undefined) continue
@@ -117,30 +126,51 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
     })
     if (!start || !end) continue
 
+    // Not before the skips above: resolving can register a source, and a skipped point has no row.
+    const sourceId = input.resolveSource(valueAt(point, 'dataSource') ?? pageSource)
+
     // A blank name falls back the same as a missing one. Health Connect's Metadata.id defaults
     // to "" for a record the platform has not assigned an id to, and treating that as a real
     // identity would collapse every such session of a source onto one row: worse than the
     // duplicate-row bug this field exists to fix, because the collapse loses distinct nights
     // instead of merely doubling one.
     const rawName = valueAt(point, 'name')
-    const externalId = typeof rawName === 'string' && rawName !== ''
-      ? rawName
-      : `${t.id}:${start.utcMs}`
-    const sourceId = input.resolveSource(valueAt(point, 'dataSource') ?? pageSource)
+    let externalId: string
+    if (typeof rawName === 'string' && rawName !== '') {
+      externalId = rawName
+    } else if (kind === 'food') {
+      // The foods of one meal can share a start, so the start alone would keep only the last of
+      // them. Their order in the body tells them apart, and is the same when the body is replayed.
+      // Counted per source: a second source at the same start in a later fetch would otherwise move
+      // the first one's entry to a new id and leave its old row to count twice.
+      // Two of one source that arrive in two bodies do share an id, and the later one stands.
+      // Accepted: both senders are expected to name their entries, and an id made from the content
+      // would count an edited entry twice.
+      const slot = `${sourceId} ${start.utcMs}`
+      const position = unnamedFoodsAt.get(slot) ?? 0
+      unnamedFoodsAt.set(slot, position + 1)
+      externalId = `${t.id}:${start.utcMs}:${position}`
+    } else {
+      externalId = `${t.id}:${start.utcMs}`
+    }
     const id = stableId(input.personId, sourceId, t.id, externalId)
 
     sessions.set(id, {
       id,
       personId: input.personId,
       sourceId,
-      kind: sessionKindOf(t),
+      kind,
       externalId,
       startMs: start.utcMs,
       startOffsetMinutes: start.tzOffsetMinutes,
       endMs: end.utcMs,
       endOffsetMinutes: end.tzOffsetMinutes,
-      localDate: localDateOfEnd(end.utcMs, end.tzOffsetMinutes),
-      // One shape covers both kinds rather than a per-kind attrs structure. A sleep point
+      // A night belongs to the morning it ended in. Spec invariant 3: "last night" on the 31st means
+      // the 30th to 31st night, so the local date comes from the end instant and its own offset.
+      // A food belongs to the day it began: a snack at 23:50 is part of that evening.
+      localDate: localDateAt(kind === 'food' ? start : end),
+      // One shape covers every kind but food, which shares no field with the others and has its
+      // own in mapFood.ts, rather than a per-kind attrs structure. A sleep point
       // resolves the exercise fields to null and vice versa; tier 2 still knows what kind of
       // exercise a session was, and shortAwakenings survives instead of being silently dropped
       // between tier 1 and the stage segments it deliberately does not become.
@@ -158,7 +188,7 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
       // every other key here uses for the same absence. An empty array the provider really sent
       // survives as an empty array, which is a different statement from a provider that sent no
       // array at all.
-      attrs: JSON.stringify({
+      attrs: JSON.stringify(kind === 'food' ? foodAttrsOf(payload) : {
         type: valueAt(payload, 'type') ?? null,
         mainSleep: valueAt(payload, 'metadata.mainSleep') ?? null,
         stagesStatus: valueAt(payload, 'metadata.stagesStatus') ?? null,
@@ -253,13 +283,13 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
       const stageEnd = parseInstant({
         physicalTime: valueAt(stage, 'endTime'), utcOffset: valueAt(stage, 'endUtcOffset'),
       })
-      const kind = valueAt(stage, 'type')
-      if (!stageStart || !stageEnd || typeof kind !== 'string') continue
-      const segmentId = stableId(id, kind, String(stageStart.utcMs))
+      const stageType = valueAt(stage, 'type')
+      if (!stageStart || !stageEnd || typeof stageType !== 'string') continue
+      const segmentId = stableId(id, stageType, String(stageStart.utcMs))
       mine.set(segmentId, {
         id: segmentId,
         sessionId: id,
-        stage: kind,
+        stage: stageType,
         startMs: stageStart.utcMs,
         endMs: stageEnd.utcMs,
       })

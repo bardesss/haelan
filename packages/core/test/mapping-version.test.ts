@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mapSamples } from '../src/api/mapSamples.ts'
 import { mapSessions } from '../src/api/mapSessions.ts'
 import { dataTypeById } from '../src/api/catalogue.ts'
+import { MAPPING_VERSION } from '../src/api/version.ts'
 import { samplePoint, sleepPoint, body } from '../src/testing/payloads.ts'
 
 // MAPPING_VERSION decides whether every existing household rebuilds on upgrade, and the rebuild
@@ -18,6 +19,11 @@ import { samplePoint, sleepPoint, body } from '../src/testing/payloads.ts'
 // real Google v4 response never has one - only ingest.ts (the companion route) constructs that
 // key, and it archives it beside dataPoints for exactly that reason.
 describe('what the mapper version bump changes', () => {
+  it('declares MAPPING_VERSION 7', () => {
+    // 7: a logged food becomes a session, where an archived one mapped to nothing under 6.
+    expect(MAPPING_VERSION).toBe(7)
+  })
+
   it('files a Google sample under the same source it always did', () => {
     const spo2 = dataTypeById('oxygen-saturation')!
     const seen: unknown[] = []

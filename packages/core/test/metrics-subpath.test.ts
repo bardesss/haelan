@@ -10,11 +10,12 @@ import { METRICS, DAILY_AGGS, metricSpec, SLEEP_METRICS } from '../src/derive/me
 // and aggs have one definition again instead of one per page.
 //
 // The whole guarantee rests on a single fact, and this file is where the fact is checked rather
-// than asserted in a comment: derive/metrics.ts imports nothing. A module with no imports has a
-// module graph of exactly itself, so there is no path from this entry point to anything native,
-// under any bundler and with no bundler configuration to get wrong. Add one import to that file
-// and the guarantee is gone whether or not what it reaches happens to be pure today, which is why
-// this rejects every import rather than trying to keep a list of the forbidden ones.
+// than asserted in a comment: derive/metrics.ts imports only api/nutrients.ts, which imports
+// nothing. A module graph of exactly those two leaves no path from this entry point to anything
+// native, under any bundler and with no bundler configuration to get wrong. Add another import to
+// either file and the guarantee is gone whether or not what it reaches happens to be pure today,
+// which is why this names the one import allowed rather than trying to keep a list of the
+// forbidden ones.
 
 const SUBPATH = './metrics'
 const TARGET = './src/derive/metrics.ts'
@@ -25,12 +26,14 @@ const read = (relative: string): string =>
 /**
  * The source with its comments removed, because the scan below looks for the word `import` and a
  * comment is entitled to say it. Naive on purpose: it would also strip a `//` inside a string
- * literal, and metrics.ts has none. If one ever appears the scan trips and this test goes red,
- * which is the failure direction to be naive in.
+ * literal, and neither file scanned has one. If one ever appears the scan trips and this test goes
+ * red, which is the failure direction to be naive in.
  */
-const code = read('../src/derive/metrics.ts')
+const codeOf = (relative: string): string => read(relative)
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/(^|[^:])\/\/.*$/gm, '$1')
+
+const NUTRIENTS_IMPORT = "import { NUTRIENTS } from '../api/nutrients.ts'"
 
 describe('the @haelan/core/metrics subpath', () => {
   it('is published, and points at the catalogue module', () => {
@@ -47,10 +50,10 @@ describe('the @haelan/core/metrics subpath', () => {
     // and split-heart-rate.test.ts carry their own guarantees, each a different shape: the middle
     // four modules are not import-free, so each of those tests allow-lists the specific imports it
     // carries; workout-summary.test.ts and cardio-load.test.ts's own 'stays importable from a
-    // browser bundle' block both allow-list an empty list, the same contract this file's own
-    // module holds itself to; workout-comparison-subpath.test.ts allow-lists the one import
-    // workoutComparison.ts makes, into workout-summary.ts; split-heart-rate.test.ts allow-lists
-    // the two imports splitHeartRate.ts makes, into workoutSummary.ts and cardioLoad.ts;
+    // browser bundle' block both allow-list an empty list;
+    // workout-comparison-subpath.test.ts allow-lists the one import workoutComparison.ts makes, into
+    // workout-summary.ts; split-heart-rate.test.ts allow-lists the two imports splitHeartRate.ts
+    // makes, into workoutSummary.ts and cardioLoad.ts;
     // source-cadence-subpath.test.ts allow-lists an empty list, since that module is arithmetic
     // over dates and imports nothing at all; nights-subpath.test.ts holds ./nights, the
     // one-night-per-date rule the glance and apps/web share, to the same empty list;
@@ -66,10 +69,17 @@ describe('the @haelan/core/metrics subpath', () => {
     ])
   })
 
-  it('reaches no other module, which is the whole of why it is browser safe', () => {
-    expect(code, 'derive/metrics.ts must not import anything').not.toMatch(/\bimport\b/)
-    expect(code, 'derive/metrics.ts must not re-export from another module').not.toMatch(/\bfrom\s*['"]/)
-    expect(code, 'derive/metrics.ts must not require anything').not.toMatch(/\brequire\s*\(/)
+  it('reaches the nutrient table and no other module, which is the whole of why it is browser safe', () => {
+    const metrics = codeOf('../src/derive/metrics.ts')
+    expect(metrics, 'derive/metrics.ts must import the nutrient table').toContain(NUTRIENTS_IMPORT)
+    for (const [file, code] of [
+      ['derive/metrics.ts', metrics.replace(NUTRIENTS_IMPORT, '')],
+      ['api/nutrients.ts', codeOf('../src/api/nutrients.ts')],
+    ] as const) {
+      expect(code, `${file} must not import anything else`).not.toMatch(/\bimport\b/)
+      expect(code, `${file} must not re-export from another module`).not.toMatch(/\bfrom\s*['"]/)
+      expect(code, `${file} must not require anything`).not.toMatch(/\brequire\s*\(/)
+    }
   })
 
   it('carries everything a page needs to describe a number', () => {

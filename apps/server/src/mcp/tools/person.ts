@@ -39,7 +39,10 @@ export const describePerson: Tool = {
       // for itself. An agent reading a thin series otherwise has no way to learn that the device
       // behind it stopped reporting months ago.
       lastReportedDate: z.string().nullable(),
-      status: z.enum(['reporting', 'stale', 'unjudged']).nullable(),
+      status: z.enum(['reporting', 'stale', 'unjudged']).nullable().describe(
+        '`stale` stopped reporting. `unjudged` is no verdict: too little history to judge, or a '
+        + 'source that only sent food and drinks and went quiet, which is somebody not logging.',
+      ),
     })),
   },
   run: (q, args) => {

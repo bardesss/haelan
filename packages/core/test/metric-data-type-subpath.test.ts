@@ -6,14 +6,15 @@ import { DATA_TYPES } from '../src/api/catalogue.ts'
 
 // The fifth browser-safe entry point, alongside ./metrics, ./coverage-signal, ./target-key and
 // ./baseline-window (metrics-subpath.test.ts's own comment explains why apps/web cannot depend on
-// the barrel at all). metricDataType.ts is not import-free the way metrics.ts is; it reads
+// the barrel at all). metricDataType.ts is not import-free the way sourceCadence.ts is; it reads
 // DATA_TYPES off catalogue.ts, the same one-hop shape coverage-signal-subpath.test.ts's own
 // comment describes for coverageSignal.ts, for the same reason: emptyState.ts needs to know which
 // data type a metric belongs to, and the catalogue answers that for every metric but two. It also
-// reads SLEEP_METRICS off derive/metrics.ts, which metrics-subpath.test.ts already established is
-// import-free, for the sleep and exercise families the catalogue cannot answer for at all (see
-// metricDataType.ts's own comment on why that pair is named by hand). Two safe hops rather than
-// one, but both still nowhere near better-sqlite3 or @node-rs/argon2.
+// reads SLEEP_METRICS off derive/metrics.ts, which metrics-subpath.test.ts already established
+// imports only nutrients.ts, for the sleep and exercise families the catalogue cannot answer for
+// at all (see metricDataType.ts's own comment on why those are named by hand), and FOOD_METRICS off
+// nutrients.ts, which imports nothing. Three safe hops rather than one, but all still nowhere near
+// better-sqlite3 or @node-rs/argon2.
 
 const SUBPATH = './metric-data-type'
 const TARGET = './src/api/metricDataType.ts'
@@ -32,7 +33,7 @@ describe('the @haelan/core/metric-data-type subpath', () => {
     expect(pkg.exports[SUBPATH]).toBe(TARGET)
   })
 
-  it('imports nothing from metricDataType.ts itself but the catalogue and derive/metrics', () => {
+  it('imports nothing from metricDataType.ts itself but the catalogue, the nutrients and derive/metrics', () => {
     // The entry point the subpath actually resolves to, not a file one hop further in. Vitest
     // runs under Node, where better-sqlite3 loads without complaint, so a stray import added
     // straight into metricDataType.ts (the file a future author would actually edit) would sail
@@ -42,6 +43,7 @@ describe('the @haelan/core/metric-data-type subpath', () => {
     const importLines = [...source.matchAll(IMPORT_LINE)].map((m) => m[0])
     expect(importLines).toEqual([
       "import { DATA_TYPES } from './catalogue.ts'",
+      "import { FOOD_METRICS } from './nutrients.ts'",
       "import { SLEEP_METRICS } from '../derive/metrics.ts'",
     ])
   })
@@ -55,14 +57,18 @@ describe('the @haelan/core/metric-data-type subpath', () => {
     expect(importLines).toEqual(["import type { SampleAgg } from '../db/schema/derived.ts'"])
   })
 
-  it('reaches derive/metrics.ts through no import at all', () => {
+  it('reaches nutrients.ts through no import at all', () => {
+    expect([...read('../src/api/nutrients.ts').matchAll(IMPORT_LINE)]).toEqual([])
+  })
+
+  it('reaches derive/metrics.ts through nothing but the nutrients', () => {
     // The other hop this subpath now takes. metrics-subpath.test.ts already holds this file to
-    // "imports nothing" with a comment-stripping scan of its own; this re-checks the same fact
+    // that one import with a comment-stripping scan of its own; this re-checks the same fact
     // with the plain line scan every other assertion in this file uses, so a second import added
-    // here shows up the same way a second import into catalogue.ts above would.
+    // there shows up the same way a second import into catalogue.ts above would.
     const metricsSource = read('../src/derive/metrics.ts')
     const importLines = [...metricsSource.matchAll(IMPORT_LINE)].map((m) => m[0])
-    expect(importLines).toEqual([])
+    expect(importLines).toEqual(["import { NUTRIENTS } from '../api/nutrients.ts'"])
   })
 
   it('agrees with the catalogue on every metric the catalogue itself declares', () => {
