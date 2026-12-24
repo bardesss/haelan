@@ -1753,6 +1753,7 @@
     "title": "{{metric}} op {{date}}",
     "sessionTitle": "Deze training, {{date}}",
     "sessionTitle_activity": "Deze activiteit, {{date}}",
+    "sessionTitle_recording": "Deze opname, {{date}}",
     "dayTitle": "Deze dag, {{date}}",
     "close": "Sluiten",
     "actionLabel": "Wat wil je doen",

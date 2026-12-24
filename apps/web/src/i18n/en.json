@@ -1753,6 +1753,7 @@
     "title": "{{metric}} on {{date}}",
     "sessionTitle": "This workout, {{date}}",
     "sessionTitle_activity": "This activity, {{date}}",
+    "sessionTitle_recording": "This recording, {{date}}",
     "dayTitle": "This day, {{date}}",
     "close": "Close",
     "actionLabel": "What do you want to do",

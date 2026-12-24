@@ -83,7 +83,7 @@ function actionsFor(target: AnnotateTarget): readonly Action[] {
 export function AnnotatePanel({ target, words, onClose }: {
   target: AnnotateTarget
   /** The page's own word for a session target (workoutText.ts's wordsFor): a workout, unless told otherwise. */
-  words?: { context?: 'activity' }
+  words?: { context?: 'activity' | 'recording' }
   onClose: () => void
 }): ReactNode {
   const { t, i18n } = useTranslation()
