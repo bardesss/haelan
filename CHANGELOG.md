@@ -9,6 +9,24 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.26.0](https://github.com/bardesss/haelan/compare/v2.25.0...v2.26.0) (2026-12-24)
+
+
+### Features
+
+* add lean mass, bone mass and body water from the phone ([#573](https://github.com/bardesss/haelan/issues/573)) ([e16f6eb](https://github.com/bardesss/haelan/commit/e16f6eb429e56c9eac5da636780aadf42f8b9fbc))
+* give /trend and its MCP tool the Weight page's smoothed weight and body fat ([#569](https://github.com/bardesss/haelan/issues/569)) ([3263807](https://github.com/bardesss/haelan/commit/32638073d2864cf270710bf91ecb612d98add319))
+* name every exercise type Google lists, in English and Dutch ([#577](https://github.com/bardesss/haelan/issues/577)) ([085e810](https://github.com/bardesss/haelan/commit/085e810fa5e8eac505f2bb33d27fbb2917ce015c)), refs [#572](https://github.com/bardesss/haelan/issues/572)
+* read weight as a line that follows irregular weigh-ins ([#561](https://github.com/bardesss/haelan/issues/561)) ([ed1bdd0](https://github.com/bardesss/haelan/commit/ed1bdd03a22d5e43b568630fa566aba275bb6f6d))
+* **web:** rebuild the Weight page around your own change ([#565](https://github.com/bardesss/haelan/issues/565)) ([b6bec26](https://github.com/bardesss/haelan/commit/b6bec26b37a613b794d21a742774e609ace99c9a))
+
+
+### Bug Fixes
+
+* call a sauna or train journey an activity on its own page ([#581](https://github.com/bardesss/haelan/issues/581)) ([abab95a](https://github.com/bardesss/haelan/commit/abab95a05088f05452520bd211b48e90d4d45353))
+* make the Weight comparison, excluded days and strip dots agree with the data ([#571](https://github.com/bardesss/haelan/issues/571)) ([16fd670](https://github.com/bardesss/haelan/commit/16fd670ec3ab317444d2029a83f3c2a2004ab18b))
+* stop counting saunas, driving and train travel as workouts ([#580](https://github.com/bardesss/haelan/issues/580)) ([ce75146](https://github.com/bardesss/haelan/commit/ce75146d79a4b5cb82173cff7a94dc3ca9d52991))
+
 ## [2.25.0](https://github.com/bardesss/haelan/compare/v2.24.2...v2.25.0) (2026-12-23)
 
 

@@ -56,11 +56,11 @@ const seedHeartRate = (db: TestDatabase['db'], sourceId: string, bpms: number[],
   }
 }
 
-const seedSession = (db: TestDatabase['db'], id: string, sourceId: string, startMs: number, minutes: number) => {
+const seedSession = (db: TestDatabase['db'], id: string, sourceId: string, startMs: number, minutes: number, attrs = '{}') => {
   db.insert(sessions).values({
     id, personId: PERSON, sourceId, kind: 'exercise', externalId: id,
     startMs, startOffsetMinutes: 0, endMs: startMs + minutes * MINUTE, endOffsetMinutes: 0,
-    localDate: DATE, attrs: '{}', rawPayloadId: null,
+    localDate: DATE, attrs, rawPayloadId: null,
   }).run()
 }
 
@@ -301,4 +301,14 @@ describe('daily heart rate zone minutes from workouts', () => {
 
     expect(zoneRows(db)).toEqual([])
   })
+})
+
+test('a sauna\'s heart rate makes no zone minutes and no cardio load', () => {
+  const db = seed(['app'])
+  seedSession(db, 'sauna', 'app', START, 4, JSON.stringify({ exerciseType: 'SAUNA' }))
+  seedHeartRate(db, 'app', ONE_MINUTE_EACH)
+  seedDayValue(db, 'app', 'resting_heart_rate', 60)
+  derive(db)
+  expect(zoneRows(db)).toEqual([])
+  expect(db.select().from(daily).where(eq(daily.metric, 'cardio_load_edwards')).all()).toEqual([])
 })

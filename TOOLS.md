@@ -407,6 +407,7 @@ Sessions of one kind — sleep or exercise — in a local date range, oldest fir
   - **paceSecondsPerKm** (number, nullable)
   - **elevationGainMeters** (number, nullable)
   - **activeZoneMinutes** (number, nullable)
+  - **countsAsWorkout** (boolean, nullable) — False for a type recorded as exercise that is not a workout, such as a sauna, driving or a train journey: it is in no workout count or time and holds no record, so leave it out when counting workouts. Null for a night.
 
 ### get_workout
 
@@ -445,6 +446,7 @@ One workout in full: the session's own span and source, every source that record
 - **paceSecondsPerKm** (number, nullable)
 - **elevationGainMeters** (number, nullable)
 - **activeZoneMinutes** (number, nullable)
+- **countsAsWorkout** (boolean, nullable) — False for a type recorded as exercise that is not a workout, such as a sauna, driving or a train journey: it is in no workout count or time and holds no record, so leave it out when counting workouts. Null for a night.
 - **displayName** (object)
   - **untrustedText** (string, nullable)
   - **truncated** (boolean)

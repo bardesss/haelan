@@ -25,7 +25,7 @@ import type { SessionForRecords, SessionRecord, SessionRecordKind } from '../api
 import { routeSignature, sameRoute as onSameRoute } from '../api/routeMatch.ts'
 import { effortDistancesOf, effortSeconds, fastestEffortsAlong } from '../api/fastestEfforts.ts'
 import type { Effort, Efforts } from '../api/fastestEfforts.ts'
-import { countsForDistanceRecords, exerciseCategory, isIndoor, RATE_FIGURES, rateOf } from '../api/exerciseCategory.ts'
+import { countsAsWorkout, countsForDistanceRecords, exerciseCategory, isIndoor, RATE_FIGURES, rateOf } from '../api/exerciseCategory.ts'
 import type { ExerciseCategory } from '../api/exerciseCategory.ts'
 import { categoryOf, exerciseTypeOf } from './workoutDerived.ts'
 import type { RoutePoint, RouteSummary } from './workoutDerived.ts'
@@ -245,6 +245,19 @@ const FIGURES: readonly FigureSpec[] = [
   { key: 'swimLengths', unit: 'count', precision: 0, direction: 'neutral', of: (r) => r.detail.totalSwimLengths },
 ]
 
+// What a session that is not a workout (countsAsWorkout) sends: how long it took and what was measured
+// during it. A pace, a moving time, zone minutes, a load or a climb is about exercise, and a sauna or a
+// train journey has none, whatever its device worked out.
+const NOT_A_WORKOUT_FIGURES: ReadonlySet<WorkoutFigureKey> = new Set([
+  'elapsed', 'distance', 'averageHeartRate', 'highestHeartRate', 'calories', 'steps',
+])
+
+// Answers: whether the page shows this figure for a session of this category and type.
+function showsFigure(spec: FigureSpec, category: ExerciseCategory, type: string | null): boolean {
+  if (!countsAsWorkout(type) && !NOT_A_WORKOUT_FIGURES.has(spec.key)) return false
+  return spec.shows === undefined || spec.shows(category, type)
+}
+
 // intradayWindow's own span cap, and a minute's reading each across it, so thinning never drops the peak.
 const MAX_HR_WINDOW_MS = INTRADAY_WINDOW_MAX_MS
 const MAX_HR_POINTS = INTRADAY_WINDOW_MAX_HOURS * 60
@@ -327,7 +340,9 @@ function heartRateRecoveryOf(q: PersonQuery, subject: Reading, window: readonly 
 // pauses by the category's own threshold; cadence, for a run or a walk alone, from the workout's
 // own device's steps rows, each point a minute's sum (mean times readings), since the window read
 // groups raw rows by minute.
+// None for a session that is not a workout, whose pace is the car's or the train's.
 function throughOf(q: PersonQuery, session: WorkoutSession, route: readonly RoutePoint[], category: ExerciseCategory): WorkoutPage['through'] {
+  if (!countsAsWorkout(exerciseTypeOf(session))) return { pace: null, speed: null, cadence: null }
   const cadence = !ON_FOOT(category) || session.endMs - session.startMs > MAX_HR_WINDOW_MS ? null : cadenceSeries(
     q.intradayWindow({ metric: 'steps', startMs: session.startMs, endMs: session.endMs, points: NO_THINNING, sourceId: session.sourceId })
       .points.flatMap((p) => (p.excluded || p.mean === null ? [] : [{ utcMs: p.utcMs, value: p.mean * p.n }])),
@@ -360,7 +375,7 @@ function figuresOf(subject: Reading, window: readonly Reading[]): WorkoutPage['f
   const figures: WorkoutPage['figures'] = {}
   const stripped = window.slice(0, WORKOUT_STRIP - 1).reverse()
   for (const spec of FIGURES) {
-    if (spec.shows !== undefined && !spec.shows(subject.category, subject.summary.exerciseType)) continue
+    if (!showsFigure(spec, subject.category, subject.summary.exerciseType)) continue
     const value = spec.of(subject)
     if (value === null) continue
     // Banister and highest heart rate are read for the subject alone (readingOf's default), so
@@ -402,14 +417,16 @@ const elapsedOf = (r: Reading) => (r.session.endMs - r.session.startMs) / 1000
  *
  * Like with like: a workout that recorded a moving time is set against the earlier ones that did
  * too, and one that did not against everyone's elapsed time, so a clock time with its stops never
- * sits in a usual of moving times. The key says which of the two it is.
+ * sits in a usual of moving times. The key says which of the two it is. A session that is not a
+ * workout has no moving time worth the name, so it goes by the clock, and has no rate.
  */
 function sameRouteOf(
   subject: Reading, ownRoute: readonly RoutePoint[], kept: readonly WorkoutSession[], summaries: ReadonlyMap<string, RouteSummary>,
 ): WorkoutPage['sameRoute'] {
   const own = routeSignature(ownRoute)
   if (own === null) return null
-  const moving = subject.detail.activeDurationSeconds
+  const counts = countsAsWorkout(subject.summary.exerciseType)
+  const moving = counts ? subject.detail.activeDurationSeconds : null
   const timeOf = moving === null ? elapsedOf : (r: Reading) => r.detail.activeDurationSeconds
   const onRoute = kept
     .filter((s) => s.startMs < subject.session.startMs)
@@ -434,7 +451,7 @@ function sameRouteOf(
     [...matches.slice(0, WORKOUT_STRIP - 1).reverse(), { session: subject.session, value }],
   )
   return {
-    times: matches.length + 1, since: oldest.session.localDate, time, rate: routeRateOf(subject, valued),
+    times: matches.length + 1, since: oldest.session.localDate, time, rate: counts ? routeRateOf(subject, valued) : null,
     previous: { sessionId: latest.session.id, localDate: latest.session.localDate, seconds: latest.value },
   }
 }
@@ -496,7 +513,8 @@ function effortsOf(
 // Answers: the figure the page leads with, the rate its category reads (rateOf) where the workout
 // has it: pace on foot (a treadmill run's worked out from distance and moving time), speed on a
 // bike that covered ground (an indoor bike's speed is the machine's), pace per 100 m in the water;
-// moving time otherwise, or elapsed time without one. A list row's rate (sessions.ts's sessionRateOf)
+// moving time otherwise, or elapsed time without one, which is also what a session that is not a
+// workout leads with, since it is sent neither of the others (NOT_A_WORKOUT_FIGURES). A list row's rate (sessions.ts's sessionRateOf)
 // follows the same rule, so a row never prints a rate its page does not lead with.
 function heroOf(category: ExerciseCategory, exerciseType: string | null, figures: WorkoutPage['figures']): WorkoutFigureKey {
   const rate = rateOf(category)
@@ -522,13 +540,12 @@ const FILLED_FIGURES: Readonly<Record<string, readonly WorkoutFigureKey[]>> = {
   averageSpeedMillimetersPerSecond: ['speed'],
 }
 
-// Answers: which of the page's figures came from the phone's samples, in FIGURES' order. Each is
-// one the page sends: the fill writes a rate only for the category that reads it, and a figure
-// with a filled input always has a value.
-function filledOf(attrs: unknown): WorkoutFigureKey[] {
+// Answers: which of the page's figures came from the phone's samples, in FIGURES' order. Only ones
+// the page sends: a session that is not a workout can have zones filled and sends nothing built on them.
+function filledOf(attrs: unknown, figures: WorkoutPage['figures']): WorkoutFigureKey[] {
   const filled = isRecord(attrs) && Array.isArray(attrs.filled) ? attrs.filled : []
   const keys = new Set(filled.flatMap((field) => (typeof field === 'string' ? FILLED_FIGURES[field] ?? [] : [])))
-  return FIGURES.flatMap((spec) => (keys.has(spec.key) ? [spec.key] : []))
+  return FIGURES.flatMap((spec) => (keys.has(spec.key) && figures[spec.key] !== undefined ? [spec.key] : []))
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -560,7 +577,7 @@ function previousOf(subject: WorkoutSession, candidates: readonly WorkoutSession
   const values: NonNullable<WorkoutPage['previous']>['values'] = {}
   for (const key of PREVIOUS_KEYS) {
     const spec = specOf(key)
-    if (spec.shows !== undefined && !spec.shows(r.category, r.summary.exerciseType)) continue
+    if (!showsFigure(spec, r.category, r.summary.exerciseType)) continue
     const value = spec.of(r)
     if (value !== null) values[key] = value
   }
@@ -583,8 +600,10 @@ function recordsOf(
 
 // Answers: every best this category keeps, from its records; the three every category's page may
 // read present even where the category keeps none, as null.
-function bestOf(category: ExerciseCategory, records: readonly SessionRecord[]): WorkoutPage['best'] {
+function bestOf(category: ExerciseCategory, exerciseType: string | null, records: readonly SessionRecord[]): WorkoutPage['best'] {
   const best: WorkoutPage['best'] = { longest: null, furthest: null, 'most-climb': null }
+  // A sauna holds no record, and a workout's best says nothing about it.
+  if (!countsAsWorkout(exerciseType)) return best
   for (const kind of RECORD_KINDS_BY_CATEGORY[category]) best[kind] = refOf(records, kind)
   return best
 }
@@ -741,7 +760,8 @@ export function readWorkoutPage(q: PersonQuery, input: WorkoutPageInput): Workou
   const dayCtx = contextFor(q, { today: session.localDate, nowMs: input.nowMs, nameOf: input.nameOf, finished: session.localDate < input.today })
   const hero = heroOf(category, exerciseType, figures)
   const comparison = compareWorkout(session, candidates)
-  const filled = filledOf(session.attrs)
+  const counts = countsAsWorkout(exerciseType)
+  const filled = filledOf(session.attrs, figures)
 
   return {
     sessionId: session.id,
@@ -750,7 +770,7 @@ export function readWorkoutPage(q: PersonQuery, input: WorkoutPageInput): Workou
     exerciseType,
     pending: isRecord(session.attrs) && session.attrs.awaitingSummary === true,
     filled,
-    zoneFormula: isRecord(session.attrs) && session.attrs.zoneBasis === 'zoneFormula',
+    zoneFormula: counts && isRecord(session.attrs) && session.attrs.zoneBasis === 'zoneFormula',
     hero,
     nav: navOf(q, session, input.today),
     figures,
@@ -758,14 +778,14 @@ export function readWorkoutPage(q: PersonQuery, input: WorkoutPageInput): Workou
     rank: rankOf(hero, subject, window, comparison, filled),
     previous: previousOf(session, candidates),
     // The Records best, so it may be a session done after this one.
-    best: bestOf(category, records),
+    best: bestOf(category, exerciseType, records),
     day: dayOf(q, session, input, dayCtx),
     after: afterOf(q, session, input),
     heartRateRecovery: heartRateRecoveryOf(q, subject, window),
     before: beforeOf(q, session, dayCtx),
     through: throughOf(q, session, ownRoute, category),
-    splitTrend: splitTrendOf(subject.detail.autoSplits, rateOf(category) === 'speed' ? 'speed' : 'pace'),
-    zoneBounds: q.workoutZoneBounds({ sessionId: session.id }),
+    splitTrend: !counts ? null : splitTrendOf(subject.detail.autoSplits, rateOf(category) === 'speed' ? 'speed' : 'pace'),
+    zoneBounds: !counts ? null : q.workoutZoneBounds({ sessionId: session.id }),
     sameRoute: sameRouteOf(subject, ownRoute, kept, summaries),
     efforts: effortsOf(subject, category, ownEfforts, records, earlierRecords),
   }

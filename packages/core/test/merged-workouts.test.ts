@@ -396,3 +396,44 @@ describe('sessionRateOf', () => {
     expect(sessionRateOf(null)).toBeNull()
   })
 })
+
+describe('mergeWorkouts, sessions that are not a workout', () => {
+  const typeOf = (w: WorkoutSession) => (w.attrs as { exerciseType: string | null }).exerciseType
+  const sauna = (o: Partial<WorkoutSession> = {}) =>
+    session({ id: 'g-sauna', sourceId: 'google', attrs: attrsOf({ exerciseType: 'SAUNA' }), ...o })
+  const unnamed = (o: Partial<WorkoutSession> = {}) =>
+    session({ id: 'p-copy', sourceId: 'phone', attrs: attrsOf({ exerciseType: 'WORKOUT' }), ...o })
+  const phoneFirst = priorityFrom({
+    lists: new Map([['exercise', ['phone', 'google']]]),
+    sources: [{ id: 'google', kind: 'app' }, { id: 'phone', kind: 'app' }],
+  })
+
+  it('answers the phone\'s unnamed copy as the sauna, whichever source ranks first', () => {
+    for (const ranking of [priority, phoneFirst]) {
+      const out = mergeWorkouts([sauna(), unnamed()], { priority: ranking, overlapRatio: DEFAULT_OVERLAP_RATIO })
+      expect(out).toHaveLength(1)
+      expect(typeOf(out[0]!)).toBe('SAUNA')
+    }
+  })
+
+  it('lets a kept unnamed copy stand once the sauna itself is excluded, as the count does', () => {
+    const out = merge([sauna({ excluded: true }), unnamed()])
+    expect(out.map((w) => [w.id, typeOf(w), w.excluded])).toEqual([['p-copy', 'WORKOUT', false]])
+  })
+
+  it('never merges a walk into the train journey around it, so the walk keeps its own distance', () => {
+    const out = merge([
+      session({
+        id: 'train', sourceId: 'google', endMs: START + 180 * MINUTE,
+        attrs: attrsOf({ exerciseType: 'TRAIN_TRAVEL', metricsSummary: { distanceMillimeters: 200_000_000 } }),
+      }),
+      unnamed({ id: 'train-copy', endMs: START + 180 * MINUTE }),
+      session({
+        id: 'walk', sourceId: 'phone', startMs: START + 60 * MINUTE, endMs: START + 80 * MINUTE,
+        attrs: attrsOf({ exerciseType: 'WALKING' }),
+      }),
+    ])
+    expect(out.map((w) => [w.id, typeOf(w)])).toEqual([['train', 'TRAIN_TRAVEL'], ['walk', 'WALKING']])
+    expect((out[1]!.attrs as { metricsSummary: unknown }).metricsSummary).toBeNull()
+  })
+})

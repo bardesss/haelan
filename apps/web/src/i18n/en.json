@@ -904,14 +904,19 @@
       "emptyPeriodTitle": "No activities recorded in this period.",
       "emptyPeriodDetail": "Nothing has synced for these dates yet.",
       "excluded": "Excluded: {{reason}}",
-      "excludedNoReason": "Excluded"
+      "excludedNoReason": "Excluded",
+      "notAWorkout": "Does not count as a workout",
+      "mixed": "Activities"
     },
     "workout": {
       "when": "{{date}}, {{start}}–{{end}} · {{source}}",
       "alsoRecordedBy": "Also recorded by {{sources}}",
       "gps": "A GPS route was recorded for this workout. This API does not return route points, so there is no map.",
+      "gps_activity": "A GPS route was recorded for this activity. This API does not return route points, so there is no map.",
       "gpsDrawn": "A GPS route was recorded for this workout, drawn on the map above.",
+      "gpsDrawn_activity": "A GPS route was recorded for this activity, drawn on the map above.",
       "gpsConsentRequired": "A GPS route was recorded for this workout, but Health Connect withheld it, so there is no map. Open Haelan on the phone and tap Release routes to hand it over.",
+      "gpsConsentRequired_activity": "A GPS route was recorded for this activity, but Health Connect withheld it, so there is no map. Open Haelan on the phone and tap Release routes to hand it over.",
       "missingTitle": "No such workout",
       "missingDetail": "This link names a workout that is not in your data.",
       "zones": {
@@ -924,8 +929,10 @@
       },
       "trace": {
         "label": "Heart rate through this workout",
+        "label_activity": "Heart rate during this activity",
         "events": "Pauses",
-        "basisFellBack": "{{pinned}} recorded no heart rate during this workout, so this line comes from your other devices; {{detail}}"
+        "basisFellBack": "{{pinned}} recorded no heart rate during this workout, so this line comes from your other devices; {{detail}}",
+        "basisFellBack_activity": "{{pinned}} recorded no heart rate during this activity, so this line comes from your other devices; {{detail}}"
       },
       "route": {
         "label": "Route",
@@ -943,16 +950,21 @@
       },
       "page": {
         "nav": "Workouts",
+        "nav_activity": "Activities",
         "untitled": "Workout",
         "previous": "Previous workout",
+        "previous_activity": "Previous activity",
         "next": "Next workout",
+        "next_activity": "Next activity",
         "allWorkouts": "All workouts",
+        "allWorkouts_activity": "All activities",
         "figures": {
           "pace": "Pace",
           "speed": "Speed",
           "distance": "Distance",
           "movingTime": "Moving time",
           "elapsed": "Elapsed",
+          "elapsed_activity": "Duration",
           "averageHeartRate": "Avg heart rate",
           "cardioLoad": "Cardio load",
           "highestHeartRate": "Highest heart rate",
@@ -972,11 +984,17 @@
         },
         "heroStrip_one": "this workout and the one of this type before it",
         "heroStrip_other": "this workout and the {{count}} of this type before it",
+        "heroStrip_activity_one": "this activity and the one of this type before it",
+        "heroStrip_activity_other": "this activity and the {{count}} of this type before it",
         "higherFaster": "higher = faster",
         "openWorkout": "Open this workout",
+        "openWorkout_activity": "Open this activity",
         "openWorkoutIdle": "Tap a workout to open it",
+        "openWorkoutIdle_activity": "Tap an activity to open it",
         "minisCaption_one": "each line: this workout and the one of this type before it",
         "minisCaption_other": "each line: this workout and the {{count}} of this type before it",
+        "minisCaption_activity_one": "each line: this activity and the one of this type before it",
+        "minisCaption_activity_other": "each line: this activity and the {{count}} of this type before it",
         "stripBand": "band = your usual range",
         "previousFaster": "{{difference}} faster than the previous one, {{date}}",
         "previousSlower": "{{difference}} slower than the previous one, {{date}}",
@@ -990,6 +1008,7 @@
         "compared": {
           "label": "Compared with",
           "this": "This workout",
+          "this_activity": "This activity",
           "previous": "Previous · {{date}}",
           "usual": "Usual",
           "best": "Your best",
@@ -999,11 +1018,14 @@
           "caption": "This type only",
           "captionBest": "your best from Records",
           "filled": "this workout from your readings",
+          "filled_activity": "this activity from your readings",
           "filledPace": "this workout from your readings, its pace over the elapsed time",
           "filledSpeed": "this workout from your readings, its speed over the elapsed time",
           "zoneFormula": "cardio load on zones estimated from your age and resting heart rate",
           "tableCaption": "This workout beside the previous one of its type",
+          "tableCaption_activity": "This activity beside the previous one of its type",
           "tableCaptionAlone": "This workout",
+          "tableCaptionAlone_activity": "This activity",
           "captionWith": {
             "usualBest": ", the usual range and your best",
             "usual": " and the usual range",
@@ -1069,7 +1091,9 @@
         },
         "through": {
           "label": "Through the workout",
+          "label_activity": "During the activity",
           "basis": "on the workout's own clock, 0:00 to {{end}}",
+          "basis_activity": "on the activity's own clock, 0:00 to {{end}}",
           "pauses_one": "one pause of {{duration}}",
           "pauses_other": "{{count}} pauses, {{duration}} in all",
           "heartRate": "Heart rate",
@@ -1131,6 +1155,7 @@
         },
         "more": {
           "label": "More about this workout",
+          "label_activity": "More about this activity",
           "moving": "{{value}} moving",
           "pauses_one": "one pause",
           "pauses_other": "{{count}} pauses",
@@ -1139,6 +1164,7 @@
         "day": {
           "label": "That day",
           "caption": "{{date}}, the day of this workout",
+          "caption_activity": "{{date}}, the day of this activity",
           "steps": "Steps",
           "activeMinutes": "Active minutes",
           "workouts": "Workouts"
@@ -1146,6 +1172,7 @@
         "before": {
           "label": "Before",
           "caption": "the night before this workout and that morning",
+          "caption_activity": "the night before this activity and that morning",
           "asleep": "Time asleep",
           "recoveryIndex": "Recovery index",
           "restingHeartRate": "Resting heart rate",
@@ -1154,6 +1181,7 @@
         "after": {
           "label": "Afterwards",
           "caption": "the night after this workout and the morning after it",
+          "caption_activity": "the night after this activity and the morning after it",
           "asleep": "Time asleep",
           "deep": "Deep sleep",
           "restingHeartRate": "Resting heart rate",
@@ -1161,6 +1189,7 @@
         },
         "about": {
           "label": "About this workout",
+          "label_activity": "About this activity",
           "recordedBy": "Recorded by {{source}}",
           "merged": "Recorded by {{source}}, merged with {{others}}",
           "named": "named “{{name}}”",
@@ -1218,8 +1247,8 @@
         "caption_other": "newest first · {{count}} workouts {{period}}, {{duration}} together · excluded workouts do not count",
         "captionNoTime_one": "newest first · {{count}} workout {{period}} · excluded workouts do not count",
         "captionNoTime_other": "newest first · {{count}} workouts {{period}} · excluded workouts do not count",
-        "showAll_one": "Show {{count}} workout",
-        "showAll_other": "Show all {{count}} workouts",
+        "showAll_one": "Show {{count}} activity",
+        "showAll_other": "Show all {{count}} activities",
         "filter": "Workout type",
         "all": "All {{count}}",
         "typeCount": "{{type}} {{count}}",
@@ -1707,6 +1736,7 @@
   "annotate": {
     "title": "{{metric}} on {{date}}",
     "sessionTitle": "This workout, {{date}}",
+    "sessionTitle_activity": "This activity, {{date}}",
     "dayTitle": "This day, {{date}}",
     "close": "Close",
     "actionLabel": "What do you want to do",

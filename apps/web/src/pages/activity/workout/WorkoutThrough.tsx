@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
 import type { WorkoutDetail } from '@haelan/core/workout-summary'
-import { exerciseCategory, rateOf } from '@haelan/core/exercise-category'
+import { countsAsWorkout, exerciseCategory, rateOf } from '@haelan/core/exercise-category'
 import { Card } from '../../../components/Card.js'
 import { BasisContext } from '../../../components/basis.js'
 import { ErrorState } from '../../../components/ErrorState.js'
@@ -18,7 +18,7 @@ import type { MinuteSeries, PaceSeries, SpeedSeries, WorkoutFigure, WorkoutPageD
 import { formatNumber } from '../../../format.js'
 import type { Translate } from '../../../format.js'
 import { formatFigureValue, formatStopwatch } from '../../detail/figureText.js'
-import { pausesOf } from './workoutText.js'
+import { pausesOf, wordsFor } from './workoutText.js'
 
 /**
  * The four zones as bands for the trace, from the server's bounds (the provider's own ceilings for
@@ -148,7 +148,8 @@ export function WorkoutThrough({ session, detail, page, chosenSource }: {
   const rate = useSeriesRow(speedSeries ?? page.through.pace, page.figures[rateKey], rateKey, session.startMs, session.sourceId)
   const cadence = useSeriesRow(page.through.cadence, page.figures.cadence, 'cadence', session.startMs, session.sourceId)
 
-  const label = t('activity.workout.page.through.label')
+  const words = wordsFor(page.exerciseType)
+  const label = t('activity.workout.page.through.label', words)
   if (trace.isError) {
     return <Card span={12} label={label}><ErrorState onRetry={() => trace.refetch()} error={trace.error} /></Card>
   }
@@ -165,14 +166,15 @@ export function WorkoutThrough({ session, detail, page, chosenSource }: {
   const lineRate = rateOf(exerciseCategory(page.exerciseType))
   const pausedMs = pauses.spans.reduce((sum, span) => sum + span.endMs - span.startMs, 0)
   const basis = [
-    t('activity.workout.page.through.basis', { end: formatElapsed(session.endMs - session.startMs) }),
+    t('activity.workout.page.through.basis', { end: formatElapsed(session.endMs - session.startMs), ...words }),
     ...(pauses.spans.length === 0 ? [] : [t('activity.workout.page.through.pauses', { count: pauses.spans.length, duration: formatElapsed(pausedMs) })]),
     ...(both === null ? [] : [t(`activity.workout.page.through.smoothed.${both}`)]),
     // Only a workout that covers a distance and has no route points is missing its pace for want of
     // a route; a route whose minutes all fail the pace rules says nothing here.
     // Worded for the line the category would draw: a ride's speed, anything else's pace. Never for
-    // a swim: a pool has no route to lack, so saying one is missing reads as a fault.
-    ...(rate === null && page.figures.distance !== undefined && routePoints === 0 && lineRate !== 'swimPace'
+    // a swim: a pool has no route to lack, so saying one is missing reads as a fault. Nor for a session
+    // that is not a workout, which draws no pace with a route either.
+    ...(rate === null && countsAsWorkout(page.exerciseType) && page.figures.distance !== undefined && routePoints === 0 && lineRate !== 'swimPace'
       ? [t(lineRate === 'speed' ? 'activity.workout.page.through.noRouteSpeed' : 'activity.workout.page.through.noRoute')]
       : []),
   ].join(' · ')
@@ -191,7 +193,7 @@ export function WorkoutThrough({ session, detail, page, chosenSource }: {
   // What the line under the chart owns up to: a trace from another device, or a thinned one.
   const note = trace.traceSource === 'otherSources'
     ? t('activity.workout.trace.basisFellBack', {
-      pinned: nameOf(trace.pinnedSourceId), detail: intradayBasis(t, trace.reduction, trace.points.length),
+      pinned: nameOf(trace.pinnedSourceId), detail: intradayBasis(t, trace.reduction, trace.points.length), ...words,
     })
     : trace.reduction === null ? null : intradayBasis(t, trace.reduction, trace.points.length)
   // Where the two series come from: a sentence of its own, or after the note about the heart rate
@@ -218,7 +220,7 @@ export function WorkoutThrough({ session, detail, page, chosenSource }: {
             <div className="workout-through-chart">
               <BasisContext.Provider value={headId}>
                 <IntradayHeartRate points={trace.points} reduction={trace.reduction}
-                  label={t('activity.workout.trace.label')}
+                  label={t('activity.workout.trace.label', words)}
                   offsetMinutes={session.startOffsetMinutes}
                   startMs={session.startMs} endMs={session.endMs} axis="elapsed" xLabels={both === null}
                   spans={pauses.spans} eventMarks={pauses.marks} zoneBands={zoneBands}

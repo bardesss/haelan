@@ -904,14 +904,19 @@
       "emptyPeriodTitle": "Geen activiteiten geregistreerd in deze periode.",
       "emptyPeriodDetail": "Er is nog niets gesynchroniseerd voor deze datums.",
       "excluded": "Uitgesloten: {{reason}}",
-      "excludedNoReason": "Uitgesloten"
+      "excludedNoReason": "Uitgesloten",
+      "notAWorkout": "Telt niet mee als training",
+      "mixed": "Activiteiten"
     },
     "workout": {
       "when": "{{date}}, {{start}}–{{end}} · {{source}}",
       "alsoRecordedBy": "Ook geregistreerd door {{sources}}",
       "gps": "Er is een GPS-route opgenomen voor deze training. Deze API geeft geen routepunten terug, dus er is geen kaart.",
+      "gps_activity": "Er is een GPS-route opgenomen voor deze activiteit. Deze API geeft geen routepunten terug, dus er is geen kaart.",
       "gpsDrawn": "Er is een GPS-route opgenomen voor deze training, getekend op de kaart hierboven.",
+      "gpsDrawn_activity": "Er is een GPS-route opgenomen voor deze activiteit, getekend op de kaart hierboven.",
       "gpsConsentRequired": "Er is een GPS-route opgenomen voor deze training, maar Health Connect houdt die achter, dus er is geen kaart. Open Haelan op de telefoon en tik op Routes vrijgeven om die alsnog door te sturen.",
+      "gpsConsentRequired_activity": "Er is een GPS-route opgenomen voor deze activiteit, maar Health Connect houdt die achter, dus er is geen kaart. Open Haelan op de telefoon en tik op Routes vrijgeven om die alsnog door te sturen.",
       "missingTitle": "Geen training gevonden",
       "missingDetail": "Deze link verwijst naar een training die niet in je gegevens staat.",
       "zones": {
@@ -924,8 +929,10 @@
       },
       "trace": {
         "label": "Hartslag tijdens deze training",
+        "label_activity": "Hartslag tijdens deze activiteit",
         "events": "Pauzes",
-        "basisFellBack": "{{pinned}} registreerde geen hartslag tijdens deze training, dus deze lijn komt van je andere apparaten; {{detail}}"
+        "basisFellBack": "{{pinned}} registreerde geen hartslag tijdens deze training, dus deze lijn komt van je andere apparaten; {{detail}}",
+        "basisFellBack_activity": "{{pinned}} registreerde geen hartslag tijdens deze activiteit, dus deze lijn komt van je andere apparaten; {{detail}}"
       },
       "route": {
         "label": "Route",
@@ -943,16 +950,21 @@
       },
       "page": {
         "nav": "Trainingen",
+        "nav_activity": "Activiteiten",
         "untitled": "Training",
         "previous": "Vorige training",
+        "previous_activity": "Vorige activiteit",
         "next": "Volgende training",
+        "next_activity": "Volgende activiteit",
         "allWorkouts": "Alle trainingen",
+        "allWorkouts_activity": "Alle activiteiten",
         "figures": {
           "pace": "Tempo",
           "speed": "Snelheid",
           "distance": "Afstand",
           "movingTime": "Tijd in beweging",
           "elapsed": "Verstreken",
+          "elapsed_activity": "Duur",
           "averageHeartRate": "Gem. hartslag",
           "cardioLoad": "Cardiobelasting",
           "highestHeartRate": "Hoogste hartslag",
@@ -972,11 +984,17 @@
         },
         "heroStrip_one": "deze training en de vorige van dit type",
         "heroStrip_other": "deze training en de {{count}} van dit type ervoor",
+        "heroStrip_activity_one": "deze activiteit en de vorige van dit type",
+        "heroStrip_activity_other": "deze activiteit en de {{count}} van dit type ervoor",
         "higherFaster": "hoger = sneller",
         "openWorkout": "Open deze training",
+        "openWorkout_activity": "Open deze activiteit",
         "openWorkoutIdle": "Tik op een training om hem te openen",
+        "openWorkoutIdle_activity": "Tik op een activiteit om die te openen",
         "minisCaption_one": "elk lijntje: deze training en de vorige van dit type",
         "minisCaption_other": "elk lijntje: deze training en de {{count}} van dit type ervoor",
+        "minisCaption_activity_one": "elk lijntje: deze activiteit en de vorige van dit type",
+        "minisCaption_activity_other": "elk lijntje: deze activiteit en de {{count}} van dit type ervoor",
         "stripBand": "band = je gebruikelijke bereik",
         "previousFaster": "{{difference}} sneller dan de vorige, {{date}}",
         "previousSlower": "{{difference}} langzamer dan de vorige, {{date}}",
@@ -990,6 +1008,7 @@
         "compared": {
           "label": "Vergeleken met",
           "this": "Deze training",
+          "this_activity": "Deze activiteit",
           "previous": "Vorige · {{date}}",
           "usual": "Gebruikelijk",
           "best": "Je beste",
@@ -999,11 +1018,14 @@
           "caption": "Alleen dit type",
           "captionBest": "je beste uit Records",
           "filled": "deze training uit je metingen",
+          "filled_activity": "deze activiteit uit je metingen",
           "filledPace": "deze training uit je metingen, het tempo over de verstreken tijd",
           "filledSpeed": "deze training uit je metingen, de snelheid over de verstreken tijd",
           "zoneFormula": "cardiobelasting op zones geschat uit je leeftijd en rusthartslag",
           "tableCaption": "Deze training naast de vorige van dit type",
+          "tableCaption_activity": "Deze activiteit naast de vorige van dit type",
           "tableCaptionAlone": "Deze training",
+          "tableCaptionAlone_activity": "Deze activiteit",
           "captionWith": {
             "usualBest": ", het gebruikelijke bereik en je beste",
             "usual": " en het gebruikelijke bereik",
@@ -1069,7 +1091,9 @@
         },
         "through": {
           "label": "Door de training",
+          "label_activity": "Tijdens de activiteit",
           "basis": "op de tijd van de training zelf, 0:00 tot {{end}}",
+          "basis_activity": "op de tijd van de activiteit zelf, 0:00 tot {{end}}",
           "pauses_one": "één pauze van {{duration}}",
           "pauses_other": "{{count}} pauzes, samen {{duration}}",
           "heartRate": "Hartslag",
@@ -1131,6 +1155,7 @@
         },
         "more": {
           "label": "Meer over deze training",
+          "label_activity": "Meer over deze activiteit",
           "moving": "{{value}} in beweging",
           "pauses_one": "één pauze",
           "pauses_other": "{{count}} pauzes",
@@ -1139,6 +1164,7 @@
         "day": {
           "label": "Die dag",
           "caption": "{{date}}, de dag van deze training",
+          "caption_activity": "{{date}}, de dag van deze activiteit",
           "steps": "Stappen",
           "activeMinutes": "Actieve minuten",
           "workouts": "Trainingen"
@@ -1146,6 +1172,7 @@
         "before": {
           "label": "Daarvoor",
           "caption": "de nacht voor deze training en die ochtend",
+          "caption_activity": "de nacht voor deze activiteit en die ochtend",
           "asleep": "Tijd in slaap",
           "recoveryIndex": "Herstelindex",
           "restingHeartRate": "Rusthartslag",
@@ -1154,6 +1181,7 @@
         "after": {
           "label": "Daarna",
           "caption": "de nacht na deze training en de ochtend erna",
+          "caption_activity": "de nacht na deze activiteit en de ochtend erna",
           "asleep": "Tijd in slaap",
           "deep": "Diepe slaap",
           "restingHeartRate": "Rusthartslag",
@@ -1161,6 +1189,7 @@
         },
         "about": {
           "label": "Over deze training",
+          "label_activity": "Over deze activiteit",
           "recordedBy": "Opgenomen door {{source}}",
           "merged": "Opgenomen door {{source}}, samengevoegd met {{others}}",
           "named": "genaamd “{{name}}”",
@@ -1218,8 +1247,8 @@
         "caption_other": "de nieuwste eerst · {{count}} trainingen {{period}}, samen {{duration}} · uitgesloten trainingen tellen niet mee",
         "captionNoTime_one": "de nieuwste eerst · {{count}} training {{period}} · uitgesloten trainingen tellen niet mee",
         "captionNoTime_other": "de nieuwste eerst · {{count}} trainingen {{period}} · uitgesloten trainingen tellen niet mee",
-        "showAll_one": "Toon {{count}} training",
-        "showAll_other": "Toon alle {{count}} trainingen",
+        "showAll_one": "Toon {{count}} activiteit",
+        "showAll_other": "Toon alle {{count}} activiteiten",
         "filter": "Soort training",
         "all": "Alle {{count}}",
         "typeCount": "{{type}} {{count}}",
@@ -1707,6 +1736,7 @@
   "annotate": {
     "title": "{{metric}} op {{date}}",
     "sessionTitle": "Deze training, {{date}}",
+    "sessionTitle_activity": "Deze activiteit, {{date}}",
     "dayTitle": "Deze dag, {{date}}",
     "close": "Sluiten",
     "actionLabel": "Wat wil je doen",

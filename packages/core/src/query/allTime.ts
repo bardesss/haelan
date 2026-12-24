@@ -3,7 +3,8 @@ import { eddingtonOf } from '../api/eddington.ts'
 import { recordOf } from '../api/allTimeRecords.ts'
 import { longestRun, MIN_RUN_DAYS } from '../api/runs.ts'
 import { readsEfforts, sessionForRecords, sessionRecordsOf } from '../api/sessionRecords.ts'
-import { countsForDistanceRecords, exerciseCategory } from '../api/exerciseCategory.ts'
+import { countsAsWorkout, countsForDistanceRecords, exerciseCategory } from '../api/exerciseCategory.ts'
+import { workoutSummary } from '../api/workoutSummary.ts'
 import type { SessionForRecords, SessionRecord } from '../api/sessionRecords.ts'
 import { dayMetricNotExcluded } from './dayExclusion.ts'
 import { namedSourcesOf } from '../store/sourceAliases.ts'
@@ -287,8 +288,9 @@ function soleSourceOn(
  */
 
 /**
- * Every merged workout this person kept, oldest first: what the session records and the workout
- * counts both read. `sessionForRecords` does the parsing for the records.
+ * Every merged workout this person kept, oldest first, sessions that are not a workout
+ * (countsAsWorkout) left out: what the session records and the workout counts both read.
+ * `sessionForRecords` does the parsing for the records.
  *
  * Merged, not raw rows, so a run the watch and the phone both recorded is one workout rather
  * than two. Read raw, the phone's copy of a run - often a minute longer or a few hundred metres
@@ -305,7 +307,8 @@ function soleSourceOn(
  */
 function keptWorkouts(db: DbOrTx, personId: string): WorkoutSession[] {
   const raw = readSessions(db, { personId, kind: 'exercise', from: '0000-01-01', to: '9999-12-31' })
-  return mergeWorkouts(raw, mergeRuleFor(db, personId)).filter((workout) => !workout.excluded)
+  return mergeWorkouts(raw, mergeRuleFor(db, personId))
+    .filter((workout) => !workout.excluded && countsAsWorkout(workoutSummary(workout.attrs).exerciseType))
 }
 
 /**

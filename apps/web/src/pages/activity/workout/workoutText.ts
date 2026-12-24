@@ -1,4 +1,5 @@
 import type { WorkoutDetail } from '@haelan/core/workout-summary'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import { WORKOUT_ROUTE } from '../../../routes.js'
 import type { Translate } from '../../../format.js'
 import type { WorkoutFigureKey, WorkoutPageData } from '../../../data/useWorkoutPage.js'
@@ -8,6 +9,15 @@ import type { WorkoutFigureKey, WorkoutPageData } from '../../../data/useWorkout
  *  again at each call site. */
 export function workoutPath(sessionId: string): string {
   return WORKOUT_ROUTE.replace(':sessionId', encodeURIComponent(sessionId))
+}
+
+/**
+ * The i18next context for the page's words: none for a workout, 'activity' for a session that is not
+ * one (countsAsWorkout: a sauna, a train journey), whose keys end in `_activity` and say "this
+ * activity" where a workout's say "this workout". A key with no such variant reads the same for both.
+ */
+export function wordsFor(exerciseType: string | null): { context?: 'activity' } {
+  return countsAsWorkout(exerciseType) ? {} : { context: 'activity' }
 }
 
 /**

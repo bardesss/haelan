@@ -14,7 +14,7 @@
  * reader parses each session through `sessionForRecords` below and drops excluded sessions before
  * calling this; see `query/allTime.ts` and `query/workoutPage.ts`.
  */
-import { countsForDistanceRecords, exerciseCategory, isIndoor, RECORD_CATEGORY_ORDER } from './exerciseCategory.ts'
+import { countsAsWorkout, countsForDistanceRecords, exerciseCategory, isIndoor, RECORD_CATEGORY_ORDER } from './exerciseCategory.ts'
 import type { ExerciseCategory } from './exerciseCategory.ts'
 import { effortDistancesOf, fastestEfforts } from './fastestEfforts.ts'
 import type { Efforts } from './fastestEfforts.ts'
@@ -129,11 +129,12 @@ function valueOf(kind: SessionRecordKind, session: SessionForRecords): number | 
  * session and no distance at all, and a card reading "furthest: none" is worse than no card.
  * Ties go to the earlier session, the same rule `recordOf` applies to a day - a record is when
  * you first did it. Listed category by category in RECORD_CATEGORY_ORDER, each in its
- * kinds' order.
+ * kinds' order. A session that is not a workout (countsAsWorkout) holds none.
  */
 export function sessionRecordsOf(sessions: readonly SessionForRecords[]): SessionRecord[] {
   const byCategory = new Map<ExerciseCategory, SessionForRecords[]>()
   for (const session of sessions) {
+    if (!countsAsWorkout(session.exerciseType)) continue
     const category = exerciseCategory(session.exerciseType)
     const members = byCategory.get(category)
     if (members === undefined) byCategory.set(category, [session])

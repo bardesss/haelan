@@ -5,7 +5,7 @@ import { formatShortDate } from '../../../format.js'
 import type { WorkoutFigure, WorkoutPageData, RecordRef } from '../../../data/useWorkoutPage.js'
 import { formatFigureDifference, formatFigureRange, formatFigureValue } from '../../detail/figureText.js'
 import { exerciseCategory, rateOf } from '@haelan/core/exercise-category'
-import { bestMonth, filledNote, workoutPath } from './workoutText.js'
+import { bestMonth, filledNote, wordsFor, workoutPath } from './workoutText.js'
 
 // The table's rows, in the mockup's order: the four measures the previous workout's values cover.
 // The first is the rate the category reads (rateOf, through the shared core map): a ride's speed,
@@ -53,6 +53,7 @@ export function WorkoutCompared({ page }: { page: WorkoutPageData }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const absent = t('common.absent')
+  const words = wordsFor(page.exerciseType)
   const rows = rowsFor(page.hero, page.exerciseType).flatMap((key) => {
     const figure = page.figures[key]
     return figure === undefined || figure.value === null ? [] : [{ key, figure, value: figure.value }]
@@ -75,7 +76,7 @@ export function WorkoutCompared({ page }: { page: WorkoutPageData }) {
   const filledRows = rows.filter(({ key }) => filledNote(page, key, t) !== undefined).map(({ key }) => key)
   const filledRate = filledRows.find((key) => key === 'pace' || key === 'speed')
   const filledClause = filledRows.length === 0 ? null
-    : t(`activity.workout.page.compared.${filledRate === 'pace' ? 'filledPace' : filledRate === 'speed' ? 'filledSpeed' : 'filled'}`)
+    : t(`activity.workout.page.compared.${filledRate === 'pace' ? 'filledPace' : filledRate === 'speed' ? 'filledSpeed' : 'filled'}`, words)
   // The cardio load's row rests on formula zones when the page's zones do (filledNote's own
   // comment), and the footnote is where this table says what a row rests on.
   const zoneFormulaClause = page.zoneFormula === true && rows.some(({ key }) => key === 'cardioLoad')
@@ -87,13 +88,13 @@ export function WorkoutCompared({ page }: { page: WorkoutPageData }) {
       <div className="table-scroll">
         <table className="override-table workout-compared">
           <caption className="sr-only">
-            {t(`activity.workout.page.compared.${previous === null ? 'tableCaptionAlone' : 'tableCaption'}`)}
+            {t(`activity.workout.page.compared.${previous === null ? 'tableCaptionAlone' : 'tableCaption'}`, words)}
             {extra !== null && <span className="workout-compared-wide">{t(`activity.workout.page.compared.${captionKey}.${extra}`)}</span>}
           </caption>
           <thead>
             <tr>
               <th scope="col"><span className="sr-only">{t('activity.workout.page.compared.measure')}</span></th>
-              <th scope="col">{t('activity.workout.page.compared.this')}</th>
+              <th scope="col">{t('activity.workout.page.compared.this', words)}</th>
               {previous !== null && (
                 <th scope="col">
                   <Link to={workoutPath(previous.sessionId)} className="card-link">
@@ -114,7 +115,7 @@ export function WorkoutCompared({ page }: { page: WorkoutPageData }) {
               const unlike = key === filledRate
               return (
                 <tr key={key}>
-                  <th scope="row">{t(`activity.workout.page.figures.${key}`)}</th>
+                  <th scope="row">{t(`activity.workout.page.figures.${key}`, words)}</th>
                   <td className="workout-compared-this">
                     {formatFigureValue(figure, value, language, t)}
                   </td>

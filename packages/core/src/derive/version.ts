@@ -47,5 +47,8 @@
  *    each minute once (D1, D2). A night split at midnight is filed on the date of its last piece
  *    (D4). The two hours a DST change repeats are bucketed apart rather than merged (D5). Every
  *    stored day can be wrong under 10, and nothing marks those days dirty on its own.
+ * 12: sessions that are not a workout (countsAsWorkout: a sauna, a train journey) leave workout_count,
+ *    workout_minutes and the zone minutes and load built from workouts. A day holding one still
+ *    counts it under 11, and nothing marks that day dirty on its own.
  */
-export const DERIVATION_VERSION = 11
+export const DERIVATION_VERSION = 12

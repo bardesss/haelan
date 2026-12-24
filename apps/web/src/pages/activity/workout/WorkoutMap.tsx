@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
 import type { FilledSplit } from '@haelan/core/split-heart-rate'
-import { exerciseCategory, rateOf } from '@haelan/core/exercise-category'
+import { countsAsWorkout, exerciseCategory, rateOf } from '@haelan/core/exercise-category'
 import { Card } from '../../../components/Card.js'
 import { formatNumber } from '../../../format.js'
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
@@ -124,13 +124,15 @@ function SplitTrend({ trend }: { trend: NonNullable<WorkoutPageData['splitTrend'
  * verdict. Each half only when the workout has it - no route, no map; fewer than two splits, no
  * table, since one kilometre compares with nothing - and the whole card goes when neither is left.
  *
+ * A session that is not a workout has its route and no kilometres: a train's pace is nobody's.
+ *
  * `route` and `autoSplits` are read defensively (`?? []`), for the reason WorkoutRoute.tsx and
  * WorkoutSplits.tsx give: an older cached answer can simply be missing either field.
  */
 export function WorkoutMap({ session, page }: { session: WorkoutSessionDetail, page: WorkoutPageData }) {
   const { t, i18n } = useTranslation()
   const route = session.route ?? []
-  const splits = session.autoSplits ?? []
+  const splits = countsAsWorkout(page.exerciseType) ? session.autoSplits ?? [] : []
   const hasRoute = route.length > 0
   const hasSplits = splits.length >= 2
   // The end of each whole kilometre, numbered on the route; the last part-kilometre gets none.

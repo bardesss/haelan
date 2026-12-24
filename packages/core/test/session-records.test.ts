@@ -281,3 +281,17 @@ describe('sessionForRecords', () => {
     expect(climb(null)).toBeNull()
   })
 })
+
+describe('sessions that are not a workout', () => {
+  it('hold no record, however long, and leave the longest to a workout of the category', () => {
+    const records = sessionRecordsOf([
+      session({ sessionId: 'train', exerciseType: 'TRAIN_TRAVEL', durationMs: 180 * 60_000 }),
+      session({ sessionId: 'yoga', exerciseType: 'YOGA', durationMs: 45 * 60_000 }),
+    ])
+    expect(records.map((r) => [r.category, r.kind, r.sessionId])).toEqual([['other', 'longest', 'yoga']])
+  })
+
+  it('answer no record at all on their own', () => {
+    expect(sessionRecordsOf([session({ exerciseType: 'SAUNA' })])).toEqual([])
+  })
+})

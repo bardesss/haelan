@@ -7,6 +7,7 @@ import { CARDIO_LOAD_METRIC } from '../api/cardioLoad.ts'
 import { workoutDetail, workoutSummary } from '../api/workoutSummary.ts'
 import type { PersonQuery } from './personQuery.ts'
 import type { WorkoutSession } from './sessions.ts'
+import { countsAsWorkout } from '../api/exerciseCategory.ts'
 import type { SessionRate } from '../api/exerciseCategory.ts'
 import { ACTIVE_MINUTE_METRICS, FIGURE_METRIC_ALIAS, judge, standingOf } from './glance.ts'
 import type { FigureDirection, GlanceStanding, Judged } from './glance.ts'
@@ -28,7 +29,7 @@ export interface WorkoutListRow {
   /** Some figure on the row came from the phone's samples (fillFromSamples.ts's `filledFromSamples`). */
   filled: boolean
 }
-/** A month's counted workouts (excluded ones left out), for the list's month headers on 3 months and a year. */
+/** A month's counted workouts (countedWorkout), for the list's month headers on 3 months and a year. */
 export interface WorkoutMonth { month: string, count: number, seconds: number }
 export interface TypeTotal {
   type: string | null, count: number, seconds: number, distanceMeters: number | null
@@ -48,7 +49,7 @@ export interface ActivityPeriod {
   high: PeriodHigh | null
   previous: PeriodChange
   yearEarlier: PeriodChange
-  /** The period's workouts, excluded ones left out. */
+  /** The period's workouts, excluded ones and sessions that are not a workout left out. */
   workoutCount: number
   /** Active minutes (per week), distance, floors, active energy, those with days. */
   figures: PeriodFigure[]
@@ -61,7 +62,7 @@ export interface ActivityPeriod {
   }
   /** The day's highest heart rate, averaged over the period's days. */
   maxHeartRate: PeriodFigure | null
-  /** Newest first, every workout of the period, today's and excluded ones included. */
+  /** Newest first, every session of the period, today's, excluded ones and those that are not a workout included. */
   workouts: WorkoutListRow[]
   /** Newest first, a month each that has a counted workout. */
   workoutMonths: WorkoutMonth[]
@@ -117,6 +118,9 @@ function rowOf(w: WorkoutSession): WorkoutListRow {
   }
 }
 
+/** Whether a listed session is in the counts: not excluded, and a workout at all. */
+const countedWorkout = (w: { type: string | null, excluded: boolean }) => !w.excluded && countsAsWorkout(w.type)
+
 /**
  * The counted workouts a month each, newest first, from rows already newest first: the route runs it
  * again on the rounded rows, so a header's time is the sum of the times its rows print.
@@ -124,7 +128,7 @@ function rowOf(w: WorkoutSession): WorkoutListRow {
 export function workoutMonths(rows: readonly WorkoutListRow[]): WorkoutMonth[] {
   const months = new Map<string, WorkoutMonth>()
   for (const w of rows) {
-    if (w.excluded) continue
+    if (!countedWorkout(w)) continue
     const month = w.localDate.slice(0, 7)
     const own = months.get(month) ?? { month, count: 0, seconds: 0 }
     months.set(month, { month, count: own.count + 1, seconds: own.seconds + (w.durationSeconds ?? 0) })
@@ -240,13 +244,13 @@ export function readActivityPeriod(q: PersonQuery, input: ActivityPeriodInput): 
   // only on a range short enough to afford it (FILLED_RANGES).
   const recorded = q.sessions({ kind: 'exercise', from: bounds.from, to: listTo, sourceId: source })
   const byNewest = (a: WorkoutListRow, b: WorkoutListRow) => b.startMs - a.startMs
-  const counted = recorded.map(rowOf).filter((w) => !w.excluded)
+  const counted = recorded.map(rowOf).filter(countedWorkout)
   const listed = FILLED_RANGES.has(range) ? q.fillWorkouts(recorded, { sourceId: source }) : recorded
   const workouts = listed.map(rowOf).sort(byNewest)
   const { blocks } = earlierBlocks(range, bounds)
   const earlierTypes = q.sessions({ kind: 'exercise', from: blocks[0]!.from, to: shiftLocalDate(bounds.from, -1), sourceId: source })
-    .filter((w) => !w.excluded)
-    .map((w) => ({ localDate: w.localDate, type: workoutSummary(w.attrs).exerciseType }))
+    .map((w) => ({ localDate: w.localDate, type: workoutSummary(w.attrs).exerciseType, excluded: w.excluded }))
+    .filter(countedWorkout)
 
   return {
     period,
