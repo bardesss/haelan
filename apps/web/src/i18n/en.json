@@ -1320,9 +1320,13 @@
     "absence": {
       "notWorn": "not worn",
       "noReading": "no reading",
+      "notLogged": "nothing logged",
       "excluded": "excluded",
       "none": "none",
       "notStaged": "This night was not staged, so there is nothing to total."
+    },
+    "bars": {
+      "partlyLogged": "looks partly logged"
     },
     "filled": {
       "day": "Estimated from the intraday average, not the device's own daily summary",

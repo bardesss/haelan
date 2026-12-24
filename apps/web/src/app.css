@@ -1488,6 +1488,11 @@ button.week-bar-slot { cursor: pointer; }
    card-label gap (.detail-page .card > .label + ...) still outweighs it; inline, it did not. */
 .chart-figure { margin: 0; }
 
+/* DailyBarChart's keyboard control: over the whole chart, so the focus ring goes round it, and
+   transparent to the pointer, so a hover, a click and a tap still reach the bars. */
+.chart-figure.is-keyed { position: relative; }
+.chart-keys { position: absolute; top: 0; left: 0; width: 100%; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); pointer-events: none; }
+
 /* The table's own control, deliberately lighter than `.button`: it sits under every chart on
    every page, so it is text rather than a bordered box. Spec section 5.3 sets the weight. */
 .chart-table-toggle { background: none; border: 0; padding: 2px 0; font-size: var(--font-size-micro); color: var(--text-faint); cursor: pointer; }

@@ -1320,9 +1320,13 @@
     "absence": {
       "notWorn": "niet gedragen",
       "noReading": "geen meting",
+      "notLogged": "niets gelogd",
       "excluded": "uitgesloten",
       "none": "geen",
       "notStaged": "Deze nacht is niet in fasen ingedeeld, dus is er niets te tellen."
+    },
+    "bars": {
+      "partlyLogged": "lijkt deels gelogd"
     },
     "filled": {
       "day": "Geschat op basis van het gemiddelde over de dag, niet het eigen dagoverzicht van het apparaat",

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { RefObject, CSSProperties } from 'react'
+import type { RefObject, CSSProperties, ReactNode } from 'react'
 import { useBasisId } from '../components/basis.js'
 import { useTranslation } from '../i18n/index.js'
 import type { ChartTap } from './useChart.js'
@@ -10,7 +10,7 @@ export type ChartTable = {
 }
 
 // Accessible chart: a name, the card's basis line as description, and the same numbers as a table.
-export function ChartFigure({ label, table, host, style, tap, tableToggle = true, tapWords, tableShown, tableId: ownTableId }: {
+export function ChartFigure({ label, table, host, style, tap, tableToggle = true, tapWords, tableShown, tableId: ownTableId, keys }: {
   label: string
   table: ChartTable
   host: RefObject<HTMLDivElement | null>
@@ -41,6 +41,8 @@ export function ChartFigure({ label, table, host, style, tap, tableToggle = true
    */
   tableShown?: boolean
   tableId?: string
+  /** The control a keyboard moves over the bars with (DailyBarChart's), laid over the chart. */
+  keys?: ReactNode
 }) {
   const describedBy = useBasisId()
   const { t } = useTranslation()
@@ -57,8 +59,9 @@ export function ChartFigure({ label, table, host, style, tap, tableToggle = true
   return (
     // The margin reset is a class (.chart-figure), not an inline style: inline, it beat the detail
     // pages' card-label gap and a chart card's label sat flush on its chart.
-    <figure className="chart-figure">
+    <figure className={keys ? 'chart-figure is-keyed' : 'chart-figure'}>
       <div ref={host} role="img" aria-label={label} aria-describedby={describedBy} style={style} />
+      {keys}
       {/*
         The table below is rendered, and in the accessibility tree, whether this control has been
         pressed or not. That is the whole design of this control and the reason it is not a

@@ -6,7 +6,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import {
-  useAnnotations, useWriteOverride, useWriteNote, useRemoveNote, useWriteEvent, useRemoveEvent,
+  useAnnotations, useWriteOverride, useRemoveOverride, useWriteNote, useRemoveNote, useWriteEvent, useRemoveEvent,
   notesPath, eventsPath, overridesPath,
 } from '../src/data/useAnnotations.js'
 import type { WriteOverrideInput, WriteNoteInput } from '../src/data/useAnnotations.js'
@@ -20,7 +20,9 @@ import { glanceLog } from './glanceFixture.js'
 import { glanceCalendarKey } from '../src/data/useGlanceCalendar.js'
 import { sleepPeriodKey } from '../src/data/useSleepPeriod.js'
 import { nightPageKey } from '../src/data/useNightPage.js'
-import { PERIOD_KINDS, periodKey } from '../src/data/usePeriodRead.js'
+import { PERIOD_KINDS, periodKey, useNutritionPeriod } from '../src/data/usePeriodRead.js'
+import { useNutritionDay } from '../src/data/useNutritionDay.js'
+import { NUTRITION_DAY, NUTRITION_MONTH } from './fixtures/nutritionPeriod.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -355,7 +357,7 @@ describe('useWriteOverride, applied true', () => {
     await settle()
     globalThis.fetch = original
 
-    expect(PERIOD_KINDS).toEqual(['sleep', 'activity', 'recovery', 'health', 'weight'])
+    expect(PERIOD_KINDS).toEqual(['sleep', 'activity', 'recovery', 'health', 'weight', 'nutrition'])
     expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual(PERIOD_KINDS.map(() => true))
   })
 
@@ -508,4 +510,69 @@ describe('note and event writes outside the Log panel', () => {
       expect(client.getQueryState(otherGlance)?.isInvalidated).toBe(false)
     })
   }
+})
+
+describe('the Nutrition reads', () => {
+  function NutritionProbe({ day, source = ALL_SOURCES }: { day: string | null, source?: string }) {
+    const period = useNutritionPeriod({ range: 'month', anchor: '2026-12-23', source })
+    const open = useNutritionDay(day, source)
+    const write = useWriteOverride()
+    const remove = useRemoveOverride()
+    return (
+      <>
+        <p>{period.data?.lastLogged} {open.data?.kcal}</p>
+        <button type="button" onClick={() => write.mutate(INPUT)}>write</button>
+        <button type="button" onClick={() => remove.mutate({ overrideId: 'o1' })}>remove</button>
+      </>
+    )
+  }
+
+  /** Mounts the probe over a server that applies every write, and records what it is asked for. */
+  async function mountNutrition(node: ReactNode): Promise<{ reads: string[], press: (name: string) => Promise<void> }> {
+    const reads: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (init?.method === 'POST' || init?.method === 'DELETE') {
+        return respond(200, { id: 'o1', affected: { from: '2026-12-22', to: '2026-12-22' }, applied: true })
+      }
+      reads.push(url)
+      return respond(200, url.includes('/nutrition/day/') ? NUTRITION_DAY : NUTRITION_MONTH)
+    }) as typeof fetch
+    mount(withSession(node).tree)
+    await settle()
+    const press = async (name: string) => {
+      const button = [...container!.querySelectorAll('button')].find((b) => b.textContent === name)!
+      act(() => { button.click() })
+      await settle()
+    }
+    return { reads, press }
+  }
+
+  const original = globalThis.fetch
+  afterEach(() => { globalThis.fetch = original })
+  const PERIOD = '/api/v1/p/p1/nutrition/period?range=month&anchor=2026-12-23'
+  const DAY = '/api/v1/p/p1/nutrition/day/2026-12-22'
+
+  it('asks for the period and the open day, without a source for the merge', async () => {
+    const { reads } = await mountNutrition(<NutritionProbe day="2026-12-22" />)
+    expect(reads).toEqual([PERIOD, DAY])
+    expect(container!.querySelector('p')!.textContent).toBe('2026-12-23 2270')
+  })
+
+  it('follows the chosen source on both', async () => {
+    const { reads } = await mountNutrition(<NutritionProbe day="2026-12-22" source="food app" />)
+    expect(reads).toEqual([`${PERIOD}&source=food+app`, `${DAY}?source=food+app`])
+  })
+
+  it('asks for no day while none is open', async () => {
+    const { reads } = await mountNutrition(<NutritionProbe day={null} />)
+    expect(reads).toEqual([PERIOD])
+  })
+
+  it.each(['write', 'remove'])('reads the period and the open day again after a %s of an override', async (action) => {
+    const { reads, press } = await mountNutrition(<NutritionProbe day="2026-12-22" />)
+    reads.length = 0
+    await press(action)
+    expect(reads.sort()).toEqual([DAY, PERIOD])
+  })
 })
