@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '@haelan/core/target-key'
 import { METRICS } from '@haelan/core/metrics'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import type { Translate } from '../../format.js'
 import { formatMetricValue, formatNumber } from '../../format.js'
 import { useTranslation } from '../../i18n/index.js'
@@ -9,7 +10,7 @@ import { useSession } from '../../auth/session.js'
 import { apiGet } from '../../api/client.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { overridesPath, useRemoveOverride } from '../../data/useAnnotations.js'
-import type { StoredOverride } from '../../data/useAnnotations.js'
+import type { OverriddenSession, StoredOverride } from '../../data/useAnnotations.js'
 import { metricName } from '../../data/metricName.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
@@ -51,29 +52,38 @@ function useOverridesList(): UseQueryResult<OverridesResponse> {
 }
 
 /** What a row shows in its target and date cells, resolved together because both come off the
- * same parse of the same target key. `unreadable` marks the one case target and date alone cannot
- * keep two rows apart: every parsed shape reconstructs enough of a unique target key on its own
- * (day_metric's metric+date, sample's metric+source+instant, session's own id), but two rows that
- * both fail to parse collapse to the identical "Target could not be read" / "Not recorded for this
- * scope" pair regardless of how different their real, unreadable keys are. */
+ * same row. `ambiguous` marks the two cases target and date alone cannot keep two rows apart: a key
+ * that fails to parse and a session that is not stored any more read the same on every such row
+ * ("Target could not be read" or "Recording not found", with "Date unknown"), however different
+ * their keys are. */
 interface TargetInfo {
   target: string
   date: string | null
-  unreadable: boolean
+  ambiguous: boolean
   // The raw metric id, not `target`'s translated display text, so actionText below can look up
   // METRICS[metric].precision for a correction's value. null for the session scope (no metric
-  // involved at all) and for a target key that failed to parse (the `unreadable` case): both are
+  // involved at all) and for a target key that failed to parse: both are
   // real "no metric to consult" states, not a parse this function forgot to attempt.
   metric: string | null
 }
 
+/** A sauna or a train journey is an activity and not a workout, as on its own page (workoutText.ts's wordsFor). */
+function sessionWord({ kind, exerciseType }: OverriddenSession): 'workout' | 'activity' | 'sleep' | 'ecg' | 'food' {
+  if (kind !== 'exercise') return kind
+  return countsAsWorkout(exerciseType ?? null) ? 'workout' : 'activity'
+}
+
+/** When it began on the clock it was recorded by, wherever the reader is now (formatRecordedClock's rule). */
+function recordedStart({ startMs, startOffsetMinutes = 0, localDate }: OverriddenSession, language: string): string {
+  if (startMs === undefined) return localDate
+  return new Date(startMs + startOffsetMinutes * 60_000)
+    .toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+}
+
 /**
- * The chart click panel only ever writes a day_metric target, so parseDayMetricTarget is the only
- * decoder anything in this app has needed before now. This is the one place a sample or a session
- * scoped row is read back at all: `POST /overrides` accepts all three scopes and nothing in this
- * app posts the other two, so a sample or session row reaches this list from a caller of the HTTP
- * API that is not this app. The branch on `item.scope` below is therefore not optional: a
- * day_metric target key parses
+ * The one place all three scopes are read back, whether a page of this app wrote the row or another
+ * caller of `POST /overrides` did. The branch on `item.scope` below is not optional: a day_metric
+ * target key parses
  * into a local date and a metric, a sample target key parses into a source, a metric and an
  * instant, and a session target key parses into nothing but a session id, and none of the three
  * shapes can be read with another scope's decoder. Deciding by `item.scope` first, a real column
@@ -86,26 +96,28 @@ function targetInfo(t: Translate, language: string, item: StoredOverride): Targe
   try {
     if (item.scope === 'day_metric') {
       const { localDate, metric } = parseDayMetricTarget(item.targetKey)
-      return { target: metricName(t, metric), date: localDate, unreadable: false, metric }
+      return { target: metricName(t, metric), date: localDate, ambiguous: false, metric }
     }
     if (item.scope === 'sample') {
       const { source, metric, utcMs } = parseSampleTarget(item.targetKey)
       return {
         target: t('settings.overrides.target.sample', { metric: metricName(t, metric), source }),
         date: new Date(utcMs).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
-        unreadable: false,
+        ambiguous: false,
         metric,
       }
     }
-    const sessionId = parseSessionTarget(item.targetKey)
-    // Unlike the other two scopes, a session target carries no timestamp of any kind
-    // (packages/core/src/derive/targetKey.ts's sessionTarget encodes only the session id), so
-    // there is no date to recover here even when the key parses cleanly. dateText below says
-    // that plainly rather than leaving the cell blank, which would read as a fetch that silently
-    // failed rather than a scope that never carried a date to begin with.
-    return { target: t('settings.overrides.target.session', { sessionId }), date: null, unreadable: false, metric: null }
+    parseSessionTarget(item.targetKey)
+    // The key holds only an id, which no reader recognises: what the session was comes beside it.
+    if (item.session === undefined) {
+      return { target: t('settings.overrides.target.session.gone'), date: null, ambiguous: true, metric: null }
+    }
+    return {
+      target: t(`settings.overrides.target.session.${sessionWord(item.session)}`),
+      date: recordedStart(item.session, language), ambiguous: false, metric: null,
+    }
   } catch {
-    return { target: t('settings.overrides.target.unreadable'), date: null, unreadable: true, metric: null }
+    return { target: t('settings.overrides.target.unreadable'), date: null, ambiguous: true, metric: null }
   }
 }
 
@@ -161,10 +173,7 @@ function actionText(t: Translate, language: string, item: StoredOverride, metric
 
 /**
  * Every override for the person, with its scope, target, action, reason and date, and a way to
- * remove one. The only surface in this app where a sample or session scoped override is visible at
- * all: the chart click panel writes day_metric alone, so a row at either of the other two scopes
- * came in over `POST /overrides` from somewhere other than this app, and nothing else here reads
- * one back.
+ * remove one, whichever page or caller of `POST /overrides` wrote it.
  *
  * Removal answers `applied` the same two ways a write does (useRemoveOverride drains the same
  * queue a write does before responding), but this list cannot answer it the way the panel does.
@@ -193,39 +202,42 @@ export function OverrideList() {
         : items.length === 0 ? (
           <EmptyState title={t('settings.overrides.empty.title')} detail={t('settings.overrides.empty.detail')} />
         ) : (
-          <table className="override-table">
+          // The roles are the ones these elements already have. On a narrow screen app.css lays each row
+          // out as a block (.corrections-table), and a browser may stop calling a table one once its
+          // display says otherwise; stated, a screen reader hears rows and column names at any width.
+          <table className="override-table corrections-table" role="table">
             <caption className="sr-only">{t('settings.overrides.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('settings.overrides.columns.scope')}</th>
-                <th scope="col">{t('settings.overrides.columns.target')}</th>
-                <th scope="col">{t('settings.overrides.columns.action')}</th>
-                <th scope="col">{t('settings.overrides.columns.reason')}</th>
-                <th scope="col">{t('settings.overrides.columns.date')}</th>
-                <th scope="col"><span className="sr-only">{t('settings.overrides.columns.remove')}</span></th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader" className="correction-scope">{t('settings.overrides.columns.scope')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.target')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.action')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.reason')}</th>
+                <th scope="col" role="columnheader">{t('settings.overrides.columns.date')}</th>
+                <th scope="col" role="columnheader"><span className="sr-only">{t('settings.overrides.columns.remove')}</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {items.map((item) => {
                 const info = targetInfo(t, i18n.language, item)
                 const date = dateText(t, info)
                 const scope = t(`settings.overrides.scope.${item.scope}`)
                 const removing = removeOverride.isPending && removeOverride.variables?.overrideId === item.id
                 return (
-                  <tr key={item.id}>
-                    <td>{scope}</td>
-                    <td>{info.target}</td>
-                    <td>{actionText(t, i18n.language, item, info.metric)}</td>
-                    <td>{item.reason}</td>
-                    <td>{date}</td>
-                    <td>
+                  <tr key={item.id} role="row">
+                    <td role="cell" className="correction-scope">{scope}</td>
+                    <td role="cell" className="correction-target">{info.target}</td>
+                    <td role="cell" className="correction-action">{actionText(t, i18n.language, item, info.metric)}</td>
+                    <td role="cell" className="correction-reason">{item.reason}</td>
+                    <td role="cell" className="correction-date">{date}</td>
+                    <td role="cell" className="correction-remove">
                       <button type="button" className="button"
-                        // id folded in only for an unreadable target (see TargetInfo's own
-                        // comment on why that is the one case target+date cannot disambiguate):
+                        // id folded in only where target and date cannot tell two rows apart (see
+                        // TargetInfo's own comment):
                         // every other row already reads a clean "Remove Steps, 2026-08-15" rather
                         // than paying 36 characters of hex on every ordinary row for a collision
-                        // only the unreadable case can have.
-                        aria-label={info.unreadable
+                        // only those rows can have.
+                        aria-label={info.ambiguous
                           ? t('settings.overrides.removeAriaUnreadable', { target: info.target, date, id: item.id })
                           : t('settings.overrides.removeAria', { target: info.target, date })}
                         disabled={removing}

@@ -423,6 +423,14 @@ describe('a day corrected on the nutrition page', () => {
       expect(read(overlay)).toBe(NUTRITION_MONTH)
     })
 
+    it('says in the corrections list that it was a food and on which day, the recording holding no time for it', () => {
+      const overlay = createOverlay()
+      readDay(overlay)
+      leaveOut(overlay, 'session', foodKey(1))
+      const { items } = applyOverlay(LIST, { items: [] }, overlay) as { items: { session?: unknown }[] }
+      expect(items.map((item) => item.session)).toEqual([{ kind: 'food', localDate: DAY }])
+    })
+
     it('leaves the day in the log, excluded, once each of its foods is', () => {
       const overlay = createOverlay()
       readDay(overlay)
@@ -806,6 +814,26 @@ describe('a session-scope exclusion', () => {
     }, overlay)
     const calendar = { month: '2026-09', firstDay: '2026-08-03', days: [{ localDate: '2026-09-06', sleep: 'within', steps: 'above' }] }
     expect(applyOverlay(`/api/v1/p/${PERSON}/glance/calendar?month=2026-09`, calendar, overlay)).toBe(calendar)
+  })
+
+  // The corrections list names a left out session by what the server says of it, so the demo has to say it too.
+  it('says in the list of corrections what the left out workout or sleep recording was', () => {
+    const overlay = createOverlay()
+    const list = `/api/v1/p/${PERSON}/overrides`
+    const leaveOut = (id: string) => writeThrough('POST', list, {
+      scope: 'session', targetKey: sessionTarget(id), action: 'exclude', reason: id,
+    }, overlay)
+    applyOverlay(detailUrl, { ...REAL_SESSION_DETAIL, attrs: { exerciseType: 'RUNNING' } }, overlay)
+    const span = { id: 'night-1', startMs: 1788123220916, endMs: 1788152129424, startOffsetMinutes: 120, endOffsetMinutes: 120 }
+    applyOverlay(`/api/v1/p/${PERSON}/night/2026-08-31`, { night: { localDate: '2026-08-31', sessionSpans: [span] } }, overlay)
+    for (const id of [SESSION_ID, 'night-1', 'never-read']) leaveOut(id)
+
+    const { items } = applyOverlay(list, { items: [] }, overlay) as { items: { reason: string, session?: unknown }[] }
+    expect(items.map((item) => [item.reason, item.session])).toEqual([
+      [SESSION_ID, { kind: 'exercise', startMs: 1788670800000, startOffsetMinutes: 120, localDate: '2026-09-06', exerciseType: 'RUNNING' }],
+      ['night-1', { kind: 'sleep', startMs: 1788123220916, startOffsetMinutes: 120, localDate: '2026-08-31' }],
+      ['never-read', undefined],
+    ])
   })
 
   it('leaves an unrelated session out of the exclusion', () => {

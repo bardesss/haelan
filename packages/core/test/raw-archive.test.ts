@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm'
 import { openDatabase, closeDatabase } from '../src/db/open.ts'
 import { migrateToLatest } from '../src/db/migrate.ts'
 import { credentials, people, rawPayloads } from '../src/db/schema/index.ts'
-import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
+import { COMPANION_SOURCE, RawArchive, liftedBy } from '../src/store/rawArchive.ts'
 import type { PutInput } from '../src/store/rawArchive.ts'
 import type { Database } from '../src/db/open.ts'
 
@@ -44,6 +44,37 @@ describe('RawArchive', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
     expect(archive.getBody('p1', id)).toBe(body)
     expect(() => archive.getBody('p2', id)).toThrow(/not found/)
+  })
+
+  it('repeats an archived answer as a row of its own, at its own time', () => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10, fetchEpisodeId: 'one', deduplicate: 'window' })
+    const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    expect(archive.getBody('p1', again)).toBe(body)
+    expect(archive.listFor('p1')).toMatchObject([
+      { id, fetchedAtMs: 10, fetchEpisodeId: 'one' },
+      { id: again, fetchedAtMs: 20, fetchEpisodeId: 'two', windowStartMs: 1000, windowEndMs: 2000, requestParams: '{"filter":"x"}' },
+    ])
+    const refs = db.select({ ref: rawPayloads.ref }).from(rawPayloads).all().map((r) => r.ref)
+    expect(new Set(refs).size).toBe(2)
+    expect(refs).not.toContain(0)
+    // The next identical answer is compared with the newest row, which is the repeated one.
+    expect(archive.put({ ...base, body, fetchedAtMs: 30, deduplicate: 'window' })).toEqual({ id: again, deduplicated: true })
+    expect(() => archive.repeat({ personId: 'p2', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })).toThrow(/not found/)
+  })
+
+  it('notes which deletions a write ended, and does not copy the note along', () => {
+    const lifted = [{ recordId: 'users/1/x"y', dataType: 'weight', deletedAtMs: 5 }]
+    const requestParams = { source: COMPANION_SOURCE, dataSource: 's1' }
+    const { id } = archive.put({ ...base, requestParams, body, fetchedAtMs: 10, deduplicate: 'latest' })
+    archive.noteLifted('p1', id, lifted)
+    const [row] = archive.listForSource('p1', COMPANION_SOURCE)
+    expect(liftedBy(row!.requestParams)).toEqual(lifted)
+    expect(JSON.parse(row!.requestParams)).toEqual({ ...requestParams, lifted })
+    expect(archive.put({ ...base, requestParams, body, fetchedAtMs: 11, deduplicate: 'latest' })).toEqual({ id, deduplicated: true })
+    expect(archive.lastFetchedByDataSource('p1', COMPANION_SOURCE)).toEqual([{ dataSource: 's1', lastFetchedAtMs: 10 }])
+    archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    expect(archive.listFor('p1').map((r) => liftedBy(r.requestParams))).toEqual([lifted, []])
+    expect(liftedBy('not json "lifted"')).toEqual([])
   })
 
   it('compresses the body, because heart rate alone is 23 MB per person-day', () => {

@@ -15,6 +15,7 @@ import { readEnvelope } from '../api/envelope.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import { mapWindowSamples } from '../api/mapSamples.ts'
 import { sampleDirtyDates } from './dirtyDates.ts'
+import { archiveForReplay } from './repeatedAnswer.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
 import { mapSessions } from '../api/mapSessions.ts'
 import { mapObservations } from '../api/mapObservations.ts'
@@ -157,11 +158,11 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         })
       }
 
-      const pages = listed.payloadIds.map((id) => ({
+      const fetchedPages = listed.payloadIds.map((id) => ({
         body: deps.archive.getBody(input.personId, id), rawPayloadId: id,
       }))
       // Read before the write, so a name counts as listed even when writing its window throws.
-      const names = namesIn(pages)
+      const names = namesIn(fetchedPages)
       for (const name of names) input.seen?.names.add(name)
 
       // One transaction per window, but the cursor is not part of it: recordSuccess runs once
@@ -176,12 +177,18 @@ export async function runJob(input: JobInput): Promise<JobResult> {
           deps.sources.resolve(input.personId, dataSource, deps.now(), tx)
         // An entry Google lists is not deleted, so its tombstone goes before its rows are written,
         // the order the companion ingest route keeps.
-        new CompanionRecords(tx).lift(input.personId, names)
+        const lifted = new CompanionRecords(tx).lift(input.personId, names)
         // One per transaction, and never hoisted out of this callback. Its caches answer from
         // memory, so an instance that outlived a rolled back window would keep handing out refs
         // for rows that went with it; the foreign keys on `samples` would then reject the next
         // write rather than let it land, but the window it rejected would be a good one.
         const keys = new SampleKeys(tx)
+        const ids = archiveForReplay(tx, {
+          personId: input.personId, dataType: t, fromPhone: false, payloadIds: listed.payloadIds, repeated: listed.repeated,
+          fetchEpisodeId: listed.fetchEpisodeId, lifted, keys,
+          rows: () => mapWindowSamples({ dataType: t, personId: input.personId, resolveSource, pages: fetchedPages }),
+        })
+        const pages = fetchedPages.map((page, i) => ({ ...page, rawPayloadId: ids[i]! }))
         const writeFor = (target: DataType['target']) =>
           target === 'samples'
             ? writeSamples(tx, { dataType: t, personId: input.personId, resolveSource, pages, keys })

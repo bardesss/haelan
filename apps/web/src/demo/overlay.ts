@@ -1,5 +1,7 @@
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { ApiError } from '../api/apiError.js'
+import type { OverriddenSession } from '../data/useAnnotations.js'
+import type { Night } from '../data/useNights.js'
 import type { BodyFigure, LinePoint, NutritionDayData, NutritionPeriodData, PeriodFigure, PeriodHigh, WeightPeriodData } from '../data/periodTypes.js'
 import { DEMO_CLOCK_MS, amsterdamOffsetSeconds } from './instant.js'
 
@@ -65,11 +67,10 @@ export interface Overlay {
   // default" apart from "never written at all", which behaves identically here but would not once
   // a future write path needed to tell a visitor had touched this source at all.
   panelChoices: Map<string, boolean | null>
-  // sessionId -> the localDate its own captured detail read answered with, recorded by
-  // composeSessionDetail on every read regardless of whether that session carries an override -
-  // see affectedRangeFor's own comment for why a session-scope write needs this and has nowhere
-  // else to get it from.
-  sessionLocalDates: Map<string, string>
+  // sessionId -> what the session's own captured read said it was, recorded on every read of a workout
+  // or a night regardless of whether that session carries an override: affectedRangeFor needs its date
+  // for a session-scope write, and the corrections list names the session by the rest.
+  sessions: Map<string, OverriddenSession>
   // localDate -> what was logged on it, recorded by every read of a Nutrition day: a food's id and a
   // drink's instant name no day, and the period read lists neither.
   nutritionDays: Map<string, NutritionDayData>
@@ -90,7 +91,7 @@ export function createOverlay(): Overlay {
     deletedOverrideIds: new Set(),
     aliases: new Map(),
     panelChoices: new Map(),
-    sessionLocalDates: new Map(),
+    sessions: new Map(),
     nutritionDays: new Map(),
     moods: new Map(),
     presets: null,
@@ -115,6 +116,7 @@ const WEIGHT_PERIOD = /^\/api\/v1\/p\/[^/]+\/weight\/period$/
 const NUTRITION_PERIOD = /^\/api\/v1\/p\/[^/]+\/nutrition\/period$/
 const NUTRITION_DAY = /^\/api\/v1\/p\/[^/]+\/nutrition\/day\/([^/]+)$/
 const INTRADAY = /^\/api\/v1\/p\/[^/]+\/intraday(?:\/window)?$/
+const NIGHT_ITEM = /^\/api\/v1\/p\/[^/]+\/night\/[^/]+$/
 const SESSIONS_LIST = /^\/api\/v1\/p\/[^/]+\/sessions$/
 const SESSION_ITEM = /^\/api\/v1\/p\/[^/]+\/sessions\/([^/]+)$/
 // Matched against the path alone (applyOverlay splits the query off first), so a past day's
@@ -154,6 +156,7 @@ export function applyOverlay(url: string, body: unknown, overlay: Overlay): unkn
   const nutritionDay = path.match(NUTRITION_DAY)
   if (nutritionDay) return composeNutritionDay(nutritionDay[1]!, body as NutritionDayData, overlay)
   if (INTRADAY.test(path)) return composeIntraday(params, body, overlay)
+  if (NIGHT_ITEM.test(path)) return rememberNight(body, overlay)
   if (SESSIONS_LIST.test(path)) return composeSessionsList(body, overlay)
   const sessionItem = path.match(SESSION_ITEM)
   if (sessionItem) return composeSessionDetail(sessionItem[1]!, body, overlay)
@@ -299,7 +302,7 @@ function composeEvents(params: URLSearchParams, body: unknown, overlay: Overlay)
  * correctedValue }` - no date - so this function has no captured row of its own to look one up in
  * either. `composeSessionDetail`'s own read path is what closes that gap: every `/sessions/:id`
  * read this session has made (unconditionally, whether or not that session carries an override)
- * leaves its `localDate` in `overlay.sessionLocalDates`, keyed by sessionId, and this function
+ * leaves its `localDate` in `overlay.sessions`, keyed by sessionId, and this function
  * reads it back by the same key `parseSessionTarget` pulls out of the write's own target key.
  * AnnotatePanel's one caller for `scope: 'session'` (WorkoutDetail.tsx) always mounts the page,
  * and so always makes that read, before a reader can ever reach the button that writes this
@@ -343,7 +346,7 @@ function affectedRangeFor(scope: string, targetKey: string, overlay: Overlay): A
     } catch {
       return null
     }
-    const localDate = overlay.sessionLocalDates.get(sessionId)
+    const localDate = overlay.sessions.get(sessionId)?.localDate
     return localDate === undefined ? null : { from: localDate, to: localDate }
   }
   return null
@@ -399,11 +402,20 @@ function removeOverride(overrideId: string, overlay: Overlay): { id: string, aff
   return { id: overrideId, affected, applied: true }
 }
 
+/** The row with its session beside it, as OverrideStore.listNamed sends it. */
+function named(item: OverlayOverride, overlay: Overlay): OverlayOverride & { session?: OverriddenSession } {
+  if (item.scope !== 'session') return item
+  const session = overlay.sessions.get(parseSessionTarget(item.targetKey))
+  if (session !== undefined) return { ...item, session }
+  const food = [...overlay.nutritionDays].find(([, day]) => entryKeysOf(day).has(item.targetKey))
+  return food === undefined ? item : { ...item, session: { kind: 'food', localDate: food[0] } }
+}
+
 function composeOverrides(body: unknown, overlay: Overlay): unknown {
   if (overlay.overrides.size === 0 && overlay.deletedOverrideIds.size === 0) return body
   const captured = (body as { items: { id: string }[] }).items
     .filter((item) => !overlay.deletedOverrideIds.has(item.id))
-  return { items: [...captured, ...overlay.overrides.values()] }
+  return { items: [...captured, ...[...overlay.overrides.values()].map((item) => named(item, overlay))] }
 }
 
 /** Every `day_metric` exclusion (or confirmation) this session has written: by the metric it names, each day with its override's id. */
@@ -797,12 +809,25 @@ function composeSessionDetail(sessionId: string, body: unknown, overlay: Overlay
   // Recorded on every read, whether or not this session carries an override (yet): see
   // affectedRangeFor's own comment for why a session-scope write has no date of its own to send,
   // and why this is where one has to come from instead.
-  const localDate = (body as { localDate?: unknown }).localDate
-  if (typeof localDate === 'string') overlay.sessionLocalDates.set(sessionId, localDate)
+  const { kind, startMs, startOffsetMinutes, localDate, attrs } = body as OverriddenSession & { attrs?: { exerciseType?: string | null } }
+  if (typeof localDate === 'string') {
+    overlay.sessions.set(sessionId, {
+      kind, startMs, startOffsetMinutes, localDate, ...(kind === 'exercise' ? { exerciseType: attrs?.exerciseType ?? null } : {}),
+    })
+  }
 
   const override = sessionOverrideFor(overlay, sessionId)
   if (!override) return body
   return { ...(body as Record<string, unknown>), ...excludedFieldsFor(override) }
+}
+
+/** A night is drawn as captured; its recordings are remembered, since each can be excluded from its page. */
+function rememberNight(body: unknown, overlay: Overlay): unknown {
+  const night = (body as { night?: Pick<Night, 'localDate' | 'sessionSpans'> | null }).night
+  for (const { id, startMs, startOffsetMinutes } of night?.sessionSpans ?? []) {
+    overlay.sessions.set(id, { kind: 'sleep', startMs, startOffsetMinutes, localDate: night!.localDate })
+  }
+  return body
 }
 
 function hasSessionOverride(overlay: Overlay): boolean {
