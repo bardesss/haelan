@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import {
   ConfigError, peopleNeedingRebuild, requireDate, runDerive,
 } from '@haelan/core'
-import type { OverrideScope, StoredOverride } from '@haelan/core'
+import type { ListedOverride, OverrideScope } from '@haelan/core'
 import { parseDayMetricTarget, parseSampleTarget } from '@haelan/core/target-key'
 import { errorBody, statusFor } from '../../api/envelope.ts'
 import { trackFailures } from '../../derive/drainProgress.ts'
@@ -254,13 +254,13 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
   app.get<{ Params: PersonParams }>('/p/:personId/overrides', async (request, reply) => {
     const personId = personIdOf(request)
 
-    // No from/to here, unlike the two routes above: OverrideStore.listFor takes no range, and
+    // No from/to here, unlike the two routes above: OverrideStore.listNamed takes no range, and
     // StoredOverride carries no date-like field a route could filter on without decoding a
     // sample key, a session id and a day_metric date three different ways to recover one. The
     // management list this feeds wants every correction for the person regardless, so this
     // returns all of them, not paginated for the same reason as above: overrides are entered by
     // hand and are fewer than notes.
-    const items = app.haelan.instance.overrides.listFor(personId).map(roundCorrectedValue)
+    const items = app.haelan.instance.overrides.listNamed(personId).map(roundCorrectedValue)
     return sendHashed(reply, request, { items })
   })
 }
@@ -277,7 +277,7 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
  * The catch exists only for a row a rule written after this one predates, which must not turn a
  * list of someone's own corrections into a 500 over one unreadable row.
  */
-function roundCorrectedValue(item: StoredOverride): StoredOverride {
+function roundCorrectedValue(item: ListedOverride): ListedOverride {
   if (item.correctedValue === null || item.scope !== 'sample') return item
   try {
     const { metric } = parseSampleTarget(item.targetKey)

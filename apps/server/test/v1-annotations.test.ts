@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { dayMetricTarget, sampleTarget, schema } from '@haelan/core'
+import { eq } from 'drizzle-orm'
+import { dayMetricTarget, sampleTarget, schema, sessionTarget } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -588,5 +589,81 @@ describe('marking a day of nutrition complete', () => {
     expect(response.statusCode).toBe(403)
     expect(response.json()).toMatchObject({ error: { code: 'not_your_person' } })
     expect(harness.app.haelan.instance.overrides.listFor('p2')).toEqual([])
+  })
+})
+
+describe('GET /overrides, what a left out session was', () => {
+  // 23:06 on the 17th in the offset it was recorded with, filed under the morning after.
+  const startMs = Date.parse('2026-08-17T21:06:00Z')
+  function seedSession(h: Harness, id: string, kind: 'sleep' | 'exercise' | 'ecg' | 'food', o: { personId?: string, attrs?: unknown } = {}) {
+    const personId = o.personId ?? 'p1'
+    const db = h.app.haelan.instance.db
+    db.insert(schema.sources).values({
+      id: `watch-${personId}`, personId, externalId: 'watch', displayName: 'Watch', kind: 'device', createdAtMs: 0,
+    }).onConflictDoNothing().run()
+    db.insert(schema.sessions).values({
+      id, personId, sourceId: `watch-${personId}`, kind, externalId: id,
+      startMs, startOffsetMinutes: 120, endMs: startMs + 3_600_000, endOffsetMinutes: 60,
+      localDate: '2026-08-18', attrs: JSON.stringify(o.attrs ?? {}), rawPayloadId: null,
+    }).run()
+  }
+  const leaveOut = (h: Harness, sessionId: string, personId = 'p1') => h.app.haelan.instance.overrides.put({
+    personId, scope: 'session', targetKey: sessionTarget(sessionId), action: 'exclude', reason: sessionId, nowMs: 1,
+  })
+  const itemsOf = async (h: Harness, token: string): Promise<Record<string, unknown>[]> => (await get(h, token, '/overrides')).json().items
+
+  it.each([
+    ['sleep', {}, {}],
+    ['food', { foodDisplayName: 'Soup' }, {}],
+    ['ecg', {}, {}],
+    // The type, since the app calls a sauna or a train journey an activity and not a workout.
+    ['exercise', { exerciseType: 'SAUNA' }, { exerciseType: 'SAUNA' }],
+    ['exercise', {}, { exerciseType: null }],
+  ] as const)('says the kind, the start and the date of a session of kind %s with %j', async (kind, attrs, extra) => {
+    harness = await withServer(); const token = await harness.signIn()
+    seedSession(harness, 's1', kind, { attrs })
+    leaveOut(harness, 's1')
+    expect((await itemsOf(harness, token))[0]!['session']).toEqual({ kind, startMs, startOffsetMinutes: 120, localDate: '2026-08-18', ...extra })
+  })
+
+  it('says nothing of a session that is not there, and nothing on a row of another scope', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    leaveOut(harness, 'gone')
+    putOverride(harness, '2026-08-18', 'steps')
+    const items = await itemsOf(harness, token)
+    expect(items).toHaveLength(2)
+    for (const item of items) expect(item).not.toHaveProperty('session')
+  })
+
+  // The store refuses such a key, so it goes into the table directly, as a row from an older build would sit there.
+  it('still answers the whole list with a key or a session in it that cannot be read', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    seedSession(harness, 'good', 'sleep')
+    seedSession(harness, 'bad attrs', 'exercise')
+    db.update(schema.sessions).set({ attrs: '{not json' }).where(eq(schema.sessions.id, 'bad attrs')).run()
+    leaveOut(harness, 'good')
+    leaveOut(harness, 'bad attrs')
+    for (const targetKey of ['{not json', '{"other":1}']) {
+      db.insert(schema.overrides).values({
+        id: targetKey, personId: 'p1', scope: 'session', targetKey, action: 'exclude', correctedValue: null, reason: targetKey, createdAtMs: 1,
+      }).run()
+    }
+    const response = await get(harness, token, '/overrides')
+    expect(response.statusCode).toBe(200)
+    const items = response.json().items as { reason: string, session?: unknown }[]
+    expect(items.map((item) => [item.reason, item.session !== undefined]).sort()).toEqual([
+      ['bad attrs', false], ['good', true], ['{"other":1}', false], ['{not json', false],
+    ])
+  })
+
+  it("says nothing of somebody else's session, though an override can name its id", async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    await harness.addPerson({ id: 'p2', displayName: 'Someone else', username: 'other' })
+    seedSession(harness, 'theirs', 'exercise', { personId: 'p2', attrs: { exerciseType: 'RUNNING' } })
+    leaveOut(harness, 'theirs')
+    const [item] = await itemsOf(harness, token)
+    expect(item).toMatchObject({ scope: 'session', reason: 'theirs' })
+    expect(item).not.toHaveProperty('session')
   })
 })
