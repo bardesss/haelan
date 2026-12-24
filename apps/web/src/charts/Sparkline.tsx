@@ -11,11 +11,9 @@ import type { PointNames } from './pointName.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatMetricValue } from '../format.js'
 import { METRICS } from '@haelan/core/metrics'
-import { dayTooltip, notedTooltipPosition } from './dayTooltip.js'
+import { dayTooltip } from './dayTooltip.js'
 import { usePointNotes } from './pointNotes.js'
 import type { DayTooltipInput } from './dayTooltip.js'
-
-type TooltipPosition = NonNullable<Exclude<EChartsOption['tooltip'], unknown[] | undefined>>['position']
 
 // A stable reference for a caller that omits annotations/excluded, the same device Dashboard.tsx's
 // own EMPTY constant uses: a default parameter expression that is a fresh `[]` literal runs on
@@ -452,16 +450,6 @@ export function Sparkline({
     tooltip: {
       ...chartBase(tokens).tooltip,
       trigger: 'axis' as const,
-      // A point with a note alone; undefined leaves every other tooltip where echarts puts it.
-      position: ((point: [number, number], params: unknown, el: unknown, _rect: unknown, size: { contentSize: [number, number], viewSize: [number, number] }) => {
-        const p = (Array.isArray(params) ? params[0] : params) as { dataIndex?: number } | undefined
-        const chart = (el as HTMLElement | null)?.parentElement
-        if (p?.dataIndex === undefined || !chart || tooltipRef.current?.pointNotes?.[p.dataIndex] === undefined) return undefined
-        return notedTooltipPosition({
-          point, content: size.contentSize, view: size.viewSize,
-          chartLeft: chart.getBoundingClientRect().left, screenWidth: document.documentElement.clientWidth,
-        })
-      }) as unknown as TooltipPosition,
       // Every input arrives through the ref rather than through this closure, so nothing here
       // widens `build`'s dependency array; see tooltipRef above for why that matters.
       formatter: (params: unknown) => {

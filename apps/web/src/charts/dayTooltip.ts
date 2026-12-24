@@ -127,28 +127,6 @@ export function dayTooltip(
   return html.join('<br/>')
 }
 
-// The gap echarts keeps between the pointer and a tooltip, on both axes, and the two pixels it adds to the width.
-const TOOLTIP_GAP = 20
-const TOOLTIP_SLACK = 2
-
-/**
- * Where a tooltip with a note goes, in pixels from the chart's top left. echarts flips a tooltip to
- * the pointer's other side when it runs past the chart's own right edge; a figure row's strip on a
- * phone is narrower than a sentence, so it always flipped, and off the screen's left edge. This is
- * echarts' own placement, moved sideways no further than keeps the whole tooltip on the screen.
- */
-export function notedTooltipPosition(o: {
-  point: readonly [number, number], content: readonly [number, number], view: readonly [number, number]
-  chartLeft: number, screenWidth: number
-}): [number, number] {
-  const [x, y] = o.point
-  const [width, height] = o.content
-  const left = x + width + TOOLTIP_GAP + TOOLTIP_SLACK > o.view[0] ? x - width - TOOLTIP_GAP : x + TOOLTIP_GAP
-  const top = y + height + TOOLTIP_GAP > o.view[1] ? y - height - TOOLTIP_GAP : y + TOOLTIP_GAP
-  const onScreen = Math.max(0, Math.min(o.chartLeft + left, o.screenWidth - width))
-  return [onScreen - o.chartLeft, top]
-}
-
 /**
  * The two lines every day's tooltip opens with, as plain text: the day, then "Label: value".
  * dayTooltip escapes and joins them for echarts; the dashboard's week bars (WeekBars.tsx), which

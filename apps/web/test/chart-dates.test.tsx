@@ -21,11 +21,12 @@ import { WeightMonths } from '../src/charts/WeightMonths.js'
 import { weekNames } from '../src/charts/pointName.js'
 import type { PeriodAxis } from '../src/charts/barAxis.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
+import { tooltipPosition } from '../src/charts/tooltipPosition.js'
 import { I18nProvider } from '../src/i18n/index.js'
 
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
 
-type Option = { tooltip: { formatter: (params: unknown) => string }, xAxis: { data: unknown[] } }
+type Option = { tooltip: { formatter: (params: unknown) => string, position?: unknown }, xAxis: { data: unknown[] } }
 let option: Option
 let click: ((event: unknown) => void) | undefined
 const init = vi.fn()
@@ -114,6 +115,8 @@ describe.each([
     expect(firstCells()).toEqual(days)
     expect(tooltip(second)).toBe(days[1])
     if (mark !== undefined) expect(tooltip(mark)).toBe(days[1])
+    // The longer date stays on a phone's screen (day-tooltip.test.ts says where).
+    expect(option.tooltip.position).toBe(tooltipPosition)
   })
 
   it.each(WEEKLY)('$name writes a week as its range in both', ({ chart }) => {

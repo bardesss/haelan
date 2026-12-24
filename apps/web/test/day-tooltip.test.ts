@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { dayTooltip, notedTooltipPosition } from '../src/charts/dayTooltip.js'
+import { dayTooltip } from '../src/charts/dayTooltip.js'
+import { onScreenPosition } from '../src/charts/tooltipPosition.js'
 import type { DayTooltipInput } from '../src/charts/dayTooltip.js'
 import { dayMarks } from '../src/charts/base.js'
 import { formatMetricValue } from '../src/format.js'
@@ -154,10 +155,10 @@ describe('the sparkline tooltip', () => {
 })
 
 // echarts places a tooltip by the chart's own width, and a figure row's strip on a phone is narrower
-// than a sentence: left to itself it flips to the far side of the finger and off the screen.
-describe('where a tooltip with a note goes', () => {
+// than a sentence or a week's dates: left to itself it flips to the far side of the finger and off the screen.
+describe('where a tooltip goes', () => {
   // A 160px strip whose left edge is 40px into a 375px screen, and a tooltip 180px wide.
-  const at = (x: number, o: { left?: number, screen?: number, chart?: number } = {}) => notedTooltipPosition({
+  const at = (x: number, o: { left?: number, screen?: number, chart?: number } = {}) => onScreenPosition({
     point: [x, 15], content: [180, 90], view: [o.chart ?? 160, 30], chartLeft: o.left ?? 40, screenWidth: o.screen ?? 375,
   })
 

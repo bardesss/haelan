@@ -1,5 +1,6 @@
 import type { ECElementEvent } from 'echarts'
 import type { ChartTokens } from './tokens.js'
+import { tooltipPosition } from './tooltipPosition.js'
 import type { Translate } from '../format.js'
 import type { GlanceStanding } from '../data/useGlance.js'
 
@@ -393,7 +394,7 @@ export function chartBase(t: ChartTokens) {
     splitLine: { lineStyle: { color: t.grid } },
     axisLine: { lineStyle: { color: t.grid } },
     hiddenAxis: { axisLine: { show: false }, axisTick: { show: false } },
-    tooltip: { backgroundColor: t.tooltipBg, borderColor: t.grid, textStyle: { color: t.muted } },
+    tooltip: { backgroundColor: t.tooltipBg, borderColor: t.grid, textStyle: { color: t.muted }, position: tooltipPosition },
     grid: (inset: Inset = {}) => ({ left: 34, right: 12, top: 12, bottom: 24, ...inset }),
     labelledAxis: { axisLabel, axisLine: { lineStyle: { color: t.grid } } },
   }
