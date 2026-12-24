@@ -1,8 +1,9 @@
 ﻿import { randomUUID } from 'node:crypto'
 import type { RawArchive } from '../store/rawArchive.ts'
 import type { DataType } from './catalogue.ts'
-import { supports } from './catalogue.ts'
+import { DELETION_CHECKED_TYPES, supports } from './catalogue.ts'
 import { readEnvelope } from './envelope.ts'
+import { pointIdOf } from './pointName.ts'
 import { ConfigError, HaelanError, RateLimitedError, TransientError, httpError } from '../errors.ts'
 import type { RateLimiter } from '../sync/runJob.ts'
 
@@ -63,6 +64,18 @@ export interface ListResult {
    * which answers with no data plane status of its own.
    */
   lastRetriedStatus: number | null
+}
+
+/** What Google says about one entry asked for by name. Only 'gone' may lead to removing it. */
+export type PointAnswer = 'present' | 'gone' | 'unclear'
+
+// Null for a body that is not JSON, which no caller can tell apart from one that says nothing.
+function parseJson(body: string): { name?: unknown, error?: { status?: unknown } } | null {
+  try {
+    return JSON.parse(body) as ReturnType<typeof parseJson>
+  } catch {
+    return null
+  }
 }
 
 export interface ClientDeps {
@@ -195,6 +208,11 @@ export class HealthClient {
       url.searchParams.set('pageSize', String(PAGE_SIZE))
       if (pageToken) url.searchParams.set('pageToken', pageToken)
 
+      // Before the request, and before the token for it is read: an answer that arrives after the
+      // person connected another account can still be the old account's. Stamped on arrival it would
+      // count as listed by the new one, and removeDeleted would trust it. Pages are asked for one
+      // after the other, so their times keep their order.
+      const askedAtMs = this.#deps.now()
       const fetched = await this.fetchWithRetry(url, input.personId)
       const { body, status } = fetched
       // Carried out rather than discarded: the retried bodies are deliberately not archived, so
@@ -211,9 +229,11 @@ export class HealthClient {
         fetchEpisodeId,
         windowStartMs: input.windowStartMs,
         windowEndMs: input.windowEndMs,
-        fetchedAtMs: this.#deps.now(),
+        fetchedAtMs: askedAtMs,
         httpStatus: status,
         body,
+        // A type whose deletions are checked has to replay an answer that comes back.
+        deduplicate: DELETION_CHECKED_TYPES.has(t.id) ? 'window' : 'any',
       })
 
       if (status !== 200) {
@@ -273,6 +293,36 @@ export class HealthClient {
       throw httpError(fetched.status, `rolling up ${t.id}`, fetched.body)
     }
     return { payloadId: id }
+  }
+
+  /**
+   * Asks for one entry by its Google name. Nothing is archived: a rebuild replays every archived
+   * 200 as a list page. A spent rate limit and a revoked connection are thrown, since they say
+   * nothing about this entry and the next one would fare no better. Any other throw, such as a body
+   * that broke off, gives no answer about the entry either.
+   */
+  async askDataPoint(input: { personId: string, dataType: DataType, name: string }): Promise<PointAnswer> {
+    const { dataType: t, name } = input
+    const id = pointIdOf(name, t.id)
+    if (id === null) throw new ConfigError(`not a ${t.id} data point name: ${name}`)
+    const user = name.split('/')[1]!
+    const url = new URL(`${this.#deps.apiRoot ?? API_ROOT}/users/${encodeURIComponent(user)}`
+      + `/dataTypes/${t.id}/dataPoints/${encodeURIComponent(id)}`)
+
+    let fetched: { body: string, status: number }
+    try {
+      fetched = await this.fetchWithRetry(url, input.personId)
+    } catch (err) {
+      if (err instanceof TransientError && !(err instanceof RateLimitedError)) return 'unclear'
+      throw err
+    }
+
+    const body = parseJson(fetched.body)
+    if (fetched.status === 404 && body?.error?.status === 'NOT_FOUND') return 'gone'
+    if (fetched.status === 200 && typeof body?.name === 'string' && pointIdOf(body.name, t.id) === id) {
+      return 'present'
+    }
+    return 'unclear'
   }
 
   private async fetchWithRetry(url: URL, personId: string, init?: {

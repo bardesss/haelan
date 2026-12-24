@@ -65,6 +65,23 @@ describe('retargetOverrides', () => {
     expect(keyOf(db, id)).toBe(key)
   })
 
+  test('an override whose source is still here does not move to another source at that instant', () => {
+    const db = freshDb()
+    seedPerson(db, 'p1')
+    // The watch still exists, it just has nothing at 1000 any more. The phone's reading at that
+    // instant is a different reading, and the correction was never about it.
+    seedSample(db, { personId: 'p1', sourceId: 'watch', metric: 'heart_rate', utcMs: 2000 })
+    seedSample(db, { personId: 'p1', sourceId: 'phone', metric: 'heart_rate', utcMs: 1000 })
+    const key = sampleTarget({ source: 'watch', metric: 'heart_rate', utcMs: 1000 })
+    const id = seedOverride(db, { personId: 'p1', scope: 'sample', targetKey: key })
+
+    const outcome = retargetOverrides(db, { personId: 'p1', oldSessions: new Map() })
+
+    expect(outcome.retargeted).toBe(0)
+    expect(outcome.orphaned.map((o) => o.reason)).toEqual(['its source has no reading at that instant'])
+    expect(keyOf(db, id)).toBe(key)
+  })
+
   test('two sources at one instant is ambiguous once the source named in the key is gone', () => {
     const db = freshDb()
     seedPerson(db, 'p1')

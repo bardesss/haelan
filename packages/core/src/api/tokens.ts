@@ -20,7 +20,8 @@ export interface TokenProviderDeps {
   tokenEndpoint?: string
 }
 
-interface CachedToken { accessToken: string, expiresAtMs: number }
+/** `refreshToken` is the one it was issued for: a reconnect stores another, perhaps of another account. */
+interface CachedToken { accessToken: string, expiresAtMs: number, refreshToken: string }
 
 function parseErrorBody(body: string): { error?: string } | null {
   try {
@@ -57,7 +58,7 @@ export class TokenProvider {
     }
 
     const cached = this.#cache.get(personId)
-    if (cached && cached.expiresAtMs > this.#deps.now() + EXPIRY_MARGIN_MS) return cached.accessToken
+    if (cached?.refreshToken === stored.refreshToken && cached.expiresAtMs > this.#deps.now() + EXPIRY_MARGIN_MS) return cached.accessToken
 
     const client = this.#credentials.getClientFor(personId)
     let res: Response
@@ -111,6 +112,7 @@ export class TokenProvider {
     this.#cache.set(personId, {
       accessToken: json.access_token,
       expiresAtMs: this.#deps.now() + json.expires_in * 1000,
+      refreshToken: stored.refreshToken,
     })
     return json.access_token
   }
