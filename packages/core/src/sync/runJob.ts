@@ -150,7 +150,8 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         deps.syncState.recordRetryEpisode({
           personId: input.personId, dataType: t.id,
           attempts: listed.attempts,
-          // 0 when the retries were on the token endpoint, which answers with no status of its own.
+          // 0 when the retries were on the token endpoint, which answers with no status of its own,
+          // or on a request that got no answer at all.
           lastStatus: listed.lastRetriedStatus ?? 0,
           nowMs: deps.now(),
         })

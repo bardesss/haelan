@@ -1775,6 +1775,9 @@
     "saving": "Saving",
     "saveFailed": "That did not save. Try again.",
     "notSaved": "Not saved yet. Save it with the button below, or close with ×.",
+    "changedElsewhere": "That did not save: it was already changed, here or on another device.",
+    "dayChanged": "That did not save: this day was already changed, here or on another device. Close this to see what is stored now.",
+    "alreadyCorrected": "That did not save: there is already a correction or exclusion here. Remove it first on the {{page}} page, under “{{list}}”.",
     "notYetApplied": "The exclusion is saved. The numbers behind it have not caught up yet.",
     "event": {
       "kinds": {

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
-import { useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
+import { isOverrideChanged, useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
 import { usePresets } from '../data/useQuickLog.js'
 import { SEED_KINDS, kindLabel } from '../data/eventKinds.js'
 import { metricName } from '../data/metricName.js'
@@ -25,7 +25,9 @@ import { rememberOpener } from '../ui/focusReturn.js'
  * for a workout, opening the panel at all) is the only place one is ever named.
  */
 export type AnnotateTarget =
-  | { scope: 'day_metric', localDate: string, metric: string }
+  // `replaces` is the override the page showed on a day of nutrition, the one target on which a new
+  // override takes the place of the last (OverrideStore.put). Anywhere else there is none to name.
+  | { scope: 'day_metric', localDate: string, metric: string, replaces?: string | null }
   | { scope: 'sample', localDate: string, metric: string, sourceId: string, utcMs: number, n: number }
   // The workout page's own target. It carries localDate because the note action writes against a
   // day whatever the target named, exactly as the other two variants do, and sessionId because
@@ -138,9 +140,20 @@ export function AnnotatePanel({ target, words, onClose }: {
         ? sessionTarget(target.sessionId)
         : sampleTarget({ source: target.sourceId, metric: target.metric, utcMs: target.utcMs })
 
+  // A day of nutrition alone takes a second override in place of the first.
+  const isReplaceable = target.scope === 'day_metric' && target.metric === 'nutrition'
+  const [expected, setExpected] = useState(target.scope === 'day_metric' ? target.replaces ?? null : null)
+  // Saved, with numbers that have not caught up.
+  const [saved, setSaved] = useState<{ reason: string, value: string | null } | null>(null)
+  const isSaved = saved !== null
+  const [isRefused, setIsRefused] = useState(false)
+  // What was written of a workout's copies, over every try.
+  const copies = useRef({ any: false, applied: true })
+  const isDone = isRefused || (isSaved && !isReplaceable)
+
   const canSubmit =
-    action === 'exclude' ? reason.trim() !== '' :
-    action === 'correct' ? reason.trim() !== '' && correctedValue.trim() !== '' :
+    action === 'exclude' ? !isDone && reason.trim() !== '' :
+    action === 'correct' ? !isDone && reason.trim() !== '' && correctedValue.trim() !== '' :
     // Held until the stored note is known: while it is loading or failed the field shows empty, and
     // a submit would PUT over a note the reader has not seen.
     action === 'note' ? noteBody.trim() !== '' && !dayNote.isPending && !dayNote.isError :
@@ -148,12 +161,13 @@ export function AnnotatePanel({ target, words, onClose }: {
 
   const mutation = action === 'note' ? writeNote : action === 'event' ? writeEvent : writeOverride
   const busy = mutation.isPending
+  const isFailed = mutation.isError && !isOverrideChanged(mutation.error)
 
-  // Sticks around after a successful exclude or correct until a later write replaces it, which is
-  // what lets the note below survive a reader switching tabs to look at the other actions without
-  // losing the one message this whole distinction exists to show.
-  const overrideResult = writeOverride.data ?? null
-  const notYetApplied = overrideResult !== null && overrideResult.applied === false
+  const refuse = (error: unknown): void => { if (isOverrideChanged(error)) setIsRefused(true) }
+  const finish = (applied: boolean, value: string | null): void => {
+    if (applied) onClose()
+    else setSaved({ reason, value })
+  }
 
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -176,9 +190,8 @@ export function AnnotatePanel({ target, words, onClose }: {
 
   // Text a close would lose. Not what is stored already: the day's note as it was, or the reason and
   // the value of a write that is saved and waits for its numbers.
-  const saved = overrideResult === null ? undefined : writeOverride.variables
   const hasUnsavedText = (reason.trim() !== '' && reason !== saved?.reason)
-    || (correctedValue !== '' && Number(correctedValue) !== saved?.correctedValue)
+    || (correctedValue !== '' && correctedValue !== saved?.value)
     || (noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== existingNote?.body)
     || `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== `${target.localDate}T12:00`
 
@@ -221,23 +234,34 @@ export function AnnotatePanel({ target, words, onClose }: {
         targetKey,
         ...(target.scope === 'session' ? (target.alsoSessionIds ?? []).map((id) => sessionTarget(id)) : []),
       ]
-      const writeFrom = (at: number, appliedSoFar: boolean): void => {
-        writeOverride.mutate({ scope: target.scope, targetKey: keys[at]!, action: 'exclude', reason }, {
+      const writeFrom = (at: number): void => {
+        const next = (): void => {
+          if (at + 1 < keys.length) writeFrom(at + 1)
+          else finish(copies.current.applied, null)
+        }
+        writeOverride.mutate({ scope: target.scope, targetKey: keys[at]!, action: 'exclude', reason, replaces: expected }, {
           onSuccess: (result) => {
-            const applied = appliedSoFar && result.applied
-            if (at + 1 < keys.length) writeFrom(at + 1, applied)
-            else if (applied) onClose()
+            copies.current = { any: true, applied: copies.current.applied && result.applied }
+            if (isReplaceable) setExpected(result.id)
+            next()
+          },
+          onError: (error) => {
+            // A session holds nothing but an exclusion, so a copy that has one is done. By what the
+            // server holds and not by position: the copies come in another order once one is written.
+            const isLast = at + 1 === keys.length
+            if (keys.length > 1 && isOverrideChanged(error) && (!isLast || copies.current.any)) next()
+            else refuse(error)
           },
         })
       }
-      writeFrom(0, true)
+      writeFrom(0)
     } else if (action === 'correct' && target.scope !== 'day' && targetKey !== null) {
       // Reachable only when actionsFor offered this segment, which only happens at sample scope
       // (target.n === 1), so target.scope is always 'sample' here; OverrideStore.validate would
       // 400 a correct write at any other scope regardless.
       writeOverride.mutate(
-        { scope: target.scope, targetKey, action: 'correct', correctedValue: Number(correctedValue), reason },
-        { onSuccess: (result) => { if (result.applied) onClose() } },
+        { scope: target.scope, targetKey, action: 'correct', correctedValue: Number(correctedValue), reason, replaces: null },
+        { onSuccess: (result) => finish(result.applied, correctedValue), onError: refuse },
       )
     } else if (action === 'note') {
       writeNote.mutate({ localDate: target.localDate, body: noteBody }, { onSuccess: onClose })
@@ -387,7 +411,13 @@ export function AnnotatePanel({ target, words, onClose }: {
             </>
           )}
 
-          {mutation.isError && <p className="form-error" role="alert">{t('annotate.saveFailed')}</p>}
+          {(isFailed || (mutation === writeOverride && isRefused)) && (
+            <p className="form-error" role="alert">
+              {isFailed ? t('annotate.saveFailed')
+                : isReplaceable ? t('annotate.dayChanged')
+                  : t('annotate.alreadyCorrected', { page: t('account.title'), list: t('settings.overrides.title') })}
+            </p>
+          )}
 
           <div role="status">
             {saysUnsaved && hasUnsavedText && <p className="annotate-note">{t('annotate.notSaved')}</p>}
@@ -401,7 +431,7 @@ export function AnnotatePanel({ target, words, onClose }: {
           </div>
         </form>
 
-        {notYetApplied && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
+        {isSaved && !isRefused && !(isFailed && mutation === writeOverride) && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
       </div>
     </dialog>
   )

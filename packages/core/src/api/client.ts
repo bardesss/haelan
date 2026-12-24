@@ -10,6 +10,8 @@ import type { RateLimiter } from '../sync/runJob.ts'
 const API_ROOT = 'https://health.googleapis.com/v4'
 const PAGE_SIZE = 10_000
 const MAX_ATTEMPTS = 5
+// How often one request may get no answer at all before that is thrown.
+const MAX_UNANSWERED = 2
 const BASE_BACKOFF_MS = 500
 // A Retry-After beyond this is not waited out inside a sync run: the caller gets a RateLimitedError
 // at once and the next run asks again.
@@ -61,7 +63,7 @@ export interface ListResult {
   /**
    * The status of the most recent response that triggered a backoff, or null if none did.
    * Null with `attempts` above `pagesFetched` means the retries were on the token endpoint,
-   * which answers with no data plane status of its own.
+   * which answers with no data plane status of its own, or on a request that got no answer at all.
    */
   lastRetriedStatus: number | null
 }
@@ -105,6 +107,12 @@ function retryAfterMs(header: string | null, nowMs: number): number | null {
   if (/^\d+$/.test(value)) return Math.min(Number(value) * 1000, Number.MAX_SAFE_INTEGER)
   const at = Date.parse(value)
   return Number.isNaN(at) ? null : Math.max(0, at - nowMs)
+}
+
+// Name and message only: the request URL and token stay out of the record.
+function networkError(err: unknown): TransientError {
+  const detail = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error'
+  return new TransientError(`network: ${detail}`, { cause: err })
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -298,8 +306,8 @@ export class HealthClient {
   /**
    * Asks for one entry by its Google name. Nothing is archived: a rebuild replays every archived
    * 200 as a list page. A spent rate limit and a revoked connection are thrown, since they say
-   * nothing about this entry and the next one would fare no better. Any other throw, such as a body
-   * that broke off, gives no answer about the entry either.
+   * nothing about this entry and the next one would fare no better. A body that breaks off is retried
+   * like a 5xx, and is 'unclear' when every attempt ends that way.
    */
   async askDataPoint(input: { personId: string, dataType: DataType, name: string }): Promise<PointAnswer> {
     const { dataType: t, name } = input
@@ -334,6 +342,7 @@ export class HealthClient {
     let lastBody = ''
     let attempts = 0
     let retriedStatus: number | null = null
+    let unanswered = 0
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       attempts++
@@ -368,18 +377,33 @@ export class HealthClient {
       } catch (err) {
         // A rejection here is the network (fetch TypeError, DNS, timeout), never a verdict on
         // the day being fetched. Raised as transient so sync does not count it toward skipping
-        // the window. Name and message only: the request URL and token stay out of the record.
-        const detail = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error'
-        throw new TransientError(`network: ${detail}`, { cause: err })
+        // the window. Tried once more and no oftener: one retry covers a short drop, and a long
+        // outage must not make a sync slow.
+        unanswered++
+        if (unanswered === MAX_UNANSWERED || attempt === MAX_ATTEMPTS - 1) throw networkError(err)
+        await this.#deps.sleep(this.backoffMs(attempt))
+        continue
       }
       lastStatus = res.status
-      lastBody = await res.text()
+      const retriable = res.status === 429 || res.status >= 500
+      try {
+        lastBody = await res.text()
+      } catch (err) {
+        // The connection dropped after the headers. A 429 or 5xx is retried on its status below and
+        // needs no body. Any other answer is incomplete, so it is asked for again.
+        lastBody = ''
+        if (!retriable) {
+          if (attempt === MAX_ATTEMPTS - 1) throw networkError(err)
+          retriedStatus = res.status
+          await this.#deps.sleep(this.backoffMs(attempt))
+          continue
+        }
+      }
 
       // Contract evidence, a shape or filter Google changed, only ever arrives on a terminal
       // response, so only a terminal response reaches the archive call in listDataPoints. A
       // retriable status here is transient infrastructure noise, not schema drift, and is
       // deliberately left unarchived; sync_state.last_error is its home instead.
-      const retriable = res.status === 429 || res.status >= 500
       if (!retriable) return { body: lastBody, status: lastStatus, attempts, retriedStatus }
       retriedStatus = res.status
 
