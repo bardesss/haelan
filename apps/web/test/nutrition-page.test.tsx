@@ -471,7 +471,7 @@ describe('the focus, through "Exclude the day or add a note"', () => {
     expectFocusRoundTrip(() => {
       if (opener() === rowOf(DAY)) press(opener())
       else tapBar(metric === 'nutrition' ? HERO_CHART : DRINKS_CHART, DAY)
-      act(() => { button('Exclude or add a note')!.click() })
+      act(() => { button('Exclude the day or add a note')!.click() })
     }, () => (opener() === rowOf(DAY) ? opener() : opener().closest('.chart-keys')!.querySelector('[tabindex="0"]')))
   })
 
