@@ -11,6 +11,8 @@ import { queryKeys } from '../../api/queryKeys.js'
 import { overridesPath, useRemoveOverride } from '../../data/useAnnotations.js'
 import type { StoredOverride } from '../../data/useAnnotations.js'
 import { metricName } from '../../data/metricName.js'
+import { useSourceNames } from '../../data/useSourceNames.js'
+import type { SourceNames } from '../../data/useSourceNames.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { EmptyState } from '../../components/EmptyState.js'
@@ -82,7 +84,7 @@ interface TargetInfo {
  * locally and turned into an honest "could not be read" cell, not a blank row and not the raw
  * JSON the key is actually stored as.
  */
-function targetInfo(t: Translate, language: string, item: StoredOverride): TargetInfo {
+function targetInfo(t: Translate, language: string, item: StoredOverride, names: SourceNames): TargetInfo {
   try {
     if (item.scope === 'day_metric') {
       const { localDate, metric } = parseDayMetricTarget(item.targetKey)
@@ -91,7 +93,9 @@ function targetInfo(t: Translate, language: string, item: StoredOverride): Targe
     if (item.scope === 'sample') {
       const { source, metric, utcMs } = parseSampleTarget(item.targetKey)
       return {
-        target: t('settings.overrides.target.sample', { metric: metricName(t, metric), source }),
+        // The metric alone until the names are in: nameOf would answer the raw id for that moment.
+        target: names.isPending ? metricName(t, metric)
+          : t('settings.overrides.target.sample', { metric: metricName(t, metric), source: names.nameOf(source) }),
         date: new Date(utcMs).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
         unreadable: false,
         metric,
@@ -182,6 +186,7 @@ function actionText(t: Translate, language: string, item: StoredOverride, metric
 export function OverrideList() {
   const { t, i18n } = useTranslation()
   const query = useOverridesList()
+  const names = useSourceNames()
   const removeOverride = useRemoveOverride()
   const items = query.data?.items ?? []
   const removedNotApplied = removeOverride.data?.applied === false
@@ -207,7 +212,7 @@ export function OverrideList() {
             </thead>
             <tbody>
               {items.map((item) => {
-                const info = targetInfo(t, i18n.language, item)
+                const info = targetInfo(t, i18n.language, item, names)
                 const date = dateText(t, info)
                 const scope = t(`settings.overrides.scope.${item.scope}`)
                 const removing = removeOverride.isPending && removeOverride.variables?.overrideId === item.id

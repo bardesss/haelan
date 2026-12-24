@@ -1280,7 +1280,8 @@
       "heatmap": {
         "label": "Stappen per dag",
         "caption": "elke dag {{period}} · een vakje per dag, een kolom per week · tik op een dag om hem te openen",
-        "captionGood": "elke dag {{period}} · een vakje per dag, een kolom per week · ✦ je drukste dag · tik op een dag om hem te openen"
+        "captionGood": "elke dag {{period}} · een vakje per dag, een kolom per week · ✦ je drukste dag · tik op een dag om hem te openen",
+        "tap": "Tik op een dag voor de cijfers"
       },
       "more": "Meer over bewegen"
     }

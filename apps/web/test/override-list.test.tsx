@@ -11,7 +11,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { OverrideList } from '../src/pages/settings/OverrideList.js'
 import type { StoredOverride } from '../src/data/useAnnotations.js'
-import { flush } from './flush.js'
+import { flush, pumpUntil } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -287,6 +287,22 @@ describe('every scope renders a complete row', () => {
     // formatting is an ICU detail this test has no business re-implementing.
     expect(date).toBe(new Date(SAMPLE_UTC_MS).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }))
   })
+
+  it.each([['en', 'Heart rate', 'from', 'Remove'], ['nl', 'Hartslag', 'van', 'Verwijder']])(
+    'names the source of a sample row, and shows no id while the names load (%s)', async (lng, metric, from, remove) => {
+      let answer = (_: Response) => {}
+      const names = new Promise<Response>((resolve) => { answer = resolve })
+      mockFetch((url) => url.includes('/sources') ? names : respond(200, { items: [SAMPLE] }))
+      const c = mount(<OverrideList />, lng)
+      await pumpUntil(() => rows().length > 0, 'the list')
+      expect(cells(rows()[0]!)[1]).toBe(metric)
+      expect(html()).not.toContain('watch')
+      answer(respond(200, { items: [{ id: 'watch', externalId: 'x', displayName: 'Pixel', alias: 'My watch', name: 'My watch' }] }))
+      await flush(c, html)
+      expect(cells(rows()[0]!)[1]).toBe(`${metric} ${from} My watch`)
+      const label = rows()[0]!.querySelector('button')!.getAttribute('aria-label')!
+      expect(label).toContain(`${remove} ${metric} ${from} My watch`)
+    })
 
   // The scope this task exists for: nothing before it could show a session scoped row at all.
   it('shows a session row with its session id, and says plainly that it carries no date', async () => {

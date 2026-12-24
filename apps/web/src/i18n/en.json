@@ -1280,7 +1280,8 @@
       "heatmap": {
         "label": "Steps per day",
         "caption": "every day {{period}} · a square per day, a column per week · tap a day to open it",
-        "captionGood": "every day {{period}} · a square per day, a column per week · ✦ your busiest day · tap a day to open it"
+        "captionGood": "every day {{period}} · a square per day, a column per week · ✦ your busiest day · tap a day to open it",
+        "tap": "Tap a day to see its figures"
       },
       "more": "More about moving"
     }
