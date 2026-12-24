@@ -8,23 +8,31 @@ import type { Household, Reading } from './sharedReadingsHarness.ts'
 //   SHARED_READINGS_SERIES=250 SHARED_READINGS_FROM=1000 pnpm vitest run packages/core/test/shared-readings-random.test.ts
 const COUNT = Number(process.env.SHARED_READINGS_SERIES ?? 0)
 const FROM = Number(process.env.SHARED_READINGS_FROM ?? 0)
-// Without that, a few that each fail when a part of the rebuild is left out: 30 and 49 the deletions
-// in their order, 28 and 57 the repeated answers, 2 and 5 the deletions that ended.
-const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [2, 5, 28, 30, 49, 57]
+// Without that, a few that each fail when a part of the rebuild is left out: 5, 36, 77 and 79 the
+// deletions in their order, 5 and 36 the repeated answers, 77 and 79 the deletions that ended, 60, 77
+// and 79 the order of storage, 79 the deletions that turn out to be placed too early, 251 the second
+// record of a heart rate minute.
+const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [5, 36, 60, 77, 79, 251]
 const STEPS = 16
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
 
 const TYPES = ['weight', 'hydration-log', 'heart-rate'] as const
 const TIMES = [MONDAY, '2026-08-17T06:01:00Z', '2026-08-17T06:02:00Z', TUESDAY]
 /** The start of a list filter of each day the entries are on, civil and as an instant. */
 const DAYS = ['2026-08-16T22', '2026-08-17']
 
-/** How often each step comes up. Heart rate comes from the phone alone and always has an id. */
-const PHONE = { upload: 5, uploadTwo: 1, swap: 0.5, sendAgain: 1.5, phoneDeletes: 3, rebuild: 0.5 }
-const EVERYTHING = {
-  ...PHONE, sync: 6, syncFails: 1, reconnect: 0.5, uploadUnnamed: 1, googleHas: 4, googleDeletes: 2,
-  googleHasUnnamed: 1, googleDeletesUnnamed: 0.5,
+/**
+ * How often each step comes up. Google names no heart rate reading, and a sync takes none of that
+ * type away, so what Google deletes there stays.
+ */
+const BOTH = {
+  upload: 5, uploadTwo: 1, swap: 0.5, sendAgain: 1.5, phoneDeletes: 3, rebuild: 0.5, sync: 6, syncFails: 1, reconnect: 0.5,
+  clockJumps: 1.5,
 }
-type Step = keyof typeof EVERYTHING
+const ENTRIES = { ...BOTH, uploadUnnamed: 1, googleHas: 4, googleDeletes: 2, googleHasUnnamed: 1, googleDeletesUnnamed: 0.5 }
+const HEART_RATE = { ...BOTH, googleHasUnnamed: 3, googleDeletesUnnamed: 0.5 }
+type Step = keyof typeof ENTRIES
 
 /** The same numbers from 0 up to 1 for the same seed. */
 function randomFrom(seed: number): () => number {
@@ -51,7 +59,7 @@ async function runSeries(seed: number): Promise<void> {
   const random = randomFrom(seed)
   const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)]!
   const type = TYPES[seed % TYPES.length]!
-  const weights = Object.entries(type === 'heart-rate' ? PHONE : EVERYTHING) as Array<[Step, number]>
+  const weights = Object.entries(type === 'heart-rate' ? HEART_RATE : ENTRIES) as Array<[Step, number]>
   const total = weights.reduce((sum, [, weight]) => sum + weight, 0)
   const nextStep = (): Step => {
     let left = random() * total
@@ -68,16 +76,14 @@ async function runSeries(seed: number): Promise<void> {
   const google = new Map<string, Reading>()
   let googleUnnamed: Reading[] = []
   const sent: Array<Parameters<Household['upload']>[0]> = []
+  let connectedAt = h.now()
 
   const reading = (): Reading => ({
     at: pick(TIMES), value: (type === 'heart-rate' ? 60 : 80_000) + Math.floor(random() * 3) * 10,
     source: random() < 0.85 ? 0 : 1,
   })
   const id = () => pick(['a', 'b', 'c'])
-  const upload = (all: Parameters<Household['upload']>[0]) => {
-    // Two heart rate records in one minute of one upload are stored as one reading with the id of
-    // one of them, so deleting that one takes the minute of the other. Not what this test is about.
-    const readings = type === 'heart-rate' ? all.filter(([, r], i) => all.findIndex(([, o]) => o.at === r.at) === i) : all
+  const upload = (readings: Parameters<Household['upload']>[0]) => {
     h.upload(readings)
     sent.push(readings)
     for (const [recordId, r] of readings) {
@@ -106,7 +112,15 @@ async function runSeries(seed: number): Promise<void> {
     rebuild: () => h.expectRebuildEqualsLive(),
     sync: () => h.sync(),
     syncFails: () => h.sync(pick(DAYS)),
-    reconnect: () => h.reconnect(),
+    reconnect: () => {
+      h.reconnect()
+      connectedAt = h.now()
+    },
+    clockJumps: () => {
+      const by = pick([1, 0.3, 0.02]) * (random() < 0.5 ? 1 : -1) * DAY_MS
+      // Google is not asked for a day that has yet to come.
+      if (h.now() + by > Date.parse(TUESDAY) + HOUR_MS) h.moveClock(by)
+    },
     uploadUnnamed: () => upload([[null, reading()]]),
     googleHas: () => {
       const [entry, r] = [id(), reading()]
@@ -140,13 +154,17 @@ async function runSeries(seed: number): Promise<void> {
       await take[step]()
     }
 
-    if (type !== 'heart-rate') {
-      steps.push('sync', 'sync')
-      await h.sync()
-      await h.sync()
-      const rows = h.archivedRows()
-      await h.sync()
-      expect(h.archivedRows(), 'a sync without news archives nothing').toBe(rows)
+    steps.push('sync', 'sync')
+    await h.sync()
+    await h.sync()
+    const [windows, before] = [h.archivedWindows(), h.now()]
+    await h.sync()
+    // With the clock before the connection, every answer could still be of another account.
+    if (before - HOUR_MS > connectedAt) {
+      // Past midnight there is another day to ask for, once.
+      const asked = new Set(windows)
+      const again = h.archivedWindows().slice(windows.length).filter((w) => asked.has(w) || !asked.add(w))
+      expect(again, 'a sync without news archives nothing again').toEqual([])
     }
     const stored = h.readings().map((r) => r.slice(0, r.lastIndexOf(' ')))
     for (const r of [...[...phone.values()].flat(), ...google.values(), ...googleUnnamed]) {

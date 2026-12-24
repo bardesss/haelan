@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { downsampleToMinute } from '../src/api/downsample.ts'
+import { recordIdsOf } from '../src/api/mapSamples.ts'
 import type { SampleRow } from '../src/api/mapSamples.ts'
 
 const at = (seconds: number, value: number): SampleRow => ({
@@ -9,9 +10,9 @@ const at = (seconds: number, value: number): SampleRow => ({
 })
 
 describe('downsampleToMinute', () => {
-  it('keeps the record id of a minute first reading on every aggregate', () => {
+  it('keeps the id of every record in a minute on each aggregate', () => {
     const out = downsampleToMinute([{ ...at(0, 60), recordId: 'hc-hr-1' }, { ...at(10, 62), recordId: 'hc-hr-2' }])
-    expect(out.map((r) => r.recordId)).toEqual(['hc-hr-1', 'hc-hr-1', 'hc-hr-1', 'hc-hr-1'])
+    expect(out.map((r) => recordIdsOf(r))).toEqual(Array.from({ length: 4 }, () => ['hc-hr-1', 'hc-hr-2']))
   })
 
   it('turns a minute of readings into min, mean and max', () => {
