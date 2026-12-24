@@ -16,7 +16,7 @@ import { dayTooltip } from '../src/charts/dayTooltip.js'
 
 // The trend strip, stubbed so a test can read what it was handed (recovery.test.tsx's idiom).
 type SparklineProps = {
-  label: string, values: (number | null)[], labels: string[], reference?: { values: (number | null)[], label: string }
+  label: string, values: (number | null)[], labels: string[], names?: { words: readonly string[] }, reference?: { values: (number | null)[], label: string }
   baseline?: { low: number, high: number }, bandLabels?: { low: string, high: string }
   rangeLabels?: { low: number, high: number, lowText: string, highText: string }
 }
@@ -225,6 +225,7 @@ describe('the body age page', () => {
     expect(strip.values).toEqual([33.0, 33.4, null, null, 34.6])
     expect(strip.reference?.values).toEqual([38.0, 38.1, null, null, 38.4])
     expect(strip.labels).toEqual(['2026-05-31', '2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30'])
+    expect(strip.names?.words).toEqual(['May 2026', 'June 2026', 'July 2026', 'August 2026', 'September 2026'])
   })
 
   it('hides the pace, the change, the youngest, the carrier and the most room when each is missing', async () => {
@@ -331,16 +332,16 @@ describe('the strip\'s reference line', () => {
   const format = (value: number | null, absent: string) => (value === null ? absent : String(value))
 
   it('gets a column of its own in the accessible table', () => {
-    const rows = dayTableRows({ values: [34.4, 34.6], labels: ['2026-08-31', '2026-09-30'], excluded: [], annotations: [], format, t, reference: [38.3, 38.4] })
-    expect(rows.map((row) => row.slice(0, 3))).toEqual([['2026-08-31', '34.4', '38.3'], ['2026-09-30', '34.6', '38.4']])
+    const rows = dayTableRows({ values: [34.4, 34.6], labels: ['2026-08-31', '2026-09-30'], names: ['August 2026', 'September 2026'], excluded: [], annotations: [], format, t, reference: [38.3, 38.4] })
+    expect(rows.map((row) => row.slice(0, 3))).toEqual([['August 2026', '34.4', '38.3'], ['September 2026', '34.6', '38.4']])
   })
 
   it('gets a line of its own in the tooltip, under its label', () => {
     const html = dayTooltip({
-      values: [34.4, 34.6], labels: ['2026-08-31', '2026-09-30'], excluded: [], annotations: [], marks: { atValue: [], atDate: [] },
+      values: [34.4, 34.6], labels: ['2026-08-31', '2026-09-30'], names: ['August 2026', 'September 2026'], excluded: [], annotations: [], marks: { atValue: [], atDate: [] },
       trend: undefined, hasTrend: false, episodic: false, unit: 'Body age', format, t,
       reference: { values: [38.3, 38.4], label: 'Calendar age' },
     }, { componentType: 'series', dataIndex: 1 })
-    expect(html.split('<br/>')).toEqual(['2026-09-30', 'Body age: 34.6', 'Calendar age: 38.4'])
+    expect(html.split('<br/>')).toEqual(['September 2026', 'Body age: 34.6', 'Calendar age: 38.4'])
   })
 })

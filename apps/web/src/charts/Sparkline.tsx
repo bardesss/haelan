@@ -6,8 +6,10 @@ import { verdictTone } from './base.js'
 import type { Annotation, PointJudged, PointStanding } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
+import { usePointWords } from './pointName.js'
+import type { PointNames } from './pointName.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatMetricValue } from '../format.js'
+import { formatMetricValue } from '../format.js'
 import { METRICS } from '@haelan/core/metrics'
 import { dayTooltip, notedTooltipPosition } from './dayTooltip.js'
 import { usePointNotes } from './pointNotes.js'
@@ -160,7 +162,7 @@ const isLone = (stretch: readonly (number | null)[]): boolean => stretch.filter(
 
 // No grid or ticks: a sparkline is a shape, not a chart to consult; the table carries the numbers it stands in for.
 export function Sparkline({
-  values, labels, label, unit, metric, formatValue, baseline, bandLabels, height = 34, annotations = EMPTY, excluded = EMPTY,
+  values, labels, names, label, unit, metric, formatValue, baseline, bandLabels, height = 34, annotations = EMPTY, excluded = EMPTY,
   onPointClick, episodic = false, trend, lastYear, tableToggle = true, dots = false, pointStandings = EMPTY, pointJudged = EMPTY, dotTones = true, pointMarks = EMPTY, opensDay, bands, pointIds,
   inverse = false, standingUnit, spans, reference, rangeLabels, breaks = EMPTY, straightTrend = false,
 }: {
@@ -177,6 +179,9 @@ export function Sparkline({
   // day the reader acted on.
   values: (number | null)[]
   labels: string[]
+  // What to call the points where they are not days, a strip of weeks or months; the labels are each
+  // point's first day otherwise, a key and never read. A caller keeps it memoised, as `labels`.
+  names?: PointNames
   label: string
   // The accessible table's second column header (already-translated display text, e.g. "steps"),
   // not a unit code: kept separate from `metric` below because a header string and a catalogue
@@ -333,6 +338,7 @@ export function Sparkline({
 }) {
   const { t, i18n } = useTranslation()
   const pointNotes = usePointNotes()
+  const words = usePointWords(labels, names, i18n.language)
 
   // Memoised, and read by both `build` and `onClick`: `build` maps over these arrays to produce the
   // echarts entries, and a click on one of those entries indexes straight back into them, so the
@@ -372,7 +378,7 @@ export function Sparkline({
   const pointIdsRef = useRef(pointIds)
   useLayoutEffect(() => {
     tooltipRef.current = {
-      values, labels, excluded, annotations, marks, trend, hasTrend, episodic, unit, format, t, lastYear: comparing ? lastYear : undefined,
+      values, labels, names: words, excluded, annotations, marks, trend, hasTrend, episodic, unit, format, t, lastYear: comparing ? lastYear : undefined,
       reference: referenced, pointNotes,
     }
     opensRef.current = opensDay
@@ -621,7 +627,7 @@ export function Sparkline({
     // `labels` as well; the first is a fact about today's call sites, not about this component.
     // Memoise `labels` separately anywhere and the bug returns with every test green.
     // Listing it makes the safety this chart's own, at no cost: `marks` already changes with it.
-  }), [values, labels, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, stretches, straightTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, loneRoom, shifts])
+  }), [values, labels, words, baseline, edgeLabels, widenTo, bandLabelMargin, marks, episodic, trend, hasTrend, stretches, straightTrend, comparing, lastYear, referenced, dots, pointStandings, pointJudged, dotTones, pointMarks, ringed, edge, latest, bands, inverse, spans, lone, loneLastYear, loneRoom, shifts])
 
   // The day already shown is not a point to act on when this strip opens days (`opensDay`).
   const current = opensDay?.current
@@ -641,8 +647,8 @@ export function Sparkline({
   const describe = useCallback((event: ECElementEvent) => {
     const point = pointOf(event)
     const date = dayPointDate(labels, marks, event)
-    return point === undefined || point === current || date === undefined ? undefined : formatLocalDate(date, i18n.language)
-  }, [pointOf, labels, marks, i18n.language, current])
+    return point === undefined || point === current || date === undefined ? undefined : words[labels.indexOf(date)]
+  }, [pointOf, labels, words, marks, current])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
   // above bottoms out in `onPointClick?.(...)`, so handing useChart a pair it can never act on
@@ -660,11 +666,11 @@ export function Sparkline({
           // same canvas-and-table split the band toggle one card away was built to close. Absent
           // (and only then) the columns are exactly what every other caller has always had, so no
           // chart without a trend grows an empty column.
-          columns: [t('charts.columns.date'), unit, ...(hasTrend ? [t('charts.columns.trend')] : []),
+          columns: [t(`charts.columns.${names?.column ?? 'date'}`), unit, ...(hasTrend ? [t('charts.columns.trend')] : []),
             ...(comparing ? [t('charts.columns.lastYear')] : []), ...(referenced ? [referenced.label] : []), t('charts.columns.note')],
           // dayTableRows (base.ts): shared with the bar charts' accessible tables, which need
           // neither the trend column nor the episodic filter, so both default off there.
-          rows: dayTableRows({ values, labels, excluded, annotations, format, t, episodic, trend, hasTrend,
+          rows: dayTableRows({ values, labels, names: words, excluded, annotations, format, t, episodic, trend, hasTrend,
             lastYear: comparing ? lastYear : undefined, reference: referenced?.values, standings: dots ? pointStandings : undefined,
             standingUnit: standingUnit ?? METRICS[metric]?.unit, pointNotes }),
         }} />

@@ -118,6 +118,7 @@ export function BodyAgeHero({ read, current }: { read: BodyAgeRead, current: Bod
       range: { low, high, lowText: formatNumber(low, 1, language, t('common.absent')), highText: formatNumber(high, 1, language, t('common.absent')) },
       values: slots.map((slot) => slot.month?.bodyAge ?? null),
       labels: slots.map((slot) => slot.label),
+      names: { words: slots.map((slot) => monthAndYear(slot.label.slice(0, 7), language)) },
       // Null in the gaps too; Sparkline joins its reference line across them, the readings it breaks.
       reference: { values: slots.map((slot) => slot.month?.calendarAge ?? null), label: t('bodyAge.hero.calendarAge') },
       marks: slots.map((slot) => (slot.month !== null && slot.month.month === youngest ? 'good' as const : undefined)),
@@ -141,7 +142,7 @@ export function BodyAgeHero({ read, current }: { read: BodyAgeRead, current: Bod
         {strip !== null && (
           <div className="dash-lead-strip period-hero-strip">
             <BasisContext.Provider value={verdictId}>
-              <Sparkline values={strip.values} labels={strip.labels} label={label} unit={label} metric="body_age"
+              <Sparkline values={strip.values} labels={strip.labels} names={strip.names} label={label} unit={label} metric="body_age"
                 formatValue={formatValue} reference={strip.reference} pointMarks={strip.marks}
                 rangeLabels={strip.range}
                 height={64} dots tableToggle={false} />

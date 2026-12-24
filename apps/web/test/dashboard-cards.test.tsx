@@ -858,8 +858,8 @@ describe('WeekCard', () => {
   // the same way the row's own figures print (a plain count, no unit).
   it('gives the steps strip\'s bars their day and value in words', () => {
     const html = renderWeek()
-    expect(html).toContain('aria-label="Thursday, September 17: Steps 8,900"')
-    expect(html).toContain('aria-label="Wednesday, September 23: Steps 4,820"')
+    expect(html).toContain('aria-label="Sep 17, 2026: Steps 8,900"')
+    expect(html).toContain('aria-label="Sep 23, 2026: Steps 4,820"')
   })
 
   // The active minutes row formats each bar's value the way its own per-day figure prints
@@ -868,7 +868,7 @@ describe('WeekCard', () => {
     const g = { ...glanceBody(), week: { steps: null, activeMinutes: { perDay: 30, days: 6, total: 180 }, asleep: null },
       day: { ...glanceBody().day, activeMinutes: { ...glanceBody().day.activeMinutes, strip: glanceBody().day.steps.strip.map((d) => ({ ...d, value: d.value === null ? null : 30 })) } } }
     const html = renderWeek({ glance: g })
-    expect(html).toContain('aria-label="Thursday, September 17: Active 30 min"')
+    expect(html).toContain('aria-label="Sep 17, 2026: Active 30 min"')
   })
 
   // A finished day's week counts that day too (the server's weekOfFinished for every row), so the
@@ -937,10 +937,10 @@ describe('the strips open their days', () => {
 describe('WeekCard opens a bar\'s day', () => {
   it('names each bar in words and opens it, except the day shown', () => {
     const html = renderWeek({ onOpenDay: vi.fn() })
-    expect(html).toContain('aria-label="Open Thursday, September 17: Steps 8,900"')
+    expect(html).toContain('aria-label="Open Sep 17, 2026: Steps 8,900"')
     // The last bar is the day shown: named, but not a button.
-    expect(html).toContain('<span class="week-bar-slot" role="img" aria-label="Wednesday, September 23: Steps 4,820"')
-    expect(html).not.toContain('aria-label="Open Wednesday, September 23')
+    expect(html).toContain('<span class="week-bar-slot" role="img" aria-label="Sep 23, 2026: Steps 4,820"')
+    expect(html).not.toContain('aria-label="Open Sep 23, 2026')
     expect(html).not.toContain('<title>')
   })
 

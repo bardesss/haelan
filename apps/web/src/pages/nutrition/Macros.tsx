@@ -25,7 +25,7 @@ export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'm
   const rows = useMemo(() => (macros === null ? [] : PARTS.map((part) => {
     const figure = macros[part]
     const label = t(`nutrition.period.macros.${part}`)
-    return { part, figure, label, strip: stripOf(figure, label, (value) => formatFigureValue(figure, value, language, t)) }
+    return { part, figure, label, strip: stripOf(figure, label, language, (value) => formatFigureValue(figure, value, language, t)) }
   })), [macros, language, t])
   if (macros === null) return null
 
@@ -68,11 +68,11 @@ export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'm
 }
 
 /** The figure's points against their own usual, their dots plain whatever side of it they are on. */
-function stripOf(figure: PeriodFigure, label: string, format: (value: number) => string): FigureRowStrip | undefined {
-  const drawn = periodStripOf(figure)
+function stripOf(figure: PeriodFigure, label: string, language: string, format: (value: number) => string): FigureRowStrip | undefined {
+  const drawn = periodStripOf(figure, language)
   if (drawn === null) return undefined
   return {
-    values: drawn.values, labels: drawn.labels, bands: drawn.bands, metric: figure.metric, unit: label,
+    values: drawn.values, labels: drawn.labels, names: drawn.names, bands: drawn.bands, metric: figure.metric, unit: label,
     pointStandings: drawn.pointStandings, pointJudged: drawn.pointJudged, dotTones: false,
     formatValue: (value, absent) => (value === null ? absent : format(value)),
   }

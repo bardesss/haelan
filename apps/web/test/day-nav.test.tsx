@@ -295,7 +295,7 @@ describe('the dashboard header, a past day', () => {
   it('opens the day of a week bar', async () => {
     const { restore } = await mountPage({ '2026-09-22': pastGlance(), '2026-09-20': { ...pastGlance(), today: '2026-09-20' } })
     try {
-      act(() => { container!.querySelector<HTMLButtonElement>('button[aria-label="Open Sunday, September 20: Steps 8,300"]')!.click() })
+      act(() => { container!.querySelector<HTMLButtonElement>('button[aria-label="Open Sep 20, 2026: Steps 8,300"]')!.click() })
       expect(window.location.search).toBe('?day=2026-09-20')
     } finally { restore() }
   })

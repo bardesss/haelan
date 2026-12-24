@@ -17,7 +17,3 @@ export function overPresent<T>(group: readonly T[], pick: (day: T) => number | n
   const present = group.map(pick).filter((value): value is number => value !== null)
   return present.length === 0 ? null : reduce(present)
 }
-
-/** What names a range chart's point in its tooltip and table: a day's date, a week's first and last day. */
-export const pointName = (point: { date: string, to?: string }): string =>
-  (point.to === undefined ? point.date : `${point.date} – ${point.to}`)

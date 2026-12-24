@@ -149,7 +149,7 @@ describe('the oxygen saturation range card', () => {
     await show(<Spo2RangeCard {...MONTH_PROPS} onDayClick={(date) => opened.push(date)} />)
     expect(meanDrawn()).toEqual(AUGUST.map(() => 96))
     expect(xLabels()).toEqual(['1', '8', '15', '22', '29'])
-    expect(tableRows()[0]).toEqual(['2026-08-01', '93.0', '96.0', '99.0', '100', ''])
+    expect(tableRows()[0]).toEqual(['Aug 1, 2026', '93.0', '96.0', '99.0', '100', ''])
     clickMean(3)
     expect(opened).toEqual(['2026-08-04'])
   })
@@ -157,7 +157,7 @@ describe('the oxygen saturation range card', () => {
   it('names an excluded day on a month', async () => {
     stubFetch(AUGUST.filter((date) => date !== '2026-08-04'))
     await show(<Spo2RangeCard {...MONTH_PROPS} excluded={['2026-08-04']} annotations={[{ date: '2026-08-04', text: 'Loose strap' }]} />)
-    expect(tableRows()[3]).toEqual(['2026-08-04', 'excluded', 'excluded', 'excluded', 'excluded', 'excluded, Loose strap'])
+    expect(tableRows()[3]).toEqual(['Aug 4, 2026', 'excluded', 'excluded', 'excluded', 'excluded', 'excluded, Loose strap'])
   })
 
   it('draws a point a week on a year, which opens nothing and carries no exclusion', async () => {
@@ -168,7 +168,7 @@ describe('the oxygen saturation range card', () => {
       excluded={['2025-03-03']} annotations={[{ date: '2025-03-03', text: 'Loose strap' }]} />)
     expect(meanDrawn()).toHaveLength(53)
     expect(xLabels()).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
-    expect(tableRows()[1]).toEqual(['2025-01-06 – 2025-01-12', '93.0', '96.0', '99.0', '700', ''])
+    expect(tableRows()[1]).toEqual(['Jan 6\u2009–\u200912, 2025', '93.0', '96.0', '99.0', '700', ''])
     expect(table().textContent).not.toContain('excluded')
     expect(table().textContent).not.toContain('Loose strap')
     clickMean(3)

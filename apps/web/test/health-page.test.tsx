@@ -8,6 +8,7 @@ import { Health } from '../src/pages/Health.js'
 import type { Sparkline } from '../src/charts/Sparkline.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { I18nProvider } from '../src/i18n/index.js'
+import { formatLocalDateRange } from '../src/format.js'
 import type { HealthPeriodData, PeriodFigure } from '../src/data/periodTypes.js'
 import { HEALTH_PERIOD_MONTH, HEALTH_PERIOD_YEAR } from './fixtures/healthPeriod.js'
 import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
@@ -297,15 +298,23 @@ describe('the Health page: the hero', () => {
   // A new device can raise the count, so a day's count never stands without what it is out of.
   it('says out of how many a day\'s count is, in the strip\'s table and its tooltip\'s text, and a week\'s average alone', async () => {
     await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
-    expect(tableRow(HERO, '2026-08-13')[0]).toBe('4 of 5')
-    expect(tableRow(HERO, '2026-08-08')[0]).toBe('no reading')
+    expect(tableRow(HERO, 'Aug 13, 2026')[0]).toBe('4 of 5')
+    expect(tableRow(HERO, 'Aug 8, 2026')[0]).toBe('no reading')
     const index = HEALTH_PERIOD_MONTH.hero.daily.findIndex((point) => point.from === '2026-08-13')
     expect(sparklines.get(HERO)!.formatValue!(4, '-', index)).toBe('4 of 5')
     await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH, 'nl')
-    expect(tableRow(HERO_NL, '2026-08-13')[0]).toBe('4 van 5')
+    expect(tableRow(HERO_NL, '13 aug 2026')[0]).toBe('4 van 5')
     await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
     const week = HEALTH_PERIOD_YEAR.hero.weekly!.find((point) => !Number.isInteger(point.value))!
-    expect(tableRow(HERO, week.from)[0]).toBe(String(week.value))
+    expect(tableRow(HERO, formatLocalDateRange(week.from, week.to, 'en'))[0]).toBe(String(week.value))
+  })
+
+  it('names the oxygen chart\'s period to a screen reader as the app writes dates', async () => {
+    const named = () => container!.querySelector('[role="img"][aria-label*="2026"]')?.getAttribute('aria-label')
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expect(named()).toBe('Daily oxygen saturation minimum, mean and maximum through Aug 1\u2009–\u200931, 2026')
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH, 'nl')
+    expect(named()).toBe('Dagelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in 1–31 aug 2026')
   })
 
   it('marks no day as a good one', async () => {

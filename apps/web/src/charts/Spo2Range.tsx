@@ -6,9 +6,9 @@ import type { DayMarks } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatMetricValue, formatNumber } from '../format.js'
+import { formatMetricValue, formatNumber } from '../format.js'
 import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
-import { pointName } from './weekGroups.js'
+import { pointName } from './pointName.js'
 
 /**
  * A second copy of HeartRateRange's shape, not a rename of it. HeartRateRange names its own
@@ -90,16 +90,16 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
           if (!p) return ''
           if (p.componentType === 'markPoint') {
             const mark = marks.atValue[p.dataIndex]
-            return mark ? tip`${mark.date}<br/>${t('charts.absence.excluded')}` : ''
+            return mark ? tip`${pointName(mark, i18n.language)}<br/>${t('charts.absence.excluded')}` : ''
           }
           if (p.componentType === 'markLine') {
             const mark = marks.atDate[p.dataIndex]
-            return mark ? tip`${mark.date}<br/>${mark.text}` : ''
+            return mark ? tip`${pointName(mark, i18n.language)}<br/>${mark.text}` : ''
           }
           const day = days[p.dataIndex]
           if (!day) return ''
           if (day.mean === null || day.min === null || day.max === null) {
-            return tip`${pointName(day)}<br/>${t('charts.absence.noReading')}`
+            return tip`${pointName(day, i18n.language)}<br/>${t('charts.absence.noReading')}`
           }
           // Every number here goes through formatMetricValue/formatNumber before it ever reaches
           // t(), the same rule hrTooltip.ts states: a raw /series float reaching a reader
@@ -115,7 +115,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
           // to thousands. ?? 0 only guards the type (min/max/mean gate null above, but count is not
           // itself part of that guard) and is never expected to fire in practice.
           const count = day.count ?? 0
-          return tip`${pointName(day)}<br/>${t('charts.spo2Tooltip.mean', { value: mean })}`
+          return tip`${pointName(day, i18n.language)}<br/>${t('charts.spo2Tooltip.mean', { value: mean })}`
             + tip`<br/>${t('charts.spo2Tooltip.range', { min, max })}`
             + tip`<br/>${t('charts.spo2Tooltip.count', { count, amount: formatNumber(count, 0, i18n.language, '') })}`
         },
@@ -169,7 +169,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
   // point a click would have opened.
   const describe = useCallback((event: ECElementEvent) => {
     const date = spo2RangePointDate(days, marks, event)
-    return date === undefined ? undefined : formatLocalDate(date, i18n.language)
+    return date === undefined ? undefined : pointName({ date }, i18n.language)
   }, [days, marks, i18n.language])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
@@ -192,7 +192,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
           // every agg on it leaves together. See HeartRateRange.tsx's own copy of this rule.
           const absent = t(isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
           return [
-            pointName(d),
+            pointName(d, i18n.language),
             formatMetricValue(d.min, 'spo2', i18n.language, absent),
             formatMetricValue(d.mean, 'spo2', i18n.language, absent),
             formatMetricValue(d.max, 'spo2', i18n.language, absent),

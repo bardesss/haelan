@@ -5,6 +5,8 @@ import { chartBase, dayMarks, dayTableRows } from './base.js'
 import { scaleStops } from './tokens.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
+import { usePointWords } from './pointName.js'
+import type { PointNames } from './pointName.js'
 import { useTranslation } from '../i18n/index.js'
 import { formatMetricValue } from '../format.js'
 import { barLabelInterval, barDateLabels, periodAxisMedia, stepAxisMax } from './barAxis.js'
@@ -58,10 +60,12 @@ function clampBand(values: readonly (number | null)[]): (number | null)[] {
  * not invent the wiring.
  */
 export function StackedDailyBars({
-  series, labels, label, unit, axisUnit, metric, height = 130, valueAxis, axis,
+  series, labels, names, label, unit, axisUnit, metric, height = 130, valueAxis, axis,
 }: {
   series: readonly BandSeries[]
   labels: string[]
+  /** For bars that are weeks, their words; memoise it. */
+  names?: PointNames
   label: string
   /** Appended to each band's own name for the accessible table's column headers ("Light (Minutes)"),
    *  the same value-unit DailyBars' prop of this name carries for its own single column. */
@@ -80,6 +84,8 @@ export function StackedDailyBars({
   axis?: PeriodAxis
 }) {
   const { t, i18n } = useTranslation()
+
+  const words = usePointWords(labels, names, i18n.language)
 
   // Clamped once, at the boundary, and read by the series data, the table and the tooltip alike:
   // see clampBand's own comment for why a negative band is clamped rather than drawn, and why that
@@ -121,12 +127,12 @@ export function StackedDailyBars({
           // other day-indexed chart uses, called once per band with that band's own values and
           // name standing in for its `unit` label -- so a line here reads exactly like DailyBars'
           // own single tooltip line would for that band, escaped and translated the same way. Its
-          // result is `"<escaped date><br/><escaped line>"` (no trend, no mark), so the date --
+          // result is `"<escaped name><br/><escaped line>"` (no trend, no mark), so the name --
           // identical across every band, since they all share one `labels` -- is split off and
           // kept from the first band only, and every band contributes just its own line.
           const parts = clamped.map((band) => {
             const full = dayTooltip(
-              { values: band.values, labels, excluded: EMPTY, annotations: EMPTY, marks, trend: undefined,
+              { values: band.values, labels, names: words, excluded: EMPTY, annotations: EMPTY, marks, trend: undefined,
                 hasTrend: false, episodic: false, unit: band.name, format, t },
               { componentType: 'series', dataIndex: index },
             )
@@ -173,7 +179,7 @@ export function StackedDailyBars({
         itemStyle: { color: band.token !== undefined ? tokens[band.token] : stops[index % stops.length] },
       })),
     }
-  }, [clamped, labels, axisUnit, valueAxis, axis, metric, i18n.language, marks, t])
+  }, [clamped, labels, words, axisUnit, valueAxis, axis, metric, i18n.language, marks, t])
 
   const { host, style } = useChart(build, height)
 
@@ -183,18 +189,18 @@ export function StackedDailyBars({
   // date loop below, rather than once per (band, date) pair: `rows` below only ever indexes each
   // band's own precomputed rows by `i`, it never rebuilds one.
   const perBandRows = clamped.map((band) =>
-    dayTableRows({ values: band.values, labels, excluded: EMPTY, annotations: EMPTY, format, t }))
+    dayTableRows({ values: band.values, labels, names: words, excluded: EMPTY, annotations: EMPTY, format, t }))
 
   return (
     <ChartFigure label={label} host={host} style={style}
       table={{
-        columns: [t('charts.columns.date'), ...clamped.map((band) => `${band.name} (${unit})`)],
+        columns: [t(`charts.columns.${names?.column ?? 'date'}`), ...clamped.map((band) => `${band.name} (${unit})`)],
         // One row per date, reassembled from every band's own precomputed rows above into one
         // value column per band. The shape `dayTableRows` itself produces is DailyBars' own
         // single-value-column one; the extension to N columns has to happen here, at the one
         // caller that actually needs it, rather than inside a helper every other day-indexed
         // chart also calls with a single value column of its own.
-        rows: labels.map((date, i) => [date, ...perBandRows.map((bandRows) => bandRows[i]![1]!)]),
+        rows: words.map((word, i) => [word, ...perBandRows.map((bandRows) => bandRows[i]![1]!)]),
       }} />
   )
 }

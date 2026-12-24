@@ -10,6 +10,7 @@ import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import type { ComponentProps } from 'react'
 import { I18nProvider, initI18n } from '../src/i18n/index.js'
+import { formatLocalDate } from '../src/format.js'
 import { WeekBars } from '../src/pages/dashboard/WeekBars.js'
 import { dayTooltip } from '../src/charts/dayTooltip.js'
 import { chartBase, dayMarks } from '../src/charts/base.js'
@@ -48,7 +49,7 @@ function mount(props: Partial<ComponentProps<typeof WeekBars>> = {}) {
 }
 
 function slot(date: string): HTMLElement {
-  const found = container.querySelector<HTMLElement>(`[aria-label*="${new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))}"]`)
+  const found = container.querySelector<HTMLElement>(`[aria-label*="${formatLocalDate(date, 'en')}"]`)
   if (!found) throw new Error(`no bar for ${date}`)
   return found
 }
@@ -63,7 +64,7 @@ function chartTooltip(index: number): string {
   const t = initI18n('en').t as unknown as Parameters<typeof dayTooltip>[0]['t']
   const values = VALUES
   return dayTooltip({
-    values, labels: DATES, excluded: [], annotations: [],
+    values, labels: DATES, names: DATES.map((date) => formatLocalDate(date, 'en')), excluded: [], annotations: [],
     marks: dayMarks({ dates: DATES, values, excluded: [], annotations: [], excludedText: '' }),
     trend: undefined, hasTrend: false, episodic: false, unit: 'Steps',
     format: (v, absent) => (v === null ? absent : format(v)), t,
@@ -91,7 +92,7 @@ describe('a week bar that opens its day', () => {
     act(() => { slot('2026-09-22').focus() })
     expect(tip()!.getAttribute('role')).toBe('tooltip')
     expect(tip()!.innerHTML).toBe(`${chartTooltip(5).replaceAll('<br/>', '<br>')}<br>Open this day`)
-    expect(tip()!.innerHTML).toBe('2026-09-22<br>Steps: 9,840<br>Open this day')
+    expect(tip()!.innerHTML).toBe('Sep 22, 2026<br>Steps: 9,840<br>Open this day')
     act(() => { slot('2026-09-22').blur() })
     expect(tip()).toBeNull()
   })
@@ -99,7 +100,7 @@ describe('a week bar that opens its day', () => {
   it('shows it on hover and hides it when the pointer leaves', () => {
     mount({ onPick: vi.fn() })
     act(() => { slot('2026-09-17').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
-    expect(tip()!.innerHTML).toBe('2026-09-17<br>Steps: 8,900<br>Open this day')
+    expect(tip()!.innerHTML).toBe('Sep 17, 2026<br>Steps: 8,900<br>Open this day')
     act(() => { slot('2026-09-17').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })) })
     expect(tip()).toBeNull()
   })
@@ -107,13 +108,13 @@ describe('a week bar that opens its day', () => {
   it('shows the day shown without the open line, since it opens nothing', () => {
     mount({ onPick: vi.fn() })
     act(() => { slot('2026-09-23').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
-    expect(tip()!.innerHTML).toBe('2026-09-23<br>Steps: 4,820')
+    expect(tip()!.innerHTML).toBe('Sep 23, 2026<br>Steps: 4,820')
   })
 
   it('never says it opens a day without somewhere to open it', () => {
     mount()
     act(() => { slot('2026-09-17').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
-    expect(tip()!.innerHTML).toBe('2026-09-17<br>Steps: 8,900')
+    expect(tip()!.innerHTML).toBe('Sep 17, 2026<br>Steps: 8,900')
   })
 })
 

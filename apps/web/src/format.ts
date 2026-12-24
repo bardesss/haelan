@@ -63,7 +63,16 @@ export function kg(grams: number, language: string): string {
  * for a reader west of it.
  */
 export function formatLocalDate(date: string, language: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleString(language, { dateStyle: 'medium', timeZone: 'UTC' })
+  return mediumDate(language).format(new Date(`${date}T00:00:00Z`))
+}
+
+const mediumDates = new Map<string, Intl.DateTimeFormat>()
+
+/** Kept per language: a year's table alone writes 365 dates a render, and making the formatter is nearly all the work. */
+function mediumDate(language: string): Intl.DateTimeFormat {
+  const known = mediumDates.get(language) ?? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
+  mediumDates.set(language, known)
+  return known
 }
 
 /**
@@ -92,7 +101,7 @@ export function formatShortDate(date: string, today: string, language: string, m
  * anchoring as formatLocalDate, for the same reason.
  */
 export function formatLocalDateRange(from: string, to: string, language: string): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
+  return mediumDate(language)
     .formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`))
 }
 

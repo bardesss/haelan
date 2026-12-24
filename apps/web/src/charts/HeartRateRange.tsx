@@ -7,11 +7,11 @@ import type { ChartTokens } from './tokens.js'
 import { hrTooltip } from './hrTooltip.js'
 import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatMetricValue } from '../format.js'
+import { formatMetricValue } from '../format.js'
 import type { DayRow } from '../fixtures/july.js'
 import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
 import type { HeartRateWeek } from './heartRateWeeks.js'
-import { pointName } from './weekGroups.js'
+import { pointName } from './pointName.js'
 
 /** A point of the range: a day, or on 3 months and Year a week (heartRateWeeks), which carries its last day. */
 type RangePoint = DayRow | HeartRateWeek
@@ -100,14 +100,13 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
           if (!p) return ''
           if (p.componentType === 'markPoint') {
             const mark = marks.atValue[p.dataIndex]
-            return mark ? tip`${mark.date}<br/>${t('charts.absence.excluded')}` : ''
+            return mark ? tip`${pointName(mark, i18n.language)}<br/>${t('charts.absence.excluded')}` : ''
           }
           if (p.componentType === 'markLine') {
             const mark = marks.atDate[p.dataIndex]
-            return mark ? tip`${mark.date}<br/>${mark.text}` : ''
+            return mark ? tip`${pointName(mark, i18n.language)}<br/>${mark.text}` : ''
           }
-          const point = days[p.dataIndex]
-          return hrTooltip(days, p.dataIndex, t, i18n.language, point === undefined ? undefined : pointName(point))
+          return hrTooltip(days, p.dataIndex, t, i18n.language)
         },
       },
       // The range's own words when the page hands them (periodAxisLabels: weekdays, every seventh day
@@ -185,7 +184,7 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
   // as the mean line above it.
   const describe = useCallback((event: ECElementEvent) => {
     const date = heartRateRangePointDate(days, marks, event)
-    return date === undefined ? undefined : formatLocalDate(date, i18n.language)
+    return date === undefined ? undefined : pointName({ date }, i18n.language)
   }, [days, marks, i18n.language])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
@@ -228,7 +227,7 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
             // together. See Sparkline's own copy of this for the same rule on one column.
             const absent = t(isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
             return [
-              pointName(d),
+              pointName(d, i18n.language),
               ...(showBand ? [formatMetricValue(d.hrMin, 'heart_rate', i18n.language, absent)] : []),
               formatMetricValue(d.hrMean, 'heart_rate', i18n.language, absent),
               ...(showBand ? [formatMetricValue(d.hrMax, 'heart_rate', i18n.language, absent)] : []),

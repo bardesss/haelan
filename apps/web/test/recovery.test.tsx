@@ -163,6 +163,14 @@ describe('the Recovery page: header and requests', () => {
     expect(container!.querySelectorAll('section.card')).toHaveLength(1)
   })
 
+  it('names the heart rate chart\'s period to a screen reader as the app writes dates', async () => {
+    const named = () => container!.querySelector('[role="img"][aria-label*="2026"]')?.getAttribute('aria-label')
+    await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH)
+    expect(named()).toBe('Daily heart rate minimum, mean and maximum through Aug 1\u2009–\u200931, 2026')
+    await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH, 'nl')
+    expect(named()).toBe('Dagelijks minimum, gemiddelde en maximum van de hartslag in 1–31 aug 2026')
+  })
+
   it('carries no client-scored index card', async () => {
     await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH)
     expect(container!.querySelector('.recovery-index-contributions')).toBeNull()

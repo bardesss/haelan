@@ -25,15 +25,15 @@ const nights: Night[] = [
 
 describe('the sleep schedule tooltip', () => {
   it('names the night and both ends of its span', () => {
-    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [0, 1400] }, t))
-      .toBe('2026-08-10<br/>Bedtime: 23:20<br/>Wake time: 07:20')
+    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [0, 1400] }, t, 'en'))
+      .toBe('Aug 10, 2026<br/>Bedtime: 23:20<br/>Wake time: 07:20')
   })
 
   // The same word the table's own cell carries for a missing end, rather than a blank or a zero
   // that would read as midnight.
   it('says no reading for a night with no bed or wake time', () => {
-    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [2, null] }, t))
-      .toBe('2026-08-12<br/>Bedtime: no reading<br/>Wake time: no reading')
+    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [2, null] }, t, 'en'))
+      .toBe('Aug 12, 2026<br/>Bedtime: no reading<br/>Wake time: no reading')
   })
 
   // The trap this function exists for. The naps series is built by flatMap across every night, so
@@ -42,22 +42,22 @@ describe('the sleep schedule tooltip', () => {
   // the point's own value - whose first element is the night index the chart plotted it at - is
   // what makes a nap hover name the night it actually happened on.
   it('resolves a nap to the night it belongs to, not to the nap\'s own position', () => {
-    expect(scheduleTooltip(nights, { seriesType: 'scatter', value: [1, 840] }, t))
-      .toBe('2026-08-11<br/>Naps: 14:00')
-    expect(scheduleTooltip(nights, { seriesType: 'scatter', value: [2, 960] }, t))
-      .toBe('2026-08-12<br/>Naps: 16:00')
+    expect(scheduleTooltip(nights, { seriesType: 'scatter', value: [1, 840] }, t, 'en'))
+      .toBe('Aug 11, 2026<br/>Naps: 14:00')
+    expect(scheduleTooltip(nights, { seriesType: 'scatter', value: [2, 960] }, t, 'en'))
+      .toBe('Aug 12, 2026<br/>Naps: 16:00')
   })
 
   it('renders nothing for a point that names no night', () => {
-    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [99, 0] }, t)).toBe('')
-    expect(scheduleTooltip(nights, { seriesType: 'custom', value: undefined }, t)).toBe('')
-    expect(scheduleTooltip(nights, {}, t)).toBe('')
+    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [99, 0] }, t, 'en')).toBe('')
+    expect(scheduleTooltip(nights, { seriesType: 'custom', value: undefined }, t, 'en')).toBe('')
+    expect(scheduleTooltip(nights, {}, t, 'en')).toBe('')
   })
 
   it('routes every word through t(), not a hardcoded literal', () => {
     const shoutingT: Translate = (key: string, options?: Record<string, unknown>) =>
       (options ? t(key, options) : t(key)).toUpperCase()
-    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [0, 1400] }, shoutingT))
-      .toBe('2026-08-10<br/>BEDTIME: 23:20<br/>WAKE TIME: 07:20')
+    expect(scheduleTooltip(nights, { seriesType: 'custom', value: [0, 1400] }, shoutingT, 'en'))
+      .toBe('Aug 10, 2026<br/>BEDTIME: 23:20<br/>WAKE TIME: 07:20')
   })
 })

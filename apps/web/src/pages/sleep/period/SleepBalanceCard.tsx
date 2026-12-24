@@ -4,6 +4,7 @@ import { Card } from '../../../components/Card.js'
 import { BasisContext } from '../../../components/basis.js'
 import { BalanceBars } from '../../../charts/BalanceBars.js'
 import { periodAxisLabels } from '../../../charts/barAxis.js'
+import { weekNames } from '../../../charts/pointName.js'
 import { formatDuration, formatSignedDuration } from '../../../format.js'
 import type { PeriodRange, SleepPeriodData } from '../../../data/periodTypes.js'
 
@@ -55,6 +56,7 @@ export function SleepBalanceCard({ balance, range, dates, nights, span, excluded
   const weekly = range === '3months' || range === 'year'
   const values = useMemo(() => (weekly ? balance.weekly.map((week) => week.value) : balance.values), [weekly, balance])
   const labels = useMemo(() => (weekly ? balance.weekly.map((week) => week.from) : dates), [weekly, balance, dates])
+  const names = useMemo(() => (weekly ? weekNames(balance.weekly, language) : undefined), [weekly, balance, language])
   const axis = useMemo(() => periodAxisLabels(labels, range, language), [labels, range, language])
   const caption = weekly
     ? (target ? 'sleep.period.barsWeeklyTarget' : 'sleep.period.barsWeeklyBaseline')
@@ -68,7 +70,7 @@ export function SleepBalanceCard({ balance, range, dates, nights, span, excluded
         <p className="night-week-against">{against}</p>
       </div>
       <BasisContext.Provider value={totalId}>
-        <BalanceBars values={values} labels={labels} label={label} unit={t('sleep.balance.columnUnit')} axis={axis}
+        <BalanceBars values={values} labels={labels} names={names} label={label} unit={t('sleep.balance.columnUnit')} axis={axis}
           excluded={weekly ? NONE : excluded} annotations={weekly ? NONE : annotations} onPointClick={weekly ? undefined : onPointClick} />
       </BasisContext.Provider>
       <p className="dash-caption night-week-bars-caption">
