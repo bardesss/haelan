@@ -16,7 +16,7 @@ import { dayTooltip } from '../src/charts/dayTooltip.js'
 
 // The trend strip, stubbed so a test can read what it was handed (recovery.test.tsx's idiom).
 type SparklineProps = {
-  label: string, values: (number | null)[], labels: string[], names?: { words: readonly string[] }, reference?: { values: (number | null)[], label: string }
+  label: string, values: (number | null)[], labels: string[], names?: { words: readonly string[], column?: string }, reference?: { values: (number | null)[], label: string }
   baseline?: { low: number, high: number }, bandLabels?: { low: string, high: string }
   rangeLabels?: { low: number, high: number, lowText: string, highText: string }
 }
@@ -225,6 +225,7 @@ describe('the body age page', () => {
     expect(strip.values).toEqual([33.0, 33.4, null, null, 34.6])
     expect(strip.reference?.values).toEqual([38.0, 38.1, null, null, 38.4])
     expect(strip.labels).toEqual(['2026-05-31', '2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30'])
+    expect(strip.names?.column).toBe('month')
     expect(strip.names?.words).toEqual(['May 2026', 'June 2026', 'July 2026', 'August 2026', 'September 2026'])
   })
 

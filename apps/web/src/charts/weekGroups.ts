@@ -12,6 +12,16 @@ export function weekGroups<T extends { date: string }>(days: readonly T[]): T[][
   return groups.filter((group) => group !== undefined)
 }
 
+/**
+ * The points a reader is told about: none that starts after `through`, the last day there can be a
+ * reading of, and the week that day falls in no further than it. The chart still draws its axis to
+ * the period's end.
+ */
+export function pointsThrough<T extends { date: string, to?: string }>(points: readonly T[], through: string): T[] {
+  return points.filter((point) => point.date <= through)
+    .map((point) => (point.to !== undefined && point.to > through ? { ...point, to: through } : point))
+}
+
 /** One figure of a week, reduced from the days that carry it; null, a gap on the chart, where none does. */
 export function overPresent<T>(group: readonly T[], pick: (day: T) => number | null, reduce: (values: number[]) => number): number | null {
   const present = group.map(pick).filter((value): value is number => value !== null)

@@ -12,6 +12,7 @@ import type { DayRow } from '../fixtures/july.js'
 import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
 import type { HeartRateWeek } from './heartRateWeeks.js'
 import { pointName } from './pointName.js'
+import { pointsThrough } from './weekGroups.js'
 
 /** A point of the range: a day, or on 3 months and Year a week (heartRateWeeks), which carries its last day. */
 type RangePoint = DayRow | HeartRateWeek
@@ -28,6 +29,8 @@ type Props = {
   annotations: { date: string; text: string }[]
   excluded: string[]
   label: string
+  /** The last day there can be a reading of (historicalTo): no later point is named or opened. Every point is when left out. */
+  through?: string
   onPointClick?: (localDate: string) => void
   /** The x labels an overview page prints (periodAxisLabels), in place of the day numbers; keep it stable. */
   axis?: PeriodAxis
@@ -57,7 +60,7 @@ export function heartRateRangePointDate(
   return days[event.dataIndex]?.date
 }
 
-export function HeartRateRange({ days, baseline, annotations, excluded, label, onPointClick, axis }: Props) {
+export function HeartRateRange({ days, baseline, annotations, excluded, label, through, onPointClick, axis }: Props) {
   const { t, i18n } = useTranslation()
   // Weeks are named as weeks in the table's first column, as the strips' points are by their span.
   const weekly = days[0] !== undefined && isWeek(days[0])
@@ -77,6 +80,9 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
     dates: days.map((d) => d.date), values: days.map((d) => d.hrMean),
     excluded, annotations, excludedText: t('charts.absence.excluded'),
   }), [days, excluded, annotations, t])
+
+  // The start of `days`, so a dataIndex reads the same point in both.
+  const told = useMemo(() => (through === undefined ? days : pointsThrough(days, through)), [days, through])
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
@@ -106,7 +112,7 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
             const mark = marks.atDate[p.dataIndex]
             return mark ? tip`${pointName(mark, i18n.language)}<br/>${mark.text}` : ''
           }
-          return hrTooltip(days, p.dataIndex, t, i18n.language)
+          return hrTooltip(told, p.dataIndex, t, i18n.language)
         },
       },
       // The range's own words when the page hands them (periodAxisLabels: weekdays, every seventh day
@@ -172,20 +178,20 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
               ...(mark.excluded && { lineStyle: { color: tokens.excluded, type: 'solid' as const } }) })) } },
       ],
     }
-  }, [days, baseline, marks, t, i18n.language, showBand, axis])
+  }, [days, told, baseline, marks, t, i18n.language, showBand, axis])
 
   const onClick = useCallback((event: ECElementEvent) => {
-    const date = heartRateRangePointDate(days, marks, event)
+    const date = heartRateRangePointDate(told, marks, event)
     if (date !== undefined) onPointClick?.(date)
-  }, [days, marks, onPointClick])
+  }, [told, marks, onPointClick])
 
   // The same resolver as onClick, so the annotate control below the breakpoint names exactly the
   // point a click would have opened - including a tap on the band, which resolves to the same day
   // as the mean line above it.
   const describe = useCallback((event: ECElementEvent) => {
-    const date = heartRateRangePointDate(days, marks, event)
+    const date = heartRateRangePointDate(told, marks, event)
     return date === undefined ? undefined : pointName({ date }, i18n.language)
-  }, [days, marks, i18n.language])
+  }, [told, marks, i18n.language])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
   // above bottoms out in `onPointClick?.(...)`, so handing useChart a pair it can never act on
@@ -219,7 +225,7 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, o
             ...(showBand ? [t('charts.columns.maximum')] : []),
             t('charts.columns.note'),
           ],
-          rows: days.map((d) => {
+          rows: told.map((d) => {
             const isExcluded = excluded.includes(d.date)
             // "excluded", not "no reading", in all three value cells of a day the reader threw out:
             // there were readings, and they are gone because of something they did. All three at

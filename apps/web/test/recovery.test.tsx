@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
+import * as echarts from 'echarts/core'
 import { bandOf } from '@haelan/core/recovery-index'
 import { Recovery } from '../src/pages/Recovery.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -166,9 +167,9 @@ describe('the Recovery page: header and requests', () => {
   it('names the heart rate chart\'s period to a screen reader as the app writes dates', async () => {
     const named = () => container!.querySelector('[role="img"][aria-label*="2026"]')?.getAttribute('aria-label')
     await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH)
-    expect(named()).toBe('Daily heart rate minimum, mean and maximum through Aug 1\u2009–\u200931, 2026')
+    expect(named()).toBe('Daily heart rate minimum, mean and maximum, Aug 1\u2009–\u200931, 2026')
     await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH, 'nl')
-    expect(named()).toBe('Dagelijks minimum, gemiddelde en maximum van de hartslag in 1–31 aug 2026')
+    expect(named()).toBe('Dagelijks minimum, gemiddelde en maximum van de hartslag, 1–31 aug 2026')
   })
 
   it('carries no client-scored index card', async () => {
@@ -385,5 +386,30 @@ describe('the Recovery page: the figures and the heart rate', () => {
     const heart = cardFor('Heart rate range')!
     expect(heart.dataset.span).toBe('12')
     expect(cards.indexOf(heart)).toBeGreaterThan(cards.indexOf(container!.querySelector<HTMLElement>('.detail-minis')!.closest('section.card')!))
+  })
+})
+
+describe('the heart rate range in a period that has not ended', () => {
+  // A Thursday, three days into the week.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-09-03T10:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+  const range = () => [...container!.querySelectorAll<HTMLElement>('[role="img"]')].find((host) => host.getAttribute('aria-label')?.includes('maximum'))!
+  const named = () => [...range().closest('figure')!.querySelectorAll('tbody tr')].map((row) => row.firstElementChild!.textContent?.replace(/\u2009/g, ' '))
+  const option = () => echarts.getInstanceByDom(range() as HTMLDivElement)!.getOption() as unknown as {
+    xAxis: { data: unknown[] }[], tooltip: { formatter: (params: unknown) => string }[]
+  }
+  const tooltip = (dataIndex: number) => option().tooltip[0]!.formatter([{ componentType: 'series', dataIndex }]).replace(/\u2009/g, ' ').split('<br/>')[0]
+
+  it('names no week or day still to come, and draws the axis to the period\'s end', async () => {
+    await renderAt('/recovery?range=year&on=2026-09-03', RECOVERY_PERIOD_YEAR)
+    expect(named().slice(-2)).toEqual(['Aug 24 – 30, 2026', 'Aug 31 – Sep 3, 2026'])
+    expect(named()).toHaveLength(36)
+    expect(option().xAxis[0]!.data).toHaveLength(53)
+    expect(tooltip(35)).toBe('Aug 31 – Sep 3, 2026')
+    expect(tooltip(36)).toBe('')
+    await renderAt('/recovery?range=month&on=2026-09-03', RECOVERY_PERIOD_MONTH)
+    expect(named()).toEqual(['Sep 1, 2026', 'Sep 2, 2026', 'Sep 3, 2026'])
+    expect(option().xAxis[0]!.data).toHaveLength(30)
+    expect(tooltip(3)).toBe('')
   })
 })

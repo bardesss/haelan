@@ -104,9 +104,9 @@ const WEEKLY: { name: string, chart: (lng: string) => ReactNode }[] = [
 ]
 
 describe.each([
-  { lng: 'en', days: ['Jul 24, 2026', 'Jul 25, 2026'], weeks: ['Jul 20 – 26, 2026', 'Jul 27 – Aug 2, 2026'], column: 'Week', month: 'July 2026' },
-  { lng: 'nl', days: ['24 jul 2026', '25 jul 2026'], weeks: ['20–26 jul 2026', '27 jul – 2 aug 2026'], column: 'Week', month: 'juli 2026' },
-])('a chart\'s dates in $lng', ({ lng, days, weeks, column, month }) => {
+  { lng: 'en', days: ['Jul 24, 2026', 'Jul 25, 2026'], weeks: ['Jul 20 – 26, 2026', 'Jul 27 – Aug 2, 2026'], column: 'Week', monthColumn: 'Month', month: 'July 2026' },
+  { lng: 'nl', days: ['24 jul 2026', '25 jul 2026'], weeks: ['20–26 jul 2026', '27 jul – 2 aug 2026'], column: 'Week', monthColumn: 'Maand', month: 'juli 2026' },
+])('a chart\'s dates in $lng', ({ lng, days, weeks, column, monthColumn, month }) => {
   // Intl puts a thin space around an English range's dash.
   const plain = (text: string | null | undefined) => text?.replace(/\u2009/g, ' ')
 
@@ -124,6 +124,12 @@ describe.each([
     expect(container.querySelector('thead th')!.textContent).toBe(column)
     expect(firstCells().map(plain)).toEqual(weeks)
     expect(plain(tooltip({ componentType: 'series', dataIndex: 1 }))).toBe(weeks[1])
+  })
+
+  it('heads a strip of months with what they are', () => {
+    mount(<Sparkline values={[34.4]} labels={['2026-07-31']} names={{ column: 'month', words: [month] }} label="x" unit="u" metric="steps" />, lng)
+    expect(container.querySelector('thead th')!.textContent).toBe(monthColumn)
+    expect(firstCells()).toEqual([month])
   })
 
   it('writes the weight\'s months alike in both', () => {

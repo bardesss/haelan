@@ -44,10 +44,12 @@ export function spo2Weeks(days: readonly Spo2Day[]): (Spo2Day & { to: string })[
  * many readings they rest on.
  */
 export function Spo2RangeCard({
-  from, to, source, rangeDates, range: tab, period, periodWords, annotations, excluded, onDayClick, span,
+  from, to, historicalTo, source, rangeDates, range: tab, period, periodWords, annotations, excluded, onDayClick, span,
 }: {
   from: string
   to: string
+  /** The last day of the range that has come. */
+  historicalTo: string
   source: string
   rangeDates: string[]
   /** The tab: Week and Month draw days, 3 months and Year weeks. */
@@ -113,7 +115,7 @@ export function Spo2RangeCard({
       {(basis) => (
         <>
           <BasisContext.Provider value={captionId}>
-            <Spo2Range days={points} axis={axis}
+            <Spo2Range days={points} through={historicalTo} axis={axis}
               annotations={weekly ? EMPTY : annotations}
               excluded={weekly ? EMPTY : excluded}
               label={t(weekly ? 'health.period.range.chartLabelWeekly' : 'health.spo2Range.chartLabel', { period })}

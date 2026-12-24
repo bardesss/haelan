@@ -65,15 +65,15 @@ describe('WeekBars', () => {
   // styled one below is the only hover, and the name lives on the bar itself.
   it('names each bar with its day and value in words, and has no native tooltip', () => {
     const html = weekBars()
-    expect(html).toContain('aria-label="Sep 17, 2026: Steps 8,900"')
-    expect(html).toContain('aria-label="Sep 23, 2026: Steps 4,820"')
+    expect(html).toContain('aria-label="Thursday, September 17: Steps 8,900"')
+    expect(html).toContain('aria-label="Wednesday, September 23: Steps 4,820"')
     expect(html).not.toContain('<title')
   })
 
   it('makes every bar but the day shown a button named for opening its day', () => {
     const html = weekBars({ onPick: () => {} })
-    expect(html).toContain('<button type="button" class="week-bar-slot" aria-label="Open Sep 22, 2026: Steps 9,840"')
+    expect(html).toContain('<button type="button" class="week-bar-slot" aria-label="Open Tuesday, September 22: Steps 9,840"')
     expect(html.match(/<button/g)!.length).toBe(5)
-    expect(html).toContain('<span class="week-bar-slot" role="img" aria-label="Sep 23, 2026: Steps 4,820"')
+    expect(html).toContain('<span class="week-bar-slot" role="img" aria-label="Wednesday, September 23: Steps 4,820"')
   })
 })

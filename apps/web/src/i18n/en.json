@@ -208,8 +208,8 @@
       "basisNoBaseline": "{{lines}} · no usual range yet",
       "basisBaselinePending": "{{lines}} · your usual range is still loading",
       "basisBaselineUnknown": "{{lines}} · your usual range could not be read, so no band is drawn",
-      "chartLabel": "Daily heart rate minimum, mean and maximum through {{period}}",
-      "chartLabelWeekly": "Weekly heart rate minimum, mean and maximum through {{period}}",
+      "chartLabel": "Daily heart rate minimum, mean and maximum, {{period}}",
+      "chartLabelWeekly": "Weekly heart rate minimum, mean and maximum, {{period}}",
       "toggleWeekly": {
         "hide": "Hide weekly range",
         "show": "Show weekly range"
@@ -288,7 +288,7 @@
     "title": "Health",
     "spo2Range": {
       "label": "Oxygen saturation range",
-      "chartLabel": "Daily oxygen saturation minimum, mean and maximum through {{period}}"
+      "chartLabel": "Daily oxygen saturation minimum, mean and maximum, {{period}}"
     },
     "period": {
       "hero": "Vitals outside your usual",
@@ -339,7 +339,7 @@
         },
         "readings_one": "{{amount}} reading",
         "readings_other": "{{amount}} readings",
-        "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum through {{period}}"
+        "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum, {{period}}"
       }
     },
     "events": {
@@ -1310,7 +1310,8 @@
       "source": "Source",
       "lastYear": "Last year",
       "trend": "Trend",
-      "week": "Week"
+      "week": "Week",
+      "month": "Month"
     },
     "weekday": {
       "mon": "Mon",

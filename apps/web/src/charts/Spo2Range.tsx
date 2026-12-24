@@ -9,6 +9,7 @@ import { useTranslation } from '../i18n/index.js'
 import { formatMetricValue, formatNumber } from '../format.js'
 import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
 import { pointName } from './pointName.js'
+import { pointsThrough } from './weekGroups.js'
 
 /**
  * A second copy of HeartRateRange's shape, not a rename of it. HeartRateRange names its own
@@ -38,6 +39,8 @@ type Props = {
   annotations: { date: string; text: string }[]
   excluded: string[]
   label: string
+  /** The last day there can be a reading of (historicalTo): no later point is named or opened. Every point is when left out. */
+  through?: string
   onPointClick?: (localDate: string) => void
   /** The x labels an overview page prints (periodAxisLabels), in place of the day numbers; keep it stable. */
   axis?: PeriodAxis
@@ -57,7 +60,7 @@ export function spo2RangePointDate(
   return days[event.dataIndex]?.date
 }
 
-export function Spo2Range({ days, annotations, excluded, label, onPointClick, axis }: Props) {
+export function Spo2Range({ days, annotations, excluded, label, through, onPointClick, axis }: Props) {
   const { t, i18n } = useTranslation()
   // Weeks are named as weeks in the table's first column.
   const weekly = days[0]?.to !== undefined
@@ -69,6 +72,9 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
     dates: days.map((d) => d.date), values: days.map((d) => d.mean),
     excluded, annotations, excludedText: t('charts.absence.excluded'),
   }), [days, excluded, annotations, t])
+
+  // The start of `days`, so a dataIndex reads the same point in both.
+  const told = useMemo(() => (through === undefined ? days : pointsThrough(days, through)), [days, through])
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
@@ -96,7 +102,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
             const mark = marks.atDate[p.dataIndex]
             return mark ? tip`${pointName(mark, i18n.language)}<br/>${mark.text}` : ''
           }
-          const day = days[p.dataIndex]
+          const day = told[p.dataIndex]
           if (!day) return ''
           if (day.mean === null || day.min === null || day.max === null) {
             return tip`${pointName(day, i18n.language)}<br/>${t('charts.absence.noReading')}`
@@ -158,19 +164,19 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
               ...(mark.excluded && { lineStyle: { color: tokens.excluded, type: 'solid' as const } }) })) } },
       ],
     }
-  }, [days, marks, t, i18n.language, axis])
+  }, [days, told, marks, t, i18n.language, axis])
 
   const onClick = useCallback((event: ECElementEvent) => {
-    const date = spo2RangePointDate(days, marks, event)
+    const date = spo2RangePointDate(told, marks, event)
     if (date !== undefined) onPointClick?.(date)
-  }, [days, marks, onPointClick])
+  }, [told, marks, onPointClick])
 
   // The same resolver as onClick, so the annotate control below the breakpoint names exactly the
   // point a click would have opened.
   const describe = useCallback((event: ECElementEvent) => {
-    const date = spo2RangePointDate(days, marks, event)
+    const date = spo2RangePointDate(told, marks, event)
     return date === undefined ? undefined : pointName({ date }, i18n.language)
-  }, [days, marks, i18n.language])
+  }, [told, marks, i18n.language])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
   // above bottoms out in `onPointClick?.(...)`, so handing useChart a pair it can never act on
@@ -184,7 +190,7 @@ export function Spo2Range({ days, annotations, excluded, label, onPointClick, ax
           t(weekly ? 'charts.columns.week' : 'charts.columns.date'), t('charts.columns.minimum'), t('charts.columns.mean'),
           t('charts.columns.maximum'), t('charts.columns.count'), t('charts.columns.note'),
         ],
-        rows: days.map((d) => {
+        rows: told.map((d) => {
           const isExcluded = excluded.includes(d.date)
           // "excluded", not "no reading", in every value cell of a day the reader threw out:
           // there were readings, and they are gone because of something the reader did. All four

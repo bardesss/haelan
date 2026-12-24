@@ -83,12 +83,12 @@ function stubFetch(dates: string[], o: { coverage?: number, count?: number, urls
 }
 
 const MONTH_PROPS = {
-  from: '2026-08-01', to: '2026-08-31', source: ALL_SOURCES, rangeDates: AUGUST, range: 'month' as const,
+  from: '2026-08-01', to: '2026-08-31', historicalTo: '2026-08-31', source: ALL_SOURCES, rangeDates: AUGUST, range: 'month' as const,
   period: '2026-08-01 to 2026-08-31', periodWords: 'this month',
   annotations: [], excluded: [], onDayClick: () => {}, span: 12,
 }
 const YEAR_PROPS = {
-  ...MONTH_PROPS, from: '2025-01-01', to: '2025-12-31', rangeDates: YEAR, range: 'year' as const,
+  ...MONTH_PROPS, from: '2025-01-01', to: '2025-12-31', historicalTo: '2025-12-31', rangeDates: YEAR, range: 'year' as const,
   period: '2025-01-01 to 2025-12-31', periodWords: 'this year',
 }
 
@@ -178,7 +178,7 @@ describe('the oxygen saturation range card', () => {
   it('draws a point a week on 3 months too', async () => {
     const quarter = datesFrom('2026-07-01', '2026-09-30')
     stubFetch(quarter)
-    await show(<Spo2RangeCard {...MONTH_PROPS} from="2026-07-01" to="2026-09-30" rangeDates={quarter} range="3months" />)
+    await show(<Spo2RangeCard {...MONTH_PROPS} from="2026-07-01" to="2026-09-30" historicalTo="2026-09-30" rangeDates={quarter} range="3months" />)
     expect(meanDrawn()).toHaveLength(14)
     expect(xLabels()).toEqual(['Jul', 'Aug', 'Sep'])
   })

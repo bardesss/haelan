@@ -13,7 +13,7 @@ export const pointName = (point: { date: string, to?: string }, language: string
 export interface PointNames {
   words: readonly string[]
   /** What the points are, for the table's first column; dates where it is left out. */
-  column?: 'week'
+  column?: 'week' | 'month'
 }
 
 export const weekNames = (weeks: readonly { from: string, to: string }[], language: string): PointNames =>

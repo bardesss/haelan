@@ -11,6 +11,7 @@ import { act } from 'react'
 import type { ComponentProps } from 'react'
 import { I18nProvider, initI18n } from '../src/i18n/index.js'
 import { formatLocalDate } from '../src/format.js'
+import { formatLongDate } from '../src/pages/dashboard/glanceText.js'
 import { WeekBars } from '../src/pages/dashboard/WeekBars.js'
 import { dayTooltip } from '../src/charts/dayTooltip.js'
 import { chartBase, dayMarks } from '../src/charts/base.js'
@@ -49,7 +50,7 @@ function mount(props: Partial<ComponentProps<typeof WeekBars>> = {}) {
 }
 
 function slot(date: string): HTMLElement {
-  const found = container.querySelector<HTMLElement>(`[aria-label*="${formatLocalDate(date, 'en')}"]`)
+  const found = container.querySelector<HTMLElement>(`[aria-label*="${formatLongDate(date, 'en')}"]`)
   if (!found) throw new Error(`no bar for ${date}`)
   return found
 }

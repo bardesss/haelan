@@ -2,12 +2,13 @@ import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { dayTooltipLines } from '../../charts/dayTooltip.js'
 import { formatLocalDate } from '../../format.js'
+import { formatLongDate } from './glanceText.js'
 
 const TONE_CLASS = { steps: 'week-bars is-steps', active: 'week-bars is-active', sleep: 'week-bars is-sleep' }
 
 /**
  * Seven small bars, oldest first, the day shown last and highlighted; a silent day is a gap, not a
- * zero-height bar. Each bar is named in words (its date, then "Steps 9,840", formatted the
+ * zero-height bar. Each bar is named in words (its long date, then "Steps 9,840", formatted the
  * way the row beside it prints its figure), so a screen reader gets the seven days the shape alone
  * draws for a sighted reader.
  *
@@ -65,7 +66,7 @@ export function WeekBars({ values, dates, tone, label, line, language, format, c
       {values.map((v, i) => {
         const date = dates[i]!
         if (v === null) return <span key={date} className="week-bar-gap" />
-        const words = { date: formatLocalDate(date, language), label: line, value: format(v) }
+        const words = { date: formatLongDate(date, language), label: line, value: format(v) }
         const bar = <span className={i === values.length - 1 ? 'week-bar is-today' : 'week-bar'}
           style={{ height: `${(v / max) * 100}%` }} />
         return opens(date) ? (
