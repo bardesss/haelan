@@ -57,6 +57,7 @@ const MONTH: Bar[] = DECEMBER.map((date) => {
   const left = partly.find((day) => day.localDate === date)
   if (left !== undefined) return bar(date, left.value, { striped: true })
   if (date === '2026-12-11') return bar(date, null, { note: 'Birthday <b>dinner</b>', absent: 'excluded' })
+  if (date > '2026-12-23') return bar(date, null, { future: true, absent: 'still to come' })
   return bar(date, figure.daily.find((day) => day.from === date)?.value ?? null)
 })
 const BASE: Props = {
@@ -131,7 +132,7 @@ describe('the bars', () => {
   })
 
   it('keeps the chart when the page renders again with the same data', () => {
-    mount()
+    mount({ onOpen: () => {} })
     const before = instance()
     mount({ format: (value) => `${value} kcal`, onOpen: () => {} })
     expect(instance()).toBe(before)
@@ -210,7 +211,19 @@ describe('last year', () => {
     const drawn = line()!.data.map((item) => item.value)
     expect(drawn).toHaveLength(31)
     expect(drawn[30]).toBe(lastYear.at(-1)!.value)
-    expect(row('2026-12-31')).toEqual(['2026-12-31', 'nothing logged', `${formatNumber(drawn[30]!, 0, 'en', '')} kcal`, ''])
+    const earlier = `${formatNumber(drawn[30]!, 0, 'en', '')} kcal`
+    expect(row('2026-12-31')).toEqual(['2026-12-31', 'still to come', earlier, ''])
+    expect(tooltip(30)).toBe(`2026-12-31<br/>Calories eaten: still to come<br/>Last year: ${earlier}`)
+  })
+
+  it('lists a day still to come only when it has a value', () => {
+    expect(lastYear.some((day) => day.localDate === '2026-12-30')).toBe(false)
+    mount({ lastYear })
+    expect(row('2026-12-30')).toBeUndefined()
+    expect(tooltip(29)).toBe('')
+    mount()
+    expect(rows().at(-1)![0]).toBe('2026-12-23')
+    expect(tooltip(30)).toBe('')
   })
 
   it('breaks on a day without one, and still shows a day on its own', () => {
@@ -263,6 +276,16 @@ describe('what the person wrote', () => {
   })
 })
 
+describe('the fixtures', () => {
+  it('have a month with foods that name no meal, adding up to its calories', () => {
+    const { calories, meals } = NUTRITION_MONTH
+    const parts = meals.meals.reduce((sum, meal) => sum + meal.figure.value!, 0) + meals.unknownKcal!
+    expect(meals.unknownKcal).toBeGreaterThan(0)
+    // Each of the six is rounded to 10.
+    expect(Math.abs(parts - calories.figure.value!)).toBeLessThanOrEqual(30)
+  })
+})
+
 describe('the numbers behind the chart', () => {
   it('are shown by the control', () => {
     mount()
@@ -270,7 +293,7 @@ describe('the numbers behind the chart', () => {
     expect(toggle.textContent).toBe('Show numbers')
     expect(container.querySelector('.chart-table')).toBeNull()
     act(() => { toggle.click() })
-    expect(container.querySelector('.chart-table tbody')!.children).toHaveLength(31)
+    expect(container.querySelector('.chart-table tbody')!.children).toHaveLength(23)
   })
 
   it('are worded in Dutch', () => {
@@ -302,7 +325,9 @@ describe('the colours', () => {
 })
 
 describe('opening a bar', () => {
-  const key = () => container.querySelector<HTMLButtonElement>('.chart-keys')
+  const keys = () => [...container.querySelectorAll<HTMLButtonElement>('.chart-keys button')]
+  /** The one the keyboard stands on. */
+  const key = () => keys().find((button) => button.tabIndex === 0) ?? null
   const press = (name: string, init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init })
     act(() => { key()!.dispatchEvent(event) })
@@ -317,6 +342,41 @@ describe('opening a bar', () => {
     expect(onOpen.mock.calls).toEqual([['2026-12-04'], ['2026-12-11']])
     expect(tooltip(3)).toMatch(/<br\/>Show its figures$/)
     expect(tooltip(5)).toBe('')
+  })
+
+  it('opens a day from its whole column, so a 0 can be opened as well and an empty day cannot', () => {
+    const onOpen = vi.fn()
+    mount({ ...week([2000, null, 0]), onOpen })
+    const columns = () => option().series.findIndex((s) => s.type === 'custom')
+    const drawn = [...draw().matchAll(/ecmeta_series_index="(\d+)" ecmeta_data_index="(\d+)"/g)]
+      .filter(([, series]) => Number(series) === columns()).map(([, , index]) => Number(index))
+    expect(drawn).toEqual([0, 2])
+    click({ componentType: 'series', dataIndex: 2 })
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('2026-12-16')
+    expect(tooltip(2)).toBe('2026-12-16<br/>Calories eaten: 0 kcal<br/>Show its figures')
+    mount(week([2000, null, 0]))
+    expect(columns()).toBe(-1)
+  })
+
+  // A screen reader reads page by page and keeps the arrows, so one button that changes its name would show it one day.
+  it('has a button for every day to open, one of them in the tab order', () => {
+    const onOpen = vi.fn()
+    mount({ onOpen })
+    expect(container.querySelector('.chart-keys')!.getAttribute('role')).toBe('group')
+    expect(container.querySelector('.chart-keys')!.getAttribute('aria-label')).toBe('Calories eaten')
+    expect(keys()).toHaveLength(MONTH.filter((b) => b.value !== null || b.note !== null).length)
+    expect(keys().filter((button) => button.tabIndex === 0)).toHaveLength(1)
+    expect(keys()[0]!.getAttribute('aria-label')).toBe('Figures for Dec 1, 2026: 2,440 kcal')
+    act(() => { keys()[0]!.click() })
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('2026-12-01')
+  })
+
+  it('moves focus itself, so the day is announced', () => {
+    mount({ onOpen: () => {} })
+    act(() => { key()!.focus() })
+    press('ArrowLeft')
+    expect(document.activeElement).toBe(key())
+    expect(document.activeElement!.getAttribute('aria-label')).toContain('Dec 21')
   })
 
   it('offers nothing to open without a handler', () => {

@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import type { ECElementEvent, EChartsOption } from 'echarts'
+import type { CustomSeriesRenderItem, ECElementEvent, EChartsOption } from 'echarts'
 import * as echarts from 'echarts/core'
 import { useChart } from './useChart.js'
 import { ANNOTATION_JOIN, chartBase, dayMarks, dayPointDate, escapeHtml, OPACITY, STROKE } from './base.js'
@@ -23,6 +23,8 @@ export interface DailyBar {
   note: string | null
   /** Why there is no value, where "nothing logged" would be untrue: an excluded day, today, a week with too few days. */
   absent?: string
+  /** Still to come: in the table and the tooltip only beside a last year's value, where `absent` has to say so. */
+  future?: boolean
 }
 
 type Props = {
@@ -42,6 +44,8 @@ type Props = {
   onOpen: ((from: string) => void) | null
 }
 
+const canOpen = (bar: DailyBar) => bar.value !== null || bar.note !== null
+
 const CORNER = 2
 /** A last year's value with no neighbour to draw a line to. */
 const LONE_DOT = 4
@@ -52,6 +56,15 @@ const stripes = (tokens: ChartTokens) => ({
   color: tokens.surface, borderColor: tokens.muted, borderWidth: 1,
   decal: { symbol: 'rect', color: tokens.muted, dashArrayX: [1, 0], dashArrayY: [1, 5], rotation: -Math.PI / 4 },
 })
+
+/** A slot's whole column, unseen: what a pointer opens it by, since a 0 has no bar to hit. */
+const column: CustomSeriesRenderItem = (params, api) => {
+  if (Number.isNaN(api.value(1))) return null
+  const plot = params.coordSys as unknown as { y: number, height: number }
+  const [width] = api.size!([1, 0]) as number[]
+  const [middle] = api.coord([api.value(0), 0])
+  return { type: 'rect', shape: { x: middle! - width! / 2, y: plot.y, width: width!, height: plot.height }, style: { fill: 'transparent' } }
+}
 
 /** An amount a day, or a week's average a day, as bars from 0. */
 export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis = format, label, height, onOpen }: Props) {
@@ -80,15 +93,16 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
   const slotName = (slot: Slot) => (slot.to === slot.from ? formatLocalDate(slot.from, language) : formatLocalDateRange(slot.from, slot.to, language))
   // The table's and the tooltip's first line: a day as every chart prints it.
   const rowName = (slot: Slot) => (weekly ? slotName(slot) : slot.from)
-  const canOpen = (slot: Slot) => opens && (slot.value !== null || slot.note !== null)
+  const listed = (slot: Slot) => slot.future !== true || slot.lastYear !== null
 
   const tooltipOf = (slot: Slot): string => {
+    if (!listed(slot)) return ''
     if (slot.value === null && slot.lastYear === null && slot.note === null && slot.absent === undefined) return ''
     const line = (name: string, value: string) => t('charts.tooltip.line', { label: name, value })
     return [
       rowName(slot), line(label, valueText(slot)), ...words(slot),
       ...(slot.lastYear !== null ? [line(t('charts.columns.lastYear'), lastYearText(slot))] : []),
-      ...(canOpen(slot) ? [t('period.tap.tail')] : []),
+      ...(opens && canOpen(slot) ? [t('period.tap.tail')] : []),
     ].map(escapeHtml).join('<br/>')
   }
 
@@ -145,10 +159,15 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
           data: slots.map((slot, index) => ({ value: slot.lastYear, ...(!alone(index) && { symbol: 'none' }) })),
           itemStyle: { color: tokens.muted }, lineStyle: { width: STROKE.sparkline, color: tokens.muted, type: 'dashed' as const },
         }] : []),
+        ...(opens ? [{
+          type: 'custom' as const, renderItem: column,
+          // One for every slot, so that its index is the slot's; null draws no column.
+          data: slots.map((slot, index) => (canOpen(slot) ? [index, 0] : [index, null])),
+        }] : []),
       ],
     }
     // `language` for the axis' printed amounts, which come through the ref.
-  }, [slots, marks, band, comparing, axis, height, language])
+  }, [slots, marks, band, comparing, opens, axis, height, language])
 
   const slotAt = (event: ECElementEvent) => {
     const date = dayPointDate(dates, marks, event)
@@ -162,7 +181,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
 
   // The bar the keyboard stands on, by its date so that it survives a refetch; the newest until it moves.
   const [stoodOn, setStoodOn] = useState<string | null>(null)
-  const reachable = slots.filter(canOpen)
+  const reachable = opens ? slots.filter(canOpen) : []
   const current = reachable.find((slot) => slot.from === stoodOn) ?? reachable.at(-1)
 
   // The tooltip is what shows where the keyboard stands.
@@ -171,31 +190,35 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
     const at = chart()?.convertToPixel({ gridIndex: 0 }, [dates.indexOf(slot.from), 0])
     if (at !== undefined) chart()?.dispatchAction({ type: 'showTip', x: at[0], y: height / 2 })
   }
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const by = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
-    if (by === 0 || current === undefined || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (by === 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     // Claimed at the ends too, or the page would step its period on the same key (useShortcutKeys).
     event.preventDefault()
-    const next = reachable[reachable.indexOf(current) + by]
-    if (next === undefined) return
-    setStoodOn(next.from)
-    point(next)
+    const button = event.currentTarget
+    const next = by < 0 ? button.previousElementSibling : button.nextElementSibling
+    if (next instanceof HTMLElement) next.focus({ preventScroll: true })
   }
 
   return (
     <ChartFigure label={label} host={host} style={style} tap={tap}
       tapWords={{ idle: t('period.tap.idle'), named: (date) => t('period.tap.named', { date }) }}
-      keys={onOpen !== null && current !== undefined && (
-        <button type="button" className="chart-keys" style={{ height }} aria-keyshortcuts="ArrowLeft ArrowRight"
-          aria-label={[t('charts.tooltip.line', { label: t('period.tap.named', { date: slotName(current) }), value: valueText(current) }),
-            ...words(current)].join(ANNOTATION_JOIN)}
-          onKeyDown={onKeyDown} onFocus={() => point(current)} onBlur={() => chart()?.dispatchAction({ type: 'hideTip' })}
-          onClick={() => onOpen(current.from)} />
+      keys={onOpen !== null && reachable.length > 0 && (
+        // A button a bar and one tab stop, as GlanceCalendar's days: a screen reader finds them all.
+        <div role="group" className="chart-keys" aria-label={label} style={{ height }}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) chart()?.dispatchAction({ type: 'hideTip' }) }}>
+          {reachable.map((slot) => (
+            <button key={slot.from} type="button" tabIndex={slot === current ? 0 : -1}
+              aria-label={[t('charts.tooltip.line', { label: t('period.tap.named', { date: slotName(slot) }), value: valueText(slot) }),
+                ...words(slot)].join(ANNOTATION_JOIN)}
+              onKeyDown={onKeyDown} onFocus={() => { setStoodOn(slot.from); point(slot) }} onClick={() => onOpen(slot.from)} />
+          ))}
+        </div>
       )}
       table={{
         columns: [t(weekly ? 'charts.columns.week' : 'charts.columns.date'), label,
           ...(comparing ? [t('charts.columns.lastYear')] : []), t('charts.columns.note')],
-        rows: slots.map((slot) => [rowName(slot), valueText(slot), ...(comparing ? [lastYearText(slot)] : []), words(slot).join(ANNOTATION_JOIN)]),
+        rows: slots.filter(listed).map((slot) => [rowName(slot), valueText(slot), ...(comparing ? [lastYearText(slot)] : []), words(slot).join(ANNOTATION_JOIN)]),
       }} />
   )
 }
