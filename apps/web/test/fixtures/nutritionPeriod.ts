@@ -138,7 +138,7 @@ export const NUTRITION_ONLY_DRINK_TODAY = {
   method: {"windowDays":60,"minDays":14,"share":0.5,"weekMinDays":3},
 } satisfies NutritionPeriodData
 
-/** A week in which every logged day looks partly logged: no figure, and bars to draw. */
+/** A week in which every finished day with food looks partly logged: no figure, and bars to draw. */
 export const NUTRITION_ALL_PARTLY = {
   period: {"range":"week","from":"2026-12-14","to":"2026-12-20","today":"2026-12-23","periodDays":7,"daysSoFar":7,"partial":false},
   calories: {
