@@ -1852,6 +1852,56 @@
       "allPartly": "Every logged day looks partly logged",
       "nothing": "Nothing logged {{period}}",
       "nothingLast": "Nothing logged {{period}}. Last logged: {{date}}",
+      "aDay": "a day",
+      "onDays": "on {{days}} of {{count}} days",
+      "macros": {
+        "label": "Protein, carbs and fat",
+        "protein": "Protein",
+        "carbs": "Carbs",
+        "fat": "Fat",
+        "share": "{{label}} {{share}}%",
+        "caption": "share of the calories from these three"
+      },
+      "meals": {
+        "label": "Meals",
+        "breakfast": "Breakfast",
+        "lunch": "Lunch",
+        "dinner": "Dinner",
+        "snacks": "Snacks",
+        "unknown": "{{value}} a day has no meal",
+        "fewerDays_one": "averaged over {{days}} of the {{logged}} logged days; on the other no meal was filled in",
+        "fewerDays_other": "averaged over {{days}} of the {{logged}} logged days; on the others no meal was filled in"
+      },
+      "drinks": {
+        "label": "Drinks",
+        "days_one": "from {{count}} day with a drink logged",
+        "days_other": "average of the {{count}} days with a drink logged",
+        "caption": "only drinks you logged count",
+        "hint": "tap a day for what you logged"
+      },
+      "nutrients": {
+        "label": "More nutrients",
+        "caption": "as far as your food app sends them",
+        "showAll": "Show all {{count}} nutrients",
+        "salt": "Salt"
+      },
+      "log": {
+        "label": "Food log",
+        "caption": "newest first · tap a day for its meals",
+        "showAll": "Show all {{count}} days",
+        "entries_one": "{{count}} entry",
+        "entries_other": "{{count}} entries",
+        "partly": "partly logged",
+        "soFar": "so far"
+      },
+      "how": {
+        "title": "How this works",
+        "complete": "These figures are only as complete as your log. A day without entries stays blank and never counts as zero, and today counts once it is over.",
+        "partly": "A day looks partly logged when it has less than {{share}}% of your usual calories, measured over the {{days}} days before it. That takes at least {{min}} logged days, so at first nothing is marked. Such a day is left out of the food averages. If it was complete after all, open it and say so.",
+        "oneApp": "The food of a day comes from one app. If you log in two food apps on the same day, only one of them is used, so that no meal counts twice. You can choose the other in the source menu.",
+        "shares": "The shares of protein, carbs and fat are worked out from their grams, at 4 kcal for a gram of protein or carbs and 9 for a gram of fat. They can differ from what your food app shows.",
+        "yourself": "This page compares you only with yourself, in your own earlier periods. It sets no target and calls nothing good or bad."
+      },
       "caption": {
         "striped": "striped = looks partly logged",
         "weekly": "each bar: a week's average, from 3 logged days",

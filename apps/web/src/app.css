@@ -2033,6 +2033,30 @@ button.week-bar-slot { cursor: pointer; }
   .weigh-in-row .night-row-date { min-width: 6rem; }
 }
 
+/* Macros.tsx: three shares as one bar, one hue in three strengths, and their names under it. */
+.macro-bar { display: grid; gap: 2px; height: 14px; margin-top: var(--space-2); }
+.macro-bar > span { border-radius: var(--radius-sm); background: var(--chart-series); }
+.macro-bar > [data-part="carbs"] { background: color-mix(in srgb, var(--chart-series) 58%, var(--surface-card)); }
+.macro-bar > [data-part="fat"] { background: color-mix(in srgb, var(--chart-series) 30%, var(--surface-card)); }
+.macro-shares { display: grid; column-gap: var(--space-2); list-style: none; margin: var(--space-1) 0 0; padding: 0; font-size: var(--font-size-micro); color: var(--text-primary); white-space: nowrap; }
+.macro-caption { margin-bottom: var(--space-3); }
+/* Meals.tsx: a meal's name and calories over its bar, FigureRow's track filled from the left. */
+.meal-rows { display: grid; gap: var(--space-3); margin-top: var(--space-2); }
+.meal-head { display: flex; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-1); font-size: var(--font-size-sm); }
+.meal-name { font-weight: var(--weight-bold); }
+.meal-value { white-space: nowrap; }
+.meal-bar-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--chart-series); }
+.drinks-value { margin: 0; }
+.drinks-chart { margin-top: var(--space-3); }
+/* MoreNutrients.tsx: name, amount and verdict in columns; the verdict goes under them where the row runs out. */
+.nutrient-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; }
+.nutrient-row:last-child { border-bottom: 0; }
+.nutrient-name { flex: 0 0 8rem; overflow-wrap: anywhere; }
+.nutrient-value { flex: 0 0 4.5rem; font-weight: var(--weight-bold); }
+.nutrient-verdict { flex: 1 1 12rem; color: var(--text-secondary); font-size: var(--font-size-xs); }
+/* FoodLog.tsx: wide enough for "2,270 kcal" in bold, so what follows lines up. */
+.weigh-in-row .food-log-kcal { min-width: 5rem; }
+
 /* ConnectGoogle.tsx: the explanation reads at body size and secondary tone, the same pairing
    .setup-step's own intro paragraph uses, since this card is making the identical kind of ask (an
    action the reader has not taken yet) outside the wizard. The address warning below carries the

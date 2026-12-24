@@ -56,7 +56,7 @@ export function Account() {
         </Card>
         {/* Per person rather than household wide: DataTypes.tsx's own comment on why. This is
             also the control that can take a page out of the rail, which is why this page is one
-            the rail must never hide - see PAGE_DATA_TYPES in Sidebar.tsx. */}
+            the rail must never hide - see pagesWithoutData in Sidebar.tsx. */}
         <Card span={6} label={t('settings.dataTypes.title')}>
           <DataTypes />
         </Card>

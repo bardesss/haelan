@@ -1,18 +1,18 @@
 import type { DailyBar } from '../../charts/DailyBarChart.js'
 import { annotationsFor, overridesByMetric } from '../../data/chartAnnotations.js'
 import { datesBetween } from '../../data/pageShell.js'
-import type { NutritionPeriodData } from '../../data/periodTypes.js'
+import type { NutritionPeriodData, PeriodFigure } from '../../data/periodTypes.js'
 import type { StoredOverride } from '../../data/useAnnotations.js'
 import { formatWeekdayDate } from '../../format.js'
 import type { Translate } from '../../format.js'
 import { formatFigureValue } from '../detail/figureText.js'
-import { emphasise, thisPeriod } from '../detail/periodText.js'
+import { emphasise, periodVerdictLine, thisPeriod } from '../detail/periodText.js'
 import type { Emphasised } from '../detail/periodText.js'
 
 // The words and the bars of the Nutrition page. The server has judged, rounded and left out every
 // day; this only says it, and never as good or bad.
 
-const SEPARATOR = ' · '
+export const SEPARATOR = ' · '
 
 type Calories = NonNullable<NutritionPeriodData['calories']>
 
@@ -70,6 +70,11 @@ export function heroLines({ figure, loggedDays, partly, high, burned }: Calories
 export function chartCaption(drawn: { striped: boolean, weekly: boolean, band: boolean, lastYear: boolean }, t: Translate): string {
   return (['striped', 'weekly', 'band', 'lastYear'] as const)
     .filter((part) => drawn[part]).map((part) => t(`nutrition.period.caption.${part}`)).join(SEPARATOR)
+}
+
+/** A row's verdict as the overview pages' rows word it, without the window, which the hero names. Never toned here. */
+export function rowVerdict(figure: PeriodFigure, language: string, t: Translate): string {
+  return periodVerdictLine(figure, language, t) ?? t('glance.usual.none')
 }
 
 /** The period's Monday-to-Sunday weeks, clipped to it. */
