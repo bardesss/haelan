@@ -204,13 +204,15 @@ describe('every scope renders a complete row', () => {
     const row = rows()[0]!
     const [scope, target, action, reason, date] = cells(row)
     expect(scope).toBe('Day and metric')
-    expect(target).toBe('steps')
+    expect(target).toBe('Steps')
     expect(action).toBe('Exclude')
     expect(reason).toBe('travelling, phone left at home')
     expect(date).toBe('2026-08-15')
   })
 
-  it.each([['en', 'Marked as complete'], ['nl', 'Als compleet gemarkeerd']])('says in %s that a day was marked complete', async (lng, words) => {
+  it.each([
+    ['en', 'Calories eaten', 'Marked as complete'], ['nl', 'Gegeten calorieën', 'Als compleet gemarkeerd'],
+  ])('says in %s that a day was marked complete', async (lng, metric, words) => {
     stubFetch([{
       id: 'o10', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-08-15', metric: 'nutrition' }),
       action: 'confirm', correctedValue: null, reason: 'ate little',
@@ -219,7 +221,7 @@ describe('every scope renders a complete row', () => {
     await flush(c, html)
 
     const [, target, action, reason, date] = cells(rows()[0]!)
-    expect([target, action, reason, date]).toEqual(['nutrition', words, 'ate little', '2026-08-15'])
+    expect([target, action, reason, date]).toEqual([metric, words, 'ate little', '2026-08-15'])
   })
 
   // The one case the brief names directly: a corrected day was once labelled "excluded" while
@@ -279,7 +281,7 @@ describe('every scope renders a complete row', () => {
     const row = rows()[0]!
     const [scope, target, , , date] = cells(row)
     expect(scope).toBe('Sample')
-    expect(target).toBe('heart_rate from watch')
+    expect(target).toBe('Heart rate from watch')
     // The exact same Intl call the component makes, not a hand rolled expectation: locale
     // formatting is an ICU detail this test has no business re-implementing.
     expect(date).toBe(new Date(SAMPLE_UTC_MS).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }))

@@ -20,7 +20,7 @@ export const weighInsOf = (readings: WeightReading[]): WeightReading[] =>
  * The period's weigh-ins, newest first as the server sends them, by month on 3 months and Year. A row
  * opens the panel a circle opens, right after itself, so the keyboard reaches both.
  */
-export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, onOpen, onClose, panel }: {
+export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, onOpen, onClose, panel, dialogOpen }: {
   /** From weighInsOf. */
   weighIns: WeightReading[]
   range: PeriodRange
@@ -33,6 +33,8 @@ export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, 
   onClose: () => void
   /** That day's PointPanel. */
   panel: ReactNode
+  /** As PanelRow's. */
+  dialogOpen?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
@@ -45,7 +47,8 @@ export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, 
       <p className="dash-caption night-list-caption">{t('weight.period.weighIns.caption')}</p>
       <ExpandableList items={weighIns} keyOf={keyOf} expanded={expanded} onToggle={onToggle} showAll={showAll}
         render={(reading) => (
-          <PanelRow localDate={reading.localDate} onOpen={onOpen} onClose={onClose} panel={reading.localDate === openDate ? panel : null}>
+          <PanelRow localDate={reading.localDate} onOpen={onOpen} onClose={onClose}
+            panel={reading.localDate === openDate ? panel : null} dialogOpen={dialogOpen}>
             <WeighInCells reading={reading} />
           </PanelRow>
         )}

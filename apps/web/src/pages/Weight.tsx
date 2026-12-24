@@ -48,8 +48,9 @@ export function Weight() {
   const labelOf = useBodyLabel()
   const [annotateTarget, setAnnotateTarget] = useState<AnnotateTarget | null>(null)
 
-  // The one open weigh-in and where it was pressed. Kept with its period, so a new one shows none.
+  // The one open weigh-in and where it was pressed. A new period closes it for good.
   const [opened, setOpened] = useState<{ period: string, date: string, at: 'chart' | 'list' } | null>(null)
+  if (opened !== null && opened.period !== periodKey) setOpened(null)
   const { stateOf, putBack, forgetFailures } = usePutBack()
   const openFromChart = useCallback((date: string) => {
     forgetFailures()
@@ -105,7 +106,8 @@ export function Weight() {
         <MadeOf parts={data.parts} range={drawn} period={data.period} labelOf={labelOf} />
         <AllYears data={data} span={span} />
         <WeighIns weighIns={weighIns} range={drawn} span={span} expanded={expanded} onToggle={toggle}
-          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} onClose={close} panel={panel} />
+          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} onClose={close} panel={panel}
+          dialogOpen={annotateTarget !== null} />
         <HowWeightWorks method={data.method} />
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

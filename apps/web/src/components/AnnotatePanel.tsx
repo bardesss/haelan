@@ -6,6 +6,7 @@ import { useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../da
 import { usePresets } from '../data/useQuickLog.js'
 import { SEED_KINDS, kindLabel } from '../data/eventKinds.js'
 import { metricName } from '../data/metricName.js'
+import { formatLocalDate } from '../format.js'
 
 /**
  * What a clicked point (or, for `session`, a whole workout) hands the panel, tagged by where it
@@ -85,8 +86,9 @@ export function AnnotatePanel({ target, words, onClose }: {
   words?: { context?: 'activity' }
   onClose: () => void
 }): ReactNode {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const titleId = useId()
+  const date = formatLocalDate(target.localDate, i18n.language)
 
   const actions = actionsFor(target)
 
@@ -217,10 +219,10 @@ export function AnnotatePanel({ target, words, onClose }: {
               separate copy that shape needs rather than a blank or a made-up metric name. */}
           <h2 id={titleId}>
             {target.scope === 'session'
-              ? t('annotate.sessionTitle', { date: target.localDate, ...words })
+              ? t('annotate.sessionTitle', { date, ...words })
               : target.scope === 'day'
-                ? t('annotate.dayTitle', { date: target.localDate })
-                : t('annotate.title', { metric: metricName(t, target.metric), date: target.localDate })}
+                ? t('annotate.dayTitle', { date })
+                : t('annotate.title', { metric: metricName(t, target.metric), date })}
           </h2>
           <button type="button" className="icon-button" onClick={onClose} aria-label={t('annotate.close')}>
             {'×'}

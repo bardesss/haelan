@@ -666,7 +666,7 @@ describe('annotate wiring', () => {
       // clicked point's own metric and date, not a target the page had to build by hand
       // (AnnotatePanel.tsx builds the target key itself; a page only ever hands it these two
       // fields, see its own doc comment).
-      expect(dialogHtml).toContain(`Heart rate on ${OVERRIDE_DATE}`)
+      expect(dialogHtml).toContain('Heart rate on Aug 11, 2026')
     } finally {
       cleanup()
     }

@@ -231,7 +231,7 @@ describe('the panel\'s actions depend on what the click named', () => {
     ['daily_spo2', 'Oxygen (SpO2)', 'Zuurstof (SpO2)'], ['spo2', 'Blood oxygen', 'Zuurstof'], ['sleep_temperature', 'Skin temperature', 'Huidtemperatuur'],
     ['not_named_yet', 'not_named_yet', 'not_named_yet'],
   ])('names what was measured in its heading: %s', (metric, en, nl) => {
-    for (const [lng, heading] of [['en', `${en} on 2026-08-21`], ['nl', `${nl} op 2026-08-21`]] as const) {
+    for (const [lng, heading] of [['en', `${en} on Aug 21, 2026`], ['nl', `${nl} op 21 aug 2026`]] as const) {
       act(() => { root?.render(<I18nProvider key={lng} lng={lng}>{withSession(<AnnotatePanel target={{ scope: 'day_metric', localDate: '2026-08-21', metric }} onClose={() => {}} />)}</I18nProvider>) })
       expect(container!.querySelector('h2')?.textContent).toBe(heading)
     }
@@ -252,7 +252,7 @@ describe('the panel\'s actions depend on what the click named', () => {
     // The submit waits for the day's stored note to be known.
     await settle()
     expect(actionLabels()).toEqual(['Add a note', 'Add an event'])
-    expect(container!.querySelector('h2')?.textContent).toBe('This day, 2026-08-21')
+    expect(container!.querySelector('h2')?.textContent).toBe('This day, Aug 21, 2026')
     type(fieldFor('Note'), 'slept badly')
     click(submitButton())
     await settle()

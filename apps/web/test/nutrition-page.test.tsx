@@ -371,7 +371,7 @@ describe('the open panel', () => {
     open()
     press(button('Exclude or add a note'))
     expect(panels()).toHaveLength(0)
-    expect(container.querySelector('.annotate-panel h2')?.textContent).toBe(`${metric} on 2026-12-22`)
+    expect(container.querySelector('.annotate-panel h2')?.textContent).toBe(`${metric} on Dec 22, 2026`)
   })
 
   it.each(['3months', 'year'] as const)('is a week\'s from a bar on %s, and a day\'s from the food log', async (range) => {

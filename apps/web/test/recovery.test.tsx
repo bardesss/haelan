@@ -287,7 +287,7 @@ describe('the Recovery page: the tap panel', () => {
     // The day itself, never one of the index's inputs: the index is worked out, so there is no
     // reading to exclude, and an exclusion of HRV from here would remove HRV everywhere.
     const dialog = document.querySelector('.annotate-panel')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('This day, 2026-08-01')
+    expect(dialog.querySelector('h2')?.textContent).toBe('This day, Aug 1, 2026')
     expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent)).toEqual(['Add a note', 'Add an event'])
     expect(dialog.querySelector('.segment[aria-pressed="true"]')?.textContent).toBe('Add a note')
   })
@@ -352,7 +352,7 @@ describe('the Recovery page: the figures and the heart rate', () => {
     await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH)
     act(() => { sparklines.get('HRV')!.onPointClick!('2026-08-03') })
     const dialog = document.querySelector('.annotate-panel')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('HRV on 2026-08-03')
+    expect(dialog.querySelector('h2')?.textContent).toBe('HRV on Aug 3, 2026')
     expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent))
       .toEqual(['Exclude', 'Add a note', 'Add an event'])
     expect(dialog.querySelector('.segment[aria-pressed="true"]')?.textContent).toBe('Exclude')
