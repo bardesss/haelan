@@ -3,7 +3,7 @@ import type { DbOrTx } from '../db/open.ts'
 import { daily, observations, samples, sessions, sessionSegments, sessionRoutes } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { dataTypeById } from '../api/catalogue.ts'
-import { mapWindowSamples } from '../api/mapSamples.ts'
+import { mapWindowSamples, recordIdsOf } from '../api/mapSamples.ts'
 import { mapSessions } from '../api/mapSessions.ts'
 import { mapRollups } from '../api/mapRollups.ts'
 import { mapObservations } from '../api/mapObservations.ts'
@@ -261,12 +261,12 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     verticalAccuracyMetres: sql.placeholder('verticalAccuracyMetres'),
   } as unknown as typeof sessionRoutes.$inferInsert).prepare()
 
-  // Every unit in the order its own first page was fetched, across window groups as well as
+  // Every unit in the order its call was stored, across window groups as well as
   // within one. Grouping by window is what puts a call's pages back together, but replaying group
   // by group would run a later fetch before an earlier one whenever their bounds differ, and a
-  // timezone change gives the same date different bounds. The sync wrote them in fetch order, so
-  // the last upsert onto a minute has to come from the last fetch here too. inReplayOrder says where
-  // the fetch time does not tell which that was.
+  // timezone change gives the same date different bounds. The sync wrote them as they
+  // arrived, so the last upsert onto a minute has to come from the last one here too. inReplayOrder
+  // says why the fetch time does not tell which that was.
   const payloads = inReplayOrder(input.payloads)
   const position = new Map(payloads.map((payload, index) => [payload.id, index]))
   // Memoized per answer: withLeadingPages scans a window's pages backwards once per leading page
@@ -348,6 +348,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
       // have moved away from.
       for (const page of planned.pages) {
         const unit = { dataType: planned.dataType, pages: 1 }
+        let written: string[] = []
         const committed = withPage(input.client, unit, collector, () => {
           const body = input.archive.getBody(input.personId, page.id)
           const { sessions: rows, segments, routes } = mapSessions({
@@ -358,6 +359,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
           // without re-reading it. Only a page that produced nothing is asked, which is where
           // the two answers actually differ and where the cost is worth paying.
           if (rows.length > 0 || carriedData(body, 'dataPoints')) counts.payloadsWithData += 1
+          written = rows.map((row) => row.externalId)
           for (const row of rows) {
             tx.insert(sessions).values(row).onConflictDoUpdate({
               target: [sessions.personId, sessions.sourceId, sessions.kind, sessions.externalId],
@@ -391,6 +393,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
           }
         })
         afterUnit(committed)
+        if (committed) deletions.after(written)
       }
       continue
     }
@@ -459,6 +462,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     const episode = planned.pages
     const standsFor = replaced.pages.get(index) ?? 0
     const unit = { dataType: planned.dataType, pages: episode.length + standsFor }
+    let written: readonly string[] = []
     const committed = withPage(input.client, unit, collector, () => {
       const pages = episode.map((p) => ({
         body: input.archive.getBody(input.personId, p.id),
@@ -510,8 +514,10 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
       // removes are not needed: tier 2 was emptied first, so this replay wrote each such row earlier
       // and its date is in localDates already.
       records.link(input.personId, rows, keys)
+      written = rows.flatMap(recordIdsOf)
     })
     afterUnit(committed)
+    if (committed) deletions.after(written)
   }
 
   deletions.finish()
@@ -637,14 +643,14 @@ interface ReplayUnit {
 }
 
 /**
- * Turns the window groups into the units the replay runs, in the order they were fetched.
+ * Turns the window groups into the units the replay runs, in the order they were stored.
  *
  * Grouping by window is still what puts a call's pages back together, but it cannot be the replay
  * order: a person's timezone changing gives the same date different window bounds, so one date's
  * fetches land in two groups, and walking group by group replays a later fetch before an earlier
- * one. The sync wrote every fetch as it arrived, so the last write onto a minute was the last
- * fetch, and a rebuild has to end on the same one. Sorting the units on their first page's
- * position in the archive's fetch order gives that. The sort is stable, so units that share a
+ * one. The sync wrote every fetch as it arrived, so the last write onto a minute was the last to
+ * arrive, and a rebuild has to end on the same one. Sorting the units on their first page's
+ * position in inReplayOrder gives that. The sort is stable, so units that share a
  * first page keep group and then target order.
  */
 function planUnits(

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readSamples } from '../src/testing/fixtures.ts'
 import { eq } from 'drizzle-orm'
 import { rawPayloads, samples } from '../src/db/schema/index.ts'
+import { SampleKeys } from '../src/db/keys.ts'
 import { CompanionRecords } from '../src/store/companionRecords.ts'
 import { RawArchive } from '../src/store/rawArchive.ts'
 import { KEPT_AT, MONDAY, TUESDAY, openHousehold } from './sharedReadingsHarness.ts'
@@ -424,6 +425,19 @@ describe('heart rate that the phone and Google share', () => {
     h.expectRebuildEqualsLive()
   })
 
+  // The first page is back to what it was. A replay looking for it would find the one in between.
+  it('a first page that changed and changed back, ahead of a new one', async () => {
+    open('heart-rate')
+    h.google.pageSize = 1
+    for (const values of [[60, 61], [70, 61], [60, 62]]) {
+      h.googleDeletesUnnamed()
+      values.forEach((value, i) => h.googleHasUnnamed({ at: minute(i), value }))
+      await h.sync()
+    }
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 62'])
+    h.expectRebuildEqualsLive()
+  })
+
   it('an answer that keeps coming back is replayed once, unless a deletion came between', async () => {
     open('heart-rate')
     const sent: Parameters<Household['upload']>[0] = [['a', { at: MONDAY, value: 80 }]]
@@ -435,16 +449,18 @@ describe('heart rate that the phone and Google share', () => {
     const units = () => {
       const link = vi.spyOn(CompanionRecords.prototype, 'link')
       h.expectRebuildEqualsLive()
-      const calls = link.mock.calls.length
+      // A day without readings is an answer too, and writes nothing.
+      const calls = link.mock.calls.filter(([, rows]) => [...rows].length > 0).length
       link.mockRestore()
       return calls
     }
-    const once = units()
+    // One for Google's five answers and one for the five uploads.
+    expect(units()).toBe(2)
     h.phoneDeletes('a')
     await h.sync()
     h.upload(sent)
     // Google's answer and the upload each count once on both sides of the deletion.
-    expect(units()).toBe(once + 2)
+    expect(units()).toBe(4)
   })
 })
 
@@ -576,6 +592,77 @@ describe('a server clock that was ahead and is corrected', () => {
     h.expectRebuildEqualsLive()
   })
 
+  // Nothing came back here, so no row says that a deletion was ended.
+  it.each<['heart-rate' | 'weight', 'before' | 'after']>([
+    ['heart-rate', 'after'], ['heart-rate', 'before'], ['weight', 'after'], ['weight', 'before'],
+  ])('%s: a record from the time ahead, deleted %s the correction, on a reading of Google', async (type, when) => {
+    open(type)
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync()
+    h.moveClock(DAY_MS)
+    h.upload([['a', { at: MONDAY, value: 80 }]])
+    if (when === 'before') h.phoneDeletes('a')
+    h.moveClock(-DAY_MS)
+    if (when === 'after') h.phoneDeletes('a')
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
+    h.expectRebuildEqualsLive()
+    const rows = h.archivedRows()
+    await h.sync()
+    expect(h.archivedRows()).toBe(rows)
+  })
+
+  // Nothing in the archive has a time from then, so only the later answers show it was not that early.
+  it('a deletion from a moment the clock was behind, with nothing archived in between', async () => {
+    open('heart-rate')
+    h.upload([['a', { at: MONDAY, value: 80 }]])
+    h.upload([['a', { at: minute(1), value: 81 }], ['b', { at: minute(1), value: 81 }]])
+    h.moveClock(-DAY_MS)
+    h.phoneDeletes('a')
+    h.moveClock(DAY_MS)
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 81'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('the last value under the corrected clock stays the last', () => {
+    open('weight')
+    h.moveClock(DAY_MS)
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.moveClock(-DAY_MS)
+    h.upload([['a', { at: MONDAY, value: 81_000 }]])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('a clock that was behind and is corrected', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    h.upload([['a', { at: MONDAY, value: 80 }]])
+    h.moveClock(-DAY_MS)
+    h.phoneDeletes('a')
+    await h.sync()
+    h.moveClock(DAY_MS)
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
+    h.expectRebuildEqualsLive()
+  })
+
+  // Its time comes round again. Nothing names the record since, so the first of the two places counts.
+  it('a deletion from before the correction, once the clock is that late again', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    h.moveClock(DAY_MS)
+    h.upload([['a', { at: MONDAY, value: 80 }]])
+    h.phoneDeletes('a')
+    h.moveClock(-DAY_MS)
+    await h.sync()
+    h.moveClock(2 * DAY_MS)
+    h.upload([['b', { at: minute(1), value: 61 }]])
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 61'])
+    h.expectRebuildEqualsLive()
+  })
+
   // Its time also fits between the answers from before the clock went ahead, when the record was not
   // there yet. What Google brought afterwards would then go with it at the end.
   it('a deletion right after the correction does not count as one from before the clock went ahead', async () => {
@@ -606,6 +693,55 @@ describe('a server clock that was ahead and is corrected', () => {
     h.moveClock(-DAY_MS)
     await h.sync()
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 61'])
+    h.expectRebuildEqualsLive()
+  })
+})
+
+describe('a phone upload that is stored while Google is still answering', () => {
+  it('a value: the answer that was written last stays', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync(undefined, () => h.upload([['a', { at: MONDAY, value: 80 }]]))
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('between two pages of one answer', async () => {
+    open('heart-rate')
+    h.google.pageSize = 1
+    for (const i of [0, 1]) h.googleHasUnnamed({ at: minute(i), value: 60 + i })
+    let pages = 0
+    await h.sync(undefined, () => { if (++pages === 2) h.upload([['a', { at: minute(0), value: 80 }]]) })
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 61'])
+    h.expectRebuildEqualsLive()
+  })
+
+  // Asked for before the upload and stored after it, so the clock seems to go back.
+  it('and a deletion much later still takes what both wrote', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync(undefined, () => h.upload([['a', { at: MONDAY, value: 80 }]]))
+    h.phoneDeletes('a')
+    expect(h.readings()).toEqual([])
+    h.expectRebuildEqualsLive()
+  })
+})
+
+describe('a record deleted as one type and restored as another', () => {
+  it('stays when the other type has answers', () => {
+    open('weight')
+    const bodyFat = () => new RawArchive(h.db).put({
+      personId: h.personId, dataType: 'body-fat', requestParams: { source: 'companion' }, windowStartMs: 0, windowEndMs: 1,
+      fetchedAtMs: h.now(), httpStatus: 200, body: '{"dataPoints":[]}', deduplicate: 'latest',
+    })
+    bodyFat()
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.moveClock(1_000)
+    h.db.transaction((tx) => new CompanionRecords(tx).applyDeletions(
+      h.personId, [{ recordId: 'a', dataType: 'body-fat', deletedAtMs: h.now() }], new SampleKeys(tx),
+    ))
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 80000'])
     h.expectRebuildEqualsLive()
   })
 })

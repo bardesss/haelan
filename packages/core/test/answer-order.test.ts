@@ -24,11 +24,16 @@ describe('the order a replay takes the answers in', () => {
     ))).toEqual([1, 2, 3, 4, 5])
   })
 
-  it('leaves another type, and a type without an ended deletion, where they were', () => {
+  it('is that of storage for every type, with and without an ended deletion', () => {
     expect(order(rows(
-      { ref: 1, at: 100, lifted: true }, { ref: 2, at: 110, type: 'sleep' }, { ref: 3, at: 10, type: 'sleep' }, { ref: 4, at: 20 },
-    ))).toEqual([3, 1, 4, 2])
-    expect(order(rows({ ref: 1, at: 100 }, { ref: 2, at: 10 }))).toEqual([2, 1])
+      { ref: 1, at: 100 }, { ref: 2, at: 110, type: 'sleep' }, { ref: 3, at: 10, type: 'sleep' }, { ref: 4, at: 20 },
+    ))).toEqual([1, 2, 3, 4])
+  })
+
+  it('puts a call at the last row stored for it', () => {
+    expect(order(rows(
+      { ref: 1, at: 10, call: 'x' }, { ref: 2, at: 11 }, { ref: 3, at: 12, call: 'x' }, { ref: 4, at: 13 },
+    ))).toEqual([2, 1, 3, 4])
   })
 
   // The second page was new and the first came again, which is stored after it.
@@ -38,6 +43,8 @@ describe('the order a replay takes the answers in', () => {
     ))).toEqual([1, 3, 2])
   })
 })
+
+const hours = (n: number) => n * 3_600_000
 
 describe('the places a deletion can have among the answers', () => {
   it.each([
@@ -56,6 +63,11 @@ describe('the places a deletion can have among the answers', () => {
     ['when the clock was ahead or once it was that late again', [100, 10, 20, 110], 130, 105, 4, [1, 3]],
     ['long after the clock was ahead', [100, 10, 110, 120], 130, 115, 4, [3]],
   ])('%s', (_, times, nowMs, atMs, end, places) => {
-    expect(placesOfDeletion(times, nowMs)(atMs, end)).toEqual(places)
+    expect(placesOfDeletion(times.map(hours), hours(nowMs))(hours(atMs), end).map(({ index }) => index)).toEqual(places)
+  })
+  it('one that only a correction shorter than a slow answer explains is marked', () => {
+    const minutes = (n: number) => n * 60_000
+    expect(placesOfDeletion([5, 4, 90].map(minutes), minutes(100))(minutes(6), 3))
+      .toEqual([{ index: 1, unlikely: true }, { index: 2, unlikely: false }])
   })
 })

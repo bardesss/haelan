@@ -15,50 +15,26 @@ export interface ReplayedAnswer {
   names: () => ReadonlySet<string>
 }
 
-/** The index of the first answer fetched after `atMs`, in times that never go back. */
-function firstAfter(times: readonly number[], atMs: number): number {
-  let [low, high] = [0, times.length]
-  while (low < high) {
-    const middle = (low + high) >> 1
-    if (times[middle]! > atMs) high = middle
-    else low = middle + 1
-  }
-  return low
-}
-
 /**
- * Answers where each deletion goes: before the answer at which index, at most `end`. Only the
- * answers of the deletion's own type say where it was.
+ * Answers where each deletion goes: before the answer at which index, at most `end`. For a deletion
+ * that was ended, `end` is the answer that ended it.
  */
 function placer(answers: readonly ReplayedAnswer[], nowMs: number) {
-  const types = new Map<string, {
-    indexes: number[], times: number[], places?: ReturnType<typeof placesOfDeletion>,
-  }>()
-  for (const [index, { dataType, fetchedAtMs }] of answers.entries()) {
-    const type = types.get(dataType)
-    if (type) {
-      type.indexes.push(index)
-      type.times.push(fetchedAtMs)
-    } else types.set(dataType, { indexes: [index], times: [fetchedAtMs] })
-  }
-  for (const type of types.values()) {
-    if ([...type.times, nowMs].some((time, i) => time < (type.times[i - 1] ?? time))) type.places = placesOfDeletion(type.times, nowMs)
-  }
+  const placesOf = placesOfDeletion(answers.map((answer) => answer.fetchedAtMs), nowMs)
   return ({ dataType, recordId, deletedAtMs }: Deletion, end: number): number => {
-    const type = types.get(dataType)
-    if (!type) return end
-    const last = end === answers.length ? type.times.length : type.indexes.indexOf(end)
-    // An answer carries the time it was asked for, so a deletion it ended can be from after that.
-    if (!type.places) return type.indexes[Math.min(firstAfter(type.times, deletedAtMs), last)] ?? answers.length
-    const places = type.places(deletedAtMs, last)
+    const places = placesOf(deletedAtMs, end)
+    const last = places.at(-1)!.index
     // An answer that names the record ends its deletion, so it cannot lie between that deletion and
-    // `end`. Of the places left the first one takes the least of what other answers brought.
-    let place = places.at(-1)!
-    for (let i = place - 1; i >= places[0]!; i--) {
-      if (answers[type.indexes[i]!]!.names().has(recordId)) break
-      if (places.includes(i)) place = i
+    // `end`. Reading answers is only for a time that fits in more than one place.
+    let from = last
+    while (from > places[0]!.index) {
+      const before = answers[from - 1]!
+      if (before.dataType === dataType && before.names().has(recordId)) break
+      from--
     }
-    return type.indexes[place] ?? answers.length
+    // Of the places left the first one takes the least of what other answers brought.
+    const possible = places.filter(({ index }) => index >= from)
+    return (possible.find(({ unlikely }) => !unlikely) ?? possible[0]!).index
   }
 }
 
@@ -87,6 +63,8 @@ export class DeletionReplay {
   readonly #due = new Map<number, Deletion[]>()
   /** The indexes in #due by the type of what is deleted there. */
   readonly #takesAt = new Map<string, number[]>()
+  /** What counts as deleted at this point of the replay, by record. */
+  readonly #deleted = new Map<string, Set<Deletion>>()
   /** How many rows the deletions took out: rows the replay did produce. */
   rowsDeleted = 0
 
@@ -115,7 +93,24 @@ export class DeletionReplay {
   /** Brings the table to where it was when the answer at `index` was written. */
   before(index: number): void {
     this.#applyDue(index)
-    this.#records.lift(this.#personId, this.#answers[index]!.ended.map((d) => d.recordId))
+    const ended = this.#answers[index]!.ended.map((d) => d.recordId)
+    this.#records.lift(this.#personId, ended)
+    // A record can have been deleted more than once, and only this deletion is over.
+    for (const deletion of this.#answers[index]!.ended) this.#deleted.get(deletion.recordId)?.delete(deletion)
+  }
+
+  /**
+   * Call it after an answer that named these records was written. Live, such an answer ends the
+   * deletion of a record, and is noted when it does. So a record that counts as deleted here was not
+   * deleted yet: the server clock was elsewhere when it was, and the deletion is repeated now.
+   */
+  after(recordIds: Iterable<string>): void {
+    if (this.#deleted.size === 0) return
+    const early = new Set<Deletion>()
+    for (const id of recordIds) {
+      for (const deletion of this.#deleted.get(id) ?? []) early.add(deletion)
+    }
+    this.#apply([...early])
   }
 
   /** Whether a deletion of this type is applied after the answer at `from` and before the one at `to`. */
@@ -126,9 +121,6 @@ export class DeletionReplay {
   /** Applies what is left, and leaves the table with the tombstones it had. */
   finish(): void {
     this.#applyDue(this.#answers.length)
-    // A tombstone in the table was never lifted, so what it names is deleted now. The times say
-    // otherwise only when the clock went back, and then a record written "later" would stay.
-    this.#apply(this.#tombstones)
     this.#records.setDeletions(this.#personId, this.#tombstones)
   }
 
@@ -145,6 +137,11 @@ export class DeletionReplay {
 
   #apply(deletions: readonly Deletion[]): void {
     if (deletions.length === 0) return
+    for (const deletion of deletions) {
+      const same = this.#deleted.get(deletion.recordId)
+      if (same) same.add(deletion)
+      else this.#deleted.set(deletion.recordId, new Set([deletion]))
+    }
     this.rowsDeleted += this.#records.applyDeletions(this.#personId, deletions, this.#keys).rowsDeleted
   }
 }

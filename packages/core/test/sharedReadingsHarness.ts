@@ -105,8 +105,11 @@ export function openHousehold(
       clock += MINUTE_MS
       connect()
     },
-    /** One ordinary sync. `failingDay` is a UTC date whose list request fails. */
-    async sync(failingDay?: string) {
+    /**
+     * One ordinary sync. `failingDay` is a UTC date whose list request fails. `meanwhile` runs for each
+     * request that answers with an entry of the week, after it was asked and before it is stored.
+     */
+    async sync(failingDay?: string, meanwhile?: () => void) {
       clock += 10 * MINUTE_MS
       google.override = (request) =>
         failingDay !== undefined && request.kind === 'list' && request.filter!.includes(`>= "${failingDay}`)
@@ -116,7 +119,12 @@ export function openHousehold(
         deps: {
           db, archive, deriveQueue: queue, sources, syncState: new SyncStateStore(db),
           client: new HealthClient({ accessTokenFor: async () => 'token' }, archive, {
-            fetch: google.fetch, now: tick, sleep: async () => {}, random: () => 0,
+            fetch: async (...request: Parameters<typeof google.fetch>) => {
+              const answer = await google.fetch(...request)
+              if (meanwhile && (await answer.clone().text()).includes('2026-08-17T')) meanwhile()
+              return answer
+            },
+            now: tick, sleep: async () => {}, random: () => 0,
           }),
           now: tick,
         },
@@ -172,6 +180,9 @@ export function openHousehold(
       .filter((r) => (r.agg === 'raw' || r.agg === 'mean') && r.utcMs !== Date.parse(KEPT_AT))
       .map((r) => `${SOURCES.findIndex((_, i) => h.sourceId(i) === r.sourceId)} ${new Date(r.utcMs).toISOString().slice(0, 16)} ${r.value}`)
       .sort(),
+    /** The window of every archived row, in the order they were stored. */
+    archivedWindows: () => db.select({ start: rawPayloads.windowStartMs, end: rawPayloads.windowEndMs }).from(rawPayloads)
+      .where(eq(rawPayloads.personId, personId)).orderBy(rawPayloads.ref).all().map((r) => `${r.start} ${r.end}`),
     archivedRows: () => db.select({ n: sql<number>`count(*)` }).from(rawPayloads)
       .where(eq(rawPayloads.personId, personId)).get()!.n,
     archivedBytes: () => db.select({ n: sql<number>`sum(length(${rawPayloads.bodyGzip}))` }).from(rawPayloads)

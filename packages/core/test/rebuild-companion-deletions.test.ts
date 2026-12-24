@@ -7,7 +7,7 @@ import { MAPPING_VERSION } from '../src/api/version.ts'
 import { SampleKeys } from '../src/db/keys.ts'
 import { RebuildStateStore, producedNothing } from '../src/store/rebuildState.ts'
 import {
-  companionDeletions, companionRecordSamples, daily, overrides, people, rawPayloads, sourceAliases, sourcePanelVisibility, sourcePriority,
+  companionDeletions, companionRecordSamples, daily, overrides, people, rawPayloads, sessions, sourceAliases, sourcePanelVisibility, sourcePriority,
   sources,
 } from '../src/db/schema/index.ts'
 import { sampleTarget } from '../src/derive/targetKey.ts'
@@ -148,6 +148,43 @@ describe('a rebuild keeps companion deletions', () => {
     runRebuild({ ...h.deps, nowMs: 100, force: true })
     expect(weights()).toEqual([T1])
     expect(tombstones()).toEqual([])
+  })
+
+  // The second answer was asked for first, so the time goes back a little without anybody setting the
+  // clock. The deletion came after both, and takes the reading both wrote.
+  it('a deletion after an answer that was slow to arrive comes after that answer', () => {
+    h = seedRebuildable()
+    putPage(h, [point('hc-weight-1', T1, '80000')], 5)
+    putPage(h, [{ ...point('', T1, '80500'), name: undefined }], 4)
+    h.db.insert(companionDeletions).values({
+      personId: h.personId, dataType: 'weight', recordId: 'hc-weight-1', deletedAtMs: 7,
+    }).run()
+    runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(weights()).toEqual([])
+  })
+
+  // The page is written three times, as a session, a reading and an observation. The deletion it
+  // ended came after it was asked for, and would otherwise take what the first of them wrote.
+  it('a deletion that an ECG page ended is not repeated between the writes of that page', () => {
+    h = seedRebuildable()
+    const name = 'users/me/dataTypes/electrocardiogram/dataPoints/reading1'
+    const { id } = h.deps.archive.put({
+      personId: h.personId, dataType: 'electrocardiogram', requestParams: { filter: 'x', pageToken: null },
+      windowStartMs: T1, windowEndMs: T2, fetchedAtMs: 5, httpStatus: 200,
+      body: JSON.stringify({ dataPoints: [{
+        name, dataSource: { platform: 'FITBIT', device: { displayName: 'Made Up Watch' } },
+        electrocardiogram: {
+          interval: {
+            startTime: '2026-08-18T07:00:00Z', startUtcOffset: '7200s',
+            endTime: '2026-08-18T07:00:30Z', endUtcOffset: '7200s',
+          },
+          beatsPerMinuteAvg: '72', resultClassification: 'ATRIAL_FIBRILLATION',
+        },
+      }] }),
+    })
+    h.deps.archive.noteLifted(h.personId, id, [{ recordId: name, dataType: 'electrocardiogram', deletedAtMs: 9 }])
+    runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(h.db.select().from(sessions).where(eq(sessions.kind, 'ecg')).all().map((s) => s.externalId)).toEqual([name])
   })
 
   it('prepares no more statements for many deletions than for a few', () => {
