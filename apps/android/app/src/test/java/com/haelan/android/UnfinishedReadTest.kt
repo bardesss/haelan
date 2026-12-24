@@ -3,6 +3,7 @@ package com.haelan.android
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -61,6 +62,8 @@ class UnfinishedReadTest {
         private val held = records.associateBy { it.metadata.id }.toMutableMap()
         private val log = mutableListOf<ChangeFeed.Change>()
         val windowStarts = mutableListOf<Instant>()
+        var tokenExpired = false
+        var windowFails = false
         var drains = 0
 
         val ids: Set<String> get() = held.keys.toSet()
@@ -79,6 +82,7 @@ class UnfinishedReadTest {
 
         override fun window(start: Instant, end: Instant): SyncEngine.BatchSource {
             windowStarts += start
+            if (windowFails) throw IllegalStateException("the provider is restarting")
             val pages = held.values
                 .filter { SyncEngine.startOf(it) >= start && SyncEngine.startOf(it) < end }
                 .sortedBy { SyncEngine.startOf(it) }
@@ -92,11 +96,14 @@ class UnfinishedReadTest {
 
         override fun changes(token: String): SyncEngine.ChangeFeedSource {
             drains++
+            val gone = tokenExpired
+            tokenExpired = false
             val changes = log.drop(token.toInt())
             return object : SyncEngine.ChangeFeedSource {
                 override val nextToken: String = log.size.toString()
-                override val expired: Boolean = false
+                override val expired: Boolean = gone
                 override fun <T : Record> batches(type: KClass<T>): suspend () -> SyncEngine.Batch<T>? {
+                    if (gone) return pagesOf(emptyList())
                     val records = changes.filterNot { it.deleted }.mapNotNull { held[it.recordId] }.distinct()
                     return pagesOf(listOf(SyncEngine.Batch(records.map { type.java.cast(it)!! }, changes)))
                 }
@@ -112,6 +119,7 @@ class UnfinishedReadTest {
     /** What the instance holds, and the one cursor it answers: the lowest of its sources' newest. */
     private class Instance {
         val held = mutableMapOf<String, String>()
+        val instants = mutableSetOf<Long>()
         var newest = mutableMapOf<String, Long>()
         var requests = 0
 
@@ -142,6 +150,7 @@ class UnfinishedReadTest {
             val source = body.getJSONObject("dataSource").toString()
             for (point in points) {
                 held[point.getString("name")] = source
+                instants += SyncEngine.instantMsOf(point)!!
                 newest[source] = maxOf(newest[source] ?: Long.MIN_VALUE, SyncEngine.instantMsOf(point)!!)
             }
             return InstanceClient.Outcome.Ok(Unit)
@@ -325,10 +334,98 @@ class UnfinishedReadTest {
         val phone = Phone(history())
         run(phone, Instance().apply { accepts = 60 })
 
-        val other = Instance()
+        // An instance that holds the type, so the first account's mark is all that could mislead.
+        val other = Instance().apply { newest["earlier"] = daysBack(1).toEpochMilli() }
         run(phone, other, owner = "https://haelan.test|p2")
 
-        assertEquals(phone.ids, other.held.keys)
+        assertEquals(daysBack(30), phone.windowStarts.last())
+    }
+
+    @Test
+    fun `an unfinished read never starts later than a read without a mark would`() {
+        val phone = Phone(history())
+        val instance = Instance().apply { accepts = 85 }
+        run(phone, instance)
+        run(phone, instance)
+        assertEquals(daysBack(30), phone.windowStarts.last())
+    }
+
+    @Test
+    fun `the last hours of a long heart rate record are read again with the whole record`() {
+        val zone = ZoneOffset.ofHours(12)
+        val start = daysBack(60)
+        val samples = (0L until 24L * 720L).map { HeartRateRecord.Sample(start.plusSeconds(it * 5), 60L) }
+        val phone = Phone(
+            listOf(HeartRateRecord(start, zone, start.plus(1, ChronoUnit.DAYS), zone, samples, metadata("long", typedIn = false))),
+        )
+        val whole = Instance()
+        run(phone, whole, "heart_rate")
+        prefs.values.clear()
+        val instance = Instance().apply { accepts = whole.requests - 1 }
+        run(phone, instance, "heart_rate")
+        assertTrue(instance.instants.size < samples.size)
+
+        instance.accepts = Int.MAX_VALUE
+        run(phone, instance, "heart_rate")
+
+        assertEquals(samples.size, instance.instants.size)
+    }
+
+    @Test
+    fun `a source first heard in the last attempt does not cost the changes made in between`() {
+        // The cursor after the first attempt is the daily source's; the late one starts before it.
+        val phone = Phone(history() + weight("late source", daysBack(40).minusSeconds(3 * 3600), typedIn = true))
+        val instance = Instance().apply { refusedId = "late source" }
+        run(phone, instance)
+        instance.newest.keys.removeAll { "MANUAL" in it }
+        instance.newest["earlier"] = daysBack(40).toEpochMilli() + 4 * 3_600_000L
+        phone.delete("day-80")
+        instance.refusedId = null
+        run(phone, instance)
+        instance.newest["earlier"] = daysBack(41).toEpochMilli()
+        run(phone, instance)
+
+        assertEquals(1, phone.drains)
+        assertEquals(phone.ids, instance.held.keys)
+    }
+
+    @Test
+    fun `a change token that expired still costs a whole read when that read fails at once`() {
+        val phone = Phone(history())
+        val instance = Instance()
+        run(phone, instance)
+        phone.tokenExpired = true
+        phone.windowFails = true
+        try {
+            run(phone, instance)
+            fail("the read has to fail")
+        } catch (expected: IllegalStateException) {
+            // The provider's own failure, which runType turns into this type's.
+        }
+        phone.windowFails = false
+        run(phone, instance)
+        assertEquals(Instant.EPOCH, phone.windowStarts.last())
+    }
+
+    @Test
+    fun `a read that may see less of the past for a while starts over once it may see it again`() {
+        val phone = Phone(history(days = 300))
+        val instance = Instance().apply { accepts = 50 }
+        run(phone, instance)
+        instance.accepts = 5
+        run(phone, instance, fallbackStart = daysBack(30))
+        instance.accepts = Int.MAX_VALUE
+        run(phone, instance)
+        assertEquals(phone.ids, instance.held.keys)
+    }
+
+    @Test
+    fun `a cursor that dropped a little moves the start back with it`() {
+        val day = 24L * 3_600_000L
+        val mark = UnfinishedRead.Mark(0L, true, 100 * day, "0", 101 * day)
+        assertEquals(99 * day, UnfinishedRead.resume(mark, 99 * day, Instant.EPOCH)!!.reachedMs)
+        assertEquals(100 * day, UnfinishedRead.resume(mark, 101 * day, Instant.EPOCH)!!.reachedMs)
+        assertEquals(null, UnfinishedRead.resume(mark, 90 * day, Instant.EPOCH)!!.reachedMs)
     }
 
     @Test
@@ -348,7 +445,14 @@ class UnfinishedReadTest {
             },
         )
         val instance = Instance().apply { accepts = 60 }
+        val atCommit = mutableListOf<Pair<Int, Int>>()
+        prefs.beforeCommit = {
+            atCommit += instance.held.size to RouteLedger.load(prefs, RouteLedger.ownerOf(session)).sent.size
+        }
         run(phone, instance, "exercise")
+        prefs.beforeCommit = {}
+        // A killed process keeps what was committed: never more than one request behind.
+        assertTrue(atCommit.all { (held, filed) -> held - filed <= 1 })
         val firstHalf = RouteLedger.load(prefs, RouteLedger.ownerOf(session)).sent
         assertEquals("only what landed is filed", instance.held.keys, firstHalf)
 
@@ -367,9 +471,6 @@ class UnfinishedReadTest {
 
         val owner = RouteLedger.ownerOf(session)
         assertNotNull(ChangeFeed.load(prefs, owner, "weight"))
-        assertEquals(
-            setOf(ChangeFeed.keyFor(owner, "weight"), ChangeFeed.cursorKeyFor(owner, "weight")),
-            prefs.values.keys,
-        )
+        assertEquals(setOf(ChangeFeed.keyFor(owner, "weight")), prefs.values.keys)
     }
 }

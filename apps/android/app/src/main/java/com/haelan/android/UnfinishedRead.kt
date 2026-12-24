@@ -2,6 +2,7 @@ package com.haelan.android
 
 import android.content.SharedPreferences
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * A window read that has begun to send and has not finished, kept per owner and data type.
@@ -12,15 +13,15 @@ import java.time.Instant
  *
  * The next run goes on from where every source had been sent, not from the beginning: Android
  * stops a background run after some minutes, so a long history read from the start each time would
- * never end. It also means a record that is refused every time costs a few days of data per run
- * and not everything before it, which is why there is no limit on the attempts.
+ * never end. It also means a record that is refused every time costs a few days of data per run,
+ * thirty at the most, and not everything before it, which is why there is no limit on the attempts.
  */
 object UnfinishedRead {
 
     /**
      * [fromMs] is where the read began, [whole] whether that was as far back as the phone would
-     * answer, and [reachedMs] the instant before which every source has been sent, null while that
-     * is not a day past the start yet. [token] is the change token taken before the first attempt:
+     * answer, and [reachedMs] the instant before which every record that starts has been sent,
+     * whatever its source, null while that is not a day past the start yet. [token] is the change token taken before the first attempt:
      * what changed behind [reachedMs] since then is only in the change feed. [cursorEndMs] is the
      * instance's cursor at the last attempt.
      */
@@ -32,19 +33,20 @@ object UnfinishedRead {
         val cursorEndMs: Long?,
     )
 
-    /**
-     * How far before [Mark.reachedMs] the next attempt starts. The reach is measured on local
-     * clocks (SyncEngine.instantMsOf), up to fourteen hours ahead of the instant itself, and a
-     * daily point counts from its midnight.
-     */
+    /** How far before [Mark.reachedMs] the next attempt starts: a margin, not a rule of the provider's. */
     const val OVERLAP_MS: Long = 24L * 60L * 60L * 1000L
 
     /** How far the reach moves before it is written again: a write per request would be waste. */
     const val STEP_MS: Long = 24L * 60L * 60L * 1000L
 
     /**
-     * How far the instance's cursor may drop between two attempts. A source it hears from for the
-     * first time lowers it by hours; a restored backup lowers it by whatever was lost.
+     * How far the instance's cursor may drop between two attempts before the read starts over. A
+     * smaller drop is what a source the instance hears from for the first time usually causes, and
+     * the next attempt then starts from the lower cursor. A larger one is what a restored backup
+     * causes. A new source with only old records can cause it too, once, and costs one more read.
+     *
+     * The cursor is the lowest of its sources, so a restored backup stays unseen while another
+     * source holds it down. ChangeFeed.modeFor has the same blind spot.
      */
     const val CURSOR_DROP_MS: Long = 3L * 24L * 60L * 60L * 1000L
 
@@ -52,22 +54,34 @@ object UnfinishedRead {
      * The read to go on with, or null when there is nothing to go on from: no mark, or an instance
      * that holds nothing of the type, which a plain first read answers. The read starts over when
      * the phone may now show more of its past than it could, and when the instance went back.
+     *
+     * When the phone may show less than it could, the read begins at what is left. Should it
+     * finish like that, it is finished: more of the past given later is not read for this type,
+     * as for every other finished one.
      */
     fun resume(mark: Mark?, cursorEndMs: Long?, fallbackStart: Instant): Mark? {
         if (mark == null || cursorEndMs == null) return null
         val floorMs = fallbackStart.toEpochMilli()
-        val wentBack = mark.cursorEndMs != null && cursorEndMs < mark.cursorEndMs - CURSOR_DROP_MS
+        val now = mark.copy(cursorEndMs = cursorEndMs)
+        val before = mark.cursorEndMs
         return when {
-            mark.whole && floorMs < mark.fromMs -> mark.copy(fromMs = floorMs, reachedMs = null, cursorEndMs = cursorEndMs)
-            wentBack -> mark.copy(reachedMs = null, cursorEndMs = cursorEndMs)
-            else -> mark.copy(cursorEndMs = cursorEndMs)
-        }
+            mark.whole && floorMs < mark.fromMs -> now.copy(fromMs = floorMs, reachedMs = null)
+            before != null && cursorEndMs < before - CURSOR_DROP_MS -> now.copy(reachedMs = null)
+            before != null && cursorEndMs < before && mark.reachedMs != null ->
+                now.copy(reachedMs = minOf(mark.reachedMs, cursorEndMs))
+            else -> now
+        }.let { if (it.fromMs < floorMs) it.copy(fromMs = floorMs) else it }
     }
 
-    /** Where an attempt starts reading, never before what the phone may answer now. */
-    fun startOf(mark: Mark, fallbackStart: Instant): Instant {
-        val from = if (mark.reachedMs == null) mark.fromMs else maxOf(mark.fromMs, mark.reachedMs - OVERLAP_MS)
-        return maxOf(fallbackStart, Instant.ofEpochMilli(from))
+    /**
+     * Where an attempt starts reading: never before what the phone may answer now, and never later
+     * than thirty days before [end], which is what any other read without a token covers.
+     */
+    fun startOf(mark: Mark, fallbackStart: Instant, end: Instant): Instant {
+        val from = Instant.ofEpochMilli(
+            if (mark.reachedMs == null) mark.fromMs else maxOf(mark.fromMs, mark.reachedMs - OVERLAP_MS),
+        )
+        return maxOf(fallbackStart, minOf(from, end.minus(SyncWindow.WITHOUT_HISTORY_DAYS, ChronoUnit.DAYS)))
     }
 
     /** One attempt's bookkeeping, written as the read goes so that a killed process leaves it too. */
@@ -84,7 +98,7 @@ object UnfinishedRead {
             if (!written) write()
         }
 
-        /** Every source has been sent up to [ms]. */
+        /** Every record that starts before [ms] has been sent. */
         fun reached(ms: Long) {
             if (ms - (mark.reachedMs ?: mark.fromMs) < STEP_MS) return
             mark = mark.copy(reachedMs = ms)
