@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { overrides, samples, sessions } from '../db/schema/index.ts'
+import type { SessionKind } from '../db/schema/derived.ts'
+import { workoutSummary } from '../api/workoutSummary.ts'
 import { SampleKeys } from '../db/keys.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
 import { ConfigError } from '../errors.ts'
@@ -26,6 +28,20 @@ export interface PutOverrideInput {
 const CONFIRMABLE = 'nutrition'
 
 export type StoredOverride = OverrideLike & { id: string, reason: string }
+
+/** What a session override names, for a list that has to say which workout, night or food it was. */
+export interface OverriddenSession {
+  kind: SessionKind
+  startMs: number
+  startOffsetMinutes: number
+  /** The day it is filed under, which for a night is the morning after its start. */
+  localDate: string
+  /** Of kind exercise only: a sauna or a train journey is not called a workout (countsAsWorkout). */
+  exerciseType?: string | null
+}
+
+/** `session` is there only on a session override whose session is stored for this person. */
+export type ListedOverride = StoredOverride & { session?: OverriddenSession }
 
 /**
  * Overrides are tier 1: a person's own correction is durable truth, not something a rebuild
@@ -112,6 +128,27 @@ export class OverrideStore {
 
   listFor(personId: string): StoredOverride[] {
     return this.#db.select().from(overrides).where(eq(overrides.personId, personId)).all().map(toStored)
+  }
+
+  /** listFor with each session named. Apart from it, because the derivation reads listFor and needs none of this. */
+  listNamed(personId: string): ListedOverride[] {
+    return this.listFor(personId).map((item) => {
+      const session = item.scope === 'session' ? this.#sessionOf(personId, item.targetKey) : undefined
+      return session === undefined ? item : { ...item, session }
+    })
+  }
+
+  #sessionOf(personId: string, targetKey: string): OverriddenSession | undefined {
+    // By person as well as id: an override can be written for any id, and somebody else's session is
+    // answered as one that is not there.
+    const row = this.#db.select().from(sessions)
+      .where(and(eq(sessions.id, parseSessionTarget(targetKey)), eq(sessions.personId, personId))).get()
+    if (row === undefined) return undefined
+    const { kind, startMs, startOffsetMinutes, localDate } = row
+    return {
+      kind, startMs, startOffsetMinutes, localDate,
+      ...(kind === 'exercise' ? { exerciseType: workoutSummary(JSON.parse(row.attrs)).exerciseType } : {}),
+    }
   }
 
   /**
