@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
+import { nutritionWeekLinks, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -257,5 +257,11 @@ describe('unreachableNutritionWeeks', () => {
       [`${P}/nutrition/period?anchor=2026-07-13&range=week`, period(null, null)],
     ])
     expect(unreachableNutritionWeeks(recorded)).toEqual(['/nutrition?range=week&on=2026-07-01', '/nutrition?range=week&on=2026-07-13&source=abc'])
+  })
+
+  it('has links to check only where a week has an average', () => {
+    const url = `${P}/nutrition/period?anchor=2026-07-13&range=year`
+    expect([...nutritionWeekLinks(new Map([[url, period([week('2026-07-13', 2100)], null)]])).values()]).toEqual(['/nutrition?range=week&on=2026-07-13'])
+    expect(nutritionWeekLinks(new Map([[url, period([week('2026-07-13', null)], null)]])).size).toBe(0)
   })
 })

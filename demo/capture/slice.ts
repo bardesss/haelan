@@ -245,11 +245,11 @@ export function unreachableNutritionDays(recorded: ReadonlyMap<string, unknown>)
 }
 
 /**
- * The page behind the "View week" of every bar of a captured Nutrition period that is a week, where
- * that week has no recorded period: a bar with a value opens the panel (WeekPanel) that links there.
+ * The page behind the "View week" of every bar of a captured Nutrition period that is a week, by the
+ * read that page needs: a bar with a value opens the panel (WeekPanel) that links there.
  */
-export function unreachableNutritionWeeks(recorded: ReadonlyMap<string, unknown>): string[] {
-  const missing = new Set<string>()
+export function nutritionWeekLinks(recorded: ReadonlyMap<string, unknown>): Map<string, string> {
+  const links = new Map<string, string>()
   for (const [url, body] of recorded) {
     const [path = '', search = ''] = url.split('?')
     if (!NUTRITION_PERIOD.test(path)) continue
@@ -257,12 +257,15 @@ export function unreachableNutritionWeeks(recorded: ReadonlyMap<string, unknown>
     const from = source === null ? '' : `&source=${encodeURIComponent(source)}`
     const { calories, drinks } = body as NutritionCards
     for (const week of [...calories?.weeks ?? [], ...drinks?.weeks ?? []]) {
-      if (week.value !== null && !recorded.has(`${path}?anchor=${week.from}&range=week${from}`)) {
-        missing.add(`/nutrition?range=week&on=${week.from}${from}`)
-      }
+      if (week.value !== null) links.set(`${path}?anchor=${week.from}&range=week${from}`, `/nutrition?range=week&on=${week.from}${from}`)
     }
   }
-  return [...missing].sort()
+  return links
+}
+
+/** Those pages whose read is not recorded. */
+export function unreachableNutritionWeeks(recorded: ReadonlyMap<string, unknown>): string[] {
+  return [...new Set([...nutritionWeekLinks(recorded)].filter(([read]) => !recorded.has(read)).map(([, page]) => page))].sort()
 }
 
 /** The fields of a Nutrition period the two functions above read. */

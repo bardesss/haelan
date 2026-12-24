@@ -519,6 +519,7 @@ const highestOf = ({ daily }: PeriodFigure): PeriodHigh | null => daily.reduce<P
  * none for an excluded day, on the macros and meals too, and a plain one for a complete day. That is what
  * the panel needs to say so and to offer "Put back" or "Undo". The limit is the weight page's: the
  * averages, shares, usual, nutrients and weeks stay as recorded, because only the server averages and judges.
+ * The one exception is in caloriesLeft: a recording without an average has none to keep.
  */
 function composeNutritionPeriod(data: NutritionPeriodData, overlay: Overlay): NutritionPeriodData {
   const exclusions = dayMetricOverrides(overlay)
@@ -550,10 +551,23 @@ function composeNutritionPeriod(data: NutritionPeriodData, overlay: Overlay): Nu
       : { ...macros, protein, carbs: left(macros.carbs), fat: left(macros.fat) },
     meals: meals === null || mealFigures.every(({ figure }) => figure.value === null) ? null : { ...meals, meals: mealFigures },
     drinks: drinks === null || drinks.figure.value === null ? null : drinks,
+    nutrients: log.some(({ state }) => state === 'logged' || state === 'confirmed') ? data.nutrients : [],
   }
 }
 
 type Calories = NonNullable<NutritionPeriodData['calories']>
+
+/**
+ * Where every recorded day looked partly logged there is no average, and marking one complete would
+ * leave the hero saying there is no finished day. So those days get theirs, to 10 kcal as the server
+ * rounds, and no verdict.
+ */
+function withAverage(figure: PeriodFigure): PeriodFigure {
+  const values = figure.daily.flatMap((day) => (day.value === null ? [] : [day.value]))
+  if (figure.value !== null || values.length === 0) return figure
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length
+  return { ...figure, value: Math.round(mean / 10) * 10, days: values.length }
+}
 
 function caloriesLeft(calories: Calories, excluded: ReadonlyMap<string, string>, confirmed: ReadonlyMap<string, string>): Calories {
   const completed = new Map(calories.partly.filter((day) => confirmed.has(day.localDate)).map((day) => [day.localDate, day.value]))
@@ -561,12 +575,13 @@ function caloriesLeft(calories: Calories, excluded: ReadonlyMap<string, string>,
     const value = completed.get(day.from)
     return value === undefined ? day : { ...day, value, days: 1 }
   }) }
-  const figure = withoutFigureDays(drawn, excluded)
+  const figure = withAverage(withoutFigureDays(drawn, excluded))
   return {
     ...calories,
     figure,
     partly: calories.partly.filter((day) => !excluded.has(day.localDate) && !confirmed.has(day.localDate)),
     high: highestOf(figure),
+    ...(calories.figure.value === null && { loggedDays: figure.days }),
     ...(figure.value === null && { loggedDays: 0, burned: null }),
   }
 }

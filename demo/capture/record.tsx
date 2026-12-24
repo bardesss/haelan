@@ -31,7 +31,7 @@ import { CHART_VARS } from '../../apps/web/src/charts/tokens.js'
 import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -309,9 +309,9 @@ describe('the capture sweep', () => {
 
     // The note already on a day, which "Exclude or add a note" reads when it opens. The overview pages
     // offer that on any day with data, so every seeded day has its answer.
-    for (let day = wideFrom; day <= DEMO_DATE; day = addDays(day, 1)) {
-      await server.fetch(`/api/v1/p/${server.personId}/notes?from=${day}&to=${day}`)
-    }
+    const dayNotes: string[] = []
+    for (let day = wideFrom; day <= DEMO_DATE; day = addDays(day, 1)) dayNotes.push(`/api/v1/p/${server.personId}/notes?from=${day}&to=${day}`)
+    for (const url of dayNotes) await server.fetch(url)
 
     // Detail pages: every night and session the default Week and Month lists actually show,
     // rather than a fixed handful of the most recent. The critical review's own finding: the Sleep
@@ -454,6 +454,9 @@ describe('the capture sweep', () => {
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a Records row opens that the demo cannot open').toEqual([])
     expect(unreachableNutritionDays(server.recorded), 'days Nutrition opens that the demo cannot answer').toEqual([])
     expect(unreachableNutritionWeeks(server.recorded), 'weeks Nutrition links to that the demo cannot open').toEqual([])
+    // Without a week to link to, the line above would pass over nothing.
+    expect(nutritionWeekLinks(server.recorded).size, 'no captured Nutrition period has a week to open').toBeGreaterThan(0)
+    expect(dayNotes.filter((url) => !server.recorded.has(url)), 'days whose note the demo cannot answer').toEqual([])
 
     // The manifest itself still has to be non-empty (writeCapture's own refusal), which is a
     // stricter, whole-sweep fact that every per-mount landing check above cannot by itself

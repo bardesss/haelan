@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { applyOverlay, createOverlay, writeThrough } from '../src/demo/overlay.js'
 import type { NutritionDayData, NutritionPeriodData, PeriodFigure, WeightPeriodData } from '../src/data/periodTypes.js'
-import { NUTRITION_DAY, NUTRITION_MONTH, NUTRITION_QUARTER } from './fixtures/nutritionPeriod.js'
+import { nutritionState } from '../src/pages/nutrition/nutritionText.js'
+import { NUTRITION_ALL_PARTLY, NUTRITION_DAY, NUTRITION_MONTH, NUTRITION_QUARTER } from './fixtures/nutritionPeriod.js'
 import { scaleParts, weightPeriod } from './fixtures/weightPeriod.js'
 
 const PERSON = 'demo'
@@ -336,8 +337,25 @@ describe('a day corrected on the nutrition page', () => {
     expect(withPartly.calories).toMatchObject({ figure: { value: null, days: 0 }, loggedDays: 0, high: null, burned: null })
     expect([withPartly.macros, withPartly.meals]).toEqual([null, null])
     expect(withPartly.drinks).toEqual(NUTRITION_MONTH.drinks)
+    expect(withPartly.nutrients).toEqual([])
     for (const row of NUTRITION_MONTH.log) write(overlay, 'exclude', row.localDate)
-    expect(read(overlay).calories).toBeNull()
+    expect(read(overlay)).toMatchObject({ calories: null, nutrients: [] })
+  })
+
+  it('leads with the days marked complete where the recording had no average', () => {
+    const overlay = createOverlay()
+    const [first, ...others] = NUTRITION_ALL_PARTLY.calories.partly
+    write(overlay, 'confirm', first!.localDate)
+    const one = read(overlay, NUTRITION_ALL_PARTLY)
+    expect(one.calories).toMatchObject({ figure: { value: 720, days: 1 }, loggedDays: 1, high: { localDate: first!.localDate, value: 720 } })
+    expect([one.calories!.partly.length, nutritionState(one, true)]).toEqual([5, 'figure'])
+    for (const day of others) write(overlay, 'confirm', day.localDate)
+    const all = read(overlay, NUTRITION_ALL_PARTLY)
+    // 720, 580, 640, 630, 540 and 670, to the server's 10 kcal.
+    expect(all.calories).toMatchObject({ figure: { value: 630, days: 6 }, loggedDays: 6, partly: [] })
+    expect(nutritionState(all, true)).toBe('figure')
+    for (const day of NUTRITION_ALL_PARTLY.calories.partly) write(overlay, 'exclude', day.localDate)
+    expect(nutritionState(read(overlay, NUTRITION_ALL_PARTLY), true)).toBe('excluded')
   })
 
   it('answers the recording itself for a day it does not hold, or another metric', () => {
