@@ -49,7 +49,7 @@ SCALE_VARS.forEach((variable, i) => document.documentElement.style.setProperty(v
  * built) can be captured without a real canvas.
  */
 function chartStub() {
-  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }
+  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }
 }
 type ChartStub = ReturnType<typeof chartStub>
 const chartStubs: ChartStub[] = []
