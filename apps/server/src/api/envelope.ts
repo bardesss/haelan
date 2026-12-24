@@ -23,11 +23,11 @@ export interface ApiErrorBody {
      *
      * Real too on a write refused because the stored override changed (`override_changed`), and on
      * a busy database and a request Fastify refuses. A placeholder on a ConfigError or a
-     * TransientError, where it is a copy of `kind`. ConfigError has no code of its own to derive one from, and inventing a
-     * taxonomy at this boundary would only produce codes that mean whatever the message happened
-     * to say that week. Documented rather than quietly left as it was, so a client reads the
-     * message on a 400 and does not build a branch on a value that will change the day core
-     * grows real codes.
+     * TransientError, where it is a copy of `kind`. ConfigError has no code of its own to derive
+     * one from, and inventing a taxonomy at this boundary would only produce codes that mean
+     * whatever the message happened to say that week. Documented rather than quietly left as it
+     * was, so a client reads the message on a 400 and does not build a branch on a value that will
+     * change the day core grows real codes.
      */
     code: string
     message: string

@@ -139,9 +139,9 @@ export function AnnotatePanel({ target, words, onClose }: {
   const [expected, setExpected] = useState(target.scope === 'day_metric' ? target.replaces ?? null : null)
   // Saved, with numbers that have not caught up.
   const [isSaved, setIsSaved] = useState(false)
-  // How far a workout's copies are, so a second try goes on where the first one failed.
-  const copies = useRef({ written: 0, applied: true })
-  const isRefused = isOverrideChanged(writeOverride.error)
+  const [isRefused, setIsRefused] = useState(false)
+  // What was written of a workout's copies, over every try.
+  const copies = useRef({ any: false, applied: true })
   const isDone = isRefused || (isSaved && !isReplaceable)
 
   const canSubmit =
@@ -154,7 +154,9 @@ export function AnnotatePanel({ target, words, onClose }: {
 
   const mutation = action === 'note' ? writeNote : action === 'event' ? writeEvent : writeOverride
   const busy = mutation.isPending
+  const isFailed = mutation.isError && !isOverrideChanged(mutation.error)
 
+  const refuse = (error: unknown): void => { if (isOverrideChanged(error)) setIsRefused(true) }
   const finish = (applied: boolean): void => {
     if (applied) onClose()
     else setIsSaved(true)
@@ -176,29 +178,34 @@ export function AnnotatePanel({ target, words, onClose }: {
         targetKey,
         ...(target.scope === 'session' ? (target.alsoSessionIds ?? []).map((id) => sessionTarget(id)) : []),
       ]
-      const writeNext = (): void => {
-        writeOverride.mutate({ scope: target.scope, targetKey: keys[copies.current.written]!, action: 'exclude', reason, replaces: expected }, {
+      const writeFrom = (at: number): void => {
+        const next = (): void => {
+          if (at + 1 < keys.length) writeFrom(at + 1)
+          else finish(copies.current.applied)
+        }
+        writeOverride.mutate({ scope: target.scope, targetKey: keys[at]!, action: 'exclude', reason, replaces: expected }, {
           onSuccess: (result) => {
-            const { written, applied } = copies.current
-            const isApplied = applied && result.applied
-            if (written + 1 < keys.length) {
-              copies.current = { written: written + 1, applied: isApplied }
-              writeNext()
-              return
-            }
+            copies.current = { any: true, applied: copies.current.applied && result.applied }
             if (isReplaceable) setExpected(result.id)
-            finish(isApplied)
+            next()
+          },
+          onError: (error) => {
+            // A session holds nothing but an exclusion, so a copy that has one is done. By what the
+            // server holds and not by position: the copies come in another order once one is written.
+            const isLast = at + 1 === keys.length
+            if (keys.length > 1 && isOverrideChanged(error) && (!isLast || copies.current.any)) next()
+            else refuse(error)
           },
         })
       }
-      writeNext()
+      writeFrom(0)
     } else if (action === 'correct' && target.scope !== 'day' && targetKey !== null) {
       // Reachable only when actionsFor offered this segment, which only happens at sample scope
       // (target.n === 1), so target.scope is always 'sample' here; OverrideStore.validate would
       // 400 a correct write at any other scope regardless.
       writeOverride.mutate(
         { scope: target.scope, targetKey, action: 'correct', correctedValue: Number(correctedValue), reason, replaces: null },
-        { onSuccess: (result) => finish(result.applied) },
+        { onSuccess: (result) => finish(result.applied), onError: refuse },
       )
     } else if (action === 'note') {
       writeNote.mutate({ localDate: target.localDate, body: noteBody }, { onSuccess: onClose })
@@ -331,9 +338,9 @@ export function AnnotatePanel({ target, words, onClose }: {
             </>
           )}
 
-          {mutation.isError && (
+          {(isFailed || (mutation === writeOverride && isRefused)) && (
             <p className="form-error" role="alert">
-              {mutation !== writeOverride || !isRefused ? t('annotate.saveFailed')
+              {isFailed ? t('annotate.saveFailed')
                 : isReplaceable ? t('annotate.dayChanged')
                   : t('annotate.alreadyCorrected', { page: t('account.title'), list: t('settings.overrides.title') })}
             </p>
@@ -346,7 +353,7 @@ export function AnnotatePanel({ target, words, onClose }: {
           </div>
         </form>
 
-        {isSaved && !writeOverride.isError && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
+        {isSaved && !isRefused && !(isFailed && mutation === writeOverride) && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
       </div>
     </div>
   )

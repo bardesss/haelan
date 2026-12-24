@@ -22,7 +22,10 @@ export interface PutOverrideInput {
   correctedValue?: number
   reason: string
   nowMs: number
-  /** The override the caller believes this target holds, or null for none. Left out, nothing is checked. */
+  /**
+   * The override the caller believes this target holds, or null for none. Left out means
+   * none, except on a day of nutrition, where it means whatever is there.
+   */
   replaces?: string | null
 }
 
@@ -49,8 +52,8 @@ export class OverrideStore {
   /**
    * A day of nutrition holds one override at a time, and a new one takes the place of the last:
    * excluded and complete are two answers to the same question. On every other target a second
-   * override is refused by the unique index. A caller that says what it `replaces` is refused with
-   * an OverrideChangedError, and nothing is written, when something else is stored by now.
+   * override is refused with an OverrideChangedError, and so is a caller on any target that says
+   * what it `replaces` when something else is stored by now. Nothing is written then.
    */
   put(input: PutOverrideInput): string {
     validate(input)
@@ -74,7 +77,7 @@ export class OverrideStore {
 
   #dropReplaced(tx: DbOrTx, input: PutOverrideInput): void {
     const isReplaceable = input.scope === 'day_metric' && parseDayMetricTarget(input.targetKey).metric === CONFIRMABLE
-    if (!isReplaceable && input.replaces === undefined) return
+    const expected = input.replaces === undefined && !isReplaceable ? null : input.replaces
     // Compared parsed, because a key is stored as it was sent: other spacing or field order is
     // the same day under a text the unique index does not recognise.
     const target = canonicalKey(input.scope, input.targetKey)
@@ -83,7 +86,7 @@ export class OverrideStore {
       .filter((row) => canonicalKey(input.scope, row.targetKey) === target)
     // Inside the write's own transaction, so nothing can be stored between this and the insert.
     // One id cannot stand for a day held twice under two spellings, so that is refused as well.
-    if (input.replaces !== undefined && (held.length > 1 || (held[0]?.id ?? null) !== input.replaces)) {
+    if (expected !== undefined && (held.length > 1 || (held[0]?.id ?? null) !== expected)) {
       throw new OverrideChangedError('the override stored here is not the one this would replace')
     }
     if (!isReplaceable) return

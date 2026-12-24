@@ -367,13 +367,13 @@ describe('OverrideStore', () => {
       action: 'exclude', reason: 'r', nowMs: 1,
     })
     const id = exclude()
-    expect(exclude).toThrow(/UNIQUE/)
+    expect(exclude).toThrow(OverrideChangedError)
     expect(store.listFor('p1').map((row) => row.id)).toEqual([id])
   })
 
   it('still refuses a second override on a sample', () => {
     excludeSample()
-    expect(excludeSample).toThrow(/UNIQUE/)
+    expect(excludeSample).toThrow(OverrideChangedError)
   })
 
   it.each([

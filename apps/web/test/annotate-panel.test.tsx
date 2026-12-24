@@ -543,8 +543,8 @@ describe('what an exclusion says it takes the place of', () => {
   const LIST = queryKeys.resource('p1', 'overrides')
   type Answer = 'conflict' | 'fail' | 'applied' | 'saved'
 
-  /** Answers each override in turn; the last answer stands for the rest. */
-  function open(target: AnnotateTarget, answers: Answer[], lng = 'en') {
+  /** Answers each override in turn, the last answer standing for the rest, or by what is asked. */
+  function open(target: AnnotateTarget, answers: Answer[] | ((targetKey: string) => Answer), lng = 'en') {
     const posted: Record<string, unknown>[] = []
     const others: string[] = []
     let closed = 0
@@ -552,7 +552,7 @@ describe('what an exclusion says it takes the place of', () => {
       if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
       if (!String(input).endsWith('/overrides')) { others.push(String(input)); return respond(200, { id: 'x' }) }
       posted.push(JSON.parse(String(init!.body)) as Record<string, unknown>)
-      const answer = answers[Math.min(posted.length, answers.length) - 1]
+      const answer = typeof answers === 'function' ? answers(posted.at(-1)!['targetKey'] as string) : answers[Math.min(posted.length, answers.length) - 1]
       if (answer === 'conflict') return respond(409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } })
       if (answer === 'fail') return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
       return respond(200, { id: `o${posted.length}`, affected: { from: '2026-08-15', to: '2026-08-15' }, applied: answer === 'applied' })
@@ -560,17 +560,18 @@ describe('what an exclusion says it takes the place of', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
     client.setQueryData(queryKeys.session(), PERSON)
     client.setQueryData(LIST, { items: [] })
-    act(() => {
+    const show = (shown: AnnotateTarget) => act(() => {
       root?.render(<I18nProvider lng={lng}><QueryClientProvider client={client}>
-        <AnnotatePanel target={target} onClose={() => { closed += 1 }} />
+        <AnnotatePanel target={shown} onClose={() => { closed += 1 }} />
       </QueryClientProvider></I18nProvider>)
     })
+    show(target)
     const submit = async (reason = 'a feast') => {
       type(fields()[0]!, reason)
       click(submitButton())
       for (let turn = 0; turn < 4; turn += 1) await settle()
     }
-    return { client, posted, others, submit, closed: () => closed }
+    return { client, posted, others, show, submit, closed: () => closed }
   }
   const alerts = () => [...container!.querySelectorAll('[role="alert"]')].map((node) => node.textContent)
   const SAVED = 'The exclusion is saved. The numbers behind it have not caught up yet.'
@@ -646,18 +647,87 @@ describe('what an exclusion says it takes the place of', () => {
     expect(closed()).toBe(1)
   })
 
-  it('goes on with the first copy of a workout that is not excluded yet', async () => {
-    const { posted, submit, closed } = open(RUN, ['applied', 'fail', 'applied'])
+  /** A server that holds one exclusion a copy, and fails the first write of each copy named. */
+  function copies({ excluded = [] as string[], failsOnce = [] as string[], late = [] as string[] }) {
+    const held = new Set(excluded.map((id) => sessionTarget(id)))
+    const failing = new Set(failsOnce.map((id) => sessionTarget(id)))
+    const answer = (key: string): Answer => {
+      if (held.has(key)) return 'conflict'
+      if (failing.delete(key)) return 'fail'
+      held.add(key)
+      return late.some((id) => sessionTarget(id) === key) ? 'saved' : 'applied'
+    }
+    return { held, answer }
+  }
+  const all = (ids: string[]) => new Set(ids.map((id) => sessionTarget(id)))
+
+  it('finishes a workout of which the middle copy failed, though the copies come in another order by then', async () => {
+    const { held, answer } = copies({ failsOnce: ['b'] })
+    const { posted, show, submit, closed } = open(RUN, answer)
     await submit()
+    expect(posted).toHaveLength(2)
     expect(alerts()).toEqual(['That did not save. Try again.'])
-    expect(submitButton().disabled).toBe(false)
+    // The page reads the workout again after a write, and the copies still kept come first.
+    show({ scope: 'session', localDate: '2026-08-15', sessionId: 'b', alsoSessionIds: ['c', 'a'] })
     await submit()
-    expect(posted.map(({ targetKey }) => targetKey)).toEqual(['a', 'b', 'b', 'c'].map((id) => sessionTarget(id)))
+    expect(held).toEqual(all(['a', 'b', 'c']))
+    expect(alerts()).toEqual([])
     expect(closed()).toBe(1)
   })
 
+  it('finishes a workout of two copies whose order is turned round between two tries', async () => {
+    const { held, answer } = copies({ failsOnce: ['b'] })
+    const { show, submit, closed } = open({ scope: 'session', localDate: '2026-08-15', sessionId: 'a', alsoSessionIds: ['b'] }, answer)
+    await submit()
+    show({ scope: 'session', localDate: '2026-08-15', sessionId: 'b', alsoSessionIds: ['a'] })
+    await submit()
+    expect(held).toEqual(all(['a', 'b']))
+    expect(closed()).toBe(1)
+  })
+
+  it.each([['first', 'a'], ['middle', 'b'], ['last', 'c']])('passes by a copy that was excluded before it was opened: the %s', async (_label, id) => {
+    const { held, answer } = copies({ excluded: [id] })
+    const { submit, closed } = open(RUN, answer)
+    await submit()
+    expect(held).toEqual(all(['a', 'b', 'c']))
+    expect(closed()).toBe(1)
+  })
+
+  it('says it is saved, and not that it was refused, when the last copy was excluded already and another is not applied yet', async () => {
+    const { submit, closed } = open(RUN, copies({ excluded: ['c'], late: ['a'] }).answer)
+    await submit()
+    expect(closed()).toBe(0)
+    expect(alerts()).toEqual([])
+    expect(container!.textContent).toContain(SAVED)
+    expect(submitButton().disabled).toBe(true)
+  })
+
+  it.each([
+    ['its one copy', { scope: 'session', localDate: '2026-08-15', sessionId: 'a' } as AnnotateTarget], ['every copy', RUN],
+  ])('says so when %s was excluded elsewhere, since nothing of this was saved', async (_label, target) => {
+    const { submit, closed } = open(target, copies({ excluded: ['a', 'b', 'c'] }).answer)
+    await submit()
+    expect(closed()).toBe(0)
+    expect(alerts()).toEqual([expect.stringContaining('there is already a correction or exclusion here')])
+    expect(submitButton().disabled).toBe(true)
+  })
+
+  it('goes on saying the exclusion is saved when a note after it is not', async () => {
+    const { submit } = open(TARGET, ['saved'])
+    await submit()
+    const answered = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => (
+      init?.method === 'PUT' ? respond(500, { error: { kind: 'internal' } }) : answered(input, init))) as typeof fetch
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'strap was loose')
+    click(submitButton())
+    await settle()
+    expect(alerts()).toEqual(['That did not save. Try again.'])
+    expect(container!.textContent).toContain(SAVED)
+  })
+
   it('stays open after a second try when an earlier copy is not applied yet', async () => {
-    const { submit, closed } = open(RUN, ['saved', 'fail', 'applied'])
+    const { submit, closed } = open(RUN, copies({ late: ['a'], failsOnce: ['b'] }).answer)
     await submit()
     await submit()
     expect(closed()).toBe(0)

@@ -558,6 +558,18 @@ describe('marking a day of nutrition complete', () => {
       expect(store.listFor('p2')).toMatchObject([{ id: theirs, reason: 'theirs' }])
     })
 
+    it.each([
+      ['on steps', { targetKey: dayMetricTarget({ localDate: DAY, metric: 'steps' }) }],
+      ['on a sample', { scope: 'sample', targetKey: sampleTarget({ source: 'watch', metric: 'heart_rate', utcMs: 0 }) }],
+    ])('answers 409 for a second override %s when the request does not say what it replaces', async (_label, over) => {
+      harness = await withServer(); const h = harness; const token = await h.signIn()
+      const id = (await mark(h, token, 'exclude', over)).json().id as string
+      const response = await mark(h, token, 'exclude', over)
+      expect(response.statusCode).toBe(409)
+      expect(response.json().error.code).toBe('override_changed')
+      expect(rows(h)).toEqual([[id, 'exclude']])
+    })
+
     it.each([['a number', 7], ['an empty text', ''], ['a list', []], ['false', false]])('answers 400 for %s, and stores nothing', async (_label, replaces) => {
       harness = await withServer(); const h = harness; const token = await h.signIn()
       const response = await mark(h, token, 'confirm', { replaces })

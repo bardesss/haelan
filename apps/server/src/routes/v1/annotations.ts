@@ -110,7 +110,8 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     const action = enumField(body.action, ACTIONS, 'action')
     const reason = textField(body.reason, 'reason')
     const correctedValue = numberField(body.correctedValue, 'correctedValue')
-    // Null says none is expected; absent says nothing, as older clients do, and is not checked.
+    // Null says none is expected. Absent, as older clients send it, means the same everywhere but
+    // on a day of nutrition, where it replaces whatever is there.
     const replaces = body.replaces === undefined || body.replaces === null ? body.replaces : textField(body.replaces, 'replaces')
 
     const overrides = app.haelan.instance.overrides
