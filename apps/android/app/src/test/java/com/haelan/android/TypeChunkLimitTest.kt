@@ -100,9 +100,9 @@ class TypeChunkLimitTest {
 
     /**
      * The sample envelope the sample-time mappers share (toWeightPoints, toHeightPoints,
-     * toBodyFatPoints, toHeartRatePoints, toHrvPoints, toSpo2Points, toBodyTempPoints,
-     * toBloodGlucosePoints, toVo2Points and toSleepRespPoints): the reading's own instant and
-     * offset, with the value beside them.
+     * toBodyFatPoints, toLeanMassPoints, toBoneMassPoints, toBodyWaterPoints, toHeartRatePoints,
+     * toHrvPoints, toSpo2Points, toBodyTempPoints, toBloodGlucosePoints, toVo2Points and
+     * toSleepRespPoints): the reading's own instant and offset, with the value beside them.
      */
     private fun sample(key: String, value: String): String =
         """{"$key":{"sampleTime":{"physicalTime":"$startAt","utcOffset":"$offset"},$value}}"""
@@ -159,6 +159,9 @@ class TypeChunkLimitTest {
         Shape("weight", "weight", sample("weight", "\"weightGrams\":\"75200\""), recordsPerPage, day),
         Shape("height", "height", sample("height", "\"heightMillimeters\":\"1780\""), recordsPerPage, day),
         Shape("body_fat", "bodyFat", sample("bodyFat", "\"percentage\":21.5"), recordsPerPage, day),
+        Shape("lean_mass", "leanBodyMass", sample("leanBodyMass", "\"massGrams\":\"62350\""), recordsPerPage, day),
+        Shape("bone_mass", "boneMass", sample("boneMass", "\"massGrams\":\"3200\""), recordsPerPage, day),
+        Shape("body_water", "bodyWaterMass", sample("bodyWaterMass", "\"massGrams\":\"45100\""), recordsPerPage, day),
         Shape(
             "body_temp", "coreBodyTemperature", sample("coreBodyTemperature", "\"temperatureCelsius\":36.6"),
             recordsPerPage, hour,

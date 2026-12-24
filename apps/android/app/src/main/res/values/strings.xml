@@ -68,6 +68,9 @@
     <string name="sync_failed">Sync stopped: %1$s</string>
     <string name="type_failed">This type was not sent.</string>
     <string name="type_sent">This type has been sent.</string>
+    <!-- Why an optional type was left out of a run. Not a failure: the row keeps its neutral look. -->
+    <string name="skip_no_permission">Not allowed in Health Connect yet</string>
+    <string name="skip_old_instance">Your Hælan needs an update for this</string>
 
     <!-- A gap reads as a timestamp that stopped moving, not as a missing failure. Each
          row names its last finished run, so a day without any run is visible there. -->
@@ -110,6 +113,9 @@
     <string name="type_weight">Weight</string>
     <string name="type_height">Height</string>
     <string name="type_body_fat">Body fat</string>
+    <string name="type_lean_mass">Lean mass</string>
+    <string name="type_bone_mass">Bone mass</string>
+    <string name="type_body_water">Body water</string>
     <string name="type_body_temp">Body temperature</string>
     <string name="type_glucose">Blood glucose</string>
     <string name="type_hydration">Hydration</string>

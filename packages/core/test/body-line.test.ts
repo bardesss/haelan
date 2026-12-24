@@ -100,6 +100,15 @@ describe('lineAt', () => {
     expect(lineAt(broken, '2026-01-31')).toBe(80_000)
     expect(lineAt(broken, '2026-02-01')).toBe(82_000)
   })
+
+  it('joins the points of a line with one left out, however far apart, unless the next restarts', () => {
+    const { points } = bodyLineOf(new Map([['2026-01-01', 80_000], ['2026-01-21', 81_000], ['2026-02-10', 82_000]]))
+    const first = points[0]!, last = points[2]!
+    const thinned = { points: [points[0]!, points[2]!] }
+    expect(lineAt(thinned, '2026-02-05')).toBeCloseTo(first.line + 35 / 40 * (last.line - first.line), 6)
+    const restarted = { points: [points[0]!, { ...points[2]!, restart: true }] }
+    expect(lineAt(restarted, '2026-02-05')).toBeNull()
+  })
 })
 
 describe('changeOver', () => {

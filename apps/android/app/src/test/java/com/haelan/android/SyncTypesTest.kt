@@ -76,6 +76,15 @@ class SyncTypesTest {
         }
     }
 
+    /** The ids are archived by the instance, so they are fixed. */
+    @Test
+    fun theLaterBodyMeasuresFollowBodyFatUnderTheirOwnIds() {
+        val at = SyncTypes.BODY_KEYS.indexOf("body_fat")
+        val keys = SyncTypes.BODY_KEYS.subList(at + 1, at + 4)
+        assertEquals(listOf("lean_mass", "bone_mass", "body_water"), keys)
+        assertEquals(listOf("lean-body-mass", "bone-mass", "body-water-mass"), keys.map { SyncTypes.forKey(it).dataTypeId })
+    }
+
     @Test
     fun everyToggleResolvesToExactlyOneDeclaredType() {
         for (key in SyncTypes.KEYS) {

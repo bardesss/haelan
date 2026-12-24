@@ -42,6 +42,13 @@ describe('GET /data-types', () => {
     expect(items.every((i: { excluded: boolean }) => i.excluded === false)).toBe(true)
   })
 
+  it('leaves out the types only the phone sends, because there is no fetching to turn off', async () => {
+    const ids = (await list()).json().items.map((i: { id: string }) => i.id)
+    const companionOnly = DATA_TYPES.filter((t) => t.companionOnly).map((t) => t.id)
+    expect(companionOnly).toHaveLength(3)
+    expect(ids.filter((id: string) => companionOnly.includes(id))).toEqual([])
+  })
+
   it('marks what the person excluded', async () => {
     await put(['hydration-log'])
     const items = (await list()).json().items
@@ -87,6 +94,14 @@ describe('PUT /data-types', () => {
     const response = await put(['not-a-data-type'])
     expect(response.statusCode).toBe(400)
     expect(response.json().error.kind).toBe('config')
+  })
+
+  it.each(['lean-body-mass', 'bone-mass', 'body-water-mass'])('refuses %s, which is never fetched', async (id) => {
+    const response = await put(['floors', id])
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error).toMatchObject({ kind: 'config', message: expect.stringContaining('only sent by the phone app') })
+    const items = (await list()).json().items
+    expect(items.every((i: { excluded: boolean }) => i.excluded === false)).toBe(true)
   })
 
   it('refuses a body that is not a list of strings', async () => {

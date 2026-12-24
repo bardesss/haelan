@@ -72,6 +72,9 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         "weight" -> R.string.type_weight
         "height" -> R.string.type_height
         "body_fat" -> R.string.type_body_fat
+        "lean_mass" -> R.string.type_lean_mass
+        "bone_mass" -> R.string.type_bone_mass
+        "body_water" -> R.string.type_body_water
         "body_temp" -> R.string.type_body_temp
         "glucose" -> R.string.type_glucose
         "hydration" -> R.string.type_hydration
@@ -152,7 +155,31 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         // A tap that changes nothing still answers: without this the button looks dead when
         // there is nothing left to ask, which is exactly when it gets tapped.
         showPermissions(healthPermissions - granted, afterRequest = true)
+        sendNewlyAllowed(granted)
     }
+
+    /**
+     * What was granted while a run was going, asked about again when that run ends. Lost with this
+     * activity, which costs nothing: [onResume] reads the permissions again.
+     */
+    private var grantedDuringRun: Set<String>? = null
+
+    /**
+     * Starts a run when [granted] lets a skipped type go, without waiting out [syncIfStale]'s gap.
+     * True when it did.
+     */
+    private fun sendNewlyAllowed(granted: Set<String>): Boolean =
+        when (painted.afterGrant(granted) { isOn(it) }) {
+            SyncRunState.AfterGrant.NOTHING -> false
+            SyncRunState.AfterGrant.SYNC_AFTER_RUN -> {
+                grantedDuringRun = granted
+                false
+            }
+            SyncRunState.AfterGrant.SYNC_NOW -> {
+                scope.launch { startSync() }
+                true
+            }
+        }
 
     private lateinit var routesBlock: View
     private lateinit var routesStatus: TextView
@@ -288,6 +315,8 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
                 client.permissionController.getGrantedPermissions()
             }
             showPermissions(healthPermissions - granted)
+            // A grant made in Health Connect's own settings reaches no launcher.
+            sendNewlyAllowed(granted)
         }
     }
 
@@ -342,24 +371,26 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     }
 
     /**
-     * Why a type failed, for the types that did, kept from the last paint.
+     * The run as last painted, which holds why a type failed or was skipped.
      *
      * The status line has two writers, this screen's own tick and the run's paint, and before this
      * they fought: paint set the reason, refreshSyncStatus overwrote the words from the prefs a
      * moment later and left the colour behind, so a row ended up red and still saying "never
      * synced". One writer now, and this is what it needs that the prefs cannot tell it.
      */
-    private var failureReasons: Map<String, String> = emptyMap()
+    private var painted = SyncRunState.Status()
 
     private fun refreshSyncStatus() {
         if (rowStatus.isEmpty()) return
         val nowMs = System.currentTimeMillis()
         for ((key, view) in rowStatus) {
-            // A failure outranks the prefs sentence. The prefs know when a type last succeeded,
-            // which stays true and stays useless while the reason it is failing now goes unsaid.
-            val reason = failureReasons[key]
-            view.text = reason ?: statusText(key, nowMs)
-            view.setTextColor(getColor(if (reason != null) R.color.negative else R.color.text_secondary))
+            // A reason outranks the prefs sentence. The prefs know when a type last succeeded,
+            // which stays true and stays useless while the reason it does not go now is unsaid.
+            // Except for a skip the type has synced since (SyncRunState.Status.reasonOver).
+            val lastSyncMs = prefs().getLong(SyncStatus.lastKey(key), 0L)
+            view.text = painted.reasonOver(key, lastSyncMs) ?: statusText(key, nowMs)
+            // A skip's reason is no failure, so it keeps the colour every other sentence has.
+            view.setTextColor(getColor(if (painted.hasFailed(key)) R.color.negative else R.color.text_secondary))
         }
     }
 
@@ -876,7 +907,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     override fun paint(status: SyncRunState.Status) {
         // Handed to the one writer of the status line rather than written here, so a tick landing
         // a moment later cannot overwrite the words and leave the colour.
-        failureReasons = status.reasons
+        painted = status
         refreshSyncStatus()
         syncButton.isEnabled = !status.running
         syncButton.setText(if (status.running) R.string.sync_working else R.string.sync_action)
@@ -887,8 +918,9 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
                 SyncRunState.Mark.FAILED -> box.failed()
                 // A type with nothing behind it and a type the run never reached show the same box:
                 // what keeps "nothing there" and "never ran" apart is the sentence below, and that
-                // sentence is read from the prefs rather than drawn from the mark.
-                SyncRunState.Mark.EMPTY, SyncRunState.Mark.IDLE, null -> box.hide()
+                // sentence is read from the prefs rather than drawn from the mark. A skipped type
+                // has its own sentence there and no mark either: nothing went wrong.
+                SyncRunState.Mark.EMPTY, SyncRunState.Mark.SKIPPED, SyncRunState.Mark.IDLE, null -> box.hide()
             }
         }
         for (group in groups.values.toSet()) {
@@ -911,19 +943,24 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
             watchingRun = true
         } else if (watchingRun) {
             watchingRun = false
+            val granted = grantedDuringRun
+            grantedDuringRun = null
             // Only while the screen is in front: a run outlives a stopped screen, and a pass from
             // there could post, then meet a 401 and open the login, or toast over another app.
-            if (endedOk(status) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) startReadableRoutes()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                // A run started here ends here too, and the routes wait for that end.
+                val again = granted != null && !sessionEnded && sendNewlyAllowed(granted)
+                if (!again && endedOk(status)) startReadableRoutes()
+            }
         }
     }
 
     /**
-     * A run that ended Ok: it neither threw nor met a 401, no type failed, and it carried the
-     * workouts, so the instance is answering and exercise sessions are this household's to send.
+     * A run that ended Ok: it neither threw nor met a 401, which only this screen was told, and
+     * its own marks say the rest (SyncRunState.Status.endedOk).
      */
     private fun endedOk(status: SyncRunState.Status): Boolean =
-        !runThrew && !sessionEnded && "exercise" in status.sending &&
-            status.marks.values.none { it == SyncRunState.Mark.FAILED }
+        !runThrew && !sessionEnded && status.endedOk
 
     /**
      * The session is over. The cookie is already forgotten by the run that met the 401, so this

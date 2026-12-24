@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { applyOverlay, createOverlay, writeThrough } from '../src/demo/overlay.js'
 import type { WeightPeriodData } from '../src/data/periodTypes.js'
-import { weightPeriod } from './fixtures/weightPeriod.js'
+import { scaleParts, weightPeriod } from './fixtures/weightPeriod.js'
 
 const PERSON = 'demo'
 const notesUrl = `/api/v1/p/${PERSON}/notes?from=2026-09-01&to=2026-09-07`
@@ -125,6 +125,17 @@ describe('a weigh-in excluded on the weight page', () => {
     expect(composed.readings.find((day) => day.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy: id })
     for (const [i, figure] of [body.weight!, ...body.parts].entries()) {
       expect([composed.weight!, ...composed.parts][i]).toEqual({ ...figure, points: figure.points.filter((point) => point.localDate !== DAY) })
+    }
+  })
+
+  it('drops the day from lean mass, body water and bone mass too', () => {
+    const overlay = createOverlay()
+    exclude(overlay, DAY)
+    const body = weightPeriod({ parts: scaleParts() })
+    const { parts } = read(body, overlay)
+    expect(parts.map((part) => part.metric)).toEqual(['body_fat', 'fat_mass', 'lean_mass', 'body_water', 'bone_mass'])
+    for (const [i, part] of parts.entries()) {
+      expect(datesOf(part.points)).toEqual(datesOf(body.parts[i]!.points)!.filter((date) => date !== DAY))
     }
   })
 

@@ -114,6 +114,12 @@ export interface DataType {
    * runaway; a 400 on every fetch is the worse failure.
    */
   filterLowerBoundOnly?: true
+  /**
+   * Google has no such data type, so only the phone app can send it. `actions` is empty, which is
+   * what keeps every Google path away from it; this flag is what tells it apart from `food`, whose
+   * `actions` are empty because it has no clock. `scope` and `filterMember` are never used for it.
+   */
+  companionOnly?: true
 }
 
 // agg records how we computed the row, not how a rollup should combine it. A value the source
@@ -244,6 +250,11 @@ export const DATA_TYPES: readonly DataType[] = [
   listable('oxygen-saturation', 'oxygenSaturation', 'sample_time.physical_time', METRICS, 'spo2', 'percent', 'percentage', { tier: 'intraday' }),
   listable('weight', 'weight', 'sample_time.physical_time', METRICS, 'weight', 'grams', 'weightGrams'),
   listable('body-fat', 'bodyFat', 'sample_time.physical_time', METRICS, 'body_fat', 'percent', 'percentage'),
+  // Google's data type list has none of these three. The ids and payload keys are ours, and they
+  // are fixed: the phone's uploads are archived under them.
+  listable('lean-body-mass', 'leanBodyMass', 'sample_time.physical_time', METRICS, 'lean_mass', 'grams', 'massGrams', { actions: [], companionOnly: true }),
+  listable('bone-mass', 'boneMass', 'sample_time.physical_time', METRICS, 'bone_mass', 'grams', 'massGrams', { actions: [], companionOnly: true }),
+  listable('body-water-mass', 'bodyWaterMass', 'sample_time.physical_time', METRICS, 'body_water', 'grams', 'massGrams', { actions: [], companionOnly: true }),
 
   // Group A: five ordinary scalars added to close the catalogue gap behind the v4 discovery
   // document. Measured 2026-09-06 against Height, CoreBodyTemperature, BloodGlucose, RunVO2Max
@@ -523,4 +534,18 @@ export function dataTypeById(id: string): DataType | undefined {
 
 export function supports(t: DataType, action: Action): boolean {
   return t.actions.includes(action)
+}
+
+/**
+ * Whether the phone app may send this type. The one place that decides it: ingest refuses by it and
+ * the cursors answer lists by it, so the app never gets a cursor for a type ingest would refuse.
+ *
+ * A type that fans out to more than one table is refused because the companion writers each fill
+ * one, and would drop the rest while answering 200.
+ */
+export function companionAccepts(t: DataType): boolean {
+  return (supports(t, 'list') || t.companionOnly === true)
+    && !t.mappingDeferred
+    && (t.target === 'samples' || t.target === 'sessions')
+    && (t.alsoTargets?.length ?? 0) === 0
 }

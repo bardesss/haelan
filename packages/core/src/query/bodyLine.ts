@@ -76,10 +76,12 @@ function pointAt(line: BodyLine, date: string): BodyPoint | null {
  * Without a later reading that continues it, it stays where it was for as long as the line reaches.
  */
 export function lineAt(line: BodyLine, date: string): number | null {
-  const before = pointAt(line, date)
-  if (before === null) return null
-  const after = line.points[indexAt(line, date) + 1]
-  if (after === undefined || after.restart) return before.line
+  const i = indexAt(line, date)
+  const before = line.points[i]
+  if (before === undefined) return null
+  const after = line.points[i + 1]
+  // A continuing point is joined however far off it is: leaving one out can widen the step past the reach.
+  if (after === undefined || after.restart) return pointAt(line, date)?.line ?? null
   const share = daysBetween(before.localDate, date) / daysBetween(before.localDate, after.localDate)
   return before.line + share * (after.line - before.line)
 }

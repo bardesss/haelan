@@ -30,12 +30,13 @@ describe('the catalogue tells the truth about where a value lives', () => {
   // type (sedentary-period) has no valuePath at all - its value is the interval's own length, not
   // a leaf shapeFor could plant a 7 at. Both shapes are exercised separately, in
   // map-samples-duration.test.ts and catalogue-group-b.test.ts instead.
+  // A companion-only type is never listed, but its points go through the same mapper on ingest.
   const mappable = DATA_TYPES.filter((t) =>
-    supports(t, 'list') && t.target === 'samples' && !t.mappingDeferred && !t.subDimension && !t.durationMinutes)
+    (supports(t, 'list') || t.companionOnly) && t.target === 'samples' && !t.mappingDeferred && !t.subDimension && !t.durationMinutes)
 
   it('covers every mappable type, so this test cannot quietly shrink', () => {
     // Pinned exactly: a looser floor would not notice the set losing an entry.
-    expect(mappable.length).toBe(23)
+    expect(mappable.length).toBe(26)
   })
 
   for (const t of mappable) {

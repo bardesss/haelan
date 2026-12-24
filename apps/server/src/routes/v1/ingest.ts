@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { eq, sql } from 'drizzle-orm'
 import {
-  COMPANION_SOURCE, CompanionRecords, ConfigError, RawArchive, SampleKeys, TransientError, dataTypeById, isKnownTimezone,
-  isOriginScoped, mapSessions, mapWindowSamples, sampleDirtyDates, schema, sleepNeighbourDates, supports,
+  COMPANION_SOURCE, CompanionRecords, ConfigError, RawArchive, SampleKeys, TransientError, companionAccepts, dataTypeById,
+  isKnownTimezone, isOriginScoped, mapSessions, mapWindowSamples, sampleDirtyDates, schema, sleepNeighbourDates,
 } from '@haelan/core'
 import type { DataType, DbOrTx, RouteRow, SampleRow, SegmentRow, SessionRow } from '@haelan/core'
 import { drainPersonDerivation } from './annotations.ts'
@@ -306,9 +306,7 @@ export function registerIngestRoutes(app: FastifyInstance): void {
 function ingestibleType(id: string): DataType {
   const dataType = dataTypeById(id)
   if (!dataType) throw new ConfigError(`unknown data type '${id}'`)
-  if (!supports(dataType, 'list') || dataType.mappingDeferred
-    || (dataType.target !== 'samples' && dataType.target !== 'sessions')
-    || (dataType.alsoTargets?.length ?? 0) > 0) {
+  if (!companionAccepts(dataType)) {
     throw new ConfigError(`'${dataType.id}' cannot be ingested by the companion app yet`)
   }
   return dataType

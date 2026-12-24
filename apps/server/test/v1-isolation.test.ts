@@ -669,13 +669,16 @@ const ROUTES: readonly RouteCase[] = [
         const localDate = new Date(Date.UTC(2026, 1, 2) - (69 - day) * 86_400_000).toISOString().slice(0, 10)
         seedDaily(h, { personId, localDate, metric: 'weight', agg: 'last', value: 999_900 })
         seedDaily(h, { personId, localDate, metric: 'body_fat', agg: 'last', value: 30 })
+        seedDaily(h, { personId, localDate, metric: 'lean_mass', agg: 'last', value: 999_900 })
+        seedDaily(h, { personId, localDate, metric: 'bone_mass', agg: 'last', value: 999_900 })
+        seedDaily(h, { personId, localDate, metric: 'body_water', agg: 'last', value: 999_900 })
       }
     },
     ownNeedle: '4200',
     otherNeedle: '999900',
     extraOwnAssertions: (body) => {
       const { months, readings, parts } = body as { months: unknown[], readings: unknown[], parts: unknown[] }
-      // The owner has one weigh-in and no body fat.
+      // The owner has one weigh-in and none of the parts, so any part here is the other person's.
       expect([months.length, readings.length, parts]).toEqual([1, 1, []])
     },
   },

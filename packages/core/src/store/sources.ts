@@ -66,6 +66,15 @@ function describe(dataSource: unknown): Described {
   return { externalId, displayName: who ?? platform, kind }
 }
 
+/**
+ * The id a person's source gets. Derived rather than random so a rebuild from tier 1 reconstructs
+ * the same ids and the derived rows that reference them stay valid.
+ */
+export function sourceIdOf(personId: string, dataSource: unknown): string {
+  const { externalId } = describe(dataSource)
+  return createHash('sha256').update(`${personId} ${externalId}`).digest('hex').slice(0, 32)
+}
+
 export class SourceRegistry {
   readonly #cache = new Map<string, string>()
 
@@ -91,9 +100,7 @@ export class SourceRegistry {
       return existing.id
     }
 
-    // Derived rather than random so a rebuild from tier 1 reconstructs the same ids and the
-    // derived rows that reference them stay valid.
-    const id = createHash('sha256').update(`${personId} ${externalId}`).digest('hex').slice(0, 32)
+    const id = sourceIdOf(personId, dataSource)
     into.insert(sources)
       .values({ id, personId, externalId, displayName, kind, createdAtMs: nowMs })
       .onConflictDoNothing({ target: [sources.personId, sources.externalId] })

@@ -16,7 +16,7 @@ import { Weight } from '../src/pages/Weight.js'
 import { MadeOf } from '../src/pages/weight/MadeOf.js'
 import { WeightHero } from '../src/pages/weight/WeightHero.js'
 import { useBodyLabel } from '../src/pages/weight/labels.js'
-import { weightPeriod } from './fixtures/weightPeriod.js'
+import { scaleParts, weightPeriod } from './fixtures/weightPeriod.js'
 import { flush } from './flush.js'
 import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
 
@@ -214,6 +214,42 @@ describe('what it is made of', () => {
       'gaat omlaag: 1,4 kg deze maand', 'gaat omhoog: 0,6 kg deze maand'])
     expect(container.querySelector('.dash-caption')?.textContent)
       .toBe('Je weegschaal schat deze cijfers. De rest is alles wat geen vet is: spieren, botten, water en organen.')
+  })
+
+  it.each([['en', ['Lean mass', 'Body water', 'Bone mass']], ['nl', ['Vetvrije massa', 'Lichaamswater', 'Botmassa']]])(
+    "names the scale's own parts (%s)", (lng, names) => {
+      made((['lean_mass', 'body_water', 'bone_mass'] as const).map((metric) => ({ ...MONTH.parts[1]!, metric })), 'month', lng)
+      expect(texts('.figure-row-label')).toEqual(names)
+    })
+
+  it.each([
+    ['en', ['Body fat', 'Body fat', 'Lean mass', 'Body water', 'Bone mass'],
+      ['going up: 0.6 kg this month', 'going up: 0.4 kg this month', 'steady this month'],
+      "Your scale estimates these figures. Lean mass is the scale's own figure, so it need not add up with fat."],
+    ['nl', ['Vet', 'Vet', 'Vetvrije massa', 'Lichaamswater', 'Botmassa'],
+      ['gaat omhoog: 0,6 kg deze maand', 'gaat omhoog: 0,4 kg deze maand', 'stabiel deze maand'],
+      'Je weegschaal schat deze cijfers. Vetvrije massa is het cijfer van de weegschaal zelf en telt dus niet altijd op met het vet.'],
+  ])("shows the scale's own masses in five columns, without the rest (%s)", (lng, names, directions, caption) => {
+    made(scaleParts(), 'month', lng)
+    expect(container.querySelector('.detail-rows')?.getAttribute('data-columns')).toBe('5')
+    expect(texts('.figure-row-label')).toEqual(names)
+    expect(texts('.figure-row-value').slice(2)).toEqual(['59.7 kg', '42.4 kg', '3.4 kg'].map((value) => (lng === 'nl' ? value.replace('.', ',') : value)))
+    expect(texts('.figure-row-verdict').slice(2)).toEqual(directions)
+    expect(texts('.dash-caption')).toEqual([caption])
+  })
+
+  it.each([['en', 'Your scale estimates these figures.'], ['nl', 'Je weegschaal schat deze cijfers.']])(
+    'does not set lean mass against a fat in kg that is not shown (%s)', (lng, said) => {
+      made(scaleParts().filter((part) => part.metric !== 'fat_mass'), 'month', lng)
+      expect(texts('.figure-row-label')).toHaveLength(4)
+      expect(texts('.dash-caption')).toEqual([said])
+    })
+
+  it('says nothing of lean mass beside water and bone alone', () => {
+    made([...MONTH.parts, ...scaleParts().slice(3)])
+    expect(texts('.figure-row-label')).toEqual(['Body fat', 'Body fat', 'The rest', 'Body water', 'Bone mass'])
+    expect(texts('.dash-caption'))
+      .toEqual(['Your scale estimates these figures. The rest is everything that is not fat: muscle, bone, water and organs.'])
   })
 
   it('hides the card without parts', () => {
@@ -415,10 +451,21 @@ describe('the page', () => {
     })
   })
 
-  it('exports the last weight and body fat of each day', async () => {
+  it.each([
+    ['en', 'What it is made of', ['Body fat', 'Body fat', 'The rest'], /lean mass|body water|bone mass/i],
+    ['nl', 'Waar het uit bestaat', ['Vet', 'Vet', 'De rest'], /vetvrije massa|lichaamswater|botmassa/i],
+  ])("is what it was without the scale's own masses (%s)", async (lng, card, names, added) => {
+    await page({ period: weightPeriod() }, URL_OF.month, lng)
+    const rows = cardFor(card)!.querySelector('.detail-rows')!
+    expect(rows.getAttribute('data-columns')).toBe('3')
+    expect(texts('.figure-row-label')).toEqual(names)
+    expect(container.textContent).not.toMatch(added)
+  })
+
+  it('exports the last value of every measured figure of each day', async () => {
     await page({ period: weightPeriod() })
     const exported = new URLSearchParams(container.querySelector('a[href*="/export?"]')!.getAttribute('href')!.split('?')[1])
-    expect(exported.getAll('metric')).toEqual(['weight', 'body_fat'])
+    expect(exported.getAll('metric')).toEqual(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
     expect(exported.get('agg')).toBe('last')
   })
 
@@ -792,7 +839,7 @@ describe('the states', () => {
 
 describe('no good or bad', () => {
   const STATES: Record<string, Partial<WeightPeriodData>> = {
-    running: {}, empty: EMPTY, one: ONE, stale: STALE,
+    running: {}, scaleMasses: { parts: scaleParts() }, empty: EMPTY, one: ONE, stale: STALE,
     finished: { period: { ...MONTH.period, partial: false, daysSoFar: 31 } },
     up: { weight: figure({ change: 800, direction: 'up' }) },
     steady: { weight: figure({ change: 100, direction: 'steady' }), usual: { ...MONTH.usual!, standing: null } },

@@ -131,7 +131,8 @@ try {
   // spotReadings: blood glucose twice a week and a body temperature now and then, which the Health
   // page lists under "Also measured".
   // rhythmEvents: two ECGs and an irregular rhythm alert in the last week, for that page's list of them.
-  // irregularWeight: weigh-ins the way a household makes them, and body fat, for the Weight page.
+  // irregularWeight: weigh-ins the way a household makes them, and body fat, for the Weight page. Most
+  // also have lean mass, body water and bone mass, which arrive as uploads from the phone app.
   const seeded = seedArchive({
     archive: instance.archive, personId: PERSON_ID, days, endMs, demoRoute: true, lastDayUntilMs: DEMO_CLOCK_MS,
     phoneWorkout: true, dailyVo2Max: true, spotReadings: true, rhythmEvents: true,

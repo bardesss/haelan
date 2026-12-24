@@ -120,7 +120,9 @@ for (const [property, checkedIn] of [['exerciseType', EXERCISE_TYPES], ['type', 
 const named = dataTypesNamedIn(doc)
 const catalogued = DATA_TYPES.map((t) => t.id)
 const namedButUncatalogued = named.filter((id) => !catalogued.includes(id))
-const cataloguedButUnnamed = catalogued.filter((id) => !named.includes(id))
+// Google has no such types, so their absence from the document says nothing about drift.
+const companionOnly = DATA_TYPES.filter((t) => t.companionOnly).map((t) => t.id)
+const cataloguedButUnnamed = catalogued.filter((id) => !named.includes(id) && !companionOnly.includes(id))
 
 console.log('')
 console.log(`data types: document names ${named.length} in rollup-value descriptions, catalogue declares ${catalogued.length}.`)
@@ -134,6 +136,7 @@ if (cataloguedButUnnamed.length > 0) {
 } else {
   console.log('data types: everything in the catalogue is named in the document.')
 }
+console.log(`data types: sent by the phone app only, so never expected in the document -> ${companionOnly.join(', ')}`)
 console.log('data types: this check sees only rollup-capable types, named in prose the document happens to carry - it cannot see the rest of the catalogue drifting. The release notes at https://developers.google.com/health/release-notes remain the authority.')
 
 process.exit(drifted ? 1 : 0)

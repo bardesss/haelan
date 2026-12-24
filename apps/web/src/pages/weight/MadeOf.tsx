@@ -45,6 +45,7 @@ export function MadeOf({ parts, range, period, labelOf }: {
     })
   }, [parts, range, from, to, labelOf, language, t])
   if (parts.length === 0) return null
+  const has = (metric: BodyMetric) => parts.some((part) => part.metric === metric)
 
   return (
     <Card span={12} label={t('weight.period.madeOf.label')}>
@@ -57,7 +58,8 @@ export function MadeOf({ parts, range, period, labelOf }: {
       </FigureRows>
       <p className="dash-caption">
         {t('weight.period.madeOf.caption')}
-        {parts.some((part) => part.metric === 'rest_mass') && ` ${t('weight.period.madeOf.restCaption')}`}
+        {has('lean_mass') && has('fat_mass') && ` ${t('weight.period.madeOf.leanCaption')}`}
+        {has('rest_mass') && ` ${t('weight.period.madeOf.restCaption')}`}
       </p>
     </Card>
   )

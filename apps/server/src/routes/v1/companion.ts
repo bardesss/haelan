@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { COMPANION_SOURCE, ConfigError, DATA_TYPES, RawArchive, supports } from '@haelan/core'
+import { COMPANION_SOURCE, ConfigError, DATA_TYPES, RawArchive, companionAccepts } from '@haelan/core'
 import { personQueryOf, sendHashed } from './shared.ts'
 
 interface PersonParams { personId: string }
@@ -36,11 +36,7 @@ interface CursorsQuery {
  * refuses with, so the app never gets a cursor for a type the instance would refuse.
  */
 export function companionIngestibleIds(): string[] {
-  return DATA_TYPES.filter((t) =>
-    supports(t, 'list') && !t.mappingDeferred
-    && (t.target === 'samples' || t.target === 'sessions')
-    && (t.alsoTargets?.length ?? 0) === 0,
-  ).map((t) => t.id).sort()
+  return DATA_TYPES.filter(companionAccepts).map((t) => t.id).sort()
 }
 
 /**

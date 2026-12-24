@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { DATA_TYPES, SCOPES, supports } from '@haelan/core'
+import { DATA_TYPES, SCOPES, schema, supports } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -15,6 +15,26 @@ const listableIds = DATA_TYPES.filter((t) => supports(t, 'list')).map((t) => t.i
 // otherwise unremarkable, which is what a type standing in for "an excluded one" should be.
 const EXCLUDED_TYPE = 'weight'
 const CONTROL_TYPE = 'steps'
+
+// Asked of the runner rather than of the catalogue: a type Google does not have must leave no trace
+// of a fetch, neither in the status a person reads nor in the state and archive a run writes.
+describe('a type only the phone sends', () => {
+  it('is in no backfill status, and a sync run asks Google nothing about it', async () => {
+    harness = await withServer({ google: 'ok' })
+    await harness.connectPerson()
+    const companionOnly = DATA_TYPES.filter((t) => t.companionOnly).map((t) => t.id)
+    expect(companionOnly).toHaveLength(3)
+    const { runner, stores, instance } = harness.app.haelan
+    expect(runner.status('p1').backfill.filter((row) => companionOnly.includes(row.dataType))).toEqual([])
+
+    await runner.trigger('manual')
+
+    expect(companionOnly.map((id) => stores.syncState.get('p1', id))).toEqual([null, null, null])
+    const fetched = new Set(instance.db.select().from(schema.rawPayloads).all().map((row) => row.dataType))
+    expect(fetched.has(CONTROL_TYPE)).toBe(true)
+    expect(companionOnly.filter((id) => fetched.has(id))).toEqual([])
+  })
+})
 
 describe('a person\'s excluded types', () => {
   it('are absent from the backfill status', async () => {

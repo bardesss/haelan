@@ -60,6 +60,18 @@ class SyncCursorsTest {
     }
 
     @Test
+    fun `every type the items name is known, one never sent included`() {
+        val body = """{"items":[
+            {"dataTypeId":"weight","lastWindowEndMs":1787047200001,"lastIngestAtMs":1770000000000},
+            {"dataTypeId":"bone-mass","lastWindowEndMs":null,"lastIngestAtMs":null},
+            {"dataTypeId":"weight","dataSource":"com.haelan.android","lastWindowEndMs":1787047200001,"lastIngestAtMs":1770000000000}
+            ],"historyStartMs":null,"identityCutovers":{"steps":1786300000000}}"""
+        val answer = SyncCursors.answerOf(body, 1787047200001L)
+        assertEquals(setOf("weight", "bone-mass"), answer.knownTypes)
+        assertEquals(setOf("weight"), answer.ends.keys)
+    }
+
+    @Test
     fun `the parse keeps values and drops nulls`() {
         val body = """{"items":[
             {"dataTypeId":"weight","lastWindowEndMs":1787047200001,"lastIngestAtMs":1770000000000},

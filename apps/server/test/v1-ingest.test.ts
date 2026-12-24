@@ -97,6 +97,53 @@ describe('the companion ingest route', () => {
     })
   })
 
+  it.each([
+    ['lean-body-mass', 'leanBodyMass', 'lean_mass'],
+    ['bone-mass', 'boneMass', 'bone_mass'],
+    ['body-water-mass', 'bodyWaterMass', 'body_water'],
+  ])('derives a %s reading on arrival and again from the archive', async (id, payloadKey, metric) => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const reading = (value: string, physicalTime: string) =>
+      samplePoint({ payloadKey, valuePath: 'massGrams', value, physicalTime })
+
+    const response = await ingest(token, `/api/v1/p/p1/ingest/${id}`, {
+      dataPoints: [reading('41000', '2026-08-18T06:00:00Z'), reading('42000', '2026-08-18T10:00:00Z')],
+    })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ rowsWritten: 2, applied: true })
+
+    const { instance } = harness.app.haelan
+    const merged = () => instance.db.select().from(schema.daily).all()
+      .filter((row) => row.source === 'merged')
+      .map((row) => [row.localDate, row.metric, row.agg, row.value])
+      .sort((a, b) => (String(a[2]) < String(b[2]) ? -1 : 1))
+    const expected = [['2026-08-18', metric, 'last', 42000], ['2026-08-18', metric, 'mean', 41500]]
+    expect(merged()).toEqual(expected)
+
+    instance.db.delete(schema.daily).run()
+    instance.db.update(schema.people).set({ builtMappingVersion: null, builtDerivationVersion: null }).run()
+    await rebuildIfNeeded({ instance, nowMs: () => Date.now(), log: () => {} })
+    expect(merged()).toEqual(expected)
+  })
+
+  it('deletes a lean mass reading by its record id', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const reading = (value: string, physicalTime: string, name: string) =>
+      ({ ...samplePoint({ payloadKey: 'leanBodyMass', valuePath: 'massGrams', value, physicalTime }), name })
+    await ingest(token, '/api/v1/p/p1/ingest/lean-body-mass', {
+      dataPoints: [reading('41000', '2026-08-18T06:00:00Z', 'hc-lean-1'), reading('42000', '2026-08-18T10:00:00Z', 'hc-lean-2')],
+    })
+    const response = await ingest(token, '/api/v1/p/p1/ingest/lean-body-mass/deletions', { recordIds: ['hc-lean-2'] })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ rowsDeleted: 1, affected: { from: '2026-08-18', to: '2026-08-18' }, applied: true })
+    const { db } = harness.app.haelan.instance
+    expect(db.select().from(schema.samples).all().map((row) => row.value)).toEqual([41000])
+    const last = db.select().from(schema.daily).all().filter((row) => row.source === 'merged' && row.agg === 'last')
+    expect(last.map((row) => [row.metric, row.value])).toEqual([['lean_mass', 41000]])
+  })
+
   it('links a named sample to its record, so it can be deleted by id', async () => {
     harness = await withServer()
     const token = await harness.signIn()

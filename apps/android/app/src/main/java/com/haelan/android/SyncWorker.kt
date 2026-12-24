@@ -77,6 +77,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             },
             cursorEnds = answer.ends,
             cutovers = answer.cutovers,
+            knownTypes = answer.knownTypes,
             report = object : SyncEngine.Reporter {
                 override fun typeStarted(key: String) = Unit
                 override fun typeOk(key: String) {
@@ -98,6 +99,11 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                     // A socket is weather; a refusal is an answer. Only weather is worth waking
                     // for again, because the answer would be the same on retry.
                     if (error is IOException) transient = true
+                }
+                override fun typeSkipped(key: String, why: SyncEngine.Skip) {
+                    // Not transient: only a grant or an instance update changes this answer. And no
+                    // timestamp, because nothing was read.
+                    Log.i(SyncEngine.TAG, "${SyncTypes.forKey(key).dataTypeId} skipped: $why")
                 }
                 override fun sessionExpired() {
                     expired = true

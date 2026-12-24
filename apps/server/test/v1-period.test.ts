@@ -910,6 +910,17 @@ describe('roundWeightPeriod', () => {
     expect(sent.parts[2]!.change).toBe(-200)
   })
 
+  it("rounds the scale's own parts to 100 g, each by itself", () => {
+    const sent = roundWeightPeriod(weightPeriod({
+      weight: bodyFigure({ value: 80_060 }),
+      parts: [
+        bodyFigure({ metric: 'fat_mass', value: 20_040 }), bodyFigure({ metric: 'lean_mass', value: 57_260 }),
+        bodyFigure({ metric: 'body_water', value: 43_849 }), bodyFigure({ metric: 'bone_mass', value: 3_151 }),
+      ],
+    }))
+    expect(sent.parts.map((p) => p.value)).toEqual([20_000, 57_300, 43_800, 3_200])
+  })
+
   it('never sends a negative zero', () => {
     const sent = roundWeightPeriod(weightPeriod({
       weight: bodyFigure({ change: -30 }),
@@ -1004,10 +1015,20 @@ describe('GET /weight/period', () => {
   it('keeps a year under 250 kB', async () => {
     const { h, token } = await started()
     seedBody(h, '2021-01-01', '2025-12-31')
+    h.app.haelan.instance.db.transaction(() => {
+      let i = 0
+      for (let d = '2021-01-01'; d <= '2025-12-31'; d = shiftLocalDate(d, 1)) {
+        seedDailyAgg(h, d, 'lean_mass', 'last', 59_137 - i * 2 + (i % 3) * 173)
+        seedDailyAgg(h, d, 'body_water', 'last', 41_213 - i + (i % 5) * 119)
+        seedDailyAgg(h, d, 'bone_mass', 'last', 3_337 + (i % 2) * 61)
+        i += 1
+      }
+    })
     const response = await get(h, token, '/weight/period?range=year&anchor=2025-06-01')
     expect(response.statusCode).toBe(200)
     const body: WeightPeriod = response.json()
-    expect([body.readings.length, body.months.length, body.parts.length]).toEqual([365, 60, 3])
+    expect([body.readings.length, body.months.length, body.parts.length]).toEqual([365, 60, 5])
+    expect(body.parts.map((part) => part.points.length)).toEqual([365, 365, 365, 365, 365])
     expect(Buffer.byteLength(response.body)).toBeLessThan(250_000)
   })
 })

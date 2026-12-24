@@ -12,7 +12,12 @@ object SyncTypes {
 
     const val HEALTH_CONNECT = "health_connect"
 
-    data class Type(val key: String, val dataTypeId: String, val source: String)
+    /**
+     * [optional] marks a type added after phones were already paired. Such a phone has not granted
+     * its permission, and its instance may not know the type, so a run leaves it out instead of
+     * failing it (SyncEngine.skipFor).
+     */
+    data class Type(val key: String, val dataTypeId: String, val source: String, val optional: Boolean = false)
 
     val ALL: List<Type> = listOf(
         Type("steps", "steps", HEALTH_CONNECT),
@@ -27,6 +32,9 @@ object SyncTypes {
         Type("weight", "weight", HEALTH_CONNECT),
         Type("height", "height", HEALTH_CONNECT),
         Type("body_fat", "body-fat", HEALTH_CONNECT),
+        Type("lean_mass", "lean-body-mass", HEALTH_CONNECT, optional = true),
+        Type("bone_mass", "bone-mass", HEALTH_CONNECT, optional = true),
+        Type("body_water", "body-water-mass", HEALTH_CONNECT, optional = true),
         Type("body_temp", "core-body-temperature", HEALTH_CONNECT),
         Type("glucose", "blood-glucose", HEALTH_CONNECT),
         Type("hydration", "hydration-log", HEALTH_CONNECT),
@@ -46,7 +54,10 @@ object SyncTypes {
         listOf("steps", "distance", "elevation", "active_energy", "basal", "exercise", "sleep")
 
     val BODY_KEYS: List<String> =
-        listOf("weight", "height", "body_fat", "body_temp", "glucose", "hydration")
+        listOf(
+            "weight", "height", "body_fat", "lean_mass", "bone_mass", "body_water",
+            "body_temp", "glucose", "hydration",
+        )
 
     val HEART_KEYS: List<String> =
         listOf("heart_rate", "resting", "hrv", "spo2", "breathing", "vo2")

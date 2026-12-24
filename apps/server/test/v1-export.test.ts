@@ -106,6 +106,17 @@ describe('GET /export', () => {
     expect(first).toContain('2026-08-01,steps,sum,merged,900')
   })
 
+  it("answers the Weight page's five metrics, with no row for one without data", async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const values = { weight: 80_100, body_fat: 24.1, lean_mass: 59_900, bone_mass: 3_300 }
+    for (const [metric, value] of Object.entries(values)) seedDaily(harness, { localDate: '2026-08-01', metric, agg: 'last', value })
+    const metrics = ['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'].map((metric) => `metric=${metric}`).join('&')
+    const response = await get(harness, token, `/export?format=csv&${metrics}&agg=last&from=2026-08-01&to=2026-08-31`)
+    expect(response.statusCode).toBe(200)
+    expect(parseCsv(response.body).slice(1).map((row) => [row[1], row[4]]))
+      .toEqual([['weight', '80100'], ['body_fat', '24.1'], ['lean_mass', '59900'], ['bone_mass', '3300']])
+  })
+
   // sourceMix is the one free text column, and it is JSON, so it always contains a comma and a
   // quote on every merged row (Ruling R18). This is the whole reason to write a serialiser rather
   // than join with commas. The fixture below carries no newline, so the title only claims what it

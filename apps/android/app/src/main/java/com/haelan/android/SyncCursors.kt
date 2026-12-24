@@ -19,8 +19,15 @@ import java.time.temporal.ChronoUnit
  */
 object SyncCursors {
 
-    /** What a successful cursors call holds: the per-type window ends the sync reads from. */
-    data class Answer(val ends: Map<String, Long>, val cutovers: Map<String, Long> = emptyMap())
+    /**
+     * What a successful cursors call holds: the per-type window ends the sync reads from, and
+     * [knownTypes], every type the instance accepts, whether or not it was ever sent one.
+     */
+    data class Answer(
+        val ends: Map<String, Long>,
+        val cutovers: Map<String, Long> = emptyMap(),
+        val knownTypes: Set<String> = emptySet(),
+    )
 
     private val ITEMS = Regex(""""items"\s*:\s*\[""")
     private val CUTOVERS = Regex(""""identityCutovers"\s*:\s*\{([^}]*)\}""")
@@ -32,10 +39,16 @@ object SyncCursors {
         return CUTOVER.findAll(inner).associate { it.groupValues[1] to it.groupValues[2].toLong() }
     }
 
+    private val ITEM_TYPE = Regex(""""dataTypeId"\s*:\s*"([^"]+)"""")
+
+    /** Every dataTypeId the items name, those with a null cursor included. */
+    fun parseKnownTypes(body: String): Set<String> =
+        ITEM_TYPE.findAll(body).map { it.groupValues[1] }.toSet()
+
     /** An answer without an items list is not the instance's: refused rather than read as a first sync. */
     fun answerOf(body: String, nowMs: Long): Answer {
         if (!ITEMS.containsMatchIn(body)) throw InstanceClient.UnexpectedAnswerException("the cursors answer carries no items")
-        return Answer(cursorEndsFor(body, nowMs), parseIdentityCutovers(body))
+        return Answer(cursorEndsFor(body, nowMs), parseIdentityCutovers(body), parseKnownTypes(body))
     }
 
     /**

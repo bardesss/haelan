@@ -76,6 +76,23 @@ describe('GET /companion/cursors', () => {
     expect(body.items.every((i) => i.lastWindowEndMs === null && i.lastIngestAtMs === null)).toBe(true)
   })
 
+  it('lists the types only the phone sends, null until one arrives', async () => {
+    harness = await serverAfterFixtures()
+    const token = await harness.signIn()
+    const read = async () => ((await cursors(token)).json() as { items: CursorItem[] }).items
+      .filter((i) => ['lean-body-mass', 'bone-mass', 'body-water-mass'].includes(i.dataTypeId))
+      .map((i) => [i.dataTypeId, i.lastWindowEndMs])
+    expect(await read()).toEqual([['body-water-mass', null], ['bone-mass', null], ['lean-body-mass', null]])
+
+    const time = '2026-08-18T10:00:00Z'
+    expect((await ingest(token, 'bone-mass', {
+      dataPoints: [samplePoint({ payloadKey: 'boneMass', valuePath: 'massGrams', value: '3100', physicalTime: time })],
+    })).statusCode).toBe(200)
+    expect(new Map((await read()) as [string, number | null][])).toEqual(new Map([
+      ['body-water-mass', null], ['bone-mass', Date.parse(time) + 1], ['lean-body-mass', null],
+    ]))
+  })
+
   it('moves only the ingested type and records the history start', async () => {
     harness = await serverAfterFixtures()
     const token = await harness.signIn()

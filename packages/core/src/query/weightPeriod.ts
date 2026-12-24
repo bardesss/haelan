@@ -14,7 +14,9 @@ import type { PeriodHeader, PeriodWindow } from './periodFigure.ts'
 import { periodHeader } from './periodRead.ts'
 
 export interface WeightPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
-export type BodyMetric = 'weight' | 'body_fat' | 'fat_mass' | 'rest_mass'
+/** `fat_mass` and `rest_mass` are worked out from weight and body fat; the others are what the scale sent. */
+export type BodyMetric = 'weight' | 'body_fat' | 'fat_mass' | 'rest_mass' | ScaleMass
+type ScaleMass = 'lean_mass' | 'body_water' | 'bone_mass'
 export interface BodyFigure extends BodyChange {
   metric: BodyMetric, unit: 'grams' | 'percent'
   /** The last reading is over 30 days before the period's last day so far. */
@@ -38,11 +40,18 @@ export interface WeightPeriod {
   usual: ChangeUsual | null
   /** Why there is no usual; `partial` when the change does not start at the period's start. */
   usualReason: 'thin' | 'partial' | 'year' | null
-  /** The line on the day a year before the last weigh-in, as a chart draws it, the change over the same days, and on week and month that period's points, without a 29 February. */
+  /**
+   * The line on the day a year before the last weigh-in, the change over the same days, and on week and
+   * month that period's points, under last year's dates. The line and the points are as a chart draws
+   * them: without a 29 February, and the line measured in this year's days.
+   */
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
   last: { localDate: string, value: number } | null
-  /** Body fat, fat in grams and the rest, in that order, those with readings. */
+  /**
+   * Body fat, fat in grams, lean mass, body water and bone mass, in that order, those with readings.
+   * Without a lean mass reading in the period the rest, the weight less the fat, takes its place.
+   */
   parts: BodyFigure[]
   /** Every calendar month with a weigh-in up to today, oldest first, whichever period is asked for. */
   months: (WeightMonth & { readings: number })[]
@@ -67,7 +76,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
   const soFar = { from: bounds.from, to: lastDay }
   const period = periodHeader(range, bounds, today, lastDay)
 
-  const read = (metric: 'weight' | 'body_fat', from?: string): Values => bodyReadingsOf(q, { metric, agg: 'last', to: today, source: from })
+  const read = (metric: 'weight' | 'body_fat' | ScaleMass, from?: string): Values => bodyReadingsOf(q, { metric, agg: 'last', to: today, source: from })
   const allWeights = read('weight', source)
   const weights = upTo(allWeights, lastDay)
   const allFat = read('body_fat', source)
@@ -87,6 +96,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
 
   const line = bodyLineOf(weights)
   const weight = figureOf('weight', 'grams', line, soFar)
+  const scaleMass = (metric: ScaleMass) => figureOf(metric, 'grams', bodyLineOf(upTo(read(metric, source), lastDay)), soFar)
   const months = monthsOf(allWeights)
   const finished = months.filter((m) => m.month < today.slice(0, 7) && m.readings >= MIN_MONTH_READINGS)
 
@@ -97,7 +107,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
     ...usualChange(line, weight, range, bounds, period),
     yearAgo: yearAgoOf(line, weight, range, bounds, lastDay),
     last: lastOf(weights),
-    parts: partsOf(weights, fat, weight, soFar),
+    parts: withScaleMasses(partsOf(weights, fat, weight, soFar), scaleMass('lean_mass'), [scaleMass('body_water'), scaleMass('bone_mass')]),
     months,
     highest: extreme(finished, (a, b) => a > b),
     lowest: extreme(finished, (a, b) => a < b),
@@ -175,16 +185,37 @@ function yearAgoOf(
 ): WeightPeriod['yearAgo'] {
   const from = yearEarlierDate(bounds.from)
   const change = changeOver(line, { from, to: yearEarlierDate(lastDay) }, STEP.grams)
-  // The chart puts these on this year's dates, and the year after a leap year has no 29 February.
-  const points = range === 'week' || range === 'month'
-    ? pointsIn(line, { from, to: yearEarlierDate(bounds.to) }).filter((p) => !p.localDate.endsWith('-02-29'))
-    : []
+  // The chart puts last year on this year's dates, and the year after a leap year has no 29 February.
+  const drawn = withoutLeapDays(line)
+  const points = range === 'week' || range === 'month' ? pointsIn(drawn, { from, to: yearEarlierDate(bounds.to) }) : []
   return {
-    line: weight === null ? null : lineAt(line, yearEarlierDate(weight.lastDate)),
+    // There and back turns a last weigh-in on 29 February into the 28th and leaves every other date as it is.
+    line: weight === null ? null : lineAt(onNextYear(drawn), nextYear(yearEarlierDate(weight.lastDate))),
     change: change === null || change.since !== null ? null : change.change,
     points,
   }
 }
+
+/** The line with its values as smoothed, less any 29 February. A restart on one moves to the next point. */
+function withoutLeapDays(line: BodyLine): BodyLine {
+  let restart = false
+  const points = line.points.flatMap((point) => {
+    if (point.localDate.endsWith('-02-29')) {
+      restart ||= point.restart
+      return []
+    }
+    const kept = restart ? { ...point, restart } : point
+    restart = false
+    return [kept]
+  })
+  return { points }
+}
+
+/** Only for a date that is not a 29 February. */
+const nextYear = (date: string): string => `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`
+
+/** The points where a chart puts them, so the days between two are this year's. */
+const onNextYear = (line: BodyLine): BodyLine => ({ points: line.points.map((p) => ({ ...p, localDate: nextYear(p.localDate) })) })
 
 function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar: DateSpan): BodyFigure[] {
   const percent = figureOf('body_fat', 'percent', bodyLineOf(fat), soFar)
@@ -202,6 +233,12 @@ function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar:
   if (fatMass === null || rest === null || outOfReach(fatMass.lastDate, weight.lastDate)) return [percent]
   // Its own line covers only days with both readings; the printed parts have to add up to the weight.
   return [percent, fatMass, { ...rest, value: weight.value - fatMass.value }]
+}
+
+/** The rest is only what is known without a lean mass, so the scale's own figure replaces it. */
+function withScaleMasses(parts: BodyFigure[], lean: BodyFigure | null, others: (BodyFigure | null)[]): BodyFigure[] {
+  const kept = lean === null ? parts : parts.filter((part) => part.metric !== 'rest_mass')
+  return [...kept, lean, ...others].filter((part) => part !== null)
 }
 
 function monthsOf(weights: Values): WeightPeriod['months'] {

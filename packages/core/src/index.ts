@@ -24,7 +24,7 @@ export {
 } from './testing/fixtures.ts'
 export type { TestDatabase } from './testing/fixtures.ts'
 export {
-  ACTIONS, DATA_TYPES, dataTypeById, FILTER_MEMBERS, horizonDaysFor, supports,
+  ACTIONS, DATA_TYPES, companionAccepts, dataTypeById, FILTER_MEMBERS, horizonDaysFor, supports,
   INTRADAY_HORIZON_DAYS, USER_HORIZON_CHOICES, DEFAULT_USER_HORIZON_DAYS,
 } from './api/catalogue.ts'
 export type { Action, DataType, FilterMember, MappingTarget, TypeTier } from './api/catalogue.ts'

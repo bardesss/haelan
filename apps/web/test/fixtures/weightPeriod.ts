@@ -1,7 +1,7 @@
 // A running month, day 23 of December 2026: 13 weigh-ins going down 0.8 kg, more than usual for this person.
 // Made by core's readWeightPeriod and the route's rounding over generated readings from 2024-12-01 (a weigh-in
 // and a body fat every other day); no household figures. `satisfies` holds it to the wire type.
-import type { WeightPeriodData } from '../../src/data/periodTypes.js'
+import type { BodyFigure, WeightPeriodData } from '../../src/data/periodTypes.js'
 
 const MONTH = {
   period: {"range":"month","from":"2026-12-01","to":"2026-12-31","today":"2026-12-23","periodDays":31,"daysSoFar":23,"partial":true},
@@ -78,6 +78,19 @@ const MONTH = {
   ],
   method: {"smoothingDays":10,"gapDays":30,"swingDays":90,"minSurprises":8},
 } satisfies WeightPeriodData
+
+/** The parts as they are with a scale app that sends its own masses: lean mass takes the place of the rest. */
+export function scaleParts(): BodyFigure[] {
+  const [percent, fat, rest] = structuredClone(MONTH.parts) as BodyFigure[]
+  const mass = (metric: BodyFigure['metric'], share: number, change: number, direction: BodyFigure['direction']): BodyFigure => {
+    const grams = (value: number) => Math.round(value * share / 100) * 100
+    return {
+      ...rest!, metric, value: grams(rest!.value), change, direction,
+      points: rest!.points.map((point) => ({ ...point, reading: grams(point.reading), line: grams(point.line) })),
+    }
+  }
+  return [percent!, fat!, mass('lean_mass', 0.985, 600, 'up'), mass('body_water', 0.7, 400, 'up'), mass('bone_mass', 0.056, 0, 'steady')]
+}
 
 /** A fresh copy each time, with a test's own fields over it. */
 export function weightPeriod(overrides: Partial<WeightPeriodData> = {}): WeightPeriodData {

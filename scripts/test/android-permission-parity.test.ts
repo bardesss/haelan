@@ -57,6 +57,9 @@ const RECORD_PERMISSIONS: Record<string, string> = {
   DistanceRecord: 'READ_DISTANCE',
   HeightRecord: 'READ_HEIGHT',
   BodyFatRecord: 'READ_BODY_FAT',
+  LeanBodyMassRecord: 'READ_LEAN_BODY_MASS',
+  BoneMassRecord: 'READ_BONE_MASS',
+  BodyWaterMassRecord: 'READ_BODY_WATER_MASS',
   HeartRateVariabilityRmssdRecord: 'READ_HEART_RATE_VARIABILITY',
   OxygenSaturationRecord: 'READ_OXYGEN_SATURATION',
   RespiratoryRateRecord: 'READ_RESPIRATORY_RATE',
@@ -168,6 +171,19 @@ describe('Android health permissions: reading a route means declaring it, and no
       + 'never in the answer, and the screen counts it as missing for ever: with everything else '
       + 'granted the button returns at once and looks dead. That is the bug this guard was widened for.',
     ).toEqual([])
+  })
+})
+
+// Parity compares the two files with each other, so a type both forgot passes it.
+describe('Android health permissions: every type the engine reads is asked for', () => {
+  it('asks for the record class behind every toggle', () => {
+    const start = engine.indexOf('fun recordTypeOf(')
+    expect(start, `${ENGINE_PATH}: 'recordTypeOf' not found - has it moved or been renamed?`).toBeGreaterThan(-1)
+    const body = engine.slice(start, engine.indexOf('else ->', start))
+    const read = [...body.matchAll(/-> (\w+)::class/g)].map((match) => match[1]!)
+    expect(read).toEqual(expect.arrayContaining(['LeanBodyMassRecord', 'BoneMassRecord', 'BodyWaterMassRecord']))
+    const asked = setBody('readPermissions')
+    expect(read.filter((record) => !asked.includes(`getReadPermission(${record}::class)`))).toEqual([])
   })
 })
 

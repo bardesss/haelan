@@ -11,6 +11,8 @@ import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BloodGlucoseRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseRoute
@@ -20,6 +22,7 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RespiratoryRateRecord
@@ -31,6 +34,7 @@ import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.health.connect.client.units.Mass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -132,7 +136,8 @@ object SyncEngine {
      * [typeStarted], then exactly one of [typeOk], [typeEmpty] or [typeFailed]. [typeEmpty] is
      * a finished read that found nothing to send, which is not a failure but must not read as
      * a send either, because a toggle with nothing in Health Connect and a toggle that never
-     * ran are two different answers. [sessionExpired] ends the
+     * ran are two different answers. An optional type that cannot go gets [typeSkipped] alone,
+     * with no [typeStarted] before it. [sessionExpired] ends the
      * whole sync instead of a type: the cookie is dead and every later type would answer 401.
      */
     interface Reporter {
@@ -140,7 +145,27 @@ object SyncEngine {
         fun typeOk(key: String)
         fun typeEmpty(key: String)
         fun typeFailed(key: String, error: Throwable)
+        fun typeSkipped(key: String, why: Skip)
         fun sessionExpired()
+    }
+
+    /** Why a run left an optional type out: something outside the run has to change first. */
+    enum class Skip { NO_PERMISSION, OLD_INSTANCE }
+
+    /** The Health Connect permission one toggle's type is read with. */
+    internal fun readPermissionOf(key: String): String = HealthPermission.getReadPermission(recordTypeOf(key))
+
+    /**
+     * Whether a run leaves [type] out, given the permissions [granted] now and the types the
+     * instance accepts, [known]. Only an optional type can be: every other one is tried and
+     * reports its own failure. The permission comes first because the person holding the phone can
+     * grant it there and then.
+     */
+    internal fun skipFor(type: SyncTypes.Type, granted: Set<String>, known: Set<String>): Skip? = when {
+        !type.optional -> null
+        readPermissionOf(type.key) !in granted -> Skip.NO_PERMISSION
+        type.dataTypeId !in known -> Skip.OLD_INSTANCE
+        else -> null
     }
 
     fun isOn(prefs: SharedPreferences, key: String): Boolean =
@@ -206,6 +231,9 @@ object SyncEngine {
         HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getReadPermission(HeightRecord::class),
         HealthPermission.getReadPermission(BodyFatRecord::class),
+        HealthPermission.getReadPermission(LeanBodyMassRecord::class),
+        HealthPermission.getReadPermission(BoneMassRecord::class),
+        HealthPermission.getReadPermission(BodyWaterMassRecord::class),
         HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
         HealthPermission.getReadPermission(OxygenSaturationRecord::class),
         HealthPermission.getReadPermission(RespiratoryRateRecord::class),
@@ -241,22 +269,44 @@ object SyncEngine {
         // writing app's package (SyncCursors.Answer.cutovers). A type without one has nothing
         // filed the old way, so every record of it names its writer.
         cutovers: Map<String, Long>,
+        // Every dataTypeId the instance accepts (SyncCursors.Answer.knownTypes), for [skipFor].
+        knownTypes: Set<String>,
     ) {
         // Read, not remembered: the permission can be granted or revoked between two syncs, and
         // the window that is honest is the one the provider will actually answer right now.
         // It is the fallback every type keeps without a cursor, and the floor no delta may pass.
-        val fallbackStart = readWindow(client, end)
+        val granted = grantedPermissions(client)
+        val fallbackStart = SyncWindow.forHistoryGranted(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted, end)
         val owner = RouteLedger.ownerOf(session)
+        runTypes(prefs, granted, knownTypes, report) { type ->
+            // The key is a toggle, the cursor and the token are filed under what the instance files.
+            val dataTypeId = type.dataTypeId
+            syncType(client, session, packageName, prefs, type.key, owner, cursorEnds[dataTypeId], fallbackStart, end, cutovers[dataTypeId], post)
+        }
+    }
+
+    /**
+     * The walk over the toggles, apart from Health Connect so a JVM test can run it: which types
+     * [sync] is called for, in which order, and what [report] hears about each.
+     */
+    internal suspend fun runTypes(
+        prefs: SharedPreferences,
+        granted: Set<String>,
+        known: Set<String>,
+        report: Reporter,
+        sync: suspend (SyncTypes.Type) -> InstanceClient.Outcome<Boolean>,
+    ) {
         for (key in SyncTypes.KEYS) {
             if (!isOn(prefs, key)) continue
-            report.typeStarted(key)
-            // The key is a toggle, the cursor and the token are filed under what the instance
-            // files, so the lookup goes through the same knot.
-            val dataTypeId = SyncTypes.forKey(key).dataTypeId
-            // A throw becomes an outcome here so there is one path below rather than two.
-            val outcome = runType {
-                syncType(client, session, packageName, prefs, key, owner, cursorEnds[dataTypeId], fallbackStart, end, cutovers[dataTypeId], post)
+            val type = SyncTypes.forKey(key)
+            val skip = skipFor(type, granted, known)
+            if (skip != null) {
+                report.typeSkipped(key, skip)
+                continue
             }
+            report.typeStarted(key)
+            // A throw becomes an outcome here so there is one path below rather than two.
+            val outcome = runType { sync(type) }
             when (outcome) {
                 // The one answer that is not this type's business: the whole session is over.
                 is InstanceClient.Outcome.Failed -> {
@@ -274,12 +324,8 @@ object SyncEngine {
         }
     }
 
-    private suspend fun readWindow(client: HealthConnectClient, end: Instant): Instant =
-        withContext(Dispatchers.IO) {
-            val historyGranted = client.permissionController.getGrantedPermissions()
-                .contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
-            SyncWindow.forHistoryGranted(historyGranted, end)
-        }
+    private suspend fun grantedPermissions(client: HealthConnectClient): Set<String> =
+        withContext(Dispatchers.IO) { client.permissionController.getGrantedPermissions() }
 
     /**
      * Whatever the block threw - a Health Connect read, a socket - is this type's own failure.
@@ -422,6 +468,9 @@ object SyncEngine {
         "weight" -> WeightRecord::class
         "height" -> HeightRecord::class
         "body_fat" -> BodyFatRecord::class
+        "lean_mass" -> LeanBodyMassRecord::class
+        "bone_mass" -> BoneMassRecord::class
+        "body_water" -> BodyWaterMassRecord::class
         "body_temp" -> BodyTemperatureRecord::class
         "glucose" -> BloodGlucoseRecord::class
         "hydration" -> HydrationRecord::class
@@ -528,6 +577,9 @@ object SyncEngine {
             "weight" -> return uploadType(session, packageName, dataTypeId, source.batches(WeightRecord::class), cutoverMs, post) { toWeightPoints(it) }
             "height" -> return uploadType(session, packageName, dataTypeId, source.batches(HeightRecord::class), cutoverMs, post) { toHeightPoints(it) }
             "body_fat" -> return uploadType(session, packageName, dataTypeId, source.batches(BodyFatRecord::class), cutoverMs, post) { toBodyFatPoints(it) }
+            "lean_mass" -> return uploadType(session, packageName, dataTypeId, source.batches(LeanBodyMassRecord::class), cutoverMs, post) { toLeanMassPoints(it) }
+            "bone_mass" -> return uploadType(session, packageName, dataTypeId, source.batches(BoneMassRecord::class), cutoverMs, post) { toBoneMassPoints(it) }
+            "body_water" -> return uploadType(session, packageName, dataTypeId, source.batches(BodyWaterMassRecord::class), cutoverMs, post) { toBodyWaterPoints(it) }
             "body_temp" -> return uploadType(session, packageName, dataTypeId, source.batches(BodyTemperatureRecord::class), cutoverMs, post) { toBodyTempPoints(it) }
             "glucose" -> return uploadType(session, packageName, dataTypeId, source.batches(BloodGlucoseRecord::class), cutoverMs, post) { toBloodGlucosePoints(it) }
             "hydration" -> return uploadType(session, packageName, dataTypeId, source.batches(HydrationRecord::class), cutoverMs, post) { toHydrationPoints(it) }
@@ -1130,6 +1182,9 @@ object SyncEngine {
         is WeightRecord -> record.time
         is HeightRecord -> record.time
         is BodyFatRecord -> record.time
+        is LeanBodyMassRecord -> record.time
+        is BoneMassRecord -> record.time
+        is BodyWaterMassRecord -> record.time
         is BodyTemperatureRecord -> record.time
         is BloodGlucoseRecord -> record.time
         is HeartRateVariabilityRmssdRecord -> record.time
@@ -1265,6 +1320,31 @@ object SyncEngine {
                     .put("utcOffset", WireTime.offsetSeconds(record.zoneOffset)))
                 .put("percentage", record.percentage.value))
     }
+
+    internal fun toLeanMassPoints(records: List<LeanBodyMassRecord>): List<JSONObject> = records.map { record ->
+        JSONObject()
+            .put("name", record.metadata.id)
+            .put("leanBodyMass", massPayload(record.time, record.zoneOffset, record.mass))
+    }
+
+    internal fun toBoneMassPoints(records: List<BoneMassRecord>): List<JSONObject> = records.map { record ->
+        JSONObject()
+            .put("name", record.metadata.id)
+            .put("boneMass", massPayload(record.time, record.zoneOffset, record.mass))
+    }
+
+    internal fun toBodyWaterPoints(records: List<BodyWaterMassRecord>): List<JSONObject> = records.map { record ->
+        JSONObject()
+            .put("name", record.metadata.id)
+            .put("bodyWaterMass", massPayload(record.time, record.zoneOffset, record.mass))
+    }
+
+    /** What the three body mass types share: the reading's own instant, and grams as weight sends them. */
+    private fun massPayload(time: Instant, zoneOffset: ZoneOffset?, mass: Mass): JSONObject = JSONObject()
+        .put("sampleTime", JSONObject()
+            .put("physicalTime", time.toString())
+            .put("utcOffset", WireTime.offsetSeconds(zoneOffset)))
+        .put("massGrams", Math.round(mass.inKilograms * 1000.0).toString())
 
     private fun toHrvPoints(records: List<HeartRateVariabilityRmssdRecord>): List<JSONObject> = records.map { record ->
         JSONObject()

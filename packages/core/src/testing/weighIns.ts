@@ -2,6 +2,8 @@
 // a weight that itself moves slowly, and body fat on most of them.
 
 export interface WeighIn { grams: number, bodyFat: number | null }
+/** The masses a scale app sends beside a weigh-in, in grams. */
+export interface ScaleMasses { lean: number, water: number, bone: number }
 
 /** Chance of stepping on the scale on any morning, and the longest it is left outside the break. */
 const SHARE = 0.55
@@ -25,6 +27,12 @@ const SWING_GRAMS = 500
 const FAT_SWING = 0.4
 /** The share of a change in weight that is fat. */
 const FAT_OF_CHANGE = 0.7
+
+/** The scale's lean mass falls this far short of the weight less the fat, so the two never add up as printed. */
+const LEAN_SHORT_GRAMS = 900
+const WATER_OF_LEAN = 0.69
+const MASS_SWING_GRAMS = 200
+const BONE_SWING_GRAMS = 50
 
 function courseAt(share: number): number {
   const next = COURSE.findIndex(([at]) => at >= share)
@@ -61,5 +69,21 @@ export function irregularWeighIns(days: number, rand: () => number): (WeighIn | 
     if (rand() >= FAT_SHARE) return { grams, bodyFat: null }
     const fatGrams = startGrams * startFat / 100 + (trueGrams - startGrams) * FAT_OF_CHANGE
     return { grams, bodyFat: Math.round((100 * fatGrams / trueGrams + swing(FAT_SWING)) * 10) / 10 }
+  })
+}
+
+/** The scale's masses for each weigh-in with body fat, null on every other day. */
+export function scaleMassesOf(weighIns: readonly (WeighIn | null)[], rand: () => number): (ScaleMasses | null)[] {
+  const swing = (size: number): number => (rand() * 2 - 1) * size
+  const toStep = (grams: number): number => Math.round(grams / 100) * 100
+  const boneGrams = 3_300 + rand() * 400
+  return weighIns.map((weighIn) => {
+    if (weighIn === null || weighIn.bodyFat === null) return null
+    const lean = weighIn.grams * (1 - weighIn.bodyFat / 100) - LEAN_SHORT_GRAMS + swing(MASS_SWING_GRAMS)
+    return {
+      lean: toStep(lean),
+      water: toStep(lean * WATER_OF_LEAN + swing(MASS_SWING_GRAMS)),
+      bone: toStep(boneGrams + swing(BONE_SWING_GRAMS)),
+    }
   })
 }

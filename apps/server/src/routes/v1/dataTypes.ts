@@ -23,6 +23,9 @@ interface ExcludedBody { excluded?: unknown }
  * its store, and deliberately so: a request naming an id the catalogue has never declared is not
  * history to preserve, it is a client sending nonsense, and refusing it here is what keeps that
  * distinction from being "fixed" into the store later by someone who assumes the two should agree.
+ *
+ * GET leaves a `companionOnly` type out and PUT refuses one: an exclusion only stops fetching from
+ * Google, and these are never fetched. What the phone sends is switched off in the phone app.
  */
 export function registerDataTypeRoutes(app: FastifyInstance): void {
   // app.haelan.stores.excludedDataTypes, not app.haelan.instance.excludedDataTypes: the same
@@ -48,7 +51,10 @@ export function registerDataTypeRoutes(app: FastifyInstance): void {
       throw new ConfigError('excluded must be an array of strings')
     }
     for (const id of excluded) {
-      if (dataTypeById(id) === undefined) throw new ConfigError(`no such data type '${id}'`)
+      const type = dataTypeById(id)
+      if (type === undefined) throw new ConfigError(`no such data type '${id}'`)
+      // Storing it would promise something this list cannot do: the exclusion governs fetching.
+      if (type.companionOnly) throw new ConfigError(`'${id}' is only sent by the phone app, so there is no fetching to turn off`)
     }
     store().setFor({ personId, dataTypeIds: excluded, nowMs: app.haelan.now() })
     // Read back rather than echoing the request body, the same reason sources.ts's alias routes

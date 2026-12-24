@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ACTIONS, DATA_TYPES, dataTypeById, horizonDaysFor, supports,
+  ACTIONS, DATA_TYPES, companionAccepts, dataTypeById, horizonDaysFor, supports,
   INTRADAY_HORIZON_DAYS, USER_HORIZON_CHOICES,
 } from '../src/api/catalogue.ts'
 
@@ -58,11 +58,12 @@ describe('data type catalogue', () => {
   })
 
   it('gives every type at least one action it can actually be read with', () => {
-    // food is the one exception: every action here is a windowed date-range read (list) or a
+    // The companion-only types are never read from Google at all, so they have no action either.
+    // food is the other exception: every action here is a windowed date-range read (list) or a
     // civil-interval one (rollUp/dailyRollUp/reconcile), and Food carries no field either shape
     // could be built from. An empty set is what keeps dueJobs (syncState.ts) from ever scheduling
     // a fetch this codebase cannot actually make, rather than declaring an action untrue of it.
-    for (const t of DATA_TYPES.filter((t) => t.id !== 'food')) {
+    for (const t of DATA_TYPES.filter((t) => t.id !== 'food' && !t.companionOnly)) {
       expect(t.actions.length, t.id).toBeGreaterThan(0)
       for (const action of t.actions) expect(ACTIONS).toContain(action)
     }
@@ -113,6 +114,41 @@ describe('data type catalogue', () => {
 
   it('leaves the downsample triple to the downsampler, so no entry claims an aggregate it never writes', () => {
     for (const t of DATA_TYPES) expect(['min', 'mean', 'max'], t.id).not.toContain(t.agg)
+  })
+})
+
+describe('the companion-only types', () => {
+  // The ids and payload keys end up in archived payloads, so they are pinned here.
+  it('are the three body measures Google has no data type for, stored in grams', () => {
+    expect(DATA_TYPES.filter((t) => t.companionOnly).map((t) => [t.id, t.payloadKey, t.valuePath, t.metric, t.unit])).toEqual([
+      ['lean-body-mass', 'leanBodyMass', 'massGrams', 'lean_mass', 'grams'],
+      ['bone-mass', 'boneMass', 'massGrams', 'bone_mass', 'grams'],
+      ['body-water-mass', 'bodyWaterMass', 'massGrams', 'body_water', 'grams'],
+    ])
+  })
+
+  it('differ from weight only in what they are called and in never being fetched', () => {
+    const weight = dataTypeById('weight')!
+    for (const t of DATA_TYPES.filter((t) => t.companionOnly)) {
+      expect(t, t.id).toEqual({
+        ...weight, id: t.id, filterRoot: t.filterRoot, payloadKey: t.payloadKey, metric: t.metric,
+        valuePath: 'massGrams', actions: [], companionOnly: true,
+      })
+    }
+  })
+})
+
+describe('what the companion app may send', () => {
+  it('is every single-table type Google can list, plus the companion-only ones', () => {
+    for (const id of ['weight', 'sleep', 'exercise', 'lean-body-mass', 'bone-mass', 'body-water-mass']) {
+      expect(companionAccepts(dataTypeById(id)!), id).toBe(true)
+    }
+  })
+
+  it('is not a type with no clock, no mapping, no list or more than one table', () => {
+    for (const id of ['food', 'nutrition-log', 'floors', 'total-calories', 'moods', 'electrocardiogram']) {
+      expect(companionAccepts(dataTypeById(id)!), id).toBe(false)
+    }
   })
 })
 
