@@ -91,9 +91,9 @@ verdict.
 
 Nutrition shows the food and drinks you logged, set against your own usual: the calories you ate a
 day, with a bar per day or per week, the split between protein, carbs and fat, the meals, the drinks,
-the other nutrients your food app sends, and a food log. Opening a day lists what you ate, by meal. A
-day with far fewer calories than you usually log is drawn striped and left out of the averages, until
-you say it was complete. The page sets no target and calls no amount good or bad.
+the other nutrients your food app sends, and a food log. Opening a day lists what you ate, by meal. Today
+shows what you logged so far and counts in the averages once it is over. A day with far fewer calories
+than you usually log is drawn striped and left out of the averages, until you say it was complete. The page sets no target and calls no amount good or bad.
 
 The household behind haelan does not log food, so the page was built and tried on made-up entries,
 and nobody has seen a real food entry in it yet. If you do log what you eat, feedback or a pull

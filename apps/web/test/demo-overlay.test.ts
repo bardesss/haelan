@@ -441,6 +441,25 @@ describe('a day corrected on the nutrition page', () => {
       expect(valueOf(data.calories!.figure, DAY)).toBeNull()
     })
 
+    it("takes a drink of today off today's row, down to none, and gives it back", () => {
+      const overlay = createOverlay()
+      const today = { ...NUTRITION_DAY, localDate: '2026-12-23', state: null, kcal: null, meals: [], drinksMilliliters: 800, drinks: NUTRITION_DAY.drinks.slice(0, 2).map((one, n) => ({ ...one, milliliters: n === 0 ? 300 : 500 })) }
+      const period = { ...NUTRITION_MONTH, drinksToday: { milliliters: 800 } }
+      const readToday = () => (applyOverlay(`/api/v1/p/${PERSON}/nutrition/period?range=month`, period, overlay) as NutritionPeriodData).drinksToday
+      applyOverlay(`/api/v1/p/${PERSON}/nutrition/day/2026-12-23`, today, overlay)
+      expect(readToday()).toEqual({ milliliters: 800 })
+      leaveOut(overlay, 'sample', drinkKey(1))
+      expect(readToday()).toEqual({ milliliters: 300 })
+      const { id } = leaveOut(overlay, 'sample', drinkKey(0))
+      expect(readToday()).toEqual({ milliliters: null })
+      writeThrough('DELETE', `/api/v1/p/${PERSON}/overrides/${id}`, undefined, overlay)
+      expect(readToday()).toEqual({ milliliters: 300 })
+      writeThrough('POST', `/api/v1/p/${PERSON}/overrides`, {
+        scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-12-23', metric: 'hydration' }), action: 'exclude', reason: 'test',
+      }, overlay)
+      expect(readToday()).toEqual({ milliliters: null })
+    })
+
     it('leaves a drink out of its day and its bar, and names the day once all are', () => {
       const overlay = createOverlay()
       readDay(overlay)

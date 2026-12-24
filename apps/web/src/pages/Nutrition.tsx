@@ -28,6 +28,10 @@ const EXPORT_METRICS = ['nutrition', 'protein', 'carbohydrates', 'total_fat', 'h
 const LAST_YEAR_GROUPS: readonly MetricGroup[] = []
 const noDates = (): string[] => []
 
+/** Where a panel was opened: at a bar, or at a row, which keeps the focus itself (PanelRow). */
+type OpenedAt = 'hero' | 'drinks' | 'log' | 'today'
+const isRow = (at: OpenedAt): boolean => at === 'log' || at === 'today'
+
 /**
  * The columns of the half-width cards, in their order: in twos, and the whole row for one left
  * alone. An opened list has a row of its own, so the cards before and after it pair among themselves.
@@ -74,12 +78,12 @@ export function Nutrition() {
   const corrections = useDayCorrections()
 
   // The one open day or week, by its first day, and where it was pressed. A new period closes it for good.
-  const [opened, setOpened] = useState<{ period: string, from: string, at: 'hero' | 'drinks' | 'log' } | null>(null)
+  const [opened, setOpened] = useState<{ period: string, from: string, at: OpenedAt } | null>(null)
   if (opened !== null && opened.period !== periodKey) setOpened(null)
   const open = opened?.period === periodKey ? opened : null
   const { forgetFailures, refreshing } = corrections
-  const rememberOpener = useFocusReturn(open !== null && open.at !== 'log', refreshing || annotateTarget !== null)
-  const openAt = useCallback((from: string, at: 'hero' | 'drinks' | 'log') => {
+  const rememberOpener = useFocusReturn(open !== null && !isRow(open.at), refreshing || annotateTarget !== null)
+  const openAt = useCallback((from: string, at: OpenedAt) => {
     forgetFailures()
     rememberOpener()
     setOpened({ period: periodKey, from, at })
@@ -87,6 +91,7 @@ export function Nutrition() {
   const openFromHero = useCallback((from: string) => openAt(from, 'hero'), [openAt])
   const openFromDrinks = useCallback((from: string) => openAt(from, 'drinks'), [openAt])
   const openFromLog = useCallback((from: string) => openAt(from, 'log'), [openAt])
+  const openToday = useCallback((from: string) => openAt(from, 'today'), [openAt])
   const close = useCallback(() => setOpened(null), [])
 
   const { data } = query
@@ -95,9 +100,9 @@ export function Nutrition() {
   if (state === 'empty') return alone(<EmptyState title={t('nutrition.empty.title')} detail={t('nutrition.empty.detail')} />)
 
   const panelOf = ({ from, at }: NonNullable<typeof open>) => {
-    const of = at === 'drinks' ? 'drinks' : 'calories'
+    const of = at === 'drinks' || at === 'today' ? 'drinks' : 'calories'
     // By the range, as a bar is a week there even when a new read no longer has it.
-    if (at !== 'log' && (data.period.range === '3months' || data.period.range === 'year')) {
+    if (!isRow(at) && (data.period.range === '3months' || data.period.range === 'year')) {
       const section = data[of]
       const week = section?.weeks?.find((sent) => sent.from === from)
       return section === null || week === undefined ? null : (
@@ -125,7 +130,9 @@ export function Nutrition() {
           onOpen={openFromHero} panel={open?.at === 'hero' ? panel : null} />
         <Macros data={data} />
         <Meals data={data} span={meals} />
-        <Drinks data={data} overrides={overrides} span={drinks} onOpen={openFromDrinks} panel={open?.at === 'drinks' ? panel : null} />
+        <Drinks data={data} overrides={overrides} span={drinks} onOpen={openFromDrinks}
+          panel={open?.at === 'drinks' || open?.at === 'today' ? panel : null}
+          today={{ isOpen: open?.at === 'today', onOpen: openToday, onClose: close, dialogOpen: annotateTarget !== null }} />
         <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={nutrients}
           expanded={nutrientsExpanded} onToggle={toggleNutrients} />
         <FoodLog log={data.log} range={data.period.range} span={log} expanded={expanded} onToggle={toggle}
