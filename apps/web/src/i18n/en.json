@@ -1851,6 +1851,7 @@
       "burned_other": "On those same days you burned about {{value}} a day",
       "unfinished": "No finished day yet",
       "allPartly": "Every logged day looks partly logged",
+      "noneCounted": "No finished day has calories that count",
       "allExcluded_one": "The only finished day with food is excluded, so there is no average",
       "allExcluded_other": "Every finished day with food is excluded, so there is no average",
       "nothing": "Nothing logged {{period}}",

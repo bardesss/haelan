@@ -22,19 +22,23 @@ type Calories = NonNullable<NutritionPeriodData['calories']>
  * - `nothing`: nothing in this period.
  * - `unfinished`: only today, which no figure counts yet.
  * - `partly`: every logged day looks partly logged, so there are bars and no figure.
+ * - `uncounted`: finished days, none with calories that count, for no single one of these reasons.
  * - `excluded`: every finished day with food is excluded.
  * - `noCalories`: something to show, but no calories, so no hero.
  * - `figure`: an average to lead with.
  */
-export type NutritionState = 'empty' | 'nothing' | 'unfinished' | 'partly' | 'excluded' | 'noCalories' | 'figure'
+export type NutritionState = 'empty' | 'nothing' | 'unfinished' | 'partly' | 'uncounted' | 'excluded' | 'noCalories' | 'figure'
 
 /** `stored` is whether food or a drink was ever stored, undefined while that is loading or could not be read. */
 export function nutritionState(data: NutritionPeriodData, stored: boolean | undefined): NutritionState {
   const { period, calories, drinks, log, lastLogged } = data
   if (calories !== null) {
     if (calories.figure.value !== null) return 'figure'
-    if (calories.partly.length > 0) return 'partly'
-    return excludedDays(data) > 0 ? 'excluded' : 'unfinished'
+    // Today counts as a logged day here: it is not one that looks partly logged.
+    if (calories.partly.length > 0 && log.every((row) => row.state === 'partly')) return 'partly'
+    if (excludedDays(data) > 0) return 'excluded'
+    // A finished day with only drinks is finished too.
+    return drinks === null && log.every((row) => row.localDate === period.today) ? 'unfinished' : 'uncounted'
   }
   if (excludedDays(data) > 0) return 'excluded'
   if (drinks !== null) return 'noCalories'
@@ -56,6 +60,7 @@ export function stateLine(state: NutritionState, data: NutritionPeriodData, lang
   const { period, lastLogged } = data
   if (state === 'unfinished') return t('nutrition.period.unfinished')
   if (state === 'partly') return t('nutrition.period.allPartly')
+  if (state === 'uncounted') return t('nutrition.period.noneCounted')
   if (state === 'excluded') return t('nutrition.period.allExcluded', { count: excludedDays(data) })
   if (state !== 'nothing') return null
   const said = thisPeriod(period.range, t)

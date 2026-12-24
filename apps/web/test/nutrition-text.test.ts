@@ -84,6 +84,8 @@ describe('the state of the page', () => {
     ['only food today', NUTRITION_ONLY_TODAY, true, 'unfinished'],
     ['only food without calories today', { ...NUTRITION_ONLY_TODAY, calories: null }, true, 'unfinished'],
     ['every day partly logged', NUTRITION_ALL_PARTLY, true, 'partly'],
+    ['partly logged days, and food today', { ...NUTRITION_ALL_PARTLY, log: [{ localDate: NUTRITION_ALL_PARTLY.period.today, kcal: 900, entries: 2, state: 'today', overrideId: null }, ...NUTRITION_ALL_PARTLY.log] }, true, 'uncounted'],
+    ['calories today after days without', { ...NUTRITION_ONLY_TODAY, log: [...NUTRITION_ONLY_TODAY.log, { localDate: '2026-12-11', kcal: null, entries: 1, state: 'logged', overrideId: null }] }, true, 'uncounted'],
     ['entries without calories', NUTRITION_NO_CALORIES, true, 'noCalories'],
     ['only drinks', NUTRITION_ONLY_DRINKS, true, 'noCalories'],
     ['drinks, and food without calories today', { ...NUTRITION_ONLY_TODAY, calories: null, drinks: MONTH.drinks }, true, 'noCalories'],
@@ -119,6 +121,79 @@ describe('the state of the page', () => {
     const said = (language: 'en' | 'nl') => seen(stateLine(nutritionState(data, true), data, language, translate[language]))
     expect(said('en')).toBe(en)
     expect(said('nl')).toBe(nl)
+  })
+
+  // Every mix of finished days with food (partly logged, excluded, no calories), today, and finished
+  // days with drinks. The sentence is what stands in the figure's place; null draws no line.
+  describe('every mix of days without an average', () => {
+    const row = (localDate: string, state: FoodLogRow['state'], kcal: number | null): FoodLogRow =>
+      ({ localDate, state, kcal, entries: 1, overrideId: state === 'excluded' ? 'x' : null })
+    const FINISHED = {
+      partly: row('2026-12-09', 'partly', 600),
+      excluded: row('2026-12-10', 'excluded', null),
+      noCalories: row('2026-12-11', 'logged', null),
+    }
+    const TODAY = {
+      none: null,
+      calories: row('2026-12-23', 'today', 900),
+      noCalories: row('2026-12-23', 'today', null),
+      excluded: row('2026-12-23', 'excluded', null),
+    }
+    type Kind = keyof typeof FINISHED
+    const mix = (kinds: Kind[], today: keyof typeof TODAY, drinks: boolean): NutritionPeriodData => {
+      const todays = TODAY[today]
+      const log = [...(todays === null ? [] : [todays]), ...kinds.map((kind) => FINISHED[kind])]
+      const hasCalories = log.some((entry) => entry.kcal !== null)
+      return {
+        ...NUTRITION_NOTHING,
+        log,
+        calories: hasCalories ? {
+          ...NUTRITION_ONLY_TODAY.calories,
+          partly: kinds.includes('partly') ? [{ localDate: FINISHED.partly.localDate, value: 600 }] : [],
+        } : null,
+        drinks: drinks ? MONTH.drinks : null,
+        lastLogged: log[0]?.localDate ?? (drinks ? '2026-12-12' : '2026-11-14'),
+      }
+    }
+
+    const NONE = 'No finished day has calories that count'
+    const EXCLUDED = 'The only finished day with food is excluded, so there is no average'
+    const PARTLY = 'Every logged day looks partly logged'
+    const UNFINISHED = 'No finished day yet'
+    const NOTHING = 'Nothing logged this month. Last logged: Sat, Nov 14'
+    type Row = [string, string | null, string | null, string | null, string | null]
+    // Per kinds of finished day: today absent, with calories, without, excluded.
+    const WITHOUT_DRINKS: [Kind[], ...Row][] = [
+      [[], 'nothing finished', NOTHING, UNFINISHED, UNFINISHED, UNFINISHED],
+      [['partly'], 'partly', PARTLY, NONE, NONE, NONE],
+      [['excluded'], 'excluded', EXCLUDED, EXCLUDED, EXCLUDED, EXCLUDED],
+      [['noCalories'], 'no calories', null, NONE, null, null],
+      [['partly', 'excluded'], 'partly and excluded', NONE, NONE, NONE, NONE],
+      [['partly', 'noCalories'], 'partly and no calories', NONE, NONE, NONE, NONE],
+      [['excluded', 'noCalories'], 'excluded and no calories', null, NONE, null, null],
+      [['partly', 'excluded', 'noCalories'], 'all three', NONE, NONE, NONE, NONE],
+    ]
+    // Drinks change only the mixes without a finished day with food.
+    const WITH_DRINKS: typeof WITHOUT_DRINKS = [
+      [[], 'nothing finished', null, NONE, null, null],
+      ...WITHOUT_DRINKS.slice(1),
+    ]
+
+    it.each([[false, WITHOUT_DRINKS], [true, WITH_DRINKS]] as const)('says a true sentence, with drinks: %s', (drinks, table) => {
+      for (const [kinds, name, ...sentences] of table) {
+        const days = ['none', 'calories', 'noCalories', 'excluded'] as const
+        const said = days.map((today) => {
+          const data = mix([...kinds], today, drinks)
+          return seen(stateLine(nutritionState(data, true), data, 'en', translate.en))
+        })
+        expect(said, name).toEqual(sentences)
+      }
+    })
+
+    it('says it in Dutch', () => {
+      const data = mix(['partly', 'excluded'], 'none', false)
+      expect(stateLine(nutritionState(data, true), data, 'nl', translate.nl)).toBe('Geen afgeronde dag heeft calorieën die meetellen')
+    })
   })
 
   it('says nothing beside a figure or without a hero', () => {

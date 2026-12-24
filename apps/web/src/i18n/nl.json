@@ -1851,6 +1851,7 @@
       "burned_other": "Op diezelfde dagen verbrandde je zo'n {{value}} per dag",
       "unfinished": "Nog geen afgeronde dag",
       "allPartly": "Elke gelogde dag lijkt deels gelogd",
+      "noneCounted": "Geen afgeronde dag heeft calorieën die meetellen",
       "allExcluded_one": "De enige afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde",
       "allExcluded_other": "Elke afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde",
       "nothing": "Niets gelogd {{period}}",
