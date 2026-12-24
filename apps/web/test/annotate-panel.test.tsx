@@ -537,60 +537,131 @@ describe('a day that already has a note', () => {
 })
 
 describe('what an exclusion says it takes the place of', () => {
-  const NUTRITION: AnnotateTarget = { scope: 'day_metric', localDate: '2026-08-15', metric: 'nutrition' }
+  const nutrition = (replaces: string | null): AnnotateTarget => ({ scope: 'day_metric', localDate: '2026-08-15', metric: 'nutrition', replaces })
+  const RUN: AnnotateTarget = { scope: 'session', localDate: '2026-08-15', sessionId: 'a', alsoSessionIds: ['b', 'c'] }
+  const SAMPLE: AnnotateTarget = { scope: 'sample', localDate: '2026-08-15', metric: 'heart_rate', sourceId: 'watch', utcMs: 1, n: 1 }
   const LIST = queryKeys.resource('p1', 'overrides')
-  const row = (id: string, targetKey = dayMetricTarget(NUTRITION)) =>
-    ({ id, scope: 'day_metric', targetKey, action: 'confirm', correctedValue: null, reason: 'r' })
+  type Answer = 'conflict' | 'fail' | 'applied' | 'saved'
 
-  function open(target: AnnotateTarget, items: unknown[] | null, { lng = 'en', status = 409 } = {}) {
+  /** Answers each override in turn; the last answer stands for the rest. */
+  function open(target: AnnotateTarget, answers: Answer[], lng = 'en') {
     const posted: Record<string, unknown>[] = []
+    const others: string[] = []
     let closed = 0
-    globalThis.fetch = (async (_input, init) => {
-      if (init?.method !== 'POST') return respond(200, { items: [] })
-      posted.push(JSON.parse(String(init.body)) as Record<string, unknown>)
-      return status === 409 ? respond(409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } })
-        : respond(status, { id: 'new', affected: null, applied: true })
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
+      if (!String(input).endsWith('/overrides')) { others.push(String(input)); return respond(200, { id: 'x' }) }
+      posted.push(JSON.parse(String(init!.body)) as Record<string, unknown>)
+      const answer = answers[Math.min(posted.length, answers.length) - 1]
+      if (answer === 'conflict') return respond(409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } })
+      if (answer === 'fail') return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
+      return respond(200, { id: `o${posted.length}`, affected: { from: '2026-08-15', to: '2026-08-15' }, applied: answer === 'applied' })
     }) as typeof fetch
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
     client.setQueryData(queryKeys.session(), PERSON)
-    if (items !== null) client.setQueryData(LIST, { items })
+    client.setQueryData(LIST, { items: [] })
     act(() => {
       root?.render(<I18nProvider lng={lng}><QueryClientProvider client={client}>
         <AnnotatePanel target={target} onClose={() => { closed += 1 }} />
       </QueryClientProvider></I18nProvider>)
     })
-    const submit = async () => { type(fields()[0]!, 'a feast'); click(submitButton()); await settle() }
-    return { client, posted, submit, closed: () => closed }
+    const submit = async (reason = 'a feast') => {
+      type(fields()[0]!, reason)
+      click(submitButton())
+      for (let turn = 0; turn < 4; turn += 1) await settle()
+    }
+    return { client, posted, others, submit, closed: () => closed }
   }
+  const alerts = () => [...container!.querySelectorAll('[role="alert"]')].map((node) => node.textContent)
+  const SAVED = 'The exclusion is saved. The numbers behind it have not caught up yet.'
 
   it.each([
-    ['the confirmation the reader saw, however its key is spelled', NUTRITION, [row('c1', '{ "metric": "nutrition", "localDate": "2026-08-15" }')], 'c1'],
-    ['nothing on another day', NUTRITION, [row('c1', dayMetricTarget({ localDate: '2026-08-14', metric: 'nutrition' }))], null],
-    ['nothing where the overrides are not known', NUTRITION, null, null],
-    ['nothing on another metric, which never gives way to a second one', TARGET, [row('s1', dayMetricTarget({ localDate: '2026-08-15', metric: 'steps' }))], null],
-  ])('names %s', async (_label, target, items, replaces) => {
-    const { posted, submit, closed } = open(target, items, { status: 200 })
+    ['what the page saw on a day of nutrition', nutrition('c1'), 'c1'], ['none where nothing stood', nutrition(null), null],
+    ['none on another metric, which never gives way to a second one', TARGET, null],
+  ])('names %s', async (_label, target, replaces) => {
+    const { posted, submit, closed } = open(target, ['applied'])
     await submit()
     expect(posted).toMatchObject([{ action: 'exclude', replaces }])
     expect(closed()).toBe(1)
   })
 
-  it('keeps to what the reader saw when the list is read again under the open dialog', async () => {
-    const { client, posted, submit } = open(NUTRITION, [])
-    act(() => { client.setQueryData(LIST, { items: [row('theirs')] }) })
+  it('takes the place of its own exclusion when a better reason follows one that is not applied yet', async () => {
+    const { posted, submit } = open(nutrition('c1'), ['saved'])
+    await submit('a feast')
+    expect(container!.textContent).toContain(SAVED)
+    await submit('a wedding')
+    await submit('a wedding, all day')
+    expect(posted.map(({ reason, replaces }) => [reason, replaces])).toEqual([['a feast', 'c1'], ['a wedding', 'o1'], ['a wedding, all day', 'o2']])
+    expect(alerts()).toEqual([])
+    expect(container!.textContent).toContain(SAVED)
+  })
+
+  it.each([['a day of steps', TARGET], ['a sample', SAMPLE], ['a workout', RUN]])('offers no second exclusion of %s once it is saved, and goes on saying it is', async (_label, target) => {
+    const { posted, submit } = open(target, ['saved'])
     await submit()
-    expect(posted).toMatchObject([{ replaces: null }])
+    const sent = posted.length
+    expect(submitButton().disabled).toBe(true)
+    act(() => { container!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await settle()
+    expect(posted).toHaveLength(sent)
+    expect(container!.textContent).toContain(SAVED)
+    if (target.scope === 'sample') {
+      click(segment('Correct'))
+      type(fieldFor('Corrected value'), '62')
+      expect(submitButton().disabled).toBe(true)
+    }
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'strap was loose')
+    expect(submitButton().disabled).toBe(false)
+    expect(container!.textContent).toContain(SAVED)
   })
 
   it.each([
-    ['en', 'That did not save: it was already changed, here or on another device.'],
-    ['nl', 'Dat is niet opgeslagen: het was al gewijzigd, hier of op een ander apparaat.'],
-  ])('says so on a 409, stays open and reads the overrides again (%s)', async (lng, message) => {
-    const { client, posted, submit, closed } = open(NUTRITION, [], { lng })
-    await submit()
-    expect([...container!.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toEqual([message])
-    expect(closed()).toBe(0)
+    ['en', nutrition(null), 'That did not save: this day was already changed, here or on another device. Close this to see what is stored now.'],
+    ['nl', nutrition(null), 'Dat is niet opgeslagen: deze dag was al gewijzigd, hier of op een ander apparaat. Sluit dit venster om te zien wat er nu staat.'],
+    ['en', TARGET, 'That did not save: there is already a correction or exclusion here. Remove it first on the Account page, under “Corrections and exclusions”.'],
+    ['nl', TARGET, 'Dat is niet opgeslagen: hier staat al een correctie of uitsluiting. Verwijder die eerst op de pagina Account, onder “Correcties en uitsluitingen”.'],
+  ])('says on a 409 what to do next, keeps the words and sends nothing more (%s, %o)', async (lng, target, message) => {
+    const { client, posted, submit, closed } = open(target, ['conflict'], lng)
+    await submit('a feast')
+    expect(alerts()).toEqual([message])
+    expect(fields()[0]!.value).toBe('a feast')
+    expect(submitButton().disabled).toBe(true)
+    act(() => { container!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await settle()
     expect(posted).toHaveLength(1)
+    expect(closed()).toBe(0)
     expect(client.getQueryState(LIST)?.isInvalidated).toBe(true)
+  })
+
+  it('still takes a note after a 409', async () => {
+    const { others, submit, closed } = open(nutrition(null), ['conflict'])
+    await submit()
+    click(segment('Add a note'))
+    expect(alerts()).toEqual([])
+    type(fieldFor('Note'), 'a feast')
+    click(submitButton())
+    await settle()
+    expect(others).toHaveLength(1)
+    expect(closed()).toBe(1)
+  })
+
+  it('goes on with the first copy of a workout that is not excluded yet', async () => {
+    const { posted, submit, closed } = open(RUN, ['applied', 'fail', 'applied'])
+    await submit()
+    expect(alerts()).toEqual(['That did not save. Try again.'])
+    expect(submitButton().disabled).toBe(false)
+    await submit()
+    expect(posted.map(({ targetKey }) => targetKey)).toEqual(['a', 'b', 'b', 'c'].map((id) => sessionTarget(id)))
+    expect(closed()).toBe(1)
+  })
+
+  it('stays open after a second try when an earlier copy is not applied yet', async () => {
+    const { submit, closed } = open(RUN, ['saved', 'fail', 'applied'])
+    await submit()
+    await submit()
+    expect(closed()).toBe(0)
+    expect(container!.textContent).toContain(SAVED)
+    expect(submitButton().disabled).toBe(true)
   })
 })

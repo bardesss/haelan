@@ -8,6 +8,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { dayMetricTarget } from '@haelan/core/target-key'
+import type { AnnotateTarget } from '../src/components/AnnotatePanel.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
 import type { FoodLogRow, NutritionDayData, NutritionPeriodData } from '../src/data/periodTypes.js'
 import { useAnnotations } from '../src/data/useAnnotations.js'
@@ -51,6 +52,8 @@ const click = (target: HTMLElement | null | undefined) => act(() => { target!.cl
 const panel = () => container.querySelector('[role="dialog"]')
 const actions = () => texts('.point-panel-actions > *')
 const isBusy = (target: HTMLButtonElement | undefined) => target!.getAttribute('aria-disabled') === 'true'
+/** What the page was asked to open the dialog on. */
+const annotated = () => JSON.parse(container.querySelector('output')!.textContent || 'null') as unknown
 /** Each line of the panel, its cells apart. */
 const lines = (selector = '.day-foods-line') =>
   [...container.querySelectorAll(selector)].map((line) => [...line.children].map((cell) => seen(cell.textContent)))
@@ -73,12 +76,12 @@ function Page({ date, of }: { date: string, of: Intake }) {
   const overrides = useAnnotations(RANGE).overrides.data?.items
   const corrections = useDayCorrections()
   const [open, setOpen] = useState(true)
-  const [annotating, setAnnotating] = useState('')
+  const [annotating, setAnnotating] = useState<AnnotateTarget | null>(null)
   if (period === undefined) return null
   return (
     <>
       <button type="button" onClick={() => { corrections.forgetFailures(); setOpen(true) }}>open</button>
-      <output>{annotating}</output>
+      <output>{annotating === null ? '' : JSON.stringify(annotating)}</output>
       {open && (
         <DayPanel key={date} localDate={date} row={period.log.find((row) => row.localDate === date)} of={of} source={ALL_SOURCES}
           overrides={overrides} corrections={corrections} onAnnotate={setAnnotating} onClose={() => setOpen(false)} />
@@ -224,14 +227,14 @@ describe('what a day was made of', () => {
     expect(actions()).toEqual(['View day', 'Exclude or add a note'])
     expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/?day=2026-12-22')
     click(button('Exclude or add a note'))
-    expect(container.querySelector('output')?.textContent).toBe('nutrition')
+    expect(annotated()).toEqual({ scope: 'day_metric', localDate: LOGGED, metric: 'nutrition', replaces: null })
   })
 
   it('takes the note to the drinks when opened from their chart', async () => {
     await open(PARTLY, {}, { of: 'drinks' })
     expect(actions()).toEqual(['View day', 'This day was complete', 'Exclude or add a note'])
     click(button('Exclude or add a note'))
-    expect(container.querySelector('output')?.textContent).toBe('hydration')
+    expect(annotated()).toEqual({ scope: 'day_metric', localDate: PARTLY, metric: 'hydration' })
   })
 
   it('shows a day with drinks alone', async () => {
@@ -482,7 +485,41 @@ describe('putting a day right', () => {
 
   it('offers no confirmation when the overrides cannot be read', async () => {
     await open(PARTLY, { overrides: () => 500 })
-    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(actions()).toEqual(['View day', 'Add a note or an event'])
+  })
+
+  it.each([
+    ['en', 'Exclude or add a note', 'Add a note or an event'], ['nl', 'Uitsluiten of een notitie toevoegen', 'Notitie of gebeurtenis toevoegen'],
+  ])('offers a note and an event alone when the overrides cannot be read, since an exclusion could replace one unseen (%s)', async (lng, whole, less) => {
+    await open(LOGGED, { overrides: () => 500 }, { lng })
+    expect(button(whole)).toBeUndefined()
+    click(button(less))
+    expect(annotated()).toEqual({ scope: 'day', localDate: LOGGED })
+  })
+
+  it('tells the dialog which confirmation an exclusion takes the place of', async () => {
+    await open(CONFIRMED, { overrides: () => [{ ...stored(CONFIRMED, 'nutrition', 'confirm', 'confirmed-1'),
+      targetKey: `{ "metric": "nutrition", "localDate": "${CONFIRMED}" }` }] })
+    click(button('Exclude or add a note'))
+    expect(annotated()).toEqual({ scope: 'day_metric', localDate: CONFIRMED, metric: 'nutrition', replaces: 'confirmed-1' })
+  })
+
+  it('holds the dialog back until its own confirmation is saved and read', async () => {
+    let id: string | null = null
+    const { wait, release } = held()
+    const { settle } = await open(PARTLY, {
+      period: () => monthWith(PARTLY, id === null ? {} : { state: 'confirmed', overrideId: id }),
+      overrides: () => (id === null ? [] : [stored(PARTLY, 'nutrition', 'confirm', id)]),
+      write: async () => { await wait; id = 'own-1'; return [200, { id, ...RESULT }] },
+    })
+    click(button('This day was complete'))
+    expect(isBusy(button('Exclude or add a note'))).toBe(true)
+    click(button('Exclude or add a note'))
+    expect(annotated()).toBeNull()
+    release()
+    await settle()
+    click(button('Exclude or add a note'))
+    expect(annotated()).toMatchObject({ replaces: 'own-1' })
   })
 
   it('says nothing of a stored correction on a day without foods', async () => {
@@ -515,7 +552,7 @@ describe('putting a day right', () => {
     }
     fails = true
     await again()
-    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(actions()).toEqual(['View day', 'Add a note or an event'])
     fails = false
     await again()
     expect(button('This day was complete')).toBeDefined()

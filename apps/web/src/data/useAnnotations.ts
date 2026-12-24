@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { useIsFetching, useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
+import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import type { QueryClient, UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { parseDayMetricTarget } from '@haelan/core/target-key'
 import type { OverrideScope } from '@haelan/core/target-key'
@@ -327,26 +326,6 @@ export function storedOn(overrides: readonly StoredOverride[] | undefined, metri
       return false // Not a key this build can read, as in overridesByMetric.
     }
   })
-}
-
-/**
- * What an exclusion of this day may take the place of, for `replaces`. Kept from the first settled
- * read on, since a list read again under an open dialog can hold what its reader never saw. Null
- * where the list is not known: a refusal then costs a second look, a guess could cost a correction.
- * Pass null for a target on which nothing gives way to a second override.
- */
-export function useReplaceable(day: { metric: string, localDate: string } | null): () => string | null {
-  const personId = useSession().data?.personId
-  const queryClient = useQueryClient()
-  const listKey = queryKeys.resource(personId ?? '', 'overrides')
-  const refreshing = useIsFetching({ queryKey: listKey }) > 0
-  const seen = useRef<string | null | undefined>(undefined)
-  const read = () => (day === null ? null
-    : storedOn(queryClient.getQueryData<{ items?: StoredOverride[] }>(listKey)?.items, day.metric, day.localDate)?.id ?? null)
-  useEffect(() => {
-    if (!refreshing && seen.current === undefined) seen.current = read()
-  })
-  return () => (seen.current === undefined ? read() : seen.current)
 }
 
 export function useWriteOverride(): UseMutationResult<OverrideWriteResult, ApiError, WriteOverrideInput> {

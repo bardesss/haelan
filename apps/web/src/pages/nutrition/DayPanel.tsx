@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from '../../i18n/index.js'
+import type { AnnotateTarget } from '../../components/AnnotatePanel.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { dashboardLink } from '../../controls/deepLink.js'
@@ -16,7 +17,6 @@ import type { DayCorrections } from './useDayCorrections.js'
 
 /** The section a panel was opened from; the food log is the calories'. */
 export type Intake = 'calories' | 'drinks'
-const METRIC_OF = { calories: 'nutrition', drinks: 'hydration' } as const
 
 const CALORIES = figureAs('nutrition', 'kcal')
 const DRINKS = figureAs('hydration', 'milliliters')
@@ -36,8 +36,8 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
   overrides: readonly StoredOverride[] | undefined
   /** useDayCorrections, held by the page. */
   corrections: DayCorrections
-  /** Closes the panel and opens the AnnotatePanel on this metric. */
-  onAnnotate: (metric: 'nutrition' | 'hydration') => void
+  /** Closes the panel and opens the AnnotatePanel on this target. */
+  onAnnotate: (target: AnnotateTarget) => void
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -66,10 +66,17 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
   const foodState = said === null && isHeld ? 'waiting' : said
   const drinksState = ownDrinksOut === null ? null : corrections.stateOf(localDate, ownDrinksOut)
 
+  // What stands on a day of food is not known, and a correction sent now could replace it unseen.
+  const isUnknown = overrides === undefined || corrections.overridesFailed
+  const noExclude = of === 'calories' && isUnknown && !corrections.refreshing
+  const target: AnnotateTarget = noExclude ? { scope: 'day', localDate }
+    : of === 'drinks' ? { scope: 'day_metric', localDate, metric: 'hydration' }
+      : { scope: 'day_metric', localDate, metric: 'nutrition', replaces: food?.id ?? null }
+
   const press = (text: string, onPress: () => void): PointPanelAction =>
     ({ text: foodState === 'saving' ? t('annotate.saving') : text, onPress, busy: foodState === 'saving' || corrections.refreshing })
   const action = foodState === 'waiting' || isHeld ? undefined
-    : state === 'partly' ? (overrides === undefined || corrections.overridesFailed ? undefined : press(t('nutrition.period.panel.complete'), () => corrections.complete(localDate)))
+    : state === 'partly' ? (isUnknown ? undefined : press(t('nutrition.period.panel.complete'), () => corrections.complete(localDate)))
       : overrideId === null ? undefined
         : state === 'confirmed' ? press(t('nutrition.period.panel.undo'), () => corrections.remove(localDate, overrideId))
           : state === 'excluded' ? press(t(ownDrinksOut === null ? 'period.panel.putBack' : 'nutrition.period.panel.putFoodBack'), () => corrections.remove(localDate, overrideId, closeOwn))
@@ -90,7 +97,9 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
       }]}
       open={{ to: dashboardLink(localDate), text: t('nutrition.period.panel.openDay') }}
       action={action}
-      onAnnotate={isExcluded ? null : () => onAnnotate(METRIC_OF[of])}
+      onAnnotate={isExcluded ? null : () => onAnnotate(target)}
+      annotateText={noExclude ? t('recovery.period.panel.annotate') : undefined}
+      annotateHeld={foodState === 'saving' || corrections.refreshing}
       onPutBack={ownDrinksOut !== null && drinksState !== 'waiting' ? () => corrections.remove(localDate, ownDrinksOut, closeOwn) : undefined}
       putBackText={t('nutrition.period.panel.putDrinksBack')} busy={drinksState === 'saving'} putBackHeld={corrections.refreshing}
       notice={states.includes('failed') ? { kind: 'error', text: t('annotate.saveFailed') }

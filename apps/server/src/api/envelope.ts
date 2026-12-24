@@ -21,8 +21,9 @@ export interface ApiErrorBody {
      * status. Real on the statuses requirePerson answers: `no_session`, `no_such_person` and
      * `not_your_person` each say something `kind` does not.
      *
-     * A placeholder on anything a core call threw, where it is a copy of `kind` and carries no
-     * information at all. ConfigError has no code of its own to derive one from, and inventing a
+     * Real too on a write refused because the stored override changed (`override_changed`), and on
+     * a busy database and a request Fastify refuses. A placeholder on a ConfigError or a
+     * TransientError, where it is a copy of `kind`. ConfigError has no code of its own to derive one from, and inventing a
      * taxonomy at this boundary would only produce codes that mean whatever the message happened
      * to say that week. Documented rather than quietly left as it was, so a client reads the
      * message on a 400 and does not build a branch on a value that will change the day core

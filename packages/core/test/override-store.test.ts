@@ -5,7 +5,7 @@ import { OverrideStore } from '../src/store/overrides.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { sampleTarget, sessionTarget, dayMetricTarget } from '../src/derive/targetKey.ts'
 import { ConfigError, OverrideChangedError } from '../src/errors.ts'
-import { sessions, sources } from '../src/db/schema/index.ts'
+import { overrides, sessions, sources } from '../src/db/schema/index.ts'
 
 const OFFSET = 120
 const MIDNIGHT_UTC = Date.UTC(2026, 7, 21, 22, 0)
@@ -329,6 +329,18 @@ describe('OverrideStore', () => {
         expect(held()).toEqual([[id, 'exclude']])
         expecting(id)()
         expect(held()).toHaveLength(1)
+      })
+
+      it('refuses either id while two spellings of the day are both stored, and drops neither', () => {
+        // Rows from before a new override replaced the last, which put cannot make any more.
+        const ids = [dayMetricTarget({ localDate: LOCAL_DATE, metric: 'nutrition' }), `{ "metric": "nutrition", "localDate": "${LOCAL_DATE}" }`]
+          .map((targetKey, index) => {
+            const id = `old-${index}`
+            test.db.insert(overrides).values({ id, personId: 'p1', scope: 'day_metric', targetKey, action: 'exclude', reason: 'r', createdAtMs: 1 }).run()
+            return id
+          })
+        for (const replaces of [...ids, null]) expect(expecting(replaces)).toThrow(OverrideChangedError)
+        expect(held().map(([id]) => id).sort()).toEqual(ids)
       })
 
       it('neither counts nor touches what another person stored on that day', () => {

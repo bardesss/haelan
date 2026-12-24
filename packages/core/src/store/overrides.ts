@@ -82,6 +82,7 @@ export class OverrideStore {
       .where(and(eq(overrides.personId, input.personId), eq(overrides.scope, input.scope))).all()
       .filter((row) => canonicalKey(input.scope, row.targetKey) === target)
     // Inside the write's own transaction, so nothing can be stored between this and the insert.
+    // One id cannot stand for a day held twice under two spellings, so that is refused as well.
     if (input.replaces !== undefined && (held.length > 1 || (held[0]?.id ?? null) !== input.replaces)) {
       throw new OverrideChangedError('the override stored here is not the one this would replace')
     }
