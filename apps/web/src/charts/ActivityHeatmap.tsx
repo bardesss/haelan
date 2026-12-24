@@ -249,7 +249,7 @@ export function ActivityHeatmap({ days, max, label, annotations = EMPTY, exclude
   const { host, style, tap } = useChart(build, 110, onPointClick ? { onClick, describe } : undefined)
   return (
     <ChartFigure label={label} host={host} style={style} tap={tap}
-      tapWords={{ idle: t('activity.period.heatmap.tap'), named: (date) => t('glance.openDayNamed', { date }) }}
+      tapWords={{ idle: t('glance.openDayIdle'), named: (date) => t('glance.openDayNamed', { date }) }}
       table={{
         columns: [t('charts.columns.date'), t('charts.columns.weekday'), t('charts.columns.steps'), t('charts.columns.note')],
         // A day's own DayRow.steps is only ever null because no point exists for it (a real

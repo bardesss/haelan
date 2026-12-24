@@ -304,6 +304,12 @@ describe('every scope renders a complete row', () => {
       expect(label).toContain(`${remove} ${metric} ${from} My watch`)
     })
 
+  it('falls back to the id of the source when the names cannot be read', async () => {
+    mockFetch((url) => url.includes('/sources') ? respond(500, {}) : respond(200, { items: [SAMPLE] }))
+    mount(<OverrideList />)
+    await pumpUntil(() => rows().length > 0 && cells(rows()[0]!)[1] === 'Heart rate from watch', 'the id')
+  })
+
   // The scope this task exists for: nothing before it could show a session scoped row at all.
   it('shows a session row with its session id, and says plainly that it carries no date', async () => {
     stubFetch([SESSION])

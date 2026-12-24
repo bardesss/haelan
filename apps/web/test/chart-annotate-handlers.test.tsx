@@ -161,8 +161,8 @@ describe('the annotate control before a tap', () => {
 
 describe('the heatmap, whose squares open their day', () => {
   it.each([
-    ['en', 'Tap a day to see its figures', 'Open Sep 1, 2026'],
-    ['nl', 'Tik op een dag voor de cijfers', 'Open 1 sep 2026'],
+    ['en', 'Tap a day to open it', 'Open Sep 1, 2026'],
+    ['nl', 'Tik op een dag om hem te openen', 'Open 1 sep 2026'],
   ])('says so before a tap and after one (%s)', (lng, idle, named) => {
     mount(CHARTS.find(({ name }) => name === 'ActivityHeatmap')!.render(() => {}), lng)
     expect(annotateControl()?.textContent).toBe(idle)
