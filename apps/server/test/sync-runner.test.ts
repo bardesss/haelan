@@ -71,7 +71,7 @@ const SPRINT_TYPES = [
   // per-type cap skip in #backfillPass.
   'weight', 'blood-glucose',
   // The other two write targets, which cost nothing extra to include here.
-  'sleep', 'moods',
+  'sleep', 'irregular-rhythm-notification',
 ]
 
 describe('the sync runner', { timeout: SPRINT_BUDGET_MS }, () => {

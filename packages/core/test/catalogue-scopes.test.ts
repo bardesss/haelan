@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DATA_TYPES, UNGRANTABLE_SCOPES } from '../src/api/catalogue.ts'
+import { DATA_TYPES } from '../src/api/catalogue.ts'
 import { SCOPES } from '../src/api/oauth.ts'
 
 const PREFIX = 'https://www.googleapis.com/auth/'
@@ -95,23 +95,18 @@ describe('a data type never names a scope consent does not carry', () => {
     expect(requested.includes('googlehealth.irn.readonly')).toBe(true)
   })
 
-  it('declares no scope the app neither requests nor records as ungrantable', () => {
-    // The guard that matters. A catalogue entry naming a scope nobody asked consent for fetches
-    // nothing, and nothing else in the suite would notice.
-    const declared = [...new Set(DATA_TYPES.map((t) => t.scope))].sort()
-    const accounted = declared.filter(
-      (scope) => requested.includes(scope) || UNGRANTABLE_SCOPES.includes(scope),
-    )
-    expect(accounted).toEqual(declared)
+  it('asks for no scope that would only cover data Google never lets an app read', () => {
+    // Consent used to name reproductive health, logged symptoms and mindfulness, the three most
+    // sensitive categories on the screen, for four types whose list answers 400.
+    const readable = new Set(DATA_TYPES.filter((t) => t.actions.length > 0).map((t) => t.scope))
+    const writeOnly = DATA_TYPES.filter((t) => t.scope !== '' && !readable.has(t.scope)).map((t) => t.scope)
+    expect(requested.filter((scope) => writeOnly.includes(scope))).toEqual([])
   })
 
-  it('holds nothing in the ungrantable set, so every declared scope is a requested one', () => {
-    // Pinned empty rather than deleted. A scope entering this list is a claim that Google offers no
-    // way to read a category at all - which has to come from the console or a failed fetch, never
-    // from the discovery document's silence, because that silence has already been wrong once.
-    expect([...UNGRANTABLE_SCOPES]).toEqual([])
-    const unreachable = DATA_TYPES
-      .filter((t) => UNGRANTABLE_SCOPES.includes(t.scope)).map((t) => t.id).sort()
-    expect(unreachable).toEqual([])
+  it('requests the scope of every type it fetches', () => {
+    // The guard that matters. A fetched type naming a scope nobody asked consent for gets a 403
+    // on every sync, and nothing else in the suite would notice.
+    const fetched = [...new Set(DATA_TYPES.filter((t) => t.actions.length > 0).map((t) => t.scope))].sort()
+    expect(fetched.filter((scope) => requested.includes(scope))).toEqual(fetched)
   })
 })

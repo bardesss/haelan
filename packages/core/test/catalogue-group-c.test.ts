@@ -38,6 +38,16 @@ describe('the catalogue declares Group C', () => {
     })
   })
 
+  // Google answers a list of these with 400 "List is not supported for data type moods, but the
+  // following actions are supported: create, update, batchDelete". With an action declared, every
+  // sync asked again and reported four failures the reader could do nothing about.
+  it('declares no read action for the four types Google lets an app write but never read', () => {
+    for (const id of ['ovulation-test', 'moods', 'symptoms', 'menstrual-period']) {
+      expect(dataTypeById(id)?.actions, id).toEqual([])
+    }
+    expect(dataTypeById('irregular-rhythm-notification')?.actions).toEqual(['list'])
+  })
+
   // The entry finding 2 fixed: IRN is a session data type (the discovery document: "Data for
   // points in the irregular-rhythm-notification session data type collection") carrying a
   // SessionTimeInterval, so it takes the session civil-start-time pattern like exercise and

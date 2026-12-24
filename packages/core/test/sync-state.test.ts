@@ -202,6 +202,13 @@ describe('SyncStateStore', () => {
       expect(store.freshnessFor(['p1']).get('p1')!.failing).toBe(1)
     })
 
+    it('stops reporting a failure recorded before a type became unreadable', () => {
+      // The row an instance carries out of the versions that asked Google to list moods.
+      store.recordFailure({ personId: 'p1', dataType: 'moods', error: new SchemaDriftError('400 listing moods'), nowMs: 2000 })
+      expect(store.failuresFor('p1')).toEqual([])
+      expect(store.freshnessFor(['p1']).get('p1')!.failing).toBe(0)
+    })
+
     it("does not answer with another person's failures", () => {
       seedPerson(ctx.db, 'p3')
       store.recordFailure({ personId: 'p3', dataType: 'steps', error: new TransientError('x'), nowMs: 2000 })
