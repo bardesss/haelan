@@ -481,19 +481,26 @@ function withoutDays(points: LinePoint[], excluded: ReadonlyMap<string, string>)
   return kept
 }
 
+/** Body fat and what is worked out from it, the weight without it included. */
+const WITH_BODY_FAT: ReadonlySet<string> = new Set(['body_fat', 'fat_mass', 'rest_mass'])
+
 /**
  * Marks each weigh-in this session excluded in the list, and takes its point off the weight and its
- * parts, since the fat read off a weigh-in goes with it. That is what the page needs to say "excluded"
+ * parts, since the fat read off a weigh-in goes with it. Body fat excluded alone goes from its own
+ * figure and the two worked out from it. That is what the page needs to say "excluded"
  * and offer "Put back". The limit: the smoothed values, changes, usual, last weigh-in and months stay
  * as recorded, because only the server smooths and judges.
  */
 function composeWeightPeriod(body: unknown, overlay: Overlay): unknown {
-  const excluded = dayMetricOverrides(overlay).get('weight')
+  const none: ReadonlyMap<string, string> = new Map()
+  const excluded = dayMetricOverrides(overlay).get('weight') ?? none
+  const excludedFat = dayMetricOverrides(overlay).get('body_fat') ?? none
   const data = body as WeightPeriodData
-  if (excluded === undefined || !data.readings.some((day) => excluded.has(day.localDate))) return body
+  if (!data.readings.some((day) => excluded.has(day.localDate) || excludedFat.has(day.localDate))) return body
+  const withoutFat = new Map([...excludedFat, ...excluded])
   // Without a point there is no figure, as on the server.
   const figures = (figure: BodyFigure): BodyFigure[] => {
-    const points = withoutDays(figure.points, excluded)
+    const points = withoutDays(figure.points, WITH_BODY_FAT.has(figure.metric) ? withoutFat : excluded)
     return points.length === 0 ? [] : [{ ...figure, points }]
   }
   return {
@@ -501,8 +508,12 @@ function composeWeightPeriod(body: unknown, overlay: Overlay): unknown {
     weight: data.weight === null ? null : figures(data.weight)[0] ?? null,
     parts: data.parts.flatMap(figures),
     readings: data.readings.map((day) => {
-      const excludedBy = excluded.get(day.localDate)
-      return excludedBy === undefined ? day : { ...day, weight: null, bodyFat: null, excludedBy }
+      const excludedBy = excluded.get(day.localDate) ?? day.excludedBy
+      const bodyFatExcludedBy = excludedFat.get(day.localDate) ?? day.bodyFatExcludedBy
+      return {
+        ...day, excludedBy, bodyFatExcludedBy,
+        weight: excludedBy === null ? day.weight : null, bodyFat: excludedBy === null && bodyFatExcludedBy === null ? day.bodyFat : null,
+      }
     }),
   }
 }

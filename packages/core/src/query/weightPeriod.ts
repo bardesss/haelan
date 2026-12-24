@@ -27,7 +27,8 @@ export interface BodyFigure extends BodyChange {
 export type ChangeStanding = 'within' | 'more' | 'less' | 'other'
 export interface ChangeUsual { low: number, high: number, window: PeriodWindow, periods: number, standing: ChangeStanding | null }
 export interface WeightMonth { month: string, mean: number }
-export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null }
+/** `excludedBy` is the override that excluded the whole weigh-in, `bodyFatExcludedBy` the one that excluded its body fat alone. */
+export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null, bodyFatExcludedBy: string | null }
 export interface WeightPeriod {
   period: PeriodHeader
   /**
@@ -89,7 +90,8 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
     return new Map([...excluded].filter(([localDate]) => days.has(localDate)))
   }
   const excludedWeights = excludedOf('weight')
-  const excludedDays = [...excludedWeights.keys(), ...excludedOf('body_fat').keys()]
+  const excludedFat = excludedOf('body_fat')
+  const excludedDays = [...excludedWeights.keys(), ...excludedFat.keys()]
   // A chosen source without any says nothing about the archive, so only then are the merged days looked up.
   const measured = allWeights.size > 0 || allFat.size > 0 || excludedDays.some((d) => d <= today)
     || (source !== undefined && (read('weight').size > 0 || read('body_fat').size > 0))
@@ -111,7 +113,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
     months,
     highest: extreme(finished, (a, b) => a > b),
     lowest: extreme(finished, (a, b) => a < b),
-    readings: readingsOf(weights, fat, excludedWeights, soFar),
+    readings: readingsOf(weights, fat, excludedWeights, excludedFat, soFar),
     method: {
       smoothingDays: BODY_LINE.smoothingDays, gapDays: BODY_LINE.gapDays,
       swingDays: BODY_LINE.swingDays, minSurprises: BODY_LINE.minSurprises,
@@ -258,12 +260,14 @@ function extreme(months: WeightPeriod['months'], beats: (a: number, b: number) =
   return best
 }
 
-function readingsOf(weights: Values, fat: Values, excluded: ReadonlyMap<string, string>, soFar: DateSpan): WeightReading[] {
+// A day with nothing but an excluded body fat is no weigh-in, so it is not listed.
+function readingsOf(weights: Values, fat: Values, excluded: ReadonlyMap<string, string>, excludedFat: ReadonlyMap<string, string>, soFar: DateSpan): WeightReading[] {
   const dates = new Set([...weights.keys(), ...fat.keys(), ...excluded.keys()])
   return [...dates]
     .filter((d) => d >= soFar.from && d <= soFar.to)
     .sort((a, b) => (a < b ? 1 : -1))
     .map((localDate) => ({
       localDate, weight: weights.get(localDate) ?? null, bodyFat: fat.get(localDate) ?? null, excludedBy: excluded.get(localDate) ?? null,
+      bodyFatExcludedBy: excludedFat.get(localDate) ?? null,
     }))
 }

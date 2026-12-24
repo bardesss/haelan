@@ -341,9 +341,9 @@ interface Stub {
   period: WeightPeriodData | ((url: string) => WeightPeriodData)
   overrides?: () => unknown[]
   /** The answer to a write: its status and body. */
-  write?: () => [number, unknown]
+  write?: (call: Call) => [number, unknown]
 }
-interface Call { method: string, url: string }
+interface Call { method: string, url: string, body?: unknown }
 
 const URL_OF: Record<PeriodRange, string> = {
   week: '/weight?range=week&on=2026-12-23', month: '/weight?range=month&on=2026-12-15',
@@ -363,11 +363,12 @@ async function page(stub: Stub, path = URL_OF.month, lng = 'en'): Promise<{ call
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const method = init?.method ?? 'GET'
-    calls.push({ method, url })
+    const call: Call = typeof init?.body === 'string' ? { method, url, body: JSON.parse(init.body) } : { method, url }
+    calls.push(call)
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     if (method !== 'GET') {
-      const [status, body] = stub.write?.() ?? [500, { error: 'refused' }]
+      const [status, body] = stub.write?.(call) ?? [500, { error: 'refused' }]
       return json(body, status)
     }
     if (url.includes('/api/auth/me')) return json(PERSON)
@@ -395,7 +396,7 @@ const rowTexts = () => rows().map((row) => [...row.querySelectorAll('span')].map
 const panels = () => [...container.querySelectorAll('.point-panel')]
 const panelText = () => panels().map((panel) => ({
   title: panel.querySelector('.point-panel-title')?.textContent,
-  rows: [...panel.querySelectorAll('.point-panel-row')].map((row) => [...row.children].map((cell) => seen(cell.textContent))),
+  rows: [...panel.querySelectorAll('.point-panel-row, .day-foods-line')].map((row) => [...row.children].map((cell) => seen(cell.textContent))),
   actions: [...panel.querySelectorAll('.point-panel-actions > *')].map((action) => action.textContent),
 }))
 const press = (element: Element | null | undefined) => {
@@ -418,7 +419,7 @@ const OVERRIDE = {
 const EXCLUDED = weightPeriod({
   weight: figure({ points: MONTH.weight!.points.filter((point) => point.localDate !== EXCLUDED_DAY) }),
   readings: MONTH.readings.map((reading) => (
-    reading.localDate === EXCLUDED_DAY ? { ...reading, weight: null, bodyFat: null, excludedBy: 'o1' } : reading)),
+    reading.localDate === EXCLUDED_DAY ? { ...reading, weight: null, bodyFat: null, excludedBy: 'o1', bodyFatExcludedBy: null } : reading)),
 })
 const ONLY_FAT: Partial<WeightPeriodData> = {
   weight: null, usual: null, last: null, months: [], highest: null, lowest: null, parts: MONTH.parts.slice(0, 1),
@@ -447,7 +448,7 @@ describe('the page', () => {
     press(rows()[0])
     expect(panelText()[0]).toEqual({
       title: 'woensdag 23 december', rows: [['Gewicht', '84,4 kg'], ['Vet', '27,9 %']],
-      actions: ['Bekijk dag', 'Uitsluiten of een notitie toevoegen'],
+      actions: ['Bekijk dag', 'Weging uitsluiten of een notitie toevoegen'],
     })
   })
 
@@ -491,7 +492,7 @@ describe('the page', () => {
     const fromChart = panelText()
     expect(fromChart).toEqual([{
       title: 'Wednesday, December 23', rows: [['Weight', '84.4 kg'], ['Body fat', '27.9 %']],
-      actions: ['View day', 'Exclude or add a note'],
+      actions: ['View day', 'Exclude the weigh-in or add a note'],
     }])
     expect(cardFor(HERO)!.querySelector('.period-hero-panel')).not.toBeNull()
     expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/?day=2026-12-23')
@@ -504,7 +505,7 @@ describe('the page', () => {
   it('opens the exclusion of that day\'s weight', async () => {
     await page({ period: weightPeriod() })
     press(rows()[1])
-    press(button('Exclude or add a note'))
+    press(button('Exclude the weigh-in or add a note'))
     expect(panels()).toHaveLength(0)
     expect(container.querySelector('.annotate-panel h2')?.textContent).toBe('Weight on Dec 22, 2026')
   })
@@ -537,7 +538,7 @@ describe('the page', () => {
   it('gives a row the focus back only once the dialog its panel led to closes', async () => {
     await page({ period: weightPeriod() })
     act(() => { rows()[1]!.click() })
-    const annotate = button('Exclude or add a note')!
+    const annotate = button('Exclude the weigh-in or add a note')!
     act(() => { annotate.focus(); annotate.click() })
     expect(document.activeElement).toBe(document.body)
     const close = container.querySelector<HTMLButtonElement>('.annotate-panel [aria-label="Close"]')!
@@ -685,7 +686,7 @@ describe('the page', () => {
   it('says so when an exclusion is saved but not applied yet', async () => {
     const { settle } = await page({ period: weightPeriod(), write: () => [200, { ...APPLIED, applied: false }] })
     press(rows()[2])
-    press(button('Exclude or add a note'))
+    press(button('Exclude the weigh-in or add a note'))
     const reason = container.querySelector<HTMLInputElement>('.annotate-panel input')!
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(reason, 'with shoes on')
@@ -694,6 +695,91 @@ describe('the page', () => {
     act(() => { container.querySelector<HTMLButtonElement>('.annotate-panel [type="submit"]')!.click() })
     await settle()
     expect(container.querySelector('.annotate-panel')?.textContent).toContain('The exclusion is saved. The numbers behind it have not caught up yet.')
+  })
+})
+
+describe('the body fat of a weigh-in', () => {
+  const DAY = '2026-12-22'
+  const without = (by: string) => weightPeriod({
+    readings: MONTH.readings.map((reading) => (reading.localDate === DAY ? { ...reading, bodyFat: null, bodyFatExcludedBy: by } : reading)),
+  })
+  const line = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button.day-foods-line')]
+    .find((one) => one.querySelector('.day-foods-name')?.textContent === name)
+  const alert = () => panels()[0]?.querySelector('[role="alert"]')?.textContent
+
+  it.each([
+    ['en', 'Body fat', '27.7 %', 'Exclude', 'Put back', 'excluded', 'Tap the body fat to exclude only that', 'Body fat, excluded on the Weight page', ['Weight', '84.3 kg']],
+    ['nl', 'Vet', '27,7 %', 'Uitsluiten', 'Terugzetten', 'uitgesloten', 'Tik op het vet om alleen dat uit te sluiten', 'Vet, uitgesloten op de pagina Gewicht', ['Gewicht', '84,3 kg']],
+  ])('is excluded in its place while the weight stays, and is put back (%s)', async (lng, name, amount, exclude, putBack, excluded, hint, reason, weight) => {
+    let by: string | null = null
+    const { calls, settle } = await page({
+      period: () => (by === null ? weightPeriod() : without(by)),
+      write: ({ method }) => { by = method === 'POST' ? 'fat-1' : null; return [200, { ...APPLIED, id: 'fat-1' }] },
+    }, URL_OF.month, lng)
+    press(rows()[1])
+    expect(panelText()[0]!.rows).toEqual([weight, [name, amount]])
+    expect(panels()[0]!.querySelector('.day-foods-hint')?.textContent).toBe(hint)
+    // The weight has its own way out, in the dialog.
+    expect(container.querySelectorAll('button.day-foods-line')).toHaveLength(1)
+    press(line(name))
+    button(exclude)!.focus()
+    press(button(exclude))
+    await settle()
+    expect(calls.filter(({ method }) => method === 'POST').map(({ body }) => body)).toEqual([{
+      scope: 'day_metric', targetKey: dayMetricTarget({ localDate: DAY, metric: 'body_fat' }), action: 'exclude', reason, replaces: null,
+    }])
+    expect(panelText()[0]!.rows).toEqual([weight, [name, excluded]])
+    expect(panels()[0]!.querySelector('.day-foods-hint')).toBeNull()
+    expect(rowTexts()[1]).toHaveLength(2)
+    expect(document.activeElement).toBe(button(putBack))
+    press(button(putBack))
+    await settle()
+    expect(calls.filter(({ method }) => method === 'DELETE').map(({ url }) => url)).toEqual(['/api/v1/p/p1/overrides/fat-1'])
+    expect(panelText()[0]!.rows).toEqual([weight, [name, amount]])
+  })
+
+  it('says when that did not save, and forgets it once the panel is opened again', async () => {
+    const { settle } = await page({ period: weightPeriod(), write: () => [500, { error: 'internal' }] })
+    press(rows()[1])
+    press(line('Body fat'))
+    press(button('Exclude'))
+    await settle()
+    expect(alert()).toBe('That did not save. Try again.')
+    press(container.querySelector('.point-panel-close'))
+    press(rows()[1])
+    expect(alert()).toBeUndefined()
+  })
+
+  it('says when it was already excluded elsewhere, and shows that', async () => {
+    let by: string | null = null
+    const { settle } = await page({
+      period: () => (by === null ? weightPeriod() : without(by)),
+      write: () => { by = 'other-1'; return [409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } }] },
+    })
+    press(rows()[1])
+    press(line('Body fat'))
+    press(button('Exclude'))
+    await settle()
+    expect(alert()).toBe('That did not save: it was already changed, here or on another device.')
+    expect(panelText()[0]!.rows).toEqual([['Weight', '84.3 kg'], ['Body fat', 'excluded']])
+  })
+
+  it('is not offered twice while the numbers have not caught up', async () => {
+    const { settle } = await page({ period: weightPeriod(), write: () => [200, { ...APPLIED, applied: false }] })
+    press(rows()[1])
+    press(line('Body fat'))
+    press(button('Exclude'))
+    await settle()
+    expect(panels()[0]!.querySelector('[role="status"]')?.textContent).toBe('Saved. The numbers behind it have not caught up yet.')
+    expect(button('Exclude')).toBeUndefined()
+  })
+
+  it('has no line on a weigh-in without it', async () => {
+    await page({ period: weightPeriod({ readings: MONTH.readings.map((reading) => ({ ...reading, bodyFat: null })) }) })
+    press(rows()[1])
+    expect(panelText()[0]!.rows).toEqual([['Weight', '84.3 kg']])
+    expect(container.querySelector('button.day-foods-line')).toBeNull()
+    expect(panels()[0]!.querySelector('.day-foods-hint')).toBeNull()
   })
 })
 
@@ -717,14 +803,14 @@ describe('the weigh-ins', () => {
   })
 
   it('stays with an excluded only weigh-in', async () => {
-    await page({ period: weightPeriod({ ...EMPTY, readings: [{ localDate: EXCLUDED_DAY, weight: null, bodyFat: null, excludedBy: 'o1' }] }) })
+    await page({ period: weightPeriod({ ...EMPTY, readings: [{ localDate: EXCLUDED_DAY, weight: null, bodyFat: null, excludedBy: 'o1', bodyFatExcludedBy: null }] }) })
     expect(charts).toHaveLength(0)
     press(rows()[0])
     expect(panelText()[0]!.actions).toEqual(['View day', 'Put back'])
   })
 
   it('groups the list by month on 3 months and year', async () => {
-    const readings = [...MONTH.readings.slice(0, 3), { localDate: '2026-11-30', weight: 85600, bodyFat: null, excludedBy: null }]
+    const readings = [...MONTH.readings.slice(0, 3), { localDate: '2026-11-30', weight: 85600, bodyFat: null, excludedBy: null, bodyFatExcludedBy: null }]
     for (const range of ['3months', 'year'] as const) {
       await page({ period: weightPeriod({ period: RANGES[range], readings }) }, URL_OF[range])
       expect([...container.querySelectorAll('.period-list-name')].map((name) => name.textContent)).toEqual(['December', 'November'])
@@ -735,7 +821,7 @@ describe('the weigh-ins', () => {
   })
 
   it('opens a panel at its row in the whole list by month', async () => {
-    const readings = [...MONTH.readings, { localDate: '2026-11-30', weight: 85600, bodyFat: null, excludedBy: null }]
+    const readings = [...MONTH.readings, { localDate: '2026-11-30', weight: 85600, bodyFat: null, excludedBy: null, bodyFatExcludedBy: null }]
     await page({ period: weightPeriod({ period: RANGES['3months'], readings }) }, URL_OF['3months'])
     press(button('Show all 14 weigh-ins'))
     press(rows()[13])

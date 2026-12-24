@@ -323,7 +323,8 @@ export interface BodyFigure {
 export type ChangeStanding = 'within' | 'more' | 'less' | 'other'
 export interface ChangeUsual { low: number, high: number, window: PeriodWindow, periods: number, standing: ChangeStanding | null }
 export interface WeightMonth { month: string, mean: number }
-export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null }
+/** `excludedBy` excluded the whole weigh-in, `bodyFatExcludedBy` its body fat alone. */
+export interface WeightReading { localDate: string, weight: number | null, bodyFat: number | null, excludedBy: string | null, bodyFatExcludedBy: string | null }
 
 export interface WeightPeriodData {
   period: PeriodHeader
