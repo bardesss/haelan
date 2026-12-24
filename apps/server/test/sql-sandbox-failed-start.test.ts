@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import type { MockInstance } from 'vitest'
 import * as childProcess from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PersonQuery, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
-import { runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SQL_DEADLINE_MS, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
 
 vi.mock('node:child_process', async (original) => {
   const real = await original<typeof childProcess>()
@@ -16,9 +17,12 @@ vi.mock('node:child_process', async (original) => {
 // refuse every later query of whatever file it shared.
 let test: TestDatabase
 let alice: PersonQuery
+let logged: MockInstance<typeof console.error>
 const node = process.execPath
 
 beforeEach(() => {
+  // Every case here logs the cause for whoever runs the server.
+  logged = vi.spyOn(console, 'error').mockImplementation(() => {})
   test = createTestDatabase()
   seedPerson(test.db, 'alice')
   alice = new PersonQuery(test.db, 'alice')
@@ -26,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   process.execPath = node
   test.cleanup()
+  vi.restoreAllMocks()
 })
 
 const query = () => {
@@ -37,11 +42,12 @@ const query = () => {
 describe('a child process that cannot start', () => {
   it('names no path, removes its file, and leaves the next query free to run', async () => {
     // fork() starts process.execPath, so a path that is not there fails the way a machine out of
-    // processes or file handles does: an 'error' event and never an 'exit'.
+    // processes does: an 'error' event and never an 'exit'.
     process.execPath = `${node}-missing`
     const failed = query()
     await expect(failed.result).rejects.toThrow(/^\[config\] the query could not be started\. Try again in a moment\.$/)
     expect(existsSync(dirname(failed.path))).toBe(false)
+    expect(String(logged.mock.calls[0])).toContain('ENOENT')
 
     process.execPath = node
     expect((await query().result).rows).toEqual([[1]])
@@ -61,4 +67,38 @@ describe('a child process that cannot start', () => {
     await expect(query().result).rejects.toThrow(/already running/)
     expect((await next.result).rows).toEqual([[1]])
   })
+
+  it('says the same without file handles to spare, when the child comes back unable to send', async () => {
+    // Measured on Linux: on EMFILE fork() returns a child with no pid and no send() at all.
+    const child = Object.assign(new EventEmitter(), { pid: undefined })
+    vi.mocked(childProcess.fork).mockReturnValueOnce(child as unknown as childProcess.ChildProcess)
+    const failed = query()
+    child.emit('error', new Error('spawn EMFILE'))
+    await expect(failed.result).rejects.toThrow(/could not be started/)
+    expect((await query().result).rows).toEqual([[1]])
+  })
+
+  it('says the same without memory to spare, when fork() itself throws', async () => {
+    vi.mocked(childProcess.fork).mockImplementationOnce(() => { throw new Error('spawn ENOMEM') })
+    const failed = query()
+    await expect(failed.result).rejects.toThrow(/could not be started/)
+    expect(existsSync(dirname(failed.path))).toBe(false)
+    expect((await query().result).rows).toEqual([[1]])
+  })
+})
+
+describe('a child process that starts and never gets its query', () => {
+  it('is stopped at the deadline, so the next query can run', async () => {
+    const { fork } = await vi.importActual<typeof childProcess>('node:child_process')
+    vi.mocked(childProcess.fork).mockImplementationOnce(((...args: Parameters<typeof fork>) => {
+      const child = fork(...args)
+      child.send = () => process.nextTick(() => child.emit('error', new Error('write EPIPE'))) as never
+      return child
+    }) as typeof fork)
+    const failed = query()
+    await expect(failed.result).rejects.toThrow(/could not be started/)
+    await expect(query().result).rejects.toThrow(/already running/)
+    await vi.waitFor(() => expect(existsSync(dirname(failed.path))).toBe(false), { timeout: SQL_DEADLINE_MS + 5000, interval: 100 })
+    expect((await query().result).rows).toEqual([[1]])
+  }, 20_000)
 })
