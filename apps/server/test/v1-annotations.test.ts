@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { dayMetricTarget, sampleTarget, schema, sessionTarget } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
@@ -632,6 +633,28 @@ describe('GET /overrides, what a left out session was', () => {
     const items = await itemsOf(harness, token)
     expect(items).toHaveLength(2)
     for (const item of items) expect(item).not.toHaveProperty('session')
+  })
+
+  // The store refuses such a key, so it goes into the table directly, as a row from an older build would sit there.
+  it('still answers the whole list with a key or a session in it that cannot be read', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    seedSession(harness, 'good', 'sleep')
+    seedSession(harness, 'bad attrs', 'exercise')
+    db.update(schema.sessions).set({ attrs: '{not json' }).where(eq(schema.sessions.id, 'bad attrs')).run()
+    leaveOut(harness, 'good')
+    leaveOut(harness, 'bad attrs')
+    for (const targetKey of ['{not json', '{"other":1}']) {
+      db.insert(schema.overrides).values({
+        id: targetKey, personId: 'p1', scope: 'session', targetKey, action: 'exclude', correctedValue: null, reason: targetKey, createdAtMs: 1,
+      }).run()
+    }
+    const response = await get(harness, token, '/overrides')
+    expect(response.statusCode).toBe(200)
+    const items = response.json().items as { reason: string, session?: unknown }[]
+    expect(items.map((item) => [item.reason, item.session !== undefined]).sort()).toEqual([
+      ['bad attrs', false], ['good', true], ['{"other":1}', false], ['{not json', false],
+    ])
   })
 
   it("says nothing of somebody else's session, though an override can name its id", async () => {

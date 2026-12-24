@@ -143,8 +143,14 @@ export class OverrideStore {
   /** listFor with each session named. Apart from it, because the derivation reads listFor and needs none of this. */
   listNamed(personId: string): ListedOverride[] {
     return this.listFor(personId).map((item) => {
-      const session = item.scope === 'session' ? this.#sessionOf(personId, item.targetKey) : undefined
-      return session === undefined ? item : { ...item, session }
+      if (item.scope !== 'session') return item
+      try {
+        const session = this.#sessionOf(personId, item.targetKey)
+        return session === undefined ? item : { ...item, session }
+      } catch {
+        // A key or attrs that cannot be read leaves its own row unnamed, not the whole list unanswered.
+        return item
+      }
     })
   }
 
