@@ -117,6 +117,43 @@ describe('PointPanel', () => {
     expect(props.onClose).not.toHaveBeenCalled()
   })
 
+  it('puts its content under the rows and its own button after the link, busy without losing the focus', () => {
+    const onPress = vi.fn()
+    mount({ children: <p id="made-of">Porridge</p>, action: { text: 'Undo', onPress } })
+    expect(container.querySelector('#made-of')?.previousElementSibling?.className).toBe('point-panel-rows')
+    expect([...container.querySelectorAll('.point-panel-actions > *')].map((one) => one.textContent)).toEqual(['View night', 'Undo', 'Exclude or add a note'])
+    const button = container.querySelector<HTMLButtonElement>('.point-panel-actions button')!
+    button.focus()
+    click(button)
+    mount({ action: { text: 'Saving', onPress, busy: true } })
+    click(button)
+    expect(onPress).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    mount()
+    expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
+  })
+
+  it('keeps the focus on "Put back" while it is saved, and in the panel once it is gone', () => {
+    const onPutBack = vi.fn()
+    const putBack = () => container.querySelector<HTMLButtonElement>('.point-panel-actions button')!
+    mount({ onPutBack })
+    putBack().focus()
+    mount({ onPutBack, busy: true })
+    expect(putBack().textContent).toBe('Saving')
+    expect(putBack().disabled).toBe(false)
+    expect(putBack().getAttribute('aria-disabled')).toBe('true')
+    click(putBack())
+    mount({ onPutBack, putBackHeld: true })
+    expect(putBack().textContent).toBe('Put back')
+    click(putBack())
+    expect(onPutBack).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(putBack())
+    // Its own button stays beside it, and does not hide that this one went.
+    mount({ onAnnotate: null, action: { text: 'Undo', onPress: vi.fn() } })
+    expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
+  })
+
   it('closes on Escape', () => {
     const props = mount()
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })

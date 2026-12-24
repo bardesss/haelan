@@ -47,7 +47,8 @@ function render() {
   act(() => {
     root!.render(
       <I18nProvider>
-        <RailDrawer active="/" person="Bartus" onSignOut={() => {}} />
+        {/* Nothing hidden, so the drawer carries every page there is. */}
+        <RailDrawer active="/" person="Bartus" onSignOut={() => {}} hiddenPages={new Set()} />
       </I18nProvider>,
     )
   })

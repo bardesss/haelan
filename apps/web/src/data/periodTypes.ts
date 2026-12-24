@@ -1,7 +1,8 @@
 // Mirrors the wire shape of packages/core/src/query/periodFigure.ts, sleepPeriod.ts, activityPeriod.ts, recoveryPeriod.ts,
-// healthPeriod.ts (with vitalsCount.ts and healthEvents.ts) and weightPeriod.ts (with bodyLine.ts), after apps/server/src/routes/v1/period.ts rounds,
-// re-judges and trims it, field for field rather than imported: @haelan/core's root export pulls in better-sqlite3 and
-// drizzle, which have no business in a browser bundle (the precedent is useNightPage.ts).
+// healthPeriod.ts (with vitalsCount.ts and healthEvents.ts), weightPeriod.ts (with bodyLine.ts), nutritionPeriod.ts and nutritionDay.ts, after
+// apps/server/src/routes/v1/period.ts (nutrition.ts for the last two) rounds, re-judges and trims it, field for field rather
+// than imported: @haelan/core's root export pulls in better-sqlite3 and drizzle, which have no business in a browser bundle
+// (the precedent is useNightPage.ts).
 import type { GlanceBaseline, GlanceStanding } from './useGlance.js'
 import type { SessionRate } from '@haelan/core/exercise-category'
 
@@ -348,4 +349,72 @@ export interface WeightPeriodData {
   /** Newest first. A day whose weight is excluded stays listed, without figures, for a chosen source only when it was weighed on then. */
   readings: WeightReading[]
   method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
+}
+
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
+/** `partly` looks partly logged and counts in no average; `confirmed` counts because the person said it was complete. */
+export type FoodDayState = 'logged' | 'partly' | 'confirmed' | 'excluded' | 'today'
+export interface MacroShares { protein: number, carbs: number, fat: number }
+/** A Monday-to-Sunday week clipped to the period so far: its average, null under three logged days, and how many days it rests on. */
+export interface WeekBar { from: string, to: string, value: number | null, days: number }
+/** A day with entries. `kcal` is null without calories and on an excluded day; `overrideId` undoes its exclusion or confirmation. */
+export interface FoodLogRow { localDate: string, kcal: number | null, entries: number, state: FoodDayState, overrideId: string | null }
+
+export interface NutritionPeriodData {
+  period: PeriodHeader
+  /**
+   * Null when nothing in the period, today included, has calories. With calories but no day that
+   * counts, because only today is logged or every day looks partly logged, `figure.value` is null.
+   */
+  calories: {
+    /** To 10 kcal. `daily` is sent on every range, null on a day in `partly`. */
+    figure: PeriodFigure
+    /** The days left out because they look partly logged, oldest first. */
+    partly: { localDate: string, value: number }[]
+    /** The days the average rests on. */
+    loggedDays: number
+    /** One bar a week on 3 months and a year, null on the shorter ranges. */
+    weeks: WeekBar[] | null
+    high: PeriodHigh | null
+    /** Calories burned a day over the same days, null when too few of them have it. */
+    burned: number | null
+    yearEarlier: PeriodChange
+    /** Last year's days on this year's dates, or its weeks by their first day on 3 months and a year. Runs to the period's end, past today. */
+    lastYear: { localDate: string, value: number }[]
+  } | null
+  /** Over the days carrying all three, so the shares, in whole percent, fit together. */
+  macros: { protein: PeriodFigure, carbs: PeriodFigure, fat: PeriodFigure, shares: MacroShares } | null
+  /**
+   * All four meals, and the calories a day from foods that name none. Both rest on the counted days
+   * with a food that names a meal, which can be fewer than `calories.loggedDays`: `figure.days`
+   * says how many, and the page has to say so when it is.
+   */
+  meals: { meals: { meal: Meal, figure: PeriodFigure }[], unknownKcal: number | null } | null
+  /** In milliliters, to a tenth of a litre. Null without a drink before today: today's is in `lastLogged` and in no figure. */
+  drinks: { figure: PeriodFigure, weeks: WeekBar[] | null } | null
+  /** `days` of the `ofDays` counted days with an entry carry the nutrient. Its `counts` are unjudged, and its `daily` empty and `weekly` null on every range. */
+  nutrients: { key: string, unit: string, figure: PeriodFigure, days: number, ofDays: number }[]
+  /** Newest first, today included. */
+  log: FoodLogRow[]
+  /**
+   * The last day with a food or a drink up to today, whichever period is asked for. Null does not
+   * mean never logged: it follows the chosen source, and an excluded day of drinks or a food thrown
+   * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
+   */
+  lastLogged: string | null
+  /** The numbers behind "partly logged", and the logged days a week's bar needs. */
+  method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
+}
+
+/** One day of the food log, the only answer that names foods. */
+export interface NutritionDayData {
+  localDate: string
+  /** Null for a day without foods. */
+  state: FoodDayState | null
+  /** The day's total as the period read lists it, to 10 kcal, so null on an excluded day although its foods are here. */
+  kcal: number | null
+  overrideId: string | null
+  /** Breakfast, lunch, dinner, snacks, then the foods that name no meal; only those with foods. To 1 kcal, so they need not add up to the total. */
+  meals: { meal: Meal | null, kcal: number | null, foods: { name: string | null, kcal: number | null }[] }[]
+  drinksMilliliters: number | null
 }

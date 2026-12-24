@@ -25,6 +25,8 @@ export interface FigureRowStrip {
   // Where the server said each day stood and how it judged it, so each dot takes its day's verdict tone.
   pointStandings?: readonly PointStanding[]
   pointJudged?: readonly PointJudged[]
+  // False keeps every dot plain, for a figure no side of which is better or worse; the table still says it.
+  dotTones?: boolean
   // The chart's accessible name when the row's own label is not enough to tell it from another
   // chart on the same page (two called "HRV", say); the row's label otherwise.
   label?: string
@@ -106,7 +108,7 @@ export function FigureRow({ label, value, verdict, judged, standing, band, mark,
       {strip !== undefined ? (
         <BasisContext.Provider value={verdict === null ? undefined : verdictId}>
           <Sparkline values={strip.values} labels={strip.labels} label={strip.label ?? label} unit={strip.unit} metric={strip.metric}
-            formatValue={strip.formatValue} bands={strip.bands} pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} height={30} dots={strip.dots ?? true} tableToggle={false}
+            formatValue={strip.formatValue} bands={strip.bands} pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} dotTones={strip.dotTones} height={30} dots={strip.dots ?? true} tableToggle={false}
             trend={strip.trend} straightTrend={strip.straightTrend} episodic={strip.episodic} breaks={strip.breaks}
             pointIds={strip.pointIds} onPointClick={strip.onPointClick} opensDay={strip.opensDay} inverse={strip.inverse} />
         </BasisContext.Provider>

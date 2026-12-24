@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { applyOverlay, createOverlay, writeThrough } from '../src/demo/overlay.js'
-import type { WeightPeriodData } from '../src/data/periodTypes.js'
+import type { NutritionDayData, NutritionPeriodData, PeriodFigure, WeightPeriodData } from '../src/data/periodTypes.js'
+import { nutritionState } from '../src/pages/nutrition/nutritionText.js'
+import { NUTRITION_ALL_PARTLY, NUTRITION_DAY, NUTRITION_MONTH, NUTRITION_QUARTER } from './fixtures/nutritionPeriod.js'
 import { scaleParts, weightPeriod } from './fixtures/weightPeriod.js'
 
 const PERSON = 'demo'
@@ -226,6 +228,152 @@ describe('a weigh-in excluded on the weight page', () => {
     const composed = read(body, overlay)
     expect(composed.weight).toBeNull()
     expect(composed.parts.map((part) => [part.metric, datesOf(part.points)])).toEqual([['body_fat', ['2026-12-22']]])
+  })
+})
+
+describe('a day corrected on the nutrition page', () => {
+  const LIST = `/api/v1/p/${PERSON}/overrides`
+  const periodUrl = `/api/v1/p/${PERSON}/nutrition/period?anchor=2026-12-15&range=month`
+  const dayUrl = (localDate: string) => `/api/v1/p/${PERSON}/nutrition/day/${localDate}?source=abc`
+  type Overlay = ReturnType<typeof createOverlay>
+  const send = (overlay: Overlay, body: object) =>
+    writeThrough('POST', LIST, { scope: 'day_metric', reason: 'because', ...body }, overlay) as { id: string, applied: boolean }
+  const write = (overlay: Overlay, action: string, localDate: string, metric = 'nutrition') =>
+    send(overlay, { action, targetKey: dayMetricTarget({ localDate, metric }) }).id
+  const read = (overlay: Overlay, body: NutritionPeriodData = NUTRITION_MONTH) => applyOverlay(periodUrl, body, overlay) as NutritionPeriodData
+  const readDay = (overlay: Overlay, body: NutritionDayData = NUTRITION_DAY) => applyOverlay(dayUrl(body.localDate), body, overlay) as NutritionDayData
+  const rowOf = (data: NutritionPeriodData, localDate: string) => data.log.find((row) => row.localDate === localDate)
+  const valueOf = (figure: PeriodFigure, localDate: string) => figure.daily.find((day) => day.from === localDate)?.value
+  // In the fixture: 17 December looks partly logged at 630 kcal, the 1st is the highest day, the 22nd an ordinary one.
+  const PARTLY = '2026-12-17'
+  const HIGHEST = '2026-12-01'
+  const DAY = '2026-12-22'
+
+  it('marks a partly logged day complete: its row and its bar change, the recorded average does not', () => {
+    const overlay = createOverlay()
+    const id = write(overlay, 'confirm', PARTLY)
+    const { calories, ...rest } = read(overlay)
+    expect(rowOf({ ...rest, calories }, PARTLY)).toEqual({ ...rowOf(NUTRITION_MONTH, PARTLY)!, state: 'confirmed', overrideId: id })
+    expect(calories!.partly.map((day) => day.localDate)).toEqual(['2026-12-09', '2026-12-20'])
+    expect(valueOf(calories!.figure, PARTLY)).toBe(630)
+    expect([calories!.figure.value, calories!.loggedDays, calories!.high]).toEqual([2070, 17, NUTRITION_MONTH.calories.high])
+    expect([rest.macros, rest.meals, rest.drinks]).toEqual([NUTRITION_MONTH.macros, NUTRITION_MONTH.meals, NUTRITION_MONTH.drinks])
+  })
+
+  it('gives the recording back once that is undone, untouched all along', () => {
+    const overlay = createOverlay()
+    const before = structuredClone(NUTRITION_MONTH)
+    const id = write(overlay, 'confirm', PARTLY)
+    read(overlay)
+    expect(NUTRITION_MONTH).toEqual(before)
+    writeThrough('DELETE', `${LIST}/${id}`, undefined, overlay)
+    expect(read(overlay)).toBe(NUTRITION_MONTH)
+    expect(readDay(overlay)).toBe(NUTRITION_DAY)
+  })
+
+  it('empties an excluded day in the log and in every chart, and names the next highest day', () => {
+    const overlay = createOverlay()
+    const id = write(overlay, 'exclude', HIGHEST)
+    const { calories, macros, meals, drinks, log } = read(overlay)
+    expect(log.find((row) => row.localDate === HIGHEST)).toMatchObject({ kcal: null, state: 'excluded', overrideId: id })
+    for (const figure of [calories!.figure, macros!.protein, macros!.carbs, macros!.fat, ...meals!.meals.map((meal) => meal.figure)]) {
+      expect(valueOf(figure, HIGHEST), figure.metric).toBeNull()
+      expect(valueOf(figure, DAY), figure.metric).not.toBeNull()
+    }
+    expect(calories!.high).toEqual({ localDate: '2026-12-19', value: 2370, good: false })
+    expect(calories!.figure.value).toBe(2070)
+    expect(drinks).toEqual(NUTRITION_MONTH.drinks)
+  })
+
+  it('excludes a partly logged day, and lets an exclusion replace a confirmation', () => {
+    const overlay = createOverlay()
+    write(overlay, 'confirm', PARTLY)
+    const id = write(overlay, 'exclude', PARTLY)
+    const data = read(overlay)
+    expect(rowOf(data, PARTLY)).toMatchObject({ kcal: null, state: 'excluded', overrideId: id })
+    expect(data.calories!.partly.map((day) => day.localDate)).toEqual(['2026-12-09', '2026-12-20'])
+    expect(valueOf(data.calories!.figure, PARTLY)).toBeNull()
+  })
+
+  it('takes excluded drinks off the drinks alone', () => {
+    const overlay = createOverlay()
+    write(overlay, 'exclude', DAY, 'hydration')
+    const { drinks, ...rest } = read(overlay)
+    const { drinks: were, ...recorded } = NUTRITION_MONTH
+    expect([valueOf(were.figure, DAY), valueOf(drinks!.figure, DAY)]).toEqual([expect.any(Number), null])
+    expect(rest).toEqual(recorded)
+    expect(readDay(overlay)).toEqual({ ...NUTRITION_DAY, drinksMilliliters: null })
+  })
+
+  it('says the same of the open day, foods and all', () => {
+    const overlay = createOverlay()
+    const confirmed = write(overlay, 'confirm', DAY)
+    expect(readDay(overlay)).toEqual({ ...NUTRITION_DAY, state: 'confirmed', overrideId: confirmed })
+    const excluded = write(overlay, 'exclude', DAY)
+    expect(readDay(overlay)).toEqual({ ...NUTRITION_DAY, state: 'excluded', kcal: null, overrideId: excluded })
+    const noFood = { ...NUTRITION_DAY, state: null, kcal: null, meals: [] }
+    expect(readDay(overlay, noFood)).toBe(noFood)
+  })
+
+  it('leaves today unfinished when it is marked complete', () => {
+    const overlay = createOverlay()
+    const id = write(overlay, 'confirm', '2026-12-23')
+    expect(rowOf(read(overlay), '2026-12-23')).toMatchObject({ state: 'today', overrideId: id })
+  })
+
+  it('changes a day of three months in its log, and leaves the weeks as recorded', () => {
+    const overlay = createOverlay()
+    write(overlay, 'exclude', DAY)
+    const data = read(overlay, NUTRITION_QUARTER)
+    expect(rowOf(data, DAY)).toMatchObject({ kcal: null, state: 'excluded' })
+    expect(data.calories!.weeks).toEqual(NUTRITION_QUARTER.calories.weeks)
+    expect([data.macros, data.meals, data.drinks]).toEqual([NUTRITION_QUARTER.macros, NUTRITION_QUARTER.meals, NUTRITION_QUARTER.drinks])
+  })
+
+  it('has no average left once every counted day is excluded, and no section without a day', () => {
+    const overlay = createOverlay()
+    for (const { from, value } of NUTRITION_MONTH.calories.figure.daily) if (value !== null) write(overlay, 'exclude', from)
+    const withPartly = read(overlay)
+    expect(withPartly.calories).toMatchObject({ figure: { value: null, days: 0 }, loggedDays: 0, high: null, burned: null })
+    expect([withPartly.macros, withPartly.meals]).toEqual([null, null])
+    expect(withPartly.drinks).toEqual(NUTRITION_MONTH.drinks)
+    expect(withPartly.nutrients).toEqual([])
+    for (const row of NUTRITION_MONTH.log) write(overlay, 'exclude', row.localDate)
+    expect(read(overlay)).toMatchObject({ calories: null, nutrients: [] })
+  })
+
+  it('leads with the days marked complete where the recording had no average', () => {
+    const overlay = createOverlay()
+    const [first, ...others] = NUTRITION_ALL_PARTLY.calories.partly
+    write(overlay, 'confirm', first!.localDate)
+    const one = read(overlay, NUTRITION_ALL_PARTLY)
+    expect(one.calories).toMatchObject({ figure: { value: 720, days: 1 }, loggedDays: 1, high: { localDate: first!.localDate, value: 720 } })
+    expect([one.calories!.partly.length, nutritionState(one, true)]).toEqual([5, 'figure'])
+    for (const day of others) write(overlay, 'confirm', day.localDate)
+    const all = read(overlay, NUTRITION_ALL_PARTLY)
+    // 720, 580, 640, 630, 540 and 670, to the server's 10 kcal.
+    expect(all.calories).toMatchObject({ figure: { value: 630, days: 6 }, loggedDays: 6, partly: [] })
+    expect(nutritionState(all, true)).toBe('figure')
+    for (const day of NUTRITION_ALL_PARTLY.calories.partly) write(overlay, 'exclude', day.localDate)
+    expect(nutritionState(read(overlay, NUTRITION_ALL_PARTLY), true)).toBe('excluded')
+  })
+
+  it('answers the recording itself for a day it does not hold, or another metric', () => {
+    const overlay = createOverlay()
+    write(overlay, 'exclude', '2026-10-01')
+    write(overlay, 'confirm', '2026-10-02')
+    write(overlay, 'exclude', DAY, 'steps')
+    expect(read(overlay)).toBe(NUTRITION_MONTH)
+    expect(readDay(overlay)).toBe(NUTRITION_DAY)
+  })
+
+  it('refuses what the server refuses, and keeps nothing of it', () => {
+    const overlay = createOverlay()
+    const refused = (body: object) => expect(() => send(overlay, body)).toThrow(expect.objectContaining({ kind: 'config', status: 400 }))
+    refused({ action: 'confirm', targetKey: dayMetricTarget({ localDate: DAY, metric: 'hydration' }) })
+    refused({ action: 'confirm', scope: 'session', targetKey: 'some-session' })
+    refused({ action: 'confirm', targetKey: dayMetricTarget({ localDate: DAY, metric: 'nutrition' }), correctedValue: 2000 })
+    expect(overlay.overrides.size).toBe(0)
   })
 })
 

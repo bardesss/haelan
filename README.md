@@ -89,6 +89,17 @@ their usual and names them, sets the count per day against your own usual count,
 oxygen range, and lists blood glucose, body temperature, ECG results and rhythm alerts without a
 verdict.
 
+Nutrition shows the food and drinks you logged, set against your own usual: the calories you ate a
+day, with a bar per day or per week, the split between protein, carbs and fat, the meals, the drinks,
+the other nutrients your food app sends, and a food log. Opening a day lists what you ate, by meal. A
+day with far fewer calories than you usually log is drawn striped and left out of the averages, until
+you say it was complete. The page sets no target and calls no amount good or bad.
+
+The household behind haelan does not log food, so the page was built and tried on made-up entries,
+and nobody has seen a real food entry in it yet. If you do log what you eat, feedback or a pull
+request is welcome. Food comes from Google Health, and from Health Connect through the Android app
+in the releases after server 2.26.0 and app 0.13.0.
+
 A night's page sets time asleep, efficiency, deep sleep, REM and bedtime against their usual ranges,
 and draws the stages on one time axis with the heart rate, HRV and SpO2 traces. It says when the
 first deep sleep and the first REM began and how many cycles the night held, how far the sleeping
@@ -110,21 +121,20 @@ fastest kilometre to its fastest marathon and a ride's fastest 100 km. A treadmi
 bike never sets a distance or speed record, and neither does a distance estimated from a phone's
 own readings. Each figure states the span it was computed over rather than claiming the whole
 archive, since a metric's history can begin long after the archive's does.
-English and Dutch throughout. Nutrition is the one page with nothing on it. Food and drinks
-logged in Google Health are stored and available through export and MCP, but the page does not show
-them yet.
+English and Dutch throughout.
 
 ### 📐 Personal baselines
 
 A reading is shown against your own usual, because "96 bpm" carries no information on its own and
 "1.4 standard deviations above your baseline" does. On the dashboard and a night's page that is your
 own last 60 days, and the recovery index keeps its 60 day baseline wherever it appears. A workout
-stands against earlier workouts of the same type. The Sleep, Activity, Recovery and Health pages
-compare a period with the ones before it: a month with the twelve months before it, a week with the
-twelve weeks before, three months with the four quarters before them, and a year with the previous
-year's four quarters, since one year has no spread of its own. An earlier period counts only when at
-least half of its days have data. A baseline computed from too few days is flagged as thin rather
-than quietly presented as one.
+stands against earlier workouts of the same type. The Sleep, Activity, Recovery, Health and
+Nutrition pages compare a period with the ones before it: a month with the twelve months before it,
+a week with the twelve weeks before, three months with the four quarters before them, and a year
+with the previous year's four quarters, since one year has no spread of its own. An earlier period
+counts only when at least 70% of its days have data, and on Nutrition a day that looks partly logged
+is not one of them. A baseline computed from too few days is
+flagged as thin rather than quietly presented as one.
 
 ### 📝 Context a stateless dashboard cannot have
 
@@ -627,12 +637,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2119 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2209 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2119 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2209 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

@@ -75,6 +75,7 @@ import { rollupRangeCapDays } from '../sync/runRollupJob.ts'
 import { COMPANION_SOURCE } from '../store/rawArchive.ts'
 import type { RawArchive } from '../store/rawArchive.ts'
 import { sourceIdOf } from '../store/sources.ts'
+import { drinksOf, foodLogOf } from './foodLog.ts'
 import { irregularWeighIns, scaleMassesOf } from './weighIns.ts'
 import type { RollupWindow, SleepStage } from './payloads.ts'
 import { body, dailyPoint, dailyRollupBody, intervalPoint, nextDay, samplePoint, sleepPoint } from './payloads.ts'
@@ -725,6 +726,10 @@ const WEIGH_STREAM = 0x77656967
 // Seeds the stream the scale's masses draw from, so the weigh-ins they come with stay as they are.
 const MASS_STREAM = 0x6d617373
 
+// Seed the two streams foodLog draws from (foodLog.ts), apart so a change to one leaves the other.
+const FOOD_STREAM = 0x666f6f64
+const DRINK_STREAM = 0x6472696e
+
 // Seeds the night page's own stream (see nightRand in seedArchive). Any fixed nonzero value would
 // do; XORed into the caller's seed, a different seed still gets a different night stream.
 const NIGHT_STREAM = 0x6e696768
@@ -844,6 +849,13 @@ export interface SeedArchiveInput {
    * caller.
    */
   irregularWeight?: boolean
+  /**
+   * Opt-in and false by default: foods by meal on most days and the glasses drunk, for the Nutrition
+   * page (foodLog.ts), a payload of each a day, empty on a day nobody logged. A few days stop after
+   * breakfast. The last day always has both, as far as lastDayUntilMs lets it. Drawn from streams of
+   * their own, so every other payload is what it was. scripts/seed-demo.mjs is the one caller.
+   */
+  foodLog?: boolean
 }
 
 export interface SeedArchiveResult { payloads: number }
@@ -894,6 +906,8 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
   const CORE_BODY_TEMPERATURE = requireType('core-body-temperature')
   const ELECTROCARDIOGRAM = requireType('electrocardiogram')
   const IRREGULAR_RHYTHM = requireType('irregular-rhythm-notification')
+  const NUTRITION_LOG = requireType('nutrition-log')
+  const HYDRATION_LOG = requireType('hydration-log')
 
   const rand = mulberry32(input.seed ?? DEFAULT_SEED)
   // The night page's readings (the provider's sleep summary, the night's five-minute heart rate,
@@ -1444,6 +1458,7 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
 
   if (input.spotReadings) putSpotReadings()
   if (input.rhythmEvents) putRhythmEvents()
+  if (input.foodLog) putFoodLog()
 
   putRollups(TOTAL_CALORIES, totalCaloriesWindows)
   putRollups(FLOORS, floorsWindows)
@@ -1502,6 +1517,58 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
     }
     const alertMinutes = Math.round(range(rhythmRand, ...RHYTHM_ALERT.minutes))
     event(IRREGULAR_RHYTHM, RHYTHM_ALERT, alertMinutes * 60_000, 'DERIVED', (span) => ({ alertWindows: [span] }))
+  }
+
+  /**
+   * The foods and drinks `foodLog` asks for, entered by hand and so on the MANUAL source the field
+   * map has for a logged drink. No real food entry has been seen; its shape is mapFood.ts's. The
+   * hours are the wall clock's on the local date a day's noon falls on, so a winter breakfast is not
+   * an hour early.
+   */
+  function putFoodLog(): void {
+    const stream = (of: number) => mulberry32((input.seed ?? DEFAULT_SEED) ^ of)
+    const days = Array.from({ length: input.days }, (_, i) => {
+      const dayStart = input.endMs - (input.days - i) * DAY_MS
+      const noonMs = dayStart + DAY_MS / 2
+      const offset = amsterdamOffset(noonMs)
+      const localNoon = noonMs + Number(offset.slice(0, -1)) * 1000
+      const zeroMs = noonMs - localNoon % DAY_MS
+      return { dayStart, offset, zeroMs, weekday: new Date(localNoon).getUTCDay() }
+    })
+    const foods = foodLogOf(days.map((day) => day.weekday), stream(FOOD_STREAM))
+    const drinks = drinksOf(foods.map((eaten) => ({ foods: eaten.length > 0 })), stream(DRINK_STREAM))
+
+    days.forEach(({ dayStart, offset, zeroMs }, i) => {
+      const entries = <T extends { hour: number }>(t: DataType, logged: readonly T[], detail: (entry: T) => Record<string, unknown>): void => {
+        put(t, dayStart, dayStart + DAY_MS, logged.flatMap((entry, k) => {
+          const startMs = zeroMs + Math.round(entry.hour * 60) * 60_000
+          const endMs = startMs + 60_000
+          if (i === input.days - 1 && until !== undefined && endMs > until) return []
+          return [{
+            name: `users/me/dataTypes/${t.id}/dataPoints/seed-${i}-${k}`,
+            dataSource: { platform: 'FITBIT', recordingMethod: 'MANUAL' },
+            [t.payloadKey]: {
+              interval: {
+                startTime: new Date(startMs).toISOString(), startUtcOffset: offset,
+                endTime: new Date(endMs).toISOString(), endUtcOffset: offset,
+              },
+              ...detail(entry),
+            },
+          }]
+        }))
+      }
+      entries(NUTRITION_LOG, foods[i]!, ({ name, mealType, kcal, nutrients: { CARBOHYDRATES, TOTAL_FAT, ...listed } }) => ({
+        foodDisplayName: name,
+        mealType,
+        energy: { kcal },
+        totalCarbohydrate: { grams: CARBOHYDRATES },
+        totalFat: { grams: TOTAL_FAT },
+        nutrients: Object.entries(listed).map(([nutrient, grams]) => ({ nutrient, quantity: { grams } })),
+      }))
+      entries(HYDRATION_LOG, drinks[i]!, ({ milliliters }) => ({
+        amountConsumed: { milliliters, userProvidedUnit: 'MILLILITER' },
+      }))
+    })
   }
 
   /**

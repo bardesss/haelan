@@ -506,7 +506,7 @@ describe('the page', () => {
     press(rows()[1])
     press(button('Exclude or add a note'))
     expect(panels()).toHaveLength(0)
-    expect(container.querySelector('.annotate-panel h2')?.textContent).toBe('weight on 2026-12-22')
+    expect(container.querySelector('.annotate-panel h2')?.textContent).toBe('Weight on Dec 22, 2026')
   })
 
   it('keeps one panel open, and none in a new period', async () => {
@@ -518,6 +518,32 @@ describe('the page', () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
     expect(rows().length).toBeGreaterThan(0)
     expect(panels()).toHaveLength(0)
+  })
+
+  it.each([
+    ['period', '/weight?range=month&on=2026-11-15'], ['source', `${URL_OF.month}&source=watch`],
+  ])('closes its panel with a change of %s, and keeps it closed on the way back', async (_name, elsewhere) => {
+    const { settle } = await page({ period: weightPeriod() })
+    act(() => { rows()[1]!.click() })
+    expect(panels()).toHaveLength(1)
+    for (const path of [elsewhere, URL_OF.month]) {
+      act(() => { navigate(path) })
+      await settle()
+      expect(rows().length).toBeGreaterThan(0)
+      expect(panels(), path).toHaveLength(0)
+    }
+  })
+
+  it('gives a row the focus back only once the dialog its panel led to closes', async () => {
+    await page({ period: weightPeriod() })
+    act(() => { rows()[1]!.click() })
+    const annotate = button('Exclude or add a note')!
+    act(() => { annotate.focus(); annotate.click() })
+    expect(document.activeElement).toBe(document.body)
+    const close = container.querySelector<HTMLButtonElement>('.annotate-panel [aria-label="Close"]')!
+    act(() => { close.focus(); close.click() })
+    expect(container.querySelector('.annotate-panel')).toBeNull()
+    expect(document.activeElement).toBe(rows()[1])
   })
 
   it('reaches every row by keyboard and gives the focus back when its panel closes', async () => {

@@ -76,6 +76,8 @@ export function usePeriodShell<D extends object>(o: {
   lastYearGroups: readonly MetricGroup[]
   /** Offers the comparison only on Week and Month, for a page that has nothing to compare on a longer range. */
   compareShortOnly?: boolean
+  /** False where the period has nothing to compare, which offers no comparison on any range. */
+  comparable?: boolean
 } & HeroDates<D>) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
@@ -102,7 +104,7 @@ export function usePeriodShell<D extends object>(o: {
   const header = (
     <>
       <PageHeader title={o.title} line={periodLine(controls.from, controls.to, sourceName, language)} />
-      <ControlRow controls={resolved} sources={sources} exportPath={exportPath} yearCompare={overlaid || o.compareShortOnly !== true} />
+      <ControlRow controls={resolved} sources={sources} exportPath={exportPath} yearCompare={o.comparable !== false && (overlaid || o.compareShortOnly !== true)} />
     </>
   )
   const alone = (body: ReactNode): ReactElement => <div className="detail-page">{header}<div className="grid"><Card span={12}>{body}</Card></div></div>

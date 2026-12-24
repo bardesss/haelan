@@ -15,6 +15,7 @@ import type { MetricGroup } from '../data/useMetricGroups.js'
 import { useWeightPeriod } from '../data/usePeriodRead.js'
 import { LIST_VISIBLE } from './period/ExpandableList.js'
 import { usePeriodShell, usePeriodSource } from './period/usePeriodPage.js'
+import { usePutBack } from './period/usePutBack.js'
 import { AllYears, hasAllYears } from './weight/AllYears.js'
 import { HowWeightWorks } from './weight/HowWeightWorks.js'
 import { MadeOf } from './weight/MadeOf.js'
@@ -22,7 +23,6 @@ import { WeighInPanel } from './weight/WeighInPanel.js'
 import { WeighIns, weighInsOf } from './weight/WeighIns.js'
 import { WeightHero } from './weight/WeightHero.js'
 import { useBodyLabel } from './weight/labels.js'
-import { usePutBack } from './weight/usePutBack.js'
 
 const EXPORT_METRICS = ['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass']
 // Last year's line comes with the period read, smoothed; the raw days useLastYear reads would not compare.
@@ -48,8 +48,9 @@ export function Weight() {
   const labelOf = useBodyLabel()
   const [annotateTarget, setAnnotateTarget] = useState<AnnotateTarget | null>(null)
 
-  // The one open weigh-in and where it was pressed. Kept with its period, so a new one shows none.
+  // The one open weigh-in and where it was pressed. A new period closes it for good.
   const [opened, setOpened] = useState<{ period: string, date: string, at: 'chart' | 'list' } | null>(null)
+  if (opened !== null && opened.period !== periodKey) setOpened(null)
   const { stateOf, putBack, forgetFailures } = usePutBack()
   const openFromChart = useCallback((date: string) => {
     forgetFailures()
@@ -105,7 +106,8 @@ export function Weight() {
         <MadeOf parts={data.parts} range={drawn} period={data.period} labelOf={labelOf} />
         <AllYears data={data} span={span} />
         <WeighIns weighIns={weighIns} range={drawn} span={span} expanded={expanded} onToggle={toggle}
-          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} onClose={close} panel={panel} />
+          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} onClose={close} panel={panel}
+          dialogOpen={annotateTarget !== null} />
         <HowWeightWorks method={data.method} />
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

@@ -39,6 +39,16 @@ describe('the capture server', () => {
     expect(Array.isArray(body.items)).toBe(true)
   })
 
+  // What is logged by hand comes from the same platform as what is measured, so the source picker
+  // would offer FITBIT twice if the server did not tell the two apart.
+  it('gives every source a name of its own', async () => {
+    const response = await server.fetch(`/api/v1/p/${server.personId}/sources`)
+    const { items } = await response.json() as { items: Array<{ externalId: string, name: string }> }
+    const names = items.map((source) => source.name)
+    expect(new Set(names).size).toBe(names.length)
+    expect(items.find((source) => source.externalId === 'FITBIT:MANUAL')?.name).toBe('FITBIT, entered by hand')
+  })
+
   it('records what it answered, under the canonical url', async () => {
     await server.fetch(`/api/v1/p/${server.personId}/series?to=2026-09-07&from=2026-09-01&agg=sum&metric=steps`)
     expect(server.recorded.has(

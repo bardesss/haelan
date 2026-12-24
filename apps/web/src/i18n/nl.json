@@ -1321,9 +1321,13 @@
     "absence": {
       "notWorn": "niet gedragen",
       "noReading": "geen meting",
+      "notLogged": "niets gelogd",
       "excluded": "uitgesloten",
       "none": "geen",
       "notStaged": "Deze nacht is niet in fasen ingedeeld, dus is er niets te tellen."
+    },
+    "bars": {
+      "partlyLogged": "lijkt deels gelogd"
     },
     "filled": {
       "day": "Geschat op basis van het gemiddelde over de dag, niet het eigen dagoverzicht van het apparaat",
@@ -1339,7 +1343,11 @@
       "percent": "%",
       "milliseconds": "ms",
       "celsius": "°C",
-      "milligramsPerDecilitre": "mg/dL"
+      "milligramsPerDecilitre": "mg/dL",
+      "grams": "g",
+      "milligrams": "mg",
+      "micrograms": "µg",
+      "litres": "L"
     },
     "tooltip": {
       "line": "{{label}}: {{value}}"
@@ -1827,8 +1835,114 @@
   "nutrition": {
     "title": "Voeding",
     "empty": {
-      "title": "Nog geen voeding gelogd",
-      "detail": "Dit zou calorieën en water tonen zodra maaltijden via Google Health worden gelogd. Niemand in dit huishouden heeft dat nog gedaan, dus is er hier niets te tekenen."
+      "title": "Nog geen eten of drinken",
+      "detail": "Log in Google Health, of in een voedingsapp die deelt met Health Connect en de haelan-app op je telefoon. De pagina vult zich vanzelf."
+    },
+    "period": {
+      "hero": "Gegeten calorieën per dag",
+      "average": "Gemiddelde van {{days}}",
+      "averageWithout": "Gemiddelde van {{days}}. {{leftOut}}",
+      "loggedDays_one": "{{count}} gelogde dag",
+      "loggedDays_other": "{{count}} gelogde dagen",
+      "leftOut_one": "Niet meegeteld: {{count}} dag die deels gelogd lijkt",
+      "leftOut_other": "Niet meegeteld: {{count}} dagen die deels gelogd lijken",
+      "most": "Meeste: {{value}} op {{date}}",
+      "burned_one": "Op diezelfde dag verbrandde je zo'n {{value}}",
+      "burned_other": "Op diezelfde dagen verbrandde je zo'n {{value}} per dag",
+      "unfinished": "Nog geen afgeronde dag",
+      "allPartly": "Elke gelogde dag lijkt deels gelogd",
+      "allExcluded_one": "De enige afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde",
+      "allExcluded_other": "Elke afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde",
+      "nothing": "Niets gelogd {{period}}",
+      "nothingLast": "Niets gelogd {{period}}. Laatst gelogd: {{date}}",
+      "aDay": "per dag",
+      "onDays": "op {{days}} van {{count}} dagen",
+      "onDaysAlone_one": "op {{count}} dag",
+      "onDaysAlone_other": "op {{count}} dagen",
+      "macros": {
+        "label": "Eiwit, koolhydraten en vet",
+        "protein": "Eiwit",
+        "carbs": "Koolhydraten",
+        "fat": "Vet",
+        "share": "{{label}} {{share}}%",
+        "caption": "aandeel in de calorieën van deze drie"
+      },
+      "meals": {
+        "label": "Maaltijden",
+        "breakfast": "Ontbijt",
+        "lunch": "Lunch",
+        "dinner": "Avondeten",
+        "snacks": "Tussendoortjes",
+        "unknown": "{{value}} per dag heeft geen maaltijd",
+        "fewerDays_one": "gemiddeld over {{days}} van de {{logged}} gelogde dagen; op de andere is geen maaltijd ingevuld",
+        "fewerDays_other": "gemiddeld over {{days}} van de {{logged}} gelogde dagen; op de andere is geen maaltijd ingevuld"
+      },
+      "drinks": {
+        "label": "Drinken",
+        "days_one": "van {{count}} dag met een gelogd drankje",
+        "days_other": "gemiddelde van de {{count}} dagen met een gelogd drankje",
+        "caption": "alleen gelogd drinken telt mee",
+        "hint": "tik op een dag om te zien wat je logde"
+      },
+      "nutrients": {
+        "label": "Meer voedingsstoffen",
+        "caption": "voor zover je voedingsapp ze doorgeeft",
+        "showAll": "Toon alle {{count}} voedingsstoffen",
+        "salt": "Zout"
+      },
+      "log": {
+        "label": "Eetlogboek",
+        "caption": "de nieuwste eerst · tik op een dag voor de maaltijden",
+        "showAll": "Toon alle {{count}} dagen",
+        "entries_one": "{{count}} item",
+        "entries_other": "{{count}} items",
+        "partly": "deels gelogd",
+        "soFar": "tot nu toe"
+      },
+      "how": {
+        "title": "Hoe dit werkt",
+        "complete": "Deze cijfers zijn zo compleet als je logboek. Een dag waarop je niets logde blijft leeg en telt nooit als nul, en vandaag telt pas mee als de dag voorbij is.",
+        "partly": "Een dag lijkt deels gelogd als er minder dan {{share}}% van je gebruikelijke calorieën in staat, gemeten over de {{days}} dagen ervoor. Daar zijn minstens {{min}} gelogde dagen voor nodig, dus in het begin wordt niets gemarkeerd. Zo'n dag telt niet mee in de gemiddelden van je eten. Was de dag toch compleet, open hem dan en geef dat aan.",
+        "oneApp": "Het eten van een dag komt uit één app. Log je op dezelfde dag in twee voedingsapps, dan telt er maar één mee, zodat geen maaltijd dubbel telt. De andere kies je in het bronmenu.",
+        "shares": "De aandelen van eiwit, koolhydraten en vet zijn berekend uit de grammen: 4 kcal voor een gram eiwit of koolhydraten en 9 voor een gram vet. Ze kunnen afwijken van wat je voedingsapp laat zien.",
+        "yourself": "Deze pagina vergelijkt je alleen met je eigen eerdere periodes. Ze stelt geen doel en noemt niets goed of slecht."
+      },
+      "caption": {
+        "striped": "gestreept = lijkt deels gelogd",
+        "weekly": "elke balk: het gemiddelde van een week, vanaf {{min}} gelogde dagen",
+        "band": "band = je gebruikelijke bereik",
+        "lastYear": "gestippeld = vorig jaar"
+      },
+      "hint": {
+        "daily": "tik op een dag om te zien wat je at",
+        "weekly": "tik op een week voor de cijfers"
+      },
+      "absent": {
+        "today": "nog niet afgerond",
+        "future": "nog niet geweest",
+        "fewDays": "minder dan {{min}} dagen die meetellen",
+        "noCalories": "geen calorieën bekend"
+      },
+      "panel": {
+        "openDay": "Bekijk dag",
+        "openWeek": "Bekijk week",
+        "about": "ongeveer {{value}}",
+        "foods": "Wat je at",
+        "unnamed": "Eten zonder naam",
+        "noMeal": "Zonder maaltijd",
+        "drinksADay": "Drinken per dag",
+        "drinkDays_one": "Gemiddelde van {{count}} dag met een gelogd drankje",
+        "drinkDays_other": "Gemiddelde van {{count}} dagen met een gelogd drankje",
+        "partly": "Het eten van deze dag lijkt deels gelogd en telt daarom niet mee in de gemiddelden.",
+        "confirmed": "Je hebt deze dag als compleet gemarkeerd.",
+        "excluded": "Het eten van deze dag is uitgesloten en telt niet mee in de gemiddelden.",
+        "complete": "Deze dag was compleet",
+        "completeReason": "Als compleet gemarkeerd op de pagina Voeding",
+        "undo": "Ongedaan maken",
+        "putFoodBack": "Eten terugzetten",
+        "putDrinksBack": "Drinken terugzetten",
+        "waiting": "Opgeslagen. De cijfers erachter zijn nog niet bijgewerkt."
+      }
     }
   },
   "notes": {

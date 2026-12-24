@@ -31,7 +31,7 @@ import { CHART_VARS } from '../../apps/web/src/charts/tokens.js'
 import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { sliceToFirstDay, unreachableDays, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -68,11 +68,11 @@ if (dataDir === undefined || outDir === undefined || reportFile === undefined) {
 // for the same reason instant.ts derives DEMO_CLOCK_MS itself rather than being handed one.
 const DEMO_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(DEMO_CLOCK_MS)
 
-// The routes whose ControlRow offers a real source picker (Activity.tsx through Weight.tsx all
+// The routes whose ControlRow offers a real source picker (Activity.tsx through Nutrition.tsx all
 // read theirs through usePeriodSource and pass them down). Notes has a ControlRow but no sources
-// (its own comment: a note is not read off a device); Settings, Account and Nutrition have no
+// (its own comment: a note is not read off a device); Settings and Account have no
 // ControlRow at all - routes.tsx's own table names every unparameterised path, and this is that
-// table minus those four. The Dashboard is not here either since M9b: it is the glance now, which
+// table minus those three. The Dashboard is not here either since M9b: it is the glance now, which
 // has no source picker, so sweeping it by source would only remount one page for nothing.
 /** How many days the dashboard steps back through in the demo, the demo day included (M9c: five weeks). */
 const DAY_WINDOW = 35
@@ -89,12 +89,11 @@ function monthsBetween(from: string, to: string): string[] {
   return months
 }
 
-const SOURCE_ROUTES = new Set(['/activity', '/sleep', '/recovery', '/health', '/weight'])
+const SOURCE_ROUTES = new Set(['/activity', '/sleep', '/recovery', '/health', '/weight', '/nutrition'])
 
-/** Whether `path` reads range/anchor from the url at all. Settings, Account and Nutrition are
- *  the routes in ROUTES that do not (mount()'s own guard comment on Settings, which Account was
- *  split out of and inherits, and Nutrition.tsx's own comment on why it has no data hook to read
- *  a range for in the first place). */
+/** Whether `path` reads range/anchor from the url at all. Settings and Account are the first two
+ *  routes in ROUTES that do not (mount()'s own guard comment on Settings, which Account was split
+ *  out of and inherits). */
 function usesPageControls(path: string): boolean {
   // /records (M6c) is the third, and the only one rangeless by design rather than by subject:
   // every figure on it is an all-time figure, so it has no ControlRow at all and its query key
@@ -102,7 +101,7 @@ function usesPageControls(path: string): boolean {
   // the first is owed a landing. The Dashboard (M9b) is the fourth: the glance reads one payload
   // for today and never the range, so only its first mount lands anything new. Body age (this
   // feature) is the fifth: one read at the last scored day, no ControlRow, so likewise.
-  return path !== '/' && path !== '/settings' && path !== '/account' && path !== '/nutrition'
+  return path !== '/' && path !== '/settings' && path !== '/account'
     && path !== '/records' && path !== '/body-age'
 }
 
@@ -224,12 +223,7 @@ describe('the capture sweep', () => {
           // at all, because every figure on it is an all-time figure and a range picker there
           // would be a control that either lies or does nothing. Five range mounts therefore
           // ask for one already-cached resource, and only the first is owed a landing.
-          // Nutrition never lands
-          // anything, on any visit, by design: it renders one static sentence and calls no data
-          // hook at all (Nutrition.tsx's own comment - the household never logged food, so there
-          // is nothing here to ask a server for).
-          expectGrowth: route.path !== '/nutrition'
-            && (usesPageControls(route.path) || index === 0),
+          expectGrowth: usesPageControls(route.path) || index === 0,
         })
       }
     }
@@ -302,6 +296,22 @@ describe('the capture sweep', () => {
         }
       }
     }
+
+    // A bar of Nutrition on 3 months and Year is a week, and its panel links to that week's own page.
+    for (const path of unreachableNutritionWeeks(server.recorded)) await mount(path)
+
+    // The foods of a day, which Nutrition reads only once its panel is opened: every day the periods
+    // above can open, for each source they were read with. Fetched directly, since a mount per day
+    // would render a whole page for one read.
+    const foodDays = unreachableNutritionDays(server.recorded)
+    expect(foodDays.length, 'the seed has no day on the Nutrition page to open').toBeGreaterThan(0)
+    for (const url of foodDays) await server.fetch(url)
+
+    // The note already on a day, which "Exclude or add a note" reads when it opens. The overview pages
+    // offer that on any day with data, so every seeded day has its answer.
+    const dayNotes: string[] = []
+    for (let day = wideFrom; day <= DEMO_DATE; day = addDays(day, 1)) dayNotes.push(`/api/v1/p/${server.personId}/notes?from=${day}&to=${day}`)
+    for (const url of dayNotes) await server.fetch(url)
 
     // Detail pages: every night and session the default Week and Month lists actually show,
     // rather than a fixed handful of the most recent. The critical review's own finding: the Sleep
@@ -442,6 +452,11 @@ describe('the capture sweep', () => {
     expect(unreachableWorkouts(server.recorded), 'workouts a glance lists that the demo cannot open').toEqual([])
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a Records row opens that the demo cannot open').toEqual([])
+    expect(unreachableNutritionDays(server.recorded), 'days Nutrition opens that the demo cannot answer').toEqual([])
+    expect(unreachableNutritionWeeks(server.recorded), 'weeks Nutrition links to that the demo cannot open').toEqual([])
+    // Without a week to link to, the line above would pass over nothing.
+    expect(nutritionWeekLinks(server.recorded).size, 'no captured Nutrition period has a week to open').toBeGreaterThan(0)
+    expect(dayNotes.filter((url) => !server.recorded.has(url)), 'days whose note the demo cannot answer').toEqual([])
 
     // The manifest itself still has to be non-empty (writeCapture's own refusal), which is a
     // stricter, whole-sweep fact that every per-mount landing check above cannot by itself

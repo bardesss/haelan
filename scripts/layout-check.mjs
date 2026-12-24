@@ -145,8 +145,7 @@ if (!existsSync(join(DIST, 'index.html'))) {
 // and friends, hand-verified by running the fixture and reading real row counts back) - a change
 // with a real, measured cost this task's own brief did not ask for, not merely a longer capture.
 // So: not widened. This route's checks below assert the honest, smaller claim - a page carrying
-// one data point does not overflow and its controls are still tappable - the same claim
-// `/nutrition`'s already-empty page settles for, and for the same reason.
+// one data point does not overflow and its controls are still tappable.
 //
 // The night page (`/sleep/night/:localDate`) is not in the same spot: the seed writes heart rate,
 // HRV and SpO2 every five minutes through every seeded night (seed.ts, since the seeded nights
