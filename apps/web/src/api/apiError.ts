@@ -1,5 +1,5 @@
 export type ApiErrorKind =
-  | 'unauthorized' | 'forbidden' | 'not_found' | 'setup_incomplete'
+  | 'unauthorized' | 'forbidden' | 'not_found' | 'setup_incomplete' | 'conflict'
   | 'config' | 'transient' | 'internal' | 'unreachable'
 
 // Its own module, separate from client.ts, so the demo transport (apps/web/src/demo/client.ts)

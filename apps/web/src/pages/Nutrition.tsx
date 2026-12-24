@@ -119,7 +119,7 @@ export function Nutrition() {
     return (
       <DayPanel key={from} localDate={from} row={data.log.find((row) => row.localDate === from)} of={of} source={source}
         overrides={overrides} corrections={corrections} onClose={close}
-        onAnnotate={(metric) => { close(); setAnnotateTarget({ scope: 'day_metric', localDate: from, metric }) }} />
+        onAnnotate={(target) => { close(); setAnnotateTarget(target) }} />
     )
   }
   const panel = open === null ? null : panelOf(open)

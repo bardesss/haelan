@@ -154,6 +154,20 @@ describe('PointPanel', () => {
     expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
   })
 
+  it('takes no press on the annotate button while it is held, and keeps the focus', () => {
+    const onAnnotate = vi.fn()
+    const annotate = () => container.querySelector<HTMLButtonElement>('.point-panel-actions button')!
+    mount({ onAnnotate, annotateHeld: true })
+    annotate().focus()
+    click(annotate())
+    expect(annotate().getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(annotate())
+    expect(onAnnotate).not.toHaveBeenCalled()
+    mount({ onAnnotate })
+    click(annotate())
+    expect(onAnnotate).toHaveBeenCalledTimes(1)
+  })
+
   it('closes on Escape', () => {
     const props = mount()
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })

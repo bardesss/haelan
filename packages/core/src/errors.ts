@@ -1,6 +1,6 @@
 // Spec section 13 gives each failure class one defined behaviour. A caller that has to match on
 // message text to find the class will eventually treat a schema change as a rate limit.
-export type ErrorKind = 'auth' | 'transient' | 'schema_drift' | 'data_quality' | 'config' | 'missing_scope'
+export type ErrorKind = 'auth' | 'transient' | 'schema_drift' | 'data_quality' | 'config' | 'missing_scope' | 'conflict'
 
 export class HaelanError extends Error {
   // Declared and assigned rather than written as a constructor parameter property. Node's
@@ -60,6 +60,11 @@ export class DataQualityError extends HaelanError {
 
 export class ConfigError extends HaelanError {
   constructor(message: string, options?: { cause?: unknown }) { super('config', message, options) }
+}
+
+/** What a caller expected to be stored is not what is stored: it was changed since they last read it. */
+export class OverrideChangedError extends HaelanError {
+  constructor(message: string, options?: { cause?: unknown }) { super('conflict', message, options) }
 }
 
 // Distinct from RevokedError (api/tokens.ts): nobody revoked anything, and the row on disk is
