@@ -1865,7 +1865,7 @@
       "absent": {
         "today": "not finished yet",
         "future": "still to come",
-        "fewDays": "fewer than 3 logged days",
+        "fewDays": "fewer than 3 days that count",
         "noCalories": "no calories known"
       }
     }

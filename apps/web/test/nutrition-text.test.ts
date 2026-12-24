@@ -23,6 +23,7 @@ type Calories = NonNullable<NutritionPeriodData['calories']>
 const withCalories = (over: Partial<Calories>, data = MONTH): NutritionPeriodData => ({ ...data, calories: { ...data.calories!, ...over } })
 const over = (range: PeriodRange, data: NutritionPeriodData): NutritionPeriodData => ({ ...data, period: { ...data.period, range } })
 
+const NOVEMBER = { ...MONTH.period, from: '2026-11-01', to: '2026-11-30', periodDays: 30, daysSoFar: 30, partial: false }
 const DAY = { localDate: '2026-12-09', value: 670 }
 const LINES: [string, NutritionPeriodData, string[], string[]][] = [
   ['a month with every line', MONTH,
@@ -101,6 +102,10 @@ describe('the state of the page', () => {
     ['nothing this month', NUTRITION_NOTHING, 'Nothing logged this month. Last logged: Sat, Nov 14', 'Niets gelogd deze maand. Laatst gelogd: za 14 nov'],
     ['nothing these 3 months', over('3months', { ...NUTRITION_NOTHING, lastLogged: '2025-11-14' }),
       'Nothing logged these 3 months. Last logged: Fri, Nov 14, 2025', 'Niets gelogd deze 3 maanden. Laatst gelogd: vr 14 nov 2025'],
+    ['nothing in an earlier month, logged since', { ...NUTRITION_NOTHING, period: NOVEMBER, lastLogged: '2026-12-23' },
+      'Nothing logged this month', 'Niets gelogd deze maand'],
+    ['nothing in an earlier month, last logged before it', { ...NUTRITION_NOTHING, period: NOVEMBER, lastLogged: '2026-10-14' },
+      'Nothing logged this month. Last logged: Wed, Oct 14', 'Niets gelogd deze maand. Laatst gelogd: wo 14 okt'],
     ['nothing this year, none known', over('year', NUTRITION_NEVER), 'Nothing logged this year', 'Niets gelogd dit jaar'],
   ])('says so in place of the figure: %s', (_name, data, en, nl) => {
     const said = (language: 'en' | 'nl') => seen(stateLine(nutritionState(data, true), data, language, translate[language]))
@@ -117,10 +122,10 @@ describe('the caption', () => {
   it.each<[string, Parameters<typeof chartCaption>[0], string, string]>([
     ['nothing but bars', { striped: false, weekly: false, band: false, lastYear: false }, '', ''],
     ['days', { striped: true, weekly: false, band: true, lastYear: false },
-      'striped = looks partly logged · shaded = your usual', 'gestreept = lijkt deels gelogd · gearceerd vlak = gebruikelijk voor jou'],
+      'striped = looks partly logged · shaded = your usual', 'gestreept = lijkt deels gelogd · band = je gebruikelijke bereik'],
     ['weeks', { striped: false, weekly: true, band: true, lastYear: false },
       "each bar: a week's average, from 3 logged days · shaded = your usual",
-      'elke balk: het gemiddelde van een week, vanaf 3 gelogde dagen · gearceerd vlak = gebruikelijk voor jou'],
+      'elke balk: het gemiddelde van een week, vanaf 3 gelogde dagen · band = je gebruikelijke bereik'],
     ['last year', { striped: false, weekly: false, band: false, lastYear: true }, 'dashed = last year', 'gestippeld = vorig jaar'],
   ])('names only what is drawn: %s', (_name, drawn, en, nl) => {
     expect(chartCaption(drawn, translate.en)).toBe(en)
@@ -203,7 +208,7 @@ describe('the bars', () => {
     expect(weeks.at(-1)).toMatchObject({ from: '2026-12-28', to: '2026-12-31', value: null, absent: 'still to come', future: true })
   })
 
-  it.each([['en', 'fewer than 3 logged days'], ['nl', 'minder dan 3 gelogde dagen']] as const)('says a week has too few days: %s', (language, words) => {
+  it.each([['en', 'fewer than 3 days that count'], ['nl', 'minder dan 3 dagen die meetellen']] as const)('says a week has too few days: %s', (language, words) => {
     expect(at(bars(QUARTER, 'calories', language), '2026-12-21')).toMatchObject({ to: '2026-12-22', value: null, absent: words })
   })
 
@@ -213,7 +218,7 @@ describe('the bars', () => {
     }, QUARTER), log })
     it('has too few when something was logged in it', () => {
       const partly: FoodLogRow = { localDate: '2026-11-04', kcal: 600, entries: 1, state: 'partly', overrideId: null }
-      expect(at(bars(emptied([partly]), 'calories'), '2026-11-02').absent).toBe('fewer than 3 logged days')
+      expect(at(bars(emptied([partly]), 'calories'), '2026-11-02').absent).toBe('fewer than 3 days that count')
     })
     it('has nothing logged otherwise', () => {
       expect(at(bars(emptied([]), 'calories'), '2026-11-02').absent).toBeUndefined()

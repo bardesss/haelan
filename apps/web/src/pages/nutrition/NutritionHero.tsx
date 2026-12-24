@@ -20,7 +20,8 @@ const HEIGHT = { wide: 260, phone: 210 } as const
 /**
  * The Nutrition page's lead: calories eaten a day against the person's own usual, in WeightHero's
  * markup and without a tone, over a bar for every day or week. Where there is no figure a sentence
- * says why in its place. Nothing at all for a period with entries but no calories.
+ * says why in its place. Nothing at all for a period with entries but no calories, unless a panel
+ * opened from the chart is still open.
  */
 export function NutritionHero({ data, state, overrides, comparing, onOpen, panel }: {
   data: NutritionPeriodData
@@ -48,12 +49,13 @@ export function NutritionHero({ data, state, overrides, comparing, onOpen, panel
   }, [calories])
 
   const instead = stateLine(state, data, language, t)
-  if (calories === null && instead === null) return null
+  if (calories === null && instead === null && panel === null) return null
 
   const figure = calories?.figure
   const verdict = figure === undefined ? null : periodVerdictLine(figure, language, t, { window: true })
   const lastYear = comparing && calories !== null && calories.lastYear.length > 0 ? calories.lastYear : null
   const anyBar = bars.some((bar) => bar.value !== null)
+  const drawn = figure !== undefined && (anyBar || lastYear !== null)
   const weekly = calories !== null && calories.weeks !== null
   const caption = chartCaption({
     striped: bars.some((bar) => bar.striped), weekly: weekly && anyBar, band: band !== null, lastYear: lastYear !== null,
@@ -75,9 +77,9 @@ export function NutritionHero({ data, state, overrides, comparing, onOpen, panel
           )}
         </div>
       </div>
-      {figure !== undefined && (anyBar || lastYear !== null || panel !== null) && (
+      {(drawn || panel !== null) && (
         <div className="period-hero-strip">
-          {(anyBar || lastYear !== null) && (
+          {drawn && (
             <>
               <BasisContext.Provider value={leadId}>
                 <DailyBarChart bars={bars} band={band} lastYear={lastYear} axis={axis} height={height} onOpen={onOpen}

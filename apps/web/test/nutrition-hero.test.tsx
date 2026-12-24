@@ -4,8 +4,10 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import * as echarts from 'echarts'
+import { dayMetricTarget } from '@haelan/core/target-key'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import type { NutritionPeriodData } from '../src/data/periodTypes.js'
+import type { StoredOverride } from '../src/data/useAnnotations.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { NutritionHero } from '../src/pages/nutrition/NutritionHero.js'
 import { nutritionState } from '../src/pages/nutrition/nutritionText.js'
@@ -31,6 +33,10 @@ afterEach(() => {
 })
 
 type Props = Parameters<typeof NutritionHero>[0]
+const OVERRIDES: StoredOverride[] = [{
+  id: 'excluded-1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-12-11', metric: 'nutrition' }),
+  action: 'exclude', correctedValue: null, reason: 'Birthday dinner',
+}]
 const draw = (data: NutritionPeriodData, props: Partial<Props> = {}, lng = 'en') => act(() => {
   root.render(<I18nProvider lng={lng}>
     <NutritionHero data={data} state={nutritionState(data, true)} overrides={undefined} comparing={false} onOpen={() => {}} panel={null} {...props} />
@@ -59,7 +65,7 @@ describe('the hero', () => {
     expect(container.textContent).toContain('Gegeten calorieën per dag')
     expect(seen('.detail-hero-value')).toEqual(['2.070 kcal'])
     expect(seen('.period-hero-captions p'))
-      .toEqual(['gestreept = lijkt deels gelogd · gearceerd vlak = gebruikelijk voor jou', 'tik op een dag om te zien wat je at'])
+      .toEqual(['gestreept = lijkt deels gelogd · band = je gebruikelijke bereik', 'tik op een dag om te zien wat je at'])
   })
 
   it('says what a week\'s bar is', () => {
@@ -118,6 +124,15 @@ describe('the hero', () => {
     expect(seen('.period-hero-panel')).toEqual(['the day'])
   })
 
+  // Excluding the only day with calories takes the section away under the panel that did it.
+  it('keeps an open panel when the calories go', () => {
+    draw(fixtures.NUTRITION_NO_CALORIES, { panel: <p>the day</p> })
+    expect(seen('.period-hero-panel')).toEqual(['the day'])
+    expect(chart()).toBeNull()
+    draw(fixtures.NUTRITION_NOTHING, { panel: <p>the day</p> })
+    expect(seen('.period-hero-panel')).toEqual(['the day'])
+  })
+
   it('is 260 high, and 210 on a phone', () => {
     draw(NUTRITION_MONTH)
     expect(chart()!.style.height).toBe('260px')
@@ -131,10 +146,11 @@ describe('the hero', () => {
   })
 
   // The page re-renders for a press or a refetch without changing what is drawn.
-  it('keeps the chart through a render that changes nothing', () => {
-    draw(NUTRITION_MONTH)
+  it.each<[string, Partial<Props>]>([['plain', {}], ['compared, with overrides', { comparing: true, overrides: OVERRIDES }]])(
+    'keeps the chart through a render that changes nothing: %s', (_name, props) => {
+    draw(NUTRITION_MONTH, props)
     const before = echarts.getInstanceByDom(chart()!)
-    draw(NUTRITION_MONTH, { panel: <p>open</p> })
+    draw(NUTRITION_MONTH, { ...props, panel: <p>open</p> })
     expect(echarts.getInstanceByDom(chart()!)).toBe(before)
   })
 })

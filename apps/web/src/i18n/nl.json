@@ -1855,7 +1855,7 @@
       "caption": {
         "striped": "gestreept = lijkt deels gelogd",
         "weekly": "elke balk: het gemiddelde van een week, vanaf 3 gelogde dagen",
-        "band": "gearceerd vlak = gebruikelijk voor jou",
+        "band": "band = je gebruikelijke bereik",
         "lastYear": "gestippeld = vorig jaar"
       },
       "hint": {
@@ -1865,7 +1865,7 @@
       "absent": {
         "today": "nog niet afgerond",
         "future": "nog niet geweest",
-        "fewDays": "minder dan 3 gelogde dagen",
+        "fewDays": "minder dan 3 dagen die meetellen",
         "noCalories": "geen calorieën bekend"
       }
     }

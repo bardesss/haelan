@@ -350,6 +350,8 @@ export function formatFigureDifference(
     }
     // A speed is printed in km/h at one decimal (formatFigureValue), so its difference is too.
     case 'meters_per_second': return formatSignedNumber(between(36) * 3.6, 1, language, absent)
+    // Drinks are printed in tenths of a litre, so their difference is too.
+    case 'milliliters': return formatSignedNumber(between(1 / 100) / 1000, 1, language, absent)
     // A whole-metre distance (WHOLE_METRES) is printed in metres however far it runs, so its difference is too.
     case 'meters': if (WHOLE_METRES.has(figure.metric)) return formatSignedNumber(between(1), 0, language, absent)
       return figure.value !== null && figure.value >= 1000

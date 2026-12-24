@@ -142,6 +142,13 @@ describe('formatFigureValue: workout units', () => {
     expect(formatFigureDifference(run, 1500, 1750, 'en', t)).toBe('-0.25')
   })
 
+  // 1.8 L beside 1.6 L, whatever the milliliters behind them.
+  it('words a difference in what was drunk in litres, between the two as printed', () => {
+    const drinks = figure({ unit: 'milliliters', metric: 'hydration', value: 1840 })
+    expect(formatFigureDifference(drinks, 1840, 1560, 'en', t)).toBe('+0.2')
+    expect(formatFigureDifference(drinks, 1560, 1840, 'nl', tNl)).toBe('-0,2')
+  })
+
   it('formats seconds under an hour as an elapsed mm:ss', () => {
     expect(formatFigureValue(figure({ unit: 'seconds', precision: 0 }), 1684, 'en', t)).toBe('28:04')
     expect(formatFigureValue(figure({ unit: 'seconds', precision: 0 }), 1684, 'nl', tNl)).toBe('28:04')

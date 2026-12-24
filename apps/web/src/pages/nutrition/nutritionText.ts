@@ -48,7 +48,8 @@ export function stateLine(state: NutritionState, { period, lastLogged }: Nutriti
   if (state === 'partly') return t('nutrition.period.allPartly')
   if (state !== 'nothing') return null
   const said = thisPeriod(period.range, t)
-  return lastLogged === null ? t('nutrition.period.nothing', { period: said })
+  // An earlier period can lie before the last logged day, which then says nothing about it.
+  return lastLogged === null || lastLogged > period.to ? t('nutrition.period.nothing', { period: said })
     : t('nutrition.period.nothingLast', { period: said, date: formatWeekdayDate(lastLogged, language, period.today) })
 }
 
