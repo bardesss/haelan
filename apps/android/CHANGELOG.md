@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.0](https://github.com/bardesss/haelan/compare/android-v0.12.1...android-v0.13.0) (2026-12-24)
+
+
+### Features
+
+* add lean mass, bone mass and body water from the phone ([#573](https://github.com/bardesss/haelan/issues/573)) ([e16f6eb](https://github.com/bardesss/haelan/commit/e16f6eb429e56c9eac5da636780aadf42f8b9fbc))
+* name every exercise type Google lists, in English and Dutch ([#577](https://github.com/bardesss/haelan/issues/577)) ([085e810](https://github.com/bardesss/haelan/commit/085e810fa5e8eac505f2bb33d27fbb2917ce015c)), refs [#572](https://github.com/bardesss/haelan/issues/572)
+
+
+### Bug Fixes
+
+* **android:** remember why a type was skipped across a restart ([#576](https://github.com/bardesss/haelan/issues/576)) ([97d65a4](https://github.com/bardesss/haelan/commit/97d65a4ca7b9d1037528a24033cfb790829cc9f4))
+
 ## [0.12.1](https://github.com/bardesss/haelan/compare/android-v0.12.0...android-v0.12.1) (2026-12-23)
 
 
