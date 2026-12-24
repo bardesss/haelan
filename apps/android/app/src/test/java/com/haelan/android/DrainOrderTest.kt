@@ -65,4 +65,14 @@ class DrainOrderTest {
             assertEquals(chunk.sortedBy { it.atMs }, chunk)
         }
     }
+
+    /** A size is a point's whole JSON, so measuring what is left again after every cut adds up. */
+    @Test
+    fun `a batch that is cut many times has every point measured once`() {
+        val apart = (0 until 50).map { Sample(start + it * 24L * 3_600_000L, 90) }
+        var measured = 0
+        val ready = SyncEngine.readyChunks(mutableListOf(), apart, false, { measured++; it.bytes }, { it.atMs })
+        assertEquals(49, ready.size)
+        assertEquals(50, measured)
+    }
 }
