@@ -1900,7 +1900,7 @@
         "partly": "Een dag lijkt deels gelogd als er minder dan {{share}}% van je gebruikelijke calorieën in staat, gemeten over de {{days}} dagen ervoor. Daar zijn minstens {{min}} gelogde dagen voor nodig, dus in het begin wordt niets gemarkeerd. Zo'n dag telt niet mee in de gemiddelden van je eten. Was de dag toch compleet, open hem dan en geef dat aan.",
         "oneApp": "Het eten van een dag komt uit één app. Log je op dezelfde dag in twee voedingsapps, dan telt er maar één mee, zodat geen maaltijd dubbel telt. De andere kies je in het bronmenu.",
         "shares": "De aandelen van eiwit, koolhydraten en vet zijn berekend uit de grammen: 4 kcal voor een gram eiwit of koolhydraten en 9 voor een gram vet. Ze kunnen afwijken van wat je voedingsapp laat zien.",
-        "yourself": "Deze pagina vergelijkt je alleen met jezelf, in je eigen eerdere periodes. Ze stelt geen doel en noemt niets goed of slecht."
+        "yourself": "Deze pagina vergelijkt je alleen met je eigen eerdere periodes. Ze stelt geen doel en noemt niets goed of slecht."
       },
       "caption": {
         "striped": "gestreept = lijkt deels gelogd",

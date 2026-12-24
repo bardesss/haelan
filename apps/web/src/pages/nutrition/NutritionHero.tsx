@@ -12,7 +12,7 @@ import { useIsPhone } from '../../ui/breakpoint.js'
 import { formatFigureValue } from '../detail/figureText.js'
 import { periodVerdictLine } from '../detail/periodText.js'
 import { EmphasisedText } from '../period/EmphasisedText.js'
-import { chartCaption, heroLines, intakeBars, stateLine } from './nutritionText.js'
+import { anyBarIn, chartCaption, heroLines, intakeBars, stateLine } from './nutritionText.js'
 import type { NutritionState } from './nutritionText.js'
 
 const HEIGHT = { wide: 260, phone: 210 } as const
@@ -54,7 +54,7 @@ export function NutritionHero({ data, state, overrides, comparing, onOpen, panel
   const figure = calories?.figure
   const verdict = figure === undefined ? null : periodVerdictLine(figure, language, t, { window: true })
   const lastYear = comparing && calories !== null && calories.lastYear.length > 0 ? calories.lastYear : null
-  const anyBar = bars.some((bar) => bar.value !== null)
+  const anyBar = anyBarIn(bars)
   const drawn = figure !== undefined && (anyBar || lastYear !== null)
   const weekly = calories !== null && calories.weeks !== null
   const caption = chartCaption({

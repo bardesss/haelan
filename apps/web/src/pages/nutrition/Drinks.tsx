@@ -9,7 +9,7 @@ import type { NutritionPeriodData } from '../../data/periodTypes.js'
 import type { StoredOverride } from '../../data/useAnnotations.js'
 import { formatFigureValue } from '../detail/figureText.js'
 import { periodVerdictLine } from '../detail/periodText.js'
-import { chartCaption, intakeBars, SEPARATOR } from './nutritionText.js'
+import { anyBarIn, chartCaption, intakeBars, SEPARATOR } from './nutritionText.js'
 
 const HEIGHT = 210
 
@@ -44,6 +44,7 @@ export function Drinks({ data, overrides, span, onOpen, panel }: {
 
   const { figure, weeks } = drinks
   const weekly = weeks !== null
+  const drawn = anyBarIn(bars)
   const label = t('nutrition.period.drinks.label')
   const caption = chartCaption({ striped: false, weekly, band: band !== null, lastYear: false }, t)
   return (
@@ -53,17 +54,23 @@ export function Drinks({ data, overrides, span, onOpen, panel }: {
         <span className="figure-row-unit">{t('nutrition.period.aDay')}</span>
       </p>
       <p id={verdictId} className="detail-verdict">{periodVerdictLine(figure, language, t, { window: true }) ?? t('glance.usual.none')}</p>
-      <div className="period-hero-strip drinks-chart">
-        <BasisContext.Provider value={verdictId}>
-          <DailyBarChart bars={bars} band={band} lastYear={null} axis={axis} height={HEIGHT} onOpen={onOpen} label={label}
-            format={(value) => formatFigureValue(figure, value, language, t)} />
-        </BasisContext.Provider>
-        <div className="period-hero-captions">
-          {caption !== '' && <p className="dash-caption">{caption}</p>}
-          <p className="dash-caption period-hero-hint">{t(weekly ? 'nutrition.period.hint.weekly' : 'nutrition.period.drinks.hint')}</p>
+      {(drawn || panel !== null) && (
+        <div className="period-hero-strip drinks-chart">
+          {drawn && (
+            <>
+              <BasisContext.Provider value={verdictId}>
+                <DailyBarChart bars={bars} band={band} lastYear={null} axis={axis} height={HEIGHT} onOpen={onOpen} label={label}
+                  format={(value) => formatFigureValue(figure, value, language, t)} />
+              </BasisContext.Provider>
+              <div className="period-hero-captions">
+                {caption !== '' && <p className="dash-caption">{caption}</p>}
+                <p className="dash-caption period-hero-hint">{t(weekly ? 'nutrition.period.hint.weekly' : 'nutrition.period.drinks.hint')}</p>
+              </div>
+            </>
+          )}
+          {panel !== null && <div className="period-hero-panel">{panel}</div>}
         </div>
-        {panel !== null && <div className="period-hero-panel">{panel}</div>}
-      </div>
+      )}
       <p className="dash-caption">
         {[t('nutrition.period.drinks.days', { count: figure.days }), t('nutrition.period.drinks.caption')].join(SEPARATOR)}
       </p>

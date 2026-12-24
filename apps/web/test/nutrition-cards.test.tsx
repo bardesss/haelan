@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { METRICS } from '@haelan/core/metrics'
 import { NUTRIENTS } from '../../../packages/core/src/api/nutrients.js'
+import { FIRST_NUTRIENTS as CORE_FIRST_NUTRIENTS } from '../../../packages/core/src/query/nutritionPeriod.js'
 import type { DailyBarChart } from '../src/charts/DailyBarChart.js'
 import type { Sparkline } from '../src/charts/Sparkline.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -19,7 +20,7 @@ import { HowNutritionWorks } from '../src/pages/nutrition/HowNutritionWorks.js'
 import { Macros, hasMacros } from '../src/pages/nutrition/Macros.js'
 import { Meals, hasMeals } from '../src/pages/nutrition/Meals.js'
 import { MoreNutrients, hasNutrients, NUTRIENTS_VISIBLE } from '../src/pages/nutrition/MoreNutrients.js'
-import { nutrientLabel } from '../src/pages/nutrition/labels.js'
+import { FIRST_NUTRIENTS, nutrientLabel } from '../src/pages/nutrition/labels.js'
 import * as fixtures from './fixtures/nutritionPeriod.js'
 
 let strips: ComponentProps<typeof Sparkline>[] = []
@@ -236,6 +237,19 @@ describe('drinks', () => {
     expect(seen('.dash-caption')[1]).toBe('tap a week for the figures')
   })
 
+  it('draws and explains no chart while every week is under three days', () => {
+    const { drinks } = NUTRITION_QUARTER
+    const data = { ...NUTRITION_QUARTER, drinks: { ...drinks, weeks: drinks.weeks.map((week) => ({ ...week, value: null, days: 1 })) } }
+    draw(drinksCard(data))
+    expect(seen('.drinks-value')).toEqual(['1.8 L a day'])
+    expect(charts).toEqual([])
+    expect(container.querySelector('.period-hero-strip')).toBeNull()
+    expect(seen('.dash-caption')).toEqual(['average of the 78 days with a drink logged · only drinks you logged count'])
+    draw(drinksCard(data, { panel: <p>the week</p> }))
+    expect(seen('.period-hero-panel')).toEqual(['the week'])
+    expect(charts).toEqual([])
+  })
+
   it('opens the bar that is pressed and holds the panel', () => {
     const onOpen = vi.fn()
     draw(drinksCard(MONTH, { onOpen, panel: <p>the day</p> }))
@@ -289,6 +303,10 @@ describe('more nutrients', () => {
     expect(names()).toEqual(['Fibre', 'Cholesterol', 'Copper', 'Iron', 'Phosphorus', 'Zinc'])
     draw(nutrientsCard(data, { expanded: true }), 'nl')
     expect(names()).toEqual(['Vezels', 'Cholesterol', 'Fosfor', 'IJzer', 'Koper', 'Zink'])
+  })
+
+  it('leads with the same six as the server', () => {
+    expect([...FIRST_NUTRIENTS]).toEqual(CORE_FIRST_NUTRIENTS)
   })
 
   it('names its days only under half of them', () => {
@@ -421,6 +439,7 @@ describe('how this works', () => {
     expect(seen('p').at(-1)).toBe('This page compares you only with yourself, in your own earlier periods. It sets no target and calls nothing good or bad.')
     draw(<HowNutritionWorks method={NUTRITION_MONTH.method} />, 'nl')
     expect(seen('h2')).toEqual(['Hoe dit werkt'])
+    expect(seen('p').at(-1)).toBe('Deze pagina vergelijkt je alleen met je eigen eerdere periodes. Ze stelt geen doel en noemt niets goed of slecht.')
   })
 })
 

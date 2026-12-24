@@ -2026,7 +2026,7 @@ button.week-bar-slot { cursor: pointer; }
 .night-row-link { display: block; color: inherit; text-decoration: none; break-inside: avoid; }
 .night-row-link:hover .night-row { background: var(--surface-hover); }
 .night-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-/* WeighIns.tsx: a night's row as a button, opening its panel under itself. */
+/* PanelRow.tsx (Weight's weigh-ins, Nutrition's food log): a night's row as a button, opening its panel under itself. */
 .weigh-in { position: relative; break-inside: avoid; border-bottom: 1px solid var(--border-subtle); }
 .weigh-in:last-child { border-bottom: 0; }
 .weigh-in-row {

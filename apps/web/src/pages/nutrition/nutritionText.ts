@@ -77,6 +77,9 @@ export function rowVerdict(figure: PeriodFigure, language: string, t: Translate)
   return periodVerdictLine(figure, language, t) ?? t('glance.usual.none')
 }
 
+/** Whether there is anything to draw, and so to explain: every bar can be a gap, as with only weeks of too few days. */
+export const anyBarIn = (bars: readonly DailyBar[]): boolean => bars.some((bar) => bar.value !== null)
+
 /** The period's Monday-to-Sunday weeks, clipped to it. */
 function weeksOf(from: string, to: string): { from: string, to: string }[] {
   const weeks: { from: string, to: string }[] = []

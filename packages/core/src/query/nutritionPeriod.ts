@@ -79,8 +79,8 @@ const MACRO_METRICS = ['protein', 'carbohydrates', 'total_fat'] as const
 const SALT = { key: 'salt', unit: 'grams', precision: 1 } as const
 /** Sodium in milligrams to salt in grams. */
 const saltOf = (sodium: number): number => sodium * 2.5 / 1000
-/** What leads the list. The rest follow by metric name, and the page sorts those by its own labels. */
-const FIRST_NUTRIENTS = ['dietary_fiber', 'sugar', 'saturated_fat', SALT.key, 'caffeine_intake', 'cholesterol']
+/** What leads the list. The rest follow by metric name, and the page sorts those by its own labels. It keeps these in labels.ts too, which a test compares. */
+export const FIRST_NUTRIENTS = ['dietary_fiber', 'sugar', 'saturated_fat', SALT.key, 'caffeine_intake', 'cholesterol']
 /** Under this, what the meals leave of a day is a binary fraction's remainder and not food. */
 const KCAL_DUST = 1e-6
 
