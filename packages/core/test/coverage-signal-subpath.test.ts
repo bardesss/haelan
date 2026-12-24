@@ -6,7 +6,7 @@ import { DATA_TYPES } from '../src/api/catalogue.ts'
 
 // The second browser-safe entry point, alongside ./metrics (metrics-subpath.test.ts carries that
 // one's guarantee, and the comment there explains why apps/web cannot depend on the barrel at
-// all). coverageSignal.ts is not import-free the way metrics.ts is: it reads DATA_TYPES off
+// all). coverageSignal.ts is not import-free the way sourceCadence.ts is: it reads DATA_TYPES off
 // catalogue.ts, so the guarantee here is a step further out and checked differently. catalogue.ts
 // itself imports exactly one thing, `import type { SampleAgg }`, and verbatimModuleSyntax
 // (tsconfig.base.json) forbids that clause from ever carrying a value, so a bundler erases the

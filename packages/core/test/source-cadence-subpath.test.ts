@@ -10,7 +10,7 @@ import { cadenceOf, MIN_REPORTING_DATES, STALE_FLOOR_DAYS } from '../src/api/sou
 // disagreed with the server about the same source on the same day is precisely the failure this
 // subpath exists to prevent.
 //
-// sourceCadence.ts is import-free, the same contract metrics.ts holds itself to, so the
+// sourceCadence.ts is import-free, the same contract nights.ts holds itself to, so the
 // allow-list below is empty rather than enumerated. It is arithmetic over dates and nothing else.
 
 const SUBPATH = './source-cadence'

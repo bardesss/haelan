@@ -661,6 +661,36 @@ describe('the companion ingest route for sessions', () => {
     expect(JSON.parse(rows[0]!.attrs)).toEqual({ name: 'Lentil soup', mealType: 'SNACK', kcal: 420, nutrients: {} })
   })
 
+  it('keeps the daily calories with a food the phone edits, moves and deletes', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const { db } = harness.app.haelan.instance
+    const upload = (day: string, kcal: number) => ingest(token, '/api/v1/p/p1/ingest/nutrition-log', {
+      dataPoints: [{
+        name: 'hc-food-1',
+        nutritionLog: {
+          interval: {
+            startTime: `${day}T10:00:00Z`, startUtcOffset: '7200s', endTime: `${day}T10:01:00Z`, endUtcOffset: '7200s',
+          },
+          energy: { kcal },
+        },
+      }],
+    })
+    const calories = () => db.select().from(schema.daily).all()
+      .filter((row) => row.source === 'merged').map((row) => [row.localDate, row.metric, row.value])
+
+    await upload('2026-08-18', 420)
+    expect(calories()).toEqual([['2026-08-18', 'nutrition', 420]])
+    await upload('2026-08-18', 400)
+    expect(calories()).toEqual([['2026-08-18', 'nutrition', 400]])
+    const moved = await upload('2026-08-19', 400)
+    expect(moved.json()).toMatchObject({ affected: { from: '2026-08-18', to: '2026-08-19' }, applied: true })
+    expect(calories()).toEqual([['2026-08-19', 'nutrition', 400]])
+    const removed = await ingest(token, '/api/v1/p/p1/ingest/nutrition-log/deletions', { recordIds: ['hc-food-1'] })
+    expect(removed.json()).toMatchObject({ rowsDeleted: 1, affected: { from: '2026-08-19', to: '2026-08-19' }, applied: true })
+    expect(calories()).toEqual([])
+  })
+
   it('archives, maps and lists an uploaded workout', async () => {
     harness = await withServer()
     const token = await harness.signIn()

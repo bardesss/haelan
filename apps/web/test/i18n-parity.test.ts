@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import nl from '../src/i18n/nl.json' with { type: 'json' }
 import { SEED_KINDS } from '@haelan/core/event-kinds'
+import { dataTypeForMetric } from '@haelan/core/metric-data-type'
+import { METRICS } from '@haelan/core/metrics'
 
 // A key present in one catalogue and missing from the other renders as the raw key to whoever
 // chose that language. This catches the missing half; nothing here can catch a wrong translation,
@@ -58,6 +60,19 @@ describe('the message catalogues', () => {
     for (const [locale, catalogue] of [['en', en], ['nl', nl]] as const) {
       const kinds = catalogue.annotate.event.kinds as Record<string, string>
       for (const kind of SEED_KINDS) expect(kinds[kind], `${locale}: annotate.event.kinds.${kind}`).toBeTypeOf('string')
+    }
+  })
+
+  // Keyed on the metrics for the same reason, and each name its own: folate and folic acid are two
+  // nutrients, and a list naming both alike would not say which is which.
+  it('name every food and drink metric in both languages, no two alike', () => {
+    const metrics = Object.keys(METRICS)
+      .filter((metric) => ['nutrition-log', 'hydration-log'].includes(dataTypeForMetric(metric) ?? ''))
+    expect(metrics).toContain('nutrition_breakfast')
+    for (const [locale, catalogue] of [['en', en], ['nl', nl]] as const) {
+      const names = catalogue.records.metric as Record<string, string>
+      for (const metric of metrics) expect(names[metric], `${locale}: records.metric.${metric}`).toBeTypeOf('string')
+      expect(new Set(Object.values(names)).size, locale).toBe(Object.keys(names).length)
     }
   })
 

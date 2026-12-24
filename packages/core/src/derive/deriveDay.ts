@@ -17,6 +17,7 @@ import type { ExerciseSessionLike } from './exercise.ts'
 import { deriveCardioLoadDay } from './cardioLoad.ts'
 import { deriveWorkoutZonesDay } from './workoutZones.ts'
 import { deriveActivityBandsDay, expandBandExclusions, mergeActivityBandsDay } from './activityBands.ts'
+import { deriveFoodDay, expandFoodExclusions } from './food.ts'
 
 export interface DeriveDayInput {
   personId: string
@@ -200,6 +201,19 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
     overlapRatio: input.overlapRatio,
   })
 
+  const foodRows = tx.select().from(sessions).where(and(
+    eq(sessions.personId, input.personId),
+    eq(sessions.localDate, input.localDate),
+    eq(sessions.kind, 'food'),
+  )).all()
+  const keptFood = new Set(applyToSessions(foodRows, personOverrides).map((kept) => kept.id))
+  const food = deriveFoodDay({
+    personId: input.personId,
+    localDate: input.localDate,
+    entries: foodRows.filter((row) => keptFood.has(row.id)),
+    priority: input.priority,
+  })
+
   const excluded = excludedMetrics(personOverrides, input.localDate)
 
   // Zone minutes for a day whose sources sent none, from the workouts' own heart rate. Before the
@@ -226,12 +240,13 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
   })
 
   // Widened so an excluded level or an excluded peak total takes its overlap rows with it - see
-  // expandBandExclusions's own comment. Only the band rows need the wider set: cardioLoad already
-  // saw the unwidened `excluded` above, and every other family here has no such sibling to chase.
+  // expandBandExclusions's own comment - and excluded calories take the day's other food figures.
+  // Only those two families need the wider set: cardioLoad already saw the unwidened `excluded`
+  // above, and every other family here has no such sibling to chase.
   const rows = applyToDay(
     [...derived, ...merged, ...perSourceSleep, ...mergedSleep, ...perSourceBands, ...mergedBands,
-      ...perSourceExercise, ...mergedExercise, ...workoutZones, ...cardioLoad],
-    expandBandExclusions(excluded),
+      ...perSourceExercise, ...mergedExercise, ...workoutZones, ...cardioLoad, ...food],
+    expandFoodExclusions(expandBandExclusions(excluded)),
   )
 
   // Everything we derive for this day goes, then comes back. Provider rows are excluded

@@ -5,7 +5,7 @@ import { baselineWindow, BASELINE_WINDOW_DAYS } from '../src/query/baseline.ts'
 
 // The fourth browser-safe entry point, alongside ./metrics, ./coverage-signal and ./target-key
 // (metrics-subpath.test.ts's own comment explains why apps/web cannot depend on the barrel at
-// all). baseline.ts is not import-free the way metrics.ts is, and it is two hops rather than one:
+// all). baseline.ts is not import-free the way sourceCadence.ts is, and it is two hops rather than one:
 // it imports shiftLocalDate from ../derive/localDay.ts and INSIGHT_MIN_DAY_FRACTION from
 // ./insights.ts, and both of those import nothing at all, the same shape target-key-subpath.
 // test.ts's own two-hop check takes for ConfigError/errors.ts. Added so apps/web's useBaseline
