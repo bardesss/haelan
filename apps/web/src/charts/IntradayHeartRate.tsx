@@ -622,7 +622,9 @@ export function IntradayHeartRate({
       } : {
         columns: [
           t('charts.columns.time'), t('charts.columns.source'),
-          t('charts.columns.minimum'), t('charts.columns.mean'), t('charts.columns.maximum'),
+          { name: t('charts.columns.minimum'), short: t('charts.columns.minimumShort') },
+          { name: t('charts.columns.mean'), short: t('charts.columns.meanShort') },
+          { name: t('charts.columns.maximum'), short: t('charts.columns.maximumShort') },
           t('charts.columns.note'),
         ],
         // The note column carries only "excluded", never a reason: unlike a day_metric exclusion

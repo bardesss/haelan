@@ -97,21 +97,20 @@ export function NotesList({ range }: { range: AnnotationRange }) {
         : rows.length === 0 ? (
           <EmptyState title={t('notes.empty.title')} detail={t('notes.empty.detail')} />
         ) : (
-          // In a scroller of its own: five columns and a Remove button are wider than a phone's card
-          // in some languages, and the table scrolling inside the card beats the page scrolling.
+          // A block per row on a phone, and the roles stated for it, both as OverrideList.tsx has them.
           <div className="table-scroll">
-            <table className="override-table">
+            <table className="override-table stacked-table notes-table" role="table">
               <caption className="sr-only">{t('notes.list.title')}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t('notes.columns.date')}</th>
-                  <th scope="col">{t('notes.columns.kind')}</th>
-                  <th scope="col">{t('notes.columns.text')}</th>
-                  <th scope="col">{t('notes.columns.value')}</th>
-                  <th scope="col"><span className="sr-only">{t('notes.columns.remove')}</span></th>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">{t('notes.columns.date')}</th>
+                  <th scope="col" role="columnheader">{t('notes.columns.kind')}</th>
+                  <th scope="col" role="columnheader">{t('notes.columns.text')}</th>
+                  <th scope="col" role="columnheader">{t('notes.columns.value')}</th>
+                  <th scope="col" role="columnheader"><span className="sr-only">{t('notes.columns.remove')}</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {rows.map((row) => {
                   const date = formatLocalDate(row.localDate, i18n.language)
                   const isEvent = row.eventId !== null
@@ -119,14 +118,14 @@ export function NotesList({ range }: { range: AnnotationRange }) {
                     ? removeEvent.isPending && removeEvent.variables?.eventId === row.eventId
                     : removeNote.isPending && removeNote.variables?.localDate === row.localDate
                   return (
-                    <tr key={row.id}>
-                      <td>{date}</td>
-                      <td>{row.kind ?? ''}</td>
-                      <td>{row.text}</td>
-                      <td className="notes-value">
+                    <tr key={row.id} role="row">
+                      <td role="cell" className="notes-date">{date}</td>
+                      <td role="cell" className="notes-kind">{row.kind ?? ''}</td>
+                      <td role="cell" className="notes-text">{row.text}</td>
+                      <td role="cell" className="notes-value">
                         {row.value === null ? '' : formatEventValue(row.value, i18n.language)}
                       </td>
-                      <td>
+                      <td role="cell" className="notes-remove">
                         <button type="button" className="button"
                           aria-label={isEvent
                             ? t('notes.removeAria', { kind: row.kind, date })

@@ -187,8 +187,11 @@ export function Spo2Range({ days, annotations, excluded, label, through, onPoint
     <ChartFigure label={label} host={host} style={style} tap={tap}
       table={{
         columns: [
-          t(weekly ? 'charts.columns.week' : 'charts.columns.date'), t('charts.columns.minimum'), t('charts.columns.mean'),
-          t('charts.columns.maximum'), t('charts.columns.count'), t('charts.columns.note'),
+          t(weekly ? 'charts.columns.week' : 'charts.columns.date'),
+          { name: t('charts.columns.minimum'), short: t('charts.columns.minimumShort') },
+          { name: t('charts.columns.mean'), short: t('charts.columns.meanShort') },
+          { name: t('charts.columns.maximum'), short: t('charts.columns.maximumShort') },
+          t('charts.columns.count'), t('charts.columns.note'),
         ],
         rows: told.map((d) => {
           const isExcluded = excluded.includes(d.date)
