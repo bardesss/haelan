@@ -3,7 +3,7 @@ import type { DbOrTx } from '../db/open.ts'
 import { people, sourceAliases, sources } from '../db/schema/index.ts'
 import { ConfigError } from '../errors.ts'
 import { localDateOf } from '../sync/localDate.ts'
-import { defaultNamesOf, englishDefaultName, knownAppOf } from '../api/sourceNames.ts'
+import { defaultNamesOf, englishDefaultName } from '../api/sourceNames.ts'
 import type { DefaultName } from '../api/sourceNames.ts'
 import { getSource } from './sources.ts'
 
@@ -20,24 +20,26 @@ export interface NamedSource {
   /** What this person called it, or null if they never did. */
   alias: string | null
   /**
-   * What every surface shows. Resolved here so no client reimplements the chain. For a known app
-   * with no alias this is the English default (sourceNames.ts), which is what an MCP tool, an
-   * export and any client without a reader's language print.
+   * What every surface shows. Resolved here so no client reimplements the chain. With no
+   * alias, a known app or a source that shares its name with another has its English default here
+   * (sourceNames.ts), which is what an MCP tool, an export and any client without a reader's
+   * language print.
    */
   name: string
   kind: 'device' | 'app' | 'manual'
   createdAtMs: number
   /**
-   * The known app's default this source has, so the web can say it in the reader's language. Null
-   * for a source that is not a known app, where `name` is the whole answer. Still set beside an
-   * alias, for Settings' placeholder (see DefaultName); every reader checks `alias` first, the order
-   * nameFor itself follows.
+   * The default name this source has as a known app or as one of several sources with one name, so
+   * the web can say it in the reader's language. Null for any other source, where `name` is the
+   * whole answer. Still set beside an alias, for Settings' placeholder (see DefaultName); every
+   * reader checks `alias` first, the order nameFor itself follows.
    */
   defaultName: DefaultName | null
 }
 
 /**
- * Alias, then a known app's readable default, then the provider's own name, then the id.
+ * Alias, then the readable default (a known app, or a name two sources share), then the provider's
+ * own name, then the id.
  *
  * The last step is not dead code: `display_name` is not null, but nothing stops a provider from
  * sending an empty one, and an option rendering as blank is worse than one rendering as a hex id.
@@ -65,8 +67,8 @@ export function nameFor(input: {
  *
  * `timezone` is for a caller that has already read the person (describe, the routes that compute
  * the person's today): this read sits behind every page's source picker, so it should not repeat a
- * lookup its caller just made. Without it, the zone is read here - and only when some source is a
- * known app, since nothing else needs a date at all.
+ * lookup its caller just made. Without it, the zone is read here - and only when some name needs a
+ * first-seen date.
  */
 export function namedSourcesOf(db: DbOrTx, personId: string, timezone?: string): NamedSource[] {
   const rows = db.select({
@@ -88,20 +90,16 @@ export function namedSourcesOf(db: DbOrTx, personId: string, timezone?: string):
     .all()
   if (rows.length === 0) return []
 
-  // Only known apps can earn a default, so only they need a first-seen date, and a person with
-  // none of them costs no people read and no date formatting.
-  const candidates = rows.filter((row) => knownAppOf(row) !== null)
-  let defaults = new Map<string, DefaultName>()
-  if (candidates.length > 0) {
-    // UTC for a person row that is somehow missing: the sources exist, so their names must still
-    // resolve, and a date one day off in the rare disambiguation suffix is the whole cost.
-    const zone = timezone ?? db.select({ timezone: people.timezone }).from(people)
-      .where(eq(people.id, personId)).get()?.timezone ?? 'UTC'
-    defaults = defaultNamesOf(candidates.map((row) => ({
-      id: row.id, displayName: row.displayName, kind: row.kind, alias: row.alias,
-      firstSeenDate: localDateOf(row.createdAtMs, zone),
-    })))
-  }
+  // Most names carry no date, so the zone is read the first time one does. UTC for a person row
+  // that is somehow missing: the sources exist, so their names must still resolve, and a date one
+  // day off in the rare disambiguation suffix is the whole cost.
+  let zone = timezone
+  const zoneOf = (): string => (zone ??= db.select({ timezone: people.timezone }).from(people)
+    .where(eq(people.id, personId)).get()?.timezone ?? 'UTC')
+  const defaults = defaultNamesOf(rows.map((row) => ({
+    id: row.id, displayName: row.displayName, kind: row.kind, alias: row.alias,
+    get firstSeenDate() { return localDateOf(row.createdAtMs, zoneOf()) },
+  })))
 
   return rows.map((row) => {
     const defaultName = defaults.get(row.id) ?? null

@@ -135,7 +135,116 @@ describe('defaultNamesOf', () => {
   })
 })
 
+// Issue 591: two sources of one platform that name no device or app share a display name.
+describe('defaultNamesOf, for two sources with one name', () => {
+  it('marks the hand-logged one and leaves the measuring one its name', () => {
+    const names = defaultNamesOf([
+      row({ id: 'app', displayName: 'FITBIT' }),
+      row({ id: 'hand', displayName: 'FITBIT', kind: 'manual' }),
+    ])
+    expect(names.get('hand')).toEqual({ key: null, plain: 'FITBIT', byHand: true, since: null, tag: null })
+    expect(names.has('app')).toBe(false)
+  })
+
+  it('does the same beside a device and for a known app', () => {
+    const names = defaultNamesOf([
+      row({ id: 'watch', displayName: 'Pixel Watch 4', kind: 'device' }),
+      row({ id: 'watchHand', displayName: 'Pixel Watch 4', kind: 'manual' }),
+      row({ id: 'phone', displayName: 'com.haelan.android' }),
+      row({ id: 'phoneHand', displayName: 'com.haelan.android', kind: 'manual' }),
+    ])
+    expect(names.has('watch')).toBe(false)
+    expect(names.get('watchHand')).toEqual({ key: null, plain: 'Pixel Watch 4', byHand: true, since: null, tag: null })
+    expect(names.get('phone')).toEqual({ key: 'haelanPhone', since: null, tag: null })
+    expect(names.get('phoneHand')).toEqual({ key: 'haelanPhone', byHand: true, since: null, tag: null })
+  })
+
+  it('leaves a hand-logged source that shares its name with nothing alone', () => {
+    expect(defaultNamesOf([
+      row({ id: 'hand', displayName: 'FITBIT', kind: 'manual' }),
+      row({ id: 'watch', displayName: 'Pixel Watch 4', kind: 'device' }),
+    ]).size).toBe(0)
+  })
+
+  it('tells two hand-logged sources apart by date, and by id on one date', () => {
+    const dated = defaultNamesOf([
+      row({ id: 'a', displayName: 'FITBIT', kind: 'manual', firstSeenDate: '2026-09-04' }),
+      row({ id: 'b', displayName: 'FITBIT', kind: 'manual', firstSeenDate: '2026-09-12' }),
+    ])
+    // Both are logged by hand, so saying it would not tell them apart.
+    expect(dated.get('a')).toEqual({ key: null, plain: 'FITBIT', since: '2026-09-04', tag: null })
+    expect(dated.get('b')).toEqual({ key: null, plain: 'FITBIT', since: '2026-09-12', tag: null })
+
+    const sameDay = defaultNamesOf([
+      row({ id: 'aaaa1111', displayName: 'FITBIT', kind: 'manual' }),
+      row({ id: 'bbbb2222', displayName: 'FITBIT', kind: 'manual' }),
+    ])
+    expect([...sameDay.values()].map((n) => n.tag)).toEqual(['aaaa', 'bbbb'])
+  })
+
+  it('dates two of the same kind, and a device beside an app', () => {
+    const names = defaultNamesOf([
+      row({ id: 'a', displayName: 'Pixel Watch 4', kind: 'device', firstSeenDate: '2026-09-04' }),
+      row({ id: 'b', displayName: 'Pixel Watch 4', kind: 'device', firstSeenDate: '2026-09-12' }),
+      row({ id: 'c', displayName: 'FITBIT', kind: 'device', firstSeenDate: '2026-09-04' }),
+      row({ id: 'd', displayName: 'FITBIT', kind: 'app', firstSeenDate: '2026-09-12' }),
+    ])
+    expect(names.get('a')).toEqual({ key: null, plain: 'Pixel Watch 4', since: '2026-09-04', tag: null })
+    expect(names.get('b')).toEqual({ key: null, plain: 'Pixel Watch 4', since: '2026-09-12', tag: null })
+    expect(names.get('c')).toEqual({ key: null, plain: 'FITBIT', since: '2026-09-04', tag: null })
+    expect(names.get('d')).toEqual({ key: null, plain: 'FITBIT', since: '2026-09-12', tag: null })
+  })
+
+  it('dates only the hand-logged ones when one app has two of them beside it', () => {
+    const names = defaultNamesOf([
+      row({ id: 'app', displayName: 'FITBIT' }),
+      row({ id: 'a', displayName: 'FITBIT', kind: 'manual', firstSeenDate: '2026-09-04' }),
+      row({ id: 'b', displayName: 'FITBIT', kind: 'manual', firstSeenDate: '2026-09-12' }),
+    ])
+    expect(names.has('app')).toBe(false)
+    expect(names.get('a')).toEqual({ key: null, plain: 'FITBIT', byHand: true, since: '2026-09-04', tag: null })
+    expect(names.get('b')).toEqual({ key: null, plain: 'FITBIT', byHand: true, since: '2026-09-12', tag: null })
+  })
+
+  it('leaves both alone once either is renamed, and keeps the mark for the empty name field', () => {
+    const appRenamed = defaultNamesOf([
+      row({ id: 'app', displayName: 'FITBIT', alias: 'My tracker' }),
+      row({ id: 'hand', displayName: 'FITBIT', kind: 'manual' }),
+    ])
+    expect(appRenamed.size).toBe(0)
+    const handRenamed = defaultNamesOf([
+      row({ id: 'app', displayName: 'FITBIT' }),
+      row({ id: 'hand', displayName: 'FITBIT', kind: 'manual', alias: 'Food diary' }),
+    ])
+    expect(handRenamed.has('app')).toBe(false)
+    expect(handRenamed.get('hand')).toEqual({ key: null, plain: 'FITBIT', byHand: true, since: null, tag: null })
+  })
+
+  // A chosen name stays as it is, so the source that merely came with that name gives way.
+  it('tells a source apart from another one somebody gave the same name', () => {
+    const names = defaultNamesOf([
+      row({ id: 'watch', displayName: 'Pixel Watch 4', kind: 'device', alias: 'FITBIT' }),
+      row({ id: 'hand', displayName: 'FITBIT', kind: 'manual' }),
+    ])
+    expect(names.has('watch')).toBe(false)
+    expect(names.get('hand')).toEqual({ key: null, plain: 'FITBIT', byHand: true, since: null, tag: null })
+
+    const app = defaultNamesOf([
+      row({ id: 'watch', displayName: 'Pixel Watch 4', kind: 'device', alias: 'FITBIT' }),
+      row({ id: 'app', displayName: 'FITBIT' }),
+    ])
+    expect(app.get('app')).toEqual({ key: null, plain: 'FITBIT', since: '2026-09-04', tag: null })
+  })
+})
+
 describe('englishDefaultName', () => {
+  it('says a hand-logged source is entered by hand, before its date', () => {
+    expect(englishDefaultName({ key: null, plain: 'FITBIT', byHand: true, since: null, tag: null }))
+      .toBe('FITBIT, entered by hand')
+    expect(englishDefaultName({ key: 'haelanPhone', byHand: true, since: '2026-09-04', tag: 'aaaa' }))
+      .toBe('Haelan (phone), entered by hand, since 4 Sep 2026 (aaaa)')
+  })
+
   it('says the default, its date and its tag in full', () => {
     expect(englishDefaultName({ key: 'haelanPhone', since: null, tag: null })).toBe('Haelan (phone)')
     expect(englishDefaultName({ key: 'openScale', since: null, tag: null })).toBe('openScale')
@@ -203,6 +312,25 @@ describe('namedSourcesOf', () => {
     namedSourcesOf(test.db, 'p1')
     expect(selects).toHaveBeenCalledTimes(1)
     selects.mockRestore()
+  })
+
+  it('tells a hand-logged source from the app it shares a name with, with no date to look up', () => {
+    test.db.delete(sources).run()
+    test.db.insert(sources).values([
+      { id: 'app', personId: 'p1', externalId: 'FITBIT', displayName: 'FITBIT', kind: 'app', createdAtMs: 1 },
+      { id: 'hand', personId: 'p1', externalId: 'FITBIT:MANUAL', displayName: 'FITBIT', kind: 'manual', createdAtMs: 2 },
+    ]).run()
+    const selects = vi.spyOn(test.db, 'select')
+    expect(names()).toEqual({ app: 'FITBIT', hand: 'FITBIT, entered by hand' })
+    expect(selects).toHaveBeenCalledTimes(1)
+    selects.mockRestore()
+    // Read, not written: a rebuild makes these rows again from the archive.
+    expect(test.db.select().from(sources).all().map((s) => s.displayName)).toEqual(['FITBIT', 'FITBIT'])
+
+    // Another person's source of the same name is no reason to mark this one.
+    seedPerson(test.db, 'p2')
+    test.db.insert(sources).values({ id: 'p2hand', personId: 'p2', externalId: 'FITBIT:MANUAL', displayName: 'FITBIT', kind: 'manual', createdAtMs: 3 }).run()
+    expect(namedSourcesOf(test.db, 'p2').map((s) => s.name)).toEqual(['FITBIT'])
   })
 
   it('takes the timezone from the caller and names exactly as if it had read it', () => {

@@ -5,20 +5,27 @@ export type ConnectionKind = 'google' | 'phone'
 export type ConnectionProblem = 'revoked' | 'credentials_unreadable' | 'sync_failed' | 'missing_permission' | 'phone_quiet'
 
 /**
- * A known app's default name, as `name` was built from it. Structurally the DefaultName in
- * sourceNames.ts, restated rather than imported because this module is import-free (see
- * status-panel-subpath.test.ts); `key` is widened to string for the same reason, and the web reads
- * it through the `sourceNames.default.<key>` catalogue entries either way.
+ * A default name, for a known app or a source that shares its name with another, as `name` was
+ * built from it. Structurally the DefaultName in sourceNames.ts, restated rather than imported
+ * because this module is import-free (see status-panel-subpath.test.ts); `key` is widened to string
+ * for the same reason, and the web reads it through the `sourceDefaults.<key>` catalogue entries
+ * either way.
  */
-export interface StatusDefaultName { key: string, since: string | null, tag: string | null }
+export interface StatusDefaultName {
+  key: string | null
+  plain?: string
+  byHand?: boolean
+  since: string | null
+  tag: string | null
+}
 
 export interface StatusDevice {
   sourceId: string
   /** The English name every non-web reader gets: alias, known-app default, display name, id. */
   name: string
   /**
-   * Set when `name` is a known app's default, so the panel can say it in the reader's language.
-   * composeStatus always sets it; optional because the web reads this type too, and the demo's
+   * Set when `name` is a default name rather than the provider's own, so the panel can say it in
+   * the reader's language. composeStatus always sets it; optional because the web reads this type too, and the demo's
    * captured /api/status predates the field until it is next regenerated - absent reads as null.
    */
   defaultName?: StatusDefaultName | null
