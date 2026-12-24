@@ -136,6 +136,15 @@ function movingMinutes(
 }
 
 /**
+ * The median of a non-empty list sorted low to high; an even count takes the mean of the middle two.
+ * Here and not in a file of its own, because this module reaches the browser bundle and imports nothing.
+ */
+export function medianOf(sorted: readonly number[]): number {
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+}
+
+/**
  * Steps per minute from raw step rows inside the workout, only when their median spacing is ≤ 60 s;
  * smoothed by a 3-minute centred mean. Null otherwise.
  *
@@ -153,9 +162,7 @@ export function cadenceSeries(rows: readonly { utcMs: number, value: number }[],
   const inside = rows.filter((r) => Math.floor(r.utcMs / MINUTE_MS) >= startMinute && r.utcMs < endMs).sort((a, b) => a.utcMs - b.utcMs)
   if (inside.length < 2) return null
   const spacings = inside.slice(1).map((r, i) => r.utcMs - inside[i]!.utcMs).sort((a, b) => a - b)
-  const mid = Math.floor(spacings.length / 2)
-  const median = spacings.length % 2 === 1 ? spacings[mid]! : (spacings[mid - 1]! + spacings[mid]!) / 2
-  if (median > CADENCE_MAX_SPACING_MS) return null
+  if (medianOf(spacings) > CADENCE_MAX_SPACING_MS) return null
   const steps = new Map<number, number>()
   for (const r of inside) {
     const minute = Math.floor(r.utcMs / MINUTE_MS) - startMinute

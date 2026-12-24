@@ -1,18 +1,13 @@
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { minDate, weeksIn } from './periodBounds.ts'
 import type { DateSpan } from './periodBounds.ts'
+import { medianOf } from './workoutThrough.ts'
 
 /**
  * Which days of a food log count. A day somebody stopped logging halfway looks like a light day,
  * so it is judged against their own earlier days and left out when it falls far short of them.
  */
 export const LOGGED_DAYS = { windowDays: 60, minDays: 14, share: 0.5, weekMinDays: 3, burnedShare: 0.7 } as const
-
-/** Of a non-empty list sorted low to high; an even count takes the mean of the middle two. */
-function medianOf(sorted: readonly number[]): number {
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
-}
 
 /**
  * The days under half the median of the calories logged in the 60 days before them. A day of 0 kcal

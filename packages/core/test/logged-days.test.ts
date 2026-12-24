@@ -120,8 +120,8 @@ describe('sharesOf', () => {
     expect(sharesOf(85, 252, 81)).toEqual({ protein: 16, carbs: 49, fat: 35 })
   })
 
-  it('hands leftover points to the largest remainders', () => {
-    // 4, 4 and 9 kcal: a third each, so the first in order takes the odd point.
+  it('gives a leftover point to the first in order when the remainders tie', () => {
+    // 36 kcal from each, so a third each.
     expect(sharesOf(9, 9, 4)).toEqual({ protein: 34, carbs: 33, fat: 33 })
   })
 

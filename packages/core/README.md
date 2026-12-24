@@ -205,9 +205,12 @@ one instant, across every aggregate of that minute, because the person corrected
 than one of its three summaries. Session scope excludes a session; a session correction is
 refused rather than applied, because a night derives eleven figures and one number cannot say
 which of them it means, and setting `sleep_asleep_minutes` alone would leave the stage totals no
-longer summing to it. Day metric scope excludes only: a corrected day figure has no source and
-nothing per source to be inspected against, and `OverrideStore.put` rejects a correcting day
-metric override rather than storing something no derivation would apply. `OverrideStore.remove`
+longer summing to it. Day metric scope excludes and never corrects: a corrected day figure has no
+source and nothing per source to be inspected against, and `OverrideStore.put` rejects a correcting
+day metric override rather than storing something no derivation would apply. A day of `nutrition` can
+also be confirmed, which says its food log was complete and changes no figure: it only keeps the
+day from being taken for a partly logged one. Such a day holds one override at a time, so a new one
+there replaces the earlier one. `OverrideStore.remove`
 takes `{personId, id, nowMs}`, not a bare id: a review found that an id alone let one person delete
 another person's override, since an id is not a secret, and the fix scopes removal to the caller's
 own person as well as the id.
