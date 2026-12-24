@@ -3,6 +3,7 @@ import type { SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { companionDeletions, companionRecordSamples, samples, sessions } from '../db/schema/index.ts'
+import { recordIdsOf } from '../api/mapSamples.ts'
 import type { SampleRow } from '../api/mapSamples.ts'
 import { dataTypeById } from '../api/catalogue.ts'
 import type { DataType } from '../api/catalogue.ts'
@@ -79,16 +80,17 @@ export class CompanionRecords {
       recordId: string, metric: string, metricRef: number, sourceRef: number, first: number, last: number,
     }>()
     for (const row of rows) {
-      if (row.recordId === undefined) continue
-      const metricRef = keys.metricRef(row.metric)
-      const sourceRef = keys.sourceRef(row.sourceId)
-      const key = `${row.recordId}\u0000${metricRef}\u0000${sourceRef}`
-      const span = spans.get(key)
-      if (span) {
-        span.first = Math.min(span.first, row.utcMs)
-        span.last = Math.max(span.last, row.utcMs)
-      } else {
-        spans.set(key, { recordId: row.recordId, metric: row.metric, metricRef, sourceRef, first: row.utcMs, last: row.utcMs })
+      for (const recordId of recordIdsOf(row)) {
+        const metricRef = keys.metricRef(row.metric)
+        const sourceRef = keys.sourceRef(row.sourceId)
+        const key = `${recordId}\u0000${metricRef}\u0000${sourceRef}`
+        const span = spans.get(key)
+        if (span) {
+          span.first = Math.min(span.first, row.utcMs)
+          span.last = Math.max(span.last, row.utcMs)
+        } else {
+          spans.set(key, { recordId, metric: row.metric, metricRef, sourceRef, first: row.utcMs, last: row.utcMs })
+        }
       }
     }
     if (spans.size === 0) return { rowsDeleted: 0, localDates: [] }

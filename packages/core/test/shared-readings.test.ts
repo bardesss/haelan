@@ -293,3 +293,48 @@ describe('an upload that puts back what a deletion took', () => {
     expect(h.archivedRows()).toBe(rows)
   })
 })
+
+describe('two heart rate records in one minute of one upload', () => {
+  const at = (time: string) => `2026-08-17T06:${time}Z`
+  // Record a ends and record b starts in minute 1.
+  const both: Parameters<Household['upload']>[0] = [
+    ['a', { at: at('00:00'), value: 60 }], ['a', { at: at('01:00'), value: 62 }],
+    ['b', { at: at('01:30'), value: 80 }], ['b', { at: at('02:00'), value: 82 }],
+  ]
+  const [first, shared, last] = ['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 71', '0 2026-08-17T06:02 82']
+
+  it.each([
+    ['the first', ['a'], [shared, last]], ['the second', ['b'], [first, shared]],
+    ['both at once', ['a', 'b'], []],
+  ])('deleting %s takes the shared minute only when no record is left on it', (_, ids, left) => {
+    open('heart-rate')
+    h.upload(both)
+    h.phoneDeletes(...ids)
+    expect(h.readings()).toEqual(left)
+    h.expectRebuildEqualsLive()
+  })
+
+  it('deleting one after the other takes the shared minute with the last', () => {
+    open('heart-rate')
+    h.upload(both)
+    h.phoneDeletes('a')
+    h.expectRebuildEqualsLive()
+    h.phoneDeletes('b')
+    expect(h.readings()).toEqual([])
+    h.expectRebuildEqualsLive()
+  })
+
+  // Nothing links the reading without an id, so nothing else would keep it.
+  it.each<[string, Parameters<Household['upload']>[0]]>([
+    ['before', [[null, { at: at('01:00'), value: 60 }], ['a', { at: at('01:30'), value: 80 }]]],
+    ['after', [['a', { at: at('01:00'), value: 80 }], [null, { at: at('01:30'), value: 60 }]]],
+  ])(
+    'a minute that also holds a reading without an id %s it stays when the record goes', (_, sent) => {
+      open('heart-rate')
+      h.upload(sent)
+      h.phoneDeletes('a')
+      expect(h.readings()).toEqual(['0 2026-08-17T06:01 70'])
+      h.expectRebuildEqualsLive()
+    },
+  )
+})

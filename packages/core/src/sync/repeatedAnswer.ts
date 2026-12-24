@@ -3,6 +3,7 @@ import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { DELETION_CHECKED_TYPES } from '../api/catalogue.ts'
 import type { DataType } from '../api/catalogue.ts'
+import { recordIdsOf } from '../api/mapSamples.ts'
 import type { SampleRow } from '../api/mapSamples.ts'
 import { companionRecordSamples, samples } from '../db/schema/index.ts'
 import type { Deletion } from '../store/companionRecords.ts'
@@ -73,13 +74,14 @@ function changesReadings(
   const spans = new Map<string, { row: SampleRow, recordId: string, first: number, last: number }>()
   for (const row of rows) {
     last.set(`${row.sourceId}\u0000${row.metric}\u0000${row.agg}\u0000${row.utcMs}`, row)
-    if (row.recordId === undefined) continue
-    const key = `${row.recordId}\u0000${row.metric}\u0000${row.sourceId}`
-    const span = spans.get(key)
-    if (span) {
-      span.first = Math.min(span.first, row.utcMs)
-      span.last = Math.max(span.last, row.utcMs)
-    } else spans.set(key, { row, recordId: row.recordId, first: row.utcMs, last: row.utcMs })
+    for (const recordId of recordIdsOf(row)) {
+      const key = `${recordId}\u0000${row.metric}\u0000${row.sourceId}`
+      const span = spans.get(key)
+      if (span) {
+        span.first = Math.min(span.first, row.utcMs)
+        span.last = Math.max(span.last, row.utcMs)
+      } else spans.set(key, { row, recordId, first: row.utcMs, last: row.utcMs })
+    }
   }
 
   // Prepared once per call and not per row, for the reason runJob's insert gives.
