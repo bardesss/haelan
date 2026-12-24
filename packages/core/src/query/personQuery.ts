@@ -75,9 +75,9 @@ import { readNutritionPeriod } from './nutritionPeriod.ts'
 import type { NutritionPeriod, NutritionPeriodInput } from './nutritionPeriod.ts'
 import { readNutritionDay } from './nutritionDay.ts'
 import type { NutritionDay, NutritionDayInput } from './nutritionDay.ts'
-import { readFoodCounts, readFoodsOn, readLastIntakeDate, readStoredIntake } from './foodEntries.ts'
+import { hasDrinksOut, readDrinks, readFoodCounts, readFoodsOn, readLastIntakeDate, readStoredIntake } from './foodEntries.ts'
+import type { LoggedDrink, LoggedFood } from './foodEntries.ts'
 import type { StoredIntake } from './foodEntries.ts'
-import type { FoodAttrs } from '../api/mapFood.ts'
 import { readHealthEvents } from './healthEvents.ts'
 import type { HealthEvent } from './healthEvents.ts'
 import { periodBounds, PERIOD_RANGES } from './periodBounds.ts'
@@ -437,14 +437,31 @@ export class PersonQuery {
     return dayOverrideIdsOf(this.#db, { personId: this.#personId, metric, action: 'confirm' })
   }
 
-  /** The foods of one day, in the order they were logged, from the source that day is counted from. */
-  foodsOn(input: { localDate: string, source?: string }): FoodAttrs[] {
+  /** The foods of one day, in the order they were logged, from the source that day is counted from; those thrown out by themselves are marked. */
+  foodsOn(input: { localDate: string, source?: string }): LoggedFood[] {
     requireDate('localDate', input.localDate)
     requireSource(this.#db, this.#personId, input.source, [])
     return readFoodsOn(this.#db, { personId: this.#personId, ...input })
   }
 
-  /** How many foods each day has, from the source that day is counted from. A day without any is absent. */
+  /** The drinks of one day that count towards it, in the order they were drunk; those thrown out by themselves are marked. */
+  drinksOn(input: { localDate: string, source?: string }): LoggedDrink[] {
+    requireDate('localDate', input.localDate)
+    requireSource(this.#db, this.#personId, input.source, [])
+    const { localDate, source } = input
+    return readDrinks(this.#db, { personId: this.#personId, from: localDate, to: localDate, source }).get(localDate) ?? []
+  }
+
+  /** The days whose every drink was thrown out by itself, oldest first. */
+  daysWithoutTheirDrinks(input: { from: string, to: string, source?: string }): string[] {
+    requireRange(input.from, input.to)
+    requireSource(this.#db, this.#personId, input.source, [])
+    if (!hasDrinksOut(this.#db, this.#personId)) return []
+    return [...readDrinks(this.#db, { personId: this.#personId, ...input })]
+      .filter(([, drinks]) => drinks.every((drink) => drink.excludedBy !== null)).map(([localDate]) => localDate)
+  }
+
+  /** How many foods that count each day has, from the source that day is counted from: 0 where all were thrown out. A day without any is absent. */
   foodCounts(input: { from: string, to: string, source?: string }): Map<string, number> {
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, [])

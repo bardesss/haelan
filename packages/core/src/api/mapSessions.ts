@@ -320,3 +320,9 @@ function parseRouteTime(node: unknown): number | null {
 function optionalMetres(node: unknown): number | null {
   return typeof node === 'number' && Number.isFinite(node) ? node : null
 }
+
+/**
+ * Whether a stored food was named by its place in the answer (mapSessions) and not by its sender.
+ * Another food can take that place later, so nothing may be said of such an entry by itself.
+ */
+export const isUnnamedFood = (externalId: string): boolean => /^nutrition-log:\d+:\d+$/.test(externalId)
