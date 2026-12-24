@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
@@ -7,6 +7,7 @@ import { usePresets } from '../data/useQuickLog.js'
 import { SEED_KINDS, kindLabel } from '../data/eventKinds.js'
 import { metricName } from '../data/metricName.js'
 import { formatLocalDate } from '../format.js'
+import { rememberOpener } from '../ui/focusReturn.js'
 
 /**
  * What a clicked point (or, for `session`, a whole workout) hands the panel, tagged by where it
@@ -79,6 +80,11 @@ function actionsFor(target: AnnotateTarget): readonly Action[] {
  * write saved but the re-derive has not caught up yet, the one state where closing would let a
  * reader walk away believing a number that has not moved. The panel stays open and says so
  * instead of closing on a write that only half finished.
+ *
+ * A <dialog> for the reasons PeriodSheet gives, opened as it mounts. The heading takes the focus, not
+ * the first field: a phone would lay its keyboard over the dialog, and the actions come before the
+ * fields. Closed by its own button or after a save it only unmounts, and the focus goes back once it
+ * has gone, since everything outside an open modal dialog is inert.
  */
 export function AnnotatePanel({ target, words, onClose }: {
   target: AnnotateTarget
@@ -149,6 +155,44 @@ export function AnnotatePanel({ target, words, onClose }: {
   const overrideResult = writeOverride.data ?? null
   const notYetApplied = overrideResult !== null && overrideResult.applied === false
 
+  const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const [giveFocusBack] = useState(rememberOpener)
+  // Before the page's own effects, so none of them finds the focus on nothing meanwhile.
+  useLayoutEffect(() => {
+    if (dialog.current?.open === false) dialog.current.showModal()
+    heading.current?.focus({ preventScroll: true })
+  }, [])
+  useEffect(() => {
+    const element = dialog.current
+    // Still on the page only when StrictMode runs its effects twice.
+    return () => { if (element?.isConnected !== true) giveFocusBack() }
+  }, [giveFocusBack])
+
+  // Text a close would lose. Not what is stored already: the day's note as it was, or the reason of
+  // an exclusion that is saved and waits for its numbers.
+  const isReasonSaved = overrideResult !== null && writeOverride.variables?.reason === reason
+  const hasUnsavedText = (!isReasonSaved && `${reason}${correctedValue}`.trim() !== '')
+    || (noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== existingNote?.body)
+    || `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== `${target.localDate}T12:00`
+
+  // Escape and a press outside belong to the text first, as in PresetEditor, but leave it as it is:
+  // this can be sentences, not one word. The focus on the close button says what does close it.
+  const keepOpen = () => closeButton.current?.focus({ preventScroll: true })
+  // On the document, as a press on the dialog's own ground leaves the focus on nothing. The key and not
+  // only the cancel it leads to: a browser lets a page refuse only one cancel in a row.
+  useEffect(() => {
+    if (!hasUnsavedText) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      keepOpen()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [hasUnsavedText])
+
   function submit(event: FormEvent): void {
     event.preventDefault()
     if (!canSubmit) return
@@ -204,27 +248,39 @@ export function AnnotatePanel({ target, words, onClose }: {
   }
 
   return (
-    <div className="annotate-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="annotate-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-      >
+    <dialog
+      ref={dialog}
+      className="annotate-panel"
+      aria-labelledby={titleId}
+      onClose={onClose}
+      // A phone's back gesture, which comes without a key.
+      onCancel={(event) => {
+        if (!hasUnsavedText) return
+        event.preventDefault()
+        keepOpen()
+      }}
+      // A press outside does not take the focus out of the field.
+      onMouseDown={(event) => { if (event.target === dialog.current) event.preventDefault() }}
+      onClick={(event) => {
+        if (event.target !== dialog.current) return
+        if (hasUnsavedText) keepOpen()
+        else onClose()
+      }}
+    >
+      <div className="annotate-body">
         <div className="annotate-header">
           {/* A session target carries no metric to name - the workout page opens this panel for
               the session as a whole, not for one chart's reading - so annotate.title's own
               "{{metric}} on {{date}}" has nothing to fill its first slot with. sessionTitle is the
               separate copy that shape needs rather than a blank or a made-up metric name. */}
-          <h2 id={titleId}>
+          <h2 id={titleId} ref={heading} tabIndex={-1}>
             {target.scope === 'session'
               ? t('annotate.sessionTitle', { date, ...words })
               : target.scope === 'day'
                 ? t('annotate.dayTitle', { date })
                 : t('annotate.title', { metric: metricName(t, target.metric), date })}
           </h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label={t('annotate.close')}>
+          <button ref={closeButton} type="button" className="icon-button" onClick={onClose} aria-label={t('annotate.close')}>
             {'×'}
           </button>
         </div>
@@ -325,6 +381,6 @@ export function AnnotatePanel({ target, words, onClose }: {
 
         {notYetApplied && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
       </div>
-    </div>
+    </dialog>
   )
 }

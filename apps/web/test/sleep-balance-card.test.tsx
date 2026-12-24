@@ -17,6 +17,7 @@ import type { SleepPeriodData } from '../src/data/periodTypes.js'
 import { SLEEP_PERIOD_MONTH, SLEEP_PERIOD_YEAR } from './fixtures/sleepPeriod.js'
 import { stubSleep, withQuery } from './sleepPageStub.js'
 import type { SleepStub } from './sleepPageStub.js'
+import { expectFocusRoundTrip, pressDot } from './noteDialog.js'
 import { flush } from './flush.js'
 
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
@@ -146,10 +147,9 @@ describe('the sleep balance card', () => {
     expect(document.querySelector('.annotate-panel')).toBeNull()
   })
 
-  it('opens the annotate panel on the night a bar was clicked', async () => {
+  it('opens the annotate panel on the night a bar was clicked, and gives the focus back to the bars', async () => {
     await renderWith({ period: SLEEP_PERIOD_MONTH })
     const instance = echarts.getInstanceByDom(host()) as unknown as { trigger: (event: string, payload: unknown) => void }
-    act(() => { instance.trigger('click', { componentType: 'series', seriesType: 'bar', dataIndex: 2 }) })
-    expect(document.querySelector('.annotate-panel')).not.toBeNull()
+    expectFocusRoundTrip(() => pressDot(host(), () => instance.trigger('click', { componentType: 'series', seriesType: 'bar', dataIndex: 2 })), host)
   })
 })

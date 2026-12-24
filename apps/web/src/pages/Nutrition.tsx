@@ -78,7 +78,7 @@ export function Nutrition() {
   if (opened !== null && opened.period !== periodKey) setOpened(null)
   const open = opened?.period === periodKey ? opened : null
   const { forgetFailures, refreshing } = corrections
-  const rememberOpener = useFocusReturn(open !== null && open.at !== 'log', refreshing || annotateTarget !== null)
+  const rememberOpener = useFocusReturn(open !== null && open.at !== 'log', refreshing)
   const openAt = useCallback((from: string, at: 'hero' | 'drinks' | 'log') => {
     forgetFailures()
     rememberOpener()
@@ -129,8 +129,7 @@ export function Nutrition() {
         <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={nutrients}
           expanded={nutrientsExpanded} onToggle={toggleNutrients} />
         <FoodLog log={data.log} range={data.period.range} span={log} expanded={expanded} onToggle={toggle}
-          openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel}
-          dialogOpen={annotateTarget !== null} />
+          openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel} />
         <HowNutritionWorks method={data.method} />
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

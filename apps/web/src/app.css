@@ -1653,17 +1653,18 @@ button.week-bar-slot { cursor: pointer; }
    surface-page rather than a flat black, the same device .surface-chosen and .setup-rail's own
    done state use, so the backdrop stays theme aware instead of hardcoding a value that only
    suits one of the two palettes. */
-.annotate-overlay {
-  position: fixed; inset: 0; z-index: 100;
-  background: color-mix(in srgb, var(--surface-page) 80%, transparent);
-  display: grid; place-items: center; padding: var(--space-4);
-}
 .annotate-panel {
+  margin: auto; padding: 0; color: inherit;
   background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  padding: var(--space-4); width: min(420px, 100%); max-height: 90vh; overflow-y: auto;
+  width: min(420px, calc(100% - 2 * var(--space-4))); max-width: none; max-height: 90vh; overflow-y: auto;
 }
+.annotate-panel::backdrop { background: color-mix(in srgb, var(--surface-page) 80%, transparent); }
+/* Its own box, so that a press on the padding is not a press on the backdrop. */
+.annotate-body { padding: var(--space-4); }
 .annotate-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .annotate-header h2 { font-size: var(--font-size-sm); margin: 0; font-weight: var(--weight-medium); }
+/* It takes the focus as the dialog opens, to be read out; there is nothing on it to press. */
+.annotate-header h2:focus { outline: none; }
 /* The applied:false report: the write is saved, only the re-derive has not caught up, which is
    not an error state and does not borrow form-error's negative tone. Reused as-is by
    OverrideList.tsx for the same report after a removal, not copied under a second name.

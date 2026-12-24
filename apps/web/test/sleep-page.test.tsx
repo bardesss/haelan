@@ -15,6 +15,7 @@ import type { PeriodFigure, SleepListRow, SleepPeriodData } from '../src/data/pe
 import { SLEEP_PERIOD_EMPTY, SLEEP_PERIOD_MONTH, SLEEP_PERIOD_YEAR } from './fixtures/sleepPeriod.js'
 import { stubSleep, withQuery } from './sleepPageStub.js'
 import type { SleepStub } from './sleepPageStub.js'
+import { chartNamed, expectFocusRoundTrip } from './noteDialog.js'
 import { flush } from './flush.js'
 import { seriesPoint } from './metricCoverage.js'
 
@@ -25,7 +26,7 @@ const { sparklines } = vi.hoisted(() => ({ sparklines: new Map<string, Sparkline
 vi.mock('../src/charts/Sparkline.js', () => ({
   Sparkline: (props: SparklineProps) => {
     sparklines.set(props.label, props)
-    return <div data-sparkline={props.label} />
+    return <figure className="chart-figure" data-sparkline={props.label}><div role="img" aria-label={props.label} /></figure>
   },
 }))
 
@@ -440,6 +441,14 @@ describe('the Sleep page: the hero\'s point panel', () => {
     act(() => { panel.querySelector<HTMLButtonElement>('.point-panel-actions button')!.click() })
     expect(container!.querySelector('.point-panel')).toBeNull()
     expect(document.querySelector('.annotate-panel')).not.toBeNull()
+  })
+
+  it('gives the focus to the note dialog and back to the chart it came from', async () => {
+    await renderAt(MONTH_URL, { period: SLEEP_PERIOD_MONTH })
+    expectFocusRoundTrip(() => {
+      act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-31') })
+      act(() => { container!.querySelector<HTMLButtonElement>('.point-panel-actions button')!.click() })
+    }, () => chartNamed(HERO))
   })
 
   it('opens a week\'s panel on a year with that week\'s time asleep alone, and no way onward', async () => {

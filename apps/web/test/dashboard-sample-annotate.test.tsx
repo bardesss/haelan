@@ -11,6 +11,7 @@ import { CHART_VARS } from '../src/charts/tokens.js'
 import type { Session } from '../src/auth/session.js'
 import type { Glance } from '../src/data/useGlance.js'
 import { glanceBody } from './glanceFixture.js'
+import { expectFocusRoundTrip, pressDot } from './noteDialog.js'
 import { flush } from './flush.js'
 
 // The one chart in the app that names a single reading: the dashboard day's heart rate trace. It
@@ -116,5 +117,10 @@ describe('the dashboard day\'s heart rate trace', () => {
     expect(dialog.querySelector('h2')?.textContent).toBe('Heart rate on Sep 23, 2026')
     expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent))
       .toEqual(['Exclude', 'Correct', 'Add a note', 'Add an event'])
+  })
+
+  it('gives the focus to the note dialog and back to the trace', async () => {
+    await mountWith(glanceBody())
+    expectFocusRoundTrip(() => pressDot(trace().host, () => trace().click({ componentType: 'series', seriesIndex: 2, dataIndex: 1 })), () => trace().host)
   })
 })

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef } from 'react'
 
 /**
  * Gives the focus back to the chart a panel was opened from, once that panel closes with the focus
- * in it. Not yet while `wait`: a dialog the panel led to lies over the chart, or the period is read
- * again, and a day put back or excluded can have no bar until then. The answer remembers
- * what was pressed, for the page to call as it opens a panel. A pointer on a bar holds no focus, so
+ * in it. Not yet while `wait`: the period is read again, and a day put back can have no bar until
+ * then. The AnnotatePanel a panel leads to gives it back itself (ui/focusReturn.ts). The answer
+ * remembers what was pressed, for the page to call as it opens a panel. A pointer on a bar holds no focus, so
  * there is none to give back. A row of the food log does this itself (PanelRow).
  */
 export function useFocusReturn(open: boolean, wait: boolean): () => void {

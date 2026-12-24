@@ -11,6 +11,7 @@ import { I18nProvider } from '../src/i18n/index.js'
 import type { HealthPeriodData, PeriodFigure } from '../src/data/periodTypes.js'
 import { HEALTH_PERIOD_MONTH, HEALTH_PERIOD_YEAR } from './fixtures/healthPeriod.js'
 import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
+import { chartNamed, expectFocusRoundTrip, pressDot } from './noteDialog.js'
 import { flush } from './flush.js'
 import { seriesPoint } from './metricCoverage.js'
 
@@ -342,6 +343,15 @@ describe('the Health page: the tap panel', () => {
     const dialog = document.querySelector('.annotate-panel')!
     expect(dialog.querySelector('h2')?.textContent).toBe('This day, Aug 13, 2026')
     expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent)).toEqual(['Add a note', 'Add an event'])
+  })
+
+  it('gives the focus to the note dialog and back to the chart it came from', async () => {
+    await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
+    expectFocusRoundTrip(() => {
+      act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-13') })
+      act(() => { container!.querySelector<HTMLButtonElement>('.point-panel-actions .button')!.click() })
+    }, () => chartNamed(HERO))
+    expectFocusRoundTrip(() => pressDot(chartNamed('Oxygen (SpO2)'), () => sparklines.get('Oxygen (SpO2)')!.onPointClick!('2026-08-03')), () => chartNamed('Oxygen (SpO2)'))
   })
 
   it('says the same day panel in Dutch', async () => {

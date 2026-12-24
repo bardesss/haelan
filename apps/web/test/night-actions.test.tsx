@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { sessionTarget } from '@haelan/core/target-key'
+import { expectFocusRoundTrip, pressEscape } from './noteDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
@@ -148,6 +149,22 @@ describe('the night\'s sessions', () => {
     expect(excluded[0]?.querySelector('button')).toBeNull()
   })
 
+  it('gives the focus back to the button of the recording it was opened for', () => {
+    mount(NIGHT)
+    leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+    const button = () => container!.querySelectorAll<HTMLButtonElement>('.night-session button')[1]
+    expectFocusRoundTrip(() => act(() => { button()!.click() }), button)
+  })
+
+  it('gives the focus to what is left near a recording that is excluded, once its button is gone', async () => {
+    mount(NIGHT)
+    leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+    act(() => { container!.querySelectorAll<HTMLButtonElement>('.night-session button')[1]!.click() })
+    pressEscape()
+    mount({ ...NIGHT, sessionIds: ['s1'], excludedSessions: ['s2', 's3'] })
+    await vi.waitFor(() => { expect(document.activeElement?.getAttribute('aria-describedby')).toMatch(/s1$/) })
+  })
+
   it('opens the annotate panel at session scope for the session whose own control was clicked, not always the first row', async () => {
     let posted: Record<string, unknown> | null = null
     const original = globalThis.fetch
@@ -166,7 +183,7 @@ describe('the night\'s sessions', () => {
       // POST body's own targetKey, asserted further down, names which session this write actually
       // targeted.
       act(() => { buttons[1]?.click() })
-      const dialog = container?.querySelector('[role="dialog"]')
+      const dialog = container?.querySelector('dialog')
       expect(dialog).not.toBeNull()
       // Exclude and note only: correct is sample scope, and an event belongs to a day.
       expect(dialog?.textContent).toContain('Exclude')

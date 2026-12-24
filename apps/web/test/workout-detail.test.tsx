@@ -21,6 +21,7 @@ import { CHART_VARS, readChartTokens } from '../src/charts/tokens.js'
 import { SESSION_ZONE_KEYS, ZONE_TOKENS } from '../src/charts/ZoneBar.js'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { navigate } from '../src/router.js'
+import { expectFocusRoundTrip } from './noteDialog.js'
 import { pumpUntil } from './flush.js'
 import {
   NAV_PREVIOUS_ID, NEXT_ID, PREVIOUS_ID, ROUTE_FIXTURE, SPLITS_FIXTURE, WORKOUT_ID,
@@ -1597,10 +1598,10 @@ describe('the workout page\'s about fold', () => {
     expect(card.querySelector('details .workout-excluded')?.textContent).toContain('duplicate')
   })
 
-  it('opens the annotate panel from inside the fold', async () => {
+  it('opens the annotate panel from inside the fold and gives the focus back to its button', async () => {
     const host = await mount(workoutPageFixture(), { ...workoutSessionFixture(), alternateIds: ['phone-run'] })
-    act(() => { host.querySelector<HTMLButtonElement>('details.detail-about .workout-actions button')!.click() })
-    expect(host.querySelector('.annotate-panel')).not.toBeNull()
+    const button = () => host.querySelector<HTMLButtonElement>('details.detail-about .workout-actions button')
+    expectFocusRoundTrip(() => act(() => { button()!.click() }), button)
   })
 
   it('words the lower sections in Dutch', async () => {
@@ -2014,7 +2015,7 @@ describe('the page of a session that is not a workout', () => {
   it('names the annotate panel for it', async () => {
     const host = await mount(page(), sauna())
     act(() => { host.querySelector<HTMLButtonElement>('.workout-actions button')!.click() })
-    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('This activity, Sep 4, 2026')
+    expect(document.querySelector('dialog h2')!.textContent).toBe('This activity, Sep 4, 2026')
   })
 
   it('heads the day\'s other sessions with a word that covers them all once one is no workout', async () => {

@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { act } from 'react'
+import { act, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
+import { noteDialog, pressEscape } from './noteDialog.js'
 import { AnnotatePanel } from '../src/components/AnnotatePanel.js'
 import type { AnnotateTarget } from '../src/components/AnnotatePanel.js'
 
@@ -418,14 +419,172 @@ describe('the two applied outcomes render differently', () => {
   })
 })
 
-describe('the overlay', () => {
-  it('closes on a click outside the panel, not on a click inside it', () => {
-    let closed = false
-    mount(withSession(<AnnotatePanel target={TARGET} onClose={() => { closed = true }} />))
-    click(container!.querySelector('.annotate-panel') as HTMLElement)
-    expect(closed).toBe(false)
-    click(container!.querySelector('.annotate-overlay') as HTMLElement)
-    expect(closed).toBe(true)
+describe('the dialog', () => {
+  // A click on the backdrop is dispatched on the <dialog> itself, one inside it on what it holds.
+  const backdrop = () => click(noteDialog()!)
+  const closeButton = () => noteDialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!
+  /** The panel under a button that opens it, as a page has it; `stored` is the day's note. */
+  async function opened(target: AnnotateTarget = TARGET, stored: string | null = null): Promise<HTMLButtonElement> {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== undefined && init.method !== 'GET') return respond(200, { id: 'x', affected: null, applied: true })
+      return respond(200, { items: stored === null || !String(input).includes('/notes') ? [] : [{ id: 'n1', localDate: target.localDate, body: stored, updatedAtMs: 1 }] })
+    }) as typeof fetch
+    function Page(): ReactNode {
+      const [open, setOpen] = useState(false)
+      return <main><button type="button" data-testid="opener" onClick={() => setOpen(true)} />{open && <AnnotatePanel target={target} onClose={() => setOpen(false)} />}</main>
+    }
+    mount(withSession(<Page />))
+    const opener = container!.querySelector<HTMLButtonElement>('[data-testid="opener"]')!
+    click(opener)
+    await settle()
+    expect(document.activeElement).toBe(noteDialog()!.querySelector('h2'))
+    return opener
+  }
+  const DAY: AnnotateTarget = { scope: 'day', localDate: '2026-08-21' }
+
+  it('is a modal one, named by its heading', async () => {
+    await opened()
+    expect(document.getElementById(noteDialog()!.getAttribute('aria-labelledby')!)).toBe(noteDialog()!.querySelector('h2'))
+  })
+
+  it('stays open for a click inside it, its padding included', async () => {
+    await opened()
+    click(noteDialog()!.querySelector('.annotate-body')!)
+    expect(noteDialog()).not.toBeNull()
+  })
+
+  it.each([['Escape', () => pressEscape()], ['the back gesture', () => pressEscape({ withKey: false })], ['a press outside', backdrop], ['its button', () => click(closeButton())]])(
+    'closes with %s while nothing is typed, and gives the focus back', async (_name, close) => {
+      const opener = await opened()
+      close()
+      expect(noteDialog()).toBeNull()
+      expect(document.activeElement).toBe(opener)
+    })
+
+  it.each([['Escape', () => pressEscape()], ['the back gesture', () => pressEscape({ withKey: false })], ['a press outside', backdrop]])(
+    'keeps typed text from %s and points at the button that does close it', async (_name, close) => {
+      const opener = await opened()
+      type(fieldFor('Reason'), 'on holiday')
+      act(() => { fieldFor('Reason').focus() })
+      for (let twice = 0; twice < 2; twice += 1) {
+        close()
+        expect(fieldFor('Reason').value).toBe('on holiday')
+        expect(document.activeElement).toBe(closeButton())
+      }
+      click(closeButton())
+      expect(noteDialog()).toBeNull()
+      expect(document.activeElement).toBe(opener)
+    })
+
+  it('hears Escape when a press on its own ground left the focus on nothing', async () => {
+    await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    act(() => { (document.activeElement as HTMLElement).blur() })
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+  })
+
+  it.each([['Kind', 'yoga'], ['Note', 'felt fine'], ['Ended', '2026-08-15T13:00'], ['Started', '2026-08-15T09:00']])('keeps what an event says too: %s', async (label, value) => {
+    await opened()
+    click(segment('Add an event'))
+    const field = [...noteDialog()!.querySelectorAll('.field')].find((one) => one.querySelector('.label')!.textContent!.startsWith(label))!
+    type(field.querySelector('input')!, value)
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+  })
+
+  it('does not count a stored note it only shows, nor spaces', async () => {
+    await opened(DAY, 'slept badly')
+    expect(fieldFor('Note').value).toBe('slept badly')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+    await opened()
+    type(fieldFor('Reason'), '  ')
+    backdrop()
+    expect(noteDialog()).toBeNull()
+  })
+
+  it('counts a change to a stored note, until it is what was stored again', async () => {
+    await opened(DAY, 'slept badly')
+    type(fieldFor('Note'), 'slept badly, late coffee')
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+    type(fieldFor('Note'), 'slept badly')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+  })
+
+  it('gives the focus back once a save closes it', async () => {
+    const opener = await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    act(() => { fieldFor('Reason').focus() })
+    click(submitButton())
+    await settle()
+    expect(noteDialog()).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('does not hold on to a reason that is saved and waits for its numbers', async () => {
+    await opened()
+    globalThis.fetch = (async () => respond(200, { id: 'o1', affected: null, applied: false })) as typeof fetch
+    type(fieldFor('Reason'), 'illness')
+    click(submitButton())
+    await settle()
+    expect(noteDialog()!.textContent).toContain('have not caught up yet')
+    type(fieldFor('Reason'), 'illness, at home')
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+    type(fieldFor('Reason'), 'illness')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+  })
+})
+
+describe('the focus once the dialog has closed', () => {
+  // The page after the read a save asks for: what opened it can be switched off or gone by then.
+  function Later({ button }: { button: 'on' | 'off' | 'gone' }): ReactNode {
+    const [open, setOpen] = useState(false)
+    return (
+      <main>
+        <a href="/elsewhere">far</a>
+        <div>
+          {button !== 'gone' && <button type="button" data-testid="opener" disabled={button === 'off'} onClick={() => setOpen(true)} />}
+          <a href="/near" data-testid="near">near</a>
+        </div>
+        {open && <AnnotatePanel target={TARGET} onClose={() => setOpen(false)} />}
+      </main>
+    )
+  }
+  const find = (id: string) => container!.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+  const throughDialog = () => {
+    const node = withSession(<Later button="on" />) as ReactElement<{ client: QueryClient }>
+    const show = (button: 'on' | 'off' | 'gone') => mount(<QueryClientProvider client={node.props.client}><Later button={button} /></QueryClientProvider>)
+    show('on')
+    click(find('opener'))
+    pressEscape()
+    expect(document.activeElement).toBe(find('opener'))
+    return show
+  }
+
+  it.each(['off', 'gone'] as const)('goes to what is nearest when a new read leaves its opener %s', async (button) => {
+    throughDialog()(button)
+    await vi.waitFor(() => { expect(document.activeElement).toBe(find('near')) })
+  })
+
+  it('comes back to an opener that is gone for a moment only', async () => {
+    const show = throughDialog()
+    show('off')
+    show('on')
+    await settle()
+    expect(document.activeElement).toBe(find('opener'))
+  })
+
+  it('leaves a reader alone who has moved on', async () => {
+    const show = throughDialog()
+    act(() => { container!.querySelector<HTMLElement>('a')!.focus(); (document.activeElement as HTMLElement).blur() })
+    show('gone')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
+    expect(document.activeElement).toBe(document.body)
   })
 })
 
