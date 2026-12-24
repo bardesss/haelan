@@ -550,7 +550,7 @@ describe('the page', () => {
 
   it('gives the focus to the note dialog and back, from a row and from the chart', async () => {
     await page({ period: weightPeriod() })
-    const annotate = () => act(() => { button('Exclude or add a note')!.click() })
+    const annotate = () => act(() => { button('Exclude the weigh-in or add a note')!.click() })
     expectFocusRoundTrip(() => { act(() => { rows()[1]!.click() }); annotate() }, () => rows()[1])
     expectFocusRoundTrip(() => { act(() => { charts.at(-1)!.onPointClick!('2026-12-22') }); annotate() },
       () => cardFor(HERO)!.querySelector('[role="img"]'))
