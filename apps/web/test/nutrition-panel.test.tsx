@@ -8,6 +8,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { dayMetricTarget } from '@haelan/core/target-key'
+import type { AnnotateTarget } from '../src/components/AnnotatePanel.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
 import type { FoodLogRow, NutritionDayData, NutritionPeriodData } from '../src/data/periodTypes.js'
 import { useAnnotations } from '../src/data/useAnnotations.js'
@@ -51,6 +52,8 @@ const click = (target: HTMLElement | null | undefined) => act(() => { target!.cl
 const panel = () => container.querySelector('[role="dialog"]')
 const actions = () => texts('.point-panel-actions > *')
 const isBusy = (target: HTMLButtonElement | undefined) => target!.getAttribute('aria-disabled') === 'true'
+/** What the page was asked to open the dialog on. */
+const annotated = () => JSON.parse(container.querySelector('output')!.textContent || 'null') as unknown
 /** Each line of the panel, its cells apart. */
 const lines = (selector = '.day-foods-line') =>
   [...container.querySelectorAll(selector)].map((line) => [...line.children].map((cell) => seen(cell.textContent)))
@@ -73,12 +76,12 @@ function Page({ date, of }: { date: string, of: Intake }) {
   const overrides = useAnnotations(RANGE).overrides.data?.items
   const corrections = useDayCorrections()
   const [open, setOpen] = useState(true)
-  const [annotating, setAnnotating] = useState('')
+  const [annotating, setAnnotating] = useState<AnnotateTarget | null>(null)
   if (period === undefined) return null
   return (
     <>
       <button type="button" onClick={() => { corrections.forgetFailures(); setOpen(true) }}>open</button>
-      <output>{annotating}</output>
+      <output>{annotating === null ? '' : JSON.stringify(annotating)}</output>
       {open && (
         <DayPanel key={date} localDate={date} row={period.log.find((row) => row.localDate === date)} of={of} source={ALL_SOURCES}
           overrides={overrides} corrections={corrections} onAnnotate={setAnnotating} onClose={() => setOpen(false)} />
@@ -224,14 +227,14 @@ describe('what a day was made of', () => {
     expect(actions()).toEqual(['View day', 'Exclude or add a note'])
     expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/?day=2026-12-22')
     click(button('Exclude or add a note'))
-    expect(container.querySelector('output')?.textContent).toBe('nutrition')
+    expect(annotated()).toEqual({ scope: 'day_metric', localDate: LOGGED, metric: 'nutrition', replaces: null })
   })
 
   it('takes the note to the drinks when opened from their chart', async () => {
     await open(PARTLY, {}, { of: 'drinks' })
     expect(actions()).toEqual(['View day', 'This day was complete', 'Exclude or add a note'])
     click(button('Exclude or add a note'))
-    expect(container.querySelector('output')?.textContent).toBe('hydration')
+    expect(annotated()).toEqual({ scope: 'day_metric', localDate: PARTLY, metric: 'hydration' })
   })
 
   it('shows a day with drinks alone', async () => {
@@ -266,7 +269,7 @@ describe('putting a day right', () => {
     click(button(complete))
     await settle()
     expect(writes()).toEqual([{ method: 'POST', url: '/api/v1/p/p1/overrides',
-      body: { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: PARTLY, metric: 'nutrition' }), action: 'confirm', reason } }])
+      body: { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: PARTLY, metric: 'nutrition' }), action: 'confirm', reason, replaces: null } }])
     expect(asked('/nutrition/period')).toBe(before + 1)
     expect(panel()).not.toBeNull()
     expect(button(complete)).toBeUndefined()
@@ -398,6 +401,66 @@ describe('putting a day right', () => {
     expect(texts('[role="status"]')).toEqual([WAITING])
   })
 
+  const CONFLICT: [number, unknown] = [409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } }]
+
+  /** A partly logged day on which another device stored something after this page read it. */
+  function changedElsewhere(action: 'exclude' | 'confirm', state: FoodLogRow['state'], isBehind = false) {
+    let known = false
+    return {
+      period: () => (known && !isBehind ? monthWith(PARTLY, { state, overrideId: 'theirs' }) : NUTRITION_MONTH),
+      overrides: () => (known ? [stored(PARTLY, 'nutrition', action, 'theirs')] : []),
+      write: ({ method }: Call): [number, unknown] => { known = true; return method === 'POST' ? CONFLICT : [200, { id: 'theirs', ...RESULT, applied: false }] },
+    }
+  }
+  const CHANGED = 'That did not save: it was already changed, here or on another device.'
+
+  it.each([
+    ['en', 'This day was complete', 'Put back', 'The food of this day is excluded, so the averages leave it out.', CHANGED],
+    ['nl', 'Deze dag was compleet', 'Terugzetten', 'Het eten van deze dag is uitgesloten en telt niet mee in de gemiddelden.',
+      'Dat is niet opgeslagen: het was al gewijzigd, hier of op een ander apparaat.'],
+  ])('shows an exclusion made elsewhere instead of replacing it, says so, and sends nothing again (%s)', async (lng, complete, putBack, subtitle, message) => {
+    const { settle, writes, asked } = await open(PARTLY, changedElsewhere('exclude', 'excluded'), { lng })
+    const before = [asked('/nutrition/period'), asked('/overrides')]
+    click(button(complete))
+    await settle()
+    expect(writes()).toHaveLength(1)
+    expect([asked('/nutrition/period'), asked('/overrides')]).toEqual(before.map((count) => count + 1))
+    expect(texts('.point-panel-subtitle')).toEqual([subtitle])
+    expect(texts('[role="alert"]')).toEqual([message])
+    expect(actions().slice(1)).toEqual([putBack])
+    // The line is about that attempt, so a panel opened again starts without it.
+    click(container.querySelector<HTMLElement>('.point-panel-close'))
+    click(button('open'))
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(texts('.point-panel-subtitle')).toEqual([subtitle])
+  })
+
+  it('drops that line once the reader puts the day back', async () => {
+    const { settle } = await open(PARTLY, changedElsewhere('exclude', 'excluded'))
+    click(button('This day was complete'))
+    await settle()
+    click(button('Put back'))
+    await settle()
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(texts('[role="status"]')).toEqual([WAITING])
+  })
+
+  it('shows a confirmation made elsewhere, with its Undo', async () => {
+    const { settle } = await open(PARTLY, changedElsewhere('confirm', 'confirmed'))
+    click(button('This day was complete'))
+    await settle()
+    expect(actions().slice(1)).toEqual(['Undo', 'Exclude or add a note'])
+    expect(texts('[role="alert"]')).toEqual([CHANGED])
+  })
+
+  it('does not offer it again while the period does not show what is stored yet', async () => {
+    const { settle } = await open(PARTLY, changedElsewhere('exclude', 'excluded', true))
+    click(button('This day was complete'))
+    await settle()
+    expect(actions()).toEqual(['View day'])
+    expect(texts('[role="alert"]')).toEqual([CHANGED])
+  })
+
   it('offers no confirmation while the overrides are not known, and takes no press while they are read again', async () => {
     const { wait, release } = held()
     let answer: () => Promise<unknown[]> = async () => { await wait; return [] }
@@ -422,7 +485,41 @@ describe('putting a day right', () => {
 
   it('offers no confirmation when the overrides cannot be read', async () => {
     await open(PARTLY, { overrides: () => 500 })
-    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(actions()).toEqual(['View day', 'Add a note or an event'])
+  })
+
+  it.each([
+    ['en', 'Exclude or add a note', 'Add a note or an event'], ['nl', 'Uitsluiten of een notitie toevoegen', 'Notitie of gebeurtenis toevoegen'],
+  ])('offers a note and an event alone when the overrides cannot be read, since an exclusion could replace one unseen (%s)', async (lng, whole, less) => {
+    await open(LOGGED, { overrides: () => 500 }, { lng })
+    expect(button(whole)).toBeUndefined()
+    click(button(less))
+    expect(annotated()).toEqual({ scope: 'day', localDate: LOGGED })
+  })
+
+  it('tells the dialog which confirmation an exclusion takes the place of', async () => {
+    await open(CONFIRMED, { overrides: () => [{ ...stored(CONFIRMED, 'nutrition', 'confirm', 'confirmed-1'),
+      targetKey: `{ "metric": "nutrition", "localDate": "${CONFIRMED}" }` }] })
+    click(button('Exclude or add a note'))
+    expect(annotated()).toEqual({ scope: 'day_metric', localDate: CONFIRMED, metric: 'nutrition', replaces: 'confirmed-1' })
+  })
+
+  it('holds the dialog back until its own confirmation is saved and read', async () => {
+    let id: string | null = null
+    const { wait, release } = held()
+    const { settle } = await open(PARTLY, {
+      period: () => monthWith(PARTLY, id === null ? {} : { state: 'confirmed', overrideId: id }),
+      overrides: () => (id === null ? [] : [stored(PARTLY, 'nutrition', 'confirm', id)]),
+      write: async () => { await wait; id = 'own-1'; return [200, { id, ...RESULT }] },
+    })
+    click(button('This day was complete'))
+    expect(isBusy(button('Exclude or add a note'))).toBe(true)
+    click(button('Exclude or add a note'))
+    expect(annotated()).toBeNull()
+    release()
+    await settle()
+    click(button('Exclude or add a note'))
+    expect(annotated()).toMatchObject({ replaces: 'own-1' })
   })
 
   it('says nothing of a stored correction on a day without foods', async () => {
@@ -455,7 +552,7 @@ describe('putting a day right', () => {
     }
     fails = true
     await again()
-    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(actions()).toEqual(['View day', 'Add a note or an event'])
     fails = false
     await again()
     expect(button('This day was complete')).toBeDefined()

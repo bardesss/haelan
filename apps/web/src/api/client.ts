@@ -19,7 +19,7 @@ const KIND_BY_STATUS: Record<number, ApiErrorKind> = {
 // thrown fetch becomes, below, and never a status the instance itself answered with, so a body
 // spelling it would not be believed.
 const KNOWN_KINDS = new Set<ApiErrorKind>([
-  'unauthorized', 'forbidden', 'not_found', 'setup_incomplete', 'config', 'transient', 'internal',
+  'unauthorized', 'forbidden', 'not_found', 'setup_incomplete', 'conflict', 'config', 'transient', 'internal',
 ])
 
 interface ErrorBody { error?: { kind?: string, code?: string, message?: string } }
