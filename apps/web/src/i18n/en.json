@@ -2167,11 +2167,18 @@
       },
       "target": {
         "sample": "{{metric}} from {{source}}",
-        "session": "Session {{sessionId}}",
+        "session": {
+          "workout": "Workout",
+          "activity": "Activity",
+          "sleep": "Sleep recording",
+          "ecg": "ECG",
+          "food": "Food",
+          "gone": "Recording not found"
+        },
         "unreadable": "Target could not be read"
       },
       "date": {
-        "unavailable": "Not recorded for this scope"
+        "unavailable": "Date unknown"
       },
       "action": {
         "exclude": "Exclude",

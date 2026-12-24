@@ -2167,11 +2167,18 @@
       },
       "target": {
         "sample": "{{metric}} van {{source}}",
-        "session": "Sessie {{sessionId}}",
+        "session": {
+          "workout": "Training",
+          "activity": "Activiteit",
+          "sleep": "Slaapopname",
+          "ecg": "ECG",
+          "food": "Eten",
+          "gone": "Opname niet gevonden"
+        },
         "unreadable": "Doel kon niet worden gelezen"
       },
       "date": {
-        "unavailable": "Niet geregistreerd voor dit bereik"
+        "unavailable": "Datum onbekend"
       },
       "action": {
         "exclude": "Uitsluiten",
