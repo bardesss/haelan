@@ -167,6 +167,16 @@ describe('explain, kind workout', () => {
     expect(answer.finding).toContain('minutes in the vigorous and peak zones 30 min, higher than the usual')
   })
 
+  it('judges a session that is not a workout by its length, with no zone minutes', () => {
+    for (let i = 1; i <= 6; i += 1) seedWorkout(`sauna-${i}`, shiftLocalDate(SUBJECT_DATE, -3 * i), 'SAUNA', { vigorous: 60 })
+    seedWorkout('subject', SUBJECT_DATE, 'SAUNA', { vigorous: 1500, peak: 300, pace: 300 })
+    const answer = explain('subject')
+    expect(answer.stoppedAt).toBe('withinUsual')
+    expect(answer.evidence.hero).toBe('elapsed')
+    expect(answer.evidence.peakMinutes).toBeNull()
+    expect(answer.evidence.figures!.map((f) => f.key)).not.toContain('hardZoneMinutes')
+  })
+
   it('stops at lastKilometre before a later figure outside its usual', () => {
     // The distance is well past the usual, so otherFigure would answer; the last kilometre comes first.
     seedHistory(6, { pace: 330, distance: 5000 })
