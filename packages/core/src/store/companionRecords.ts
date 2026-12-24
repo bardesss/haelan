@@ -1,4 +1,5 @@
-import { and, between, eq, gte, inArray, sql } from 'drizzle-orm'
+import { and, between, eq, gte, sql } from 'drizzle-orm'
+import type { SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { companionDeletions, companionRecordSamples, samples, sessions } from '../db/schema/index.ts'
@@ -10,8 +11,15 @@ import { localDateOf } from '../derive/localDay.ts'
 
 export interface DeletedRows { rowsDeleted: number, localDates: string[] }
 
-// Under SQLite's 999 bound-parameter cap once the person and a few fixed values ride along.
-const ID_CHUNK = 500
+/** One tombstone: which record of which type was deleted, and when. */
+export interface Deletion { recordId: string, dataType: string, deletedAtMs: number }
+
+const DELETION = {
+  recordId: companionDeletions.recordId, dataType: companionDeletions.dataType, deletedAtMs: companionDeletions.deletedAtMs,
+}
+
+/** Whether a column is one of the ids bound as the JSON array `ids`: one statement for any number of them. */
+const isOneOf = (column: SQLWrapper) => sql`${column} in (select value from json_each(${sql.placeholder('ids')}))`
 
 // Metrics whose one record is a series of readings: a heart-rate record is chunked across
 // uploads, so its link has to widen to hold every chunk. Every other companion record is one
@@ -28,15 +36,27 @@ const SERIES_METRICS: ReadonlySet<string> = new Set(['heart_rate'])
  * Links are tier 2 and are rebuilt from the archive.
  *
  * Tombstones are tier 1. The archive still holds the payload a deleted record arrived in, so a
- * rebuild would bring it back; `reapplyDeletions` is what runs after replay to take it out again.
+ * rebuild brings it back until it reaches the deletion's own time and deletes it again. It takes the
+ * tombstones out of the table first (`takeDeletions`), because a record counts as deleted only from
+ * then on, and puts them back exactly as they were at the end (`setDeletions`). The archive row a
+ * record came back in names the deletion it ended, so a rebuild repeats that one too.
  * A tombstone means "gone until it is written again": Health Connect gives a record written with
  * a clientRecordId the same id every time, so an app restoring a deleted entry re-sends that id,
- * and ingest `lift`s the tombstone instead of refusing the record. Deletions are not archived in
- * raw_payloads (plan Decisions): the cursors route reads every archive row as a window.
+ * and ingest `lift`s the tombstone instead of refusing the record. A deletion gets no row of its own
+ * in raw_payloads (plan Decisions): the cursors route reads every archive row as a window.
  */
 export class CompanionRecords {
   readonly #db: DbOrTx
+  #linking: ReturnType<typeof prepareLinking> | undefined
+  #lifting: ReturnType<typeof prepareLifting> | undefined
+  #deleting: ReturnType<typeof prepareDeleting> | undefined
+  #removing: ReturnType<typeof prepareRemoving> | undefined
 
+  /**
+   * An instance prepares each statement once, at its first use, and holds it. better-sqlite3 keeps
+   * every prepared statement until the connection closes, so a caller with many calls to make, as a
+   * rebuild has, makes them on one instance.
+   */
   constructor(db: DbOrTx) { this.#db = db }
 
   /**
@@ -52,7 +72,7 @@ export class CompanionRecords {
    * An unnamed point at the old instant is the same row and goes too. No phone sends one now, and
    * Google names the points of the types it matters for; the next sync of that day would write it
    * again.
-   * Replay runs the same deletes in the same order, so live and rebuild agree.
+   * Replay runs the same moves and deletions in the same order, so live and rebuild agree.
    */
   link(personId: string, rows: readonly SampleRow[], keys: SampleKeys): DeletedRows {
     const spans = new Map<string, {
@@ -73,44 +93,13 @@ export class CompanionRecords {
     }
     if (spans.size === 0) return { rowsDeleted: 0, localDates: [] }
     const personRef = keys.personRef(personId)
-    const upsert = (widen: boolean) => this.#db.insert(companionRecordSamples).values({
-      personRef: sql.placeholder('personRef'),
-      recordId: sql.placeholder('recordId'),
-      sourceRef: sql.placeholder('sourceRef'),
-      metricRef: sql.placeholder('metricRef'),
-      firstUtcMs: sql.placeholder('first'),
-      lastUtcMs: sql.placeholder('last'),
-    } as unknown as typeof companionRecordSamples.$inferInsert).onConflictDoUpdate({
-      target: [
-        companionRecordSamples.personRef, companionRecordSamples.recordId,
-        companionRecordSamples.metricRef, companionRecordSamples.sourceRef,
-      ],
-      set: widen
-        ? {
-            firstUtcMs: sql`min(${companionRecordSamples.firstUtcMs}, excluded.first_utc_ms)`,
-            lastUtcMs: sql`max(${companionRecordSamples.lastUtcMs}, excluded.last_utc_ms)`,
-          }
-        : {
-            firstUtcMs: sql`excluded.first_utc_ms`,
-            lastUtcMs: sql`excluded.last_utc_ms`,
-          },
-    }).prepare()
-    const widening = upsert(true)
-    const replacing = upsert(false)
-    const stored = this.#db.select({
-      first: companionRecordSamples.firstUtcMs, last: companionRecordSamples.lastUtcMs,
-    }).from(companionRecordSamples).where(and(
-      eq(companionRecordSamples.personRef, personRef),
-      eq(companionRecordSamples.recordId, sql.placeholder('recordId')),
-      eq(companionRecordSamples.metricRef, sql.placeholder('metricRef')),
-      eq(companionRecordSamples.sourceRef, sql.placeholder('sourceRef')),
-    )).prepare()
+    const { widening, replacing, stored } = this.#linking ??= prepareLinking(this.#db)
     const left: { sourceRef: number, metricRef: number, at: number }[] = []
     for (const span of spans.values()) {
       const series = SERIES_METRICS.has(span.metric)
       const params = { recordId: span.recordId, sourceRef: span.sourceRef, metricRef: span.metricRef }
       if (!series) {
-        const old = stored.get(params)
+        const old = stored.get({ ...params, personRef })
         if (old && old.first === old.last && (old.first < span.first || old.first > span.last)) {
           left.push({ sourceRef: span.sourceRef, metricRef: span.metricRef, at: old.first })
         }
@@ -129,38 +118,37 @@ export class CompanionRecords {
     return { rowsDeleted, localDates: [...dates].sort() }
   }
 
-  /** Forgets the tombstones of records that were written again. */
-  lift(personId: string, recordIds: readonly string[]): void {
-    const unique = [...new Set(recordIds)]
-    for (let i = 0; i < unique.length; i += ID_CHUNK) {
-      this.#db.delete(companionDeletions).where(and(
-        eq(companionDeletions.personId, personId),
-        inArray(companionDeletions.recordId, unique.slice(i, i + ID_CHUNK)),
-      )).run()
-    }
+  /**
+   * Forgets the tombstones of records that were written again, and answers what they were. The
+   * archive row of that write keeps them (`archiveForReplay`): a rebuild has to know that the record
+   * was gone for a while, or it takes the return for a move.
+   */
+  lift(personId: string, recordIds: readonly string[]): Deletion[] {
+    if (recordIds.length === 0) return []
+    this.#lifting ??= prepareLifting(this.#db)
+    return this.#lifting.all({ personId, ids: JSON.stringify(recordIds) })
   }
 
   deleteRecords(
     input: { personId: string, dataType: DataType, recordIds: readonly string[], nowMs: number },
     keys: SampleKeys,
   ): DeletedRows {
-    const tombstone = this.#db.insert(companionDeletions).values({
-      personId: input.personId,
-      dataType: input.dataType.id,
-      recordId: sql.placeholder('recordId'),
-      deletedAtMs: input.nowMs,
-    } as unknown as typeof companionDeletions.$inferInsert).onConflictDoNothing().prepare()
-    for (const recordId of input.recordIds) tombstone.run({ recordId })
-    return this.#remove(input.personId, input.dataType, input.recordIds, keys)
+    return this.applyDeletions(input.personId, input.recordIds.map((recordId) => ({
+      recordId, dataType: input.dataType.id, deletedAtMs: input.nowMs,
+    })), keys)
   }
 
-  reapplyDeletions(personId: string, keys: SampleKeys): DeletedRows {
+  /**
+   * Deletes records that were deleted together, each tombstone at its own time. All tombstones are
+   * written before anything is removed, so two deleted records never keep each other's row.
+   */
+  applyDeletions(personId: string, deletions: readonly Deletion[], keys: SampleKeys): DeletedRows {
+    this.#insertTombstones(personId, deletions)
     const byType = new Map<string, string[]>()
-    for (const row of this.#db.select().from(companionDeletions)
-      .where(eq(companionDeletions.personId, personId)).all()) {
-      const ids = byType.get(row.dataType)
-      if (ids) ids.push(row.recordId)
-      else byType.set(row.dataType, [row.recordId])
+    for (const { dataType, recordId } of deletions) {
+      const ids = byType.get(dataType)
+      if (ids) ids.push(recordId)
+      else byType.set(dataType, [recordId])
     }
     let rowsDeleted = 0
     const localDates = new Set<string>()
@@ -174,46 +162,49 @@ export class CompanionRecords {
     return { rowsDeleted, localDates: [...localDates].sort() }
   }
 
+  /** Empties the person's tombstones and answers what they were. Only for a rebuild, which puts them back. */
+  takeDeletions(personId: string): Deletion[] {
+    return this.#db.delete(companionDeletions).where(eq(companionDeletions.personId, personId)).returning(DELETION).all()
+  }
+
+  /** Makes the person's tombstones exactly these. Removes no rows. */
+  setDeletions(personId: string, deletions: readonly Deletion[]): void {
+    this.#db.delete(companionDeletions).where(eq(companionDeletions.personId, personId)).run()
+    this.#insertTombstones(personId, deletions)
+  }
+
+  #insertTombstones(personId: string, deletions: readonly Deletion[]): void {
+    const { tombstone } = this.#deleting ??= prepareDeleting(this.#db)
+    for (const deletion of deletions) tombstone.run({ ...deletion, personId })
+  }
+
   #remove(personId: string, dataType: DataType, recordIds: readonly string[], keys: SampleKeys): DeletedRows {
+    const statements = this.#deleting ??= prepareDeleting(this.#db)
     const dates = new Set<string>()
+    const ids = JSON.stringify(recordIds)
     let rowsDeleted = 0
     if (dataType.target === 'samples') {
       const personRef = keys.personRef(personId)
       const remove = this.#uncoveredRemover(personId, personRef)
-      for (let i = 0; i < recordIds.length; i += ID_CHUNK) {
-        const ids = recordIds.slice(i, i + ID_CHUNK)
-        const linkWhere = and(
-          eq(companionRecordSamples.personRef, personRef),
-          inArray(companionRecordSamples.recordId, ids),
-        )
-        for (const link of this.#db.select().from(companionRecordSamples).where(linkWhere).all()) {
-          rowsDeleted += remove(link, link.firstUtcMs, link.lastUtcMs, dates)
-        }
-        this.#db.delete(companionRecordSamples).where(linkWhere).run()
+      for (const link of statements.links.all({ personRef, ids })) {
+        rowsDeleted += remove(link, link.firstUtcMs, link.lastUtcMs, dates)
       }
+      statements.dropLinks.run({ personRef, ids })
     } else if (dataType.target === 'sessions') {
-      for (let i = 0; i < recordIds.length; i += ID_CHUNK) {
-        // Scoped to the type's own kind: an external id names a record of one type, and a
-        // night and a workout that happened to share one must not take each other with them.
-        const where = and(
-          eq(sessions.personId, personId),
-          eq(sessions.kind, sessionKindOf(dataType)),
-          inArray(sessions.externalId, recordIds.slice(i, i + ID_CHUNK)),
-        )
-        for (const row of this.#db.select({ localDate: sessions.localDate }).from(sessions).where(where).all()) {
-          dates.add(row.localDate)
-        }
-        // Segments and routes go by cascade (runRebuild.ts deletes sessions the same way).
-        rowsDeleted += this.#db.delete(sessions).where(where).run().changes
-      }
+      // Scoped to the type's own kind: an external id names a record of one type, and a night and a
+      // workout that happened to share one must not take each other with them.
+      const which = { personId, kind: sessionKindOf(dataType), ids }
+      for (const row of statements.sessionDates.all(which)) dates.add(row.localDate)
+      // Segments and routes go by cascade (runRebuild.ts deletes sessions the same way).
+      rowsDeleted += statements.dropSessions.run(which).changes
     }
     return { rowsDeleted, localDates: [...dates].sort() }
   }
 
   /**
    * Removes one series' rows inside [first, last] that no live link of the series covers, adds
-   * their local dates to `dates` and answers how many went. Statements are prepared once per
-   * returned function, so a caller makes one and runs it for every range.
+   * their local dates to `dates` and answers how many went. The returned function remembers the
+   * longest link of a series, so it is only for the ranges of one call.
    */
   #uncoveredRemover(personId: string, personRef: number) {
     // A row another record of the same source and metric also covers is kept, as long as that
@@ -223,47 +214,19 @@ export class CompanionRecords {
     // record that moved has its link at the new range already. The live links are read once
     // per removed range and subtracted here rather than tested per row in SQL: a correlated
     // test per row scanned every link for every heart-rate minute.
-    const inRange = and(
-      eq(samples.personRef, personRef),
-      eq(samples.sourceRef, sql.placeholder('sourceRef')),
-      eq(samples.metricRef, sql.placeholder('metricRef')),
-      between(samples.utcMs, sql.placeholder('first'), sql.placeholder('last')),
-    )
-    const readRows = this.#db.select({ utcMs: samples.utcMs, offset: samples.tzOffsetMinutes })
-      .from(samples).where(inRange).prepare()
-    const deleteRows = this.#db.delete(samples).where(inRange).prepare()
-    // The longest link of a series bounds how early an overlapping link can start, so the
-    // overlap read is a short range on companion_record_samples_series, not every earlier link.
-    const longest = this.#db.select({
-      span: sql<number | null>`max(${companionRecordSamples.lastUtcMs} - ${companionRecordSamples.firstUtcMs})`,
-    }).from(companionRecordSamples).where(and(
-      eq(companionRecordSamples.personRef, personRef),
-      eq(companionRecordSamples.sourceRef, sql.placeholder('sourceRef')),
-      eq(companionRecordSamples.metricRef, sql.placeholder('metricRef')),
-    )).prepare()
-    const covering = this.#db.select({
-      first: companionRecordSamples.firstUtcMs, last: companionRecordSamples.lastUtcMs,
-    }).from(companionRecordSamples).where(and(
-      eq(companionRecordSamples.personRef, personRef),
-      eq(companionRecordSamples.sourceRef, sql.placeholder('sourceRef')),
-      eq(companionRecordSamples.metricRef, sql.placeholder('metricRef')),
-      between(companionRecordSamples.firstUtcMs, sql.placeholder('from'), sql.placeholder('last')),
-      gte(companionRecordSamples.lastUtcMs, sql.placeholder('first')),
-      sql`not exists (select 1 from companion_deletions d
-        where d.person_id = ${personId} and d.record_id = ${companionRecordSamples.recordId})`,
-    )).prepare()
+    const { readRows, deleteRows, longest, covering } = this.#removing ??= prepareRemoving(this.#db)
     const spans = new Map<string, number>()
     return (
       series: { sourceRef: number, metricRef: number }, first: number, last: number, dates: Set<string>,
     ): number => {
-      const key = { sourceRef: series.sourceRef, metricRef: series.metricRef }
+      const key = { personRef, sourceRef: series.sourceRef, metricRef: series.metricRef }
       const seriesKey = `${key.sourceRef}:${key.metricRef}`
       let span = spans.get(seriesKey)
       if (span === undefined) {
         span = longest.get(key)?.span ?? 0
         spans.set(seriesKey, span)
       }
-      const live = covering.all({ ...key, from: first - span, first, last })
+      const live = covering.all({ ...key, personId, from: first - span, first, last })
       let rowsDeleted = 0
       for (const part of uncovered(first, last, live)) {
         const range = { ...key, ...part }
@@ -273,6 +236,106 @@ export class CompanionRecords {
       return rowsDeleted
     }
   }
+}
+
+/** The statements of `link`. */
+function prepareLinking(db: DbOrTx) {
+  const upsert = (widen: boolean) => db.insert(companionRecordSamples).values({
+    personRef: sql.placeholder('personRef'),
+    recordId: sql.placeholder('recordId'),
+    sourceRef: sql.placeholder('sourceRef'),
+    metricRef: sql.placeholder('metricRef'),
+    firstUtcMs: sql.placeholder('first'),
+    lastUtcMs: sql.placeholder('last'),
+  } as unknown as typeof companionRecordSamples.$inferInsert).onConflictDoUpdate({
+    target: [
+      companionRecordSamples.personRef, companionRecordSamples.recordId,
+      companionRecordSamples.metricRef, companionRecordSamples.sourceRef,
+    ],
+    set: widen
+      ? {
+          firstUtcMs: sql`min(${companionRecordSamples.firstUtcMs}, excluded.first_utc_ms)`,
+          lastUtcMs: sql`max(${companionRecordSamples.lastUtcMs}, excluded.last_utc_ms)`,
+        }
+      : {
+          firstUtcMs: sql`excluded.first_utc_ms`,
+          lastUtcMs: sql`excluded.last_utc_ms`,
+        },
+  }).prepare()
+  const stored = db.select({
+    first: companionRecordSamples.firstUtcMs, last: companionRecordSamples.lastUtcMs,
+  }).from(companionRecordSamples).where(and(
+    eq(companionRecordSamples.personRef, sql.placeholder('personRef')),
+    eq(companionRecordSamples.recordId, sql.placeholder('recordId')),
+    eq(companionRecordSamples.metricRef, sql.placeholder('metricRef')),
+    eq(companionRecordSamples.sourceRef, sql.placeholder('sourceRef')),
+  )).prepare()
+  return { widening: upsert(true), replacing: upsert(false), stored }
+}
+
+/** The statement of `lift`. */
+function prepareLifting(db: DbOrTx) {
+  return db.delete(companionDeletions).where(and(
+    eq(companionDeletions.personId, sql.placeholder('personId')), isOneOf(companionDeletions.recordId),
+  )).returning(DELETION).prepare()
+}
+
+/** The statements that write a tombstone and find what its record left. */
+function prepareDeleting(db: DbOrTx) {
+  const tombstone = db.insert(companionDeletions).values({
+    personId: sql.placeholder('personId'),
+    dataType: sql.placeholder('dataType'),
+    recordId: sql.placeholder('recordId'),
+    deletedAtMs: sql.placeholder('deletedAtMs'),
+  } as unknown as typeof companionDeletions.$inferInsert).onConflictDoNothing().prepare()
+  const ofRecords = and(
+    eq(companionRecordSamples.personRef, sql.placeholder('personRef')), isOneOf(companionRecordSamples.recordId),
+  )
+  const ofSessions = and(
+    eq(sessions.personId, sql.placeholder('personId')), eq(sessions.kind, sql.placeholder('kind')),
+    isOneOf(sessions.externalId),
+  )
+  return {
+    tombstone,
+    links: db.select().from(companionRecordSamples).where(ofRecords).prepare(),
+    dropLinks: db.delete(companionRecordSamples).where(ofRecords).prepare(),
+    sessionDates: db.select({ localDate: sessions.localDate }).from(sessions).where(ofSessions).prepare(),
+    dropSessions: db.delete(sessions).where(ofSessions).prepare(),
+  }
+}
+
+/** The statements that take a range of a series, less what live links cover. */
+function prepareRemoving(db: DbOrTx) {
+  const inRange = and(
+    eq(samples.personRef, sql.placeholder('personRef')),
+    eq(samples.sourceRef, sql.placeholder('sourceRef')),
+    eq(samples.metricRef, sql.placeholder('metricRef')),
+    between(samples.utcMs, sql.placeholder('first'), sql.placeholder('last')),
+  )
+  const readRows = db.select({ utcMs: samples.utcMs, offset: samples.tzOffsetMinutes })
+    .from(samples).where(inRange).prepare()
+  const deleteRows = db.delete(samples).where(inRange).prepare()
+  // The longest link of a series bounds how early an overlapping link can start, so the
+  // overlap read is a short range on companion_record_samples_series, not every earlier link.
+  const longest = db.select({
+    span: sql<number | null>`max(${companionRecordSamples.lastUtcMs} - ${companionRecordSamples.firstUtcMs})`,
+  }).from(companionRecordSamples).where(and(
+    eq(companionRecordSamples.personRef, sql.placeholder('personRef')),
+    eq(companionRecordSamples.sourceRef, sql.placeholder('sourceRef')),
+    eq(companionRecordSamples.metricRef, sql.placeholder('metricRef')),
+  )).prepare()
+  const covering = db.select({
+    first: companionRecordSamples.firstUtcMs, last: companionRecordSamples.lastUtcMs,
+  }).from(companionRecordSamples).where(and(
+    eq(companionRecordSamples.personRef, sql.placeholder('personRef')),
+    eq(companionRecordSamples.sourceRef, sql.placeholder('sourceRef')),
+    eq(companionRecordSamples.metricRef, sql.placeholder('metricRef')),
+    between(companionRecordSamples.firstUtcMs, sql.placeholder('from'), sql.placeholder('last')),
+    gte(companionRecordSamples.lastUtcMs, sql.placeholder('first')),
+    sql`not exists (select 1 from companion_deletions d
+      where d.person_id = ${sql.placeholder('personId')} and d.record_id = ${companionRecordSamples.recordId})`,
+  )).prepare()
+  return { readRows, deleteRows, longest, covering }
 }
 
 /**

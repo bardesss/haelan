@@ -347,15 +347,14 @@ describe('CompanionRecords', () => {
     ctx.cleanup()
   })
 
-  it('re-applying a tombstone keeps the row a surviving record wrote on the same key', () => {
+  it('applying a deletion again keeps the row a surviving record wrote on the same key', () => {
     const ctx = createTestDatabase()
     seedPerson(ctx.db, 'p1')
     const records = new CompanionRecords(ctx.db)
-    records.deleteRecords(
-      { personId: 'p1', dataType: WEIGHT, recordIds: ['hc-weight-a'], nowMs: 5 }, new SampleKeys(ctx.db))
     store(ctx, [row({ recordId: 'hc-weight-a' })])
     store(ctx, [row({ recordId: 'hc-weight-b', value: 81 })])
-    const out = records.reapplyDeletions('p1', new SampleKeys(ctx.db))
+    const deletion = { recordId: 'hc-weight-a', dataType: 'weight', deletedAtMs: 5 }
+    const out = records.applyDeletions('p1', [deletion], new SampleKeys(ctx.db))
     expect(out).toEqual({ rowsDeleted: 0, localDates: [] })
     expect(readSamples(ctx.db).map((r) => r.value)).toEqual([81])
     ctx.cleanup()
@@ -372,16 +371,37 @@ describe('CompanionRecords', () => {
     ctx.cleanup()
   })
 
-  it('a lifted tombstone is not re-applied', () => {
+  it('lifts the tombstones of one person only, and answers what they were', () => {
+    const ctx = createTestDatabase()
+    seedPerson(ctx.db, 'p1')
+    seedPerson(ctx.db, 'p2')
+    const records = new CompanionRecords(ctx.db)
+    const keys = new SampleKeys(ctx.db)
+    records.deleteRecords({ personId: 'p1', dataType: WEIGHT, recordIds: ['hc-both', 'hc-one'], nowMs: 5 }, keys)
+    records.deleteRecords({ personId: 'p2', dataType: WEIGHT, recordIds: ['hc-both', 'hc-two'], nowMs: 6 }, keys)
+    expect(records.lift('p1', ['hc-both', 'hc-two'])).toEqual([{ recordId: 'hc-both', dataType: 'weight', deletedAtMs: 5 }])
+    expect(ctx.db.select().from(companionDeletions).all().map((r) => [r.personId, r.recordId]).sort())
+      .toEqual([['p1', 'hc-one'], ['p2', 'hc-both'], ['p2', 'hc-two']])
+    ctx.cleanup()
+  })
+
+  it('takes the tombstones out and puts them back with their own times', () => {
     const ctx = createTestDatabase()
     seedPerson(ctx.db, 'p1')
     const records = new CompanionRecords(ctx.db)
-    records.deleteRecords(
-      { personId: 'p1', dataType: WEIGHT, recordIds: ['hc-weight-1'], nowMs: 5 }, new SampleKeys(ctx.db))
-    records.lift('p1', ['hc-weight-1'])
-    store(ctx, [row({ recordId: 'hc-weight-1' })])
-    expect(records.reapplyDeletions('p1', new SampleKeys(ctx.db))).toEqual({ rowsDeleted: 0, localDates: [] })
-    expect(readSamples(ctx.db)).toHaveLength(1)
+    seedPerson(ctx.db, 'p2')
+    const keys = new SampleKeys(ctx.db)
+    const all = () => ctx.db.select().from(companionDeletions).all().map((r) => [r.personId, r.recordId, r.deletedAtMs]).sort()
+    records.deleteRecords({ personId: 'p1', dataType: WEIGHT, recordIds: ['hc-weight-1'], nowMs: 5 }, keys)
+    records.deleteRecords({ personId: 'p1', dataType: SLEEP, recordIds: ['hc-night-1'], nowMs: 6 }, keys)
+    records.deleteRecords({ personId: 'p2', dataType: WEIGHT, recordIds: ['hc-weight-1'], nowMs: 7 }, keys)
+    const before = all()
+    const taken = records.takeDeletions('p1')
+    expect(all()).toEqual([['p2', 'hc-weight-1', 7]])
+    // What a replay left behind in the meantime does not stay.
+    records.deleteRecords({ personId: 'p1', dataType: WEIGHT, recordIds: ['hc-weight-1', 'hc-weight-9'], nowMs: 1 }, keys)
+    records.setDeletions('p1', taken)
+    expect(all()).toEqual(before)
     ctx.cleanup()
   })
 
@@ -397,7 +417,7 @@ describe('CompanionRecords', () => {
     ctx.cleanup()
   })
 
-  it('re-applies tombstones without writing new ones', () => {
+  it('applying a deletion again keeps the time of the tombstone that is there', () => {
     const ctx = createTestDatabase()
     seedPerson(ctx.db, 'p1')
     const records = new CompanionRecords(ctx.db)
@@ -405,10 +425,11 @@ describe('CompanionRecords', () => {
     records.deleteRecords(
       { personId: 'p1', dataType: WEIGHT, recordIds: ['hc-weight-1'], nowMs: 5 }, new SampleKeys(ctx.db))
     store(ctx, [row({ recordId: 'hc-weight-1' })])
-    const out = records.reapplyDeletions('p1', new SampleKeys(ctx.db))
+    const deletion = { recordId: 'hc-weight-1', dataType: 'weight', deletedAtMs: 9 }
+    const out = records.applyDeletions('p1', [deletion], new SampleKeys(ctx.db))
     expect(out).toEqual({ rowsDeleted: 1, localDates: ['2026-08-18'] })
     expect(readSamples(ctx.db)).toEqual([])
-    expect(ctx.db.select().from(companionDeletions).all()).toHaveLength(1)
+    expect(ctx.db.select().from(companionDeletions).all().map((r) => r.deletedAtMs)).toEqual([5])
     ctx.cleanup()
   })
 
