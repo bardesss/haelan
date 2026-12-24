@@ -801,7 +801,11 @@ describe('seedArchive', () => {
     const run = (foodLog: boolean, days = DAYS): Put[] => {
       const puts: Put[] = []
       const archive = { put: ({ dataType, windowStartMs, requestParams, body }: Put) => { puts.push({ dataType, windowStartMs, requestParams, body }) } }
-      seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days, endMs, lastDayUntilMs: noon, irregularWeight: true, foodLog })
+      seedArchive({
+        archive: archive as unknown as RawArchive, personId: 'p1', days, endMs, lastDayUntilMs: noon, foodLog,
+        // Everything else seed-demo.mjs turns on, so the payloads compared are the demo's.
+        demoRoute: true, phoneWorkout: true, dailyVo2Max: true, spotReadings: true, rhythmEvents: true, irregularWeight: true,
+      })
       return puts
     }
     const logTypes = ['nutrition-log', 'hydration-log']
