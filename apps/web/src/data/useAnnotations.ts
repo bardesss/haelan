@@ -51,6 +51,17 @@ export interface StoredEvent {
   localDate: string
 }
 
+/** What a left out session was. `exerciseType` comes with kind exercise only. */
+export interface OverriddenSession {
+  kind: 'sleep' | 'exercise' | 'ecg' | 'food'
+  /** Always sent by the server. The demo's recording holds no time for a food, only its day. */
+  startMs?: number
+  startOffsetMinutes?: number
+  /** The day it is filed under, which for a night is the morning after its start. */
+  localDate: string
+  exerciseType?: string | null
+}
+
 export interface StoredOverride {
   id: string
   scope: OverrideScope
@@ -58,6 +69,8 @@ export interface StoredOverride {
   action: OverrideAction
   correctedValue: number | null
   reason: string
+  /** On a session override, unless that session is not stored (any more). */
+  session?: OverriddenSession
 }
 
 export interface AnnotationRange {
