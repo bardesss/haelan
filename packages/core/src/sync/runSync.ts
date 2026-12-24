@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm'
 import { people } from '../db/schema/index.ts'
-import { dataTypeById, horizonDaysFor, supports } from '../api/catalogue.ts'
+import { DELETION_CHECKED_TYPES, dataTypeById, horizonDaysFor, supports } from '../api/catalogue.ts'
 import { runJob, classify, recordFailureSafely } from './runJob.ts'
-import type { JobDeps } from './runJob.ts'
+import type { JobDeps, SeenInRun } from './runJob.ts'
+import { removeDeleted } from './removeDeleted.ts'
 import { runRollupJob } from './runRollupJob.ts'
 import { RevokedError } from '../api/tokens.ts'
 import { CredentialsUnreadableError, RateLimitedError } from '../errors.ts'
@@ -149,10 +150,13 @@ export async function runSync(input: SyncInput): Promise<SyncReport> {
 
       report.jobs++
       const state = input.deps.syncState.get(personId, job.dataType)
+      const seen: SeenInRun | undefined = DELETION_CHECKED_TYPES.has(dataType.id)
+        ? { names: new Set(), completeWindows: [] }
+        : undefined
       const result = await runJob({
         personId, dataType, timezone: person.timezone,
         fromMs: reachBackTo(state?.highWaterMs ?? null, trailingFromMs, toMs, dataType, input.userHorizonDays),
-        toMs, deps: input.deps, trackWindowFailures: true,
+        toMs, deps: input.deps, trackWindowFailures: true, seen,
       })
       report.rowsWritten += result.rowsWritten
       if (result.skipped) report.skipped++
@@ -161,6 +165,17 @@ export async function runSync(input: SyncInput): Promise<SyncReport> {
       if (result.rateLimited) {
         report.rateLimitedPersonIds.push(personId)
         break
+      }
+      if (seen === undefined || result.skipped) continue
+      try {
+        await removeDeleted({ personId, dataType, seen, deps: input.deps, shouldStop: input.shouldStop })
+      } catch (error) {
+        // The type itself is synced by now, so a question that fails never counts against it.
+        if (error instanceof RateLimitedError) {
+          report.rateLimitedPersonIds.push(personId)
+          break
+        }
+        console.error(`sync: could not check ${dataType.id} for deleted entries (${classify(error).message})`)
       }
     }
   }

@@ -277,12 +277,16 @@ export function runRebuild(input: RebuildInput): RebuildReport {
           client: input.db.$client,
         })
 
+        // Read before the deletions are applied again: a source the replay produced is still one
+        // this person's archive knows, even when every entry it wrote has since been removed.
+        const inUse = sourcesInUse(tx, personId, keys)
+
         // The archive still holds the payload of a record deleted before tombstones existed, so
         // the replay has just put it back. Its days are derived again below.
         const reapplied = new CompanionRecords(tx).reapplyDeletions(personId, keys)
         const datesToDerive = [...new Set([...counts.localDates, ...reapplied.localDates])].sort()
 
-        const dropped = dropUnreferencedSources(tx, personId, keys)
+        const dropped = dropUnreferencedSources(tx, personId, keys, inUse)
 
         const retarget = retargetOverrides(tx, { personId, oldSessions })
 
@@ -431,6 +435,30 @@ export function runRebuild(input: RebuildInput): RebuildReport {
 }
 
 /**
+ * The ids of the sources this person's samples, sessions and observations name right now. Called
+ * between the replay and `reapplyDeletions`, which makes it the sources the replay produced.
+ */
+function sourcesInUse(tx: DbOrTx, personId: string, keys: SampleKeys): Set<string> {
+  // observations.sourceId included alongside samples and sessions, not just those two: a person
+  // whose only reading under a source is a mood or a symptom - no sample, no session - would
+  // otherwise leave that source "unreferenced" while a freshly replayed observation row still
+  // points at it, and the delete in dropUnreferencedSources would hit the foreign key
+  // observations.source_id declares rather than the row it was actually meant to catch.
+  return new Set<string>([
+    // Distinct refs translated back one at a time rather than joined onto `sources`: the set this
+    // builds is compared against source ids, and a person carries a handful of sources, so the
+    // translation is a handful of cached lookups rather than a join over the largest table.
+    ...tx.selectDistinct({ ref: samples.sourceRef }).from(samples)
+      .where(eq(samples.personRef, keys.personRef(personId))).all()
+      .map((row) => keys.sourceId(row.ref)),
+    ...tx.selectDistinct({ id: sessions.sourceId }).from(sessions)
+      .where(eq(sessions.personId, personId)).all().map((row) => row.id),
+    ...tx.selectDistinct({ id: observations.sourceId }).from(observations)
+      .where(eq(observations.personId, personId)).all().map((row) => row.id),
+  ])
+}
+
+/**
  * Removes the source rows the replay did not recreate, and the rankings and names that pointed
  * at them.
  *
@@ -455,25 +483,9 @@ export function runRebuild(input: RebuildInput): RebuildReport {
  */
 interface Dropped { sources: number, rankings: number, aliases: number }
 
-function dropUnreferencedSources(tx: DbOrTx, personId: string, keys: SampleKeys): Dropped {
-  // observations.sourceId included alongside samples and sessions, not just those two: a person
-  // whose only reading under a source is a mood or a symptom - no sample, no session - would
-  // otherwise leave that source "unreferenced" by this function's own count while a freshly
-  // replayed observation row still points at it, and the delete below would hit the foreign key
-  // observations.source_id declares rather than the row it was actually meant to catch.
-  const referenced = new Set<string>([
-    // Distinct refs translated back one at a time rather than joined onto `sources`: the set this
-    // builds is compared against source ids, and a person carries a handful of sources, so the
-    // translation is a handful of cached lookups rather than a join over the largest table.
-    ...tx.selectDistinct({ ref: samples.sourceRef }).from(samples)
-      .where(eq(samples.personRef, keys.personRef(personId))).all()
-      .map((row) => keys.sourceId(row.ref)),
-    ...tx.selectDistinct({ id: sessions.sourceId }).from(sessions)
-      .where(eq(sessions.personId, personId)).all().map((row) => row.id),
-    ...tx.selectDistinct({ id: observations.sourceId }).from(observations)
-      .where(eq(observations.personId, personId)).all().map((row) => row.id),
-  ])
-
+function dropUnreferencedSources(
+  tx: DbOrTx, personId: string, keys: SampleKeys, referenced: ReadonlySet<string>,
+): Dropped {
   const owned = tx.select({ id: sources.id }).from(sources)
     .where(eq(sources.personId, personId)).all().map((row) => row.id)
   const stale = owned.filter((id) => !referenced.has(id))
@@ -507,7 +519,7 @@ function dropUnreferencedSources(tx: DbOrTx, personId: string, keys: SampleKeys)
     inArray(sourcePanelVisibility.sourceId, stale),
   )).run()
 
-  // A link whose rows are all gone can still name the source. The source's ref is a rowid that
+  // A link must not outlive the source it names, rows or no rows. The source's ref is a rowid that
   // SQLite may hand to a new source later, and a delete through the leftover link would then
   // range-delete that other source's rows.
   tx.delete(companionRecordSamples).where(and(
