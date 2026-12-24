@@ -154,10 +154,29 @@ export async function runSql(
       // reason. What reaches here is genuinely operational (the child could not be started or
       // signalled), and still wrapped the same way every other refusal is: Node's own message can
       // carry a stack or a module path, and that should not reach an agent unfiltered either.
-      child.on('error', (error: Error) => { clearTimeout(timer); reject(asAgentError(error)) })
-      // `busy` is released HERE and nowhere else, and that is the whole of the concurrency
-      // guarantee. Releasing it when the caller stops waiting would be worse than useless: a
-      // timeout rejects while kill() is still landing - measured at single-digit milliseconds,
+      let startFailed = false
+      child.on('error', (error: Error) => {
+        clearTimeout(timer)
+        // The same failed start again, as the message that could not be sent: by now `busy` may
+        // belong to the next query.
+        if (startFailed) return
+        // No pid means the child never started (no process or file handle to spare, say). Node then
+        // fires 'error' and never 'exit', so without this every later query is refused as busy
+        // until the server restarts. A child that does have a pid is still running after a failed
+        // kill or send, and its 'exit' below does the releasing.
+        if (child?.pid === undefined) {
+          startFailed = true
+          busy = false
+          input.cleanup()
+          // Not Node's own message: it names the path of this server's node binary.
+          reject(new ConfigError('the query could not be started. Try again in a moment.'))
+          return
+        }
+        reject(asAgentError(error))
+      })
+      // For a child that started, `busy` is released HERE and nowhere else, and that is the whole
+      // of the concurrency guarantee. Releasing it when the caller stops waiting would be worse than
+      // useless: a timeout rejects while kill() is still landing - measured at single-digit milliseconds,
       // but not zero - so the next caller would start a second child beside the first, exactly in
       // the case the limit exists for.
       child.on('exit', (_code) => {

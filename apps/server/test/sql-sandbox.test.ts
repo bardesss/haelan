@@ -54,7 +54,7 @@ describe('what the caller\'s SQL cannot reach', () => {
     // Confirmed directly: ATTACHing this same, real, existing file via .run() instead of
     // .iterate() succeeds and a following SELECT against it answers - so this case would go from
     // red to green if the sandbox ever switched from .prepare().iterate() to .prepare().run().
-    await expect(run(`ATTACH DATABASE '${livePath}' AS live`)).rejects.toThrow(ConfigError)
+    await expect(run(`ATTACH DATABASE '${livePath}' AS live`)).rejects.toThrow(/exactly one SELECT/)
   })
 
   it('cannot smuggle a second statement - refused at prepare() itself, by any API', async () => {
@@ -64,7 +64,7 @@ describe('what the caller\'s SQL cannot reach', () => {
     // exec(), which is the one better-sqlite3 API that does accept multiple statements. It does
     // not, on its own, say anything about .run() versus .iterate().
     await expect(run("SELECT 1; SELECT 2"))
-      .rejects.toThrow(ConfigError)
+      .rejects.toThrow(/exactly one SELECT/)
   })
 
   it('cannot load an extension, and is told SQLite\'s own reason rather than the canned sentence', async () => {
@@ -101,8 +101,8 @@ describe('what the caller\'s SQL cannot reach', () => {
     // .iterate() here. This pins the `readonly: true` connection flag, not the iterate() choice -
     // see the RETURNING case below for the one write shape readonly alone does not cover.
     await expect(run("INSERT INTO daily VALUES ('2026-01-01','steps','sum','merged',1,1,null,0)"))
-      .rejects.toThrow(ConfigError)
-    await expect(run('DELETE FROM daily')).rejects.toThrow(ConfigError)
+      .rejects.toThrow(/exactly one SELECT/)
+    await expect(run('DELETE FROM daily')).rejects.toThrow(/exactly one SELECT/)
   })
 
   it('cannot write even when the statement returns rows - readonly is the only thing refusing this one', async () => {
@@ -112,7 +112,7 @@ describe('what the caller\'s SQL cannot reach', () => {
     // green while every other write above stayed exactly as it is (readonly is what those pin
     // too, but a plain INSERT/DELETE is refused before RETURNING would even matter).
     await expect(run("INSERT INTO daily VALUES ('2026-01-01','steps','sum','merged',1,1,null,0) RETURNING *"))
-      .rejects.toThrow(ConfigError)
+      .rejects.toThrow(/readonly database/)
   })
 
   it('cannot VACUUM INTO a file - the one case the returns-no-data leg alone refuses, not readonly', async () => {
@@ -123,7 +123,7 @@ describe('what the caller\'s SQL cannot reach', () => {
     // where the difference is real: via .run() on this same readonly connection, VACUUM INTO
     // *succeeds* and creates the file. Every other case above would stay green under .run(); this
     // one would not, which is what makes it the case that actually pins .iterate() over .run().
-    await expect(run("VACUUM INTO 'should-never-be-created.db'")).rejects.toThrow(ConfigError)
+    await expect(run("VACUUM INTO 'should-never-be-created.db'")).rejects.toThrow(/exactly one SELECT/)
   })
 
   it('says what it does allow, rather than naming an API the agent cannot reach', async () => {
