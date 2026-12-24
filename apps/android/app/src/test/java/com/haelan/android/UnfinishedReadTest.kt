@@ -277,15 +277,19 @@ class UnfinishedReadTest {
     }
 
     @Test
-    fun `an unfinished read starts over once the phone may show more of its past`() {
-        val phone = Phone(history())
-        val instance = Instance().apply { accepts = 10 }
-        run(phone, instance, fallbackStart = daysBack(30))
-        instance.accepts = Int.MAX_VALUE
+    fun `a read of thirty days that stops leaves nothing behind and is made again in full`() {
+        for (key in listOf("weight", "nutrition", "basal", "resting")) {
+            prefs.values.clear()
+            val phone = Phone(history(key, days = 30))
+            val instance = Instance().apply { accepts = 10 }
+            run(phone, instance, key, fallbackStart = daysBack(30))
+            assertEquals(key, emptyMap<String, Any>(), prefs.values)
 
-        run(phone, instance)
-
-        assertEquals(phone.ids, instance.held.keys)
+            instance.accepts = Int.MAX_VALUE
+            run(phone, instance, key, fallbackStart = daysBack(30))
+            assertEquals(key, listOf(daysBack(30), daysBack(30)), phone.windowStarts)
+            assertEquals(key, phone.ids, instance.held.keys)
+        }
     }
 
     @Test
@@ -426,6 +430,10 @@ class UnfinishedReadTest {
         assertEquals(99 * day, UnfinishedRead.resume(mark, 99 * day, Instant.EPOCH)!!.reachedMs)
         assertEquals(100 * day, UnfinishedRead.resume(mark, 101 * day, Instant.EPOCH)!!.reachedMs)
         assertEquals(null, UnfinishedRead.resume(mark, 90 * day, Instant.EPOCH)!!.reachedMs)
+
+        // A read that began at the cursor goes back to before it when the instance did.
+        val gap = mark.copy(fromMs = 80 * day, whole = false)
+        assertEquals(49 * day, UnfinishedRead.resume(gap, 50 * day, Instant.EPOCH)!!.fromMs)
     }
 
     @Test
@@ -471,6 +479,9 @@ class UnfinishedReadTest {
 
         val owner = RouteLedger.ownerOf(session)
         assertNotNull(ChangeFeed.load(prefs, owner, "weight"))
-        assertEquals(setOf(ChangeFeed.keyFor(owner, "weight")), prefs.values.keys)
+        assertEquals(
+            setOf(ChangeFeed.keyFor(owner, "weight"), ChangeFeed.cursorKeyFor(owner, "weight")),
+            prefs.values.keys,
+        )
     }
 }

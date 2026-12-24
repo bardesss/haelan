@@ -357,9 +357,9 @@ object SyncEngine {
      * The token is saved beside the cursor this run started from, so a later run can tell the
      * instance went back behind it (ChangeFeed.modeFor).
      *
-     * A window read that stopped halfway comes before both: it goes on where every source had been
-     * sent (UnfinishedRead), and then saves the token its first attempt took, so the drain after
-     * it brings whatever changed on the phone in between.
+     * A window read of more than thirty days that stopped halfway comes before both: it goes on
+     * where every source had been sent (UnfinishedRead), and then saves the token its first
+     * attempt took, so the drain after it brings whatever changed on the phone in between.
      */
     internal suspend fun syncType(
         phone: HealthRecords,
@@ -407,10 +407,11 @@ object SyncEngine {
             token = phone.freshToken(recordTypeOf(key)),
             cursorEndMs = cursorEndMs,
         )
+        val tracked = unfinished != null || UnfinishedRead.isNeeded(start, end)
         if (expired) {
             // The mark first and then the token away: with neither, the next run would take the
             // type for one that needs no more than its last thirty days.
-            UnfinishedRead.save(prefs, owner, dataTypeId, mark)
+            if (tracked) UnfinishedRead.save(prefs, owner, dataTypeId, mark)
             ChangeFeed.clear(prefs, owner, dataTypeId)
         }
         // Read up to a moment after the token, not to the run's end: the run's end was fixed
@@ -420,13 +421,15 @@ object SyncEngine {
         val readEnd = SyncCursors.bootstrapReadEnd(end, Instant.now())
         // Only a window read can start inside a minute, so only it names a first minute to drop;
         // a drain reads whole changed records and passes none.
-        val outcome = syncOne(session, packageName, prefs, key, phone.window(start, readEnd), cutoverMs, fallbackStart, post, partialMinuteStart(start, cursorEndMs), UnfinishedRead.Progress(prefs, owner, dataTypeId, mark))
+        val progress = if (tracked) UnfinishedRead.Progress(prefs, owner, dataTypeId, mark) else null
+        val outcome = syncOne(session, packageName, prefs, key, phone.window(start, readEnd), cutoverMs, fallbackStart, post, partialMinuteStart(start, cursorEndMs), progress)
         if (outcome is InstanceClient.Outcome.Ok) {
             // In this order: stopped in between, the next run reads the last days once more.
-            // A read in several attempts saves no cursor beside its token: a source first heard in
-            // the last one may lower the instance's, and the token would be thrown away for it
+            // A read in several attempts leaves the cursor some room: a source first heard in the
+            // last one may lower the instance's, and the token would be thrown away for it
             // together with every change since the first attempt.
-            ChangeFeed.save(prefs, owner, dataTypeId, mark.token, if (unfinished != null) null else cursorEndMs)
+            val savedCursorMs = if (unfinished == null) cursorEndMs else cursorEndMs?.minus(UnfinishedRead.CURSOR_DROP_MS)
+            ChangeFeed.save(prefs, owner, dataTypeId, mark.token, savedCursorMs)
             UnfinishedRead.clear(prefs, owner, dataTypeId)
         }
         return outcome
@@ -526,7 +529,8 @@ object SyncEngine {
         fallbackStart: Instant,
         post: suspend (path: String, payload: String) -> InstanceClient.Outcome<Unit>,
         firstMinute: Instant? = null,
-        // Only a window read has one: a drain that stops keeps its token and is drained again.
+        // Only a window read of more than thirty days has one. Every other read that stops is made
+        // again in full: a drain keeps its token, and a shorter window starts at the same place.
         progress: UnfinishedRead.Progress? = null,
     ): InstanceClient.Outcome<Boolean> {
         // The key is a toggle, the id is what the instance files: SyncTypes.forKey is what
@@ -572,11 +576,14 @@ object SyncEngine {
                 }
                 // Filed only once the instance took the points: a later feed reports a deleted
                 // reading by this id alone, and the ledger is what dates its day (drainResting).
-                // Request by request, since a read that stops halfway goes on after them.
-                val outcome = uploadPoints(session, packageName, "daily-resting-heart-rate", points, post, progress, takenAt) { chunk ->
-                    val sent = namesOf(chunk).mapNotNull { id -> takenAt[id]?.let { id to it } }.toMap()
-                    RestingLedger.record(prefs, RouteLedger.ownerOf(session), sent, fallbackStart)
+                // Request by request when the next attempt goes on after them (UnfinishedRead).
+                val file = { ids: List<String> ->
+                    RestingLedger.record(prefs, RouteLedger.ownerOf(session), ids.mapNotNull { id -> takenAt[id]?.let { id to it } }.toMap(), fallbackStart)
                 }
+                val outcome = uploadPoints(session, packageName, "daily-resting-heart-rate", points, post, progress, takenAt) { chunk ->
+                    if (progress != null) file(namesOf(chunk))
+                }
+                if (progress == null && outcome is InstanceClient.Outcome.Ok) file(namesOf(points.map { it.body }))
                 return thenDeletions(outcome, session, "daily-resting-heart-rate", read.deletions, post)
             }
             "steps" -> return uploadType(session, packageName, dataTypeId, source.batches(StepsRecord::class), cutoverMs, post, progress) { toStepPoints(it) }
@@ -594,11 +601,14 @@ object SyncEngine {
                 val refused = mutableSetOf<String>()
                 // Filed only for what landed: a session marked delivered that never arrived would
                 // be refused by shouldPost on every background run after it, and its route would
-                // wait for a foreground read to be sent at all. Filed request by request, since a
-                // read that stops halfway goes on after what landed and never meets it again.
+                // wait for a foreground read to be sent at all. Request by request when the next
+                // attempt goes on after what landed and never meets it again (UnfinishedRead),
+                // and otherwise once every chunk is in.
                 val outcome = uploadType(
                     session, packageName, dataTypeId, source.batches(ExerciseSessionRecord::class), cutoverMs, post, progress,
-                    onLanded = { chunk -> RouteLedger.record(prefs, owner, namesOf(chunk).mapNotNull { id -> seen[id]?.let { id to it } }.toMap()) },
+                    onLanded = { chunk ->
+                        if (progress != null) RouteLedger.record(prefs, owner, namesOf(chunk).mapNotNull { id -> seen[id]?.let { id to it } }.toMap())
+                    },
                 ) { records ->
                     toExercisePoints(records.filter { record ->
                         val what = RouteLedger.seenOf(record.exerciseRouteResult)
@@ -606,10 +616,10 @@ object SyncEngine {
                             .also { if (it) seen[record.metadata.id] = what else refused += record.metadata.id }
                     })
                 }
-                // A refused edit is filed on success alone, since the token it hides behind is
-                // only saved then.
+                // A refused edit is filed then too, since the token it hides behind is only saved
+                // on success.
                 if (outcome is InstanceClient.Outcome.Ok) {
-                    RouteLedger.record(prefs, owner, emptyMap(), RouteLedger.refusalsToFile(refused, drained = source is ChangeFeedSource))
+                    RouteLedger.record(prefs, owner, if (progress == null) seen else emptyMap(), RouteLedger.refusalsToFile(refused, drained = source is ChangeFeedSource))
                 }
                 return outcome
             }
@@ -898,9 +908,10 @@ object SyncEngine {
      * The batches' deletions are posted after the tail flush, never before: a deletion that went
      * ahead of a still buffered upsert of the same record would be undone by it.
      *
-     * With a [progress] the batches come in time order, and the requests of all sources go out in
-     * one time order too, so there is always an instant before which every source has been sent.
-     * [onLanded] hears each chunk the instance took.
+     * With a [progress] the batches come in time order, no source waits long for its chunk to
+     * leave ([settledChunks]), and a batch's requests go out oldest first whatever their source,
+     * so the instant before which every source has been sent keeps moving. [onLanded] hears each
+     * chunk the instance took.
      */
     private suspend fun <T : Record> uploadType(
         session: Session,
@@ -927,8 +938,8 @@ object SyncEngine {
             deletions = ChangeFeed.deletionsAfter(deletions, batch.changes)
             // CPU- and memory-bound: off the caller's thread, which is the screen's when the
             // button started this. Each identity's buffer is cut as soon as it reaches a ceiling,
-            // so what leaves here is always a full chunk and never a fragment; the rest stays
-            // buffered for the next batch.
+            // so what leaves here is a chunk nothing can be added to and never a fragment; the
+            // rest stays buffered for the next batch.
             val positionMs = batch.records.maxOfOrNull { startOf(it).toEpochMilli() }
             val ready: List<Pair<SourceIdentity, List<JSONObject>>> = withContext(Dispatchers.Default) {
                 val out = mutableListOf<Pair<SourceIdentity, List<JSONObject>>>()
@@ -950,7 +961,9 @@ object SyncEngine {
             }
             if (progress != null) starts += startsOf(batch.records)
             // What stays behind when these are sent: the buffered points, and the next page.
-            val buffered = if (progress == null) emptySet() else buffers.values.flatMapTo(mutableSetOf()) { namesOf(it) }
+            val buffered = if (progress == null) emptySet() else withContext(Dispatchers.Default) {
+                buffers.values.flatMapTo(mutableSetOf()) { namesOf(it) }
+            }
             val waiting = buffered.map { starts[it] } + positionMs
             val outcome = postChunks(session, packageName, dataTypeId, ready, post, progress, starts, waiting, onLanded)
             if (outcome is InstanceClient.Outcome.Failed) return outcome
@@ -967,8 +980,8 @@ object SyncEngine {
     }
 
     /**
-     * Posts [chunks] oldest first, whichever source they belong to, and tells [progress] after each
-     * how far every source has been sent: up to the earliest start of a record with a point still
+     * Posts [chunks]. With a [progress] they go oldest first, whichever source they belong to, and
+     * it hears after each how far every source has been sent: up to the earliest start of a record with a point still
      * to go, in a later chunk ([starts], by record id) or not in [chunks] at all ([waiting]). While
      * one of those starts is unknown the reach stays where it was.
      *
@@ -986,31 +999,42 @@ object SyncEngine {
         waiting: List<Long?>,
         onLanded: (List<JSONObject>) -> Unit,
     ): InstanceClient.Outcome<Unit> {
-        val times = chunks.map { (_, chunk) -> instantMsOf(chunk.first()) }
-        val order = ascendingOrder(times)
+        if (progress == null) {
+            for ((identity, chunk) in chunks) {
+                val outcome = postChunk(session, packageName, dataTypeId, identity, chunk, post)
+                if (outcome is InstanceClient.Outcome.Failed) return outcome
+                onLanded(chunk)
+            }
+            return InstanceClient.Outcome.Ok(Unit)
+        }
+        val order = ascendingOrder(chunks.map { (_, chunk) -> instantMsOf(chunk.first()) })
         // unsent[n] is the earliest start still to go once the first n chunks are in: null when one
         // is unknown, and past every record when nothing is left.
         val unsent = MutableList<Long?>(order.size + 1) { null }
         unsent[order.size] = if (null in waiting) null else waiting.minOfOrNull { it!! } ?: Long.MAX_VALUE
-        for (n in order.indices.reversed()) {
-            val own = namesOf(chunks[order[n]].second).map { starts[it] }
-            val later = unsent[n + 1]
-            unsent[n] = if (later == null || null in own) null else minOf(later, own.minOf { it!! })
+        withContext(Dispatchers.Default) {
+            for (n in order.indices.reversed()) {
+                val own = namesOf(chunks[order[n]].second).map { starts[it] }
+                val later = unsent[n + 1]
+                unsent[n] = if (later == null || null in own) null else minOf(later, own.minOf { it!! })
+            }
         }
         for ((place, index) in order.withIndex()) {
             val (identity, chunk) = chunks[index]
-            progress?.sending()
+            progress.sending()
             val outcome = postChunk(session, packageName, dataTypeId, identity, chunk, post)
             if (outcome is InstanceClient.Outcome.Failed) return outcome
-            onLanded(chunk)
-            unsent[place + 1]?.takeIf { it != Long.MAX_VALUE }?.let { progress?.reached(it) }
+            withContext(Dispatchers.IO) {
+                onLanded(chunk)
+                unsent[place + 1]?.takeIf { it != Long.MAX_VALUE }?.let { progress.reached(it) }
+            }
         }
         return InstanceClient.Outcome.Ok(Unit)
     }
 
-    /** When each of [records] starts, by its id. */
+    /** When each of [records] starts, by its id. A record without one is left out, as unknown. */
     private fun startsOf(records: List<Record>): Map<String, Long> =
-        records.associate { it.metadata.id to startOf(it).toEpochMilli() }
+        records.filter { it.metadata.id.isNotEmpty() }.associate { it.metadata.id to startOf(it).toEpochMilli() }
 
     /** The record ids a chunk carries. */
     private fun namesOf(chunk: List<JSONObject>): List<String> = chunk.map { it.optString("name") }

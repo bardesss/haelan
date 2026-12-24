@@ -5,7 +5,10 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 /**
- * A window read that has begun to send and has not finished, kept per owner and data type.
+ * A window read of more than thirty days that has begun to send and has not finished, kept per
+ * owner and data type. A shorter one needs no mark: the attempt after it starts thirty days back
+ * again (SyncCursors.bootstrapStartFor), so it reads everything the first one did. Without the
+ * history permission no read is longer than that.
  *
  * The instance's cursor cannot stand in for this. It is the newest record of the sources the
  * instance has heard from, so after an interruption it says nothing about a source whose records
@@ -45,8 +48,8 @@ object UnfinishedRead {
      * the next attempt then starts from the lower cursor. A larger one is what a restored backup
      * causes. A new source with only old records can cause it too, once, and costs one more read.
      *
-     * The cursor is the lowest of its sources, so a restored backup stays unseen while another
-     * source holds it down. ChangeFeed.modeFor has the same blind spot.
+     * Not every restored backup shows: the cursor is the lowest of its sources, so another source
+     * can hold it down, and a backup made after the last attempt began looks like no drop at all.
      */
     const val CURSOR_DROP_MS: Long = 3L * 24L * 60L * 60L * 1000L
 
@@ -66,9 +69,11 @@ object UnfinishedRead {
         val before = mark.cursorEndMs
         return when {
             mark.whole && floorMs < mark.fromMs -> now.copy(fromMs = floorMs, reachedMs = null)
-            before != null && cursorEndMs < before - CURSOR_DROP_MS -> now.copy(reachedMs = null)
-            before != null && cursorEndMs < before && mark.reachedMs != null ->
-                now.copy(reachedMs = minOf(mark.reachedMs, cursorEndMs))
+            // A read that began at the cursor and not at the phone's whole past goes back with it.
+            before != null && cursorEndMs < before -> now.copy(
+                fromMs = minOf(mark.fromMs, cursorEndMs - OVERLAP_MS),
+                reachedMs = mark.reachedMs?.takeIf { cursorEndMs >= before - CURSOR_DROP_MS }?.let { minOf(it, cursorEndMs) },
+            )
             else -> now
         }.let { if (it.fromMs < floorMs) it.copy(fromMs = floorMs) else it }
     }
@@ -81,8 +86,13 @@ object UnfinishedRead {
         val from = Instant.ofEpochMilli(
             if (mark.reachedMs == null) mark.fromMs else maxOf(mark.fromMs, mark.reachedMs - OVERLAP_MS),
         )
-        return maxOf(fallbackStart, minOf(from, end.minus(SyncWindow.WITHOUT_HISTORY_DAYS, ChronoUnit.DAYS)))
+        return maxOf(fallbackStart, minOf(from, thirtyDaysBefore(end)))
     }
+
+    /** Whether a read that starts at [start] needs a mark: the next attempt would start later. */
+    fun isNeeded(start: Instant, end: Instant): Boolean = start < thirtyDaysBefore(end)
+
+    private fun thirtyDaysBefore(end: Instant): Instant = end.minus(SyncWindow.WITHOUT_HISTORY_DAYS, ChronoUnit.DAYS)
 
     /** One attempt's bookkeeping, written as the read goes so that a killed process leaves it too. */
     class Progress(
