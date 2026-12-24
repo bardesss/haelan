@@ -222,6 +222,18 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
+// Lint runs on a classpath of its own, which the constraints in the root build script do not reach,
+// with the same old libraries on it. Keep the versions equal to the ones there; these can all go
+// with AGP 9.6, except commons-lang3. By name and lazily, because the Android plugin creates it.
+configurations.matching { it.name == "androidLintTool" }.configureEach {
+    listOf(
+        "org.bouncycastle:bcprov-jdk18on:1.86",
+        "org.bouncycastle:bcpkix-jdk18on:1.86",
+        "com.google.guava:guava:33.7.2-jre",
+        "org.apache.commons:commons-lang3:3.18.0",
+    ).forEach { dependencyConstraints.add(project.dependencies.constraints.create(it)) }
+}
+
 // afterEvaluate because preBuild is AGP's own task and may be registered after this script runs:
 // the hook has to land whether it exists yet or not.
 afterEvaluate {
