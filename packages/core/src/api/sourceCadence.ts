@@ -5,10 +5,10 @@
  * Pure, and in `api/` rather than `query/` so the browser can import it through its own subpath.
  * The range pages used to ask the same question about the range on screen, for a "stopped in
  * this range" line under their control row; that line is gone, and the status panel reads the
- * server's verdict instead, so today only the server asks; the browser subpath is kept, unused by
- * the web for now, rather than removed in the same change. Two copies of one rule is
- * how a threshold drifts, so there is one, and `query/sourceActivity.ts` is a database read that
- * ends in a call to this.
+ * server's verdict instead, so today only the server asks. The web's settings card reads
+ * MIN_REPORTING_DATES here, to word a source without a verdict. Two copies of one rule is how a
+ * threshold drifts, so there is one, and `query/sourceActivity.ts` is a database read that ends in
+ * a call to this.
  *
  * Measured against a real household archive 2026-09-15: a flat seven day threshold flags 13 of 17
  * sources, because most are apps that reported for two days and stopped, and one manual source

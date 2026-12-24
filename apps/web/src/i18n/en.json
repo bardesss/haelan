@@ -2079,6 +2079,7 @@
       "dormantHeading": "No longer reporting",
       "neverReported": "Has never reported",
       "stopped": "Stopped reporting — last was {{date}}",
+      "notLogged": "Nothing logged since {{date}}",
       "unjudged": "Too little history to judge — last was {{date}}",
       "volume_one": "{{count}} day reported",
       "volume_other": "{{count}} days reported",

@@ -141,9 +141,9 @@ export class SourcePriorityStore {
 
   /**
    * The days a ranking change could actually change, which is the days two or more sources
-   * contributed rows to. `rank()` has three consumers (merge.ts, activityBands.ts,
-   * sessionOverlap.ts) and all three use it only to choose between candidates competing for one
-   * slot, so a day with a single source produces the same rows under any ranking. This replaced a
+   * contributed rows to. `rank()` has five consumers in the derivation (merge.ts, activityBands.ts,
+   * sessionOverlap.ts, food.ts, and workoutZones.ts through onePerMinute) and all five use it only
+   * to choose between candidates competing for one slot, so a day with a single source produces the same rows under any ranking. This replaced a
    * marker that marked every day between the person's first and last sample: correct, and on a
    * multi-year archive it queued more days than any drain converges through, so the change looked
    * like it did nothing for days.

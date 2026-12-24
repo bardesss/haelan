@@ -51,8 +51,9 @@ describe('the @haelan/core/metrics subpath', () => {
     // four modules are not import-free, so each of those tests allow-lists the specific imports it
     // carries; workout-summary.test.ts and cardio-load.test.ts's own 'stays importable from a
     // browser bundle' block both allow-list an empty list;
-    // workout-comparison-subpath.test.ts allow-lists the one import workoutComparison.ts makes, into workout-summary.ts; split-heart-rate.test.ts allow-lists
-    // the two imports splitHeartRate.ts makes, into workoutSummary.ts and cardioLoad.ts;
+    // workout-comparison-subpath.test.ts allow-lists the one import workoutComparison.ts makes, into
+    // workout-summary.ts; split-heart-rate.test.ts allow-lists the two imports splitHeartRate.ts
+    // makes, into workoutSummary.ts and cardioLoad.ts;
     // source-cadence-subpath.test.ts allow-lists an empty list, since that module is arithmetic
     // over dates and imports nothing at all; nights-subpath.test.ts holds ./nights, the
     // one-night-per-date rule the glance and apps/web share, to the same empty list;

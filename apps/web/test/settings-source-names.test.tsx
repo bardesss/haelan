@@ -229,7 +229,7 @@ describe('a source that has stopped reporting', () => {
     // reportingNow alone, so a dead watch and a two-day app read identically.
     mountSection([
       namedSource({ id: 'watch', status: 'stale', reportingNow: false, lastReportedDate: '2026-01-20' }),
-      namedSource({ id: 'app', status: 'unjudged', reportingNow: false, lastReportedDate: '2026-01-02' }),
+      namedSource({ id: 'app', status: 'unjudged', reportingNow: false, reportingDates: 2, lastReportedDate: '2026-01-02' }),
     ])
     const rows = [...container!.querySelectorAll('.source-names-dormant .source-name-row')]
     expect(rows).toHaveLength(2)
@@ -237,6 +237,19 @@ describe('a source that has stopped reporting', () => {
       .toContain('Stopped reporting')
     expect(rows[1]!.querySelector('.source-name-stale')?.textContent)
       .toContain('Too little history to judge')
+  })
+
+  it('says nothing was logged since, of a source with history enough that still has no verdict', () => {
+    // A food diary: the server judges no source that only sent food and drinks. 14 reporting dates
+    // is where a history is long enough, so at 13 the old line is still the true one.
+    mountSection([
+      namedSource({ id: 'diary', status: 'unjudged', reportingNow: false, reportingDates: 14, lastReportedDate: '2026-01-20' }),
+      namedSource({ id: 'short', status: 'unjudged', reportingNow: false, reportingDates: 13, lastReportedDate: '2026-01-20' }),
+    ])
+    const date = new Date('2026-01-20T00:00:00Z').toLocaleString('en', { dateStyle: 'medium' })
+    expect([...container!.querySelectorAll('.source-name-stale')].map((line) => line.textContent)).toEqual([
+      `Nothing logged since ${date}`, `Too little history to judge — last was ${date}`,
+    ])
   })
 
   it('groups the ones no longer reporting under their own heading', () => {

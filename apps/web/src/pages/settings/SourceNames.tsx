@@ -11,6 +11,7 @@ import type { NamedSourceWithActivity } from '../../data/useSourceNames.js'
 import { useSetSourcePriority, useSourcePriority } from '../../data/useSourcePriority.js'
 import { useSetPanelChoice } from '../../data/useStatusPanel.js'
 import { localToday } from '../../controls/range.js'
+import { MIN_REPORTING_DATES } from '@haelan/core/source-cadence'
 import { shownByDefault } from '@haelan/core/status-panel'
 import { scrollToHashTarget } from '../../router.js'
 
@@ -356,12 +357,16 @@ function SourceNameRow({ source, today }: { source: NamedSourceWithActivity, tod
           {/* `stale` is a verdict and `unjudged` is the absence of one, and the difference is the
               whole reason the rule has a history gate: a source with too little history to have
               a cadence must not be called stale, because nothing supports the claim. Grouping
-              them together under one line read the same for a dead watch and a two-day app. */}
+              them together under one line read the same for a dead watch and a two-day app.
+              With enough history and still no verdict it only ever sent food and drinks
+              (query/sourceActivity.ts), which is somebody who stopped logging. */}
           {source.lastReportedDate === null
             ? t('settings.sourceNames.neverReported')
             : t(source.status === 'stale'
               ? 'settings.sourceNames.stopped'
-              : 'settings.sourceNames.unjudged', {
+              : source.reportingDates >= MIN_REPORTING_DATES
+                ? 'settings.sourceNames.notLogged'
+                : 'settings.sourceNames.unjudged', {
               // Parsed as UTC, not as a local string: `new Date('2026-01-20')` is already UTC
               // midnight, but the T00:00:00Z is explicit so a reader does not have to know that.
               // The shared helper, which pins timeZone: 'UTC'. Without it a reader west of
