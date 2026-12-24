@@ -159,6 +159,9 @@ export type { OverrideScope, SampleTarget, DayMetricTarget } from './derive/targ
 // this file is the package's only integration point with the server and the other apps. The
 // same line is already drawn for the mappers' internals.
 export type { OverrideLike, SessionLike } from './derive/overrides.ts'
+// What an exclusion takes along, for a reader saying why a metric it did not name is missing.
+export { expandBandExclusions } from './derive/activityBands.ts'
+export { expandFoodExclusions } from './derive/food.ts'
 export { OverrideStore } from './store/overrides.ts'
 export type { PutOverrideInput, StoredOverride } from './store/overrides.ts'
 export { NoteStore } from './store/notes.ts'

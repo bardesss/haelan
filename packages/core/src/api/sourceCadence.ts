@@ -55,6 +55,10 @@ export interface SourceCadence {
 
 const DAY_MS = 86_400_000
 
+/** How many days a source with this median gap may be silent, never fewer than `floor`. */
+const silenceLimit = (medianGapDays: number | null, floor: number): number =>
+  Math.max(STALE_GAP_MULTIPLIER * (medianGapDays ?? 1), floor)
+
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
 
@@ -181,9 +185,8 @@ export function cadenceOf(dates: readonly string[], asOf: string): SourceCadence
   // threshold below zero too, so every such source would be stale the moment it paused.
   const median = gaps.length === 0 ? null : Math.max(1, gaps[Math.floor(gaps.length / 2)]!)
   const judged = distinct.length >= MIN_REPORTING_DATES && median !== null
-  const limit = (floor: number): number => Math.max(STALE_GAP_MULTIPLIER * (median ?? 1), floor)
   const status: SourceStatus = judged
-    ? (silent > limit(STALE_FLOOR_DAYS) ? 'stale' : 'reporting')
+    ? (silent > silenceLimit(median, STALE_FLOOR_DAYS) ? 'stale' : 'reporting')
     : 'unjudged'
 
   return {
@@ -193,6 +196,20 @@ export function cadenceOf(dates: readonly string[], asOf: string): SourceCadence
     status,
     reportingNow: status === 'stale'
       ? false
-      : silent <= limit(judged ? STALE_FLOOR_DAYS : UNJUDGED_FLOOR_DAYS),
+      : silent <= silenceLimit(median, judged ? STALE_FLOOR_DAYS : UNJUDGED_FLOOR_DAYS),
+  }
+}
+
+/**
+ * The same cadence with its verdict withdrawn, for a source whose silence says nothing about the
+ * source (query/sourceActivity.ts: one that only sent food and drinks). It is listed as live by
+ * the floor every other source without a verdict gets, not by the stale one it was judged on.
+ */
+export function withoutVerdict(cadence: SourceCadence, asOf: string): SourceCadence {
+  return {
+    ...cadence,
+    status: 'unjudged',
+    reportingNow: cadence.lastReportedDate !== null
+      && daysBetween(cadence.lastReportedDate, asOf) <= silenceLimit(cadence.medianGapDays, UNJUDGED_FLOOR_DAYS),
   }
 }

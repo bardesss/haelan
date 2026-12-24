@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { localDateOf, shiftLocalDate, SLEEP_METRICS } from '@haelan/core'
+import {
+  expandBandExclusions, expandFoodExclusions, localDateOf, shiftLocalDate, SLEEP_METRICS,
+} from '@haelan/core'
 import type { Baseline, DailyPoint, PersonQuery } from '@haelan/core'
 
 /**
@@ -170,8 +172,16 @@ const LINKS: Record<EmptyLink, Link> = {
   dayMetricExcluded: (c) => {
     const excluded = c.q.excludedDayMetrics({ localDate: c.args.localDate })
     c.evidence.excludedMetrics = excluded
-    if (!excluded.includes(c.args.metric)) return null
-    return `${c.args.metric} on ${c.args.localDate} was excluded by hand, so no reading was kept for that day.`
+    const { metric, localDate } = c.args
+    if (excluded.includes(metric)) {
+      return `${metric} on ${localDate} was excluded by hand, so no reading was kept for that day.`
+    }
+    // Derivation drops more than the metric named (deriveDay.ts), so the ones that took this along
+    // are what the person excluded and can put back.
+    const takenBy = excluded.filter((m) => expandFoodExclusions(expandBandExclusions(new Set([m]))).has(metric))
+    if (takenBy.length === 0) return null
+    return `${takenBy.join(' and ')} on ${localDate} ${takenBy.length === 1 ? 'was' : 'were'} excluded by hand, `
+      + `which takes ${metric} with it, so no ${metric} reading was kept for that day.`
   },
   sessionExcluded: (c) => {
     if (!c.isSleep) return null

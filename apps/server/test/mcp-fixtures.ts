@@ -166,7 +166,7 @@ const BEDTIME = Date.UTC(2026, 7, 1, 22, 0)
  * `attrs` is the one thing worth varying, for a case that needs zones, splits or laps on it.
  */
 export function insertSession(
-  db: DbOrTx, id: string, personId: string, sourceId: string, kind: 'sleep' | 'exercise',
+  db: DbOrTx, id: string, personId: string, sourceId: string, kind: 'sleep' | 'exercise' | 'food',
   startMs: number, endMs: number, localDate: string, attrs: Record<string, unknown> = {},
 ): void {
   db.insert(schema.sessions).values({

@@ -115,6 +115,40 @@ describe('explain, kind empty', () => {
     expect(answer.evidence['value']).toBeNull()
   })
 
+  it('names the calories that were excluded when asked for a nutrient of that day', () => {
+    for (const offset of [-1, 1]) daily(shiftLocalDate(D, offset), 'protein', 'sum', 90)
+    exclude('day_metric', dayMetricTarget({ localDate: D, metric: 'nutrition' }))
+    const answer = explain({ metric: 'protein' })
+    expect(answer.stoppedAt).toBe('dayMetricExcluded')
+    expect(answer.finding).toBe(
+      'nutrition on 2026-08-10 was excluded by hand, which takes protein with it, so no protein reading '
+      + 'was kept for that day.',
+    )
+    // What was excluded by hand, not what left with it.
+    expect(answer.evidence['excludedMetrics']).toEqual(['nutrition'])
+  })
+
+  it('does not blame an excluded nutrient for missing calories', () => {
+    for (const offset of [-1, 1]) daily(shiftLocalDate(D, offset), 'nutrition', 'sum', 1850)
+    exclude('day_metric', dayMetricTarget({ localDate: D, metric: 'protein' }))
+    const answer = explain({ metric: 'nutrition' })
+    expect(answer.walked).toContain('dayMetricExcluded')
+    expect(answer.stoppedAt).not.toBe('dayMetricExcluded')
+    expect(answer.evidence['excludedMetrics']).toEqual(['protein'])
+  })
+
+  it('names every excluded activity metric the missing overlap left with', () => {
+    const metric = 'active_minutes_vigorous_peak'
+    for (const offset of [-1, 1]) daily(shiftLocalDate(D, offset), metric, 'sum', 12)
+    for (const excluded of ['active_zone_minutes_peak', 'active_minutes_vigorous', 'steps']) {
+      exclude('day_metric', dayMetricTarget({ localDate: D, metric: excluded }))
+    }
+    const answer = explain({ metric })
+    expect(answer.stoppedAt).toBe('dayMetricExcluded')
+    expect(answer.finding).toContain('active_minutes_vigorous and active_zone_minutes_peak on 2026-08-10 were excluded by hand')
+    expect(answer.evidence['excludedMetrics']).toEqual(['active_minutes_vigorous', 'active_zone_minutes_peak', 'steps'])
+  })
+
   it('stops at sessionExcluded for a sleep metric whose night was excluded', () => {
     const start = Date.UTC(2026, 7, 9, 22)
     insertSession(test.db, 'night', 'robin', 'robin-watch', 'sleep', start, start + 8 * H, D)

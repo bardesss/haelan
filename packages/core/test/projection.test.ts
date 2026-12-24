@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import Database from 'better-sqlite3'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -214,6 +214,27 @@ describe('the projection', () => {
     expect(cols).not.toContain('source_id')
     expect(cols).not.toContain('raw_payload_id')
     expect(row.source_name).toBe("alice's watch")
+  })
+
+  it('copies a food entry for MCP without its name', () => {
+    const food = { mealType: 'LUNCH', kcal: 420, nutrients: { PROTEIN: 21 } }
+    test.db.insert(schema.sessions).values({
+      id: 'alice-food', personId: 'alice', sourceId: 'alice-watch', kind: 'food', externalId: 'alice-food',
+      startMs: NINE_AM, startOffsetMinutes: 0, endMs: NINE_AM + 60_000, endOffsetMinutes: 0,
+      localDate: '2026-08-01', attrs: JSON.stringify({ name: 'Lentil soup', ...food }), rawPayloadId: null,
+    }).run()
+    // A `name` in another kind's attrs is not a food's, so it is copied as it is.
+    test.db.update(schema.sessions).set({ attrs: '{"name":"Morning run"}' })
+      .where(eq(schema.sessions.id, 'alice-run')).run()
+
+    const { db, close } = openProjection('alice')
+    const attrs = db.prepare('SELECT kind, attrs FROM sessions ORDER BY kind').all() as { kind: string, attrs: string }[]
+    close()
+    expect(attrs.map((row) => [row.kind, JSON.parse(row.attrs)])).toEqual([
+      ['exercise', { name: 'Morning run' }], ['food', food],
+    ])
+    // The file's own bytes, so no other table or column carries it either.
+    expect(readFileSync(join(dir, 'alice.db')).includes('Lentil soup')).toBe(false)
   })
 
   it('overwrites rather than appending when the same path is written twice', () => {

@@ -22,7 +22,7 @@ export const PROJECTION_TABLES = [
 /**
  * The projection's own schema, written for an agent rather than for the deriver.
  *
- * Three deliberate differences from the real schema, and each is load-bearing:
+ * Four deliberate differences from the real schema, and each is load-bearing:
  *
  * **No `person_id` column, anywhere.** Not filtered per query - absent from the definitions. Its
  * absence is the documentation: there is no person column because there is only one person in the
@@ -34,6 +34,9 @@ export const PROJECTION_TABLES = [
  *
  * **`raw_payload_id` dropped.** It points into the tier-1 archive, which is not in this file. A
  * column that can only ever join to nothing is a trap.
+ *
+ * **A food's name left out of `attrs`.** What somebody ate is more personal than how much, and the
+ * amounts and the meal answer what a query asks. `sql_query`'s description says it is missing.
  */
 const DDL = `
 CREATE TABLE daily (
@@ -126,7 +129,8 @@ export function writeProjection(db: DbOrTx, personId: string, destPath: string):
       // unscoped join would resolve a stranger's `display_name` into this person's projection.
       // One extra clause is the whole cost of not relying on it.
       out.prepare(`INSERT INTO sessions SELECT s.id, src.display_name, s.kind, s.external_id,
-        s.start_ms, s.start_offset_minutes, s.end_ms, s.end_offset_minutes, s.local_date, s.attrs
+        s.start_ms, s.start_offset_minutes, s.end_ms, s.end_offset_minutes, s.local_date,
+        CASE WHEN s.kind = 'food' THEN json_remove(s.attrs, '$.name') ELSE s.attrs END
         FROM live.sessions s LEFT JOIN live.sources src ON src.id = s.source_id AND src.person_id = ?
         WHERE s.person_id = ?`).run(personId, personId)
       out.prepare(`INSERT INTO session_segments SELECT g.id, g.session_id, g.stage, g.start_ms, g.end_ms

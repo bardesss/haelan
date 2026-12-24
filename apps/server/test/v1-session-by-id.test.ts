@@ -42,13 +42,13 @@ function seedWorkout(h: Harness, input: {
 }
 
 // seedWorkout always writes an exercise row. This one writes a row of whichever of these
-// three kinds, so a test can vary the kind and nothing else.
-function seedOfKind(h: Harness, input: { id: string, kind: 'sleep' | 'exercise' | 'ecg' }): void {
+// four kinds, so a test can vary the kind and nothing else.
+function seedOfKind(h: Harness, input: { id: string, kind: 'sleep' | 'exercise' | 'ecg' | 'food', attrs?: unknown }): void {
   seedSource(h, 'p1', 'watch')
   h.app.haelan.instance.db.insert(schema.sessions).values({
     id: input.id, personId: 'p1', sourceId: 'watch', kind: input.kind, externalId: input.id,
     startMs: 1, startOffsetMinutes: OFFSET_MINUTES, endMs: 2, endOffsetMinutes: OFFSET_MINUTES,
-    localDate: '2026-08-18', attrs: '{}', rawPayloadId: null,
+    localDate: '2026-08-18', attrs: JSON.stringify(input.attrs ?? {}), rawPayloadId: null,
   }).run()
 }
 
@@ -340,6 +340,19 @@ describe('GET /sessions/:sessionId', () => {
     expect(res.statusCode).toBe(404)
     expect(res.json()).toEqual({
       error: { kind: 'not_found', code: 'no_such_session', message: "no session 'ecg1'" },
+    })
+  })
+
+  it('answers 404 for a food id, in the same envelope as an id that names nothing', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    seedOfKind(harness, { id: 'food1', kind: 'food', attrs: { name: 'Lentil soup', mealType: 'LUNCH', kcal: 420, nutrients: {} } })
+
+    const res = await get(harness, token, '/sessions/food1')
+
+    // The whole envelope, so neither that the entry exists nor what was eaten is in it.
+    expect(res.statusCode).toBe(404)
+    expect(res.json()).toEqual({
+      error: { kind: 'not_found', code: 'no_such_session', message: "no session 'food1'" },
     })
   })
 

@@ -117,6 +117,18 @@ describe('GET /export', () => {
       .toEqual([['weight', '80100'], ['body_fat', '24.1'], ['lean_mass', '59900'], ['bone_mass', '3300']])
   })
 
+  it('exports nutrition and protein by name', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    seedDaily(harness, { localDate: '2026-08-01', metric: 'nutrition', value: 1850 })
+    seedDaily(harness, { localDate: '2026-08-01', metric: 'protein', value: 92 })
+    const response = await get(harness, token, '/export?format=csv&metric=nutrition&metric=protein&agg=sum&from=2026-08-01&to=2026-08-31')
+    expect(response.statusCode).toBe(200)
+    expect(parseCsv(response.body).slice(1).map((row) => row.slice(0, 5))).toEqual([
+      ['2026-08-01', 'nutrition', 'sum', 'merged', '1850'],
+      ['2026-08-01', 'protein', 'sum', 'merged', '92'],
+    ])
+  })
+
   // sourceMix is the one free text column, and it is JSON, so it always contains a comma and a
   // quote on every merged row (Ruling R18). This is the whole reason to write a serialiser rather
   // than join with commas. The fixture below carries no newline, so the title only claims what it

@@ -157,6 +157,24 @@ describe('GET /sessions', () => {
     expect(response.json().error.kind).toBe('config')
   })
 
+  it('refuses kind=food on the sessions route', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    seedSource(harness, 'phone')
+    const startMs = Date.parse('2026-08-01T10:00:00Z')
+    harness.app.haelan.instance.db.insert(schema.sessions).values({
+      id: 'food1', personId: 'p1', sourceId: 'phone', kind: 'food', externalId: 'food1',
+      startMs, startOffsetMinutes: OFFSET_MINUTES, endMs: startMs + 60_000, endOffsetMinutes: OFFSET_MINUTES,
+      localDate: '2026-08-01', rawPayloadId: null,
+      attrs: JSON.stringify({ name: 'Lentil soup', mealType: 'LUNCH', kcal: 420, nutrients: {} }),
+    }).run()
+    const response = await get(harness, token, '/sessions?kind=food&from=2026-08-01&to=2026-08-31')
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error).toMatchObject({
+      kind: 'config', message: expect.stringContaining("kind must be one of sleep, exercise, got 'food'"),
+    })
+    expect(response.body).not.toContain('Lentil soup')
+  })
+
   it('filters to one source when asked', async () => {
     harness = await withServer(); const token = await harness.signIn()
     seedWorkout(harness, { localDate: '2026-08-01', sourceId: 'watch' })
