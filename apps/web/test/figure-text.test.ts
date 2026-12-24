@@ -56,6 +56,28 @@ describe('formatFigureValue', () => {
     expect(formatFigureValue(figure({ unit: 'celsius', precision: 1 }), 0.6, 'en', t)).toBe('0.6\u00a0°C')
   })
 
+  it.each([
+    ['grams', 'protein', 0, 83, '83\u00a0g', '83\u00a0g'],
+    ['grams', 'salt', 1, 6.8, '6.8\u00a0g', '6,8\u00a0g'],
+    ['milligrams', 'caffeine_intake', 0, 1180, '1,180\u00a0mg', '1.180\u00a0mg'],
+    ['micrograms', 'vitamin_d', 1, 12.4, '12.4\u00a0\u00b5g', '12,4\u00a0\u00b5g'],
+    // Stored in milliliters, read in litres, so at its own precision and not the stored one.
+    ['milliliters', 'hydration', 0, 1800, '1.8\u00a0L', '1,8\u00a0L'],
+    ['milliliters', 'hydration', 0, 0, '0.0\u00a0L', '0,0\u00a0L'],
+  ])('formats what is eaten and drunk with its unit: %s, %s', (unit, metric, precision, value, en, nl) => {
+    expect(formatFigureValue(figure({ unit, metric, precision }), value, 'en', t)).toBe(en)
+    expect(formatFigureValue(figure({ unit, metric, precision }), value, 'nl', tNl)).toBe(nl)
+  })
+
+  it.each([
+    ['grams', 0, 82, 98, '82', '98\u00a0g'],
+    ['milligrams', 0, 200, 260, '200', '260\u00a0mg'],
+    ['micrograms', 1, 10, 14.5, '10.0', '14.5\u00a0\u00b5g'],
+    ['milliliters', 0, 1600, 2000, '1.6', '2.0\u00a0L'],
+  ])('prints the unit of a range once: %s', (unit, precision, low, high, from, to) => {
+    expect(formatFigureRange(figure({ unit, precision }), low, high, 'en', t)).toEqual({ low: from, high: to })
+  })
+
   it('formats count as the number alone', () => {
     expect(formatFigureValue(figure({ unit: 'count', precision: 0 }), 2, 'en', t)).toBe('2')
   })
@@ -118,6 +140,13 @@ describe('formatFigureValue: workout units', () => {
     // The same metres as a run's distance still turn to kilometres, value and difference alike.
     expect(formatFigureValue(run, 1500, 'en', t)).toBe('1.50 km')
     expect(formatFigureDifference(run, 1500, 1750, 'en', t)).toBe('-0.25')
+  })
+
+  // 1.8 L beside 1.6 L, whatever the milliliters behind them.
+  it('words a difference in what was drunk in litres, between the two as printed', () => {
+    const drinks = figure({ unit: 'milliliters', metric: 'hydration', value: 1840 })
+    expect(formatFigureDifference(drinks, 1840, 1560, 'en', t)).toBe('+0.2')
+    expect(formatFigureDifference(drinks, 1560, 1840, 'nl', tNl)).toBe('-0,2')
   })
 
   it('formats seconds under an hour as an elapsed mm:ss', () => {

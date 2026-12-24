@@ -157,6 +157,12 @@ function figureValueText(
     }
     case 'trimp': return formatNumber(value, figure.precision, language, absent)
     case 'kcal': return `${formatNumber(value, figure.precision, language, absent)} ${t('activity.units.kcalShort')}`
+    // What is eaten (METRICS and NUTRIENTS). A weight is in grams too, but the Weight page words its own.
+    case 'grams': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.grams')}`
+    case 'milligrams': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.milligrams')}`
+    case 'micrograms': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.micrograms')}`
+    // Drinks, in litres: a converted unit, so its own precision.
+    case 'milliliters': return `${formatNumber(value / 1000, 1, language, absent)} ${t('charts.units.litres')}`
     case 'steps_per_minute': return `${formatNumber(value, figure.precision, language, absent)} ${t('activity.units.perMin')}`
     case 'ratio': return `${formatNumber(value, figure.precision, language, absent)} ${t('charts.units.percent')}`
     case 'ml_per_kg_min': return formatNumber(value, figure.precision, language, absent)
@@ -344,6 +350,8 @@ export function formatFigureDifference(
     }
     // A speed is printed in km/h at one decimal (formatFigureValue), so its difference is too.
     case 'meters_per_second': return formatSignedNumber(between(36) * 3.6, 1, language, absent)
+    // Drinks are printed in tenths of a litre, so their difference is too.
+    case 'milliliters': return formatSignedNumber(between(1 / 100) / 1000, 1, language, absent)
     // A whole-metre distance (WHOLE_METRES) is printed in metres however far it runs, so its difference is too.
     case 'meters': if (WHOLE_METRES.has(figure.metric)) return formatSignedNumber(between(1), 0, language, absent)
       return figure.value !== null && figure.value >= 1000

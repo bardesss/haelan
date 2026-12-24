@@ -133,10 +133,11 @@ try {
   // rhythmEvents: two ECGs and an irregular rhythm alert in the last week, for that page's list of them.
   // irregularWeight: weigh-ins the way a household makes them, and body fat, for the Weight page. Most
   // also have lean mass, body water and bone mass, which arrive as uploads from the phone app.
+  // foodLog: foods by meal and glasses drunk on most days, for the Nutrition page.
   const seeded = seedArchive({
     archive: instance.archive, personId: PERSON_ID, days, endMs, demoRoute: true, lastDayUntilMs: DEMO_CLOCK_MS,
     phoneWorkout: true, dailyVo2Max: true, spotReadings: true, rhythmEvents: true,
-    irregularWeight: true,
+    irregularWeight: true, foodLog: true,
   })
 
   const report = runRebuild({

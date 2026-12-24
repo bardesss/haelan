@@ -3,10 +3,10 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { apiGet } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
-import type { ActivityPeriodData, HealthPeriodData, PeriodRange, RecoveryPeriodData, SleepPeriodData, WeightPeriodData } from './periodTypes.js'
+import type { ActivityPeriodData, HealthPeriodData, NutritionPeriodData, PeriodRange, RecoveryPeriodData, SleepPeriodData, WeightPeriodData } from './periodTypes.js'
 
 /** Every overview's read, the list useAnnotations invalidates after a write lands. */
-export const PERIOD_KINDS = ['sleep', 'activity', 'recovery', 'health', 'weight'] as const
+export const PERIOD_KINDS = ['sleep', 'activity', 'recovery', 'health', 'weight', 'nutrition'] as const
 export type PeriodKind = (typeof PERIOD_KINDS)[number]
 export interface PeriodReadInput { range: PeriodRange | 'day', anchor: string, source: string }
 
@@ -49,3 +49,6 @@ export const useHealthPeriod = (input: PeriodReadInput): UseQueryResult<HealthPe
 
 /** The Weight overview's read (GET /weight/period). */
 export const useWeightPeriod = (input: PeriodReadInput): UseQueryResult<WeightPeriodData> => usePeriodRead<WeightPeriodData>('weight', input)
+
+/** The Nutrition overview's read (GET /nutrition/period). */
+export const useNutritionPeriod = (input: PeriodReadInput): UseQueryResult<NutritionPeriodData> => usePeriodRead<NutritionPeriodData>('nutrition', input)

@@ -70,7 +70,8 @@ export interface NutritionPeriod {
    * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
    */
   lastLogged: string | null
-  method: { windowDays: number, minDays: number, share: number }
+  /** The numbers behind "partly logged", and the logged days a week's bar needs. */
+  method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
 }
 
 type Values = ReadonlyMap<string, number>
@@ -79,8 +80,8 @@ const MACRO_METRICS = ['protein', 'carbohydrates', 'total_fat'] as const
 const SALT = { key: 'salt', unit: 'grams', precision: 1 } as const
 /** Sodium in milligrams to salt in grams. */
 const saltOf = (sodium: number): number => sodium * 2.5 / 1000
-/** What leads the list. The rest follow by metric name, and the page sorts those by its own labels. */
-const FIRST_NUTRIENTS = ['dietary_fiber', 'sugar', 'saturated_fat', SALT.key, 'caffeine_intake', 'cholesterol']
+/** What leads the list. The rest follow by metric name, and the page sorts those by its own labels. It keeps these in labels.ts too, which a test compares. */
+export const FIRST_NUTRIENTS = ['dietary_fiber', 'sugar', 'saturated_fat', SALT.key, 'caffeine_intake', 'cholesterol']
 /** Under this, what the meals leave of a day is a binary fraction's remainder and not food. */
 const KCAL_DUST = 1e-6
 
@@ -139,7 +140,7 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
     nutrients: nutrientsOf(counted, bounds, log.filter((row) => row.state === 'logged' || row.state === 'confirmed').length, figureOf),
     log,
     lastLogged: q.lastIntakeDate({ to: today, source }),
-    method: { windowDays: LOGGED_DAYS.windowDays, minDays: LOGGED_DAYS.minDays, share: LOGGED_DAYS.share },
+    method: { windowDays: LOGGED_DAYS.windowDays, minDays: LOGGED_DAYS.minDays, share: LOGGED_DAYS.share, weekMinDays: LOGGED_DAYS.weekMinDays },
   }
 }
 

@@ -113,7 +113,7 @@ describe('the dashboard day\'s heart rate trace', () => {
     // 09:38 UTC reading.
     act(() => { trace().click({ componentType: 'series', seriesIndex: 2, dataIndex: 1 }) })
     const dialog = document.querySelector('.annotate-panel')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('heart_rate on 2026-09-23')
+    expect(dialog.querySelector('h2')?.textContent).toBe('Heart rate on Sep 23, 2026')
     expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent))
       .toEqual(['Exclude', 'Correct', 'Add a note', 'Add an event'])
   })

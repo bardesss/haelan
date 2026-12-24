@@ -2014,7 +2014,7 @@ describe('the page of a session that is not a workout', () => {
   it('names the annotate panel for it', async () => {
     const host = await mount(page(), sauna())
     act(() => { host.querySelector<HTMLButtonElement>('.workout-actions button')!.click() })
-    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('This activity, 2026-09-04')
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('This activity, Sep 4, 2026')
   })
 
   it('heads the day\'s other sessions with a word that covers them all once one is no workout', async () => {

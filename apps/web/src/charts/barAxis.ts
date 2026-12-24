@@ -115,3 +115,27 @@ export function stepAxisMax(max: number, step: number): number {
   const below = top - step
   return below > 0 && max - below <= step / 4 ? max : top
 }
+
+/** The height one step of a value axis needs for its label to stand clear of the next. */
+const TICK_SPACE = 36
+/** What the x labels and the plot's top margin take of a chart's height. */
+const TICK_GUTTER = 36
+
+/**
+ * A value axis from 0 to a round number at or over `highest`, in as many steps as `height` has room
+ * for. `print` is the axis' own formatter: a step so small that two ticks would read the same ("0.1 L"
+ * twice) is passed over.
+ */
+export function zeroAxis(highest: number, height: number, print: (value: number) => string): { min: 0, max: number, interval: number } {
+  if (highest <= 0) return { min: 0, max: 1, interval: 1 }
+  const room = Math.max(1, Math.floor((height - TICK_GUTTER) / TICK_SPACE))
+  for (let scale = 1; ; scale *= 10) {
+    for (const step of [1, 2, 5]) {
+      const interval = step * scale
+      const steps = Math.ceil(highest / interval)
+      if (steps > room) continue
+      const printed = Array.from({ length: steps + 1 }, (_, i) => print(i * interval))
+      if (steps === 1 || new Set(printed).size === printed.length) return { min: 0, max: steps * interval, interval }
+    }
+  }
+}

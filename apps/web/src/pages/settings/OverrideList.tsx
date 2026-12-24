@@ -10,6 +10,7 @@ import { apiGet } from '../../api/client.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { overridesPath, useRemoveOverride } from '../../data/useAnnotations.js'
 import type { StoredOverride } from '../../data/useAnnotations.js'
+import { metricName } from '../../data/metricName.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { EmptyState } from '../../components/EmptyState.js'
@@ -85,12 +86,12 @@ function targetInfo(t: Translate, language: string, item: StoredOverride): Targe
   try {
     if (item.scope === 'day_metric') {
       const { localDate, metric } = parseDayMetricTarget(item.targetKey)
-      return { target: metric, date: localDate, unreadable: false, metric }
+      return { target: metricName(t, metric), date: localDate, unreadable: false, metric }
     }
     if (item.scope === 'sample') {
       const { source, metric, utcMs } = parseSampleTarget(item.targetKey)
       return {
-        target: t('settings.overrides.target.sample', { metric, source }),
+        target: t('settings.overrides.target.sample', { metric: metricName(t, metric), source }),
         date: new Date(utcMs).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
         unreadable: false,
         metric,
@@ -221,7 +222,7 @@ export function OverrideList() {
                       <button type="button" className="button"
                         // id folded in only for an unreadable target (see TargetInfo's own
                         // comment on why that is the one case target+date cannot disambiguate):
-                        // every other row already reads a clean "Remove steps, 2026-08-15" rather
+                        // every other row already reads a clean "Remove Steps, 2026-08-15" rather
                         // than paying 36 characters of hex on every ordinary row for a collision
                         // only the unreadable case can have.
                         aria-label={info.unreadable

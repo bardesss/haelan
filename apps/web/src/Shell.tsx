@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Sidebar } from './components/Sidebar.js'
+import { Sidebar, pagesWithoutData } from './components/Sidebar.js'
 import { RailDrawer } from './components/RailDrawer.js'
 import { StatusControl } from './components/StatusControl.js'
 import { useIsPhone } from './ui/breakpoint.js'
@@ -12,7 +12,7 @@ import { isInAndroidApp } from './auth/inAndroidApp.js'
 import { useRoute, matchRoute, routeParams, navigate } from './router.js'
 import { useTranslation } from './i18n/index.js'
 import { ApiError } from './api/client.js'
-import { useDataTypes } from './data/useDataTypes.js'
+import { useDataTypes, useRefreshDataTypesOnPageChange } from './data/useDataTypes.js'
 import { signOutAndResetSession } from './auth/signOutRequest.js'
 import { queryKeys } from './api/queryKeys.js'
 import { ROUTES } from './routes.js'
@@ -31,18 +31,13 @@ export function Shell() {
   const queryClient = useQueryClient()
   const active = ROUTES.find((r) => matchRoute(r.path, route)) ?? ROUTES[0]!
 
-  // What this person turned off, so the rail can leave out a page they have nothing left to draw
-  // on. Read here rather than inside Sidebar because the rail is rendered by two components and by
-  // several tests, and a hook in there would put a request behind every one of them. An unresolved
-  // or failed query yields an empty set, which shows every page: a rail that hid items while the
-  // answer was still in flight would flicker, and one that hid them because a request failed would
-  // take pages away over a network blip.
+  // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the
+  // rule, also for an answer still loading or failed). Read here rather than inside Sidebar because
+  // the rail is rendered by two components and by several tests, and a hook in there would put a
+  // request behind every one of them.
   const dataTypes = useDataTypes()
-  const excludedDataTypes = useMemo(
-    () => new Set(dataTypes.items.filter((item) => item.excluded).map((item) => item.id)),
-    [dataTypes.items],
-  )
-
+  const hiddenPages = pagesWithoutData(dataTypes.answer)
+  useRefreshDataTypesOnPageChange(active.path)
 
   // query-core keeps state.data across a failed refetch, so session.data stays defined forever
   // after one successful load: it is never reliable evidence of being signed in. The error is,
@@ -149,7 +144,7 @@ export function Shell() {
         <Rail
           active={active.rail ?? active.path}
           person={session.data.displayName}
-          excludedDataTypes={excludedDataTypes}
+          hiddenPages={hiddenPages}
           signOutError={signOutError}
           // Built here rather than inside the rail, because StatusControl reads queries and both
           // rail components are mounted by tests that provide no client. Here a client is
@@ -177,8 +172,8 @@ export function Shell() {
           every ?range= or ?on= change and throw away a page that is working. */}
       <main className="main"><ErrorBoundary key={active.path}>{active.element}</ErrorBoundary></main>
       {/* "/" to go to a page by name and "?" for the list of keys, on every signed-in page. Given
-          the same exclusions as the rail, so the go-to box offers exactly the pages the rail does. */}
-      <Shortcuts excludedDataTypes={excludedDataTypes} />
+          the same hidden pages as the rail, so the go-to box offers exactly the pages the rail does. */}
+      <Shortcuts hiddenPages={hiddenPages} />
     </div>
   )
 }

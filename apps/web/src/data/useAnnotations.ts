@@ -280,12 +280,13 @@ function invalidateAffected(queryClient: QueryClient, personId: string, result: 
   // a reload, and a past day's cards kept the old figure until the glance aged out.
   invalidateResource(queryClient, personId, 'glance')
   invalidateResource(queryClient, personId, 'glance-calendar')
-  // The period reads and the night page are keyed by a range name, an anchor or a night, never a
-  // from/to pair, so overlapsAffected cannot see them either: without these an excluded night kept
+  // The period reads, the night page and Nutrition's open day are keyed by a range name, an anchor
+  // or a date, never a from/to pair, so overlapsAffected cannot see them either: without these an excluded night kept
   // its place in the Sleep page's hero, counts and list until the read aged out. Every overview
   // kind, so a new overview cannot be left out.
   for (const kind of PERIOD_KINDS) invalidateResource(queryClient, personId, `${kind}-period`)
   invalidateResource(queryClient, personId, 'night')
+  invalidateResource(queryClient, personId, 'nutrition-day')
 }
 
 /** notes and events carry no drain and no applied field: a write to either takes effect the

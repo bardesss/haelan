@@ -26,8 +26,8 @@ afterEach(() => {
 
 const NONE: ReadonlySet<string> = new Set()
 
-function mount(excluded: ReadonlySet<string> = NONE, lng = 'en'): void {
-  act(() => { root?.render(<I18nProvider lng={lng}><Shortcuts excludedDataTypes={excluded} /></I18nProvider>) })
+function mount(hidden: ReadonlySet<string> = NONE, lng = 'en'): void {
+  act(() => { root?.render(<I18nProvider lng={lng}><Shortcuts hiddenPages={hidden} /></I18nProvider>) })
 }
 
 // One act() per event, so a dialog opened by one key has committed before the next key arrives.
@@ -140,9 +140,10 @@ describe('the go-to box', () => {
   })
 
   it('offers no page the rail has hidden', () => {
-    mount(new Set(['nutrition-log', 'hydration-log', 'food']))
+    mount(new Set(['/nutrition']))
     press('/')
     expect(options()).not.toContain('Nutrition')
+    expect(options()).toContain('Weight')
   })
 
   it('starts empty each time it opens', () => {

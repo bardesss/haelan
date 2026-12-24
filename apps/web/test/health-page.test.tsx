@@ -340,7 +340,7 @@ describe('the Health page: the tap panel', () => {
     expect(container!.querySelector('.point-panel')).toBeNull()
     // The day itself: a count is worked out, so there is no reading to exclude.
     const dialog = document.querySelector('.annotate-panel')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('This day, 2026-08-13')
+    expect(dialog.querySelector('h2')?.textContent).toBe('This day, Aug 13, 2026')
     expect([...dialog.querySelectorAll('.segment')].map((segment) => segment.textContent)).toEqual(['Add a note', 'Add an event'])
   })
 
@@ -456,7 +456,7 @@ describe('the Health page: the vitals', () => {
     await renderAt(MONTH_URL, HEALTH_PERIOD_MONTH)
     act(() => { sparklines.get('Oxygen (SpO2)')!.onPointClick!('2026-08-03') })
     const dialog = document.querySelector('.annotate-panel')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('daily_spo2 on 2026-08-03')
+    expect(dialog.querySelector('h2')?.textContent).toBe('Oxygen (SpO2) on Aug 3, 2026')
     expect(dialog.querySelector('.segment[aria-pressed="true"]')?.textContent).toBe('Exclude')
     await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
     expect(VITALS.map((label) => sparklines.get(label)?.onPointClick)).toEqual(VITALS.map(() => undefined))

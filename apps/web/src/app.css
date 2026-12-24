@@ -756,6 +756,18 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .point-panel-verdict.worse, .point-panel-verdict.is-out { color: var(--negative); }
 .point-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-3); }
 .point-panel-actions .card-link { margin: 0; }
+/* What a day was made of (nutrition/DayPanel.tsx): a line for each meal and food, its name cut before
+   its calories are. A long day scrolls here, so the drinks and the actions stay in sight. The panel is
+   as wide as its narrowest content, and `contain` keeps a long name out of that. */
+.day-foods, .day-foods-line { contain: inline-size; }
+.day-foods { max-height: 18rem; margin-top: var(--space-2); overflow-y: auto; }
+.day-foods ul { margin: 0; padding: 0; list-style: none; }
+.day-foods-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--font-size-sm); }
+.day-foods-meal { margin: var(--space-2) 0 0; font-weight: var(--weight-bold); }
+.day-foods > :first-child .day-foods-meal { margin-top: 0; }
+.day-foods-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-foods li .day-foods-name { color: var(--text-secondary); }
+.day-foods-amount { flex: none; font-variant-numeric: tabular-nums; }
 /* On a phone the panel is a sheet along the bottom edge (the approved mockup's, .cal-sheet's
    edges): anchored under the strip it ran past the fold and over the next card. Still non-modal, so
    a press outside closes it as before; its two ways onward stack, each a 44px target. The
@@ -768,6 +780,9 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
     max-height: 85dvh; overflow-y: auto; padding: var(--space-4);
     border-width: 1px 0 0; border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
+  /* The foods give way, not the actions under them, down to one meal with one food. */
+  .period-hero-panel .point-panel:has(> .day-foods) { display: flex; flex-direction: column; }
+  .day-foods { max-height: none; min-height: 2.75rem; }
   .point-panel-actions { flex-direction: column; align-items: stretch; }
   .point-panel-actions .card-link, .point-panel-actions .button { min-height: 44px; display: flex; align-items: center; justify-content: center; }
   .point-panel-close { width: 44px; height: 44px; margin: calc(-1 * var(--space-2)); }
@@ -788,6 +803,8 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .period-list-name { margin: 0; font-size: inherit; font-weight: var(--weight-bold); }
 .period-list-aside { font-size: var(--font-size-xs); color: var(--text-secondary); }
 .period-list-group:first-child .period-list-heading { margin-top: 0; }
+/* The gap above the first heading is the list's own: on the heading it would push down the first column alone. */
+.night-list-caption + .period-list:has(.period-list-group) { margin-top: var(--space-3); }
 .period-list-toggle { margin-top: var(--space-3); }
 @media (max-width: 620px) {
   .period-list-expanded { columns: 1; }
@@ -1488,6 +1505,12 @@ button.week-bar-slot { cursor: pointer; }
    card-label gap (.detail-page .card > .label + ...) still outweighs it; inline, it did not. */
 .chart-figure { margin: 0; }
 
+/* DailyBarChart's keyboard control: a button a bar, each over the whole chart so that the focus ring
+   goes round it, and transparent to the pointer, so a hover, a click and a tap still reach the bars. */
+.chart-figure.is-keyed { position: relative; }
+.chart-keys { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
+.chart-keys button { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
+
 /* The table's own control, deliberately lighter than `.button`: it sits under every chart on
    every page, so it is text rather than a bordered box. Spec section 5.3 sets the weight. */
 .chart-table-toggle { background: none; border: 0; padding: 2px 0; font-size: var(--font-size-micro); color: var(--text-faint); cursor: pointer; }
@@ -2005,7 +2028,7 @@ button.week-bar-slot { cursor: pointer; }
 .night-row-link { display: block; color: inherit; text-decoration: none; break-inside: avoid; }
 .night-row-link:hover .night-row { background: var(--surface-hover); }
 .night-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-/* WeighIns.tsx: a night's row as a button, opening its panel under itself. */
+/* PanelRow.tsx (Weight's weigh-ins, Nutrition's food log): a night's row as a button, opening its panel under itself. */
 .weigh-in { position: relative; break-inside: avoid; border-bottom: 1px solid var(--border-subtle); }
 .weigh-in:last-child { border-bottom: 0; }
 .weigh-in-row {
@@ -2026,6 +2049,30 @@ button.week-bar-slot { cursor: pointer; }
 @media (max-width: 620px) {
   .weigh-in-row .night-row-date { min-width: 6rem; }
 }
+
+/* Macros.tsx: three shares as one bar, one hue in three strengths, and their names under it. */
+.macro-bar { display: grid; gap: 2px; height: 14px; margin-top: var(--space-2); }
+.macro-bar > span { border-radius: var(--radius-sm); background: var(--chart-series); }
+.macro-bar > [data-part="carbs"] { background: color-mix(in srgb, var(--chart-series) 58%, var(--surface-card)); }
+.macro-bar > [data-part="fat"] { background: color-mix(in srgb, var(--chart-series) 30%, var(--surface-card)); }
+.macro-shares { display: grid; column-gap: var(--space-2); list-style: none; margin: var(--space-1) 0 0; padding: 0; font-size: var(--font-size-micro); color: var(--text-primary); white-space: nowrap; }
+.macro-caption { margin-bottom: var(--space-3); }
+/* Meals.tsx: a meal's name and calories over its bar, FigureRow's track filled from the left. */
+.meal-rows { display: grid; gap: var(--space-3); margin-top: var(--space-2); }
+.meal-head { display: flex; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-1); font-size: var(--font-size-sm); }
+.meal-name { font-weight: var(--weight-bold); }
+.meal-value { white-space: nowrap; }
+.meal-bar-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--chart-series); }
+.drinks-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: 0; }
+.drinks-chart { margin-top: var(--space-3); }
+/* MoreNutrients.tsx: name, amount and verdict in columns; the verdict goes under them where the row runs out. */
+.nutrient-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; }
+.nutrient-row:last-child { border-bottom: 0; }
+.nutrient-name { flex: 0 0 8rem; overflow-wrap: anywhere; }
+.nutrient-value { flex: 0 0 4.5rem; font-weight: var(--weight-bold); }
+.nutrient-verdict { flex: 1 1 12rem; color: var(--text-secondary); font-size: var(--font-size-xs); }
+/* FoodLog.tsx: wide enough for "2,270 kcal" in bold, so what follows lines up. */
+.weigh-in-row .food-log-kcal { min-width: 5rem; }
 
 /* ConnectGoogle.tsx: the explanation reads at body size and secondary tone, the same pairing
    .setup-step's own intro paragraph uses, since this card is making the identical kind of ask (an
