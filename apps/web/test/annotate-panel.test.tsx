@@ -228,7 +228,7 @@ describe('the panel\'s actions depend on what the click named', () => {
     ['nutrition', 'Calories eaten', 'Gegeten calorieën'], ['hydration', 'Hydration', 'Vochtinname'], ['heart_rate', 'Heart rate', 'Hartslag'],
     ['resting_heart_rate', 'Resting heart rate', 'Rusthartslag'], ['daily_hrv', 'HRV', 'HRV'],
     ['respiratory_rate', 'Breathing rate', 'Ademhalingsfrequentie'], ['sleep_respiratory_rate', 'Breathing in sleep', 'Ademhaling in slaap'],
-    ['daily_spo2', 'Oxygen (SpO2)', 'Zuurstof (SpO2)'], ['sleep_temperature', 'Skin temperature', 'Huidtemperatuur'],
+    ['daily_spo2', 'Oxygen (SpO2)', 'Zuurstof (SpO2)'], ['spo2', 'Blood oxygen', 'Zuurstof'], ['sleep_temperature', 'Skin temperature', 'Huidtemperatuur'],
     ['not_named_yet', 'not_named_yet', 'not_named_yet'],
   ])('names what was measured in its heading: %s', (metric, en, nl) => {
     for (const [lng, heading] of [['en', `${en} on 2026-08-21`], ['nl', `${nl} op 2026-08-21`]] as const) {

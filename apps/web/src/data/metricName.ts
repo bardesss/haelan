@@ -11,6 +11,8 @@ const READING_KEYS: Readonly<Record<string, string>> = {
   respiratory_rate: 'recoveryIndex.input.respiratoryRate',
   sleep_respiratory_rate: 'sleep.night.morning.breathing',
   daily_spo2: 'sleep.night.morning.spo2',
+  // The readings through the day, behind Health's oxygen range; the line above is the night's one figure.
+  spo2: 'sleep.night.traces.spo2',
   sleep_temperature: 'sleep.night.morning.skinTemperature',
 }
 
