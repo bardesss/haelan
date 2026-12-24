@@ -10,6 +10,9 @@ import type { DeriveQueue } from '../store/deriveQueue.ts'
 import { RevokedError } from '../api/tokens.ts'
 import { AuthError, CredentialsUnreadableError, HaelanError, MissingScopeError, RateLimitedError, TransientError } from '../errors.ts'
 import { dayWindows } from './windows.ts'
+import type { Window } from './windows.ts'
+import { readEnvelope } from '../api/envelope.ts'
+import { CompanionRecords } from '../store/companionRecords.ts'
 import { mapWindowSamples } from '../api/mapSamples.ts'
 import { sampleDirtyDates } from './dirtyDates.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
@@ -50,6 +53,17 @@ export interface JobDeps {
   deriveQueue?: DeriveQueue
 }
 
+/** What a run saw, for a caller that has to tell which stored entries Google no longer lists. */
+export interface SeenInRun {
+  /**
+   * The `name` of every point in every readable page, whether or not its window was written. Only
+   * from lists that finished: the pages of one that failed halfway are not read.
+   */
+  names: Set<string>
+  /** Windows whose list finished with every page readable and whose rows committed. */
+  completeWindows: Window[]
+}
+
 export interface JobInput {
   personId: string
   dataType: DataType
@@ -67,6 +81,8 @@ export interface JobInput {
    * person failing (a missing scope, a dead client), not one bad day.
    */
   trackWindowFailures?: boolean
+  /** Filled as the run goes. */
+  seen?: SeenInRun
 }
 
 export interface JobResult {
@@ -140,6 +156,13 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         })
       }
 
+      const pages = listed.payloadIds.map((id) => ({
+        body: deps.archive.getBody(input.personId, id), rawPayloadId: id,
+      }))
+      // Read before the write, so a name counts as listed even when writing its window throws.
+      const names = namesIn(pages)
+      for (const name of names) input.seen?.names.add(name)
+
       // One transaction per window, but the cursor is not part of it: recordSuccess runs once
       // after the whole loop, below, so a crash mid-loop commits this window's rows and leaves
       // the cursor behind rather than ahead. That is the safe direction: runSync does consult the
@@ -150,9 +173,9 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         // roll back with the rows whose foreign keys point at it.
         const resolveSource = (dataSource: unknown) =>
           deps.sources.resolve(input.personId, dataSource, deps.now(), tx)
-        const pages = listed.payloadIds.map((id) => ({
-          body: deps.archive.getBody(input.personId, id), rawPayloadId: id,
-        }))
+        // An entry Google lists is not deleted, so its tombstone goes before its rows are written,
+        // the order the companion ingest route keeps.
+        new CompanionRecords(tx).lift(input.personId, names)
         // One per transaction, and never hoisted out of this callback. Its caches answer from
         // memory, so an instance that outlived a rolled back window would keep handing out refs
         // for rows that went with it; the foreign keys on `samples` would then reject the next
@@ -192,6 +215,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         return rowsWrittenHere
       })
       rowsWritten += writtenHere
+      if (listed.unreadablePages === 0) input.seen?.completeWindows.push(window)
       report({
         kind: 'window_done', personId: input.personId, dataType: t.id,
         localDate: window.localDate, rowsWritten: writtenHere,
@@ -348,6 +372,18 @@ export function classify(error: unknown): HaelanError {
   return new TransientError(message, { cause: error })
 }
 
+/** Every non-empty point name on the readable pages. */
+export function namesIn(pages: ReadonlyArray<{ body: string }>): string[] {
+  return pages.flatMap((page) => {
+    const envelope = readEnvelope(page.body, 'dataPoints')
+    if (!envelope.readable) return []
+    return envelope.points.flatMap((point) => {
+      const name = (point as { name?: unknown } | null)?.name
+      return typeof name === 'string' && name !== '' ? [name] : []
+    })
+  })
+}
+
 /** What a window wrote, and which local days it landed on, which is what the queue is marked with. */
 interface Written { rows: number, localDates: string[] }
 
@@ -391,6 +427,11 @@ function writeSamples(tx: Parameters<Parameters<Database['transaction']>[0]>[0],
     // a second copy of every minute it already holds instead of updating it.
     const stored = args.keys.sampleRefs(row)
     insertSample.run(stored)
+  }
+  // After the inserts, as the ingest route and the rebuild do: a record that moved takes its old
+  // row with it, and the day it left is dirty too.
+  for (const date of new CompanionRecords(tx).link(args.personId, rows, args.keys).localDates) {
+    localDates.add(date)
   }
   return { rows: rows.length, localDates: [...localDates] }
 }

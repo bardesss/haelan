@@ -147,6 +147,14 @@ guessable.
 A glitching strap reporting 210 bpm is excluded by an override applied at derivation time; the
 raw payload is never modified, and removing the override restores the original value exactly.
 
+When you delete a food, drink, workout, night, weight, body fat or height entry from the last 7 days
+in Google Health, it leaves haelan at the next sync. haelan first asks Google about that entry, and keeps
+it when the answer is not clear or when it has no other entry of the same kind from the same source to
+check Google's answers with. Older entries that you delete there stay in haelan, and so do ECGs. You can
+leave out a single night or workout by hand, and a whole day of weight, food or drinks. There is no such
+control for a single food or drink, for body fat or for height. The original answer from Google remains
+in the archive.
+
 ### 👥 Household multi-user
 
 A few people, one instance, each seeing only their own data. An admin invites a member, the member

@@ -9,11 +9,15 @@ import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { HealthClient } from '../src/api/client.ts'
 import { dataTypeById } from '../src/api/catalogue.ts'
 import { runJob } from '../src/sync/runJob.ts'
+import type { SeenInRun } from '../src/sync/runJob.ts'
+import { runBackfill } from '../src/sync/runBackfill.ts'
+import { CompanionRecords } from '../src/store/companionRecords.ts'
+import { SampleKeys } from '../src/db/keys.ts'
 import { dayWindows } from '../src/sync/windows.ts'
 import { RevokedError } from '../src/api/tokens.ts'
 import { AuthError } from '../src/errors.ts'
 import { samplePoint, sleepPoint, body } from '../src/testing/payloads.ts'
-import { observations, samples, sessions, sources, syncState, syncWindowFailures } from '../src/db/schema/index.ts'
+import { companionDeletions, companionRecordSamples, observations, samples, sessions, sources, syncState, syncWindowFailures } from '../src/db/schema/index.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 
 const AMS = 'Europe/Amsterdam'
@@ -934,6 +938,131 @@ describe('runJob', () => {
       const deps = build(stub())
       for (let run = 0; run < 4; run++) await runJob({ ...args, deps })
       expect(store().skippedWindowsFor('p1')).toEqual([])
+    })
+  })
+
+  describe('named entries', () => {
+    const weightName = 'users/me/dataTypes/weight/dataPoints/w1'
+    const sleepName = 'users/me/dataTypes/sleep/dataPoints/s1'
+    const weighing = (physicalTime: string, name?: string) => ({
+      ...(name === undefined ? {} : { name }),
+      ...samplePoint({ payloadKey: 'weight', valuePath: 'weightGrams', value: 80_000, physicalTime }),
+    })
+    const night = () => sleepPoint({
+      name: sleepName, startTime: '2026-08-16T21:00:00Z', endTime: '2026-08-17T05:00:00Z',
+      stages: [{ type: 'LIGHT', startTime: '2026-08-16T21:00:00Z', endTime: '2026-08-17T05:00:00Z' }],
+    })
+    // Local days in Amsterdam: 17 August is a Monday, the 18th a Tuesday.
+    const monday = { fromMs: Date.parse('2026-08-16T22:00:00Z'), toMs: Date.parse('2026-08-17T22:00:00Z') }
+    const bothDays = { fromMs: monday.fromMs, toMs: Date.parse('2026-08-18T22:00:00Z') }
+    const answering = (...pages: unknown[][]) => {
+      const fetchMock = vi.fn()
+      for (const points of pages) fetchMock.mockImplementationOnce(async () => new Response(body(points), { status: 200 }))
+      return fetchMock
+    }
+    const run = (typeId: string, range: typeof monday, fetchMock: Mock<typeof globalThis.fetch>, seen?: SeenInRun) =>
+      runJob({
+        personId: 'p1', dataType: dataTypeById(typeId)!, timezone: AMS, ...range,
+        deps: { ...build(fetchMock), deriveQueue: new DeriveQueue(ctx.db) },
+        ...(seen ? { seen } : {}),
+      })
+    const links = () => ctx.db.select().from(companionRecordSamples).all()
+    const tombstones = () => ctx.db.select().from(companionDeletions).all().map((r) => [r.personId, r.recordId])
+    const deleted = (personId: string, typeId: string, name: string) => new CompanionRecords(ctx.db).deleteRecords(
+      { personId, dataType: dataTypeById(typeId)!, recordIds: [name], nowMs: 1 }, new SampleKeys(ctx.db),
+    )
+
+    it('links a named Google weight to its name', async () => {
+      await run('weight', monday, answering([weighing('2026-08-17T07:00:00Z', weightName)]))
+      expect(links().map((l) => [l.recordId, l.firstUtcMs, l.lastUtcMs])).toEqual([
+        [weightName, Date.parse('2026-08-17T07:00:00Z'), Date.parse('2026-08-17T07:00:00Z')],
+      ])
+    })
+
+    it('moves a weight whose time was changed', async () => {
+      await run('weight', monday, answering([weighing('2026-08-17T07:00:00Z', weightName)]))
+      const queue = new DeriveQueue(ctx.db)
+      queue.clear(queue.claim(10))
+      await run('weight', bothDays, answering([], [weighing('2026-08-18T07:00:00Z', weightName)]))
+      expect(readSamples(ctx.db).map((r) => r.utcMs)).toEqual([Date.parse('2026-08-18T07:00:00Z')])
+      expect(queue.claim(10).map((e) => e.localDate).sort()).toEqual(['2026-08-17', '2026-08-18'])
+    })
+
+    it('moves a weight to an earlier day', async () => {
+      await run('weight', bothDays, answering([], [weighing('2026-08-18T07:00:00Z', weightName)]))
+      await run('weight', bothDays, answering([weighing('2026-08-17T07:00:00Z', weightName)], []))
+      expect(readSamples(ctx.db).map((r) => r.utcMs)).toEqual([Date.parse('2026-08-17T07:00:00Z')])
+    })
+
+    it('leaves an unnamed sample unlinked', async () => {
+      await run('weight', monday, answering([weighing('2026-08-17T07:00:00Z')]))
+      expect(readSamples(ctx.db)).toHaveLength(1)
+      expect(links()).toEqual([])
+    })
+
+    it('brings back a session Google lists again', async () => {
+      deleted('p1', 'sleep', sleepName)
+      await run('sleep', monday, answering([night()]))
+      expect(ctx.db.select().from(sessions).all().map((s) => s.externalId)).toEqual([sleepName])
+      expect(tombstones()).toEqual([])
+    })
+
+    it('brings back a weight Google lists again', async () => {
+      deleted('p1', 'weight', weightName)
+      await run('weight', monday, answering([weighing('2026-08-17T07:00:00Z', weightName)]))
+      expect(readSamples(ctx.db)).toHaveLength(1)
+      expect(tombstones()).toEqual([])
+    })
+
+    it('lifts a deletion during a backfill too', async () => {
+      deleted('p1', 'weight', weightName)
+      await runBackfill({
+        personId: 'p1', dataType: dataTypeById('weight')!, timezone: AMS,
+        nowMs: monday.toMs, horizonDays: 1, batchDays: 1,
+        deps: build(answering([weighing('2026-08-17T07:00:00Z', weightName)])),
+      })
+      expect(tombstones()).toEqual([])
+      expect(links()).toHaveLength(1)
+    })
+
+    it("lifts only the person's own tombstone", async () => {
+      seedPerson(ctx.db, 'p2', { timezone: AMS })
+      deleted('p1', 'weight', weightName)
+      deleted('p2', 'weight', weightName)
+      await run('weight', monday, answering([weighing('2026-08-17T07:00:00Z', weightName)]))
+      expect(tombstones()).toEqual([['p2', weightName]])
+    })
+
+    it('reports the names and complete days it saw', async () => {
+      const seen: SeenInRun = { names: new Set(), completeWindows: [] }
+      const fetchMock = answering([weighing('2026-08-17T07:00:00Z', weightName), weighing('2026-08-17T08:00:00Z', '')])
+        .mockImplementation(async () => new Response('{}', { status: 500 }))
+      await run('weight', bothDays, fetchMock, seen)
+      expect([...seen.names]).toEqual([weightName])
+      expect(seen.completeWindows.map((w) => w.localDate)).toEqual(['2026-08-17'])
+    })
+
+    it('does not call a day with an unreadable page complete', async () => {
+      const seen: SeenInRun = { names: new Set(), completeWindows: [] }
+      const fetchMock = vi.fn()
+        .mockImplementationOnce(async () => new Response(body([weighing('2026-08-17T07:00:00Z', weightName)], 'next'), { status: 200 }))
+        .mockImplementationOnce(async () => new Response('<html>', { status: 200 }))
+      await run('weight', monday, fetchMock, seen)
+      expect([...seen.names]).toEqual([weightName])
+      expect(seen.completeWindows).toEqual([])
+    })
+
+    it('counts a name as listed when writing its day fails', async () => {
+      const seen: SeenInRun = { names: new Set(), completeWindows: [] }
+      const queue = new DeriveQueue(ctx.db)
+      vi.spyOn(queue, 'markDirty').mockImplementation(() => { throw new Error('SQLITE_FULL') })
+      await runJob({
+        personId: 'p1', dataType: dataTypeById('weight')!, timezone: AMS, ...monday, seen,
+        deps: { ...build(answering([weighing('2026-08-17T07:00:00Z', weightName)])), deriveQueue: queue },
+      })
+      expect(readSamples(ctx.db)).toEqual([])
+      expect([...seen.names]).toEqual([weightName])
+      expect(seen.completeWindows).toEqual([])
     })
   })
 })

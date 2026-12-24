@@ -117,6 +117,14 @@ describe('TokenProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('refreshes after a reconnect, rather than serving the token of the account before it', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(okResponse('at-1')).mockResolvedValueOnce(okResponse('at-2'))
+    const provider = new TokenProvider(store, { fetch: fetchMock, now: () => 1000 })
+    await provider.accessTokenFor('p1')
+    store.putRefreshToken({ personId: 'p1', refreshToken: 'rt-new', scopes: [], nowMs: 2000 })
+    expect(await provider.accessTokenFor('p1')).toBe('at-2')
+  })
+
   it('does not revoke on an unrelated error whose description merely mentions invalid_grant', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
