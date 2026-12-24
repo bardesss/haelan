@@ -143,7 +143,7 @@ export function SessionRowView(props: SessionRowViewProps) {
     <Link to={workoutPath(props.id)} className="session-row-link">
       <div className={rowClassName}>
         <div className="session-row-main">
-          {/* A glyph per category, never per type: the catalogue declares 182 exercise types and a
+          {/* A glyph per category, never per type: the API declares 374 exercise types and a
               real archive holds about a dozen, so an icon each would be drawings nobody sees. The
               fallback is a real mark rather than nothing, so no row is the one that looks
               unfinished - which is what an omitted cell did to the Records device column. */}

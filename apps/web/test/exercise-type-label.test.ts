@@ -1,44 +1,44 @@
 import { describe, expect, it } from 'vitest'
-import { exerciseTypeLabel, SEEDED_EXERCISE_TYPES } from '../src/data/exerciseTypeLabel.js'
+import { exerciseTypeLabel } from '../src/data/exerciseTypeLabel.js'
+import en from '../src/i18n/en.json' with { type: 'json' }
+import nl from '../src/i18n/nl.json' with { type: 'json' }
+import { EXERCISE_TYPES } from '../../../packages/core/src/api/enums.js'
 
 // A stand in for i18next's t: returns the key itself when the catalogue has no entry, which is what
 // react-i18next does, so the fallback path is exercised rather than mocked away.
 const t = (catalogue: Record<string, string>) => (key: string) => catalogue[key] ?? key
 
 describe('exerciseTypeLabel', () => {
-  it('uses the catalogue string for a seeded type', () => {
+  it('uses the catalogue string for a type it has', () => {
     const label = exerciseTypeLabel(t({ 'activity.exerciseTypes.RUNNING': 'Hardlopen' }), 'RUNNING')
     expect(label).toBe('Hardlopen')
   })
 
-  // The thirteen a real household produced in seven months, counted off the live database rather
-  // than remembered. Every one must be seeded, because these are the labels almost every reader
-  // will actually see, and a type left out prints its humanised English fallback on a Dutch page.
-  // HOUSEHOLD_CHORES was the one missed: a single session, exactly what SPORT has.
-  it('seeds every type the reporting household produced', () => {
-    for (const type of ['WALKING', 'CARDIO_WORKOUT', 'RUNNING', 'WORKOUT', 'SPINNING', 'BIKING',
-      'TREADMILL', 'HIKING', 'WEIGHTLIFTING', 'STROLLER_WALK', 'SWIMMING_POOL', 'SPORT',
-      'HOUSEHOLD_CHORES']) {
-      expect(SEEDED_EXERCISE_TYPES, type).toContain(type)
-    }
-    // And the demo's trail run (seed.ts's RELABELLED_RUNS), which Records names on a Dutch page.
-    expect(SEEDED_EXERCISE_TYPES).toContain('TRAIL_RUN')
-    expect(SEEDED_EXERCISE_TYPES, 'the census above and the demo\'s trail run, fourteen').toHaveLength(14)
+  // Every type Google declares, minus the enum's own "not set", has a name in both languages. A type
+  // left out prints its humanised English fallback on a Dutch page, and says nothing about it.
+  it.each([['en', en], ['nl', nl]] as const)('has a name in %s for every type the API declares, and for nothing else', (_, catalogue) => {
+    const declared = EXERCISE_TYPES.filter((type) => type !== 'EXERCISE_TYPE_UNSPECIFIED')
+    expect(Object.keys(catalogue.activity.exerciseTypes).sort()).toEqual([...declared, 'unknown'].sort())
   })
 
-  // The API declares 182 types and this app seeds thirteen. The other 169 must still be readable:
-  // showing SNOWBOARDING is the same failure as the source picker showing a 32 character hex id.
-  it('humanises an unseeded type rather than showing the raw constant', () => {
+  // The workout list filters by type, so two types with one name are two buttons a reader cannot
+  // tell apart.
+  it.each([['en', en], ['nl', nl]] as const)('gives no two types the same name in %s', (_, catalogue) => {
+    const names = Object.values(catalogue.activity.exerciseTypes).map((name) => name.toLowerCase())
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([])
+  })
+
+  // A type Google adds before this app knows it must still be readable: showing SNOWBOARDING is the
+  // same failure as the source picker showing a 32 character hex id.
+  it('humanises a type the catalogue does not have rather than showing the raw constant', () => {
     const fallback = t({})
     expect(exerciseTypeLabel(fallback, 'SNOWBOARDING')).toBe('Snowboarding')
     expect(exerciseTypeLabel(fallback, 'CROSS_COUNTRY_SKI')).toBe('Cross country ski')
-    expect(exerciseTypeLabel(fallback, 'YOGA_BIKRAM')).toBe('Yoga bikram')
   })
 
-  // A humanised label must never be mistaken for a translation that already exists, so a seeded
-  // type whose catalogue entry is missing still falls back rather than rendering the raw key.
-  it('falls back when a seeded type has no catalogue entry', () => {
-    expect(exerciseTypeLabel(t({}), 'RUNNING')).toBe('Running')
+  it('reads the enum\'s own "not set" as unknown', () => {
+    const label = exerciseTypeLabel(t({ 'activity.exerciseTypes.unknown': 'Onbekend' }), 'EXERCISE_TYPE_UNSPECIFIED')
+    expect(label).toBe('Onbekend')
   })
 
   it('answers a stated unknown for a session with no type at all', () => {

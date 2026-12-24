@@ -56,14 +56,15 @@ class WorkoutWords(private val strings: Strings, private val locale: Locale) {
     }
 
     /**
-     * The web's exerciseTypeLabel: a seeded type in the reader's language, any other humanised
-     * ("CROSS_COUNTRY_SKI" as "Cross country ski"), which is not a translation but beats the raw
-     * constant, and a session with no type "Unknown".
+     * The web's exerciseTypeLabel: the type's name in the reader's language, a type newer than this
+     * app humanised ("SOME_NEW_SPORT" as "Some new sport"), which is not a translation but beats the
+     * raw constant, and a session with no type "Unknown".
      */
-    fun typeLabel(type: String?): String = when (type) {
-        null -> t("activity_exercise_types_unknown")
-        in SEEDED_TYPES -> t("activity_exercise_types_${type.lowercase(Locale.ROOT)}")
-        else -> type.lowercase(Locale.ROOT).replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
+    fun typeLabel(type: String?): String {
+        if (type == null || type == UNSET_TYPE) return t("activity_exercise_types_unknown")
+        val key = "activity_exercise_types_${type.lowercase(Locale.ROOT)}"
+        return if (strings.has(key)) t(key)
+        else type.lowercase(Locale.ROOT).replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
     }
 
     /** Seconds per kilometre as "6:19", the minutes grouped like any count, the seconds a clock position. */
@@ -76,11 +77,7 @@ class WorkoutWords(private val strings: Strings, private val locale: Locale) {
         /** A middot, not a hyphen: a hyphen between two figures reads as a minus. Punctuation, not copy. */
         const val SEPARATOR = " · "
 
-        /** The types with a real translation, the web's SEEDED_EXERCISE_TYPES. */
-        val SEEDED_TYPES = setOf(
-            "WALKING", "CARDIO_WORKOUT", "RUNNING", "WORKOUT", "SPINNING", "BIKING",
-            "TREADMILL", "HIKING", "WEIGHTLIFTING", "STROLLER_WALK", "SWIMMING_POOL", "SPORT",
-            "HOUSEHOLD_CHORES",
-        )
+        /** The API's own "not set", which names no activity. */
+        const val UNSET_TYPE = "EXERCISE_TYPE_UNSPECIFIED"
     }
 }

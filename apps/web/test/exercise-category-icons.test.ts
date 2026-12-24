@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { exerciseCategory, EXERCISE_CATEGORIES } from '@haelan/core/exercise-category'
-import { SEEDED_EXERCISE_TYPES } from '../src/data/exerciseTypeLabel.js'
+import { CATEGORY_ICONS } from '../src/pages/activity/SessionRow.js'
 
 /**
  * A glyph per category, never per type.
  *
- * The catalogue declares 182 exercise types and a real archive holds about a dozen, so an icon per
- * type is not a drawing job, it is 170 drawings nobody will ever see. Categories are the level a
+ * The API declares 374 exercise types and a real archive holds about a dozen, so an icon per
+ * type is not a drawing job, it is 360 drawings nobody will ever see. Categories are the level a
  * reader actually scans at: they are looking for the runs, not for the difference between RUNNING
  * and TREADMILL.
  *
@@ -20,15 +20,7 @@ describe('which category an exercise type belongs to', () => {
     // which is the failure this whole mapping exists to avoid.
     expect(EXERCISE_CATEGORIES).toContain('other')
     expect(new Set(EXERCISE_CATEGORIES).size).toBe(EXERCISE_CATEGORIES.length)
-  })
-
-  it('answers a category for every type the app has ever seen', () => {
-    // SEEDED_EXERCISE_TYPES is the list the translations cover, and on the archive this was
-    // measured against it is also the complete set of types that occur. Every one has to land
-    // somewhere deliberate rather than falling through.
-    for (const type of SEEDED_EXERCISE_TYPES) {
-      expect(EXERCISE_CATEGORIES, type).toContain(exerciseCategory(type))
-    }
+    expect(Object.keys(CATEGORY_ICONS).sort()).toEqual([...EXERCISE_CATEGORIES].sort())
   })
 
   it('groups the types a reader would group', () => {

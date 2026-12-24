@@ -9,7 +9,7 @@ const URL = 'https://health.googleapis.com/$discovery/rest?version=v4'
 
 const { EXERCISE_TYPES, SLEEP_STAGE_TYPES } = await import('../packages/core/src/api/enums.ts')
 const { DATA_TYPES } = await import('../packages/core/src/api/catalogue.ts')
-const { dataTypesNamedIn } = await import('../packages/core/src/api/discoveryDataTypes.ts')
+const { dataTypesNamedIn, LEFT_OUT_DATA_TYPES } = await import('../packages/core/src/api/discoveryDataTypes.ts')
 
 const response = await fetch(URL)
 if (!response.ok) {
@@ -119,7 +119,7 @@ for (const [property, checkedIn] of [['exerciseType', EXERCISE_TYPES], ['type', 
 // dirty run print clean, which is the exact failure a curated map was rejected for.
 const named = dataTypesNamedIn(doc)
 const catalogued = DATA_TYPES.map((t) => t.id)
-const namedButUncatalogued = named.filter((id) => !catalogued.includes(id))
+const namedButUncatalogued = named.filter((id) => !catalogued.includes(id) && !(id in LEFT_OUT_DATA_TYPES))
 // Google has no such types, so their absence from the document says nothing about drift.
 const companionOnly = DATA_TYPES.filter((t) => t.companionOnly).map((t) => t.id)
 const cataloguedButUnnamed = catalogued.filter((id) => !named.includes(id) && !companionOnly.includes(id))
@@ -131,6 +131,7 @@ if (namedButUncatalogued.length > 0) {
 } else {
   console.log('data types: nothing named in the document is missing from the catalogue.')
 }
+for (const [id, reason] of Object.entries(LEFT_OUT_DATA_TYPES)) console.log(`data types: ${id} is left out on purpose -> ${reason}`)
 if (cataloguedButUnnamed.length > 0) {
   console.log(`data types: in the catalogue but never named in the document -> ${cataloguedButUnnamed.join(', ')}`)
 } else {
