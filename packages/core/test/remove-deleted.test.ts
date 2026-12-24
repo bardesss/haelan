@@ -230,6 +230,17 @@ describe('entries deleted in Google Health', () => {
       expect(tombstones()).toEqual([['p1', FOOD, gone(FOOD)]])
     })
 
+    it('finds an entry whose own day is a fetched one while its moment is outside the fetched days', async () => {
+      // 01:00 on the 12th in Kiribati is 13:00 on the 11th in Amsterdam, before the oldest fetched day.
+      google.add(DRINK,
+        entry(DRINK, gone(DRINK), '2026-08-11T11:00:00Z', { offset: '50400s' }), entry(DRINK, kept(DRINK), KEPT_AT))
+      await sync()
+      expect(stored(DRINK, gone(DRINK))).toBe(true)
+      google.remove(gone(DRINK))
+      await sync()
+      expect(stored(DRINK, gone(DRINK))).toBe(false)
+    })
+
     it('removes 25 at once', async () => {
       const many = Array.from({ length: 25 }, (_, i) => nameOf(FOOD, `gone-${i}`))
       google.add(FOOD, ...many.map((name) => entry(FOOD, name, GONE_AT)), entry(FOOD, kept(FOOD), KEPT_AT))
@@ -431,6 +442,29 @@ describe('entries deleted in Google Health', () => {
       google.remove(gone(FOOD))
       await sync()
       expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([])
+    })
+
+    it('when the name is stored under two sources and only one of them has a control', async () => {
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT), entry(FOOD, kept(FOOD), KEPT_AT))
+      await sync()
+      google.remove(gone(FOOD))
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT, { dataSource: DIARY }))
+      await sync()
+      google.remove(gone(FOOD))
+      await sync()
+      expect(ctx.db.select().from(sessions).where(eq(sessions.externalId, gone(FOOD))).all()).toHaveLength(2)
+      expectKept(FOOD, gone(FOOD))
+      expect(google.asked).toEqual([kept(FOOD)])
+    })
+
+    it('when their link spans more than one moment', async () => {
+      await deletedAtGoogle('weight')
+      // As links of one reading could be before 2.24.0.
+      ctx.db.update(companionRecordSamples).set({ lastUtcMs: Date.parse(GONE_AT) + HOUR_MS })
+        .where(eq(companionRecordSamples.recordId, gone('weight'))).run()
+      await sync()
+      expectKept('weight', gone('weight'))
       expect(google.asked).toEqual([])
     })
 

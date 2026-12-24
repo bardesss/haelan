@@ -224,6 +224,22 @@ describe('RawArchive', () => {
       expect(rowCount()).toBe(2)
     })
 
+    it('deduplicates an unchanged window when a failed answer came between', () => {
+      const first = archive.put(at(1))
+      archive.put(at(2, { httpStatus: 500, body: '{"error":{"code":500}}' }))
+      expect(archive.put(at(3))).toEqual({ id: first.id, deduplicated: true })
+      expect(rowCount()).toBe(2)
+    })
+
+    it('keeps windows with the same start and another end apart', () => {
+      const short = archive.put(at(1))
+      const long = archive.put(at(2, { windowEndMs: 3000 }))
+      expect(long.deduplicated).toBe(false)
+      expect(archive.put(at(3))).toEqual({ id: short.id, deduplicated: true })
+      expect(archive.put(at(4, { windowEndMs: 3000 }))).toEqual({ id: long.id, deduplicated: true })
+      expect(rowCount()).toBe(2)
+    })
+
     it('deduplicates onto a row archived before the option existed', () => {
       const first = archive.put(at(1, { deduplicate: 'any' }))
       expect(archive.put(at(2))).toEqual({ id: first.id, deduplicated: true })
