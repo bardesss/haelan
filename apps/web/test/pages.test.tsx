@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -15,6 +14,7 @@ import { ACTIVITY_PERIOD_MONTH } from './fixtures/activityPeriod.js'
 import { RECOVERY_PERIOD_MONTH } from './fixtures/recoveryPeriod.js'
 import { HEALTH_PERIOD_MONTH } from './fixtures/healthPeriod.js'
 import { weightPeriod } from './fixtures/weightPeriod.js'
+import { NUTRITION_MONTH } from './fixtures/nutritionPeriod.js'
 import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { Nutrition } from '../src/pages/Nutrition.js'
@@ -194,6 +194,8 @@ function stubFetch(overrides: readonly unknown[] = []): () => void {
     if (url.includes('/health/period')) return json(HEALTH_PERIOD_MONTH)
     // The Weight overview's one read, the same way.
     if (url.includes('/weight/period')) return json(weightPeriod())
+    // The Nutrition overview's one read, the same way.
+    if (url.includes('/nutrition/period')) return json(NUTRITION_MONTH)
     if (url.includes('/sleep/nights')) {
       const start = Date.parse('2026-08-12T23:00:00Z')
       return json({
@@ -227,6 +229,7 @@ const RECOVERY_ROUTE = '/recovery?range=week&on=2026-08-12'
 const SLEEP_ROUTE = '/sleep?range=week&on=2026-08-12'
 const HEALTH_ROUTE = '/health?range=week&on=2026-08-12'
 const WEIGHT_ROUTE = '/weight?range=week&on=2026-08-12'
+const NUTRITION_ROUTE = '/nutrition?range=week&on=2026-08-12'
 const NOTES_ROUTE = '/notes?range=week&on=2026-08-12'
 // No range or anchor query params: neither page calls usePageControls, so these are real paths
 // for window.history.replaceState to carry and nothing in either reads a range back. Settings does
@@ -268,6 +271,7 @@ const settledRecovery = (lng: string) => settledPage(Recovery, RECOVERY_ROUTE, l
 const settledSleep = (lng: string) => settledPage(Sleep, SLEEP_ROUTE, lng)
 const settledHealth = (lng: string) => settledPage(Health, HEALTH_ROUTE, lng)
 const settledWeight = (lng: string) => settledPage(Weight, WEIGHT_ROUTE, lng)
+const settledNutrition = (lng: string) => settledPage(Nutrition, NUTRITION_ROUTE, lng)
 const settledNotes = (lng: string) => settledPage(Notes, NOTES_ROUTE, lng)
 const settledSettings = (lng: string) => settledPage(Settings, SETTINGS_ROUTE, lng)
 const settledAccount = (lng: string) => settledPage(Account, ACCOUNT_ROUTE, lng)
@@ -276,20 +280,12 @@ const restore = stubFetch()
 // Sleep used to leave this harness once it went off fixtures (M3d2): a review round afterwards
 // found that Activity and Recovery, converted off fixtures in the two tasks before Sleep, had
 // never been added here either, so three new pages and twenty odd new cards sat outside every
-// assertion below. Eight of these nine settle for real now through the same stubFetch week,
+// assertion below. All nine settle for real now through the same stubFetch week,
 // rather than excluding a whole page because one of its charts cannot answer every assertion (see
 // HAS_ABSENCE_CHART and IS_CHART_PAGE below for the assertions that genuinely do not apply to
-// every page). Settings and Notes are the two of those eight with no chart and no delta at all,
+// every page). Settings and Notes are two of them with no chart and no delta at all,
 // not a page whose chart happens not to draw absences, which is why both get their own named
 // carve-out rather than reusing HAS_ABSENCE_CHART's.
-//
-// Nutrition is the ninth and is not settled through settledPage: it issues no query at all
-// (Nutrition.tsx's own doc comment: there is no catalogue entry to fetch), so flush() would sit
-// out its whole HANG_BUDGET_MS waiting for a fetch that is never coming and then throw, rather
-// than the "sawFetch never armed" case flush.ts's own comment already names for a click that
-// resolves inside the act() that fired it. renderToStaticMarkup needs nothing settled, since
-// there is nothing for this page to load in the first place, only a translation table, and
-// I18nProvider is the only context Nutrition.tsx actually reads.
 //
 // The Dashboard left this battery in M9b, when it became the glance: it draws no delta and no
 // range-scoped chart, so half the assertions below would have to be excused by name for it. It is
@@ -300,7 +296,7 @@ const pages = {
   Sleep: await settledSleep('en'),
   Health: await settledHealth('en'),
   Weight: await settledWeight('en'),
-  Nutrition: renderToStaticMarkup(<I18nProvider lng="en"><Nutrition /></I18nProvider>),
+  Nutrition: await settledNutrition('en'),
   Notes: await settledNotes('en'),
   Settings: await settledSettings('en'),
   // The sections that used to make up most of Settings, on the page they moved to. Listed here
@@ -359,9 +355,10 @@ restore()
 //
 // Notes is false for the same structural reason Settings is: it draws no `role="img"` chart host
 // at all (its own table is an ordinary list, not a chart's `sr-only` accessible table), so there
-// is no dense by-position calendar for an absence mark to land on. Nutrition joins them for the
-// same reason again, one level plainer still: its one Card holds a single static EmptyState
-// paragraph, no table of any kind.
+// is no dense by-position calendar for an absence mark to land on.
+//
+// Nutrition is false because a day without food is no gap in something worn: its bar charts row every
+// day and say "nothing logged" (daily-bar-chart.test.tsx).
 const HAS_ABSENCE_CHART: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: false, Health: true, Weight: false,
   Nutrition: false, Notes: false, Settings: false, Account: false,
@@ -372,13 +369,11 @@ const HAS_ABSENCE_CHART: Record<string, boolean> = {
 // leaving Settings out of `pages` entirely, the same instinct HAS_ABSENCE_CHART
 // above already states for a narrower case (a page with charts that just do not draw absences).
 // Notes joins Settings here for the same reason: a list of notes and events is no chart.
-// Nutrition joins both with its single EmptyState and no query of any kind (its own doc comment
-// says why). Read as
-// `=== false` at each call site, not `!value`, for the same reason HAS_ABSENCE_CHART is: an
+// Read as `=== false` at each call site, not `!value`, for the same reason HAS_ABSENCE_CHART is: an
 // unlisted page must run the assertion, not skip it by omission.
 const IS_CHART_PAGE: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: true, Health: true, Weight: true,
-  Nutrition: false, Notes: false, Settings: false, Account: false,
+  Nutrition: true, Notes: false, Settings: false, Account: false,
 }
 
 // Everything inside the accessible tables, which is where a chart's own numbers and absence words
@@ -457,8 +452,7 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
   // notes.removing or notes.removeAria ships green through this file regardless. Those render only
   // once rows exist, so notes-page.test.tsx is where they are actually pinned, the same way this
   // file leaves AnnotatePanel's own click-triggered keys to annotate-panel.test.tsx. nutrition
-  // joined with Nutrition: its whole render is nutrition.title and nutrition.empty.*, nothing
-  // conditional on a query answering, so this one alternation sees every key it has.
+  // joined with Nutrition; its other states are in nutrition-page.test.tsx.
   //
   // [a-zA-Z0-9], not [a-zA-Z]: a key path segment can carry a digit (health.spo2Range,
   // charts.spo2Tooltip both do), and the letters-only class could not see past

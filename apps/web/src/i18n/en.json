@@ -1834,8 +1834,8 @@
   "nutrition": {
     "title": "Nutrition",
     "empty": {
-      "title": "No food logged yet",
-      "detail": "This would show calories and water once meals are logged through Google Health. Nobody in this household has logged any yet, so there is nothing here to draw."
+      "title": "No food or drinks yet",
+      "detail": "Log in Google Health, or in a food app that shares with Health Connect and the haelan phone app. The page fills itself."
     },
     "period": {
       "hero": "Calories eaten a day",

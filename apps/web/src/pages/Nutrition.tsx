@@ -1,27 +1,133 @@
+import { useCallback, useState } from 'react'
 import { useTranslation } from '../i18n/index.js'
-import { Card } from '../components/Card.js'
+import { AnnotatePanel } from '../components/AnnotatePanel.js'
+import type { AnnotateTarget } from '../components/AnnotatePanel.js'
 import { EmptyState } from '../components/EmptyState.js'
+import { dashboardLink } from '../controls/deepLink.js'
+import { useAnnotations } from '../data/useAnnotations.js'
+import { everLoggedIntake, useDataTypes } from '../data/useDataTypes.js'
+import type { MetricGroup } from '../data/useMetricGroups.js'
+import { useNutritionPeriod } from '../data/usePeriodRead.js'
+import { DayPanel } from './nutrition/DayPanel.js'
+import { Drinks, hasDrinks } from './nutrition/Drinks.js'
+import { FoodLog, hasFoodLog } from './nutrition/FoodLog.js'
+import { HowNutritionWorks } from './nutrition/HowNutritionWorks.js'
+import { Macros } from './nutrition/Macros.js'
+import { hasMeals, Meals } from './nutrition/Meals.js'
+import { hasNutrients, MoreNutrients, NUTRIENTS_VISIBLE } from './nutrition/MoreNutrients.js'
+import { NutritionHero } from './nutrition/NutritionHero.js'
+import { WeekPanel } from './nutrition/WeekPanel.js'
+import { nutritionState } from './nutrition/nutritionText.js'
+import { useDayCorrections } from './nutrition/useDayCorrections.js'
+import { useFocusReturn } from './nutrition/useFocusReturn.js'
+import { LIST_VISIBLE } from './period/ExpandableList.js'
+import { usePeriodShell, usePeriodSource } from './period/usePeriodPage.js'
+
+const EXPORT_METRICS = ['nutrition', 'protein', 'carbohydrates', 'total_fat', 'hydration']
+// Last year comes with the period read, judged as this year is, so the shell reads nothing for it and needs no dates.
+const LAST_YEAR_GROUPS: readonly MetricGroup[] = []
+const noDates = (): string[] => []
 
 /**
- * `/nutrition` used to render `<Dashboard />` as a placeholder (routes.tsx's own old comment said
- * so), which meant clicking Voeding in the rail showed the Dashboard's real numbers under a
- * Dashboard heading while the rail marked Nutrition current. Nutrition itself was deliberately
- * dropped from M3e-1. A logged food and a drink are both stored now (`nutrition-log` and
- * `hydration-log` in packages/core/src/api/catalogue.ts), but this page does not read either yet.
- *
- * So it carries no per-metric card and no chart. One sentence instead, in the same Card shell every
- * other page's section uses, saying what is missing and what would fill it in.
+ * The columns of the half-width cards, in their order: in twos, and the whole row for one left
+ * alone. An opened list has a row of its own, so the cards before and after it pair among themselves.
+ */
+function spansOf(cards: readonly { shown: boolean, opened?: boolean }[]): number[] {
+  const spans = cards.map(() => 12)
+  let waiting: number | null = null
+  cards.forEach(({ shown, opened = false }, index) => {
+    if (!shown) return
+    if (opened) waiting = null
+    else if (waiting === null) waiting = index
+    else {
+      spans[waiting] = 6
+      spans[index] = 6
+      waiting = null
+    }
+  })
+  return spans
+}
+
+/**
+ * The Nutrition overview: how much this person eats a day against their own usual, what it is made
+ * of, the meals, the drinks, the days themselves, and how it works. One read (/nutrition/period) the
+ * server has judged and rounded; the foods of a day are read when its panel opens. It calls nothing
+ * good or bad, so nothing on it takes a tone (PATTERNS.md's "Overview pages").
  */
 export function Nutrition() {
   const { t } = useTranslation()
+  const page = usePeriodSource(dashboardLink)
+  const { controls, source } = page
+  const query = useNutritionPeriod({ range: controls.tab, anchor: controls.anchor, source })
+  const { range, periodKey, header, alone, gate, expanded, toggle } = usePeriodShell({
+    title: t('nutrition.title'), page, query, exportMetrics: EXPORT_METRICS, lastYearGroups: LAST_YEAR_GROUPS, heroDatesOf: noDates,
+  })
+  // The shell holds one list's expansion, the food log's; the nutrients' is kept the same way.
+  const [nutrientsFor, setNutrientsFor] = useState<string | null>(null)
+  const nutrientsExpanded = nutrientsFor === periodKey
+  const toggleNutrients = useCallback(() => setNutrientsFor((was) => (was === periodKey ? null : periodKey)), [periodKey])
+  const [annotateTarget, setAnnotateTarget] = useState<AnnotateTarget | null>(null)
+  const overrides = useAnnotations(range).overrides.data?.items
+  const stored = everLoggedIntake(useDataTypes().answer) ?? undefined
+  const corrections = useDayCorrections()
+
+  // The one open day or week, by its first day, and where it was pressed. Kept with its period, so a new one shows none.
+  const [opened, setOpened] = useState<{ period: string, from: string, at: 'hero' | 'drinks' | 'log' } | null>(null)
+  const open = opened?.period === periodKey ? opened : null
+  const { forgetFailures, refreshing } = corrections
+  const rememberOpener = useFocusReturn(open !== null && open.at !== 'log', refreshing)
+  const openAt = useCallback((from: string, at: 'hero' | 'drinks' | 'log') => {
+    forgetFailures()
+    rememberOpener()
+    setOpened({ period: periodKey, from, at })
+  }, [periodKey, forgetFailures, rememberOpener])
+  const openFromHero = useCallback((from: string) => openAt(from, 'hero'), [openAt])
+  const openFromDrinks = useCallback((from: string) => openAt(from, 'drinks'), [openAt])
+  const openFromLog = useCallback((from: string) => openAt(from, 'log'), [openAt])
+  const close = useCallback(() => setOpened(null), [])
+
+  const { data } = query
+  if (gate !== null || data === undefined) return gate
+  const state = nutritionState(data, stored)
+  if (state === 'empty') return alone(<EmptyState title={t('nutrition.empty.title')} detail={t('nutrition.empty.detail')} />)
+
+  const panelOf = ({ from, at }: NonNullable<typeof open>) => {
+    const of = at === 'drinks' ? 'drinks' : 'calories'
+    const section = at === 'log' ? null : data[of]
+    if (section !== null && section.weeks !== null) {
+      const week = section.weeks.find((sent) => sent.from === from)
+      return week === undefined ? null : (
+        <WeekPanel key={from} week={week} figure={section.figure} of={of} controls={{ source, compareYear: controls.compareYear }} onClose={close} />
+      )
+    }
+    return (
+      <DayPanel key={from} localDate={from} row={data.log.find((row) => row.localDate === from)} of={of} source={source}
+        overrides={overrides} corrections={corrections} onClose={close}
+        onAnnotate={(metric) => { close(); setAnnotateTarget({ scope: 'day_metric', localDate: from, metric }) }} />
+    )
+  }
+  const panel = open === null ? null : panelOf(open)
+  const [meals, drinks, nutrients, log] = spansOf([
+    { shown: hasMeals(data) }, { shown: hasDrinks(data) },
+    { shown: hasNutrients(data), opened: nutrientsExpanded && data.nutrients.length > NUTRIENTS_VISIBLE },
+    { shown: hasFoodLog(data), opened: expanded && data.log.length > LIST_VISIBLE },
+  ]) as [number, number, number, number]
+
   return (
-    <>
-      <h1 style={{ fontSize: 'var(--font-size-lg)', margin: '0 0 var(--space-3)' }}>{t('nutrition.title')}</h1>
+    <div className="detail-page">
+      {header}
       <div className="grid">
-        <Card span={12} label={t('nutrition.title')}>
-          <EmptyState title={t('nutrition.empty.title')} detail={t('nutrition.empty.detail')} />
-        </Card>
+        <NutritionHero data={data} state={state} overrides={overrides} comparing={controls.compareYear === true}
+          onOpen={openFromHero} panel={open?.at === 'hero' ? panel : null} />
+        <Macros data={data} />
+        <Meals data={data} span={meals} />
+        <Drinks data={data} overrides={overrides} span={drinks} onOpen={openFromDrinks} panel={open?.at === 'drinks' ? panel : null} />
+        <MoreNutrients nutrients={data.nutrients} span={nutrients} expanded={nutrientsExpanded} onToggle={toggleNutrients} />
+        <FoodLog log={data.log} range={data.period.range} span={log} expanded={expanded} onToggle={toggle}
+          openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel} />
+        <HowNutritionWorks method={data.method} />
       </div>
-    </>
+      {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}
+    </div>
   )
 }
