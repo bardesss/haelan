@@ -600,6 +600,9 @@ describe('the dialog', () => {
     await settle()
     expect(answers).toHaveLength(2)
     expect(seen).toEqual([])
+    // Nothing to save with either while the button says it is saving.
+    pressEscape()
+    expect(status()).toBe('')
     click(submitButton())
     await settle()
     expect(answers).toHaveLength(2)

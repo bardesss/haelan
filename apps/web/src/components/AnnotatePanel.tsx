@@ -437,7 +437,7 @@ export function AnnotatePanel({ target, words, onClose }: {
           )}
 
           <div role="status">
-            {saysUnsaved && hasUnsavedText && (
+            {saysUnsaved && hasUnsavedText && !busy && (
               <p className="annotate-note">
                 {isDone && (action === 'exclude' || action === 'correct') ? t('annotate.notSavedClose') : t('annotate.notSaved')}
               </p>
