@@ -32,7 +32,7 @@
     <string name="main_sign_out">Uitloggen</string>
 
     <string name="perm_title">Health Connect</string>
-    <string name="perm_body">Hælan leest activiteit, lichaamsmaten en hartgegevens uit Health Connect om ze op je eigen dashboard te tonen. Niets verlaat je thuisnetwerk.</string>
+    <string name="perm_body">Hælan leest activiteit, lichaamsmaten, eten en hartgegevens uit Health Connect om ze op je eigen dashboard te tonen. Niets verlaat je thuisnetwerk.</string>
     <string name="perm_action">Toestemmingen vragen</string>
     <string name="perm_granted">Alle toestemmingen gegeven.</string>
     <string name="perm_already">Alle toestemmingen zijn al gegeven.</string>
@@ -102,6 +102,7 @@
     <string name="type_body_temp">Lichaamstemperatuur</string>
     <string name="type_glucose">Bloedglucose</string>
     <string name="type_hydration">Hydratatie</string>
+    <string name="type_nutrition">Eten</string>
 
     <string name="type_heart_rate">Hartslag</string>
     <string name="type_resting">Rusthartslag</string>
@@ -110,7 +111,7 @@
     <string name="type_breathing">Ademhaling</string>
     <string name="type_vo2">VO2 max</string>
 
-    <string name="rationale_text">Hælan leest activiteit, lichaamsmaten en hartgegevens uit Health Connect om ze op je eigen Hælan-dashboard te tonen. Niets verlaat je thuisnetwerk.</string>
+    <string name="rationale_text">Hælan leest activiteit, lichaamsmaten, eten en hartgegevens uit Health Connect om ze op je eigen Hælan-dashboard te tonen. Niets verlaat je thuisnetwerk.</string>
     <string name="rationale_continue">Doorgaan</string>
 
     <string name="glance_locale">nl</string>

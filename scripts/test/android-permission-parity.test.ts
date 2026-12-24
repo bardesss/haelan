@@ -67,6 +67,7 @@ const RECORD_PERMISSIONS: Record<string, string> = {
   BodyTemperatureRecord: 'READ_BODY_TEMPERATURE',
   BloodGlucoseRecord: 'READ_BLOOD_GLUCOSE',
   HydrationRecord: 'READ_HYDRATION',
+  NutritionRecord: 'READ_NUTRITION',
   Vo2MaxRecord: 'READ_VO2_MAX',
   ElevationGainedRecord: 'READ_ELEVATION_GAINED',
 }
@@ -181,7 +182,7 @@ describe('Android health permissions: every type the engine reads is asked for',
     expect(start, `${ENGINE_PATH}: 'recordTypeOf' not found - has it moved or been renamed?`).toBeGreaterThan(-1)
     const body = engine.slice(start, engine.indexOf('else ->', start))
     const read = [...body.matchAll(/-> (\w+)::class/g)].map((match) => match[1]!)
-    expect(read).toEqual(expect.arrayContaining(['LeanBodyMassRecord', 'BoneMassRecord', 'BodyWaterMassRecord']))
+    expect(read).toEqual(expect.arrayContaining(['LeanBodyMassRecord', 'BoneMassRecord', 'BodyWaterMassRecord', 'NutritionRecord']))
     const asked = setBody('readPermissions')
     expect(read.filter((record) => !asked.includes(`getReadPermission(${record}::class)`))).toEqual([])
   })

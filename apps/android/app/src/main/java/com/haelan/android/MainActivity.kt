@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         "body_temp" -> R.string.type_body_temp
         "glucose" -> R.string.type_glucose
         "hydration" -> R.string.type_hydration
+        "nutrition" -> R.string.type_nutrition
         "heart_rate" -> R.string.type_heart_rate
         "resting" -> R.string.type_resting
         "hrv" -> R.string.type_hrv

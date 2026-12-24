@@ -38,6 +38,7 @@ object SyncTypes {
         Type("body_temp", "core-body-temperature", HEALTH_CONNECT),
         Type("glucose", "blood-glucose", HEALTH_CONNECT),
         Type("hydration", "hydration-log", HEALTH_CONNECT),
+        Type("nutrition", "nutrition-log", HEALTH_CONNECT, optional = true),
         Type("heart_rate", "heart-rate", HEALTH_CONNECT),
         // The device computes one resting heart rate per day, so this is a reading rather
         // than an average of readings: see DailyRestingHeartRate.
@@ -56,7 +57,7 @@ object SyncTypes {
     val BODY_KEYS: List<String> =
         listOf(
             "weight", "height", "body_fat", "lean_mass", "bone_mass", "body_water",
-            "body_temp", "glucose", "hydration",
+            "body_temp", "glucose", "hydration", "nutrition",
         )
 
     val HEART_KEYS: List<String> =
