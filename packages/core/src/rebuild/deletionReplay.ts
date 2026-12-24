@@ -2,19 +2,45 @@ import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
+import { placeOfDeletion } from './answerOrder.ts'
 
-/** One answer the replay writes: when it was asked for, and the deletions it ended. */
-export interface ReplayedAnswer { fetchedAtMs: number, ended: readonly Deletion[] }
+/** One answer the replay writes: its type, when it was asked for, and the deletions it ended. */
+export interface ReplayedAnswer { dataType: string, fetchedAtMs: number, ended: readonly Deletion[] }
 
-/** The index of the first answer fetched after `atMs`, in answers that are ordered on that time. */
-function firstAfter(answers: readonly ReplayedAnswer[], atMs: number): number {
-  let [low, high] = [0, answers.length]
+/** The index of the first answer fetched after `atMs`, in times that never go back. */
+function firstAfter(times: readonly number[], atMs: number): number {
+  let [low, high] = [0, times.length]
   while (low < high) {
     const middle = (low + high) >> 1
-    if (answers[middle]!.fetchedAtMs > atMs) high = middle
+    if (times[middle]! > atMs) high = middle
     else low = middle + 1
   }
   return low
+}
+
+/**
+ * Answers where each deletion goes: before the answer at which index, at most `end`. Only the
+ * answers of the deletion's own type say where it was.
+ */
+function placer(answers: readonly ReplayedAnswer[], nowMs: number) {
+  const types = new Map<string, { indexes: number[], times: number[], goesBack: boolean }>()
+  for (const [index, { dataType, fetchedAtMs }] of answers.entries()) {
+    let type = types.get(dataType)
+    if (!type) types.set(dataType, type = { indexes: [], times: [], goesBack: false })
+    if (fetchedAtMs < (type.times.at(-1) ?? fetchedAtMs)) type.goesBack = true
+    type.indexes.push(index)
+    type.times.push(fetchedAtMs)
+  }
+  return ({ dataType, deletedAtMs }: Deletion, end: number): number => {
+    const type = types.get(dataType)
+    if (!type) return end
+    const last = end === answers.length ? type.times.length : type.indexes.indexOf(end)
+    // An answer carries the time it was asked for, so a deletion it ended can be from after that.
+    const place = type.goesBack
+      ? placeOfDeletion(type.times, deletedAtMs, last, nowMs)
+      : Math.min(firstAfter(type.times, deletedAtMs), last)
+    return type.indexes[place] ?? answers.length
+  }
 }
 
 /**
@@ -45,7 +71,7 @@ export class DeletionReplay {
   /** How many rows the deletions took out: rows the replay did produce. */
   rowsDeleted = 0
 
-  constructor(tx: DbOrTx, personId: string, answers: readonly ReplayedAnswer[], keys: SampleKeys) {
+  constructor(tx: DbOrTx, personId: string, answers: readonly ReplayedAnswer[], keys: SampleKeys, nowMs: number) {
     this.#records = new CompanionRecords(tx)
     this.#personId = personId
     this.#keys = keys
@@ -55,9 +81,9 @@ export class DeletionReplay {
       ...this.#tombstones.map((deletion) => ({ deletion, end: answers.length })),
       ...answers.flatMap(({ ended }, end) => ended.map((deletion) => ({ deletion, end }))),
     ].sort((a, b) => a.deletion.deletedAtMs - b.deletion.deletedAtMs)
+    const placeOf = placer(answers, nowMs)
     for (const { deletion, end } of all) {
-      // An answer carries the time it was asked for, so a deletion it ended can be from after that.
-      const at = Math.min(firstAfter(answers, deletion.deletedAtMs), end)
+      const at = placeOf(deletion, end)
       const due = this.#due.get(at)
       if (due) due.push(deletion)
       else this.#due.set(at, [deletion])

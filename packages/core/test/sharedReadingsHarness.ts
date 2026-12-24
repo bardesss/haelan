@@ -88,6 +88,8 @@ export function openHousehold(
   const h = {
     db, google, stores, personId, nameOf,
     now: () => clock,
+    /** Somebody or something sets the server's clock. */
+    moveClock(byMs: number) { clock += byMs },
     cleanup: ctx.cleanup,
     /** Puts an entry in the Google account, in place of the one of that id. */
     googleHas(id: string, reading: Reading) {

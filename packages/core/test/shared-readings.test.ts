@@ -504,3 +504,62 @@ describe('a row that names an answer which cannot be read any more', () => {
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
   })
 })
+
+describe('a server clock that was ahead and is corrected', () => {
+  const DAY_MS = 24 * 3_600_000
+
+  it('heart rate: a record that was deleted and restored, and then more of its parts', () => {
+    open('heart-rate')
+    h.moveClock(DAY_MS)
+    h.upload([['a', { at: minute(0), value: 60 }], ['a', { at: minute(1), value: 61 }]])
+    h.phoneDeletes('a')
+    h.upload([['a', { at: minute(0), value: 60 }]])
+    h.moveClock(-DAY_MS)
+    h.upload([['a', { at: minute(2), value: 62 }]])
+    h.upload([['a', { at: minute(3), value: 63 }], ['a', { at: minute(0), value: 70 }]])
+    expect(h.readings()).toEqual([[0, 70], [2, 62], [3, 63]].map(([i, value]) => `0 2026-08-17T06:0${i} ${value}`))
+    h.expectRebuildEqualsLive()
+  })
+
+  it('weight: an entry that was deleted and restored, and then moved', () => {
+    open('weight')
+    h.moveClock(DAY_MS)
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.phoneDeletes('a')
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.moveClock(-DAY_MS)
+    h.upload([['a', { at: TUESDAY, value: 81_000 }]])
+    expect(h.readings()).toEqual(['0 2026-08-18T06:00 81000'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('a deletion after the correction does not count as one from before it', () => {
+    open('heart-rate')
+    h.moveClock(DAY_MS)
+    h.upload([['a', { at: minute(0), value: 60 }]])
+    h.phoneDeletes('a')
+    h.upload([['a', { at: minute(0), value: 60 }]])
+    h.moveClock(-DAY_MS)
+    h.upload([['a', { at: minute(1), value: 61 }], ['b', { at: minute(2), value: 62 }]])
+    h.phoneDeletes('a')
+    h.upload([['a', { at: minute(3), value: 63 }]])
+    h.upload([[null, { at: minute(0), value: 64 }]])
+    expect(h.readings()).toEqual([[0, 64], [2, 62], [3, 63]].map(([i, value]) => `0 2026-08-17T06:0${i} ${value}`))
+    h.expectRebuildEqualsLive()
+  })
+
+  // The minute is Google's by then, and it still has it.
+  it('a deletion from before the correction does not take what Google brought after it', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: minute(0), value: 60 })
+    h.moveClock(DAY_MS)
+    h.upload([['a', { at: minute(0), value: 60 }], ['b', { at: minute(1), value: 61 }]])
+    h.phoneDeletes('b')
+    h.upload([['b', { at: minute(1), value: 61 }]])
+    h.phoneDeletes('a')
+    h.moveClock(-DAY_MS)
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 61'])
+    h.expectRebuildEqualsLive()
+  })
+})

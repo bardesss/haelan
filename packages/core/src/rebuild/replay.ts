@@ -16,6 +16,7 @@ import type { Deletion } from '../store/companionRecords.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { namesIn } from '../sync/runJob.ts'
+import { inReplayOrder } from './answerOrder.ts'
 import { DeletionReplay } from './deletionReplay.ts'
 import type { ReplayedAnswer } from './deletionReplay.ts'
 import { isFatalRebuildError } from './fatalError.ts'
@@ -264,8 +265,10 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   // within one. Grouping by window is what puts a call's pages back together, but replaying group
   // by group would run a later fetch before an earlier one whenever their bounds differ, and a
   // timezone change gives the same date different bounds. The sync wrote them in fetch order, so
-  // the last upsert onto a minute has to come from the last fetch here too.
-  const position = new Map(input.payloads.map((payload, index) => [payload.id, index]))
+  // the last upsert onto a minute has to come from the last fetch here too. inReplayOrder says where
+  // the fetch time does not tell which that was.
+  const payloads = inReplayOrder(input.payloads)
+  const position = new Map(payloads.map((payload, index) => [payload.id, index]))
   // Memoized per answer: withLeadingPages scans a window's pages backwards once per leading page
   // it looks for, and each uncached answer is a body read, a gunzip and a JSON parse.
   const tokens = new Map<string, string | null>()
@@ -284,10 +287,10 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     tokens.set(holder, token)
     return token
   }
-  const plan = planUnits(groupIntoWindows(input.payloads), position, nextPageTokenOf)
+  const plan = planUnits(groupIntoWindows(payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
-  const deletions = new DeletionReplay(tx, input.personId, endedDeletions(input, plan.units), keys)
+  const deletions = new DeletionReplay(tx, input.personId, endedDeletions(input, plan.units), keys, input.nowMs)
   const replaced = replacedUnits(input, plan.units, deletions)
   // One for the whole replay, since it holds the statements it prepares.
   const records = new CompanionRecords(tx)
@@ -624,7 +627,7 @@ function groupIntoWindows(payloads: readonly ArchivedPayload[]): Window[] {
 
 /** One withPage unit of the replay: a page, or for samples a whole fetch episode. */
 interface ReplayUnit {
-  /** The index in `input.payloads` of the unit's own first page, which is its fetch order. */
+  /** The index of the unit's own first page in the replay order. */
   order: number
   kind: 'rollup' | 'sessions' | 'observations' | 'samples'
   dataType: string
@@ -697,7 +700,7 @@ function planUnits(
 }
 
 /**
- * What the deletions of a replay need to know of each unit: its time, and the deletions it ended.
+ * What the deletions of a replay need to know of each unit: its type, its time, and the deletions it ended.
  *
  * Such a deletion is repeated at its own time, before the page that brought the record back. If that
  * page then turned out not to replay, the deletion would have taken the older reading and nothing
@@ -715,7 +718,7 @@ function endedDeletions(input: ReplayInput, units: readonly ReplayUnit[]): Repla
       return liftedBy(page.requestParams)
     })
     const names = noted.length > 0 ? namesOfReplayable(input, unit) : undefined
-    return { fetchedAtMs: unit.pages[0]!.fetchedAtMs, ended: noted.filter((d) => names!.has(d.recordId)) }
+    return { dataType: unit.dataType, fetchedAtMs: unit.pages[0]!.fetchedAtMs, ended: noted.filter((d) => names!.has(d.recordId)) }
   })
 }
 

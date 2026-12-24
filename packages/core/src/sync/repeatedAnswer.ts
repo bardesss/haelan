@@ -62,10 +62,10 @@ export function archiveForReplay(tx: DbOrTx, input: {
 function findsRepeated(
   archive: RawArchive, input: { personId: string, payloadIds: readonly string[], repeated: readonly RepeatedPage[] },
 ): boolean {
-  const had = new Set(input.repeated.map((page) => page.payloadId))
+  const had = new Map(input.repeated.map((page) => [page.payloadId, page.atMs]))
   const firstNew = input.payloadIds.findIndex((id) => !had.has(id))
   return input.payloadIds.every((id, i) =>
-    i < firstNew ? archive.isNewestAnswer(input.personId, id) : !had.has(id))
+    i < firstNew ? archive.isNewestAnswer(input.personId, id, had.get(id)!) : !had.has(id))
 }
 
 /**

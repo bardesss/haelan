@@ -100,6 +100,8 @@ export interface ArchivedPayload {
   fetchedAtMs: number
   /** Null on any row archived before the column existed. See splitIntoEpisodes in replay.ts. */
   fetchEpisodeId: string | null
+  /** Counts up with every row stored, whatever the server clock said at the time. */
+  ref: number
 }
 
 /** The answered fetches archived under one `source`. See listForSource for why json_valid comes first. */
@@ -226,9 +228,9 @@ export class RawArchive {
   /**
    * Whether the newest answer to the request that archived `payloadId` is the answer it holds. A
    * replay that looks for a page the archive did not store again takes the newest one, so only then
-   * does it find this one.
+   * does it find this one. A newest one from after `atMs`, when the clock was ahead, is not found.
    */
-  isNewestAnswer(personId: string, payloadId: string): boolean {
+  isNewestAnswer(personId: string, payloadId: string, atMs: number): boolean {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, payloadId), eq(rawPayloads.personId, personId))).get()
     if (!row) return false
@@ -237,7 +239,7 @@ export class RawArchive {
       sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.pageToken')
         IS json_extract(${row.requestParams}, '$.pageToken')`,
     ))
-    return newest !== undefined && answerRowOf(newest) === answerRowOf(row)
+    return newest !== undefined && newest.fetchedAtMs <= atMs && answerRowOf(newest) === answerRowOf(row)
   }
 
   /** The hash of the answer a row holds, or undefined when it repeats a row that is gone. */
@@ -280,7 +282,7 @@ export class RawArchive {
   #latestMatching(input: Pick<PutInput, 'personId' | 'dataType'>, narrowing: SQL | undefined) {
     return this.#db.select({
       id: rawPayloads.id, bodyHash: rawPayloads.bodyHash, requestParams: rawPayloads.requestParams,
-      windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs,
+      windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs, fetchedAtMs: rawPayloads.fetchedAtMs,
     }).from(rawPayloads).where(and(
       eq(rawPayloads.personId, input.personId),
       eq(rawPayloads.dataType, input.dataType),
@@ -315,6 +317,7 @@ export class RawArchive {
       windowEndMs: rawPayloads.windowEndMs,
       fetchedAtMs: rawPayloads.fetchedAtMs,
       fetchEpisodeId: rawPayloads.fetchEpisodeId,
+      ref: rawPayloads.ref,
     }).from(rawPayloads)
       .where(and(eq(rawPayloads.personId, personId), eq(rawPayloads.httpStatus, 200)))
       .orderBy(asc(rawPayloads.fetchedAtMs), asc(rawPayloads.id))
@@ -355,6 +358,7 @@ export class RawArchive {
       windowEndMs: rawPayloads.windowEndMs,
       fetchedAtMs: rawPayloads.fetchedAtMs,
       fetchEpisodeId: rawPayloads.fetchEpisodeId,
+      ref: rawPayloads.ref,
     }).from(rawPayloads)
       .where(and(eq(rawPayloads.personId, personId), answeredFrom(source)))
       .orderBy(asc(rawPayloads.fetchedAtMs), asc(rawPayloads.id))
