@@ -87,8 +87,9 @@ class TypeChunkLimitTest {
 
     /**
      * The interval envelope the interval mappers share (toStepPoints, toDistancePoints,
-     * toAltitudePoints, toCaloriesPoints, toExercisePoints, toHydrationPoints and basalPoint): the
-     * type's own key, the four ends, and the reading's value beside them.
+     * toAltitudePoints, toCaloriesPoints, toExercisePoints, toHydrationPoints,
+     * toNutritionPoints and basalPoint): the type's own key, the four ends, and the reading's value
+     * beside them.
      *
      * A value's spelling is the mapper's own and not a formatting choice: the two that are strings
      * below are strings because the mapper writes `.toString()` where it writes a number
@@ -106,6 +107,16 @@ class TypeChunkLimitTest {
      */
     private fun sample(key: String, value: String): String =
         """{"$key":{"sampleTime":{"physicalTime":"$startAt","utcOffset":"$offset"},$value}}"""
+
+    /** toNutritionPoints with every field filled, the largest a food gets: 38 nutrients in the list. */
+    private fun fullFood(): String {
+        val nutrients = (1..38).joinToString(",") { """{"nutrient":"POLYUNSATURATED_FAT","quantity":{"grams":0.0123456789}}""" }
+        return interval(
+            "nutritionLog",
+            """"foodDisplayName":"Lentil soup with bread","mealType":"BREAKFAST","energy":{"kcal":420.5},""" +
+                """"totalFat":{"grams":12.5},"totalCarbohydrate":{"grams":55.5},"nutrients":[$nutrients]""",
+        )
+    }
 
     /** dailyRestingPoint: a civil date where the others carry an instant, because the day is it. */
     private fun daily(value: String): String =
@@ -155,6 +166,8 @@ class TypeChunkLimitTest {
             "hydration", "hydrationLog", interval("hydrationLog", "\"amountConsumed\":{\"milliliters\":250.0}"),
             recordsPerPage, hour,
         ),
+        // The foods of one meal are logged close together, often at the same second.
+        Shape("nutrition", "nutritionLog", fullFood(), recordsPerPage, minute),
         // Sample-time types: the same envelope with the reading's own value under it.
         Shape("weight", "weight", sample("weight", "\"weightGrams\":\"75200\""), recordsPerPage, day),
         Shape("height", "height", sample("height", "\"heightMillimeters\":\"1780\""), recordsPerPage, day),

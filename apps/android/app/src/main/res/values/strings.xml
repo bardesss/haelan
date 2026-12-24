@@ -39,7 +39,7 @@
     <string name="main_sign_out">Sign out</string>
 
     <string name="perm_title">Health Connect</string>
-    <string name="perm_body">Hælan reads activity, body measures and heart data from Health Connect to show them on your own dashboard. Nothing leaves your home network.</string>
+    <string name="perm_body">Hælan reads activity, body measures, food and heart data from Health Connect to show them on your own dashboard. Nothing leaves your home network.</string>
     <string name="perm_action">Request permissions</string>
     <string name="perm_granted">All permissions granted.</string>
     <string name="perm_already">All permissions are already granted.</string>
@@ -119,6 +119,7 @@
     <string name="type_body_temp">Body temperature</string>
     <string name="type_glucose">Blood glucose</string>
     <string name="type_hydration">Hydration</string>
+    <string name="type_nutrition">Food</string>
 
     <string name="type_heart_rate">Heart rate</string>
     <string name="type_resting">Resting heart rate</string>
@@ -127,7 +128,7 @@
     <string name="type_breathing">Breathing</string>
     <string name="type_vo2">VO2 max</string>
 
-    <string name="rationale_text">Hælan reads activity, body measures and heart data from Health Connect to show them on your own Hælan dashboard. Nothing leaves your home network.</string>
+    <string name="rationale_text">Hælan reads activity, body measures, food and heart data from Health Connect to show them on your own Hælan dashboard. Nothing leaves your home network.</string>
     <string name="rationale_continue">Continue</string>
 
     <!-- The glance: the screen after sign-in, a copy of the web dashboard. -->

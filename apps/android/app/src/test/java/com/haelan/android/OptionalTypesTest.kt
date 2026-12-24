@@ -14,7 +14,7 @@ import org.junit.Test
  */
 class OptionalTypesTest {
 
-    private val optionalKeys = listOf("lean_mass", "bone_mass", "body_water")
+    private val optionalKeys = listOf("lean_mass", "bone_mass", "body_water", "nutrition")
     private val everyPermission = SyncEngine.readPermissions()
     private val everyId = SyncTypes.ALL.map { it.dataTypeId }.toSet()
 
@@ -56,7 +56,7 @@ class OptionalTypesTest {
     }
 
     @Test
-    fun `only the three later body measures are optional`() {
+    fun `only the types added after the first release are optional`() {
         assertEquals(optionalKeys, SyncTypes.ALL.filter { it.optional }.map { it.key })
     }
 
@@ -121,6 +121,22 @@ class OptionalTypesTest {
         assertNull(ChangeFeed.load(prefs, "owner", "lean-body-mass"))
         assertNull(ChangeFeed.load(prefs, "owner", "bone-mass"))
         assertNotNull(ChangeFeed.load(prefs, "owner", "core-body-temperature"))
+    }
+
+    @Test
+    fun `food is skipped without its permission or on an instance that does not list it, and the next type still runs`() {
+        val everythingElse = listOf("hydration started", "hydration ok", "heart_rate started", "heart_rate ok")
+        for ((skip, granted, known) in listOf(
+            Triple(SyncEngine.Skip.NO_PERMISSION, everyPermission - "android.permission.health.READ_NUTRITION", everyId),
+            Triple(SyncEngine.Skip.OLD_INSTANCE, everyPermission, everyId - "nutrition-log"),
+        )) {
+            val prefs = prefsWith("hydration", "nutrition", "heart_rate")
+            val posted = mutableListOf<String>()
+            val heard = run(prefs, granted, known, posted)
+            assertEquals(everythingElse.toMutableList().apply { add(2, "nutrition skipped $skip") }, heard)
+            assertEquals(skip.name, listOf("hydration-log", "heart-rate"), posted)
+            assertNull(skip.name, ChangeFeed.load(prefs, "owner", "nutrition-log"))
+        }
     }
 
     @Test

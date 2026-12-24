@@ -23,6 +23,8 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
+import androidx.health.connect.client.records.MealType
+import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RespiratoryRateRecord
@@ -43,6 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlin.reflect.KClass
@@ -241,6 +244,7 @@ object SyncEngine {
         HealthPermission.getReadPermission(BodyTemperatureRecord::class),
         HealthPermission.getReadPermission(BloodGlucoseRecord::class),
         HealthPermission.getReadPermission(HydrationRecord::class),
+        HealthPermission.getReadPermission(NutritionRecord::class),
         HealthPermission.getReadPermission(Vo2MaxRecord::class),
         HealthPermission.getReadPermission(ElevationGainedRecord::class),
         // Background sync: asked with the rest so the worker's reads are answered.
@@ -474,6 +478,7 @@ object SyncEngine {
         "body_temp" -> BodyTemperatureRecord::class
         "glucose" -> BloodGlucoseRecord::class
         "hydration" -> HydrationRecord::class
+        "nutrition" -> NutritionRecord::class
         "heart_rate" -> HeartRateRecord::class
         "resting" -> RestingHeartRateRecord::class
         "hrv" -> HeartRateVariabilityRmssdRecord::class
@@ -583,6 +588,7 @@ object SyncEngine {
             "body_temp" -> return uploadType(session, packageName, dataTypeId, source.batches(BodyTemperatureRecord::class), cutoverMs, post) { toBodyTempPoints(it) }
             "glucose" -> return uploadType(session, packageName, dataTypeId, source.batches(BloodGlucoseRecord::class), cutoverMs, post) { toBloodGlucosePoints(it) }
             "hydration" -> return uploadType(session, packageName, dataTypeId, source.batches(HydrationRecord::class), cutoverMs, post) { toHydrationPoints(it) }
+            "nutrition" -> return uploadType(session, packageName, dataTypeId, source.batches(NutritionRecord::class), cutoverMs, post) { toNutritionPoints(it) }
             "heart_rate" -> return uploadType(session, packageName, dataTypeId, source.batches(HeartRateRecord::class), cutoverMs, post) { dropMinuteOf(toHeartRatePoints(it), firstMinute) }
             "hrv" -> return uploadType(session, packageName, dataTypeId, source.batches(HeartRateVariabilityRmssdRecord::class), cutoverMs, post) { toHrvPoints(it) }
             "spo2" -> return uploadType(session, packageName, dataTypeId, source.batches(OxygenSaturationRecord::class), cutoverMs, post) { toSpo2Points(it) }
@@ -781,10 +787,14 @@ object SyncEngine {
      * Both spellings of the offset are accepted because the API carries both: this app writes
      * seconds ("7200s"), and the field map records a bare number in the provider's own answers.
      * A value with no `s` is already minutes, which is the unit the server's parse.ts reads it in.
+     *
+     * Read with OffsetDateTime and not with Instant.parse: `WireTime` leaves zero seconds out, and
+     * Instant.parse refuses a time without them, so every interval on a whole minute would count
+     * as unknown. OffsetDateTime reads the `Z` form the samples carry as well.
      */
     private fun instantMsOf(iso: String, offset: Any?): Long? {
         val utcMs = try {
-            Instant.parse(iso).toEpochMilli()
+            OffsetDateTime.parse(iso).toInstant().toEpochMilli()
         } catch (e: Exception) {
             return null
         }
@@ -1176,6 +1186,7 @@ object SyncEngine {
         is ExerciseSessionRecord -> record.startTime
         is SleepSessionRecord -> record.startTime
         is HydrationRecord -> record.startTime
+        is NutritionRecord -> record.startTime
         is HeartRateRecord -> record.startTime
         is BasalMetabolicRateRecord -> record.time
         is RestingHeartRateRecord -> record.time
@@ -1397,6 +1408,92 @@ object SyncEngine {
                     .put("endUtcOffset", WireTime.offsetSeconds(record.endZoneOffset)))
                 .put("amountConsumed", JSONObject().put("milliliters", record.volume.inMilliliters)))
     }
+
+    internal fun toNutritionPoints(records: List<NutritionRecord>): List<JSONObject> = records.map { record ->
+        JSONObject()
+            .put("name", record.metadata.id)
+            .put("nutritionLog", nutritionPayload(record))
+    }
+
+    /**
+     * One food in the shape of Google's nutrition log. A field the record does not hold is left out,
+     * and a zero it does hold is sent, because the instance reads an absent field as missing. The
+     * energy from fat has no field there, so it is not sent.
+     */
+    private fun nutritionPayload(record: NutritionRecord): JSONObject {
+        val payload = JSONObject()
+            .put("interval", JSONObject()
+                .put("startTime", WireTime.atOffset(record.startTime, record.startZoneOffset))
+                .put("startUtcOffset", WireTime.offsetSeconds(record.startZoneOffset))
+                .put("endTime", WireTime.atOffset(record.endTime, record.endZoneOffset))
+                .put("endUtcOffset", WireTime.offsetSeconds(record.endZoneOffset)))
+        record.name?.let { payload.put("foodDisplayName", it) }
+        mealNameOf(record.mealType)?.let { payload.put("mealType", it) }
+        record.energy?.let { payload.put("energy", JSONObject().put("kcal", it.inKilocalories)) }
+        record.totalFat?.let { payload.put("totalFat", gramsJson(it)) }
+        record.totalCarbohydrate?.let { payload.put("totalCarbohydrate", gramsJson(it)) }
+        val nutrients = nutrientMassesOf(record).mapNotNull { (name, mass) ->
+            mass?.let { JSONObject().put("nutrient", name).put("quantity", gramsJson(it)) }
+        }
+        if (nutrients.isNotEmpty()) payload.put("nutrients", JSONArray(nutrients))
+        return payload
+    }
+
+    private fun gramsJson(mass: Mass): JSONObject = JSONObject().put("grams", mass.inGrams)
+
+    /** Google's name for a meal, or null for one the record does not name. */
+    private fun mealNameOf(mealType: Int): String? = when (mealType) {
+        MealType.MEAL_TYPE_BREAKFAST -> "BREAKFAST"
+        MealType.MEAL_TYPE_LUNCH -> "LUNCH"
+        MealType.MEAL_TYPE_DINNER -> "DINNER"
+        MealType.MEAL_TYPE_SNACK -> "SNACK"
+        else -> null
+    }
+
+    /**
+     * Google's nutrient names over the record's own masses. The instance drops a name it does not
+     * know, so a vitest guard keeps these equal to its list (android-nutrient-names-parity).
+     */
+    private fun nutrientMassesOf(record: NutritionRecord): List<Pair<String, Mass?>> = listOf(
+        "PROTEIN" to record.protein,
+        "DIETARY_FIBER" to record.dietaryFiber,
+        "SUGAR" to record.sugar,
+        "SATURATED_FAT" to record.saturatedFat,
+        "MONOUNSATURATED_FAT" to record.monounsaturatedFat,
+        "POLYUNSATURATED_FAT" to record.polyunsaturatedFat,
+        "UNSATURATED_FAT" to record.unsaturatedFat,
+        "TRANS_FAT" to record.transFat,
+        "SODIUM" to record.sodium,
+        "POTASSIUM" to record.potassium,
+        "CALCIUM" to record.calcium,
+        "CHLORIDE" to record.chloride,
+        "CHOLESTEROL" to record.cholesterol,
+        "MAGNESIUM" to record.magnesium,
+        "PHOSPHORUS" to record.phosphorus,
+        "CAFFEINE" to record.caffeine,
+        "VITAMIN_C" to record.vitaminC,
+        "IRON" to record.iron,
+        "ZINC" to record.zinc,
+        "COPPER" to record.copper,
+        "MANGANESE" to record.manganese,
+        "NIACIN" to record.niacin,
+        "PANTOTHENIC_ACID" to record.pantothenicAcid,
+        "RIBOFLAVIN" to record.riboflavin,
+        "THIAMIN" to record.thiamin,
+        "VITAMIN_B6" to record.vitaminB6,
+        "VITAMIN_E" to record.vitaminE,
+        "BIOTIN" to record.biotin,
+        "CHROMIUM" to record.chromium,
+        "FOLATE" to record.folate,
+        "FOLIC_ACID" to record.folicAcid,
+        "IODINE" to record.iodine,
+        "MOLYBDENUM" to record.molybdenum,
+        "SELENIUM" to record.selenium,
+        "VITAMIN_A" to record.vitaminA,
+        "VITAMIN_B12" to record.vitaminB12,
+        "VITAMIN_D" to record.vitaminD,
+        "VITAMIN_K" to record.vitaminK,
+    )
 
     private fun toVo2Points(records: List<Vo2MaxRecord>): List<JSONObject> = records.map { record ->
         JSONObject()

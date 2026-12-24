@@ -87,4 +87,33 @@ describe('readable default source names', () => {
       haelan: ['My phone', null],
     })
   })
+
+  it('GET /sources and GET /api/status mark the hand-logged one of two sources with one name', async () => {
+    harness = await withServer({ google: 'ok' })
+    await harness.connectPerson()
+    const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    db.insert(schema.sources).values([
+      { id: 'app', personId: 'p1', externalId: 'FITBIT', displayName: 'FITBIT', kind: 'app', createdAtMs: JAN_4 },
+      { id: 'hand', personId: 'p1', externalId: 'FITBIT:MANUAL', displayName: 'FITBIT', kind: 'manual', createdAtMs: JAN_20 },
+    ]).run()
+    for (const source of ['app', 'hand']) {
+      db.insert(schema.daily).values({
+        personId: 'p1', localDate: TODAY, metric: 'steps', agg: 'sum', source, value: 1000, coverage: 0.9,
+        sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
+      }).run()
+    }
+    const auth = { authorization: `Bearer ${token}` }
+    const expected = {
+      app: ['FITBIT', null],
+      hand: ['FITBIT, entered by hand', { key: null, plain: 'FITBIT', byHand: true, since: null, tag: null }],
+    }
+    const items = (await harness.app.inject({ method: 'GET', url: '/api/v1/p/p1/sources', headers: auth }))
+      .json().items as { id: string, name: string, defaultName: unknown }[]
+    expect(Object.fromEntries(items.map((s) => [s.id, [s.name, s.defaultName]]))).toEqual(expected)
+    const status = (await harness.app.inject({ method: 'GET', url: '/api/status', headers: auth }))
+      .json() as { connections: { devices: { sourceId: string, name: string, defaultName: unknown }[] }[] }
+    expect(Object.fromEntries(status.connections.flatMap((c) => c.devices).map((d) => [d.sourceId, [d.name, d.defaultName]])))
+      .toEqual(expected)
+  })
 })

@@ -68,6 +68,40 @@ function openProjection(personId: string) {
 }
 
 describe('the projection', () => {
+  // Issue 591: rows join on the name here, so two sources with one name would run together.
+  it('names two sources with one stored name apart, in sources, sessions and observations', () => {
+    test.db.insert(schema.sources).values([
+      { id: 'app', personId: 'alice', externalId: 'FITBIT', displayName: 'FITBIT', kind: 'app', createdAtMs: 1 },
+      { id: 'hand', personId: 'alice', externalId: 'FITBIT:MANUAL', displayName: 'FITBIT', kind: 'manual', createdAtMs: 2 },
+      { id: 'phone', personId: 'alice', externalId: 'x', displayName: 'com.haelan.android', kind: 'app', createdAtMs: 3 },
+    ]).run()
+    test.db.insert(schema.sessions).values({
+      id: 'snack', personId: 'alice', sourceId: 'hand', kind: 'food', externalId: 'snack',
+      startMs: NINE_AM, startOffsetMinutes: 0, endMs: NINE_AM, endOffsetMinutes: 0,
+      localDate: '2026-08-01', attrs: '{}', rawPayloadId: null,
+    }).run()
+    test.db.insert(schema.observations).values({
+      id: 'typed', personId: 'alice', sourceId: 'hand', kind: 'mood',
+      startedAtMs: NINE_AM, startedAtOffsetMinutes: 0, localDate: '2026-08-01', value: 'x',
+    }).run()
+    const path = join(dir, 'names.db')
+    new PersonQuery(test.db, 'alice').writeProjection(path)
+    const db = new Database(path, { readonly: true })
+    try {
+      expect(db.prepare('SELECT id, name FROM sources ORDER BY created_at_ms').all()).toEqual([
+        { id: 'alice-watch', name: "alice's watch" },
+        { id: 'app', name: 'FITBIT' },
+        { id: 'hand', name: 'FITBIT, entered by hand' },
+        // Shares its stored name with nothing, so it stays as stored.
+        { id: 'phone', name: 'com.haelan.android' },
+      ])
+      expect(db.prepare("SELECT source_name FROM sessions WHERE id = 'snack'").get()).toEqual({ source_name: 'FITBIT, entered by hand' })
+      expect(db.prepare("SELECT source_name FROM observations WHERE id = 'typed'").get()).toEqual({ source_name: 'FITBIT, entered by hand' })
+    } finally {
+      db.close()
+    }
+  })
+
   it('holds exactly the seven declared tables and nothing else', () => {
     const { db, close } = openProjection('alice')
     const names = db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")

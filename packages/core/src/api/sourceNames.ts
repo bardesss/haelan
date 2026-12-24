@@ -20,6 +20,10 @@
  * more than saving a lookup. An alias always wins over a default, because an alias is the person's
  * own decision and a default is only this table's guess.
  *
+ * The same table of names settles a second question: two sources of one person that would print the
+ * same name (issue 591). Google sends readings and typed-in entries of one platform with no device
+ * and no app between them, and both are then called "FITBIT". See defaultNamesOf for the rule.
+ *
  * The web localises from `key` (useSourceNames.ts mirrors DefaultName, the way it mirrors
  * NamedSource, rather than this module growing a browser subpath for one type); the English here is
  * what every surface without a reader's language gets - MCP tools, exports, the API's `name` field.
@@ -30,18 +34,24 @@ export type KnownAppKey = 'haelanPhone' | 'openScale' | 'healthConnectPhone'
 
 /**
  * What a surface needs to say a default name in the reader's language. Null for a source that is
- * not a known app. Beside an alias it is still set, as the name the source would have with the alias
- * cleared (see defaultNamesOf), because Settings shows it as the rename field's placeholder - but the
- * alias wins everywhere a name is printed; a surface that carries no alias (the status panel's rows,
- * a record's source) is sent null instead, so it cannot get the order wrong.
+ * not a known app and shares its name with no other source. Beside an alias it is still set, as the
+ * name the source would have with the alias cleared (see defaultNamesOf), because Settings shows it
+ * as the rename field's placeholder - but the alias wins everywhere a name is printed; a surface
+ * that carries no alias (the status panel's rows, a record's source) is sent null instead, so it
+ * cannot get the order wrong.
  */
 export interface DefaultName {
-  key: KnownAppKey
+  /** Null for a source that is not a known app and is here only because its name is shared. */
+  key: KnownAppKey | null
+  /** The provider's own name, to build on when `key` is null. Absent beside a key. */
+  plain?: string
+  /** Set when saying the source holds entries made by hand is what tells it apart. */
+  byHand?: boolean
   /**
    * The person's local date (YYYY-MM-DD) the source was first seen, set only when two or more of
-   * this person's un-renamed sources would otherwise print the same default name (for a renamed
-   * source: would, once its alias were cleared). Null otherwise, because a date beside a name
-   * nothing else shares is noise.
+   * this person's un-renamed sources would otherwise print the same name (for a renamed source:
+   * would, once its alias were cleared). Null otherwise, because a date beside a name nothing else
+   * shares is noise.
    */
   since: string | null
   /**
@@ -109,8 +119,10 @@ function englishDate(localDate: string): string {
 
 /** The English form of a default name, with its disambiguation when it has one. */
 export function englishDefaultName(defaultName: DefaultName): string {
-  const app = KNOWN_APPS.find((a) => a.key === defaultName.key)!
-  const dated = defaultName.since === null ? app.english : `${app.english}, since ${englishDate(defaultName.since)}`
+  const app = KNOWN_APPS.find((a) => a.key === defaultName.key)
+  const plain = app?.english ?? defaultName.plain ?? ''
+  const marked = defaultName.byHand ? `${plain}, entered by hand` : plain
+  const dated = defaultName.since === null ? marked : `${marked}, since ${englishDate(defaultName.since)}`
   return defaultName.tag === null ? dated : `${dated} (${defaultName.tag})`
 }
 
@@ -141,60 +153,68 @@ function tagsFor(ids: readonly string[]): Map<string, string> {
   return new Map(ids.map((id) => [id, id.slice(0, length)]))
 }
 
+/** What a source prints with no alias and nothing to tell it apart from. */
+function plainNameOf(row: NameableSource): string {
+  return knownAppOf(row)?.english ?? (row.displayName === '' ? row.id : row.displayName)
+}
+
 /**
- * The default names one collision group earns: undated when it has one member, dated when it has
- * more, and tagged where the dates collide too, the tags unique within that date.
+ * One source's default name, given the other sources that print the same plain name: `sharers` are
+ * the un-renamed ones, and `taken` says somebody gave that very name to another source.
  */
-function disambiguate(key: KnownAppKey, group: readonly NameableSource[]): Map<string, DefaultName> {
-  const out = new Map<string, DefaultName>()
-  if (group.length === 1) {
-    out.set(group[0]!.id, { key, since: null, tag: null })
-    return out
+function nameAmong(row: NameableSource, sharers: readonly NameableSource[], taken: boolean): DefaultName | null {
+  const key = knownAppOf(row)?.key ?? null
+  const isManual = row.kind === 'manual'
+  const peers = sharers.filter((other) => (other.kind === 'manual') === isManual)
+  const byHand = isManual && (taken || peers.length < sharers.length)
+  const isDated = peers.length > 0 || (taken && !isManual)
+  if (key === null && !byHand && !isDated) return null
+
+  const sameDay = isDated ? peers.filter((other) => other.firstSeenDate === row.firstSeenDate) : []
+  return {
+    key,
+    ...(key === null ? { plain: plainNameOf(row) } : {}),
+    ...(byHand ? { byHand } : {}),
+    since: isDated ? row.firstSeenDate : null,
+    tag: sameDay.length > 0 ? tagsFor([row, ...sameDay].map((s) => s.id)).get(row.id)! : null,
   }
-  const perDate = new Map<string, string[]>()
-  for (const row of group) perDate.set(row.firstSeenDate, [...(perDate.get(row.firstSeenDate) ?? []), row.id])
-  for (const row of group) {
-    const sameDay = perDate.get(row.firstSeenDate)!
-    const tag = sameDay.length > 1 ? tagsFor(sameDay).get(row.id)! : null
-    out.set(row.id, { key, since: row.firstSeenDate, tag })
-  }
-  return out
 }
 
 /**
  * Every default name for one person's sources, disambiguated against each other.
  *
- * Takes the whole list rather than one source, because whether a default needs its date depends
- * on the others: one Health Connect row is "Health Connect (phone)", two are each told apart by
- * when they appeared. Only un-renamed sources count toward the names printed - once the person has
- * named one of two, the other is alone under the default again and loses its date.
+ * Takes the whole list rather than one source, because what a default has to say depends on the
+ * others. Among sources that would print the same name:
  *
- * A renamed known app is in the map too, for Settings' rename placeholder, and its entry is what it
- * would be called with its alias cleared: it rejoins the un-renamed sources of its own default for
- * its own name only, so with two Health Connect rows already dated a third renamed one reads dated
- * as well - the name clearing the field really produces (the review of PR 383 found the placeholder
- * promising an undated name here). The un-renamed sources' own names never change because of a
- * renamed sibling, since nobody sees the renamed one under its default while the alias stands.
+ * 1. A name somebody chose stays as it is. If it equals another source's own name, the other one
+ *    is told apart as below.
+ * 2. A hand-logged source beside a device or an app says it is entered by hand. The device or app
+ *    keeps its plain name.
+ * 3. Sources that this does not separate - two hand-logged ones, or two devices or apps - each say
+ *    when they were first seen, and carry a piece of their id where the dates are the same too.
  *
- * Returns a map holding only the sources that are known apps; everything absent resolves through
- * the plain alias-then-display-name-then-id chain.
+ * Only un-renamed sources count as sharing a name: once the person has named one of two, the other
+ * is alone under it again and loses its mark or date.
+ *
+ * A renamed source is in the map too where it has something to say, for Settings' rename
+ * placeholder, and its entry is what it would be called with its alias cleared: it rejoins the
+ * un-renamed sources of its own name for its own name only, so with two Health Connect rows already
+ * dated a third renamed one reads dated as well - the name clearing the field really produces (the
+ * review of PR 383 found the placeholder promising an undated name here). The un-renamed sources'
+ * own names never change because of the name a renamed sibling used to have, since nobody sees it
+ * while the alias stands.
+ *
+ * Returns a map holding only the known apps and the sources that share a name; everything absent
+ * resolves through the plain alias-then-display-name-then-id chain.
  */
 export function defaultNamesOf(rows: readonly NameableSource[]): Map<string, DefaultName> {
-  const unrenamed = new Map<KnownAppKey, NameableSource[]>()
-  const renamed: { key: KnownAppKey, row: NameableSource }[] = []
-  for (const row of rows) {
-    const app = knownAppOf(row)
-    if (app === null) continue
-    if (row.alias !== null) renamed.push({ key: app.key, row })
-    else unrenamed.set(app.key, [...(unrenamed.get(app.key) ?? []), row])
-  }
-
   const out = new Map<string, DefaultName>()
-  for (const [key, group] of unrenamed) {
-    for (const [id, name] of disambiguate(key, group)) out.set(id, name)
-  }
-  for (const { key, row } of renamed) {
-    out.set(row.id, disambiguate(key, [...(unrenamed.get(key) ?? []), row]).get(row.id)!)
+  for (const row of rows) {
+    const plain = plainNameOf(row)
+    const others = rows.filter((other) => other.id !== row.id)
+    const sharers = others.filter((other) => other.alias === null && plainNameOf(other) === plain)
+    const name = nameAmong(row, sharers, others.some((other) => other.alias === plain))
+    if (name !== null) out.set(row.id, name)
   }
   return out
 }

@@ -133,6 +133,7 @@
     "haelanPhone": "Haelan (phone)",
     "openScale": "openScale",
     "healthConnectPhone": "Health Connect (phone)",
+    "byHand": "{{name}}, entered by hand",
     "since": "{{name}}, since {{date}}",
     "tagged": "{{name}} ({{tag}})"
   },

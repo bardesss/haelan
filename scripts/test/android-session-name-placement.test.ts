@@ -140,6 +140,7 @@ describe('SyncEngine.kt: every sample mapper names its point beside the payload'
     ['toBodyTempPoints', 'coreBodyTemperature'],
     ['toBloodGlucosePoints', 'bloodGlucose'],
     ['toHydrationPoints', 'hydrationLog'],
+    ['toNutritionPoints', 'nutritionLog'],
     ['toVo2Points', 'vo2Max'],
     ['toSleepRespPoints', 'respiratoryRateSleepSummary'],
     ['toCaloriesPoints', 'activeEnergyBurned'],
