@@ -6,7 +6,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
  * The name haelan files a workout under, for every exercise type Health Connect can write.
  *
  * Not a translation of a documented list. The two vocabularies are unrelated: Health Connect holds
- * 61 constants in connect-client 1.1.0, v4 defines 181 values, and only 49 of the 61 share a
+ * 61 constants in connect-client 1.1.0, v4 defines 374 values, and only 49 of the 61 share a
  * spelling. The other 12 are decisions, taken one row at a time against the v4 list in
  * `app/src/test/resources/v4-exercise-types.txt`, and each carries the reason it went where it did
  * (An earlier measurement covered the set on this household's phone, and this table was built from it).

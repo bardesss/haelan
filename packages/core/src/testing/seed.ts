@@ -185,11 +185,11 @@ export function localMidnightMs(dateStr: string): number {
 // rate curve below so the two stay visibly related without either being derived from the other.
 const stepCurve = (hour: number): number => Math.max(0, Math.sin(((hour - 6) / 16) * Math.PI))
 
-// A curated slice of the API's 182 real exercise types (packages/core/src/api/enums.ts,
+// A curated slice of the API's 374 real exercise types (packages/core/src/api/enums.ts,
 // drift-checked against the live discovery document), not a private list of this file's own -
 // that private list is what let `CYCLING`, a value the API has never sent, sit here unnoticed
 // under a name that shadowed the checked constant. Every value below also has a real translation
-// in apps/web's SEEDED_EXERCISE_TYPES, so a session this generator writes always has something to
+// in apps/web's catalogues, so a session this generator writes always has something to
 // call itself on the Dutch screenshots the next unit takes rather than falling back to raw
 // English. Checked against EXERCISE_TYPES rather than copied outright: a value the API retires
 // should stop a seed with a thrown error instead of quietly writing a string nothing can ever map.

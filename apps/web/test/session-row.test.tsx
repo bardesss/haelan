@@ -92,11 +92,11 @@ describe('SessionRow', () => {
     expect(html).not.toContain('8.5')
   })
 
-  // 170 of the 182 declared types are unseeded, and a row must stay readable for all of them.
+  // A type Google adds before the catalogue has it: the row must stay readable.
   it('humanises a type nobody translated', () => {
-    const html = render(run({ exerciseType: 'SNOWBOARDING', metricsSummary: {} }))
-    expect(html).toContain('Snowboarding')
-    expect(html).not.toContain('SNOWBOARDING')
+    const html = render(run({ exerciseType: 'BRAND_NEW_SPORT', metricsSummary: {} }))
+    expect(html).toContain('Brand new sport')
+    expect(html).not.toContain('BRAND_NEW_SPORT')
   })
 
   // The neighbouring case to "no fields renders no line" (above): one field is still enough to

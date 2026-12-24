@@ -33,7 +33,7 @@ class ExerciseTypesTest {
         .filter { Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType }
         .associate { it.name to it.getInt(null) }
 
-    /** The 181 values v4 defines, from the file written out of the reference. */
+    /** The 374 values v4 defines, from the file written out of the discovery document. */
     private val v4Values: Set<String> =
         checkNotNull(javaClass.getResourceAsStream("/v4-exercise-types.txt")) {
             "v4-exercise-types.txt is not on the test classpath"
@@ -79,7 +79,7 @@ class ExerciseTypesTest {
 
     @Test
     fun everyDestinationIsAValueV4Defines() {
-        assertEquals(181, v4Values.size)
+        assertEquals(374, v4Values.size)
 
         for ((name, value) in libraryConstants) {
             val destination = ExerciseTypes.nameFor(value)

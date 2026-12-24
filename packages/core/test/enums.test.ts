@@ -5,9 +5,9 @@ import { ASLEEP_STAGES, AWAKE_STAGES } from '../src/derive/sleep.ts'
 describe('the API enum catalogue', () => {
   // A count rather than a spot check, because the failure this guards against is a value quietly
   // going missing during transcription, which no spot check on the values you remembered would see.
-  it('holds the 182 exercise types the discovery document declares', () => {
-    expect(EXERCISE_TYPES).toHaveLength(182)
-    expect(new Set(EXERCISE_TYPES).size, 'duplicate entries').toBe(182)
+  it('holds the 375 exercise types the discovery document declares', () => {
+    expect(EXERCISE_TYPES).toHaveLength(375)
+    expect(new Set(EXERCISE_TYPES).size, 'duplicate entries').toBe(375)
   })
 
   // The twelve one household produced in seven months. Their presence is what confirms this list

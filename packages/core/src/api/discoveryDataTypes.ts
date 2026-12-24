@@ -1,4 +1,13 @@
 /**
+ * Data types the document names and the catalogue leaves out on purpose, each with its reason, so
+ * `pnpm check:enums` reports them as decided rather than as missing.
+ */
+export const LEFT_OUT_DATA_TYPES: Readonly<Record<string, string>> = {
+  'calories-in-heart-rate-zone': 'rollup only: the document has no data point for it, only a total per zone, and nothing here shows calories per zone',
+  'food-measurement-unit': 'a lookup table with no data of a person in it',
+}
+
+/**
  * The data type identifiers a discovery document names, which is not the same as the ones the API
  * has.
  *

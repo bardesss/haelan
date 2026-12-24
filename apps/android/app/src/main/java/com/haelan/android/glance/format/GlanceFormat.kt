@@ -37,7 +37,10 @@ import kotlin.math.roundToLong
  * its resource name are one name. Placeholders stay the web's own named `{{low}}`, filled by [fill],
  * so a translation can put them in any order and the text is copied from the web JSON verbatim.
  */
-fun interface Strings {
+interface Strings {
+    /** Whether there is a text for [key]; [get] fails on a key without one. */
+    fun has(key: String): Boolean
+
     fun get(key: String, args: Map<String, String>): String
 
     companion object {

@@ -1,7 +1,7 @@
 /**
  * The one map from an exercise type to the category it is read as, shared by core and the web.
  *
- * A category rather than a type, because the catalogue declares 180-odd exercise types and a real
+ * A category rather than a type, because the API declares 374 exercise types and a real
  * archive holds about a dozen: an icon per type would be drawings nobody ever sees, and a reader
  * scans at the level of "the runs in a month", not the difference between RUNNING and TREADMILL.
  *
@@ -46,6 +46,11 @@ const BY_TYPE: Readonly<Record<string, ExerciseCategory>> = {
   TREADMILL: 'run',
   TRAIL_RUN: 'run',
   INCLINE_RUN: 'run',
+  TRACK_RUN: 'run',
+  ULTRA_RUNNING: 'run',
+  SKYRUNNING: 'run',
+  STROLLER_RUN: 'run',
+  CANICROSS: 'run',
   TRACK_AND_FIELD: 'run',
 
   WALKING: 'walk',
@@ -58,6 +63,8 @@ const BY_TYPE: Readonly<Record<string, ExerciseCategory>> = {
   WALK_WITH_WEIGHTS: 'walk',
   RUCKING: 'walk',
   BACKPACKING: 'walk',
+  DOG_WALKING: 'walk',
+  RACE_WALKING: 'walk',
 
   BIKING: 'ride',
   OUTDOOR_BIKE: 'ride',
@@ -67,6 +74,15 @@ const BY_TYPE: Readonly<Record<string, ExerciseCategory>> = {
   SPINNING: 'ride',
   ASSAULT_BIKE: 'ride',
   HAND_CYCLING: 'ride',
+  GRAVEL_BIKING: 'ride',
+  CYCLOCROSS: 'ride',
+  BMX: 'ride',
+  TRACK_CYCLING: 'ride',
+  BIKEPACKING: 'ride',
+  // Studio classes on a stationary bike, the last one standing in a pool.
+  SOULCYCLE: 'ride',
+  LES_MILLS_THE_TRIP: 'ride',
+  AQUA_CYCLING: 'ride',
 
   SWIMMING: 'swim',
   SWIMMING_POOL: 'swim',
@@ -84,6 +100,10 @@ const BY_TYPE: Readonly<Record<string, ExerciseCategory>> = {
   RESISTANCE_BANDS: 'strength',
   CORE_TRAINING: 'strength',
   TRX: 'strength',
+  OLYMPIC_WEIGHTLIFTING: 'strength',
+  SANDBAG_TRAINING: 'strength',
+  SLED_PUSH: 'strength',
+  ISOMETRIC_TRAINING: 'strength',
 
   // The unspecific ones, and between them the commonest thing in a real archive. They are not
   // `other`: a device that says only "a workout" has still told us it was cardio.
@@ -104,6 +124,22 @@ const BY_TYPE: Readonly<Record<string, ExerciseCategory>> = {
   STAIRCLIMBER: 'cardio',
   STEP_TRAINING: 'cardio',
   JUMPING_ROPE: 'cardio',
+  STEP_AEROBICS: 'cardio',
+  DANCE_CARDIO: 'cardio',
+  CARDIO_KICKBOXING: 'cardio',
+  LES_MILLS_BODY_COMBAT: 'cardio',
+  BATTLE_ROPES: 'cardio',
+  PLYOMETRICS: 'cardio',
+  STROLLER_FITNESS: 'cardio',
+  OBSTACLE_COURSE_RACING: 'cardio',
+  HYROX: 'cardio',
+  SKI_ERG: 'cardio',
+  ROW_HOUSE: 'cardio',
+  F45_TRAINING: 'cardio',
+  ORANGETHEORY: 'cardio',
+  BARRYS: 'cardio',
+  BODY_FIT_TRAINING: 'cardio',
+  ONE_REBEL: 'cardio',
 }
 
 /** The category to draw for a session's type, or `other` for one nobody mapped and for none. */
@@ -114,6 +150,7 @@ export function exerciseCategory(type: string | null): ExerciseCategory {
 
 const NOT_FOR_RECORDS: ReadonlySet<string> = new Set([
   'TREADMILL', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELECTRIC_BIKE', 'TREADMILL_WALK',
+  'SOULCYCLE', 'LES_MILLS_THE_TRIP', 'AQUA_CYCLING',
 ])
 
 /** Indoor or assisted variants that do not count toward distance or speed records. */
@@ -121,13 +158,13 @@ export function countsForDistanceRecords(type: string | null): boolean {
   return type === null || !NOT_FOR_RECORDS.has(type)
 }
 
-// The incline run and walk are the treadmill's own; the three cardio machines stand in one place.
+// The incline run and walk are the treadmill's own; the cardio machines stand in one place.
 // Records read this set for the climb alone (no most climb indoors); which types count toward
 // distance and speed is countsForDistanceRecords' alone.
 const INDOOR: ReadonlySet<string> = new Set([
   'TREADMILL', 'TREADMILL_WALK', 'INCLINE_RUN', 'INCLINE_WALK',
-  'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE',
-  'ELLIPTICAL', 'ROWING_MACHINE', 'STAIRCLIMBER',
+  'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'SOULCYCLE', 'LES_MILLS_THE_TRIP', 'AQUA_CYCLING',
+  'ELLIPTICAL', 'ROWING_MACHINE', 'STAIRCLIMBER', 'SKI_ERG', 'ROW_HOUSE',
 ])
 
 /**

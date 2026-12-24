@@ -6,32 +6,41 @@ import {
 
 describe('the exercise category map', () => {
   it('answers a known category for every enum value', () => {
-    expect(EXERCISE_TYPES.length).toBeGreaterThan(150)
+    expect(EXERCISE_TYPES.length).toBeGreaterThan(350)
     for (const type of EXERCISE_TYPES) expect(EXERCISE_CATEGORIES, type).toContain(exerciseCategory(type))
   })
 
   // Every member of every non-other category, named. Moving a type to the wrong category, or
   // adding or dropping one, fails here with the type's name; every other enum value must be other.
   const MEMBERS: Record<string, readonly string[]> = {
-    run: ['INCLINE_RUN', 'RUNNING', 'TRACK_AND_FIELD', 'TRAIL_RUN', 'TREADMILL'],
+    run: [
+      'CANICROSS', 'INCLINE_RUN', 'RUNNING', 'SKYRUNNING', 'STROLLER_RUN', 'TRACK_AND_FIELD',
+      'TRACK_RUN', 'TRAIL_RUN', 'TREADMILL', 'ULTRA_RUNNING',
+    ],
     walk: [
-      'BACKPACKING', 'HIKING', 'INCLINE_WALK', 'NORDIC_WALKING', 'POWER_WALKING', 'RUCKING',
+      'BACKPACKING', 'DOG_WALKING', 'HIKING', 'INCLINE_WALK', 'NORDIC_WALKING', 'POWER_WALKING',
+      'RACE_WALKING', 'RUCKING',
       'STROLLER_WALK', 'TREADMILL_WALK', 'WALKING', 'WALK_WITH_WEIGHTS',
     ],
     ride: [
-      'ASSAULT_BIKE', 'BIKING', 'ELECTRIC_BIKE', 'HAND_CYCLING', 'MOUNTAIN_BIKE', 'OUTDOOR_BIKE',
-      'SPINNING', 'STATIONARY_BIKE',
+      'AQUA_CYCLING', 'ASSAULT_BIKE', 'BIKEPACKING', 'BIKING', 'BMX', 'CYCLOCROSS', 'ELECTRIC_BIKE',
+      'GRAVEL_BIKING', 'HAND_CYCLING', 'LES_MILLS_THE_TRIP', 'MOUNTAIN_BIKE', 'OUTDOOR_BIKE',
+      'SOULCYCLE', 'SPINNING', 'STATIONARY_BIKE', 'TRACK_CYCLING',
     ],
     swim: ['SWIMMING', 'SWIMMING_OPEN_WATER', 'SWIMMING_POOL'],
     strength: [
       'BODY_WEIGHT', 'CALISTHENICS', 'CORE_TRAINING', 'FREE_WEIGHTS', 'FUNCTIONAL_STRENGTH_TRAINING',
-      'POWERLIFTING', 'RESISTANCE_BANDS', 'STRENGTH_TRAINING', 'TRX', 'WEIGHTLIFTING',
+      'ISOMETRIC_TRAINING', 'OLYMPIC_WEIGHTLIFTING', 'POWERLIFTING', 'RESISTANCE_BANDS',
+      'SANDBAG_TRAINING', 'SLED_PUSH', 'STRENGTH_TRAINING', 'TRX', 'WEIGHTLIFTING',
       'WEIGHT_MACHINES', 'WEIGHTS',
     ],
     cardio: [
       'AEROBIC_WORKOUT', 'BOOTCAMP', 'CARDIO_SCULPT', 'CARDIO_WORKOUT', 'CIRCUIT_TRAINING',
       'CROSSFIT', 'CROSS_TRAINING', 'ELLIPTICAL', 'HIIT', 'INTERVAL_WORKOUT', 'JUMPING_ROPE',
       'ROWING', 'ROWING_MACHINE', 'STAIRCLIMBER', 'STEP_TRAINING', 'TABATA_WORKOUT', 'WORKOUT',
+      'BARRYS', 'BATTLE_ROPES', 'BODY_FIT_TRAINING', 'CARDIO_KICKBOXING', 'DANCE_CARDIO',
+      'F45_TRAINING', 'HYROX', 'LES_MILLS_BODY_COMBAT', 'OBSTACLE_COURSE_RACING', 'ONE_REBEL',
+      'ORANGETHEORY', 'PLYOMETRICS', 'ROW_HOUSE', 'SKI_ERG', 'STEP_AEROBICS', 'STROLLER_FITNESS',
     ],
   }
 
@@ -62,11 +71,11 @@ describe('the exercise category map', () => {
 })
 
 describe('countsForDistanceRecords', () => {
-  it.each(['TREADMILL', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELECTRIC_BIKE', 'TREADMILL_WALK'])(
+  it.each(['TREADMILL', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELECTRIC_BIKE', 'TREADMILL_WALK', 'SOULCYCLE', 'LES_MILLS_THE_TRIP', 'AQUA_CYCLING'])(
     'excludes %s', (type) => expect(countsForDistanceRecords(type)).toBe(false),
   )
 
-  it.each(['RUNNING', 'TRAIL_RUN', 'INCLINE_RUN', 'WALKING', 'HIKING', 'BIKING', 'MOUNTAIN_BIKE', 'SWIMMING_POOL', 'WEIGHTLIFTING'])(
+  it.each(['RUNNING', 'TRAIL_RUN', 'TRACK_RUN', 'ULTRA_RUNNING', 'GRAVEL_BIKING', 'TRACK_CYCLING', 'DOG_WALKING', 'INCLINE_RUN', 'WALKING', 'HIKING', 'BIKING', 'MOUNTAIN_BIKE', 'SWIMMING_POOL', 'WEIGHTLIFTING'])(
     'counts %s', (type) => expect(countsForDistanceRecords(type)).toBe(true),
   )
 
@@ -76,12 +85,12 @@ describe('countsForDistanceRecords', () => {
 })
 
 describe('isIndoor', () => {
-  it.each(['TREADMILL', 'TREADMILL_WALK', 'INCLINE_RUN', 'INCLINE_WALK', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELLIPTICAL', 'ROWING_MACHINE', 'STAIRCLIMBER'])(
+  it.each(['TREADMILL', 'TREADMILL_WALK', 'INCLINE_RUN', 'INCLINE_WALK', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELLIPTICAL', 'ROWING_MACHINE', 'STAIRCLIMBER', 'SOULCYCLE', 'LES_MILLS_THE_TRIP', 'AQUA_CYCLING', 'SKI_ERG', 'ROW_HOUSE'])(
     'names %s indoor', (type) => expect(isIndoor(type)).toBe(true),
   )
 
   // An e-bike is assisted, not indoor: it holds no record, but its climb and speed are real.
-  it.each(['RUNNING', 'TRAIL_RUN', 'WALKING', 'HIKING', 'BIKING', 'ELECTRIC_BIKE', 'SWIMMING_POOL', 'WEIGHTLIFTING', 'ROWING'])(
+  it.each(['RUNNING', 'TRAIL_RUN', 'TRACK_RUN', 'GRAVEL_BIKING', 'TRACK_CYCLING', 'WALKING', 'HIKING', 'BIKING', 'ELECTRIC_BIKE', 'SWIMMING_POOL', 'WEIGHTLIFTING', 'ROWING'])(
     'does not name %s indoor', (type) => expect(isIndoor(type)).toBe(false),
   )
 

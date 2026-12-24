@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dataTypesNamedIn } from '../src/api/discoveryDataTypes.ts'
+import { DATA_TYPES } from '../src/api/catalogue.ts'
+import { LEFT_OUT_DATA_TYPES, dataTypesNamedIn } from '../src/api/discoveryDataTypes.ts'
 
 // A fixture of the document's shape, not the document: the extraction is what is under test, and
 // a test that needed the network would fail on a train, the same rule check-enum-drift.mjs states.
@@ -28,5 +29,13 @@ describe('dataTypesNamedIn', () => {
   it('does not throw on a document of an unexpected shape', () => {
     expect(dataTypesNamedIn(null)).toEqual([])
     expect(dataTypesNamedIn({})).toEqual([])
+  })
+})
+
+describe('LEFT_OUT_DATA_TYPES', () => {
+  // An id in both would be fetched and still reported as left out.
+  it('names only types the catalogue does not have', () => {
+    const catalogued = DATA_TYPES.map((t) => t.id)
+    expect(Object.keys(LEFT_OUT_DATA_TYPES).filter((id) => catalogued.includes(id))).toEqual([])
   })
 })
