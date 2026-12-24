@@ -1889,6 +1889,7 @@
         "days_one": "van {{count}} dag met een gelogd drankje",
         "days_other": "gemiddelde van de {{count}} dagen met een gelogd drankje",
         "caption": "alleen gelogd drinken telt mee",
+        "allExcluded": "Al het drinken dat je logde is uitgesloten, dus er is geen gemiddelde",
         "hint": "tik op een dag om te zien wat je logde"
       },
       "nutrients": {
@@ -1934,7 +1935,11 @@
         "openDay": "Bekijk dag",
         "openWeek": "Bekijk week",
         "about": "ongeveer {{value}}",
-        "foods": "Wat je at",
+        "foods": "Wat je at en dronk",
+        "drinks": "Wat je dronk",
+        "annotate": "Dag uitsluiten of een notitie toevoegen",
+        "excludeHint": "Tik op een onderdeel om het uit te sluiten",
+        "excludeReason": "{{name}}, uitgesloten op de pagina Voeding",
         "unnamed": "Eten zonder naam",
         "noMeal": "Zonder maaltijd",
         "drinksADay": "Drinken per dag",

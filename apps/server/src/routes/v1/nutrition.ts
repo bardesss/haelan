@@ -48,6 +48,7 @@ export function roundNutritionPeriod(p: NutritionPeriod): NutritionPeriod {
       unknownKcal: roundedOrNull(kcal, meals.unknownKcal) || null,
     },
     drinks: drinks === null ? null : {
+      ...drinks,
       figure: roundPeriodFigure(drinks.figure, milliliters),
       weeks: drinks.weeks === null ? null : drinks.weeks.map((w) => ({ ...w, value: roundedOrNull(milliliters, w.value) })),
     },
@@ -72,7 +73,7 @@ export function trimNutritionPeriod(p: NutritionPeriod, range: PeriodRange): Nut
   }
 }
 
-/** One day at the wire's precision. Its total goes to 10 kcal like its row in the log; a food is a single number and keeps its last digit. */
+/** One day at the wire's precision. Its total goes to 10 kcal like its row in the log; a food or a drink is a single number and keeps its last digit. */
 export function roundNutritionDay(day: NutritionDay): NutritionDay {
   const whole = <V extends { kcal: number | null }>(row: V): V => ({ ...row, kcal: roundedOrNull((v) => roundTo(0, v), row.kcal) })
   return {
@@ -80,6 +81,7 @@ export function roundNutritionDay(day: NutritionDay): NutritionDay {
     kcal: roundedOrNull(kcal, day.kcal),
     meals: day.meals.map((meal) => ({ ...whole(meal), foods: meal.foods.map(whole) })),
     drinksMilliliters: roundedOrNull(milliliters, day.drinksMilliliters),
+    drinks: day.drinks.map((drink) => ({ ...drink, milliliters: roundTo(0, drink.milliliters) })),
   }
 }
 

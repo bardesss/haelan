@@ -346,6 +346,16 @@ describe('opening a bar', () => {
     expect(tooltip(5)).toBe('')
   })
 
+  it('opens a day without a value or a note that has something to put back', () => {
+    const onOpen = vi.fn()
+    const { bars, axis } = week([2000, null, 0]) as Required<ReturnType<typeof week>>
+    mount({ bars: bars.map((one, index) => (index === 1 ? { ...one, absent: 'excluded', opens: true } : one)), axis, onOpen })
+    const keys = [...container.querySelectorAll<HTMLButtonElement>('.chart-keys button')]
+    expect(keys).toHaveLength(3)
+    act(() => { keys[1]!.click() })
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(bars[1]!.from)
+  })
+
   it('opens a day from its whole column, so a 0 can be opened as well and an empty day cannot', () => {
     const onOpen = vi.fn()
     mount({ ...week([2000, null, 0]), onOpen })

@@ -4,7 +4,7 @@ import { daily, samples, sessions, sessionSegments } from '../db/schema/index.ts
 import { SampleKeys } from '../db/keys.ts'
 import { rollUpDay, PROVIDER_SOURCE, MERGED_SOURCE } from './rollup.ts'
 import type { SampleLike } from './rollup.ts'
-import { mergeDay } from './merge.ts'
+import { heldDrinks, mergeDay } from './merge.ts'
 import type { Priority } from './priority.ts'
 import { localDateOf, shiftLocalDate, widenedUtcWindow } from './localDay.ts'
 import { applyToDay, applyToSamples, applyToSessions, excludedMetrics } from './overrides.ts'
@@ -83,6 +83,7 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
     personId: input.personId,
     localDate: input.localDate,
     rows: kept,
+    held: heldDrinks(dayRows, kept),
     priority: input.priority,
   })
 
@@ -210,7 +211,8 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
   const food = deriveFoodDay({
     personId: input.personId,
     localDate: input.localDate,
-    entries: foodRows.filter((row) => keptFood.has(row.id)),
+    entries: foodRows,
+    kept: keptFood,
     priority: input.priority,
   })
 

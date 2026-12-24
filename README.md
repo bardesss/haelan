@@ -151,9 +151,9 @@ When you delete a food, drink, workout, night, weight, body fat or height entry 
 in Google Health, it leaves haelan at the next sync. haelan first asks Google about that entry, and keeps
 it when the answer is not clear or when it has no other entry of the same kind from the same source to
 check Google's answers with. Older entries that you delete there stay in haelan, and so do ECGs. You can
-leave out a single night or workout by hand, and a whole day of weight, food or drinks. There is no such
-control for a single food or drink, for body fat or for height. The original answer from Google remains
-in the archive.
+leave out a single night, workout, food or drink by hand, and a whole day of weight, food or drinks. A
+food that Google sends without an ID of its own can only be left out with its whole day. There is no
+such control for body fat or for height. The original answer from Google remains in the archive.
 
 ### 👥 Household multi-user
 
@@ -645,12 +645,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2216 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2221 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2216 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2221 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

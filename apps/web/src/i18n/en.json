@@ -1889,6 +1889,7 @@
         "days_one": "from {{count}} day with a drink logged",
         "days_other": "average of the {{count}} days with a drink logged",
         "caption": "only drinks you logged count",
+        "allExcluded": "Every drink you logged is excluded, so there is no average",
         "hint": "tap a day for what you logged"
       },
       "nutrients": {
@@ -1934,7 +1935,11 @@
         "openDay": "View day",
         "openWeek": "View week",
         "about": "about {{value}}",
-        "foods": "What you ate",
+        "foods": "What you ate and drank",
+        "drinks": "What you drank",
+        "annotate": "Exclude the day or add a note",
+        "excludeHint": "Tap a food or drink to exclude it",
+        "excludeReason": "{{name}}, excluded on the Nutrition page",
         "unnamed": "Food without a name",
         "noMeal": "No meal given",
         "drinksADay": "Drinks a day",
