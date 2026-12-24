@@ -73,13 +73,15 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
   // Stored, but not in the period yet. A confirmation sent now would replace it, an exclusion's reason included.
   const food = storedOn(overrides, 'nutrition', localDate)
   const said = corrections.stateOf(localDate, overrideId)
-  const foodState = said === null && !corrections.refreshing && food !== undefined && food.id !== overrideId ? 'waiting' : said
+  // Not for a day without foods, which has no row to catch up, nor for one this page took away itself.
+  const isBehind = row !== undefined && food !== undefined && food.id !== overrideId && corrections.stateOf(localDate, food.id) !== 'waiting'
+  const foodState = said === null && !corrections.refreshing && isBehind ? 'waiting' : said
   const drinksState = ownDrinksOut === null ? null : corrections.stateOf(localDate, ownDrinksOut)
 
   const press = (text: string, onPress: () => void): PointPanelAction =>
     ({ text: foodState === 'saving' ? t('annotate.saving') : text, onPress, busy: foodState === 'saving' || corrections.refreshing })
   const action = foodState === 'waiting' ? undefined
-    : state === 'partly' ? (overrides === undefined ? undefined : press(t('nutrition.period.panel.complete'), () => corrections.complete(localDate)))
+    : state === 'partly' ? (overrides === undefined || corrections.overridesFailed ? undefined : press(t('nutrition.period.panel.complete'), () => corrections.complete(localDate)))
       : overrideId === null ? undefined
         : state === 'confirmed' ? press(t('nutrition.period.panel.undo'), () => corrections.remove(localDate, overrideId))
           : state === 'excluded' ? press(t(ownDrinksOut === null ? 'period.panel.putBack' : 'nutrition.period.panel.putFoodBack'), () => corrections.remove(localDate, overrideId, closeOwn))

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useIsFetching, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { notifyManager, useIsFetching, useQueryClient } from '@tanstack/react-query'
 import type { Query } from '@tanstack/react-query'
 import { dayMetricTarget } from '@haelan/core/target-key'
+import { queryKeys } from '../../api/queryKeys.js'
 import { useSession } from '../../auth/session.js'
 import { useWriteOverride } from '../../data/useAnnotations.js'
 import { useTranslation } from '../../i18n/index.js'
@@ -13,6 +14,8 @@ export interface DayCorrections {
   stateOf: (localDate: string, overrideId: string | null) => PutBackState
   /** While the period or the overrides are read again: their ids may be old, so nothing is sent. */
   refreshing: boolean
+  /** The overrides could not be read again, so the list of them may be old. */
+  overridesFailed: boolean
   /** Marks a partly logged day as complete. */
   complete: (localDate: string) => void
   /** Takes away what stands on a day: its confirmation, or an exclusion. */
@@ -50,6 +53,10 @@ export function useDayCorrections(): DayCorrections {
       && (queryKey[2] === 'nutrition-period' || queryKey[2] === 'overrides'),
   }
   const refreshing = useIsFetching(reads) > 0
+  const overridesFailed = useSyncExternalStore(
+    useCallback((changed: () => void) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [queryClient]),
+    () => queryClient.getQueryState(queryKeys.resource(personId ?? '', 'overrides'))?.status === 'error',
+  )
   // A read that failed or does not show the correction yet leaves it saved, not to be offered again.
   useEffect(() => {
     if (refreshing) return
@@ -87,5 +94,5 @@ export function useDayCorrections(): DayCorrections {
     if (state !== 'applied') return state
     return refreshing ? 'saving' : 'waiting'
   }
-  return { stateOf, refreshing, complete, remove, forgetFailures }
+  return { stateOf, refreshing, overridesFailed, complete, remove, forgetFailures }
 }

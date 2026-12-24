@@ -425,6 +425,42 @@ describe('putting a day right', () => {
     expect(actions()).toEqual(['View day', 'Exclude or add a note'])
   })
 
+  it('says nothing of a stored correction on a day without foods', async () => {
+    await open('2026-12-06', {
+      day: () => dayOf({ localDate: '2026-12-06', state: null, kcal: null, meals: [] }), overrides: () => [stored('2026-12-06', 'nutrition', 'exclude', 'old')],
+    }, { of: 'drinks' })
+    expect(container.querySelector('[role="status"]')).toBeNull()
+    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+  })
+
+  it('does not wait for an override it removed itself when the overrides cannot be read again', async () => {
+    let undone = false
+    const { settle } = await open(CONFIRMED, {
+      period: () => (undone ? monthWith(CONFIRMED, { state: 'partly', overrideId: null }) : NUTRITION_MONTH),
+      overrides: () => (undone ? 500 : [stored(CONFIRMED, 'nutrition', 'confirm', 'confirmed-1')]),
+      write: () => { undone = true; return [200, { id: 'confirmed-1', ...RESULT }] },
+    })
+    click(button('Undo'))
+    await settle()
+    expect(texts('.point-panel-subtitle')).toEqual(['The food of this day looks partly logged, so the averages leave it out.'])
+    expect(container.querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('offers no confirmation on an old list of overrides', async () => {
+    let fails = false
+    const { client, settle } = await open(PARTLY, { overrides: () => (fails ? 500 : []) })
+    const again = async () => {
+      act(() => { void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === 'overrides' }) })
+      await settle()
+    }
+    fails = true
+    await again()
+    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    fails = false
+    await again()
+    expect(button('This day was complete')).toBeDefined()
+  })
+
   it.each([
     ['confirming', PARTLY, 'This day was complete'], ['undoing', CONFIRMED, 'Undo'],
   ])('stays with "saved" when the period cannot be read again after %s', async (_, date, text) => {
