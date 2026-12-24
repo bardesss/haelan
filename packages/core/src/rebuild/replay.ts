@@ -13,6 +13,7 @@ import type { ArchivedPayload, RawArchive } from '../store/rawArchive.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
+import { DeletionReplay } from './deletionReplay.ts'
 import { makeDropCollector, withPage } from './withPage.ts'
 import type { Drop, PageConnection } from './withPage.ts'
 
@@ -79,6 +80,13 @@ export interface ReplayCounts {
   routes: number
   providerDaily: number
   observations: number
+  /**
+   * Rows the replay produced and a repeated deletion then took out, which none of the counts above
+   * holds. A person whose every entry was deleted has an archive that replays, not an empty one.
+   */
+  deletedRows: number
+  /** Every source a replayed row was written under, also when nothing of it is left. */
+  sourceIds: ReadonlySet<string>
   /** Payloads no current mapper claims. Reported rather than thrown, see below. */
   unmappable: number
   /** Every local date a replayed row landed on, which is what needs deriving after. */
@@ -125,13 +133,17 @@ export interface ReplayCounts {
 export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   const counts: ReplayCounts = {
     samples: 0, sessions: 0, segments: 0, routes: 0, providerDaily: 0, observations: 0,
-    unmappable: 0, localDates: [], droppedPages: 0, payloadsWithData: 0, drops: [],
+    deletedRows: 0, sourceIds: new Set(), unmappable: 0, localDates: [], droppedPages: 0, payloadsWithData: 0, drops: [],
   }
   // A dropped unit can leave its date in this set: the set is in memory and a savepoint rollback
   // does not revert it. Harmless rather than a bug - deriving a day whose rows are absent is a
   // no-op, and the day usually carries rows from other types anyway - and written down because
   // the alternative reading is that it is a leak.
   const localDates = new Set<string>()
+  const sourceIds = new Set<string>()
+  // The sources of the unit being written, which count only once it commits: a dropped unit takes
+  // a source it created with it.
+  let unitSources = new Set<string>()
   const resolveSource = (dataSource: unknown): string =>
     input.sources.resolve(input.personId, dataSource, input.nowMs, tx)
   // Bound to the caller's transaction handle and not kept anywhere beyond this call: a rebuild is
@@ -180,11 +192,14 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
    * at all. Clearing both costs one select per identifier on the next unit that needs it.
    */
   const afterUnit = (committed: boolean): void => {
-    if (committed) committedUnits += 1
-    else {
+    if (committed) {
+      committedUnits += 1
+      for (const id of unitSources) sourceIds.add(id)
+    } else {
       input.sources.forget(input.personId)
       keys.forget()
     }
+    unitSources = new Set()
     breaker()
   }
 
@@ -262,7 +277,11 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   const plan = planUnits(groupIntoWindows(input.payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
+  const deletions = new DeletionReplay(tx, input.personId, keys)
   for (const planned of plan.units) {
+    // The first page's time, which is what the units are ordered on. Outside the unit's savepoint,
+    // so a deletion holds whether or not the unit goes in.
+    deletions.until(planned.pages[0]!.fetchedAtMs)
     // planUnits only plans a unit for a type the catalogue still describes.
     const t = dataTypeById(planned.dataType)!
 
@@ -335,6 +354,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
               },
             }).run()
             localDates.add(row.localDate)
+            unitSources.add(row.sourceId)
           }
           // Replaced wholesale for the sessions in this page, the same as ingest, a window
           // fetched twice legitimately revises a night's stage timeline or a run's route, and
@@ -389,6 +409,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
               },
             }).run()
             localDates.add(row.localDate)
+            unitSources.add(row.sourceId)
           }
         })
         afterUnit(committed)
@@ -462,16 +483,21 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
         const stored = keys.sampleRefs(row)
         insertSample.run(stored)
         localDates.add(localDateOf(row.utcMs, row.tzOffsetMinutes))
+        unitSources.add(row.sourceId)
       }
       // Rows without a recordId (a point its sender did not name) are skipped by link, and a named
       // Google point is linked as the sync links it, so no page needs telling apart. Links are
-      // tier 2 and only the archive can bring them back. The dates of rows a move removes are not
+      // tier 2 and only the archive can bring them back. The dates of rows a move or a deletion removes are not
       // needed: tier 2 was emptied first, so this replay wrote each such row earlier and its date
       // is in localDates already.
       new CompanionRecords(tx).link(input.personId, rows, keys)
     })
     afterUnit(committed)
   }
+
+  deletions.finish()
+  counts.deletedRows = deletions.rowsDeleted
+  counts.sourceIds = sourceIds
 
   // The second breaker, and the one that catches what DROP_BREAKER cannot.
   //

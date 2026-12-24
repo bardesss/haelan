@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { runRebuild } from '../src/rebuild/runRebuild.ts'
+import { dropUnreferencedSources, runRebuild } from '../src/rebuild/runRebuild.ts'
+import { MAPPING_VERSION } from '../src/api/version.ts'
+import { SampleKeys } from '../src/db/keys.ts'
+import { RebuildStateStore, producedNothing } from '../src/store/rebuildState.ts'
 import {
-  companionDeletions, companionRecordSamples, daily, overrides, sourceAliases, sourcePanelVisibility, sourcePriority, sources,
+  companionDeletions, companionRecordSamples, daily, overrides, people, rawPayloads, sourceAliases, sourcePanelVisibility, sourcePriority,
+  sources,
 } from '../src/db/schema/index.ts'
 import { sampleTarget } from '../src/derive/targetKey.ts'
 import { sourceIdOf } from '../src/store/sources.ts'
@@ -84,6 +88,60 @@ describe('a rebuild keeps companion deletions', () => {
     runRebuild({ ...h.deps, nowMs: 1, force: true })
     expect(weights()).toEqual([T1, T2])
   })
+
+  const tombstones = () => h.db.select().from(companionDeletions).all()
+    .map((r) => [r.dataType, r.recordId, r.deletedAtMs]).sort()
+
+  it('leaves the tombstones as they were, also one for a record it never saw', () => {
+    h = seedRebuildable()
+    seedWeightPage(h)
+    h.db.insert(companionDeletions).values([
+      { personId: h.personId, dataType: 'exercise', recordId: 'hc-run-1', deletedAtMs: 7 },
+      { personId: h.personId, dataType: 'no-such-type', recordId: 'hc-old-1', deletedAtMs: 8 },
+    ]).run()
+    const before = tombstones()
+    runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(tombstones()).toEqual(before)
+  })
+
+  it('leaves the tombstones as they were when it fails', () => {
+    h = seedRebuildable()
+    seedWeightPage(h)
+    const before = tombstones()
+    h.corruptArchive()
+    const report = runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(report.failures).toHaveLength(1)
+    expect(before).toHaveLength(1)
+    expect(tombstones()).toEqual(before)
+  })
+
+  // The clock can go back between two requests. A deletion the table holds was never lifted, so
+  // what it names stays away, whatever the times say.
+  it('a record whose answer carries a later time than its deletion stays away', () => {
+    h = seedRebuildable()
+    seedWeightPage(h)
+    putPage(h, [point('hc-weight-1', T1, '80500')], 9)
+    const before = tombstones()
+    runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(weights()).toEqual([T2])
+    expect(tombstones()).toEqual(before)
+  })
+
+  it('a person whose only entries were all deleted is rebuilt and not reported as empty', () => {
+    h = seedRebuildable()
+    h.db.delete(rawPayloads).run()
+    seedWeightPage(h)
+    h.db.insert(companionDeletions).values({
+      personId: h.personId, dataType: 'weight', recordId: 'hc-weight-2', deletedAtMs: 5,
+    }).run()
+    const rebuildState = new RebuildStateStore(h.db)
+    const report = runRebuild({ ...h.deps, rebuildState, nowMs: 100, force: true })
+    expect(report.failures).toEqual([])
+    expect(weights()).toEqual([])
+    expect(report.people[0]).toMatchObject({ samples: 0, sourcesRemoved: 0 })
+    expect(h.db.select().from(people).get()!.builtMappingVersion).toBe(MAPPING_VERSION)
+    expect(producedNothing(rebuildState.get(h.personId))).toBe(false)
+  })
 })
 
 describe('a rebuild that drops a source', () => {
@@ -116,6 +174,22 @@ describe('a rebuild that drops a source', () => {
     expect(report.people[0]?.sourcesRemoved).toBe(0)
     expect(h.db.select().from(sources).where(eq(sources.id, sourceIdOf(h.personId, scale))).all()).toHaveLength(1)
     expect(h.db.select().from(companionRecordSamples).all().map((l) => l.recordId)).toEqual(['hc-scale-1'])
+  })
+
+  it('takes a link along that names the source, and leaves the link of another', () => {
+    h = seedRebuildable()
+    putPage(h, [scalePoint('hc-scale-1', T1, '80000'), point('hc-watch-1', T2, '81000')])
+    runRebuild({ ...h.deps, nowMs: 1, force: true })
+    h.db.$client.exec('delete from samples')
+    const scaleId = sourceIdOf(h.personId, scale)
+    const others = new Set(h.db.select().from(sources).all().map((s) => s.id).filter((id) => id !== scaleId))
+    expect(others.size).toBeGreaterThan(0)
+
+    const dropped = dropUnreferencedSources(h.db, h.personId, new SampleKeys(h.db), others)
+
+    expect(dropped).toEqual({ sources: 1, rankings: 0, aliases: 0 })
+    expect(new Set(h.db.select().from(sources).all().map((s) => s.id))).toEqual(others)
+    expect(h.db.select().from(companionRecordSamples).all().map((l) => l.recordId)).toEqual(['hc-watch-1'])
   })
 })
 
@@ -200,6 +274,28 @@ describe('a rebuild keeps what a person said about removed entries', () => {
     expect(report.people[0]).toMatchObject({ sourcesRemoved: 0, rankingsRemoved: 0, aliasesRemoved: 0 })
     expect(h.db.select().from(sources).where(eq(sources.id, sourceId)).all()).toHaveLength(1)
     expect(h.db.select().from(sourcePriority).all().map((r) => r.sourceId)).toEqual([sourceId])
+    expect(h.db.select().from(sourceAliases).all().map((r) => r.alias)).toEqual(['Bathroom scale'])
+    expect(h.db.select().from(sourcePanelVisibility).all().map((r) => r.visible)).toEqual([false])
+  })
+
+  it.each(['weight', 'exercise'])('two records that swapped times and were deleted later as a %s leave the source with its name, ranking and panel choice', (dataType) => {
+    h = seedRebuildable()
+    putPage(h, [scalePoint('hc-scale-1', T1, '80000'), scalePoint('hc-scale-2', T2, '80500')])
+    putPage(h, [scalePoint('hc-scale-1', T2, '80000'), scalePoint('hc-scale-2', T1, '80500')], 2)
+    rebuild()
+    const sourceId = sourceIdOf(h.personId, scale)
+    h.db.insert(sourcePriority).values({ personId: h.personId, metric: 'weight', sourceId, rank: 0 }).run()
+    h.db.insert(sourceAliases).values({ personId: h.personId, sourceId, alias: 'Bathroom scale', updatedAtMs: 1 }).run()
+    h.db.insert(sourcePanelVisibility).values({ personId: h.personId, sourceId, visible: false, updatedAtMs: 1 }).run()
+    for (const recordId of ['hc-scale-1', 'hc-scale-2']) {
+      h.db.insert(companionDeletions).values({ personId: h.personId, dataType, recordId, deletedAtMs: 5 }).run()
+    }
+
+    const report = rebuild()
+
+    expect(weights()).toHaveLength(dataType === 'weight' ? 0 : 2)
+    expect(report.people[0]).toMatchObject({ sourcesRemoved: 0, rankingsRemoved: 0, aliasesRemoved: 0 })
+    expect(h.db.select().from(sources).where(eq(sources.id, sourceId)).all()).toHaveLength(1)
     expect(h.db.select().from(sourceAliases).all().map((r) => r.alias)).toEqual(['Bathroom scale'])
     expect(h.db.select().from(sourcePanelVisibility).all().map((r) => r.visible)).toEqual([false])
   })

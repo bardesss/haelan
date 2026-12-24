@@ -10,6 +10,9 @@ import { localDateOf } from '../derive/localDay.ts'
 
 export interface DeletedRows { rowsDeleted: number, localDates: string[] }
 
+/** One tombstone: which record of which type was deleted, and when. */
+export interface Deletion { recordId: string, dataType: string, deletedAtMs: number }
+
 // Under SQLite's 999 bound-parameter cap once the person and a few fixed values ride along.
 const ID_CHUNK = 500
 
@@ -28,7 +31,9 @@ const SERIES_METRICS: ReadonlySet<string> = new Set(['heart_rate'])
  * Links are tier 2 and are rebuilt from the archive.
  *
  * Tombstones are tier 1. The archive still holds the payload a deleted record arrived in, so a
- * rebuild would bring it back; `reapplyDeletions` is what runs after replay to take it out again.
+ * rebuild brings it back until it reaches the deletion's own time and deletes it again. It takes the
+ * tombstones out of the table first (`takeDeletions`), because a record counts as deleted only from
+ * then on, and puts them back exactly as they were at the end (`setDeletions`).
  * A tombstone means "gone until it is written again": Health Connect gives a record written with
  * a clientRecordId the same id every time, so an app restoring a deleted entry re-sends that id,
  * and ingest `lift`s the tombstone instead of refusing the record. Deletions are not archived in
@@ -52,7 +57,7 @@ export class CompanionRecords {
    * An unnamed point at the old instant is the same row and goes too. No phone sends one now, and
    * Google names the points of the types it matters for; the next sync of that day would write it
    * again.
-   * Replay runs the same deletes in the same order, so live and rebuild agree.
+   * Replay runs the same moves and deletions in the same order, so live and rebuild agree.
    */
   link(personId: string, rows: readonly SampleRow[], keys: SampleKeys): DeletedRows {
     const spans = new Map<string, {
@@ -144,23 +149,22 @@ export class CompanionRecords {
     input: { personId: string, dataType: DataType, recordIds: readonly string[], nowMs: number },
     keys: SampleKeys,
   ): DeletedRows {
-    const tombstone = this.#db.insert(companionDeletions).values({
-      personId: input.personId,
-      dataType: input.dataType.id,
-      recordId: sql.placeholder('recordId'),
-      deletedAtMs: input.nowMs,
-    } as unknown as typeof companionDeletions.$inferInsert).onConflictDoNothing().prepare()
-    for (const recordId of input.recordIds) tombstone.run({ recordId })
-    return this.#remove(input.personId, input.dataType, input.recordIds, keys)
+    return this.applyDeletions(input.personId, input.recordIds.map((recordId) => ({
+      recordId, dataType: input.dataType.id, deletedAtMs: input.nowMs,
+    })), keys)
   }
 
-  reapplyDeletions(personId: string, keys: SampleKeys): DeletedRows {
+  /**
+   * Deletes records that were deleted together, each tombstone at its own time. All tombstones are
+   * written before anything is removed, so two deleted records never keep each other's row.
+   */
+  applyDeletions(personId: string, deletions: readonly Deletion[], keys: SampleKeys): DeletedRows {
+    this.#insertTombstones(personId, deletions)
     const byType = new Map<string, string[]>()
-    for (const row of this.#db.select().from(companionDeletions)
-      .where(eq(companionDeletions.personId, personId)).all()) {
-      const ids = byType.get(row.dataType)
-      if (ids) ids.push(row.recordId)
-      else byType.set(row.dataType, [row.recordId])
+    for (const { dataType, recordId } of deletions) {
+      const ids = byType.get(dataType)
+      if (ids) ids.push(recordId)
+      else byType.set(dataType, [recordId])
     }
     let rowsDeleted = 0
     const localDates = new Set<string>()
@@ -172,6 +176,31 @@ export class CompanionRecords {
       for (const date of removed.localDates) localDates.add(date)
     }
     return { rowsDeleted, localDates: [...localDates].sort() }
+  }
+
+  /** Empties the person's tombstones and answers what they were. Only for a rebuild, which puts them back. */
+  takeDeletions(personId: string): Deletion[] {
+    const taken = this.#db.select({
+      recordId: companionDeletions.recordId, dataType: companionDeletions.dataType, deletedAtMs: companionDeletions.deletedAtMs,
+    }).from(companionDeletions).where(eq(companionDeletions.personId, personId)).all()
+    this.#db.delete(companionDeletions).where(eq(companionDeletions.personId, personId)).run()
+    return taken
+  }
+
+  /** Makes the person's tombstones exactly these. Removes no rows. */
+  setDeletions(personId: string, deletions: readonly Deletion[]): void {
+    this.#db.delete(companionDeletions).where(eq(companionDeletions.personId, personId)).run()
+    this.#insertTombstones(personId, deletions)
+  }
+
+  #insertTombstones(personId: string, deletions: readonly Deletion[]): void {
+    const tombstone = this.#db.insert(companionDeletions).values({
+      personId,
+      dataType: sql.placeholder('dataType'),
+      recordId: sql.placeholder('recordId'),
+      deletedAtMs: sql.placeholder('deletedAtMs'),
+    } as unknown as typeof companionDeletions.$inferInsert).onConflictDoNothing().prepare()
+    for (const deletion of deletions) tombstone.run({ ...deletion })
   }
 
   #remove(personId: string, dataType: DataType, recordIds: readonly string[], keys: SampleKeys): DeletedRows {

@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Database, DbOrTx } from '../db/open.ts'
 import { checkpointTruncate } from '../db/open.ts'
 import {
-  companionRecordSamples, daily, observations, samples, sessions, sources, sourceAliases, sourcePriority, sourcePanelVisibility,
+  companionRecordSamples, daily, samples, sessions, sources, sourceAliases, sourcePriority, sourcePanelVisibility,
 } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { MAPPING_VERSION } from '../api/version.ts'
@@ -19,7 +19,6 @@ import type { SettingsStore } from '../store/settings.ts'
 import type { RebuildStateStore } from '../store/rebuildState.ts'
 import { ObservationStore } from '../store/observations.ts'
 import { peopleNeedingRebuild } from './versions.ts'
-import { CompanionRecords } from '../store/companionRecords.ts'
 import { replayPerson } from './replay.ts'
 import { retargetOverrides } from './retarget.ts'
 import type { OldSession, OrphanedOverride } from './retarget.ts'
@@ -65,7 +64,7 @@ export interface RebuildPersonReport {
   /**
    * Everything this rebuild left in tier 2 and tier 3 added together: `samples`, `sessions`,
    * session segments, `observations` and `dailyRows`, each measured against its own table rather
-   * than summed from mapper output.
+   * than summed from mapper output. Plus the rows it wrote and then removed for a deletion.
    *
    * Segments are in it although no field above carries them. They are rows a rebuild writes and
    * a person's sleep detail is made of them, so a replay that produced segments and nothing else
@@ -259,7 +258,8 @@ export function runRebuild(input: RebuildInput): RebuildReport {
         // would cost correctness.
         const keys = new SampleKeys(tx)
         tx.delete(samples).where(eq(samples.personRef, keys.personRef(personId))).run()
-        // Tier 2, rebuilt by the replay. companion_deletions is tier 1 and is not touched.
+        // Tier 2, rebuilt by the replay. companion_deletions is tier 1: the
+        // replay takes the tombstones out and leaves them exactly as they were.
         tx.delete(companionRecordSamples).where(eq(companionRecordSamples.personRef, keys.personRef(personId))).run()
         // Provider rows included. They are mapped from archived rollup responses like everything
         // else, so the replay puts them back.
@@ -277,16 +277,7 @@ export function runRebuild(input: RebuildInput): RebuildReport {
           client: input.db.$client,
         })
 
-        // Read before the deletions are applied again: a source the replay produced is still one
-        // this person's archive knows, even when every entry it wrote has since been removed.
-        const inUse = sourcesInUse(tx, personId, keys)
-
-        // The archive still holds the payload of a record deleted before tombstones existed, so
-        // the replay has just put it back. Its days are derived again below.
-        const reapplied = new CompanionRecords(tx).reapplyDeletions(personId, keys)
-        const datesToDerive = [...new Set([...counts.localDates, ...reapplied.localDates])].sort()
-
-        const dropped = dropUnreferencedSources(tx, personId, keys, inUse)
+        const dropped = dropUnreferencedSources(tx, personId, keys, counts.sourceIds)
 
         const retarget = retargetOverrides(tx, { personId, oldSessions })
 
@@ -294,7 +285,7 @@ export function runRebuild(input: RebuildInput): RebuildReport {
         const birthDate = input.peopleStore.get(personId)?.birthDate ?? null
         // Read after re-targeting, so a moved key is the one the derivation applies.
         const personOverrides = input.overrides.listFor(personId)
-        for (const localDate of datesToDerive) {
+        for (const localDate of counts.localDates) {
           deriveDayInto(tx, {
             personId, localDate, birthDate, priority, overrides: personOverrides, gapMinutes, overlapRatio,
             nowMs: input.nowMs,
@@ -320,7 +311,7 @@ export function runRebuild(input: RebuildInput): RebuildReport {
           samples: counts.samples,
           sessions: counts.sessions,
           observations: counts.observations,
-          daysDerived: datesToDerive.length,
+          daysDerived: counts.localDates.length,
           dailyRows,
           sourcesRemoved: dropped.sources,
           rankingsRemoved: dropped.rankings,
@@ -333,8 +324,10 @@ export function runRebuild(input: RebuildInput): RebuildReport {
           // produced" sits beside the counts it adds up and moves with them if a sixth table is
           // ever rebuilt. dailyRows is the figure measured after the derive loop just above, not
           // counts.providerDaily, which is a subset of it.
+          // The rows a repeated deletion took out again count too: they were produced, and without
+          // them a person who deleted everything would be reported as one whose archive says nothing.
           rowsWritten: counts.samples + counts.sessions + counts.segments
-            + counts.observations + dailyRows,
+            + counts.observations + dailyRows + counts.deletedRows,
           payloadsWithData: counts.payloadsWithData,
           drops: counts.drops,
         }
@@ -435,37 +428,15 @@ export function runRebuild(input: RebuildInput): RebuildReport {
 }
 
 /**
- * The ids of the sources this person's samples, sessions and observations name right now. Called
- * between the replay and `reapplyDeletions`, which makes it the sources the replay produced.
- */
-function sourcesInUse(tx: DbOrTx, personId: string, keys: SampleKeys): Set<string> {
-  // observations.sourceId included alongside samples and sessions, not just those two: a person
-  // whose only reading under a source is a mood or a symptom - no sample, no session - would
-  // otherwise leave that source "unreferenced" while a freshly replayed observation row still
-  // points at it, and the delete in dropUnreferencedSources would hit the foreign key
-  // observations.source_id declares rather than the row it was actually meant to catch.
-  return new Set<string>([
-    // Distinct refs translated back one at a time rather than joined onto `sources`: the set this
-    // builds is compared against source ids, and a person carries a handful of sources, so the
-    // translation is a handful of cached lookups rather than a join over the largest table.
-    ...tx.selectDistinct({ ref: samples.sourceRef }).from(samples)
-      .where(eq(samples.personRef, keys.personRef(personId))).all()
-      .map((row) => keys.sourceId(row.ref)),
-    ...tx.selectDistinct({ id: sessions.sourceId }).from(sessions)
-      .where(eq(sessions.personId, personId)).all().map((row) => row.id),
-    ...tx.selectDistinct({ id: observations.sourceId }).from(observations)
-      .where(eq(observations.personId, personId)).all().map((row) => row.id),
-  ])
-}
-
-/**
  * Removes the source rows the replay did not recreate, and the rankings and names that pointed
  * at them.
  *
  * Source ids are derived from the person and the external id, so a source the current
  * `describe()` still produces comes back under the same id and survives untouched. What is left
  * over is exactly the identities the old mapping produced and the current one does not, which is
- * what makes this the difference between re-deriving source identity and preserving it.
+ * what makes this the difference between re-deriving source identity and preserving it. A source
+ * whose every entry was deleted since is not left over: the replay wrote those entries before it
+ * repeated the deletions, so `referenced` holds the source.
  *
  * The rankings and the names go with them because `source_priority.source_id` and
  * `source_aliases.source_id` are both foreign keys, and a ranking or a name for a source that no
@@ -483,7 +454,7 @@ function sourcesInUse(tx: DbOrTx, personId: string, keys: SampleKeys): Set<strin
  */
 interface Dropped { sources: number, rankings: number, aliases: number }
 
-function dropUnreferencedSources(
+export function dropUnreferencedSources(
   tx: DbOrTx, personId: string, keys: SampleKeys, referenced: ReadonlySet<string>,
 ): Dropped {
   const owned = tx.select({ id: sources.id }).from(sources)
@@ -521,7 +492,8 @@ function dropUnreferencedSources(
 
   // A link must not outlive the source it names, rows or no rows. The source's ref is a rowid that
   // SQLite may hand to a new source later, and a delete through the leftover link would then
-  // range-delete that other source's rows.
+  // range-delete that other source's rows. A replay no longer leaves one: it links only sources it
+  // wrote a row under, and those are all in `referenced`. This keeps the two in step regardless.
   tx.delete(companionRecordSamples).where(and(
     eq(companionRecordSamples.personRef, keys.personRef(personId)),
     inArray(companionRecordSamples.sourceRef, stale.map((id) => keys.sourceRef(id))),
