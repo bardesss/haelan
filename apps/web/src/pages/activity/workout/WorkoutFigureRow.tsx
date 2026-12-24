@@ -32,12 +32,13 @@ export function WorkoutFigureRow({ figure, label, withStrip = false, verdict, ba
   words?: 'clock' | 'pace' | null
   /** The strip drawn upside down, a lower value higher, as the hero draws a pace. */
   inverse?: boolean
-  /** Each strip dot opens its own workout, the one shown (`current`) excepted, as the hero's do. */
-  opens?: { current: string, onOpen: ((sessionId: string) => void) | undefined }
+  /** Each strip dot opens its own workout, the one shown (`current`) excepted, as the hero's do;
+   *  `kind` words it for a session that is not a workout (workoutText.ts's wordsFor). */
+  opens?: { current: string, onOpen: ((sessionId: string) => void) | undefined, kind?: 'activity' | undefined }
 }): ReactNode {
   const { t, i18n } = useTranslation()
   const language = i18n.language
-  const opensDay = useOpensDay(opens?.current ?? '', opens?.onOpen, 'workout')
+  const opensDay = useOpensDay(opens?.current ?? '', opens?.onOpen, opens?.kind ?? 'workout')
   const strip = useMemo((): FigureRowStrip | undefined => {
     if (!withStrip || figure === undefined || !('key' in figure)) return undefined
     const drawn = workoutStripOf(figure)

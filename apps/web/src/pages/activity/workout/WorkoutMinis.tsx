@@ -5,7 +5,7 @@ import { FigureRow, FigureRows } from '../../../components/FigureRow.js'
 import type { FigureRowStrip } from '../../../components/FigureRow.js'
 import type { WorkoutPageData } from '../../../data/useWorkoutPage.js'
 import { formatFigureValue, verdictLine, workoutStripOf } from '../../detail/figureText.js'
-import { filledNote } from './workoutText.js'
+import { filledNote, wordsFor } from './workoutText.js'
 
 // The four figures under the hero, in the mockup's order.
 const MINIS = ['distance', 'movingTime', 'averageHeartRate', 'cardioLoad'] as const
@@ -47,7 +47,7 @@ export function WorkoutMinis({ page }: { page: WorkoutPageData }) {
   const drawn = rows.flatMap(({ strip }) => (strip === undefined ? [] : [strip]))
   const earlier = Math.max(0, ...drawn.map((strip) => strip.values.length - 1))
   const caption = [
-    t('activity.workout.page.minisCaption', { count: earlier }),
+    t('activity.workout.page.minisCaption', { count: earlier, ...wordsFor(page.exerciseType) }),
     ...(drawn.some((strip) => strip.bands !== undefined) ? [t('activity.workout.page.stripBand')] : []),
   ].join(' · ')
 

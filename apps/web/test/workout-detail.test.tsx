@@ -24,7 +24,7 @@ import { navigate } from '../src/router.js'
 import { pumpUntil } from './flush.js'
 import {
   NAV_PREVIOUS_ID, NEXT_ID, PREVIOUS_ID, ROUTE_FIXTURE, SPLITS_FIXTURE, WORKOUT_ID,
-  ridePageFixture, rideSessionFixture, strengthPageFixture, strengthSessionFixture, swimPageFixture,
+  ridePageFixture, rideSessionFixture, saunaPageFixture, strengthPageFixture, strengthSessionFixture, swimPageFixture,
   workoutPageFixture, workoutSessionFixture,
 } from './fixtures/workoutPage.js'
 import type { IntradayPoint } from '../src/data/useIntraday.js'
@@ -1971,5 +1971,60 @@ describe('a workout still waiting for the watch\'s figures', () => {
     const marked = rows.filter((row) => row.textContent!.includes('from your readings'))
     expect(marked).toHaveLength(1)
     expect(marked[0]).toBe(rows[last])
+  })
+})
+
+describe('the page of a session that is not a workout', () => {
+  // Zones, kilometres and a distance without a route, each of which a workout's page would say something about.
+  const sauna = (): WorkoutSessionDetail => {
+    const full = fullSession()
+    return { ...full, route: [], attrs: { ...(full.attrs as object), exerciseType: 'SAUNA', displayName: 'Sauna', notes: null } }
+  }
+  const page = (): WorkoutPageData => {
+    const whole = saunaPageFixture()
+    return { ...whole, figures: { ...whole.figures, distance: workoutPageFixture().figures.distance! } }
+  }
+  const everyWord = (host: HTMLElement) =>
+    [host.textContent, ...[...host.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'))].join(' | ')
+
+  it.each([
+    ['en', /workout|training/i, 'Duration', 'All activities', 'Previous activity'],
+    ['nl', /training|workout/i, 'Duur', 'Alle activiteiten', 'Vorige activiteit'],
+  ] as const)('never calls it a workout, in %s', async (lng, word, lead, back, previous) => {
+    tracePoints = [0, 1, 2].map((m) => ({ sourceId: 'watch', utcMs: sauna().startMs + m * 60_000, min: 100, mean: 104, max: 108, n: 1, excluded: false }))
+    const host = await mount(page(), sauna(), lng)
+    expect(everyWord(host)).not.toMatch(word)
+    expect(host.querySelector('.detail-hero')!.closest('.card')!.querySelector('.label')!.textContent).toBe(lead)
+    expect(text(host, '.detail-hero-value')).toBe('48:00')
+    expect(text(host, 'a.day-nav-back')).toBe(back)
+    expect(button(host, previous)).not.toBeNull()
+  })
+
+  it('leaves out the zones, the kilometres and a second telling of its length, and keeps the heart rate', async () => {
+    tracePoints = [0, 1, 2].map((m) => ({ sourceId: 'watch', utcMs: sauna().startMs + m * 60_000, min: 100, mean: 104, max: 108, n: 1, excluded: false }))
+    const host = await mount(page(), sauna())
+    expect(cardLabelled(host, 'Heart-rate zones')).toBeUndefined()
+    expect(host.querySelector('.workout-map')).toBeNull()
+    expect(host.textContent).not.toContain('no pace line')
+    expect(cardLabelled(host, 'More about this activity')!.textContent).not.toContain('Elapsed')
+    expect(cardLabelled(host, 'During the activity')).toBeDefined()
+    expect(minis(host).map(([label]) => label)).toEqual(['Distance', 'Avg heart rate'])
+  })
+
+  it('names the annotate panel for it', async () => {
+    const host = await mount(page(), sauna())
+    act(() => { host.querySelector<HTMLButtonElement>('.workout-actions button')!.click() })
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('This activity, 2026-09-04')
+  })
+
+  it('heads the day\'s other sessions with a word that covers them all once one is no workout', async () => {
+    const onDay = (exerciseType: string): WorkoutPageData => {
+      const run = workoutPageFixture()
+      return { ...run, day: { ...run.day, otherWorkouts: [{ ...workoutSessionFixture(), id: 'other', attrs: { exerciseType } }] } }
+    }
+    expect(text(await mount(onDay('SAUNA')), '.today-workouts .label')).toBe('Activities')
+    act(() => { root!.unmount() })
+    root = createRoot(container!)
+    expect(text(await mount(onDay('RUNNING')), '.today-workouts .label')).toBe('Workouts')
   })
 })

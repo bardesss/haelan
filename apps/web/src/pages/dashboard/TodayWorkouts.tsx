@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import type { WorkoutSession } from '../../data/useSessions.js'
+import { workoutSummary } from '@haelan/core/workout-summary'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import { SessionRow } from '../activity/SessionRow.js'
 
 /**
@@ -21,16 +23,18 @@ import { SessionRow } from '../activity/SessionRow.js'
  * figures that already say what the day holds.
  *
  * `label` names the list where the dashboard's own heading would be wrong: the night page's day
- * before lists the same rows under its own word for them.
+ * before lists the same rows under its own word for them. That word is "Workouts", so a day with a
+ * session that is not one (countsAsWorkout) is headed "Activities" instead.
  */
 export function TodayWorkouts({ workouts, finished = false, label }: {
   workouts: readonly WorkoutSession[], finished?: boolean, label?: string
 }): ReactNode {
   const { t } = useTranslation()
   if (workouts.length === 0) return null
+  const allWorkouts = workouts.every((session) => countsAsWorkout(workoutSummary(session.attrs).exerciseType))
   return (
     <div className="today-workouts">
-      <span className="label">{label ?? t(finished ? 'glance.workouts.titleThatDay' : 'glance.workouts.title')}</span>
+      <span className="label">{label !== undefined ? (allWorkouts ? label : t('activity.sessions.mixed')) : t(finished ? 'glance.workouts.titleThatDay' : 'glance.workouts.title')}</span>
       {workouts.map((session) => <SessionRow key={session.id} session={session} />)}
     </div>
   )

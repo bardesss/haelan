@@ -8,6 +8,7 @@ import type { WorkoutPageData } from '../../../data/useWorkoutPage.js'
 import { nightPath } from '../../sleep/NightRow.js'
 import { SideCard } from '../../detail/DayLogBlock.js'
 import { WorkoutFigureRow } from './WorkoutFigureRow.js'
+import { wordsFor } from './workoutText.js'
 
 /**
  * The recovery index as a row's figure: the glance figure the server sent, its value, usual,
@@ -41,7 +42,7 @@ export function WorkoutBefore({ page, span }: { page: WorkoutPageData, span: 6 |
   if (!hasBefore(page)) return null
   const { night, recovery, restingHeartRate } = page.before
   return (
-    <SideCard label={t('activity.workout.page.before.label')} caption={t('activity.workout.page.before.caption')} span={span}>
+    <SideCard label={t('activity.workout.page.before.label')} caption={t('activity.workout.page.before.caption', wordsFor(page.exerciseType))} span={span}>
       <FigureRows side>
         {night !== null && night.asleep.value !== null && <WorkoutFigureRow figure={night.asleep} label={t('activity.workout.page.before.asleep')} />}
         {recovery !== null && <WorkoutFigureRow figure={indexFigure(recovery.index)} label={t('activity.workout.page.before.recoveryIndex')} />}

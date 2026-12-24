@@ -410,6 +410,17 @@ export const ROUTE_FIXTURE: WorkoutSessionDetail['route'] = [
 ]
 
 /** The strength session's own `/sessions/:id` answer. */
+/** The strength session's page as the server sends one that is no workout: its length its hero, and no training figure. */
+export function saunaPageFixture(): WorkoutPageData {
+  const page = strengthPageFixture()
+  const { elapsed, averageHeartRate, calories } = page.figures
+  return {
+    ...page, exerciseType: 'SAUNA', hero: 'elapsed', figures: { elapsed: elapsed!, averageHeartRate: averageHeartRate!, calories: calories! },
+    comparison: { ...page.comparison, exerciseType: 'SAUNA' }, zoneBounds: null, heartRateRecovery: null,
+    previous: { sessionId: PREVIOUS_ID, localDate: PREVIOUS_DATE, values: { elapsed: 2700, averageHeartRate: 108 } },
+  }
+}
+
 export function strengthSessionFixture(): WorkoutSessionDetail {
   const session = workoutSessionFixture()
   return { ...session, attrs: { exerciseType: 'WEIGHTLIFTING', activeDuration: '2700s' } }

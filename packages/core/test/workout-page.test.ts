@@ -1292,4 +1292,38 @@ describe('a session that is not a workout', () => {
     expect(page.best.longest).toBeNull()
     expect(readWorkoutPage(q(), input('yoga'))!.best.longest?.sessionId).toBe('yoga')
   })
+
+  // A train covers ground without anybody moving, so its pace, its moving time and its load say nothing.
+  it('leads with its length and sends only the figures that say something about it', () => {
+    const measured = {
+      pace: 52, distance: 212_000, moving: 10_000, splits: [{ distance: 1000, seconds: 60 }, { distance: 1000, seconds: 50 }],
+      metrics: {
+        caloriesKcal: 210, steps: '400', averageHeartRateBeatsPerMinute: '68', activeZoneMinutes: '12', elevationGainMillimeters: 90_000,
+        heartRateZoneDurations: { lightTime: '9000s', moderateTime: '600s', vigorousTime: '60s', peakTime: '0s' },
+      },
+    }
+    seedWorkout('train-1', '2026-09-02', 'TRAIN_TRAVEL', measured, { minutes: 180 })
+    seedWorkout('train-2', SUBJECT_DATE, 'TRAIN_TRAVEL', measured, { minutes: 184 })
+    seedHeartRate(at(SUBJECT_DATE, '07:00'), [66, 71, 68])
+    const page = readWorkoutPage(q(), input('train-2'))!
+    expect(page.hero).toBe('elapsed')
+    expect(page.figures.elapsed!.value).toBe(184 * 60)
+    expect(Object.keys(page.figures).sort())
+      .toEqual(['averageHeartRate', 'calories', 'distance', 'elapsed', 'highestHeartRate', 'steps'])
+    expect(page.previous!.values).toEqual({ distance: 212_000, elapsed: 180 * 60, averageHeartRate: 68 })
+    expect(page.rank).toBeNull()
+    expect(page.splitTrend).toBeNull()
+    expect(page.zoneBounds).toBeNull()
+    expect(page.heartRateRecovery).toBeNull()
+  })
+
+  it('sets a drive against the earlier ones on its route by the clock, with no pace', () => {
+    seedWorkout('drive-1', '2026-09-02', 'DRIVING', { moving: 500 })
+    seedRoute('drive-1', '2026-09-02', { speed: 12 })
+    seedWorkout('drive-2', SUBJECT_DATE, 'DRIVING', { moving: 400, pace: 80 }, { minutes: 25 })
+    seedRoute('drive-2', SUBJECT_DATE, { speed: 12 })
+    const page = readWorkoutPage(q(), input('drive-2'))!
+    expect(page.sameRoute).toMatchObject({ times: 2, rate: null, time: { key: 'elapsed', value: 25 * 60 }, previous: { seconds: 30 * 60 } })
+    expect(page.through).toEqual({ pace: null, speed: null, cadence: null })
+  })
 })

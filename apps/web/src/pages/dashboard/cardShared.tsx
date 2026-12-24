@@ -83,6 +83,8 @@ const OPENS_WORDS = {
   day: { tail: 'glance.openDay', idle: 'glance.openDayIdle' },
   night: { tail: 'sleep.night.openNight', idle: 'sleep.night.openNightIdle' },
   workout: { tail: 'activity.workout.page.openWorkout', idle: 'activity.workout.page.openWorkoutIdle' },
+  // The strip of a session that is not a workout (workoutText.ts's wordsFor).
+  activity: { tail: 'activity.workout.page.openWorkout_activity', idle: 'activity.workout.page.openWorkoutIdle_activity' },
 } as const
 
 export function useOpensDay(current: string, onOpenDay: ((day: string) => void) | undefined, opens: keyof typeof OPENS_WORDS = 'day') {

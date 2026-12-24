@@ -8,7 +8,7 @@ import { formatNumber } from '../../../format.js'
 import type { WorkoutFigureKey, WorkoutPageData } from '../../../data/useWorkoutPage.js'
 import { formatFigureValue, verdictLine } from '../../detail/figureText.js'
 import { WorkoutFigureRow } from './WorkoutFigureRow.js'
-import { filledNote, pausesOf } from './workoutText.js'
+import { filledNote, pausesOf, wordsFor } from './workoutText.js'
 
 // The rest of the figures, in the mockup's order. Edwards' cardio load is among the four under the
 // hero; Banister's is this card's "Load (TRIMP)".
@@ -25,7 +25,8 @@ const MORE: readonly WorkoutFigureKey[] = [
  * the pauses between them ("28:04 moving · one pause"), with no bar: the pauses are the same ones
  * the trace shades (pausesOf), counted with any mid-session pause it can only mark. VO2max draws
  * its line over this and the nine runs before it, since its trend is the point of it. A swim's
- * lengths name the pool they were swum in, which is what a length measures.
+ * lengths name the pool they were swum in, which is what a length measures. A session that is not a
+ * workout has its elapsed time as its hero and no moving time to set it against, so no row for it.
  */
 export function WorkoutMore({ page, detail, endMs }: {
   page: WorkoutPageData
@@ -37,7 +38,8 @@ export function WorkoutMore({ page, detail, endMs }: {
   const { figures } = page
   const pauses = useMemo(() => pausesOf(detail.events, endMs), [detail.events, endMs])
 
-  const present = MORE.filter((key) => (figures[key]?.value ?? null) !== null)
+  const words = wordsFor(page.exerciseType)
+  const present = MORE.filter((key) => (figures[key]?.value ?? null) !== null && !(key === 'elapsed' && words.context !== undefined))
   if (present.length === 0) return null
 
   const moving = figures.movingTime
@@ -53,7 +55,7 @@ export function WorkoutMore({ page, detail, endMs }: {
   ].join(' · ')
 
   return (
-    <Card span={12} label={t('activity.workout.page.more.label')}>
+    <Card span={12} label={t('activity.workout.page.more.label', words)}>
       <FigureRows>
         {present.map((key) => {
           const elapsed = key === 'elapsed' && elapsedParts.length > 0

@@ -4,6 +4,7 @@ import type { HeartRateZoneDurations, WorkoutDetail } from '@haelan/core/workout
 import { Card } from '../../../components/Card.js'
 import { ZoneBar, SESSION_ZONE_KEYS } from '../../../charts/ZoneBar.js'
 import type { ZoneRow } from '../../../charts/ZoneBar.js'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import { formatNumber } from '../../../format.js'
 import type { Translate } from '../../../format.js'
 import type { WorkoutPageData } from '../../../data/useWorkoutPage.js'
@@ -43,14 +44,15 @@ export function zoneRows(zones: HeartRateZoneDurations, t: Translate): ZoneRow[]
  * The heart rate zones card (M10a-3): the time in hard or peak effort in words, against the usual
  * for this type (the server's `hardZoneMinutes` figure, worded by verdictLine), beside one bar in
  * four distinct zone colours and a legend naming each zone's minutes. Absent when the session
- * recorded no zones; the verdict alone is absent when the server sent no hard-zone figure.
+ * recorded no zones, and for one that is not a workout, which gives the day no zone minutes either;
+ * the verdict alone is absent when the server sent no hard-zone figure.
  */
 export function WorkoutZones({ detail, page }: { detail: WorkoutDetail, page: WorkoutPageData }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   // Memoised: the rows reach ZoneBar's build, and a fresh array every render would rebuild its chart.
   const rows = useMemo(() => (detail.zones === null ? [] : zoneRows(detail.zones, t)), [detail.zones, t])
-  if (rows.length === 0) return null
+  if (rows.length === 0 || !countsAsWorkout(page.exerciseType)) return null
 
   const hard = page.figures.hardZoneMinutes
   const verdict = hard === undefined || hard.value === null ? null : verdictLine(hard, language, t)
