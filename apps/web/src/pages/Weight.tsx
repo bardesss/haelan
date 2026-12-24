@@ -15,6 +15,7 @@ import type { MetricGroup } from '../data/useMetricGroups.js'
 import { useWeightPeriod } from '../data/usePeriodRead.js'
 import { LIST_VISIBLE } from './period/ExpandableList.js'
 import { usePeriodShell, usePeriodSource } from './period/usePeriodPage.js'
+import { useCorrections } from './period/useCorrections.js'
 import { usePutBack } from './period/usePutBack.js'
 import { AllYears, hasAllYears } from './weight/AllYears.js'
 import { HowWeightWorks } from './weight/HowWeightWorks.js'
@@ -28,6 +29,8 @@ const EXPORT_METRICS = ['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_m
 // Last year's line comes with the period read, smoothed; the raw days useLastYear reads would not compare.
 const LAST_YEAR_GROUPS: readonly MetricGroup[] = []
 const datesOf = ({ period }: WeightPeriodData) => datesBetween(period.from, period.to)
+
+const isShown = (resource: unknown) => resource === 'weight-period'
 
 /**
  * The Weight overview: whether the weight is changing and whether that is more than usual for this
@@ -51,7 +54,10 @@ export function Weight() {
   // The one open weigh-in and where it was pressed. A new period closes it for good.
   const [opened, setOpened] = useState<{ period: string, date: string, at: 'chart' | 'list' } | null>(null)
   if (opened !== null && opened.period !== periodKey) setOpened(null)
-  const { stateOf, putBack, forgetFailures } = usePutBack()
+  const { stateOf, putBack, forgetFailures: forgetPutBacks } = usePutBack()
+  const corrections = useCorrections(isShown)
+  const { forgetFailures: forgetCorrections } = corrections
+  const forgetFailures = useCallback(() => { forgetPutBacks(); forgetCorrections() }, [forgetPutBacks, forgetCorrections])
   const openFromChart = useCallback((date: string) => {
     forgetFailures()
     setOpened({ period: periodKey, date, at: 'chart' })
@@ -83,7 +89,7 @@ export function Weight() {
     if (excludedBy !== null) putBack(excludedBy, () => setOpened((was) => (was?.date === localDate ? null : was)))
   }
   const panel = reading === undefined ? null : (
-    <WeighInPanel key={reading.localDate} reading={reading} labelOf={labelOf} onClose={close}
+    <WeighInPanel key={reading.localDate} reading={reading} labelOf={labelOf} corrections={corrections} onClose={close}
       putBackState={reading.excludedBy === null ? null : stateOf(reading.excludedBy)}
       onPutBack={() => putBackOn(reading)} onAnnotate={() => annotate(reading.localDate)} />
   )
