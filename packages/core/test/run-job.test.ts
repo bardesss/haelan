@@ -873,6 +873,22 @@ describe('runJob', () => {
       expect(state?.lastError).toContain('[schema_drift]')
     })
 
+    // A consent taken away and given back mid-run refuses some windows and answers others.
+    it('never counts a missing permission toward the skip, since the day is there once it is given', async () => {
+      const refused = JSON.stringify({ error: { code: 403, message: 'Required OAuth scope(s) are missing for this operation.' } })
+      let calls = 0
+      const deps = build(vi.fn().mockImplementation(async () => calls++ % windows.length === 1
+        ? new Response(refused, { status: 403 })
+        : new Response(body([spo2Point('2026-08-18T10:00:00Z', 97)]), { status: 200 })))
+      for (let run = 0; run < 4; run++) {
+        const result = await runJob({ ...args, trackWindowFailures: true, deps })
+        expect(result.failedWindows).toBe(1)
+      }
+      expect(store().skippedWindowsFor('p1')).toEqual([])
+      expect(store().get('p1', 'oxygen-saturation')?.highWaterMs).toBe(windows[0]!.endMs)
+      expect(store().get('p1', 'oxygen-saturation')?.lastError).toContain('[missing_scope]')
+    })
+
     it('never counts an auth failure toward the skip, since a refused token is not a bad day', async () => {
       const archive = new RawArchive(ctx.db)
       let calls = 0
