@@ -54,8 +54,8 @@ describe('a child process that cannot start', () => {
   })
 
   it('does not free the lock of the next query when the failed start is reported twice', async () => {
-    // Node reports it once for the spawn and once for the message that could not be sent, and
-    // promises nothing about what runs in between.
+    // Seen from Node when a message is sent to a child that never started. runSql.ts sends none now,
+    // and this keeps a second report harmless whatever causes it.
     const child = Object.assign(new EventEmitter(), { pid: undefined, send: () => true, kill: () => false })
     vi.mocked(childProcess.fork).mockReturnValueOnce(child as unknown as childProcess.ChildProcess)
     const failed = query()

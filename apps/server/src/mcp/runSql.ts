@@ -163,14 +163,15 @@ export async function runSql(
       // its query or signalled.
       let startFailed = false
       child.on('error', (error: Error) => {
-        // The same failed start again, as the message that could not be sent: by now `busy` may
+        // A second report of the same failed start must not release `busy` again: by now it may
         // belong to the next query.
         if (startFailed) return
         reject(couldNotStart(error))
         // No pid means the child never started (no process or file handle to spare, say). Node then
         // fires 'error' and never 'exit', so without this every later query is refused as busy
-        // until the server restarts. A child that does have a pid is still running, waiting for a
-        // query that never came: the timer stays on to kill it, and its 'exit' does the releasing.
+        // until the server restarts. A child that does have a pid may still be running, waiting
+        // for a query that never came: the timer stays on to kill it, and its 'exit' does the
+        // releasing. A kill that fails is not tried again.
         if (child?.pid === undefined) {
           startFailed = true
           clearTimeout(timer)
