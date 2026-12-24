@@ -409,6 +409,15 @@ describe('entries deleted in Google Health', () => {
       expect(new Set(accounts['p2'].requests.map((r) => r.dataType))).toContain(FOOD)
     })
 
+    it('when the question gets no answer at all, twice', async () => {
+      await deletedAtGoogle(FOOD)
+      answer(named(gone(FOOD)), () => { throw new TypeError('fetch failed') })
+      await sync()
+      expect(gets(gone(FOOD))).toBe(2)
+      expectKept(FOOD, gone(FOOD))
+      expect(errors).not.toHaveBeenCalled()
+    })
+
     it('when the answer breaks off on every attempt, even on a 404', async () => {
       await deletedAtGoogle(FOOD)
       answer(named(gone(FOOD)), () => {
