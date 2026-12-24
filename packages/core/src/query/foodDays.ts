@@ -18,6 +18,10 @@ export interface FoodDays {
   overrideIdOf: (localDate: string) => string | null
 }
 
+/** A day whose every food was thrown out by itself reads as excluded: it has foods and none of them counts. */
+export const foodStateOf = (days: FoodDays, localDate: string, entries: number): FoodDayState =>
+  (entries === 0 ? 'excluded' : days.stateOf(localDate))
+
 export function readFoodDays(q: PersonQuery, input: { span: DateSpan, today: string, source?: string }): FoodDays {
   const { span, today, source } = input
   const excluded = q.exclusionsOf('nutrition')

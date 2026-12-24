@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { dayMetricTarget } from '@haelan/core/target-key'
+import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import type { AnnotateTarget } from '../src/components/AnnotatePanel.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
 import type { FoodLogRow, NutritionDayData, NutritionPeriodData } from '../src/data/periodTypes.js'
@@ -61,6 +61,8 @@ const lines = (selector = '.day-foods-line') =>
 /** The month with one day's row changed. */
 const monthWith = (localDate: string, change: Partial<FoodLogRow>): NutritionPeriodData =>
   ({ ...NUTRITION_MONTH, log: NUTRITION_MONTH.log.map((row) => (row.localDate === localDate ? { ...row, ...change } : row)) })
+/** A food its sender gave no name to be kept apart by, unless it is given an id. */
+const food = (name: string | null, kcal: number | null, id: string | null = null) => ({ id, name, kcal, excludedBy: null })
 const dayOf = (change: Partial<NutritionDayData>): NutritionDayData => ({ ...NUTRITION_DAY, ...change })
 
 interface Call { method: string, url: string, body: unknown }
@@ -163,7 +165,9 @@ describe('what a day was made of', () => {
     expect(lines()).toEqual([
       ['Breakfast', '470 kcal'], ['Porridge', '470 kcal'], ['Lunch', '610 kcal'], ['Bread and cheese', '610 kcal'],
       ['Dinner', '896 kcal'], ['Pasta', '896 kcal'], ['Snacks', '291 kcal'], ['Apple', '291 kcal'], ['Drinks', '1.9 L'],
+      ['07:40', '250 ml'], ['10:15', '500 ml'], ['13:05', '330 ml'], ['16:20', '420 ml'], ['19:10', '400 ml'],
     ])
+    expect(container.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('What you ate and drank')
     expect(container.querySelector('.point-panel-subtitle')).toBeNull()
   })
 
@@ -171,19 +175,20 @@ describe('what a day was made of', () => {
     await open(LOGGED, {}, { lng: 'nl' })
     expect(texts('.point-panel-row > *')).toEqual(['Gegeten calorieën', 'ongeveer 2.270 kcal'])
     expect(texts('.day-foods-meal > :first-child')).toEqual(['Ontbijt', 'Lunch', 'Avondeten', 'Tussendoortjes', 'Drinken'])
-    expect(lines().at(-1)).toEqual(['Drinken', '1,9 L'])
-    expect(actions()).toEqual(['Bekijk dag', 'Uitsluiten of een notitie toevoegen'])
+    expect(lines().slice(8, 10)).toEqual([['Drinken', '1,9 L'], ['07:40', '250 ml']])
+    expect(container.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Wat je at en dronk')
+    expect(actions()).toEqual(['Bekijk dag', 'Dag uitsluiten of een notitie toevoegen'])
   })
 
   it.each([['en', 'Food without a name', 'No meal given'], ['nl', 'Eten zonder naam', 'Zonder maaltijd']])(
     'says so when an entry has no name or no meal (%s)', async (lng, unnamed, noMeal) => {
-      await open(LOGGED, { day: () => dayOf({ meals: [{ meal: null, kcal: 120, foods: [{ name: null, kcal: 120 }] }], drinksMilliliters: null }) }, { lng })
+      await open(LOGGED, { day: () => dayOf({ meals: [{ meal: null, kcal: 120, foods: [food(null, 120)] }], drinksMilliliters: null, drinks: [] }) }, { lng })
       expect(lines()).toEqual([[noMeal, '120 kcal'], [unnamed, '120 kcal']])
     })
 
   it('keeps a name with quotes, an emoji and 200 characters whole, as plain text beside its calories', async () => {
     const name = `"Oma's" <b>soep</b> 🍲 ${'lang '.repeat(40)}`.slice(0, 200)
-    await open(LOGGED, { day: () => dayOf({ meals: [{ meal: 'lunch', kcal: 300, foods: [{ name, kcal: 300 }] }] }) })
+    await open(LOGGED, { day: () => dayOf({ meals: [{ meal: 'lunch', kcal: 300, foods: [food(name, 300)] }] }) })
     const cell = container.querySelector('.day-foods li .day-foods-name')!
     expect(cell.textContent).toBe(name)
     expect(cell.getAttribute('title')).toBe(name)
@@ -195,7 +200,7 @@ describe('what a day was made of', () => {
 
   it('prints a food of 0 kcal as 0, and no number for one without calories', async () => {
     await open(LOGGED, { day: () => dayOf({
-      meals: [{ meal: 'snacks', kcal: 0, foods: [{ name: 'Tea', kcal: 0 }, { name: 'Gum', kcal: null }] }, { meal: null, kcal: null, foods: [{ name: 'Mint', kcal: null }] }],
+      meals: [{ meal: 'snacks', kcal: 0, foods: [food('Tea', 0), food('Gum', null)] }, { meal: null, kcal: null, foods: [food('Mint', null)] }],
     }) })
     expect(lines().slice(0, 5)).toEqual([['Snacks', '0 kcal'], ['Tea', '0 kcal'], ['Gum'], ['No meal given'], ['Mint']])
   })
@@ -219,29 +224,29 @@ describe('what a day was made of', () => {
     fails = false
     click(button('Try again'))
     await settle()
-    expect(lines()).toHaveLength(9)
+    expect(lines()).toHaveLength(14)
   })
 
-  it('keeps "View day" and "Exclude or add a note"', async () => {
+  it('keeps "View day" and "Exclude the day or add a note"', async () => {
     await open(LOGGED)
-    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(actions()).toEqual(['View day', 'Exclude the day or add a note'])
     expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/?day=2026-12-22')
-    click(button('Exclude or add a note'))
+    click(button('Exclude the day or add a note'))
     expect(annotated()).toEqual({ scope: 'day_metric', localDate: LOGGED, metric: 'nutrition', replaces: null })
   })
 
   it('takes the note to the drinks when opened from their chart', async () => {
     await open(PARTLY, {}, { of: 'drinks' })
-    expect(actions()).toEqual(['View day', 'This day was complete', 'Exclude or add a note'])
-    click(button('Exclude or add a note'))
+    expect(actions()).toEqual(['View day', 'This day was complete', 'Exclude the day or add a note'])
+    click(button('Exclude the day or add a note'))
     expect(annotated()).toEqual({ scope: 'day_metric', localDate: PARTLY, metric: 'hydration' })
   })
 
   it('shows a day with drinks alone', async () => {
     await open('2026-12-06', { day: () => dayOf({ localDate: '2026-12-06', state: null, kcal: null, meals: [] }) }, { of: 'drinks' })
     expect(container.querySelector('.point-panel-rows')).toBeNull()
-    expect(container.querySelector('.day-foods')).toBeNull()
-    expect(lines()).toEqual([['Drinks', '1.9 L']])
+    expect(lines()[0]).toEqual(['Drinks', '1.9 L'])
+    expect(lines()).toHaveLength(6)
   })
 })
 
@@ -328,7 +333,7 @@ describe('putting a day right', () => {
     button('Undo')!.focus()
     click(button('Undo'))
     await settle()
-    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(actions()).toEqual(['View day', 'Exclude the day or add a note'])
     expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
   })
 
@@ -377,7 +382,7 @@ describe('putting a day right', () => {
     const { settle, asked, writes } = await open(EXCLUDED, { write: () => [200, { id: 'excluded-1', ...RESULT }] }, { lng })
     expect(texts('.point-panel-subtitle')).toEqual([subtitle])
     expect(container.querySelector('.point-panel-rows')).toBeNull()
-    expect(lines()).toHaveLength(9)
+    expect(lines()).toHaveLength(14)
     expect(actions().slice(1)).toEqual([putBack])
     const before = asked('/nutrition/period')
     click(button(putBack))
@@ -394,7 +399,7 @@ describe('putting a day right', () => {
   it.each([
     ['an exclusion on a partly logged day', PARTLY, stored(PARTLY, 'nutrition', 'exclude', 'fresh'), ['View day']],
     ['an exclusion on a confirmed day', CONFIRMED, stored(CONFIRMED, 'nutrition', 'exclude', 'fresh'), ['View day']],
-    ['a confirmation on a partly logged day', PARTLY, stored(PARTLY, 'nutrition', 'confirm', 'fresh'), ['View day', 'Exclude or add a note']],
+    ['a confirmation on a partly logged day', PARTLY, stored(PARTLY, 'nutrition', 'confirm', 'fresh'), ['View day', 'Exclude the day or add a note']],
   ])('replaces nothing that is stored but not in the period yet: %s', async (_, date, override, offered) => {
     await open(date, { overrides: () => [override] })
     expect(actions()).toEqual(offered)
@@ -449,7 +454,7 @@ describe('putting a day right', () => {
     const { settle } = await open(PARTLY, changedElsewhere('confirm', 'confirmed'))
     click(button('This day was complete'))
     await settle()
-    expect(actions().slice(1)).toEqual(['Undo', 'Exclude or add a note'])
+    expect(actions().slice(1)).toEqual(['Undo', 'Exclude the day or add a note'])
     expect(texts('[role="alert"]')).toEqual([CHANGED])
   })
 
@@ -489,7 +494,7 @@ describe('putting a day right', () => {
   })
 
   it.each([
-    ['en', 'Exclude or add a note', 'Add a note or an event'], ['nl', 'Uitsluiten of een notitie toevoegen', 'Notitie of gebeurtenis toevoegen'],
+    ['en', 'Exclude the day or add a note', 'Add a note or an event'], ['nl', 'Dag uitsluiten of een notitie toevoegen', 'Notitie of gebeurtenis toevoegen'],
   ])('offers a note and an event alone when the overrides cannot be read, since an exclusion could replace one unseen (%s)', async (lng, whole, less) => {
     await open(LOGGED, { overrides: () => 500 }, { lng })
     expect(button(whole)).toBeUndefined()
@@ -500,7 +505,7 @@ describe('putting a day right', () => {
   it('tells the dialog which confirmation an exclusion takes the place of', async () => {
     await open(CONFIRMED, { overrides: () => [{ ...stored(CONFIRMED, 'nutrition', 'confirm', 'confirmed-1'),
       targetKey: `{ "metric": "nutrition", "localDate": "${CONFIRMED}" }` }] })
-    click(button('Exclude or add a note'))
+    click(button('Exclude the day or add a note'))
     expect(annotated()).toEqual({ scope: 'day_metric', localDate: CONFIRMED, metric: 'nutrition', replaces: 'confirmed-1' })
   })
 
@@ -513,12 +518,12 @@ describe('putting a day right', () => {
       write: async () => { await wait; id = 'own-1'; return [200, { id, ...RESULT }] },
     })
     click(button('This day was complete'))
-    expect(isBusy(button('Exclude or add a note'))).toBe(true)
-    click(button('Exclude or add a note'))
+    expect(isBusy(button('Exclude the day or add a note'))).toBe(true)
+    click(button('Exclude the day or add a note'))
     expect(annotated()).toBeNull()
     release()
     await settle()
-    click(button('Exclude or add a note'))
+    click(button('Exclude the day or add a note'))
     expect(annotated()).toMatchObject({ replaces: 'own-1' })
   })
 
@@ -527,7 +532,7 @@ describe('putting a day right', () => {
       day: () => dayOf({ localDate: '2026-12-06', state: null, kcal: null, meals: [] }), overrides: () => [stored('2026-12-06', 'nutrition', 'exclude', 'old')],
     }, { of: 'drinks' })
     expect(container.querySelector('[role="status"]')).toBeNull()
-    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(actions()).toEqual(['View day', 'Exclude the day or add a note'])
   })
 
   it('does not wait for an override it removed itself when the overrides cannot be read again', async () => {
@@ -608,7 +613,10 @@ describe('putting a day right', () => {
 
   it.each([['en', ['Drinks', 'excluded']], ['nl', ['Drinken', 'uitgesloten']]])('says the drinks are excluded (%s)', async (lng, row) => {
     await open(LOGGED, { day: () => dayOf({ drinksMilliliters: null }), overrides: () => [DRINKS_OUT] }, { lng })
-    expect(lines().at(-1)).toEqual(row)
+    expect(lines()[8]).toEqual(row)
+    // Listed, but not to be put back one by one; the foods can still be excluded.
+    expect(entry('07:40')).toBeUndefined()
+    expect(entry('Porridge')).toBeDefined()
     expect(actions()).toHaveLength(2)
   })
 
@@ -624,8 +632,219 @@ describe('putting a day right', () => {
   })
 
   it('leaves out the drinks row without drinks or an exclusion', async () => {
-    await open(LOGGED, { day: () => dayOf({ drinksMilliliters: null }) })
+    await open(LOGGED, { day: () => dayOf({ drinksMilliliters: null, drinks: [] }) })
     expect(texts('.day-foods-meal > :first-child')).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snacks'])
+  })
+})
+
+/** A server on which one food and one drink can be left out and put back, with a new id every time. */
+function leavable({ lagging = false } = {}) {
+  const out = new Map<string, string>()
+  const stored = new Map<string, string>()
+  let count = 0
+  const gate: { wait: Promise<void> | null } = { wait: null }
+  const by = (key: string) => out.get(key) ?? null
+  const stub: Stub = {
+    day: async () => {
+      const answer = dayOf({
+        meals: NUTRITION_DAY.meals.map((meal) => ({ ...meal, foods: meal.foods.map((one) => ({ ...one, excludedBy: by(sessionTarget(one.id)) })) })),
+        drinks: NUTRITION_DAY.drinks.map((one) => ({ ...one, excludedBy: by(sampleTarget({ source: one.sourceId, metric: 'hydration', utcMs: one.utcMs })) })),
+      })
+      if (gate.wait !== null) await gate.wait
+      return answer
+    },
+    write: ({ method, url, body }) => {
+      if (method === 'POST') {
+        count += 1
+        stored.set((body as { targetKey: string }).targetKey, `out-${count}`)
+      } else for (const [key, id] of stored) if (url.endsWith(id)) stored.delete(key)
+      if (!lagging) { out.clear(); for (const [key, id] of stored) out.set(key, id) }
+      return [200, { id: `out-${count}`, affected: { from: LOGGED, to: LOGGED }, applied: !lagging }]
+    },
+  }
+  return { stub, gate }
+}
+const entry = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button.day-foods-line')].find((one) => one.textContent!.includes(name))
+const HINT = '.day-foods-hint'
+
+describe('one food or drink', () => {
+  it.each([
+    ['en', 'Tap a food or drink to exclude it', 'Exclude', 'Put back', 'excluded', 'Porridge, excluded on the Nutrition page'],
+    ['nl', 'Tik op een onderdeel om het uit te sluiten', 'Uitsluiten', 'Terugzetten', 'uitgesloten', 'Porridge, uitgesloten op de pagina Voeding'],
+  ])('is excluded in its place, stays listed and is put back (%s)', async (lng, hint, exclude, putBack, excluded, reason) => {
+    const { settle, writes, asked } = await open(LOGGED, leavable().stub, { lng })
+    expect(texts(HINT)).toEqual([hint])
+    expect(button(exclude)).toBeUndefined()
+    expect(entry('Porridge')!.getAttribute('aria-expanded')).toBe('false')
+    click(entry('Porridge'))
+    expect(entry('Porridge')!.getAttribute('aria-expanded')).toBe('true')
+    const before = asked('/nutrition/period')
+    button(exclude)!.focus()
+    click(button(exclude))
+    await settle()
+    expect(writes()).toEqual([{ method: 'POST', url: '/api/v1/p/p1/overrides', body: { scope: 'session', targetKey: sessionTarget('food-1'), action: 'exclude', reason, replaces: null } }])
+    expect(asked('/nutrition/period')).toBe(before + 1)
+    expect(lines()[1]).toEqual(['Porridge', excluded])
+    expect(container.querySelectorAll('.day-foods li.is-out')).toHaveLength(1)
+    // The same button, now the way back, so the keyboard stays where it was.
+    expect(document.activeElement).toBe(button(putBack))
+    click(button(putBack))
+    await settle()
+    expect(writes().at(-1)).toMatchObject({ method: 'DELETE', url: '/api/v1/p/p1/overrides/out-1' })
+    expect(lines()[1]).toEqual(['Porridge', '470 kcal'])
+    expect(panel()).not.toBeNull()
+    expect(document.activeElement).toBe(button(exclude))
+  })
+
+  it.each([['en', '330 ml', '1.9 L', '13:05, 330 ml, excluded on the Nutrition page'], ['nl', '330 ml', '1,9 L', '13:05, 330 ml, uitgesloten op de pagina Voeding']])(
+    'lists the drinks with their time in the panel of the drinks, in place of the foods (%s)', async (lng, amount, total, reason) => {
+      const { settle, writes } = await open(LOGGED, leavable().stub, { of: 'drinks', lng })
+      expect(container.querySelector('.point-panel-rows')).toBeNull()
+      expect(lines()).toEqual([[lng === 'en' ? 'Drinks' : 'Drinken', total],
+        ['07:40', '250 ml'], ['10:15', '500 ml'], ['13:05', amount], ['16:20', '420 ml'], ['19:10', '400 ml']])
+      click(entry('13:05'))
+      click(button(lng === 'en' ? 'Exclude' : 'Uitsluiten'))
+      await settle()
+      expect(writes()).toEqual([{ method: 'POST', url: '/api/v1/p/p1/overrides', body: {
+        scope: 'sample', action: 'exclude', reason, replaces: null,
+        targetKey: sampleTarget({ source: 'watch', metric: 'hydration', utcMs: Date.parse('2026-12-22T12:05:00Z') }),
+      } }])
+      expect(lines()[3]).toEqual(['13:05', lng === 'en' ? 'excluded' : 'uitgesloten'])
+    })
+
+  it('excludes a drink of today from the panel of the food log, which has no bar in the chart of the drinks', async () => {
+    const { settle, writes } = await open(TODAY, leavable().stub)
+    click(entry('13:05'))
+    click(button('Exclude'))
+    await settle()
+    expect(writes()[0]!.body).toMatchObject({ scope: 'sample', action: 'exclude', reason: '13:05, 330 ml, excluded on the Nutrition page' })
+    expect(lines()[11]).toEqual(['13:05', 'excluded'])
+  })
+
+  it('says that an entry was already excluded elsewhere, shows that, and can put it back', async () => {
+    let elsewhere: string | null = null
+    const { settle } = await open(LOGGED, {
+      day: () => dayOf({ meals: NUTRITION_DAY.meals.map((meal) => ({ ...meal,
+        foods: meal.foods.map((one) => (one.id === 'food-1' ? { ...one, excludedBy: elsewhere } : one)) })) }),
+      write: ({ method }) => {
+        if (method === 'DELETE') { elsewhere = null; return [200, { id: 'other-1', ...RESULT }] }
+        elsewhere = 'other-1'
+        return [409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } }]
+      },
+    })
+    click(entry('Porridge'))
+    click(button('Exclude'))
+    await settle()
+    expect(lines()[1]).toEqual(['Porridge', 'excluded'])
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('That did not save: it was already changed, here or on another device.')
+    click(button('Put back'))
+    await settle()
+    expect(lines()[1]).toEqual(['Porridge', '470 kcal'])
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('opens one at a time, and closes with a second press', async () => {
+    await open(LOGGED)
+    click(entry('Porridge'))
+    click(entry('Pasta'))
+    expect(container.querySelectorAll('[aria-expanded="true"]')).toHaveLength(1)
+    click(entry('Pasta'))
+    expect(button('Exclude')).toBeUndefined()
+  })
+
+  it('has no button for a food its sender did not name, nor a hint when that is all there is', async () => {
+    await open(LOGGED, { day: () => dayOf({ meals: [{ meal: 'lunch', kcal: 120, foods: [food('Soup', 120)] }], drinksMilliliters: null, drinks: [] }) })
+    expect(lines()[1]).toEqual(['Soup', '120 kcal'])
+    expect(entry('Soup')).toBeUndefined()
+    expect(texts(HINT)).toEqual([])
+  })
+
+  it('has no buttons on a day that is excluded as a whole', async () => {
+    await open(EXCLUDED)
+    expect(container.querySelector('button.day-foods-line')).toBeNull()
+    expect(texts(HINT)).toEqual([])
+    act(() => { root.unmount() })
+    restore()
+    root = createRoot(container)
+    await open(LOGGED, { day: () => dayOf({ drinksMilliliters: null }), overrides: () => [
+      { id: 'drinks-1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOGGED, metric: 'hydration' }), action: 'exclude', correctedValue: null, reason: 'spilled' },
+    ] }, { of: 'drinks' })
+    expect(lines()[0]).toEqual(['Drinks', 'excluded'])
+    expect(container.querySelector('button.day-foods-line')).toBeNull()
+  })
+
+  it.each([['nothing', []], ['a mark that it was complete', [
+    { id: 'whole', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOGGED, metric: 'nutrition' }), action: 'confirm', correctedValue: null, reason: 'x' },
+  ]]])('puts each food back when all were excluded one by one, not the day, on which stands %s', async (_, overrides) => {
+    const out = NUTRITION_DAY.meals.map((meal) => ({ ...meal, kcal: null, foods: meal.foods.map((one) => ({ ...one, excludedBy: `out-${one.id}` })) }))
+    await open(LOGGED, {
+      period: () => monthWith(LOGGED, { kcal: null, entries: 0, state: 'excluded', overrideId: overrides[0]?.id ?? null }),
+      day: () => dayOf({ state: 'excluded', kcal: null, meals: out, drinksMilliliters: null, drinks: [] }), overrides: () => overrides,
+    })
+    expect(texts('.point-panel-subtitle')).toEqual(['The food of this day is excluded, so the averages leave it out.'])
+    expect(actions()).toEqual(['View day', 'Exclude the day or add a note'])
+    expect(texts('[role="status"]')).toEqual([])
+    click(entry('Porridge'))
+    expect(button('Put back')).toBeDefined()
+    // Nothing is left to exclude.
+    expect(texts(HINT)).toEqual([])
+  })
+
+  it('says the drinks are excluded when each of them is', async () => {
+    const drinks = NUTRITION_DAY.drinks.map((one, index) => ({ ...one, excludedBy: `out-${index}` }))
+    await open(LOGGED, { day: () => dayOf({ drinksMilliliters: null, drinks }) })
+    expect(lines()[8]).toEqual(['Drinks', 'excluded'])
+    expect(lines()[9]).toEqual(['07:40', 'excluded'])
+    click(entry('07:40'))
+    expect(button('Put back')).toBeDefined()
+  })
+
+  it('says it when saving fails, and can be tried again', async () => {
+    const { settle, writes } = await open(LOGGED)
+    click(entry('Porridge'))
+    click(button('Exclude'))
+    await settle()
+    expect(texts('[role="alert"]')).toEqual(['That did not save. Try again.'])
+    expect(isBusy(button('Exclude'))).toBe(false)
+    click(button('Exclude'))
+    await settle()
+    expect(writes()).toHaveLength(2)
+  })
+
+  it('says it when the figures lag behind, does not offer it again and keeps the focus on the food', async () => {
+    const { settle } = await open(LOGGED, leavable({ lagging: true }).stub)
+    click(entry('Porridge'))
+    button('Exclude')!.focus()
+    click(button('Exclude'))
+    await settle()
+    expect(texts('[role="status"]')).toEqual(['Saved. The numbers behind it have not caught up yet.'])
+    expect(button('Exclude')).toBeUndefined()
+    expect(document.activeElement).toBe(entry('Porridge'))
+    click(container.querySelector<HTMLElement>('.point-panel-close'))
+    click(button('open'))
+    await settle()
+    click(entry('Porridge'))
+    expect(button('Exclude')).toBeUndefined()
+  })
+
+  it('takes no second press while it is saved and the day is read again', async () => {
+    const { stub, gate } = leavable()
+    const { settle, writes, asked } = await open(LOGGED, stub)
+    const { wait, release } = held()
+    gate.wait = wait
+    click(entry('Porridge'))
+    const before = asked('/nutrition/day/')
+    act(() => { const target = button('Exclude')!; target.click(); target.click() })
+    await pumpUntil(() => asked('/nutrition/day/') > before, 'the day to be asked again')
+    expect(isBusy(button('Saving'))).toBe(true)
+    click(button('Saving'))
+    click(entry('Pasta'))
+    expect(isBusy(button('Exclude'))).toBe(true)
+    click(button('Exclude'))
+    release()
+    await settle()
+    expect(writes()).toHaveLength(1)
+    expect(isBusy(button('Exclude'))).toBe(false)
   })
 })
 

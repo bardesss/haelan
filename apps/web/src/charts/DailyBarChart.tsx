@@ -23,6 +23,8 @@ export interface DailyBar {
   note: string | null
   /** Why there is no value, where "nothing logged" would be untrue: an excluded day, today, a week with too few days. */
   absent?: string
+  /** Opens without a value or a note: a day whose every entry was excluded one by one. */
+  opens?: true
   /** Still to come: in the table and the tooltip only beside a last year's value, where `absent` has to say so. */
   future?: boolean
 }
@@ -44,7 +46,7 @@ type Props = {
   onOpen: ((from: string) => void) | null
 }
 
-const canOpen = (bar: DailyBar) => bar.value !== null || bar.note !== null
+const canOpen = (bar: DailyBar) => bar.value !== null || bar.note !== null || bar.opens === true
 
 const CORNER = 2
 /** A last year's value with no neighbour to draw a line to. */

@@ -287,6 +287,15 @@ describe('the bars', () => {
     expect(at(bars(MONTH, 'calories', 'en', []), '2026-12-11')).toMatchObject({ absent: 'excluded', note: null })
   })
 
+  it('opens a day whose foods or drinks were all excluded one by one, which has no note', () => {
+    const data = { ...MONTH, log: MONTH.log.map((row) => (row.localDate === '2026-12-11' ? { ...row, entries: 0, overrideId: null } : row)),
+      drinks: { ...MONTH.drinks!, excludedDays: ['2026-12-22'], figure: { ...MONTH.drinks!.figure,
+        daily: MONTH.drinks!.figure.daily.filter((day) => day.from !== '2026-12-22') } } }
+    expect(at(bars(data, 'calories', 'en', []), '2026-12-11')).toMatchObject({ value: null, absent: 'excluded', note: null, opens: true })
+    expect(at(bars(data, 'drinks', 'en', []), '2026-12-22')).toMatchObject({ value: null, absent: 'excluded', note: null, opens: true })
+    expect(bars(data, 'drinks', 'en', []).filter((bar) => bar.opens === true)).toHaveLength(1)
+  })
+
   it('never shows the reason of a confirmation as a note', () => {
     expect(at(bars(MONTH, 'calories'), '2026-12-14').note).toBeNull()
   })

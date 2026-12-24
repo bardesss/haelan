@@ -70,14 +70,21 @@ function totalsOf(foods: readonly FoodAttrs[]): Map<string, number> {
   return out
 }
 
+/**
+ * `entries` are all of the day's, and `kept` the ids of those not thrown out by themselves. A source
+ * is chosen from all of them: otherwise a day whose only food was thrown out would count another
+ * source's copy of that same food.
+ */
 export function deriveFoodDay(input: {
   personId: string
   localDate: string
   entries: readonly FoodEntryLike[]
+  kept: ReadonlySet<string>
   priority: Priority
 }): DailyRow[] {
   const bySource = new Map<string, FoodAttrs[]>()
   for (const entry of input.entries) {
+    if (!input.kept.has(entry.id)) continue
     const foods = bySource.get(entry.sourceId)
     if (foods) foods.push(foodAttrsFrom(entry.attrs))
     else bySource.set(entry.sourceId, [foodAttrsFrom(entry.attrs)])
@@ -99,11 +106,11 @@ export function deriveFoodDay(input: {
     }))
 
   const sourceIds = [...bySource.keys()]
-  const picked = pickFoodSource(sourceIds, input.priority)
+  const picked = pickFoodSource(input.entries.map((entry) => entry.sourceId), input.priority)
   return [
     ...sourceIds.flatMap((sourceId) => rowsOf(sourceId, sourceId, null)),
     // The mix counts hours won, and the source picked won the whole day.
-    ...(picked === null ? [] : rowsOf(picked, MERGED_SOURCE, encodeMix([{ source: picked, hours: 24 }]))),
+    ...(picked === null || !bySource.has(picked) ? [] : rowsOf(picked, MERGED_SOURCE, encodeMix([{ source: picked, hours: 24 }]))),
   ]
 }
 

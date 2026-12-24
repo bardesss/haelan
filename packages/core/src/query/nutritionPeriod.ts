@@ -12,7 +12,7 @@ import { MEALS, NUTRIENTS } from '../api/nutrients.ts'
 import type { Meal } from '../api/nutrients.ts'
 import { METRICS } from '../derive/metrics.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
-import { readFoodDays, readFoodValues } from './foodDays.ts'
+import { foodStateOf, readFoodDays, readFoodValues } from './foodDays.ts'
 import type { FoodDays, FoodDayState } from './foodDays.ts'
 import { countedValues, LOGGED_DAYS, mealValues, sharesOf, weekBars } from './loggedDays.ts'
 import { minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
@@ -25,6 +25,10 @@ export interface NutritionPeriodInput { range: PeriodRange, anchor: string, toda
 export interface MacroShares { protein: number, carbs: number, fat: number }
 /** A week's average, null under three logged days, and how many days it rests on. */
 export interface WeekBar { from: string, to: string, value: number | null, days: number }
+/**
+ * `entries` are the foods that count. 0 on an `excluded` day says each was thrown out by itself, so
+ * `overrideId` is no exclusion there unless the day was thrown out as well.
+ */
 export interface FoodLogRow { localDate: string, kcal: number | null, entries: number, state: FoodDayState, overrideId: string | null }
 export interface NutritionPeriod {
   period: PeriodHeader
@@ -55,8 +59,12 @@ export interface NutritionPeriod {
    * than `calories.loggedDays`: `figure.days` says how many, and the page has to say so when it is.
    */
   meals: { meals: { meal: Meal, figure: PeriodFigure }[], unknownKcal: number | null } | null
-  /** Null without a drink before today: today's is in `lastLogged` and in no figure. */
-  drinks: { figure: PeriodFigure, weeks: WeekBar[] | null } | null
+  /**
+   * Null without a drink before today: today's is in `lastLogged` and in no figure. `excludedDays` are
+   * the finished days whose every drink was thrown out by itself, oldest first. While there is one the
+   * section stays, with a figure of null if need be, or it could not be put back.
+   */
+  drinks: { figure: PeriodFigure, weeks: WeekBar[] | null, excludedDays: string[] } | null
   /**
    * `days` of the `ofDays` counted days with an entry carry the nutrient. Its figure is judged as a
    * whole only: a line of text shows no days, so `counts` has them all unjudged and `weekly` is null.
@@ -126,17 +134,20 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
     }
   }
 
+  const drinkDaysOut = q.exclusionsOf('hydration')
   const drinkValues = countedValues(
-    readFoodValues(q, { metric: 'hydration', span, source, excluded: q.exclusionsOf('hydration') }), new Set(), today,
+    readFoodValues(q, { metric: 'hydration', span, source, excluded: drinkDaysOut }), new Set(), today,
   )
-  const drinks = orNull(figureOf('hydration', drinkValues))
+  // Without the days thrown out as a whole, whose own override says so.
+  const drinksOut = q.daysWithoutTheirDrinks({ ...soFar, source }).filter((date) => date < today && !drinkDaysOut.has(date))
+  const drinks = figureOf('hydration', drinkValues)
 
   return {
     period: periodHeader(range, bounds, today, lastDay),
     calories,
     macros: macrosOf(MACRO_METRICS.map(counted), figureOf),
     meals: mealsOf(q, kcal, foodValues, bounds, figureOf),
-    drinks: drinks === null ? null : { figure: drinks, weeks: weeksOf(drinkValues) },
+    drinks: drinks.value === null && drinksOut.length === 0 ? null : { figure: drinks, weeks: weeksOf(drinkValues), excludedDays: drinksOut },
     nutrients: nutrientsOf(counted, bounds, log.filter((row) => row.state === 'logged' || row.state === 'confirmed').length, figureOf),
     log,
     lastLogged: q.lastIntakeDate({ to: today, source }),
@@ -157,7 +168,7 @@ const meanOf = (values: readonly number[]): number => values.reduce((sum, v) => 
 
 function logOf(entries: ReadonlyMap<string, number>, days: FoodDays): FoodLogRow[] {
   return [...entries].reverse().map(([localDate, n]) => ({
-    localDate, kcal: days.kcal.get(localDate) ?? null, entries: n, state: days.stateOf(localDate), overrideId: days.overrideIdOf(localDate),
+    localDate, kcal: days.kcal.get(localDate) ?? null, entries: n, state: foodStateOf(days, localDate, n), overrideId: days.overrideIdOf(localDate),
   }))
 }
 

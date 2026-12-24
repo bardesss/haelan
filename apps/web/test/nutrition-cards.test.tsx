@@ -238,7 +238,7 @@ describe('drinks', () => {
 
   it('words a single day, and shades nothing without a usual', () => {
     const { figure } = NUTRITION_MONTH.drinks
-    draw(drinksCard({ ...MONTH, drinks: { weeks: null, figure: { ...figure, days: 1, usual: null, standing: null, reason: null } } }))
+    draw(drinksCard({ ...MONTH, drinks: { weeks: null, excludedDays: [], figure: { ...figure, days: 1, usual: null, standing: null, reason: null } } }))
     expect(seen('.dash-caption').at(-1)).toBe('from 1 day with a drink logged · only drinks you logged count')
     expect(seen('.detail-verdict')).toEqual(['no usual yet'])
     expect(charts.at(-1)!.band).toBeNull()
@@ -247,10 +247,22 @@ describe('drinks', () => {
   // Litres are sent to a tenth, so a steady drinker's usual often has no width: nothing to see, nothing to name.
   it('shades and names no band without a width', () => {
     const { figure } = NUTRITION_MONTH.drinks
-    draw(drinksCard({ ...MONTH, drinks: { weeks: null, figure: { ...figure, usual: { ...figure.usual, low: 1800, high: 1800 } } } }))
+    draw(drinksCard({ ...MONTH, drinks: { weeks: null, excludedDays: [], figure: { ...figure, usual: { ...figure.usual, low: 1800, high: 1800 } } } }))
     expect(charts.at(-1)!.band).toBeNull()
     expect(seen('.dash-caption')[0]).toBe('tap a day for what you logged')
   })
+
+  it.each([['en', 'Every drink you logged is excluded, so there is no average'], ['nl', 'Al het drinken dat je logde is uitgesloten, dus er is geen gemiddelde']])(
+    'says so and still opens a day when every drink was excluded (%s)', (lng, words) => {
+      const { figure } = NUTRITION_MONTH.drinks
+      draw(drinksCard({ ...MONTH, drinks: {
+        weeks: null, excludedDays: ['2026-12-22'], figure: { ...figure, value: null, days: 0, standing: null, daily: [] },
+      } }), lng as 'en' | 'nl')
+      expect(seen('.workout-hero-line')).toEqual([words])
+      expect(container.querySelector('.drinks-value')).toBeNull()
+      expect(container.querySelector('.detail-verdict')).toBeNull()
+      expect(charts.at(-1)!.bars.filter((bar) => bar.opens === true).map((bar) => bar.from)).toEqual(['2026-12-22'])
+    })
 
   it('draws a bar a week on 3 months', () => {
     draw(drinksCard(NUTRITION_QUARTER))
