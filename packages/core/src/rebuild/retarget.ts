@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { overrides, samples, sessions } from '../db/schema/index.ts'
+import { getSource } from '../store/sources.ts'
 import { SampleKeys } from '../db/keys.ts'
 import type { SessionKind } from '../db/schema/index.ts'
 import {
@@ -39,10 +40,13 @@ export interface RetargetOutcome {
  * pointing at rows that no longer exist. They would not fail loudly, they would simply stop
  * applying, and a spike somebody threw out would quietly come back.
  *
- * Only unambiguous moves are made. A sample override names an instant, and an instant with
- * exactly one source has exactly one answer, as does one whose own source is still reporting it.
- * Anything else is left where it is and reported, on the grounds that a correction silently
- * applied to the wrong reading is worse than one an operator gets told about.
+ * Only unambiguous moves are made. A sample override whose own source is still reporting that
+ * instant stays put. One whose source still exists but has nothing there stays put too and is
+ * reported: the entry was removed, and another source's reading at that moment is a different
+ * reading. It applies again if the entry comes back. Only when the source itself is gone does the
+ * override move, and then only if exactly one source reports the instant. Anything else is left
+ * where it is and reported, on the grounds that a correction silently applied to the wrong
+ * reading is worse than one an operator gets told about.
  */
 export function retargetOverrides(tx: DbOrTx, input: RetargetInput): RetargetOutcome {
   const rows = tx.select().from(overrides).where(eq(overrides.personId, input.personId)).all()
@@ -111,7 +115,6 @@ function resolveSample(
   // Distinct sources, not distinct rows. Per minute downsampling writes one row per aggregate
   // at the same instant, and three rows from one watch is still one unambiguous answer.
   const sourceIds = [...new Set(rows.map((row) => keys.sourceId(row.sourceRef)))]
-  if (sourceIds.length === 0) return { reason: 'no sample at that instant' }
 
   // Asked before ambiguity, not after. A phone and a watch on the same platform report the same
   // minute all day, so deciding ambiguity first reported every override on a shared minute as
@@ -124,6 +127,13 @@ function resolveSample(
     return sampleTarget({ source: target.source, metric: target.metric, utcMs: target.utcMs })
   }
 
+  // The rebuild drops a source the replay no longer produces before this runs, so a source that
+  // is still here lost this reading, not its identity.
+  if (getSource(tx, personId, target.source) !== undefined) {
+    return { reason: 'its source no longer has a reading at that instant' }
+  }
+
+  if (sourceIds.length === 0) return { reason: 'no sample at that instant' }
   if (sourceIds.length > 1) return { reason: 'two or more sources report that instant' }
   return sampleTarget({ source: sourceIds[0]!, metric: target.metric, utcMs: target.utcMs })
 }
