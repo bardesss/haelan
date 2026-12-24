@@ -6,6 +6,7 @@ import { EmptyState } from '../components/EmptyState.js'
 import { dashboardLink } from '../controls/deepLink.js'
 import { useAnnotations } from '../data/useAnnotations.js'
 import { everLoggedIntake, useDataTypes } from '../data/useDataTypes.js'
+import type { NutritionPeriodData } from '../data/periodTypes.js'
 import type { MetricGroup } from '../data/useMetricGroups.js'
 import { useNutritionPeriod } from '../data/usePeriodRead.js'
 import { DayPanel } from './nutrition/DayPanel.js'
@@ -27,6 +28,13 @@ const EXPORT_METRICS = ['nutrition', 'protein', 'carbohydrates', 'total_fat', 'h
 // Last year comes with the period read, judged as this year is, so the shell reads nothing for it and needs no dates.
 const LAST_YEAR_GROUPS: readonly MetricGroup[] = []
 const noDates = (): string[] => []
+
+/** A day or a week by its first day, and where it was pressed. */
+interface Opened { from: string, at: 'hero' | 'drinks' | 'log' }
+const sectionOf = (at: Opened['at']) => (at === 'drinks' ? 'drinks' : 'calories')
+/** By the range, as a bar is a week there even when a new read no longer has it. */
+const opensWeek = ({ period: { range } }: NutritionPeriodData, at: Opened['at']) => at !== 'log' && (range === '3months' || range === 'year')
+const weekOf = (data: NutritionPeriodData, { from, at }: Opened) => data[sectionOf(at)]?.weeks?.find((week) => week.from === from)
 
 /**
  * The columns of the half-width cards, in their order: in twos, and the whole row for one left
@@ -59,10 +67,13 @@ export function Nutrition() {
   const page = usePeriodSource(dashboardLink)
   const { controls, source } = page
   const query = useNutritionPeriod({ range: controls.tab, anchor: controls.anchor, source })
+  // Last year is a line over the calories, so without them there is nothing to compare. While a period
+  // loads the last one's answer stands, or the button would blink at every step.
+  const [comparable, setComparable] = useState(true)
+  if (query.data !== undefined && (query.data.calories !== null) !== comparable) setComparable(!comparable)
   const { range, periodKey, header, alone, gate, expanded, toggle } = usePeriodShell({
     title: t('nutrition.title'), page, query, exportMetrics: EXPORT_METRICS, lastYearGroups: LAST_YEAR_GROUPS, heroDatesOf: noDates,
-    // Last year is a line over the calories. Offered while loading, or it would blink at every step.
-    comparable: query.data?.calories !== null,
+    comparable,
   })
   // The shell holds one list's expansion, the food log's; the nutrients' is kept the same way.
   const [nutrientsFor, setNutrientsFor] = useState<string | null>(null)
@@ -74,12 +85,14 @@ export function Nutrition() {
   const corrections = useDayCorrections()
 
   // The one open day or week, by its first day, and where it was pressed. A new period closes it for good.
-  const [opened, setOpened] = useState<{ period: string, from: string, at: 'hero' | 'drinks' | 'log' } | null>(null)
+  const [opened, setOpened] = useState<{ period: string } & Opened | null>(null)
   if (opened !== null && opened.period !== periodKey) setOpened(null)
   const open = opened?.period === periodKey ? opened : null
+  // So does a new read without the week, or a later one that has it would open it again by itself.
+  if (open !== null && query.data !== undefined && opensWeek(query.data, open.at) && weekOf(query.data, open) === undefined) setOpened(null)
   const { forgetFailures, refreshing } = corrections
   const rememberOpener = useFocusReturn(open !== null && open.at !== 'log', refreshing || annotateTarget !== null)
-  const openAt = useCallback((from: string, at: 'hero' | 'drinks' | 'log') => {
+  const openAt = useCallback((from: string, at: Opened['at']) => {
     forgetFailures()
     rememberOpener()
     setOpened({ period: periodKey, from, at })
@@ -95,11 +108,10 @@ export function Nutrition() {
   if (state === 'empty') return alone(<EmptyState title={t('nutrition.empty.title')} detail={t('nutrition.empty.detail')} />)
 
   const panelOf = ({ from, at }: NonNullable<typeof open>) => {
-    const of = at === 'drinks' ? 'drinks' : 'calories'
-    // By the range, as a bar is a week there even when a new read no longer has it.
-    if (at !== 'log' && (data.period.range === '3months' || data.period.range === 'year')) {
+    const of = sectionOf(at)
+    if (opensWeek(data, at)) {
+      const week = weekOf(data, { from, at })
       const section = data[of]
-      const week = section?.weeks?.find((sent) => sent.from === from)
       return section === null || week === undefined ? null : (
         <WeekPanel key={from} week={week} figure={section.figure} of={of} controls={{ source, compareYear: controls.compareYear }} onClose={close} />
       )

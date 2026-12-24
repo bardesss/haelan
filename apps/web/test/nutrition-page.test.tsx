@@ -260,6 +260,20 @@ describe('the control row', () => {
     await page({ period: NUTRITION_ONLY_TODAY })
     expect(button('Compare with last year')).toBeDefined()
   })
+
+  it.each([['drinks', NUTRITION_ONLY_DRINKS, false], ['food', NUTRITION_MONTH, true]] as const)(
+    'keeps the last answer on the comparison while the next period loads, with %s', async (_name, period, offered) => {
+      let slow = false
+      const { settle } = await page({ period, slowPeriod: () => slow })
+      expect(button('Compare with last year') !== undefined).toBe(offered)
+      slow = true
+      act(() => { navigate('/nutrition?range=month&on=2026-11-15') })
+      expect(cardFor(HOW)).toBeUndefined()
+      expect(button('Compare with last year') !== undefined).toBe(offered)
+      await settle()
+      expect(cardFor(HOW)).toBeDefined()
+      expect(button('Compare with last year') !== undefined).toBe(offered)
+    })
 })
 
 describe('the states', () => {
@@ -399,7 +413,7 @@ describe('the open panel', () => {
   })
 
   it.each([['without calories', { calories: null }], ['without that week', { calories: { ...NUTRITION_QUARTER.calories, weeks: [] } }]] as const)(
-    'never turns a week into a day when a new read comes %s', async (_name, change) => {
+    'never turns a week into a day when a new read comes %s, and leaves it closed after that', async (_name, change) => {
       let later = false
       const { readAgain } = await page({ period: () => (later ? { ...NUTRITION_QUARTER, ...change } as NutritionPeriodData : NUTRITION_QUARTER) }, URL_OF['3months'])
       tapBar(HERO_CHART, '2026-10-05')
@@ -407,6 +421,10 @@ describe('the open panel', () => {
       later = true
       await readAgain()
       expect(cardFor(LOG)).toBeDefined()
+      expect(titles()).toEqual([])
+      later = false
+      await readAgain()
+      expect(chartOf(HERO_CHART)).toBeDefined()
       expect(titles()).toEqual([])
     })
 
