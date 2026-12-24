@@ -17,7 +17,10 @@ import { irregularWeighIns } from '../src/testing/weighIns.ts'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
 import { MERGED_SOURCE } from '../src/derive/rollup.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
+import { foodAttrsOf } from '../src/api/mapFood.ts'
+import { mealOf } from '../src/api/nutrients.ts'
 import { routeSignature, sameRoute } from '../src/api/routeMatch.ts'
+import { localDateOf } from '../src/derive/localDay.ts'
 
 const END = Date.parse('2026-03-01T00:00:00Z')
 
@@ -788,6 +791,164 @@ describe('seedArchive', () => {
     expect(meanAbs(nextDaySteps(fat))).toBeLessThan(0.6)
     expect(Math.max(...fat.values()) - Math.min(...fat.values())).toBeLessThan(4)
   }, 60_000)
+
+  describe('foodLog', () => {
+    interface Put { dataType: string, windowStartMs: number, requestParams: Record<string, unknown>, body: string }
+    interface Entry { name: string, localDate: string, startMs: number, endMs: number, payload: Record<string, unknown>, dataSource: unknown }
+    const DAYS = 371
+    const endMs = localMidnightMs('2026-09-07')
+    const noon = endMs - 12 * 3_600_000
+    const run = (foodLog: boolean, days = DAYS): Put[] => {
+      const puts: Put[] = []
+      const archive = { put: ({ dataType, windowStartMs, requestParams, body }: Put) => { puts.push({ dataType, windowStartMs, requestParams, body }) } }
+      seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days, endMs, lastDayUntilMs: noon, irregularWeight: true, foodLog })
+      return puts
+    }
+    const logTypes = ['nutrition-log', 'hydration-log']
+    const logged = run(true)
+    const entriesOf = (puts: Put[], dataType: string, key: string): Entry[] => puts
+      .filter((p) => p.dataType === dataType)
+      .flatMap((p) => JSON.parse(p.body).dataPoints)
+      .map((point) => {
+        const { interval, ...payload } = point[key]
+        const startMs = Date.parse(interval.startTime)
+        return {
+          name: point.name, dataSource: point.dataSource, payload, startMs, endMs: Date.parse(interval.endTime),
+          localDate: localDateOf(startMs, Number(interval.startUtcOffset.slice(0, -1)) / 60),
+        }
+      })
+    const byDay = (entries: Entry[]) => {
+      const days = new Map<string, Entry[]>()
+      for (const entry of entries) days.set(entry.localDate, [...days.get(entry.localDate) ?? [], entry])
+      return days
+    }
+    const foods = entriesOf(logged, 'nutrition-log', 'nutritionLog')
+    const drinks = entriesOf(logged, 'hydration-log', 'hydrationLog')
+    const LAST = '2026-09-06'
+    const finished = [...byDay(foods)].filter(([date]) => date < LAST).map(([, entries]) => entries)
+    const kcalOf = (entries: Entry[]) => entries.reduce((sum, e) => sum + foodAttrsOf(e.payload).kcal!, 0)
+    // Between the largest day that stopped early and the smallest full one.
+    const FULL_KCAL = 1_200
+    const full = finished.filter((entries) => kcalOf(entries) >= FULL_KCAL)
+
+    it('is off by default, and leaves every other payload as it was when on', () => {
+      const without = run(false)
+      expect(without.filter((p) => logTypes.includes(p.dataType))).toEqual([])
+      expect(new Set(logged.map((p) => p.dataType))).toEqual(new Set([...without.map((p) => p.dataType), ...logTypes]))
+      expect(logged.filter((p) => !logTypes.includes(p.dataType))).toEqual(without)
+      expect(run(true)).toEqual(logged)
+    }, 60_000)
+
+    it('logs food on most days, and stops early on about one in twelve of them', () => {
+      expect(finished.length / (DAYS - 1)).toBeGreaterThanOrEqual(0.8)
+      expect(finished.length / (DAYS - 1)).toBeLessThanOrEqual(0.9)
+      for (const entries of full) {
+        expect(entries.length).toBeGreaterThanOrEqual(5)
+        expect(entries.length).toBeLessThanOrEqual(12)
+        expect(kcalOf(entries)).toBeGreaterThan(1_500)
+      }
+      const partly = finished.filter((entries) => !full.includes(entries))
+      expect(finished.length / partly.length).toBeGreaterThan(10)
+      expect(finished.length / partly.length).toBeLessThan(13)
+      for (const entries of partly) expect(kcalOf(entries)).toBeLessThan(850)
+    })
+
+    it('names plain foods and gives each its amounts, on the source a logged entry has', () => {
+      expect(new Set([...foods, ...drinks].map((e) => e.name)).size).toBe(foods.length + drinks.length)
+      const nutrients = new Set<string>()
+      for (const { payload, dataSource } of foods) {
+        const attrs = foodAttrsOf(payload)
+        expect(attrs.name).toMatch(/^[A-Z][a-z]+( [a-z]+)*$/)
+        // The calories are those of the three macros, so the page's shares agree with its total.
+        const { PROTEIN, CARBOHYDRATES, TOTAL_FAT } = attrs.nutrients as Record<string, number>
+        expect(Math.abs(attrs.kcal! - (4 * PROTEIN! + 4 * CARBOHYDRATES! + 9 * TOTAL_FAT!))).toBeLessThanOrEqual(0.51)
+        for (const key of Object.keys(attrs.nutrients)) nutrients.add(key)
+        expect(dataSource).toEqual({ platform: 'FITBIT', recordingMethod: 'MANUAL' })
+      }
+      expect(nutrients.size).toBeGreaterThanOrEqual(14)
+      expect(new Set(foods.map((e) => foodAttrsOf(e.payload).name)).size).toBeGreaterThan(25)
+    })
+
+    it('gives a few foods no known meal, and the rest one of the four', () => {
+      const without = foods.filter((e) => mealOf(foodAttrsOf(e.payload).mealType) === null)
+      expect(without.length / foods.length).toBeGreaterThan(0.01)
+      expect(without.length / foods.length).toBeLessThan(0.06)
+      for (const entries of full) {
+        const meals = new Set(entries.map((e) => mealOf(foodAttrsOf(e.payload).mealType)))
+        for (const meal of ['breakfast', 'lunch', 'dinner'] as const) expect(meals.has(meal)).toBe(true)
+      }
+    })
+
+    it('logs drinks on most days, each at a moment of its own', () => {
+      const days = byDay(drinks)
+      expect(days.size / DAYS).toBeGreaterThan(0.75)
+      expect(days.size / DAYS).toBeLessThan(0.95)
+      // Two drinks of one source at one instant would be one sample after a rebuild.
+      expect(new Set(drinks.map((e) => e.startMs)).size).toBe(drinks.length)
+    })
+
+    it('has some food and drink on the last day, and none after its cutoff', () => {
+      for (const entries of [foods, drinks]) {
+        const last = byDay(entries).get(LAST)!
+        expect(last.length).toBeGreaterThan(0)
+        expect(Math.max(...last.map((e) => e.endMs))).toBeLessThanOrEqual(noon)
+      }
+      const attrs = byDay(foods).get(LAST)!.map((e) => foodAttrsOf(e.payload))
+      expect(attrs.some((a) => mealOf(a.mealType) === 'breakfast')).toBe(true)
+      expect(attrs.some((a) => mealOf(a.mealType) === 'dinner')).toBe(false)
+    })
+
+    it('fills the Nutrition page after a rebuild', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'haelan-seed-food-'))
+      const instance = openHaelan(dir)
+      try {
+        seedPerson(instance.db, 'p1')
+        // Only the two logs reach the archive, so a year of them rebuilds in a moment.
+        const archive = {
+          put: (row: Parameters<RawArchive['put']>[0]) => (logTypes.includes(row.dataType) ? instance.archive.put(row) : null),
+        }
+        seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days: DAYS, endMs, lastDayUntilMs: noon, foodLog: true })
+        const report = runRebuild({
+          db: instance.db, archive: instance.archive, peopleStore: new PeopleStore(instance.db),
+          priority: instance.sourcePriority, overrides: instance.overrides, settings: instance.settings, nowMs: endMs,
+        })
+        expect(report.failures).toEqual([])
+        const q = new PersonQuery(instance.db, 'p1')
+
+        // August, the last whole month, and the September the demo opens on, five finished days in.
+        const august = q.nutritionPeriod({ range: 'month', anchor: '2026-08-31', today: LAST })
+        const september = q.nutritionPeriod({ range: 'month', anchor: LAST, today: LAST })
+        for (const period of [august, september]) {
+          const { figure, partly } = period.calories!
+          expect(figure.usual).not.toBeNull()
+          expect(figure.value).toBeGreaterThan(1_900)
+          expect(figure.value).toBeLessThan(2_500)
+          expect(partly.length).toBeGreaterThan(0)
+          for (const { figure: meal } of period.meals!.meals) expect(meal.value).toBeGreaterThan(100)
+          expect(period.drinks!.figure.usual).not.toBeNull()
+          expect(period.drinks!.figure.value).toBeGreaterThan(1_500)
+          expect(period.drinks!.figure.value).toBeLessThan(2_200)
+        }
+        const { protein, carbs, fat } = august.macros!.shares
+        for (const [share, about] of [[protein, 16], [carbs, 48], [fat, 36]] as const) {
+          expect(Math.abs(share - about)).toBeLessThanOrEqual(3)
+        }
+        expect(august.calories!.partly.length).toBeGreaterThanOrEqual(3)
+        expect(august.meals!.unknownKcal).toBeGreaterThan(0)
+        // The page says "on 6 of 19 days" only under half of them.
+        expect(august.nutrients.some(({ days, ofDays }) => days > 0 && days < ofDays / 2)).toBe(true)
+        expect(august.nutrients.some(({ days, ofDays }) => days === ofDays)).toBe(true)
+        expect(september.log[0]).toMatchObject({ localDate: LAST, state: 'today' })
+        expect(september.lastLogged).toBe(LAST)
+
+        const year = q.nutritionPeriod({ range: 'year', anchor: LAST, today: LAST })
+        expect(year.calories!.weeks!.filter((week) => week.value !== null).length).toBeGreaterThan(30)
+      } finally {
+        instance.close()
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }, 60_000)
+  })
 
   describe('lastDayUntilMs', () => {
     // A stand-in archive that keeps every put in order, so two runs can be compared put by put.
