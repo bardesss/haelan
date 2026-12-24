@@ -45,8 +45,8 @@ export const rawPayloads = sqliteTable('raw_payloads', {
 ])
 
 // Tier 1, survives a rebuild: a record the phone said was deleted, or an entry Google confirmed is
-// gone, under its Google name. Nothing in the archive records a deletion, so a rebuild or a late
-// upload would otherwise bring it back.
+// gone, under its Google name. The archive holds no deletion that still counts, only those that ended
+// because the record came back (liftedBy in rawArchive.ts), so a rebuild would otherwise bring it back.
 export const companionDeletions = sqliteTable('companion_deletions', {
   personId: text('person_id').notNull().references(() => people.id),
   dataType: text('data_type').notNull(),
