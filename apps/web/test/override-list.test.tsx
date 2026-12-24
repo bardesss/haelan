@@ -207,12 +207,13 @@ describe('every scope renders a complete row', () => {
     expect(target).toBe('Steps')
     expect(action).toBe('Exclude')
     expect(reason).toBe('travelling, phone left at home')
-    expect(date).toBe('2026-08-15')
+    expect(date).toBe('Aug 15, 2026')
+    expect(row.querySelector('button')?.getAttribute('aria-label')).toBe('Remove Steps, Aug 15, 2026')
   })
 
   it.each([
-    ['en', 'Calories eaten', 'Marked as complete'], ['nl', 'Gegeten calorieën', 'Als compleet gemarkeerd'],
-  ])('says in %s that a day was marked complete', async (lng, metric, words) => {
+    ['en', 'Calories eaten', 'Marked as complete', 'Aug 15, 2026'], ['nl', 'Gegeten calorieën', 'Als compleet gemarkeerd', '15 aug 2026'],
+  ])('says in %s that a day was marked complete', async (lng, metric, words, day) => {
     stubFetch([{
       id: 'o10', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-08-15', metric: 'nutrition' }),
       action: 'confirm', correctedValue: null, reason: 'ate little',
@@ -221,7 +222,7 @@ describe('every scope renders a complete row', () => {
     await flush(c, html)
 
     const [, target, action, reason, date] = cells(rows()[0]!)
-    expect([target, action, reason, date]).toEqual([metric, words, 'ate little', '2026-08-15'])
+    expect([target, action, reason, date]).toEqual([metric, words, 'ate little', day])
   })
 
   // The one case the brief names directly: a corrected day was once labelled "excluded" while

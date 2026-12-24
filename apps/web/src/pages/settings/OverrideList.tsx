@@ -3,7 +3,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '@haelan/core/target-key'
 import { METRICS } from '@haelan/core/metrics'
 import type { Translate } from '../../format.js'
-import { formatMetricValue, formatNumber } from '../../format.js'
+import { formatLocalDate, formatMetricValue, formatNumber } from '../../format.js'
 import { useTranslation } from '../../i18n/index.js'
 import { useSession } from '../../auth/session.js'
 import { apiGet } from '../../api/client.js'
@@ -86,7 +86,7 @@ function targetInfo(t: Translate, language: string, item: StoredOverride): Targe
   try {
     if (item.scope === 'day_metric') {
       const { localDate, metric } = parseDayMetricTarget(item.targetKey)
-      return { target: metricName(t, metric), date: localDate, unreadable: false, metric }
+      return { target: metricName(t, metric), date: formatLocalDate(localDate, language), unreadable: false, metric }
     }
     if (item.scope === 'sample') {
       const { source, metric, utcMs } = parseSampleTarget(item.targetKey)
@@ -222,7 +222,7 @@ export function OverrideList() {
                       <button type="button" className="button"
                         // id folded in only for an unreadable target (see TargetInfo's own
                         // comment on why that is the one case target+date cannot disambiguate):
-                        // every other row already reads a clean "Remove Steps, 2026-08-15" rather
+                        // every other row already reads a clean "Remove Steps, Aug 15, 2026" rather
                         // than paying 36 characters of hex on every ordinary row for a collision
                         // only the unreadable case can have.
                         aria-label={info.unreadable
