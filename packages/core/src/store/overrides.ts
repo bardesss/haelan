@@ -6,11 +6,13 @@ import type { SessionKind } from '../db/schema/derived.ts'
 import { workoutSummary } from '../api/workoutSummary.ts'
 import { SampleKeys } from '../db/keys.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
-import { ConfigError } from '../errors.ts'
+import { ConfigError, OverrideChangedError } from '../errors.ts'
 import { localDateOf } from '../derive/localDay.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
 import { exerciseDatesSpanning } from '../sync/dirtyDates.ts'
-import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '../derive/targetKey.ts'
+import {
+  dayMetricTarget, parseDayMetricTarget, parseSampleTarget, parseSessionTarget, sampleTarget, sessionTarget,
+} from '../derive/targetKey.ts'
 import type { OverrideScope } from '../derive/targetKey.ts'
 import type { OverrideAction, OverrideLike } from '../derive/overrides.ts'
 
@@ -22,6 +24,11 @@ export interface PutOverrideInput {
   correctedValue?: number
   reason: string
   nowMs: number
+  /**
+   * The override the caller believes this target holds, or null for none. Left out means
+   * none, except on a day of nutrition, where it means whatever is there.
+   */
+  replaces?: string | null
 }
 
 /** The one metric a day can be confirmed for: food is logged by hand, so its day can be unfinished. */
@@ -61,7 +68,8 @@ export class OverrideStore {
   /**
    * A day of nutrition holds one override at a time, and a new one takes the place of the last:
    * excluded and complete are two answers to the same question. On every other target a second
-   * override is refused by the unique index.
+   * override is refused with an OverrideChangedError, and so is a caller on any target that says
+   * what it `replaces` when something else is stored by now. Nothing is written then.
    */
   put(input: PutOverrideInput): string {
     validate(input)
@@ -84,19 +92,21 @@ export class OverrideStore {
   }
 
   #dropReplaced(tx: DbOrTx, input: PutOverrideInput): void {
-    if (input.scope !== 'day_metric') return
-    const target = parseDayMetricTarget(input.targetKey)
-    if (target.metric !== CONFIRMABLE) return
-    const rows = tx.select({ id: overrides.id, targetKey: overrides.targetKey }).from(overrides)
-      .where(and(eq(overrides.personId, input.personId), eq(overrides.scope, 'day_metric'))).all()
-    for (const row of rows) {
-      // Compared parsed, because a key is stored as it was sent: other spacing or field order is
-      // the same day under a text the unique index does not recognise.
-      const held = parseDayMetricTarget(row.targetKey)
-      if (held.metric === target.metric && held.localDate === target.localDate) {
-        tx.delete(overrides).where(eq(overrides.id, row.id)).run()
-      }
+    const isReplaceable = input.scope === 'day_metric' && parseDayMetricTarget(input.targetKey).metric === CONFIRMABLE
+    // Compared parsed, because a key is stored as it was sent: other spacing or field order is
+    // the same day under a text the unique index does not recognise.
+    const target = canonicalKey(input.scope, input.targetKey)
+    const held = tx.select({ id: overrides.id, targetKey: overrides.targetKey }).from(overrides)
+      .where(and(eq(overrides.personId, input.personId), eq(overrides.scope, input.scope))).all()
+      .filter((row) => canonicalKey(input.scope, row.targetKey) === target)
+    // Inside the write's own transaction, so nothing can be stored between this and the insert.
+    // One id cannot stand for a day held twice under two spellings, so that is refused as well.
+    const isOther = input.replaces !== undefined && (held.length > 1 || (held[0]?.id ?? null) !== input.replaces)
+    if (isOther || (!isReplaceable && held.length > 0)) {
+      throw new OverrideChangedError('the override stored here is not the one this would replace')
     }
+    if (!isReplaceable) return
+    for (const row of held) tx.delete(overrides).where(eq(overrides.id, row.id)).run()
   }
 
   remove(input: { personId: string, id: string, nowMs: number }): void {
@@ -251,6 +261,12 @@ function toStored(row: typeof overrides.$inferSelect): StoredOverride {
     correctedValue: row.correctedValue ?? null,
     reason: row.reason,
   }
+}
+
+/** A key as the builders in targetKey.ts write it, however it was spelled. */
+function canonicalKey(scope: OverrideScope, key: string): string {
+  if (scope === 'sample') return sampleTarget(parseSampleTarget(key))
+  return scope === 'session' ? sessionTarget(parseSessionTarget(key)) : dayMetricTarget(parseDayMetricTarget(key))
 }
 
 function validate(input: PutOverrideInput): void {

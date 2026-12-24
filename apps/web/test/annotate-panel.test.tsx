@@ -288,6 +288,7 @@ describe('the panel\'s actions depend on what the click named', () => {
       action: 'correct',
       correctedValue: 62,
       reason: 'strap glitch',
+      replaces: null,
     })
   })
 })
@@ -532,5 +533,205 @@ describe('a day that already has a note', () => {
     await settle()
     globalThis.fetch = original
     expect(writes).toEqual([])
+  })
+})
+
+describe('what an exclusion says it takes the place of', () => {
+  const nutrition = (replaces: string | null): AnnotateTarget => ({ scope: 'day_metric', localDate: '2026-08-15', metric: 'nutrition', replaces })
+  const RUN: AnnotateTarget = { scope: 'session', localDate: '2026-08-15', sessionId: 'a', alsoSessionIds: ['b', 'c'] }
+  const SAMPLE: AnnotateTarget = { scope: 'sample', localDate: '2026-08-15', metric: 'heart_rate', sourceId: 'watch', utcMs: 1, n: 1 }
+  const LIST = queryKeys.resource('p1', 'overrides')
+  type Answer = 'conflict' | 'fail' | 'applied' | 'saved'
+
+  /** Answers each override in turn, the last answer standing for the rest, or by what is asked. */
+  function open(target: AnnotateTarget, answers: Answer[] | ((targetKey: string) => Answer), lng = 'en') {
+    const posted: Record<string, unknown>[] = []
+    const others: string[] = []
+    let closed = 0
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
+      if (!String(input).endsWith('/overrides')) { others.push(String(input)); return respond(200, { id: 'x' }) }
+      posted.push(JSON.parse(String(init!.body)) as Record<string, unknown>)
+      const answer = typeof answers === 'function' ? answers(posted.at(-1)!['targetKey'] as string) : answers[Math.min(posted.length, answers.length) - 1]
+      if (answer === 'conflict') return respond(409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } })
+      if (answer === 'fail') return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
+      return respond(200, { id: `o${posted.length}`, affected: { from: '2026-08-15', to: '2026-08-15' }, applied: answer === 'applied' })
+    }) as typeof fetch
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.session(), PERSON)
+    client.setQueryData(LIST, { items: [] })
+    const show = (shown: AnnotateTarget) => act(() => {
+      root?.render(<I18nProvider lng={lng}><QueryClientProvider client={client}>
+        <AnnotatePanel target={shown} onClose={() => { closed += 1 }} />
+      </QueryClientProvider></I18nProvider>)
+    })
+    show(target)
+    const submit = async (reason = 'a feast') => {
+      type(fields()[0]!, reason)
+      click(submitButton())
+      for (let turn = 0; turn < 4; turn += 1) await settle()
+    }
+    return { client, posted, others, show, submit, closed: () => closed }
+  }
+  const alerts = () => [...container!.querySelectorAll('[role="alert"]')].map((node) => node.textContent)
+  const SAVED = 'The exclusion is saved. The numbers behind it have not caught up yet.'
+
+  it.each([
+    ['what the page saw on a day of nutrition', nutrition('c1'), 'c1'], ['none where nothing stood', nutrition(null), null],
+    ['none on another metric, which never gives way to a second one', TARGET, null],
+  ])('names %s', async (_label, target, replaces) => {
+    const { posted, submit, closed } = open(target, ['applied'])
+    await submit()
+    expect(posted).toMatchObject([{ action: 'exclude', replaces }])
+    expect(closed()).toBe(1)
+  })
+
+  it('takes the place of its own exclusion when a better reason follows one that is not applied yet', async () => {
+    const { posted, submit } = open(nutrition('c1'), ['saved'])
+    await submit('a feast')
+    expect(container!.textContent).toContain(SAVED)
+    await submit('a wedding')
+    await submit('a wedding, all day')
+    expect(posted.map(({ reason, replaces }) => [reason, replaces])).toEqual([['a feast', 'c1'], ['a wedding', 'o1'], ['a wedding, all day', 'o2']])
+    expect(alerts()).toEqual([])
+    expect(container!.textContent).toContain(SAVED)
+  })
+
+  it.each([['a day of steps', TARGET], ['a sample', SAMPLE], ['a workout', RUN]])('offers no second exclusion of %s once it is saved, and goes on saying it is', async (_label, target) => {
+    const { posted, submit } = open(target, ['saved'])
+    await submit()
+    const sent = posted.length
+    expect(submitButton().disabled).toBe(true)
+    act(() => { container!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await settle()
+    expect(posted).toHaveLength(sent)
+    expect(container!.textContent).toContain(SAVED)
+    if (target.scope === 'sample') {
+      click(segment('Correct'))
+      type(fieldFor('Corrected value'), '62')
+      expect(submitButton().disabled).toBe(true)
+    }
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'strap was loose')
+    expect(submitButton().disabled).toBe(false)
+    expect(container!.textContent).toContain(SAVED)
+  })
+
+  it.each([
+    ['en', nutrition(null), 'That did not save: this day was already changed, here or on another device. Close this to see what is stored now.'],
+    ['nl', nutrition(null), 'Dat is niet opgeslagen: deze dag was al gewijzigd, hier of op een ander apparaat. Sluit dit venster om te zien wat er nu staat.'],
+    ['en', TARGET, 'That did not save: there is already a correction or exclusion here. Remove it first on the Account page, under “Corrections and exclusions”.'],
+    ['nl', TARGET, 'Dat is niet opgeslagen: hier staat al een correctie of uitsluiting. Verwijder die eerst op de pagina Account, onder “Correcties en uitsluitingen”.'],
+  ])('says on a 409 what to do next, keeps the words and sends nothing more (%s, %o)', async (lng, target, message) => {
+    const { client, posted, submit, closed } = open(target, ['conflict'], lng)
+    await submit('a feast')
+    expect(alerts()).toEqual([message])
+    expect(fields()[0]!.value).toBe('a feast')
+    expect(submitButton().disabled).toBe(true)
+    act(() => { container!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await settle()
+    expect(posted).toHaveLength(1)
+    expect(closed()).toBe(0)
+    expect(client.getQueryState(LIST)?.isInvalidated).toBe(true)
+  })
+
+  it('still takes a note after a 409', async () => {
+    const { others, submit, closed } = open(nutrition(null), ['conflict'])
+    await submit()
+    click(segment('Add a note'))
+    expect(alerts()).toEqual([])
+    type(fieldFor('Note'), 'a feast')
+    click(submitButton())
+    await settle()
+    expect(others).toHaveLength(1)
+    expect(closed()).toBe(1)
+  })
+
+  /** A server that holds one exclusion a copy, and fails the first write of each copy named. */
+  function copies({ excluded = [] as string[], failsOnce = [] as string[], late = [] as string[] }) {
+    const held = new Set(excluded.map((id) => sessionTarget(id)))
+    const failing = new Set(failsOnce.map((id) => sessionTarget(id)))
+    const answer = (key: string): Answer => {
+      if (held.has(key)) return 'conflict'
+      if (failing.delete(key)) return 'fail'
+      held.add(key)
+      return late.some((id) => sessionTarget(id) === key) ? 'saved' : 'applied'
+    }
+    return { held, answer }
+  }
+  const all = (ids: string[]) => new Set(ids.map((id) => sessionTarget(id)))
+
+  it('finishes a workout of which the middle copy failed, though the copies come in another order by then', async () => {
+    const { held, answer } = copies({ failsOnce: ['b'] })
+    const { posted, show, submit, closed } = open(RUN, answer)
+    await submit()
+    expect(posted).toHaveLength(2)
+    expect(alerts()).toEqual(['That did not save. Try again.'])
+    // The page reads the workout again after a write, and the copies still kept come first.
+    show({ scope: 'session', localDate: '2026-08-15', sessionId: 'b', alsoSessionIds: ['c', 'a'] })
+    await submit()
+    expect(held).toEqual(all(['a', 'b', 'c']))
+    expect(alerts()).toEqual([])
+    expect(closed()).toBe(1)
+  })
+
+  it('finishes a workout of two copies whose order is turned round between two tries', async () => {
+    const { held, answer } = copies({ failsOnce: ['b'] })
+    const { show, submit, closed } = open({ scope: 'session', localDate: '2026-08-15', sessionId: 'a', alsoSessionIds: ['b'] }, answer)
+    await submit()
+    show({ scope: 'session', localDate: '2026-08-15', sessionId: 'b', alsoSessionIds: ['a'] })
+    await submit()
+    expect(held).toEqual(all(['a', 'b']))
+    expect(closed()).toBe(1)
+  })
+
+  it.each([['first', 'a'], ['middle', 'b'], ['last', 'c']])('passes by a copy that was excluded before it was opened: the %s', async (_label, id) => {
+    const { held, answer } = copies({ excluded: [id] })
+    const { submit, closed } = open(RUN, answer)
+    await submit()
+    expect(held).toEqual(all(['a', 'b', 'c']))
+    expect(closed()).toBe(1)
+  })
+
+  it('says it is saved, and not that it was refused, when the last copy was excluded already and another is not applied yet', async () => {
+    const { submit, closed } = open(RUN, copies({ excluded: ['c'], late: ['a'] }).answer)
+    await submit()
+    expect(closed()).toBe(0)
+    expect(alerts()).toEqual([])
+    expect(container!.textContent).toContain(SAVED)
+    expect(submitButton().disabled).toBe(true)
+  })
+
+  it.each([
+    ['its one copy', { scope: 'session', localDate: '2026-08-15', sessionId: 'a' } as AnnotateTarget], ['every copy', RUN],
+  ])('says so when %s was excluded elsewhere, since nothing of this was saved', async (_label, target) => {
+    const { submit, closed } = open(target, copies({ excluded: ['a', 'b', 'c'] }).answer)
+    await submit()
+    expect(closed()).toBe(0)
+    expect(alerts()).toEqual([expect.stringContaining('there is already a correction or exclusion here')])
+    expect(submitButton().disabled).toBe(true)
+  })
+
+  it('goes on saying the exclusion is saved when a note after it is not', async () => {
+    const { submit } = open(TARGET, ['saved'])
+    await submit()
+    const answered = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => (
+      init?.method === 'PUT' ? respond(500, { error: { kind: 'internal' } }) : answered(input, init))) as typeof fetch
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'strap was loose')
+    click(submitButton())
+    await settle()
+    expect(alerts()).toEqual(['That did not save. Try again.'])
+    expect(container!.textContent).toContain(SAVED)
+  })
+
+  it('stays open after a second try when an earlier copy is not applied yet', async () => {
+    const { submit, closed } = open(RUN, copies({ late: ['a'], failsOnce: ['b'] }).answer)
+    await submit()
+    await submit()
+    expect(closed()).toBe(0)
+    expect(container!.textContent).toContain(SAVED)
+    expect(submitButton().disabled).toBe(true)
   })
 })
