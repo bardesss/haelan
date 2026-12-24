@@ -56,8 +56,9 @@ const NONE: MetricAnnotations = Object.freeze({
  *
  * Only an `exclude` row reaches `excluded`, and nothing else has a channel of its own: see
  * MetricAnnotations above for why a day scoped correction cannot be written and would draw a false
- * claim if it were. A row that is somehow neither still contributes its `reason` to `annotations`,
- * since a reason a person wrote is theirs whatever the row around it turned out to be.
+ * claim if it were. A day marked complete (`confirm`) is neither, and like any row it still
+ * contributes its `reason` to `annotations`, since a reason a person wrote is theirs whatever the
+ * row around it turned out to be.
  *
  * Called once per page from the one `overrides` query `useAnnotations` already issues, and meant
  * to be memoised there on `overrides.data`: this function is pure, but the Map and every array

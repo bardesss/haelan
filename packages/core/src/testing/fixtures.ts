@@ -14,6 +14,7 @@ import {
 } from '../db/schema/index.ts'
 import type { SessionKind, SampleAgg } from '../db/schema/index.ts'
 import type { Database } from '../db/open.ts'
+import type { OverrideAction } from '../derive/overrides.ts'
 import type { OverrideScope } from '../derive/targetKey.ts'
 import { RawArchive } from '../store/rawArchive.ts'
 import { PeopleStore } from '../store/people.ts'
@@ -259,7 +260,7 @@ export interface SeedOverrideInput {
   personId: string
   scope: OverrideScope
   targetKey: string
-  action?: 'exclude' | 'correct'
+  action?: OverrideAction
   correctedValue?: number
   reason?: string
   createdAtMs?: number

@@ -42,6 +42,13 @@ describe('overridesByMetric', () => {
     expect(entry.annotations).toEqual([{ date: '2026-08-11', text: 'Chest strap read low' }])
   })
 
+  it('never marks a day excluded that was marked complete, but keeps its reason', () => {
+    const map = overridesByMetric([override({
+      targetKey: dayMetricTarget({ localDate: '2026-08-11', metric: 'nutrition' }), action: 'confirm', reason: 'Ate little',
+    })])
+    expect(annotationsFor(map, 'nutrition')).toEqual({ excluded: [], annotations: [{ date: '2026-08-11', text: 'Ate little' }] })
+  })
+
   // `sample` and `session` scoped rows. The panel can write a `sample` row too now (a click on an
   // intraday chart, AnnotatePanel.tsx's own AnnotateTarget), but session rows never come from it,
   // and the /overrides list this reads is not scoped to what one panel writes regardless: a

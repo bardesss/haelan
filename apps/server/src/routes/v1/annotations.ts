@@ -52,7 +52,7 @@ interface WriteResult {
 }
 
 const SCOPES: readonly OverrideScope[] = ['sample', 'session', 'day_metric']
-const ACTIONS = ['exclude', 'correct'] as const
+const ACTIONS = ['exclude', 'correct', 'confirm'] as const
 
 /**
  * Deliberately not SyncRunner's MAX_DERIVE_BATCHES, and deliberately not shared with it. A

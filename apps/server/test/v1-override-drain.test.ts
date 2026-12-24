@@ -134,7 +134,7 @@ function invalidOverrideBody(): fc.Arbitrary<Record<string, unknown>> {
   // Same shape, for action rather than scope: a well formed day_metric target so the refusal is
   // action's alone, not a target the parser would have rejected anyway.
   const unknownAction = fc.string({ minLength: 1, maxLength: 20 })
-    .filter((s) => !(['exclude', 'correct'] as string[]).includes(s))
+    .filter((s) => !(['exclude', 'correct', 'confirm'] as string[]).includes(s))
     .chain((action) => fc.tuple(reasonArb, fc.string({ minLength: 1, maxLength: 10 }))
       .map(([reason, localDate]) => ({
         scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric: 'steps' }), action, reason,

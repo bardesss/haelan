@@ -19,7 +19,7 @@ export type { OverrideScope }
 // (packages/core/src/db/schema/annotations.ts) and the route's own ACTIONS constant
 // (apps/server/src/routes/v1/annotations.ts), neither reachable from a browser bundle, so this
 // one is still mirrored by value rather than by import.
-export type OverrideAction = 'exclude' | 'correct'
+export type OverrideAction = 'exclude' | 'correct' | 'confirm'
 
 // Mirrors the three StoredNote/StoredEvent/StoredOverride rows apps/server/src/routes/v1's three
 // GET handlers send over the wire (packages/core/src/store/{notes,events,overrides}.ts), the same

@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
+import { dayMetricTarget, sampleTarget, schema } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -421,5 +422,103 @@ describe('event and day override writes refuse junk', () => {
     })
     expect(response.statusCode).toBe(400)
     expect(harness.app.haelan.instance.overrides.listFor('p1')).toHaveLength(0)
+  })
+})
+
+describe('marking a day of nutrition complete', () => {
+  const DAY = '2026-08-18'
+  const TARGET = dayMetricTarget({ localDate: DAY, metric: 'nutrition' })
+
+  const send = (h: Harness, token: string, method: 'POST' | 'DELETE', path: string, payload?: Record<string, unknown>) =>
+    h.app.inject({
+      method, url: `/api/v1/p/${path}`, headers: { authorization: `Bearer ${token}`, ...ORIGIN },
+      ...(payload === undefined ? {} : { payload }),
+    })
+  const mark = (h: Harness, token: string, action: string, over: Record<string, unknown> = {}) =>
+    send(h, token, 'POST', 'p1/overrides', { scope: 'day_metric', targetKey: TARGET, action, reason: 'test', ...over })
+  const held = (h: Harness) => h.app.haelan.instance.overrides.listFor('p1').map((row) => row.action)
+
+  /** Every daily row, less the moment it was written. */
+  const dailyRows = (h: Harness) => h.app.haelan.instance.db.select().from(schema.daily).all()
+    .map(({ updatedAtMs: _writtenAt, ...row }) => row)
+    .sort((a, b) => `${a.metric} ${a.source}`.localeCompare(`${b.metric} ${b.source}`))
+
+  async function withLunch(): Promise<{ h: Harness, token: string }> {
+    const h = await withServer(); harness = h
+    const token = await h.signIn()
+    const uploaded = await send(h, token, 'POST', 'p1/ingest/nutrition-log', {
+      dataPoints: [{
+        name: 'hc-food-1',
+        nutritionLog: {
+          interval: {
+            startTime: `${DAY}T10:00:00Z`, startUtcOffset: '7200s', endTime: `${DAY}T10:01:00Z`, endUtcOffset: '7200s',
+          },
+          energy: { kcal: 420 }, mealType: 'LUNCH',
+        },
+      }],
+    })
+    expect(uploaded.statusCode).toBe(200)
+    return { h, token }
+  }
+
+  it('stores it, lists it and changes no daily row', async () => {
+    const { h, token } = await withLunch()
+    const before = dailyRows(h)
+    expect(before.map((row) => row.metric)).toContain('nutrition')
+    const response = await mark(h, token, 'confirm')
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ affected: { from: DAY, to: DAY }, applied: true })
+    expect(dailyRows(h)).toEqual(before)
+    expect((await get(h, token, '/overrides')).json().items).toEqual([{
+      id: response.json().id, scope: 'day_metric', targetKey: TARGET, action: 'confirm', correctedValue: null, reason: 'test',
+    }])
+  })
+
+  it('gives way to an exclusion, and the figures come back unconfirmed when that is removed', async () => {
+    const { h, token } = await withLunch()
+    const before = dailyRows(h)
+    expect((await mark(h, token, 'confirm')).statusCode).toBe(200)
+    const excluded = await mark(h, token, 'exclude')
+    expect(excluded.statusCode).toBe(200)
+    expect(held(h)).toEqual(['exclude'])
+    expect(dailyRows(h)).toEqual([])
+    const removed = await send(h, token, 'DELETE', `p1/overrides/${excluded.json().id}`)
+    expect(removed.statusCode).toBe(200)
+    expect(dailyRows(h)).toEqual(before)
+    expect(held(h)).toEqual([])
+  })
+
+  it('takes the place of an exclusion, and the figures come back', async () => {
+    const { h, token } = await withLunch()
+    const before = dailyRows(h)
+    await mark(h, token, 'exclude')
+    expect(dailyRows(h)).toEqual([])
+    expect((await mark(h, token, 'confirm')).statusCode).toBe(200)
+    expect(held(h)).toEqual(['confirm'])
+    expect(dailyRows(h)).toEqual(before)
+  })
+
+  it.each([
+    ['on steps', { targetKey: dayMetricTarget({ localDate: DAY, metric: 'steps' }) }],
+    ['on a sample', { scope: 'sample', targetKey: sampleTarget({ source: 'watch', metric: 'nutrition', utcMs: 0 }) }],
+    ['with a corrected value', { correctedValue: 1850 }],
+  ])('answers 400 for a confirmation %s, and stores nothing', async (_label, over) => {
+    harness = await withServer(); const token = await harness.signIn()
+    const response = await mark(harness, token, 'confirm', over)
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error.kind).toBe('config')
+    expect(response.json().error.message).toContain('a confirming override')
+    expect(held(harness)).toEqual([])
+  })
+
+  it("cannot be done to another person's day", async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    await harness.addPerson({ id: 'p2', displayName: 'Someone else', username: 'other' })
+    const response = await send(harness, token, 'POST', 'p2/overrides', {
+      scope: 'day_metric', targetKey: TARGET, action: 'confirm', reason: 'test',
+    })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toMatchObject({ error: { code: 'not_your_person' } })
+    expect(harness.app.haelan.instance.overrides.listFor('p2')).toEqual([])
   })
 })

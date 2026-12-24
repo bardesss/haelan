@@ -2055,7 +2055,8 @@
       },
       "action": {
         "exclude": "Exclude",
-        "correct": "Correct"
+        "correct": "Correct",
+        "confirm": "Marked as complete"
       },
       "correctedTo": "Correct to {{value}}",
       "remove": "Remove",

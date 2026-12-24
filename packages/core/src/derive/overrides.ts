@@ -8,10 +8,16 @@ import type { DailyRow, SampleLike } from './rollup.ts'
  * restores the original value exactly because the original value was never overwritten.
  */
 
+/**
+ * `confirm` says a day's food log was complete. It changes no figure, so everything here asks for
+ * `exclude` or `correct` by name and never takes one for the absence of the other.
+ */
+export type OverrideAction = 'exclude' | 'correct' | 'confirm'
+
 export interface OverrideLike {
   scope: OverrideScope
   targetKey: string
-  action: 'exclude' | 'correct'
+  action: OverrideAction
   correctedValue: number | null
 }
 
@@ -46,7 +52,7 @@ export function applyToSamples(
     // A correction carrying no value is not an exclusion. Assigning the null would leave the row
     // present with nothing in it, which reads downstream as a device that observed nothing, so
     // the reading stands until somebody says what it should be instead.
-    if (override.correctedValue === null) { out.push(row); continue }
+    if (override.action !== 'correct' || override.correctedValue === null) { out.push(row); continue }
     // Every aggregate of the minute takes the corrected reading, for the same reason the key
     // carries no agg: the person corrected a reading, not one of its three summaries.
     out.push({ ...row, value: override.correctedValue })
