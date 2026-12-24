@@ -94,7 +94,7 @@ describe('the hero', () => {
   it('draws the striped bars of a period without a figure', () => {
     draw(NUTRITION_ALL_PARTLY)
     expect(seen('.detail-hero-value')).toEqual([])
-    expect(seen('.workout-hero-line')).toEqual(['Every logged day looks partly logged'])
+    expect(seen('.workout-hero-line')).toEqual(['Every finished day with food looks partly logged'])
     expect(chart()).not.toBeNull()
   })
 

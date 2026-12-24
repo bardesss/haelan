@@ -299,7 +299,7 @@ describe('the states', () => {
     ['nothing in the period', NUTRITION_NOTHING, 'Nothing logged this month. Last logged: Sat, Nov 14'],
     ['only a drink today', NUTRITION_ONLY_DRINK_TODAY, 'No finished day yet'],
     ['only food today', NUTRITION_ONLY_TODAY, 'No finished day yet'],
-    ['every day partly logged', NUTRITION_ALL_PARTLY, 'Every logged day looks partly logged'],
+    ['every day partly logged', NUTRITION_ALL_PARTLY, 'Every finished day with food looks partly logged'],
     ['the only day excluded', { ...NUTRITION_NOTHING, log: [{ localDate: '2026-12-11', kcal: null, entries: 4, state: 'excluded', overrideId: 'x' }] },
       'The only finished day with food is excluded, so there is no average'],
   ])('says why there is no figure: %s', async (_name, period, said) => {
