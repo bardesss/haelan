@@ -145,6 +145,14 @@ describe('foodAttrsOf', () => {
     })).toMatchObject({ kcal: 0, nutrients: { TOTAL_FAT: 0, SUGAR: 1.5 } })
   })
 
+  it('reads an amount of only spaces as missing, not as a measured zero', () => {
+    expect(foodAttrsOf({
+      energy: { kcal: ' ' }, totalFat: { grams: '  ' },
+      nutrients: [{ nutrient: 'SUGAR', quantity: { grams: '\t' } }],
+    })).toMatchObject({ kcal: null, nutrients: {} })
+    expect(foodAttrsFrom('{"kcal":" ","nutrients":{"SUGAR":" "}}')).toMatchObject({ kcal: null, nutrients: {} })
+  })
+
   it('takes carbohydrates from their own field, else from the list, and total fat from its field only', () => {
     const nutrients = [
       { nutrient: 'CARBOHYDRATES', quantity: { grams: 40 } },

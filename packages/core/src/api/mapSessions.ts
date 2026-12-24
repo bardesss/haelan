@@ -138,6 +138,9 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
     } else if (kind === 'food') {
       // The foods of one meal can share a start, so the start alone would keep only the last of
       // them. Their order in the body tells them apart, and is the same when the body is replayed.
+      // Two that arrive in two bodies do share an id, and the later one stands. Accepted: both
+      // senders are expected to name their entries, and an id made from the content would count an
+      // edited entry twice.
       const position = unnamedFoodsAt.get(start.utcMs) ?? 0
       unnamedFoodsAt.set(start.utcMs, position + 1)
       externalId = `${t.id}:${start.utcMs}:${position}`

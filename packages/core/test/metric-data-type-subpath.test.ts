@@ -13,7 +13,8 @@ import { DATA_TYPES } from '../src/api/catalogue.ts'
 // reads SLEEP_METRICS off derive/metrics.ts, which metrics-subpath.test.ts already established
 // imports only nutrients.ts, for the sleep and exercise families the catalogue cannot answer for
 // at all (see metricDataType.ts's own comment on why those are named by hand), and FOOD_METRICS off
-// nutrients.ts, which imports nothing. Three safe hops rather than one, but all still nowhere near better-sqlite3 or @node-rs/argon2.
+// nutrients.ts, which imports nothing. Three safe hops rather than one, but all still nowhere near
+// better-sqlite3 or @node-rs/argon2.
 
 const SUBPATH = './metric-data-type'
 const TARGET = './src/api/metricDataType.ts'

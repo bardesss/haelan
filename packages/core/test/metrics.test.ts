@@ -88,6 +88,7 @@ describe('the metric catalogue', () => {
     // that cannot exist.
     expect(METRICS['sleep']).toBeUndefined()
     expect(METRICS['exercise']).toBeUndefined()
+    expect(METRICS['nutrition_log']).toBeUndefined()
   })
 
   // A unit that disagrees with the data type it came from is worse than no unit: a chart would

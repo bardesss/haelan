@@ -18,6 +18,8 @@ const textOf = (node: unknown): string | null =>
 
 // Nobody eats a negative amount, so one is unreadable rather than something to subtract from a day.
 function amountOf(node: unknown): number | null {
+  // Number(' ') is 0, which would read as a measured zero.
+  if (typeof node === 'string' && node.trim() === '') return null
   const amount = parseNumeric(node)
   return amount !== null && amount >= 0 ? amount : null
 }
