@@ -77,7 +77,6 @@ export class OverrideStore {
 
   #dropReplaced(tx: DbOrTx, input: PutOverrideInput): void {
     const isReplaceable = input.scope === 'day_metric' && parseDayMetricTarget(input.targetKey).metric === CONFIRMABLE
-    const expected = input.replaces === undefined && !isReplaceable ? null : input.replaces
     // Compared parsed, because a key is stored as it was sent: other spacing or field order is
     // the same day under a text the unique index does not recognise.
     const target = canonicalKey(input.scope, input.targetKey)
@@ -86,7 +85,8 @@ export class OverrideStore {
       .filter((row) => canonicalKey(input.scope, row.targetKey) === target)
     // Inside the write's own transaction, so nothing can be stored between this and the insert.
     // One id cannot stand for a day held twice under two spellings, so that is refused as well.
-    if (expected !== undefined && (held.length > 1 || (held[0]?.id ?? null) !== expected)) {
+    const isOther = input.replaces !== undefined && (held.length > 1 || (held[0]?.id ?? null) !== input.replaces)
+    if (isOther || (!isReplaceable && held.length > 0)) {
       throw new OverrideChangedError('the override stored here is not the one this would replace')
     }
     if (!isReplaceable) return

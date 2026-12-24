@@ -381,9 +381,11 @@ describe('OverrideStore', () => {
     ['a sample', { scope: 'sample', targetKey: sampleTarget({ source: 'watch', metric: 'heart_rate', utcMs: NINE_AM }) }],
     ['a session', { scope: 'session', targetKey: sessionTarget('run-1') }],
   ] as const)('says that %s changed when no override was expected on it', (_label, target) => {
-    const exclude = () => store.put({ personId: 'p1', ...target, action: 'exclude', reason: 'r', nowMs: 1, replaces: null })
+    const exclude = (replaces: string | null = null) => store.put({ personId: 'p1', ...target, action: 'exclude', reason: 'r', nowMs: 1, replaces })
     const id = exclude()
-    expect(exclude).toThrow(OverrideChangedError)
+    expect(() => exclude()).toThrow(OverrideChangedError)
+    // Naming it does not help either: nothing gives way there.
+    expect(() => exclude(id)).toThrow(OverrideChangedError)
     expect(store.listFor('p1').map((row) => row.id)).toEqual([id])
   })
 
