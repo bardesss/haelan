@@ -538,6 +538,78 @@ describe('the dialog', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  it('goes back to the action that holds the text, so that the line names the right button', async () => {
+    await opened(SAMPLE)
+    const current = () => noteDialog()!.querySelector('.segment[aria-pressed="true"]')!.textContent
+    for (const [holds, field] of [['Exclude', 'Reason'], ['Correct', 'Reason'], ['Correct', 'Corrected value']] as const) {
+      click(segment(holds))
+      type(fieldFor(field), '58')
+      click(segment('Add a note'))
+      act(() => { fieldFor('Note').focus() })
+      pressEscape()
+      expect(current()).toBe(holds)
+      expect(fieldFor(field).value).toBe('58')
+      expect(status()).toMatch(/^Not saved yet\./)
+      // The field it was in has gone with the other action.
+      expect(document.activeElement).toBe(noteDialog()!.querySelector('h2'))
+      click(segment('Add an event'))
+      expect(status()).toBe('')
+      click(segment(holds))
+      type(fieldFor(field), '')
+    }
+  })
+
+  it('stays with the action in view when that holds text of its own', async () => {
+    await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'by train')
+    pressEscape()
+    expect(fieldFor('Note').value).toBe('by train')
+    expect(status()).toMatch(/^Not saved yet\./)
+  })
+
+  it.each([['refused', 409, {}], ['saved with another reason', 200, { id: 'o1', affected: null, applied: false }]])(
+    'names no button to save with once the exclusion is %s', async (_name, code, body) => {
+      await opened()
+      globalThis.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? respond(200, { items: [] })
+        : respond(code, code === 409 ? { error: { kind: 'conflict', code: 'override_changed', message: 'x' } } : body))) as typeof fetch
+      type(fieldFor('Reason'), 'on holiday')
+      click(submitButton())
+      await settle()
+      if (code === 200) type(fieldFor('Reason'), 'at home')
+      pressEscape()
+      expect(noteDialog()).not.toBeNull()
+      expect(submitButton().disabled).toBe(true)
+      expect(status()).toBe('Your text is still here and not saved. Close with ×.')
+    })
+
+  it('stays busy from one copy of a workout to the next', async () => {
+    await opened({ scope: 'session', localDate: '2026-08-15', sessionId: 'a', alsoSessionIds: ['b'] })
+    const answers: ((response: Response) => void)[] = []
+    globalThis.fetch = ((_: RequestInfo | URL, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? Promise.resolve(respond(200, { items: [] }))
+      : new Promise<Response>((resolve) => { answers.push(resolve) }))) as typeof fetch
+    type(fieldFor('Reason'), 'recorded twice')
+    act(() => { submitButton().focus() })
+    click(submitButton())
+    await settle()
+    const seen: (string | null)[] = []
+    const watch = new MutationObserver((changes) => { for (const change of changes) seen.push((change.target as Element).getAttribute('aria-disabled')) })
+    watch.observe(submitButton(), { attributes: true, attributeFilter: ['aria-disabled'] })
+    answers[0]!(respond(200, { id: 'o1', affected: null, applied: true }))
+    await settle()
+    expect(answers).toHaveLength(2)
+    expect(seen).toEqual([])
+    click(submitButton())
+    await settle()
+    expect(answers).toHaveLength(2)
+    expect(document.activeElement).toBe(submitButton())
+    watch.disconnect()
+    answers[1]!(respond(200, { id: 'o2', affected: null, applied: true }))
+    await settle()
+    expect(noteDialog()).toBeNull()
+  })
+
   // The page behind stops scrolling meanwhile, and would grow by the width of its scrollbar.
   it('keeps the room of the page\'s scrollbar only while it is open', async () => {
     const page = document.documentElement
@@ -545,6 +617,17 @@ describe('the dialog', () => {
     expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('stable')
     pressEscape()
     expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('')
+  })
+
+  it('keeps that room under StrictMode too, though its second run finds the scrollbar gone', async () => {
+    const page = document.documentElement
+    Object.defineProperty(page, 'clientWidth', { configurable: true, get: () => window.innerWidth - (noteDialog() === null ? 15 : 0) })
+    try {
+      await opened(TARGET, null, (node) => <StrictMode>{node}</StrictMode>)
+      expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('stable')
+      pressEscape()
+      expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('')
+    } finally { Reflect.deleteProperty(page, 'clientWidth') }
   })
 
   it('leaves the focus on the button that saves, which does nothing twice, and through a failure', async () => {

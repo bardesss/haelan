@@ -1775,6 +1775,7 @@
     "saving": "Bezig met opslaan",
     "saveFailed": "Dat is niet opgeslagen. Probeer het opnieuw.",
     "notSaved": "Nog niet opgeslagen. Sla het op met de knop hieronder, of sluit met ×.",
+    "notSavedClose": "Je tekst staat er nog en is niet opgeslagen. Sluit met ×.",
     "changedElsewhere": "Dat is niet opgeslagen: het was al gewijzigd, hier of op een ander apparaat.",
     "dayChanged": "Dat is niet opgeslagen: deze dag was al gewijzigd, hier of op een ander apparaat. Sluit dit venster om te zien wat er nu staat.",
     "alreadyCorrected": "Dat is niet opgeslagen: hier staat al een correctie of uitsluiting. Verwijder die eerst op de pagina {{page}}, onder “{{list}}”.",

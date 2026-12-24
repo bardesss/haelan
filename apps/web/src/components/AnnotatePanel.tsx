@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
 import { isOverrideChanged, useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
@@ -180,27 +181,43 @@ export function AnnotatePanel({ target, words, onClose }: {
     if (window.innerWidth > page.clientWidth) page.style.setProperty('scrollbar-gutter', 'stable')
     if (dialog.current?.open === false) dialog.current.showModal()
     heading.current?.focus({ preventScroll: true })
-    return () => { page.style.removeProperty('scrollbar-gutter') }
   }, [])
   useEffect(() => {
     const element = dialog.current
-    // Still on the page only when StrictMode runs its effects twice.
-    return () => { if (element?.isConnected !== true) giveFocusBack() }
+    return () => {
+      // Still on the page only when StrictMode runs its effects twice.
+      if (element?.isConnected === true) return
+      document.documentElement.style.removeProperty('scrollbar-gutter')
+      giveFocusBack()
+    }
   }, [giveFocusBack])
 
   // Text a close would lose. Not what is stored already: the day's note as it was, or the reason and
   // the value of a write that is saved and waits for its numbers.
-  const hasUnsavedText = (reason.trim() !== '' && reason !== saved?.reason)
-    || (correctedValue !== '' && correctedValue !== saved?.value)
-    || (noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== existingNote?.body)
-    || `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== `${target.localDate}T12:00`
+  const isReasonUnsaved = reason.trim() !== '' && reason !== saved?.reason
+  const isValueUnsaved = correctedValue !== '' && correctedValue !== saved?.value
+  const holdsText: Record<Action, boolean> = {
+    // The reason belongs to both, a value only to a correction.
+    exclude: isReasonUnsaved && !isValueUnsaved,
+    correct: isReasonUnsaved || isValueUnsaved,
+    note: noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== existingNote?.body,
+    event: `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== `${target.localDate}T12:00`,
+  }
+  const lastTypedIn = useRef(action)
+  const hasUnsavedText = actions.some((candidate) => holdsText[candidate])
 
   // Escape and a press outside belong to the text first, as in PresetEditor, but leave it as it is:
   // this can be sentences, not one word. The focus stays put too: on the close button, the next space
   // would lose the text after all.
   const [saysUnsaved, setSaysUnsaved] = useState(false)
   const keepOpen = () => {
-    setSaysUnsaved(true)
+    // Where the text is, since the line about it speaks of the button below. The action in view first.
+    const textAt = [action, lastTypedIn.current, ...actions].find((candidate) => holdsText[candidate])
+    // At once, as the field that has the focus can go with the action it belongs to.
+    flushSync(() => {
+      setSaysUnsaved(true)
+      if (textAt !== undefined) setAction(textAt)
+    })
     if (document.activeElement === dialog.current || dialog.current?.contains(document.activeElement) !== true) heading.current?.focus({ preventScroll: true })
   }
   // On the document, as a press on the dialog's own ground can leave the focus on nothing. The key and not
@@ -214,7 +231,7 @@ export function AnnotatePanel({ target, words, onClose }: {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [hasUnsavedText])
+  })
 
   const pressedOutside = useRef(false)
 
@@ -333,7 +350,7 @@ export function AnnotatePanel({ target, words, onClose }: {
               type="button"
               className="segment"
               aria-pressed={candidate === action}
-              onClick={() => setAction(candidate)}
+              onClick={() => { setAction(candidate); setSaysUnsaved(false) }}
             >
               {actionLabel(candidate)}
             </button>
@@ -349,7 +366,7 @@ export function AnnotatePanel({ target, words, onClose }: {
           </p>
         )}
 
-        <form onSubmit={submit} onChange={() => setSaysUnsaved(false)}>
+        <form onSubmit={submit} onChange={() => { lastTypedIn.current = action; setSaysUnsaved(false) }}>
           {(action === 'exclude' || action === 'correct') && (
             <label className="field">
               <span className="label">{t('annotate.reasonLabel')}</span>
@@ -420,7 +437,11 @@ export function AnnotatePanel({ target, words, onClose }: {
           )}
 
           <div role="status">
-            {saysUnsaved && hasUnsavedText && <p className="annotate-note">{t('annotate.notSaved')}</p>}
+            {saysUnsaved && hasUnsavedText && (
+              <p className="annotate-note">
+                {isDone && (action === 'exclude' || action === 'correct') ? t('annotate.notSavedClose') : t('annotate.notSaved')}
+              </p>
+            )}
           </div>
 
           <div className="form-actions">
