@@ -12,7 +12,7 @@ import { ChartFigure } from '../src/charts/ChartFigure.js'
 import { WeightChart } from '../src/charts/WeightChart.js'
 import { periodAxisLabels } from '../src/charts/barAxis.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
-import { formatLocalDate } from '../src/format.js'
+import { pointName } from '../src/charts/pointName.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
 
@@ -87,7 +87,7 @@ describe('the day a weigh-in opens and the day its tooltip names', () => {
       clicks++
       expect(opened).toHaveLength(1)
       expect(weights.has(opened[0]!)).toBe(true)
-      expect(tooltip()).toBe(opened[0])
+      expect(tooltip()).toBe(pointName({ date: opened[0]! }, 'en'))
     }
     expect(clicks).toBeGreaterThan(10)
   })
@@ -98,7 +98,7 @@ describe('the day a weigh-in opens and the day its tooltip names', () => {
     for (const [x, y] of across()) for (const beside of [0, 12]) {
       await press(x, y - beside)
       if (tooltip() === '') continue
-      expect(control().textContent).toContain(formatLocalDate(tooltip(), 'en'))
+      expect(control().textContent).toContain(tooltip())
     }
     await press(...at(20, 80_000))
     act(() => { control().click() })
@@ -115,7 +115,7 @@ describe('the day a weigh-in opens and the day its tooltip names', () => {
       await press(at(300, 80_000)[0], 199)
       expect(control().textContent).toContain('Jan 21')
       await press(at(shown === '' ? 300 : YEAR.indexOf(shown), 80_000)[0], 150)
-      expect(tooltip()).toBe(shown)
+      expect(tooltip()).toBe(shown === '' ? '' : pointName({ date: shown }, 'en'))
       expect(control().disabled).toBe(true)
     })
 
@@ -125,7 +125,7 @@ describe('the day a weigh-in opens and the day its tooltip names', () => {
     const [x] = at(21, 80_000)
     await press(x + 0.9, 60)
     expect(opened).toEqual(['2026-01-22'])
-    expect(tooltip()).toBe('2026-01-22')
+    expect(tooltip()).toBe('Jan 22, 2026')
   })
 })
 
