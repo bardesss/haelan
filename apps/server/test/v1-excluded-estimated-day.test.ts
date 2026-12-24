@@ -82,15 +82,15 @@ describe('excluding a weigh-in', () => {
     const read = async () => (await send('GET', `/weight/period?range=week&anchor=${DAY}`)).json()
     const before = await read()
     expect(before.readings).toEqual([
-      { localDate: OTHER, weight: 80_600, bodyFat: 26, excludedBy: null },
-      { localDate: DAY, weight: 80_000, bodyFat: 25, excludedBy: null },
+      { localDate: OTHER, weight: 80_600, bodyFat: 26, excludedBy: null, bodyFatExcludedBy: null },
+      { localDate: DAY, weight: 80_000, bodyFat: 25, excludedBy: null, bodyFatExcludedBy: null },
     ])
     const id = await exclude('weight')
     const after = await read()
     // The day stays listed with the override that emptied it; its body fat goes with the weigh-in.
     expect(after.readings).toEqual([
-      { localDate: OTHER, weight: 80_600, bodyFat: 26, excludedBy: null },
-      { localDate: DAY, weight: null, bodyFat: null, excludedBy: id },
+      { localDate: OTHER, weight: 80_600, bodyFat: 26, excludedBy: null, bodyFatExcludedBy: null },
+      { localDate: DAY, weight: null, bodyFat: null, excludedBy: id, bodyFatExcludedBy: null },
     ])
     expect(after.weight.points.map((p: { localDate: string }) => p.localDate)).toEqual([OTHER])
     expect(after.parts[0].points.map((p: { localDate: string }) => p.localDate)).toEqual([OTHER])
