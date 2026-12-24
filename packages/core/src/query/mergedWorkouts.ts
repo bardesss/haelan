@@ -1,5 +1,7 @@
 import type { DbOrTx } from '../db/open.ts'
 import { groupSessions, DEFAULT_OVERLAP_RATIO } from '../derive/sessionOverlap.ts'
+import { splitWorkouts } from '../derive/workoutSessions.ts'
+import { countsAsWorkout } from '../api/exerciseCategory.ts'
 import type { Priority } from '../derive/priority.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
@@ -41,6 +43,11 @@ import type { WorkoutSession } from './sessions.ts'
  * where it is read (readWorkoutRoute walks `[id, ...alternateIds]`; cardio load and splits read
  * the merged attrs).
  *
+ * **Not a workout.** A sauna or a train journey (countsAsWorkout) is listed like any session but
+ * grouped apart from the workouts, through the split the count uses (splitWorkouts), so it neither
+ * swallows a walk nor lends it a distance. The phone's unnamed copy of one is the same event, and
+ * the merged session carries the name whichever source ranks first.
+ *
  * **Filling.** A workout with no metricsSummary left after merging is a phone copy whose Google copy
  * has not arrived; the two readers below fill it from its own samples (fillFromSamples.ts), after
  * the merge, so a Google value always wins, and only when the caller asks (`fill`): a read that
@@ -63,11 +70,16 @@ export interface MergeRule {
  */
 export function mergeWorkouts(list: readonly WorkoutSession[], rule: MergeRule): WorkoutSession[] {
   const byId = new Map(list.map((s) => [s.id, s]))
-  const groups = groupSessions({
-    sessions: list.map((s) => ({ id: s.id, sourceId: s.sourceId, kind: s.kind, startMs: s.startMs, endMs: s.endMs })),
-    priority: rule.priority,
-    overlapRatio: rule.overlapRatio,
-  })
+  const { workouts, others } = splitWorkouts(
+    list.map((s) => ({
+      id: s.id, sourceId: s.sourceId, kind: s.kind, startMs: s.startMs, endMs: s.endMs,
+      exerciseType: s.kind === 'exercise' ? typeOf(s) : null,
+    })),
+    rule.overlapRatio,
+  )
+  const groups = [workouts, others].flatMap((sessions) => groupSessions({
+    sessions, priority: rule.priority, overlapRatio: rule.overlapRatio,
+  }))
 
   const merged = groups.map((group) => {
     const ranked = [group.primary, ...group.alternates].map((member) => byId.get(member.id)!)
@@ -79,10 +91,15 @@ export function mergeWorkouts(list: readonly WorkoutSession[], rule: MergeRule):
   return merged.sort((a, b) => a.startMs - b.startMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
+const typeOf = (session: WorkoutSession) => workoutSummary(session.attrs).exerciseType
+
 function mergeGroup(members: readonly WorkoutSession[]): WorkoutSession {
   const primary = members[0]!
   if (members.length === 1) return primary
-  const attrs = enrichAttrs(members.map((m) => m.attrs))
+  const merged = enrichAttrs(members.map((m) => m.attrs))
+  // An excluded sauna names nothing for a copy that was kept: derivation drops it before it splits.
+  const named = members.find((m) => !countsAsWorkout(typeOf(m)) && (!m.excluded || primary.excluded))
+  const attrs = named !== undefined && isRecord(merged) ? { ...merged, exerciseType: typeOf(named) } : merged
   return {
     ...primary,
     attrs,

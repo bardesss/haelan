@@ -455,8 +455,15 @@ describe('the Activity page: the workouts', () => {
       .toBe(`newest first · 9 workouts this month, 16h${NB}01m together · excluded workouts do not count`)
     expect(workoutRows()).toHaveLength(7)
     expect(workoutRows()[0]!.querySelector('.session-row-detail')?.textContent).toMatch(/^Sat, Aug 29 · /)
-    expect(showAll().textContent).toBe('Show all 10 workouts')
+    expect(showAll().textContent).toBe('Show all 10 activities')
     expect(card.querySelector('.activity-workout-filter')).toBeNull()
+  })
+
+  it('says under a sauna, and under nothing else, that it does not count as a workout', async () => {
+    const [first, ...rest] = ACTIVITY_PERIOD_MONTH.workouts
+    await renderAt(MONTH_URL, { period: month({ workouts: [{ ...first!, type: 'SAUNA', excluded: false }, ...rest] }) })
+    expect(workoutRows()[0]!.querySelector('.session-row-uncounted')?.textContent).toBe('Does not count as a workout')
+    expect(cardFor('Workouts')!.querySelectorAll('.session-row-uncounted')).toHaveLength(1)
   })
 
   // A row the phone's samples filled (the server's `filled`) says so once; the watch's own say nothing.

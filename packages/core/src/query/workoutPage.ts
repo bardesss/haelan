@@ -25,7 +25,7 @@ import type { SessionForRecords, SessionRecord, SessionRecordKind } from '../api
 import { routeSignature, sameRoute as onSameRoute } from '../api/routeMatch.ts'
 import { effortDistancesOf, effortSeconds, fastestEffortsAlong } from '../api/fastestEfforts.ts'
 import type { Effort, Efforts } from '../api/fastestEfforts.ts'
-import { countsForDistanceRecords, exerciseCategory, isIndoor, RATE_FIGURES, rateOf } from '../api/exerciseCategory.ts'
+import { countsAsWorkout, countsForDistanceRecords, exerciseCategory, isIndoor, RATE_FIGURES, rateOf } from '../api/exerciseCategory.ts'
 import type { ExerciseCategory } from '../api/exerciseCategory.ts'
 import { categoryOf, exerciseTypeOf } from './workoutDerived.ts'
 import type { RoutePoint, RouteSummary } from './workoutDerived.ts'
@@ -583,8 +583,10 @@ function recordsOf(
 
 // Answers: every best this category keeps, from its records; the three every category's page may
 // read present even where the category keeps none, as null.
-function bestOf(category: ExerciseCategory, records: readonly SessionRecord[]): WorkoutPage['best'] {
+function bestOf(category: ExerciseCategory, exerciseType: string | null, records: readonly SessionRecord[]): WorkoutPage['best'] {
   const best: WorkoutPage['best'] = { longest: null, furthest: null, 'most-climb': null }
+  // A sauna holds no record, and a workout's best says nothing about it.
+  if (!countsAsWorkout(exerciseType)) return best
   for (const kind of RECORD_KINDS_BY_CATEGORY[category]) best[kind] = refOf(records, kind)
   return best
 }
@@ -758,7 +760,7 @@ export function readWorkoutPage(q: PersonQuery, input: WorkoutPageInput): Workou
     rank: rankOf(hero, subject, window, comparison, filled),
     previous: previousOf(session, candidates),
     // The Records best, so it may be a session done after this one.
-    best: bestOf(category, records),
+    best: bestOf(category, exerciseType, records),
     day: dayOf(q, session, input, dayCtx),
     after: afterOf(q, session, input),
     heartRateRecovery: heartRateRecoveryOf(q, subject, window),

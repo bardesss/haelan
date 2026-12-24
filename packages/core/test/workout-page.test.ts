@@ -1280,3 +1280,16 @@ describe('PersonQuery.workoutPage', () => {
     expect(q().workoutPage({ sessionId: 'subject', today: TODAY, nowMs: 0 })?.sessionId).toBe('subject')
   })
 })
+
+describe('a session that is not a workout', () => {
+  it('opens beside the earlier ones of its type, with no best and none taken from a workout', () => {
+    seedWorkout('yoga', '2026-09-01', 'YOGA', {}, { minutes: 60 })
+    seedWorkout('sauna-1', '2026-09-02', 'SAUNA', {}, { minutes: 90 })
+    seedWorkout('sauna-2', SUBJECT_DATE, 'SAUNA', {}, { minutes: 20 })
+    const page = readWorkoutPage(q(), input('sauna-2'))!
+    expect(page.exerciseType).toBe('SAUNA')
+    expect(page.previous?.sessionId).toBe('sauna-1')
+    expect(page.best.longest).toBeNull()
+    expect(readWorkoutPage(q(), input('yoga'))!.best.longest?.sessionId).toBe('yoga')
+  })
+})

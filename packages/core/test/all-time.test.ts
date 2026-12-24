@@ -511,3 +511,16 @@ describe('readAllTime session records over merged workouts', () => {
     expect(readAllTime(test.db, 'p1').sessionRecords).toEqual([])
   })
 })
+
+describe('readAllTime, sessions that are not a workout', () => {
+  it('holds no record for them and leaves them out of the workout milestones', () => {
+    insertSession({ kind: 'exercise', localDate: '2026-01-01', id: 'train', minutes: 180, attrs: { exerciseType: 'TRAIN_TRAVEL' } })
+    for (let i = 0; i < 50; i += 1) {
+      insertSession({ kind: 'exercise', localDate: i === 49 ? '2026-03-01' : '2026-02-01', id: `yoga-${i}`, minutes: 30, attrs: { exerciseType: 'YOGA' } })
+    }
+    const { sessionRecords, milestones } = readAllTime(test.db, 'p1')
+    expect(sessionRecords.map((r) => [r.kind, r.exerciseType])).toEqual([['longest', 'YOGA']])
+    expect(milestones.filter((m) => 'metric' in m && m.metric === 'exercise').map((m) => [m.kind, m.localDate]))
+      .toEqual([['first', '2026-02-01'], ['count', '2026-03-01']])
+  })
+})

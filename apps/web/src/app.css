@@ -1956,8 +1956,9 @@ button.week-bar-slot { cursor: pointer; }
    "this text is gone" and the reason is the opposite, the one line explaining why. */
 .session-row-excluded { color: var(--text-faint); text-decoration: line-through; }
 .session-row-excluded-reason { font-size: var(--font-size-xs); color: var(--text-faint); text-decoration: none; margin-top: var(--space-1); }
-/* A row the phone's samples filled, said once under the figures it covers, aligned with them. */
-.session-row-filled {
+/* A row the phone's samples filled, said once under the figures it covers, aligned with them; and one
+   that is not a workout, said the same way. */
+.session-row-filled, .session-row-uncounted {
   font-size: var(--font-size-xs); color: var(--text-faint);
   margin-top: var(--space-1); padding-left: calc(18px + var(--space-3));
 }

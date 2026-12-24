@@ -275,6 +275,15 @@ describe('explain, kind day', () => {
     expect(answer.finding).toContain('A workout (running) was recorded that day.')
   })
 
+  it('does not call a sauna a workout beside more steps than usual', () => {
+    seed({ on: { steps: 20000 } })
+    const start = Date.parse(`${D}T07:00:00Z`)
+    insertSession(test.db, 'sauna', 'robin', 'watch', 'exercise', start, start + H, D, { exerciseType: 'SAUNA' })
+    const answer = explain()
+    expect(answer.evidence.away).toBe('steps')
+    expect(answer.stoppedAt).not.toBe('workoutThatDay')
+  })
+
   describe('a stretch of HRV away from its usual', () => {
     const RUN = { side: 'below', days: 9, capped: false, since: '2026-08-12', sideNights: 7, weekReadings: 7, filledDays: 0 }
 

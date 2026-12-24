@@ -3,10 +3,11 @@ import { LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { ConfigError } from '@haelan/core'
 import type { PersonQuery } from '@haelan/core'
 import { workoutSummary, workoutDetail } from '@haelan/core/workout-summary'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import type { Tool } from '../contract.ts'
 import { budgetFor, defineTool, summaryOf, untrusted, DEFAULT_INTRADAY_POINTS, REDUCTION, SUMMARY, UNTRUSTED } from '../contract.ts'
 
-// The eight fields workoutSummary reads, repeated on both tools: get_workouts is the list a
+// The fields workoutSummary reads, repeated on both tools: get_workouts is the list a
 // caller filters to find a session id, and get_workout answers the same headline numbers again
 // rather than making a caller re-run the list just to see them alongside the detail below.
 const WORKOUT_SUMMARY_FIELDS = {
@@ -18,10 +19,15 @@ const WORKOUT_SUMMARY_FIELDS = {
   paceSecondsPerKm: z.number().nullable(),
   elevationGainMeters: z.number().nullable(),
   activeZoneMinutes: z.number().nullable(),
+  countsAsWorkout: z.boolean().nullable().describe(
+    'False for a type recorded as exercise that is not a workout, such as a sauna, driving or a train '
+    + 'journey: it is in no workout count or time and holds no record, so leave it out when counting '
+    + 'workouts. Null for a night.',
+  ),
 }
 
-function summaryFields(attrs: unknown) {
-  const s = workoutSummary(attrs)
+function summaryFields(session: { kind: string, attrs: unknown }) {
+  const s = workoutSummary(session.attrs)
   return {
     exerciseType: s.exerciseType,
     caloriesKcal: s.caloriesKcal,
@@ -31,6 +37,7 @@ function summaryFields(attrs: unknown) {
     paceSecondsPerKm: s.paceSecondsPerKm,
     elevationGainMeters: s.elevationGainMeters,
     activeZoneMinutes: s.activeZoneMinutes,
+    countsAsWorkout: session.kind === 'exercise' ? countsAsWorkout(s.exerciseType) : null,
   }
 }
 
@@ -112,7 +119,7 @@ export const getWorkouts = defineTool({
         endMs: session.endMs,
         excluded: session.excluded,
         excludeReason: untrusted(session.excludeReason),
-        ...summaryFields(session.attrs),
+        ...summaryFields(session),
       })),
     }
   },
@@ -311,7 +318,7 @@ export const getWorkout = defineTool({
       endOffsetMinutes: session.endOffsetMinutes,
       excluded: session.excluded,
       excludeReason: untrusted(session.excludeReason),
-      ...summaryFields(session.attrs),
+      ...summaryFields(session),
       displayName: untrusted(detail.displayName),
       notes: untrusted(detail.notes),
       activeDurationSeconds: detail.activeDurationSeconds,

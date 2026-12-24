@@ -63,12 +63,12 @@ const insertSleep = (o: {
 const dailyValue = (metric: string, source = 'merged') =>
   dailyRows().find((r) => r.metric === metric && r.source === source)?.value
 
-const insertExercise = (o: { id: string, sourceId?: string, startHour: number, endHour: number }) => {
+const insertExercise = (o: { id: string, sourceId?: string, startHour: number, endHour: number, exerciseType?: string }) => {
   test.db.insert(sessions).values({
     id: o.id, personId: 'p1', sourceId: o.sourceId ?? 'watch', kind: 'exercise', externalId: o.id,
     startMs: MIDNIGHT_UTC + o.startHour * 3_600_000, startOffsetMinutes: OFFSET,
     endMs: MIDNIGHT_UTC + o.endHour * 3_600_000, endOffsetMinutes: OFFSET,
-    localDate: LOCAL_DATE, attrs: '{}',
+    localDate: LOCAL_DATE, attrs: JSON.stringify(o.exerciseType === undefined ? {} : { exerciseType: o.exerciseType }),
     rawPayloadId: null,
   }).run()
 }
@@ -389,6 +389,18 @@ describe('runDerive', () => {
       .toBeNull()
     expect(dailyRows().find((r) => r.metric === 'workout_count' && r.source === 'merged')?.sourceMix)
       .toBe('[{"source":"watch","hours":1}]')
+  })
+
+  it('leaves a train journey out of the count and the minutes, per source and merged', () => {
+    insertExercise({ id: 'run', startHour: 7, endHour: 8, exerciseType: 'RUNNING' })
+    insertExercise({ id: 'train', startHour: 9, endHour: 12, exerciseType: 'TRAIN_TRAVEL' })
+    queue.markDirty({ personId: 'p1', localDate: LOCAL_DATE, nowMs: 1 })
+    runDerive({ db: test.db, queue, priority, overrides: overrideStore, settings, nowMs: 1 })
+
+    for (const source of ['watch', 'merged']) {
+      expect(dailyValue('workout_count', source)).toBe(1)
+      expect(dailyValue('workout_minutes', source)).toBe(60)
+    }
   })
 
   it('writes no workout rows at all for a day with no exercise sessions', () => {

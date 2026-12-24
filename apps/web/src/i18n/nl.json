@@ -904,7 +904,8 @@
       "emptyPeriodTitle": "Geen activiteiten geregistreerd in deze periode.",
       "emptyPeriodDetail": "Er is nog niets gesynchroniseerd voor deze datums.",
       "excluded": "Uitgesloten: {{reason}}",
-      "excludedNoReason": "Uitgesloten"
+      "excludedNoReason": "Uitgesloten",
+      "notAWorkout": "Telt niet mee als training"
     },
     "workout": {
       "when": "{{date}}, {{start}}–{{end}} · {{source}}",
@@ -1218,8 +1219,8 @@
         "caption_other": "de nieuwste eerst · {{count}} trainingen {{period}}, samen {{duration}} · uitgesloten trainingen tellen niet mee",
         "captionNoTime_one": "de nieuwste eerst · {{count}} training {{period}} · uitgesloten trainingen tellen niet mee",
         "captionNoTime_other": "de nieuwste eerst · {{count}} trainingen {{period}} · uitgesloten trainingen tellen niet mee",
-        "showAll_one": "Toon {{count}} training",
-        "showAll_other": "Toon alle {{count}} trainingen",
+        "showAll_one": "Toon {{count}} activiteit",
+        "showAll_other": "Toon alle {{count}} activiteiten",
         "filter": "Soort training",
         "all": "Alle {{count}}",
         "typeCount": "{{type}} {{count}}",

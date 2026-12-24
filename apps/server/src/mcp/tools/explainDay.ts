@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   ConfigError, localMidnightMs, readHrvDeviation, shiftLocalDate, standingOf, toGlanceBaseline, workoutSummary,
 } from '@haelan/core'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import type { Glance, GlanceBaseline, GlanceFigure, PersonQuery } from '@haelan/core'
 import { HRV_RUN } from './hrvDeviation.ts'
 import { hrvRunSentence } from './hrvRunWords.ts'
@@ -206,7 +207,8 @@ const LINKS: Record<Exclude<DayLink, 'noLivedFactor'>, Link> = {
       + `${usualWords('vigorous', band!)}.${ASSOCIATION}`
   },
   workoutThatDay: (c) => {
-    const kept = c.glance.day.workouts.filter((w) => !w.excluded)
+    const kept = c.glance.day.workouts
+      .filter((w) => !w.excluded && countsAsWorkout(workoutSummary(w.attrs).exerciseType))
     c.evidence.workouts = kept.map((w) => ({ sessionId: w.id, exerciseType: workoutSummary(w.attrs).exerciseType }))
     if (kept.length === 0) return null
     const types = [...new Set(c.evidence.workouts.map((w) => (w.exerciseType ?? 'untyped').toLowerCase().replaceAll('_', ' ')))]

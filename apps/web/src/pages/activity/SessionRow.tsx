@@ -3,7 +3,7 @@ import { formatNumber, formatSessionDateHeading, formatWeekdayDate } from '../..
 import type { WorkoutSession } from '../../data/useSessions.js'
 import { workoutSummary } from '@haelan/core/workout-summary'
 import { exerciseTypeLabel } from '../../data/exerciseTypeLabel.js'
-import { exerciseCategory } from '@haelan/core/exercise-category'
+import { countsAsWorkout, exerciseCategory } from '@haelan/core/exercise-category'
 import type { ExerciseCategory, SessionRate } from '@haelan/core/exercise-category'
 import { Icon } from '../../components/icons.js'
 import { Link } from '../../router.js'
@@ -169,6 +169,11 @@ export function SessionRowView(props: SessionRowViewProps) {
             fields to one line, and an empty div here would still be a second line, just a blank one. */}
         {detail.length > 0 && <div className="session-row-detail">{detail.join(SEPARATOR)}</div>}
         {filledNote !== null && <div className="session-row-filled">{filledNote}</div>}
+        {/* On the Activity list alone (`dated`), whose caption counts the workouts above these rows: a
+            sauna there would otherwise be a row the count seems to have missed. */}
+        {props.dated === true && !props.excluded && !countsAsWorkout(props.type) && (
+          <div className="session-row-uncounted">{t('activity.sessions.notAWorkout')}</div>
+        )}
         {/* excludeReason can be null even when excluded is true (a person can exclude without
             typing a reason), so this falls back to a bare "Excluded" rather than printing "Excluded:
             " with nothing after the colon. */}
