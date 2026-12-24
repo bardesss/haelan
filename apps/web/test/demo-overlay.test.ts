@@ -366,6 +366,12 @@ describe('a day corrected on the nutrition page', () => {
     expect(nutritionState(read(overlay, NUTRITION_ALL_PARTLY), true)).toBe('excluded')
   })
 
+  it('does not call every day partly logged once one of them is excluded', () => {
+    const overlay = createOverlay()
+    write(overlay, 'exclude', NUTRITION_ALL_PARTLY.calories.partly[0]!.localDate)
+    expect(nutritionState(read(overlay, NUTRITION_ALL_PARTLY), true)).toBe('uncounted')
+  })
+
   it('answers the recording itself for a day it does not hold, or another metric', () => {
     const overlay = createOverlay()
     write(overlay, 'exclude', '2026-10-01')
