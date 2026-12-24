@@ -140,10 +140,10 @@ describe('the night page\'s top', () => {
     const host = await mount(page, 'en', undefined, undefined,
       { ...page, localDate: NIGHT_PREVIOUS, night: { ...page.night!, localDate: NIGHT_PREVIOUS } })
     act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(document.querySelector('dialog[open]')).not.toBeNull()
     act(() => { navigate(`/sleep/night/${NIGHT_PREVIOUS}`) })
     expect(text(host, '.night-session-label')).toBeDefined()
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.querySelector('dialog[open]')).toBeNull()
   })
 
   it('disables the arrow with no night behind it', async () => {
