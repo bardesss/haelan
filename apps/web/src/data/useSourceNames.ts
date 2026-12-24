@@ -25,8 +25,8 @@ export interface NamedSource {
   kind: 'device' | 'app' | 'manual'
   createdAtMs: number
   /**
-   * A known app's default, for sourceLabel. Optional on this side only: the demo's captured
-   * responses predate the field until they are next regenerated, and absent reads as null.
+   * A known app's default, or what tells two same-named sources apart, for sourceLabel. Optional
+   * on this side only: the demo's captured responses predate the field until they are next regenerated, and absent reads as null.
    */
   defaultName?: DefaultName | null
 }
@@ -38,7 +38,12 @@ export interface NamedSource {
  * English `name` for exactly that case rather than printing a raw catalogue path.
  */
 export interface DefaultName {
-  key: string
+  /** Null when the source is not a known app and only shares its name with another. */
+  key: string | null
+  /** The provider's own name, which a null `key` builds on. */
+  plain?: string
+  /** The source holds entries made by hand, and saying so is what tells it apart. */
+  byHand?: boolean
   /** The person's local date the source was first seen; only set to tell colliding defaults apart. */
   since: string | null
   /** A few characters of the id, only when `since` did not tell them apart either. */
@@ -49,7 +54,7 @@ export interface DefaultName {
  * The name to print for a source, in the reader's language.
  *
  * The server resolves every name once, in English (NamedSource.name), because MCP tools and exports
- * have no reader's language to resolve into; this only re-says a known app's default in the
+ * have no reader's language to resolve into; this only re-says a default name in the
  * catalogue's words. The order is the server's own: an alias always wins, then the default, then
  * the name as sent - which for any other source already is the display name or the id. Taking
  * `alias` as optional lets the status panel's rows use this too: the server sends those a null
@@ -69,11 +74,17 @@ export function sourceLabel(
   if (source.alias !== undefined && source.alias !== null) return source.alias
   const defaultName = source.defaultName
   if (defaultName === undefined || defaultName === null) return source.name
-  const key = `sourceDefaults.${defaultName.key}`
-  const base = t(key)
-  // i18next hands back the key itself for a message it does not have.
-  if (base === key) return source.name
-  let label = base
+  let label: string
+  if (defaultName.key === null) {
+    if (defaultName.plain === undefined) return source.name
+    label = defaultName.plain
+  } else {
+    const key = `sourceDefaults.${defaultName.key}`
+    label = t(key)
+    // i18next hands back the key itself for a message it does not have.
+    if (label === key) return source.name
+  }
+  if (defaultName.byHand) label = t('sourceDefaults.byHand', { name: label })
   if (defaultName.since !== null) {
     label = t('sourceDefaults.since', { name: label, date: formatShortDate(defaultName.since, today, language) })
   }

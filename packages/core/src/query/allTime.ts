@@ -112,9 +112,9 @@ export interface MetricRecord {
    */
   sourceName: string | null
   /**
-   * The known-app default `sourceName` was built from, for the web to say in the reader's
+   * The default name `sourceName` was built from, for the web to say in the reader's
    * language, or null - always null beside a null `sourceName`, and null when the person renamed
-   * the source or it is not a known app. See NamedSource.defaultName.
+   * the source or its name is the provider's own. See NamedSource.defaultName.
    */
   sourceDefaultName: DefaultName | null
   /** This metric's own first day, which is not the page's - see `eddington` for why that matters. */
