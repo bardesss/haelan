@@ -717,6 +717,8 @@ function planUnits(
 function endedDeletions(input: ReplayInput, units: readonly ReplayUnit[]): ReplayedAnswer[] {
   // A page can be in more than one unit, and is written first in the first.
   const seen = new Set<string>()
+  // By answer and not by unit: one that came again many times is read once.
+  const read = new Map<string, ReadonlySet<string>>()
   return units.map((unit) => {
     const noted = unit.pages.flatMap((page) => {
       if (seen.has(page.id)) return []
@@ -724,10 +726,14 @@ function endedDeletions(input: ReplayInput, units: readonly ReplayUnit[]): Repla
       return liftedBy(page.requestParams)
     })
     const names = noted.length > 0 ? namesOfReplayable(input, unit) : undefined
-    let read: ReadonlySet<string> | undefined
     return {
       dataType: unit.dataType, fetchedAtMs: unit.pages[0]!.fetchedAtMs, ended: noted.filter((d) => names!.has(d.recordId)),
-      names: () => read ??= new Set(namesOn(input, unit)),
+      names: () => {
+        const key = answerKeyOf(unit)
+        const known = read.get(key) ?? new Set(namesOn(input, unit))
+        read.set(key, known)
+        return known
+      },
     }
   })
 }
@@ -758,7 +764,7 @@ function replacedUnits(
   for (let i = units.length - 1; i >= 0; i--) {
     const unit = units[i]!
     if (unit.kind !== 'samples') continue
-    const key = `${unit.dataType} ${[...unit.leading, ...unit.pages].map(answerRowOf).join(' ')}`
+    const key = answerKeyOf(unit)
     const next = later.get(key)
     if (next !== undefined) {
       let free: boolean
@@ -776,6 +782,11 @@ function replacedUnits(
     later.set(key, i)
   }
   return { has: (index) => skipped.has(index), pages }
+}
+
+/** The same for two units that write the same answer. */
+function answerKeyOf(unit: ReplayUnit): string {
+  return `${unit.dataType} ${[...unit.leading, ...unit.pages].map(answerRowOf).join(' ')}`
 }
 
 /** The names on a unit's pages and the ones ahead of them, or undefined when one cannot be read. */
