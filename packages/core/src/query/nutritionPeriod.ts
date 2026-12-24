@@ -55,6 +55,7 @@ export interface NutritionPeriod {
    * than `calories.loggedDays`: `figure.days` says how many, and the page has to say so when it is.
    */
   meals: { meals: { meal: Meal, figure: PeriodFigure }[], unknownKcal: number | null } | null
+  /** Null without a drink before today: today's is in `lastLogged` and in no figure. */
   drinks: { figure: PeriodFigure, weeks: WeekBar[] | null } | null
   /**
    * `days` of the `ofDays` counted days with an entry carry the nutrient. Its figure is judged as a
@@ -63,7 +64,11 @@ export interface NutritionPeriod {
   nutrients: { key: string, unit: string, figure: PeriodFigure, days: number, ofDays: number }[]
   /** Newest first, today included. */
   log: FoodLogRow[]
-  /** The last day with a food or a drink up to today, whichever period is asked for. */
+  /**
+   * The last day with a food or a drink up to today, whichever period is asked for. Null does not
+   * mean never logged: it follows the chosen source, and an excluded day of drinks or a food thrown
+   * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
+   */
   lastLogged: string | null
   method: { windowDays: number, minDays: number, share: number }
 }
@@ -189,7 +194,10 @@ function mealsOf(
 ): NutritionPeriod['meals'] {
   const read = MEALS.map((meal) => {
     const metric = `nutrition_${meal}`
-    return { meal, metric, values: foodValues(metric), excluded: q.exclusionsOf(metric) }
+    const excluded = q.exclusionsOf(metric)
+    // Left out on read too, or a day whose only meal was thrown out would count until it is derived again.
+    const values = new Map([...foodValues(metric)].filter(([date]) => !excluded.has(date)))
+    return { meal, metric, values, excluded }
   })
   const anyMeal = new Set(read.flatMap(({ values }) => [...values.keys()]))
   if (![...within(kcal, bounds).keys()].some((date) => anyMeal.has(date))) return null

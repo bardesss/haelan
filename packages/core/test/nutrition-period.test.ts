@@ -219,6 +219,20 @@ describe('nutritionPeriod: meals, nutrients and drinks', () => {
     expect(meals!.unknownKcal).toBeNull()
   })
 
+  it('answers the same before and after deriving a day whose only meal was thrown out', () => {
+    for (const day of ['2026-08-01', '2026-08-02']) eat(day, [{ kcal: 400, meal: 'BREAKFAST' }, { kcal: 800, meal: 'DINNER' }])
+    eat('2026-08-03', [{ kcal: 500, meal: 'BREAKFAST' }])
+    eat('2026-07-01', [{ kcal: 500, meal: 'BREAKFAST' }])
+    derive()
+    for (const day of ['2026-08-03', '2026-07-01']) override('exclude', day, 'nutrition_breakfast')
+    const mealsNow = (anchor: string) => new PersonQuery(test.db, 'p1').nutritionPeriod({ range: 'month', anchor, today: TODAY }).meals
+    const before = [mealsNow(AUGUST), mealsNow('2026-07-01')]
+    derive()
+    expect(before).toEqual([mealsNow(AUGUST), mealsNow('2026-07-01')])
+    expect(before[0]!.meals.map(({ figure }) => [figure.value, figure.days])).toEqual([[400, 2], [0, 2], [800, 2], [0, 2]])
+    expect(before[1]).toBeNull()
+  })
+
   it('keeps an entry without a known meal in the total and in unknownKcal', () => {
     eat('2026-08-01', [{ kcal: 700.1, meal: 'LUNCH' }, { kcal: 300, meal: 'ANYTIME' }])
     eat('2026-08-02', [{ kcal: 500 }])
@@ -404,6 +418,11 @@ describe('nutritionPeriod: the states of the page', () => {
     expect(page.log).toEqual([{ localDate: TODAY, kcal: 400, entries: 1, state: 'today', overrideId: null }])
   })
 
+  it('has no drinks figure and no log for only a drink today, which is the last logged day', () => {
+    drink(TODAY, 300)
+    expect(read('week', TODAY)).toMatchObject({ calories: null, drinks: null, log: [], lastLogged: TODAY })
+  })
+
   it('answers on the first day of a period, before any of its days is over', () => {
     eat('2026-09-14', [{ kcal: 400 }])
     const page = read('week', '2026-09-14', { today: '2026-09-14' })
@@ -505,6 +524,8 @@ describe('storedIntake', () => {
 
   it('has no food or drink without a stored row, whatever another person has', () => {
     eat('2026-08-01', [{ kcal: 1 }], 'other', 'p2')
+    // Under p1's own source id, so that only the person on the entry tells them apart.
+    eat('2026-08-02', [{ kcal: 1 }], 'a', 'p2')
     expect(stored()).toEqual({ 'nutrition-log': none, 'hydration-log': none })
   })
 
