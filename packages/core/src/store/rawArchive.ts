@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import type { SQLWrapper } from 'drizzle-orm'
+import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { rawPayloads } from '../db/schema/index.ts'
 import { ConfigError, TransientError } from '../errors.ts'
@@ -29,8 +29,13 @@ export interface PutInput {
    * applies each row once, at its own place in fetch order, so a move back deduplicated onto an
    * older row would never be replayed. An identical re-send of the newest body changes nothing
    * a replay could see, so it still deduplicates.
+   *
+   * 'window' is the same rule for a Google list page: a 200 deduplicates only onto the newest 200
+   * row of the same person, data type, both window bounds and requestParams `pageToken`, so an
+   * answer that returns to an earlier state is replayed and an unchanged re-fetch still stores
+   * nothing. A non-200 is deduplicated as under 'any'.
    */
-  deduplicate?: 'any' | 'latest'
+  deduplicate?: 'any' | 'latest' | 'window'
 }
 
 export interface PutResult { id: string, deduplicated: boolean }
@@ -82,6 +87,11 @@ function prepareLastFetchedByDataSource(db: DbOrTx) {
     .prepare()
 }
 
+const stringParam = (input: PutInput, key: string): string | null => {
+  const value = input.requestParams[key]
+  return typeof value === 'string' ? value : null
+}
+
 export class RawArchive {
   readonly #db: DbOrTx
 
@@ -91,8 +101,8 @@ export class RawArchive {
     const id = randomUUID()
     const contentHash = createHash('sha256').update(input.body).digest('hex')
     let bodyHash = contentHash
-    if (input.deduplicate === 'latest') {
-      const latest = this.#latestOfSource(input)
+    if (input.deduplicate === 'latest' || (input.deduplicate === 'window' && input.httpStatus === 200)) {
+      const latest = input.deduplicate === 'latest' ? this.#latestOfSource(input) : this.#latestOfWindow(input)
       if (latest && latest.bodyHash.split(':')[0] === contentHash
         && latest.windowStartMs === input.windowStartMs && latest.windowEndMs === input.windowEndMs) {
         return { id: latest.id, deduplicated: true }
@@ -147,10 +157,22 @@ export class RawArchive {
 
   /** The row listFor would list last among `input`'s person, data type, source and data source. */
   #latestOfSource(input: PutInput) {
-    const param = (key: string): string | null => {
-      const value = input.requestParams[key]
-      return typeof value === 'string' ? value : null
-    }
+    return this.#latestMatching(input, sql`json_valid(${rawPayloads.requestParams})
+      AND json_extract(${rawPayloads.requestParams}, '$.source') IS ${stringParam(input, 'source')}
+      AND json_extract(${rawPayloads.requestParams}, '$.dataSource') IS ${stringParam(input, 'dataSource')}`)
+  }
+
+  /** The row listFor would list last among `input`'s person, data type, window and page token. */
+  #latestOfWindow(input: PutInput) {
+    return this.#latestMatching(input, and(
+      eq(rawPayloads.windowStartMs, input.windowStartMs),
+      eq(rawPayloads.windowEndMs, input.windowEndMs),
+      sql`json_valid(${rawPayloads.requestParams})
+        AND json_extract(${rawPayloads.requestParams}, '$.pageToken') IS ${stringParam(input, 'pageToken')}`,
+    ))
+  }
+
+  #latestMatching(input: PutInput, narrowing: SQL | undefined) {
     return this.#db.select({
       id: rawPayloads.id, bodyHash: rawPayloads.bodyHash,
       windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs,
@@ -158,9 +180,7 @@ export class RawArchive {
       eq(rawPayloads.personId, input.personId),
       eq(rawPayloads.dataType, input.dataType),
       eq(rawPayloads.httpStatus, 200),
-      sql`json_valid(${rawPayloads.requestParams})
-        AND json_extract(${rawPayloads.requestParams}, '$.source') IS ${param('source')}
-        AND json_extract(${rawPayloads.requestParams}, '$.dataSource') IS ${param('dataSource')}`,
+      narrowing,
     )).orderBy(desc(rawPayloads.fetchedAtMs), desc(rawPayloads.id)).limit(1).get()
   }
 

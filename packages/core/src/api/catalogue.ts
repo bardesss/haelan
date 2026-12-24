@@ -520,6 +520,11 @@ export const DATA_TYPES: readonly DataType[] = [
   }),
 ]
 
+/** The types whose entries are removed here once they are deleted in Google Health. */
+export const DELETION_CHECKED_TYPES: ReadonlySet<string> = new Set([
+  'nutrition-log', 'hydration-log', 'exercise', 'sleep', 'weight', 'body-fat', 'height',
+])
+
 const BY_ID = new Map(DATA_TYPES.map((t) => [t.id, t]))
 
 export function dataTypeById(id: string): DataType | undefined {

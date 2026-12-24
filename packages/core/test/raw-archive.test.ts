@@ -7,6 +7,7 @@ import { openDatabase, closeDatabase } from '../src/db/open.ts'
 import { migrateToLatest } from '../src/db/migrate.ts'
 import { people, rawPayloads } from '../src/db/schema/index.ts'
 import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
+import type { PutInput } from '../src/store/rawArchive.ts'
 import type { Database } from '../src/db/open.ts'
 
 const body = JSON.stringify({ dataPoints: [{ steps: { count: 1 } }] })
@@ -196,6 +197,67 @@ describe('RawArchive', () => {
       archive.put({ ...base, body: other, fetchedAtMs: 15 })
       archive.put({ ...base, body, fetchedAtMs: 20, deduplicate: 'latest' })
       expect(archive.put({ ...base, body, fetchedAtMs: 30 })).toEqual({ id: first.id, deduplicated: true })
+    })
+  })
+
+  describe("deduplicate: 'window'", () => {
+    const at = (fetchedAtMs: number, over: Partial<PutInput> = {}): PutInput => ({
+      ...base, requestParams: { filter: 'x', pageToken: null }, body, fetchedAtMs,
+      deduplicate: 'window', ...over,
+    })
+    const other = JSON.stringify({ dataPoints: [] })
+    const rowCount = () => db.all(sql`select 1 from raw_payloads`).length
+
+    it('archives a body again when another body of the same window came between', () => {
+      const first = archive.put(at(1))
+      const between = archive.put(at(2, { body: other }))
+      const again = archive.put(at(3))
+      expect(again.deduplicated).toBe(false)
+      expect(archive.listFor('p1').map((p) => p.id)).toEqual([first.id, between.id, again.id])
+      expect(archive.listFor('p1').map((p) => archive.getBody('p1', p.id))).toEqual([body, other, body])
+    })
+
+    it('deduplicates an unchanged window, also when another window was archived in between', () => {
+      const first = archive.put(at(1))
+      archive.put(at(2, { windowStartMs: 3000, windowEndMs: 4000, body: other }))
+      expect(archive.put(at(3))).toEqual({ id: first.id, deduplicated: true })
+      expect(rowCount()).toBe(2)
+    })
+
+    it('deduplicates onto a row archived before the option existed', () => {
+      const first = archive.put(at(1, { deduplicate: 'any' }))
+      expect(archive.put(at(2))).toEqual({ id: first.id, deduplicated: true })
+      expect(rowCount()).toBe(1)
+    })
+
+    it('keeps pages with different page tokens apart', () => {
+      const page = (fetchedAtMs: number, pageToken: string | null, pageBody = body) =>
+        at(fetchedAtMs, { requestParams: { filter: 'x', pageToken }, body: pageBody })
+      const start = archive.put(page(1, null))
+      const continued = archive.put(page(2, 't1'))
+      expect(continued.deduplicated).toBe(false)
+      archive.put(page(3, 't2', other))
+      expect(archive.put(page(4, null))).toEqual({ id: start.id, deduplicated: true })
+      expect(archive.put(page(5, 't1'))).toEqual({ id: continued.id, deduplicated: true })
+      expect(rowCount()).toBe(3)
+    })
+
+    it("never deduplicates onto another person's row", () => {
+      db.insert(people).values({
+        id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0,
+      }).run()
+      const theirs = archive.put(at(1, { personId: 'p2' }))
+      const mine = archive.put(at(2))
+      expect(mine.deduplicated).toBe(false)
+      expect(mine.id).not.toBe(theirs.id)
+      expect(rowCount()).toBe(2)
+    })
+
+    it('leaves a non-200 as it was', () => {
+      const failed = { httpStatus: 500, body: '{"error":{"code":500}}' }
+      const first = archive.put(at(1, failed))
+      expect(archive.put(at(2, failed))).toEqual({ id: first.id, deduplicated: true })
+      expect(rowCount()).toBe(1)
     })
   })
 })

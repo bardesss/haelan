@@ -1,7 +1,7 @@
 ﻿import { randomUUID } from 'node:crypto'
 import type { RawArchive } from '../store/rawArchive.ts'
 import type { DataType } from './catalogue.ts'
-import { supports } from './catalogue.ts'
+import { DELETION_CHECKED_TYPES, supports } from './catalogue.ts'
 import { readEnvelope } from './envelope.ts'
 import { ConfigError, HaelanError, RateLimitedError, TransientError, httpError } from '../errors.ts'
 import type { RateLimiter } from '../sync/runJob.ts'
@@ -214,6 +214,8 @@ export class HealthClient {
         fetchedAtMs: this.#deps.now(),
         httpStatus: status,
         body,
+        // A type whose deletions are checked has to replay an answer that comes back.
+        deduplicate: DELETION_CHECKED_TYPES.has(t.id) ? 'window' : 'any',
       })
 
       if (status !== 200) {

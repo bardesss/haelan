@@ -96,6 +96,29 @@ describe('HealthClient', () => {
     )
   })
 
+  // Google answering A, then B, then A again for one window: what the archive holds afterwards.
+  const archivedAfterReturning = async (dataTypeId: string) => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(page([{ name: 'a' }]))
+      .mockResolvedValueOnce(page([{ name: 'b' }]))
+      .mockResolvedValueOnce(page([{ name: 'a' }]))
+    let clock = 0
+    const client = new HealthClient(tokens, archive, { fetch: fetchMock, now: () => ++clock, sleep: async () => {}, random: () => 0 })
+    for (let i = 0; i < 3; i++) {
+      await client.listDataPoints({ personId: 'p1', dataType: dataTypeById(dataTypeId)!, ...WINDOW })
+    }
+    return archive.listFor('p1').map((p) => archive.getBody('p1', p.id))
+  }
+  const answer = (name: string) => JSON.stringify({ dataPoints: [{ name }] })
+
+  it('lists a checked type so that a return to an earlier answer is archived', async () => {
+    expect(await archivedAfterReturning('weight')).toEqual([answer('a'), answer('b'), answer('a')])
+  })
+
+  it('leaves other types as they were', async () => {
+    expect(await archivedAfterReturning('heart-rate')).toEqual([answer('a'), answer('b')])
+  })
+
   it('follows pagination until the token runs out', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(page([{ a: 1 }], 'tok-2'))
