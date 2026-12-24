@@ -576,6 +576,24 @@ describe('a server clock that was ahead and is corrected', () => {
     h.expectRebuildEqualsLive()
   })
 
+  // Its time also fits between the answers from before the clock went ahead, when the record was not
+  // there yet. What Google brought afterwards would then go with it at the end.
+  it('a deletion right after the correction does not count as one from before the clock went ahead', async () => {
+    open('heart-rate')
+    h.upload([['c', { at: minute(3), value: 63 }]])
+    h.googleHasUnnamed({ at: minute(2), value: 80 })
+    h.moveClock(DAY_MS)
+    h.upload([['b', { at: minute(1), value: 61 }]])
+    h.phoneDeletes('b')
+    h.upload([['b', { at: minute(1), value: 61 }]])
+    h.upload([['a', { at: minute(0), value: 60 }], ['a', { at: minute(2), value: 70 }]])
+    h.moveClock(-DAY_MS)
+    h.phoneDeletes('a')
+    await h.sync()
+    expect(h.readings()).toEqual([[1, 61], [2, 80], [3, 63]].map(([i, value]) => `0 2026-08-17T06:0${i} ${value}`))
+    h.expectRebuildEqualsLive()
+  })
+
   // The minute is Google's by then, and it still has it.
   it('a deletion from before the correction does not take what Google brought after it', async () => {
     open('heart-rate')

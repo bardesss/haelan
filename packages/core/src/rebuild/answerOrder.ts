@@ -37,24 +37,41 @@ export function inReplayOrder(payloads: readonly ArchivedPayload[]): readonly Ar
 }
 
 /**
- * Where a deletion of `atMs` belongs among answers fetched at `times`: the index of the answer it
- * comes before, at most `end`. An answer at the same time comes first.
+ * Where a deletion can belong among answers fetched at `times`, when the clock may have gone back:
+ * the index of the answer it comes before, at most `end`, lowest first. There is always one.
  *
- * With times that only go up there is one such place. After a clock was corrected there can be none
- * or more. Then it is the last one next to which the deletion's own time fits best, so a deletion
- * from the time the clock was ahead stays with the answers of that time. `endMs` is the time at the
- * end of `times`.
+ * An answer at the same time comes first. Next to the place between an earlier and a later answer
+ * there is the moment the clock was corrected, where the times say little: a deletion there is either
+ * from after the last answer of when the clock was ahead, or from before the first one since. When the
+ * time fits nowhere, it is the last place next to which it fits best. `nowMs` is the time at the end.
  */
-export function placeOfDeletion(times: readonly number[], atMs: number, end: number, endMs: number): number {
-  let best = end
-  let least = Infinity
-  for (let i = end; i >= 0 && least > 0; i--) {
-    const before = times[i - 1]
-    const after = times[i] ?? endMs
-    // Ahead of the first answer there was nothing to delete, so that is never a perfect fit.
-    const off = before === undefined ? (atMs < after ? after - atMs : Infinity)
-      : before <= atMs && atMs < after ? 0 : Math.min(Math.abs(atMs - before), Math.abs(atMs - after)) + 1
-    if (off < least) [best, least] = [i, off]
+export function placesOfDeletion(times: readonly number[], nowMs: number): (atMs: number, end: number) => number[] {
+  const all = [...times, nowMs]
+  const corrections = all.flatMap((first, at) => {
+    const last = all[at - 1]
+    if (last === undefined || first >= last) return []
+    return [{
+      at, first, last,
+      // The latest time before the clock went ahead, and the earliest one after it was that late again.
+      from: all.slice(0, at).reduce((most, time) => time <= first ? Math.max(most, time) : most, -Infinity),
+      until: all.slice(at).reduce((least, time) => time > last ? Math.min(least, time) : least, Infinity),
+    }]
+  })
+  return (atMs, end) => {
+    const places = new Set(corrections
+      .filter(({ first, last, from, until }) => (from <= atMs && atMs < first) || (last <= atMs && atMs < until))
+      .map(({ at }) => at))
+    let best = end
+    let least = Infinity
+    for (let i = end; i >= 0; i--) {
+      const before = all[i - 1] ?? -Infinity
+      const after = all[i]!
+      // Ahead of the first answer there was nothing to delete, so that is only for when nothing fits.
+      if (i > 0 && before <= atMs && atMs < after) places.add(i)
+      const off = Math.min(Math.abs(atMs - before), Math.abs(atMs - after))
+      if (off < least || (i === 0 && off === least)) [best, least] = [i, off]
+    }
+    const possible = [...places].filter((place) => place <= end).sort((a, b) => a - b)
+    return possible.length > 0 ? possible : [best]
   }
-  return best
 }

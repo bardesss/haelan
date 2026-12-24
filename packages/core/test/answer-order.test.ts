@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inReplayOrder, placeOfDeletion } from '../src/rebuild/answerOrder.ts'
+import { inReplayOrder, placesOfDeletion } from '../src/rebuild/answerOrder.ts'
 import type { ArchivedPayload } from '../src/store/rawArchive.ts'
 
 /** Rows as `listFor` answers them, each stored after the one with the `ref` below its own. */
@@ -39,18 +39,23 @@ describe('the order a replay takes the answers in', () => {
   })
 })
 
-describe('the place of a deletion among the answers', () => {
+describe('the places a deletion can have among the answers', () => {
   it.each([
-    ['between two answers', [10, 20, 30], 25, 3, 2],
-    ['after an answer of the same time', [10, 20, 30], 20, 3, 2],
-    ['before all of them', [10, 20, 30], 5, 3, 0],
-    ['at the end', [10, 20, 30], 35, 3, 3],
-    ['no later than the answer that ended it', [10, 20, 30], 25, 1, 1],
-    ['with the clock ahead, among the answers of then', [100, 120, 10, 20], 110, 4, 1],
-    ['with the clock ahead, after the last answer of then', [100, 10, 20], 110, 3, 1],
-    ['after the clock was corrected', [100, 120, 10, 20], 15, 4, 3],
-    ['of an answer that was asked for just before it', [100, 10, 20], 21, 2, 2],
-  ])('%s', (_, times, atMs, end, place) => {
-    expect(placeOfDeletion(times, atMs, end, 40)).toBe(place)
+    ['between two answers', [10, 20, 30], 40, 25, 3, [2]],
+    ['after an answer of the same time', [10, 20, 30], 40, 20, 3, [2]],
+    ['before all of them', [10, 20, 30], 40, 5, 3, [0]],
+    ['at the end', [10, 20, 30], 40, 35, 3, [3]],
+    ['no later than the answer that ended it', [10, 20, 30], 40, 25, 1, [1]],
+    ['an answer that was asked for just before it', [100, 10, 20], 40, 21, 2, [2]],
+    ['among the answers of when the clock was ahead', [100, 120, 10, 20], 40, 110, 4, [1]],
+    ['after the last answer of when the clock was ahead', [100, 10, 20], 40, 110, 3, [1]],
+    ['after the clock was corrected', [100, 120, 10, 20], 40, 15, 4, [3]],
+    ['before the clock went ahead or right after the correction', [5, 100, 10, 20], 40, 7, 4, [1, 2]],
+    ['long before the clock went ahead', [5, 8, 100, 10, 20], 40, 7, 5, [1]],
+    ['after the correction with no answer since', [5, 100], 40, 30, 2, [1, 2]],
+    ['when the clock was ahead or once it was that late again', [100, 10, 20, 110], 130, 105, 4, [1, 3]],
+    ['long after the clock was ahead', [100, 10, 110, 120], 130, 115, 4, [3]],
+  ])('%s', (_, times, nowMs, atMs, end, places) => {
+    expect(placesOfDeletion(times, nowMs)(atMs, end)).toEqual(places)
   })
 })

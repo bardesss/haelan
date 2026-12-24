@@ -163,7 +163,7 @@ describe('a rebuild keeps companion deletions', () => {
       const prepare = vi.spyOn(h.db.$client, 'prepare')
       h.db.transaction((tx) => {
         const keys = new SampleKeys(tx)
-        const answers = payloads.map(({ dataType, fetchedAtMs }) => ({ dataType, fetchedAtMs, ended: [] }))
+        const answers = payloads.map(({ dataType, fetchedAtMs }) => ({ dataType, fetchedAtMs, ended: [], names: () => new Set<string>() }))
         const deletions = new DeletionReplay(tx, h.personId, answers, keys, 1_000)
         for (const index of answers.keys()) deletions.before(index)
         deletions.finish()

@@ -700,7 +700,7 @@ function planUnits(
 }
 
 /**
- * What the deletions of a replay need to know of each unit: its type, its time, and the deletions it ended.
+ * What the deletions of a replay need to know of each unit, above all the deletions it ended.
  *
  * Such a deletion is repeated at its own time, before the page that brought the record back. If that
  * page then turned out not to replay, the deletion would have taken the older reading and nothing
@@ -718,7 +718,11 @@ function endedDeletions(input: ReplayInput, units: readonly ReplayUnit[]): Repla
       return liftedBy(page.requestParams)
     })
     const names = noted.length > 0 ? namesOfReplayable(input, unit) : undefined
-    return { dataType: unit.dataType, fetchedAtMs: unit.pages[0]!.fetchedAtMs, ended: noted.filter((d) => names!.has(d.recordId)) }
+    let read: ReadonlySet<string> | undefined
+    return {
+      dataType: unit.dataType, fetchedAtMs: unit.pages[0]!.fetchedAtMs, ended: noted.filter((d) => names!.has(d.recordId)),
+      names: () => read ??= new Set(namesOn(input, unit)),
+    }
   })
 }
 
@@ -754,7 +758,7 @@ function replacedUnits(
       let free: boolean
       if (SERIES_METRICS.has(dataTypeById(unit.dataType)!.metric)) free = !deletions.takesBetween(i, next, unit.dataType)
       else {
-        if (!named.has(key)) named.set(key, namesRecords(input, unit))
+        if (!named.has(key)) named.set(key, namesOn(input, unit)?.length !== 0)
         free = !named.get(key)!
       }
       if (free) {
@@ -768,15 +772,15 @@ function replacedUnits(
   return { has: (index) => skipped.has(index), pages }
 }
 
-/** Whether a unit names a record, or cannot be read. */
-function namesRecords(input: ReplayInput, unit: ReplayUnit): boolean {
+/** The names on a unit's pages and the ones ahead of them, or undefined when one cannot be read. */
+function namesOn(input: ReplayInput, unit: ReplayUnit): string[] | undefined {
   try {
     return namesIn([...unit.leading, ...unit.pages].map((page) => ({
       body: input.archive.getBody(input.personId, page.id),
-    }))).length > 0
+    })))
   } catch (error) {
     if (isFatalRebuildError(error)) throw error
-    return true
+    return undefined
   }
 }
 
