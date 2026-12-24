@@ -8,12 +8,14 @@ import type { Household, Reading } from './sharedReadingsHarness.ts'
 //   SHARED_READINGS_SERIES=250 SHARED_READINGS_FROM=1000 pnpm vitest run packages/core/test/shared-readings-random.test.ts
 const COUNT = Number(process.env.SHARED_READINGS_SERIES ?? 0)
 const FROM = Number(process.env.SHARED_READINGS_FROM ?? 0)
-// Without that, a few that each fail when a part of the rebuild is left out: 5, 12 and 36 the
-// deletions in their order, 5 and 36 the repeated answers, 5 and 12 the deletions that ended, 29 and
-// 79 the order after a clock correction, 116 the second record of a heart rate minute.
-const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [5, 12, 29, 36, 79, 116]
+// Without that, a few that each fail when a part of the rebuild is left out: 5, 36, 77 and 79 the
+// deletions in their order, 5 and 36 the repeated answers, 77 and 79 the deletions that ended, 60, 77
+// and 79 the order of storage, 79 the deletions that turn out to be placed too early, 251 the second
+// record of a heart rate minute.
+const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [5, 36, 60, 77, 79, 251]
 const STEPS = 16
-const DAY_MS = 24 * 3_600_000
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
 
 const TYPES = ['weight', 'hydration-log', 'heart-rate'] as const
 const TIMES = [MONDAY, '2026-08-17T06:01:00Z', '2026-08-17T06:02:00Z', TUESDAY]
@@ -26,7 +28,7 @@ const DAYS = ['2026-08-16T22', '2026-08-17']
  */
 const BOTH = {
   upload: 5, uploadTwo: 1, swap: 0.5, sendAgain: 1.5, phoneDeletes: 3, rebuild: 0.5, sync: 6, syncFails: 1, reconnect: 0.5,
-  clockAhead: 0.3, clockCorrected: 1,
+  clockJumps: 1.5,
 }
 const ENTRIES = { ...BOTH, uploadUnnamed: 1, googleHas: 4, googleDeletes: 2, googleHasUnnamed: 1, googleDeletesUnnamed: 0.5 }
 const HEART_RATE = { ...BOTH, googleHasUnnamed: 3, googleDeletesUnnamed: 0.5 }
@@ -74,7 +76,7 @@ async function runSeries(seed: number): Promise<void> {
   const google = new Map<string, Reading>()
   let googleUnnamed: Reading[] = []
   const sent: Array<Parameters<Household['upload']>[0]> = []
-  let clock = 'right' as 'right' | 'ahead' | 'corrected'
+  let connectedAt = h.now()
 
   const reading = (): Reading => ({
     at: pick(TIMES), value: (type === 'heart-rate' ? 60 : 80_000) + Math.floor(random() * 3) * 10,
@@ -110,24 +112,14 @@ async function runSeries(seed: number): Promise<void> {
     rebuild: () => h.expectRebuildEqualsLive(),
     sync: () => h.sync(),
     syncFails: () => h.sync(pick(DAYS)),
-    // A connection made while the clock is ahead looks newer than every answer after the correction.
-    reconnect: () => { if (clock !== 'ahead') h.reconnect() },
-    // Once, and always with a record that goes and comes back. Without one a rebuild goes by the
-    // fetch times, also when the clock went back, and can end on another value than the live data.
-    clockAhead: () => {
-      if (clock !== 'right') return
-      clock = 'ahead'
-      h.moveClock(DAY_MS)
-      const again: Parameters<Household['upload']>[0] = [[id(), reading()]]
-      upload(again)
-      h.phoneDeletes(again[0]![0]!)
-      phone.delete(again[0]![0]!)
-      upload(again)
+    reconnect: () => {
+      h.reconnect()
+      connectedAt = h.now()
     },
-    clockCorrected: () => {
-      if (clock !== 'ahead') return
-      clock = 'corrected'
-      h.moveClock(-DAY_MS)
+    clockJumps: () => {
+      const by = pick([1, 0.3, 0.02]) * (random() < 0.5 ? 1 : -1) * DAY_MS
+      // Google is not asked for a day that has yet to come.
+      if (h.now() + by > Date.parse(TUESDAY) + HOUR_MS) h.moveClock(by)
     },
     uploadUnnamed: () => upload([[null, reading()]]),
     googleHas: () => {
@@ -165,10 +157,15 @@ async function runSeries(seed: number): Promise<void> {
     steps.push('sync', 'sync')
     await h.sync()
     await h.sync()
-    const rows = h.archivedRows()
+    const [windows, before] = [h.archivedWindows(), h.now()]
     await h.sync()
-    // An answer is compared with the newest one, which can still be one from when the clock was ahead.
-    if (clock !== 'corrected') expect(h.archivedRows(), 'a sync without news archives nothing').toBe(rows)
+    // With the clock before the connection, every answer could still be of another account.
+    if (before - HOUR_MS > connectedAt) {
+      // Past midnight there is another day to ask for, once.
+      const asked = new Set(windows)
+      const again = h.archivedWindows().slice(windows.length).filter((w) => asked.has(w) || !asked.add(w))
+      expect(again, 'a sync without news archives nothing again').toEqual([])
+    }
     const stored = h.readings().map((r) => r.slice(0, r.lastIndexOf(' ')))
     for (const r of [...[...phone.values()].flat(), ...google.values(), ...googleUnnamed]) {
       expect(stored, 'a reading the phone or Google still has').toContain(`${r.source} ${r.at.slice(0, 16)}`)
