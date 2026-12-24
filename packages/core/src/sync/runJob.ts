@@ -400,8 +400,8 @@ function writeSessions(tx: Parameters<Parameters<Database['transaction']>[0]>[0]
   pages: Array<{ body: string, rawPayloadId: string }>,
 }): Written {
   let written = 0
-  // A session's own localDate is already localDateOf its end instant and end offset: a night
-  // spanning midnight belongs to the morning, which is invariant 3 and is decided by mapSessions.
+  // A session's own localDate is already decided by mapSessions: the end's for a night, which
+  // belongs to the morning (invariant 3), and the start's for a food.
   const localDates = new Set<string>()
   for (const page of args.pages) {
     const { sessions: rows, segments } = mapSessions({
@@ -415,7 +415,7 @@ function writeSessions(tx: Parameters<Parameters<Database['transaction']>[0]>[0]
       const previous = tx.select({ localDate: sessions.localDate })
         .from(sessions).where(eq(sessions.id, row.id)).get()
       if (previous && previous.localDate !== row.localDate) localDates.add(previous.localDate)
-      // Every field the mapper derives, not a subset: localDate is computed from the end offset,
+      // Every field the mapper derives, not a subset: localDate is computed from one end's offset,
       // so refreshing one without the other leaves a row whose local date and its own offset
       // disagree. rawPayloadId follows the correction for the same reason the sample upsert
       // refreshes it, so the row points at the payload it actually came from.

@@ -66,7 +66,7 @@ export const METRICS: Record<string, MetricSpec> = {
   // food (catalogue.ts) is mappingDeferred with no clock to ever produce a row from, so this spec
   // is never read by a rollup - it exists only because metrics.test.ts's "declares every sample
   // metric the data type catalogue names" guard holds every samples-target catalogue entry to a
-  // spec, deferred or not, the same as nutrition just above.
+  // spec, deferred or not.
   food: { aggs: ['last'], precision: 0, direction: 'neutral', unit: 'kcal' },
 
   // One metric per activity level and per heart rate zone. The sub-dimension is in the name,

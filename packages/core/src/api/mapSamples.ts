@@ -94,9 +94,8 @@ export function mapSamples(input: MapSamplesInput): SampleRow[] {
     // The ordinary row and the sub-dimension rows below are additive, not a choice: a
     // sub-dimension type with no valuePath of its own (every one the catalogue declares today)
     // skips this branch exactly as it always has, since parsing an empty valuePath would only
-    // resolve to nothing anyway. A type declaring both - Task 7's nutrition log, a top-level
-    // EnergyQuantity beside an array of macronutrients - writes an ordinary row here and then
-    // its sub-dimension rows below, from the same point.
+    // resolve to nothing anyway. A type declaring both writes an ordinary row here and then its
+    // sub-dimension rows below, from the same point.
     if (!sub || t.valuePath !== '') {
       // A duration type's value is the interval's own length: some of these carry no other
       // field to read at all.

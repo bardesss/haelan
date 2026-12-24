@@ -577,11 +577,11 @@ describe('runJob', () => {
   })
 
   it('writes nothing for a deferred type, but still archives what it fetched', async () => {
-    // active-zone-minutes was the deferred type this test used to exercise; task 11 gave it a
-    // mapping, so nutrition-log, the one type still deferred, stands in for it here.
-    const fetchMock = vi.fn().mockImplementation(async () => new Response(body([]), { status: 200 }))
+    // Synthetic: the one type the catalogue still defers is food, which is never fetched. The
+    // point is one the type would map if it were not deferred.
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(body([spo2Point('2026-08-18T10:00:00Z', 97)]), { status: 200 }))
     const result = await runJob({
-      personId: 'p1', dataType: dataTypeById('nutrition-log')!, timezone: AMS,
+      personId: 'p1', dataType: { ...dataTypeById('oxygen-saturation')!, mappingDeferred: true }, timezone: AMS,
       fromMs: Date.parse('2026-08-18T00:00:00Z'), toMs: Date.parse('2026-08-19T00:00:00Z'),
       deps: build(fetchMock),
     })

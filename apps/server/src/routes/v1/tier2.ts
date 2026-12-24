@@ -183,10 +183,10 @@ export function registerTier2Routes(app: FastifyInstance): void {
     const source = request.query.source
     const type = request.query.type
 
-    // SESSION_KINDS (personQuery's own runtime validator) now also allows 'ecg', a kind this
-    // route does not serve: WorkoutSession's attrs carries no ECG classification. ECG results are
-    // listed by /health/period (`events`) instead. Checked here, ahead of the call below, so
-    // kind=ecg is refused with a clear error rather than silently taking the 'sleep' | 'exercise'
+    // SESSION_KINDS (personQuery's own runtime validator) also allows 'ecg' and 'food', kinds this
+    // route does not serve: WorkoutSession's attrs carries no ECG classification and nothing of a
+    // food. ECG results are listed by /health/period (`events`) instead. Checked here, ahead of the
+    // call below, so either is refused with a clear error rather than silently taking the 'sleep' | 'exercise'
     // branch a bare `as` cast used to assert into existence - the cast could no longer back that
     // claim once SESSION_KINDS widened, and nothing would have caught it.
     if (kind !== 'sleep' && kind !== 'exercise') {
@@ -216,8 +216,8 @@ export function registerTier2Routes(app: FastifyInstance): void {
    * exactly one answer and wrapping it would make every caller index into it first.
    *
    * `kind` is not a parameter here and cannot be one: an id names its own row. The list route
-   * above refuses `kind=ecg`, and readSession refuses an ECG row for the same reason, by
-   * answering null - so an ECG id 404s here exactly as an unknown id does.
+   * above refuses `kind=ecg` and `kind=food`, and readSession refuses their rows for the same reason,
+   * by answering null - so such an id 404s here exactly as an unknown id does.
    */
   app.get<{ Params: SessionParams }>('/p/:personId/sessions/:sessionId', async (request, reply) => {
     const personQuery = personQueryOf(request)

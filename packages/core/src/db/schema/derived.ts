@@ -37,7 +37,7 @@ export function sampleAggOf(ref: number): SampleAgg | undefined {
   return SAMPLE_AGG_BY_REF.get(ref)
 }
 
-export const SESSION_KINDS = ['sleep', 'exercise', 'ecg'] as const
+export const SESSION_KINDS = ['sleep', 'exercise', 'ecg', 'food'] as const
 export type SessionKind = (typeof SESSION_KINDS)[number]
 
 // The dictionary samples.metric will reference instead of repeating a metric name ~14 characters
@@ -127,7 +127,8 @@ export const sessions = sqliteTable('sessions', {
   startOffsetMinutes: integer('start_offset_minutes').notNull(),
   endMs: integer('end_ms').notNull(),
   endOffsetMinutes: integer('end_offset_minutes').notNull(),
-  // A night spanning midnight belongs to the morning. Spec invariant 3.
+  // A night spanning midnight belongs to the morning. Spec invariant 3. A food spanning it belongs
+  // to the evening it began.
   localDate: text('local_date').notNull(),
   attrs: text('attrs').notNull(),
   rawPayloadId: text('raw_payload_id').references(() => rawPayloads.id),

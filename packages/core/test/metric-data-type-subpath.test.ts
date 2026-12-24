@@ -12,8 +12,8 @@ import { DATA_TYPES } from '../src/api/catalogue.ts'
 // data type a metric belongs to, and the catalogue answers that for every metric but two. It also
 // reads SLEEP_METRICS off derive/metrics.ts, which metrics-subpath.test.ts already established is
 // import-free, for the sleep and exercise families the catalogue cannot answer for at all (see
-// metricDataType.ts's own comment on why that pair is named by hand). Two safe hops rather than
-// one, but both still nowhere near better-sqlite3 or @node-rs/argon2.
+// metricDataType.ts's own comment on why those are named by hand), and FOOD_METRICS off
+// nutrients.ts, which imports nothing. Three safe hops rather than one, but all still nowhere near better-sqlite3 or @node-rs/argon2.
 
 const SUBPATH = './metric-data-type'
 const TARGET = './src/api/metricDataType.ts'
@@ -32,7 +32,7 @@ describe('the @haelan/core/metric-data-type subpath', () => {
     expect(pkg.exports[SUBPATH]).toBe(TARGET)
   })
 
-  it('imports nothing from metricDataType.ts itself but the catalogue and derive/metrics', () => {
+  it('imports nothing from metricDataType.ts itself but the catalogue, the nutrients and derive/metrics', () => {
     // The entry point the subpath actually resolves to, not a file one hop further in. Vitest
     // runs under Node, where better-sqlite3 loads without complaint, so a stray import added
     // straight into metricDataType.ts (the file a future author would actually edit) would sail
@@ -42,6 +42,7 @@ describe('the @haelan/core/metric-data-type subpath', () => {
     const importLines = [...source.matchAll(IMPORT_LINE)].map((m) => m[0])
     expect(importLines).toEqual([
       "import { DATA_TYPES } from './catalogue.ts'",
+      "import { FOOD_METRICS } from './nutrients.ts'",
       "import { SLEEP_METRICS } from '../derive/metrics.ts'",
     ])
   })
@@ -53,6 +54,10 @@ describe('the @haelan/core/metric-data-type subpath', () => {
     // matching `import type { SampleAgg }` and nothing else is what "erased" requires. A second
     // import, of any shape, is exactly the drift this test exists to catch before a bundle does.
     expect(importLines).toEqual(["import type { SampleAgg } from '../db/schema/derived.ts'"])
+  })
+
+  it('reaches nutrients.ts through no import at all', () => {
+    expect([...read('../src/api/nutrients.ts').matchAll(IMPORT_LINE)]).toEqual([])
   })
 
   it('reaches derive/metrics.ts through no import at all', () => {

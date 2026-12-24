@@ -84,5 +84,8 @@
  *    two declined above, this changes what an already archived body maps to. How many households
  *    hold such a body is not known: the case was found by reading the mapper, not in real data.
  *    The bump is what lists the ones already archived rather than only those synced from now on.
+ * 7: a logged food (`nutrition-log`) becomes a session of kind `food`. Under 6 the type was fetched
+ *    and archived but mapped to nothing, so the bump is what turns the entries already archived
+ *    into rows. How many households hold any is not known.
  */
-export const MAPPING_VERSION = 6
+export const MAPPING_VERSION = 7

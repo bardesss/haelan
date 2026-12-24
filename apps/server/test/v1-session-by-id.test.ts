@@ -41,8 +41,8 @@ function seedWorkout(h: Harness, input: {
   }).run()
 }
 
-// seedWorkout always writes an exercise row. This one writes a row of whichever of the three
-// kinds the table holds, so a test can vary the kind and nothing else.
+// seedWorkout always writes an exercise row. This one writes a row of whichever of these
+// three kinds, so a test can vary the kind and nothing else.
 function seedOfKind(h: Harness, input: { id: string, kind: 'sleep' | 'exercise' | 'ecg' }): void {
   seedSource(h, 'p1', 'watch')
   h.app.haelan.instance.db.insert(schema.sessions).values({

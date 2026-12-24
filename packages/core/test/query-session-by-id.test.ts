@@ -26,11 +26,11 @@ const insert = (o: { id: string, personId?: string, sourceId?: string, attrs?: u
     rawPayloadId: null,
   }).run()
 
-// The same row, of whichever of the three kinds the table holds. `insert` above always writes an
+// The same row, of whichever of the four kinds the table holds. `insert` above always writes an
 // exercise row, which is the interesting one for attrs; this one exists so the kind is the only
 // thing a test varies.
 const insertOfKind = (o: {
-  id: string, kind: 'sleep' | 'exercise' | 'ecg', personId?: string, sourceId?: string,
+  id: string, kind: 'sleep' | 'exercise' | 'ecg' | 'food', personId?: string, sourceId?: string,
 }) =>
   t.db.insert(sessions).values({
     id: o.id, personId: o.personId ?? 'p1', sourceId: o.sourceId ?? 'watch',
@@ -106,6 +106,11 @@ describe('readSession', () => {
     // null. tier2.ts refuses kind=ecg on the list route, and a by-id read answering one would
     // have made the two routes disagree about whether an ECG is readable at all.
     expect(readSession(t.db, { personId: 'p1', sessionId: 'ecg1' })).toBeNull()
+  })
+
+  it('returns null for a food id, which has no workout to answer either', () => {
+    insertOfKind({ id: 'food1', kind: 'food' })
+    expect(readSession(t.db, { personId: 'p1', sessionId: 'food1' })).toBeNull()
   })
 
   it('answers an ecg id exactly as it answers a nonexistent one, so the two cannot be told apart', () => {

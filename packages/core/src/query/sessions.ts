@@ -11,8 +11,8 @@ import type { RateKey, SessionRate } from '../api/exerciseCategory.ts'
 export interface WorkoutSession {
   id: string
   /**
-   * 'sleep' or 'exercise', never 'ecg': both readers below only ever hand back a row of one of
-   * these two kinds (readSessions filters on it, readSession's own inArray excludes the third).
+   * 'sleep' or 'exercise', never 'ecg' or 'food': both readers below only ever hand back a row of
+   * one of these two kinds (readSessions filters on it, readSession's own inArray excludes the rest).
    * Carried here rather than left implicit because workoutDerived.ts's readWorkoutCardioLoad and
    * readWorkoutSplits need to refuse a sleep session on sight - a cardio load computed over a
    * night is a wrong number, not a differently-typed right one.
@@ -109,7 +109,7 @@ export function rateFilledFromElapsed(attrs: unknown, key: RateKey): boolean {
 /**
  * Sessions of one kind in a local date range, oldest first.
  *
- * Sleep and exercise share one table and one natural key, so the kind filter is load bearing:
+ * Every kind shares one table and one natural key, so the kind filter is load bearing:
  * without it a sleep read and an exercise read would answer with the same rows.
  *
  * With no sourceId this answers with every device's sessions in range, the same "never choose
@@ -173,14 +173,14 @@ export function readSessions(db: DbOrTx, input: {
  * read of one kind would otherwise answer with the other's rows. An id already names exactly one
  * row, so a kind parameter here could only be passed wrongly.
  *
- * The table holds three kinds, not two: SESSION_KINDS is sleep, exercise and ecg. This reader
- * answers the first two and refuses the third, because WorkoutSession is the only shape it can
+ * The table holds four kinds, not two: SESSION_KINDS is sleep, exercise, ecg and food. This reader
+ * answers the first two and refuses the others, because WorkoutSession is the only shape it can
  * answer in and that shape has nothing to say about an ECG - no classification, no waveform, and
- * fourteen exercise attrs that would all read null. The list route already refuses `kind=ecg` for
- * exactly that reason; a by-id read that happily answered one would have made the two routes
- * disagree about whether an ECG is readable at all.
+ * fourteen exercise attrs that would all read null - or about a food. The list route already
+ * refuses `kind=ecg` and `kind=food` for exactly that reason; a by-id read that happily answered one
+ * would have made the two routes disagree about whether such a row is readable at all.
  *
- * Refused by answering null, not by throwing or by a distinct error: an ECG id is then
+ * Refused by answering null, not by throwing or by a distinct error: an ECG or food id is then
  * indistinguishable from an id that names nothing and from an id belonging to somebody else, all
  * three reaching the same 404. A caller who learned that an id was "an ECG, which this route does
  * not serve" would have learned that the id exists, which is the thing the person scoping above
@@ -209,9 +209,9 @@ function toWorkoutSession(
   const attrs = parseAttrs(row.attrs)
   return {
     id: row.id,
-    // Cast rather than widened: the column's own type is the three-kind SessionKind, but both
+    // Cast rather than widened: the column's own type is the four-kind SessionKind, but both
     // callers of this function (readSessions' kind equality filter, readSession's inArray) only
-    // ever hand it a 'sleep' or 'exercise' row, and an 'ecg' row never reaches here to disprove it.
+    // ever hand it a 'sleep' or 'exercise' row, and no other kind reaches here to disprove it.
     kind: row.kind as 'sleep' | 'exercise',
     sourceId: row.sourceId,
     startMs: row.startMs,

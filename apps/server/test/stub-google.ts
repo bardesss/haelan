@@ -48,6 +48,13 @@ function pointFor(id: string): Record<string, unknown> | null {
   const type = dataTypeById(id)
   if (!type || !supports(type, 'list') || type.mappingDeferred) return null
   if (type.subDimension) return subDimensionPoint(type)
+  // Its payload shares no field with a night's, so the shape below would map to nothing.
+  if (id === 'nutrition-log') {
+    return intervalPoint({
+      payloadKey: type.payloadKey, valuePath: 'energy.kcal', value: 7,
+      physicalTime: PHYSICAL_TIME, endTime: END_TIME,
+    })
+  }
   if (type.target === 'sessions') {
     return sleepPoint({
       startTime: '2026-02-27T23:00:00Z', endTime: '2026-02-28T06:30:00Z',
