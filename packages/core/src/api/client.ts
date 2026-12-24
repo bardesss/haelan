@@ -94,6 +94,12 @@ function retryAfterMs(header: string | null, nowMs: number): number | null {
   return Number.isNaN(at) ? null : Math.max(0, at - nowMs)
 }
 
+// Name and message only: the request URL and token stay out of the record.
+function networkError(err: unknown): TransientError {
+  const detail = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error'
+  return new TransientError(`network: ${detail}`, { cause: err })
+}
+
 const iso = (ms: number) => new Date(ms).toISOString()
 
 // en-CA yields ISO ordered parts (year, month, day), so formatToParts assembles a civil
@@ -318,18 +324,29 @@ export class HealthClient {
       } catch (err) {
         // A rejection here is the network (fetch TypeError, DNS, timeout), never a verdict on
         // the day being fetched. Raised as transient so sync does not count it toward skipping
-        // the window. Name and message only: the request URL and token stay out of the record.
-        const detail = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error'
-        throw new TransientError(`network: ${detail}`, { cause: err })
+        // the window.
+        throw networkError(err)
       }
       lastStatus = res.status
-      lastBody = await res.text()
+      const retriable = res.status === 429 || res.status >= 500
+      try {
+        lastBody = await res.text()
+      } catch (err) {
+        // The connection dropped after the headers. A 429 or 5xx is retried on its status below and
+        // needs no body. Any other answer is incomplete, so it is asked for again.
+        lastBody = ''
+        if (!retriable) {
+          if (attempt === MAX_ATTEMPTS - 1) throw networkError(err)
+          retriedStatus = res.status
+          await this.#deps.sleep(this.backoffMs(attempt))
+          continue
+        }
+      }
 
       // Contract evidence, a shape or filter Google changed, only ever arrives on a terminal
       // response, so only a terminal response reaches the archive call in listDataPoints. A
       // retriable status here is transient infrastructure noise, not schema drift, and is
       // deliberately left unarchived; sync_state.last_error is its home instead.
-      const retriable = res.status === 429 || res.status >= 500
       if (!retriable) return { body: lastBody, status: lastStatus, attempts, retriedStatus }
       retriedStatus = res.status
 

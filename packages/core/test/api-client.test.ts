@@ -350,6 +350,82 @@ describe('HealthClient', () => {
     expect(rows[0]!.fetchEpisodeId).not.toBe(null)
   })
 
+  describe('a body that breaks off after the headers', () => {
+    // A real Response over a stream that fails halfway, which is what a dropped connection gives.
+    const broken = (status = 200, headers?: Record<string, string>) => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode('{"dataPoints":[')) },
+      pull(controller) { controller.error(new TypeError('terminated')) },
+    }), { status, headers })
+    const setup = (fetchMock: typeof globalThis.fetch) => {
+      const slept: number[] = []
+      const client = new HealthClient(tokens, archive, {
+        fetch: fetchMock, now: () => 1, sleep: async (ms) => { slept.push(ms) }, random: () => 0,
+      })
+      return { client, slept }
+    }
+    const list = (client: HealthClient) =>
+      client.listDataPoints({ personId: 'p1', dataType: dataTypeById('steps')!, ...WINDOW })
+    const rollUp = (client: HealthClient) => client.dailyRollUpDataPoints({
+      personId: 'p1', dataType: dataTypeById('steps')!, fromLocalDate: '2026-08-01', toLocalDate: '2026-08-15',
+    })
+    const archived = () => ctx.db.select().from(rawPayloads).all()
+
+    it('is asked for again, and the retry is reported', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(broken()).mockResolvedValueOnce(page([{ a: 1 }]))
+      const { client, slept } = setup(fetchMock)
+      const result = await list(client)
+      expect(result).toMatchObject({ pointCount: 1, pagesFetched: 1, attempts: 2, lastRetriedStatus: 200 })
+      expect(slept).toEqual([500])
+      expect(archived()).toHaveLength(1)
+    })
+
+    it('is a TransientError after the last attempt, with nothing archived', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken())
+      const { client, slept } = setup(fetchMock)
+      const error = await list(client).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(TransientError)
+      expect((error as Error).message).toBe('[transient] network: TypeError: terminated')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(slept).toEqual([500, 1000, 2000, 4000])
+      expect(archived()).toHaveLength(0)
+    })
+
+    it('is asked for again on a rollup, with the same request', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(broken())
+        .mockResolvedValueOnce(new Response(JSON.stringify({ rollupDataPoints: [] }), { status: 200 }))
+      const { client } = setup(fetchMock)
+      await rollUp(client)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0])
+      expect(archived()).toHaveLength(1)
+    })
+
+    it('is a TransientError on a rollup after the last attempt', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken())
+      const { client } = setup(fetchMock)
+      await expect(rollUp(client)).rejects.toBeInstanceOf(TransientError)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(archived()).toHaveLength(0)
+    })
+
+    it('does not hide a 429: Retry-After is still waited out, and a spent budget is still a rate limit', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken(429, { 'retry-after': '7' }))
+      const { client, slept } = setup(fetchMock)
+      await expect(list(client)).rejects.toBeInstanceOf(RateLimitedError)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(slept).toEqual([7000, 7000, 7000, 7000])
+    })
+
+    it('does not hide a 5xx: the error still names the status', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken(503))
+      const { client } = setup(fetchMock)
+      const error = await list(client).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(TransientError)
+      expect((error as Error).message).toContain('503')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    })
+  })
+
   it('surfaces a rejected fetch as a TransientError, so an outage is never mistaken for a bad day', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'))
     const client = new HealthClient(tokens, archive, { fetch: fetchMock, now: () => 1, sleep: async () => {}, random: () => 0 })
