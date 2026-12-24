@@ -281,6 +281,26 @@ describe('a rebuild after companion moves ends where live did', () => {
     expect(stored()).toEqual(live)
   })
 
+  it('a deleted night sent again byte for byte is archived again, with the deletion it ended', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    const first = await ingest(token, 'sleep', [nightPoint()])
+    harness.clock.nowMs += 60_000
+    const deletedAtMs = harness.clock.nowMs
+    await remove(token, 'sleep', ['hc-night-1'])
+    harness.clock.nowMs += 60_000
+    const again = await ingest(token, 'sleep', [nightPoint()])
+    expect(again.json()).toMatchObject({ deduplicated: false })
+    const params = new Map(db.select().from(schema.rawPayloads).all().map((r) => [r.id, JSON.parse(r.requestParams)]))
+    expect(params.size).toBe(2)
+    expect(params.get((first.json() as { payloadId: string }).payloadId)).not.toHaveProperty('lifted')
+    expect(params.get((again.json() as { payloadId: string }).payloadId))
+      .toMatchObject({ lifted: [{ recordId: 'hc-night-1', dataType: 'sleep', deletedAtMs }] })
+    await liveThenRebuilt()
+    expect(db.select().from(schema.sessions).all().map((r) => r.externalId)).toEqual(['hc-night-1'])
+  })
+
   it('the cursors do not see the deletion an upload ended', async () => {
     harness = await withServer()
     const token = await harness.signIn()

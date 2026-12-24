@@ -371,6 +371,20 @@ describe('CompanionRecords', () => {
     ctx.cleanup()
   })
 
+  it('lifts the tombstones of one person only, and answers what they were', () => {
+    const ctx = createTestDatabase()
+    seedPerson(ctx.db, 'p1')
+    seedPerson(ctx.db, 'p2')
+    const records = new CompanionRecords(ctx.db)
+    const keys = new SampleKeys(ctx.db)
+    records.deleteRecords({ personId: 'p1', dataType: WEIGHT, recordIds: ['hc-both', 'hc-one'], nowMs: 5 }, keys)
+    records.deleteRecords({ personId: 'p2', dataType: WEIGHT, recordIds: ['hc-both', 'hc-two'], nowMs: 6 }, keys)
+    expect(records.lift('p1', ['hc-both', 'hc-two'])).toEqual([{ recordId: 'hc-both', dataType: 'weight', deletedAtMs: 5 }])
+    expect(ctx.db.select().from(companionDeletions).all().map((r) => [r.personId, r.recordId]).sort())
+      .toEqual([['p1', 'hc-one'], ['p2', 'hc-both'], ['p2', 'hc-two']])
+    ctx.cleanup()
+  })
+
   it('takes the tombstones out and puts them back with their own times', () => {
     const ctx = createTestDatabase()
     seedPerson(ctx.db, 'p1')

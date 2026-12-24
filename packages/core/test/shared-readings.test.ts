@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readSamples } from '../src/testing/fixtures.ts'
+import { RawArchive } from '../src/store/rawArchive.ts'
 import { KEPT_AT, MONDAY, TUESDAY, openHousehold } from './sharedReadingsHarness.ts'
 import type { Household } from './sharedReadingsHarness.ts'
 
@@ -96,6 +98,18 @@ describe('an answer that comes again and changes a reading', () => {
     await h.sync()
     expect(h.archivedRows()).toBe(rows)
     h.expectRebuildEqualsLive()
+  })
+
+  // removeDeleted reads through the row when its answer was asked for.
+  it('writes the readings under the new row of the archive', async () => {
+    open('weight')
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    await h.sync()
+    h.upload([['a', { at: MONDAY, value: 81_000 }]])
+    await h.sync()
+    const newest = new RawArchive(h.db).listFor(h.personId).at(-1)!
+    expect(JSON.parse(newest.requestParams)).not.toHaveProperty('source')
+    expect(readSamples(h.db, h.personId).map((r) => r.rawPayloadId)).toEqual([newest.id])
   })
 
   it('a reading without a name that Google lists again after a deletion took its row', async () => {
@@ -213,7 +227,8 @@ describe('a deleted record that comes back', () => {
     h.expectRebuildEqualsLive()
   })
 
-  // The heart rate archive is not checked for changed readings, so the note alone keeps the row.
+  // The missing reading would ask for this row by itself. The night in v1-ingest-deletions.test.ts is
+  // the one that is archived again for the ended deletion alone.
   it('is archived again when the same upload brings it back', () => {
     open('heart-rate')
     h.upload([['a', { at: MONDAY, value: 60 }]])

@@ -225,6 +225,23 @@ describe('a rebuild that drops a source', () => {
     expect(h.db.select().from(companionRecordSamples).all().map((l) => l.recordId)).toEqual(['hc-scale-1'])
   })
 
+  it.each([['before', 1], ['after', 3]])('drops a source whose only page failed halfway, %s a page that went in', (_, at) => {
+    h = seedRebuildable()
+    putPage(h, [point('hc-watch-1', T2, '81000')], 2)
+    putPage(h, [scalePoint('hc-scale-1', T1, '80000'), scalePoint('hc-scale-2', T2, '99000')], at)
+    runRebuild({ ...h.deps, nowMs: 1, force: true })
+    const scaleId = sourceIdOf(h.personId, scale)
+    const hasScale = () => h.db.select().from(sources).all().some((s) => s.id === scaleId)
+    expect(hasScale()).toBe(true)
+    h.db.$client.exec(`create trigger refuse before insert on samples when new.value = 99000
+      begin select raise(abort, 'refused'); end`)
+
+    const report = runRebuild({ ...h.deps, nowMs: 2, force: true })
+
+    expect(report.people[0]).toMatchObject({ sourcesRemoved: 1 })
+    expect(hasScale()).toBe(false)
+  })
+
   it('takes a link along that names the source, and leaves the link of another', () => {
     h = seedRebuildable()
     putPage(h, [scalePoint('hc-scale-1', T1, '80000'), point('hc-watch-1', T2, '81000')])
