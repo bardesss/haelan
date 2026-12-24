@@ -118,12 +118,13 @@ let logPanelsOpened = 0
 // silence - the caveat in the pull request body promises this number stays visible, and a
 // printed line plus the pin below is what makes that true rather than aspirational.
 const exempted = []
-// Zero, and it has to stay zero here: every control the demo carries is a discrete target, and
-// the one inline link in the app lives on the wizard's Google step, which this harness cannot
-// reach at all (the boot harness pins that one at 1). A demo route that starts excusing a control
-// from the rule is either a genuine inline link in running prose - in which case say so here - or
-// the exemption widening past what it was written for.
-const EXPECTED_EXEMPTIONS = 0
+// One: the Google console link on /account's permission card (GooglePermissions.tsx), which sits
+// inside a sentence of its steps and is drawn here because INJECTED_STATUS carries a missing
+// permission. It is the same link in the same kind of sentence as the wizard's Google step, which
+// this harness cannot reach (the boot harness pins that one at 1). Every other control the demo
+// carries is a discrete target, so a second one is either another genuine inline link in running
+// prose - in which case say so here - or the exemption widening past what it was written for.
+const EXPECTED_EXEMPTIONS = 1
 
 if (!existsSync(join(DIST, 'index.html'))) {
   console.error('No demo build found. Run: pnpm demo:build')
