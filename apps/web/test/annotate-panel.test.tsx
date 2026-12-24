@@ -518,3 +518,58 @@ describe('a day that already has a note', () => {
     expect(writes).toEqual([])
   })
 })
+
+describe('AnnotatePanel focus management', () => {
+  it('moves focus to the dialog heading on open and restores it to the opener on unmount', () => {
+    const opener = document.createElement('button')
+    opener.textContent = 'Open'
+    document.body.appendChild(opener)
+    opener.focus()
+
+    mount(withSession(<AnnotatePanel target={{ scope: 'day', localDate: '2026-08-21' }} onClose={() => {}} />))
+    const heading = container!.querySelector('h2') as HTMLHeadingElement
+    expect(document.activeElement).toBe(heading)
+
+    act(() => { root?.render(null) })
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('closes on Escape', () => {
+    let closed = 0
+    mount(withSession(<AnnotatePanel target={{ scope: 'day', localDate: '2026-08-21' }} onClose={() => { closed += 1 }} />))
+    const dialog = container!.querySelector('[role="dialog"]') as HTMLDivElement
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(closed).toBe(1)
+  })
+
+  it('traps Tab and Shift+Tab inside the dialog', () => {
+    mount(withSession(<AnnotatePanel target={{ scope: 'day', localDate: '2026-08-21' }} onClose={() => {}} />))
+    const dialog = container!.querySelector('[role="dialog"]') as HTMLDivElement
+    const focusable = [...dialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    )]
+    const first = focusable[0]!
+    const last = focusable[focusable.length - 1]!
+
+    // Shift+Tab from heading wraps to the last focusable element.
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }))
+    })
+    expect(document.activeElement).toBe(last)
+
+    // Tab from the last focusable element wraps to the first.
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+    })
+    expect(document.activeElement).toBe(first)
+
+    // Shift+Tab from the first focusable element wraps back to the last.
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }))
+    })
+    expect(document.activeElement).toBe(last)
+  })
+})

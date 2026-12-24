@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
 import { useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
@@ -86,6 +86,51 @@ export function AnnotatePanel({ target, words, onClose }: {
 }): ReactNode {
   const { t } = useTranslation()
   const titleId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  // Move focus into the dialog on open and return it to the opener on close or save.
+  useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body &&
+      document.activeElement !== document.documentElement
+        ? document.activeElement
+        : null
+    headingRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [])
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+      return
+    }
+    if (event.key !== 'Tab' || !panelRef.current) return
+    const focusable = [...panelRef.current.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    )]
+    if (focusable.length === 0) {
+      event.preventDefault()
+      return
+    }
+    const first = focusable[0]!
+    const last = focusable[focusable.length - 1]!
+    const active = document.activeElement
+    if (event.shiftKey) {
+      if (active === first || active === headingRef.current || active === panelRef.current || !panelRef.current.contains(active)) {
+        event.preventDefault()
+        last.focus()
+      }
+    } else if (active === last || !panelRef.current.contains(active)) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
 
   const actions = actionsFor(target)
 
@@ -203,10 +248,12 @@ export function AnnotatePanel({ target, words, onClose }: {
   return (
     <div className="annotate-overlay" role="presentation" onClick={onClose}>
       <div
+        ref={panelRef}
         className="annotate-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        onKeyDown={handleKeyDown}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="annotate-header">
@@ -214,7 +261,7 @@ export function AnnotatePanel({ target, words, onClose }: {
               the session as a whole, not for one chart's reading - so annotate.title's own
               "{{metric}} on {{date}}" has nothing to fill its first slot with. sessionTitle is the
               separate copy that shape needs rather than a blank or a made-up metric name. */}
-          <h2 id={titleId}>
+          <h2 id={titleId} ref={headingRef} tabIndex={-1}>
             {target.scope === 'session'
               ? t('annotate.sessionTitle', { date: target.localDate, ...words })
               : target.scope === 'day'
