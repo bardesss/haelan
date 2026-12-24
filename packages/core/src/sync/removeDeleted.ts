@@ -1,9 +1,11 @@
-import { and, between, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, between, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { SampleKeys } from '../db/keys.ts'
-import { companionRecordSamples, credentials, rawPayloads, samples, sessions, sources } from '../db/schema/index.ts'
+import { companionDeletions, companionRecordSamples, credentials, rawPayloads, samples, sessions, sources } from '../db/schema/index.ts'
 import type { DataType } from '../api/catalogue.ts'
+import { mapWindowSamples } from '../api/mapSamples.ts'
+import type { SampleRow } from '../api/mapSamples.ts'
 import { sessionKindOf } from '../api/mapSessions.ts'
 import { pointIdOf } from '../api/pointName.ts'
 import type { PointAnswer } from '../api/client.ts'
@@ -157,14 +159,13 @@ function missingEntries(db: DbOrTx, input: {
     .filter((name) => !seen.names.has(name) && pointIdOf(name, t.id) !== null))
 
   const wroteReading = readingWriters(db, personId, t)
+  const phoneLetGo = phoneDeletions(db, personId, t, input.connectedAtMs)
   const qualifies = (row: StoredEntry): boolean =>
     row.oneInstant
     && listedCompletely(row, t, seen)
-    // Later than, not at: the time is from before the request, so an equal one may be an answer for
-    // the account before.
-    && row.fetchedAtMs !== null && row.fetchedAtMs > input.connectedAtMs
-    && !isPhoneUpload(row.requestParams)
-    && wroteReading(row)
+    && (isPhoneUpload(row.requestParams)
+      ? phoneLetGo(row)
+      : isFromConnection(row.fetchedAtMs, input.connectedAtMs) && wroteReading(row))
 
   const kept = new Set<string>()
   for (const row of storedByName(db, personId, t, [...names])) {
@@ -189,6 +190,14 @@ function listedCompletely(row: StoredEntry, t: DataType, seen: SeenInRun): boole
     default:
       return false
   }
+}
+
+/**
+ * Later than, not at: the time is from before the request, so an equal one may be an answer for the
+ * account before.
+ */
+function isFromConnection(fetchedAtMs: number | null, connectedAtMs: number): boolean {
+  return fetchedAtMs !== null && fetchedAtMs > connectedAtMs
 }
 
 function isPhoneUpload(requestParams: string | null): boolean {
@@ -217,6 +226,55 @@ function readingWriters(db: DbOrTx, personId: string, t: DataType): (row: Stored
     return storedEntries(db, personId, t, (column) => and(
       eq(column.sourceId, row.sourceId), eq(column.atMs, row.atMs),
     )).some((other) => names.has(other.name))
+  }
+}
+
+/**
+ * Whether a reading the phone wrote last is one the phone has deleted, so that only Google can still
+ * have it. The entry's link kept the reading when the phone deleted its record, and nothing else
+ * would ever take it out.
+ *
+ * Every point of that upload at the reading has to carry a record id the person's phone has since
+ * deleted. A record of another upload at the same moment needs no look here: its own link keeps the
+ * reading. A point without a name has no link, so one in any archived answer or upload of those days
+ * keeps the entry.
+ *
+ * The time of an upload says nothing about Google, so the connection is checked on Google's own
+ * answers: one fetched since the person connected has to have listed the entry.
+ */
+function phoneDeletions(
+  db: DbOrTx, personId: string, t: DataType, connectedAtMs: number,
+): (row: StoredEntry) => boolean {
+  // A session has a row of its own for each name, so no phone record shares one with Google's.
+  if (t.target !== 'samples') return () => false
+  const archive = new RawArchive(db)
+  const pointsAt = (body: string, row: StoredEntry): SampleRow[] =>
+    mapWindowSamples({
+      dataType: t, personId, resolveSource: () => row.sourceId, pages: [{ body, rawPayloadId: '' }],
+    }).filter((point) => point.utcMs === row.atMs)
+  const isDeleted = (recordId: string | undefined): boolean =>
+    recordId !== undefined && db.select({ recordId: companionDeletions.recordId }).from(companionDeletions).where(and(
+      eq(companionDeletions.personId, personId), eq(companionDeletions.recordId, recordId),
+      eq(companionDeletions.dataType, t.id),
+    )).get() !== undefined
+  return (row) => {
+    if (row.rawPayloadId === null) return false
+    const written = pointsAt(archive.getBody(personId, row.rawPayloadId), row)
+    if (written.length === 0 || !written.every((point) => isDeleted(point.recordId))) return false
+
+    let listedByGoogle = false
+    for (const payload of db.select({
+      id: rawPayloads.id, fetchedAtMs: rawPayloads.fetchedAtMs, requestParams: rawPayloads.requestParams,
+    }).from(rawPayloads).where(and(
+      eq(rawPayloads.personId, personId), eq(rawPayloads.dataType, t.id), eq(rawPayloads.httpStatus, 200),
+      lte(rawPayloads.windowStartMs, row.atMs + ZONE_SPREAD_MS), gte(rawPayloads.windowEndMs, row.atMs - ZONE_SPREAD_MS),
+    )).all()) {
+      const body = archive.getBody(personId, payload.id)
+      if (pointsAt(body, row).some((point) => point.recordId === undefined)) return false
+      listedByGoogle ||= !isPhoneUpload(payload.requestParams) && isFromConnection(payload.fetchedAtMs, connectedAtMs)
+        && namesIn([{ body }]).includes(row.name)
+    }
+    return listedByGoogle
   }
 }
 

@@ -6,6 +6,14 @@ import { FakeGoogle, jsonAnswer, notFound } from '../src/testing/fakeGoogle.ts'
 import type { GoogleRequest } from '../src/testing/fakeGoogle.ts'
 import { samplePoint, sleepPoint } from '../src/testing/payloads.ts'
 import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
+import { CompanionRecords } from '../src/store/companionRecords.ts'
+import { SampleKeys } from '../src/db/keys.ts'
+import { mapWindowSamples } from '../src/api/mapSamples.ts'
+import { PeopleStore } from '../src/store/people.ts'
+import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
+import { OverrideStore } from '../src/store/overrides.ts'
+import { SettingsStore } from '../src/store/settings.ts'
+import { runRebuild } from '../src/rebuild/runRebuild.ts'
 import { SourceRegistry } from '../src/store/sources.ts'
 import { SyncStateStore } from '../src/store/syncState.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
@@ -665,6 +673,225 @@ describe('entries deleted in Google Health', () => {
       await sync()
       expectKept(DRINK, gone(DRINK))
       expect(google.asked).toEqual([])
+    })
+  })
+
+  describe('a reading the phone and Google both wrote under one source', () => {
+    const READINGS = ['weight', 'body-fat', 'height', DRINK]
+    const RECORD = '7d0f7c52-0000-4000-8000-000000000001'
+    const OTHER = '7d0f7c52-0000-4000-8000-000000000002'
+
+    /** What the ingest route does with an upload: archive, lift, write and link in one transaction. */
+    const upload = (type: string, records: Array<string | null>, at = GONE_AT, personId = 'p1') => {
+      clock += 60_000
+      const dataType = dataTypeById(type)!
+      const body = JSON.stringify({
+        dataPoints: records.map((id) => ({ ...entry(type, id, at), dataSource: undefined })), dataSource: FITBIT,
+      })
+      ctx.db.transaction((tx) => {
+        const keys = new SampleKeys(tx)
+        const sourceId = new SourceRegistry(tx).resolve(personId, FITBIT, clock)
+        const atMs = Date.parse(at)
+        const { id } = new RawArchive(tx).put({
+          personId, dataType: type, requestParams: { source: COMPANION_SOURCE, dataType: type, dataSource: sourceId },
+          windowStartMs: atMs, windowEndMs: atMs + 1, fetchedAtMs: clock, httpStatus: 200, body, deduplicate: 'latest',
+        })
+        new CompanionRecords(tx).lift(personId, records.filter((r) => r !== null))
+        const rows = mapWindowSamples({ dataType, personId, resolveSource: () => sourceId, pages: [{ body, rawPayloadId: id }] })
+        for (const row of rows) {
+          const refs = keys.sampleRefs(row)
+          tx.insert(samples).values(refs).onConflictDoUpdate({
+            target: [samples.personRef, samples.sourceRef, samples.metricRef, samples.utcMs, samples.aggRef],
+            set: { value: refs.value, rawPayloadRef: refs.rawPayloadRef },
+          }).run()
+        }
+        new CompanionRecords(tx).link(personId, rows, keys)
+      })
+    }
+    /** What the deletions route does. */
+    const deleteOnPhone = (type: string, record = RECORD, personId = 'p1') => {
+      clock += 60_000
+      new CompanionRecords(ctx.db).deleteRecords(
+        { personId, dataType: dataTypeById(type)!, recordIds: [record], nowMs: clock }, new SampleKeys(ctx.db),
+      )
+    }
+    const readings = (type: string, personId = 'p1') => readSamples(ctx.db, personId)
+      .filter((r) => r.metric === dataTypeById(type)!.metric && r.utcMs === Date.parse(GONE_AT))
+    const googleLists = (type: string) =>
+      google.add(type, entry(type, gone(type), GONE_AT), entry(type, kept(type), KEPT_AT))
+    /** Kept, and never even asked for. */
+    const expectReadingKept = (type: string) => {
+      expect(readings(type)).toHaveLength(1)
+      expect(google.asked).not.toContain(gone(type))
+      expect(tombstones().map(([, , id]) => id)).not.toContain(gone(type))
+    }
+    const rebuiltEqualsLive = () => {
+      const state = () => ({
+        samples: readSamples(ctx.db).map(({ rawPayloadId: _, ...row }) => row),
+        links: ctx.db.select().from(companionRecordSamples).all().map((l) => [l.recordId, l.firstUtcMs]).sort(),
+      })
+      const live = state()
+      const report = runRebuild({
+        db: ctx.db, archive: new RawArchive(ctx.db), peopleStore: new PeopleStore(ctx.db),
+        priority: new SourcePriorityStore(ctx.db, queue), overrides: new OverrideStore(ctx.db, queue),
+        settings: new SettingsStore(ctx.db), nowMs: clock, force: true,
+      })
+      expect(report.failures).toEqual([])
+      expect(state()).toEqual(live)
+    }
+
+    it.each(READINGS)('%s: goes when the phone deletes it first and Google later', async (type) => {
+      googleLists(type)
+      await sync()
+      upload(type, [RECORD])
+      google.remove(gone(type))
+      deleteOnPhone(type)
+      expect(readings(type)).toHaveLength(1)
+      await sync()
+      expect(readings(type)).toEqual([])
+      expect(tombstones().map(([, , id]) => id).sort()).toEqual([RECORD, gone(type)].sort())
+      expect(marked()).toContain('2026-08-17')
+      rebuiltEqualsLive()
+      expect(readings(type)).toEqual([])
+    })
+
+    it.each(READINGS)('%s: goes when Google deletes it first and the phone later', async (type) => {
+      googleLists(type)
+      await sync()
+      upload(type, [RECORD])
+      google.remove(gone(type))
+      await sync()
+      expectReadingKept(type)
+      deleteOnPhone(type)
+      expect(readings(type)).toHaveLength(1)
+      await sync()
+      expect(readings(type)).toEqual([])
+      rebuiltEqualsLive()
+    })
+
+    it('stays when the phone deletes it and Google still lists it', async () => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD])
+      deleteOnPhone('weight')
+      await sync()
+      await sync()
+      expectReadingKept('weight')
+      rebuiltEqualsLive()
+    })
+
+    it('stays when it is missing from the list and Google still has it', async () => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD])
+      deleteOnPhone('weight')
+      answer((r) => r.kind === 'list' && r.dataType === 'weight' && r.filter!.includes('>= "2026-08-16T22'),
+        () => jsonAnswer(200, {}))
+      await sync()
+      expect(gets(gone('weight'))).toBe(1)
+      expect(readings('weight')).toHaveLength(1)
+    })
+
+    it.each<[string, () => void]>([
+      ['a second record of the upload was not deleted', () => upload('weight', [RECORD, OTHER])],
+      ['the upload also holds a reading without an id', () => upload('weight', [RECORD, null])],
+      ['an earlier upload holds a reading without an id', () => { upload('weight', [null]); upload('weight', [RECORD]) }],
+      ['the upload cannot be read', () => {
+        upload('weight', [RECORD])
+        const { id } = new RawArchive(ctx.db).put({
+          personId: 'p1', dataType: 'weight', requestParams: { source: COMPANION_SOURCE },
+          windowStartMs: 0, windowEndMs: 1, fetchedAtMs: clock, httpStatus: 200, body: '<html>',
+        })
+        const { ref } = ctx.db.select({ ref: rawPayloads.ref }).from(rawPayloads).where(eq(rawPayloads.id, id)).get()!
+        ctx.db.update(samples).set({ rawPayloadRef: ref }).where(eq(samples.utcMs, Date.parse(GONE_AT))).run()
+      }],
+    ])('stays when %s', async (_, uploads) => {
+      googleLists('weight')
+      await sync()
+      uploads()
+      google.remove(gone('weight'))
+      deleteOnPhone('weight')
+      await sync()
+      expectReadingKept('weight')
+    })
+
+    it('stays while another upload of the phone holds a record at the same moment', async () => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [OTHER])
+      upload('weight', [RECORD])
+      google.remove(gone('weight'))
+      deleteOnPhone('weight')
+      await sync()
+      expect(readings('weight')).toHaveLength(1)
+      rebuiltEqualsLive()
+      deleteOnPhone('weight', OTHER)
+      await sync()
+      expect(readings('weight')).toEqual([])
+      rebuiltEqualsLive()
+    })
+
+    it('stays when only another person deleted a record of that id', async () => {
+      connect('p2')
+      accounts['p2'] = new FakeGoogle()
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD])
+      upload('weight', [RECORD], GONE_AT, 'p2')
+      google.remove(gone('weight'))
+      deleteOnPhone('weight', RECORD, 'p2')
+      await sync()
+      expect(tombstones()).toEqual([['p2', 'weight', RECORD]])
+      expectReadingKept('weight')
+    })
+
+    it('stays when the phone wrote the deleted record again', async () => {
+      googleLists('weight')
+      await sync()
+      upload('weight', [RECORD])
+      deleteOnPhone('weight')
+      upload('weight', [RECORD])
+      google.remove(gone('weight'))
+      await sync()
+      expectReadingKept('weight')
+    })
+
+    it.each([HOUR_MS, 0])('stays when Google last listed it before the person connected again (%i ms after)', async (after) => {
+      googleLists('weight')
+      await sync()
+      clock += after
+      reconnect()
+      upload('weight', [RECORD])
+      google.remove(gone('weight'))
+      deleteOnPhone('weight')
+      await sync()
+      expectReadingKept('weight')
+    })
+
+    it('goes when Google listed it again after the person connected again', async () => {
+      googleLists('weight')
+      await sync()
+      clock += HOUR_MS
+      reconnect()
+      await sync()
+      upload('weight', [RECORD])
+      google.remove(gone('weight'))
+      deleteOnPhone('weight')
+      await sync()
+      expect(readings('weight')).toEqual([])
+    })
+
+    it('stays when only an upload of the phone carries the name after the person connected again', async () => {
+      googleLists('weight')
+      await sync()
+      clock += HOUR_MS
+      reconnect()
+      upload('weight', [gone('weight')])
+      upload('weight', [RECORD])
+      google.remove(gone('weight'))
+      deleteOnPhone('weight')
+      await sync()
+      expect(google.asked).not.toContain(gone('weight'))
     })
   })
 
