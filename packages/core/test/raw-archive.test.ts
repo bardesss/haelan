@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { openDatabase, closeDatabase } from '../src/db/open.ts'
 import { migrateToLatest } from '../src/db/migrate.ts'
-import { people, rawPayloads } from '../src/db/schema/index.ts'
+import { credentials, people, rawPayloads } from '../src/db/schema/index.ts'
 import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
 import type { PutInput } from '../src/store/rawArchive.ts'
 import type { Database } from '../src/db/open.ts'
@@ -240,6 +240,37 @@ describe('RawArchive', () => {
       expect(archive.put(page(4, null))).toEqual({ id: start.id, deduplicated: true })
       expect(archive.put(page(5, 't1'))).toEqual({ id: continued.id, deduplicated: true })
       expect(rowCount()).toBe(3)
+    })
+
+    const connectAt = (personId: string, obtainedAtMs: number) => {
+      const row = { personId, refreshTokenEncrypted: 'x', grantedScopes: '', obtainedAtMs }
+      db.insert(credentials).values(row).onConflictDoUpdate({ target: credentials.personId, set: row }).run()
+    }
+
+    it('archives an unchanged body once more after the person connects again', () => {
+      connectAt('p1', 0)
+      const before = archive.put(at(1))
+      expect(archive.put(at(2))).toEqual({ id: before.id, deduplicated: true })
+      connectAt('p1', 3)
+      const after = archive.put(at(4))
+      expect(after.deduplicated).toBe(false)
+      expect(archive.put(at(5))).toEqual({ id: after.id, deduplicated: true })
+      expect(rowCount()).toBe(2)
+    })
+
+    it('does not deduplicate onto a row fetched at the moment of the connection', () => {
+      archive.put(at(3))
+      connectAt('p1', 3)
+      expect(archive.put(at(4)).deduplicated).toBe(false)
+    })
+
+    it("takes no notice of another person's connection", () => {
+      db.insert(people).values({
+        id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0,
+      }).run()
+      const first = archive.put(at(1))
+      connectAt('p2', 3)
+      expect(archive.put(at(4))).toEqual({ id: first.id, deduplicated: true })
     })
 
     it("never deduplicates onto another person's row", () => {

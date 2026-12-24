@@ -3,7 +3,7 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
-import { rawPayloads } from '../db/schema/index.ts'
+import { credentials, rawPayloads } from '../db/schema/index.ts'
 import { ConfigError, TransientError } from '../errors.ts'
 
 export interface PutInput {
@@ -33,7 +33,9 @@ export interface PutInput {
    * 'window' is the same rule for a Google list page: a 200 deduplicates only onto the newest 200
    * row of the same person, data type, both window bounds and requestParams `pageToken`, so an
    * answer that returns to an earlier state is replayed and an unchanged re-fetch still stores
-   * nothing. A non-200 is deduplicated as under 'any'.
+   * nothing. A row fetched at or before the person's current connection to Google does not count: it
+   * may be another account's, so the first answer after a reconnect gets a row of its own, and its
+   * fetch time says the entries in it were listed again. A non-200 is deduplicated as under 'any'.
    */
   deduplicate?: 'any' | 'latest' | 'window'
 }
@@ -162,13 +164,18 @@ export class RawArchive {
       AND json_extract(${rawPayloads.requestParams}, '$.dataSource') IS ${stringParam(input, 'dataSource')}`)
   }
 
-  /** The row listFor would list last among `input`'s person, data type, window and page token. */
+  /**
+   * The row listFor would list last among `input`'s person, data type, window and page token, of
+   * those fetched since the person last connected. No credentials row leaves nothing out.
+   */
   #latestOfWindow(input: PutInput) {
     return this.#latestMatching(input, and(
       eq(rawPayloads.windowStartMs, input.windowStartMs),
       eq(rawPayloads.windowEndMs, input.windowEndMs),
       sql`json_valid(${rawPayloads.requestParams})
         AND json_extract(${rawPayloads.requestParams}, '$.pageToken') IS ${stringParam(input, 'pageToken')}`,
+      sql`not exists (select 1 from ${credentials} where ${credentials.personId} = ${input.personId}
+        and ${credentials.obtainedAtMs} >= ${rawPayloads.fetchedAtMs})`,
     ))
   }
 

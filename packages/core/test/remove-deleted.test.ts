@@ -12,7 +12,7 @@ import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { CredentialStore } from '../src/store/credentials.ts'
 import { ExcludedDataTypeStore } from '../src/store/excludedDataTypes.ts'
 import { HealthClient } from '../src/api/client.ts'
-import { RevokedError } from '../src/api/tokens.ts'
+import { RevokedError, TokenProvider } from '../src/api/tokens.ts'
 import { DATA_TYPES, DEFAULT_USER_HORIZON_DAYS, DELETION_CHECKED_TYPES, dataTypeById } from '../src/api/catalogue.ts'
 import { sessionKindOf } from '../src/api/mapSessions.ts'
 import { runSync } from '../src/sync/runSync.ts'
@@ -97,21 +97,21 @@ describe('entries deleted in Google Health', () => {
     switchOff(personId)
   }
 
-  const deps = () => {
+  const deps = (tokens: Pick<TokenProvider, 'accessTokenFor'> = {
+    accessTokenFor: async (personId) => {
+      if (revoked) throw new RevokedError(personId)
+      return personId
+    },
+  }) => {
     const archive = new RawArchive(ctx.db)
     return {
       db: ctx.db, archive, deriveQueue: queue,
       sources: new SourceRegistry(ctx.db),
       syncState: new SyncStateStore(ctx.db),
-      client: new HealthClient({
-        accessTokenFor: async (personId: string) => {
-          if (revoked) throw new RevokedError(personId)
-          return personId
-        },
-      }, archive, {
+      client: new HealthClient(tokens, archive, {
         fetch: async (url, init) => {
-          const personId = new Headers(init?.headers).get('authorization')!.replace('Bearer ', '')
-          return accounts[personId]!.fetch(url, init)
+          const token = new Headers(init?.headers).get('authorization')!.replace('Bearer ', '')
+          return accounts[token]!.fetch(url, init)
         },
         now: () => clock, sleep: async () => {}, random: () => 0,
       }),
@@ -119,11 +119,11 @@ describe('entries deleted in Google Health', () => {
     }
   }
   /** One ordinary sync, an hour after the last, with an empty derive queue before it. */
-  const sync = async (o: { personIds?: string[], shouldStop?: () => boolean } = {}) => {
+  const sync = async (o: { personIds?: string[], shouldStop?: () => boolean, tokens?: TokenProvider } = {}) => {
     clock += HOUR_MS
     queue.clear(queue.claim(1000))
     return runSync({
-      personIds: o.personIds ?? ['p1'], trailingDays: 7, userHorizonDays: DEFAULT_USER_HORIZON_DAYS, deps: deps(),
+      personIds: o.personIds ?? ['p1'], trailingDays: 7, userHorizonDays: DEFAULT_USER_HORIZON_DAYS, deps: deps(o.tokens),
       ...(o.shouldStop ? { shouldStop: o.shouldStop } : {}),
     })
   }
@@ -209,6 +209,17 @@ describe('entries deleted in Google Health', () => {
       clock = NOW
       await sync()
       expect(stored(FOOD, gone(FOOD))).toBe(false)
+    })
+
+    it('counts an unchanged day as listed again after the person connected again', async () => {
+      google.add(FOOD, entry(FOOD, gone(FOOD), GONE_AT), entry(FOOD, kept(FOOD), KEPT_AT))
+      await sync()
+      clock += HOUR_MS
+      reconnect()
+      await sync()
+      google.remove(gone(FOOD))
+      await sync()
+      expect(tombstones()).toEqual([['p1', FOOD, gone(FOOD)]])
     })
 
     it('removes 25 at once', async () => {
@@ -448,7 +459,10 @@ describe('entries deleted in Google Health', () => {
       expectKept(FOOD, gone(FOOD))
     })
 
-    it.each([[26, 25], [101, 100]])('when %i are deleted at once', async (count, limit) => {
+    it.each([
+      [26, 'more than 25 of 26 missing entries are gone'],
+      [101, '101 entries are missing at once'],
+    ])('when %i are deleted at once', async (count, reason) => {
       const many = Array.from({ length: count }, (_, i) => nameOf(FOOD, `gone-${i}`))
       google.add(FOOD, ...many.map((name) => entry(FOOD, name, GONE_AT)), entry(FOOD, kept(FOOD), KEPT_AT))
       await sync()
@@ -456,9 +470,9 @@ describe('entries deleted in Google Health', () => {
       await sync()
       expect(ctx.db.select().from(sessions).all()).toHaveLength(count + 1)
       expect(tombstones()).toEqual([])
-      if (limit === 100) expect(google.asked).toEqual([])
+      if (count > 100) expect(google.asked).toEqual([])
       expect(errors.mock.calls).toEqual([
-        [`sync: held back nutrition-log removals for p1: more than ${limit} entries look deleted at once`],
+        [`sync: held back nutrition-log removals for p1: ${reason}`],
       ])
     })
 
@@ -518,13 +532,59 @@ describe('entries deleted in Google Health', () => {
       expect(google.asked).toEqual([])
     })
 
-    it('when they were last listed before the person connected again', async () => {
+    it.each([
+      ['before', HOUR_MS], ['at the moment', 0],
+    ])('when they were last listed %s the person connected again', async (_, after) => {
       await deletedAtGoogle(FOOD)
-      clock += HOUR_MS
+      clock += after
       reconnect()
       await sync()
       expectKept(FOOD, gone(FOOD))
       expect(google.asked).toEqual([])
+    })
+
+    // The names say `users/me`, so nothing in them tells the two accounts apart.
+    it.each(['list request', 'token refresh'])('when the person connects another account during a %s', async (during) => {
+      const mine = nameOf(FOOD, 'gone', 'me')
+      const theirs = nameOf(FOOD, 'kept', 'me')
+      const oldAccount = new FakeGoogle()
+      const newAccount = new FakeGoogle()
+      accounts = { 'at-old': oldAccount, 'at-new': newAccount }
+      // On the oldest day a sync fetches, which the first request of a run asks for.
+      oldAccount.add(FOOD, entry(FOOD, mine, '2026-08-12T10:00:00Z'))
+      newAccount.add(FOOD, entry(FOOD, theirs, KEPT_AT))
+      switchOff('p1', ...[...DELETION_CHECKED_TYPES].filter((type) => type !== FOOD))
+      credentials.putClient({ clientId: 'cid', clientSecret: 'secret', nowMs: 0 })
+      credentials.putRefreshToken({ personId: 'p1', refreshToken: 'old', scopes: [], nowMs: 0 })
+      let connected = false
+      const connectNew = () => {
+        if (connected) return
+        connected = true
+        clock += 1000
+        credentials.putRefreshToken({ personId: 'p1', refreshToken: 'new', scopes: [], nowMs: clock })
+        clock += 1000
+      }
+      const tokens = () => new TokenProvider(credentials, {
+        now: () => clock,
+        fetch: async (_, init) => {
+          const refreshToken = new URLSearchParams(String(init?.body)).get('refresh_token')!
+          if (during === 'token refresh') connectNew()
+          return jsonAnswer(200, { access_token: `at-${refreshToken}`, expires_in: 3600 })
+        },
+      })
+      oldAccount.override = () => {
+        if (during === 'list request') connectNew()
+        return undefined
+      }
+
+      await sync({ tokens: tokens() })
+      expect(connected).toBe(true)
+      expect(oldAccount.requests).toHaveLength(1)
+      expect(stored(FOOD, mine)).toBe(true)
+      expect(stored(FOOD, theirs)).toBe(true)
+      await sync({ tokens: tokens() })
+      expectKept(FOOD, mine)
+      expect(newAccount.asked).toEqual([])
     })
 
     it('when a second row of the same name is from before the person connected again', async () => {
@@ -631,6 +691,18 @@ describe('entries deleted in Google Health', () => {
       expect(readings()).toEqual([100])
       expect(tombstones()).toEqual([])
     })
+  })
+
+  it.each([
+    ['no filter', ''],
+    ['the member of another type', 'nutrition_log.interval.start_time >= "2026-08-17T00:00:00"'],
+    ['the root of another type', 'exercise.interval.civil_start_time >= "2026-08-17T00:00:00"'],
+    ['no lower bound', 'nutrition_log.interval.civil_start_time < "2026-08-18T00:00:00"'],
+    ['a bound that is no time', 'nutrition_log.interval.civil_start_time >= "yesterday"'],
+  ])('the stand-in for Google refuses a list with %s', async (_, filter) => {
+    const url = new URL(`https://google.test/v4/users/me/dataTypes/${FOOD}/dataPoints`)
+    url.searchParams.set('filter', filter)
+    expect((await google.fetch(url)).status).toBe(400)
   })
 
   it('asks nothing by name while nothing is missing', async () => {

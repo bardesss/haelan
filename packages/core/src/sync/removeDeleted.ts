@@ -54,8 +54,8 @@ export interface RemoveDeletedResult {
 export async function removeDeleted(input: RemoveDeletedInput): Promise<RemoveDeletedResult> {
   const { personId, dataType: t, seen, deps } = input
   const nothing: RemoveDeletedResult = { removed: 0, heldBack: false }
-  const holdBack = (limit: number): RemoveDeletedResult => {
-    console.error(`sync: held back ${t.id} removals for ${personId}: more than ${limit} entries look deleted at once`)
+  const holdBack = (reason: string): RemoveDeletedResult => {
+    console.error(`sync: held back ${t.id} removals for ${personId}: ${reason}`)
     return { removed: 0, heldBack: true }
   }
 
@@ -63,7 +63,7 @@ export async function removeDeleted(input: RemoveDeletedInput): Promise<RemoveDe
   if (connectedAtMs === null) return nothing
   const missing = missingEntries(deps.db, { personId, dataType: t, seen, connectedAtMs })
   if (missing.size === 0) return nothing
-  if (missing.size > MAX_QUESTIONS) return holdBack(MAX_QUESTIONS)
+  if (missing.size > MAX_QUESTIONS) return holdBack(`${missing.size} entries are missing at once`)
 
   // A server that is stopping gets no answer, which ends the step like any other unclear one.
   const ask = async (name: string): Promise<PointAnswer> =>
@@ -87,7 +87,9 @@ export async function removeDeleted(input: RemoveDeletedInput): Promise<RemoveDe
     const answer = await ask(name)
     if (answer === 'unclear') return nothing
     if (answer === 'gone') gone.push(name)
-    if (gone.length > MAX_REMOVED) return holdBack(MAX_REMOVED)
+    if (gone.length > MAX_REMOVED) {
+      return holdBack(`more than ${MAX_REMOVED} of ${missing.size} missing entries are gone`)
+    }
   }
   if (gone.length === 0) return nothing
 
@@ -158,7 +160,9 @@ function missingEntries(db: DbOrTx, input: {
   const qualifies = (row: StoredEntry): boolean =>
     row.oneInstant
     && listedCompletely(row, t, seen)
-    && row.fetchedAtMs !== null && row.fetchedAtMs >= input.connectedAtMs
+    // Later than, not at: the time is from before the request, so an equal one may be an answer for
+    // the account before.
+    && row.fetchedAtMs !== null && row.fetchedAtMs > input.connectedAtMs
     && !isPhoneUpload(row.requestParams)
     && wroteReading(row)
 

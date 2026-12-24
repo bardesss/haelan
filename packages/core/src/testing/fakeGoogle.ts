@@ -21,6 +21,8 @@ export const jsonAnswer = (status: number, value: unknown): Response =>
 export const notFound = (): Response =>
   jsonAnswer(404, { error: { code: 404, message: 'Requested entity was not found.', status: 'NOT_FOUND' } })
 
+const invalid = (): Response => jsonAnswer(400, { error: { code: 400, status: 'INVALID_ARGUMENT' } })
+
 /**
  * One account at Google, holding made-up points that a test adds and removes. It answers a list by
  * the filter it is sent, reading each point's time the way Google's filter for the type does, and
@@ -52,7 +54,7 @@ export class FakeGoogle {
   readonly fetch: typeof globalThis.fetch = async (input) => {
     const url = new URL(String(input))
     const match = /\/(users\/[^/]+\/dataTypes\/([^/:]+)\/dataPoints)(?:\/([^/:]+))?(:dailyRollUp)?$/.exec(url.pathname)
-    if (!match) return jsonAnswer(400, { error: { code: 400, status: 'INVALID_ARGUMENT' } })
+    if (!match) return invalid()
     const dataType = match[2]!
     const name = match[3] === undefined ? null : `${match[1]}/${decodeURIComponent(match[3])}`
     const request: GoogleRequest = {
@@ -71,23 +73,33 @@ export class FakeGoogle {
       const point = points.find((p) => p['name'] === name)
       return point ? jsonAnswer(200, point) : notFound()
     }
-    const listed = points.filter(matching(dataTypeById(dataType)!, request.filter ?? ''))
+    const matches = matching(dataTypeById(dataType)!, request.filter ?? '')
+    if (matches === null) return invalid()
+    const listed = points.filter(matches)
     const from = Number(request.pageToken ?? 0)
     const next = from + this.pageSize
     return new Response(body(listed.slice(from, next), next < listed.length ? String(next) : undefined), { status: 200 })
   }
 }
 
-/** Whether a point falls in a list filter: `<member> >= "<from>"`, mostly with ` AND <member> < "<to>"`. */
-function matching(t: DataType, filter: string): (point: Point) => boolean {
-  const from = / >= "([^"]+)"/.exec(filter)?.[1]
-  const to = / < "([^"]+)"/.exec(filter)?.[1]
+/**
+ * Whether a point falls in a list filter: `<member> >= "<from>"`, mostly with ` AND <member> < "<to>"`.
+ * Null for a filter that is anything else, or on a member that is not the type's own.
+ */
+function matching(t: DataType, filter: string): ((point: Point) => boolean) | null {
+  const parts = /^(\S+) >= "([^"]+)"(?: AND (\S+) < "([^"]+)")?$/.exec(filter)
+  if (!parts) return null
+  const member = `${t.filterRoot}.${t.filterMember}`
+  if (parts[1] !== member || (parts[3] !== undefined && parts[3] !== member)) return null
   const civil = t.filterMember === 'interval.civil_start_time'
   // A civil bound names no zone. Read as UTC on both sides it compares wall clocks.
   const bound = (text: string) => Date.parse(civil ? `${text}Z` : text)
+  const from = bound(parts[2]!)
+  const to = parts[4] === undefined ? Infinity : bound(parts[4])
+  if (Number.isNaN(from) || Number.isNaN(to)) return null
   return (point) => {
     const at = timeOf(t, point[t.payloadKey])
-    return at !== null && (from === undefined || at >= bound(from)) && (to === undefined || at < bound(to))
+    return at !== null && at >= from && at < to
   }
 }
 

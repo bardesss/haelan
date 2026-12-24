@@ -208,6 +208,11 @@ export class HealthClient {
       url.searchParams.set('pageSize', String(PAGE_SIZE))
       if (pageToken) url.searchParams.set('pageToken', pageToken)
 
+      // Before the request, and before the token for it is read: an answer that arrives after the
+      // person connected another account can still be the old account's. Stamped on arrival it would
+      // count as listed by the new one, and removeDeleted would trust it. Pages are asked for one
+      // after the other, so their times keep their order.
+      const askedAtMs = this.#deps.now()
       const fetched = await this.fetchWithRetry(url, input.personId)
       const { body, status } = fetched
       // Carried out rather than discarded: the retried bodies are deliberately not archived, so
@@ -224,7 +229,7 @@ export class HealthClient {
         fetchEpisodeId,
         windowStartMs: input.windowStartMs,
         windowEndMs: input.windowEndMs,
-        fetchedAtMs: this.#deps.now(),
+        fetchedAtMs: askedAtMs,
         httpStatus: status,
         body,
         // A type whose deletions are checked has to replay an answer that comes back.

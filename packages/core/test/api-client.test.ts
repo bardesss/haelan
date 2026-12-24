@@ -35,6 +35,22 @@ describe('HealthClient', () => {
     expect(url.searchParams.get('filter')).toContain('heart_rate.sample_time.physical_time >=')
   })
 
+  it('archives each page with the time its request began, before the token is read', async () => {
+    let clock = 0
+    const later = <T>(value: T): T => { clock += 10; return value }
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(async () => later(page([{ a: 1 }], 'next')))
+      .mockImplementationOnce(async () => later(page([{ a: 2 }])))
+    const client = new HealthClient(
+      { accessTokenFor: async () => later('at-1') }, archive,
+      { fetch: fetchMock, now: () => clock, sleep: async () => {}, random: () => 0 },
+    )
+    const { payloadIds } = await client.listDataPoints({ personId: 'p1', dataType: dataTypeById('weight')!, ...WINDOW })
+    const listed = archive.listFor('p1')
+    expect(listed.map((row) => row.fetchedAtMs)).toEqual([0, 20])
+    expect(listed.map((row) => row.id)).toEqual(payloadIds)
+  })
+
   it('uses a plain date for the daily types, which reject a timestamp', async () => {
     const fetchMock = vi.fn().mockResolvedValue(page([]))
     const client = new HealthClient(tokens, archive, { fetch: fetchMock, now: () => 1, sleep: async () => {}, random: () => 0 })
