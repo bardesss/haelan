@@ -112,7 +112,7 @@ describe('nutritionPeriod: calories', () => {
     expect(calories!.figure.daily.find((p) => p.from === '2026-08-10')).toMatchObject({ value: null, days: 0 })
     expect(calories!.high).toEqual({ localDate: AUGUST, value: 2600, good: false })
     expect(calories!.weeks).toBeNull()
-    expect(method).toEqual({ windowDays: 60, minDays: 14, share: 0.5, weekMinDays: 3 })
+    expect(method).toEqual({ windowDays: 60, minDays: 14, share: 0.5, weekMinDays: 3, weekStripMinDays: 5 })
   })
 
   it('leaves partly logged days out of the usual as well', () => {

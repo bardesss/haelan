@@ -1865,7 +1865,9 @@
         "carbs": "Koolhydraten",
         "fat": "Vet",
         "share": "{{label}} {{share}}%",
-        "caption": "aandeel in de calorieën van deze drie"
+        "caption": "aandeel in de calorieën van deze drie",
+        "weekly": "elk lijntje: het gemiddelde van elke week met minstens {{min}} van de 7 dagen gelogd",
+        "weeklyBand": "band = je gebruikelijke week"
       },
       "meals": {
         "label": "Maaltijden",
@@ -2707,6 +2709,7 @@
     "tap": {
       "tail": "Toon de cijfers",
       "idle": "Tik op een punt voor de cijfers",
+      "idleBar": "Tik op een balk voor de cijfers",
       "named": "Cijfers van {{date}}"
     },
     "this": {

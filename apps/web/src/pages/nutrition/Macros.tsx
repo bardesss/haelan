@@ -17,10 +17,10 @@ export const hasMacros = ({ macros }: Pick<NutritionPeriodData, 'macros'>): bool
  * rows are built here and not by PeriodFigureRows, which tones a figure outside its usual, and
  * nothing on this page takes a tone.
  */
-export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'macros' | 'calories'> }) {
+export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'macros' | 'calories' | 'method'> }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
-  const { macros, calories, period: { range } } = data
+  const { macros, calories, period: { range }, method } = data
   // Memoised: a strip's fresh arrays would rebuild its chart on every render.
   const rows = useMemo(() => (macros === null ? [] : PARTS.map((part) => {
     const figure = macros[part]
@@ -34,6 +34,11 @@ export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'm
   const shared = PARTS.some((part) => shares[part] > 0)
   const banded = rows.some(({ strip }) => strip?.bands !== undefined)
   const weekly = macros.protein.weekly !== null
+  // A strip's week needs more days than a bar's over it, so it says how many, band or not.
+  const stripCaption = weekly ? [
+    rows.some(({ strip }) => strip !== undefined) ? t('nutrition.period.macros.weekly', { min: method.weekStripMinDays }) : null,
+    banded ? t('nutrition.period.macros.weeklyBand') : null,
+  ].filter((said) => said !== null).join(SEPARATOR) : banded ? t('health.period.lines.daily', { period: thisPeriod(range, t) }) : ''
   const template = (column: (share: number) => string) => ({ gridTemplateColumns: PARTS.map((part) => column(shares[part])).join(' ') })
   const caption = [
     shared ? t('nutrition.period.macros.caption') : null,
@@ -60,9 +65,7 @@ export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'm
             verdict={rowVerdict(figure, language, t)} judged={null} standing={null} band={figure.usual} mark={figure.value} strip={strip} />
         ))}
       </FigureRows>
-      {banded && (
-        <p className="dash-caption">{weekly ? t('health.period.lines.weekly') : t('health.period.lines.daily', { period: thisPeriod(range, t) })}</p>
-      )}
+      {stripCaption !== '' && <p className="dash-caption">{stripCaption}</p>}
     </Card>
   )
 }

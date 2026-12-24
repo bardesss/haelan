@@ -148,7 +148,9 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
           type: 'bar' as const,
           data: slots.map((slot) => ({ value: slot.value, ...(slot.striped && { itemStyle: striped }) })),
           itemStyle: { color: tokens.series, borderRadius: CORNER },
-          ...(band !== null && { markArea: { silent: true, itemStyle: { color: tokens.band, opacity: OPACITY.baselineBand },
+          // An edge, as a usual of a few kcal is under a pixel high; solid, since last year's line is dashed.
+          ...(band !== null && { markArea: { silent: true,
+            itemStyle: { color: tokens.band, borderColor: tokens.series, borderWidth: 1, opacity: OPACITY.baselineBand },
             data: [[{ yAxis: band.low }, { yAxis: band.high }]] } }),
           ...(marks.atDate.length > 0 && { markLine: { symbol: 'circle', lineStyle: { color: tokens.excluded, type: 'solid' as const },
             label: { distance: 2, color: tokens.muted, fontSize: base.axisLabel.fontSize, formatter: (p: { name: string }) => p.name },
@@ -202,7 +204,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
 
   return (
     <ChartFigure label={label} host={host} style={style} tap={tap}
-      tapWords={{ idle: t('period.tap.idle'), named: (date) => t('period.tap.named', { date }) }}
+      tapWords={{ idle: t('period.tap.idleBar'), named: (date) => t('period.tap.named', { date }) }}
       keys={onOpen !== null && reachable.length > 0 && (
         // A button a bar and one tab stop, as GlanceCalendar's days: a screen reader finds them all.
         <div role="group" className="chart-keys" aria-label={label} style={{ height }}

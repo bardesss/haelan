@@ -144,13 +144,23 @@ describe('protein, carbs and fat', () => {
 
   it('names the band of its strips by the range, and only while one is drawn', () => {
     draw(<Macros data={NUTRITION_QUARTER} />)
-    expect(seen('.dash-caption').at(-1)).toBe('each line: every week, the average of its days · band = your usual week')
+    expect(seen('.dash-caption').at(-1)).toBe('each line: the average of every week with at least 5 of its 7 days logged · band = your usual week')
     draw(<Macros data={NUTRITION_QUARTER} />, 'nl')
-    expect(seen('.dash-caption').at(-1)).toBe('elk lijntje: elke week, het gemiddelde van haar dagen · band = je gebruikelijke week')
+    expect(seen('.dash-caption').at(-1)).toBe('elk lijntje: het gemiddelde van elke week met minstens 5 van de 7 dagen gelogd · band = je gebruikelijke week')
     const { macros } = NUTRITION_MONTH
     const unshaded = (figure: PeriodFigure): PeriodFigure => ({ ...figure, daily: figure.daily.map((day) => ({ ...day, band: null })) })
     draw(<Macros data={{ ...MONTH, macros: { ...macros, protein: unshaded(macros.protein), carbs: unshaded(macros.carbs), fat: unshaded(macros.fat) } }} />)
     expect(seen('.dash-caption')).toEqual(['share of the calories from these three'])
+  })
+
+  it('says how many days a strip\'s week needs by the read, also while no band is drawn', () => {
+    const { macros, method } = NUTRITION_QUARTER
+    const unshaded = (figure: PeriodFigure): PeriodFigure => ({ ...figure, weekly: figure.weekly!.map((week) => ({ ...week, band: null })) })
+    draw(<Macros data={{
+      ...NUTRITION_QUARTER, method: { ...method, weekStripMinDays: 6 },
+      macros: { ...macros, protein: unshaded(macros.protein), carbs: unshaded(macros.carbs), fat: unshaded(macros.fat) },
+    }} />)
+    expect(seen('.dash-caption').at(-1)).toBe('each line: the average of every week with at least 6 of its 7 days logged')
   })
 
   it('keeps every strip\'s arrays through a render that changes nothing', () => {
@@ -449,7 +459,7 @@ describe('the food log', () => {
 
 describe('how this works', () => {
   it('makes five points, every number the read\'s own', () => {
-    const method = { windowDays: 45, minDays: 9, share: 0.4, weekMinDays: 3 }
+    const method = { windowDays: 45, minDays: 9, share: 0.4, weekMinDays: 3, weekStripMinDays: 5 }
     for (const lng of ['en', 'nl']) {
       draw(<HowNutritionWorks method={method} />, lng)
       expect(seen('p')).toHaveLength(5)

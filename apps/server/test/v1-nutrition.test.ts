@@ -74,7 +74,7 @@ function period(over: Partial<NutritionPeriod> = {}): NutritionPeriod {
   return {
     period: { range: 'week', from: '2026-08-31', to: '2026-09-06', today: TODAY, periodDays: 7, daysSoFar: 7, partial: false },
     calories: null, macros: null, meals: null, drinks: null, nutrients: [], log: [], lastLogged: null,
-    method: { windowDays: 60, minDays: 14, share: 0.5, weekMinDays: 3 }, ...over,
+    method: { windowDays: 60, minDays: 14, share: 0.5, weekMinDays: 3, weekStripMinDays: 5 }, ...over,
   }
 }
 

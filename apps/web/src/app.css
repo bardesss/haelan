@@ -1506,10 +1506,11 @@ button.week-bar-slot { cursor: pointer; }
 .chart-figure { margin: 0; }
 
 /* DailyBarChart's keyboard control: a button a bar, each over the whole chart so that the focus ring
-   goes round it, and transparent to the pointer, so a hover, a click and a tap still reach the bars. */
+   goes round it, and transparent to the pointer, so a hover, a click and a tap still reach the bars.
+   They end 2px short: the ring clears "Show numbers" below it and the axis labels inside it. */
 .chart-figure.is-keyed { position: relative; }
 .chart-keys { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
-.chart-keys button { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
+.chart-keys button { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 2px); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
 
 /* The table's own control, deliberately lighter than `.button`: it sits under every chart on
    every page, so it is text rather than a bordered box. Spec section 5.3 sets the weight. */

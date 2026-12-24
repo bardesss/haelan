@@ -402,8 +402,8 @@ export interface NutritionPeriodData {
    * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
    */
   lastLogged: string | null
-  /** The numbers behind "partly logged", and the logged days a week's bar needs. */
-  method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
+  /** The numbers behind "partly logged", and the logged days a week's bar and a full week in a strip need. */
+  method: { windowDays: number, minDays: number, share: number, weekMinDays: number, weekStripMinDays: number }
 }
 
 /** One day of the food log, the only answer that names foods. */

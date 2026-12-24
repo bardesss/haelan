@@ -1865,7 +1865,9 @@
         "carbs": "Carbs",
         "fat": "Fat",
         "share": "{{label}} {{share}}%",
-        "caption": "share of the calories from these three"
+        "caption": "share of the calories from these three",
+        "weekly": "each line: the average of every week with at least {{min}} of its 7 days logged",
+        "weeklyBand": "band = your usual week"
       },
       "meals": {
         "label": "Meals",
@@ -2707,6 +2709,7 @@
     "tap": {
       "tail": "Show its figures",
       "idle": "Tap a point for its figures",
+      "idleBar": "Tap a bar for its figures",
       "named": "Figures for {{date}}"
     },
     "this": {
