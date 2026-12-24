@@ -164,7 +164,7 @@ describe('a weigh-in excluded on the weight page', () => {
     const id = exclude(overlay, DAY)
     const body = weightPeriod()
     const composed = read(body, overlay)
-    expect(composed.readings.find((day) => day.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy: id })
+    expect(composed.readings.find((day) => day.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy: id, bodyFatExcludedBy: null })
     for (const [i, figure] of [body.weight!, ...body.parts].entries()) {
       expect([composed.weight!, ...composed.parts][i]).toEqual({ ...figure, points: figure.points.filter((point) => point.localDate !== DAY) })
     }
@@ -179,6 +179,22 @@ describe('a weigh-in excluded on the weight page', () => {
     for (const [i, part] of parts.entries()) {
       expect(datesOf(part.points)).toEqual(datesOf(body.parts[i]!.points)!.filter((date) => date !== DAY))
     }
+  })
+
+  it('drops only the body fat of a weigh-in when that is what was excluded, and what is worked out from it', () => {
+    const overlay = createOverlay()
+    const id = exclude(overlay, DAY, 'body_fat')
+    const body = weightPeriod({ parts: [...weightPeriod().parts, ...scaleParts().slice(2)] })
+    const composed = read(body, overlay)
+    const was = body.readings.find((day) => day.localDate === DAY)!
+    expect(composed.readings.find((day) => day.localDate === DAY)).toEqual({ ...was, bodyFat: null, bodyFatExcludedBy: id })
+    expect(composed.weight).toEqual(body.weight)
+    for (const [i, part] of composed.parts.entries()) {
+      const isFat = ['body_fat', 'fat_mass', 'rest_mass'].includes(part.metric)
+      expect(datesOf(part.points)!.includes(DAY), part.metric).toBe(!isFat && datesOf(body.parts[i]!.points)!.includes(DAY))
+    }
+    writeThrough('DELETE', `/api/v1/p/${PERSON}/overrides/${id}`, undefined, overlay)
+    expect(read(body, overlay)).toEqual(body)
   })
 
   it('leaves every other day, and the hero\'s recorded figures, as they were', () => {

@@ -478,6 +478,9 @@
       "panel": {
         "openDay": "Bekijk dag",
         "excluded": "Uitgesloten, dus deze pagina laat de hele weging weg.",
+        "annotate": "Weging uitsluiten of een notitie toevoegen",
+        "excludeFatHint": "Tik op het vet om alleen dat uit te sluiten",
+        "excludeFatReason": "{{name}}, uitgesloten op de pagina Gewicht",
         "putBackFailed": "Deze weging is niet teruggezet. Probeer het opnieuw.",
         "putBackWaiting": "Teruggezet. De cijfers erachter zijn nog niet bijgewerkt."
       },

@@ -305,7 +305,7 @@ describe('weightPeriod', () => {
     runDerive({ db: test.db, queue, priority: new SourcePriorityStore(test.db, queue), overrides: store, settings, nowMs: 1 })
 
     const page = read('month', AUGUST)
-    expect(page.readings).toEqual([{ localDate: '2026-08-12', weight: 81_500, bodyFat: null, excludedBy: null }])
+    expect(page.readings).toEqual([{ localDate: '2026-08-12', weight: 81_500, bodyFat: null, excludedBy: null, bodyFatExcludedBy: null }])
     expect(page.weight!.points.map((p) => p.reading)).toEqual([81_500])
   })
 
@@ -424,7 +424,7 @@ describe('excluding with a source chosen', () => {
     exclude('weight', '2026-08-13')
     exclude('weight', '2026-08-14')
     expect(listed('a')).toEqual(['2026-08-12'])
-    expect(read('month', AUGUST, { source: 'a' }).readings).toEqual([{ localDate: '2026-08-12', weight: null, bodyFat: null, excludedBy: a }])
+    expect(read('month', AUGUST, { source: 'a' }).readings).toEqual([{ localDate: '2026-08-12', weight: null, bodyFat: null, excludedBy: a, bodyFatExcludedBy: null }])
     expect(listed('b')).toEqual(['2026-08-13'])
     expect(listed()).toEqual(['2026-08-14', '2026-08-13', '2026-08-12'])
   })
@@ -493,7 +493,7 @@ describe('excluding', () => {
     expect(points(page)).toEqual([30, 30, 30, 30])
     expect(page.months.find((m) => m.month === '2026-08')!.readings).toBe(30)
     expect(page.readings).toHaveLength(31)
-    expect(page.readings.find((r) => r.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy: id })
+    expect(page.readings.find((r) => r.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy: id, bodyFatExcludedBy: null })
     // Derivation then deletes the weight row and keeps the fat row, and the answer stays the same.
     test.db.delete(daily).where(and(eq(daily.localDate, DAY), eq(daily.metric, 'weight'))).run()
     expect(read('month', AUGUST)).toEqual(page)
@@ -501,12 +501,12 @@ describe('excluding', () => {
 
   it('drops only fat when body fat is excluded', () => {
     const before = read('month', AUGUST)
-    exclude('body_fat', DAY)
+    const id = exclude('body_fat', DAY)
     const page = read('month', AUGUST)
     expect(page.weight).toEqual(before.weight)
     expect(points(page)).toEqual([31, 30, 30, 30])
     expect(page.readings.find((r) => r.localDate === DAY)).toEqual({
-      localDate: DAY, weight: before.readings.find((r) => r.localDate === DAY)!.weight, bodyFat: null, excludedBy: null,
+      localDate: DAY, weight: before.readings.find((r) => r.localDate === DAY)!.weight, bodyFat: null, excludedBy: null, bodyFatExcludedBy: id,
     })
   })
 
@@ -529,7 +529,7 @@ describe('excluding', () => {
     const { readings: readingsBefore, ...pageBefore } = before
     expect(page).toEqual(pageBefore)
     expect(readings.filter((r) => r.localDate !== DAY)).toEqual(readingsBefore)
-    expect(readings.find((r) => r.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy })
+    expect(readings.find((r) => r.localDate === DAY)).toEqual({ localDate: DAY, weight: null, bodyFat: null, excludedBy, bodyFatExcludedBy: null })
   })
 })
 
@@ -560,7 +560,7 @@ describe('parts', () => {
     const page = read('month', AUGUST)
     expect(page).toMatchObject({ weight: null, usual: null, usualReason: null, last: null })
     expect(page.parts.map((p) => p.metric)).toEqual(['body_fat'])
-    expect(page.readings[0]).toEqual({ localDate: '2026-08-31', weight: null, bodyFat: 25, excludedBy: null })
+    expect(page.readings[0]).toEqual({ localDate: '2026-08-31', weight: null, bodyFat: 25, excludedBy: null, bodyFatExcludedBy: null })
   })
 
   it('leaves fat in kg out when fat was last read 31 days before the last weigh-in', () => {

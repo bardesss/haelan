@@ -478,6 +478,9 @@
       "panel": {
         "openDay": "View day",
         "excluded": "Excluded, so this page leaves the whole weigh-in out.",
+        "annotate": "Exclude the weigh-in or add a note",
+        "excludeFatHint": "Tap the body fat to exclude only that",
+        "excludeFatReason": "{{name}}, excluded on the Weight page",
         "putBackFailed": "This weigh-in was not put back. Try again.",
         "putBackWaiting": "Put back. The numbers behind it have not caught up yet."
       },
