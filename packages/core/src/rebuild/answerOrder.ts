@@ -37,8 +37,12 @@ export interface Place {
  *
  * An answer at the same time comes first. Next to the place between an earlier and a later answer
  * there is each moment the clock went back, where the times say little: a deletion there is either
- * from after the last answer before that, or from before the first one since. When the time fits
- * nowhere, it is the last place next to which it fits best. `nowMs` is the time at the end.
+ * from after the last answer before that, or from before the first one since. `nowMs` is the time
+ * at the end.
+ *
+ * A time that fits nowhere is from a moment the clock was elsewhere with nothing stored. The deletion
+ * then goes next to the nearest time, the last one when several are as near. That is a guess: when it
+ * is too late, the deletion can take a reading that Google still has.
  */
 export function placesOfDeletion(times: readonly number[], nowMs: number): (atMs: number, end: number) => Place[] {
   const all = [...times, nowMs]

@@ -15,7 +15,7 @@ import { sourceIdOf } from '../src/store/sources.ts'
 import { COMPANION_SOURCE } from '../src/store/rawArchive.ts'
 import { CompanionRecords } from '../src/store/companionRecords.ts'
 import { samplePoint } from '../src/testing/payloads.ts'
-import { readSamples, seedOverride, seedRebuildable, seedSample } from '../src/testing/fixtures.ts'
+import { REBUILDABLE_SLEEP_EXTERNAL_ID, readSamples, seedOverride, seedRebuildable, seedSample } from '../src/testing/fixtures.ts'
 import type { Rebuildable } from '../src/testing/fixtures.ts'
 
 const T1 = Date.parse('2026-08-18T07:00:00Z')
@@ -127,6 +127,19 @@ describe('a rebuild keeps companion deletions', () => {
     runRebuild({ ...h.deps, nowMs: 100, force: true })
     expect(weights()).toEqual([T2])
     expect(tombstones()).toEqual(before)
+  })
+
+  it('a night whose answer carries a later time than its deletion stays away', () => {
+    h = seedRebuildable()
+    const night = () => h.db.select().from(sessions).where(eq(sessions.externalId, REBUILDABLE_SLEEP_EXTERNAL_ID)).all()
+    runRebuild({ ...h.deps, nowMs: 100, force: true })
+    expect(night()).toHaveLength(1)
+    const page = h.deps.archive.listFor(h.personId).find((r) => r.dataType === 'sleep')!
+    h.db.insert(companionDeletions).values({
+      personId: h.personId, dataType: 'sleep', recordId: REBUILDABLE_SLEEP_EXTERNAL_ID, deletedAtMs: page.fetchedAtMs - 5,
+    }).run()
+    runRebuild({ ...h.deps, nowMs: page.fetchedAtMs + 100, force: true })
+    expect(night()).toEqual([])
   })
 
   // The page that ended the deletion holds the only later word on the record. Without it the older
