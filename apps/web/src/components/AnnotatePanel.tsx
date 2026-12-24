@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
-import { useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
+import { isOverrideChanged, useDayNote, useReplaceable, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
 import { usePresets } from '../data/useQuickLog.js'
 import { SEED_KINDS, kindLabel } from '../data/eventKinds.js'
 import { metricName } from '../data/metricName.js'
@@ -132,6 +132,9 @@ export function AnnotatePanel({ target, words, onClose }: {
         ? sessionTarget(target.sessionId)
         : sampleTarget({ source: target.sourceId, metric: target.metric, utcMs: target.utcMs })
 
+  // A day of nutrition alone holds one override that a new one takes the place of (OverrideStore.put).
+  const replaceable = useReplaceable(target.scope === 'day_metric' && target.metric === 'nutrition' ? target : null)
+
   const canSubmit =
     action === 'exclude' ? reason.trim() !== '' :
     action === 'correct' ? reason.trim() !== '' && correctedValue.trim() !== '' :
@@ -166,7 +169,7 @@ export function AnnotatePanel({ target, words, onClose }: {
         ...(target.scope === 'session' ? (target.alsoSessionIds ?? []).map((id) => sessionTarget(id)) : []),
       ]
       const writeFrom = (at: number, appliedSoFar: boolean): void => {
-        writeOverride.mutate({ scope: target.scope, targetKey: keys[at]!, action: 'exclude', reason }, {
+        writeOverride.mutate({ scope: target.scope, targetKey: keys[at]!, action: 'exclude', reason, replaces: replaceable() }, {
           onSuccess: (result) => {
             const applied = appliedSoFar && result.applied
             if (at + 1 < keys.length) writeFrom(at + 1, applied)
@@ -180,7 +183,7 @@ export function AnnotatePanel({ target, words, onClose }: {
       // (target.n === 1), so target.scope is always 'sample' here; OverrideStore.validate would
       // 400 a correct write at any other scope regardless.
       writeOverride.mutate(
-        { scope: target.scope, targetKey, action: 'correct', correctedValue: Number(correctedValue), reason },
+        { scope: target.scope, targetKey, action: 'correct', correctedValue: Number(correctedValue), reason, replaces: null },
         { onSuccess: (result) => { if (result.applied) onClose() } },
       )
     } else if (action === 'note') {
@@ -314,7 +317,7 @@ export function AnnotatePanel({ target, words, onClose }: {
             </>
           )}
 
-          {mutation.isError && <p className="form-error" role="alert">{t('annotate.saveFailed')}</p>}
+          {mutation.isError && <p className="form-error" role="alert">{t(isOverrideChanged(mutation.error) ? 'annotate.changedElsewhere' : 'annotate.saveFailed')}</p>}
 
           <div className="form-actions">
             <button type="submit" className="button button-primary" disabled={!canSubmit || busy}>

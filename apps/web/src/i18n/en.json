@@ -1774,6 +1774,7 @@
     "eventNoteLabel": "Note, optional",
     "saving": "Saving",
     "saveFailed": "That did not save. Try again.",
+    "changedElsewhere": "That did not save: it was already changed, here or on another device.",
     "notYetApplied": "The exclusion is saved. The numbers behind it have not caught up yet.",
     "event": {
       "kinds": {

@@ -266,7 +266,7 @@ describe('putting a day right', () => {
     click(button(complete))
     await settle()
     expect(writes()).toEqual([{ method: 'POST', url: '/api/v1/p/p1/overrides',
-      body: { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: PARTLY, metric: 'nutrition' }), action: 'confirm', reason } }])
+      body: { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: PARTLY, metric: 'nutrition' }), action: 'confirm', reason, replaces: null } }])
     expect(asked('/nutrition/period')).toBe(before + 1)
     expect(panel()).not.toBeNull()
     expect(button(complete)).toBeUndefined()
@@ -396,6 +396,66 @@ describe('putting a day right', () => {
     await open(date, { overrides: () => [override] })
     expect(actions()).toEqual(offered)
     expect(texts('[role="status"]')).toEqual([WAITING])
+  })
+
+  const CONFLICT: [number, unknown] = [409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } }]
+
+  /** A partly logged day on which another device stored something after this page read it. */
+  function changedElsewhere(action: 'exclude' | 'confirm', state: FoodLogRow['state'], isBehind = false) {
+    let known = false
+    return {
+      period: () => (known && !isBehind ? monthWith(PARTLY, { state, overrideId: 'theirs' }) : NUTRITION_MONTH),
+      overrides: () => (known ? [stored(PARTLY, 'nutrition', action, 'theirs')] : []),
+      write: ({ method }: Call): [number, unknown] => { known = true; return method === 'POST' ? CONFLICT : [200, { id: 'theirs', ...RESULT, applied: false }] },
+    }
+  }
+  const CHANGED = 'That did not save: it was already changed, here or on another device.'
+
+  it.each([
+    ['en', 'This day was complete', 'Put back', 'The food of this day is excluded, so the averages leave it out.', CHANGED],
+    ['nl', 'Deze dag was compleet', 'Terugzetten', 'Het eten van deze dag is uitgesloten en telt niet mee in de gemiddelden.',
+      'Dat is niet opgeslagen: het was al gewijzigd, hier of op een ander apparaat.'],
+  ])('shows an exclusion made elsewhere instead of replacing it, says so, and sends nothing again (%s)', async (lng, complete, putBack, subtitle, message) => {
+    const { settle, writes, asked } = await open(PARTLY, changedElsewhere('exclude', 'excluded'), { lng })
+    const before = [asked('/nutrition/period'), asked('/overrides')]
+    click(button(complete))
+    await settle()
+    expect(writes()).toHaveLength(1)
+    expect([asked('/nutrition/period'), asked('/overrides')]).toEqual(before.map((count) => count + 1))
+    expect(texts('.point-panel-subtitle')).toEqual([subtitle])
+    expect(texts('[role="alert"]')).toEqual([message])
+    expect(actions().slice(1)).toEqual([putBack])
+    // The line is about that attempt, so a panel opened again starts without it.
+    click(container.querySelector<HTMLElement>('.point-panel-close'))
+    click(button('open'))
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(texts('.point-panel-subtitle')).toEqual([subtitle])
+  })
+
+  it('drops that line once the reader puts the day back', async () => {
+    const { settle } = await open(PARTLY, changedElsewhere('exclude', 'excluded'))
+    click(button('This day was complete'))
+    await settle()
+    click(button('Put back'))
+    await settle()
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(texts('[role="status"]')).toEqual([WAITING])
+  })
+
+  it('shows a confirmation made elsewhere, with its Undo', async () => {
+    const { settle } = await open(PARTLY, changedElsewhere('confirm', 'confirmed'))
+    click(button('This day was complete'))
+    await settle()
+    expect(actions().slice(1)).toEqual(['Undo', 'Exclude or add a note'])
+    expect(texts('[role="alert"]')).toEqual([CHANGED])
+  })
+
+  it('does not offer it again while the period does not show what is stored yet', async () => {
+    const { settle } = await open(PARTLY, changedElsewhere('exclude', 'excluded', true))
+    click(button('This day was complete'))
+    await settle()
+    expect(actions()).toEqual(['View day'])
+    expect(texts('[role="alert"]')).toEqual([CHANGED])
   })
 
   it('offers no confirmation while the overrides are not known, and takes no press while they are read again', async () => {

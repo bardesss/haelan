@@ -132,6 +132,14 @@ describe('a day of nutrition marked complete', () => {
     expect(datesIn(overlay)).toEqual(['2026-09-01', '2026-09-02'])
   })
 
+  it('takes a write that says what it replaces, and keeps that out of the list', () => {
+    const overlay = createOverlay()
+    writeThrough('POST', `/api/v1/p/${PERSON}/overrides`, {
+      scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-09-02', metric: 'nutrition' }), action: 'confirm', reason: 'r', replaces: null,
+    }, overlay)
+    expect([...overlay.overrides.values()]).toEqual([expect.not.objectContaining({ replaces: null })])
+  })
+
   it('replaces nothing on another metric or another day', () => {
     const overlay = createOverlay()
     write(overlay, 'exclude', 'steps')

@@ -288,6 +288,7 @@ describe('the panel\'s actions depend on what the click named', () => {
       action: 'correct',
       correctedValue: 62,
       reason: 'strap glitch',
+      replaces: null,
     })
   })
 })
@@ -532,5 +533,64 @@ describe('a day that already has a note', () => {
     await settle()
     globalThis.fetch = original
     expect(writes).toEqual([])
+  })
+})
+
+describe('what an exclusion says it takes the place of', () => {
+  const NUTRITION: AnnotateTarget = { scope: 'day_metric', localDate: '2026-08-15', metric: 'nutrition' }
+  const LIST = queryKeys.resource('p1', 'overrides')
+  const row = (id: string, targetKey = dayMetricTarget(NUTRITION)) =>
+    ({ id, scope: 'day_metric', targetKey, action: 'confirm', correctedValue: null, reason: 'r' })
+
+  function open(target: AnnotateTarget, items: unknown[] | null, { lng = 'en', status = 409 } = {}) {
+    const posted: Record<string, unknown>[] = []
+    let closed = 0
+    globalThis.fetch = (async (_input, init) => {
+      if (init?.method !== 'POST') return respond(200, { items: [] })
+      posted.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+      return status === 409 ? respond(409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } })
+        : respond(status, { id: 'new', affected: null, applied: true })
+    }) as typeof fetch
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.session(), PERSON)
+    if (items !== null) client.setQueryData(LIST, { items })
+    act(() => {
+      root?.render(<I18nProvider lng={lng}><QueryClientProvider client={client}>
+        <AnnotatePanel target={target} onClose={() => { closed += 1 }} />
+      </QueryClientProvider></I18nProvider>)
+    })
+    const submit = async () => { type(fields()[0]!, 'a feast'); click(submitButton()); await settle() }
+    return { client, posted, submit, closed: () => closed }
+  }
+
+  it.each([
+    ['the confirmation the reader saw, however its key is spelled', NUTRITION, [row('c1', '{ "metric": "nutrition", "localDate": "2026-08-15" }')], 'c1'],
+    ['nothing on another day', NUTRITION, [row('c1', dayMetricTarget({ localDate: '2026-08-14', metric: 'nutrition' }))], null],
+    ['nothing where the overrides are not known', NUTRITION, null, null],
+    ['nothing on another metric, which never gives way to a second one', TARGET, [row('s1', dayMetricTarget({ localDate: '2026-08-15', metric: 'steps' }))], null],
+  ])('names %s', async (_label, target, items, replaces) => {
+    const { posted, submit, closed } = open(target, items, { status: 200 })
+    await submit()
+    expect(posted).toMatchObject([{ action: 'exclude', replaces }])
+    expect(closed()).toBe(1)
+  })
+
+  it('keeps to what the reader saw when the list is read again under the open dialog', async () => {
+    const { client, posted, submit } = open(NUTRITION, [])
+    act(() => { client.setQueryData(LIST, { items: [row('theirs')] }) })
+    await submit()
+    expect(posted).toMatchObject([{ replaces: null }])
+  })
+
+  it.each([
+    ['en', 'That did not save: it was already changed, here or on another device.'],
+    ['nl', 'Dat is niet opgeslagen: het was al gewijzigd, hier of op een ander apparaat.'],
+  ])('says so on a 409, stays open and reads the overrides again (%s)', async (lng, message) => {
+    const { client, posted, submit, closed } = open(NUTRITION, [], { lng })
+    await submit()
+    expect([...container!.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toEqual([message])
+    expect(closed()).toBe(0)
+    expect(posted).toHaveLength(1)
+    expect(client.getQueryState(LIST)?.isInvalidated).toBe(true)
   })
 })

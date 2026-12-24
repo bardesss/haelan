@@ -45,6 +45,11 @@ describe('the api client', () => {
     await expect(apiGet('/api/v1/x')).rejects.toMatchObject({ kind: 'setup_incomplete' })
   })
 
+  it('tells an override that changed meanwhile apart from an instance that is not set up', async () => {
+    const error = await rejection(409, { error: { kind: 'conflict', code: 'override_changed', message: 'changed' } })
+    expect(error).toMatchObject({ kind: 'conflict', status: 409 })
+  })
+
   it('carries the server message through, because the server writes the useful one', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => respond(400, { error: { kind: 'config', code: 'bad_range', message: 'from is after to' } })))
     await expect(apiGet('/api/v1/x')).rejects.toThrow('from is after to')

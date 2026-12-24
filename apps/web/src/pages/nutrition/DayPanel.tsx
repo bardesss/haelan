@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { parseDayMetricTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../../i18n/index.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { dashboardLink } from '../../controls/deepLink.js'
 import type { FoodLogRow, NutritionDayData } from '../../data/periodTypes.js'
+import { storedOn } from '../../data/useAnnotations.js'
 import type { StoredOverride } from '../../data/useAnnotations.js'
 import { useNutritionDay } from '../../data/useNutritionDay.js'
 import type { Translate } from '../../format.js'
@@ -20,19 +20,6 @@ const METRIC_OF = { calories: 'nutrition', drinks: 'hydration' } as const
 
 const CALORIES = figureAs('nutrition', 'kcal')
 const DRINKS = figureAs('hydration', 'milliliters')
-
-/** What is stored on a day's food or drinks, or undefined. */
-function storedOn(overrides: readonly StoredOverride[] | undefined, metric: 'nutrition' | 'hydration', localDate: string): StoredOverride | undefined {
-  return overrides?.find((row) => {
-    if (row.scope !== 'day_metric') return false
-    try {
-      const target = parseDayMetricTarget(row.targetKey)
-      return target.metric === metric && target.localDate === localDate
-    } catch {
-      return false // Not a key this build can read, as in overridesByMetric.
-    }
-  })
-}
 
 /**
  * One day's panel, the same from the calories, the drinks and the food log: what the day came to,
@@ -75,12 +62,13 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
   const said = corrections.stateOf(localDate, overrideId)
   // Not for a day without foods, which has no row to catch up, nor for one this page took away itself.
   const isBehind = row !== undefined && food !== undefined && food.id !== overrideId && corrections.stateOf(localDate, food.id) !== 'waiting'
-  const foodState = said === null && !corrections.refreshing && isBehind ? 'waiting' : said
+  const isHeld = (said === null || said === 'changed') && !corrections.refreshing && isBehind
+  const foodState = said === null && isHeld ? 'waiting' : said
   const drinksState = ownDrinksOut === null ? null : corrections.stateOf(localDate, ownDrinksOut)
 
   const press = (text: string, onPress: () => void): PointPanelAction =>
     ({ text: foodState === 'saving' ? t('annotate.saving') : text, onPress, busy: foodState === 'saving' || corrections.refreshing })
-  const action = foodState === 'waiting' ? undefined
+  const action = foodState === 'waiting' || isHeld ? undefined
     : state === 'partly' ? (overrides === undefined || corrections.overridesFailed ? undefined : press(t('nutrition.period.panel.complete'), () => corrections.complete(localDate)))
       : overrideId === null ? undefined
         : state === 'confirmed' ? press(t('nutrition.period.panel.undo'), () => corrections.remove(localDate, overrideId))
@@ -106,6 +94,7 @@ export function DayPanel({ localDate, row, of, source, overrides, corrections, o
       onPutBack={ownDrinksOut !== null && drinksState !== 'waiting' ? () => corrections.remove(localDate, ownDrinksOut, closeOwn) : undefined}
       putBackText={t('nutrition.period.panel.putDrinksBack')} busy={drinksState === 'saving'} putBackHeld={corrections.refreshing}
       notice={states.includes('failed') ? { kind: 'error', text: t('annotate.saveFailed') }
+        : foodState === 'changed' ? { kind: 'error', text: t('annotate.changedElsewhere') }
         : states.includes('waiting') ? { kind: 'status', text: t('nutrition.period.panel.waiting') } : null}
       onClose={onClose}>
       {day.data !== undefined ? <Foods meals={day.data.meals} language={language} t={t} />
