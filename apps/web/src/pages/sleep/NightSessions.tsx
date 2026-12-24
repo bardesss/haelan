@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { AnnotatePanel } from '../../components/AnnotatePanel.js'
@@ -45,6 +45,15 @@ export function NightSessions({ night }: { night: Night }): ReactNode {
   const { nameOf } = useSourceNames()
   const rowId = useId()
   const [openSessionId, setOpenSessionId] = useState<string | null>(null)
+  // An excluded recording loses its button in the read after the save, and the focus the closing panel
+  // gave back with it. The word that takes the button's place takes that over.
+  const lastOpened = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const sessionId = lastOpened.current
+    if (sessionId === null || !night.excludedSessions.includes(sessionId)) return
+    lastOpened.current = null
+    if (document.activeElement === document.body) document.getElementById(`${rowId}-${sessionId}-excluded`)?.focus({ preventScroll: true })
+  }, [night.excludedSessions, rowId])
   const source = nameOf(night.sourceId)
   const spans = new Map((night.sessionSpans ?? []).map((span) => [span.id, span]))
   const clock = (utcMs: number, offsetMinutes: number) => formatClock(exactLocalMinutesOf(night.localDate, utcMs, offsetMinutes))
@@ -67,11 +76,12 @@ export function NightSessions({ night }: { night: Night }): ReactNode {
             <li key={sessionId} className="night-session">
               <span className="night-session-label" id={`${rowId}-${sessionId}`}>{labelOf(sessionId)}</span>
               {excluded
-                ? <span className="night-session-excluded">{t('sleep.night.sessions.excluded')}</span>
+                ? <span className="night-session-excluded" id={`${rowId}-${sessionId}-excluded`} tabIndex={-1}
+                    aria-describedby={`${rowId}-${sessionId}`}>{t('sleep.night.sessions.excluded')}</span>
                 : (
                   // Described by its row's name: several recordings of one night give several buttons of the same words.
                   <button type="button" className="button" aria-describedby={`${rowId}-${sessionId}`}
-                    onClick={() => setOpenSessionId(sessionId)}>
+                    onClick={() => { lastOpened.current = sessionId; setOpenSessionId(sessionId) }}>
                     {t('common.annotate')}
                   </button>
                 )}

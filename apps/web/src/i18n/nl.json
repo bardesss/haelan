@@ -1774,6 +1774,7 @@
     "eventNoteLabel": "Notitie, optioneel",
     "saving": "Bezig met opslaan",
     "saveFailed": "Dat is niet opgeslagen. Probeer het opnieuw.",
+    "notSaved": "Nog niet opgeslagen. Sla het op met de knop hieronder, of sluit met ×.",
     "notYetApplied": "De uitsluiting is opgeslagen. De cijfers erachter zijn nog niet bijgewerkt.",
     "event": {
       "kinds": {

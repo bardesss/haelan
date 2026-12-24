@@ -157,12 +157,16 @@ export function AnnotatePanel({ target, words, onClose }: {
 
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const closeButton = useRef<HTMLButtonElement>(null)
   const [giveFocusBack] = useState(rememberOpener)
   // Before the page's own effects, so none of them finds the focus on nothing meanwhile.
   useLayoutEffect(() => {
+    const page = document.documentElement
+    // Opening stops the page's scrolling (app.css). Without the room its scrollbar took, everything
+    // behind would move sideways; a page that has none must not get that room either.
+    if (window.innerWidth > page.clientWidth) page.style.setProperty('scrollbar-gutter', 'stable')
     if (dialog.current?.open === false) dialog.current.showModal()
     heading.current?.focus({ preventScroll: true })
+    return () => { page.style.removeProperty('scrollbar-gutter') }
   }, [])
   useEffect(() => {
     const element = dialog.current
@@ -170,18 +174,24 @@ export function AnnotatePanel({ target, words, onClose }: {
     return () => { if (element?.isConnected !== true) giveFocusBack() }
   }, [giveFocusBack])
 
-  // Text a close would lose. Not what is stored already: the day's note as it was, or the reason of
-  // an exclusion that is saved and waits for its numbers.
-  const isReasonSaved = overrideResult !== null && writeOverride.variables?.reason === reason
-  const hasUnsavedText = (!isReasonSaved && `${reason}${correctedValue}`.trim() !== '')
+  // Text a close would lose. Not what is stored already: the day's note as it was, or the reason and
+  // the value of a write that is saved and waits for its numbers.
+  const saved = overrideResult === null ? undefined : writeOverride.variables
+  const hasUnsavedText = (reason.trim() !== '' && reason !== saved?.reason)
+    || (correctedValue !== '' && Number(correctedValue) !== saved?.correctedValue)
     || (noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== existingNote?.body)
     || `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== `${target.localDate}T12:00`
 
   // Escape and a press outside belong to the text first, as in PresetEditor, but leave it as it is:
-  // this can be sentences, not one word. The focus on the close button says what does close it.
-  const keepOpen = () => closeButton.current?.focus({ preventScroll: true })
-  // On the document, as a press on the dialog's own ground leaves the focus on nothing. The key and not
-  // only the cancel it leads to: a browser lets a page refuse only one cancel in a row.
+  // this can be sentences, not one word. The focus stays put too: on the close button, the next space
+  // would lose the text after all.
+  const [saysUnsaved, setSaysUnsaved] = useState(false)
+  const keepOpen = () => {
+    setSaysUnsaved(true)
+    if (document.activeElement === dialog.current || dialog.current?.contains(document.activeElement) !== true) heading.current?.focus({ preventScroll: true })
+  }
+  // On the document, as a press on the dialog's own ground can leave the focus on nothing. The key and not
+  // only the cancel it leads to: a browser lets a page refuse one cancel, and closes on the next.
   useEffect(() => {
     if (!hasUnsavedText) return
     const onKey = (event: KeyboardEvent) => {
@@ -193,9 +203,11 @@ export function AnnotatePanel({ target, words, onClose }: {
     return () => document.removeEventListener('keydown', onKey)
   }, [hasUnsavedText])
 
+  const pressedOutside = useRef(false)
+
   function submit(event: FormEvent): void {
     event.preventDefault()
-    if (!canSubmit) return
+    if (!canSubmit || busy) return
 
     // A day target is never offered either (actionsFor); the guard keeps one from writing anything.
     if ((action === 'exclude' || action === 'correct') && (target.scope === 'day' || targetKey === null)) return
@@ -253,16 +265,21 @@ export function AnnotatePanel({ target, words, onClose }: {
       className="annotate-panel"
       aria-labelledby={titleId}
       onClose={onClose}
-      // A phone's back gesture, which comes without a key.
+      // A phone's back gesture, which comes without a key. The second in a row closes regardless.
       onCancel={(event) => {
         if (!hasUnsavedText) return
         event.preventDefault()
         keepOpen()
       }}
       // A press outside does not take the focus out of the field.
-      onMouseDown={(event) => { if (event.target === dialog.current) event.preventDefault() }}
+      onMouseDown={(event) => {
+        pressedOutside.current = event.target === dialog.current
+        if (pressedOutside.current) event.preventDefault()
+      }}
+      // Text selected by dragging past the edge ends in a click on the dialog too.
+      onMouseUp={(event) => { if (event.target !== dialog.current) pressedOutside.current = false }}
       onClick={(event) => {
-        if (event.target !== dialog.current) return
+        if (event.target !== dialog.current || !pressedOutside.current) return
         if (hasUnsavedText) keepOpen()
         else onClose()
       }}
@@ -280,7 +297,7 @@ export function AnnotatePanel({ target, words, onClose }: {
                 ? t('annotate.dayTitle', { date })
                 : t('annotate.title', { metric: metricName(t, target.metric), date })}
           </h2>
-          <button ref={closeButton} type="button" className="icon-button" onClick={onClose} aria-label={t('annotate.close')}>
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t('annotate.close')}>
             {'×'}
           </button>
         </div>
@@ -308,7 +325,7 @@ export function AnnotatePanel({ target, words, onClose }: {
           </p>
         )}
 
-        <form onSubmit={submit}>
+        <form onSubmit={submit} onChange={() => setSaysUnsaved(false)}>
           {(action === 'exclude' || action === 'correct') && (
             <label className="field">
               <span className="label">{t('annotate.reasonLabel')}</span>
@@ -372,8 +389,13 @@ export function AnnotatePanel({ target, words, onClose }: {
 
           {mutation.isError && <p className="form-error" role="alert">{t('annotate.saveFailed')}</p>}
 
+          <div role="status">
+            {saysUnsaved && hasUnsavedText && <p className="annotate-note">{t('annotate.notSaved')}</p>}
+          </div>
+
           <div className="form-actions">
-            <button type="submit" className="button button-primary" disabled={!canSubmit || busy}>
+            {/* Not disabled while busy: that takes the focus off it, and a save that fails would leave it on nothing. */}
+            <button type="submit" className="button button-primary" disabled={!canSubmit} aria-disabled={busy}>
               {busy ? t('annotate.saving') : actionLabel(action)}
             </button>
           </div>

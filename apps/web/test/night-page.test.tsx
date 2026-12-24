@@ -67,11 +67,12 @@ const NO_SUCH_NIGHT: NightAnswer = { status: 404, body: { error: { code: 'not_fo
 
 function stubFetch(night: NightAnswer = NO_SUCH_NIGHT, heartRate: unknown[] = []): void {
   const original = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     if (url.includes('/api/auth/me')) return json(PERSON)
+    if (init?.method === 'POST') return json({ id: 'o1', affected: { from: NIGHT_DATE, to: NIGHT_DATE }, applied: true })
     if (url.includes('/night/')) return json(night.body, night.status)
     if (url.includes('/intraday/window')) return json({ points: url.includes('metric=heart_rate') ? heartRate : [], reduction: null })
     if (url.includes('/sources')) return json({ items: [] })
@@ -1089,6 +1090,23 @@ describe('the night page without a night', () => {
     expect(host.innerHTML).not.toContain('No night recorded')
     expect(host.querySelector('.card button')?.textContent).toBe('Try again')
     expect(host.querySelector('.detail-hero')).toBeNull()
+  })
+
+  // Excluding a night's only recording leaves no night, and the button that asked for it goes with it.
+  it('takes the focus to the message when the night goes while the reader is on it', async () => {
+    const host = await mount(nightPageFixture())
+    act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
+    const reason = host.querySelector<HTMLInputElement>('.annotate-panel input')!
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(reason, 'strap fell off')
+    act(() => { reason.dispatchEvent(new Event('input', { bubbles: true })) })
+    act(() => { host.querySelector<HTMLButtonElement>('.annotate-panel button[type="submit"]')!.click() })
+    await pumpUntil(() => host.innerHTML.includes('No night recorded'), 'the night to go')
+    expect(document.activeElement?.textContent).toContain('No night recorded')
+  })
+
+  it('takes no focus on a date that never had one', async () => {
+    await mount(null)
+    expect(document.activeElement).toBe(document.body)
   })
 
   // A missing night is not a dead end: the header is still there, titled with the date asked for,

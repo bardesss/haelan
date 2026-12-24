@@ -366,7 +366,7 @@ a.segment { text-decoration: none; display: inline-block; }
    React anything - unlocks the page by the same declaration that locked it. The rail drawer takes
    this exact measure for the same reason. */
 html:has(dialog.period-sheet[open]), html:has(dialog.status-sheet[open]), html:has(dialog.cal-sheet[open]),
-html:has(dialog.log-sheet[open]) { overflow: hidden; }
+html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overflow: hidden; }
 
 .button, .icon-button { appearance: none; font: inherit; cursor: pointer; color: var(--text-secondary); border-radius: var(--radius-md); }
 .button { display: inline-flex; align-items: center; gap: 7px; font-size: var(--font-size-xs); padding: 6px 11px; background: var(--surface-card); border: 1px solid var(--border-subtle); }
@@ -1522,7 +1522,7 @@ button.week-bar-slot { cursor: pointer; }
    than the toggle while it is live, because it acts on the reader's data rather than showing them
    numbers they already have, and back to the toggle's weight once it has nothing to act on. */
 .chart-annotate { background: none; border: 0; padding: 2px 0; font-size: var(--font-size-micro); color: var(--text-secondary); cursor: pointer; text-align: left; }
-.chart-annotate:disabled { color: var(--text-faint); cursor: default; }
+.chart-annotate[aria-disabled='true'] { color: var(--text-faint); cursor: default; }
 
 /* The same accessible table, shown. A scroll box rather than a plain block for the reason
    ChartFigure's own comment gives: a table's used width is floored at its min-content width, so it

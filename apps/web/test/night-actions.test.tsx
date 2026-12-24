@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
@@ -79,6 +79,11 @@ function mount(night: Night): QueryClient {
   leaveUnanswered(['/api/v1/p/p1/sources'])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
+  render(night, client)
+  return client
+}
+
+function render(night: Night, client: QueryClient): void {
   act(() => {
     root?.render(
       <QueryClientProvider client={client}>
@@ -86,7 +91,6 @@ function mount(night: Night): QueryClient {
       </QueryClientProvider>,
     )
   })
-  return client
 }
 
 describe('the night\'s sessions', () => {
@@ -156,13 +160,30 @@ describe('the night\'s sessions', () => {
     expectFocusRoundTrip(() => act(() => { button()!.click() }), button)
   })
 
-  it('gives the focus to what is left near a recording that is excluded, once its button is gone', async () => {
-    mount(NIGHT)
+  it('gives the focus to the word that replaces the button of a recording that is excluded', () => {
+    const client = mount(NIGHT)
     leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+    const after = { ...NIGHT, sessionIds: ['s1'], excludedSessions: ['s2', 's3'] }
     act(() => { container!.querySelectorAll<HTMLButtonElement>('.night-session button')[1]!.click() })
     pressEscape()
-    mount({ ...NIGHT, sessionIds: ['s1'], excludedSessions: ['s2', 's3'] })
-    await vi.waitFor(() => { expect(document.activeElement?.getAttribute('aria-describedby')).toMatch(/s1$/) })
+    render(after, client)
+    expect(document.activeElement?.textContent).toBe('Excluded')
+    expect(document.activeElement?.getAttribute('aria-describedby')).toMatch(/s2$/)
+    // Only then: a later read leaves the reader alone.
+    act(() => { (document.activeElement as HTMLElement).blur() })
+    render({ ...after }, client)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('leaves the focus where the reader took it meanwhile', () => {
+    const client = mount(NIGHT)
+    leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+    const buttons = container!.querySelectorAll<HTMLButtonElement>('.night-session button')
+    act(() => { buttons[1]!.click() })
+    pressEscape()
+    act(() => { buttons[0]!.focus() })
+    render({ ...NIGHT, sessionIds: ['s1'], excludedSessions: ['s2', 's3'] }, client)
+    expect(document.activeElement).toBe(buttons[0])
   })
 
   it('opens the annotate panel at session scope for the session whose own control was clicked, not always the first row', async () => {

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from '../i18n/index.js'
 import { useRoute, routeParams, readQuery } from '../router.js'
 import { NIGHT_ROUTE } from '../routes.js'
@@ -47,18 +48,25 @@ export function NightDetail() {
   // name a trace could ever pin to.
   const chosenSource = source === ALL_SOURCES ? null : source
 
+  // A date with no night answers 404 (routes/v1/detail.ts's no_such_night), as does a demo
+  // manifest miss; both read as "no night recorded" rather than as a failure to retry. The header
+  // stays, titled with the date asked for, so the way back and the list are one tap away.
+  const notFound = query.error instanceof ApiError && query.error.kind === 'not_found'
+  const missing = useRef<HTMLDivElement>(null)
+  // The night was here until its last recording was excluded, and the button for that went with it.
+  const isGone = notFound && query.data !== undefined
+  useLayoutEffect(() => {
+    if (isGone && document.activeElement === document.body) missing.current?.focus({ preventScroll: true })
+  }, [isGone])
+
   if (query.isError) {
-    // A date with no night answers 404 (routes/v1/detail.ts's no_such_night), as does a demo
-    // manifest miss; both read as "no night recorded" rather than as a failure to retry. The header
-    // stays, titled with the date asked for, so the way back and the list are one tap away.
-    const notFound = query.error instanceof ApiError && query.error.kind === 'not_found'
     return (
       <div className="detail-page">
         <NightTop localDate={localDate} />
         <div className="grid">
           <Card span={12}>
             {notFound
-              ? <EmptyState title={t('sleep.night.missingTitle')} detail={t('sleep.night.missingDetail')} />
+              ? <div ref={missing} tabIndex={-1}><EmptyState title={t('sleep.night.missingTitle')} detail={t('sleep.night.missingDetail')} /></div>
               : <ErrorState onRetry={() => void query.refetch()} error={query.error} />}
           </Card>
         </div>

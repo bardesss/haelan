@@ -9,11 +9,11 @@ export const noteDialog = () => document.querySelector<HTMLDialogElement>('dialo
 export const chartNamed = (label: string) => [...document.querySelectorAll('[role="img"]')].find((chart) => chart.getAttribute('aria-label') === label) ?? null
 
 /** Escape where the focus is: a keydown, then a cancel unless that was refused, then the close. */
-export function pressEscape({ withKey = true } = {}): void {
+export function pressEscape({ withKey = true, refusable = true } = {}): void {
   const dialog = noteDialog()!
   act(() => {
     if (withKey && !document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))) return
-    if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close()
+    if (dialog.dispatchEvent(new Event('cancel', { cancelable: refusable }))) dialog.close()
   })
 }
 
