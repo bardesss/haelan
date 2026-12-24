@@ -447,6 +447,15 @@ describe('HealthClient', () => {
       expect(archived()).toHaveLength(0)
     })
 
+    it('is unclear when it answers a question about one entry, after the last attempt', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken(404))
+      const { client } = setup(fetchMock)
+      expect(await client.askDataPoint({
+        personId: 'p1', dataType: dataTypeById('weight')!, name: 'users/me/dataTypes/weight/dataPoints/abc',
+      })).toBe('unclear')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    })
+
     it('does not hide a 429: Retry-After is still waited out, and a spent budget is still a rate limit', async () => {
       const fetchMock = vi.fn().mockImplementation(async () => broken(429, { 'retry-after': '7' }))
       const { client, slept } = setup(fetchMock)

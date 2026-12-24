@@ -304,8 +304,8 @@ export class HealthClient {
   /**
    * Asks for one entry by its Google name. Nothing is archived: a rebuild replays every archived
    * 200 as a list page. A spent rate limit and a revoked connection are thrown, since they say
-   * nothing about this entry and the next one would fare no better. Any other throw, such as a body
-   * that broke off, gives no answer about the entry either.
+   * nothing about this entry and the next one would fare no better. A body that breaks off is retried
+   * like a 5xx, and is 'unclear' when every attempt ends that way.
    */
   async askDataPoint(input: { personId: string, dataType: DataType, name: string }): Promise<PointAnswer> {
     const { dataType: t, name } = input
