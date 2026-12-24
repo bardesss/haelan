@@ -5,6 +5,7 @@ import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { credentials, rawPayloads } from '../db/schema/index.ts'
 import { ConfigError, TransientError } from '../errors.ts'
+import type { Deletion } from './companionRecords.ts'
 
 export interface PutInput {
   personId: string
@@ -54,6 +55,21 @@ export interface PutResult { id: string, deduplicated: boolean }
  * `filter` instead of a `source`, which is what makes this key the phone's own marker.
  */
 export const COMPANION_SOURCE = 'companion'
+
+/**
+ * The deletions the write of an archived answer ended, as `noteLifted` stored them under
+ * `requestParams.lifted`. Empty for every other row. Nothing else reads that key.
+ */
+export function liftedBy(requestParams: string): Deletion[] {
+  // Nearly every row has none, and a rebuild asks this of every row.
+  if (!requestParams.includes('"lifted"')) return []
+  try {
+    const { lifted } = JSON.parse(requestParams) as { lifted?: unknown }
+    return Array.isArray(lifted) ? lifted as Deletion[] : []
+  } catch {
+    return []
+  }
+}
 
 export interface ArchivedPayload {
   id: string
@@ -161,7 +177,7 @@ export class RawArchive {
   /**
    * Stores the answer of one archived row again, as a row of its own at `fetchedAtMs`, and answers
    * its id. For a repeated answer that changed a stored reading: a replay applies each row once, at
-   * its own time, so this time needs one too. See archiveAgainIfChanged.
+   * its own time, so this time needs one too. See archiveForReplay.
    */
   repeat(input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }): string {
     const row = this.#db.select().from(rawPayloads)
@@ -170,12 +186,21 @@ export class RawArchive {
     const id = randomUUID()
     // Left out so a trigger gives the copy a ref of its own, as it does for a row from put.
     const { ref: _, ...answer } = row
+    // Those deletions ended at the row that is copied.
+    const { lifted: __, ...requestParams } = JSON.parse(row.requestParams) as Record<string, unknown>
     this.#db.insert(rawPayloads).values({
-      ...answer, id, fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
+      ...answer, id, requestParams: JSON.stringify(requestParams), fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
       // As put does for a row that must not be deduplicated onto an older one.
       bodyHash: `${row.bodyHash.split(':')[0]}:${id}`,
     }).run()
     return id
+  }
+
+  /** Notes on an archived row which deletions its write ended. See liftedBy. */
+  noteLifted(personId: string, id: string, lifted: readonly Deletion[]): void {
+    this.#db.update(rawPayloads)
+      .set({ requestParams: sql`json_set(${rawPayloads.requestParams}, '$.lifted', json(${JSON.stringify(lifted)}))` })
+      .where(and(eq(rawPayloads.id, id), eq(rawPayloads.personId, personId))).run()
   }
 
   /** The row listFor would list last among `input`'s person, data type, source and data source. */

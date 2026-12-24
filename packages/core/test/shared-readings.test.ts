@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MONDAY, TUESDAY, openHousehold } from './sharedReadingsHarness.ts'
+import { KEPT_AT, MONDAY, TUESDAY, openHousehold } from './sharedReadingsHarness.ts'
 import type { Household } from './sharedReadingsHarness.ts'
 
 // A stored reading is one row per source, metric and moment, so a phone record, a Google entry and
@@ -175,6 +175,78 @@ describe('an answer that comes again and changes a reading', () => {
     const rows = h.archivedRows()
     await h.sync()
     expect(h.archivedRows()).toBe(rows + 2)
+    h.expectRebuildEqualsLive()
+  })
+})
+
+describe('a deleted record that comes back', () => {
+  it('leaves a reading without an id that arrived in between', () => {
+    open('weight')
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.phoneDeletes('a')
+    h.upload([[null, { at: MONDAY, value: 81_000 }]])
+    h.upload([['a', { at: TUESDAY, value: 80_000 }]])
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 81000', '0 2026-08-18T06:00 80000'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('does not bring its reading under the old source back when it returns under another', () => {
+    open('weight')
+    h.upload([['a', { at: MONDAY, value: 80_000, source: 0 }]])
+    h.phoneDeletes('a')
+    h.upload([['a', { at: TUESDAY, value: 80_000, source: 1 }]])
+    expect(h.readings()).toEqual(['1 2026-08-18T06:00 80000'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('does not bring back the reading of a Google entry that returns under another source', async () => {
+    open('weight')
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    h.googleHas('keep', { at: KEPT_AT, value: 70_000 })
+    await h.sync()
+    h.googleDeletes('g')
+    await h.sync()
+    expect(h.readings()).toEqual([])
+    h.googleHas('g', { at: TUESDAY, value: 80_000, source: 1 })
+    await h.sync()
+    expect(h.readings()).toEqual(['1 2026-08-18T06:00 80000'])
+    h.expectRebuildEqualsLive()
+  })
+
+  // The heart rate archive is not checked for changed readings, so the note alone keeps the row.
+  it('is archived again when the same upload brings it back', () => {
+    open('heart-rate')
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    h.phoneDeletes('a')
+    const rows = h.archivedRows()
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    expect(h.archivedRows()).toBe(rows + 1)
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    expect(h.archivedRows()).toBe(rows + 1)
+    h.expectRebuildEqualsLive()
+  })
+
+  // Google answers a request with what it had when asked, and the phone can post in between.
+  it('ends a deletion that came after the answer was asked for', async () => {
+    open('weight')
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    const db = h.db
+    h.phoneDeletes('a')
+    h.upload([['a', { at: TUESDAY, value: 80_000, source: 1 }]])
+    db.$client.exec("update raw_payloads set request_params = json_set(request_params, '$.lifted[0].deletedAtMs', fetched_at_ms + 5) where json_extract(request_params, '$.lifted') is not null")
+    h.expectRebuildEqualsLive()
+    expect(h.readings()).toEqual(['1 2026-08-18T06:00 80000'])
+  })
+
+  it('and is deleted, brought back and deleted again', () => {
+    open('weight')
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.phoneDeletes('a')
+    h.upload([[null, { at: MONDAY, value: 81_000 }]])
+    h.upload([['a', { at: TUESDAY, value: 80_000, source: 1 }]])
+    h.phoneDeletes('a')
+    h.upload([[null, { at: TUESDAY, value: 82_000, source: 1 }]])
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 81000', '1 2026-08-18T06:00 82000'])
     h.expectRebuildEqualsLive()
   })
 })

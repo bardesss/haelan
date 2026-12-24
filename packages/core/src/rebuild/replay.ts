@@ -277,11 +277,11 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   const plan = planUnits(groupIntoWindows(input.payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
-  const deletions = new DeletionReplay(tx, input.personId, keys)
+  const deletions = new DeletionReplay(tx, input.personId, input.payloads, keys)
   for (const planned of plan.units) {
-    // The first page's time, which is what the units are ordered on. Outside the unit's savepoint,
+    // At the first page's time, which is what the units are ordered on. Outside the unit's savepoint,
     // so a deletion holds whether or not the unit goes in.
-    deletions.until(planned.pages[0]!.fetchedAtMs)
+    deletions.before(planned.pages)
     // planUnits only plans a unit for a type the catalogue still describes.
     const t = dataTypeById(planned.dataType)!
 

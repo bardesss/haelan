@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { eq, sql } from 'drizzle-orm'
 import {
-  COMPANION_SOURCE, CompanionRecords, ConfigError, RawArchive, SampleKeys, TransientError, archiveAgainIfChanged,
+  COMPANION_SOURCE, CompanionRecords, ConfigError, RawArchive, SampleKeys, TransientError, archiveForReplay,
   companionAccepts, dataTypeById,
   isKnownTimezone, isOriginScoped, mapSessions, mapWindowSamples, sampleDirtyDates, schema, sleepNeighbourDates,
 } from '@haelan/core'
@@ -182,7 +182,7 @@ export function registerIngestRoutes(app: FastifyInstance): void {
     const windowEndMs = Math.max(...ends) + 1
 
     const written = instance.db.transaction((tx) => {
-      if (recordIds.length > 0) new CompanionRecords(tx).lift(personId, recordIds)
+      const lifted = recordIds.length > 0 ? new CompanionRecords(tx).lift(personId, recordIds) : []
       const fetchEpisodeId = randomUUID()
       const put = new RawArchive(tx).put({
         personId,
@@ -207,11 +207,11 @@ export function registerIngestRoutes(app: FastifyInstance): void {
       })
       // An upload the archive already had can still change a reading, when Google or a deletion came
       // between. It is archived again then, or a rebuild would end without the change.
-      const again = archiveAgainIfChanged(tx, {
-        personId, dataType, fetchEpisodeId, keys: new SampleKeys(tx),
+      const id = archiveForReplay(tx, {
+        personId, dataType, fetchEpisodeId, lifted, keys: new SampleKeys(tx), payloadIds: [put.id],
         repeated: put.deduplicated ? [{ payloadId: put.id, atMs: nowMs }] : [], rows: () => mapped.samples,
-      }).get(put.id)
-      const { id, deduplicated } = again === undefined ? put : { id: again, deduplicated: false }
+      })[0]!
+      const deduplicated = put.deduplicated && id === put.id
       const localDates = new Set<string>()
       const rowsWritten = dataType.target === 'samples'
         ? writeSamples(tx, mapped.samples, id, localDates, personId)

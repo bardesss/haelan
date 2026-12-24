@@ -5,39 +5,52 @@ import { DELETION_CHECKED_TYPES } from '../api/catalogue.ts'
 import type { DataType } from '../api/catalogue.ts'
 import type { SampleRow } from '../api/mapSamples.ts'
 import { companionRecordSamples, samples } from '../db/schema/index.ts'
+import type { Deletion } from '../store/companionRecords.ts'
 import { RawArchive } from '../store/rawArchive.ts'
 
 /** A page the archive already had, and when it came this time. */
 export interface RepeatedPage { payloadId: string, atMs: number }
 
 /**
- * Archives the repeated pages of an answer again when writing the answer changes a stored reading,
- * and answers the new id of each. Call it before the write, in its transaction, and write the rows
- * under the new ids.
+ * Makes sure the archive holds what a rebuild needs to repeat the write of an answer, and answers
+ * the id each page has to be written under, in the order of `payloadIds`. Call it before the write,
+ * in its transaction.
  *
  * The archive keeps a repeated body once, at the time it first came. Written again it normally
  * changes nothing. When something else wrote or removed a reading in between it does, and a rebuild
  * ends where the live data did only if the archive holds the answer at this time too. All repeated
- * pages go together, since a replay maps the pages of one call as one.
+ * pages go together, since a replay maps the pages of one call as one. Only for the types whose
+ * deletions are checked: their readings are few, and they are the ones a phone and Google both write.
  *
- * Only for the types whose deletions are checked: their readings are few, and they are the ones
- * that a phone and Google both write.
+ * An answer that brought deleted records back is archived again for every type, sessions included,
+ * because the deletions it ended are noted on its first row. Without them a rebuild takes the return
+ * of a record for a move, and keeps what it left under another source.
  */
-export function archiveAgainIfChanged(tx: DbOrTx, input: {
+export function archiveForReplay(tx: DbOrTx, input: {
   personId: string
   dataType: DataType
+  payloadIds: readonly string[]
+  /** Those of `payloadIds` the archive already had. */
   repeated: readonly RepeatedPage[]
   fetchEpisodeId: string
+  /** What CompanionRecords.lift answered for this write. */
+  lifted: readonly Deletion[]
   /** What the whole answer maps to, in the order it is written. Only called when it can matter. */
   rows: () => readonly SampleRow[]
   keys: SampleKeys
-}): Map<string, string> {
-  const { personId, dataType: t, repeated, fetchEpisodeId } = input
-  if (repeated.length === 0 || t.target !== 'samples' || !DELETION_CHECKED_TYPES.has(t.id)) return new Map()
-  if (!changesReadings(tx, input.rows(), input.keys)) return new Map()
+}): string[] {
+  const { personId, dataType: t, repeated, fetchEpisodeId, lifted } = input
   const archive = new RawArchive(tx)
-  return new Map(repeated.map(({ payloadId, atMs }) =>
-    [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId })]))
+  const comparable = t.target === 'samples' && DELETION_CHECKED_TYPES.has(t.id)
+  const again = repeated.length > 0
+    && (lifted.length > 0 || (comparable && changesReadings(tx, input.rows(), input.keys)))
+  const newIds = new Map(again
+    ? repeated.map(({ payloadId, atMs }) =>
+        [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId })])
+    : [])
+  const ids = input.payloadIds.map((id) => newIds.get(id) ?? id)
+  if (lifted.length > 0) archive.noteLifted(personId, ids[0]!, lifted)
+  return ids
 }
 
 /**

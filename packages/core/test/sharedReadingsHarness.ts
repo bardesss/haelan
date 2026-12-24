@@ -18,7 +18,7 @@ import { SettingsStore } from '../src/store/settings.ts'
 import { HealthClient } from '../src/api/client.ts'
 import { mapWindowSamples } from '../src/api/mapSamples.ts'
 import { DATA_TYPES, DEFAULT_USER_HORIZON_DAYS, dataTypeById } from '../src/api/catalogue.ts'
-import { archiveAgainIfChanged } from '../src/sync/repeatedAnswer.ts'
+import { archiveForReplay } from '../src/sync/repeatedAnswer.ts'
 import { runSync } from '../src/sync/runSync.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
@@ -126,7 +126,7 @@ export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', p
         const keys = new SampleKeys(tx)
         const records = new CompanionRecords(tx)
         const sourceId = sources.resolve(personId, dataSource, clock, tx)
-        records.lift(personId, ids)
+        const lifted = records.lift(personId, ids)
         const put = new RawArchive(tx).put({
           personId, dataType: type, requestParams: { source: COMPANION_SOURCE, dataType: type, dataSource: sourceId },
           windowStartMs: Math.min(...times), windowEndMs: Math.max(...times) + 1, fetchedAtMs: clock,
@@ -135,11 +135,11 @@ export function openHousehold(type: 'weight' | 'hydration-log' | 'heart-rate', p
         const rowsFrom = (rawPayloadId: string) => mapWindowSamples({
           dataType: t, personId, resolveSource: () => sourceId, pages: [{ body, rawPayloadId }],
         })
-        const again = archiveAgainIfChanged(tx, {
-          personId, dataType: t, fetchEpisodeId: `upload ${clock}`, keys,
+        const [payloadId] = archiveForReplay(tx, {
+          personId, dataType: t, fetchEpisodeId: `upload ${clock}`, lifted, keys, payloadIds: [put.id],
           repeated: put.deduplicated ? [{ payloadId: put.id, atMs: clock }] : [], rows: () => rowsFrom(put.id),
         })
-        const rows = rowsFrom(again.get(put.id) ?? put.id)
+        const rows = rowsFrom(payloadId!)
         for (const row of rows) {
           const refs = keys.sampleRefs(row)
           tx.insert(samples).values(refs).onConflictDoUpdate({

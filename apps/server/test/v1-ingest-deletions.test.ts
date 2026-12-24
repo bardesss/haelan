@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { samplePoint, schema, sleepPoint } from '@haelan/core'
+import { readSamples, samplePoint, schema, sleepPoint } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 import { rebuildIfNeeded } from '../src/rebuild.ts'
@@ -249,6 +249,53 @@ describe('a rebuild after companion moves ends where live did', () => {
     const { live, rebuilt } = await liveThenRebuilt()
     expect((live as { samples: { value: number }[] }).samples.map((r) => r.value)).toEqual([81_000])
     expect(rebuilt).toEqual(live)
+  })
+
+  const from = (packageName: string) => ({ platform: 'HEALTH_CONNECT', application: { packageName } })
+
+  it.each([
+    ['weight', () => weightAt('2026-08-17T07:00:00Z', 'hc-weight-1')], ['sleep', nightPoint],
+  ])('a %s deleted and restored under another source leaves nothing under the first', async (type, pointOf) => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    const send = async (packageName: string) => {
+      const response = await post(token, `/api/v1/p/p1/ingest/${type}`, {
+        dataPoints: [{ ...pointOf(), dataSource: undefined }], dataSource: from(packageName),
+      })
+      expect(response.statusCode).toBe(200)
+      harness!.clock.nowMs += 60_000
+    }
+    const stored = () => [
+      ...db.select().from(schema.sessions).all().map((r) => r.sourceId), ...readSamples(db, 'p1').map((r) => r.sourceId),
+    ]
+    await send('com.example.first')
+    const before = stored()
+    expect((await remove(token, type, [pointOf().name])).statusCode).toBe(200)
+    harness.clock.nowMs += 60_000
+    await send('com.example.second')
+    const live = stored()
+    expect(live).toHaveLength(1)
+    expect(live).not.toEqual(before)
+    await liveThenRebuilt()
+    expect(stored()).toEqual(live)
+  })
+
+  it('the cursors do not see the deletion an upload ended', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const weight = [weightAt('2026-08-17T07:00:00Z', 'hc-weight-1')]
+    const cursors = async () => (await harness!.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/companion/cursors', headers: { authorization: `Bearer ${token}` },
+    })).json()
+    await ingest(token, 'weight', weight)
+    const before = await cursors()
+    await remove(token, 'weight', ['hc-weight-1'])
+    const restored = await ingest(token, 'weight', weight)
+    expect(restored.json()).toMatchObject({ deduplicated: false })
+    const params = harness.app.haelan.instance.db.select().from(schema.rawPayloads).all().map((r) => r.requestParams)
+    expect(params.filter((p) => p.includes('"lifted"'))).toHaveLength(1)
+    expect(await cursors()).toEqual(before)
   })
 
   it('a weight deleted and then restored under the same id at another time', async () => {

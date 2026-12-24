@@ -13,6 +13,10 @@ export interface DeletedRows { rowsDeleted: number, localDates: string[] }
 /** One tombstone: which record of which type was deleted, and when. */
 export interface Deletion { recordId: string, dataType: string, deletedAtMs: number }
 
+const DELETION = {
+  recordId: companionDeletions.recordId, dataType: companionDeletions.dataType, deletedAtMs: companionDeletions.deletedAtMs,
+}
+
 // Under SQLite's 999 bound-parameter cap once the person and a few fixed values ride along.
 const ID_CHUNK = 500
 
@@ -33,11 +37,12 @@ const SERIES_METRICS: ReadonlySet<string> = new Set(['heart_rate'])
  * Tombstones are tier 1. The archive still holds the payload a deleted record arrived in, so a
  * rebuild brings it back until it reaches the deletion's own time and deletes it again. It takes the
  * tombstones out of the table first (`takeDeletions`), because a record counts as deleted only from
- * then on, and puts them back exactly as they were at the end (`setDeletions`).
+ * then on, and puts them back exactly as they were at the end (`setDeletions`). The archive row a
+ * record came back in names the deletion it ended, so a rebuild repeats that one too.
  * A tombstone means "gone until it is written again": Health Connect gives a record written with
  * a clientRecordId the same id every time, so an app restoring a deleted entry re-sends that id,
- * and ingest `lift`s the tombstone instead of refusing the record. Deletions are not archived in
- * raw_payloads (plan Decisions): the cursors route reads every archive row as a window.
+ * and ingest `lift`s the tombstone instead of refusing the record. A deletion gets no row of its own
+ * in raw_payloads (plan Decisions): the cursors route reads every archive row as a window.
  */
 export class CompanionRecords {
   readonly #db: DbOrTx
@@ -134,15 +139,21 @@ export class CompanionRecords {
     return { rowsDeleted, localDates: [...dates].sort() }
   }
 
-  /** Forgets the tombstones of records that were written again. */
-  lift(personId: string, recordIds: readonly string[]): void {
+  /**
+   * Forgets the tombstones of records that were written again, and answers what they were. The
+   * archive row of that write keeps them (`archiveForReplay`): a rebuild has to know that the record
+   * was gone for a while, or it takes the return for a move.
+   */
+  lift(personId: string, recordIds: readonly string[]): Deletion[] {
+    const lifted: Deletion[] = []
     const unique = [...new Set(recordIds)]
     for (let i = 0; i < unique.length; i += ID_CHUNK) {
-      this.#db.delete(companionDeletions).where(and(
+      lifted.push(...this.#db.delete(companionDeletions).where(and(
         eq(companionDeletions.personId, personId),
         inArray(companionDeletions.recordId, unique.slice(i, i + ID_CHUNK)),
-      )).run()
+      )).returning(DELETION).all())
     }
+    return lifted
   }
 
   deleteRecords(
@@ -180,11 +191,7 @@ export class CompanionRecords {
 
   /** Empties the person's tombstones and answers what they were. Only for a rebuild, which puts them back. */
   takeDeletions(personId: string): Deletion[] {
-    const taken = this.#db.select({
-      recordId: companionDeletions.recordId, dataType: companionDeletions.dataType, deletedAtMs: companionDeletions.deletedAtMs,
-    }).from(companionDeletions).where(eq(companionDeletions.personId, personId)).all()
-    this.#db.delete(companionDeletions).where(eq(companionDeletions.personId, personId)).run()
-    return taken
+    return this.#db.delete(companionDeletions).where(eq(companionDeletions.personId, personId)).returning(DELETION).all()
   }
 
   /** Makes the person's tombstones exactly these. Removes no rows. */

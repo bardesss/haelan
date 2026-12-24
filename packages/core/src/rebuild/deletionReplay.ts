@@ -2,6 +2,8 @@ import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
+import { liftedBy } from '../store/rawArchive.ts'
+import type { ArchivedPayload } from '../store/rawArchive.ts'
 
 /**
  * Repeats a person's deletions during a replay, each at its own time between the archived answers.
@@ -11,6 +13,10 @@ import type { Deletion } from '../store/companionRecords.ts'
  * the tombstones leave the table when the replay starts and each comes back through the ordinary
  * delete. A deletion at the same time as an answer comes after it: a sync asks first, and removes
  * what it found missing in the same run.
+ *
+ * A record that was deleted and came back has no tombstone any more. The archive row it came back in
+ * names the deletion, which is repeated as well and ends just before that row. Rows from before that
+ * was noted name none, and there a rebuild cannot tell that the record was ever gone.
  *
  * The caller's transaction is what gives a failed rebuild its tombstones back.
  */
@@ -24,15 +30,16 @@ export class DeletionReplay {
   /** How many rows the deletions took out: rows the replay did produce. */
   rowsDeleted = 0
 
-  constructor(tx: DbOrTx, personId: string, keys: SampleKeys) {
+  constructor(tx: DbOrTx, personId: string, payloads: readonly ArchivedPayload[], keys: SampleKeys) {
     this.#records = new CompanionRecords(tx)
     this.#personId = personId
     this.#keys = keys
     this.#tombstones = this.#records.takeDeletions(personId)
-    this.#waiting = [...this.#tombstones].sort((a, b) => a.deletedAtMs - b.deletedAtMs)
+    this.#waiting = [...this.#tombstones, ...payloads.flatMap((payload) => liftedBy(payload.requestParams))]
+      .sort((a, b) => a.deletedAtMs - b.deletedAtMs)
   }
 
-  /** Applies every deletion from before an answer fetched at `atMs`. */
+  /** Applies every waiting deletion from before an answer fetched at `atMs`. */
   until(atMs: number): void {
     let due = 0
     while (due < this.#waiting.length && this.#waiting[due]!.deletedAtMs < atMs) due++
@@ -44,6 +51,19 @@ export class DeletionReplay {
       this.#apply(now.slice(i, end))
       i = end
     }
+  }
+
+  /** Brings the table to where it was when the answer in `pages` was written. */
+  before(pages: readonly ArchivedPayload[]): void {
+    this.until(pages[0]!.fetchedAtMs)
+    const ended = pages.flatMap((page) => liftedBy(page.requestParams))
+    if (ended.length === 0) return
+    // An answer carries the time it was asked for, so a deletion it ended can be from after that.
+    const same = (a: Deletion) => (b: Deletion) => a.recordId === b.recordId && a.deletedAtMs === b.deletedAtMs
+    const late = this.#waiting.filter((d) => ended.some(same(d)))
+    this.#waiting = this.#waiting.filter((d) => !late.includes(d))
+    this.#apply(late)
+    this.#records.lift(this.#personId, ended.map((d) => d.recordId))
   }
 
   /** Applies what is left, and leaves the table with the tombstones it had. */
