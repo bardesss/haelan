@@ -4,18 +4,21 @@ import type { Query } from '@tanstack/react-query'
 import { dayMetricTarget } from '@haelan/core/target-key'
 import { queryKeys } from '../../api/queryKeys.js'
 import { useSession } from '../../auth/session.js'
-import { useWriteOverride } from '../../data/useAnnotations.js'
+import { isOverrideChanged, useWriteOverride } from '../../data/useAnnotations.js'
 import type { WriteOverrideInput } from '../../data/useAnnotations.js'
 import { useTranslation } from '../../i18n/index.js'
 import { usePutBack } from '../period/usePutBack.js'
 import type { PutBackState } from '../period/usePutBack.js'
+
+/** `changed` is a refusal: something else was stored on the day or entry since it was read, and is kept. */
+export type DayState = PutBackState | 'changed'
 
 /** One food or one drink, by the scope and the key an override names it with. */
 export type EntryTarget = Pick<WriteOverrideInput, 'targetKey'> & { scope: 'session' | 'sample' }
 
 export interface DayCorrections {
   /** How the last correction of a day, or of an entry by its target key, went; `overrideId` is what now stands on it, or null. */
-  stateOf: (key: string, overrideId: string | null) => PutBackState
+  stateOf: (key: string, overrideId: string | null) => DayState
   /** While the period, the open day or the overrides are read again: their ids may be old, so nothing is sent. */
   refreshing: boolean
   /** The overrides could not be read again, so the list of them may be old. */
@@ -31,7 +34,7 @@ export interface DayCorrections {
 }
 
 /** `applied` is saved and worked out, and waits only for the read that shows it. */
-type Correction = PutBackState | 'applied'
+type Correction = DayState | 'applied'
 
 /** Each `applied` as waiting; the same object when there is none, so nothing is drawn again. */
 function settled(was: Readonly<Record<string, Correction>>): Readonly<Record<string, Correction>> {
@@ -79,7 +82,9 @@ export function useDayCorrections(): DayCorrections {
     if (sending.current.has(key) || queryClient.isFetching(reads) > 0) return
     sending.current.add(key)
     setWrite(key, 'saving')
-    mutateAsync(input).then(({ applied }) => setWrite(key, applied ? 'applied' : 'waiting'), () => setWrite(key, 'failed'))
+    // Offered only where nothing stands.
+    mutateAsync({ ...input, replaces: null }).then(({ applied }) => setWrite(key, applied ? 'applied' : 'waiting'),
+      (error: unknown) => setWrite(key, isOverrideChanged(error) ? 'changed' : 'failed'))
       .finally(() => sending.current.delete(key))
   }
   const complete = (localDate: string) => write(localDate, {
@@ -99,10 +104,13 @@ export function useDayCorrections(): DayCorrections {
   }
   const forgetFailures = useCallback(() => {
     forgetRemovals()
-    setWrites((was) => Object.fromEntries(Object.entries(was).filter(([, state]) => state !== 'failed')))
+    setWrites((was) => Object.fromEntries(Object.entries(was).filter(([, state]) => state !== 'failed' && state !== 'changed')))
   }, [forgetRemovals])
-  const stateOf = (key: string, overrideId: string | null): PutBackState => {
-    const state = (overrideId === null ? writes[key] : removalOf(overrideId) ?? removed[overrideId]) ?? null
+  const stateOf = (key: string, overrideId: string | null): DayState => {
+    const written = writes[key]
+    // A refusal is said beside what the day turned out to hold.
+    const refused = written === 'changed' ? written : null
+    const state = (overrideId === null ? written : removalOf(overrideId) ?? removed[overrideId] ?? refused) ?? null
     if (state !== 'applied') return state
     return refreshing ? 'saving' : 'waiting'
   }

@@ -28,7 +28,7 @@ export interface PointPanelAction { text: string, onPress: () => void, busy?: bo
  * value, and under both a `note` on where the value came from (filledNote); `subtitle` is a plain line under the title ("naar bed 00:41 · wakker geworden 06:58"). The
  * close control is the panel's own, for a phone where no press lands outside it.
  */
-export function PointPanel({ title, subtitle = null, rows, children, open, action, onAnnotate, annotateText, onPutBack, putBackText, putBackHeld = false, busy = false, notice = null, onClose }: {
+export function PointPanel({ title, subtitle = null, rows, children, open, action, onAnnotate, annotateText, annotateHeld = false, onPutBack, putBackText, putBackHeld = false, busy = false, notice = null, onClose }: {
   title: string
   subtitle?: string | null
   rows: PointPanelRow[]
@@ -40,6 +40,8 @@ export function PointPanel({ title, subtitle = null, rows, children, open, actio
   /** The annotate button's words where the panel it opens offers less than an exclude (Recovery's
    *  index, a day that takes a note or an event only); the shared "Exclude or add a note" otherwise. */
   annotateText?: string
+  /** Not to be pressed for now, as `putBackHeld`. */
+  annotateHeld?: boolean
   /** For an excluded reading, in place of the annotate button: takes the exclusion away. */
   onPutBack?: () => void
   /** Its words where a plain "Put back" does not say what. */
@@ -124,7 +126,7 @@ export function PointPanel({ title, subtitle = null, rows, children, open, actio
           )}
           {onPutBack !== undefined ? (
             <button type="button" className="button" aria-disabled={busy || putBackHeld} onClick={() => { if (!busy && !putBackHeld) onPutBack() }}>{busy ? t('annotate.saving') : putBackText ?? t('period.panel.putBack')}</button>
-          ) : onAnnotate !== null && <button type="button" className="button" onClick={onAnnotate}>{annotateText ?? t('common.annotate')}</button>}
+          ) : onAnnotate !== null && <button type="button" className="button" aria-disabled={annotateHeld} onClick={() => { if (!annotateHeld) onAnnotate() }}>{annotateText ?? t('common.annotate')}</button>}
         </div>
       )}
     </div>

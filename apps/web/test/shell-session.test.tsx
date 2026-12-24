@@ -35,6 +35,7 @@ const STATUS_BY_KIND: Record<ApiErrorKind, number | null> = {
   forbidden: 403,
   not_found: 404,
   setup_incomplete: 409,
+  conflict: 409,
   config: 400,
   transient: 500,
   internal: 500,

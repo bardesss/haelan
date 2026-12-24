@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import type { QueryClient, UseMutationResult, UseQueryResult } from '@tanstack/react-query'
+import { parseDayMetricTarget } from '@haelan/core/target-key'
 import type { OverrideScope } from '@haelan/core/target-key'
 import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { apiGet, apiSend, ApiError } from '../api/client.js'
@@ -87,6 +88,8 @@ export interface WriteOverrideInput {
   action: OverrideAction
   correctedValue?: number
   reason: string
+  /** The override this takes the place of, as the reader saw it, or null for none; anything else stored there is a 409. */
+  replaces?: string | null
 }
 
 export interface RemoveOverrideInput {
@@ -309,6 +312,22 @@ export function requirePersonId(personId: string | undefined): string {
   return personId
 }
 
+/** A write refused because something else is stored by now than its `replaces` says. */
+export const isOverrideChanged = (error: unknown): boolean => error instanceof ApiError && error.kind === 'conflict'
+
+/** What is stored on one day of a metric, or undefined. */
+export function storedOn(overrides: readonly StoredOverride[] | undefined, metric: string, localDate: string): StoredOverride | undefined {
+  return overrides?.find((row) => {
+    if (row.scope !== 'day_metric') return false
+    try {
+      const target = parseDayMetricTarget(row.targetKey)
+      return target.metric === metric && target.localDate === localDate
+    } catch {
+      return false // Not a key this build can read, as in overridesByMetric.
+    }
+  })
+}
+
 export function useWriteOverride(): UseMutationResult<OverrideWriteResult, ApiError, WriteOverrideInput> {
   const session = useSession()
   const personId = session.data?.personId
@@ -350,6 +369,12 @@ export function useWriteOverride(): UseMutationResult<OverrideWriteResult, ApiEr
         invalidateResource(queryClient, personId, 'session')
         invalidateResource(queryClient, personId, 'intraday-window')
         invalidateResource(queryClient, personId, 'glance')
+      }
+    },
+    // Changed elsewhere, so anything read of this person may be from before that.
+    onError: (error) => {
+      if (personId !== undefined && isOverrideChanged(error)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.person(personId) })
       }
     },
   })
