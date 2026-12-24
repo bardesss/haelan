@@ -1,5 +1,6 @@
 import type { SessionLike } from './overrides.ts'
 import { groupSessions } from './sessionOverlap.ts'
+import { splitWorkouts } from './workoutSessions.ts'
 import type { SessionGroup } from './sessionOverlap.ts'
 import type { Priority } from './priority.ts'
 import type { DailyRow } from './rollup.ts'
@@ -7,6 +8,7 @@ import { MERGED_SOURCE } from './rollup.ts'
 import { DERIVATION_VERSION } from './version.ts'
 import { absoluteHourOf } from './localDay.ts'
 import { encodeMix } from './merge.ts'
+import { workoutSummary } from '../api/workoutSummary.ts'
 
 /**
  * Workouts, from sessions to a day's count and minutes.
@@ -23,6 +25,17 @@ export interface ExerciseSessionLike {
   startMs: number
   endMs: number
   startOffsetMinutes: number
+  /** As recorded, e.g. RUNNING; null when the payload carried none. */
+  exerciseType: string | null
+}
+
+/** The exercise type off a stored session's attrs, still JSON text here; null when it names none. */
+export function exerciseTypeOf(attrs: string): string | null {
+  try {
+    return workoutSummary(JSON.parse(attrs)).exerciseType
+  } catch {
+    return null
+  }
 }
 
 const MINUTE_MS = 60_000
@@ -33,7 +46,7 @@ const MINUTE_MS = 60_000
  * A day with no sessions returns no rows at all, unlike a stored zero: a session carries no
  * coverage question underneath it the way a sample does, so absence is the whole answer, and the
  * dashboard reads "no workouts" from the missing row exactly as it already does for a night with
- * no sleep.
+ * no sleep. A day whose sessions are none of them a workout (splitWorkouts) is such a day.
  */
 export function deriveExerciseDay(input: {
   personId: string
@@ -43,17 +56,18 @@ export function deriveExerciseDay(input: {
   priority: Priority
   overlapRatio: number
 }): DailyRow[] {
-  if (input.sessions.length === 0) return []
+  const { workouts } = splitWorkouts(input.sessions, input.overlapRatio)
+  if (workouts.length === 0) return []
 
   const groups = groupSessions({
-    sessions: input.sessions.map((s): SessionLike => (
+    sessions: workouts.map((s): SessionLike => (
       { id: s.id, sourceId: s.sourceId, kind: 'exercise', startMs: s.startMs, endMs: s.endMs }
     )),
     priority: input.priority,
     overlapRatio: input.overlapRatio,
   })
 
-  const byId = new Map(input.sessions.map((s) => [s.id, s]))
+  const byId = new Map(workouts.map((s) => [s.id, s]))
   // Each group's own primary, not the group's members summed: an alternate is the same event
   // recorded by another source, and summing it in would double the very minutes grouping exists
   // to keep from being doubled.

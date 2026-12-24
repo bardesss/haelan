@@ -18,13 +18,14 @@ const SOURCES: SourceFacts[] = [
 const PRIORITY = priorityFrom({ lists: new Map(), sources: SOURCES })
 
 const session = (o: {
-  id: string, startHour: number, endHour: number, sourceId?: string, startOffsetMinutes?: number,
+  id: string, startHour: number, endHour: number, sourceId?: string, startOffsetMinutes?: number, exerciseType?: string | null,
 }): ExerciseSessionLike => ({
   id: o.id,
   sourceId: o.sourceId ?? 'watch',
   startMs: MIDNIGHT + o.startHour * H,
   endMs: MIDNIGHT + o.endHour * H,
   startOffsetMinutes: o.startOffsetMinutes ?? 0,
+  exerciseType: o.exerciseType ?? null,
 })
 
 const derive = (sessions: ExerciseSessionLike[]) => deriveExerciseDay({
@@ -142,5 +143,37 @@ describe('deriveExerciseDay', () => {
       const rows = derive([session({ id: 'a', startHour: 7, endHour: 8 })])
       expect(rows.every((r) => r.sourceMix === null)).toBe(true)
     })
+  })
+})
+
+describe('sessions that are not a workout', () => {
+  const figures = (sessions: ExerciseSessionLike[]) =>
+    Object.fromEntries(deriveMerged(sessions).map((r) => [r.metric, r.value]))
+
+  it('add nothing to the count or the minutes', () => {
+    expect(figures([
+      session({ id: 'run', startHour: 7, endHour: 8, exerciseType: 'RUNNING' }),
+      session({ id: 'train', startHour: 9, endHour: 12, exerciseType: 'TRAIN_TRAVEL' }),
+    ])).toEqual({ workout_count: 1, workout_minutes: 60 })
+  })
+
+  it('write no rows on a day that holds nothing else', () => {
+    expect(deriveMerged([session({ id: 's', startHour: 7, endHour: 8, exerciseType: 'SAUNA' })])).toEqual([])
+  })
+
+  // Health Connect has no sauna, so the phone files its copy as WORKOUT (ExerciseTypes.kt).
+  it('take the phone\'s unnamed copy of the same event with them', () => {
+    expect(deriveMerged([
+      session({ id: 'g', sourceId: 'watch', startHour: 7, endHour: 8, exerciseType: 'SAUNA' }),
+      session({ id: 'p', sourceId: 'phone', startHour: 7, endHour: 8, exerciseType: 'WORKOUT' }),
+    ])).toEqual([])
+  })
+
+  it('leave a workout inside them counted, named or not', () => {
+    const train = session({ id: 'train', startHour: 9, endHour: 12, exerciseType: 'TRAIN_TRAVEL' })
+    for (const exerciseType of ['WALKING', 'WORKOUT']) {
+      expect(figures([train, session({ id: 'w', sourceId: 'phone', startHour: 10, endHour: 10.5, exerciseType })]))
+        .toEqual({ workout_count: 1, workout_minutes: 30 })
+    }
   })
 })

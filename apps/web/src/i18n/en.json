@@ -904,7 +904,8 @@
       "emptyPeriodTitle": "No activities recorded in this period.",
       "emptyPeriodDetail": "Nothing has synced for these dates yet.",
       "excluded": "Excluded: {{reason}}",
-      "excludedNoReason": "Excluded"
+      "excludedNoReason": "Excluded",
+      "notAWorkout": "Does not count as a workout"
     },
     "workout": {
       "when": "{{date}}, {{start}}–{{end}} · {{source}}",
@@ -1218,8 +1219,8 @@
         "caption_other": "newest first · {{count}} workouts {{period}}, {{duration}} together · excluded workouts do not count",
         "captionNoTime_one": "newest first · {{count}} workout {{period}} · excluded workouts do not count",
         "captionNoTime_other": "newest first · {{count}} workouts {{period}} · excluded workouts do not count",
-        "showAll_one": "Show {{count}} workout",
-        "showAll_other": "Show all {{count}} workouts",
+        "showAll_one": "Show {{count}} activity",
+        "showAll_other": "Show all {{count}} activities",
         "filter": "Workout type",
         "all": "All {{count}}",
         "typeCount": "{{type}} {{count}}",

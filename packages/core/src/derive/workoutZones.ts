@@ -6,6 +6,7 @@ import type { ZoneBounds } from '../api/cardioLoad.ts'
 import { INTRADAY_WINDOW_MAX_MS } from '../query/intraday.ts'
 import { onePerMinute, readSessionHeartRateMinutes } from '../query/sessionHeartRate.ts'
 import { groupSessions } from './sessionOverlap.ts'
+import { splitWorkouts } from './workoutSessions.ts'
 import type { SessionLike } from './overrides.ts'
 import type { ExerciseSessionLike } from './exercise.ts'
 import type { Priority } from './priority.ts'
@@ -27,6 +28,9 @@ import { DERIVATION_VERSION } from './version.ts'
  * was never checked against. It is also what the read-time workout fill already does
  * (query/workoutDerived.ts, readFillZoneBounds): one workout's zones on its own page and the day's
  * zones on the dashboard come from the same minutes and the same bounds.
+ *
+ * Workouts only, too: a sauna raises the heart rate without anybody exercising, so a session that is
+ * not a workout (splitWorkouts) gives the day no zone minutes and no load.
  *
  * Only for a day Google said nothing about. If any source has any zone row for the day, or the day
  * has any of Google's zone ceilings (`heart_rate_zone_*_max_bpm`), nothing is written for any
@@ -82,12 +86,13 @@ export function deriveWorkoutZonesDay(tx: DbOrTx, input: {
   const targets = [...new Set(input.sessions.map((s) => s.sourceId)), MERGED_SOURCE]
   const out: DailyRow[] = []
   for (const target of targets) {
-    const own = (target === MERGED_SOURCE ? input.sessions : input.sessions.filter((s) => s.sourceId === target))
+    const recorded = (target === MERGED_SOURCE ? input.sessions : input.sessions.filter((s) => s.sourceId === target))
       // The intraday window's own cap, the one fillOne skips a workout by: a span longer than any
       // workout is a session left open by a crashed app, and summing two days of resting heart
       // rate into its zones would hand the day a load nobody ran. Dropped before grouping, so a
       // stuck session cannot win a group and take a real workout recorded inside it down with it.
       .filter((s) => s.endMs - s.startMs <= INTRADAY_WINDOW_MAX_MS)
+    const own = splitWorkouts(recorded, input.overlapRatio).workouts
     // Through groupSessions even for one source's own list, exactly as deriveExerciseDay does: a
     // resync can store the same workout twice under one source, and for the merged view the same
     // run recorded by a watch and a phone is one workout. Only each group's primary is read, but

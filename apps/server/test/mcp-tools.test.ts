@@ -716,6 +716,19 @@ describe('get_workouts', () => {
   })
 })
 
+describe('countsAsWorkout', () => {
+  it('marks a sauna as listed but not a workout, on both tools', () => {
+    const start = Date.UTC(2026, 7, 1, 7, 0)
+    seedExerciseSession({ id: 'sauna', startMs: start, endMs: start + 30 * 60_000, localDate: '2026-08-01', attrs: { exerciseType: 'SAUNA' } })
+    seedExerciseSession({ id: 'run', startMs: start + 3_600_000, endMs: start + 5_400_000, localDate: '2026-08-01', attrs: { exerciseType: 'RUNNING' } })
+    const list = tool('get_workouts').run(q(), { kind: 'exercise', from: '2026-08-01', to: '2026-08-01' }) as {
+      workouts: { sessionId: string, countsAsWorkout: boolean | null }[]
+    }
+    expect(list.workouts.map((w) => [w.sessionId, w.countsAsWorkout])).toEqual([['sauna', false], ['run', true]])
+    expect(tool('get_workout').run(q(), { sessionId: 'sauna' })).toMatchObject({ countsAsWorkout: false })
+  })
+})
+
 // A workout two devices recorded is answered once (mergedWorkouts.ts), and both tools used to say
 // only which device the merged row came from. The HTTP routes carry every source the event was
 // recorded by; the tools dropped it, so an agent asked "did my phone record this run as well?" had

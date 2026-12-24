@@ -28,11 +28,11 @@ const render = (workout: WorkoutListRow): ReactNode => (
 /**
  * "Trainingen": the period's workouts, newest first as the server sends them, excluded ones
  * included and struck through (SessionRowView), under a caption with the server's count and the
- * period's workout time, the seven most recent and the rest behind "Show all 12 workouts"
+ * period's workout time, the seven most recent and the rest behind "Show all 12 activities"
  * (ExpandableList). On 3 months and Year the list is grouped by month, each month's header naming
  * its workouts on the right as the server counts them (`workoutMonths`, "11 workouts"). Expanded, it
  * offers a filter by type, the approved mockup's row of chips: "All 12" names the rows it shows,
- * excluded ones among them, and each type its count as the server counts it (`types`). The page owns `expanded`, since the card's width follows it;
+ * excluded ones and those that are not a workout among them, and each type its count as the server counts it (`types`). The page owns `expanded`, since the card's width follows it;
  * the filter is the list's own, and a new period (the page keys this card by it) starts on all.
  */
 export function ActivityWorkouts({ workouts, workoutMonths, types, workoutCount, workoutTime, range, span, expanded, onToggle }: {
@@ -52,7 +52,7 @@ export function ActivityWorkouts({ workouts, workoutMonths, types, workoutCount,
   const [filter, setFilter] = useState(ALL)
 
   // The server's types first, in its order and with its counts; then any type only an excluded
-  // workout has, which the server counts nowhere and so carries no count.
+  // workout has, or one that is not a workout, which the server counts nowhere and so carries no count.
   const options = useMemo(() => {
     const counted = types.map((type) => ({ value: typeValue(type.type), type: type.type, count: type.count as number | null }))
     const seen = new Set(counted.map((option) => option.value))

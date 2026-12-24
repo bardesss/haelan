@@ -177,6 +177,20 @@ describe('readActivityPeriod', () => {
     expect(page.workouts[0]).toMatchObject({ sourceId: 'watch', durationSeconds: 1800, caloriesKcal: 300 })
   })
 
+  it('lists a sauna and a train journey, and counts neither: not in the total, the month or the types', () => {
+    seedDays()
+    seedAugustWorkouts()
+    const before = readActivityPeriod(q(), input(AUGUST))
+    seedWorkout('2026-08-21', 'SAUNA')
+    seedWorkout('2026-08-22', 'TRAIN_TRAVEL')
+    const page = readActivityPeriod(q(), input(AUGUST))
+    expect(page.workouts.map((w) => w.type)).toEqual(expect.arrayContaining(['SAUNA', 'TRAIN_TRAVEL']))
+    expect(page.workouts).toHaveLength(before.workouts.length + 2)
+    expect(page.workoutCount).toBe(before.workoutCount)
+    expect(page.workoutMonths).toEqual(before.workoutMonths)
+    expect(page.types).toEqual(before.types)
+  })
+
   it('totals each type against the usual count of the earlier months', () => {
     seedDays()
     seedAugustWorkouts()

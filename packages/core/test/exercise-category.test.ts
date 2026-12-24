@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_TYPES } from '../src/api/enums.ts'
 import {
-  EXERCISE_CATEGORIES, PLAIN_TYPE, RECORD_CATEGORY_ORDER, countsForDistanceRecords, exerciseCategory, isIndoor, rateOf,
+  EXERCISE_CATEGORIES, PLAIN_TYPE, RECORD_CATEGORY_ORDER, countsAsWorkout, countsForDistanceRecords, exerciseCategory, isIndoor, rateOf,
 } from '../src/api/exerciseCategory.ts'
 
 describe('the exercise category map', () => {
@@ -124,5 +124,19 @@ describe('PLAIN_TYPE', () => {
     for (const [category, type] of Object.entries(PLAIN_TYPE)) {
       if (type !== null) expect(exerciseCategory(type)).toBe(category)
     }
+  })
+})
+
+describe('countsAsWorkout', () => {
+  it('says no for exactly the types that are not exercise', () => {
+    expect(EXERCISE_TYPES.filter((type) => !countsAsWorkout(type))).toEqual([
+      'CHILDCARE', 'COLD_PLUNGE', 'CONTRAST_THERAPY', 'COOKING', 'DRIVING', 'ESPORTS',
+      'GROCERY_SHOPPING', 'LAUNDRY', 'SAUNA', 'SHOWERING', 'STEAM_ROOM', 'TRAIN_TRAVEL',
+    ])
+  })
+
+  it('counts a session with no type, or one nobody mapped', () => {
+    expect(countsAsWorkout(null)).toBe(true)
+    expect(countsAsWorkout('SOMETHING_NEW')).toBe(true)
   })
 })

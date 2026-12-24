@@ -148,6 +148,36 @@ export function exerciseCategory(type: string | null): ExerciseCategory {
   return BY_TYPE[type] ?? 'other'
 }
 
+/**
+ * The types Google lists as exercise that are not a workout: travel, heat and cold, chores at the
+ * stove or the shop, and sitting at a screen. Every type here is one Google added after this app
+ * first counted workouts; the older doubtful ones (MEDITATE, MOTORCYCLE, HOUSEHOLD_CHORES) still
+ * count, since moving one changes figures people already know. DRIVING_RANGE is golf.
+ */
+const NOT_A_WORKOUT: ReadonlySet<string> = new Set([
+  'TRAIN_TRAVEL', 'DRIVING',
+  'SAUNA', 'STEAM_ROOM', 'COLD_PLUNGE', 'CONTRAST_THERAPY', 'SHOWERING',
+  'COOKING', 'LAUNDRY', 'GROCERY_SHOPPING', 'CHILDCARE',
+  'ESPORTS',
+])
+
+/**
+ * Whether a session of this type counts as a workout. One that does not is still listed and opens
+ * its own page, but is in no workout count or time, holds no record, and its heart rate makes no
+ * zone minutes. An unknown type counts, as it always has. The one rule for core, the server and the
+ * web; derive/workoutSessions.ts applies it to a list that may hold two copies of one event.
+ */
+export function countsAsWorkout(type: string | null): boolean {
+  return type === null || !NOT_A_WORKOUT.has(type)
+}
+
+const UNNAMED: ReadonlySet<string> = new Set(['WORKOUT', 'OTHER', 'ACTIVITY', 'EXERCISE_TYPE_UNSPECIFIED'])
+
+/** Whether the type says only that something was recorded, not what: the phone's word for a type it has none for. */
+export function namesNoActivity(type: string | null): boolean {
+  return type === null || UNNAMED.has(type)
+}
+
 const NOT_FOR_RECORDS: ReadonlySet<string> = new Set([
   'TREADMILL', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELECTRIC_BIKE', 'TREADMILL_WALK',
   'SOULCYCLE', 'LES_MILLS_THE_TRIP', 'AQUA_CYCLING',

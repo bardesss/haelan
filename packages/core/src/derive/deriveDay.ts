@@ -12,7 +12,7 @@ import type { OverrideLike } from './overrides.ts'
 import { deriveSleepDay, mainSleepOf, sessionsFiledOn } from './sleep.ts'
 import type { SleepSessionLike } from './sleep.ts'
 import { mergeSleepDay } from './sleepMerge.ts'
-import { deriveExerciseDay } from './exercise.ts'
+import { deriveExerciseDay, exerciseTypeOf } from './exercise.ts'
 import type { ExerciseSessionLike } from './exercise.ts'
 import { deriveCardioLoadDay } from './cardioLoad.ts'
 import { deriveWorkoutZonesDay } from './workoutZones.ts'
@@ -177,6 +177,7 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
       startMs: row.startMs,
       endMs: row.endMs,
       startOffsetMinutes: row.startOffsetMinutes,
+      exerciseType: exerciseTypeOf(row.attrs),
     }
   })
 
