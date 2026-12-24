@@ -110,9 +110,9 @@ fastest kilometre to its fastest marathon and a ride's fastest 100 km. A treadmi
 bike never sets a distance or speed record, and neither does a distance estimated from a phone's
 own readings. Each figure states the span it was computed over rather than claiming the whole
 archive, since a metric's history can begin long after the archive's does.
-English and Dutch throughout. Nutrition is the one page with nothing on it: this household has
-never logged food, and the API's Food type carries no timestamp to file a meal under, so the page
-says so rather than inventing a data model to have something to draw.
+English and Dutch throughout. Nutrition is the one page with nothing on it. Food and drinks
+logged in Google Health are stored and available through export and MCP, but the page does not show
+them yet.
 
 ### 📐 Personal baselines
 

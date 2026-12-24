@@ -20,9 +20,9 @@ const stableId = (...parts: string[]) =>
 
 /**
  * How one of the five declared observation types reads its clock and its value. Kept here,
- * keyed by id, rather than as more DataType fields: mapSessions already picks `kind` off `t.id`
- * the same way (`t.id === 'sleep' ? 'sleep' : 'exercise'`), and five fixed, exhaustively-known
- * shapes do not need a general-purpose schema of their own the way samples' valuePath does.
+ * keyed by id, rather than as more DataType fields: sessionKindOf in mapSessions.ts already picks
+ * a session's kind off the type's id the same way, and five fixed, exhaustively-known shapes do not
+ * need a general-purpose schema of their own the way samples' valuePath does.
  *
  * `clock: 'sample'` reads `sampleTime` and never sets an end. `clock: 'interval'` reads both
  * ends of `interval`, the same pair mapSessions resolves a session's own end from.

@@ -80,6 +80,41 @@ describe('a logged food', () => {
     expect(map(...points).sessions).toEqual(sessions)
   })
 
+  describe('unnamed foods of two sources at one second', () => {
+    const from = (platform: string) => ({ ...foodPoint(), dataSource: { platform } })
+    const seen: string[] = []
+    const mapBySource = (...points: unknown[]) => mapSessions({
+      dataType: nutritionLog, personId: 'p1', rawPayloadId: 'r1', body: body(points),
+      resolveSource: (dataSource) => {
+        const { platform } = dataSource as { platform: string }
+        seen.push(platform)
+        return platform
+      },
+    }).sessions
+
+    it('keep their ids whichever comes first', () => {
+      const idOf = (rows: ReturnType<typeof mapBySource>, source: string) => rows.find((r) => r.sourceId === source)?.id
+      const ab = mapBySource(from('A'), from('B'))
+      const ba = mapBySource(from('B'), from('A'))
+      expect(ab).toHaveLength(2)
+      for (const source of ['A', 'B']) expect(idOf(ba, source), source).toBe(idOf(ab, source))
+    })
+
+    it('leave one row for the first source when a later fetch adds the second', () => {
+      // Keyed by id, as the sessions table is.
+      const stored = new Map([...mapBySource(from('A')), ...mapBySource(from('B'), from('A'))].map((r) => [r.id, r]))
+      expect([...stored.values()].map((r) => r.sourceId).sort()).toEqual(['A', 'B'])
+    })
+
+    it('ask for the source of each kept point once, and of a skipped one never', () => {
+      seen.length = 0
+      const skipped = { ...from('C'), nutritionLog: { ...soup, interval: { startTime: NOON.startTime } } }
+      mapBySource(from('A'), skipped, { ...from('B'), name: nameOf('b') })
+      // Asking can register a source, so a point that writes no row must not.
+      expect(seen).toEqual(['A', 'B'])
+    })
+  })
+
   it('files a snack from 23:50 to 00:10 on the day it began', () => {
     const { sessions } = map(foodPoint({
       interval: {

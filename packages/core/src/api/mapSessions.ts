@@ -111,8 +111,8 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
   const routes = new Map<string, Map<string, RouteRow>>()
 
   const kind = sessionKindOf(t)
-  // How many foods without a name each start has had so far in this body.
-  const unnamedFoodsAt = new Map<number, number>()
+  // How many foods without a name each source has had at each start so far in this body.
+  const unnamedFoodsAt = new Map<string, number>()
 
   for (const point of points) {
     const payload = valueAt(point, t.payloadKey)
@@ -126,6 +126,9 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
     })
     if (!start || !end) continue
 
+    // Not before the skips above: resolving can register a source, and a skipped point has no row.
+    const sourceId = input.resolveSource(valueAt(point, 'dataSource') ?? pageSource)
+
     // A blank name falls back the same as a missing one. Health Connect's Metadata.id defaults
     // to "" for a record the platform has not assigned an id to, and treating that as a real
     // identity would collapse every such session of a source onto one row: worse than the
@@ -138,16 +141,18 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
     } else if (kind === 'food') {
       // The foods of one meal can share a start, so the start alone would keep only the last of
       // them. Their order in the body tells them apart, and is the same when the body is replayed.
-      // Two that arrive in two bodies do share an id, and the later one stands. Accepted: both
-      // senders are expected to name their entries, and an id made from the content would count an
-      // edited entry twice.
-      const position = unnamedFoodsAt.get(start.utcMs) ?? 0
-      unnamedFoodsAt.set(start.utcMs, position + 1)
+      // Counted per source: a second source at the same start in a later fetch would otherwise move
+      // the first one's entry to a new id and leave its old row to count twice.
+      // Two of one source that arrive in two bodies do share an id, and the later one stands.
+      // Accepted: both senders are expected to name their entries, and an id made from the content
+      // would count an edited entry twice.
+      const slot = `${sourceId} ${start.utcMs}`
+      const position = unnamedFoodsAt.get(slot) ?? 0
+      unnamedFoodsAt.set(slot, position + 1)
       externalId = `${t.id}:${start.utcMs}:${position}`
     } else {
       externalId = `${t.id}:${start.utcMs}`
     }
-    const sourceId = input.resolveSource(valueAt(point, 'dataSource') ?? pageSource)
     const id = stableId(input.personId, sourceId, t.id, externalId)
 
     sessions.set(id, {
