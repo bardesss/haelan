@@ -756,6 +756,18 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 .point-panel-verdict.worse, .point-panel-verdict.is-out { color: var(--negative); }
 .point-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-3); }
 .point-panel-actions .card-link { margin: 0; }
+/* What a day was made of (nutrition/DayPanel.tsx): a line for each meal and food, its name cut before
+   its calories are. A long day scrolls here, so the drinks and the actions stay in sight. The panel is
+   as wide as its narrowest content, and `contain` keeps a long name out of that. */
+.day-foods, .day-foods-line { contain: inline-size; }
+.day-foods { max-height: 18rem; margin-top: var(--space-2); overflow-y: auto; }
+.day-foods ul { margin: 0; padding: 0; list-style: none; }
+.day-foods-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--font-size-sm); }
+.day-foods-meal { margin: var(--space-2) 0 0; font-weight: var(--weight-bold); }
+.day-foods > :first-child .day-foods-meal { margin-top: 0; }
+.day-foods-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-foods li .day-foods-name { color: var(--text-secondary); }
+.day-foods-amount { flex: none; font-variant-numeric: tabular-nums; }
 /* On a phone the panel is a sheet along the bottom edge (the approved mockup's, .cal-sheet's
    edges): anchored under the strip it ran past the fold and over the next card. Still non-modal, so
    a press outside closes it as before; its two ways onward stack, each a 44px target. The
@@ -768,6 +780,9 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
     max-height: 85dvh; overflow-y: auto; padding: var(--space-4);
     border-width: 1px 0 0; border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
+  /* The foods give way, not the actions under them, down to one meal with one food. */
+  .period-hero-panel .point-panel:has(> .day-foods) { display: flex; flex-direction: column; }
+  .day-foods { max-height: none; min-height: 2.75rem; }
   .point-panel-actions { flex-direction: column; align-items: stretch; }
   .point-panel-actions .card-link, .point-panel-actions .button { min-height: 44px; display: flex; align-items: center; justify-content: center; }
   .point-panel-close { width: 44px; height: 44px; margin: calc(-1 * var(--space-2)); }

@@ -1,0 +1,430 @@
+// @vitest-environment happy-dom
+//
+// The panels of the Nutrition page around the real hooks and a stubbed server, in a small stand-in
+// for the page: it owns the corrections and the open day, as the page does.
+import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { useState } from 'react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { dayMetricTarget } from '@haelan/core/target-key'
+import { ALL_SOURCES } from '../src/controls/source.js'
+import type { FoodLogRow, NutritionDayData, NutritionPeriodData } from '../src/data/periodTypes.js'
+import { useAnnotations } from '../src/data/useAnnotations.js'
+import { useNutritionPeriod } from '../src/data/usePeriodRead.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { DayPanel } from '../src/pages/nutrition/DayPanel.js'
+import type { Intake } from '../src/pages/nutrition/DayPanel.js'
+import { WeekPanel } from '../src/pages/nutrition/WeekPanel.js'
+import { useDayCorrections } from '../src/pages/nutrition/useDayCorrections.js'
+import { NUTRITION_DAY, NUTRITION_MONTH, NUTRITION_QUARTER } from './fixtures/nutritionPeriod.js'
+import { flush, pumpUntil } from './flush.js'
+import { PERSON, withQuery } from './sleepPageStub.js'
+
+const LOGGED = '2026-12-22'
+const TODAY = '2026-12-23'
+const PARTLY = '2026-12-20'
+const CONFIRMED = '2026-12-14'
+const EXCLUDED = '2026-12-11'
+const RANGE = { from: '2026-12-01', to: '2026-12-31' }
+const NB = '\u00a0'
+
+let container: HTMLDivElement
+let root: Root
+let restore: () => void = () => {}
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => { root.unmount() })
+  restore()
+  restore = () => {}
+  container.remove()
+})
+
+const seen = (text: string | null | undefined) => text?.replaceAll(NB, ' ')
+const texts = (selector: string) => [...container.querySelectorAll(selector)].map((node) => seen(node.textContent))
+const button = (text: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((one) => one.textContent === text)
+const click = (target: HTMLElement | null | undefined) => act(() => { target!.click() })
+const panel = () => container.querySelector('[role="dialog"]')
+const actions = () => texts('.point-panel-actions > *')
+const isBusy = (target: HTMLButtonElement | undefined) => target!.getAttribute('aria-disabled') === 'true'
+/** Each line of the panel, its cells apart. */
+const lines = (selector = '.day-foods-line') =>
+  [...container.querySelectorAll(selector)].map((line) => [...line.children].map((cell) => seen(cell.textContent)))
+
+/** The month with one day's row changed. */
+const monthWith = (localDate: string, change: Partial<FoodLogRow>): NutritionPeriodData =>
+  ({ ...NUTRITION_MONTH, log: NUTRITION_MONTH.log.map((row) => (row.localDate === localDate ? { ...row, ...change } : row)) })
+const dayOf = (change: Partial<NutritionDayData>): NutritionDayData => ({ ...NUTRITION_DAY, ...change })
+
+interface Call { method: string, url: string, body: unknown }
+interface Stub {
+  period?: () => NutritionPeriodData | Promise<NutritionPeriodData>
+  day?: () => NutritionDayData | Promise<NutritionDayData> | number
+  overrides?: () => unknown[]
+  write?: (call: Call) => [number, unknown] | Promise<[number, unknown]>
+}
+
+function Page({ date, of }: { date: string, of: Intake }) {
+  const period = useNutritionPeriod({ range: 'month', anchor: '2026-12-15', source: ALL_SOURCES }).data
+  const overrides = useAnnotations(RANGE).overrides.data?.items
+  const corrections = useDayCorrections()
+  const [open, setOpen] = useState(true)
+  const [annotating, setAnnotating] = useState('')
+  if (period === undefined) return null
+  return (
+    <>
+      <button type="button" onClick={() => { corrections.forgetFailures(); setOpen(true) }}>open</button>
+      <output>{annotating}</output>
+      {open && (
+        <DayPanel key={date} localDate={date} row={period.log.find((row) => row.localDate === date)} of={of} source={ALL_SOURCES}
+          overrides={overrides} corrections={corrections} onAnnotate={setAnnotating} onClose={() => setOpen(false)} />
+      )}
+    </>
+  )
+}
+
+async function open(date: string, stub: Stub = {}, { of = 'calories' as Intake, lng = 'en', settled = true } = {}) {
+  const calls: Call[] = []
+  const original = globalThis.fetch
+  restore = () => { globalThis.fetch = original }
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const call = { method: init?.method ?? 'GET', url, body: init?.body === undefined ? null : JSON.parse(String(init.body)) as unknown }
+    calls.push(call)
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (call.method !== 'GET') {
+      const [status, body] = await (stub.write?.(call) ?? [500, { error: 'refused' }] as [number, unknown])
+      return json(body, status)
+    }
+    if (url.includes('/api/auth/me')) return json(PERSON)
+    if (url.includes('/nutrition/period')) return json(await (stub.period?.() ?? NUTRITION_MONTH))
+    if (url.includes('/nutrition/day/')) {
+      const day = await (stub.day?.() ?? NUTRITION_DAY)
+      return typeof day === 'number' ? json({ error: 'internal' }, day) : json(day)
+    }
+    if (url.includes('/overrides')) return json({ items: stub.overrides?.() ?? [] })
+    return json({ items: [] })
+  }) as typeof fetch
+  const { client, tree } = withQuery(<Page date={date} of={of} />)
+  act(() => { root.render(<I18nProvider lng={lng}>{tree}</I18nProvider>) })
+  const settle = () => flush(client, () => container.innerHTML)
+  if (settled) await settle()
+  else await pumpUntil(() => panel() !== null, 'the panel')
+  const asked = (part: string) => calls.filter(({ method, url }) => method === 'GET' && url.includes(part)).length
+  return { calls, settle, asked, writes: () => calls.filter(({ method }) => method !== 'GET') }
+}
+
+const RESULT = { affected: { from: PARTLY, to: PARTLY }, applied: true }
+
+/** A server on which the partly logged day can be marked complete and undone, with a new id every time. */
+function correctable() {
+  let id: string | null = null
+  let count = 0
+  const gate: { wait: Promise<void> | null } = { wait: null }
+  const stub: Stub = {
+    period: async () => {
+      const answer = monthWith(PARTLY, id === null ? {} : { state: 'confirmed', overrideId: id })
+      if (gate.wait !== null) await gate.wait
+      return answer
+    },
+    write: ({ method }) => {
+      if (method === 'POST') { count += 1; id = `new-${count}` } else id = null
+      return [200, { id: id ?? 'gone', ...RESULT }]
+    },
+  }
+  return { stub, gate }
+}
+
+function held() {
+  let release: () => void = () => {}
+  const wait = new Promise<void>((resolve) => { release = resolve })
+  return { wait, release }
+}
+
+describe('what a day was made of', () => {
+  it('lists the foods by meal with their calories, then the drinks', async () => {
+    await open(LOGGED)
+    expect(texts('.point-panel-title')).toEqual(['Tuesday, December 22'])
+    expect(texts('.point-panel-row > *')).toEqual(['Calories eaten', 'about 2,270 kcal'])
+    expect(lines()).toEqual([
+      ['Breakfast', '470 kcal'], ['Porridge', '470 kcal'], ['Lunch', '610 kcal'], ['Bread and cheese', '610 kcal'],
+      ['Dinner', '896 kcal'], ['Pasta', '896 kcal'], ['Snacks', '291 kcal'], ['Apple', '291 kcal'], ['Drinks', '1.9 L'],
+    ])
+    expect(container.querySelector('.point-panel-subtitle')).toBeNull()
+  })
+
+  it('says the same in Dutch', async () => {
+    await open(LOGGED, {}, { lng: 'nl' })
+    expect(texts('.point-panel-row > *')).toEqual(['Gegeten calorieën', 'ongeveer 2.270 kcal'])
+    expect(texts('.day-foods-meal > :first-child')).toEqual(['Ontbijt', 'Lunch', 'Avondeten', 'Tussendoortjes', 'Drinken'])
+    expect(lines().at(-1)).toEqual(['Drinken', '1,9 L'])
+    expect(actions()).toEqual(['Bekijk dag', 'Uitsluiten of een notitie toevoegen'])
+  })
+
+  it.each([['en', 'Food without a name', 'No meal given'], ['nl', 'Eten zonder naam', 'Zonder maaltijd']])(
+    'says so when an entry has no name or no meal (%s)', async (lng, unnamed, noMeal) => {
+      await open(LOGGED, { day: () => dayOf({ meals: [{ meal: null, kcal: 120, foods: [{ name: null, kcal: 120 }] }], drinksMilliliters: null }) }, { lng })
+      expect(lines()).toEqual([[noMeal, '120 kcal'], [unnamed, '120 kcal']])
+    })
+
+  it('shows a name with quotes, an emoji and 200 characters as one cut line', async () => {
+    const name = `"Oma's" <b>soep</b> 🍲 ${'lang '.repeat(40)}`.slice(0, 200)
+    await open(LOGGED, { day: () => dayOf({ meals: [{ meal: 'lunch', kcal: 300, foods: [{ name, kcal: 300 }] }] }) })
+    const cell = container.querySelector('.day-foods li .day-foods-name')!
+    expect(cell.textContent).toBe(name)
+    expect(cell.getAttribute('title')).toBe(name)
+    expect(cell.children).toHaveLength(0)
+    expect(cell.nextElementSibling?.textContent).toBe(`300${NB}kcal`)
+  })
+
+  it('prints a food of 0 kcal as 0, and no number for one without calories', async () => {
+    await open(LOGGED, { day: () => dayOf({
+      meals: [{ meal: 'snacks', kcal: 0, foods: [{ name: 'Tea', kcal: 0 }, { name: 'Gum', kcal: null }] }, { meal: null, kcal: null, foods: [{ name: 'Mint', kcal: null }] }],
+    }) })
+    expect(lines().slice(0, 5)).toEqual([['Snacks', '0 kcal'], ['Tea', '0 kcal'], ['Gum'], ['No meal given'], ['Mint']])
+  })
+
+  it.each([['en', 'about 940 kcal', 'so far'], ['nl', 'ongeveer 940 kcal', 'tot nu toe']])('shows today as "so far" (%s)', async (lng, total, soFar) => {
+    await open(TODAY, {}, { lng })
+    expect(texts('.point-panel-row > dd')).toEqual([total, soFar])
+    expect(container.querySelector('.point-panel-verdict')?.className).toBe('point-panel-verdict')
+  })
+
+  it('shows the total while the foods load, and says so when they cannot be loaded', async () => {
+    const { wait, release } = held()
+    let fails = true
+    const { settle } = await open(LOGGED, { day: async () => { await wait; return fails ? 500 as never : NUTRITION_DAY } }, { settled: false })
+    expect(texts('.point-panel-value')).toEqual(['about 2,270 kcal'])
+    expect(panel()!.textContent).toContain('Loading')
+    release()
+    await settle()
+    expect(texts('.point-panel-value')).toEqual(['about 2,270 kcal'])
+    expect(panel()!.textContent).toContain('This did not load.')
+    fails = false
+    click(button('Try again'))
+    await settle()
+    expect(lines()).toHaveLength(9)
+  })
+
+  it('keeps "View day" and "Exclude or add a note"', async () => {
+    await open(LOGGED)
+    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/?day=2026-12-22')
+    click(button('Exclude or add a note'))
+    expect(container.querySelector('output')?.textContent).toBe('nutrition')
+  })
+
+  it('takes the note to the drinks when opened from their chart', async () => {
+    await open(PARTLY, {}, { of: 'drinks' })
+    expect(actions()).toEqual(['View day', 'This day was complete', 'Exclude or add a note'])
+    click(button('Exclude or add a note'))
+    expect(container.querySelector('output')?.textContent).toBe('hydration')
+  })
+
+  it('shows a day with drinks alone', async () => {
+    await open('2026-12-06', { day: () => dayOf({ localDate: '2026-12-06', state: null, kcal: null, meals: [] }) }, { of: 'drinks' })
+    expect(container.querySelector('.point-panel-rows')).toBeNull()
+    expect(container.querySelector('.day-foods')).toBeNull()
+    expect(lines()).toEqual([['Drinks', '1.9 L']])
+  })
+})
+
+describe('putting a day right', () => {
+  it.each([['en', 'This day was complete'], ['nl', 'Deze dag was compleet']])('offers "This day was complete" on a partly logged day only (%s)', async (lng, text) => {
+    await open(PARTLY, {}, { lng })
+    expect(button(text)).toBeDefined()
+    for (const date of [LOGGED, TODAY, CONFIRMED, EXCLUDED]) {
+      act(() => { root.unmount() })
+      restore()
+      root = createRoot(container)
+      await open(date, {}, { lng })
+      expect(panel(), date).not.toBeNull()
+      expect(button(text), date).toBeUndefined()
+    }
+  })
+
+  it.each([
+    ['en', 'This day was complete', 'Undo', 'Marked as complete on the Nutrition page'],
+    ['nl', 'Deze dag was compleet', 'Ongedaan maken', 'Als compleet gemarkeerd op de pagina Voeding'],
+  ])('confirms, asks the period again and offers "Undo" (%s)', async (lng, complete, undo, reason) => {
+    const { settle, asked, writes } = await open(PARTLY, correctable().stub, { lng })
+    const before = asked('/nutrition/period')
+    button(complete)!.focus()
+    click(button(complete))
+    await settle()
+    expect(writes()).toEqual([{ method: 'POST', url: '/api/v1/p/p1/overrides',
+      body: { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: PARTLY, metric: 'nutrition' }), action: 'confirm', reason } }])
+    expect(asked('/nutrition/period')).toBe(before + 1)
+    expect(panel()).not.toBeNull()
+    expect(button(complete)).toBeUndefined()
+    expect(document.activeElement).toBe(button(undo))
+  })
+
+  it('undoes right after confirming with the id of the fresh read, and can start over', async () => {
+    const { settle, writes } = await open(PARTLY, correctable().stub)
+    for (const id of ['new-1', 'new-2']) {
+      click(button('This day was complete'))
+      await settle()
+      click(button('Undo'))
+      await settle()
+      expect(writes().at(-1)).toMatchObject({ method: 'DELETE', url: `/api/v1/p/p1/overrides/${id}` })
+    }
+    expect(button('This day was complete')).toBeDefined()
+    expect(container.querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('takes no press while the period is asked again, and keeps the focus', async () => {
+    const { stub, gate } = correctable()
+    const { settle, writes, asked } = await open(PARTLY, stub)
+    const { wait, release } = held()
+    gate.wait = wait
+    const before = asked('/nutrition/period')
+    button('This day was complete')!.focus()
+    click(button('This day was complete'))
+    await pumpUntil(() => asked('/nutrition/period') > before, 'the period to be asked again')
+    const pressed = document.activeElement as HTMLButtonElement
+    expect(pressed.textContent).toBe('Saving')
+    expect(isBusy(pressed)).toBe(true)
+    click(pressed)
+    release()
+    await settle()
+    expect(writes()).toHaveLength(1)
+    expect(document.activeElement).toBe(button('Undo'))
+    expect(isBusy(button('Undo'))).toBe(false)
+  })
+
+  it('sends one request for two fast presses, to confirm and to undo', async () => {
+    const { settle, writes } = await open(PARTLY, correctable().stub)
+    act(() => { const target = button('This day was complete')!; target.click(); target.click() })
+    await settle()
+    expect(writes()).toHaveLength(1)
+    act(() => { const target = button('Undo')!; target.click(); target.click() })
+    await settle()
+    expect(writes()).toHaveLength(2)
+  })
+
+  it('keeps the focus in the panel when nothing is left to press', async () => {
+    let undone = false
+    const { settle } = await open(CONFIRMED, {
+      period: () => (undone ? monthWith(CONFIRMED, { state: 'logged', overrideId: null }) : NUTRITION_MONTH),
+      write: () => { undone = true; return [200, { id: 'confirmed-1', ...RESULT }] },
+    })
+    button('Undo')!.focus()
+    click(button('Undo'))
+    await settle()
+    expect(actions()).toEqual(['View day', 'Exclude or add a note'])
+    expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
+  })
+
+  it.each([
+    ['en', PARTLY, 'This day was complete', 'That did not save. Try again.'], ['nl', PARTLY, 'Deze dag was compleet', 'Dat is niet opgeslagen. Probeer het opnieuw.'],
+    ['en', CONFIRMED, 'Undo', 'That did not save. Try again.'], ['en', EXCLUDED, 'Put back', 'That did not save. Try again.'],
+  ])('keeps the panel open with a message when saving fails (%s, %s)', async (lng, date, text, message) => {
+    const { settle, writes } = await open(date, {}, { lng })
+    click(button(text))
+    await settle()
+    expect(texts('[role="alert"]')).toEqual([message])
+    expect(isBusy(button(text))).toBe(false)
+    click(button(text))
+    await settle()
+    expect(writes()).toHaveLength(2)
+    // The message is about that attempt, so a panel opened again starts without it.
+    click(container.querySelector<HTMLElement>('.point-panel-close'))
+    click(button('open'))
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(button(text)).toBeDefined()
+  })
+
+  it.each([
+    ['en', PARTLY, 'This day was complete', 'Saved. The numbers behind it have not caught up yet.'],
+    ['nl', PARTLY, 'Deze dag was compleet', 'Opgeslagen. De cijfers erachter zijn nog niet bijgewerkt.'],
+    ['en', CONFIRMED, 'Undo', 'Saved. The numbers behind it have not caught up yet.'],
+    ['en', EXCLUDED, 'Put back', 'Saved. The numbers behind it have not caught up yet.'],
+  ])('says so when it is saved but not applied yet, and does not offer it again (%s, %s)', async (lng, date, text, message) => {
+    const { settle } = await open(date, { write: () => [200, { id: 'x', ...RESULT, applied: false }] }, { lng })
+    button(text)!.focus()
+    click(button(text))
+    await settle()
+    expect(texts('[role="status"]')).toEqual([message])
+    expect(button(text)).toBeUndefined()
+    expect(document.activeElement).toBe(container.querySelector('.point-panel-close'))
+    click(container.querySelector<HTMLElement>('.point-panel-close'))
+    click(button('open'))
+    expect(texts('[role="status"]')).toEqual([message])
+    expect(button(text)).toBeUndefined()
+  })
+
+  it.each([
+    ['en', 'The food of this day is excluded, so the averages leave it out.', 'Put back'],
+    ['nl', 'Het eten van deze dag is uitgesloten en telt niet mee in de gemiddelden.', 'Terugzetten'],
+  ])('puts an excluded day back (%s)', async (lng, subtitle, putBack) => {
+    const { settle, asked, writes } = await open(EXCLUDED, { write: () => [200, { id: 'excluded-1', ...RESULT }] }, { lng })
+    expect(texts('.point-panel-subtitle')).toEqual([subtitle])
+    expect(container.querySelector('.point-panel-rows')).toBeNull()
+    expect(lines()).toHaveLength(9)
+    expect(actions().slice(1)).toEqual([putBack])
+    const before = asked('/nutrition/period')
+    click(button(putBack))
+    await settle()
+    expect(writes().map(({ method, url }) => [method, url])).toEqual([['DELETE', '/api/v1/p/p1/overrides/excluded-1']])
+    expect(asked('/nutrition/period')).toBe(before + 1)
+    expect(panel()).toBeNull()
+  })
+
+  const DRINKS_OUT = { id: 'drinks-1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOGGED, metric: 'hydration' }), action: 'exclude', correctedValue: null, reason: 'spilled' }
+
+  it.each([['en', ['Drinks', 'excluded']], ['nl', ['Drinken', 'uitgesloten']]])('says the drinks are excluded (%s)', async (lng, row) => {
+    await open(LOGGED, { day: () => dayOf({ drinksMilliliters: null }), overrides: () => [DRINKS_OUT] }, { lng })
+    expect(lines().at(-1)).toEqual(row)
+    expect(actions()).toHaveLength(2)
+  })
+
+  it('puts excluded drinks back from their own chart', async () => {
+    const { settle, writes } = await open(LOGGED, {
+      day: () => dayOf({ drinksMilliliters: null }), overrides: () => [DRINKS_OUT], write: () => [200, { id: 'drinks-1', ...RESULT }],
+    }, { of: 'drinks' })
+    expect(actions()).toEqual(['View day', 'Put the drinks back'])
+    click(button('Put the drinks back'))
+    await settle()
+    expect(writes()[0]).toMatchObject({ method: 'DELETE', url: '/api/v1/p/p1/overrides/drinks-1' })
+    expect(panel()).toBeNull()
+  })
+
+  it('leaves out the drinks row without drinks or an exclusion', async () => {
+    await open(LOGGED, { day: () => dayOf({ drinksMilliliters: null }) })
+    expect(texts('.day-foods-meal > :first-child')).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snacks'])
+  })
+})
+
+describe("a week's panel", () => {
+  const week = (of: Intake, lng = 'en', source = ALL_SOURCES) => act(() => {
+    root.render(<I18nProvider lng={lng}>
+      <WeekPanel week={NUTRITION_QUARTER[of]!.weeks![1]!} figure={NUTRITION_QUARTER[of]!.figure} of={of} controls={{ source, compareYear: true }} onClose={() => {}} />
+    </I18nProvider>)
+  })
+
+  it("opens a week from a week's bar", () => {
+    week('calories')
+    expect(seen(container.querySelector('.point-panel-title')?.textContent)?.replace(/\s/g, ' ')).toBe('Oct 5 – 11, 2026')
+    expect(texts('.point-panel-subtitle')).toEqual(['Average of 7 logged days'])
+    expect(texts('.point-panel-row > *')).toEqual(['Calories eaten a day', '2,120 kcal'])
+    expect(actions()).toEqual(['View week'])
+    expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/nutrition?range=week&on=2026-10-05&compare=year')
+  })
+
+  it.each([
+    ['en', 'Average of 7 days with a drink logged', ['Drinks a day', '1.9 L'], 'View week'],
+    ['nl', 'Gemiddelde van 7 dagen met een gelogd drankje', ['Drinken per dag', '1,9 L'], 'Bekijk week'],
+  ])('says what the drinks of a week rest on (%s)', (lng, subtitle, row, open) => {
+    week('drinks', lng, 'watch')
+    expect(texts('.point-panel-subtitle')).toEqual([subtitle])
+    expect(texts('.point-panel-row > *')).toEqual(row)
+    expect(actions()).toEqual([open])
+    expect(container.querySelector('.point-panel-actions a')?.getAttribute('href')).toBe('/nutrition?range=week&on=2026-10-05&source=watch&compare=year')
+  })
+})

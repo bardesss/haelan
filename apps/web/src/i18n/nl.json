@@ -1917,6 +1917,25 @@
         "future": "nog niet geweest",
         "fewDays": "minder dan 3 dagen die meetellen",
         "noCalories": "geen calorieën bekend"
+      },
+      "panel": {
+        "openDay": "Bekijk dag",
+        "openWeek": "Bekijk week",
+        "about": "ongeveer {{value}}",
+        "foods": "Wat je at",
+        "unnamed": "Eten zonder naam",
+        "noMeal": "Zonder maaltijd",
+        "drinksADay": "Drinken per dag",
+        "drinkDays_one": "Gemiddelde van {{count}} dag met een gelogd drankje",
+        "drinkDays_other": "Gemiddelde van {{count}} dagen met een gelogd drankje",
+        "partly": "Het eten van deze dag lijkt deels gelogd en telt daarom niet mee in de gemiddelden.",
+        "confirmed": "Je hebt deze dag als compleet gemarkeerd.",
+        "excluded": "Het eten van deze dag is uitgesloten en telt niet mee in de gemiddelden.",
+        "complete": "Deze dag was compleet",
+        "completeReason": "Als compleet gemarkeerd op de pagina Voeding",
+        "undo": "Ongedaan maken",
+        "putDrinksBack": "Drinken terugzetten",
+        "waiting": "Opgeslagen. De cijfers erachter zijn nog niet bijgewerkt."
       }
     }
   },

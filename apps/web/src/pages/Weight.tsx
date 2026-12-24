@@ -15,6 +15,7 @@ import type { MetricGroup } from '../data/useMetricGroups.js'
 import { useWeightPeriod } from '../data/usePeriodRead.js'
 import { LIST_VISIBLE } from './period/ExpandableList.js'
 import { usePeriodShell, usePeriodSource } from './period/usePeriodPage.js'
+import { usePutBack } from './period/usePutBack.js'
 import { AllYears, hasAllYears } from './weight/AllYears.js'
 import { HowWeightWorks } from './weight/HowWeightWorks.js'
 import { MadeOf } from './weight/MadeOf.js'
@@ -22,7 +23,6 @@ import { WeighInPanel } from './weight/WeighInPanel.js'
 import { WeighIns, weighInsOf } from './weight/WeighIns.js'
 import { WeightHero } from './weight/WeightHero.js'
 import { useBodyLabel } from './weight/labels.js'
-import { usePutBack } from './weight/usePutBack.js'
 
 const EXPORT_METRICS = ['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass']
 // Last year's line comes with the period read, smoothed; the raw days useLastYear reads would not compare.

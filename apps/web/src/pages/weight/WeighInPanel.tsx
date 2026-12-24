@@ -4,7 +4,7 @@ import type { BodyMetric, WeightReading } from '../../data/periodTypes.js'
 import { kg } from '../../format.js'
 import { formatLongDate } from '../dashboard/glanceText.js'
 import { PointPanel } from '../period/PointPanel.js'
-import type { PutBackState } from './usePutBack.js'
+import type { PutBackState } from '../period/usePutBack.js'
 import { bodyValue } from './weightText.js'
 
 /**

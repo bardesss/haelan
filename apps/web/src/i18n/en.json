@@ -1917,6 +1917,25 @@
         "future": "still to come",
         "fewDays": "fewer than 3 days that count",
         "noCalories": "no calories known"
+      },
+      "panel": {
+        "openDay": "View day",
+        "openWeek": "View week",
+        "about": "about {{value}}",
+        "foods": "What you ate",
+        "unnamed": "Food without a name",
+        "noMeal": "No meal given",
+        "drinksADay": "Drinks a day",
+        "drinkDays_one": "Average of {{count}} day with a drink logged",
+        "drinkDays_other": "Average of {{count}} days with a drink logged",
+        "partly": "The food of this day looks partly logged, so the averages leave it out.",
+        "confirmed": "You marked this day as complete.",
+        "excluded": "The food of this day is excluded, so the averages leave it out.",
+        "complete": "This day was complete",
+        "completeReason": "Marked as complete on the Nutrition page",
+        "undo": "Undo",
+        "putDrinksBack": "Put the drinks back",
+        "waiting": "Saved. The numbers behind it have not caught up yet."
       }
     }
   },
