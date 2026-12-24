@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HaelanError, AuthError, TransientError, SchemaDriftError, ConfigError, classifyHttp } from '../src/errors.ts'
+import { HaelanError, AuthError, TransientError, SchemaDriftError, ConfigError, MissingScopeError, classifyHttp, httpError } from '../src/errors.ts'
 import { RevokedError } from '../src/api/tokens.ts'
 
 describe('the error taxonomy', () => {
@@ -35,6 +35,26 @@ describe('the error taxonomy', () => {
 
   it('classifies a 4xx that is not 429 as schema drift, because retrying will not help', () => {
     for (const status of [400, 403, 404, 422]) expect(classifyHttp(status), String(status)).toBe('schema_drift')
+  })
+
+  // Both wordings Google uses for it: the first from a data read on a live account, the second from
+  // its shared auth layer.
+  it('tells a missing scope apart from every other refusal', () => {
+    for (const message of ['Required OAuth scope(s) are missing for this operation.', 'Request had insufficient authentication scopes.']) {
+      const error = httpError(403, 'listing electrocardiogram', JSON.stringify({ error: { code: 403, message, status: 'PERMISSION_DENIED' } }))
+      expect(error).toBeInstanceOf(MissingScopeError)
+      expect(error.kind).toBe('missing_scope')
+      expect(error.detail).toContain('403 listing electrocardiogram: ')
+    }
+    const byReason = JSON.stringify({ error: { message: 'x', details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } })
+    expect(httpError(403, 'listing steps', byReason).kind).toBe('missing_scope')
+  })
+
+  it('leaves a 403 about anything else, or one it cannot read, as schema drift', () => {
+    const disabled = JSON.stringify({ error: { message: 'Google Health API has not been used in project 1', details: [{ reason: 'SERVICE_DISABLED' }] } })
+    for (const body of [disabled, '<html>scope</html>', '', 'null']) expect(httpError(403, 'listing steps', body).kind, body).toBe('schema_drift')
+    expect(httpError(400, 'listing steps', JSON.stringify({ error: { message: 'bad scope' } })).kind).toBe('schema_drift')
+    expect(httpError(503, 'listing steps', '').kind).toBe('transient')
   })
 
   it('names its kind in the message, so a log line carries the class', () => {

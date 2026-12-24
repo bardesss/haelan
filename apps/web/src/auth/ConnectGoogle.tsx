@@ -12,7 +12,7 @@ import { useSession } from './session.js'
  * either, and that failure mode is exactly the one this warning exists to catch before consent
  * starts rather than after Google has already recorded a grant against it.
  */
-function addressMismatch(baseUrl: string): boolean {
+export function addressMismatch(baseUrl: string): boolean {
   try {
     return new URL(baseUrl).origin !== window.location.origin
   } catch {

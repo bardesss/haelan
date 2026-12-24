@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { COMPANION_SOURCE, composeStatus, effectiveTimezone, localDateInZone, readSourceActivity } from '@haelan/core'
+import { COMPANION_SOURCE, composeStatus, effectiveTimezone, localDateInZone, missingPermission, readSourceActivity } from '@haelan/core'
 import { errorBody } from '../api/envelope.ts'
 
 /**
@@ -60,7 +60,16 @@ export function registerStatus(app: FastifyInstance): void {
     // the same set that count is taken over (failuresFor is built on the same dueJobs rule and the
     // same consecutiveFailures test, and its store test pins the two to agree), so its length is
     // the count and a second query would only be a chance for them to disagree.
-    const syncFailures = stores.syncState.failuresFor(personId)
+    //
+    // Less the types consent never covered: those are not a sync that went wrong, and the panel
+    // answers them with a reconnect instead of a list of errors.
+    const failures = stores.syncState.failuresFor(personId)
+    const grant = credentials.grantFor(personId)
+    const { missing, otherFailures: syncFailures } = grant === null
+      ? { missing: null, otherFailures: failures }
+      : missingPermission({
+        grant, failures, syncedTypes: stores.syncState.dueJobs([personId], nowMs).map((job) => job.dataType),
+      })
     const failing = syncFailures.length
     // Read once for both maps: the default names depend on the whole list (two Health Connect
     // rows are told apart by date), so the two maps must come from the same read.
@@ -84,6 +93,7 @@ export function registerStatus(app: FastifyInstance): void {
       defaultNames: new Map(named.map((s) => [s.id, s.alias === null ? s.defaultName : null])),
       choices: instance.sourceVisibility.list(personId),
       syncFailures,
+      missingPermission: missing,
     })
   })
 }

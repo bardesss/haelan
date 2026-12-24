@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { schema, DERIVATION_VERSION, samplePoint, TransientError } from '@haelan/core'
+import { schema, DERIVATION_VERSION, samplePoint, SCOPES, SchemaDriftError, TransientError } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -217,5 +217,30 @@ describe('GET /api/status', () => {
     const body = response.json() as { connections: { devices: { sourceId: string }[] }[] }
     const allSourceIds = body.connections.flatMap((c) => c.devices.map((d) => d.sourceId))
     expect(allSourceIds).not.toContain('their-watch')
+  })
+
+  // The state every connection made before ecg and irn were requested is in, as an older version
+  // recorded it: the grant lists eight scopes minus two, and the refusal is filed as schema drift.
+  it('reports a permission the grant does not carry, and not as a failed sync', async () => {
+    harness = await withServer({ google: 'ok' })
+    await harness.connectPerson()
+    const token = await harness.signIn()
+    const ecg = 'https://www.googleapis.com/auth/googlehealth.ecg.readonly'
+    harness.app.haelan.stores.credentials.putRefreshToken({
+      personId: 'p1', refreshToken: 'stub-refresh-token', scopes: SCOPES.filter((scope) => scope !== ecg), nowMs: harness.clock.nowMs,
+    })
+    harness.app.haelan.stores.syncState.recordFailure({
+      personId: 'p1', dataType: 'electrocardiogram', error: new SchemaDriftError('403 listing electrocardiogram'), nowMs: harness.clock.nowMs,
+    })
+
+    const google = async () => ((await status(harness!, token)).json() as {
+      connections: { problem: string | null, failures: unknown[], missingPermission: unknown }[]
+    }).connections[0]!
+    expect(await google()).toMatchObject({
+      problem: 'missing_permission', failures: [], missingPermission: { dataTypes: ['electrocardiogram'], scopes: [ecg] },
+    })
+
+    harness.app.haelan.stores.excludedDataTypes.setFor({ personId: 'p1', dataTypeIds: ['electrocardiogram'], nowMs: harness.clock.nowMs })
+    expect(await google()).toMatchObject({ problem: null, missingPermission: null })
   })
 })

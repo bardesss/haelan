@@ -2,7 +2,7 @@ export const PANEL_DEFAULT_WINDOW_DAYS = 30
 export const PHONE_QUIET_MS = 24 * 3_600_000
 
 export type ConnectionKind = 'google' | 'phone'
-export type ConnectionProblem = 'revoked' | 'credentials_unreadable' | 'sync_failed' | 'phone_quiet'
+export type ConnectionProblem = 'revoked' | 'credentials_unreadable' | 'sync_failed' | 'missing_permission' | 'phone_quiet'
 
 /**
  * A known app's default name, as `name` was built from it. Structurally the DefaultName in
@@ -52,6 +52,9 @@ export interface StatusFailure {
   lastErrorAtMs: number | null
 }
 
+/** Synced data types the Google grant does not cover, and the full scope URLs that would. */
+export interface MissingPermission { dataTypes: string[], scopes: string[] }
+
 export interface StatusConnection {
   kind: ConnectionKind
   lastDeliveryAtMs: number | null
@@ -71,6 +74,12 @@ export interface StatusConnection {
    * for the members list and never shown to the person they belong to.
    */
   failures?: StatusFailure[]
+  /**
+   * What reconnecting Google would add, or null when nothing is missing. Kept apart from
+   * `failures` because the reader can act on it, and one consent answers for every type in it.
+   * Google only, and optional for the reason `failures` is: older captures carry none.
+   */
+  missingPermission?: MissingPermission | null
 }
 
 export interface StatusSync {
@@ -106,6 +115,8 @@ export interface StatusInput {
   choices: ReadonlyMap<string, boolean>
   /** This person's failing data types (SyncStateStore.failuresFor), in any order. */
   syncFailures: ReadonlyArray<StatusFailure>
+  /** From missingPermission(), whose types are not in `syncFailures` as well. */
+  missingPermission?: MissingPermission | null
 }
 
 /**
@@ -169,9 +180,12 @@ export function composeStatus(input: StatusInput): StatusPanel {
 
   const connections: StatusConnection[] = []
   if (input.google.state !== 'none') {
+    // Only on a working connection: reconnecting a dead one asks for every scope anyway.
+    const missingPermission = input.google.state === 'connected' ? input.missingPermission ?? null : null
     const problem: ConnectionProblem | null = input.google.state === 'revoked' ? 'revoked'
       : input.google.state === 'credentials_unreadable' ? 'credentials_unreadable'
-        : (input.run.lastFailed ?? 0) > 0 ? 'sync_failed' : null
+        : (input.run.lastFailed ?? 0) > 0 ? 'sync_failed'
+          : missingPermission !== null ? 'missing_permission' : null
     // Newest error first, because the one that failed last is the likeliest to still be failing
     // on the next run and the likeliest to be what the reader just saw go wrong. A failure with
     // no timestamp sorts last - "newest" cannot be claimed for it - and ties fall to the id so the
@@ -179,7 +193,7 @@ export function composeStatus(input: StatusInput): StatusPanel {
     const failures = input.syncFailures.map((f) => ({ ...f })).sort((a, b) =>
       (b.lastErrorAtMs ?? Number.NEGATIVE_INFINITY) - (a.lastErrorAtMs ?? Number.NEGATIVE_INFINITY)
       || a.dataType.localeCompare(b.dataType))
-    connections.push({ kind: 'google', lastDeliveryAtMs: input.run.lastFinishedAtMs, problem, devices: google, failures })
+    connections.push({ kind: 'google', lastDeliveryAtMs: input.run.lastFinishedAtMs, problem, devices: google, failures, missingPermission })
   }
   if (input.phone.lastUploadAtMs !== null) {
     const quiet = input.nowMs - input.phone.lastUploadAtMs > PHONE_QUIET_MS

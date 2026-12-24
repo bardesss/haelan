@@ -100,6 +100,14 @@ export class CredentialStore {
     }
   }
 
+  // What consent granted and when, without decrypting: the status route reads it on every poll.
+  grantFor(personId: string): { scopes: string[], obtainedAtMs: number } | null {
+    const row = this.#db.select({ scopes: credentials.grantedScopes, obtainedAtMs: credentials.obtainedAtMs })
+      .from(credentials).where(eq(credentials.personId, personId)).get()
+    if (!row) return null
+    return { scopes: row.scopes === '' ? [] : row.scopes.split(' '), obtainedAtMs: row.obtainedAtMs }
+  }
+
   putClientOverride(input: { personId: string, clientId: string, clientSecret: string }): void {
     const result = this.#db.update(credentials).set({
       clientIdOverride: input.clientId,

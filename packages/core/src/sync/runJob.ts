@@ -8,7 +8,7 @@ import type { SourceRegistry } from '../store/sources.ts'
 import type { SyncStateStore } from '../store/syncState.ts'
 import type { DeriveQueue } from '../store/deriveQueue.ts'
 import { RevokedError } from '../api/tokens.ts'
-import { AuthError, CredentialsUnreadableError, HaelanError, RateLimitedError, TransientError } from '../errors.ts'
+import { AuthError, CredentialsUnreadableError, HaelanError, MissingScopeError, RateLimitedError, TransientError } from '../errors.ts'
 import { dayWindows } from './windows.ts'
 import { mapWindowSamples } from '../api/mapSamples.ts'
 import { sampleDirtyDates } from './dirtyDates.ts'
@@ -237,7 +237,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         console.error(`sync: could not read window skip for ${t.id} (${classify(storeError).message})`)
       }
       const counts = input.trackWindowFailures === true
-        && !(error instanceof TransientError) && !(error instanceof AuthError)
+        && !(error instanceof TransientError) && !(error instanceof AuthError) && !(error instanceof MissingScopeError)
       // Counted even when already skipped, so its record keeps the latest error.
       if (counts) pending.push({ index: outcomes.length, window, error })
       outcomes.push({ endMs: window.endMs, state: alreadySkipped ? 'skipped' : counts ? 'pending' : 'failed', error })

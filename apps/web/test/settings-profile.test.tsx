@@ -66,6 +66,7 @@ function mountSection(overrides: Partial<Session> = {}, lng = 'en'): QueryClient
 function mountAccountAs(overrides: Partial<Session>): void {
   leaveUnanswered([
     '/api/v1/p/p1/data-types',
+    '/api/status',
     '/api/profile/mcp-tokens',
     '/api/profile/mcp-calls',
     '/api/v1/p/p1/sources?activity=1',

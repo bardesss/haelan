@@ -118,12 +118,13 @@ let logPanelsOpened = 0
 // silence - the caveat in the pull request body promises this number stays visible, and a
 // printed line plus the pin below is what makes that true rather than aspirational.
 const exempted = []
-// Zero, and it has to stay zero here: every control the demo carries is a discrete target, and
-// the one inline link in the app lives on the wizard's Google step, which this harness cannot
-// reach at all (the boot harness pins that one at 1). A demo route that starts excusing a control
-// from the rule is either a genuine inline link in running prose - in which case say so here - or
-// the exemption widening past what it was written for.
-const EXPECTED_EXEMPTIONS = 0
+// One: the Google console link on /account's permission card (GooglePermissions.tsx), which sits
+// inside a sentence of its steps and is drawn here because INJECTED_STATUS carries a missing
+// permission. It is the same link in the same kind of sentence as the wizard's Google step, which
+// this harness cannot reach (the boot harness pins that one at 1). Every other control the demo
+// carries is a discrete target, so a second one is either another genuine inline link in running
+// prose - in which case say so here - or the exemption widening past what it was written for.
+const EXPECTED_EXEMPTIONS = 1
 
 if (!existsSync(join(DIST, 'index.html'))) {
   console.error('No demo build found. Run: pnpm demo:build')
@@ -238,6 +239,12 @@ googleConnection.devices.unshift({
 if (googleConnection.problem === null) capturedStatus.problems += 1
 googleConnection.problem = 'sync_failed'
 googleConnection.failures = [{ dataType: 'steps', lastError: LONG_FAILURE, lastErrorAtMs: googleConnection.lastDeliveryAtMs }]
+// Beside the failure rather than instead of it: the panel shows both, and the Account page's
+// permission card, which no capture has a reason to hold, is drawn from the same field.
+googleConnection.missingPermission = {
+  dataTypes: ['electrocardiogram', 'irregular-rhythm-notification'],
+  scopes: ['ecg', 'irn'].map((name) => `https://www.googleapis.com/auth/googlehealth.${name}.readonly`),
+}
 const INJECTED_STATUS = JSON.stringify(capturedStatus)
 
 /**
@@ -265,6 +272,7 @@ async function statusPanelFits(page, selector, where) {
       sameLine: nameEl !== null && day !== null
         && Math.abs(nameEl.getBoundingClientRect().top - day.getBoundingClientRect().top) < 2,
       failure: panel.querySelector('.status-failure details .status-failure-raw') !== null,
+      permission: panel.querySelector('.status-permission a') !== null,
     }
   }, { selector, name: LONG_SOURCE_NAME })
   check(fit !== null, `${where}: not found to measure`)
@@ -275,6 +283,7 @@ async function statusPanelFits(page, selector, where) {
   check(fit.truncated, `${where}: the long device name is not truncated inside its own box`)
   check(fit.sameLine, `${where}: the long device name pushed its day onto another line`)
   check(fit.failure, `${where} did not render the injected sync failure`)
+  check(fit.permission, `${where} did not render the injected missing permission`)
 
   // Then again with every Details open: a closed <details> lays out nothing of its content, so the
   // raw HTTP body only reaches the panel's width once a reader asks for it. Closed again after, so

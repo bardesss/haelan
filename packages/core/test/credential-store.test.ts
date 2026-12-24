@@ -61,6 +61,8 @@ describe('CredentialStore', () => {
   it('round-trips a refresh token per person', () => {
     store.putRefreshToken({ personId: 'p1', refreshToken: 'rt', scopes: ['a', 'b'], nowMs: 5 })
     expect(store.getRefreshToken('p1')).toEqual({ refreshToken: 'rt', scopes: ['a', 'b'], revokedAtMs: null })
+    expect(store.grantFor('p1')).toEqual({ scopes: ['a', 'b'], obtainedAtMs: 5 })
+    expect(store.grantFor('nobody')).toBeNull()
   })
 
   it('never stores the refresh token in the clear', () => {

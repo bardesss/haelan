@@ -96,6 +96,11 @@
       "sync_failed": "Part of the last sync failed.",
       "phone_quiet": "The phone has not uploaded for over a day."
     },
+    "permission": {
+      "heading_one": "Haelan is missing Google permission for {{count}} data type:",
+      "heading_other": "Haelan is missing Google permission for {{count}} data types:",
+      "fix": "Fix this"
+    },
     "failures": {
       "heading_one": "{{count}} data type failed in the last sync:",
       "heading_other": "{{count}} data types failed in the last sync:",
@@ -105,7 +110,8 @@
         "transient": "A temporary error. The next sync tries again.",
         "schema_drift": "Google did not accept the request, or sent an answer Haelan cannot read.",
         "data_quality": "The data Google sent did not pass Haelan's checks.",
-        "config": "A setup problem on this server."
+        "config": "A setup problem on this server.",
+        "missing_scope": "Google permission for this data is missing. Give it under Account."
       }
     },
     "sync": {
@@ -1852,6 +1858,26 @@
     "removeAria": "Remove {{kind}}, {{date}}",
     "removeNoteAria": "Remove note, {{date}}",
     "removeFailed": "That did not remove. Try again."
+  },
+  "googlePermissions": {
+    "title": "Google permission",
+    "allGranted": "Google is connected, with permission for everything you sync.",
+    "stillMissing": "Google is connected, but some permissions were not given.",
+    "detail": "haelan has no permission from Google to read the data below. Everything else keeps syncing.",
+    "stepsIntro": "Giving permission takes a minute. Google will ask you to:",
+    "stepAccount": "Choose the Google account that holds your health data.",
+    "stepUnverified": "Continue past the unverified app warning, under Advanced. It is expected: this is your household's own app.",
+    "stepTick": "Tick every permission, including the ones you gave before. Google then sends you back here.",
+    "give": "Give permission",
+    "skip": "Don't sync these",
+    "skipHint": "You can turn them back on under What to sync.",
+    "askAdmin": "If Google does not list one of these permissions, ask whoever set up haelan to add it in the Google console first.",
+    "consoleTitle": "Google does not list these permissions?",
+    "consoleOpen": "Open the Data Access page of the project haelan uses:",
+    "consoleAdd": "Choose to add scopes, and paste these into the field for adding them by hand.",
+    "consoleScopes_one": "Missing scope",
+    "consoleScopes_other": "Missing scopes",
+    "consoleSave": "Save, then come back and give permission."
   },
   "connect": {
     "title": "Connect your Google account",
