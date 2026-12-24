@@ -200,11 +200,19 @@ export function roundToOrNull(precision: number, value: number | null): number |
   return value === null ? null : roundTo(precision, value)
 }
 
-/** A band's three numbers to `precision`, keeping whatever else the band carries (a period usual's window and count). */
+/** `value` to the nearest `step`, for a unit printed coarser than whole numbers. Adding 0 turns a -0 into 0. */
+export function roundToStep(step: number, value: number): number {
+  return Math.round(value / step) * step + 0
+}
+
+/** A band's three numbers by one rule, keeping whatever else the band carries (a period usual's window and count). */
+export function roundBandBy<B extends GlanceBaseline>(round: (value: number) => number, band: B | null): B | null {
+  return band === null ? null : { ...band, center: round(band.center), low: round(band.low), high: round(band.high) }
+}
+
+/** A band's three numbers to `precision`. */
 export function roundBandTo<B extends GlanceBaseline>(precision: number, band: B | null): B | null {
-  return band === null ? null : {
-    ...band, center: roundTo(precision, band.center), low: roundTo(precision, band.low), high: roundTo(precision, band.high),
-  }
+  return roundBandBy((value) => roundTo(precision, value), band)
 }
 
 /**

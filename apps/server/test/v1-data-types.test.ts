@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { DATA_TYPES } from '@haelan/core'
+import { DATA_TYPES, insertSample, schema } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -71,6 +71,29 @@ describe('GET /data-types', () => {
     expect(after.find((i: { id: string }) => i.id === 'floors')).toEqual({
       id: 'floors', tier: 'daily', excluded: true,
     })
+  })
+
+  it('says for food and drinks, and for no other type, whether there is any and whether the phone sent it', async () => {
+    const intake = async () => Object.fromEntries(((await list()).json().items as { id: string, hasData?: boolean, fromPhone?: boolean }[])
+      .filter((i) => 'hasData' in i || 'fromPhone' in i).map((i) => [i.id, [i.hasData, i.fromPhone]]))
+    expect(await intake()).toEqual({ 'nutrition-log': [false, false], 'hydration-log': [false, false] })
+
+    const { db } = h.app.haelan.instance
+    db.insert(schema.sources).values({ id: 'app', personId: 'p1', externalId: 'app', displayName: 'app', kind: 'app', createdAtMs: 0 }).run()
+    insertSample(db, { personId: 'p1', sourceId: 'app', metric: 'hydration', utcMs: 0, value: 200 })
+    expect(await intake()).toEqual({ 'nutrition-log': [false, false], 'hydration-log': [true, false] })
+
+    const uploaded = await h.app.inject({
+      method: 'POST', url: '/api/v1/p/p1/ingest/nutrition-log', headers: { ...auth(), 'content-type': 'application/json' },
+      payload: { dataPoints: [{
+        name: 'hc-food-1',
+        nutritionLog: { interval: {
+          startTime: '2026-01-18T10:00:00Z', startUtcOffset: '3600s', endTime: '2026-01-18T10:01:00Z', endUtcOffset: '3600s',
+        } },
+      }] },
+    })
+    expect(uploaded.statusCode).toBe(200)
+    expect(await intake()).toEqual({ 'nutrition-log': [true, true], 'hydration-log': [true, false] })
   })
 
   it('answers 304 for a repeated ETag', async () => {

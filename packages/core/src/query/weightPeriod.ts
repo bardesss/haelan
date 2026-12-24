@@ -7,7 +7,7 @@ import { BODY_LINE, bodyLineOf, changeOver, lineAt } from './bodyLine.ts'
 import type { BodyChange, BodyLine, LinePoint } from './bodyLine.ts'
 import { bodyReadingsOf } from './bodyReadings.ts'
 import { usualOf } from './pageFigure.ts'
-import { earlierBlocks, minDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
+import { earlierBlocks, minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import { PERIOD_MIN_PERIODS, windowOf } from './periodFigure.ts'
 import type { PeriodHeader, PeriodWindow } from './periodFigure.ts'
@@ -190,7 +190,7 @@ function yearAgoOf(
   const points = range === 'week' || range === 'month' ? pointsIn(drawn, { from, to: yearEarlierDate(bounds.to) }) : []
   return {
     // There and back turns a last weigh-in on 29 February into the 28th and leaves every other date as it is.
-    line: weight === null ? null : lineAt(onNextYear(drawn), nextYear(yearEarlierDate(weight.lastDate))),
+    line: weight === null ? null : lineAt(onNextYear(drawn), nextYearDate(yearEarlierDate(weight.lastDate))),
     change: change === null || change.since !== null ? null : change.change,
     points,
   }
@@ -211,11 +211,8 @@ function withoutLeapDays(line: BodyLine): BodyLine {
   return { points }
 }
 
-/** Only for a date that is not a 29 February. */
-const nextYear = (date: string): string => `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`
-
 /** The points where a chart puts them, so the days between two are this year's. */
-const onNextYear = (line: BodyLine): BodyLine => ({ points: line.points.map((p) => ({ ...p, localDate: nextYear(p.localDate) })) })
+const onNextYear = (line: BodyLine): BodyLine => ({ points: line.points.map((p) => ({ ...p, localDate: nextYearDate(p.localDate) })) })
 
 function partsOf(weights: Values, fat: Values, weight: BodyFigure | null, soFar: DateSpan): BodyFigure[] {
   const percent = figureOf('body_fat', 'percent', bodyLineOf(fat), soFar)

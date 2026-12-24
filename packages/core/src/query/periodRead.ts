@@ -1,6 +1,6 @@
 import { METRICS } from '../derive/metrics.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
-import type { PersonQuery } from './personQuery.ts'
+import type { DailyPoint, PersonQuery } from './personQuery.ts'
 import { baselinesOver, baselineWindow } from './baseline.ts'
 import type { Baseline } from './baseline.ts'
 import { coverageIsMeaningful } from './coverageSignal.ts'
@@ -49,13 +49,17 @@ export function bandsOver(values: ReadonlyMap<string, number>, bounds: DateSpan,
   return end < bounds.from ? new Map() : baselinesOver(values, datesIn({ from: bounds.from, to: end }))
 }
 
+/** The days of a series a figure may rest on, by the coverage rule `baselines` applies: a barely observed day is an undercount, not a reading. */
+export function readPoints(q: PersonQuery, o: { metric: string, agg: string, span: DateSpan, source?: string }): DailyPoint[] {
+  const { points } = q.series({ metric: o.metric, agg: o.agg, ...o.span, source: o.source })
+  const judgeCoverage = coverageIsMeaningful(o.metric)
+  return points.filter((p) => !(judgeCoverage && p.coverage !== null && p.coverage < INSIGHT_MIN_COVERAGE))
+}
+
 export function readPeriodSeries(
   q: PersonQuery, o: { metric: string, agg: string, span: DateSpan, bounds: DateSpan, lastDay: string, source?: string },
 ): PeriodSeries {
-  const { points } = q.series({ metric: o.metric, agg: o.agg, from: o.span.from, to: minDate(o.bounds.to, o.lastDay), source: o.source })
-  // The same coverage rule `baselines` applies: a barely observed day is an undercount, not a reading.
-  const judgeCoverage = coverageIsMeaningful(o.metric)
-  const read = points.filter((p) => !(judgeCoverage && p.coverage !== null && p.coverage < INSIGHT_MIN_COVERAGE))
+  const read = readPoints(q, { ...o, span: { from: o.span.from, to: minDate(o.bounds.to, o.lastDay) } })
   const values = new Map(read.map((p) => [p.localDate, p.value]))
   const filled = new Set(read.filter((p) => p.filled).map((p) => p.localDate))
   return { values, bands: bandsOver(values, o.bounds, o.lastDay), filled }
@@ -85,6 +89,7 @@ export interface ValuesFigureInput {
   values: ReadonlyMap<string, number>, per?: 'day' | 'week' | 'period', additive: boolean
   /** Every day's band; by default banded in memory from `values`, as `baselines` would. */
   dailyBands?: ReadonlyMap<string, Baseline | null>
+  weekly?: boolean
 }
 
 /** A figure over values computed from reads already made rather than read itself. */

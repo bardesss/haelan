@@ -114,10 +114,15 @@ export function yearEarlierDate(date: string): string {
   return toDate(year - 1, month, Math.min(day, daysInMonth(year - 1, month)))
 }
 
+/** The same calendar date a year later. Only for a date that is not a 29 February. */
+export const nextYearDate = (date: string): string => `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`
+
 export function daysIn(span: DateSpan): number {
   return Math.round((Date.parse(`${span.to}T00:00:00Z`) - Date.parse(`${span.from}T00:00:00Z`)) / 86_400_000) + 1
 }
 
 export function datesIn(span: DateSpan): string[] {
-  return Array.from({ length: daysIn(span) }, (_, i) => shiftLocalDate(span.from, i))
+  // Parsed once: a year's figures walk some thousands of these spans.
+  const from = Date.parse(`${span.from}T00:00:00Z`)
+  return Array.from({ length: daysIn(span) }, (_, i) => new Date(from + i * 86_400_000).toISOString().slice(0, 10))
 }

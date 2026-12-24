@@ -1,9 +1,12 @@
 import type { FastifyInstance } from 'fastify'
 import { ConfigError, DATA_TYPES, dataTypeById } from '@haelan/core'
-import { sendHashed } from './shared.ts'
+import type { StoredIntake } from '@haelan/core'
+import { personQueryOf, sendHashed } from './shared.ts'
 
 interface PersonParams { personId: string }
 interface ExcludedBody { excluded?: unknown }
+/** `hasData` and `fromPhone` only on food and drinks, whose page is in the menu only for somebody who has any. */
+export interface DataTypeItem { id: string, tier: string, excluded: boolean, hasData?: boolean, fromPhone?: boolean }
 
 /**
  * GET lists every catalogue type with at least one action - the same `t.actions.length > 0`
@@ -36,10 +39,12 @@ export function registerDataTypeRoutes(app: FastifyInstance): void {
 
   app.get<{ Params: PersonParams }>('/p/:personId/data-types', async (request, reply) => {
     const excluded = new Set(store().listFor(request.params.personId))
-    const items = DATA_TYPES.filter((t) => t.actions.length > 0).map((t) => ({
+    const intake: Partial<Record<string, StoredIntake[keyof StoredIntake]>> = personQueryOf(request).storedIntake()
+    const items = DATA_TYPES.filter((t) => t.actions.length > 0).map((t): DataTypeItem => ({
       id: t.id,
       tier: t.tier,
       excluded: excluded.has(t.id),
+      ...intake[t.id],
     }))
     return sendHashed(reply, request, { items })
   })

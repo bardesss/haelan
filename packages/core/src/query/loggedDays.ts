@@ -21,12 +21,13 @@ function medianOf(sorted: readonly number[]): number {
  */
 export function partlyLogged(kcal: ReadonlyMap<string, number>, confirmed: ReadonlySet<string>): Set<string> {
   const partly = new Set<string>()
-  for (const [date, value] of kcal) {
+  const days = [...kcal].sort(([a], [b]) => (a < b ? -1 : 1))
+  for (const [at, [date, value]] of days.entries()) {
     if (confirmed.has(date)) continue
+    const from = shiftLocalDate(date, -LOGGED_DAYS.windowDays)
     const before: number[] = []
-    for (let back = 1; back <= LOGGED_DAYS.windowDays; back++) {
-      const earlier = kcal.get(shiftLocalDate(date, -back))
-      if (earlier !== undefined && earlier > 0) before.push(earlier)
+    for (let i = at - 1; i >= 0 && days[i]![0] >= from; i--) {
+      if (days[i]![1] > 0) before.push(days[i]![1])
     }
     if (before.length < LOGGED_DAYS.minDays) continue
     if (value < LOGGED_DAYS.share * medianOf(before.sort((a, b) => a - b))) partly.add(date)

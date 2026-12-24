@@ -127,13 +127,39 @@ function seedFood(h: Harness, input: { personId: string, sourceId: string, name:
 // Derived after both people's food is in, or the owner's day would be settled before there was
 // anything to leak into it.
 function deriveFood(h: Harness, personId: string): void {
-  for (const localDate of FOOD_DATES) {
-    deriveDayInto(h.app.haelan.instance.db, {
-      personId, localDate, birthDate: null,
-      priority: priorityFrom({ lists: new Map(), sources: [] }), overrides: [], gapMinutes: 60, overlapRatio: 0.5,
-      nowMs: h.clock.nowMs,
-    })
+  for (const localDate of FOOD_DATES) deriveFoodOn(h, personId, localDate)
+}
+
+function deriveFoodOn(h: Harness, personId: string, localDate: string): void {
+  deriveDayInto(h.app.haelan.instance.db, {
+    personId, localDate, birthDate: null,
+    priority: priorityFrom({ lists: new Map(), sources: [] }), overrides: [], gapMinutes: 60, overlapRatio: 0.5,
+    nowMs: h.clock.nowMs,
+  })
+}
+
+// Food for the two nutrition routes: entries, and the daily rows derived from them.
+function seedNutrition(h: Harness, input: { personId: string, sourceId: string, name: string, kcal: number, dates: readonly string[] }): void {
+  seedFood(h, input)
+  for (const localDate of input.dates) deriveFoodOn(h, input.personId, localDate)
+}
+
+// Ten weeks up to 2026-02-02, with drinks, a nutrient, calories burned and an exclusion on the owner's day.
+function seedOtherNutrition(h: Harness, personId: string): void {
+  const dates = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 1, 2) - i * 86_400_000).toISOString().slice(0, 10))
+  seedNutrition(h, { personId, sourceId: 'leaked-source-999999', name: 'leaked-food-999999', kcal: 999_990, dates })
+  for (const localDate of dates) {
+    for (const metric of ['hydration', 'sugar', 'total_calories']) seedDaily(h, { personId, localDate, metric, value: 999_990 })
   }
+  // Filed under the owner's source id. A source the owner does not have ranks last, so without this
+  // the pick of one source a day would drop a leaked food before anybody saw its name.
+  const { db } = h.app.haelan.instance
+  const leaked = db.select().from(schema.sessions).where(eq(schema.sessions.id, `${personId}-food-2026-02-01`)).get()!
+  db.insert(schema.sessions).values({ ...leaked, id: 'leaked-food-row', externalId: 'leaked-food-row', sourceId: 'own-source-ok' }).run()
+  h.app.haelan.instance.overrides.put({
+    personId, scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-02-01', metric: 'nutrition' }),
+    action: 'exclude', reason: 'test', nowMs: h.clock.nowMs,
+  })
 }
 
 // The four things a body age is withheld without, for the body-age entry below. The harness clock
@@ -543,12 +569,17 @@ const ROUTES: readonly RouteCase[] = [
     // first GET test in v1-data-types.test.ts already pins at excluded: false by default.
     path: (p) => `/api/v1/p/${p}/data-types`,
     seedOwn: (h) => h.app.haelan.instance.excludedDataTypes.setFor({ personId: 'p1', dataTypeIds: ['hydration-log'], nowMs: h.clock.nowMs }),
-    seedOther: (h, personId) => h.app.haelan.instance.excludedDataTypes.setFor({ personId, dataTypeIds: ['weight'], nowMs: h.clock.nowMs }),
+    seedOther: (h, personId) => {
+      h.app.haelan.instance.excludedDataTypes.setFor({ personId, dataTypeIds: ['weight'], nowMs: h.clock.nowMs })
+      seedFood(h, { personId, sourceId: 'leaked-source-999999', name: 'leaked-food-999999', kcal: 1, dates: FOOD_DATES })
+      insertSample(h.app.haelan.instance.db, { personId, sourceId: 'leaked-source-999999', metric: 'hydration', utcMs: 0, value: 1 })
+    },
     ownNeedle: '"id":"hydration-log","tier":"daily","excluded":true',
     otherNeedle: '"id":"weight","tier":"daily","excluded":true',
     extraOwnAssertions: (body) => {
-      const items = (body as { items: { id: string, excluded: boolean }[] }).items
+      const items = (body as { items: { id: string, excluded: boolean, hasData?: boolean }[] }).items
       expect(items.find((i) => i.id === 'weight')?.excluded).toBe(false)
+      expect(items.filter((i) => 'hasData' in i).map((i) => i.hasData)).toEqual([false, false])
     },
   },
   {
@@ -736,6 +767,42 @@ const ROUTES: readonly RouteCase[] = [
       const { months, readings, parts } = body as { months: unknown[], readings: unknown[], parts: unknown[] }
       // The owner has one weigh-in and none of the parts, so any part here is the other person's.
       expect([months.length, readings.length, parts]).toEqual([1, 1, []])
+    },
+  },
+  {
+    name: 'nutrition/period',
+    template: '/api/v1/p/:personId/nutrition/period',
+    // The clock reads 2026-02-02. The other person logged every day for ten weeks, with drinks, every
+    // meal and nutrients the owner has none of, so their rows would move the average, flag the
+    // owner's day as partly logged and add cards.
+    path: (p) => `/api/v1/p/${p}/nutrition/period?range=month&anchor=2026-02-01`,
+    seedOwn: (h) => seedNutrition(h, { personId: 'p1', sourceId: 'own-source-ok', name: 'own-food-ok', kcal: 4240, dates: ['2026-02-01'] }),
+    seedOther: seedOtherNutrition,
+    ownNeedle: '4240',
+    otherNeedle: '999990',
+    extraOwnAssertions: (body) => {
+      const { calories, drinks, nutrients, log, lastLogged } = body as {
+        calories: { loggedDays: number, partly: unknown[], burned: unknown, lastYear: unknown[] }, drinks: unknown, nutrients: unknown[],
+        log: { entries: number, state: string, overrideId: unknown }[], lastLogged: string,
+      }
+      expect(calories).toMatchObject({ loggedDays: 1, partly: [], burned: null, lastYear: [] })
+      expect([drinks, nutrients, lastLogged]).toEqual([null, [], '2026-02-01'])
+      expect(log).toEqual([expect.objectContaining({ entries: 1, state: 'logged', overrideId: null })])
+    },
+  },
+  {
+    name: 'nutrition/day',
+    template: '/api/v1/p/:personId/nutrition/day/:date',
+    path: (p) => `/api/v1/p/${p}/nutrition/day/2026-02-01`,
+    seedOwn: (h) => seedNutrition(h, { personId: 'p1', sourceId: 'own-source-ok', name: 'own-food-ok', kcal: 4240, dates: ['2026-02-01'] }),
+    seedOther: seedOtherNutrition,
+    ownNeedle: 'own-food-ok',
+    otherNeedle: 'leaked-food-999999',
+    extraOwnAssertions: (body) => {
+      expect(body).toEqual({
+        localDate: '2026-02-01', state: 'logged', kcal: 4240, overrideId: null, drinksMilliliters: null,
+        meals: [{ meal: 'lunch', kcal: 4240, foods: [{ name: 'own-food-ok', kcal: 4240 }] }],
+      })
     },
   },
 ]
