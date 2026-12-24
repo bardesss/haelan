@@ -568,18 +568,27 @@ const ROUTES: readonly RouteCase[] = [
     // listable catalogue ids (catalogue.ts), chosen only because they are not steps, which the
     // first GET test in v1-data-types.test.ts already pins at excluded: false by default.
     path: (p) => `/api/v1/p/${p}/data-types`,
-    seedOwn: (h) => h.app.haelan.instance.excludedDataTypes.setFor({ personId: 'p1', dataTypeIds: ['hydration-log'], nowMs: h.clock.nowMs }),
+    seedOwn: (h) => {
+      h.app.haelan.instance.excludedDataTypes.setFor({ personId: 'p1', dataTypeIds: ['hydration-log'], nowMs: h.clock.nowMs })
+      seedFood(h, { personId: 'p1', sourceId: 'own-source-ok', name: 'own-food-ok', kcal: 1, dates: FOOD_DATES })
+    },
     seedOther: (h, personId) => {
       h.app.haelan.instance.excludedDataTypes.setFor({ personId, dataTypeIds: ['weight'], nowMs: h.clock.nowMs })
       seedFood(h, { personId, sourceId: 'leaked-source-999999', name: 'leaked-food-999999', kcal: 1, dates: FOOD_DATES })
       insertSample(h.app.haelan.instance.db, { personId, sourceId: 'leaked-source-999999', metric: 'hydration', utcMs: 0, value: 1 })
+      // Names the owner's source, which is what the owner's fromPhone is looked up by.
+      new RawArchive(h.app.haelan.instance.db).put({
+        personId, dataType: 'nutrition-log', requestParams: { source: 'companion', dataType: 'nutrition-log', dataSource: 'own-source-ok' },
+        windowStartMs: 0, windowEndMs: 1, fetchedAtMs: 1, httpStatus: 200, body: '{}',
+      })
     },
     ownNeedle: '"id":"hydration-log","tier":"daily","excluded":true',
     otherNeedle: '"id":"weight","tier":"daily","excluded":true',
     extraOwnAssertions: (body) => {
-      const items = (body as { items: { id: string, excluded: boolean, hasData?: boolean }[] }).items
+      const items = (body as { items: { id: string, excluded: boolean, hasData?: boolean, fromPhone?: boolean }[] }).items
       expect(items.find((i) => i.id === 'weight')?.excluded).toBe(false)
-      expect(items.filter((i) => 'hasData' in i).map((i) => i.hasData)).toEqual([false, false])
+      expect(items.find((i) => i.id === 'nutrition-log')).toMatchObject({ hasData: true, fromPhone: false })
+      expect(items.find((i) => i.id === 'hydration-log')).toMatchObject({ hasData: false, fromPhone: false })
     },
   },
   {

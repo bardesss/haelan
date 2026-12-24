@@ -1,16 +1,27 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
-import { daily, overrides, rawPayloads, samples, sessions, sources } from '../db/schema/index.ts'
+import { daily, overrides, samples, sessions, sources } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { foodAttrsFrom } from '../api/mapFood.ts'
 import type { FoodAttrs } from '../api/mapFood.ts'
 import { pickFoodSource } from '../derive/food.ts'
 import { MERGED_SOURCE, PROVIDER_SOURCE } from '../derive/rollup.ts'
-import { COMPANION_SOURCE } from '../store/rawArchive.ts'
+import { COMPANION_SOURCE, RawArchive } from '../store/rawArchive.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
 import { dayMetricNotExcluded } from './dayExclusion.ts'
 
-/** The SQL behind the Nutrition reads: which foods and drinks are stored, not what they add up to. */
+/**
+ * The SQL behind the Nutrition reads: which foods and drinks are stored, not what they add up to.
+ *
+ * - **Session kinds:** `food` only. Drinks are not sessions: they come from the `hydration` rows of
+ *   `daily`, and from `samples` where the question is only whether there are any.
+ * - **Override actions:** `exclude`. A food thrown out by itself is left out, and so is an excluded
+ *   day of `hydration` in the last date. An excluded day of `nutrition` keeps its foods here, since
+ *   the log lists that day; the callers leave it out of every average. `readStoredIntake` honours
+ *   none, because it asks what is stored. There is no `correct` for a session or a day, and
+ *   `confirm` changes no row.
+ * - **Thinned:** no. Every entry.
+ */
 
 /** One person's foods, less any thrown out by itself, which derivation does not count either. */
 const foodsOf = (personId: string, source: string | undefined) => and(
@@ -74,13 +85,10 @@ export type StoredIntake = Record<'nutrition-log' | 'hydration-log', { hasData: 
  * payloads that name HEALTH_CONNECT too.
  */
 export function readStoredIntake(db: DbOrTx, personId: string): StoredIntake {
+  const archive = new RawArchive(db)
   const answer = (dataType: keyof StoredIntake, holding: string[]) => ({
     hasData: holding.length > 0,
-    fromPhone: holding.length > 0 && db.select({ id: rawPayloads.id }).from(rawPayloads).where(and(
-      eq(rawPayloads.personId, personId), eq(rawPayloads.dataType, dataType),
-      sql`json_extract(${rawPayloads.requestParams}, '$.source') = ${COMPANION_SOURCE}`,
-      inArray(sql`json_extract(${rawPayloads.requestParams}, '$.dataSource')`, holding),
-    )).limit(1).get() !== undefined,
+    fromPhone: holding.length > 0 && archive.hasFetchFrom({ personId, dataType, source: COMPANION_SOURCE, dataSources: holding }),
   })
 
   const own = db.select({ id: sources.id }).from(sources).where(eq(sources.personId, personId)).all().map((row) => row.id)

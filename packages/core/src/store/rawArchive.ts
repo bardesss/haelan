@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import type { SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { rawPayloads } from '../db/schema/index.ts'
 import { ConfigError, TransientError } from '../errors.ts'
@@ -58,17 +59,24 @@ export interface ArchivedPayload {
   fetchEpisodeId: string | null
 }
 
+/** The answered fetches archived under one `source`. See listForSource for why json_valid comes first. */
+const answeredFrom = (source: string | SQLWrapper) => and(
+  eq(rawPayloads.httpStatus, 200),
+  sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.source') = ${source}`,
+)
+
+const dataSourceOf = sql<string | null>`json_extract(${rawPayloads.requestParams}, '$.dataSource')`
+
 // RawArchive.lastFetchedByDataSource's statement, outside the class only so its prepared type
 // can be named for the field that caches it.
 function prepareLastFetchedByDataSource(db: DbOrTx) {
   return db.select({
-    dataSource: sql<string | null>`json_extract(${rawPayloads.requestParams}, '$.dataSource')`,
+    dataSource: dataSourceOf,
     lastFetchedAtMs: sql<number>`max(${rawPayloads.fetchedAtMs})`,
   }).from(rawPayloads)
     .where(and(
       eq(rawPayloads.personId, sql.placeholder('personId')),
-      eq(rawPayloads.httpStatus, 200),
-      sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.source') = ${sql.placeholder('source')}`,
+      answeredFrom(sql.placeholder('source')),
     ))
     .groupBy(sql`1`)
     .prepare()
@@ -223,13 +231,19 @@ export class RawArchive {
       fetchedAtMs: rawPayloads.fetchedAtMs,
       fetchEpisodeId: rawPayloads.fetchEpisodeId,
     }).from(rawPayloads)
-      .where(and(
-        eq(rawPayloads.personId, personId),
-        eq(rawPayloads.httpStatus, 200),
-        sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.source') = ${source}`,
-      ))
+      .where(and(eq(rawPayloads.personId, personId), answeredFrom(source)))
       .orderBy(asc(rawPayloads.fetchedAtMs), asc(rawPayloads.id))
       .all()
+  }
+
+  /** Whether any of `dataSources` has a fetch of one data type archived under `source`. Stops at the first. */
+  hasFetchFrom(input: { personId: string, dataType: string, source: string, dataSources: readonly string[] }): boolean {
+    return this.#db.select({ id: rawPayloads.id }).from(rawPayloads).where(and(
+      eq(rawPayloads.personId, input.personId),
+      eq(rawPayloads.dataType, input.dataType),
+      answeredFrom(input.source),
+      inArray(dataSourceOf, [...input.dataSources]),
+    )).limit(1).get() !== undefined
   }
 
   /**

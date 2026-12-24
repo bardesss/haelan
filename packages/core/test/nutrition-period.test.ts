@@ -224,8 +224,10 @@ describe('nutritionPeriod: meals, nutrients and drinks', () => {
     eat('2026-08-02', [{ kcal: 500 }])
     const { calories, meals } = read('month', AUGUST)
     expect(calories!.figure.value).toBeCloseTo(750.05, 6)
+    // Both rest on the one day that names a meal, so together they are that day's 1000.1 and not the average.
+    expect(calories!.loggedDays).toBe(2)
     expect(meals!.meals[1]!.figure).toMatchObject({ value: 700.1, days: 1 })
-    expect(meals!.unknownKcal).toBeCloseTo(400, 6)
+    expect(meals!.unknownKcal).toBeCloseTo(300, 6)
   })
 
   it('has no meals when no counted entry names one, and no unknown part from float dust', () => {
@@ -522,5 +524,14 @@ describe('storedIntake', () => {
     upload('nutrition-log', 'a')
     expect(stored()).toEqual({ 'nutrition-log': { hasData: true, fromPhone: true }, 'hydration-log': { hasData: true, fromPhone: false } })
     expect(test.db.select().from(rawPayloads).all()).toHaveLength(3)
+  })
+
+  it('answers past an archived row whose params are not JSON', () => {
+    eat('2026-08-01', [{ kcal: 1 }])
+    test.db.insert(rawPayloads).values({
+      id: 'broken', personId: 'p1', dataType: 'nutrition-log', requestParams: 'not json at all', windowStartMs: 1, windowEndMs: 2,
+      fetchedAtMs: 1, httpStatus: 200, bodyGzip: Buffer.from('{}'), bodyHash: 'h-broken', bodyBytes: 2,
+    }).run()
+    expect(stored()['nutrition-log']).toEqual({ hasData: true, fromPhone: false })
   })
 })

@@ -1,6 +1,12 @@
 // The Nutrition overview: what somebody ate and drank a day over a week, month, three months or year,
 // compared only with their own earlier periods. Computed on read from existing rows, as Weight's.
 // It calls no amount good or bad.
+//
+// - Session kinds: `food` only, for the log's entry counts. Every amount comes from `daily` rows.
+// - Override actions: `exclude`, of a food by itself, a day and a day's single metric, and `confirm`,
+//   which lets a day count that would look partly logged. A corrected reading (a drink, or calories
+//   burned) is already in its daily row; food has no correction.
+// - Thinned: no. Averages rest on every counted day; only the wire drops strips, after they are taken.
 import type { PersonQuery } from './personQuery.ts'
 import { MEALS, NUTRIENTS } from '../api/nutrients.ts'
 import type { Meal } from '../api/nutrients.ts'
@@ -43,7 +49,11 @@ export interface NutritionPeriod {
   } | null
   /** Over the days carrying all three, so the shares fit together. */
   macros: { protein: PeriodFigure, carbs: PeriodFigure, fat: PeriodFigure, shares: MacroShares } | null
-  /** All four meals, and the calories a day from foods that name none. */
+  /**
+   * All four meals, and the calories a day from foods that name none. Both rest on the counted days
+   * with a food that names a meal, so together they are those days' calories. That can be fewer days
+   * than `calories.loggedDays`: `figure.days` says how many, and the page has to say so when it is.
+   */
   meals: { meals: { meal: Meal, figure: PeriodFigure }[], unknownKcal: number | null } | null
   drinks: { figure: PeriodFigure, weeks: WeekBar[] | null } | null
   /**
@@ -163,6 +173,8 @@ function lastYearOf(values: Values, bounds: DateSpan, byWeek: boolean): { localD
 export const macroSharesOf = (protein: number, carbs: number, fat: number): MacroShares =>
   sharesOf(protein, carbs, fat) ?? { protein: 0, carbs: 0, fat: 0 }
 
+// A nutrient excluded by itself, here and in nutrientsOf, still counts until its day is derived again:
+// only an excluded day of calories or drinks and an excluded meal are left out on read as well.
 function macrosOf(counted: readonly Values[], figureOf: FigureOf): NutritionPeriod['macros'] {
   const figures = counted.map((values, i) => (
     figureOf(MACRO_METRICS[i]!, new Map([...values].filter(([date]) => counted.every((other) => other.has(date)))))
@@ -188,7 +200,7 @@ function mealsOf(
     return { meal, figure: figureOf(metric, mealValues(values, anyMeal, counted)) }
   })
   const rests = [...within(kcal, bounds)]
-    .filter(([date]) => !read.some(({ excluded }) => excluded.has(date)))
+    .filter(([date]) => anyMeal.has(date) && !read.some(({ excluded }) => excluded.has(date)))
     .map(([date, total]) => total - read.reduce((sum, { values }) => sum + (values.get(date) ?? 0), 0))
   const unknownKcal = rests.length === 0 ? 0 : meanOf(rests)
   return { meals, unknownKcal: unknownKcal > KCAL_DUST ? unknownKcal : null }
