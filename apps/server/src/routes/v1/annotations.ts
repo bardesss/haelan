@@ -23,6 +23,7 @@ interface OverrideBody {
   action?: unknown
   correctedValue?: unknown
   reason?: unknown
+  replaces?: unknown
 }
 
 interface NoteBody {
@@ -109,6 +110,8 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     const action = enumField(body.action, ACTIONS, 'action')
     const reason = textField(body.reason, 'reason')
     const correctedValue = numberField(body.correctedValue, 'correctedValue')
+    // Null says none is expected; absent says nothing, as older clients do, and is not checked.
+    const replaces = body.replaces === undefined || body.replaces === null ? body.replaces : textField(body.replaces, 'replaces')
 
     const overrides = app.haelan.instance.overrides
     // Resolved before the write, not after it. For a sample or a session this reads the database,
@@ -119,8 +122,9 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     if (scope === 'day_metric') requireDate('targetKey localDate', parseDayMetricTarget(targetKey).localDate)
     const dates = overrides.affectedLocalDates({ personId, scope, targetKey })
     // No try/catch and no second transaction: put wraps the row and the queue mark in one
-    // already, and registerV1's error handler turns its ConfigError into the shared 400.
-    const id = overrides.put({ personId, scope, targetKey, action, correctedValue, reason, nowMs: app.haelan.now() })
+    // already, and registerV1's error handler turns its ConfigError into the shared 400
+    // and its OverrideChangedError into a 409.
+    const id = overrides.put({ personId, scope, targetKey, action, correctedValue, reason, nowMs: app.haelan.now(), replaces })
     return reply.send({ id, ...applyOverride(app, personId, dates) })
   })
 

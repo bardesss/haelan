@@ -511,6 +511,62 @@ describe('marking a day of nutrition complete', () => {
     expect(held(harness)).toEqual([])
   })
 
+  describe('told which override it replaces', () => {
+    const rows = (h: Harness) => h.app.haelan.instance.overrides.listFor('p1').map(({ id, action }) => [id, action])
+
+    it('answers 409 with its own kind and code, and keeps the exclusion and its reason', async () => {
+      const { h, token } = await withLunch()
+      const excluded = (await mark(h, token, 'exclude', { reason: 'a feast' })).json().id as string
+      const response = await mark(h, token, 'confirm', { replaces: null })
+      expect(response.statusCode).toBe(409)
+      expect(response.json().error).toMatchObject({ kind: 'conflict', code: 'override_changed' })
+      expect((await get(h, token, '/overrides')).json().items).toMatchObject([{ id: excluded, action: 'exclude', reason: 'a feast' }])
+      expect(dailyRows(h)).toEqual([])
+    })
+
+    it('lets the first of two requests with one expectation through and keeps its row', async () => {
+      harness = await withServer(); const h = harness; const token = await h.signIn()
+      const old = (await mark(h, token, 'confirm')).json().id as string
+      const [first, second] = await Promise.all([
+        mark(h, token, 'exclude', { replaces: old }), mark(h, token, 'confirm', { replaces: old }),
+      ])
+      expect([first.statusCode, second.statusCode]).toEqual([200, 409])
+      expect(rows(h)).toEqual([[first.json().id, 'exclude']])
+    })
+
+    it('answers 409 for an id that is gone, and stores nothing', async () => {
+      harness = await withServer(); const h = harness; const token = await h.signIn()
+      expect((await mark(h, token, 'confirm', { replaces: 'gone' })).statusCode).toBe(409)
+      expect(rows(h)).toEqual([])
+    })
+
+    it('knows the day under a key with other spacing', async () => {
+      harness = await withServer(); const h = harness; const token = await h.signIn()
+      const id = (await mark(h, token, 'exclude', { targetKey: `{ "metric": "nutrition", "localDate": "${DAY}" }` })).json().id as string
+      expect((await mark(h, token, 'confirm', { replaces: null })).statusCode).toBe(409)
+      expect((await mark(h, token, 'confirm', { replaces: id })).statusCode).toBe(200)
+      expect(held(h)).toEqual(['confirm'])
+    })
+
+    it("neither sees nor touches another person's override on that day", async () => {
+      harness = await withServer(); const h = harness; const token = await h.signIn()
+      await h.addPerson({ id: 'p2', displayName: 'Someone else', username: 'other' })
+      const store = h.app.haelan.instance.overrides
+      const theirs = store.put({ personId: 'p2', scope: 'day_metric', targetKey: TARGET, action: 'exclude', reason: 'theirs', nowMs: h.clock.nowMs })
+      expect((await mark(h, token, 'confirm', { replaces: theirs })).statusCode).toBe(409)
+      expect((await mark(h, token, 'confirm', { replaces: null })).statusCode).toBe(200)
+      expect(store.listFor('p2')).toMatchObject([{ id: theirs, reason: 'theirs' }])
+    })
+
+    it.each([['a number', 7], ['an empty text', ''], ['a list', []], ['false', false]])('answers 400 for %s, and stores nothing', async (_label, replaces) => {
+      harness = await withServer(); const h = harness; const token = await h.signIn()
+      const response = await mark(h, token, 'confirm', { replaces })
+      expect(response.statusCode).toBe(400)
+      expect(response.json().error.message).toContain('replaces')
+      expect(rows(h)).toEqual([])
+    })
+  })
+
   it("cannot be done to another person's day", async () => {
     harness = await withServer(); const token = await harness.signIn()
     await harness.addPerson({ id: 'p2', displayName: 'Someone else', username: 'other' })

@@ -4,7 +4,7 @@ import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { OverrideStore } from '../src/store/overrides.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { sampleTarget, sessionTarget, dayMetricTarget } from '../src/derive/targetKey.ts'
-import { ConfigError } from '../src/errors.ts'
+import { ConfigError, OverrideChangedError } from '../src/errors.ts'
 import { sessions, sources } from '../src/db/schema/index.ts'
 
 const OFFSET = 120
@@ -294,6 +294,53 @@ describe('OverrideStore', () => {
       expect(held('p2')).toEqual([[theirs, 'exclude']])
     })
 
+    describe('told what it takes the place of', () => {
+      const expecting = (replaces: string | null, o: { targetKey?: string, personId?: string } = {}) => () => store.put({
+        personId: o.personId ?? 'p1', scope: 'day_metric', targetKey: o.targetKey ?? DAY, action: 'confirm', reason: 'later', nowMs: 2, replaces,
+      })
+
+      it('stores where none is expected and none is there, then replaces the one it names', () => {
+        const first = expecting(null)()
+        const second = expecting(first)()
+        expect(held()).toEqual([[second, 'confirm']])
+      })
+
+      it('refuses, and writes and marks nothing, when none is expected and one is there', () => {
+        const id = put('exclude')
+        queue.clear(queue.claim(10))
+        expect(expecting(null)).toThrow(OverrideChangedError)
+        expect(held()).toEqual([[id, 'exclude']])
+        expect(queue.size()).toBe(0)
+      })
+
+      it('refuses an id that is gone, whether another took its place or nothing did', () => {
+        const gone = put('confirm')
+        const id = put('exclude')
+        expect(expecting(gone)).toThrow(OverrideChangedError)
+        expect(held()).toEqual([[id, 'exclude']])
+        store.remove({ personId: 'p1', id, nowMs: 2 })
+        expect(expecting(id)).toThrow(OverrideChangedError)
+        expect(held()).toEqual([])
+      })
+
+      it('sees the same day under a key with other spacing and order', () => {
+        const id = put('exclude', { targetKey: `{ "metric": "nutrition", "localDate": "${LOCAL_DATE}" }` })
+        expect(expecting(null)).toThrow(OverrideChangedError)
+        expect(held()).toEqual([[id, 'exclude']])
+        expecting(id)()
+        expect(held()).toHaveLength(1)
+      })
+
+      it('neither counts nor touches what another person stored on that day', () => {
+        seedPerson(test.db, 'p2')
+        const theirs = put('exclude', { personId: 'p2' })
+        expect(expecting(theirs)).toThrow(OverrideChangedError)
+        const id = expecting(null)()
+        expect(held()).toEqual([[id, 'confirm']])
+        expect(held('p2')).toEqual([[theirs, 'exclude']])
+      })
+    })
+
     it('keeps the earlier override when the new one cannot be stored', () => {
       const id = put('confirm')
       test.db.$client.exec("CREATE TRIGGER refuse BEFORE INSERT ON overrides BEGIN SELECT RAISE(ABORT, 'refused'); END")
@@ -315,6 +362,17 @@ describe('OverrideStore', () => {
   it('still refuses a second override on a sample', () => {
     excludeSample()
     expect(excludeSample).toThrow(/UNIQUE/)
+  })
+
+  it.each([
+    ['a day', { scope: 'day_metric', targetKey: dayMetricTarget({ localDate: LOCAL_DATE, metric: 'steps' }) }],
+    ['a sample', { scope: 'sample', targetKey: sampleTarget({ source: 'watch', metric: 'heart_rate', utcMs: NINE_AM }) }],
+    ['a session', { scope: 'session', targetKey: sessionTarget('run-1') }],
+  ] as const)('says that %s changed when no override was expected on it', (_label, target) => {
+    const exclude = () => store.put({ personId: 'p1', ...target, action: 'exclude', reason: 'r', nowMs: 1, replaces: null })
+    const id = exclude()
+    expect(exclude).toThrow(OverrideChangedError)
+    expect(store.listFor('p1').map((row) => row.id)).toEqual([id])
   })
 
   it.each([

@@ -1,5 +1,5 @@
 import type { FastifyReply } from 'fastify'
-import { ConfigError, TransientError } from '@haelan/core'
+import { ConfigError, OverrideChangedError, TransientError } from '@haelan/core'
 
 // The shape, everywhere. There used to be a second one - every route outside /api/v1 answered
 // { error: 'a string' }, sometimes with a sibling field beside it - and the cost was not the
@@ -11,7 +11,7 @@ import { ConfigError, TransientError } from '@haelan/core'
 // `{ error: { ... } }` and nothing else. A sibling field beside `error` is how the old shape came
 // back the first time; flat-surface-auth.test.ts asserts exactly these three keys on every route
 // outside /api/v1, which is what stops a new route written from an old example reintroducing it.
-export type ErrorKind = 'unauthorized' | 'forbidden' | 'not_found' | 'setup_incomplete' | 'config' | 'transient' | 'internal'
+export type ErrorKind = 'unauthorized' | 'forbidden' | 'not_found' | 'setup_incomplete' | 'conflict' | 'config' | 'transient' | 'internal'
 
 export interface ApiErrorBody {
   error: {
@@ -38,6 +38,7 @@ const STATUS_BY_KIND: Record<ErrorKind, number> = {
   forbidden: 403,
   not_found: 404,
   setup_incomplete: 409,
+  conflict: 409,
   config: 400,
   transient: 503,
   internal: 500,
@@ -98,7 +99,7 @@ function fastifyClientError(error: unknown): { status: number, message: string }
  * a caller as "[config] metric is required" next to kind: "config". Nothing about what is logged
  * changes; the 500 branch below still hands the whole error, tag included, to console.error.
  *
- * The `code` passed on both branches is a copy of the kind. See ApiErrorBody for why it is a
+ * The `code` passed on those two branches is a copy of the kind. See ApiErrorBody for why it is a
  * placeholder here and real on the statuses requirePerson answers.
  */
 export function sendCoreError(reply: FastifyReply, error: unknown): FastifyReply {
@@ -107,6 +108,9 @@ export function sendCoreError(reply: FastifyReply, error: unknown): FastifyReply
   }
   if (error instanceof TransientError) {
     return reply.code(statusFor('transient')).send(errorBody('transient', 'transient', error.detail))
+  }
+  if (error instanceof OverrideChangedError) {
+    return reply.code(statusFor('conflict')).send(errorBody('conflict', 'override_changed', error.detail))
   }
   // Ahead of the 500 below, and the one throw that is genuinely retryable without being a
   // TransientError from core: a locked database is somebody else's write transaction, and it ends
