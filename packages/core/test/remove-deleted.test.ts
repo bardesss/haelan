@@ -409,13 +409,23 @@ describe('entries deleted in Google Health', () => {
       expect(new Set(accounts['p2'].requests.map((r) => r.dataType))).toContain(FOOD)
     })
 
-    it('when a question throws, and the sync goes on with the next type', async () => {
-      await deletedAtGoogle('weight')
-      answer(named(gone('weight')), () => {
-        const broken = new Response('{}', { status: 404 })
-        vi.spyOn(broken, 'text').mockRejectedValue(new Error('terminated'))
+    it('when the answer breaks off on every attempt, even on a 404', async () => {
+      await deletedAtGoogle(FOOD)
+      answer(named(gone(FOOD)), () => {
+        const broken = notFound()
+        vi.spyOn(broken, 'text').mockRejectedValue(new TypeError('terminated'))
         return broken
       })
+      const report = await sync()
+      expect(gets(gone(FOOD))).toBe(5)
+      expectKept(FOOD, gone(FOOD))
+      expect(report.failed).toBe(0)
+      expect(errors).not.toHaveBeenCalled()
+    })
+
+    it('when a question throws, and the sync goes on with the next type', async () => {
+      await deletedAtGoogle('weight')
+      vi.spyOn(HealthClient.prototype, 'askDataPoint').mockRejectedValueOnce(new Error('terminated'))
       google.requests.length = 0
       await sync()
       expectKept('weight', gone('weight'))
