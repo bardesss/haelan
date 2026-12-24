@@ -3,6 +3,7 @@ package com.haelan.android
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
+import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -22,6 +23,7 @@ class RecordTypesTest {
         assertEquals(LeanBodyMassRecord::class, SyncEngine.recordTypeOf("lean_mass"))
         assertEquals(BoneMassRecord::class, SyncEngine.recordTypeOf("bone_mass"))
         assertEquals(BodyWaterMassRecord::class, SyncEngine.recordTypeOf("body_water"))
+        assertEquals(NutritionRecord::class, SyncEngine.recordTypeOf("nutrition"))
     }
 
     @Test

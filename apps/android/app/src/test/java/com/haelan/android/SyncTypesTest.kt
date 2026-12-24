@@ -86,6 +86,12 @@ class SyncTypesTest {
     }
 
     @Test
+    fun foodFollowsHydrationUnderGooglesId() {
+        assertEquals(listOf("hydration", "nutrition"), SyncTypes.BODY_KEYS.takeLast(2))
+        assertEquals("nutrition-log", SyncTypes.forKey("nutrition").dataTypeId)
+    }
+
+    @Test
     fun everyToggleResolvesToExactlyOneDeclaredType() {
         for (key in SyncTypes.KEYS) {
             assertEquals(key, key, SyncTypes.forKey(key).key)
