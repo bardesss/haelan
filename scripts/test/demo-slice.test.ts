@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { sliceToFirstDay, trimGlance, unreachableDays, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
+import { sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -214,5 +214,48 @@ describe('unreachableRecordWorkouts', () => {
       [`${P}/insights`, records('elsewhere')],
     ])
     expect(unreachableRecordWorkouts(recorded)).toEqual([])
+  })
+})
+
+describe('unreachableNutritionDays', () => {
+  const day = (from: string, value: number | null) => ({ from, value })
+  const period = (o: { log?: string[], daily?: ReturnType<typeof day>[], weeks?: object[] | null }) => ({
+    calories: null,
+    log: (o.log ?? []).map((localDate) => ({ localDate })),
+    drinks: o.daily === undefined ? null : { figure: { daily: o.daily }, weeks: o.weeks ?? null },
+  })
+
+  it('names the read of every day in a food log and of every drinks bar, for the source of its period', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/nutrition/period?anchor=2026-09-06&range=month`,
+        period({ log: ['2026-09-02', '2026-09-01'], daily: [day('2026-09-01', 1800), day('2026-09-03', 0), day('2026-09-04', null)] })],
+      [`${P}/nutrition/period?anchor=2026-09-06&range=week&source=abc`, period({ log: ['2026-09-02'] })],
+      [`${P}/nutrition/day/2026-09-01`, {}],
+      [`${P}/weight/period?anchor=2026-09-06&range=month`, { readings: [] }],
+    ])
+    expect(unreachableNutritionDays(recorded)).toEqual([
+      `${P}/nutrition/day/2026-09-02`, `${P}/nutrition/day/2026-09-02?source=abc`, `${P}/nutrition/day/2026-09-03`,
+    ])
+  })
+
+  it('asks nothing for a bar that is a week, which opens no day', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/nutrition/period?anchor=2026-09-06&range=3months`, period({ daily: [day('2026-09-01', 1800)], weeks: [{}] })],
+    ])
+    expect(unreachableNutritionDays(recorded)).toEqual([])
+  })
+})
+
+describe('unreachableNutritionWeeks', () => {
+  const week = (from: string, value: number | null) => ({ from, value })
+  const period = (calories: object[] | null, drinks: object[] | null) => ({ log: [], calories: { weeks: calories }, drinks: { figure: { daily: [] }, weeks: drinks } })
+
+  it('names the page behind each week bar\'s "View week" that has no recorded read, once, with its source', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/nutrition/period?anchor=2026-09-06&range=3months`, period([week('2026-07-01', 2100), week('2026-07-06', null)], [week('2026-07-01', 1800), week('2026-07-13', 1900)])],
+      [`${P}/nutrition/period?anchor=2026-09-06&range=year&source=abc`, period([week('2026-07-13', 2100)], null)],
+      [`${P}/nutrition/period?anchor=2026-07-13&range=week`, period(null, null)],
+    ])
+    expect(unreachableNutritionWeeks(recorded)).toEqual(['/nutrition?range=week&on=2026-07-01', '/nutrition?range=week&on=2026-07-13&source=abc'])
   })
 })

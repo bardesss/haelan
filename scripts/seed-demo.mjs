@@ -55,7 +55,6 @@ const { seedPerson } = await import('../packages/core/src/testing/fixtures.ts')
 const { seedArchive, localMidnightMs } = await import('../packages/core/src/testing/seed.ts')
 const { runRebuild } = await import('../packages/core/src/rebuild/runRebuild.ts')
 const { PeopleStore } = await import('../packages/core/src/store/people.ts')
-const { sourceIdOf } = await import('../packages/core/src/store/sources.ts')
 const { AccountStore } = await import('../packages/core/src/store/accounts.ts')
 const { SCOPES } = await import('../packages/core/src/api/oauth.ts')
 const { quickLogInstant } = await import('../packages/core/src/query/quickLog.ts')
@@ -155,14 +154,6 @@ try {
     for (const failure of report.failures) console.error(`rebuild failed for ${failure.personId}:`, failure.error)
     process.exit(1)
   }
-
-  // The food log's source, on the same platform as everything measured, so both would read FITBIT in
-  // the source picker. Named the way a person renames one in Settings; the source exists from the
-  // rebuild on.
-  instance.sourceAliases.put({
-    personId: PERSON_ID, sourceId: sourceIdOf(PERSON_ID, { platform: 'FITBIT', recordingMethod: 'MANUAL' }),
-    alias: 'Logged by hand', nowMs: DEMO_CLOCK_MS,
-  })
 
   // Quick logging (M9c), on for the demo person, and five weeks of what its panel would have
   // written, so the capture sees the chips, moods, events and note a real instance would.

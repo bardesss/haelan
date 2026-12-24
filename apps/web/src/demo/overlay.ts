@@ -1,6 +1,6 @@
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '@haelan/core/target-key'
 import { ApiError } from '../api/apiError.js'
-import type { BodyFigure, LinePoint, WeightPeriodData } from '../data/periodTypes.js'
+import type { BodyFigure, LinePoint, NutritionDayData, NutritionPeriodData, PeriodFigure, PeriodHigh, WeightPeriodData } from '../data/periodTypes.js'
 import { DEMO_CLOCK_MS, amsterdamOffsetSeconds } from './instant.js'
 
 // Mirrors OverrideAction in apps/web/src/data/useAnnotations.ts, mirrored there by value for the
@@ -108,6 +108,8 @@ const SOURCE_PANEL = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/panel$/
 const STATUS = /^\/api\/status$/
 const SERIES = /^\/api\/v1\/p\/[^/]+\/series$/
 const WEIGHT_PERIOD = /^\/api\/v1\/p\/[^/]+\/weight\/period$/
+const NUTRITION_PERIOD = /^\/api\/v1\/p\/[^/]+\/nutrition\/period$/
+const NUTRITION_DAY = /^\/api\/v1\/p\/[^/]+\/nutrition\/day\/([^/]+)$/
 const INTRADAY = /^\/api\/v1\/p\/[^/]+\/intraday(?:\/window)?$/
 const SESSIONS_LIST = /^\/api\/v1\/p\/[^/]+\/sessions$/
 const SESSION_ITEM = /^\/api\/v1\/p\/[^/]+\/sessions\/([^/]+)$/
@@ -144,6 +146,9 @@ export function applyOverlay(url: string, body: unknown, overlay: Overlay): unkn
   if (STATUS.test(path)) return composeStatusPanel(body, overlay)
   if (SERIES.test(path)) return composeSeries(body, overlay)
   if (WEIGHT_PERIOD.test(path)) return composeWeightPeriod(body, overlay)
+  if (NUTRITION_PERIOD.test(path)) return composeNutritionPeriod(body as NutritionPeriodData, overlay)
+  const nutritionDay = path.match(NUTRITION_DAY)
+  if (nutritionDay) return composeNutritionDay(nutritionDay[1]!, body as NutritionDayData, overlay)
   if (INTRADAY.test(path)) return composeIntraday(params, body, overlay)
   if (SESSIONS_LIST.test(path)) return composeSessionsList(body, overlay)
   const sessionItem = path.match(SESSION_ITEM)
@@ -347,11 +352,22 @@ function dropReplaced(targetKey: string, overlay: Overlay): void {
   }
 }
 
+/** The confirm rule of OverrideStore's `validate`: only a day of nutrition can be marked complete, and no value goes with it. */
+function refuseConfirm(body: { scope: string, targetKey: string, correctedValue?: number }): void {
+  if (body.scope !== 'day_metric' || parseDayMetricTarget(body.targetKey).metric !== 'nutrition') {
+    throw new ApiError('config', 400, 'a confirming override can only name a day of nutrition')
+  }
+  if (body.correctedValue !== undefined) {
+    throw new ApiError('config', 400, 'a confirming override cannot carry a corrected value')
+  }
+}
+
 function addOverride(payload: unknown, overlay: Overlay): { id: string, affected: AffectedRange | null, applied: boolean } {
   const body = payload as {
     scope: string, targetKey: string, action: OverrideAction, reason: string, correctedValue?: number
   }
   const affected = affectedRangeFor(body.scope, body.targetKey, overlay)
+  if (body.action === 'confirm') refuseConfirm(body)
   if (body.scope === 'day_metric') dropReplaced(body.targetKey, overlay)
   const id = crypto.randomUUID()
   overlay.overrides.set(id, {
@@ -382,11 +398,11 @@ function composeOverrides(body: unknown, overlay: Overlay): unknown {
   return { items: [...captured, ...overlay.overrides.values()] }
 }
 
-/** Every `day_metric` exclusion this session has written: by the metric it names, each day with its override's id. */
-function dayMetricExclusions(overlay: Overlay): Map<string, Map<string, string>> {
+/** Every `day_metric` exclusion (or confirmation) this session has written: by the metric it names, each day with its override's id. */
+function dayMetricOverrides(overlay: Overlay, action: 'exclude' | 'confirm' = 'exclude'): Map<string, Map<string, string>> {
   const byMetric = new Map<string, Map<string, string>>()
   for (const override of overlay.overrides.values()) {
-    if (override.scope !== 'day_metric' || override.action !== 'exclude') continue
+    if (override.scope !== 'day_metric' || override.action !== action) continue
     // Skipped, not thrown, the same guard chartAnnotations.ts's overridesByMetric keeps: a
     // malformed row must not take a chart down. addOverride already refuses one at write time,
     // so reaching an unparsable key here would mean a version ahead of this one wrote it.
@@ -430,7 +446,7 @@ function removeSeriesPoints(node: unknown, metric: string, dates: ReadonlyMap<st
 }
 
 function composeSeries(body: unknown, overlay: Overlay): unknown {
-  const excludedByMetric = dayMetricExclusions(overlay)
+  const excludedByMetric = dayMetricOverrides(overlay)
   if (excludedByMetric.size === 0) return body
   // Cloned rather than mutated in place: the caller may hold onto `body` (a test fixture reused
   // across cases, or a query cache entry a second read shares), and deriveDay's own reasoning
@@ -464,7 +480,7 @@ function withoutDays(points: LinePoint[], excluded: ReadonlyMap<string, string>)
  * as recorded, because only the server smooths and judges.
  */
 function composeWeightPeriod(body: unknown, overlay: Overlay): unknown {
-  const excluded = dayMetricExclusions(overlay).get('weight')
+  const excluded = dayMetricOverrides(overlay).get('weight')
   const data = body as WeightPeriodData
   if (excluded === undefined || !data.readings.some((day) => excluded.has(day.localDate))) return body
   // Without a point there is no figure, as on the server.
@@ -481,6 +497,92 @@ function composeWeightPeriod(body: unknown, overlay: Overlay): unknown {
       return excludedBy === undefined ? day : { ...day, weight: null, bodyFat: null, excludedBy }
     }),
   }
+}
+
+// ---- the nutrition page -------------------------------------------------------------------------
+
+/** Empties the excluded days. With no day left there is no average either, as on the server. */
+function withoutFigureDays(figure: PeriodFigure, excluded: ReadonlyMap<string, string>): PeriodFigure {
+  if (!figure.daily.some((day) => day.value !== null && excluded.has(day.from))) return figure
+  const daily = figure.daily.map((day) => (
+    excluded.has(day.from) ? { ...day, value: null, standing: null, judged: null, days: 0 } : day
+  ))
+  return daily.some((day) => day.value !== null) ? { ...figure, daily } : { ...figure, daily, value: null, days: 0, standing: null }
+}
+
+const highestOf = ({ daily }: PeriodFigure): PeriodHigh | null => daily.reduce<PeriodHigh | null>((best, { from, value }) => (
+  value === null || (best !== null && value <= best.value) ? best : { localDate: from, value, good: false }
+), null)
+
+/**
+ * Marks each day this session excluded or marked complete in the food log, and draws its bar to match:
+ * none for an excluded day, on the macros and meals too, and a plain one for a complete day. That is what
+ * the panel needs to say so and to offer "Put back" or "Undo". The limit is the weight page's: the
+ * averages, shares, usual, nutrients and weeks stay as recorded, because only the server averages and judges.
+ */
+function composeNutritionPeriod(data: NutritionPeriodData, overlay: Overlay): NutritionPeriodData {
+  const exclusions = dayMetricOverrides(overlay)
+  const food = exclusions.get('nutrition') ?? new Map<string, string>()
+  const drunk = exclusions.get('hydration') ?? new Map<string, string>()
+  const confirmed = dayMetricOverrides(overlay, 'confirm').get('nutrition') ?? new Map<string, string>()
+  const hasFood = data.log.some(({ localDate }) => food.has(localDate) || confirmed.has(localDate))
+  const hasDrinks = data.drinks?.figure.daily.some((day) => day.value !== null && drunk.has(day.from)) === true
+  if (!hasFood && !hasDrinks) return data
+
+  const log = data.log.map((row) => {
+    const excludedBy = food.get(row.localDate)
+    if (excludedBy !== undefined) return { ...row, kcal: null, state: 'excluded' as const, overrideId: excludedBy }
+    const confirmedBy = confirmed.get(row.localDate)
+    if (confirmedBy === undefined) return row
+    // Today counts once it is over, whatever was said of it.
+    return { ...row, state: row.state === 'today' ? row.state : 'confirmed' as const, overrideId: confirmedBy }
+  })
+  const left = (figure: PeriodFigure) => withoutFigureDays(figure, food)
+  const { calories, macros, meals } = data
+  const protein = macros === null ? null : left(macros.protein)
+  const mealFigures = meals === null ? [] : meals.meals.map((meal) => ({ ...meal, figure: left(meal.figure) }))
+  const drinks = data.drinks === null ? null : { ...data.drinks, figure: withoutFigureDays(data.drinks.figure, drunk) }
+  return {
+    ...data,
+    log,
+    calories: calories === null || !log.some((row) => row.kcal !== null) ? null : caloriesLeft(calories, food, confirmed),
+    macros: macros === null || protein === null || protein.value === null ? null
+      : { ...macros, protein, carbs: left(macros.carbs), fat: left(macros.fat) },
+    meals: meals === null || mealFigures.every(({ figure }) => figure.value === null) ? null : { ...meals, meals: mealFigures },
+    drinks: drinks === null || drinks.figure.value === null ? null : drinks,
+  }
+}
+
+type Calories = NonNullable<NutritionPeriodData['calories']>
+
+function caloriesLeft(calories: Calories, excluded: ReadonlyMap<string, string>, confirmed: ReadonlyMap<string, string>): Calories {
+  const completed = new Map(calories.partly.filter((day) => confirmed.has(day.localDate)).map((day) => [day.localDate, day.value]))
+  const drawn = { ...calories.figure, daily: calories.figure.daily.map((day) => {
+    const value = completed.get(day.from)
+    return value === undefined ? day : { ...day, value, days: 1 }
+  }) }
+  const figure = withoutFigureDays(drawn, excluded)
+  return {
+    ...calories,
+    figure,
+    partly: calories.partly.filter((day) => !excluded.has(day.localDate) && !confirmed.has(day.localDate)),
+    high: highestOf(figure),
+    ...(figure.value === null && { loggedDays: 0, burned: null }),
+  }
+}
+
+/** The open day, in step with its row above. Its foods stay listed on an excluded day, as the server keeps them. */
+function composeNutritionDay(localDate: string, day: NutritionDayData, overlay: Overlay): NutritionDayData {
+  const exclusions = dayMetricOverrides(overlay)
+  const excludedBy = exclusions.get('nutrition')?.get(localDate)
+  const confirmedBy = dayMetricOverrides(overlay, 'confirm').get('nutrition')?.get(localDate)
+  let composed = day
+  // A day without foods has no state to change.
+  if (day.state !== null && excludedBy !== undefined) composed = { ...day, state: 'excluded', kcal: null, overrideId: excludedBy }
+  else if (day.state !== null && confirmedBy !== undefined) {
+    composed = { ...day, state: day.state === 'today' ? day.state : 'confirmed', overrideId: confirmedBy }
+  }
+  return exclusions.get('hydration')?.has(localDate) === true ? { ...composed, drinksMilliliters: null } : composed
 }
 
 // ---- intraday -----------------------------------------------------------------------------------

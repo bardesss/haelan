@@ -66,6 +66,12 @@ import { fileURLToPath } from 'node:url'
  * Re-measured 2026-09-30 after the fill was bounded (the week's and month's Activity rows filled,
  * the totals never): 817 files, 9 140 311 bytes (8.7 MB), 58% of the ceiling below.
  *
+ * Re-measured 2026-12-24 with the Nutrition page: 1865 files, 12 430 499 bytes (11.9 MB), 79% of the
+ * ceiling below, against 695 files and 9 415 621 bytes just before it. About 2.0 MB of that is the
+ * weeks its bars on 3 months and Year link to, over 90 of them with two sources, and 0.3 MB the foods of
+ * every day it can open. Every seeded day also got the note read of "Exclude or add a note", which
+ * used to miss on all but three days of every overview page.
+ *
  * MAX_CAPTURE_BYTES is roughly 1.5x the 2026-09-23 measurement (10 446 037 * 1.5 = 15 669 055.5, rounded
  * up): a ceiling that catches a runaway (a route that starts recording every source separately,
  * say, or a metric catalogue that grows sharply), not one that trips on the ordinary growth a new

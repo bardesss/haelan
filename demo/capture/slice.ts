@@ -219,6 +219,60 @@ export function unreachableRecordWorkouts(recorded: ReadonlyMap<string, unknown>
   return [...missing].map(([id, from]) => ({ id, from })).sort((a, b) => a.id.localeCompare(b.id))
 }
 
+const NUTRITION_PERIOD = /^\/api\/v1\/p\/[^/]+\/nutrition\/period$/
+
+/**
+ * Every day the Nutrition page can open from a captured period whose foods the demo cannot show: the
+ * url of each missing `/nutrition/day/:date`, for the source its period was read with
+ * (useNutritionDay). A row of the food log opens its day on every range; a bar of the drinks opens
+ * one where the bars are days. Every day with a calories bar is in the log.
+ */
+export function unreachableNutritionDays(recorded: ReadonlyMap<string, unknown>): string[] {
+  const missing = new Set<string>()
+  for (const [url, body] of recorded) {
+    const [path = '', search = ''] = url.split('?')
+    if (!NUTRITION_PERIOD.test(path)) continue
+    const source = new URLSearchParams(search).get('source')
+    const query = source === null ? '' : `?${new URLSearchParams({ source }).toString()}`
+    const { log, drinks } = body as NutritionCards
+    const bars = drinks === null || drinks.weeks !== null ? [] : drinks.figure.daily.filter((day) => day.value !== null)
+    for (const day of [...log.map((row) => row.localDate), ...bars.map((bar) => bar.from)]) {
+      const read = `${path.slice(0, -'/period'.length)}/day/${day}${query}`
+      if (!recorded.has(read)) missing.add(read)
+    }
+  }
+  return [...missing].sort()
+}
+
+/**
+ * The page behind the "View week" of every bar of a captured Nutrition period that is a week, where
+ * that week has no recorded period: a bar with a value opens the panel (WeekPanel) that links there.
+ */
+export function unreachableNutritionWeeks(recorded: ReadonlyMap<string, unknown>): string[] {
+  const missing = new Set<string>()
+  for (const [url, body] of recorded) {
+    const [path = '', search = ''] = url.split('?')
+    if (!NUTRITION_PERIOD.test(path)) continue
+    const source = new URLSearchParams(search).get('source')
+    const from = source === null ? '' : `&source=${encodeURIComponent(source)}`
+    const { calories, drinks } = body as NutritionCards
+    for (const week of [...calories?.weeks ?? [], ...drinks?.weeks ?? []]) {
+      if (week.value !== null && !recorded.has(`${path}?anchor=${week.from}&range=week${from}`)) {
+        missing.add(`/nutrition?range=week&on=${week.from}${from}`)
+      }
+    }
+  }
+  return [...missing].sort()
+}
+
+/** The fields of a Nutrition period the two functions above read. */
+interface NutritionCards {
+  calories: { weeks: NutritionWeek[] | null } | null
+  log: { localDate: string }[]
+  drinks: { figure: { daily: { from: string, value: number | null }[] }, weeks: NutritionWeek[] | null } | null
+}
+interface NutritionWeek { from: string, value: number | null }
+
 /** The fields of a workout page's same-route card unreachableRouteWorkouts reads. */
 interface RouteCard {
   previous: { sessionId: string } | null
