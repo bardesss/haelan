@@ -282,10 +282,11 @@ object SyncEngine {
         val granted = grantedPermissions(client)
         val fallbackStart = SyncWindow.forHistoryGranted(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted, end)
         val owner = RouteLedger.ownerOf(session)
+        val phone = PhoneRecords(client)
         runTypes(prefs, granted, knownTypes, report) { type ->
             // The key is a toggle, the cursor and the token are filed under what the instance files.
             val dataTypeId = type.dataTypeId
-            syncType(client, session, packageName, prefs, type.key, owner, cursorEnds[dataTypeId], fallbackStart, end, cutovers[dataTypeId], post)
+            syncType(phone, session, packageName, prefs, type.key, owner, cursorEnds[dataTypeId], fallbackStart, end, cutovers[dataTypeId], post)
         }
     }
 
@@ -353,8 +354,8 @@ object SyncEngine {
      * The token is saved beside the cursor this run started from, so a later run can tell the
      * instance went back behind it (ChangeFeed.modeFor).
      */
-    private suspend fun syncType(
-        client: HealthConnectClient,
+    internal suspend fun syncType(
+        phone: HealthRecords,
         session: Session,
         packageName: String,
         prefs: SharedPreferences,
@@ -369,10 +370,10 @@ object SyncEngine {
         val dataTypeId = SyncTypes.forKey(key).dataTypeId
         var mode = ChangeFeed.modeFor(ChangeFeed.load(prefs, owner, dataTypeId), cursorEndMs, fallbackStart, end)
         if (mode is ChangeFeed.Mode.Drain) {
-            val changes = ChangesSource(client, mode.token)
+            val changes = phone.changes(mode.token)
             val outcome = if (key == "resting") {
                 val windowStart = SyncCursors.bootstrapStartFor(cursorEndMs, fallbackStart, end)
-                drainResting(client, session, packageName, prefs, owner, changes, windowStart, end, fallbackStart, cutoverMs, post)
+                drainResting(phone, session, packageName, prefs, owner, changes, windowStart, end, fallbackStart, cutoverMs, post)
             } else {
                 syncOne(session, packageName, prefs, key, changes, cutoverMs, fallbackStart, post)
             }
@@ -389,9 +390,7 @@ object SyncEngine {
         val start = (mode as ChangeFeed.Mode.Bootstrap).start
         // Taken before the read, so a change made while the window is being read is in the
         // next drain rather than in neither.
-        val fresh = withContext(Dispatchers.IO) {
-            client.getChangesToken(ChangesTokenRequest(setOf(recordTypeOf(key))))
-        }
+        val fresh = phone.freshToken(recordTypeOf(key))
         // Read up to a moment after the token, not to the run's end: the run's end was fixed
         // before the cursors call and every earlier type, and a record written since with a time
         // after it would otherwise fall before the token and outside the window both. The margin
@@ -399,7 +398,7 @@ object SyncEngine {
         val readEnd = SyncCursors.bootstrapReadEnd(end, Instant.now())
         // Only a window read can start inside a minute, so only it names a first minute to drop;
         // a drain reads whole changed records and passes none.
-        val outcome = syncOne(session, packageName, prefs, key, WindowSource(client, start, readEnd), cutoverMs, fallbackStart, post, partialMinuteStart(start, cursorEndMs))
+        val outcome = syncOne(session, packageName, prefs, key, phone.window(start, readEnd), cutoverMs, fallbackStart, post, partialMinuteStart(start, cursorEndMs))
         if (outcome is InstanceClient.Outcome.Ok) ChangeFeed.save(prefs, owner, dataTypeId, fresh, cursorEndMs)
         return outcome
     }
@@ -416,12 +415,12 @@ object SyncEngine {
      * (rebuildStart). A feed with nothing in it posts nothing.
      */
     private suspend fun drainResting(
-        client: HealthConnectClient,
+        phone: HealthRecords,
         session: Session,
         packageName: String,
         prefs: SharedPreferences,
         owner: String,
-        changes: ChangesSource,
+        changes: ChangeFeedSource,
         windowStart: Instant,
         end: Instant,
         fallbackStart: Instant,
@@ -438,7 +437,7 @@ object SyncEngine {
         // Past the clock like a bootstrap read (syncType), so a reading dated ahead of it, or
         // written since the run fixed its end, is rebuilt now and not one drain later.
         val readEnd = SyncCursors.bootstrapReadEnd(end, Instant.now())
-        val upserted = syncOne(session, packageName, prefs, "resting", WindowSource(client, start, readEnd), cutoverMs, fallbackStart, post)
+        val upserted = syncOne(session, packageName, prefs, "resting", phone.window(start, readEnd), cutoverMs, fallbackStart, post)
         return if (upserted is InstanceClient.Outcome.Ok) InstanceClient.Outcome.Ok(upserted.value || read.deletions.isNotEmpty()) else upserted
     }
 
@@ -574,7 +573,7 @@ object SyncEngine {
                 // its route would wait for a foreground read to be sent at all. A refused edit is
                 // filed then too, since the token it hides behind is only saved on success.
                 if (outcome is InstanceClient.Outcome.Ok) {
-                    RouteLedger.record(prefs, owner, seen, RouteLedger.refusalsToFile(refused, drained = source is ChangesSource))
+                    RouteLedger.record(prefs, owner, seen, RouteLedger.refusalsToFile(refused, drained = source is ChangeFeedSource))
                 }
                 return outcome
             }
@@ -1074,6 +1073,30 @@ object SyncEngine {
         fun <T : Record> batches(type: KClass<T>): suspend () -> Batch<T>?
     }
 
+    /** A change feed, which also says where the next drain starts and whether its token still counted. */
+    internal interface ChangeFeedSource : BatchSource {
+        /** The token to save once the type landed, set after the last page. */
+        val nextToken: String?
+        val expired: Boolean
+    }
+
+    /** The three questions a sync asks Health Connect, apart from the client so a JVM test can answer them. */
+    internal interface HealthRecords {
+        /** A token for every change of [type] from now on. */
+        suspend fun freshToken(type: KClass<out Record>): String
+        fun window(start: Instant, end: Instant): BatchSource
+        fun changes(token: String): ChangeFeedSource
+    }
+
+    private class PhoneRecords(private val client: HealthConnectClient) : HealthRecords {
+        override suspend fun freshToken(type: KClass<out Record>): String =
+            withContext(Dispatchers.IO) { client.getChangesToken(ChangesTokenRequest(setOf(type))) }
+
+        override fun window(start: Instant, end: Instant): BatchSource = WindowSource(client, start, end)
+
+        override fun changes(token: String): ChangeFeedSource = ChangesSource(client, token)
+    }
+
     /** Every record in [start, end), a provider page per batch, never a deletion. */
     private class WindowSource(
         private val client: HealthConnectClient,
@@ -1118,10 +1141,10 @@ object SyncEngine {
      * the last page and is the token to save once the type landed. A token Health Connect no
      * longer honours sets [expired] and ends the feed.
      */
-    private class ChangesSource(private val client: HealthConnectClient, private val token: String) : BatchSource {
-        var nextToken: String? = null
+    private class ChangesSource(private val client: HealthConnectClient, private val token: String) : ChangeFeedSource {
+        override var nextToken: String? = null
             private set
-        var expired: Boolean = false
+        override var expired: Boolean = false
             private set
 
         override fun <T : Record> batches(type: KClass<T>): suspend () -> Batch<T>? {
