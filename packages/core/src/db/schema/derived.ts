@@ -99,8 +99,9 @@ export const samples = sqliteTable('samples', {
   index('samples_person_metric_time').on(t.personRef, t.metricRef, t.utcMs),
 ])
 
-// Tier 2, rebuilt from the archive: which companion record produced which metric over what span, so
-// deleting a record by id removes exactly the samples it wrote. `sourceRef` has no foreign key
+// Tier 2, rebuilt from the archive: which companion record or named Google entry produced which metric
+// over what span, so deleting it by its id or name removes exactly the samples it wrote. `sourceRef`
+// has no foreign key
 // because dropUnreferencedSources must stay free to drop a source, and it is part of the key because
 // one record id can be re-sent under another source and the old source's rows must stay deletable.
 export const companionRecordSamples = sqliteTable('companion_record_samples', {

@@ -1,8 +1,9 @@
 ﻿import { randomUUID } from 'node:crypto'
 import type { RawArchive } from '../store/rawArchive.ts'
 import type { DataType } from './catalogue.ts'
-import { supports } from './catalogue.ts'
+import { DELETION_CHECKED_TYPES, supports } from './catalogue.ts'
 import { readEnvelope } from './envelope.ts'
+import { pointIdOf } from './pointName.ts'
 import { ConfigError, HaelanError, RateLimitedError, TransientError, httpError } from '../errors.ts'
 import type { RateLimiter } from '../sync/runJob.ts'
 
@@ -65,6 +66,18 @@ export interface ListResult {
   lastRetriedStatus: number | null
 }
 
+/** What Google says about one entry asked for by name. Only 'gone' may lead to removing it. */
+export type PointAnswer = 'present' | 'gone' | 'unclear'
+
+// Null for a body that is not JSON, which no caller can tell apart from one that says nothing.
+function parseJson(body: string): { name?: unknown, error?: { status?: unknown } } | null {
+  try {
+    return JSON.parse(body) as ReturnType<typeof parseJson>
+  } catch {
+    return null
+  }
+}
+
 export interface ClientDeps {
   fetch: typeof globalThis.fetch
   now: () => number
@@ -92,6 +105,12 @@ function retryAfterMs(header: string | null, nowMs: number): number | null {
   if (/^\d+$/.test(value)) return Math.min(Number(value) * 1000, Number.MAX_SAFE_INTEGER)
   const at = Date.parse(value)
   return Number.isNaN(at) ? null : Math.max(0, at - nowMs)
+}
+
+// Name and message only: the request URL and token stay out of the record.
+function networkError(err: unknown): TransientError {
+  const detail = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error'
+  return new TransientError(`network: ${detail}`, { cause: err })
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -195,6 +214,11 @@ export class HealthClient {
       url.searchParams.set('pageSize', String(PAGE_SIZE))
       if (pageToken) url.searchParams.set('pageToken', pageToken)
 
+      // Before the request, and before the token for it is read: an answer that arrives after the
+      // person connected another account can still be the old account's. Stamped on arrival it would
+      // count as listed by the new one, and removeDeleted would trust it. Pages are asked for one
+      // after the other, so their times keep their order.
+      const askedAtMs = this.#deps.now()
       const fetched = await this.fetchWithRetry(url, input.personId)
       const { body, status } = fetched
       // Carried out rather than discarded: the retried bodies are deliberately not archived, so
@@ -211,9 +235,11 @@ export class HealthClient {
         fetchEpisodeId,
         windowStartMs: input.windowStartMs,
         windowEndMs: input.windowEndMs,
-        fetchedAtMs: this.#deps.now(),
+        fetchedAtMs: askedAtMs,
         httpStatus: status,
         body,
+        // A type whose deletions are checked has to replay an answer that comes back.
+        deduplicate: DELETION_CHECKED_TYPES.has(t.id) ? 'window' : 'any',
       })
 
       if (status !== 200) {
@@ -275,6 +301,36 @@ export class HealthClient {
     return { payloadId: id }
   }
 
+  /**
+   * Asks for one entry by its Google name. Nothing is archived: a rebuild replays every archived
+   * 200 as a list page. A spent rate limit and a revoked connection are thrown, since they say
+   * nothing about this entry and the next one would fare no better. A body that breaks off is retried
+   * like a 5xx, and is 'unclear' when every attempt ends that way.
+   */
+  async askDataPoint(input: { personId: string, dataType: DataType, name: string }): Promise<PointAnswer> {
+    const { dataType: t, name } = input
+    const id = pointIdOf(name, t.id)
+    if (id === null) throw new ConfigError(`not a ${t.id} data point name: ${name}`)
+    const user = name.split('/')[1]!
+    const url = new URL(`${this.#deps.apiRoot ?? API_ROOT}/users/${encodeURIComponent(user)}`
+      + `/dataTypes/${t.id}/dataPoints/${encodeURIComponent(id)}`)
+
+    let fetched: { body: string, status: number }
+    try {
+      fetched = await this.fetchWithRetry(url, input.personId)
+    } catch (err) {
+      if (err instanceof TransientError && !(err instanceof RateLimitedError)) return 'unclear'
+      throw err
+    }
+
+    const body = parseJson(fetched.body)
+    if (fetched.status === 404 && body?.error?.status === 'NOT_FOUND') return 'gone'
+    if (fetched.status === 200 && typeof body?.name === 'string' && pointIdOf(body.name, t.id) === id) {
+      return 'present'
+    }
+    return 'unclear'
+  }
+
   private async fetchWithRetry(url: URL, personId: string, init?: {
     method: string, body: unknown,
   }): Promise<{
@@ -318,18 +374,29 @@ export class HealthClient {
       } catch (err) {
         // A rejection here is the network (fetch TypeError, DNS, timeout), never a verdict on
         // the day being fetched. Raised as transient so sync does not count it toward skipping
-        // the window. Name and message only: the request URL and token stay out of the record.
-        const detail = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error'
-        throw new TransientError(`network: ${detail}`, { cause: err })
+        // the window.
+        throw networkError(err)
       }
       lastStatus = res.status
-      lastBody = await res.text()
+      const retriable = res.status === 429 || res.status >= 500
+      try {
+        lastBody = await res.text()
+      } catch (err) {
+        // The connection dropped after the headers. A 429 or 5xx is retried on its status below and
+        // needs no body. Any other answer is incomplete, so it is asked for again.
+        lastBody = ''
+        if (!retriable) {
+          if (attempt === MAX_ATTEMPTS - 1) throw networkError(err)
+          retriedStatus = res.status
+          await this.#deps.sleep(this.backoffMs(attempt))
+          continue
+        }
+      }
 
       // Contract evidence, a shape or filter Google changed, only ever arrives on a terminal
       // response, so only a terminal response reaches the archive call in listDataPoints. A
       // retriable status here is transient infrastructure noise, not schema drift, and is
       // deliberately left unarchived; sync_state.last_error is its home instead.
-      const retriable = res.status === 429 || res.status >= 500
       if (!retriable) return { body: lastBody, status: lastStatus, attempts, retriedStatus }
       retriedStatus = res.status
 

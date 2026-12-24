@@ -463,10 +463,11 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
         insertSample.run(stored)
         localDates.add(localDateOf(row.utcMs, row.tzOffsetMinutes))
       }
-      // Rows without a recordId (everything Google sent) are skipped by link, so no page needs
-      // telling apart. Links are tier 2 and only the archive can bring them back. The dates of
-      // rows a move removes are not needed: tier 2 was emptied first, so this replay wrote each
-      // such row earlier and its date is in localDates already.
+      // Rows without a recordId (a point its sender did not name) are skipped by link, and a named
+      // Google point is linked as the sync links it, so no page needs telling apart. Links are
+      // tier 2 and only the archive can bring them back. The dates of rows a move removes are not
+      // needed: tier 2 was emptied first, so this replay wrote each such row earlier and its date
+      // is in localDates already.
       new CompanionRecords(tx).link(input.personId, rows, keys)
     })
     afterUnit(committed)
@@ -674,7 +675,8 @@ function planUnits(
  * window whose first page read A, then B, then A again holds one row for A, stored at the first
  * fetch, and one for B. If A and B answered the same token, the third call's continuation matches
  * B as the latest page before it, though the call began with A, whose row sits further back.
- * Nothing in the archive tells the two apart.
+ * Nothing in the archive tells the two apart. That holds for types outside DELETION_CHECKED_TYPES
+ * only: for those seven RawArchive.put archives an answer again when it returns to an earlier state.
  *
  * Only for a recorded episode, whose pages are known to be one call, and only when none of its
  * own pages is a first page: an episode that holds its own start deduplicated nothing at the
@@ -773,6 +775,8 @@ function isRollupRequest(requestParams: string): boolean {
  * archived it, and this function returns the re-fetch as only the pages it did add. That is not
  * all the call mapped, since the sync downsampled the deduplicated page together with the rest,
  * so withLeadingPages finds it again for a recorded episode and the replay maps it in front.
+ * For the types in DELETION_CHECKED_TYPES that is only an unchanged page: one that returns to an
+ * earlier state is archived again, and the once-only storage above holds for the other types.
  */
 function splitIntoEpisodes(pages: readonly ArchivedPayload[]): ArchivedPayload[][] {
   const episodes: ArchivedPayload[][] = []

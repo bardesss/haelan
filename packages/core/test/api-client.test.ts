@@ -35,6 +35,22 @@ describe('HealthClient', () => {
     expect(url.searchParams.get('filter')).toContain('heart_rate.sample_time.physical_time >=')
   })
 
+  it('archives each page with the time its request began, before the token is read', async () => {
+    let clock = 0
+    const later = <T>(value: T): T => { clock += 10; return value }
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(async () => later(page([{ a: 1 }], 'next')))
+      .mockImplementationOnce(async () => later(page([{ a: 2 }])))
+    const client = new HealthClient(
+      { accessTokenFor: async () => later('at-1') }, archive,
+      { fetch: fetchMock, now: () => clock, sleep: async () => {}, random: () => 0 },
+    )
+    const { payloadIds } = await client.listDataPoints({ personId: 'p1', dataType: dataTypeById('weight')!, ...WINDOW })
+    const listed = archive.listFor('p1')
+    expect(listed.map((row) => row.fetchedAtMs)).toEqual([0, 20])
+    expect(listed.map((row) => row.id)).toEqual(payloadIds)
+  })
+
   it('uses a plain date for the daily types, which reject a timestamp', async () => {
     const fetchMock = vi.fn().mockResolvedValue(page([]))
     const client = new HealthClient(tokens, archive, { fetch: fetchMock, now: () => 1, sleep: async () => {}, random: () => 0 })
@@ -94,6 +110,29 @@ describe('HealthClient', () => {
       'heart_rate.sample_time.physical_time >= "2026-08-18T00:00:00.000Z" AND '
       + 'heart_rate.sample_time.physical_time < "2026-08-19T00:00:00.000Z"',
     )
+  })
+
+  // Google answering A, then B, then A again for one window: what the archive holds afterwards.
+  const archivedAfterReturning = async (dataTypeId: string) => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(page([{ name: 'a' }]))
+      .mockResolvedValueOnce(page([{ name: 'b' }]))
+      .mockResolvedValueOnce(page([{ name: 'a' }]))
+    let clock = 0
+    const client = new HealthClient(tokens, archive, { fetch: fetchMock, now: () => ++clock, sleep: async () => {}, random: () => 0 })
+    for (let i = 0; i < 3; i++) {
+      await client.listDataPoints({ personId: 'p1', dataType: dataTypeById(dataTypeId)!, ...WINDOW })
+    }
+    return archive.listFor('p1').map((p) => archive.getBody('p1', p.id))
+  }
+  const answer = (name: string) => JSON.stringify({ dataPoints: [{ name }] })
+
+  it('lists a checked type so that a return to an earlier answer is archived', async () => {
+    expect(await archivedAfterReturning('weight')).toEqual([answer('a'), answer('b'), answer('a')])
+  })
+
+  it('leaves other types as they were', async () => {
+    expect(await archivedAfterReturning('heart-rate')).toEqual([answer('a'), answer('b')])
   })
 
   it('follows pagination until the token runs out', async () => {
@@ -350,6 +389,91 @@ describe('HealthClient', () => {
     expect(rows[0]!.fetchEpisodeId).not.toBe(null)
   })
 
+  describe('a body that breaks off after the headers', () => {
+    // A real Response over a stream that fails halfway, which is what a dropped connection gives.
+    const broken = (status = 200, headers?: Record<string, string>) => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode('{"dataPoints":[')) },
+      pull(controller) { controller.error(new TypeError('terminated')) },
+    }), { status, headers })
+    const setup = (fetchMock: typeof globalThis.fetch) => {
+      const slept: number[] = []
+      const client = new HealthClient(tokens, archive, {
+        fetch: fetchMock, now: () => 1, sleep: async (ms) => { slept.push(ms) }, random: () => 0,
+      })
+      return { client, slept }
+    }
+    const list = (client: HealthClient) =>
+      client.listDataPoints({ personId: 'p1', dataType: dataTypeById('steps')!, ...WINDOW })
+    const rollUp = (client: HealthClient) => client.dailyRollUpDataPoints({
+      personId: 'p1', dataType: dataTypeById('steps')!, fromLocalDate: '2026-08-01', toLocalDate: '2026-08-15',
+    })
+    const archived = () => ctx.db.select().from(rawPayloads).all()
+
+    it('is asked for again, and the retry is reported', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(broken()).mockResolvedValueOnce(page([{ a: 1 }]))
+      const { client, slept } = setup(fetchMock)
+      const result = await list(client)
+      expect(result).toMatchObject({ pointCount: 1, pagesFetched: 1, attempts: 2, lastRetriedStatus: 200 })
+      expect(slept).toEqual([500])
+      expect(archived()).toHaveLength(1)
+    })
+
+    it('is a TransientError after the last attempt, with nothing archived', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken())
+      const { client, slept } = setup(fetchMock)
+      const error = await list(client).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(TransientError)
+      expect((error as Error).message).toBe('[transient] network: TypeError: terminated')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(slept).toEqual([500, 1000, 2000, 4000])
+      expect(archived()).toHaveLength(0)
+    })
+
+    it('is asked for again on a rollup, with the same request', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(broken())
+        .mockResolvedValueOnce(new Response(JSON.stringify({ rollupDataPoints: [] }), { status: 200 }))
+      const { client } = setup(fetchMock)
+      await rollUp(client)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0])
+      expect(archived()).toHaveLength(1)
+    })
+
+    it('is a TransientError on a rollup after the last attempt', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken())
+      const { client } = setup(fetchMock)
+      await expect(rollUp(client)).rejects.toBeInstanceOf(TransientError)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(archived()).toHaveLength(0)
+    })
+
+    it('is unclear when it answers a question about one entry, after the last attempt', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken(404))
+      const { client } = setup(fetchMock)
+      expect(await client.askDataPoint({
+        personId: 'p1', dataType: dataTypeById('weight')!, name: 'users/me/dataTypes/weight/dataPoints/abc',
+      })).toBe('unclear')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    })
+
+    it('does not hide a 429: Retry-After is still waited out, and a spent budget is still a rate limit', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken(429, { 'retry-after': '7' }))
+      const { client, slept } = setup(fetchMock)
+      await expect(list(client)).rejects.toBeInstanceOf(RateLimitedError)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(slept).toEqual([7000, 7000, 7000, 7000])
+    })
+
+    it('does not hide a 5xx: the error still names the status', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => broken(503))
+      const { client } = setup(fetchMock)
+      const error = await list(client).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(TransientError)
+      expect((error as Error).message).toContain('503')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    })
+  })
+
   it('surfaces a rejected fetch as a TransientError, so an outage is never mistaken for a bad day', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'))
     const client = new HealthClient(tokens, archive, { fetch: fetchMock, now: () => 1, sleep: async () => {}, random: () => 0 })
@@ -359,6 +483,89 @@ describe('HealthClient', () => {
     expect((error as Error).message).toBe('[transient] network: TypeError: fetch failed')
     expect((error as Error).cause).toBeInstanceOf(TypeError)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  describe('askDataPoint', () => {
+    const weight = dataTypeById('weight')!
+    const name = 'users/me/dataTypes/weight/dataPoints/abc'
+    const answering = (status: number, body: unknown) => vi.fn().mockImplementation(async () =>
+      new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }))
+    const clientFor = (fetchMock: typeof globalThis.fetch) =>
+      new HealthClient(tokens, archive, { fetch: fetchMock, now: () => 1, sleep: async () => {}, random: () => 0 })
+    const ask = (fetchMock: typeof globalThis.fetch, asked = name) =>
+      clientFor(fetchMock).askDataPoint({ personId: 'p1', dataType: weight, name: asked })
+    const notFound = { error: { code: 404, status: 'NOT_FOUND' } }
+    const html = '<html><body>Not Found</body></html>'
+
+    it('gets the one entry under the api root', async () => {
+      const fetchMock = answering(200, { name })
+      await ask(fetchMock)
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(
+        'https://health.googleapis.com/v4/users/me/dataTypes/weight/dataPoints/abc')
+      expect(fetchMock.mock.calls[0]?.[1]?.method ?? 'GET').toBe('GET')
+    })
+
+    it('is present only when a 200 names the same point id', async () => {
+      expect(await ask(answering(200, { name }))).toBe('present')
+      expect(await ask(answering(200, { name: 'users/123/dataTypes/weight/dataPoints/abc' }))).toBe('present')
+      const doubtful = [
+        { name: 'users/me/dataTypes/weight/dataPoints/other' },
+        { name: 'users/me/dataTypes/height/dataPoints/abc' },
+        {}, 'null', html,
+      ]
+      for (const body of doubtful) {
+        expect(await ask(answering(200, body)), JSON.stringify(body)).toBe('unclear')
+      }
+    })
+
+    it('is gone only on a 404 whose JSON body says NOT_FOUND', async () => {
+      expect(await ask(answering(404, notFound))).toBe('gone')
+      const doubtful = [html, {}, 'null', { error: { code: 404, status: 'UNIMPLEMENTED' } }, { status: 'NOT_FOUND' }]
+      for (const body of doubtful) {
+        expect(await ask(answering(404, body)), JSON.stringify(body)).toBe('unclear')
+      }
+    })
+
+    it('is unclear on any other status, even one carrying NOT_FOUND', async () => {
+      for (const status of [400, 401, 403, 500]) {
+        expect(await ask(answering(status, notFound)), String(status)).toBe('unclear')
+      }
+    })
+
+    it('retries a 500 before calling it unclear', async () => {
+      const fetchMock = answering(500, 'sad')
+      expect(await ask(fetchMock)).toBe('unclear')
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    })
+
+    it('is unclear when the fetch itself is rejected', async () => {
+      expect(await ask(vi.fn().mockRejectedValue(new TypeError('fetch failed')))).toBe('unclear')
+    })
+
+    it('throws on a 429 that outlasts the attempts', async () => {
+      await expect(ask(answering(429, 'slow down'))).rejects.toBeInstanceOf(RateLimitedError)
+    })
+
+    it('throws on a revoked connection rather than calling it unclear', async () => {
+      const revoked = { accessTokenFor: async () => { throw new RevokedError('p1') } }
+      const client = new HealthClient(revoked, archive, { fetch: vi.fn(), now: () => 1, sleep: async () => {}, random: () => 0 })
+      await expect(client.askDataPoint({ personId: 'p1', dataType: weight, name })).rejects.toBeInstanceOf(RevokedError)
+    })
+
+    it('asks with the id escaped', async () => {
+      const fetchMock = answering(404, notFound)
+      await expect(ask(fetchMock, 'users/me/dataTypes/weight/dataPoints/a b')).rejects.toBeInstanceOf(ConfigError)
+      expect(fetchMock).not.toHaveBeenCalled()
+      await ask(fetchMock, 'users/me/dataTypes/weight/dataPoints/a:b=')
+      expect(new URL(fetchMock.mock.calls[0]?.[0] as string).pathname)
+        .toBe('/v4/users/me/dataTypes/weight/dataPoints/a%3Ab%3D')
+    })
+
+    it('archives nothing', async () => {
+      await ask(answering(200, { name }))
+      await ask(answering(404, notFound))
+      expect(ctx.db.select().from(rawPayloads).all()).toEqual([])
+    })
   })
 
   describe('rate limiting', () => {
