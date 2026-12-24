@@ -152,6 +152,13 @@ function mount(node: React.ReactNode): void {
 const annotateControl = (): HTMLButtonElement | null =>
   container!.querySelector<HTMLButtonElement>('.chart-annotate')
 
+describe('the annotate control before a tap', () => {
+  it('asks for a bar where bars are drawn', () => {
+    mount(CHARTS.find(({ name }) => name === 'BalanceBars')!.render(() => {}))
+    expect(annotateControl()?.textContent).toBe('Tap a bar to annotate')
+  })
+})
+
 describe('the annotate control names a recorded point at its own offset', () => {
   // 04:00Z taken in New York (UTC-4) is 00:00 there; the session's zone here is UTC, which would
   // name it 04:00. The control's name is describe()'s, read at the offset the chart was given.

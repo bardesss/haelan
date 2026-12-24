@@ -1375,6 +1375,7 @@
     },
     "annotate": {
       "idle": "Tap a point to annotate",
+      "idleBar": "Tap a bar to annotate",
       "point": "Annotate {{point}}"
     },
     "tableToggle": {
@@ -1868,7 +1869,7 @@
         "fat": "Fat",
         "share": "{{label}} {{share}}%",
         "caption": "share of the calories from these three",
-        "weekly": "each line: the average of every week with at least {{min}} of its 7 days logged",
+        "weekly": "each line: a week's average, from {{min}} logged days in a full week",
         "weeklyBand": "band = your usual week"
       },
       "meals": {
@@ -2451,7 +2452,8 @@
       "swim_lengths_breaststroke_strokes": "Swim strokes, breaststroke",
       "swim_lengths_butterfly_strokes": "Swim strokes, butterfly",
       "sleep_efficiency": "Sleep efficiency",
-      "sleep_nap_minutes": "Time napping",
+      "sleep_nap_minutes": "Nap time",
+      "sleep_rem_minutes": "REM sleep",
       "ecg_heart_rate": "Heart rate during an ECG"
     },
     "bests": {

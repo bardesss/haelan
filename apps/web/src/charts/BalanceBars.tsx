@@ -229,6 +229,7 @@ export function BalanceBars({
   const { host, style, tap } = useChart(build, height, onPointClick ? { onClick, describe } : undefined)
   return (
     <ChartFigure label={label} host={host} style={style} tap={tap}
+      tapWords={{ idle: t('charts.annotate.idleBar'), named: (point) => t('charts.annotate.point', { point }) }}
       table={{
         columns: [t('charts.columns.date'), unit, t('charts.columns.note')],
         rows: dayTableRows({ values, labels, excluded, annotations, format, t }),

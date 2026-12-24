@@ -1375,6 +1375,7 @@
     },
     "annotate": {
       "idle": "Tik een punt aan om te annoteren",
+      "idleBar": "Tik een balk aan om te annoteren",
       "point": "{{point}} annoteren"
     },
     "tableToggle": {
@@ -1868,7 +1869,7 @@
         "fat": "Vet",
         "share": "{{label}} {{share}}%",
         "caption": "aandeel in de calorieën van deze drie",
-        "weekly": "elk lijntje: het gemiddelde van elke week met minstens {{min}} van de 7 dagen gelogd",
+        "weekly": "elk lijntje: het gemiddelde van een week, vanaf {{min}} gelogde dagen in een volle week",
         "weeklyBand": "band = je gebruikelijke week"
       },
       "meals": {
@@ -2426,14 +2427,14 @@
       "vitamin_d": "Vitamine D",
       "vitamin_k": "Vitamine K",
       "active_minutes_light": "Actieve minuten, licht",
-      "active_minutes_moderate": "Actieve minuten, matig",
+      "active_minutes_moderate": "Actieve minuten, gemiddeld",
       "active_minutes_vigorous": "Actieve minuten, intensief",
       "active_zone_minutes_fat_burn": "Actieve zoneminuten, vetverbranding",
       "active_zone_minutes_cardio": "Actieve zoneminuten, cardio",
       "active_zone_minutes_peak": "Actieve zoneminuten, piek",
-      "active_minutes_light_peak": "Lichte activiteit in de piekzone",
-      "active_minutes_moderate_peak": "Matige activiteit in de piekzone",
-      "active_minutes_vigorous_peak": "Intensieve activiteit in de piekzone",
+      "active_minutes_light_peak": "Actieve minuten in de piekzone, licht",
+      "active_minutes_moderate_peak": "Actieve minuten in de piekzone, gemiddeld",
+      "active_minutes_vigorous_peak": "Actieve minuten in de piekzone, intensief",
       "heart_rate_zone_light_max_bpm": "Bovengrens van de lichte hartslagzone",
       "heart_rate_zone_moderate_max_bpm": "Bovengrens van de matige hartslagzone",
       "heart_rate_zone_vigorous_max_bpm": "Bovengrens van de intensieve hartslagzone",
@@ -2451,7 +2452,8 @@
       "swim_lengths_breaststroke_strokes": "Zwemslagen, schoolslag",
       "swim_lengths_butterfly_strokes": "Zwemslagen, vlinderslag",
       "sleep_efficiency": "Slaapefficiëntie",
-      "sleep_nap_minutes": "Tijd in dutjes",
+      "sleep_nap_minutes": "Duur van dutjes",
+      "sleep_rem_minutes": "Remslaap",
       "ecg_heart_rate": "Hartslag tijdens een ECG"
     },
     "bests": {

@@ -14,11 +14,10 @@ import { METRICS } from '../derive/metrics.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { readFoodDays, readFoodValues } from './foodDays.ts'
 import type { FoodDays, FoodDayState } from './foodDays.ts'
-import { INSIGHT_MIN_DAY_FRACTION } from './insights.ts'
 import { countedValues, LOGGED_DAYS, mealValues, sharesOf, weekBars } from './loggedDays.ts'
 import { minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
-import { highOf } from './periodFigure.ts'
+import { blockMinDays, highOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh } from './periodFigure.ts'
 import { orNull, periodChanges, periodHeader, readPoints, readSpan, shown, valuesFigure } from './periodRead.ts'
 
@@ -143,7 +142,7 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
     lastLogged: q.lastIntakeDate({ to: today, source }),
     method: {
       windowDays: LOGGED_DAYS.windowDays, minDays: LOGGED_DAYS.minDays, share: LOGGED_DAYS.share,
-      weekMinDays: LOGGED_DAYS.weekMinDays, weekStripMinDays: Math.ceil(7 * INSIGHT_MIN_DAY_FRACTION),
+      weekMinDays: LOGGED_DAYS.weekMinDays, weekStripMinDays: blockMinDays(7),
     },
   }
 }

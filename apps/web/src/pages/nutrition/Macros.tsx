@@ -34,11 +34,12 @@ export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'm
   const shared = PARTS.some((part) => shares[part] > 0)
   const banded = rows.some(({ strip }) => strip?.bands !== undefined)
   const weekly = macros.protein.weekly !== null
-  // A strip's week needs more days than a bar's over it, so it says how many, band or not.
-  const stripCaption = weekly ? [
-    rows.some(({ strip }) => strip !== undefined) ? t('nutrition.period.macros.weekly', { min: method.weekStripMinDays }) : null,
-    banded ? t('nutrition.period.macros.weeklyBand') : null,
-  ].filter((said) => said !== null).join(SEPARATOR) : banded ? t('health.period.lines.daily', { period: thisPeriod(range, t) }) : ''
+  const drawn = rows.some(({ strip }) => strip !== undefined)
+  const stripCaption: string[] = []
+  // Said without a band too: a strip can skip a week that has a bar above it.
+  if (weekly && drawn) stripCaption.push(t('nutrition.period.macros.weekly', { min: method.weekStripMinDays }))
+  if (weekly && banded) stripCaption.push(t('nutrition.period.macros.weeklyBand'))
+  if (!weekly && banded) stripCaption.push(t('health.period.lines.daily', { period: thisPeriod(range, t) }))
   const template = (column: (share: number) => string) => ({ gridTemplateColumns: PARTS.map((part) => column(shares[part])).join(' ') })
   const caption = [
     shared ? t('nutrition.period.macros.caption') : null,
@@ -65,7 +66,7 @@ export function Macros({ data }: { data: Pick<NutritionPeriodData, 'period' | 'm
             verdict={rowVerdict(figure, language, t)} judged={null} standing={null} band={figure.usual} mark={figure.value} strip={strip} />
         ))}
       </FigureRows>
-      {stripCaption !== '' && <p className="dash-caption">{stripCaption}</p>}
+      {stripCaption.length > 0 && <p className="dash-caption">{stripCaption.join(SEPARATOR)}</p>}
     </Card>
   )
 }

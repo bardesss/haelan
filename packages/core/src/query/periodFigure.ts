@@ -85,13 +85,16 @@ export interface PeriodFigureInput {
   weekly?: boolean
 }
 
-/** The mean of the values in a span up to lastDay; a mean only when 70% of those dates carry one. */
+/** The fewest of `days` dates that need a value before blockMean gives a mean: 70%. */
+export const blockMinDays = (days: number): number => Math.ceil(days * INSIGHT_MIN_DAY_FRACTION)
+
+/** The mean of the values in a span up to lastDay, or none under blockMinDays of its dates. */
 export function blockMean(values: ReadonlyMap<string, number>, span: DateSpan, lastDay: string): { mean: number | null, days: number } {
   const to = minDate(span.to, lastDay)
   if (to < span.from) return { mean: null, days: 0 }
   const dates = datesIn({ from: span.from, to })
   const present = dates.flatMap((d) => { const v = values.get(d); return v === undefined ? [] : [v] })
-  if (present.length === 0 || present.length / dates.length < INSIGHT_MIN_DAY_FRACTION) return { mean: null, days: present.length }
+  if (present.length === 0 || present.length < blockMinDays(dates.length)) return { mean: null, days: present.length }
   return { mean: present.reduce((s, v) => s + v, 0) / present.length, days: present.length }
 }
 

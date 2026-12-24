@@ -144,9 +144,9 @@ describe('protein, carbs and fat', () => {
 
   it('names the band of its strips by the range, and only while one is drawn', () => {
     draw(<Macros data={NUTRITION_QUARTER} />)
-    expect(seen('.dash-caption').at(-1)).toBe('each line: the average of every week with at least 5 of its 7 days logged · band = your usual week')
+    expect(seen('.dash-caption').at(-1)).toBe('each line: a week\'s average, from 5 logged days in a full week · band = your usual week')
     draw(<Macros data={NUTRITION_QUARTER} />, 'nl')
-    expect(seen('.dash-caption').at(-1)).toBe('elk lijntje: het gemiddelde van elke week met minstens 5 van de 7 dagen gelogd · band = je gebruikelijke week')
+    expect(seen('.dash-caption').at(-1)).toBe('elk lijntje: het gemiddelde van een week, vanaf 5 gelogde dagen in een volle week · band = je gebruikelijke week')
     const { macros } = NUTRITION_MONTH
     const unshaded = (figure: PeriodFigure): PeriodFigure => ({ ...figure, daily: figure.daily.map((day) => ({ ...day, band: null })) })
     draw(<Macros data={{ ...MONTH, macros: { ...macros, protein: unshaded(macros.protein), carbs: unshaded(macros.carbs), fat: unshaded(macros.fat) } }} />)
@@ -160,7 +160,7 @@ describe('protein, carbs and fat', () => {
       ...NUTRITION_QUARTER, method: { ...method, weekStripMinDays: 6 },
       macros: { ...macros, protein: unshaded(macros.protein), carbs: unshaded(macros.carbs), fat: unshaded(macros.fat) },
     }} />)
-    expect(seen('.dash-caption').at(-1)).toBe('each line: the average of every week with at least 6 of its 7 days logged')
+    expect(seen('.dash-caption').at(-1)).toBe('each line: a week\'s average, from 6 logged days in a full week')
   })
 
   it('keeps every strip\'s arrays through a render that changes nothing', () => {

@@ -149,7 +149,9 @@ describe('nutritionPeriod: calories', () => {
     eatDaily('2026-08-03', '2026-08-05', 2100)
     eatDaily('2026-08-10', '2026-08-14', 2200)
     eatDaily('2026-08-17', '2026-08-18', 2300)
-    const { figure, weeks } = read('3months', AUGUST).calories!
+    eatDaily('2026-08-24', '2026-08-27', 2400)
+    const { calories, method } = read('3months', AUGUST)
+    const { figure, weeks } = calories!
     const bar = (from: string) => weeks!.find((w) => w.from === from)
     expect(bar('2026-08-03')).toEqual({ from: '2026-08-03', to: '2026-08-09', value: 2100, days: 3 })
     expect(bar('2026-08-10')).toMatchObject({ value: 2200, days: 5 })
@@ -157,6 +159,9 @@ describe('nutritionPeriod: calories', () => {
     const judged = (from: string) => figure.weekly!.find((w) => w.from === from)
     expect(judged('2026-08-03')).toMatchObject({ value: null, standing: null })
     expect(judged('2026-08-10')).toMatchObject({ value: 2200, standing: 'above', judged: null })
+    // What the page's caption says: one day short is a gap, that many is drawn.
+    expect(judged('2026-08-24')).toMatchObject({ value: null, days: method.weekStripMinDays - 1 })
+    expect(judged('2026-08-10')!.days).toBe(method.weekStripMinDays)
   })
 
   it("places last year on this year's dates past 29 February", () => {
