@@ -354,12 +354,11 @@ function SourceNameRow({ source, today }: { source: NamedSourceWithActivity, tod
           needs no line: its last reading is yesterday and saying so is noise on every row. */}
       {!source.reportingNow && (
         <span className="source-name-stale">
-          {/* `stale` is a verdict and `unjudged` is the absence of one, and the difference is the
-              whole reason the rule has a history gate: a source with too little history to have
-              a cadence must not be called stale, because nothing supports the claim. Grouping
-              them together under one line read the same for a dead watch and a two-day app.
-              With enough history and still no verdict it only ever sent food and drinks
-              (query/sourceActivity.ts), which is somebody who stopped logging. */}
+          {/* `stale` is a verdict and `unjudged` is the absence of one, which has two causes. A
+              source with too little history to have a cadence must not be called stale, because
+              nothing supports the claim: one line for both read the same for a dead watch and a
+              two-day app. A source with enough history and still no verdict only ever sent food
+              and drinks (query/sourceActivity.ts), so it did not break, somebody stopped logging. */}
           {source.lastReportedDate === null
             ? t('settings.sourceNames.neverReported')
             : t(source.status === 'stale'

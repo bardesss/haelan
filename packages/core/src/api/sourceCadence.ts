@@ -32,7 +32,8 @@ export const STALE_GAP_MULTIPLIER = 4
 export const STALE_FLOOR_DAYS = 14
 
 /**
- * How long a source with no cadence must be silent before a surface stops listing it as live.
+ * How long an unjudged source must be silent before a surface stops listing it as live: one with
+ * no cadence, or one that has a cadence but only sent food and drinks (`withoutVerdict`).
  *
  * The one arbitrary number here. It is a display choice rather than a verdict - such a source is
  * never called stale, because nothing about it supports the claim - and it hides nothing.

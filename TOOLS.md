@@ -77,7 +77,7 @@ There is deliberately no tool that lists the household. A session is bound to on
     - **truncated** (boolean)
   - **kind** ('device' | 'app' | 'manual')
   - **lastReportedDate** (string, nullable)
-  - **status** ('reporting' | 'stale' | 'unjudged', nullable)
+  - **status** ('reporting' | 'stale' | 'unjudged', nullable) — `stale` stopped reporting. `unjudged` is no verdict: too little history to judge, or a source that only sent food and drinks and went quiet, which is somebody not logging.
 
 ### list_metrics
 

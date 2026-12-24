@@ -237,6 +237,18 @@ describe('the projection', () => {
     expect(readFileSync(join(dir, 'alice.db')).includes('Lentil soup')).toBe(false)
   })
 
+  it('leaves out the attrs of a food entry it cannot read, and still copies the rest', () => {
+    test.db.insert(schema.sessions).values({
+      id: 'alice-food', personId: 'alice', sourceId: 'alice-watch', kind: 'food', externalId: 'alice-food',
+      startMs: NINE_AM, startOffsetMinutes: 0, endMs: NINE_AM + 60_000, endOffsetMinutes: 0,
+      localDate: '2026-08-01', attrs: '{"name":"Lentil soup",', rawPayloadId: null,
+    }).run()
+    const { db, close } = openProjection('alice')
+    const rows = db.prepare('SELECT id, attrs FROM sessions ORDER BY id').all()
+    close()
+    expect(rows).toEqual([{ id: 'alice-food', attrs: null }, { id: 'alice-run', attrs: '{"a":1}' }])
+  })
+
   it('overwrites rather than appending when the same path is written twice', () => {
     const path = join(dir, 'twice.db')
     new PersonQuery(test.db, 'alice').writeProjection(path)

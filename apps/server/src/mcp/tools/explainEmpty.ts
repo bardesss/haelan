@@ -176,8 +176,8 @@ const LINKS: Record<EmptyLink, Link> = {
     if (excluded.includes(metric)) {
       return `${metric} on ${localDate} was excluded by hand, so no reading was kept for that day.`
     }
-    // Derivation drops more than the metric named (deriveDay.ts), so the ones that took this along
-    // are what the person excluded and can put back.
+    // Excluding calories, an activity level or the peak zone minutes drops further rows by name.
+    // Not covered: cardio_load_edwards, which goes missing because its excluded inputs did.
     const takenBy = excluded.filter((m) => expandFoodExclusions(expandBandExclusions(new Set([m]))).has(metric))
     if (takenBy.length === 0) return null
     return `${takenBy.join(' and ')} on ${localDate} ${takenBy.length === 1 ? 'was' : 'were'} excluded by hand, `

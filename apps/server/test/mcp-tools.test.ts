@@ -1246,6 +1246,7 @@ describe('food names', () => {
 
   it('says in the description of sql_query that the name is left out', () => {
     expect(tool('sql_query').description).toContain('kind `food`')
+    expect(tool('sql_query').description).toContain('not the food\'s name, which is left out')
   })
 })
 

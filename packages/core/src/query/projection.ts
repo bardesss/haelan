@@ -36,7 +36,9 @@ export const PROJECTION_TABLES = [
  * column that can only ever join to nothing is a trap.
  *
  * **A food's name left out of `attrs`.** What somebody ate is more personal than how much, and the
- * amounts and the meal answer what a query asks. `sql_query`'s description says it is missing.
+ * amounts and the meal answer what a query asks. `sql_query`'s description says it is missing. Attrs that
+ * cannot be read become null: json_remove would throw and fail every query, and the raw text could
+ * hold the name.
  */
 const DDL = `
 CREATE TABLE daily (
@@ -130,7 +132,8 @@ export function writeProjection(db: DbOrTx, personId: string, destPath: string):
       // One extra clause is the whole cost of not relying on it.
       out.prepare(`INSERT INTO sessions SELECT s.id, src.display_name, s.kind, s.external_id,
         s.start_ms, s.start_offset_minutes, s.end_ms, s.end_offset_minutes, s.local_date,
-        CASE WHEN s.kind = 'food' THEN json_remove(s.attrs, '$.name') ELSE s.attrs END
+        CASE WHEN s.kind <> 'food' THEN s.attrs
+          WHEN json_valid(s.attrs) THEN json_remove(s.attrs, '$.name') ELSE NULL END
         FROM live.sessions s LEFT JOIN live.sources src ON src.id = s.source_id AND src.person_id = ?
         WHERE s.person_id = ?`).run(personId, personId)
       out.prepare(`INSERT INTO session_segments SELECT g.id, g.session_id, g.stage, g.start_ms, g.end_ms
