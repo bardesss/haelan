@@ -81,16 +81,46 @@ describe('RawArchive', () => {
     expect(archive.getBody('p1', next.id)).toBe(body)
   })
 
+  it.each(['any', 'window', 'latest'] as const)('stores a good answer again when the row that has it is damaged, once, under %s', (deduplicate) => {
+    const damage = (id: string) => db.update(rawPayloads).set({ bodyGzip: Buffer.from('not gzip') }).where(eq(rawPayloads.id, id)).run()
+    const put = (fetchedAtMs: number) => archive.put({ ...base, body, fetchedAtMs, deduplicate })
+    const first = put(10)
+    archive.repeat({ personId: 'p1', payloadId: first.id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    damage(first.id)
+    const second = put(30)
+    expect(second.deduplicated).toBe(false)
+    expect(archive.getBody('p1', second.id)).toBe(body)
+    expect(put(40)).toEqual({ id: second.id, deduplicated: true })
+    damage(second.id)
+    const third = put(50)
+    expect(third.deduplicated).toBe(false)
+    expect(put(60)).toEqual({ id: third.id, deduplicated: true })
+  })
+
+  it.each(['window', 'latest'] as const)('takes the last stored answer as the newest, also when the clock went back, under %s', (deduplicate) => {
+    const put = (b: string, fetchedAtMs: number) => archive.put({ ...base, body: b, fetchedAtMs, deduplicate })
+    put(body, 100)
+    const { id } = put('{"b":1}', 10)
+    expect(put('{"b":1}', 11)).toEqual({ id, deduplicated: true })
+  })
+
+  it('does not read the body of another person through a repeat', () => {
+    db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+    const theirs = archive.put({ ...base, personId: 'p2', body, fetchedAtMs: 10 }).id
+    const mine = archive.put({ ...base, body: '{"b":1}', fetchedAtMs: 10 }).id
+    const again = archive.repeat({ personId: 'p1', payloadId: mine, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    db.update(rawPayloads).set({ requestParams: JSON.stringify({ repeats: theirs }) }).where(eq(rawPayloads.id, again)).run()
+    expect(() => archive.getBody('p1', again)).toThrow(/not found for person p1/)
+  })
+
   it('knows whether an answer is still the newest to its request', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
     const page = archive.put({ ...base, requestParams: { filter: 'x', pageToken: 't' }, body: '{"b":1}', fetchedAtMs: 15 })
-    expect(archive.isNewestAnswer('p1', id, 15)).toBe(true)
-    // Stored while the clock was ahead of what it says now.
-    expect(archive.isNewestAnswer('p1', id, 9)).toBe(false)
+    expect(archive.isNewestAnswer('p1', id)).toBe(true)
     const other = archive.put({ ...base, body: '{"dataPoints":[],"c":1}', fetchedAtMs: 20 })
-    expect(archive.isNewestAnswer('p1', id, 25)).toBe(false)
+    expect(archive.isNewestAnswer('p1', id)).toBe(false)
     archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 30, fetchEpisodeId: 'two' })
-    expect([id, other.id, page.id].map((row) => archive.isNewestAnswer('p1', row, 30))).toEqual([true, false, true])
+    expect([id, other.id, page.id].map((row) => archive.isNewestAnswer('p1', row))).toEqual([true, false, true])
   })
 
   it('notes which deletions a write ended, and does not copy the note along', () => {

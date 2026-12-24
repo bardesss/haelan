@@ -159,9 +159,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         })
       }
 
-      const fetchedPages = listed.payloadIds.map((id) => ({
-        body: deps.archive.getBody(input.personId, id), rawPayloadId: id,
-      }))
+      const fetchedPages = listed.payloadIds.map((id, i) => ({ body: listed.bodies[i]!, rawPayloadId: id }))
       // Read before the write, so a name counts as listed even when writing its window throws.
       const names = namesIn(fetchedPages)
       for (const name of names) input.seen?.names.add(name)

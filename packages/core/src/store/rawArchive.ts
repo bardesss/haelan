@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm'
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { credentials, rawPayloads } from '../db/schema/index.ts'
@@ -27,8 +27,9 @@ export interface PutInput {
    * newest row of the same person, data type and requestParams `source` and `dataSource`, and
    * otherwise archives the body as a row of its own. For a companion upload carrying record ids,
    * where a later upload can move a record and an identical one can move it back: replay
-   * applies each row once, at its own place in fetch order, so a move back deduplicated onto an
-   * older row would never be replayed. An identical re-send of the newest body still deduplicates.
+   * applies each row once, at its own place in the order they were stored, so a move back
+   * deduplicated onto an older row would never be replayed. An identical re-send of the newest body
+   * still deduplicates.
    * When it changes a reading all the same, because Google or a deletion came between, the caller
    * stores it with `repeat`.
    *
@@ -43,6 +44,10 @@ export interface PutInput {
   deduplicate?: 'any' | 'latest' | 'window'
 }
 
+/**
+ * `deduplicated` means the row at `id` was there already and holds this body. That is checked by
+ * reading it: an answer deduplicated onto a damaged row would be lost.
+ */
 export interface PutResult { id: string, deduplicated: boolean }
 
 /**
@@ -132,6 +137,12 @@ const stringParam = (input: PutInput, key: string): string | null => {
   return typeof value === 'string' ? value : null
 }
 
+/** What put needs of the newest row it compares an answer with. */
+const LATEST = {
+  id: rawPayloads.id, ref: rawPayloads.ref, bodyHash: rawPayloads.bodyHash, requestParams: rawPayloads.requestParams,
+  windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs,
+}
+
 export class RawArchive {
   readonly #db: DbOrTx
 
@@ -139,12 +150,14 @@ export class RawArchive {
 
   put(input: PutInput): PutResult {
     const id = randomUUID()
-    const contentHash = createHash('sha256').update(input.body).digest('hex')
+    const body = Buffer.from(input.body, 'utf8')
+    const contentHash = createHash('sha256').update(body).digest('hex')
     let bodyHash = contentHash
     if (input.deduplicate === 'latest' || (input.deduplicate === 'window' && input.httpStatus === 200)) {
       const latest = input.deduplicate === 'latest' ? this.#latestOfSource(input) : this.#latestOfWindow(input)
       if (latest && this.#contentHashOf(latest) === contentHash
-        && latest.windowStartMs === input.windowStartMs && latest.windowEndMs === input.windowEndMs) {
+        && latest.windowStartMs === input.windowStartMs && latest.windowEndMs === input.windowEndMs
+        && this.#holds(answerRowOf(latest), body)) {
         return { id: latest.id, deduplicated: true }
       }
       // Nothing outside put reads body_hash, so a row that must not be deduplicated onto an
@@ -157,7 +170,7 @@ export class RawArchive {
     // share the file) could both pass a prior select and then have the second insert throw. The
     // trailing re-fetch window means this path is hot, so a lost race must resolve to dedup, not
     // a crash.
-    const result = this.#db.insert(rawPayloads).values({
+    const row = {
       id,
       personId: input.personId,
       dataType: input.dataType,
@@ -167,10 +180,11 @@ export class RawArchive {
       windowEndMs: input.windowEndMs,
       fetchedAtMs: input.fetchedAtMs,
       httpStatus: input.httpStatus,
-      bodyGzip: gzipSync(Buffer.from(input.body, 'utf8')),
+      bodyGzip: gzipSync(body),
       bodyHash,
-      bodyBytes: Buffer.byteLength(input.body, 'utf8'),
-    }).onConflictDoNothing({
+      bodyBytes: body.length,
+    }
+    const result = this.#db.insert(rawPayloads).values(row).onConflictDoNothing({
       // fetchEpisodeId is deliberately absent from this target. Every episode has an id of its
       // own, so keying on it would end deduplication outright and archive the unchanged trailing
       // window again on every run. A conflicting body therefore keeps the episode that first
@@ -192,7 +206,31 @@ export class RawArchive {
       eq(rawPayloads.windowEndMs, input.windowEndMs),
     )).get()
     if (!existing) throw new TransientError('insert conflicted but no existing row found')
-    return { id: existing.id, deduplicated: true }
+    if (this.#holds(existing.id, body)) return { id: existing.id, deduplicated: true }
+
+    // Its body is damaged, and nobody would ever read this answer there. It is stored whole beside it,
+    // unless an earlier call did so already.
+    const whole = this.#db.select({ id: rawPayloads.id }).from(rawPayloads).where(and(
+      eq(rawPayloads.personId, input.personId),
+      eq(rawPayloads.dataType, input.dataType),
+      gt(rawPayloads.bodyHash, `${contentHash}:`), lt(rawPayloads.bodyHash, `${contentHash};`),
+      eq(rawPayloads.windowStartMs, input.windowStartMs),
+      eq(rawPayloads.windowEndMs, input.windowEndMs),
+    )).all().find((other) => this.#holds(other.id, body))
+    if (whole) return { id: whole.id, deduplicated: true }
+    this.#db.insert(rawPayloads).values({ ...row, bodyHash: `${contentHash}:${id}` }).run()
+    return { id, deduplicated: false }
+  }
+
+  /** Whether a row can still be read and holds exactly this body. */
+  #holds(id: string, body: Buffer): boolean {
+    const row = this.#db.select({ bodyGzip: rawPayloads.bodyGzip }).from(rawPayloads).where(eq(rawPayloads.id, id)).get()
+    if (!row) return false
+    try {
+      return gunzipSync(row.bodyGzip).equals(body)
+    } catch {
+      return false
+    }
   }
 
   /**
@@ -228,9 +266,9 @@ export class RawArchive {
   /**
    * Whether the newest answer to the request that archived `payloadId` is the answer it holds. A
    * replay that looks for a page the archive did not store again takes the newest one, so only then
-   * does it find this one. A newest one from after `atMs`, when the clock was ahead, is not found.
+   * does it find this one.
    */
-  isNewestAnswer(personId: string, payloadId: string, atMs: number): boolean {
+  isNewestAnswer(personId: string, payloadId: string): boolean {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, payloadId), eq(rawPayloads.personId, personId))).get()
     if (!row) return false
@@ -239,7 +277,7 @@ export class RawArchive {
       sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.pageToken')
         IS json_extract(${row.requestParams}, '$.pageToken')`,
     ))
-    return newest !== undefined && newest.fetchedAtMs <= atMs && answerRowOf(newest) === answerRowOf(row)
+    return newest !== undefined && answerRowOf(newest) === answerRowOf(row)
   }
 
   /** The hash of the answer a row holds, or undefined when it repeats a row that is gone. */
@@ -257,15 +295,33 @@ export class RawArchive {
       .where(and(eq(rawPayloads.id, id), eq(rawPayloads.personId, personId))).run()
   }
 
-  /** The row listFor would list last among `input`'s person, data type, source and data source. */
+  /**
+   * The row stored last among `input`'s person, data type, source and data source.
+   *
+   * No index has these in the order they were stored, and sorting every upload of a type for each new
+   * one gets slow. So the index on the fetch time finds the latest by that time first. Only a row that
+   * was stored after it can be the answer instead, which happens once the clock went back.
+   */
   #latestOfSource(input: PutInput) {
-    return this.#latestMatching(input, sql`json_valid(${rawPayloads.requestParams})
+    const sameSource = sql`json_valid(${rawPayloads.requestParams})
       AND json_extract(${rawPayloads.requestParams}, '$.source') IS ${stringParam(input, 'source')}
-      AND json_extract(${rawPayloads.requestParams}, '$.dataSource') IS ${stringParam(input, 'dataSource')}`)
+      AND json_extract(${rawPayloads.requestParams}, '$.dataSource') IS ${stringParam(input, 'dataSource')}`
+    const byTime = this.#matching(input, sameSource)
+      .orderBy(desc(rawPayloads.fetchedAtMs), desc(rawPayloads.id)).limit(1).get()
+    if (!byTime) return undefined
+    // The unary plus keeps SQLite off the person's index, which would read every row of the type.
+    const storedLater = this.#db.select(LATEST).from(rawPayloads).where(and(
+      gt(rawPayloads.ref, byTime.ref),
+      sql`+${rawPayloads.personId} = ${input.personId}`,
+      sql`+${rawPayloads.dataType} = ${input.dataType}`,
+      eq(rawPayloads.httpStatus, 200),
+      sameSource,
+    )).orderBy(desc(rawPayloads.ref)).limit(1).get()
+    return storedLater ?? byTime
   }
 
   /**
-   * The row listFor would list last among `input`'s person, data type, window and page token, of
+   * The row stored last among `input`'s person, data type, window and page token, of
    * those fetched since the person last connected. No credentials row leaves nothing out.
    */
   #latestOfWindow(input: PutInput) {
@@ -279,16 +335,18 @@ export class RawArchive {
     ))
   }
 
+  /** The one stored last. Sorts what matches, so only for a `narrowing` to one window. */
   #latestMatching(input: Pick<PutInput, 'personId' | 'dataType'>, narrowing: SQL | undefined) {
-    return this.#db.select({
-      id: rawPayloads.id, bodyHash: rawPayloads.bodyHash, requestParams: rawPayloads.requestParams,
-      windowStartMs: rawPayloads.windowStartMs, windowEndMs: rawPayloads.windowEndMs, fetchedAtMs: rawPayloads.fetchedAtMs,
-    }).from(rawPayloads).where(and(
+    return this.#matching(input, narrowing).orderBy(sql`+${rawPayloads.ref} desc`).limit(1).get()
+  }
+
+  #matching(input: Pick<PutInput, 'personId' | 'dataType'>, narrowing: SQL | undefined) {
+    return this.#db.select(LATEST).from(rawPayloads).where(and(
       eq(rawPayloads.personId, input.personId),
       eq(rawPayloads.dataType, input.dataType),
       eq(rawPayloads.httpStatus, 200),
       narrowing,
-    )).orderBy(desc(rawPayloads.fetchedAtMs), desc(rawPayloads.id)).limit(1).get()
+    ))
   }
 
   /**
