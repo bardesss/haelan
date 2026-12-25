@@ -469,6 +469,19 @@ describe('of an answer that is not what the live data has, the first rebuild kee
     staysAs(['0 2026-08-17T06:00 80000', '0 2026-08-17T07:00 71000'])
   })
 
+  it('a reading on a second page, and what the phone has where the first page was', async () => {
+    open('weight')
+    h.google.pageSize = 1
+    h.googleHasUnnamed({ at: MONDAY, value: 80_000 })
+    h.googleHasUnnamed({ at: LATER, value: 70_000 })
+    await h.sync()
+    h.upload([['a', { at: LATER, value: 70_000 }]])
+    h.phoneDeletes('a')
+    await h.sync()
+    h.upload([['b', { at: MONDAY, value: 81_000 }]])
+    staysAs(['0 2026-08-17T06:00 81000', '0 2026-08-17T07:00 70000'])
+  })
+
   it('a reading without a name beside an entry that moved', async () => {
     open('weight')
     h.googleHas('g', { at: LATER, value: 70_000 })
@@ -531,6 +544,7 @@ describe('of an answer that is not what the live data has, the first rebuild kee
     upgraded()
     // With the value the phone has for the entry that is left.
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 80000'])
+    expect(notes()).toHaveLength(1)
     h.moveClock(3_600_000)
     h.expectRebuildEqualsLive()
   })
@@ -557,6 +571,84 @@ describe('of an answer that is not what the live data has, the first rebuild kee
     await h.sync()
     staysAs(['0 2026-08-17T06:00 80000'])
   })
+})
+
+it('the first sync after an upgrade brings back an entry that Google moved and moved back', async () => {
+  open('weight')
+  for (const at of [MONDAY, TUESDAY, MONDAY]) {
+    h.googleHas('g', { at, value: 80_000 })
+    await h.sync()
+  }
+  h.asBefore227()
+  upgraded()
+  // The live data shows both places when Google only moved it, and also when it was deleted after that.
+  expect(notes()).toEqual([])
+  await h.sync()
+  expect(h.readings()).toEqual(['0 2026-08-17T06:00 80000'])
+  h.expectRebuildEqualsLive()
+})
+
+it('a noted heart rate of an ECG brings nothing else of its answer back', () => {
+  open('weight')
+  const ecg = (hour: string, beatsPerMinuteAvg: string, resultClassification: string) => ({
+    name: `users/me/dataTypes/electrocardiogram/dataPoints/${hour}`,
+    dataSource: { platform: 'FITBIT', recordingMethod: 'ACTIVELY_MEASURED' },
+    electrocardiogram: {
+      interval: {
+        startTime: `2026-08-17T${hour}:00:00Z`, startUtcOffset: '0s', endTime: `2026-08-17T${hour}:00:30Z`, endUtcOffset: '0s',
+      },
+      beatsPerMinuteAvg, resultClassification,
+    },
+  })
+  const stored = () => [
+    h.db.$client.prepare('select utc_ms, value from samples order by utc_ms').all(),
+    h.db.$client.prepare('select started_at_ms, value from observations order by started_at_ms').all(),
+    h.db.$client.prepare('select start_ms from sessions order by start_ms').all(),
+  ]
+  const archive = new RawArchive(h.db)
+  const put = (start: string, points: unknown[]) => archive.put({
+    personId: h.personId, dataType: 'electrocardiogram', requestParams: { filter: 'f', pageToken: null },
+    windowStartMs: Date.parse(start), windowEndMs: Date.parse(start) + 86_400_000, fetchedAtMs: h.now(),
+    fetchEpisodeId: `${start} ${JSON.stringify(points).length} ${archive.listFor(h.personId).length}`, httpStatus: 200,
+    body: JSON.stringify({ dataPoints: points }),
+  })
+  const first = put('2026-08-16T22:00:00Z', [ecg('06', '60', 'NORMAL'), ecg('07', '70', 'INCONCLUSIVE')])
+  put('2026-08-16T22:00:00Z', [ecg('06', '61', 'NORMAL'), ecg('07', '70', 'INCONCLUSIVE')])
+  put('2026-08-15T22:00:00Z', [ecg('07', '70', 'ATRIAL_FIBRILLATION')])
+  h.rebuild()
+  // Google came back to 60, which 2.26.0 wrote and did not archive.
+  h.db.$client.prepare(`update samples set value = 60, raw_payload_ref = (select ref from raw_payloads where id = ?)
+    where value = 61`).run(first.id)
+  const live = stored()
+  expect(JSON.stringify(live)).toContain('ATRIAL_FIBRILLATION')
+  expect(JSON.stringify(live)).not.toContain('INCONCLUSIVE')
+  h.db.update(people).set({ builtMappingVersion: 6 }).run()
+  upgraded()
+  expect(notes()).toHaveLength(1)
+  expect(stored()).toEqual(live)
+  h.rebuild()
+  expect(stored()).toEqual(live)
+})
+
+it('prepares no more statements for many missing readings than for a few', () => {
+  const preparedFor = (count: number): number => {
+    open('weight')
+    const entries = (day: string) => Array.from({ length: count }, (_, i) =>
+      [`r${i}`, { at: `${day}T06:${String(i).padStart(2, '0')}:00Z`, value: 80_000 }] as Parameters<typeof h.upload>[0][number])
+    h.upload(entries('2026-08-17'))
+    h.upload(entries('2026-08-18'))
+    h.upload(entries('2026-08-17'))
+    h.asBefore227({ sameUploads: true })
+    const prepare = vi.spyOn(h.db.$client, 'prepare')
+    upgraded()
+    const calls = prepare.mock.calls.length
+    prepare.mockRestore()
+    expect(h.readings()).toHaveLength(count)
+    h.cleanup()
+    return calls
+  }
+  expect(preparedFor(40)).toBe(preparedFor(4))
+  open('weight')
 })
 
 it('a sync after an upgrade archives the whole of an answer that was noted in part', async () => {

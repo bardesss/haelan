@@ -704,6 +704,8 @@ function planUnits(
     for (const target of [t.target, ...(t.alsoTargets ?? [])]) {
       if (target === 'sessions' || target === 'observations') {
         for (const page of group.pages) {
+          // An upgrade notes readings only (LiveReadings). The rest of that answer is as old as it was.
+          if (repeatedPoints(page.requestParams)) continue
           units.push({
             order: orderOf(page), kind: target, dataType: group.dataType, pages: [page], leading: [],
           })

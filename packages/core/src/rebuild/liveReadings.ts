@@ -1,4 +1,5 @@
 import { and, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { DATA_TYPES, dataTypeById } from '../api/catalogue.ts'
@@ -57,7 +58,8 @@ interface Place { sourceRef: number, metricRef: number, utcMs: number, aggRef: n
  * comes from are archived again (RawArchive.repeatPoints). Every later rebuild then ends the same.
  *
  * Nothing is noted for an entry of Google that a later answer has at another place: until 2.27.0 its old
- * place stayed in the live data, and a note would move the entry back there. A reading the rebuild has
+ * place stayed in the live data, and a note would move the entry back there. When Google did move it back
+ * the data looks the same, so then too only the next sync that asks for that day brings it back. A reading the rebuild has
  * and the live data had not is left alone, since Google can still have it. The next sync removes the
  * entries that Google no longer lists.
  *
@@ -70,6 +72,8 @@ export class LiveReadings {
   readonly #input: LiveInput
   readonly #byRef: ReadonlyMap<number, ArchivedPayload>
   readonly #differs: (rows: readonly SampleRow[]) => boolean
+  readonly #liveLink: ReturnType<typeof linkOf>
+  readonly #link: ReturnType<typeof linkOf>
   #rounds = 0
 
   /** Copies the readings, so call it before they are deleted. */
@@ -87,6 +91,9 @@ export class LiveReadings {
     tx.run(sql`create temp table live_links as select record_id, source_ref, metric_ref, first_utc_ms, last_utc_ms
       from main.companion_record_samples where person_ref = ${personRef}`)
     tx.run(sql`create index temp.live_links_record on live_links (record_id)`)
+    // Prepared once, since better-sqlite3 keeps every statement and these run for each name on a page.
+    this.#liveLink = linkOf(tx, sql`temp.live_links`, sql`1`)
+    this.#link = linkOf(tx, sql`main.companion_record_samples`, sql`person_ref = ${personRef}`)
   }
 
   /** Removes the copies. A rebuild that fails takes them along with everything else. */
@@ -235,16 +242,14 @@ export class LiveReadings {
 
   /** Whether the live data had this record of the phone here. It says where each one was last. */
   #wasAt(recordId: string, { sourceRef, metricRef, utcMs }: Omit<Place, 'aggRef'>): boolean {
-    return this.#tx.get(sql`select 1 from temp.live_links where record_id = ${recordId} and source_ref = ${sourceRef}
-      and metric_ref = ${metricRef} and ${utcMs} between first_utc_ms and last_utc_ms`) !== undefined
+    const link = this.#liveLink.get({ recordId, sourceRef, metricRef })
+    return link !== undefined && link.first <= utcMs && utcMs <= link.last
   }
 
   /** Whether the answer stored last with this entry of Google has it at another place. */
-  #isElsewhere(name: string, { sourceRef, metricRef, utcMs }: Omit<Place, 'aggRef'>): boolean {
-    return this.#tx.get(sql`select 1 from main.companion_record_samples
-      where person_ref = ${this.#input.keys.personRef(this.#input.personId)} and record_id = ${name}
-        and source_ref = ${sourceRef} and metric_ref = ${metricRef}
-        and ${utcMs} not between first_utc_ms and last_utc_ms`) !== undefined
+  #isElsewhere(recordId: string, { sourceRef, metricRef, utcMs }: Omit<Place, 'aggRef'>): boolean {
+    const link = this.#link.get({ recordId, sourceRef, metricRef })
+    return link !== undefined && (utcMs < link.first || link.last < utcMs)
   }
 
   /** The pages that were asked for with the token this page answered, the one stored last first. */
@@ -261,6 +266,13 @@ export class LiveReadings {
 }
 
 const MINUTE_MS = 60_000
+
+/** Where a record is, by the links in `table`. */
+function linkOf(tx: DbOrTx, table: SQL, which: SQL) {
+  return tx.select({ first: sql<number>`first_utc_ms`, last: sql<number>`last_utc_ms` }).from(table)
+    .where(sql`${which} and record_id = ${sql.placeholder('recordId')} and source_ref = ${sql.placeholder('sourceRef')}
+      and metric_ref = ${sql.placeholder('metricRef')}`).prepare()
+}
 
 /** One point of an answer: the index of its page, and its own index on that page. */
 interface Point { page: number, index: number }
