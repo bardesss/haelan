@@ -1,19 +1,18 @@
 import { yearEarlierDate } from '../query/periodBounds.ts'
-
-/** A day's or workout's value, in whole printed units. */
-export interface Dated { localDate: string, value: number }
+import type { RecordMark } from './recordHistory.ts'
 
 /**
  * What still happens beside an all-time record that hardly moves: the best of this year, and the
  * closest a later day or workout came. Both take the person's own today, and answer one of the
  * marks they were given, so whatever else a mark carries (a workout's id) comes along.
  */
+export interface RecordExtras<M extends RecordMark> { yearBest: M | null, almost: M | null }
 
 /**
  * The best of the calendar year `today` falls in, equal values the earlier first. Null when the
  * record itself is from that year, since it would only repeat it, and when the year has no value.
  */
-export function yearBestOf<M extends Dated>(
+export function yearBestOf<M extends RecordMark>(
   marks: readonly M[], record: M, rule: { lower: boolean, today: string },
 ): M | null {
   const year = rule.today.slice(0, 4)
@@ -32,7 +31,7 @@ export function yearBestOf<M extends Dated>(
  * `today`, equal differences the earlier first. An equal value is a tie, not a near miss. There is
  * no direction to pass: nothing later than a record is better than it.
  */
-export function almostOf<M extends Dated>(marks: readonly M[], record: M, today: string): M | null {
+export function almostOf<M extends RecordMark>(marks: readonly M[], record: M, today: string): M | null {
   const since = yearEarlierDate(today)
   const offBy = (mark: M): number => Math.abs(mark.value - record.value)
   let closest: M | null = null

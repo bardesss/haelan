@@ -516,11 +516,15 @@ const ROUTES: readonly RouteCase[] = [
     // rather than an incidental one: an all-time figure has no window to scope. The marker rides
     // on a value nobody else could produce, since this route answers numbers rather than text.
     path: (p) => `/api/v1/p/${p}/all-time`,
-    seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: dateOf(2), value: 1111 }),
-    // Two days of the other person's, so a history of theirs would show even where their record did not.
+    // Seven days, the fewest that send a week and a month.
+    seedOwn: (h) => {
+      for (let day = 3; day <= 9; day += 1) seedDaily(h, { personId: 'p1', localDate: dateOf(day), value: 1111 })
+    },
+    // Two values of the other person's, so a history of theirs would show even where their record did
+    // not, and a whole week of the higher one, whose average a day is then the marker too.
     seedOther: (h, personId) => {
       seedDaily(h, { personId, localDate: dateOf(1), value: 999999 })
-      seedDaily(h, { personId, localDate: dateOf(2), value: 9999999 })
+      for (let day = 3; day <= 9; day += 1) seedDaily(h, { personId, localDate: dateOf(day), value: 9999999 })
     },
     ownNeedle: '1111',
     otherNeedle: '999999',

@@ -4,6 +4,10 @@ import { barsOf } from '../api/recordBars.ts'
 import type { RecordBars } from '../api/recordBars.ts'
 import { gainShareOf, storyOf } from '../api/recordHistory.ts'
 import type { RecordMark, RecordStory, StoryRule, WorkoutMark } from '../api/recordHistory.ts'
+import { almostOf, yearBestOf } from '../api/recordNear.ts'
+import type { RecordExtras } from '../api/recordNear.ts'
+import { periodSumsOf } from '../api/recordPeriods.ts'
+import type { PeriodSum } from '../api/recordPeriods.ts'
 import { longestRun, MIN_RUN_DAYS } from '../api/runs.ts'
 import { readsEfforts, sessionForRecords, sessionMarksOf } from '../api/sessionRecords.ts'
 import { countsAsWorkout, countsForDistanceRecords, exerciseCategory } from '../api/exerciseCategory.ts'
@@ -60,7 +64,9 @@ import { readRouteSummaries } from './workoutDerived.ts'
  * Measured again 2026-12-25, when every record gained its history: over the seeded demo archive (371
  * days, 124 workouts), a median of 16 to 20ms before and 15 to 16ms after, and 35 to 81ms against 39
  * to 52ms for the first call of a process. The histories cost less than the noise between runs; the
- * body grew from 4.6 KB to 27.6 KB before compression.
+ * body grew from 4.6 KB to 27.6 KB before compression. Best weeks and months, near misses and the best
+ * of this year added 1 to 2ms to a median of 24ms, both versions timed in turn in one process on a
+ * busier machine, and 5 KB.
  */
 
 /**
@@ -96,6 +102,16 @@ const MAX_BUSIEST = 40
 /** At most this many bars for a day record's days; more days than that are joined (barsOf). */
 const MAX_DAY_BARS = 400
 
+/** At most this many bars for a best week's weeks or a best month's months. */
+const MAX_PERIOD_BARS = 120
+
+/** The metrics a best week and month are added up for, in the order the page shows them. */
+const TOTAL_METRICS = ['steps', 'distance'] as const
+type TotalMetric = (typeof TOTAL_METRICS)[number]
+
+/** Fewer days of data than a week holds make no best week or month. */
+const MIN_TOTAL_DAYS = 7
+
 /** Cumulative step totals worth marking. */
 const STEP_MILLIONS = 1_000_000
 
@@ -119,7 +135,7 @@ export interface AllTimeSpan { from: string, to: string, days: number }
  * `value` and every mark are whole printed units: steps and floors as counts, energy in kcal,
  * distance in millimetres but always a whole metre (wholeUnits).
  */
-export interface MetricRecord extends RecordStory<RecordMark> {
+export interface MetricRecord extends RecordStory<RecordMark>, RecordExtras<RecordMark> {
   metric: string
   tier: Tier
   localDate: string
@@ -149,13 +165,35 @@ export interface MetricRecord extends RecordStory<RecordMark> {
  * One record a workout holds, and how it got there. Values are SessionRecord's: milliseconds in whole
  * seconds for `longest`, whole metres for `furthest` and `most-climb`, whole seconds for `fastest-*`.
  */
-export interface SessionRecordStory extends RecordStory<WorkoutMark> {
+export interface SessionRecordStory extends RecordStory<WorkoutMark>, RecordExtras<WorkoutMark> {
   category: ExerciseCategory
   kind: SessionRecordKind
   sessionId: string
   localDate: string
   exerciseType: string | null
   value: number
+}
+
+/**
+ * The best week or month of a metric: its days added up, in the units and the tier of its day record.
+ *
+ * The running week or month may hold it, and `running` then says that it is not over yet.
+ */
+export interface PeriodTotal extends PeriodSum {
+  metric: TotalMetric
+  range: 'week' | 'month'
+  tier: Tier
+  /** `value` over the days that have one, in whole printed units. */
+  perDay: number
+  running: boolean
+  history: PeriodSum[]
+  top: PeriodSum[]
+  /** Every week or month with data as a bar. */
+  bars: RecordBars
+  /** The first day with data. */
+  since: string
+  /** How many weeks or months have data. */
+  periods: number
 }
 
 /** Names an entry of `records` or of `sessionRecords`. */
@@ -203,6 +241,8 @@ export interface AllTime {
    */
   eddington: { e: number, from: string, days: number, nextNeeds: number, busiest: number[] } | null
   milestones: Milestone[]
+  /** Steps week, distance week, steps month, distance month; a metric with too few days is left out. */
+  totals: PeriodTotal[]
 }
 
 interface DayRow { localDate: string, value: number }
@@ -214,7 +254,10 @@ interface DayRow { localDate: string, value: number }
 const wholeUnits = (metric: string, value: number): number =>
   (metric === 'distance' ? Math.round(value / 1000) * 1000 : Math.round(value))
 
-/** `today` is the person's own day; it decides only which records are still new. */
+/**
+ * `today` is the person's own day. It decides which records are still new, which year is this one, how
+ * far back a near miss counts, and whether a week or month is still running.
+ */
 export function readAllTime(db: DbOrTx, personId: string, input: { today: string }): AllTime {
   const rowsFor = (metric: string, tier: Tier): DayRow[] => db.all<DayRow>(sql`
     SELECT local_date AS localDate, value FROM daily
@@ -225,6 +268,7 @@ export function readAllTime(db: DbOrTx, personId: string, input: { today: string
 
   const records: MetricRecord[] = []
   let stepDays: DayRow[] = []
+  const daysOf = new Map<string, MetricDays>()
   // Read once, and only when a record day turns out to have one source: most do not, and the
   // list is the same for every metric.
   let named: Map<string, NamedSource> | undefined
@@ -258,6 +302,7 @@ export function readAllTime(db: DbOrTx, personId: string, input: { today: string
     const marks = rows.map((row): RecordMark => ({ localDate: row.localDate, value: wholeUnits(metric, row.value) }))
     const story = storyOf(marks, { lower: false, today: input.today })
     if (story === null) continue
+    daysOf.set(metric, { tier, marks })
     const best = story.history.at(-1)!
     const sole = soleSourceOn(db, personId, metric, best.localDate, namedById)
     records.push({
@@ -268,6 +313,8 @@ export function readAllTime(db: DbOrTx, personId: string, input: { today: string
       // for the web to check first.
       sourceDefaultName: sole !== null && sole.alias === null ? sole.defaultName : null,
       ...story,
+      yearBest: yearBestOf(marks, best, { lower: false, today: input.today }),
+      almost: almostOf(marks, best, input.today),
       bars: barsOf(marks.map((mark) => mark.value), marks.indexOf(best), MAX_DAY_BARS),
     })
   }
@@ -295,20 +342,62 @@ export function readAllTime(db: DbOrTx, personId: string, input: { today: string
       exercise: workouts.map((workout) => workout.localDate),
       sleep: keptNightDates(db, personId),
     }),
+    totals: totalsOf(daysOf, input.today),
   }
 }
+
+/** One metric's days in whole printed units, all from the tier its record comes from. */
+interface MetricDays { tier: Tier, marks: RecordMark[] }
+
+function totalsOf(daysOf: ReadonlyMap<string, MetricDays>, today: string): PeriodTotal[] {
+  return (['week', 'month'] as const).flatMap((range) => TOTAL_METRICS.flatMap((metric) => {
+    const days = daysOf.get(metric)
+    return days === undefined || days.marks.length < MIN_TOTAL_DAYS ? [] : [totalOf(metric, range, days, today)]
+  }))
+}
+
+/**
+ * The best period by the same rule as a best day, each dated to its first day. What it beat and
+ * whether it is new stay out: a week or month never competes for the newest record.
+ */
+function totalOf(metric: TotalMetric, range: 'week' | 'month', { tier, marks }: MetricDays, today: string): PeriodTotal {
+  const periods = periodSumsOf(marks, range).map((sum) => ({ ...sum, localDate: sum.from }))
+  const story = storyOf(periods, { lower: false, today })! // totalsOf leaves out a metric without days.
+  const best = story.history.at(-1)!
+  const bare = ({ from, to, value, days }: PeriodSum): PeriodSum => ({ from, to, value, days })
+  return {
+    metric, range, tier, ...bare(best),
+    perDay: wholeUnits(metric, best.value / best.days),
+    running: best.to >= today,
+    history: story.history.map(bare),
+    top: story.top.map(bare),
+    bars: barsOf(periods.map((period) => period.value), periods.indexOf(best), MAX_PERIOD_BARS),
+    since: marks[0]!.localDate,
+    periods: periods.length,
+  }
+}
+
+/**
+ * Whether a later workout can almost be this record. Not for a distance or a climb: the same route
+ * gives nearly the same one every time, which would call every lap of it a near miss.
+ */
+const hasNearMisses = (kind: SessionRecordKind): boolean => kind !== 'furthest' && kind !== 'most-climb'
 
 /** One record's marks as the page reads them: the record itself, and its story without the types. */
 function sessionStoryOf({ category, kind, lower, marks }: SessionMarks, today: string): SessionRecordStory {
   const rule: StoryRule = { lower, today }
   const story = storyOf(marks, rule)! // sessionMarksOf leaves out a record with no marks.
+  const record = story.history.at(-1)!
   const bare = ({ localDate, value, sessionId }: SessionMark): WorkoutMark => ({ localDate, value, sessionId })
+  const bareOrNull = (mark: SessionMark | null): WorkoutMark | null => (mark === null ? null : bare(mark))
   return {
-    category, kind, ...story.history.at(-1)!,
+    category, kind, ...record,
     ...story,
     history: story.history.map(bare),
     top: story.top.map(bare),
-    before: story.before === null ? null : bare(story.before),
+    before: bareOrNull(story.before),
+    yearBest: bareOrNull(yearBestOf(marks, record, rule)),
+    almost: hasNearMisses(kind) ? bareOrNull(almostOf(marks, record, today)) : null,
   }
 }
 
