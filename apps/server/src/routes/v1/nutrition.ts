@@ -52,6 +52,7 @@ export function roundNutritionPeriod(p: NutritionPeriod): NutritionPeriod {
       figure: roundPeriodFigure(drinks.figure, milliliters),
       weeks: drinks.weeks === null ? null : drinks.weeks.map((w) => ({ ...w, value: roundedOrNull(milliliters, w.value) })),
     },
+    drinksToday: p.drinksToday === null ? null : { milliliters: roundedOrNull(milliliters, p.drinksToday.milliliters) },
     nutrients: p.nutrients.map((n) => ({ ...n, figure: roundPeriodFigure(n.figure) })),
     log: p.log.map((row) => ({ ...row, kcal: roundedOrNull(kcal, row.kcal) })),
   }

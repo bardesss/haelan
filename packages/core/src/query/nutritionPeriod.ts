@@ -60,11 +60,16 @@ export interface NutritionPeriod {
    */
   meals: { meals: { meal: Meal, figure: PeriodFigure }[], unknownKcal: number | null } | null
   /**
-   * Null without a drink before today: today's is in `lastLogged` and in no figure. `excludedDays` are
+   * Null without a drink before today: today's are in `drinksToday` and in no figure. `excludedDays` are
    * the finished days whose every drink was thrown out by itself, oldest first. While there is one the
    * section stays, with a figure of null if need be, or it could not be put back.
    */
   drinks: { figure: PeriodFigure, weeks: WeekBar[] | null, excludedDays: string[] } | null
+  /**
+   * What was drunk today so far, null without a drink today or in a period that today is not in. Its
+   * amount is null when all of it is excluded, which can only be put back while the page still names it.
+   */
+  drinksToday: { milliliters: number | null } | null
   /**
    * `days` of the `ofDays` counted days with an entry carry the nutrient. Its figure is judged as a
    * whole only: a line of text shows no days, so `counts` has them all unjudged and `weekly` is null.
@@ -135,12 +140,12 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
   }
 
   const drinkDaysOut = q.exclusionsOf('hydration')
-  const drinkValues = countedValues(
-    readFoodValues(q, { metric: 'hydration', span, source, excluded: drinkDaysOut }), new Set(), today,
-  )
+  const drunk = readFoodValues(q, { metric: 'hydration', span, source, excluded: drinkDaysOut })
+  const drinkValues = countedValues(drunk, new Set(), today)
   // Without the days thrown out as a whole, whose own override says so.
   const drinksOut = q.daysWithoutTheirDrinks({ ...soFar, source }).filter((date) => date < today && !drinkDaysOut.has(date))
   const drinks = figureOf('hydration', drinkValues)
+  const drankToday = bounds.from <= today && today <= bounds.to && q.drinksOn({ localDate: today, source }).length > 0
 
   return {
     period: periodHeader(range, bounds, today, lastDay),
@@ -148,6 +153,7 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
     macros: macrosOf(MACRO_METRICS.map(counted), figureOf),
     meals: mealsOf(q, kcal, foodValues, bounds, figureOf),
     drinks: drinks.value === null && drinksOut.length === 0 ? null : { figure: drinks, weeks: weeksOf(drinkValues), excludedDays: drinksOut },
+    drinksToday: drankToday ? { milliliters: drunk.get(today) ?? null } : null,
     nutrients: nutrientsOf(counted, bounds, log.filter((row) => row.state === 'logged' || row.state === 'confirmed').length, figureOf),
     log,
     lastLogged: q.lastIntakeDate({ to: today, source }),
