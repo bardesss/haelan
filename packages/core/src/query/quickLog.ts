@@ -1,4 +1,5 @@
 import { ConfigError } from '../errors.ts'
+import { RECOVERY_HARVEST_EVENT_KIND } from '../api/recoveryIndex.ts'
 import { localMidnightMs, zoneOffsetMinutes } from '../sync/localDate.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { quickLogPresetsOf, type PersonRow } from '../store/people.ts'
@@ -52,7 +53,8 @@ export interface DayLog {
    * The day's events per kind, by local start date. Kinds that are not presets count too. An
    * event counts under the preset whose name matches it ignoring case, the way preset names are
    * kept unique, so a "sauna" event lights a "Sauna" chip; with no such preset it keeps its own
-   * spelling.
+   * spelling. A harvested Google recovery score is left out: nobody logged it
+   * (RECOVERY_HARVEST_EVENT_KIND's own comment).
    */
   counts: Record<string, number>
   note: string | null
@@ -75,6 +77,7 @@ export function readDayLog(
   const presetByKey = new Map(presets.map((preset) => [preset.toLowerCase(), preset]))
   const counts: Record<string, number> = {}
   for (const event of stores.events.listFor(person.id, localDate, localDate)) {
+    if (event.kind === RECOVERY_HARVEST_EVENT_KIND) continue
     const kind = presetByKey.get(event.kind.toLowerCase()) ?? event.kind
     counts[kind] = (counts[kind] ?? 0) + 1
   }

@@ -3,6 +3,7 @@ import {
   ConfigError, localMidnightMs, readHrvDeviation, shiftLocalDate, standingOf, toGlanceBaseline, workoutSummary,
 } from '@haelan/core'
 import { countsAsWorkout } from '@haelan/core/exercise-category'
+import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import type { Glance, GlanceBaseline, GlanceFigure, PersonQuery } from '@haelan/core'
 import { HRV_RUN } from './hrvDeviation.ts'
 import { hrvRunSentence } from './hrvRunWords.ts'
@@ -216,7 +217,9 @@ const LINKS: Record<Exclude<DayLink, 'noLivedFactor'>, Link> = {
       + `${kept.length === 1 ? 'was' : 'were'} recorded that day.${ASSOCIATION}`
   },
   loggedEvent: (c) => {
+    // A harvested Google recovery score is stored as an event, but nobody logged it.
     const events = c.q.events({ from: shiftLocalDate(c.evidence.localDate, -1), to: c.evidence.localDate })
+      .filter((e) => e.kind !== RECOVERY_HARVEST_EVENT_KIND)
     c.evidence.eventIds = events.map((e) => e.id)
     if (events.length === 0) return null
     // The event's kind and note are free text a person typed, so neither is put in the sentence:

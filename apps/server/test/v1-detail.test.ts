@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { DERIVATION_VERSION, insertSample, schema, shiftLocalDate } from '@haelan/core'
+import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 import { roundWorkoutFigure } from '../src/routes/v1/shared.ts'
@@ -109,6 +110,9 @@ describe('GET /night/:localDate', () => {
     seedDaily(harness, NIGHT, 'sleep_deep_minutes', 'sum', 100.3)
     putNote(harness, '2026-09-05', 'late dinner')
     putNote(harness, NIGHT, 'not this one')
+    for (const kind of ['sauna', RECOVERY_HARVEST_EVENT_KIND]) {
+      harness.app.haelan.instance.events.add({ personId: 'p1', kind, startedAtMs: at('2026-09-05', '12:00'), startedAtOffsetMinutes: OFFSET })
+    }
 
     const response = await get(harness, token, `/night/${NIGHT}`)
     expect(response.statusCode).toBe(200)
@@ -127,6 +131,8 @@ describe('GET /night/:localDate', () => {
     }
     expect(Number.isInteger(body.balance.total)).toBe(true)
     expect(body.log.note).toBe('late dinner')
+    // The harvested Google recovery score is not something anyone logged.
+    expect(body.log.counts).toEqual({ sauna: 1 })
     expect(body.sourceId).toBe('watch')
   })
 
@@ -323,6 +329,9 @@ describe('GET /workout/:sessionId', () => {
     seedRun(harness, { id: 'subject', sourceId: 'watch', localDate: '2026-09-04', pace: 300.4 })
     putNote(harness, '2026-09-04', 'hot out')
     putNote(harness, '2026-09-03', 'not this one')
+    for (const kind of ['sauna', RECOVERY_HARVEST_EVENT_KIND]) {
+      harness.app.haelan.instance.events.add({ personId: 'p1', kind, startedAtMs: at('2026-09-04', '12:00'), startedAtOffsetMinutes: OFFSET })
+    }
 
     const response = await get(harness, token, '/workout/subject')
     expect(response.statusCode).toBe(200)
@@ -335,6 +344,7 @@ describe('GET /workout/:sessionId', () => {
     expect((pace.strip as { value: number }[]).map((p) => p.value)).toEqual([310, 321, 310, 321, 310, 300])
     expect(body.previous.values.pace).toBe(310)
     expect(body.log.note).toBe('hot out')
+    expect(body.log.counts).toEqual({ sauna: 1 })
     expect(body.sourceId).toBe('watch')
   })
 
