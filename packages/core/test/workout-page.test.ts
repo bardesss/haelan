@@ -1015,6 +1015,40 @@ describe('readWorkoutPage: this route and fastest efforts', () => {
     }
   })
 
+  // Flying west, the person's today can fall back behind a workout already done.
+  const longBefore = '2025-12-20'
+  const flewWest = '2026-01-02'
+  const pageThen = (sessionId: string) => readWorkoutPage(q(), { ...input(sessionId), today: flewWest })!
+  const recordThen = (kind: string) => q().allTime({ today: flewWest }).sessionRecords.find((r) => r.kind === kind)!
+
+  it('names the best Records does when it is dated after today', () => {
+    seedWorkout('short', '2026-01-01', 'YOGA', {}, { minutes: 30 })
+    seedWorkout('long', '2026-01-03', 'YOGA', {}, { minutes: 60 })
+    const long = { sessionId: 'long', localDate: '2026-01-03', value: 60 * 60_000 }
+    expect(recordThen('longest')).toMatchObject(long)
+    expect(pageThen('short').best.longest).toEqual(long)
+    expect(pageThen('long').best.longest).toEqual(long)
+  })
+
+  it('names a fastest time dated after today too, and still compares only with what came before', () => {
+    seedRun('first', longBefore, { pace: 340 })
+    seedRoute('first', longBefore, { speed: 2.5, fixes: 240 })
+    seedRun('slow', '2026-01-01', { pace: 330 })
+    seedRoute('slow', '2026-01-01', { speed: 3, fixes: 200 })
+    seedRun('quick', '2026-01-03', { pace: 250 })
+    seedRoute('quick', '2026-01-03', { speed: 4, fixes: 150 })
+    const quick = { sessionId: 'quick', localDate: '2026-01-03', value: 1250 }
+    expect(recordThen('fastest-5k')).toMatchObject(quick)
+    const page = pageThen('slow')
+    expect(page.best['fastest-5k']).toEqual(quick)
+    expect(page.efforts!['5k']).toMatchObject({ best: quick, isBest: false, previousBest: { sessionId: 'first' } })
+    // The later run is in none of the comparisons, nor a step away in the navigation.
+    expect(page.previous).toMatchObject({ sessionId: 'first' })
+    expect(page.figures.pace!.strip.map((s) => s.sessionId)).toEqual(['first', 'slow'])
+    expect(page.sameRoute).toMatchObject({ times: 2, previous: { sessionId: 'first' } })
+    expect(page.nav).toEqual({ previous: 'first', next: null })
+  })
+
   it('prints the kilometre Records holds, a split when it beat the GPS, and where that split began', () => {
     // 6 km at 3 m/s is a 333 s GPS kilometre; the second split, from 1 km, was run in 320 s.
     seedRun('subject', SUBJECT_DATE, { splits: [{ distance: 1000, seconds: 340 }, { distance: 1000, seconds: 320 }, { distance: 1000, seconds: 345 }] })

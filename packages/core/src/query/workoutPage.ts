@@ -1,7 +1,7 @@
 // The workout page (M10a): one workout, every figure judged against the earlier sessions of its
 // own type, beside the day it was done on and the night after it. Computed on read from existing
 // rows, like the night page, so nothing is stored and no install rebuilds on upgrade.
-import { shiftLocalDate } from '../derive/localDay.ts'
+import { MAX_LOCAL_DATE, shiftLocalDate } from '../derive/localDay.ts'
 import { ConfigError } from '../errors.ts'
 import type { PersonQuery } from './personQuery.ts'
 import { INTRADAY_WINDOW_MAX_HOURS, INTRADAY_WINDOW_MAX_MS } from './intraday.ts'
@@ -136,7 +136,7 @@ export interface WorkoutPage {
    * The fastest stretch over each of the category's effort distances inside the route, keyed as
    * EFFORT_DISTANCES_BY_CATEGORY keys them, shortest first (a run's kilometre a split when a split
    * beat the GPS, as Records takes it, and `source` says which), each beside the Records best of the
-   * category up to today (as `best` reads it) and the best set before this workout (`previousBest`,
+   * category, whatever its date (as `best` reads it), and the best set before this workout (`previousBest`,
    * what a new best beat); `fromMeters` is how far along the route the stretch began. Null for a
    * distance the route is shorter than, and null altogether without a route, for a category with no
    * distances, and for a type that holds no speed record (a treadmill run, an indoor ride).
@@ -585,7 +585,7 @@ function previousOf(subject: WorkoutSession, candidates: readonly WorkoutSession
 }
 
 // Answers: this category's session records, the Records page's own rule and parsing (GPS efforts
-// included), over every kept session of the category up to today rather than up to this workout:
+// included), over every kept session of the category given, whichever side of this workout it lies:
 // the subject as the caller parsed it, efforts off its own full route, every other one's off its summary.
 function recordsOf(
   kept: readonly WorkoutSession[], subject: SessionForRecords, summaries: ReadonlyMap<string, RouteSummary>,
@@ -608,10 +608,10 @@ function bestOf(category: ExerciseCategory, exerciseType: string | null, records
   return best
 }
 
-// Answers: every workout of the category up to `to`, whatever its exact type, as the Records page
+// Answers: every workout of the category, whatever its date or exact type, as the Records page
 // groups them; one read, filtered on the category the payload's type maps to.
-function categorySessions(q: PersonQuery, category: ExerciseCategory, to: string): WorkoutSession[] {
-  return q.sessions({ kind: 'exercise', from: '1970-01-01', to })
+function categorySessions(q: PersonQuery, category: ExerciseCategory): WorkoutSession[] {
+  return q.sessions({ kind: 'exercise', from: '1970-01-01', to: MAX_LOCAL_DATE })
     .filter((s) => categoryOf(s) === category)
 }
 
@@ -724,8 +724,8 @@ export function readWorkoutPage(q: PersonQuery, input: WorkoutPageInput): Workou
   const window = sameTypeWindow(session, candidates).map((s) => readingOf(s))
   const kept = everSameType.filter((s) => !s.excluded)
   // The Records bests are the category's, as the Records page keeps them: a trail run's are every
-  // run's, up to today.
-  const keptInCategory = categorySessions(q, category, until).filter((s) => !s.excluded)
+  // run's, one dated after today included, as after flying west.
+  const keptInCategory = categorySessions(q, category).filter((s) => !s.excluded)
   // The category's bests read efforts off routes whenever the category has distances, whatever this
   // workout's own type: a treadmill run's page still names the GPS kilometre Records holds. Its own
   // efforts are read only off a type that holds speed records.
