@@ -18,6 +18,8 @@ import { SettingsStore } from '../src/store/settings.ts'
 import { HealthClient } from '../src/api/client.ts'
 import { mapWindowSamples } from '../src/api/mapSamples.ts'
 import { DATA_TYPES, DEFAULT_USER_HORIZON_DAYS, dataTypeById } from '../src/api/catalogue.ts'
+import { MAPPING_VERSION } from '../src/api/version.ts'
+import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { archiveForReplay } from '../src/sync/repeatedAnswer.ts'
 import { runSync } from '../src/sync/runSync.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
@@ -62,6 +64,10 @@ export function openHousehold(
     priority: new SourcePriorityStore(db, queue), overrides: new OverrideStore(db, queue), settings: new SettingsStore(db),
   }
   seedPerson(db, personId, { timezone: 'Europe/Amsterdam' })
+  // Built by this version. Otherwise the first rebuild is that of an upgrade, which looks at the live data.
+  new PeopleStore(db).stampBuiltVersions({
+    id: personId, mappingVersion: MAPPING_VERSION, derivationVersion: DERIVATION_VERSION,
+  })
   new ExcludedDataTypeStore(db).setFor({
     personId, nowMs: 0, dataTypeIds: DATA_TYPES.map((d) => d.id).filter((id) => id !== type),
   })
@@ -204,6 +210,24 @@ export function openHousehold(
       const report = runRebuild({ db, archive, peopleStore: new PeopleStore(db), ...stores, nowMs: clock, force: true, personIds: [personId] })
       expect(report.failures).toEqual([])
       return report.people[0]!
+    },
+    /**
+     * Leaves the archive as a version before 2.27.0 would have: no answer that came again has a row, no
+     * row says which deletions it ended, and a reading of Google has no link.
+     */
+    asBefore227() {
+      const client = db.$client
+      client.prepare(`update samples set raw_payload_ref = null where raw_payload_ref in (
+        select ref from raw_payloads where person_id = ? and json_extract(request_params, '$.repeats') is not null)`).run(personId)
+      client.prepare("delete from raw_payloads where person_id = ? and json_extract(request_params, '$.repeats') is not null").run(personId)
+      client.prepare("update raw_payloads set request_params = json_remove(request_params, '$.lifted') where person_id = ?").run(personId)
+      client.prepare("delete from companion_record_samples where person_ref = ? and record_id like 'users/%'")
+        .run(new SampleKeys(db).personRef(personId))
+      client.prepare('update people set built_mapping_version = 6 where id = ?').run(personId)
+    },
+    /** What the first start after an upgrade does, with what the rebuild reports. */
+    upgrade(peopleStore = new PeopleStore(db)) {
+      return runRebuild({ db, archive, peopleStore, ...stores, nowMs: clock, personIds: [personId] })
     },
     /** Rebuilds, and expects the readings, links and deletions to be what they were. */
     expectRebuildEqualsLive() {

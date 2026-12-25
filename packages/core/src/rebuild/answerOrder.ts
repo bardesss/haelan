@@ -9,13 +9,15 @@ import type { ArchivedPayload } from '../store/rawArchive.ts'
  * carries the time it was asked for, and a phone upload can be stored before it arrives.
  *
  * The rows of one call stay together and in the order they were asked for, at the last row that was
- * stored for it, since the call was written after that. `payloads` is in the order of `listFor`.
+ * stored for it, since the call was written after that. Pages with the same time, as an upgrade stores
+ * them, go in the order they were stored.
  */
 export function inReplayOrder(payloads: readonly ArchivedPayload[]): ArchivedPayload[] {
   const callOf = (row: ArchivedPayload) => row.fetchEpisodeId ?? row.id
   const storedAt = new Map<string, number>()
   for (const row of payloads) storedAt.set(callOf(row), Math.max(storedAt.get(callOf(row)) ?? 0, row.ref))
-  return [...payloads].sort((a, b) => storedAt.get(callOf(a))! - storedAt.get(callOf(b))!)
+  return [...payloads].sort((a, b) => storedAt.get(callOf(a))! - storedAt.get(callOf(b))!
+    || a.fetchedAtMs - b.fetchedAtMs || a.ref - b.ref)
 }
 
 /**

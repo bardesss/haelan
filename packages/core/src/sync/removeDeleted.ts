@@ -9,7 +9,7 @@ import type { SampleRow } from '../api/mapSamples.ts'
 import { sessionKindOf } from '../api/mapSessions.ts'
 import { pointIdOf } from '../api/pointName.ts'
 import type { PointAnswer } from '../api/client.ts'
-import { COMPANION_SOURCE, RawArchive } from '../store/rawArchive.ts'
+import { ANSWERED_AT, COMPANION_SOURCE, RawArchive } from '../store/rawArchive.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import { localDateOf } from '../derive/localDay.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
@@ -165,7 +165,7 @@ function missingEntries(db: DbOrTx, input: {
     && listedCompletely(row, t, seen)
     && (isPhoneUpload(row.requestParams)
       ? phoneLetGo(row)
-      : isFromConnection(row.fetchedAtMs, input.connectedAtMs) && wroteReading(row))
+      : isFromConnection(row.answeredAtMs, input.connectedAtMs) && wroteReading(row))
 
   const kept = new Set<string>()
   for (const row of storedByName(db, personId, t, [...names])) {
@@ -196,8 +196,8 @@ function listedCompletely(row: StoredEntry, t: DataType, seen: SeenInRun): boole
  * Later than, not at: the time is from before the request, so an equal one may be an answer for the
  * account before.
  */
-function isFromConnection(fetchedAtMs: number | null, connectedAtMs: number): boolean {
-  return fetchedAtMs !== null && fetchedAtMs > connectedAtMs
+function isFromConnection(answeredAtMs: number | null, connectedAtMs: number): boolean {
+  return answeredAtMs !== null && answeredAtMs > connectedAtMs
 }
 
 function isPhoneUpload(requestParams: string | null): boolean {
@@ -273,14 +273,14 @@ function phoneLetGoOf(
 
     let listedByGoogle = false
     for (const payload of db.select({
-      id: rawPayloads.id, fetchedAtMs: rawPayloads.fetchedAtMs, requestParams: rawPayloads.requestParams,
+      id: rawPayloads.id, answeredAtMs: ANSWERED_AT, requestParams: rawPayloads.requestParams,
     }).from(rawPayloads).where(and(
       eq(rawPayloads.personId, personId), eq(rawPayloads.dataType, t.id), eq(rawPayloads.httpStatus, 200),
       lte(rawPayloads.windowStartMs, row.atMs + ZONE_SPREAD_MS), gte(rawPayloads.windowEndMs, row.atMs - ZONE_SPREAD_MS),
     )).all()) {
       const body = archive.getBody(personId, payload.id)
       if (pointsAt(body, row).some((point) => point.recordId === undefined)) return false
-      listedByGoogle ||= !isPhoneUpload(payload.requestParams) && isFromConnection(payload.fetchedAtMs, connectedAtMs)
+      listedByGoogle ||= !isPhoneUpload(payload.requestParams) && isFromConnection(payload.answeredAtMs, connectedAtMs)
         && namesIn([{ body }]).includes(row.name)
     }
     return listedByGoogle
@@ -318,7 +318,7 @@ interface StoredEntry {
   oneInstant: boolean
   /** The archived answer the row was last written from. All three are null when there is none. */
   rawPayloadId: string | null
-  fetchedAtMs: number | null
+  answeredAtMs: number | null
   requestParams: string | null
 }
 
@@ -341,7 +341,7 @@ function storedEntries(
   db: DbOrTx, personId: string, t: DataType, where: (column: EntryColumns) => SQL | undefined, limit = -1,
 ): StoredEntry[] {
   const payload = {
-    rawPayloadId: rawPayloads.id, fetchedAtMs: rawPayloads.fetchedAtMs, requestParams: rawPayloads.requestParams,
+    rawPayloadId: rawPayloads.id, answeredAtMs: ANSWERED_AT, requestParams: rawPayloads.requestParams,
   }
   if (t.target === 'sessions') {
     const atMs = t.filterMember === 'interval.end_time' ? sessions.endMs : sessions.startMs

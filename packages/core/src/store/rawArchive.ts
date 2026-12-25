@@ -77,6 +77,24 @@ export function liftedBy(requestParams: string): Deletion[] {
   }
 }
 
+/**
+ * When the answer of a row was given: its fetch time, except for a row an upgrade stored. That one
+ * has the time of the upgrade, so that a replay puts the deletions from before it in their place, and
+ * says itself when its answer was fetched. Whoever asks whether an answer is of the present connection
+ * to Google needs this one, or an answer of the account before would count as listed again.
+ */
+export const ANSWERED_AT = sql<number>`coalesce(
+  case when json_valid(${rawPayloads.requestParams}) then json_extract(${rawPayloads.requestParams}, '$.answeredAtMs') end,
+  ${rawPayloads.fetchedAtMs})`
+
+/**
+ * The ref of a row about to be stored: its rowid, which SQLite makes one more than the highest. The
+ * trigger would set the same, but in an update, and `samples` has a foreign key to `ref` and no index
+ * on it. SQLite then reads all of `samples` for each row: 100 ms with two million readings. An upgrade
+ * stores thousands of rows at once.
+ */
+const NEXT_REF = sql<number>`(select coalesce(max(rowid), 0) + 1 from ${rawPayloads})`
+
 /** What a row that repeats another one holds itself. See RawArchive.repeat. */
 const NO_POINTS = '{"dataPoints":[]}'
 
@@ -243,18 +261,36 @@ export class RawArchive {
    * before this reads a quiet window, and never deduplicates onto it.
    */
   repeat(input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }): string {
+    return this.#repeat(input, false)
+  }
+
+  /**
+   * Stores the pages of one answer again for an upgrade, which found all of it in the live data
+   * (noteLiveAnswers). Nobody was asked, so each row keeps when the answer was given: see ANSWERED_AT.
+   */
+  repeatForUpgrade(personId: string, payloadIds: readonly string[], nowMs: number): void {
+    const fetchEpisodeId = randomUUID()
+    for (const payloadId of payloadIds) this.#repeat({ personId, payloadId, fetchedAtMs: nowMs, fetchEpisodeId }, true)
+  }
+
+  #repeat(
+    input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }, forUpgrade: boolean,
+  ): string {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, input.payloadId), eq(rawPayloads.personId, input.personId))).get()
     if (!row) throw new ConfigError(`raw payload ${input.payloadId} not found for person ${input.personId}`)
     const id = randomUUID()
-    // Left out so a trigger gives the copy a ref of its own, as it does for a row from put.
     const { ref: _, ...answer } = row
     // Those deletions ended at the row that is copied.
-    const { lifted: __, ...requestParams } = JSON.parse(row.requestParams) as Record<string, unknown>
+    const { lifted: __, answeredAtMs = row.fetchedAtMs, ...requestParams } =
+      JSON.parse(row.requestParams) as Record<string, unknown>
     this.#db.insert(rawPayloads).values({
       ...answer, id, fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
+      ref: NEXT_REF,
       // Never the id of another repeat, so one lookup always finds the body.
-      requestParams: JSON.stringify({ ...requestParams, repeats: answerRowOf(row) }),
+      requestParams: JSON.stringify({
+        ...requestParams, repeats: answerRowOf(row), ...(forUpgrade ? { answeredAtMs } : {}),
+      }),
       bodyGzip: gzipSync(Buffer.from(NO_POINTS, 'utf8')),
       bodyBytes: Buffer.byteLength(NO_POINTS, 'utf8'),
       // As put does for a row that must not be deduplicated onto an older one.
@@ -349,7 +385,7 @@ export class RawArchive {
       sql`json_valid(${rawPayloads.requestParams})
         AND json_extract(${rawPayloads.requestParams}, '$.pageToken') IS ${stringParam(input, 'pageToken')}`,
       sql`not exists (select 1 from ${credentials} where ${credentials.personId} = ${input.personId}
-        and ${credentials.obtainedAtMs} >= ${rawPayloads.fetchedAtMs})`,
+        and ${credentials.obtainedAtMs} >= ${ANSWERED_AT})`,
     ))
   }
 
