@@ -20,7 +20,7 @@ import { NightDetail } from '../src/pages/NightDetail.js'
 import { navigate } from '../src/router.js'
 import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
 import { morningSummaryOfMorning } from '@haelan/core'
-import { pumpUntil } from './flush.js'
+import { atRest, pumpUntil } from './flush.js'
 import { NIGHT_DATE, NIGHT_NEXT, NIGHT_PREVIOUS, nightPageFixture, withBlankFigures } from './fixtures/nightPage.js'
 
 // happy-dom applies no stylesheet, so the page's charts throw "missing chart token" without this.
@@ -81,10 +81,13 @@ function stubFetch(night: NightAnswer = NO_SUCH_NIGHT, heartRate: unknown[] = []
   restoreFetch = () => { globalThis.fetch = original }
 }
 
+/** The client the page was last mounted with. */
+let client: QueryClient
+
 async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?: NightAnswer, heartRate?: unknown[],
   previous?: NightPageData): Promise<HTMLDivElement> {
   stubFetch(night, heartRate)
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   client.setQueryData(sourceNamesKey('p1'), { items: [] })
   if (page !== null) client.setQueryData(nightPageKey('p1', NIGHT_DATE), page)
@@ -93,12 +96,7 @@ async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?
     root!.render(<I18nProvider lng={lng}><QueryClientProvider client={client}><NightDetail /></QueryClientProvider></I18nProvider>)
   })
   await pumpUntil(() => !container!.innerHTML.includes('>Loading<'), 'the night page to leave its loading state')
-  // Twice in a row: react-query tells the page of the last answer a turn after the cache has it.
-  let idle = 0
-  await pumpUntil(() => {
-    idle = client.isFetching() + client.isMutating() === 0 ? idle + 1 : 0
-    return idle === 2
-  }, 'the page to have nothing left in flight')
+  await atRest(client)
   return container!
 }
 
@@ -171,7 +169,7 @@ describe('the night page\'s top', () => {
     type('it was the cat')
     press('button[type="submit"]')
     await pumpUntil(() => dialog()?.querySelector('.segment[aria-pressed="true"]')?.textContent === 'Add a note', 'the note to come into view')
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    await atRest(client)
     expect(dialog()?.querySelector<HTMLInputElement>('input.input')?.value).toBe('a long walk')
     press('button[type="submit"]')
     await pumpUntil(() => host.textContent!.includes('No night recorded'), 'the night to be read again')
