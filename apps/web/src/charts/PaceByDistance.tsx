@@ -39,6 +39,23 @@ const MOST_STEPS = 4
 /** Beside the outer points, as a share of what lies between them: room for a distance's name. */
 const SIDE = 0.07
 
+/** What stands beside the plot: the rates on its left, a little air on its right. */
+const LEFT = 44
+const RIGHT = 12
+const BOTTOM = 28
+const LINE = 14
+/** A letter's width as a share of its size, on the wide side, and the least air between two names. */
+const LETTER = 0.6
+const AIR = 8
+
+/** The least chart width at which the names of two neighbouring distances do not meet. */
+function widthForNames(names: string[], places: number[], fontSize: number): number {
+  const all = (places.at(-1)! - places[0]!) * (1 + 2 * SIDE)
+  const plots = names.slice(1).map((name, index) =>
+    ((name.length + names[index]!.length) / 2 * LETTER * fontSize + AIR) * all / (places[index + 1]! - places[index]!))
+  return Math.ceil(Math.max(0, ...plots)) + LEFT + RIGHT
+}
+
 function rateAxis(rates: number[], steps: number[]) {
   const low = Math.min(...rates)
   const high = Math.max(...rates)
@@ -61,10 +78,17 @@ export function PaceByDistance({ points, faster, format, label, height, onOpen }
     const base = chartBase(tokens)
     const up = (rate: number) => (faster === 'lower' ? -rate : rate)
     const places = points.map((point) => Math.log10(point.meters))
-    const names = new Map(points.map((point, index) => [places[index], point.name]))
+    // On two lines where one is too narrow for them, a kilometre and a mile most of all.
+    const names = (lines: 1 | 2) => {
+      const said = new Map(points.map((point, index) => [places[index], `${lines === 2 && index % 2 === 1 ? '\n' : ''}${point.name}`]))
+      return {
+        grid: base.grid({ left: LEFT, right: RIGHT, top: 34, bottom: BOTTOM + (lines - 1) * LINE }),
+        xAxis: { axisLabel: { formatter: (place: number) => said.get(place) ?? '' } },
+      }
+    }
+    const narrow = widthForNames(points.map((point) => point.name), places, base.axisLabel.fontSize) - 1
     const side = (places.at(-1)! - places[0]!) * SIDE
     return {
-      grid: base.grid({ left: 44, right: 12, top: 34, bottom: 28 }),
       tooltip: {
         ...base.tooltip, trigger: 'item' as const, confine: true,
         formatter: (params) => {
@@ -74,7 +98,7 @@ export function PaceByDistance({ points, faster, format, label, height, onOpen }
       },
       xAxis: {
         type: 'value' as const, min: places[0]! - side, max: places.at(-1)! + side, splitLine: { show: false }, axisTick: { show: false }, axisLine: { ...base.axisLine, onZero: false },
-        axisLabel: { ...base.axisLabel, customValues: places, formatter: (place: number) => names.get(place) ?? '' },
+        axisLabel: { ...base.axisLabel, customValues: places },
       },
       yAxis: {
         type: 'value' as const, ...base.hiddenAxis, splitLine: base.splitLine, ...rateAxis(points.map((point) => up(point.rate)), STEPS[faster]),
@@ -91,6 +115,7 @@ export function PaceByDistance({ points, faster, format, label, height, onOpen }
           label: { formatter: point.time, ...(index > 0 && index < points.length - 1 && up(points[index - 1]!.rate) > up(point.rate) && { offset: [LABEL_ASIDE, 0] }) },
         })),
       }],
+      media: [{ query: { maxWidth: narrow }, option: names(2) }, { option: names(1) }],
     }
     // `language` for the printed rates, which come through the ref.
   }, [points, faster, language])

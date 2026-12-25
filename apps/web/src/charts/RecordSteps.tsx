@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type { EChartsOption } from 'echarts'
 import { useChart } from './useChart.js'
-import { chartBase, tip } from './base.js'
+import { chartBase, escapeHtml } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { formatLocalDate } from '../format.js'
@@ -105,14 +105,15 @@ export function RecordSteps({ history, lower, today, label, format, height }: Pr
       tooltip: {
         ...base.tooltip, trigger: 'axis' as const, confine: true,
         formatter: (params) => {
-          const index = (Array.isArray(params) ? params[0] : params)?.dataIndex
-          const mark = index === undefined ? undefined : marks[index]
-          return mark === undefined ? '' : tip`${formatLocalDate(mark.localDate, language)}<br/>${print(mark.value)}`
+          // Every point at the date: a day that beat its own record has more than one step.
+          const steps = new Set([params].flat().map(({ dataIndex }) => marks[dataIndex]).filter((mark) => mark !== undefined))
+          const [first] = steps
+          return first === undefined ? '' : [formatLocalDate(first.localDate, language), ...[...steps].map((mark) => print(mark.value))].map(escapeHtml).join('<br/>')
         },
       },
       xAxis: { type: 'value' as const, min: start, max: end, splitLine: { show: false }, axisTick: { show: false },
         // Along the bottom, not across the chart where a value of 0 would be.
-        axisLabel: base.axisLabel, axisLine: { ...base.axisLine, onZero: false } },
+        axisLabel: { ...base.axisLabel, color: tokens.muted }, axisLine: { ...base.axisLine, onZero: false } },
       // Under the lowest step, room for its label; one value alone stands at seven tenths.
       yAxis: { type: 'value' as const, show: false, min: span === 0 ? low - 0.7 : low - span * 0.45, max: span === 0 ? low + 0.3 : low + span },
       series: [{

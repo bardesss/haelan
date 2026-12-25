@@ -151,9 +151,10 @@ function monthsBetween(from: string, to: string): number {
 
 /** How long ago a day was. One after today, which a flight west can leave, is today. */
 export function agoText(localDate: string, { language, today }: TextContext): string {
-  const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
   const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(localDate)) / DAY_MS))
-  if (days <= MONTH_DAYS) return relative.format(days === 0 ? 0 : -days, 'day')
+  if (days <= MONTH_DAYS) return new Intl.RelativeTimeFormat(language, { numeric: 'auto' }).format(days === 0 ? 0 : -days, 'day')
+  // Counted from here on: "last month" is the calendar's, and five weeks ago can be the month before it.
+  const relative = new Intl.RelativeTimeFormat(language)
   const months = monthsBetween(localDate, today)
   return months < 12 ? relative.format(-Math.max(1, months), 'month') : relative.format(-Math.floor(months / 12), 'year')
 }

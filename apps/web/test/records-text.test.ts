@@ -77,8 +77,10 @@ describe('the words of a record', () => {
 
   it('says how long ago in days, then months, then years', () => {
     expect(['2026-09-05', '2026-08-25', '2026-08-07', '2026-08-06', '2026-02-20', '2025-09-07', '2025-09-06', '2023-10-01'].map((date) => said(agoText(date, en))))
-      .toEqual(['yesterday', '12 days ago', '30 days ago', 'last month', '6 months ago', '11 months ago', 'last year', '2 years ago'])
+      .toEqual(['yesterday', '12 days ago', '30 days ago', '1 month ago', '6 months ago', '11 months ago', '1 year ago', '2 years ago'])
     expect(agoText('2026-08-25', nl)).toBe('12 dagen geleden')
+    // Counted, not named by the calendar: October is not the month before December.
+    expect(agoText('2026-10-20', { ...nl, today: '2026-12-01' })).toBe('1 maand geleden')
   })
 
   it('says "today" for a record dated tomorrow', () => {

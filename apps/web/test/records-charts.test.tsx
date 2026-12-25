@@ -41,7 +41,7 @@ const host = () => container.querySelector<HTMLDivElement>('div[role="img"]')!
 const instance = () => echarts.getInstanceByDom(host())!
 type Point = { value: [number, number], symbol?: string, label?: { show?: boolean, formatter?: string }, itemStyle?: { opacity?: number } }
 type Option = {
-  xAxis: { min: number, max: number, data?: string[] }[]
+  xAxis: { min: number, max: number, data?: string[], axisLabel: { customValues: number[], formatter: (value: number) => string } }[]
   yAxis: { min: number, max: number, axisLabel: { formatter: (value: number) => string } }[]
   series: { type: string, step?: string, data: Point[], markLine?: { lineStyle: { type: string }, data: { yAxis: number }[] } }[]
   tooltip: { formatter: (params: unknown) => string }[]
@@ -133,6 +133,13 @@ describe('a record\'s history', () => {
     expect(said(0)).toBe('Sep 14, 2025<br/>44 m')
     expect(said(3)).toBe('Aug 25, 2026<br/>309 m')
   })
+
+  it('says every step of a day that beat its own record', () => {
+    const today = { localDate: '2026-09-06', value: 400 }
+    mount(<RecordSteps history={[...CLIMB, { ...today, value: 350 }, today]} lower={false} today={TODAY} label="History" format={metres} height={190} />)
+    // The axis tooltip is handed every point at that date: both steps, and the level that runs on to today.
+    expect(option().tooltip[0]!.formatter([{ dataIndex: 3 }, { dataIndex: 4 }, { dataIndex: 5 }])).toBe('Sep 6, 2026<br/>350 m<br/>400 m')
+  })
 })
 
 describe('the fastest by distance', () => {
@@ -158,6 +165,20 @@ describe('the fastest by distance', () => {
     act(() => { buttons[2]!.click() })
     expect(onOpen).toHaveBeenLastCalledWith('run:fastest-5k')
     expect(rows()).toEqual([['1 km', '4:51', '291\u00a0/km'], ['1 mile', '8:13', '306\u00a0/km'], ['5 km', '25:47', '309\u00a0/km']])
+  })
+
+  it('puts every second distance a line lower where their names would meet', () => {
+    const named = (width: number) => {
+      act(() => { instance().resize({ width }) })
+      const { customValues, formatter } = option().xAxis[0]!.axisLabel
+      return customValues.map(formatter)
+    }
+    const far = [...POINTS, { key: 'half', meters: 21097.5, rate: 330, name: 'halve marathon', time: '1:56:02' }, { key: 'whole', meters: 42195, rate: 340, name: 'marathon', time: '3:59:06' }]
+    mount(<PaceByDistance points={far} faster="lower" format={String} label="x" height={210} onOpen={() => {}} />)
+    expect(named(1000)).toEqual(['1 km', '1 mile', '5 km', 'halve marathon', 'marathon'])
+    expect(named(320)).toEqual(['1 km', '\n1 mile', '5 km', '\nhalve marathon', 'marathon'])
+    mount(pace(() => {}))
+    expect(named(320)).toEqual(['1 km', '1 mile', '5 km'])
   })
 
   it('opens at one tap on a phone', () => {

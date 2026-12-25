@@ -272,6 +272,33 @@ const INJECTED_CORRECTIONS = [
   { scope: 'session', targetKey: {}, action: 'exclude', reason: 'A key nothing can read' },
 ].map((row, i) => ({ correctedValue: null, ...row, id: `layout-check-correction-${i}`, targetKey: JSON.stringify(row.targetKey) }))
 const INJECTED_OVERRIDES = JSON.stringify({ items: INJECTED_CORRECTIONS })
+// The Records read with what the demo has none of and a real archive can: ten years of days, a record of
+// five digits, a new one under the longest name, and a time on every distance a run is measured over.
+const ALL_TIME_FILE = manifest['/api/v1/p/demo/all-time'] ?? null
+if (ALL_TIME_FILE === null) {
+  console.error('layout:check found no Records read in the capture manifest')
+  process.exit(1)
+}
+const FAR = [['fastest-half', 6962], ['fastest-marathon', 14346]]
+function wideRecords(all) {
+  const tenYears = (value) => ({ size: 10, values: Array.from({ length: 365 }, (_, i) => (i === 200 ? value : value * (0.5 + (i * 37 % 45) / 100))), record: 200 })
+  const run = all.sessionRecords.find((record) => record.category === 'run' && record.kind === 'fastest-10k')
+  const times = (mark, value) => ({ ...mark, value })
+  return {
+    ...all,
+    records: all.records.map((record) => {
+      const value = record.metric === 'steps' ? 48030 : record.value
+      return {
+        ...record, value, isNew: record.metric === 'floors', bars: tenYears(value),
+        top: record.top.map((mark, i) => (record.metric === 'steps' ? times(mark, value - i) : mark)),
+        history: record.history.map((mark, i, marks) => (i === marks.length - 1 ? times(mark, value) : mark)),
+      }
+    }),
+    sessionRecords: all.sessionRecords.flatMap((record) => (record !== run ? [record] : [record, ...FAR.map(([kind, value]) => ({
+      ...run, kind, value, before: null, top: [times(run.top[0], value)], history: [times(run.history.at(-1), value)],
+    }))])),
+  }
+}
 const CORRECTIONS_ROUTE = '/account'
 const LOCALES = ['en', 'nl']
 
@@ -605,6 +632,8 @@ try {
     const context = await browser.newContext({ viewport: { width, height: PHONE.height }, locale: 'nl' })
     try {
       const recordsPage = await context.newPage()
+      await recordsPage.route(`**${DEMO_PREFIX}/demo-api/${ALL_TIME_FILE}`, async (route) =>
+        route.fulfill({ json: wideRecords(await (await route.fetch()).json()) }))
       await recordsPage.goto(routeUrl(RECORDS_ROUTE), { waitUntil: 'networkidle' })
       const where = `an opened record in nl at ${width}px`
       for (const kind of ['day', 'session']) {
@@ -614,12 +643,15 @@ try {
         check(shown, `${where} did not show its panel (${kind})`)
         if (!shown) continue
         await recordsPage.waitForTimeout(SETTLE_MS)
+        // The sheet's own content scrolls in .point-panel, and a cell too narrow for its words paints
+        // over the next one without widening anything, so both are asked.
         const { left, right, bottom, spills } = await sheet.evaluate((node) => {
           const box = node.getBoundingClientRect()
-          return { left: box.left, right: box.right, bottom: box.bottom, spills: node.scrollWidth > node.clientWidth + 1 }
+          const inside = [node.querySelector('.point-panel'), ...node.querySelectorAll('.record-top li > *')]
+          return { left: box.left, right: box.right, bottom: box.bottom, spills: inside.filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent.slice(0, 40)) }
         })
         check(left >= 0 && right <= width && bottom <= PHONE.height + 1, `${where} (${kind}) runs off the screen: ${left} to ${right}, down to ${bottom}`)
-        check(!spills, `${where} (${kind}) is wider inside than its sheet`)
+        check(spills.length === 0, `${where} (${kind}) has words wider than their place: ${spills.join(', ')}`)
         const { small } = await smallTargets(recordsPage, '.record-tile .period-hero-panel')
         check(small.length === 0, `${where} (${kind}): ${small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(small)}`)
         await recordsPage.keyboard.press('Escape')
@@ -628,6 +660,16 @@ try {
         scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
       }))
       check(scrollWidth <= clientWidth, `${RECORDS_ROUTE} in nl is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
+      const pills = await recordsPage.locator('.record-new').evaluateAll((nodes) => nodes
+        .map((node) => node.getBoundingClientRect().right - node.closest('.record-tile').getBoundingClientRect().right))
+      check(pills.length > 0 && pills.every((past) => past <= 1), `${RECORDS_ROUTE} in nl at ${width}px: the mark of a new record stands out of its tile (${pills.map(Math.round).join(', ')})`)
+      const names = await recordsPage.locator('.records-pace svg text').evaluateAll((nodes) => nodes.map((node) => {
+        const { left, right, top, bottom } = node.getBoundingClientRect()
+        return { text: node.textContent, left, right, top, bottom }
+      }))
+      const meeting = names.flatMap((a, i) => names.slice(i + 1).filter((b) =>
+        a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 2 && b.top < a.bottom - 2).map((b) => `${a.text} / ${b.text}`))
+      check(names.length > 0 && meeting.length === 0, `${RECORDS_ROUTE} in nl at ${width}px: names print over each other under the pace chart: ${meeting.join(', ')}`)
     } finally {
       await context.close()
     }

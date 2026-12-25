@@ -72,6 +72,11 @@ import { fileURLToPath } from 'node:url'
  * every day it can open. Every seeded day also got the note read of "Exclude or add a note", which
  * used to miss on all but three days of every overview page.
  *
+ * Re-measured 2026-12-25 with the 3 best of every record: 2000 files, 14 993 837 bytes (14.3 MB), 96% of
+ * the ceiling below, against 13 264 691 bytes just before it: the workouts of those records, and the best
+ * days before the five-week window, each with its night and its workouts. The next page that adds to the
+ * sweep has to make room first, or raise the ceiling on purpose.
+ *
  * MAX_CAPTURE_BYTES is roughly 1.5x the 2026-09-23 measurement (10 446 037 * 1.5 = 15 669 055.5, rounded
  * up): a ceiling that catches a runaway (a route that starts recording every source separately,
  * say, or a metric catalogue that grows sharply), not one that trips on the ordinary growth a new
