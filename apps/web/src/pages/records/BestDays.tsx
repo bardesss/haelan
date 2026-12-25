@@ -25,7 +25,7 @@ export function BestDays({ records, totals, ...panels }: { records: MetricRecord
       {totals.length > 0 && (
         <>
           <RecordTiles records={totals.map((record) => ({ of: 'period', record }))} {...TOTALS_ACROSS} {...panels} />
-          <p className="dash-caption">
+          <p className="dash-caption record-periods-caption">
             {t(totals.some(({ bars }) => bars.size > 1) ? 'records.days.captionPeriodsJoined' : 'records.days.captionPeriods')}
           </p>
         </>

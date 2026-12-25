@@ -1847,6 +1847,8 @@ button.week-bar-slot { cursor: pointer; }
   font-weight: var(--weight-bold); letter-spacing: 0; line-height: var(--leading-tight); text-transform: none;
 }
 .record-tile-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A month of steps is long: its unit goes under it where a phone's tile is too narrow. */
+.record-tiles[data-of="period"] .record-tile-value { display: flex; flex-wrap: wrap; align-items: baseline; }
 .record-tile-more, .record-tile-gain { font-size: var(--font-size-xs); color: var(--text-muted); }
 .record-tile-date, .record-tile-extra { font-size: var(--font-size-xs); color: var(--text-primary); }
 .record-tile :is(.mini-steps, .day-bars, .period-bars) { margin: var(--space-2) 0; }
@@ -1895,7 +1897,7 @@ button.week-bar-slot { cursor: pointer; }
   .record-tile .mini-steps { display: none; }
   .record-tiles[data-of="day"] .record-tile:first-child { grid-column: 1 / -1; }
   .record-tiles[data-of="day"] .record-tile:not(:first-child) :is(.record-tile-gain, .day-bars) { display: none; }
-  .record-tiles[data-of="period"] :is(.record-tile-gain:not([data-running]), .period-bars) { display: none; }
+  .record-tiles[data-of="period"] :is(.record-tile-gain:not([data-running]), .period-bars), .record-periods-caption { display: none; }
   .records-more { min-height: 44px; margin-top: var(--space-3); }
 }
 
