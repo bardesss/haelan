@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act, StrictMode, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
@@ -595,19 +595,19 @@ describe('the dialog', () => {
     type(fieldFor('Reason'), 'recorded twice')
     act(() => { submitButton().focus() })
     click(submitButton())
-    await settle()
+    await settle(1)
     const seen: (string | null)[] = []
     const watch = new MutationObserver((changes) => { for (const change of changes) seen.push((change.target as Element).getAttribute('aria-disabled')) })
     watch.observe(submitButton(), { attributes: true, attributeFilter: ['aria-disabled'] })
     answers[0]!(respond(200, { id: 'o1', affected: null, applied: true }))
-    await settle()
+    await settle(1)
     expect(answers).toHaveLength(2)
     expect(seen).toEqual([])
     // Nothing to save with either while the button says it is saving.
     pressEscape()
     expect(status()).toBe('')
     click(submitButton())
-    await settle()
+    await settle(1)
     expect(answers).toHaveLength(2)
     expect(document.activeElement).toBe(submitButton())
     watch.disconnect()
@@ -644,11 +644,11 @@ describe('the dialog', () => {
     type(fieldFor('Reason'), 'on holiday')
     act(() => { submitButton().focus() })
     click(submitButton())
-    await settle()
+    await settle(1)
     expect(submitButton().getAttribute('aria-disabled')).toBe('true')
     expect(submitButton().disabled).toBe(false)
     click(submitButton())
-    await settle()
+    await settle(1)
     expect(posts).toBe(1)
     answer(respond(500, {}))
     await settle()
@@ -712,6 +712,39 @@ describe('the dialog', () => {
     expect(noteDialog()).toBeNull()
   })
 
+  it('says one thing at a time about text that a save left behind, and gives the focus back after the last', async () => {
+    const opener = await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'by train')
+    // Refused while the note is still unsaved: once it is saved, the line about that is out of date.
+    pressEscape()
+    expect(status()).toMatch(/^Not saved yet\./)
+    click(submitButton())
+    await settle()
+    expect(fieldFor('Reason').value).toBe('on holiday')
+    expect(status()).toBe('That is saved. What you typed here is not saved yet.')
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+    expect(status()).toBe('Not saved yet. Save it with the button below, or close with ×.')
+    click(submitButton())
+    await settle()
+    expect(noteDialog()).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('does not hold on to a note that is saved while it stays open for another text', async () => {
+    await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'by train')
+    click(submitButton())
+    await settle()
+    type(fieldFor('Reason'), '')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+  })
+
   it('counts a corrected value typed after its reason was saved', async () => {
     await opened(SAMPLE)
     globalThis.fetch = (async () => respond(200, { id: 'o1', affected: null, applied: false })) as typeof fetch
@@ -748,8 +781,8 @@ describe('the focus once the dialog has closed', () => {
   }
   const near = () => container!.querySelector('[data-testid="near"]')
   const openThen = (button: 'off' | 'gone' | 'other page') => {
-    const node = withSession(null) as ReactElement<{ client: QueryClient }>
-    const show = (as: Parameters<typeof Later>[0]['button']) => mount(<QueryClientProvider client={node.props.client}><Later button={as} /></QueryClientProvider>)
+    withSession(null)
+    const show = (as: Parameters<typeof Later>[0]['button']) => mount(<QueryClientProvider client={client}><Later button={as} /></QueryClientProvider>)
     show('on')
     click(container!.querySelector('[data-testid="opener"]')!)
     expect(noteDialog()).not.toBeNull()
