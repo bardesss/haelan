@@ -1,9 +1,17 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import type * as childProcess from 'node:child_process'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PersonQuery, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
-import { runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SQL_DEADLINE_MS, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, untilRunning, withRealDeadline } from './sqlSandboxLoad.ts'
+
+vi.mock('node:child_process', async (original) => {
+  const real = await original<typeof childProcess>()
+  return { ...real, fork: vi.fn(real.fork) }
+})
+vi.setConfig({ testTimeout: SANDBOX_BUDGET_MS, hookTimeout: SANDBOX_BUDGET_MS })
 
 /**
  * In its own file, deliberately, not folded into `sql-sandbox.test.ts`'s `describe('the
@@ -30,8 +38,12 @@ beforeEach(() => {
   test = createTestDatabase()
   seedPerson(test.db, 'alice')
   alice = new PersonQuery(test.db, 'alice')
+  holdDeadline()
 })
-afterEach(() => test.cleanup())
+afterEach(async () => {
+  await stopLeftBehind()
+  test.cleanup()
+})
 
 describe('the deadline, and the file it leaves behind', () => {
   it('removes the projection file once the killed child actually exits', async () => {
@@ -60,18 +72,22 @@ describe('the deadline, and the file it leaves behind', () => {
     // runtime.
     const projection = makeProjectionDir()
     alice.writeProjection(projection.path)
-    const started = Date.now()
-    await expect(runSql({
+    const query = runSql({
       projectionPath: projection.path,
       sql: 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < 60000000) SELECT count(*) FROM c',
       cleanup: projection.remove,
-    })).rejects.toThrow(/did not finish within/)
+    })
+    await untilRunning()
+    vi.advanceTimersByTime(SQL_DEADLINE_MS)
+    const started = Date.now()
+    await expect(query).rejects.toThrow(/did not finish within/)
+    withRealDeadline()
 
     const dir = dirname(projection.path)
     const pollDeadline = started + 15_000
     while (existsSync(dir)) {
       if (Date.now() > pollDeadline) {
-        throw new Error(`projection directory still present 15s after the query started: ${dir}`)
+        throw new Error(`projection directory still present 15s after the deadline: ${dir}`)
       }
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
@@ -80,7 +96,7 @@ describe('the deadline, and the file it leaves behind', () => {
     // how long it actually took is a property of this machine's SQLite throughput on the day it
     // ran, and is reported by hand rather than pinned here.
     expect(existsSync(dir)).toBe(false)
-  }, 20_000)
+  })
 })
 
 // Cleanup was, until now, only ever asserted on the hardest path above - the killed child.

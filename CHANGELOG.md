@@ -9,6 +9,51 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.27.0](https://github.com/bardesss/haelan/compare/v2.26.0...v2.27.0) (2026-12-25)
+
+
+### Features
+
+* **android:** send food from Health Connect ([#589](https://github.com/bardesss/haelan/issues/589)) ([eda26e1](https://github.com/bardesss/haelan/commit/eda26e115b583022d34bfb0013936b7257e50523))
+* guide people through giving a missing Google permission ([#587](https://github.com/bardesss/haelan/issues/587)) ([1fe0170](https://github.com/bardesss/haelan/commit/1fe01703f7c23e17998dd04b5bbbdf54ec5bdfac))
+* say which workout, night or food a correction is about ([#619](https://github.com/bardesss/haelan/issues/619)) ([1e4bb12](https://github.com/bardesss/haelan/commit/1e4bb129a4a32b8bdaed10010022e7c979ce742b))
+* **server:** read food and drink over a period ([#588](https://github.com/bardesss/haelan/issues/588)) ([2b34656](https://github.com/bardesss/haelan/commit/2b34656e42850d0526a8fdd3e642694223d7317d))
+* store food entries and derive what a day adds up to ([#584](https://github.com/bardesss/haelan/issues/584)) ([2e027b7](https://github.com/bardesss/haelan/commit/2e027b7c6b9b23b11b89cd3328dfd96a1139473d))
+* **web:** build the Nutrition page ([#601](https://github.com/bardesss/haelan/issues/601)) ([7c854ac](https://github.com/bardesss/haelan/commit/7c854ac6cff8a2ac5ed5d959a326cf3d5225bded))
+* **web:** leave out a drink of today on the Nutrition page ([#629](https://github.com/bardesss/haelan/issues/629)) ([f97bbb2](https://github.com/bardesss/haelan/commit/f97bbb2e71efdda6b1ec3b2d25bbd87d71ffaae0))
+* **web:** leave out a single food or drink on the Nutrition page ([#620](https://github.com/bardesss/haelan/issues/620)) ([ad07346](https://github.com/bardesss/haelan/commit/ad0734664dff10162edfc8d5672ce96c4e3e784b))
+* **web:** leave out the body fat of a weigh-in on its own ([#621](https://github.com/bardesss/haelan/issues/621)) ([30216d6](https://github.com/bardesss/haelan/commit/30216d61b71d8e16f8edf4069f201dc177edeadf))
+
+
+### Bug Fixes
+
+* **core:** archive a row without reading every stored reading ([#646](https://github.com/bardesss/haelan/issues/646)) ([93e98a7](https://github.com/bardesss/haelan/commit/93e98a7754c336811c04a0418208d229ab577f28))
+* **core:** keep shared heart rate minutes, and rebuild in the order answers were stored ([#636](https://github.com/bardesss/haelan/issues/636)) ([c94608e](https://github.com/bardesss/haelan/commit/c94608e13a0f6526700f8ad1b457ced91ea1101f))
+* **core:** keep single readings in the first rebuild after an upgrade ([#661](https://github.com/bardesss/haelan/issues/661)) ([c624a63](https://github.com/bardesss/haelan/commit/c624a63e35755abb50f9356055c8a613f59413b2))
+* **core:** keep what Google still has in the first rebuild after an upgrade ([#644](https://github.com/bardesss/haelan/issues/644)) ([ebfa3ba](https://github.com/bardesss/haelan/commit/ebfa3ba9d9496c218ebd0615203b2cc1d3a3bab2))
+* **core:** make a rebuild agree with the sync when entries share a reading ([#628](https://github.com/bardesss/haelan/issues/628)) ([0089e0f](https://github.com/bardesss/haelan/commit/0089e0ffe1a7a331e56d85d8fb8c45c0a6af4df0))
+* **core:** note which records a deletion took, and replay pages in their order ([#650](https://github.com/bardesss/haelan/issues/650)) ([434987d](https://github.com/bardesss/haelan/commit/434987d2e15c137ef81a9367fd8c84f4d53b4fb7))
+* **core:** rebuild deletions in the order they happened ([#647](https://github.com/bardesss/haelan/issues/647)) ([cc3c4c6](https://github.com/bardesss/haelan/commit/cc3c4c69f2afc800d2751930449e4de1f273f10a))
+* **core:** try a request to Google once more when it gets no answer ([#616](https://github.com/bardesss/haelan/issues/616)) ([a0e829d](https://github.com/bardesss/haelan/commit/a0e829d82f0b1ae021b173ff7de44b2fb8ff879b))
+* keep a correction made on another device from being replaced unseen ([#615](https://github.com/bardesss/haelan/issues/615)) ([e10e628](https://github.com/bardesss/haelan/commit/e10e628151439a1c3535e9beb1c15c2e72b66088))
+* remove entries deleted in Google Health ([#610](https://github.com/bardesss/haelan/issues/610)) ([2c8a90b](https://github.com/bardesss/haelan/commit/2c8a90b7536450f5f1fb1af3181ccde4de7be5c9))
+* **server:** free the sql_query lock when a query never reaches its process ([#627](https://github.com/bardesss/haelan/issues/627)) ([158cdb6](https://github.com/bardesss/haelan/commit/158cdb632ca95c2904d28e86998633a80824a6ee))
+* **server:** give an AI assistant's query its answer when it arrives late ([#659](https://github.com/bardesss/haelan/issues/659)) ([9d545e5](https://github.com/bardesss/haelan/commit/9d545e58833210787d54a8680529a85d7ca90c33))
+* **server:** say when the server was too busy to start an SQL query ([#645](https://github.com/bardesss/haelan/issues/645)) ([d30ebd0](https://github.com/bardesss/haelan/commit/d30ebd02c8d36cead882f369efb901502b83ed0a))
+* stop asking Google for four data types no app can read ([#586](https://github.com/bardesss/haelan/issues/586)) ([4e13593](https://github.com/bardesss/haelan/commit/4e1359364614b3c6baaf7e3e92549fa193f42721))
+* tell two sources with the same name apart ([#592](https://github.com/bardesss/haelan/issues/592)) ([a468a2a](https://github.com/bardesss/haelan/commit/a468a2aab4d3a681d81d4a8d2a9fc3ea7c75b620))
+* try again when an answer from Google breaks off halfway ([#612](https://github.com/bardesss/haelan/issues/612)) ([12e2410](https://github.com/bardesss/haelan/commit/12e241095f5d3f5bae3d13b1bdbf07839c501e64))
+* **web:** fit a workout's tables beside the menu on a tablet ([#656](https://github.com/bardesss/haelan/issues/656)) ([1d2d505](https://github.com/bardesss/haelan/commit/1d2d5055b223da1e2d84ad210c4338dcd45e0b03))
+* **web:** fit the corrections list on a phone ([#623](https://github.com/bardesss/haelan/issues/623)) ([ebc5cdf](https://github.com/bardesss/haelan/commit/ebc5cdff3193841c887c14cb6ec11ef8383f7181))
+* **web:** fit the fastest stretches where two cards share a row ([#660](https://github.com/bardesss/haelan/issues/660)) ([af6ad77](https://github.com/bardesss/haelan/commit/af6ad77265b8e30287e55dddc46f39ebf1b9a527))
+* **web:** fit the notes list and the wide number tables on a phone ([#639](https://github.com/bardesss/haelan/issues/639)) ([72ca359](https://github.com/bardesss/haelan/commit/72ca359daa1d36114b3a76187d9cd7fc9df49481))
+* **web:** give a true reason when the Nutrition page has no average ([#604](https://github.com/bardesss/haelan/issues/604)) ([8a2f258](https://github.com/bardesss/haelan/commit/8a2f258d36b8a19a47692a5ccb89d559d00d434b))
+* **web:** keep the keyboard inside the note dialog ([#658](https://github.com/bardesss/haelan/issues/658)) ([2207722](https://github.com/bardesss/haelan/commit/22077226dd95a37e5d1e2a4614f3521f643e136c))
+* **web:** keep the note dialog open while it holds unsaved text ([#640](https://github.com/bardesss/haelan/issues/640)) ([ef41d21](https://github.com/bardesss/haelan/commit/ef41d21cfb74357909617ce7407731235a5ef915))
+* **web:** make the usual visible, name every correction and fix chart hints ([#624](https://github.com/bardesss/haelan/issues/624)) ([d774b8e](https://github.com/bardesss/haelan/commit/d774b8ed1edfd501a2644ad21200c1fa208308a6))
+* **web:** open the day the tooltip shows when tapping a chart ([#638](https://github.com/bardesss/haelan/issues/638)) ([bc0b701](https://github.com/bardesss/haelan/commit/bc0b701bda41250368b09dde70c07684864fea83))
+* **web:** write the dates in every chart as the app writes them ([#632](https://github.com/bardesss/haelan/issues/632)) ([8917416](https://github.com/bardesss/haelan/commit/89174162df013ed4e3e19c64b4a736eb92c1db96))
+
 ## [2.26.0](https://github.com/bardesss/haelan/compare/v2.25.0...v2.26.0) (2026-12-24)
 
 

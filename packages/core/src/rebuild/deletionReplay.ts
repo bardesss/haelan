@@ -3,6 +3,7 @@ import type { SampleKeys } from '../db/keys.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
 import { placesOfDeletion } from './answerOrder.ts'
+import type { ArchiveOrder } from './answerOrder.ts'
 
 /**
  * One answer the replay writes: its type, when it was asked for, the deletions it ended, and the
@@ -11,18 +12,40 @@ import { placesOfDeletion } from './answerOrder.ts'
 export interface ReplayedAnswer {
   dataType: string
   fetchedAtMs: number
+  /** The step in which it was written. See archiveOrder. */
+  writtenAt: number
   ended: readonly Deletion[]
   names: () => ReadonlySet<string>
+  /** Whether an upgrade noted it from the live data (LiveReadings). */
+  ofUpgrade: boolean
+}
+
+/** The index of the first answer that was written after `step`. */
+function firstAfter(answers: readonly ReplayedAnswer[], step: number): number {
+  let [low, high] = [0, answers.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (answers[middle]!.writtenAt > step) high = middle
+    else low = middle + 1
+  }
+  return low
 }
 
 /**
  * Answers where each deletion goes: before the answer at which index, at most `end`. For a deletion
  * that was ended, `end` is the answer that ended it.
  */
-function placer(answers: readonly ReplayedAnswer[], nowMs: number) {
-  const placesOf = placesOfDeletion(answers.map((answer) => answer.fetchedAtMs), nowMs)
-  return ({ dataType, recordId, deletedAtMs }: Deletion, end: number): number => {
-    const places = placesOf(deletedAtMs, end)
+function placer(answers: readonly ReplayedAnswer[], deletedAt: ArchiveOrder['deletedAt'], nowMs: number) {
+  // A deletion without a step is from before the upgrade, and what that noted came after all of those.
+  const firstNoted = answers.findIndex((answer) => answer.ofUpgrade)
+  const beforeUpgrade = firstNoted === -1 ? answers : answers.slice(0, firstNoted)
+  const placesOf = placesOfDeletion(beforeUpgrade.map((answer) => answer.fetchedAtMs), nowMs)
+  return (deletion: Deletion, end: number): number => {
+    const { dataType, recordId, deletedAtMs } = deletion
+    // Several only when a record was deleted twice at the same time, which takes a clock that was set back.
+    const noted = deletedAt(deletion).map((step) => ({ index: firstAfter(answers, step), unlikely: false }))
+      .filter(({ index }) => index <= end)
+    const places = noted.length > 0 ? noted : placesOf(deletedAtMs, Math.min(end, beforeUpgrade.length))
     const last = places.at(-1)!.index
     // An answer that names the record ends its deletion, so it cannot lie between that deletion and
     // `end`. Reading answers is only for a time that fits in more than one place.
@@ -39,7 +62,7 @@ function placer(answers: readonly ReplayedAnswer[], nowMs: number) {
 }
 
 /**
- * Repeats a person's deletions during a replay, each at its own time between the archived answers.
+ * Repeats a person's deletions during a replay, each at its own place between the archived answers.
  *
  * Whether a deletion takes a reading depends on what was there at that moment: a record that still
  * stood on the same reading keeps it, and something written later is not the deleted record's. So
@@ -68,7 +91,10 @@ export class DeletionReplay {
   /** How many rows the deletions took out: rows the replay did produce. */
   rowsDeleted = 0
 
-  constructor(tx: DbOrTx, personId: string, answers: readonly ReplayedAnswer[], keys: SampleKeys, nowMs: number) {
+  constructor(tx: DbOrTx, input: {
+    personId: string, answers: readonly ReplayedAnswer[], deletedAt: ArchiveOrder['deletedAt'], keys: SampleKeys, nowMs: number,
+  }) {
+    const { personId, answers, deletedAt, keys, nowMs } = input
     this.#records = new CompanionRecords(tx)
     this.#personId = personId
     this.#keys = keys
@@ -78,7 +104,7 @@ export class DeletionReplay {
       ...this.#tombstones.map((deletion) => ({ deletion, end: answers.length })),
       ...answers.flatMap(({ ended }, end) => ended.map((deletion) => ({ deletion, end }))),
     ].sort((a, b) => a.deletion.deletedAtMs - b.deletion.deletedAtMs)
-    const placeOf = placer(answers, nowMs)
+    const placeOf = placer(answers, deletedAt, nowMs)
     for (const { deletion, end } of all) {
       const at = placeOf(deletion, end)
       const due = this.#due.get(at)

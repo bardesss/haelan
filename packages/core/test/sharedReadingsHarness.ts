@@ -18,6 +18,8 @@ import { SettingsStore } from '../src/store/settings.ts'
 import { HealthClient } from '../src/api/client.ts'
 import { mapWindowSamples } from '../src/api/mapSamples.ts'
 import { DATA_TYPES, DEFAULT_USER_HORIZON_DAYS, dataTypeById } from '../src/api/catalogue.ts'
+import { MAPPING_VERSION } from '../src/api/version.ts'
+import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { archiveForReplay } from '../src/sync/repeatedAnswer.ts'
 import { runSync } from '../src/sync/runSync.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
@@ -62,6 +64,10 @@ export function openHousehold(
     priority: new SourcePriorityStore(db, queue), overrides: new OverrideStore(db, queue), settings: new SettingsStore(db),
   }
   seedPerson(db, personId, { timezone: 'Europe/Amsterdam' })
+  // Built by this version. Otherwise the first rebuild is that of an upgrade, which looks at the live data.
+  new PeopleStore(db).stampBuiltVersions({
+    id: personId, mappingVersion: MAPPING_VERSION, derivationVersion: DERIVATION_VERSION,
+  })
   new ExcludedDataTypeStore(db).setFor({
     personId, nowMs: 0, dataTypeIds: DATA_TYPES.map((d) => d.id).filter((id) => id !== type),
   })
@@ -87,6 +93,8 @@ export function openHousehold(
 
   const h = {
     db, google, stores, personId, nameOf,
+    /** An entry without a name, as Google lists it. */
+    pointOf: (reading: Reading) => point(null, reading),
     now: () => clock,
     /** Somebody or something sets the server's clock. */
     moveClock(byMs: number) { clock += byMs },
@@ -108,12 +116,15 @@ export function openHousehold(
     /**
      * One ordinary sync. `failingDay` is a UTC date whose list request fails. `meanwhile` runs for each
      * request that answers with an entry of the week, after it was asked and before it is stored.
+     * `mondayPages` are the pages of Monday by the token they are asked with, the first one under `''`.
      */
-    async sync(failingDay?: string, meanwhile?: () => void) {
+    async sync(failingDay?: string, meanwhile?: () => void, mondayPages?: Record<string, unknown>) {
       clock += 10 * MINUTE_MS
       google.override = (request) =>
         failingDay !== undefined && request.kind === 'list' && request.filter!.includes(`>= "${failingDay}`)
-          ? jsonAnswer(400, {}) : undefined
+          ? jsonAnswer(400, {})
+          : mondayPages && request.kind === 'list' && request.filter!.includes('>= "2026-08-16T22')
+            ? jsonAnswer(200, mondayPages[request.pageToken ?? '']) : undefined
       await runSync({
         personIds: [personId], trailingDays: 7, userHorizonDays: DEFAULT_USER_HORIZON_DAYS,
         deps: {
@@ -204,6 +215,41 @@ export function openHousehold(
       const report = runRebuild({ db, archive, peopleStore: new PeopleStore(db), ...stores, nowMs: clock, force: true, personIds: [personId] })
       expect(report.failures).toEqual([])
       return report.people[0]!
+    },
+    /** Takes out of the archive where each deletion belongs, which 2.26.0 did not note. */
+    forgetOrder() {
+      db.$client.prepare("update raw_payloads set request_params = json_remove(request_params, '$.deletedAfter') where person_id = ?").run(personId)
+    },
+    /**
+     * Leaves the archive as a version before 2.27.0 would have: no answer that came again has a row, no
+     * row says which deletions it ended, and a reading of Google has no link. A reading names the row its
+     * answer was first stored in.
+     *
+     * It stored each answer of Google once, however often it came back. `sameUploads` does that to the
+     * uploads of the phone too, as when the clock was set back: it took the latest one by its time.
+     */
+    asBefore227({ sameUploads = false } = {}) {
+      const client = db.$client
+      h.forgetOrder()
+      client.prepare(`update samples set raw_payload_ref = first.ref from raw_payloads again
+        join raw_payloads first on first.id = json_extract(again.request_params, '$.repeats')
+        where again.ref = samples.raw_payload_ref and again.person_id = ?`).run(personId)
+      client.prepare("delete from raw_payloads where person_id = ? and json_extract(request_params, '$.repeats') is not null").run(personId)
+      client.exec(`create temp table twins as select ref, first from (
+        select ref, person_id, request_params, min(ref) over (
+          partition by person_id, data_type, window_start_ms, window_end_ms, substr(body_hash, 1, 64)) first from raw_payloads
+        ) where ref > first and (${sameUploads} or json_extract(request_params, '$.source') is null)`)
+      client.exec(`update samples set raw_payload_ref = (select first from twins where ref = raw_payload_ref)
+        where raw_payload_ref in (select ref from twins);
+        delete from raw_payloads where ref in (select ref from twins); drop table twins`)
+      client.prepare("update raw_payloads set request_params = json_remove(request_params, '$.lifted') where person_id = ?").run(personId)
+      client.prepare("delete from companion_record_samples where person_ref = ? and record_id like 'users/%'")
+        .run(new SampleKeys(db).personRef(personId))
+      client.prepare('update people set built_mapping_version = 6 where id = ?').run(personId)
+    },
+    /** What the first start after an upgrade does, with what the rebuild reports. */
+    upgrade(peopleStore = new PeopleStore(db)) {
+      return runRebuild({ db, archive, peopleStore, ...stores, nowMs: clock, personIds: [personId] })
     },
     /** Rebuilds, and expects the readings, links and deletions to be what they were. */
     expectRebuildEqualsLive() {

@@ -2,18 +2,22 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { act } from 'react'
+import { act, StrictMode, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
+import { noteDialog, pressEscape } from './noteDialog.js'
 import { AnnotatePanel } from '../src/components/AnnotatePanel.js'
 import type { AnnotateTarget } from '../src/components/AnnotatePanel.js'
+import { atRest } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
+/** The client the last panel was mounted with. */
+let client: QueryClient
 
 const realFetch = globalThis.fetch
 
@@ -28,8 +32,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  globalThis.fetch = realFetch
+  // Before the fetch goes back: closing reads again what an exclusion changed.
   act(() => { root?.unmount() })
+  globalThis.fetch = realFetch
   container?.remove()
   container = null
   root = null
@@ -54,7 +59,7 @@ const PERSON: Session = {
 }
 
 function withSession(node: ReactNode): ReactNode {
-  const client = new QueryClient({
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   })
   client.setQueryData(queryKeys.session(), PERSON)
@@ -65,9 +70,8 @@ function respond(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-}
+/** `held` is how many requests the test itself keeps open. */
+const settle = (held = 0) => atRest(client, { held })
 
 // Same device control-row.test.tsx's own copy of this helper uses: assigning .value directly goes
 // through React's own tracked setter and leaves onChange never firing, pass or fail, no matter
@@ -419,14 +423,384 @@ describe('the two applied outcomes render differently', () => {
   })
 })
 
-describe('the overlay', () => {
-  it('closes on a click outside the panel, not on a click inside it', () => {
-    let closed = false
-    mount(withSession(<AnnotatePanel target={TARGET} onClose={() => { closed = true }} />))
-    click(container!.querySelector('.annotate-panel') as HTMLElement)
-    expect(closed).toBe(false)
-    click(container!.querySelector('.annotate-overlay') as HTMLElement)
-    expect(closed).toBe(true)
+describe('the dialog', () => {
+  // A click on the backdrop is dispatched on the <dialog> itself, one inside it on what it holds.
+  // With a press and a release in two places the browser clicks what holds both: the dialog.
+  const drag = (from: Element, to: Element) => act(() => {
+    from.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    to.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    ;(from === to ? from : noteDialog()!).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  const backdrop = () => drag(noteDialog()!, noteDialog()!)
+  const closeButton = () => noteDialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!
+  /** The panel under a button that opens it, as a page has it; `stored` is the day's note. */
+  async function opened(target: AnnotateTarget = TARGET, stored: string | null = null, wrap = (page: ReactNode) => page): Promise<HTMLButtonElement> {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== undefined && init.method !== 'GET') return respond(200, { id: 'x', affected: null, applied: true })
+      return respond(200, { items: stored === null || !String(input).includes('/notes') ? [] : [{ id: 'n1', localDate: target.localDate, body: stored, updatedAtMs: 1 }] })
+    }) as typeof fetch
+    function Page(): ReactNode {
+      const [open, setOpen] = useState(false)
+      return <main><button type="button" data-testid="opener" onClick={() => setOpen(true)} />{open && <AnnotatePanel target={target} onClose={() => setOpen(false)} />}</main>
+    }
+    mount(wrap(withSession(<Page />)))
+    const opener = container!.querySelector<HTMLButtonElement>('[data-testid="opener"]')!
+    click(opener)
+    await settle()
+    expect(document.activeElement).toBe(noteDialog()!.querySelector('h2'))
+    return opener
+  }
+  const status = () => noteDialog()!.querySelector('[role="status"]')!.textContent
+  const SAMPLE: AnnotateTarget = { scope: 'sample', localDate: '2026-08-15', metric: 'heart_rate', sourceId: 'watch', utcMs: Date.UTC(2026, 7, 15, 8), n: 1 }
+  const DAY: AnnotateTarget = { scope: 'day', localDate: '2026-08-21' }
+
+  it('is a modal one, named by its heading', async () => {
+    await opened()
+    expect(document.getElementById(noteDialog()!.getAttribute('aria-labelledby')!)).toBe(noteDialog()!.querySelector('h2'))
+  })
+
+  it('stays open for a click inside it, its padding included', async () => {
+    await opened()
+    click(noteDialog()!.querySelector('.annotate-body')!)
+    expect(noteDialog()).not.toBeNull()
+  })
+
+  it.each([['Escape', () => pressEscape()], ['the back gesture', () => pressEscape({ withKey: false })], ['a press outside', backdrop], ['its button', () => click(closeButton())]])(
+    'closes with %s while nothing is typed, and gives the focus back', async (_name, close) => {
+      const opener = await opened()
+      close()
+      expect(noteDialog()).toBeNull()
+      expect(document.activeElement).toBe(opener)
+    })
+
+  it.each([['Escape', () => pressEscape()], ['the back gesture', () => pressEscape({ withKey: false })], ['a press outside', backdrop]])(
+    'keeps typed text from %s, says so until the next typing and leaves the focus in the field', async (_name, close) => {
+      const opener = await opened()
+      type(fieldFor('Reason'), 'on holiday')
+      act(() => { fieldFor('Reason').focus() })
+      expect(status()).toBe('')
+      close()
+      expect(fieldFor('Reason').value).toBe('on holiday')
+      expect(document.activeElement).toBe(fieldFor('Reason'))
+      expect(status()).toMatch(/^Not saved yet\./)
+      type(fieldFor('Reason'), 'on holiday.')
+      expect(status()).toBe('')
+      click(closeButton())
+      expect(noteDialog()).toBeNull()
+      expect(document.activeElement).toBe(opener)
+    })
+
+  it('cannot be closed by a key typed after a refused Escape', async () => {
+    await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    for (const from of [fieldFor('Reason'), document.body]) {
+      act(() => { (document.activeElement as HTMLElement).blur(); if (from !== document.body) from.focus() })
+      pressEscape()
+      // What a space or Enter does to a button that has the focus.
+      if (document.activeElement instanceof HTMLButtonElement) click(document.activeElement)
+      expect(fieldFor('Reason').value).toBe('on holiday')
+    }
+  })
+
+  it('moves the focus to the heading when a refused Escape finds it on nothing', async () => {
+    await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    act(() => { (document.activeElement as HTMLElement).blur() })
+    pressEscape()
+    expect(document.activeElement).toBe(noteDialog()!.querySelector('h2'))
+    // Chromium gives it to the dialog itself after a press on its own ground.
+    act(() => { noteDialog()!.tabIndex = -1; noteDialog()!.focus() })
+    expect(document.activeElement).toBe(noteDialog())
+    pressEscape()
+    expect(document.activeElement).toBe(noteDialog()!.querySelector('h2'))
+  })
+
+  // A browser lets a page refuse one back gesture, not the next.
+  it('goes along with the second back gesture, which it cannot refuse', async () => {
+    const opener = await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    pressEscape({ withKey: false })
+    expect(noteDialog()).not.toBeNull()
+    pressEscape({ withKey: false, refusable: false })
+    expect(container!.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('stays open for a press that starts or ends inside it', async () => {
+    await opened()
+    drag(fieldFor('Reason'), noteDialog()!)
+    expect(noteDialog()).not.toBeNull()
+    drag(noteDialog()!, fieldFor('Reason'))
+    expect(noteDialog()).not.toBeNull()
+  })
+
+  it('opens once and keeps the focus under StrictMode, which runs its effects twice', async () => {
+    const opener = await opened(TARGET, null, (page) => <StrictMode>{page}</StrictMode>)
+    expect(document.querySelectorAll('dialog')).toHaveLength(1)
+    pressEscape()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('goes back to the action that holds the text, so that the line names the right button', async () => {
+    await opened(SAMPLE)
+    const current = () => noteDialog()!.querySelector('.segment[aria-pressed="true"]')!.textContent
+    for (const [holds, field] of [['Exclude', 'Reason'], ['Correct', 'Reason'], ['Correct', 'Corrected value']] as const) {
+      click(segment(holds))
+      type(fieldFor(field), '58')
+      click(segment('Add a note'))
+      act(() => { fieldFor('Note').focus() })
+      pressEscape()
+      expect(current()).toBe(holds)
+      expect(fieldFor(field).value).toBe('58')
+      expect(status()).toMatch(/^Not saved yet\./)
+      // The field it was in has gone with the other action.
+      expect(document.activeElement).toBe(noteDialog()!.querySelector('h2'))
+      click(segment('Add an event'))
+      expect(status()).toBe('')
+      click(segment(holds))
+      type(fieldFor(field), '')
+    }
+  })
+
+  it('stays with the action in view when that holds text of its own', async () => {
+    await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'by train')
+    pressEscape()
+    expect(fieldFor('Note').value).toBe('by train')
+    expect(status()).toMatch(/^Not saved yet\./)
+  })
+
+  it.each([['refused', 409, {}], ['saved with another reason', 200, { id: 'o1', affected: null, applied: false }]])(
+    'names no button to save with once the exclusion is %s', async (_name, code, body) => {
+      await opened()
+      globalThis.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? respond(200, { items: [] })
+        : respond(code, code === 409 ? { error: { kind: 'conflict', code: 'override_changed', message: 'x' } } : body))) as typeof fetch
+      type(fieldFor('Reason'), 'on holiday')
+      click(submitButton())
+      await settle()
+      if (code === 200) type(fieldFor('Reason'), 'at home')
+      pressEscape()
+      expect(noteDialog()).not.toBeNull()
+      expect(submitButton().disabled).toBe(true)
+      expect(status()).toBe('Your text is still here and not saved. Close with ×.')
+    })
+
+  it('stays busy from one copy of a workout to the next', async () => {
+    await opened({ scope: 'session', localDate: '2026-08-15', sessionId: 'a', alsoSessionIds: ['b'] })
+    const answers: ((response: Response) => void)[] = []
+    globalThis.fetch = ((_: RequestInfo | URL, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? Promise.resolve(respond(200, { items: [] }))
+      : new Promise<Response>((resolve) => { answers.push(resolve) }))) as typeof fetch
+    type(fieldFor('Reason'), 'recorded twice')
+    act(() => { submitButton().focus() })
+    click(submitButton())
+    await settle(1)
+    const seen: (string | null)[] = []
+    const watch = new MutationObserver((changes) => { for (const change of changes) seen.push((change.target as Element).getAttribute('aria-disabled')) })
+    watch.observe(submitButton(), { attributes: true, attributeFilter: ['aria-disabled'] })
+    answers[0]!(respond(200, { id: 'o1', affected: null, applied: true }))
+    await settle(1)
+    expect(answers).toHaveLength(2)
+    expect(seen).toEqual([])
+    // Nothing to save with either while the button says it is saving.
+    pressEscape()
+    expect(status()).toBe('')
+    click(submitButton())
+    await settle(1)
+    expect(answers).toHaveLength(2)
+    expect(document.activeElement).toBe(submitButton())
+    watch.disconnect()
+    answers[1]!(respond(200, { id: 'o2', affected: null, applied: true }))
+    await settle()
+    expect(noteDialog()).toBeNull()
+  })
+
+  // The page behind stops scrolling meanwhile, and would grow by the width of its scrollbar.
+  it('keeps the room of the page\'s scrollbar only while it is open', async () => {
+    const page = document.documentElement
+    await opened()
+    expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('stable')
+    pressEscape()
+    expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('')
+  })
+
+  it('keeps that room under StrictMode too, though its second run finds the scrollbar gone', async () => {
+    const page = document.documentElement
+    Object.defineProperty(page, 'clientWidth', { configurable: true, get: () => window.innerWidth - (noteDialog() === null ? 15 : 0) })
+    try {
+      await opened(TARGET, null, (node) => <StrictMode>{node}</StrictMode>)
+      expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('stable')
+      pressEscape()
+      expect(page.style.getPropertyValue('scrollbar-gutter')).toBe('')
+    } finally { Reflect.deleteProperty(page, 'clientWidth') }
+  })
+
+  it('leaves the focus on the button that saves, which does nothing twice, and through a failure', async () => {
+    await opened()
+    let posts = 0
+    let answer = (_: Response) => {}
+    globalThis.fetch = (() => { posts += 1; return new Promise<Response>((resolve) => { answer = resolve }) }) as typeof fetch
+    type(fieldFor('Reason'), 'on holiday')
+    act(() => { submitButton().focus() })
+    click(submitButton())
+    await settle(1)
+    expect(submitButton().getAttribute('aria-disabled')).toBe('true')
+    expect(submitButton().disabled).toBe(false)
+    click(submitButton())
+    await settle(1)
+    expect(posts).toBe(1)
+    answer(respond(500, {}))
+    await settle()
+    expect(noteDialog()!.querySelector('[role="alert"]')).not.toBeNull()
+    expect(submitButton().getAttribute('aria-disabled')).toBe('false')
+    expect(document.activeElement).toBe(submitButton())
+  })
+
+  it.each([['Kind', 'yoga'], ['Note', 'felt fine'], ['Ended', '2026-08-15T13:00'], ['Started', '2026-08-15T09:00']])('keeps what an event says too: %s', async (label, value) => {
+    await opened()
+    click(segment('Add an event'))
+    const field = [...noteDialog()!.querySelectorAll('.field')].find((one) => one.querySelector('.label')!.textContent!.startsWith(label))!
+    type(field.querySelector('input')!, value)
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+  })
+
+  it('does not count a stored note it only shows, nor spaces', async () => {
+    await opened(DAY, 'slept badly')
+    expect(fieldFor('Note').value).toBe('slept badly')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+    await opened()
+    type(fieldFor('Reason'), '  ')
+    backdrop()
+    expect(noteDialog()).toBeNull()
+  })
+
+  it('counts a change to a stored note, until it is what was stored again', async () => {
+    await opened(DAY, 'slept badly')
+    type(fieldFor('Note'), 'slept badly, late coffee')
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+    type(fieldFor('Note'), 'slept badly')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+  })
+
+  it('gives the focus back once a save closes it', async () => {
+    const opener = await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    act(() => { fieldFor('Reason').focus() })
+    click(submitButton())
+    await settle()
+    expect(noteDialog()).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('does not hold on to a reason that is saved and waits for its numbers', async () => {
+    await opened()
+    globalThis.fetch = (async () => respond(200, { id: 'o1', affected: null, applied: false })) as typeof fetch
+    type(fieldFor('Reason'), 'illness')
+    click(submitButton())
+    await settle()
+    expect(noteDialog()!.textContent).toContain('have not caught up yet')
+    type(fieldFor('Reason'), 'illness, at home')
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+    type(fieldFor('Reason'), 'illness')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+  })
+
+  it('says one thing at a time about text that a save left behind, and gives the focus back after the last', async () => {
+    const opener = await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'by train')
+    // Refused while the note is still unsaved: once it is saved, the line about that is out of date.
+    pressEscape()
+    expect(status()).toMatch(/^Not saved yet\./)
+    click(submitButton())
+    await settle()
+    expect(fieldFor('Reason').value).toBe('on holiday')
+    expect(status()).toBe('That is saved. What you typed here is not saved yet.')
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+    expect(status()).toBe('Not saved yet. Save it with the button below, or close with ×.')
+    click(submitButton())
+    await settle()
+    expect(noteDialog()).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('does not hold on to a note that is saved while it stays open for another text', async () => {
+    await opened()
+    type(fieldFor('Reason'), 'on holiday')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'by train')
+    click(submitButton())
+    await settle()
+    type(fieldFor('Reason'), '')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+  })
+
+  it('counts a corrected value typed after its reason was saved', async () => {
+    await opened(SAMPLE)
+    globalThis.fetch = (async () => respond(200, { id: 'o1', affected: null, applied: false })) as typeof fetch
+    type(fieldFor('Reason'), 'strap slipped')
+    click(submitButton())
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Corrected value'), '58')
+    pressEscape()
+    expect(noteDialog()).not.toBeNull()
+    type(fieldFor('Corrected value'), '')
+    pressEscape()
+    expect(noteDialog()).toBeNull()
+  })
+})
+
+describe('the focus once the dialog has closed', () => {
+  // The page as it is by the time the dialog closes.
+  function Later({ button }: { button: 'on' | 'off' | 'gone' | 'other page' }): ReactNode {
+    const [open, setOpen] = useState(false)
+    if (button === 'other page') return <main key="main"><section><a href="/elsewhere">other</a></section></main>
+    return (
+      <main key="main">
+        <div>
+          <a href="/elsewhere">far</a>
+          <div>
+            {button !== 'gone' && <button type="button" data-testid="opener" disabled={button === 'off'} onClick={() => setOpen(true)} />}
+            <a href="/near" data-testid="near">near</a>
+          </div>
+          {open && <AnnotatePanel target={TARGET} onClose={() => setOpen(false)} />}
+        </div>
+      </main>
+    )
+  }
+  const near = () => container!.querySelector('[data-testid="near"]')
+  const openThen = (button: 'off' | 'gone' | 'other page') => {
+    withSession(null)
+    const show = (as: Parameters<typeof Later>[0]['button']) => mount(<QueryClientProvider client={client}><Later button={as} /></QueryClientProvider>)
+    show('on')
+    click(container!.querySelector('[data-testid="opener"]')!)
+    expect(noteDialog()).not.toBeNull()
+    show(button)
+  }
+
+  it.each(['off', 'gone'] as const)('goes to what is nearest when its opener is %s by then', (button) => {
+    openThen(button)
+    pressEscape()
+    expect(near()).not.toBeNull()
+    expect(document.activeElement).toBe(near())
+  })
+
+  it('leaves another page alone when the reader went there with the dialog open', () => {
+    openThen('other page')
+    expect(noteDialog()).toBeNull()
+    expect(container!.querySelector('a')).not.toBeNull()
+    expect(document.activeElement).toBe(document.body)
   })
 })
 
@@ -451,8 +825,6 @@ describe('excluding a workout several sources recorded', () => {
     type(fields()[0]!, 'treadmill glitch')
     click(submitButton())
     // One settle per write: the second is sent only once the first has answered.
-    await settle()
-    await settle()
     await settle()
     globalThis.fetch = original
 
@@ -557,7 +929,7 @@ describe('what an exclusion says it takes the place of', () => {
       if (answer === 'fail') return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
       return respond(200, { id: `o${posted.length}`, affected: { from: '2026-08-15', to: '2026-08-15' }, applied: answer === 'applied' })
     }) as typeof fetch
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
     client.setQueryData(queryKeys.session(), PERSON)
     client.setQueryData(LIST, { items: [] })
     const show = (shown: AnnotateTarget) => act(() => {
@@ -569,7 +941,7 @@ describe('what an exclusion says it takes the place of', () => {
     const submit = async (reason = 'a feast') => {
       type(fields()[0]!, reason)
       click(submitButton())
-      for (let turn = 0; turn < 4; turn += 1) await settle()
+      await settle()
     }
     return { client, posted, others, show, submit, closed: () => closed }
   }
@@ -632,6 +1004,8 @@ describe('what an exclusion says it takes the place of', () => {
     await settle()
     expect(posted).toHaveLength(1)
     expect(closed()).toBe(0)
+    expect(client.getQueryState(LIST)?.isInvalidated).toBe(false)
+    act(() => { root!.render(null) })
     expect(client.getQueryState(LIST)?.isInvalidated).toBe(true)
   })
 
@@ -733,5 +1107,275 @@ describe('what an exclusion says it takes the place of', () => {
     expect(closed()).toBe(0)
     expect(container!.textContent).toContain(SAVED)
     expect(submitButton().disabled).toBe(true)
+  })
+})
+
+describe('text typed under another action than the one that is saved', () => {
+  const DAY_OF_FOOD: AnnotateTarget = { scope: 'day_metric', localDate: '2026-08-15', metric: 'nutrition', replaces: null }
+  const HEART_RATE: AnnotateTarget = { scope: 'sample', localDate: '2026-08-15', metric: 'heart_rate', sourceId: 'watch', utcMs: 1, n: 1 }
+  const NOT_YET = 'That is saved. What you typed here is not saved yet.'
+
+  /** `gate` holds every write until it is let go. */
+  function open(target: AnnotateTarget, { applied = true, gate = Promise.resolve(), fails = () => false, lng = 'en' }: {
+    applied?: boolean, gate?: Promise<void>, fails?: (path: string) => boolean, lng?: string
+  } = {}) {
+    const sent: [string, Record<string, unknown>][] = []
+    let closed = 0
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
+      const path = String(input).split('/p1/')[1]!
+      await gate
+      if (fails(path)) return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
+      sent.push([path.split('/')[0]!, JSON.parse(String(init!.body)) as Record<string, unknown>])
+      return respond(200, { id: `w${sent.length}`, affected: { from: '2026-08-15', to: '2026-08-15' }, applied })
+    }) as typeof fetch
+    act(() => {
+      root?.render(<I18nProvider lng={lng}>{withSession(<AnnotatePanel target={target} onClose={() => { closed += 1 }} />)}</I18nProvider>)
+    })
+    return { sent, closed: () => closed }
+  }
+  const pressed = () => container!.querySelector('.segment[aria-pressed="true"]')!
+  const status = () => container!.querySelector('[role="status"]')!.textContent
+  const save = async (held = 0) => {
+    click(submitButton())
+    await settle(held)
+  }
+
+  it.each([['en', 'Exclude', 'Add a note', 'Reason', 'Note', NOT_YET],
+    ['nl', 'Uitsluiten', 'Notitie toevoegen', 'Reden', 'Notitie', 'Dat is opgeslagen. Wat je hier hebt getypt, is nog niet opgeslagen.'],
+  ])('keeps the reason when a note is saved, shows it, and closes once it is saved too (%s)', async (lng, exclude, note, reasonLabel, noteLabel, message) => {
+    const { sent, closed } = open(TARGET, { lng })
+    await settle()
+    type(fieldFor(reasonLabel), 'strap was loose')
+    click(segment(note))
+    expect(status()).toBe('')
+    type(fieldFor(noteLabel), 'a long walk')
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['notes'])
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe(exclude)
+    expect(document.activeElement).toBe(pressed())
+    expect(fieldFor(reasonLabel).value).toBe('strap was loose')
+    expect(status()).toBe(message)
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['notes', 'overrides'])
+    expect(sent[1]![1]).toMatchObject({ action: 'exclude', reason: 'strap was loose' })
+    expect(closed()).toBe(1)
+  })
+
+  it.each([['a day of steps', TARGET], ['a day of nutrition', DAY_OF_FOOD]])('keeps the note when an exclusion of %s is saved', async (_label, target) => {
+    const { sent, closed } = open(target)
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Add a note')
+    expect(fieldFor('Note').value).toBe('a long walk')
+    expect(status()).toBe(NOT_YET)
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['overrides', 'notes'])
+    expect(closed()).toBe(1)
+  })
+
+  it('says an exclusion is saved to whoever goes back to it, and offers no second one', async () => {
+    open(TARGET)
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    click(segment('Exclude'))
+    expect(submitButton().disabled).toBe(true)
+    expect(status()).toBe('The exclusion is saved.')
+  })
+
+  it('keeps the note when an exclusion is saved whose numbers have not caught up, and says both', async () => {
+    const { closed } = open(TARGET, { applied: false })
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Add a note')
+    expect(status()).toBe(NOT_YET)
+    expect(container!.textContent).toContain('The exclusion is saved. The numbers behind it have not caught up yet.')
+  })
+
+  it('goes back to the correction when a value was typed with the reason', async () => {
+    const { closed } = open(HEART_RATE)
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Reason'), 'strap was loose')
+    type(fieldFor('Corrected value'), '62')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Correct')
+    expect(fieldFor('Corrected value').value).toBe('62')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('does not wait for a value that an exclusion leaves nothing to correct', async () => {
+    const { closed } = open(HEART_RATE)
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Corrected value'), '62')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('goes through every text left, and does not offer a saved event a second time', async () => {
+    const { sent, closed } = open(TARGET)
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Add an event'))
+    type(fieldFor('Kind'), 'travel')
+    await save()
+    expect(pressed().textContent).toBe('Exclude')
+    click(segment('Add an event'))
+    expect(fieldFor('Kind').value).toBe('')
+    expect(submitButton().disabled).toBe(true)
+    click(segment('Exclude'))
+    await save()
+    expect(pressed().textContent).toBe('Add a note')
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['events', 'overrides', 'notes'])
+    expect(closed()).toBe(1)
+  })
+
+  it('keeps what is typed while a save is under way, and leaves the reader where they are', async () => {
+    let release = () => {}
+    const { closed } = open(TARGET, { gate: new Promise((resolve) => { release = resolve }) })
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(submitButton())
+    await settle(1)
+    click(segment('Exclude'))
+    const field = fieldFor('Reason')
+    field.focus()
+    type(field, 'strap was loose')
+    release()
+    await settle()
+    expect(closed()).toBe(0)
+    expect(document.activeElement).toBe(field)
+    expect(field.value).toBe('strap was loose')
+  })
+
+  it('reports an exclusion that fails after a note was saved in the meantime', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
+      if (!String(input).endsWith('/overrides')) return respond(200, { id: 'n1' })
+      await gate
+      return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
+    }) as typeof fetch
+    mount(withSession(<AnnotatePanel target={TARGET} onClose={() => {}} />))
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(submitButton())
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save(1)
+    expect(pressed().textContent).toBe('Exclude')
+    release()
+    await settle()
+    expect(container!.querySelector('[role="alert"]')?.textContent).toBe('That did not save. Try again.')
+  })
+
+  it('reads the page again only once it is closed, and calls the note one to edit by then', async () => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.session(), PERSON)
+    const glance = queryKeys.resource('p1', 'glance')
+    client.setQueryData(glance, {})
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => (
+      respond(200, (init?.method ?? 'GET') === 'GET' ? { items: [] } : { id: 'n1' }))) as typeof fetch
+    mount(<QueryClientProvider client={client}><AnnotatePanel target={TARGET} onClose={() => {}} /></QueryClientProvider>)
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(client.getQueryState(glance)?.isInvalidated).toBe(false)
+    expect(segment('Edit note')).toBeDefined()
+    act(() => { root!.render(null) })
+    expect(client.getQueryState(glance)?.isInvalidated).toBe(true)
+  })
+
+  it('names what is saved, and not the value that was never sent', async () => {
+    open(HEART_RATE)
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Corrected value'), '62')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    click(segment('Correct'))
+    expect(submitButton().disabled).toBe(true)
+    expect(status()).toBe('The exclusion is saved.')
+  })
+
+  it('does not stay open for the start of an event nobody named', async () => {
+    const { closed } = open(TARGET)
+    await settle()
+    click(segment('Add an event'))
+    type(fieldFor('Started'), '2026-08-15T09:00')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('leaves out an earlier failure when it comes back to the text of it', async () => {
+    let failing = true
+    open(TARGET, { fails: () => failing })
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(container!.querySelector('[role="alert"]')).not.toBeNull()
+    failing = false
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(pressed().textContent).toBe('Exclude')
+    expect(container!.querySelector('[role="alert"]')).toBeNull()
+    expect(status()).toBe(NOT_YET)
+  })
+
+  it('still closes when nothing but spaces is left', async () => {
+    const { closed } = open(TARGET)
+    await settle()
+    type(fieldFor('Reason'), '  ')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('says nothing is saved when the save fails', async () => {
+    const { closed } = open(TARGET, { fails: (path) => path.startsWith('notes') })
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Add a note')
+    expect(status()).toBe('')
   })
 })

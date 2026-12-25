@@ -51,7 +51,7 @@ function overrideVars(values: Record<string, string>): () => void {
  * option this chart actually built) can be captured without a real canvas.
  */
 function chartStub() {
-  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }
+  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }
 }
 type ChartStub = ReturnType<typeof chartStub>
 const chartStubs: ChartStub[] = []

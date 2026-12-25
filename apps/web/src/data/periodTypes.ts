@@ -391,9 +391,11 @@ export interface NutritionPeriodData {
    * says how many, and the page has to say so when it is.
    */
   meals: { meals: { meal: Meal, figure: PeriodFigure }[], unknownKcal: number | null } | null
-  /** In milliliters, to a tenth of a litre. Null without a drink before today: today's is in `lastLogged` and in no figure. */
+  /** In milliliters, to a tenth of a litre. Null without a drink before today: today's are in `drinksToday` and in no figure. */
   /** `excludedDays` are the finished days whose every drink was excluded one by one; with one of them the figure can be null. */
   drinks: { figure: PeriodFigure, weeks: WeekBar[] | null, excludedDays: string[] } | null
+  /** What was drunk today so far, to a tenth of a litre; null without a drink today or in a period without today. Its amount is null when all of it is excluded. */
+  drinksToday: { milliliters: number | null } | null
   /** `days` of the `ofDays` counted days with an entry carry the nutrient. Its `counts` are unjudged, and its `daily` empty and `weekly` null on every range. */
   nutrients: { key: string, unit: string, figure: PeriodFigure, days: number, ofDays: number }[]
   /** Newest first, today included. */
@@ -404,8 +406,8 @@ export interface NutritionPeriodData {
    * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
    */
   lastLogged: string | null
-  /** The numbers behind "partly logged", and the logged days a week's bar needs. */
-  method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
+  /** The numbers behind "partly logged", and the logged days a week's bar and a full week in a strip need. */
+  method: { windowDays: number, minDays: number, share: number, weekMinDays: number, weekStripMinDays: number }
 }
 
 /** `id` is null for a food that came without an ID of its own, which cannot be excluded by itself; `excludedBy` is the override that did it. */

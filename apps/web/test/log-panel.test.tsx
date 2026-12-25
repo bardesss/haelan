@@ -14,7 +14,7 @@ import { dayLogKey } from '../src/data/useQuickLog.js'
 import type { Session } from '../src/auth/session.js'
 import type { GlanceLog } from '../src/data/useGlance.js'
 import { glanceLog } from './glanceFixture.js'
-import { flush, pumpUntil } from './flush.js'
+import { atRest, flush, pumpUntil } from './flush.js'
 
 const PERSON: Session = {
   personId: 'p1', displayName: 'Test', username: 'test', isAdmin: false, timezone: 'Europe/Amsterdam', effectiveTimezone: 'Europe/Amsterdam', currentTimezone: null, followPhoneZone: true,
@@ -388,7 +388,7 @@ describe('LogPanel note', () => {
     render({ initial: glanceLog({ note: 'Birthday' }) })
     expect(note().value).toBe('Birthday')
     blur(note())
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client!)
     expect(writes()).toEqual([])
   })
 
@@ -411,25 +411,21 @@ describe('LogPanel note', () => {
 describe('LogPanel note saved elsewhere', () => {
   it('takes a note saved elsewhere while the field is not focused', async () => {
     render({ initial: glanceLog({ note: 'Birthday' }) })
-    await act(async () => {
-      client!.setQueryData(dayLogKey('p1', TODAY), glanceLog({ note: 'Edited elsewhere' }))
-      // TanStack notifies observers on a timer, so the update lands a tick after the write.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    act(() => { client!.setQueryData(dayLogKey('p1', TODAY), glanceLog({ note: 'Edited elsewhere' })) })
+    // TanStack notifies observers on a timer, so the update lands a tick after the write.
+    await atRest(client!)
     expect(note().value).toBe('Edited elsewhere')
     blur(note())
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client!)
     expect(writes()).toEqual([])
   })
 
   it('leaves the field alone while it has focus', async () => {
     render({ initial: glanceLog({ note: 'Birthday' }) })
     act(() => { note().focus() })
-    await act(async () => {
-      client!.setQueryData(dayLogKey('p1', TODAY), glanceLog({ note: 'Edited elsewhere' }))
-      // TanStack notifies observers on a timer, so the update lands a tick after the write.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    act(() => { client!.setQueryData(dayLogKey('p1', TODAY), glanceLog({ note: 'Edited elsewhere' })) })
+    // TanStack notifies observers on a timer, so the update lands a tick after the write.
+    await atRest(client!)
     expect(note().value).toBe('Birthday')
   })
 
@@ -451,12 +447,12 @@ describe('LogPanel note saved elsewhere', () => {
       : fakeServer(req)
     type(note(), 'Late dinner')
     blur(note())
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-    await act(async () => {
-      client!.setQueryData(dayLogKey('p1', TODAY), glanceLog({ note: 'Old server note' }))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    await act(async () => { fail(); await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client!, { held: 1 })
+    expect(writes()).toHaveLength(1)
+    act(() => { client!.setQueryData(dayLogKey('p1', TODAY), glanceLog({ note: 'Old server note' })) })
+    await atRest(client!, { held: 1 })
+    act(() => { fail() })
+    await settle()
     expect(note().value).toBe('Late dinner')
     expect(errors()).toEqual(['note too long'])
   })

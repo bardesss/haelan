@@ -13,6 +13,7 @@ import { useIntradayWindow, intradayWindowPath } from '../src/data/useIntradayWi
 import { ALL_SOURCES } from '../src/controls/source.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
+import { atRest } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -30,6 +31,9 @@ afterEach(() => {
   root = null
 })
 
+/** The client the last mounted tree reads through. */
+let client: QueryClient
+
 /** Mounts a tree and flushes effects. Every render in these tests goes through act. */
 function mount(node: ReactNode): void {
   act(() => { root?.render(node) })
@@ -42,7 +46,7 @@ function mount(node: ReactNode): void {
  * would make a test that means to withhold the session quietly get it anyway.
  */
 function withoutSession(node: ReactNode): ReactNode {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   return <QueryClientProvider client={client}>{node}</QueryClientProvider>
 }
 
@@ -63,7 +67,7 @@ const PERSON: Session = {
  * request racing it too.
  */
 function withSession(node: ReactNode): ReactNode {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   return <QueryClientProvider client={client}>{node}</QueryClientProvider>
 }
@@ -149,13 +153,10 @@ describe('useSeries', () => {
     // removed: a disabled series query's queryFn simply never runs, synchronously or not, and the
     // only way to see that has to include the trip through microtasks a real fetch takes.
     //
-    // Inside act, because the thing being waited for is a render: the session settling notifies
-    // react-query, which re-renders Probe through useSyncExternalStore. Outside act that render is
-    // not flushed before the assertion below, so a series request enabled by the freshly arrived
-    // person could still be queued when calls is read, and the test would pass by reading too early
-    // rather than because the guard held. act also makes React warn if a future edit reintroduces
-    // an unflushed update here.
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    // atRest rather than a pause, because the thing being waited for is a render: the session
+    // settling re-renders Probe, and a series request enabled by the freshly arrived person would
+    // only then go out. Read before that, the count would pass without the guard having held.
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     // The session query itself fires exactly once (no data cached to short circuit it). What must
@@ -187,7 +188,7 @@ describe('useWorkoutSession', () => {
     // Same reasoning as the useSeries test above: the session fetch is real and resolves
     // asynchronously, so only a wait that survives a real microtask trip can tell a query that
     // never ran apart from one that simply has not run yet.
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     // Only the session query itself should fire. What must not fire is a session-by-id request for
@@ -207,7 +208,7 @@ describe('useWorkoutSession', () => {
     // withSession seeds the person synchronously, so no /api/auth/me request happens either:
     // nothing at all should reach the fetch mock while sessionId stays undefined.
     mount(withSession(<Probe />))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     expect(calls).toBe(0)
@@ -228,7 +229,7 @@ describe('useWorkoutSession', () => {
       return null
     }
     mount(withSession(<Probe />))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     expect(calls).toBe(1)
@@ -255,7 +256,7 @@ describe('useWorkoutSession', () => {
       return new Response(JSON.stringify({ id }), { status: 200 })
     }) as typeof fetch
 
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     client.setQueryData(queryKeys.session(), PERSON)
 
     function ProbeA() {
@@ -267,7 +268,7 @@ describe('useWorkoutSession', () => {
       return <span className="b">{result.data?.id ?? ''}</span>
     }
     mount(<QueryClientProvider client={client}><ProbeA /><ProbeB /></QueryClientProvider>)
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     // Two different sessions, two distinct requests. A collapsed cache key would leave this at 1:
@@ -300,7 +301,7 @@ describe('useIntradayWindow', () => {
       return null
     }
     mount(withoutSession(<Probe />))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     // Only the session query itself should fire. What must not fire is an intraday window request
@@ -321,7 +322,7 @@ describe('useIntradayWindow', () => {
       return null
     }
     mount(withSession(<Probe />))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     expect(calls).toBe(0)
@@ -342,7 +343,7 @@ describe('useIntradayWindow', () => {
       return null
     }
     mount(withSession(<Probe />))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     globalThis.fetch = originalFetch
     expect(calls).toBe(1)

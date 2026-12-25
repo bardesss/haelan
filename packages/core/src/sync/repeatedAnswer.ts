@@ -9,8 +9,11 @@ import { SERIES_METRICS } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
 import { RawArchive } from '../store/rawArchive.ts'
 
-/** A page the archive already had, and when it came this time. */
-export interface RepeatedPage { payloadId: string, atMs: number }
+/**
+ * A page the archive already had, and when it came this time. A page of Google also has the token it was
+ * asked with this time: the same page can come in another place of an answer.
+ */
+export interface RepeatedPage { payloadId: string, atMs: number, pageToken?: string | null }
 
 /**
  * Makes sure the archive holds what a rebuild needs to repeat the write of an answer, and answers
@@ -47,8 +50,8 @@ export function archiveForReplay(tx: DbOrTx, input: {
       ? changesReadings(tx, input.rows(), input.keys)
       : !findsRepeated(archive, input))))
   const newIds = new Map(again
-    ? repeated.map(({ payloadId, atMs }) =>
-        [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId })])
+    ? repeated.map(({ payloadId, atMs, pageToken }) =>
+        [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId, pageToken })])
     : [])
   const ids = input.payloadIds.map((id) => newIds.get(id) ?? id)
   if (lifted.length > 0) archive.noteLifted(personId, ids[0]!, lifted)
@@ -62,22 +65,42 @@ export function archiveForReplay(tx: DbOrTx, input: {
 function findsRepeated(
   archive: RawArchive, input: { personId: string, payloadIds: readonly string[], repeated: readonly RepeatedPage[] },
 ): boolean {
-  const had = new Set(input.repeated.map((page) => page.payloadId))
+  const had = new Map(input.repeated.map((page) => [page.payloadId, page.pageToken ?? null]))
   const firstNew = input.payloadIds.findIndex((id) => !had.has(id))
   return input.payloadIds.every((id, i) =>
-    i < firstNew ? archive.isNewestAnswer(input.personId, id) : !had.has(id))
+    i < firstNew ? archive.isNewestAnswer(input.personId, id, had.get(id)!) : !had.has(id))
 }
 
 /**
- * Whether writing and linking these rows leaves the stored readings or links different. Only the
- * last row of a stored reading counts: two entries at one moment overwrite each other in every
- * write, and would otherwise look like a change every hour.
+ * Answers whether writing rows would leave the stored readings different. Only the last row of a
+ * stored reading counts: two entries at one moment overwrite each other in every write, and would
+ * otherwise look like a change every hour. The statement is prepared here, once for every answer the
+ * caller asks about, for the reason runJob's insert gives.
  */
+export function readingsComparer(tx: DbOrTx, keys: SampleKeys): (rows: readonly SampleRow[]) => boolean {
+  const stored = tx.select({ value: samples.value, n: samples.n, offset: samples.tzOffsetMinutes })
+    .from(samples).where(and(
+      eq(samples.personRef, sql.placeholder('personRef')), eq(samples.sourceRef, sql.placeholder('sourceRef')),
+      eq(samples.metricRef, sql.placeholder('metricRef')), eq(samples.utcMs, sql.placeholder('utcMs')),
+      eq(samples.aggRef, sql.placeholder('aggRef')),
+    )).prepare()
+  return (rows) => {
+    const last = new Map<string, SampleRow>()
+    for (const row of rows) last.set(`${row.sourceId}\u0000${row.metric}\u0000${row.agg}\u0000${row.utcMs}`, row)
+    for (const row of last.values()) {
+      const { personRef, sourceRef, metricRef, utcMs, aggRef } = keys.sampleRefs({ ...row, rawPayloadId: null })
+      const now = stored.get({ personRef, sourceRef, metricRef, utcMs, aggRef })
+      if (now?.value !== row.value || now.n !== row.n || now.offset !== row.tzOffsetMinutes) return true
+    }
+    return false
+  }
+}
+
+/** Whether writing and linking these rows leaves the stored readings or links different. */
 function changesReadings(tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKeys): boolean {
-  const last = new Map<string, SampleRow>()
+  if (readingsComparer(tx, keys)(rows)) return true
   const spans = new Map<string, { row: SampleRow, recordId: string, first: number, last: number }>()
   for (const row of rows) {
-    last.set(`${row.sourceId}\u0000${row.metric}\u0000${row.agg}\u0000${row.utcMs}`, row)
     for (const recordId of recordIdsOf(row)) {
       const key = `${recordId}\u0000${row.metric}\u0000${row.sourceId}`
       const span = spans.get(key)
@@ -86,19 +109,6 @@ function changesReadings(tx: DbOrTx, rows: readonly SampleRow[], keys: SampleKey
         span.last = Math.max(span.last, row.utcMs)
       } else spans.set(key, { row, recordId, first: row.utcMs, last: row.utcMs })
     }
-  }
-
-  // Prepared once per call and not per row, for the reason runJob's insert gives.
-  const stored = tx.select({ value: samples.value, n: samples.n, offset: samples.tzOffsetMinutes })
-    .from(samples).where(and(
-      eq(samples.personRef, sql.placeholder('personRef')), eq(samples.sourceRef, sql.placeholder('sourceRef')),
-      eq(samples.metricRef, sql.placeholder('metricRef')), eq(samples.utcMs, sql.placeholder('utcMs')),
-      eq(samples.aggRef, sql.placeholder('aggRef')),
-    )).prepare()
-  for (const row of last.values()) {
-    const { personRef, sourceRef, metricRef, utcMs, aggRef } = keys.sampleRefs({ ...row, rawPayloadId: null })
-    const now = stored.get({ personRef, sourceRef, metricRef, utcMs, aggRef })
-    if (now?.value !== row.value || now.n !== row.n || now.offset !== row.tzOffsetMinutes) return true
   }
 
   const linked = tx.select({ first: companionRecordSamples.firstUtcMs, last: companionRecordSamples.lastUtcMs })

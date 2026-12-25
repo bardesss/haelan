@@ -7,6 +7,7 @@ import type { TestDatabase } from '@haelan/core'
 import { resolvePerson } from '../src/mcp.ts'
 import { summarise } from '../src/mcp/adapter.ts'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
+import { SQL_DEADLINE_MS } from '../src/mcp/runSql.ts'
 
 const ENTRY = fileURLToPath(new URL('../src/mcp.ts', import.meta.url))
 const PASSWORD = 'correct horse battery staple'
@@ -232,6 +233,18 @@ describe('stdout purity', () => {
    */
   const BOOT_LIKE_BUDGET_MS = 90_000
 
+  /**
+   * The tool call starts a second Node process, so its reply waits on the machine a second time. The
+   * server would give that up after SQL_DEADLINE_MS and answer with a refusal, so its copy of that one
+   * timeout is stretched past this test's own patience: this is about stdout, not about the limit.
+   */
+  const TOOL_REPLY_DEADLINE_MS = 60_000
+  const TOOL_BUDGET_MS = 150_000
+  const HOLD_SQL_DEADLINE = `data:text/javascript,${encodeURIComponent(
+    'const real = globalThis.setTimeout;'
+    + `globalThis.setTimeout = (f, ms, ...rest) => real(f, ms === ${SQL_DEADLINE_MS} ? ${TOOL_BUDGET_MS} : ms, ...rest)`,
+  )}`
+
   interface Exchange { stdout: string, stderr: string }
 
   const nonEmptyLines = (text: string): string[] => text.split('\n').filter((line) => line.trim() !== '')
@@ -241,10 +254,12 @@ describe('stdout purity', () => {
   // reply: this transport is a single ordered stream, so the second request queues behind the
   // first exactly as a real client's would, and this stays a test of stdout's purity rather than
   // of request/response pacing.
-  async function oneExchange(personId: string, requests: readonly string[]): Promise<Exchange> {
+  async function oneExchange(
+    personId: string, requests: readonly string[], replyDeadlineMs = REPLY_DEADLINE_MS, nodeArgs: readonly string[] = [],
+  ): Promise<Exchange> {
     const spawned = spawn(
       process.execPath,
-      ['--experimental-strip-types', ENTRY, '--person', personId],
+      ['--experimental-strip-types', ...nodeArgs, ENTRY, '--person', personId],
       { env: { ...process.env, HAELAN_DATA_DIR: fixture.dir } },
     )
     child = spawned
@@ -272,9 +287,9 @@ describe('stdout purity', () => {
         timer = setTimeout(() => {
           reject(new Error(
             `the child started but wrote fewer than ${requests.length} line(s) to stdout within `
-            + `${REPLY_DEADLINE_MS}ms of its first output. stderr was: ${stderr}`,
+            + `${replyDeadlineMs}ms of its first output. stderr was: ${stderr}`,
           ))
-        }, REPLY_DEADLINE_MS)
+        }, replyDeadlineMs)
       }
       spawned.stderr.on('data', (chunk: string) => { stderr += chunk; sawOutput() })
       // The first newline, not the first parseable reply: a stray `console.log` arrives before the
@@ -339,7 +354,9 @@ describe('stdout purity', () => {
   it('stays pure through a real tool call, not just the handshake', async () => {
     seedPerson(fixture.db, 'p1')
 
-    const { stdout } = await oneExchange('p1', [INITIALIZE, TOOLS_CALL])
+    const { stdout } = await oneExchange(
+      'p1', [INITIALIZE, TOOLS_CALL], TOOL_REPLY_DEADLINE_MS, ['--import', HOLD_SQL_DEADLINE],
+    )
     const lines = nonEmptyLines(stdout)
     const unparsable = lines.filter((line) => {
       try { JSON.parse(line); return false } catch { return true }
@@ -350,5 +367,5 @@ describe('stdout purity', () => {
     const reply = JSON.parse(lines[1]!) as { id: number, result: { isError?: boolean } }
     expect(reply.id).toBe(2)
     expect(reply.result.isError).not.toBe(true)
-  }, BOOT_LIKE_BUDGET_MS)
+  }, TOOL_BUDGET_MS)
 })

@@ -15,7 +15,7 @@ interface Option { tooltip: { formatter: (params: unknown) => string }, series: 
 let options: Option[] = []
 vi.mock('echarts/core', async (importOriginal) => ({
   ...await importOriginal<Record<string, unknown>>(),
-  init: () => ({ on: vi.fn(), setOption: (option: Option) => { options.push(option) }, dispose: vi.fn(), resize: vi.fn() }),
+  init: () => ({ on: vi.fn(), setOption: (option: Option) => { options.push(option) }, dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }),
 }))
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
 beforeEach(() => { options = [] })

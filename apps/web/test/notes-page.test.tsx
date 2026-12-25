@@ -210,6 +210,19 @@ describe('interleaving notes and events', () => {
     expect(headers.map((h) => h.textContent)).toEqual(['Date', 'Kind', 'Text', 'Value', 'Remove'])
   })
 
+  it('states the roles of its table, which a phone lays out as blocks', async () => {
+    const c = mount({ events: [FEVER_EVENT] })
+    await settle(c)
+
+    const table = container!.querySelector('table.stacked-table.notes-table')!
+    expect(table.getAttribute('role')).toBe('table')
+    const roles = (selector: string) => [...table.querySelectorAll(selector)].map((el) => el.getAttribute('role'))
+    expect(new Set(roles('thead, tbody'))).toEqual(new Set(['rowgroup']))
+    expect(new Set(roles('tr'))).toEqual(new Set(['row']))
+    expect(new Set(roles('th'))).toEqual(new Set(['columnheader']))
+    expect(new Set(roles('td'))).toEqual(new Set(['cell']))
+  })
+
   it('gives an event\'s remove button its own text and an aria-label naming the row', async () => {
     const c = mount({ events: [FEVER_EVENT] })
     await settle(c)

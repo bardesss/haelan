@@ -7,7 +7,7 @@ import { eq, sql } from 'drizzle-orm'
 import { openDatabase, closeDatabase } from '../src/db/open.ts'
 import { migrateToLatest } from '../src/db/migrate.ts'
 import { credentials, people, rawPayloads } from '../src/db/schema/index.ts'
-import { COMPANION_SOURCE, RawArchive, answerRowOf, liftedBy } from '../src/store/rawArchive.ts'
+import { COMPANION_SOURCE, RawArchive, answerRowOf, liftedBy, deletedAfter } from '../src/store/rawArchive.ts'
 import type { PutInput } from '../src/store/rawArchive.ts'
 import type { Database } from '../src/db/open.ts'
 
@@ -47,6 +47,22 @@ describe('RawArchive', () => {
     expect(() => archive.getBody('p2', id)).toThrow(/not found/)
   })
 
+  it('gives a row its ref without a look at every reading', () => {
+    const put = (n: number, body = String(n)) => archive.put({
+      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: 1, windowEndMs: 2, fetchedAtMs: n,
+      httpStatus: 200, body,
+    }).id
+    // Setting the ref in an update, as the trigger does, makes SQLite read all of `samples`.
+    db.$client.exec("create trigger no_update before update of ref on raw_payloads begin select raise(abort, 'updated'); end")
+    const first = put(1)
+    archive.repeat({ personId: 'p1', payloadId: first, fetchedAtMs: 2, fetchEpisodeId: 'two' })
+    put(3)
+    db.update(rawPayloads).set({ bodyGzip: Buffer.from('damaged') }).where(eq(rawPayloads.id, first)).run()
+    expect(put(4, '1')).not.toBe(first)
+    expect(db.$client.prepare('select ref - rowid as off, count(*) as n from raw_payloads group by 1').all())
+      .toEqual([{ off: 0, n: 4 }])
+  })
+
   it('repeats an archived answer as a row of its own that names the first and holds no points', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10, fetchEpisodeId: 'one', deduplicate: 'window' })
     const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
@@ -69,6 +85,59 @@ describe('RawArchive', () => {
     const third = archive.repeat({ personId: 'p1', payloadId: again, fetchedAtMs: 40, fetchEpisodeId: 'three' })
     expect(archive.getBody('p1', third)).toBe(body)
     expect(archive.listFor('p1').map(answerRowOf)).toEqual([id, id, id])
+  })
+
+  it('notes deletions on the last answer, and a repeat does not take them along', () => {
+    const put = (n: number, httpStatus = 200, personId = 'p1') => archive.put({
+      personId, dataType: 'steps', requestParams: {}, windowStartMs: n, windowEndMs: n + 1, fetchedAtMs: n,
+      httpStatus, body: String(n),
+    }).id
+    const noted = () => archive.listFor('p1').map((row) => deletedAfter(row.requestParams).map((note) => note.atMs))
+    db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+    const first = put(1)
+    put(4, 200, 'p2')
+    put(2, 403)
+    archive.noteDeletion('p1', 50, ['a'])
+    archive.noteDeletion('p1', 40, ['a'])
+    expect(archive.listFor('p2').flatMap((row) => deletedAfter(row.requestParams))).toEqual([])
+    archive.repeat({ personId: 'p1', payloadId: first, fetchedAtMs: 3, fetchEpisodeId: 'two' })
+    expect(noted()).toEqual([[50, 40], []])
+  })
+
+  it.each(['"abc"', '5', '{}', 'null'])('notes a deletion in place of a damaged note: %s', (damaged) => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
+    db.update(rawPayloads).set({ requestParams: `{"deletedAfter":${damaged}}` }).where(eq(rawPayloads.id, id)).run()
+    archive.noteDeletion('p1', 50, ['a'])
+    expect(deletedAfter(archive.listFor('p1')[0]!.requestParams).map((note) => [note.atMs, note.has('a')])).toEqual([[50, true]])
+  })
+
+  it('notes which records a deletion took, and little for each', () => {
+    archive.put({
+      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: 1, windowEndMs: 2, fetchedAtMs: 1, httpStatus: 200, body: '1',
+    })
+    const ids = Array.from({ length: 1000 }, (_, i) => `users/111/dataTypes/steps/dataPoints/${i}`)
+    archive.noteDeletion('p1', 50, ids)
+    const { requestParams } = archive.listFor('p1')[0]!
+    const [note] = deletedAfter(requestParams)
+    expect(ids.every((id) => note!.has(id))).toBe(true)
+    expect(note!.has('users/111/dataTypes/steps/dataPoints/1000')).toBe(false)
+    expect(requestParams.length).toBeLessThan(6_100)
+  })
+
+  it('starts at the last row of the person, and not at that of the archive', () => {
+    const plans: string[] = []
+    const prepare = db.$client.prepare.bind(db.$client)
+    vi.spyOn(db.$client, 'prepare').mockImplementation((text: string) => {
+      if (text.includes('order by') && text.includes('rowid')) {
+        const plan = prepare(`explain query plan ${text}`).all(...Array(text.split('?').length - 1).fill('p1')) as { detail: string }[]
+        plans.push(...plan.map((step) => step.detail))
+      }
+      return prepare(text)
+    })
+    archive.noteDeletion('p1', 50, ['a'])
+    expect(plans.some((step) => step.includes('COVERING INDEX') && step.includes('person_id=?'))).toBe(true)
+    expect(plans.some((step) => step.includes('INTEGER PRIMARY KEY (rowid<?)'))).toBe(true)
+    expect(plans.filter((step) => step.startsWith('SCAN') || step.includes('TEMP B-TREE'))).toEqual([])
   })
 
   it('stores an answer whole again when the row its repeat names is gone', () => {
@@ -174,11 +243,13 @@ describe('RawArchive', () => {
   it('knows whether an answer is still the newest to its request', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
     const page = archive.put({ ...base, requestParams: { filter: 'x', pageToken: 't' }, body: '{"b":1}', fetchedAtMs: 15 })
-    expect(archive.isNewestAnswer('p1', id)).toBe(true)
+    expect(archive.isNewestAnswer('p1', id, null)).toBe(true)
+    expect(archive.isNewestAnswer('p1', id, 't')).toBe(false)
     const other = archive.put({ ...base, body: '{"dataPoints":[],"c":1}', fetchedAtMs: 20 })
-    expect(archive.isNewestAnswer('p1', id)).toBe(false)
+    expect(archive.isNewestAnswer('p1', id, null)).toBe(false)
     archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 30, fetchEpisodeId: 'two' })
-    expect([id, other.id, page.id].map((row) => archive.isNewestAnswer('p1', row))).toEqual([true, false, true])
+    expect([id, other.id].map((row) => archive.isNewestAnswer('p1', row, null))).toEqual([true, false])
+    expect(archive.isNewestAnswer('p1', page.id, 't')).toBe(true)
   })
 
   it('notes which deletions a write ended, and does not copy the note along', () => {

@@ -17,6 +17,7 @@ import { MadeOf } from '../src/pages/weight/MadeOf.js'
 import { WeightHero } from '../src/pages/weight/WeightHero.js'
 import { useBodyLabel } from '../src/pages/weight/labels.js'
 import { scaleParts, weightPeriod } from './fixtures/weightPeriod.js'
+import { expectFocusRoundTrip, noteDialog } from './noteDialog.js'
 import { flush } from './flush.js'
 import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
 
@@ -511,12 +512,12 @@ describe('the page', () => {
   })
 
   it('keeps one panel open, and none in a new period', async () => {
-    await page({ period: weightPeriod() })
+    const { settle } = await page({ period: weightPeriod() })
     act(() => { rows()[0]!.click() })
     act(() => { rows()[2]!.click() })
     expect(panelText().map(({ title }) => title)).toEqual(['Sunday, December 20'])
     act(() => { navigate(URL_OF.year) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await settle()
     expect(rows().length).toBeGreaterThan(0)
     expect(panels()).toHaveLength(0)
   })
@@ -540,11 +541,19 @@ describe('the page', () => {
     act(() => { rows()[1]!.click() })
     const annotate = button('Exclude the weigh-in or add a note')!
     act(() => { annotate.focus(); annotate.click() })
-    expect(document.activeElement).toBe(document.body)
+    expect(noteDialog()!.contains(document.activeElement)).toBe(true)
     const close = container.querySelector<HTMLButtonElement>('.annotate-panel [aria-label="Close"]')!
     act(() => { close.focus(); close.click() })
     expect(container.querySelector('.annotate-panel')).toBeNull()
     expect(document.activeElement).toBe(rows()[1])
+  })
+
+  it('gives the focus to the note dialog and back, from a row and from the chart', async () => {
+    await page({ period: weightPeriod() })
+    const annotate = () => act(() => { button('Exclude the weigh-in or add a note')!.click() })
+    expectFocusRoundTrip(() => { act(() => { rows()[1]!.click() }); annotate() }, () => rows()[1])
+    expectFocusRoundTrip(() => { act(() => { charts.at(-1)!.onPointClick!('2026-12-22') }); annotate() },
+      () => cardFor(HERO)!.querySelector('[role="img"]'))
   })
 
   it('reaches every row by keyboard and gives the focus back when its panel closes', async () => {

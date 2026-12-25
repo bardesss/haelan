@@ -9,7 +9,7 @@ import type { SampleRow } from '../api/mapSamples.ts'
 import { sessionKindOf } from '../api/mapSessions.ts'
 import { pointIdOf } from '../api/pointName.ts'
 import type { PointAnswer } from '../api/client.ts'
-import { COMPANION_SOURCE, RawArchive } from '../store/rawArchive.ts'
+import { FROM_PHONE, RawArchive } from '../store/rawArchive.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import { localDateOf } from '../derive/localDay.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
@@ -163,9 +163,11 @@ function missingEntries(db: DbOrTx, input: {
   const qualifies = (row: StoredEntry): boolean =>
     row.oneInstant
     && listedCompletely(row, t, seen)
-    && (isPhoneUpload(row.requestParams)
+    // Nothing goes on the word of an answer of which it cannot be read who gave it.
+    && row.fromPhone !== null
+    && (row.fromPhone
       ? phoneLetGo(row)
-      : isFromConnection(row.fetchedAtMs, input.connectedAtMs) && wroteReading(row))
+      : isFromConnection(row.answeredAtMs, input.connectedAtMs) && wroteReading(row))
 
   const kept = new Set<string>()
   for (const row of storedByName(db, personId, t, [...names])) {
@@ -196,13 +198,8 @@ function listedCompletely(row: StoredEntry, t: DataType, seen: SeenInRun): boole
  * Later than, not at: the time is from before the request, so an equal one may be an answer for the
  * account before.
  */
-function isFromConnection(fetchedAtMs: number | null, connectedAtMs: number): boolean {
-  return fetchedAtMs !== null && fetchedAtMs > connectedAtMs
-}
-
-function isPhoneUpload(requestParams: string | null): boolean {
-  if (requestParams === null) return false
-  return (JSON.parse(requestParams) as { source?: unknown } | null)?.source === COMPANION_SOURCE
+function isFromConnection(answeredAtMs: number | null, connectedAtMs: number): boolean {
+  return answeredAtMs !== null && answeredAtMs > connectedAtMs
 }
 
 /**
@@ -273,14 +270,14 @@ function phoneLetGoOf(
 
     let listedByGoogle = false
     for (const payload of db.select({
-      id: rawPayloads.id, fetchedAtMs: rawPayloads.fetchedAtMs, requestParams: rawPayloads.requestParams,
+      id: rawPayloads.id, answeredAtMs: rawPayloads.fetchedAtMs, fromPhone: FROM_PHONE,
     }).from(rawPayloads).where(and(
       eq(rawPayloads.personId, personId), eq(rawPayloads.dataType, t.id), eq(rawPayloads.httpStatus, 200),
       lte(rawPayloads.windowStartMs, row.atMs + ZONE_SPREAD_MS), gte(rawPayloads.windowEndMs, row.atMs - ZONE_SPREAD_MS),
     )).all()) {
       const body = archive.getBody(personId, payload.id)
       if (pointsAt(body, row).some((point) => point.recordId === undefined)) return false
-      listedByGoogle ||= !isPhoneUpload(payload.requestParams) && isFromConnection(payload.fetchedAtMs, connectedAtMs)
+      listedByGoogle ||= payload.fromPhone === 0 && isFromConnection(payload.answeredAtMs, connectedAtMs)
         && namesIn([{ body }]).includes(row.name)
     }
     return listedByGoogle
@@ -316,10 +313,11 @@ interface StoredEntry {
   offsetMinutes: number
   /** False for a link that spans time, whose removal would reach past one reading. */
   oneInstant: boolean
-  /** The archived answer the row was last written from. All three are null when there is none. */
+  /** The archived answer the row was last written from. The first two are null when there is none. */
   rawPayloadId: string | null
-  fetchedAtMs: number | null
-  requestParams: string | null
+  answeredAtMs: number | null
+  /** See FROM_PHONE. */
+  fromPhone: number | null
 }
 
 interface EntryColumns { name: SQLWrapper, sourceId: SQLWrapper, atMs: SQLWrapper }
@@ -341,7 +339,7 @@ function storedEntries(
   db: DbOrTx, personId: string, t: DataType, where: (column: EntryColumns) => SQL | undefined, limit = -1,
 ): StoredEntry[] {
   const payload = {
-    rawPayloadId: rawPayloads.id, fetchedAtMs: rawPayloads.fetchedAtMs, requestParams: rawPayloads.requestParams,
+    rawPayloadId: rawPayloads.id, answeredAtMs: rawPayloads.fetchedAtMs, fromPhone: FROM_PHONE,
   }
   if (t.target === 'sessions') {
     const atMs = t.filterMember === 'interval.end_time' ? sessions.endMs : sessions.startMs

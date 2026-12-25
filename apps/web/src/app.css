@@ -366,7 +366,7 @@ a.segment { text-decoration: none; display: inline-block; }
    React anything - unlocks the page by the same declaration that locked it. The rail drawer takes
    this exact measure for the same reason. */
 html:has(dialog.period-sheet[open]), html:has(dialog.status-sheet[open]), html:has(dialog.cal-sheet[open]),
-html:has(dialog.log-sheet[open]) { overflow: hidden; }
+html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overflow: hidden; }
 
 .button, .icon-button { appearance: none; font: inherit; cursor: pointer; color: var(--text-secondary); border-radius: var(--radius-md); }
 .button { display: inline-flex; align-items: center; gap: 7px; font-size: var(--font-size-xs); padding: 6px 11px; background: var(--surface-card); border: 1px solid var(--border-subtle); }
@@ -599,9 +599,10 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 /* The table's footnote, a caption's distance under its last row rather than flush against it. */
 .workout-compared-footnote { margin-top: var(--space-2); }
 /* WorkoutMap.tsx: the route with its height profile, two thirds, beside the kilometres, one third;
-   either alone takes the whole card. */
+   either alone takes the whole card. The kilometres are never narrower than their table: beside the
+   rail a third of the card is, and the route gives up the difference. */
 .workout-map { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-.workout-map[data-both="true"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.workout-map[data-both="true"] { grid-template-columns: minmax(0, 2fr) minmax(min-content, 1fr); }
 .workout-map-route, .workout-map-km { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .workout-km { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .workout-km th { text-align: left; color: var(--text-muted); font-weight: var(--weight-medium); padding: var(--space-1) 0; }
@@ -643,11 +644,25 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 /* A refused press, said beside the button a shade stronger than the line it sits in. Never hidden
    while empty: it is a live region, and one shown only once filled is not reliably announced. */
 .workout-sync-outcome { color: var(--text-primary); }
+/* The comparison fits its card rather than scrolling sideways in it: the best column goes first, with the
+   caption's and the footnote's words about it (.workout-compared-wide), and in a card too narrow for four
+   columns the usual too, which the hero and the rows above it already say. While the usual is there
+   without the best, the caption says so in words of its own (.workout-compared-without-best).
+   Asked of the card and not of the window: the rail, open or collapsed, sits between the two. The first
+   card is a window of about 820px with the rail open, the second one of about 700px. */
+.workout-compared-card { container: compared / inline-size; }
+.workout-compared-without-best { display: none; }
+@container compared (max-width: 560px) {
+  .workout-compared-best, .workout-compared-wide { display: none; }
+  .workout-compared-without-best { display: inline; }
+  .override-table.workout-compared th, .override-table.workout-compared td { padding-inline: var(--space-2); }
+}
+@container compared (max-width: 440px) {
+  .workout-compared-usual, .workout-compared-without-best { display: none; }
+}
 @media (max-width: 620px) {
-  /* The best and the usual columns go on a phone, so the table fits its card instead of scrolling
-     sideways; the hero and the rows above it already say the usual. The caption's and the
-     footnote's words about them (.workout-compared-wide) go with them. */
-  .workout-compared-best, .workout-compared-usual, .workout-compared-wide { display: none; }
+  /* A phone keeps this workout and the previous one, however wide it is. */
+  .workout-compared-best, .workout-compared-wide, .workout-compared-usual, .workout-compared-without-best { display: none; }
   /* Where in the run each fastest stretch lay goes too; the time and the best are what it is for. */
   .workout-efforts-where { display: none; }
   .workout-map[data-both="true"], .workout-zones { grid-template-columns: minmax(0, 1fr); }
@@ -1517,10 +1532,11 @@ button.week-bar-slot { cursor: pointer; }
 .chart-figure { margin: 0; }
 
 /* DailyBarChart's keyboard control: a button a bar, each over the whole chart so that the focus ring
-   goes round it, and transparent to the pointer, so a hover, a click and a tap still reach the bars. */
+   goes round it, and transparent to the pointer, so a hover, a click and a tap still reach the bars.
+   They end 2px short: the ring clears "Show numbers" below it and the axis labels inside it. */
 .chart-figure.is-keyed { position: relative; }
 .chart-keys { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
-.chart-keys button { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
+.chart-keys button { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 2px); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
 
 /* The table's own control, deliberately lighter than `.button`: it sits under every chart on
    every page, so it is text rather than a bordered box. Spec section 5.3 sets the weight. */
@@ -1533,7 +1549,7 @@ button.week-bar-slot { cursor: pointer; }
    than the toggle while it is live, because it acts on the reader's data rather than showing them
    numbers they already have, and back to the toggle's weight once it has nothing to act on. */
 .chart-annotate { background: none; border: 0; padding: 2px 0; font-size: var(--font-size-micro); color: var(--text-secondary); cursor: pointer; text-align: left; }
-.chart-annotate:disabled { color: var(--text-faint); cursor: default; }
+.chart-annotate[aria-disabled='true'] { color: var(--text-faint); cursor: default; }
 
 /* The same accessible table, shown. A scroll box rather than a plain block for the reason
    ChartFigure's own comment gives: a table's used width is floored at its min-content width, so it
@@ -1543,6 +1559,11 @@ button.week-bar-slot { cursor: pointer; }
 .chart-table table { width: 100%; border-collapse: collapse; font-size: var(--font-size-micro); }
 .chart-table caption { text-align: left; color: var(--text-faint); padding-bottom: var(--space-1); }
 .chart-table th, .chart-table td { text-align: left; padding: 2px var(--space-1); border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); }
+/* On a phone a device named by its package, an address in a note, or the word every cell of an excluded
+   day holds breaks rather than widening the table: at a syllable where the word or the browser says one. */
+@media (max-width: 620px) {
+  .chart-table td { overflow-wrap: anywhere; hyphens: auto; }
+}
 .chart-table thead th { position: sticky; top: 0; background: var(--surface-card); color: var(--text-faint); }
 
 /* .grid > * reaches every ordinary grid item, but not a Card sitting one level under a
@@ -1586,6 +1607,15 @@ button.week-bar-slot { cursor: pointer; }
   .point-panel-row { display: flex; flex-wrap: wrap; column-gap: var(--space-3); }
   .point-panel-row .point-panel-value { margin-left: auto; }
   .point-panel-row .point-panel-verdict { flex: 0 0 100%; }
+}
+/* A column with a short name (ChartFigure's ChartColumn) prints that on a phone and in the column beside
+   the rail, its full one clipped the .sr-only way rather than dropped. */
+.chart-column-short { display: none; }
+@media (max-width: 900px) {
+  .chart-column-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .chart-column-short { display: inline; }
+  /* Beside its summary and the rail, a workout's chart leaves its numbers about 220px for six columns. */
+  .workout-through .chart-table th, .workout-through .chart-table td { padding-inline: 2px; }
 }
 @media (max-width: 620px) {
   .detail-rows[data-columns="1"], .card[data-span="6"] .detail-rows[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
@@ -1633,6 +1663,8 @@ button.week-bar-slot { cursor: pointer; }
   /* The Records page's category cards take the row here: four record columns do not fit half of
      a ~660px column. All of them, so the run stays uniform. */
   .grid .card:has(> .record-list[data-category]) { grid-column: span 12 !important; }
+  /* Two cards to a row leave a workout's fastest stretches about 300px just above the collapse. */
+  .override-table.workout-efforts th, .override-table.workout-efforts td { padding-inline: var(--space-2); }
 }
 
 /* The Dashboard's own mid band: every card takes the row. Halving as above would give recovery's
@@ -1664,17 +1696,18 @@ button.week-bar-slot { cursor: pointer; }
    surface-page rather than a flat black, the same device .surface-chosen and .setup-rail's own
    done state use, so the backdrop stays theme aware instead of hardcoding a value that only
    suits one of the two palettes. */
-.annotate-overlay {
-  position: fixed; inset: 0; z-index: 100;
-  background: color-mix(in srgb, var(--surface-page) 80%, transparent);
-  display: grid; place-items: center; padding: var(--space-4);
-}
 .annotate-panel {
+  margin: auto; padding: 0; color: inherit;
   background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  padding: var(--space-4); width: min(420px, 100%); max-height: 90vh; overflow-y: auto;
+  width: min(420px, calc(100% - 2 * var(--space-4))); max-width: none; max-height: 90vh; overflow-y: auto;
 }
+.annotate-panel::backdrop { background: color-mix(in srgb, var(--surface-page) 80%, transparent); }
+/* Its own box, so that a press on the padding is not a press on the backdrop. */
+.annotate-body { padding: var(--space-4); }
 .annotate-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .annotate-header h2 { font-size: var(--font-size-sm); margin: 0; font-weight: var(--weight-medium); }
+/* It takes the focus as the dialog opens, to be read out; there is nothing on it to press. */
+.annotate-header h2:focus { outline: none; }
 /* The applied:false report: the write is saved, only the re-derive has not caught up, which is
    not an error state and does not borrow form-error's negative tone. Reused as-is by
    OverrideList.tsx for the same report after a removal, not copied under a second name.
@@ -1695,32 +1728,40 @@ button.week-bar-slot { cursor: pointer; }
 /* The last row draws no rule under any of its cells, its row header included, so the table never
    ends in a rule under its first column alone. */
 .override-table tbody tr:last-child td, .override-table tbody tr:last-child th { border-bottom: 0; }
-/* OverrideList.tsx only. What was corrected and why hold words with no space in them (a source named by
+/* What was corrected and why (OverrideList.tsx), and a note's text (NotesList.tsx), hold words with no space in them (a source named by
    its package, a pasted address), which break rather than set the width of the table. */
-.correction-target, .correction-reason { overflow-wrap: anywhere; }
+.correction-target, .correction-reason, .notes-text { overflow-wrap: anywhere; }
 /* Six columns do not fit a phone, nor the column beside the rail up to 900px, and the Remove button is
    the last of them. So each correction is a block: what it is about with Remove beside it, then what was
    done and for when, then why. The scope goes, since the first line already says whether it is a day, a
    reading or a session, and the header is clipped rather than dropped, for a screen reader. */
 @media (max-width: 900px) {
-  .corrections-table, .corrections-table tbody { display: block; }
-  .corrections-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stacked-table, .stacked-table tbody { display: block; }
+  .stacked-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .corrections-table .correction-scope { display: none; }
-  .corrections-table tbody tr {
+  .stacked-table tbody tr {
     display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr) auto; column-gap: var(--space-3);
     row-gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle);
   }
-  .corrections-table tbody tr:last-child { border-bottom: 0; }
-  .corrections-table tbody td { padding: 0; border-bottom: 0; }
+  .stacked-table tbody tr:last-child { border-bottom: 0; }
+  .stacked-table tbody td { padding: 0; border-bottom: 0; }
   .corrections-table .correction-target { grid-area: 1 / 1 / 2 / 3; align-self: center; font-weight: var(--weight-medium); }
   .corrections-table .correction-action { grid-area: 2 / 1 / 3 / 2; }
   .corrections-table .correction-date { grid-area: 2 / 2 / 3 / 4; color: var(--text-muted); }
   .corrections-table .correction-reason { grid-area: 3 / 1 / 4 / 4; color: var(--text-secondary); }
   .corrections-table .correction-remove { grid-area: 1 / 3 / 2 / 4; }
+  /* The notes list the same way (NotesList.tsx): the day with Remove beside it, then what was logged and
+     its value, then the text. A note has no kind and most events no value or text, and an empty cell
+     takes no line. */
+  .notes-table tbody td:empty { display: none; }
+  .notes-table .notes-date { grid-area: 1 / 1 / 2 / 3; align-self: center; font-weight: var(--weight-medium); }
+  .notes-table .notes-kind { grid-area: 2 / 1 / 3 / 2; }
+  .notes-table .notes-value { grid-area: 2 / 2 / 3 / 4; text-align: left; color: var(--text-muted); }
+  .notes-table .notes-text { grid-area: 3 / 1 / 4 / 4; color: var(--text-secondary); }
+  .notes-table .notes-remove { grid-area: 1 / 3 / 2 / 4; }
 }
-/* NotesList.tsx's table in a scroller of its own, so a table wider than its card (five columns
-   and a Remove button, at phone width in Dutch) scrolls inside the card rather than widening the
-   page. Found once the demo seed gave the Notes page rows (M9c). */
+/* A table in a scroller of its own, so one wider than its card scrolls inside the card rather than
+   widening the page. layout-check.mjs holds each of them to fitting on a phone all the same. */
 .table-scroll { overflow-x: auto; }
 
 /* NotesList.tsx only: an override row carries no numeric value cell to share this with. */

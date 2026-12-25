@@ -11,7 +11,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { OverrideList } from '../src/pages/settings/OverrideList.js'
 import type { StoredOverride } from '../src/data/useAnnotations.js'
-import { flush } from './flush.js'
+import { flush, pumpUntil } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -207,12 +207,13 @@ describe('every scope renders a complete row', () => {
     expect(target).toBe('Steps')
     expect(action).toBe('Exclude')
     expect(reason).toBe('travelling, phone left at home')
-    expect(date).toBe('2026-08-15')
+    expect(date).toBe('Aug 15, 2026')
+    expect(row.querySelector('button')?.getAttribute('aria-label')).toBe('Remove Steps, Aug 15, 2026')
   })
 
   it.each([
-    ['en', 'Calories eaten', 'Marked as complete'], ['nl', 'Gegeten calorieën', 'Als compleet gemarkeerd'],
-  ])('says in %s that a day was marked complete', async (lng, metric, words) => {
+    ['en', 'Calories eaten', 'Marked as complete', 'Aug 15, 2026'], ['nl', 'Gegeten calorieën', 'Als compleet gemarkeerd', '15 aug 2026'],
+  ])('says in %s that a day was marked complete', async (lng, metric, words, day) => {
     stubFetch([{
       id: 'o10', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-08-15', metric: 'nutrition' }),
       action: 'confirm', correctedValue: null, reason: 'ate little',
@@ -221,7 +222,7 @@ describe('every scope renders a complete row', () => {
     await flush(c, html)
 
     const [, target, action, reason, date] = cells(rows()[0]!)
-    expect([target, action, reason, date]).toEqual([metric, words, 'ate little', '2026-08-15'])
+    expect([target, action, reason, date]).toEqual([metric, words, 'ate little', day])
   })
 
   // The one case the brief names directly: a corrected day was once labelled "excluded" while
@@ -287,6 +288,28 @@ describe('every scope renders a complete row', () => {
     expect(date).toBe(new Date(SAMPLE_UTC_MS).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }))
   })
 
+  it.each([['en', 'Heart rate', 'from', 'Remove'], ['nl', 'Hartslag', 'van', 'Verwijder']])(
+    'names the source of a sample row, and shows no id while the names load (%s)', async (lng, metric, from, remove) => {
+      let answer = (_: Response) => {}
+      const names = new Promise<Response>((resolve) => { answer = resolve })
+      mockFetch((url) => url.includes('/sources') ? names : respond(200, { items: [SAMPLE] }))
+      const c = mount(<OverrideList />, lng)
+      await pumpUntil(() => rows().length > 0, 'the list')
+      expect(cells(rows()[0]!)[1]).toBe(metric)
+      expect(html()).not.toContain('watch')
+      answer(respond(200, { items: [{ id: 'watch', externalId: 'x', displayName: 'Pixel', alias: 'My watch', name: 'My watch' }] }))
+      await flush(c, html)
+      expect(cells(rows()[0]!)[1]).toBe(`${metric} ${from} My watch`)
+      const label = rows()[0]!.querySelector('button')!.getAttribute('aria-label')!
+      expect(label).toContain(`${remove} ${metric} ${from} My watch`)
+    })
+
+  it('falls back to the id of the source when the names cannot be read', async () => {
+    mockFetch((url) => url.includes('/sources') ? respond(500, {}) : respond(200, { items: [SAMPLE] }))
+    mount(<OverrideList />)
+    await pumpUntil(() => rows().length > 0 && cells(rows()[0]!)[1] === 'Heart rate from watch', 'the id')
+  })
+
   // 23:06 on the 17th where it was recorded, which is another time and mostly another date in the
   // zone this test runs in: the row says the recorded one.
   const START = { startMs: Date.parse('2026-08-17T10:06:00Z'), startOffsetMinutes: 780, localDate: '2026-08-18' }
@@ -321,13 +344,13 @@ describe('every scope renders a complete row', () => {
   })
 
   // The demo's recording knows a food's day and no time.
-  it('says the day alone of a food that comes without its time', async () => {
+  it.each([['en', 'Food', 'Aug 18, 2026'], ['nl', 'Eten', '18 aug 2026']])('says in %s the day alone of a food that comes without its time', async (lng, name, day) => {
     stubFetch([{ ...SESSION, session: { kind: 'food', localDate: '2026-08-18' } }])
-    const c = mount(<OverrideList />)
+    const c = mount(<OverrideList />, lng)
     await flush(c, html)
 
     const [, target, , , date] = cells(rows()[0]!)
-    expect([target, date]).toEqual(['Food', '2026-08-18'])
+    expect([target, date]).toEqual([name, day])
   })
 
   it.each([

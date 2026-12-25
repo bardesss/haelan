@@ -120,7 +120,7 @@ describe('nutritionPeriod: calories', () => {
     expect(calories!.figure.daily.find((p) => p.from === '2026-08-10')).toMatchObject({ value: null, days: 0 })
     expect(calories!.high).toEqual({ localDate: AUGUST, value: 2600, good: false })
     expect(calories!.weeks).toBeNull()
-    expect(method).toEqual({ windowDays: 60, minDays: 14, share: 0.5, weekMinDays: 3 })
+    expect(method).toEqual({ windowDays: 60, minDays: 14, share: 0.5, weekMinDays: 3, weekStripMinDays: 5 })
   })
 
   it('leaves partly logged days out of the usual as well', () => {
@@ -157,7 +157,9 @@ describe('nutritionPeriod: calories', () => {
     eatDaily('2026-08-03', '2026-08-05', 2100)
     eatDaily('2026-08-10', '2026-08-14', 2200)
     eatDaily('2026-08-17', '2026-08-18', 2300)
-    const { figure, weeks } = read('3months', AUGUST).calories!
+    eatDaily('2026-08-24', '2026-08-27', 2400)
+    const { calories, method } = read('3months', AUGUST)
+    const { figure, weeks } = calories!
     const bar = (from: string) => weeks!.find((w) => w.from === from)
     expect(bar('2026-08-03')).toEqual({ from: '2026-08-03', to: '2026-08-09', value: 2100, days: 3 })
     expect(bar('2026-08-10')).toMatchObject({ value: 2200, days: 5 })
@@ -165,6 +167,9 @@ describe('nutritionPeriod: calories', () => {
     const judged = (from: string) => figure.weekly!.find((w) => w.from === from)
     expect(judged('2026-08-03')).toMatchObject({ value: null, standing: null })
     expect(judged('2026-08-10')).toMatchObject({ value: 2200, standing: 'above', judged: null })
+    // What the page's caption says: one day short is a gap, that many is drawn.
+    expect(judged('2026-08-24')).toMatchObject({ value: null, days: method.weekStripMinDays - 1 })
+    expect(judged('2026-08-10')!.days).toBe(method.weekStripMinDays)
   })
 
   it("places last year on this year's dates past 29 February", () => {
@@ -405,6 +410,29 @@ describe('nutritionPeriod: the food log', () => {
     leaveOutDrink('2026-08-02', '10:00')
     expect(read('month', AUGUST).drinks).toMatchObject({ figure: { value: null, days: 0 }, excludedDays: ['2026-08-02'] })
     expect(read('month', TODAY).drinks).toBeNull()
+  })
+
+  it('tells what was drunk today beside the figures, and no more once all of it is thrown out', () => {
+    expect(read('month', TODAY).drinksToday).toBeNull()
+    drink(TODAY, 300, 'a', '08:00')
+    drink(TODAY, 200, 'a', '10:00')
+    const today = (o = {}) => read('month', TODAY, o).drinksToday
+    expect(read('month', TODAY)).toMatchObject({ drinks: null, drinksToday: { milliliters: 500 } })
+    expect(read('year', TODAY).drinksToday).toEqual({ milliliters: 500 })
+    // Not in a period without today, nor for a source without a drink today.
+    expect(read('month', '2026-06-01').drinksToday).toBeNull()
+    drink('2026-08-01', 100, 'b')
+    expect([today({ source: 'a' }), today({ source: 'b' })]).toEqual([{ milliliters: 500 }, null])
+    leaveOutDrink(TODAY, '08:00')
+    expect(today()).toEqual({ milliliters: 200 })
+    leaveOutDrink(TODAY, '10:00')
+    expect(today()).toEqual({ milliliters: null })
+  })
+
+  it('has no amount for a today whose drinks are excluded as a whole', () => {
+    drink(TODAY, 300)
+    override('exclude', TODAY, 'hydration')
+    expect(read('month', TODAY).drinksToday).toEqual({ milliliters: null })
   })
 
   it('follows a chosen source', () => {

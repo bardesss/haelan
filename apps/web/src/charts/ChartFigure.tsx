@@ -4,8 +4,11 @@ import { useBasisId } from '../components/basis.js'
 import { useTranslation } from '../i18n/index.js'
 import type { ChartTap } from './useChart.js'
 
+/** A column's name, with a shorter one to print on a narrow screen where the full ones do not fit side by side. */
+export type ChartColumn = string | { name: string, short: string }
+
 export type ChartTable = {
-  columns: string[]
+  columns: ChartColumn[]
   rows: (string | number)[][]
 }
 
@@ -55,6 +58,10 @@ export function ChartFigure({ label, table, host, style, tap, tableToggle = true
   const controlled = tableShown !== undefined
   const shown = tableShown ?? ownShown
   const toggle = tableToggle && !controlled
+  // An excluded day says so in every value cell, in columns a phone makes narrower than the word. The
+  // same word with soft hyphens in it breaks at a syllable, also in a browser with no Dutch dictionary.
+  const excludedText = t('charts.absence.excluded')
+  const cellText = (cell: string | number) => (shown && cell === excludedText ? t('charts.absence.excludedBreaks') : cell)
 
   return (
     // The margin reset is a class (.chart-figure), not an inline style: inline, it beat the detail
@@ -83,10 +90,11 @@ export function ChartFigure({ label, table, host, style, tap, tableToggle = true
           Disabled until a tap has landed, and labelled with what that tap chose. The label is the
           only confirmation of the selection that outlives the tooltip, so it names the point
           rather than the chart: a reader who taps one bar, scrolls, and comes back can read which
-          point this is about to open.
+          point this is about to open. aria-disabled, as a save closes the note dialog onto this
+          control and the read after it clears the tap: disabled, it would drop the focus.
         */}
         {tap && (
-          <button type="button" className="chart-annotate" disabled={tap.name === null} onClick={tap.annotate}>
+          <button type="button" className="chart-annotate" aria-disabled={tap.name === null} onClick={tap.annotate}>
             {tap.name === null ? tapWords?.idle ?? t('charts.annotate.idle')
               : tapWords?.named(tap.name) ?? t('charts.annotate.point', { point: tap.name })}
           </button>
@@ -121,7 +129,13 @@ export function ChartFigure({ label, table, host, style, tap, tableToggle = true
       <table className={shown ? '' : 'sr-only'}>
         <caption>{label}</caption>
         <thead>
-          <tr>{table.columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr>
+          {/* The full name stays for a screen reader at every width; the short one is only ever seen. */}
+          <tr>{table.columns.map((c) => (typeof c === 'string' ? <th key={c} scope="col">{c}</th> : (
+            <th key={c.name} scope="col">
+              <span className="chart-column-name">{c.name}</span>
+              <span className="chart-column-short" aria-hidden="true">{c.short}</span>
+            </th>
+          )))}</tr>
         </thead>
         <tbody>
           {/*
@@ -139,7 +153,7 @@ export function ChartFigure({ label, table, host, style, tap, tableToggle = true
           {table.rows.map((row, rowIndex) => (
             <tr key={rowIndex}>
               {row.map((cell, i) => (
-                i === 0 ? <th key={i} scope="row">{cell}</th> : <td key={i}>{cell}</td>
+                i === 0 ? <th key={i} scope="row">{cell}</th> : <td key={i}>{cellText(cell)}</td>
               ))}
             </tr>
           ))}

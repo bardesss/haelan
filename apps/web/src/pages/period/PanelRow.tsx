@@ -5,14 +5,12 @@ import type { ReactNode } from 'react'
  * A day in an overview page's list (Weight's weigh-ins, Nutrition's food log) as a button that opens
  * that day's panel right after itself, so the keyboard reaches both. `children` are its cells.
  */
-export function PanelRow({ localDate, onOpen, onClose, panel, dialogOpen = false, children }: {
+export function PanelRow({ localDate, onOpen, onClose, panel, children }: {
   localDate: string
   onOpen: (localDate: string) => void
   onClose: () => void
   /** The day's panel while it is open at this row, or null. */
   panel: ReactNode
-  /** Whether a dialog the panel led to is open over the page; the focus comes back once it closes. */
-  dialogOpen?: boolean
   children: ReactNode
 }) {
   const row = useRef<HTMLButtonElement>(null)
@@ -36,13 +34,14 @@ export function PanelRow({ localDate, onOpen, onClose, panel, dialogOpen = false
     else onOpen(localDate)
     forgetPress()
   }
-  // A panel closed from inside takes the focus with it; it goes back to the row that opened it.
+  // A panel closed from inside takes the focus with it; it goes back to the row that opened it. Not
+  // when the panel led to the AnnotatePanel, which has it by now and gives it back here itself.
   useEffect(() => {
     if (open) focusDue.current = true
-    if (open || dialogOpen || !focusDue.current) return
+    if (open || !focusDue.current) return
     focusDue.current = false
     if (document.activeElement === document.body) row.current?.focus({ preventScroll: true })
-  }, [open, dialogOpen])
+  }, [open])
   return (
     <div className="weigh-in">
       <button ref={row} type="button" className="night-row-link weigh-in-row" aria-haspopup="dialog" aria-expanded={open}

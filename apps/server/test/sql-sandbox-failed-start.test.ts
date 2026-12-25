@@ -7,11 +7,13 @@ import { dirname } from 'node:path'
 import { PersonQuery, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { SQL_DEADLINE_MS, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, withRealDeadline } from './sqlSandboxLoad.ts'
 
 vi.mock('node:child_process', async (original) => {
   const real = await original<typeof childProcess>()
   return { ...real, fork: vi.fn(real.fork) }
 })
+vi.setConfig({ testTimeout: SANDBOX_BUDGET_MS, hookTimeout: SANDBOX_BUDGET_MS })
 
 // In its own file because `busy` in runSql.ts belongs to the module: if this went wrong it would
 // refuse every later query of whatever file it shared.
@@ -26,9 +28,11 @@ beforeEach(() => {
   test = createTestDatabase()
   seedPerson(test.db, 'alice')
   alice = new PersonQuery(test.db, 'alice')
+  holdDeadline()
 })
-afterEach(() => {
+afterEach(async () => {
   process.execPath = node
+  await stopLeftBehind()
   test.cleanup()
   vi.restoreAllMocks()
 })
@@ -87,8 +91,30 @@ describe('a child process that cannot start', () => {
   })
 })
 
+describe('a query that has not started by the deadline', () => {
+  it('is put down to a busy server, not to the query', async () => {
+    // The child is real and simply not given its query yet, which is where a slow start leaves it.
+    const { fork } = await vi.importActual<typeof childProcess>('node:child_process')
+    vi.mocked(childProcess.fork).mockImplementationOnce(((...args: Parameters<typeof fork>) => {
+      const child = fork(...args)
+      child.send = () => true
+      return child
+    }) as typeof fork)
+    const late = query()
+    vi.advanceTimersByTime(SQL_DEADLINE_MS)
+    await expect(late.result).rejects.toThrow(
+      /^\[config\] the server was too busy to start that query within 5 seconds\. Try again in a moment\.$/,
+    )
+    await stopLeftBehind()
+    expect(existsSync(dirname(late.path))).toBe(false)
+    holdDeadline()
+    expect((await query().result).rows).toEqual([[1]])
+  })
+})
+
 describe('a child process that starts and never gets its query', () => {
   it('is stopped at the deadline, so the next query can run', async () => {
+    withRealDeadline()
     const { fork } = await vi.importActual<typeof childProcess>('node:child_process')
     vi.mocked(childProcess.fork).mockImplementationOnce(((...args: Parameters<typeof fork>) => {
       const child = fork(...args)
@@ -99,6 +125,7 @@ describe('a child process that starts and never gets its query', () => {
     await expect(failed.result).rejects.toThrow(/could not be started/)
     await expect(query().result).rejects.toThrow(/already running/)
     await vi.waitFor(() => expect(existsSync(dirname(failed.path))).toBe(false), { timeout: SQL_DEADLINE_MS + 5000, interval: 100 })
+    holdDeadline()
     expect((await query().result).rows).toEqual([[1]])
-  }, 20_000)
+  })
 })

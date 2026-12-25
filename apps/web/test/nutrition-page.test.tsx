@@ -20,6 +20,7 @@ import {
   NUTRITION_ALL_PARTLY, NUTRITION_DAY, NUTRITION_MONTH, NUTRITION_NEVER, NUTRITION_NO_CALORIES, NUTRITION_NOTHING, NUTRITION_ONLY_DRINKS,
   NUTRITION_ONLY_DRINK_TODAY, NUTRITION_ONLY_FOOD, NUTRITION_ONLY_TODAY, NUTRITION_QUARTER,
 } from './fixtures/nutritionPeriod.js'
+import { expectFocusRoundTrip } from './noteDialog.js'
 import { flush } from './flush.js'
 import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
 
@@ -179,6 +180,7 @@ describe('the layout', () => {
     ['no macros', { ...NUTRITION_MONTH, macros: null }, [`${HERO} 12`, `${MEALS} 6`, `${DRINKS} 6`, `${NUTRIENTS} 6`, `${LOG} 6`, `${HOW} 12`]],
     ['no food', NUTRITION_ONLY_DRINKS, [`${DRINKS} 12`, `${HOW} 12`]],
     ['no calories', NUTRITION_NO_CALORIES, [`${MACROS} 12`, `${NUTRIENTS} 6`, `${LOG} 6`, `${HOW} 12`]],
+    ['only a drink today', NUTRITION_ONLY_DRINK_TODAY, [`${HERO} 12`, `${DRINKS} 12`, `${HOW} 12`]],
     ['only today', NUTRITION_ONLY_TODAY, [`${HERO} 12`, `${LOG} 12`, `${HOW} 12`]],
   ])('leaves out a card without data and closes the row: %s', async (_name, period, expected) => {
     await page({ period })
@@ -260,6 +262,18 @@ describe('the control row', () => {
     await page({ period: NUTRITION_ONLY_TODAY })
     expect(button('Compare with last year')).toBeDefined()
   })
+
+  it('does not offer the comparison again while the next period loads, with only drinks', async () => {
+    let slow = false
+    const { settle } = await page({ period: NUTRITION_ONLY_DRINKS, slowPeriod: () => slow })
+    slow = true
+    act(() => { navigate('/nutrition?range=month&on=2026-11-15') })
+    expect(cardFor(HOW)).toBeUndefined()
+    expect(button('Compare with last year')).toBeUndefined()
+    await settle()
+    expect(cardFor(HOW)).toBeDefined()
+    expect(button('Compare with last year')).toBeUndefined()
+  })
 })
 
 describe('the states', () => {
@@ -320,8 +334,10 @@ describe('the states', () => {
       }
       plain()
       const states = new Set<string>()
+      const first = data.drinksToday === null ? 0 : 1
       for (const [index, row] of rows().entries()) {
-        const { state } = data.log[index]!
+        // Today's row in the drinks comes before the food log's.
+        const state = index < first ? 'drinksToday' : data.log[index - first]!.state
         if (states.has(state)) continue
         states.add(state)
         press(row)
@@ -399,7 +415,7 @@ describe('the open panel', () => {
   })
 
   it.each([['without calories', { calories: null }], ['without that week', { calories: { ...NUTRITION_QUARTER.calories, weeks: [] } }]] as const)(
-    'never turns a week into a day when a new read comes %s', async (_name, change) => {
+    'never turns a week into a day when a new read comes %s, and leaves it closed after that', async (_name, change) => {
       let later = false
       const { readAgain } = await page({ period: () => (later ? { ...NUTRITION_QUARTER, ...change } as NutritionPeriodData : NUTRITION_QUARTER) }, URL_OF['3months'])
       tapBar(HERO_CHART, '2026-10-05')
@@ -408,7 +424,30 @@ describe('the open panel', () => {
       await readAgain()
       expect(cardFor(LOG)).toBeDefined()
       expect(titles()).toEqual([])
+      later = false
+      await readAgain()
+      expect(chartOf(HERO_CHART)).toBeDefined()
+      expect(titles()).toEqual([])
     })
+
+  const { calories } = NUTRITION_QUARTER
+  it.each([
+    ['its chart when only its bar is gone', { calories: { ...calories, weeks: calories.weeks.filter((week) => week.from !== '2026-10-05') } },
+      () => cardFor(HERO)!.querySelector('.chart-keys button[tabindex="0"]')],
+    ['the title when the chart is gone too', { calories: null }, () => container.querySelector('h1')],
+  ])('gives the focus of a week that vanished to %s', async (_name, change, target) => {
+    let later = false
+    const { readAgain } = await page({ period: () => (later ? { ...NUTRITION_QUARTER, ...change } as NutritionPeriodData : NUTRITION_QUARTER) }, URL_OF['3months'])
+    const bar = [...cardFor(HERO)!.querySelectorAll<HTMLButtonElement>('.chart-keys button')]
+      .find((one) => one.getAttribute('aria-label')!.includes('Oct 5'))!
+    act(() => { bar.focus(); bar.click() })
+    act(() => { container.querySelector<HTMLButtonElement>('.point-panel-close')!.focus() })
+    later = true
+    await readAgain()
+    expect(titles()).toEqual([])
+    expect(target()).not.toBeNull()
+    expect(document.activeElement).toBe(target())
+  })
 
   it('opens from the keyboard and gives the focus back to its bar', async () => {
     await page({ period: NUTRITION_MONTH })
@@ -450,7 +489,7 @@ describe('the focus, through "Exclude the day or add a note"', () => {
     act(() => { annotate.focus(); annotate.click() })
     expect(dialog()).not.toBeNull()
     // Nothing under the dialog takes it meanwhile.
-    expect(document.activeElement).toBe(document.body)
+    expect(document.activeElement).toBe(dialog()!.querySelector('h2'))
   }
   const PLACES: [string, string, () => HTMLElement][] = [
     ['the calories', 'nutrition', () => barOf(HERO)!], ['the drinks', 'hydration', () => barOf(DRINKS)!], ['the food log', 'nutrition', () => rowOf(DAY)!],
@@ -463,6 +502,15 @@ describe('the focus, through "Exclude the day or add a note"', () => {
     act(() => { close.focus(); close.click() })
     expect(dialog()).toBeNull()
     expect(document.activeElement).toBe(opener())
+  })
+
+  it.each(PLACES)('comes back after a mouse or a finger too, from %s', async (_name, metric, opener) => {
+    await page({ period: NUTRITION_MONTH })
+    expectFocusRoundTrip(() => {
+      if (opener() === rowOf(DAY)) press(opener())
+      else tapBar(metric === 'nutrition' ? HERO_CHART : DRINKS_CHART, DAY)
+      act(() => { button('Exclude the day or add a note')!.click() })
+    }, () => (opener() === rowOf(DAY) ? opener() : opener().closest('.chart-keys')!.querySelector('[tabindex="0"]')))
   })
 
   it.each(PLACES)('comes back when the day is excluded, from %s', async (_name, metric, opener) => {
@@ -551,6 +599,24 @@ describe('putting a day right', () => {
     expect(panels()).toHaveLength(0)
     expect(seen(document.activeElement?.getAttribute('aria-label'))).toContain('2,010 kcal')
   })
+
+  it.each([['month', NUTRITION_MONTH], ['3months', NUTRITION_QUARTER]] as const)(
+    'opens the drinks of today from their row, without any food logged (%s)', async (range, data) => {
+      const { calls } = await page({ period: { ...data, log: data.log.filter((row) => row.localDate !== '2026-12-23'), drinksToday: { milliliters: 600 } } }, URL_OF[range])
+      const row = cardFor(DRINKS)!.querySelector<HTMLButtonElement>('button.weigh-in-row')!
+      press(row)
+      expect(titles()).toEqual(['Wednesday, December 23'])
+      expect(row.nextElementSibling?.querySelector('.point-panel')).not.toBeNull()
+      expect(calls.some(({ url }) => url.includes('/nutrition/day/2026-12-23'))).toBe(true)
+      press(container.querySelector('.point-panel-close'))
+      expect(panels()).toHaveLength(0)
+      expect(document.activeElement).toBe(row)
+      // The dialog of the whole day is about the drinks.
+      press(row)
+      press(button('Exclude the day or add a note'))
+      expect(container.querySelector('.annotate-panel h2')?.textContent).toMatch(/Dec 23, 2026/)
+      expect(container.querySelector('.annotate-panel h2')?.textContent).not.toMatch(/Calories/)
+    })
 
   it('puts excluded drinks back from the drinks chart', async () => {
     let back = false

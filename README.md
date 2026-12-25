@@ -91,9 +91,9 @@ verdict.
 
 Nutrition shows the food and drinks you logged, set against your own usual: the calories you ate a
 day, with a bar per day or per week, the split between protein, carbs and fat, the meals, the drinks,
-the other nutrients your food app sends, and a food log. Opening a day lists what you ate, by meal. A
-day with far fewer calories than you usually log is drawn striped and left out of the averages, until
-you say it was complete. The page sets no target and calls no amount good or bad.
+the other nutrients your food app sends, and a food log. Opening a day lists what you ate, by meal. Today
+shows what you logged so far and counts in the averages once it is over. A day with far fewer calories
+than you usually log is drawn striped and left out of the averages, until you say it was complete. The page sets no target and calls no amount good or bad.
 
 The household behind haelan does not log food, so the page was built and tried on made-up entries,
 and nobody has seen a real food entry in it yet. If you do log what you eat, feedback or a pull
@@ -269,7 +269,7 @@ because that catalogue takes bare-metal installs and not Docker. Run it on the P
 
 <!-- x-release-please-start-version -->
 ```
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/bardesss/haelan/v2.26.0/proxmox/ct/haelan.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/bardesss/haelan/v2.27.0/proxmox/ct/haelan.sh)"
 ```
 <!-- x-release-please-end -->
 
@@ -645,12 +645,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2228 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2271 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2228 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2271 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

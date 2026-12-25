@@ -148,7 +148,9 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
           type: 'bar' as const,
           data: slots.map((slot) => ({ value: slot.value, ...(slot.striped && { itemStyle: striped }) })),
           itemStyle: { color: tokens.series, borderRadius: CORNER },
-          ...(band !== null && { markArea: { silent: true, itemStyle: { color: tokens.band, opacity: OPACITY.baselineBand },
+          // An edge, as a usual of a few kcal is under a pixel high; solid, since last year's line is dashed.
+          ...(band !== null && { markArea: { silent: true,
+            itemStyle: { color: tokens.band, borderColor: tokens.series, borderWidth: 1, opacity: OPACITY.baselineBand },
             data: [[{ yAxis: band.low }, { yAxis: band.high }]] } }),
           ...(marks.atDate.length > 0 && { markLine: { symbol: 'circle', lineStyle: { color: tokens.excluded, type: 'solid' as const },
             label: { distance: 2, color: tokens.muted, fontSize: base.axisLabel.fontSize, formatter: (p: { name: string }) => p.name },
@@ -175,11 +177,12 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
   }
   // The same resolver for both, so a phone's control names the bar it opens.
   const { host, style, tap } = useChart(build, height, onOpen === null ? undefined : {
-    onClick: (event) => { const slot = slotAt(event); if (slot !== undefined) onOpen(slot.from) },
+    onClick: (event) => { const slot = slotAt(event); if (slot !== undefined) { setStoodOn(slot.from); onOpen(slot.from) } },
     describe: (event) => { const slot = slotAt(event); return slot === undefined ? undefined : slotName(slot) },
   })
 
-  // The bar the keyboard stands on, by its date so that it survives a refetch; the newest until it moves.
+  // The bar the keyboard stands on, by its date so that it survives a refetch; the newest until it moves
+  // or a bar is pressed, which is where the focus comes back to from what that opened.
   const [stoodOn, setStoodOn] = useState<string | null>(null)
   const reachable = opens ? slots.filter(canOpen) : []
   const current = reachable.find((slot) => slot.from === stoodOn) ?? reachable.at(-1)
@@ -202,7 +205,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
 
   return (
     <ChartFigure label={label} host={host} style={style} tap={tap}
-      tapWords={{ idle: t('period.tap.idle'), named: (date) => t('period.tap.named', { date }) }}
+      tapWords={{ idle: t('period.tap.idleBar'), named: (date) => t('period.tap.named', { date }) }}
       keys={onOpen !== null && reachable.length > 0 && (
         // A button a bar and one tab stop, as GlanceCalendar's days: a screen reader finds them all.
         <div role="group" className="chart-keys" aria-label={label} style={{ height }}

@@ -23,8 +23,6 @@ describe('submitSignOut', () => {
   })
 })
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
-
 describe('signOutAndResetSession', () => {
   // The regression this guards: queryClient.clear() routes to query.destroy(), which dispatches
   // no action and notifies no observer. The exact QueryObserver useSession mounts inside Shell
@@ -46,11 +44,10 @@ describe('signOutAndResetSession', () => {
     expect(observer.getCurrentResult().data).toEqual(expect.objectContaining({ displayName: 'Wilma' }))
 
     const result = await signOutAndResetSession(client)
-    await settle()
+    await vi.waitFor(() => { expect(notifications).toBeGreaterThan(0) })
     unsubscribe()
 
     expect(result).toEqual({ ok: true })
-    expect(notifications).toBeGreaterThan(0)
     expect(observer.getCurrentResult().data).toBeUndefined()
     expect(queryFn).toHaveBeenCalled()
   })

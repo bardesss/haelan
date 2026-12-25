@@ -11,8 +11,9 @@ const FROM = Number(process.env.SHARED_READINGS_FROM ?? 0)
 // Without that, a few that each fail when a part of the rebuild is left out: 5, 36, 77 and 79 the
 // deletions in their order, 5 and 36 the repeated answers, 77 and 79 the deletions that ended, 60, 77
 // and 79 the order of storage, 79 the deletions that turn out to be placed too early, 251 the second
-// record of a heart rate minute.
-const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [5, 36, 60, 77, 79, 251]
+// record of a heart rate minute, 2000240 where the archive notes a deletion, 2400507
+// the order of pages.
+const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [5, 36, 60, 77, 79, 251, 2_000_240, 2_400_507]
 const STEPS = 16
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -21,6 +22,8 @@ const TYPES = ['weight', 'hydration-log', 'heart-rate'] as const
 const TIMES = [MONDAY, '2026-08-17T06:01:00Z', '2026-08-17T06:02:00Z', TUESDAY]
 /** The start of a list filter of each day the entries are on, civil and as an instant. */
 const DAYS = ['2026-08-16T22', '2026-08-17']
+/** The same of two days ahead of them, so that the last archived row can be a refusal. */
+const DAYS_BEFORE = ['2026-08-14T22', '2026-08-15T22', '2026-08-15', '2026-08-16']
 
 /**
  * How often each step comes up. Google names no heart rate reading, and a sync takes none of that
@@ -32,7 +35,14 @@ const BOTH = {
 }
 const ENTRIES = { ...BOTH, uploadUnnamed: 1, googleHas: 4, googleDeletes: 2, googleHasUnnamed: 1, googleDeletesUnnamed: 0.5 }
 const HEART_RATE = { ...BOTH, googleHasUnnamed: 3, googleDeletesUnnamed: 0.5 }
-type Step = keyof typeof ENTRIES
+type Step = keyof typeof ENTRIES | 'syncMeanwhile' | 'smallJump'
+
+/**
+ * Series from this seed on also have what only the order noted in the archive tells: corrections of a
+ * few minutes, and a phone that deletes or sends something while Google is answering.
+ */
+const TIMED_FROM = 1_000_000
+const TIMED = { syncMeanwhile: 4, smallJump: 2 }
 
 /** The same numbers from 0 up to 1 for the same seed. */
 function randomFrom(seed: number): () => number {
@@ -59,7 +69,10 @@ async function runSeries(seed: number): Promise<void> {
   const random = randomFrom(seed)
   const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)]!
   const type = TYPES[seed % TYPES.length]!
-  const weights = Object.entries(type === 'heart-rate' ? HEART_RATE : ENTRIES) as Array<[Step, number]>
+  const timed = seed >= TIMED_FROM
+  const weights = Object.entries({
+    ...(type === 'heart-rate' ? HEART_RATE : ENTRIES), ...(timed ? TIMED : {}),
+  }) as Array<[Step, number]>
   const total = weights.reduce((sum, [, weight]) => sum + weight, 0)
   const nextStep = (): Step => {
     let left = random() * total
@@ -71,6 +84,7 @@ async function runSeries(seed: number): Promise<void> {
   }
 
   const h = openHousehold(type, `p${seed}`, ctx)
+  if (timed && random() < 0.5) h.google.pageSize = 1
   // What the phone and Google hold, to know which readings may not go.
   const phone = new Map<string, Reading[]>()
   const google = new Map<string, Reading>()
@@ -120,6 +134,18 @@ async function runSeries(seed: number): Promise<void> {
       const by = pick([1, 0.3, 0.02]) * (random() < 0.5 ? 1 : -1) * DAY_MS
       // Google is not asked for a day that has yet to come.
       if (h.now() + by > Date.parse(TUESDAY) + HOUR_MS) h.moveClock(by)
+    },
+    syncMeanwhile: () => {
+      const at = Math.floor(random() * 4)
+      let requests = 0
+      return h.sync(random() < 0.3 ? pick(DAYS_BEFORE) : undefined, () => {
+        if (requests++ !== at) return
+        take[pick(['phoneDeletes', 'phoneDeletes', 'upload', 'smallJump'] as const)]()
+      })
+    },
+    smallJump: () => {
+      const by = Math.floor(random() * 40 * 60_000)
+      if (h.now() - by > Date.parse(TUESDAY) + HOUR_MS) h.moveClock(-by)
     },
     uploadUnnamed: () => upload([[null, reading()]]),
     googleHas: () => {

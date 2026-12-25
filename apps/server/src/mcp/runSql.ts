@@ -51,6 +51,9 @@ type ChildReply =
   | { kind: 'ok', columns: string[], rows: unknown[][], truncated: boolean, textTruncated: boolean }
   | { kind: 'error', name: string, message: string, code: string | null }
 
+/** Sent before the query runs, so that a deadline can tell a slow query from a slow start. */
+type ChildMessage = { kind: 'running' } | ChildReply
+
 /**
  * One at a time, per instance.
  *
@@ -134,7 +137,15 @@ export async function runSql(
         // since every real result crosses the 'ipc' channel below instead.
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       })
+      let running = false
+      let exited = false
+      const stopped = () => new ConfigError('the query was stopped before it finished.')
       const timer = setTimeout(() => {
+        // Gone already, with its channel still open and no answer on it (see `settle`): nothing to kill.
+        if (exited) {
+          reject(stopped())
+          return
+        }
         // Unlike the worker_threads version, this actually lands close to now rather than
         // whenever a native call happens to return: measured at single-digit milliseconds for
         // child.kill() against a query spinning in the same uninterruptible native call
@@ -142,20 +153,52 @@ export async function runSql(
         // cleanup, for the same reasons it always did.
         // Rejected first: a kill that fails emits 'error' before it returns, and the caller should
         // still read this sentence.
-        reject(new ConfigError(
-          `that query did not finish within ${SQL_DEADLINE_MS / 1000} seconds. Narrow it - add a WHERE clause, or aggregate over fewer rows.`,
-        ))
+        const seconds = SQL_DEADLINE_MS / 1000
+        reject(new ConfigError(running
+          ? `that query did not finish within ${seconds} seconds. Narrow it - add a WHERE clause, or aggregate over fewer rows.`
+          // The deadline includes starting the process. No narrower query would have helped here.
+          : `the server was too busy to start that query within ${seconds} seconds. Try again in a moment.`))
         child?.kill()
       }, SQL_DEADLINE_MS)
       timer.unref?.()
 
-      // The reply is stored, not resolved on. Resolution happens at 'exit', below, for the same
+      // The reply is stored, not resolved on: nothing resolves before 'exit', below, for the same
       // reason rebuildInWorker.ts does it that way - and here it also closes a race the
       // concurrency limit would otherwise have: releasing `busy` at exit while resolving at
       // message leaves a window in which a caller's own next query is refused as busy,
       // milliseconds after the previous one returned to it.
       let reply: ChildReply | undefined
-      child.on('message', (message: ChildReply) => { reply = message })
+      let closed = false
+      // Node can deliver 'exit' before the last message: measured on Windows, the answer 430 ms after
+      // it. So an exit without a reply says nothing yet while the channel is open, and is refused only
+      // once 'disconnect' says no message is left on it. The timer stays on for that wait, so a
+      // channel that never closes costs the caller no more than the deadline.
+      const settle = () => {
+        if (!exited || (reply === undefined && !closed)) return
+        clearTimeout(timer)
+        if (reply === undefined) {
+          // A killed or crashed child exits with no reply. The timeout path has already rejected
+          // by then, and a second rejection on a settled promise is a no-op; this covers a child
+          // that ended some other way (a crash past CHILD_MAX_OLD_SPACE_MB, say).
+          reject(stopped())
+        } else if (reply.kind === 'ok') {
+          resolve({
+            columns: reply.columns, rows: reply.rows,
+            truncated: reply.truncated, textTruncated: reply.textTruncated,
+          })
+        } else {
+          reject(asAgentError(reply))
+        }
+      }
+      child.on('message', (message: ChildMessage) => {
+        if (message.kind === 'running') running = true
+        else reply = message
+        settle()
+      })
+      child.on('disconnect', () => {
+        closed = true
+        settle()
+      })
       // A forked child's own 'error' event is not the equivalent of a worker's: it fires only for
       // a spawn, kill or send failure, never for an uncaught exception in the child's code -
       // sqlWorker.ts now catches everything itself and always sends a reply for exactly that
@@ -186,7 +229,7 @@ export async function runSql(
       // the case the limit exists for.
       child.on('exit', (_code) => {
         busy = false
-        clearTimeout(timer)
+        exited = true
         // Cleanup lives here, and nowhere else on this path, for the same reason `busy` is
         // released here: the parent names the projection file, so a killed child's file is still
         // reachable after 'exit' fires - but 'exit' is the first moment this side can prove the
@@ -197,19 +240,7 @@ export async function runSql(
         // than the 8-10.5 seconds it used to take, but the ordering guarantee - wait for 'exit',
         // then clean up - is unchanged and still the reason this is safe on Windows at all.
         input.cleanup()
-        if (reply === undefined) {
-          // A killed or crashed child exits with no reply. The timeout path has already rejected
-          // by then, and a second rejection on a settled promise is a no-op; this covers a child
-          // that ended some other way (a crash past CHILD_MAX_OLD_SPACE_MB, say).
-          reject(new ConfigError('the query was stopped before it finished.'))
-        } else if (reply.kind === 'ok') {
-          resolve({
-            columns: reply.columns, rows: reply.rows,
-            truncated: reply.truncated, textTruncated: reply.textTruncated,
-          })
-        } else {
-          reject(asAgentError(reply))
-        }
+        settle()
       })
 
       // Sent only once the handlers above are wired up. A fork()'d child has no constructor-time

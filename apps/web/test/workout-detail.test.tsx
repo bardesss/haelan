@@ -21,6 +21,7 @@ import { CHART_VARS, readChartTokens } from '../src/charts/tokens.js'
 import { SESSION_ZONE_KEYS, ZONE_TOKENS } from '../src/charts/ZoneBar.js'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { navigate } from '../src/router.js'
+import { expectFocusRoundTrip } from './noteDialog.js'
 import { pumpUntil } from './flush.js'
 import {
   NAV_PREVIOUS_ID, NEXT_ID, PREVIOUS_ID, ROUTE_FIXTURE, SPLITS_FIXTURE, WORKOUT_ID,
@@ -424,9 +425,10 @@ describe('the workout page\'s compared-with table', () => {
     expect([...host.querySelectorAll('.workout-compared thead th')].map((th) => th.textContent)).toEqual([
       'Measure', 'This workout', 'Previous · Sep 1', 'Usual', 'Your best',
     ])
-    // The corner cell is named for a screen reader, and the table says what it holds.
+    // The corner cell is named for a screen reader, and the table says what it holds: in words for every
+    // column and in words without the best, of which the stylesheet shows one.
     expect(host.querySelector('.workout-compared thead th .sr-only')?.textContent).toBe('Measure')
-    expect(host.querySelector('.workout-compared caption.sr-only')?.textContent).toBe('This workout beside the previous one of its type, the usual range and your best')
+    expect(host.querySelector('.workout-compared caption.sr-only')?.textContent).toBe('This workout beside the previous one of its type, the usual range and your best and the usual range')
     expect(compared(host)).toEqual([
       ['Pace', '5:24\u00a0/km', '5:36\u00a0/km -12\u00a0s/km', '5:22 – 5:36\u00a0/km', 'fastest km 4:50\u00a0/km · June'],
       ['Distance', '5.20\u00a0km', '5.00\u00a0km +0.20', '4.60 – 5.60\u00a0km', '10.40\u00a0km · May'],
@@ -461,13 +463,17 @@ describe('the workout page\'s compared-with table', () => {
     expect(text(host, '.workout-compared-footnote')).toBe('This type only')
   })
 
-  // The best column goes on a phone, so the words naming it go with it.
+  // The best column goes in a narrow card, so the words naming it go with it, and the caption then says the
+  // usual alone for as long as that column is there.
   it('hides the words about the best wherever the best column is hidden', async () => {
     const host = await mount(workoutPageFixture())
     expect(host.querySelector('.workout-compared caption .workout-compared-wide')?.textContent).toBe(', the usual range and your best')
     expect(host.querySelector('.workout-compared-footnote .workout-compared-wide')?.textContent).toBe(' · your best from Records')
     const css = readFileSync('apps/web/src/app.css', 'utf8')
-    expect(css).toMatch(/@media \(max-width: 620px\) \{[^}]*\.workout-compared-best, \.workout-compared-usual, \.workout-compared-wide \{ display: none; \}/)
+    expect(css).toMatch(/@container compared \(max-width: 560px\) \{[^}]*\.workout-compared-best, \.workout-compared-wide \{ display: none; \}/)
+    expect(host.querySelector('.workout-compared caption .workout-compared-without-best')?.textContent).toBe(' and the usual range')
+    expect(css).toMatch(/\.workout-compared-without-best \{ display: none; \}/)
+    expect(css).toMatch(/@container compared \(max-width: 560px\) \{[^@]*\.workout-compared-without-best \{ display: inline; \}/)
   })
 
   it('draws the last row\'s rule under every cell or none, never under the first column alone', () => {
@@ -497,13 +503,14 @@ describe('the workout page\'s compared-with table', () => {
     expect(css).not.toMatch(/\.workout-diff\.(better|worse)/)
   })
 
-  // No silent sideways scroll on a phone: the best and the usual columns go, and the rest fits.
-  it('drops the best and the usual columns on a phone', async () => {
+  // No silent sideways scroll: the best goes first, then the usual as well, and the rest fits.
+  it('drops the best column on a tablet, and the usual one too where even that does not fit', async () => {
     const host = await mount(workoutPageFixture())
     expect(host.querySelectorAll('.workout-compared .workout-compared-best')).toHaveLength(5)
     expect(host.querySelectorAll('.workout-compared .workout-compared-usual')).toHaveLength(5)
     const css = readFileSync('apps/web/src/app.css', 'utf8')
-    expect(css).toMatch(/@media \(max-width: 620px\) \{[^}]*\.workout-compared-best, \.workout-compared-usual, \.workout-compared-wide \{ display: none; \}/)
+    expect(css).toMatch(/@container compared \(max-width: 560px\) \{[^}]*\.workout-compared-best, \.workout-compared-wide \{ display: none; \}/)
+    expect(css).toMatch(/@container compared \(max-width: 440px\) \{[^}]*\.workout-compared-usual, \.workout-compared-without-best \{ display: none; \}/)
   })
 
   it('leaves out a row the workout has no value for, and the previous column when there is no previous one', async () => {
@@ -536,7 +543,7 @@ describe('the workout page in Dutch', () => {
     expect(text(host, '.day-nav-back')).toBe('Alle trainingen')
     expect(text(host, '.detail-minis .dash-caption')).toBe('elk lijntje: deze training en de 9 van dit type ervoor · band = je gebruikelijke bereik')
     expect([...host.querySelectorAll('.workout-compared thead th')].map((th) => th.textContent)).toContain('Gebruikelijk')
-    expect(host.querySelector('.workout-compared caption')?.textContent).toBe('Deze training naast de vorige van dit type, het gebruikelijke bereik en je beste')
+    expect(host.querySelector('.workout-compared caption')?.textContent).toBe('Deze training naast de vorige van dit type, het gebruikelijke bereik en je beste en het gebruikelijke bereik')
     expect(text(host, '.workout-compared-footnote')).toBe('Alleen dit type · je beste uit Records')
   })
 })
@@ -1597,10 +1604,10 @@ describe('the workout page\'s about fold', () => {
     expect(card.querySelector('details .workout-excluded')?.textContent).toContain('duplicate')
   })
 
-  it('opens the annotate panel from inside the fold', async () => {
+  it('opens the annotate panel from inside the fold and gives the focus back to its button', async () => {
     const host = await mount(workoutPageFixture(), { ...workoutSessionFixture(), alternateIds: ['phone-run'] })
-    act(() => { host.querySelector<HTMLButtonElement>('details.detail-about .workout-actions button')!.click() })
-    expect(host.querySelector('.annotate-panel')).not.toBeNull()
+    const button = () => host.querySelector<HTMLButtonElement>('details.detail-about .workout-actions button')
+    expectFocusRoundTrip(() => act(() => { button()!.click() }), button)
   })
 
   it('words the lower sections in Dutch', async () => {
@@ -2014,7 +2021,7 @@ describe('the page of a session that is not a workout', () => {
   it('names the annotate panel for it', async () => {
     const host = await mount(page(), sauna())
     act(() => { host.querySelector<HTMLButtonElement>('.workout-actions button')!.click() })
-    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('This activity, Sep 4, 2026')
+    expect(document.querySelector('dialog h2')!.textContent).toBe('This activity, Sep 4, 2026')
   })
 
   it('heads the day\'s other sessions with a word that covers them all once one is no workout', async () => {

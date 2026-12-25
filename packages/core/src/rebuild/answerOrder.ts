@@ -1,4 +1,6 @@
-import type { ArchivedPayload } from '../store/rawArchive.ts'
+import { answerRowOf, deletedAfter } from '../store/rawArchive.ts'
+import type { ArchivedPayload, NotedDeletion } from '../store/rawArchive.ts'
+import type { Deletion } from '../store/companionRecords.ts'
 
 /**
  * The archived answers in the order they were stored, which is the order the live data was written in.
@@ -9,13 +11,82 @@ import type { ArchivedPayload } from '../store/rawArchive.ts'
  * carries the time it was asked for, and a phone upload can be stored before it arrives.
  *
  * The rows of one call stay together and in the order they were asked for, at the last row that was
- * stored for it, since the call was written after that. `payloads` is in the order of `listFor`.
+ * stored for it, since the call was written after that.
  */
-export function inReplayOrder(payloads: readonly ArchivedPayload[]): ArchivedPayload[] {
+export function inReplayOrder(
+  payloads: readonly ArchivedPayload[], { writtenAt }: ArchiveOrder = archiveOrder(payloads),
+  nextPageTokenOf: (page: ArchivedPayload) => string | null = () => null,
+): ArchivedPayload[] {
+  const sorted = [...payloads].sort((a, b) => writtenAt(a) - writtenAt(b) || a.ref - b.ref)
+  const ordered: ArchivedPayload[] = []
+  for (let from = 0, to = 0; from < sorted.length; from = to) {
+    while (to < sorted.length && writtenAt(sorted[to]!) === writtenAt(sorted[from]!)) to++
+    for (const page of pagesInOrder(sorted.slice(from, to), nextPageTokenOf)) ordered.push(page)
+  }
+  return ordered
+}
+
+/**
+ * The pages of one call as they were asked for, from the order they were stored in. That is the same,
+ * except that pages which came before are stored again behind the new ones. Then each page is found by
+ * the token the one before it answered. The times decide only when those do not lead past every page,
+ * since the clock can be set back between two pages.
+ */
+function pagesInOrder(
+  pages: readonly ArchivedPayload[], nextPageTokenOf: (page: ArchivedPayload) => string | null,
+): readonly ArchivedPayload[] {
+  const again = pages.filter((page) => answerRowOf(page) !== page.id).length
+  if (again === 0 || again === pages.length) return pages
+
+  const askedWith = new Map(pages.map((page) => [requestedPageToken(page.requestParams), page]))
+  const ordered = new Set<ArchivedPayload>()
+  let page = askedWith.get(null)
+  while (page !== undefined && !ordered.has(page)) {
+    ordered.add(page)
+    const token = nextPageTokenOf(page)
+    page = token === null ? undefined : askedWith.get(token)
+  }
+  return ordered.size === pages.length ? [...ordered]
+    : [...pages].sort((a, b) => a.fetchedAtMs - b.fetchedAtMs || a.ref - b.ref)
+}
+
+/** The pageToken a list page was requested with, or null when it has none. */
+export function requestedPageToken(requestParams: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(requestParams)
+    if (typeof parsed !== 'object' || parsed === null || !('pageToken' in parsed)) return null
+    const token = (parsed as { pageToken: unknown }).pageToken
+    return typeof token === 'string' ? token : null
+  } catch {
+    return null
+  }
+}
+
+/** The order in which answers were written and records deleted, as far as the archive has it. */
+export interface ArchiveOrder {
+  /** The step in which the answer of a row was written. */
+  writtenAt: (row: ArchivedPayload) => number
+  /** The steps of a deletion. None when no row notes it, as before 2.27.0. */
+  deletedAt: (deletion: Deletion) => readonly number[]
+}
+
+/** Counts a step for each row, and for each deletion noted on it, in the order they happened. */
+export function archiveOrder(payloads: readonly ArchivedPayload[]): ArchiveOrder {
   const callOf = (row: ArchivedPayload) => row.fetchEpisodeId ?? row.id
-  const storedAt = new Map<string, number>()
-  for (const row of payloads) storedAt.set(callOf(row), Math.max(storedAt.get(callOf(row)) ?? 0, row.ref))
-  return [...payloads].sort((a, b) => storedAt.get(callOf(a))! - storedAt.get(callOf(b))!)
+  const written = new Map<string, number>()
+  const deleted = new Map<number, Array<{ note: NotedDeletion, step: number }>>()
+  let step = 0
+  for (const row of [...payloads].sort((a, b) => a.ref - b.ref)) {
+    written.set(callOf(row), ++step)
+    for (const note of deletedAfter(row.requestParams)) {
+      deleted.set(note.atMs, [...deleted.get(note.atMs) ?? [], { note, step: ++step }])
+    }
+  }
+  return {
+    writtenAt: (row) => written.get(callOf(row))!,
+    deletedAt: ({ recordId, deletedAtMs }) =>
+      (deleted.get(deletedAtMs) ?? []).filter(({ note }) => note.has(recordId)).map(({ step: at }) => at),
+  }
 }
 
 /**
@@ -32,8 +103,9 @@ export interface Place {
 }
 
 /**
- * Where a deletion can belong among answers with these `times`, in the order they were stored: before
- * the answer at which index, at most `end`, lowest first. There is always one.
+ * Where a deletion can belong that the archive has no step for, as from before 2.27.0. Among answers
+ * with these `times`, in the order they were stored, that is before the answer at which index, at most
+ * `end`, lowest first. There is always one.
  *
  * An answer at the same time comes first. Next to the place between an earlier and a later answer
  * there is each moment the clock went back, where the times say little: a deletion there is either

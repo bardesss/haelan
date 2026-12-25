@@ -9,6 +9,7 @@ import { dataTypeById } from '../api/catalogue.ts'
 import type { DataType } from '../api/catalogue.ts'
 import { sessionKindOf } from '../api/mapSessions.ts'
 import { localDateOf } from '../derive/localDay.ts'
+import { RawArchive } from './rawArchive.ts'
 
 export interface DeletedRows { rowsDeleted: number, localDates: string[] }
 
@@ -40,7 +41,8 @@ export const SERIES_METRICS: ReadonlySet<string> = new Set(['heart_rate'])
  * rebuild brings it back until it reaches the deletion's own time and deletes it again. It takes the
  * tombstones out of the table first (`takeDeletions`), because a record counts as deleted only from
  * then on, and puts them back exactly as they were at the end (`setDeletions`). The archive row a
- * record came back in names the deletion it ended, so a rebuild repeats that one too.
+ * record came back in names the deletion it ended, so a rebuild repeats that one too. Where among the
+ * archived answers a deletion belongs is noted on the last row of that moment (`noteDeletion`).
  * A tombstone means "gone until it is written again": Health Connect gives a record written with
  * a clientRecordId the same id every time, so an app restoring a deleted entry re-sends that id,
  * and ingest `lift`s the tombstone instead of refusing the record. A deletion gets no row of its own
@@ -135,6 +137,7 @@ export class CompanionRecords {
     input: { personId: string, dataType: DataType, recordIds: readonly string[], nowMs: number },
     keys: SampleKeys,
   ): DeletedRows {
+    new RawArchive(this.#db).noteDeletion(input.personId, input.nowMs, input.recordIds)
     return this.applyDeletions(input.personId, input.recordIds.map((recordId) => ({
       recordId, dataType: input.dataType.id, deletedAtMs: input.nowMs,
     })), keys)

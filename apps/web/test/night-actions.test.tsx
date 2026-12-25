@@ -5,11 +5,13 @@ import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { sessionTarget } from '@haelan/core/target-key'
+import { expectFocusRoundTrip, pressEscape } from './noteDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import type { Night } from '../src/data/useNights.js'
 import { NightSessions } from '../src/pages/sleep/NightSessions.js'
+import { pumpUntil } from './flush.js'
 import { leaveUnanswered } from './leaveUnanswered.js'
 
 let container: HTMLDivElement | null = null
@@ -69,23 +71,23 @@ function respond(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-}
-
-function mount(night: Night): QueryClient {
+function mount(night: Night, lng = 'en'): QueryClient {
   // The source names: a row falls back to the source's own id until they arrive.
   leaveUnanswered(['/api/v1/p/p1/sources'])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
+  render(night, client, lng)
+  return client
+}
+
+function render(night: Night, client: QueryClient, lng = 'en'): void {
   act(() => {
     root?.render(
       <QueryClientProvider client={client}>
-        <I18nProvider lng="en"><NightSessions night={night} /></I18nProvider>
+        <I18nProvider lng={lng}><NightSessions night={night} /></I18nProvider>
       </QueryClientProvider>,
     )
   })
-  return client
 }
 
 describe('the night\'s sessions', () => {
@@ -136,6 +138,15 @@ describe('the night\'s sessions', () => {
     expect(container?.querySelectorAll('.night-session button')).toHaveLength(2)
   })
 
+  it.each([['en', 'This recording, Aug 3, 2026'], ['nl', 'Deze opname, 3 aug 2026']])(
+    'names a recording in the panel, never a workout (%s)', (lng, title) => {
+      mount(NIGHT, lng)
+      leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+      act(() => { container?.querySelector<HTMLButtonElement>('.night-session button')?.click() })
+      expect(container?.querySelector('dialog h2')?.textContent).toBe(title)
+      expect(container?.querySelector('dialog')?.textContent).not.toMatch(/workout|training/i)
+    })
+
   it('marks the session that is already excluded, rather than offering to exclude it again', () => {
     mount(NIGHT)
     const rows = [...(container?.querySelectorAll('.night-session') ?? [])]
@@ -146,6 +157,39 @@ describe('the night\'s sessions', () => {
     // the "Excluded" label ALONGSIDE the exclude button (rather than instead of it) would still
     // pass the count assertion above; this is the one that catches it.
     expect(excluded[0]?.querySelector('button')).toBeNull()
+  })
+
+  it('gives the focus back to the button of the recording it was opened for', () => {
+    mount(NIGHT)
+    leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+    const button = () => container!.querySelectorAll<HTMLButtonElement>('.night-session button')[1]
+    expectFocusRoundTrip(() => act(() => { button()!.click() }), button)
+  })
+
+  it('gives the focus to the word that replaces the button of a recording that is excluded', () => {
+    const client = mount(NIGHT)
+    leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+    const after = { ...NIGHT, sessionIds: ['s1'], excludedSessions: ['s2', 's3'] }
+    act(() => { container!.querySelectorAll<HTMLButtonElement>('.night-session button')[1]!.click() })
+    pressEscape()
+    render(after, client)
+    expect(document.activeElement?.textContent).toBe('Excluded')
+    expect(document.activeElement?.getAttribute('aria-describedby')).toMatch(/s2$/)
+    // Only then: a later read leaves the reader alone.
+    act(() => { (document.activeElement as HTMLElement).blur() })
+    render({ ...after }, client)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('leaves the focus where the reader took it meanwhile', () => {
+    const client = mount(NIGHT)
+    leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+    const buttons = container!.querySelectorAll<HTMLButtonElement>('.night-session button')
+    act(() => { buttons[1]!.click() })
+    pressEscape()
+    act(() => { buttons[0]!.focus() })
+    render({ ...NIGHT, sessionIds: ['s1'], excludedSessions: ['s2', 's3'] }, client)
+    expect(document.activeElement).toBe(buttons[0])
   })
 
   it('opens the annotate panel at session scope for the session whose own control was clicked, not always the first row', async () => {
@@ -166,7 +210,7 @@ describe('the night\'s sessions', () => {
       // POST body's own targetKey, asserted further down, names which session this write actually
       // targeted.
       act(() => { buttons[1]?.click() })
-      const dialog = container?.querySelector('[role="dialog"]')
+      const dialog = container?.querySelector('dialog')
       expect(dialog).not.toBeNull()
       // Exclude and note only: correct is sample scope, and an event belongs to a day.
       expect(dialog?.textContent).toContain('Exclude')
@@ -176,9 +220,8 @@ describe('the night\'s sessions', () => {
       type(reason, 'strap fell off')
       const submit = container?.querySelector('button[type="submit"]') as HTMLButtonElement
       act(() => { submit.click() })
-      await settle()
+      await pumpUntil(() => posted !== null, 'the exclusion to be sent')
 
-      expect(posted).not.toBeNull()
       // Built with sessionTarget itself, not a hand written literal, and named 's2' - the id of the
       // SECOND button clicked above, not night.sessionIds[0] ('s1').
       expect(posted!['targetKey']).toBe(sessionTarget('s2'))

@@ -20,7 +20,7 @@ import { NightDetail } from '../src/pages/NightDetail.js'
 import { navigate } from '../src/router.js'
 import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
 import { morningSummaryOfMorning } from '@haelan/core'
-import { pumpUntil } from './flush.js'
+import { atRest, pumpUntil } from './flush.js'
 import { NIGHT_DATE, NIGHT_NEXT, NIGHT_PREVIOUS, nightPageFixture, withBlankFigures } from './fixtures/nightPage.js'
 
 // happy-dom applies no stylesheet, so the page's charts throw "missing chart token" without this.
@@ -67,11 +67,13 @@ const NO_SUCH_NIGHT: NightAnswer = { status: 404, body: { error: { code: 'not_fo
 
 function stubFetch(night: NightAnswer = NO_SUCH_NIGHT, heartRate: unknown[] = []): void {
   const original = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (init?.method === 'POST' && url.endsWith('/overrides')) return json({ id: 'o1', affected: { from: NIGHT_DATE, to: NIGHT_DATE }, applied: true })
     if (url.includes('/api/auth/me')) return json(PERSON)
+    if (init?.method === 'POST') return json({ id: 'o1', affected: { from: NIGHT_DATE, to: NIGHT_DATE }, applied: true })
     if (url.includes('/night/')) return json(night.body, night.status)
     if (url.includes('/intraday/window')) return json({ points: url.includes('metric=heart_rate') ? heartRate : [], reduction: null })
     if (url.includes('/sources')) return json({ items: [] })
@@ -80,10 +82,13 @@ function stubFetch(night: NightAnswer = NO_SUCH_NIGHT, heartRate: unknown[] = []
   restoreFetch = () => { globalThis.fetch = original }
 }
 
+/** The client the page was last mounted with. */
+let client: QueryClient
+
 async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?: NightAnswer, heartRate?: unknown[],
   previous?: NightPageData): Promise<HTMLDivElement> {
   stubFetch(night, heartRate)
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   client.setQueryData(sourceNamesKey('p1'), { items: [] })
   if (page !== null) client.setQueryData(nightPageKey('p1', NIGHT_DATE), page)
@@ -92,7 +97,7 @@ async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?
     root!.render(<I18nProvider lng={lng}><QueryClientProvider client={client}><NightDetail /></QueryClientProvider></I18nProvider>)
   })
   await pumpUntil(() => !container!.innerHTML.includes('>Loading<'), 'the night page to leave its loading state')
-  await pumpUntil(() => client.isFetching() + client.isMutating() === 0, 'the page to have nothing left in flight')
+  await atRest(client)
   return container!
 }
 
@@ -140,10 +145,36 @@ describe('the night page\'s top', () => {
     const host = await mount(page, 'en', undefined, undefined,
       { ...page, localDate: NIGHT_PREVIOUS, night: { ...page.night!, localDate: NIGHT_PREVIOUS } })
     act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(document.querySelector('dialog[open]')).not.toBeNull()
     act(() => { navigate(`/sleep/night/${NIGHT_PREVIOUS}`) })
     expect(text(host, '.night-session-label')).toBeDefined()
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.querySelector('dialog[open]')).toBeNull()
+  })
+
+  // Without its only recording the night answers 404, and the page has nothing left to hold the dialog.
+  it('keeps a note that is typed while the night\'s only recording is left out, and reads the night again once it closes', async () => {
+    const host = await mount(nightPageFixture())
+    act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
+    const dialog = () => document.querySelector('dialog')
+    const press = (selector: string, label?: string) => act(() => {
+      [...dialog()!.querySelectorAll<HTMLButtonElement>(selector)].find((found) => label === undefined || found.textContent === label)!.click()
+    })
+    const type = (value: string) => {
+      const input = dialog()!.querySelector<HTMLInputElement>('input.input')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      act(() => { input.dispatchEvent(new Event('input', { bubbles: true })) })
+    }
+    press('.segment', 'Add a note')
+    type('a long walk')
+    press('.segment', 'Exclude')
+    type('it was the cat')
+    press('button[type="submit"]')
+    await pumpUntil(() => dialog()?.querySelector('.segment[aria-pressed="true"]')?.textContent === 'Add a note', 'the note to come into view')
+    await atRest(client)
+    expect(dialog()?.querySelector<HTMLInputElement>('input.input')?.value).toBe('a long walk')
+    press('button[type="submit"]')
+    await pumpUntil(() => host.textContent!.includes('No night recorded'), 'the night to be read again')
+    expect(dialog()).toBeNull()
   })
 
   it('disables the arrow with no night behind it', async () => {
@@ -1089,6 +1120,23 @@ describe('the night page without a night', () => {
     expect(host.innerHTML).not.toContain('No night recorded')
     expect(host.querySelector('.card button')?.textContent).toBe('Try again')
     expect(host.querySelector('.detail-hero')).toBeNull()
+  })
+
+  // Excluding a night's only recording leaves no night, and the button that asked for it goes with it.
+  it('takes the focus to the message when the night goes while the reader is on it', async () => {
+    const host = await mount(nightPageFixture())
+    act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
+    const reason = host.querySelector<HTMLInputElement>('.annotate-panel input')!
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(reason, 'strap fell off')
+    act(() => { reason.dispatchEvent(new Event('input', { bubbles: true })) })
+    act(() => { host.querySelector<HTMLButtonElement>('.annotate-panel button[type="submit"]')!.click() })
+    await pumpUntil(() => host.innerHTML.includes('No night recorded'), 'the night to go')
+    expect(document.activeElement?.textContent).toContain('No night recorded')
+  })
+
+  it('takes no focus on a date that never had one', async () => {
+    await mount(null)
+    expect(document.activeElement).toBe(document.body)
   })
 
   // A missing night is not a dead end: the header is still there, titled with the date asked for,

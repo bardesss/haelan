@@ -112,8 +112,7 @@ export function Weight() {
         <MadeOf parts={data.parts} range={drawn} period={data.period} labelOf={labelOf} />
         <AllYears data={data} span={span} />
         <WeighIns weighIns={weighIns} range={drawn} span={span} expanded={expanded} onToggle={toggle}
-          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} onClose={close} panel={panel}
-          dialogOpen={annotateTarget !== null} />
+          openDate={open?.at === 'list' ? open.date : null} onOpen={openFromList} onClose={close} panel={panel} />
         <HowWeightWorks method={data.method} />
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

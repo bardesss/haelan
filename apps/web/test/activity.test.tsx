@@ -11,7 +11,8 @@ import { ACTIVITY_PERIOD_EMPTY, ACTIVITY_PERIOD_MONTH, ACTIVITY_PERIOD_YEAR } fr
 import { withQuery } from './sleepPageStub.js'
 import { stubActivity } from './activityPageStub.js'
 import type { ActivityStub } from './activityPageStub.js'
-import { flush } from './flush.js'
+import { chartNamed, expectFocusRoundTrip } from './noteDialog.js'
+import { flush, pumpUntil } from './flush.js'
 import { seriesPoint } from './metricCoverage.js'
 
 // The hero's and the figure rows' strips, stubbed so a test can read what each was handed and click
@@ -21,7 +22,7 @@ const { sparklines } = vi.hoisted(() => ({ sparklines: new Map<string, Sparkline
 vi.mock('../src/charts/Sparkline.js', () => ({
   Sparkline: (props: SparklineProps) => {
     sparklines.set(props.label, props)
-    return <div data-sparkline={props.label} />
+    return <figure className="chart-figure" data-sparkline={props.label}><div role="img" aria-label={props.label} /></figure>
   },
 }))
 
@@ -216,6 +217,14 @@ describe('the Activity page: the hero', () => {
     act(() => { panel.querySelector<HTMLButtonElement>('.point-panel-actions .button')!.click() })
     expect(container!.querySelector('.point-panel')).toBeNull()
     expect(document.querySelector('.annotate-panel')).not.toBeNull()
+  })
+
+  it('gives the focus to the note dialog and back to the chart it came from', async () => {
+    await renderAt(MONTH_URL, { period: ACTIVITY_PERIOD_MONTH })
+    expectFocusRoundTrip(() => {
+      act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-01') })
+      act(() => { container!.querySelector<HTMLButtonElement>('.point-panel-actions .button')!.click() })
+    }, () => chartNamed(HERO))
   })
 
   it('opens a week\'s panel on a year with its steps alone and nowhere to go', async () => {
@@ -539,9 +548,8 @@ describe('the Activity page: the workouts', () => {
     expect(workoutRows()).toHaveLength(MANY.length)
     // The stub answers every period with the same body, so only the period key tells them apart.
     act(() => { container!.querySelector<HTMLButtonElement>('button[aria-label="Previous period"]')!.click() })
-    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(new URLSearchParams(window.location.search).get('on')).not.toBe('2026-08-15')
-    expect(workoutRows()).toHaveLength(7)
+    await pumpUntil(() => cardFor('Workouts') !== undefined && workoutRows().length === 7, 'the new period to show its first seven workouts')
   })
 })
 

@@ -189,6 +189,10 @@ describe('the usual', () => {
     expect(others).toEqual([])
     // Behind the bars.
     expect(svg.indexOf(band!)).toBeLessThan(svg.indexOf(filled(svg, LIGHT['--chart-series'])[0]!))
+    // A usual of a few kcal is under a pixel high, so it is its edge that shows; solid, as last year's line is dashed.
+    expect(band).toContain(`stroke="${LIGHT['--chart-series']}"`)
+    expect(band).not.toContain('stroke-width="0"')
+    expect(band).not.toContain('stroke-dasharray')
   })
 })
 
@@ -316,10 +320,7 @@ describe('the colours', () => {
     }
     uses(LIGHT)
     paint(DARK)
-    await act(async () => {
-      document.documentElement.setAttribute('data-theme', 'dark')
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+    await act(async () => { document.documentElement.setAttribute('data-theme', 'dark') })
     uses(DARK)
   })
 })
@@ -340,6 +341,8 @@ describe('opening a bar', () => {
     click({ componentType: 'series', dataIndex: 3 })
     click({ componentType: 'markLine', dataIndex: 0 })
     expect(onOpen.mock.calls).toEqual([['2026-12-04'], ['2026-12-11']])
+    // The keyboard goes on from the bar that was pressed.
+    expect(key()!.getAttribute('aria-label')).toContain('Dec 11')
     expect(tooltip(3)).toMatch(/<br\/>Show its figures$/)
     expect(tooltip(5)).toBe('')
   })
@@ -402,7 +405,7 @@ describe('opening a bar', () => {
     const onOpen = vi.fn()
     mount({ onOpen })
     const control = () => container.querySelector<HTMLButtonElement>('.chart-annotate')!
-    expect(control().textContent).toBe('Tap a point for its figures')
+    expect(control().textContent).toBe('Tap a bar for its figures')
     click({ componentType: 'series', dataIndex: 1 })
     expect(onOpen).not.toHaveBeenCalled()
     expect(control().textContent).toBe('Figures for Dec 2, 2026')
