@@ -2402,9 +2402,10 @@
   },
   "records": {
     "title": "Records",
-    "empty": "Nothing on record yet. Sync some history and come back.",
-    "span_one": "All time: {{from}} to {{to}}, {{days}} day",
-    "span_other": "All time: {{from}} to {{to}}, {{days}} days",
+    "empty": {
+      "title": "Nothing on record yet.",
+      "detail": "Sync some history and come back."
+    },
     "line_one": "{{range}} · {{days}} day",
     "line_other": "{{range}} · {{days}} days",
     "titled": "{{record}}, {{sport}}",
@@ -2538,28 +2539,22 @@
       "sleep_rem_minutes": "REM sleep",
       "ecg_heart_rate": "Heart rate during an ECG"
     },
-    "bests": {
-      "label": "Best day on record",
-      "basis": "The highest single day for each metric, and the day it happened.",
-      "outOf_one": "of {{days}} day since {{from}}",
-      "outOf_other": "of {{days}} days since {{from}}"
-    },
     "eddington": {
       "label": "Eddington number",
       "next": "For {{next}}: {{days}} of {{next}},000",
-      "more_one": "{{count}} more day",
-      "more_other": "{{count}} more days",
+      "more_one": "{{days}} more day",
+      "more_other": "{{days}} more days",
       "busiest_one": "your busiest day",
       "busiest_other": "your {{count}} busiest days",
-      "meaning_one": "{{e}} day of at least {{e}},000 steps.",
-      "meaning_other": "{{e}} days of at least {{e}},000 steps.",
+      "meaning": "{{days}} of at least {{e}},000 steps",
+      "days_one": "{{e}} day",
+      "days_other": "{{e}} days",
       "window_one": "Over {{days}} day with a step count, from {{from}}.",
       "window_other": "Over {{days}} days with a step count, from {{from}}."
     },
     "milestones": {
       "label": "Milestones",
       "showAll": "Show all {{count}} milestones",
-      "record": "Best {{metric}} set",
       "first": {
         "exercise": "First recorded workout",
         "sleep": "First recorded night"

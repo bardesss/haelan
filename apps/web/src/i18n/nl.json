@@ -2402,9 +2402,10 @@
   },
   "records": {
     "title": "Records",
-    "empty": "Nog niets vastgelegd. Synchroniseer wat geschiedenis en kom terug.",
-    "span_one": "Alles: {{from}} tot {{to}}, {{days}} dag",
-    "span_other": "Alles: {{from}} tot {{to}}, {{days}} dagen",
+    "empty": {
+      "title": "Nog niets vastgelegd.",
+      "detail": "Synchroniseer wat geschiedenis en kom terug."
+    },
     "line_one": "{{range}} · {{days}} dag",
     "line_other": "{{range}} · {{days}} dagen",
     "titled": "{{record}}, {{sport}}",
@@ -2538,28 +2539,22 @@
       "sleep_rem_minutes": "Remslaap",
       "ecg_heart_rate": "Hartslag tijdens een ECG"
     },
-    "bests": {
-      "label": "Beste dag ooit",
-      "basis": "De hoogste losse dag per meting, en de dag waarop het gebeurde.",
-      "outOf_one": "van {{days}} dag sinds {{from}}",
-      "outOf_other": "van {{days}} dagen sinds {{from}}"
-    },
     "eddington": {
       "label": "Eddingtongetal",
       "next": "Voor {{next}}: nog {{days}} van {{next}}.000",
-      "more_one": "{{count}} dag",
-      "more_other": "{{count}} dagen",
+      "more_one": "{{days}} dag",
+      "more_other": "{{days}} dagen",
       "busiest_one": "je drukste dag",
       "busiest_other": "je {{count}} drukste dagen",
-      "meaning_one": "{{e}} dag met minstens {{e}}.000 stappen.",
-      "meaning_other": "{{e}} dagen met minstens {{e}}.000 stappen.",
+      "meaning": "{{days}} met minstens {{e}}.000 stappen",
+      "days_one": "{{e}} dag",
+      "days_other": "{{e}} dagen",
       "window_one": "Over {{days}} dag met een stappenteller, vanaf {{from}}.",
       "window_other": "Over {{days}} dagen met een stappenteller, vanaf {{from}}."
     },
     "milestones": {
       "label": "Mijlpalen",
       "showAll": "Toon alle {{count}} mijlpalen",
-      "record": "Beste {{metric}} neergezet",
       "first": {
         "exercise": "Eerste vastgelegde training",
         "sleep": "Eerste vastgelegde nacht"

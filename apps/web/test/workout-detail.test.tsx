@@ -852,7 +852,7 @@ describe('the workout page\'s fastest efforts', () => {
     expect(text(card, '.workout-compared-footnote')).toBe('from the distance along the GPS route · counts towards Records')
     const link = card.querySelector<HTMLAnchorElement>('a.card-link')
     expect(link?.textContent).toBe('View records')
-    expect(link?.getAttribute('href')).toBe('/records')
+    expect(link?.getAttribute('href')).toBe('/records#run')
   })
 
   it('leaves out a distance the route is shorter than, and marks nothing without a best of this run\'s', async () => {
