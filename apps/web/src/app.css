@@ -1538,6 +1538,51 @@ button.week-bar-slot { cursor: pointer; }
 .chart-keys { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
 .chart-keys button { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 2px); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
 
+/* The Records page's tiles (RecordTile): as many across as `data-columns` says, the lines of a row's
+   tiles shared, so that one with a pace or a type does not push its own chart below its neighbours'.
+   Each line is a row of the grid, so what stands between two rows of tiles is theirs, not a gap. */
+.record-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--space-5); }
+.record-tiles[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
+.record-tiles[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.record-tiles[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.record-tiles[data-columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.record-tile { position: relative; display: grid; grid-row: span 6; grid-template-rows: subgrid; min-width: 0; }
+.record-tiles[data-of="day"] .record-tile { grid-row: span 5; }
+.record-tile-button {
+  display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); align-items: start; width: 100%;
+  padding: var(--space-2) 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.record-tile-button:hover .record-tile-name, .record-tile-button[aria-expanded="true"] .record-tile-name { color: var(--accent-soft); }
+.record-tile-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.record-tile-name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.record-new {
+  flex: none; padding: 0 var(--space-2); border-radius: 999px; background: var(--accent-soft); color: var(--surface-card);
+  font-weight: var(--weight-bold); letter-spacing: 0; line-height: 16px; text-transform: none;
+}
+.record-tile-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.record-tile-more, .record-tile-gain { font-size: var(--font-size-xs); color: var(--text-muted); }
+.record-tile-date { font-size: var(--font-size-xs); color: var(--text-primary); }
+.record-tile .mini-steps, .record-tile .day-bars { margin: var(--space-2) 0; }
+/* Its panel, at the side of the tile that keeps it on the page. */
+.record-tile > .period-hero-panel { left: 0; right: auto; width: 24rem; }
+.record-tiles[data-columns="2"] > .record-tile:nth-child(2n) > .period-hero-panel,
+.record-tiles[data-columns="3"] > .record-tile:nth-child(3n) > .period-hero-panel,
+.record-tiles[data-columns="4"] > .record-tile:nth-child(4n) > .period-hero-panel,
+.record-tiles[data-columns="4"] > .record-tile:nth-child(4n + 3) > .period-hero-panel,
+.record-tiles[data-columns="5"] > .record-tile:nth-child(5n) > .period-hero-panel,
+.record-tiles[data-columns="5"] > .record-tile:nth-child(5n + 4) > .period-hero-panel { left: auto; right: 0; }
+
+/* RecordPanel: the history, then the best three in columns. */
+.record-panel { margin-top: var(--space-2); }
+.record-panel-label { margin: var(--space-3) 0 0; }
+.record-top { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; column-gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.record-top li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); }
+.record-top li:last-child { border-bottom: 0; }
+.record-top-rank, .record-top-date { font-size: var(--font-size-xs); color: var(--text-muted); }
+.record-top-value { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.record-top .card-link { margin: 0; }
+.record-panel-basis { margin-top: var(--space-2); }
+
 /* A record's small charts (MiniSteps, DayBars). Their dots reach over the edge at the first and last day. */
 .mini-steps, .day-bars { display: block; overflow: visible; }
 .mini-steps-area { fill: var(--chart-series); opacity: .13; }
