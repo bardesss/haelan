@@ -179,6 +179,7 @@ describe('the layout', () => {
     ['no macros', { ...NUTRITION_MONTH, macros: null }, [`${HERO} 12`, `${MEALS} 6`, `${DRINKS} 6`, `${NUTRIENTS} 6`, `${LOG} 6`, `${HOW} 12`]],
     ['no food', NUTRITION_ONLY_DRINKS, [`${DRINKS} 12`, `${HOW} 12`]],
     ['no calories', NUTRITION_NO_CALORIES, [`${MACROS} 12`, `${NUTRIENTS} 6`, `${LOG} 6`, `${HOW} 12`]],
+    ['only a drink today', NUTRITION_ONLY_DRINK_TODAY, [`${HERO} 12`, `${DRINKS} 12`, `${HOW} 12`]],
     ['only today', NUTRITION_ONLY_TODAY, [`${HERO} 12`, `${LOG} 12`, `${HOW} 12`]],
   ])('leaves out a card without data and closes the row: %s', async (_name, period, expected) => {
     await page({ period })
@@ -332,8 +333,10 @@ describe('the states', () => {
       }
       plain()
       const states = new Set<string>()
+      const first = data.drinksToday === null ? 0 : 1
       for (const [index, row] of rows().entries()) {
-        const { state } = data.log[index]!
+        // Today's row in the drinks comes before the food log's.
+        const state = index < first ? 'drinksToday' : data.log[index - first]!.state
         if (states.has(state)) continue
         states.add(state)
         press(row)
@@ -586,6 +589,24 @@ describe('putting a day right', () => {
     expect(panels()).toHaveLength(0)
     expect(seen(document.activeElement?.getAttribute('aria-label'))).toContain('2,010 kcal')
   })
+
+  it.each([['month', NUTRITION_MONTH], ['3months', NUTRITION_QUARTER]] as const)(
+    'opens the drinks of today from their row, without any food logged (%s)', async (range, data) => {
+      const { calls } = await page({ period: { ...data, log: data.log.filter((row) => row.localDate !== '2026-12-23'), drinksToday: { milliliters: 600 } } }, URL_OF[range])
+      const row = cardFor(DRINKS)!.querySelector<HTMLButtonElement>('button.weigh-in-row')!
+      press(row)
+      expect(titles()).toEqual(['Wednesday, December 23'])
+      expect(row.nextElementSibling?.querySelector('.point-panel')).not.toBeNull()
+      expect(calls.some(({ url }) => url.includes('/nutrition/day/2026-12-23'))).toBe(true)
+      press(container.querySelector('.point-panel-close'))
+      expect(panels()).toHaveLength(0)
+      expect(document.activeElement).toBe(row)
+      // The dialog of the whole day is about the drinks.
+      press(row)
+      press(button('Exclude the day or add a note'))
+      expect(container.querySelector('.annotate-panel h2')?.textContent).toMatch(/Dec 23, 2026/)
+      expect(container.querySelector('.annotate-panel h2')?.textContent).not.toMatch(/Calories/)
+    })
 
   it('puts excluded drinks back from the drinks chart', async () => {
     let back = false

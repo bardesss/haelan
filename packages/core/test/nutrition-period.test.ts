@@ -412,6 +412,29 @@ describe('nutritionPeriod: the food log', () => {
     expect(read('month', TODAY).drinks).toBeNull()
   })
 
+  it('tells what was drunk today beside the figures, and no more once all of it is thrown out', () => {
+    expect(read('month', TODAY).drinksToday).toBeNull()
+    drink(TODAY, 300, 'a', '08:00')
+    drink(TODAY, 200, 'a', '10:00')
+    const today = (o = {}) => read('month', TODAY, o).drinksToday
+    expect(read('month', TODAY)).toMatchObject({ drinks: null, drinksToday: { milliliters: 500 } })
+    expect(read('year', TODAY).drinksToday).toEqual({ milliliters: 500 })
+    // Not in a period without today, nor for a source without a drink today.
+    expect(read('month', '2026-06-01').drinksToday).toBeNull()
+    drink('2026-08-01', 100, 'b')
+    expect([today({ source: 'a' }), today({ source: 'b' })]).toEqual([{ milliliters: 500 }, null])
+    leaveOutDrink(TODAY, '08:00')
+    expect(today()).toEqual({ milliliters: 200 })
+    leaveOutDrink(TODAY, '10:00')
+    expect(today()).toEqual({ milliliters: null })
+  })
+
+  it('has no amount for a today whose drinks are excluded as a whole', () => {
+    drink(TODAY, 300)
+    override('exclude', TODAY, 'hydration')
+    expect(read('month', TODAY).drinksToday).toEqual({ milliliters: null })
+  })
+
   it('follows a chosen source', () => {
     eatDaily('2026-08-01', '2026-08-03', 2000)
     eat('2026-08-03', [{ kcal: 700 }, { kcal: 800 }], 'b')

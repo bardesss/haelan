@@ -59,7 +59,8 @@ const seen = (selector: string) => [...container.querySelectorAll(selector)].map
 const nothing = () => {}
 
 function drinksCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof Drinks>> = {}) {
-  return <Drinks data={data} overrides={undefined} span={6} onOpen={nothing} panel={null} {...props} />
+  return <Drinks data={data} overrides={undefined} span={6} onOpen={nothing} panel={null}
+    today={{ isOpen: false, onOpen: nothing, onClose: nothing, dialogOpen: false }} {...props} />
 }
 function nutrientsCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof MoreNutrients>> = {}) {
   return <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={6} expanded={false} onToggle={nothing} {...props} />
@@ -215,6 +216,26 @@ describe('meals', () => {
 })
 
 describe('drinks', () => {
+  it.each([
+    ['en', 550, ['Wed, Dec 23', '0.6 L', 'so far']], ['nl', 550, ['wo 23 dec', '0,6 L', 'tot nu toe']],
+    ['en', null, ['Wed, Dec 23', 'excluded']], ['nl', null, ['wo 23 dec', 'uitgesloten']],
+  ])('has a row for today under the figures (%s, %s)', (lng, milliliters, cells) => {
+    draw(drinksCard({ ...MONTH, drinksToday: { milliliters } }), lng)
+    expect(seen('button.weigh-in-row span')).toEqual(cells)
+    expect(seen('.drinks-value')).toHaveLength(1)
+  })
+
+  it('has none without a drink today, and is that row alone with nothing before today', () => {
+    draw(drinksCard(MONTH))
+    expect(container.querySelector('button.weigh-in-row')).toBeNull()
+    const only = { ...MONTH, drinks: null, drinksToday: { milliliters: 300 } }
+    expect(hasDrinks(only)).toBe(true)
+    draw(drinksCard(only))
+    expect(seen('.label')).toEqual(['Drinks'])
+    expect(seen('button.weigh-in-row span')).toEqual(['Wed, Dec 23', '0.3 L', 'so far'])
+    expect(container.querySelector('.drinks-value, .drinks-chart, .workout-hero-line, .dash-caption')).toBeNull()
+  })
+
   it('leads with the litres a day and their verdict, over a bar a day', () => {
     draw(drinksCard(MONTH))
     expect(seen('.drinks-value')).toEqual(['1.8 L a day'])

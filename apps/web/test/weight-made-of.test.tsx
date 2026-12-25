@@ -8,6 +8,7 @@ import { act } from 'react'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import type { BodyFigure, LinePoint, PeriodHeader } from '../src/data/periodTypes.js'
 import { I18nProvider } from '../src/i18n/index.js'
+import { formatLocalDate } from '../src/format.js'
 import { MadeOf } from '../src/pages/weight/MadeOf.js'
 import { weightPeriod } from './fixtures/weightPeriod.js'
 
@@ -51,7 +52,7 @@ function strip(points: LinePoint[]): { lines: string[], dots: string[], rows: (s
     rows: [...container.querySelectorAll('tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent)),
   }
 }
-const printed = (points: LinePoint[]) => points.map(({ localDate, line }) => [localDate, `${(line / 1000).toFixed(1)}\u00a0kg`, ''])
+const printed = (points: LinePoint[]) => points.map(({ localDate, line }) => [formatLocalDate(localDate, 'en'), `${(line / 1000).toFixed(1)}\u00a0kg`, ''])
 
 describe('a part whose line restarts within the period', () => {
   it('draws both stretches, not joined, and lists every reading day once', () => {

@@ -5,8 +5,9 @@ import { ANNOTATION_JOIN, annotationsByDate, chartBase, SYMBOL, tip } from './ba
 import { scaleStops, type ChartTokens } from './tokens.js'
 import { calendarLayout, type CalendarCell } from './calendar.js'
 import { ChartFigure } from './ChartFigure.js'
+import { pointName } from './pointName.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatMetricValue } from '../format.js'
+import { formatMetricValue } from '../format.js'
 import type { DayRow } from '../fixtures/july.js'
 
 // Order matches calendar.ts's weekdayIndex (Monday first); the catalogue keys underneath are
@@ -126,7 +127,7 @@ export function ActivityHeatmap({ days, max, label, annotations = EMPTY, exclude
             const mark = marks[p.dataIndex]
             if (!mark) return ''
             const text = mark.kind === 'excluded' ? t('charts.absence.excluded') : mark.text
-            return tip`${mark.date}<br/>${text}`
+            return tip`${pointName(mark, i18n.language)}<br/>${text}`
           }
           // The ordinary cell case, for both this chart's series: the worn heatmap and the
           // absent-day scatter. Both plot `[week, weekday, ...]`, so reading the cell off the
@@ -155,7 +156,7 @@ export function ActivityHeatmap({ days, max, label, annotations = EMPTY, exclude
             const text = steps === null || steps === undefined
               ? t(excluded.includes(cell.date) ? 'charts.absence.excluded' : 'charts.absence.noReading')
               : `${t('charts.columns.steps')}: ${formatMetricValue(steps, 'steps', i18n.language, '')}`
-            return tip`${cell.date}<br/>${text}`
+            return tip`${pointName(cell, i18n.language)}<br/>${text}`
           }
           return ''
         },
@@ -239,7 +240,7 @@ export function ActivityHeatmap({ days, max, label, annotations = EMPTY, exclude
   // reading back which day was tapped matters more here than on any other chart.
   const describe = useCallback((event: ECElementEvent) => {
     const date = heatmapClickDate(cells, markDates, event)
-    return date === undefined ? undefined : formatLocalDate(date, i18n.language)
+    return date === undefined ? undefined : pointName({ date }, i18n.language)
   }, [cells, markDates, i18n.language])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
@@ -268,7 +269,7 @@ export function ActivityHeatmap({ days, max, label, annotations = EMPTY, exclude
           // was never wrong here (steps is an integer, catalogue precision 0), only the grouping
           // channel disagreed with itself, which is what routing both through the one call above
           // closes.
-          return [c.date, weekdayLabels[c.weekday] ?? '',
+          return [pointName(c, i18n.language), weekdayLabels[c.weekday] ?? '',
             formatMetricValue(days[i]?.steps ?? null, 'steps', i18n.language, absent),
             [isExcluded ? t('charts.absence.excluded') : '', c.date === good ? '✦' : '',
               // filter, not find: several annotations (an override reason, a note, an event) can

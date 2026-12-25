@@ -126,9 +126,9 @@ describe('the bars', () => {
     expect(patterned(svg)).toHaveLength(partly.length)
     expect(svg).toContain('<pattern')
     expect(filled(svg, LIGHT['--chart-series'])).toHaveLength(figure.days)
-    expect(row('2026-12-09')).toEqual(['2026-12-09', '670 kcal', 'looks partly logged'])
-    expect(row('2026-12-08')![2]).toBe('')
-    expect(tooltip(8)).toBe('2026-12-09<br/>Calories eaten: 670 kcal<br/>looks partly logged')
+    expect(row('Dec 9, 2026')).toEqual(['Dec 9, 2026', '670 kcal', 'looks partly logged'])
+    expect(row('Dec 8, 2026')![2]).toBe('')
+    expect(tooltip(8)).toBe('Dec 9, 2026<br/>Calories eaten: 670 kcal<br/>looks partly logged')
   })
 
   it('keeps the chart when the page renders again with the same data', () => {
@@ -165,7 +165,7 @@ describe('the value axis', () => {
   it('prints its own words where the page gives them', () => {
     mount({ formatAxis: (value) => formatNumber(value, 0, 'en', '') })
     expect(ticks()).toEqual(['0', '500', '1,000', '1,500', '2,000', '2,500'])
-    expect(row('2026-12-09')![1]).toBe('670 kcal')
+    expect(row('Dec 9, 2026')![1]).toBe('670 kcal')
   })
 
   it('prints only its 0 with nothing above it', () => {
@@ -206,8 +206,8 @@ describe('last year', () => {
     mount({ lastYear })
     expect(line()).toMatchObject({ silent: true, lineStyle: { type: 'dashed', color: LIGHT['--text-muted'] } })
     expect(headers()).toEqual(['Date', 'Calories eaten', 'Last year', 'Note'])
-    expect(row('2026-12-01')).toEqual(['2026-12-01', '2,440 kcal', '2,270 kcal', ''])
-    expect(tooltip(0)).toBe('2026-12-01<br/>Calories eaten: 2,440 kcal<br/>Last year: 2,270 kcal')
+    expect(row('Dec 1, 2026')).toEqual(['Dec 1, 2026', '2,440 kcal', '2,270 kcal', ''])
+    expect(tooltip(0)).toBe('Dec 1, 2026<br/>Calories eaten: 2,440 kcal<br/>Last year: 2,270 kcal')
   })
 
   it('runs to the end of the period, past the last bar', () => {
@@ -216,17 +216,17 @@ describe('last year', () => {
     expect(drawn).toHaveLength(31)
     expect(drawn[30]).toBe(lastYear.at(-1)!.value)
     const earlier = `${formatNumber(drawn[30]!, 0, 'en', '')} kcal`
-    expect(row('2026-12-31')).toEqual(['2026-12-31', 'still to come', earlier, ''])
-    expect(tooltip(30)).toBe(`2026-12-31<br/>Calories eaten: still to come<br/>Last year: ${earlier}`)
+    expect(row('Dec 31, 2026')).toEqual(['Dec 31, 2026', 'still to come', earlier, ''])
+    expect(tooltip(30)).toBe(`Dec 31, 2026<br/>Calories eaten: still to come<br/>Last year: ${earlier}`)
   })
 
   it('lists a day still to come only when it has a value', () => {
     expect(lastYear.some((day) => day.localDate === '2026-12-30')).toBe(false)
     mount({ lastYear })
-    expect(row('2026-12-30')).toBeUndefined()
+    expect(row('Dec 30, 2026')).toBeUndefined()
     expect(tooltip(29)).toBe('')
     mount()
-    expect(rows().at(-1)![0]).toBe('2026-12-23')
+    expect(rows().at(-1)![0]).toBe('Dec 23, 2026')
     expect(tooltip(30)).toBe('')
   })
 
@@ -234,7 +234,7 @@ describe('last year', () => {
     mount({ ...week([2000]), lastYear: [{ localDate: '2026-12-14', value: 1000 }, { localDate: '2026-12-15', value: 1100 }, { localDate: '2026-12-18', value: 1200 }] })
     expect(line()!.data.map((item) => item.value)).toEqual([1000, 1100, null, null, 1200, null, null])
     expect(filled(draw(), LIGHT['--text-muted'])).toHaveLength(1)
-    expect(row('2026-12-16')).toEqual(['2026-12-16', 'nothing logged', 'none', ''])
+    expect(row('Dec 16, 2026')).toEqual(['Dec 16, 2026', 'nothing logged', 'none', ''])
   })
 })
 
@@ -268,8 +268,8 @@ describe('weeks', () => {
 describe('what the person wrote', () => {
   it('stands in the table, in the tooltip and at its day, as text', () => {
     mount()
-    expect(row('2026-12-11')).toEqual(['2026-12-11', 'excluded', 'Birthday <b>dinner</b>'])
-    expect(tooltip(10)).toBe('2026-12-11<br/>Calories eaten: excluded<br/>Birthday &lt;b&gt;dinner&lt;/b&gt;')
+    expect(row('Dec 11, 2026')).toEqual(['Dec 11, 2026', 'excluded', 'Birthday <b>dinner</b>'])
+    expect(tooltip(10)).toBe('Dec 11, 2026<br/>Calories eaten: excluded<br/>Birthday &lt;b&gt;dinner&lt;/b&gt;')
     expect(bars().markLine!.data).toMatchObject([{ name: 'Birthday <b>dinner</b>', xAxis: 10 }])
     expect(tooltip(0, 'markLine')).toBe(tooltip(10))
   })
@@ -303,8 +303,8 @@ describe('the numbers behind the chart', () => {
   it('are worded in Dutch', () => {
     mount({}, 'nl')
     expect(headers()).toEqual(['Datum', 'Calories eaten', 'Notitie'])
-    expect(row('2026-12-06')![1]).toBe('niets gelogd')
-    expect(row('2026-12-09')![2]).toBe('lijkt deels gelogd')
+    expect(row('6 dec 2026')![1]).toBe('niets gelogd')
+    expect(row('9 dec 2026')![2]).toBe('lijkt deels gelogd')
   })
 })
 
@@ -367,7 +367,7 @@ describe('opening a bar', () => {
     expect(drawn).toEqual([0, 2])
     click({ componentType: 'series', dataIndex: 2 })
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('2026-12-16')
-    expect(tooltip(2)).toBe('2026-12-16<br/>Calories eaten: 0 kcal<br/>Show its figures')
+    expect(tooltip(2)).toBe('Dec 16, 2026<br/>Calories eaten: 0 kcal<br/>Show its figures')
     mount(week([2000, null, 0]))
     expect(columns()).toBe(-1)
   })

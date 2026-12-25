@@ -17,6 +17,14 @@ export interface SampleRow {
   // The Health Connect record the point came from, or a Google point's name, so a deleted entry can
   // find its samples.
   recordId?: string
+  // The other records a downsampled minute holds readings of. Never set without recordId.
+  otherRecordIds?: readonly string[]
+}
+
+/** Every record a row holds a reading of. */
+export function recordIdsOf(row: SampleRow): readonly string[] {
+  if (row.recordId === undefined) return []
+  return row.otherRecordIds === undefined ? [row.recordId] : [row.recordId, ...row.otherRecordIds]
 }
 
 export interface MapSamplesInput {

@@ -2,6 +2,25 @@ import type { SampleRow } from './mapSamples.ts'
 
 const MINUTE_MS = 60_000
 
+/**
+ * The records a minute holds readings of, so that it stays until the last of them is deleted. The
+ * minute that then stays still counts the deleted record's readings: the stored aggregates do not
+ * say which reading came from where.
+ *
+ * None at all when one of the readings has no record id. Nothing would keep that reading once the
+ * records are gone, so no record may take the minute as its own. A longer record that starts before
+ * and ends after the minute still takes it, as it takes a reading of another upload without an id.
+ */
+function recordsIn(bucket: readonly SampleRow[]): Pick<SampleRow, 'recordId' | 'otherRecordIds'> {
+  const ids = new Set<string>()
+  for (const { recordId } of bucket) {
+    if (recordId === undefined) return {}
+    ids.add(recordId)
+  }
+  const [recordId, ...otherRecordIds] = ids
+  return otherRecordIds.length === 0 ? { recordId } : { recordId, otherRecordIds }
+}
+
 // M0 measured heart rate arriving every 2 seconds: 13.6M rows per person-year and 95 percent of
 // all rows. The 2 second payload stays in raw_payloads, so this is a resolution choice in a
 // cache and a later rebuild can widen it without re-fetching. See probe/findings/volume.md.
@@ -33,7 +52,7 @@ export function downsampleToMinute(rows: SampleRow[]): SampleRow[] {
       tzOffsetMinutes: first.tzOffsetMinutes,
       n: bucket.length,
       rawPayloadId: first.rawPayloadId,
-      ...(first.recordId !== undefined ? { recordId: first.recordId } : {}),
+      ...recordsIn(bucket),
     }
     out.push(
       { ...base, agg: 'min', value: Math.min(...values) },

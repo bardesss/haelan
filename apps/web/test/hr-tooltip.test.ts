@@ -40,15 +40,15 @@ const days = [worn, notWorn, wornNoMetric, unrounded]
 
 describe('heart rate tooltip', () => {
   it('reports a normal reading from the source row, not from the stacked series', () => {
-    expect(hrTooltip(days, 0, t, 'en')).toBe('2026-07-02<br/>mean 71 bpm<br/>range 52 to 128 bpm')
+    expect(hrTooltip(days, 0, t, 'en')).toBe('Jul 2, 2026<br/>mean 71 bpm<br/>range 52 to 128 bpm')
   })
 
   it('says the device was not worn rather than showing an empty range', () => {
-    expect(hrTooltip(days, 1, t, 'en')).toBe('2026-07-05<br/>not worn')
+    expect(hrTooltip(days, 1, t, 'en')).toBe('Jul 5, 2026<br/>not worn')
   })
 
   it('never lets a null reach the string as the literal text null', () => {
-    expect(hrTooltip(days, 2, t, 'en')).toBe('2026-07-06<br/>no reading')
+    expect(hrTooltip(days, 2, t, 'en')).toBe('Jul 6, 2026<br/>no reading')
     expect(hrTooltip(days, 2, t, 'en')).not.toContain('null')
   })
 
@@ -63,7 +63,7 @@ describe('heart rate tooltip', () => {
   // saw "mean 90.18407633664866 bpm". min rounds up (47.6 to 48) and max rounds down (182.4 to
   // 182), so a fix that only handled one rounding direction would not pass this either.
   it('rounds an unrounded weighted mean and range to heart_rate\'s own catalogue precision', () => {
-    expect(hrTooltip(days, 3, t, 'en')).toBe('2026-07-07<br/>mean 90 bpm<br/>range 48 to 182 bpm')
+    expect(hrTooltip(days, 3, t, 'en')).toBe('Jul 7, 2026<br/>mean 90 bpm<br/>range 48 to 182 bpm')
   })
 
   // The other half of the reported bug: every word in this tooltip used to be a hardcoded English
@@ -73,7 +73,7 @@ describe('heart rate tooltip', () => {
   it('routes every word through t(), not a hardcoded literal', () => {
     const shoutingT: Translate = (key: string, options?: Record<string, unknown>) =>
       (options ? t(key, options) : t(key)).toUpperCase()
-    expect(hrTooltip(days, 0, shoutingT, 'en')).toBe('2026-07-02<br/>MEAN 71 BPM<br/>RANGE 52 TO 128 BPM')
-    expect(hrTooltip(days, 1, shoutingT, 'en')).toBe('2026-07-05<br/>NOT WORN')
+    expect(hrTooltip(days, 0, shoutingT, 'en')).toBe('Jul 2, 2026<br/>MEAN 71 BPM<br/>RANGE 52 TO 128 BPM')
+    expect(hrTooltip(days, 1, shoutingT, 'en')).toBe('Jul 5, 2026<br/>NOT WORN')
   })
 })

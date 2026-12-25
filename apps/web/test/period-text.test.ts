@@ -421,7 +421,7 @@ describe('periodStripOf', () => {
       point('2026-08-02', null),
       point('2026-08-03', 380, { band: { ...band, thin: true }, standing: 'below', judged: 'worse' }),
     ] })
-    expect(periodStripOf(f)).toEqual({
+    expect(periodStripOf(f, 'en')).toEqual({
       values: [410, null, 380],
       labels: ['2026-08-01', '2026-08-02', '2026-08-03'],
       bands: [{ low: 400, high: 440 }, null, null],
@@ -436,15 +436,16 @@ describe('periodStripOf', () => {
       daily: [point('2026-08-01', 1), point('2026-08-02', 2)],
       weekly: [point('2026-07-27', 400, { to: '2026-08-02' }), point('2026-08-03', 420, { to: '2026-08-09' })],
     })
-    expect(periodStripOf(f)).toEqual({
+    expect(periodStripOf(f, 'en')).toEqual({
       values: [400, 420], labels: ['2026-07-27', '2026-08-03'], bands: undefined,
+      names: { column: 'week', words: ['Jul 27\u2009–\u2009Aug 2, 2026', 'Aug 3\u2009–\u20099, 2026'] },
       pointStandings: [null, null], pointJudged: [null, null], weekly: true,
     })
   })
 
   it('is null below two points with a value', () => {
-    expect(periodStripOf(figure({ daily: [point('2026-08-01', 410), point('2026-08-02', null)] }))).toBeNull()
-    expect(periodStripOf(figure({ daily: [] }))).toBeNull()
+    expect(periodStripOf(figure({ daily: [point('2026-08-01', 410), point('2026-08-02', null)] }), 'en')).toBeNull()
+    expect(periodStripOf(figure({ daily: [] }), 'en')).toBeNull()
   })
 })
 

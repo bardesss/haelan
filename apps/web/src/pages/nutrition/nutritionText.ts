@@ -31,7 +31,7 @@ export type NutritionState = 'empty' | 'nothing' | 'unfinished' | 'partly' | 'un
 
 /** `stored` is whether food or a drink was ever stored, undefined while that is loading or could not be read. */
 export function nutritionState(data: NutritionPeriodData, stored: boolean | undefined): NutritionState {
-  const { period, calories, drinks, log, lastLogged } = data
+  const { period, calories, drinks, drinksToday, log, lastLogged } = data
   if (calories !== null) {
     if (calories.figure.value !== null) return 'figure'
     if (finishedDaysAll(data, 'partly') > 0) return 'partly'
@@ -42,8 +42,7 @@ export function nutritionState(data: NutritionPeriodData, stored: boolean | unde
   if (finishedDaysAll(data, 'excluded') > 0) return 'excluded'
   if (drinks !== null) return 'noCalories'
   if (log.length > 0) return log.every((row) => row.localDate === period.today) ? 'unfinished' : 'noCalories'
-  // A drink of today is in no section, only in `lastLogged`.
-  if (lastLogged === period.today && period.from <= period.today && period.today <= period.to) return 'unfinished'
+  if (drinksToday !== null) return 'unfinished'
   // A last logged day outranks an older answer that nothing is stored.
   return stored === false && lastLogged === null ? 'empty' : 'nothing'
 }

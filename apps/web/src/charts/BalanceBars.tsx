@@ -4,8 +4,10 @@ import { useChart } from './useChart.js'
 import { chartBase, dayMarks, dayPointDate, dayTableRows, SYMBOL } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
+import { usePointWords } from './pointName.js'
+import type { PointNames } from './pointName.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatSignedDuration } from '../format.js'
+import { formatSignedDuration } from '../format.js'
 import { barLabelInterval, barDateLabels, periodAxisMedia } from './barAxis.js'
 import type { PeriodAxis } from './barAxis.js'
 import { dayTooltip } from './dayTooltip.js'
@@ -40,7 +42,7 @@ const ZERO_LINE_NAME = 'zero'
  * canvas and a table that disagree about a day are the defect this project treats as binding.
  */
 export function BalanceBars({
-  values, labels, label, unit, formatValue,
+  values, labels, names, label, unit, formatValue,
   height = 130, annotations = EMPTY, excluded = EMPTY, onPointClick, axis,
 }: {
   // Dense over the range the reader asked for, one entry per calendar day, with null where nothing
@@ -50,6 +52,8 @@ export function BalanceBars({
   // reading is not a night of exactly zero surplus.
   values: (number | null)[]
   labels: string[]
+  /** For bars that are weeks, their words; memoise it. */
+  names?: PointNames
   label: string
   /** The accessible table's value-column header, as StackedDailyBars' prop of this name. */
   unit: string
@@ -66,6 +70,8 @@ export function BalanceBars({
   axis?: PeriodAxis
 }) {
   const { t, i18n } = useTranslation()
+
+  const words = usePointWords(labels, names, i18n.language)
 
   // Memoised, and read by both `build` and `onClick`: see Sparkline's own comment on this value for
   // why the two cannot be built from separately-assembled lists.
@@ -87,7 +93,7 @@ export function BalanceBars({
   const tooltipRef = useRef<DayTooltipInput | null>(null)
   useLayoutEffect(() => {
     tooltipRef.current = {
-      values, labels, excluded, annotations, marks, trend: undefined, hasTrend: false, episodic: false,
+      values, labels, names: words, excluded, annotations, marks, trend: undefined, hasTrend: false, episodic: false,
       unit, format, t,
     }
   })
@@ -207,7 +213,8 @@ export function BalanceBars({
         },
       }],
     }
-  }, [values, labels, marks, extent, axis])
+    // `words` for the language: a phone's control keeps a tapped bar's name until `build` changes.
+  }, [values, labels, words, marks, extent, axis])
 
   const onClick = useCallback((event: ECElementEvent) => {
     const date = dayPointDate(labels, marks, event)
@@ -219,8 +226,8 @@ export function BalanceBars({
   // thins its labels out (barLabelInterval), so a bar can be tapped that has no label at all.
   const describe = useCallback((event: ECElementEvent) => {
     const date = dayPointDate(labels, marks, event)
-    return date === undefined ? undefined : formatLocalDate(date, i18n.language)
-  }, [labels, marks, i18n.language])
+    return date === undefined ? undefined : words[labels.indexOf(date)]
+  }, [labels, words, marks])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick` above
   // bottoms out in `onPointClick?.(...)`, so handing useChart a pair it can never act on renders an
@@ -231,8 +238,8 @@ export function BalanceBars({
     <ChartFigure label={label} host={host} style={style} tap={tap}
       tapWords={{ idle: t('charts.annotate.idleBar'), named: (point) => t('charts.annotate.point', { point }) }}
       table={{
-        columns: [t('charts.columns.date'), unit, t('charts.columns.note')],
-        rows: dayTableRows({ values, labels, excluded, annotations, format, t }),
+        columns: [t(`charts.columns.${names?.column ?? 'date'}`), unit, t('charts.columns.note')],
+        rows: dayTableRows({ values, labels, names: words, excluded, annotations, format, t }),
       }} />
   )
 }

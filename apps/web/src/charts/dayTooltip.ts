@@ -16,6 +16,8 @@ export interface DayTooltipInput {
   values: readonly (number | null)[]
   /** The local dates `values` are indexed by. The x axis carries array positions, not dates. */
   labels: readonly string[]
+  /** What each label is called to a reader (usePointWords); `labels` only look things up. */
+  names: readonly string[]
   excluded: readonly string[]
   annotations: readonly Annotation[]
   marks: DayMarks
@@ -56,12 +58,12 @@ export function dayTooltip(
   input: DayTooltipInput,
   event: Pick<ECElementEvent, 'componentType'> & { dataIndex?: number },
 ): string {
-  const { marks, labels, values, excluded, annotations, trend, hasTrend, lastYear, reference, pointNotes, episodic, unit, format, t } = input
+  const { marks, labels, names, values, excluded, annotations, trend, hasTrend, lastYear, reference, pointNotes, episodic, unit, format, t } = input
   const index = event.dataIndex
 
   if (event.componentType === 'markPoint') {
     const mark = index === undefined ? undefined : marks.atValue[index]
-    return mark ? tip`${mark.date}<br/>${t('charts.absence.excluded')}` : ''
+    return mark ? tip`${names[mark.index]}<br/>${t('charts.absence.excluded')}` : ''
   }
   if (event.componentType === 'markLine') {
     const mark = index === undefined ? undefined : marks.atDate[index]
@@ -72,7 +74,7 @@ export function dayTooltip(
     // typed -- an override reason, a note, an event -- and echarts writes a formatter's return
     // value into the tooltip element with innerHTML. Before `tip`, a note reading
     // `<img src=x onerror=...>` was not text on hover, it was a tag the browser built.
-    return mark ? tip`${mark.date}<br/>${mark.text}` : ''
+    return mark ? tip`${names[mark.index]}<br/>${mark.text}` : ''
   }
 
   const date = index === undefined ? undefined : labels[index]
@@ -88,7 +90,7 @@ export function dayTooltip(
   // "excluded", not "no reading", for a day the reader threw out: there was a reading, and the day
   // is blank because of something they did rather than because the device never reported.
   const absent = t(isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
-  const lines = dayTooltipLines(date, unit, format(value, absent, index), t)
+  const lines = dayTooltipLines(names[index] ?? date, unit, format(value, absent, index), t)
   if (hasTrend) {
     // The same column name the table gives the trend, so the two channels cannot drift apart on
     // wording, and the same formatter, since a trend is a smoothed reading in the identical unit.
@@ -125,34 +127,12 @@ export function dayTooltip(
   return html.join('<br/>')
 }
 
-// The gap echarts keeps between the pointer and a tooltip, on both axes, and the two pixels it adds to the width.
-const TOOLTIP_GAP = 20
-const TOOLTIP_SLACK = 2
-
-/**
- * Where a tooltip with a note goes, in pixels from the chart's top left. echarts flips a tooltip to
- * the pointer's other side when it runs past the chart's own right edge; a figure row's strip on a
- * phone is narrower than a sentence, so it always flipped, and off the screen's left edge. This is
- * echarts' own placement, moved sideways no further than keeps the whole tooltip on the screen.
- */
-export function notedTooltipPosition(o: {
-  point: readonly [number, number], content: readonly [number, number], view: readonly [number, number]
-  chartLeft: number, screenWidth: number
-}): [number, number] {
-  const [x, y] = o.point
-  const [width, height] = o.content
-  const left = x + width + TOOLTIP_GAP + TOOLTIP_SLACK > o.view[0] ? x - width - TOOLTIP_GAP : x + TOOLTIP_GAP
-  const top = y + height + TOOLTIP_GAP > o.view[1] ? y - height - TOOLTIP_GAP : y + TOOLTIP_GAP
-  const onScreen = Math.max(0, Math.min(o.chartLeft + left, o.screenWidth - width))
-  return [onScreen - o.chartLeft, top]
-}
-
 /**
  * The two lines every day's tooltip opens with, as plain text: the day, then "Label: value".
  * dayTooltip escapes and joins them for echarts; the dashboard's week bars (WeekBars.tsx), which
  * are not an echarts chart, render the same lines through React, so a bar and a strip dot for the
  * same day say the same thing in the same order.
  */
-export function dayTooltipLines(date: string, label: string, value: string, t: Translate): string[] {
-  return [date, t('charts.tooltip.line', { label, value })]
+export function dayTooltipLines(name: string, label: string, value: string, t: Translate): string[] {
+  return [name, t('charts.tooltip.line', { label, value })]
 }

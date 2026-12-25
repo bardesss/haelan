@@ -368,14 +368,14 @@ describe('a strip whose dots open their day', () => {
 
   it('ends the tooltip with the open line on every day but the one shown', () => {
     renderStrip({ onPointClick: vi.fn(), opensDay: OPENS })
-    expect(tooltip(0)).toBe('2026-08-10<br/>Steps: 9000<br/>Open this day')
-    expect(tooltip(1)).toBe('2026-08-11<br/>Steps: 8600<br/>Open this day')
-    expect(tooltip(2)).toBe('2026-08-12<br/>Steps: 9400')
+    expect(tooltip(0)).toBe('Aug 10, 2026<br/>Steps: 9000<br/>Open this day')
+    expect(tooltip(1)).toBe('Aug 11, 2026<br/>Steps: 8600<br/>Open this day')
+    expect(tooltip(2)).toBe('Aug 12, 2026<br/>Steps: 9400')
   })
 
   it('leaves the tooltip exactly as dayTooltip writes it without the prop', () => {
     renderStrip({ onPointClick: vi.fn() })
-    expect(tooltip(0)).toBe('2026-08-10<br/>Steps: 9000')
+    expect(tooltip(0)).toBe('Aug 10, 2026<br/>Steps: 9000')
   })
 
   it('opens a clicked day, and not the day already shown', () => {
@@ -404,8 +404,8 @@ describe('a strip whose dots open their day', () => {
     act(() => { clickHandler!({ componentType: 'series', dataIndex: 1 }) })
     act(() => { clickHandler!({ componentType: 'series', dataIndex: 2 }) })
     expect(open.mock.calls).toEqual([['a'], ['b']])
-    expect(tooltip(1)).toBe('2026-08-12<br/>Steps: 8600<br/>Open this day')
-    expect(tooltip(2)).toBe('2026-08-12<br/>Steps: 9400')
+    expect(tooltip(1)).toBe('Aug 12, 2026<br/>Steps: 8600<br/>Open this day')
+    expect(tooltip(2)).toBe('Aug 12, 2026<br/>Steps: 9400')
   })
 })
 
@@ -592,14 +592,14 @@ describe('Sparkline breaks', () => {
     expect(series.map((s) => s.data)).toEqual([[10, null, 11, null, null, null], [null, null, null, null, 20, 21], LINE])
     // The whole series stays for the tooltip, a click and the table, its own line unseen.
     expect(series[2]!.lineStyle!.opacity).toBe(0)
-    expect(rows()).toEqual(['2026-09-01', '2026-09-03', '2026-09-05', '2026-09-06'])
+    expect(rows()).toEqual(['Sep 1, 2026', 'Sep 3, 2026', 'Sep 5, 2026', 'Sep 6, 2026'])
   })
 
   it('breaks the trend the same way, under the readings', () => {
     const { series } = optionOf({ values: READINGS, trend: LINE, dots: true, breaks: [4] })
     expect(series.slice(0, 2).map((s) => s.data)).toEqual([[10, null, 11, null, null, null], [null, null, null, null, 20, 21]])
     expect(series).toHaveLength(3)
-    expect(rows()).toEqual(['2026-09-01', '2026-09-03', '2026-09-05', '2026-09-06'])
+    expect(rows()).toEqual(['Sep 1, 2026', 'Sep 3, 2026', 'Sep 5, 2026', 'Sep 6, 2026'])
   })
 
   it('draws the trend smooth in its own colour, or straight in the readings\' colour where a caller asks', () => {

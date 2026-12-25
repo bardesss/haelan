@@ -3,6 +3,8 @@ import { formatSignedDuration, formatSignedNumber, formatWeekdayDate } from '../
 import type { Translate } from '../../format.js'
 import { directionWords, standingShort } from '../../charts/base.js'
 import type { PointJudged, PointStanding } from '../../charts/base.js'
+import { weekNames } from '../../charts/pointName.js'
+import type { PointNames } from '../../charts/pointName.js'
 import { stripBands } from '../dashboard/cardShared.js'
 import { deviationVerdictLine, formatFigureDifference, formatFigureRange, formatFigureValue, isShortSpan, verdictLine } from './figureText.js'
 
@@ -239,12 +241,12 @@ export function standoutLines(o: {
 /**
  * A period figure's strip in the shape stripOf hands a sparkline (figureText.ts): its weekly points
  * where the server sent them (3 months and a year), its daily points otherwise, each labelled by the
- * date it starts on and shaded with its own usual. Picks the points only: a per-week figure's weekly
+ * date it starts on, a week named by its span, and shaded with its own usual. Picks the points only: a per-week figure's weekly
  * points are already per week and its daily points per day, as the server sends them. Null below
  * two points with a value, since one dot joins nothing.
  */
-export function periodStripOf(figure: PeriodFigure): {
-  values: (number | null)[], labels: string[], bands: ({ low: number, high: number } | null)[] | undefined
+export function periodStripOf(figure: PeriodFigure, language: string): {
+  values: (number | null)[], labels: string[], names: PointNames | undefined, bands: ({ low: number, high: number } | null)[] | undefined
   pointStandings: PointStanding[], pointJudged: PointJudged[], weekly: boolean
 } | null {
   const points = figure.weekly ?? figure.daily
@@ -252,6 +254,7 @@ export function periodStripOf(figure: PeriodFigure): {
   return {
     values: points.map((point) => point.value),
     labels: points.map((point) => point.from),
+    names: figure.weekly === null ? undefined : weekNames(figure.weekly, language),
     bands: stripBands(points),
     pointStandings: points.map((point) => point.standing),
     pointJudged: points.map((point) => point.judged),

@@ -6,10 +6,10 @@ import { useChart } from './useChart.js'
 import { ANNOTATION_JOIN, chartBase, dayMarks, dayPointDate, escapeHtml, OPACITY, STROKE } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
+import { pointName } from './pointName.js'
 import { periodAxisMedia, zeroAxis } from './barAxis.js'
 import type { PeriodAxis } from './barAxis.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatLocalDateRange } from '../format.js'
 
 /** One slot of the chart: a day, or a week from its first day to its last. */
 export interface DailyBar {
@@ -92,9 +92,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
   // "none" and not "nothing logged": last year's partly logged and excluded days are left out as well.
   const lastYearText = (slot: Slot) => (slot.lastYear === null ? t('charts.absence.none') : format(slot.lastYear))
   const words = (slot: Slot) => [slot.striped ? t('charts.bars.partlyLogged') : null, slot.note].filter((said) => said !== null)
-  const slotName = (slot: Slot) => (slot.to === slot.from ? formatLocalDate(slot.from, language) : formatLocalDateRange(slot.from, slot.to, language))
-  // The table's and the tooltip's first line: a day as every chart prints it.
-  const rowName = (slot: Slot) => (weekly ? slotName(slot) : slot.from)
+  const slotName = (slot: Slot) => pointName({ date: slot.from, to: slot.to }, language)
   const listed = (slot: Slot) => slot.future !== true || slot.lastYear !== null
 
   const tooltipOf = (slot: Slot): string => {
@@ -102,7 +100,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
     if (slot.value === null && slot.lastYear === null && slot.note === null && slot.absent === undefined) return ''
     const line = (name: string, value: string) => t('charts.tooltip.line', { label: name, value })
     return [
-      rowName(slot), line(label, valueText(slot)), ...words(slot),
+      slotName(slot), line(label, valueText(slot)), ...words(slot),
       ...(slot.lastYear !== null ? [line(t('charts.columns.lastYear'), lastYearText(slot))] : []),
       ...(opens && canOpen(slot) ? [t('period.tap.tail')] : []),
     ].map(escapeHtml).join('<br/>')
@@ -222,7 +220,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
       table={{
         columns: [t(weekly ? 'charts.columns.week' : 'charts.columns.date'), label,
           ...(comparing ? [t('charts.columns.lastYear')] : []), t('charts.columns.note')],
-        rows: slots.filter(listed).map((slot) => [rowName(slot), valueText(slot), ...(comparing ? [lastYearText(slot)] : []), words(slot).join(ANNOTATION_JOIN)]),
+        rows: slots.filter(listed).map((slot) => [slotName(slot), valueText(slot), ...(comparing ? [lastYearText(slot)] : []), words(slot).join(ANNOTATION_JOIN)]),
       }} />
   )
 }

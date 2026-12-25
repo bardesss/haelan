@@ -166,7 +166,7 @@ export function HeartRateCard({
           {/* HeartRateRange has taken annotations/excluded since D1, resolved by the caller and
               handed in rather than looked up a second time here. */}
           <BasisContext.Provider value={captionId}>
-            <HeartRateRange days={points} baseline={heartRateBand} axis={axis}
+            <HeartRateRange days={points} through={historicalTo} baseline={heartRateBand} axis={axis}
               annotations={weekly ? EMPTY : annotations}
               excluded={weekly ? EMPTY : excluded}
               label={t(weekly ? 'recovery.heartRateRange.chartLabelWeekly' : 'recovery.heartRateRange.chartLabel', { period })}

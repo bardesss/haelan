@@ -50,6 +50,8 @@ export interface ListInput {
 
 export interface ListResult {
   payloadIds: string[]
+  /** What each of `payloadIds` holds, as it came in. */
+  bodies: string[]
   /** The pages whose body the archive already had, with the time each was asked for in this call. */
   repeated: { payloadId: string, atMs: number }[]
   /** The call's own id, which its pages are archived under. */
@@ -201,6 +203,7 @@ export class HealthClient {
     // inference (issue 54).
     const fetchEpisodeId = randomUUID()
     const payloadIds: string[] = []
+    const bodies: string[] = []
     const repeated: ListResult['repeated'] = []
     let pointCount = 0
     let unreadablePages = 0
@@ -254,6 +257,7 @@ export class HealthClient {
       }
 
       payloadIds.push(id)
+      bodies.push(body)
       if (deduplicated) repeated.push({ payloadId: id, atMs: askedAtMs })
       pagesFetched++
 
@@ -271,7 +275,7 @@ export class HealthClient {
       pageToken = typeof token === 'string' ? token : undefined
     } while (pageToken)
 
-    return { payloadIds, repeated, fetchEpisodeId, pointCount, unreadablePages, pagesFetched, attempts, lastRetriedStatus }
+    return { payloadIds, bodies, repeated, fetchEpisodeId, pointCount, unreadablePages, pagesFetched, attempts, lastRetriedStatus }
   }
 
   /**
