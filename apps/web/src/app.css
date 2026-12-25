@@ -1842,7 +1842,7 @@ button.week-bar-slot { cursor: pointer; }
 .record-tile-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 .record-tile-name { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); }
 .record-new {
-  flex: none; padding: 0 var(--space-2); border-radius: 999px; background: var(--accent-soft); color: var(--surface-card);
+  flex: none; margin-block: -2px; padding: 0 var(--space-2); border-radius: 999px; background: var(--accent-soft); color: var(--surface-card);
   font-weight: var(--weight-bold); letter-spacing: 0; line-height: var(--leading-tight); text-transform: none;
 }
 .record-tile-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }

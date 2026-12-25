@@ -43,7 +43,7 @@ const SIDE = 0.07
 const LEFT = 44
 const RIGHT = 12
 const BOTTOM = 28
-const LINE = 14
+const LINE = 15
 /** A letter's width as a share of its size, on the wide side, and the least air between two names. */
 const LETTER = 0.6
 const AIR = 8
@@ -83,9 +83,10 @@ export function PaceByDistance({ points, faster, format, label, height, onOpen }
       const said = new Map(points.map((point, index) => [places[index], `${lines === 2 && index % 2 === 1 ? '\n' : ''}${point.name}`]))
       return {
         grid: base.grid({ left: LEFT, right: RIGHT, top: 34, bottom: BOTTOM + (lines - 1) * LINE }),
-        xAxis: { axisLabel: { formatter: (place: number) => said.get(place) ?? '' } },
+        xAxis: { axisLabel: { lineHeight: LINE, formatter: (place: number) => said.get(place) ?? '' } },
       }
     }
+    const comesDown = (index: number) => index > 0 && index < points.length - 1 && up(points[index - 1]!.rate) > up(points[index]!.rate)
     const narrow = widthForNames(points.map((point) => point.name), places, base.axisLabel.fontSize) - 1
     const side = (places.at(-1)! - places[0]!) * SIDE
     return {
@@ -109,11 +110,10 @@ export function PaceByDistance({ points, faster, format, label, height, onOpen }
         lineStyle: { color: tokens.series, width: 2.5 }, areaStyle: { color: tokens.series, opacity: WASH, origin: 'start' as const },
         itemStyle: { color: tokens.series, borderColor: tokens.surface, borderWidth: 2 },
         label: { show: true, position: 'top' as const, distance: 6, color: tokens.primary, fontWeight: 'bold' as const, fontSize: base.axisLabel.fontSize + 1 },
-        // A line coming down from the left would cross its own label, so that one stands to the right of it.
-        data: points.map((point, index) => ({
-          value: [places[index]!, up(point.rate)],
-          label: { formatter: point.time, ...(index > 0 && index < points.length - 1 && up(points[index - 1]!.rate) > up(point.rate) && { offset: [LABEL_ASIDE, 0] }) },
-        })),
+        // Two alike times on a phone: one printed is better than both unreadable, and the tiles name every one.
+        // And a line coming down from the left would cross its own label, so that one stands to the right of it.
+        labelLayout: ({ dataIndex }) => ({ hideOverlap: true, dx: comesDown(dataIndex ?? 0) ? LABEL_ASIDE : 0 }),
+        data: points.map((point, index) => ({ value: [places[index]!, up(point.rate)], label: { formatter: point.time } })),
       }],
       media: [{ query: { maxWidth: narrow }, option: names(2) }, { option: names(1) }],
     }

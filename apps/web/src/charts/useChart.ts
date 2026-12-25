@@ -8,6 +8,7 @@ import {
   MarkPointComponent, TooltipComponent, VisualMapComponent,
 } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
+import { LabelLayout } from 'echarts/features'
 import { currentChartTokens, type ChartTokens } from './tokens.js'
 import { withMotionPreference } from './base.js'
 import { chooseByTooltip } from './tooltipDay.js'
@@ -24,6 +25,8 @@ import { useIsPhone } from '../ui/breakpoint.js'
 // what made it invisible to both the suite and a casual look. `chart-series-registered.test.ts`
 // now reads this list against every series type in src/charts, so the next one cannot be silent.
 echarts.use([
+  // For `labelLayout`, which PaceByDistance hides colliding labels with.
+  LabelLayout,
   BarChart, CustomChart, HeatmapChart, LineChart, ScatterChart,
   GraphicComponent, GridComponent, MarkAreaComponent, MarkLineComponent,
   MarkPointComponent, TooltipComponent, VisualMapComponent,
