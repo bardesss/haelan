@@ -104,6 +104,13 @@ describe('RawArchive', () => {
     expect(noted()).toEqual([[50, 40], []])
   })
 
+  it.each(['"abc"', '5', '{}', 'null'])('notes a deletion in place of a damaged note: %s', (damaged) => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
+    db.update(rawPayloads).set({ requestParams: `{"deletedAfter":${damaged}}` }).where(eq(rawPayloads.id, id)).run()
+    archive.noteDeletion('p1', 50, ['a'])
+    expect(deletedAfter(archive.listFor('p1')[0]!.requestParams).map((note) => [note.atMs, note.has('a')])).toEqual([[50, true]])
+  })
+
   it('notes which records a deletion took, and little for each', () => {
     archive.put({
       personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: 1, windowEndMs: 2, fetchedAtMs: 1, httpStatus: 200, body: '1',
@@ -114,10 +121,10 @@ describe('RawArchive', () => {
     const [note] = deletedAfter(requestParams)
     expect(ids.every((id) => note!.has(id))).toBe(true)
     expect(note!.has('users/111/dataTypes/steps/dataPoints/1000')).toBe(false)
-    expect(requestParams.length).toBeLessThan(10_000)
+    expect(requestParams.length).toBeLessThan(6_100)
   })
 
-  it('finds the last answer of a person without a look at the rows of others', () => {
+  it('starts at the last row of the person, and not at that of the archive', () => {
     const plans: string[] = []
     const prepare = db.$client.prepare.bind(db.$client)
     vi.spyOn(db.$client, 'prepare').mockImplementation((text: string) => {

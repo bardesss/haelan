@@ -88,6 +88,15 @@ export const ANSWERED_AT = sql<number>`coalesce(
   ${rawPayloads.fetchedAtMs})`
 
 /**
+ * Whether a row is an upload of the phone, for many rows at once: `requestParams` itself can be long,
+ * see noteDeletion. A row that cannot be read counts as one, since what only Google may take away then stays.
+ */
+export const FROM_PHONE = sql<number>`case when ${rawPayloads.requestParams} is null then 0
+  when json_valid(${rawPayloads.requestParams})
+    then coalesce(json_extract(${rawPayloads.requestParams}, '$.source') = ${sql.raw(`'${COMPANION_SOURCE}'`)}, 0)
+  else 1 end`
+
+/**
  * The ref of a row about to be stored: its rowid, which SQLite makes one more than the highest. The
  * trigger would set the same, but in an update, and `samples` has a foreign key to `ref` and no index
  * on it. SQLite then reads all of `samples` for each row: 100 ms with two million readings.
@@ -99,9 +108,11 @@ export interface NotedDeletion { atMs: number, has: (recordId: string) => boolea
 
 /**
  * Stands for a record in a note, since a name of Google is ten times as long and a request can delete a
- * thousand. It only has to tell apart deletions that have the same time.
+ * thousand. It only has to tell apart deletions that have the same time. The marks of a note are one
+ * string, which SQLite reads much faster than a list when many notes are on one row.
  */
 const markOf = (recordId: string) => createHash('sha256').update(recordId).digest('base64url').slice(0, 6)
+const EACH_MARK = /.{6}/g
 
 /**
  * The deletions that came after a row was stored and before the next one was, first to last
@@ -112,8 +123,8 @@ export function deletedAfter(requestParams: string): NotedDeletion[] {
   try {
     const { deletedAfter: notes } = JSON.parse(requestParams) as { deletedAfter?: unknown }
     if (!Array.isArray(notes)) return []
-    return (notes as { at: number, records: string[] }[]).map(({ at, records }) => {
-      const marks = new Set(records)
+    return (notes as { at: number, records: string }[]).map(({ at, records }) => {
+      const marks = new Set(records.match(EACH_MARK))
       return { atMs: at, has: (recordId) => marks.has(markOf(recordId)) }
     })
   } catch {
@@ -357,17 +368,18 @@ export class RawArchive {
    * was asked for. Without a row there is nothing yet that a deletion could come after.
    */
   noteDeletion(personId: string, deletedAtMs: number, recordIds: readonly string[]): void {
-    // Starts at the person's own last row, which an index knows. From the end of the archive it would
-    // pass every row of the others first.
+    // Starts at the person's own last row, which an index of only that person's rows gives. From the end
+    // of the archive it would read every later row of the others first.
     const last = this.#db.select({ id: rawPayloads.id }).from(rawPayloads).where(and(
       sql`${rawPayloads}.rowid <= (select max(rowid) from ${rawPayloads} where ${rawPayloads.personId} = ${personId})`,
       sql`+${rawPayloads.personId} = ${personId}`, eq(rawPayloads.httpStatus, 200),
     )).orderBy(sql`${rawPayloads}.rowid desc`).limit(1).get()
     if (!last) return
-    const note = JSON.stringify({ at: deletedAtMs, records: recordIds.map(markOf) })
+    const note = JSON.stringify({ at: deletedAtMs, records: recordIds.map(markOf).join('') })
     this.#db.update(rawPayloads).set({
       requestParams: sql`json_set(${rawPayloads.requestParams}, '$.deletedAfter', json_insert(
-        coalesce(json_extract(${rawPayloads.requestParams}, '$.deletedAfter'), '[]'), '$[#]', json(${note})))`,
+        case json_type(${rawPayloads.requestParams}, '$.deletedAfter') when 'array'
+          then json_extract(${rawPayloads.requestParams}, '$.deletedAfter') else '[]' end, '$[#]', json(${note})))`,
     }).where(and(eq(rawPayloads.id, last.id), sql`json_valid(${rawPayloads.requestParams})`)).run()
   }
 
