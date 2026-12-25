@@ -77,6 +77,12 @@ jobs:
       # android-tag.yml clears after pushing the tag. release-please proposes nothing for any
       # package while a merged release pull request still has it, and says so only in a log line.
       #
+      # The label is read in two ways. The list has every pull request that is still pending, but a
+      # list can be behind just after a merge: for 0.14.0 the one android-tag.yml read was. So the
+      # pull request each tag's commit came from is looked up as well. A tag without one, or with
+      # one that has neither label, is not waited for: that never changes by waiting, and
+      # release-please stops only on `autorelease: pending`.
+      #
       # Both files are read from the branch on every try rather than from $GITHUB_SHA, because that
       # is where release-please reads them: a release merged while this run was going counts too.
       #
@@ -100,7 +106,7 @@ jobs:
           # Prints what there still is to wait for, and nothing when release-please can go
           # ahead. A call that fails counts as something to wait for: not knowing is not a reason to go on.
           missing() {
-            local config manifest tags tag closed error absent=
+            local config manifest tags tag closed pulls found error absent=
             config=$(read_file release-please-config.json) &&
               manifest=$(read_file .release-please-manifest.json) &&
               tags=$(CONFIG="$config" MANIFEST="$manifest" node -e '
@@ -121,11 +127,21 @@ jobs:
             # The label only changes after the tag is pushed, so there is no point in asking yet.
             if [ -n "$absent" ]; then return; fi
 
+            pulls=
+            for tag in $tags; do
+              found=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag/pulls") ||
+                { echo "the release pull request of $tag, which could not be read"; return; }
+              pulls="$pulls${pulls:+,}$found"
+            done
+
             # Closed without merging keeps the label for good, and release-please ignores those.
             closed=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=autorelease:%20pending&state=closed&per_page=100") &&
-              CLOSED="$closed" node -e '
-                for (const { number, pull_request } of JSON.parse(process.env.CLOSED)) {
-                  if (pull_request?.merged_at) console.log(`#${number} to lose its "autorelease: pending" label`)
+              CLOSED="$closed" PULLS="[$pulls]" node -e '
+                const listed = JSON.parse(process.env.CLOSED).filter(({ pull_request }) => pull_request?.merged_at)
+                const ofTags = JSON.parse(process.env.PULLS).flat()
+                  .filter(({ labels }) => labels.some(({ name }) => name === "autorelease: pending"))
+                for (const number of new Set([...listed, ...ofTags].map(({ number }) => number))) {
+                  console.log(`#${number} to lose its "autorelease: pending" label`)
                 }' ||
               echo "the pending release pull requests, which could not be read"
           }
