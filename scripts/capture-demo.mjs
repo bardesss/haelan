@@ -83,8 +83,8 @@ import { fileURLToPath } from 'node:url'
  * MAX_CAPTURE_BYTES was 15 669 056, 1.5x the 2026-09-23 measurement, until 2026-12-25. It was raised
  * on purpose to 18 000 000: those workouts did not fit under the old one, and the Logbook page still
  * has to. Every percentage above but the last is of the old ceiling. It stays a ceiling that catches a
- * runaway (a route that starts recording every source separately, say, or a metric catalogue that grows sharply), not one that trips on the ordinary growth a new
- * card or a new day of seeded data adds.
+ * runaway (a route that starts recording every source separately, say, or a metric catalogue that
+ * grows sharply), not one that trips on the ordinary growth a new card or a new day of seeded data adds.
  */
 const MAX_CAPTURE_BYTES = 18_000_000
 
