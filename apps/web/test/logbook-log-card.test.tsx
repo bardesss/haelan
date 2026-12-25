@@ -144,6 +144,13 @@ describe('the days above the form', () => {
     expect(words().at(-1)).toBe('Earlier')
   })
 
+  it('says the year of a picked day in another year', async () => {
+    await open()
+    change(input(), '2025-09-10')
+    await settle()
+    expect(days().at(-1)!.getAttribute('aria-label')).toBe('Wednesday, September 10, 2025, no mood')
+  })
+
   it('focuses the date field where a browser cannot open it', async () => {
     await open()
     ;(input() as { showPicker?: unknown }).showPicker = undefined

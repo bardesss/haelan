@@ -395,7 +395,7 @@ async function logbookFits(page, where) {
     const dialog = page.locator('dialog.log-sheet[open]')
     const shown = await dialog.locator('.log-event').first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false)
     check(shown, `${where} at ${size.width}px: the window for ${PAST_DAY} did not open with its events`)
-    if (!shown) return 0
+    if (!shown) return false
     const inner = await dialog.evaluate((node) => ({ content: node.scrollWidth, width: node.clientWidth, left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right }))
     check(inner.content <= inner.width + 1, `${where} at ${size.width}px: the window holds ${inner.content}px in ${inner.width}px`)
     check(inner.left >= -1 && inner.right <= size.width + 1, `${where} at ${size.width}px: the window is off the screen`)
@@ -407,7 +407,7 @@ async function logbookFits(page, where) {
     await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => check(false, `${where}: Escape did not close the window`))
   }
   await page.setViewportSize(PHONE)
-  return 1
+  return true
 }
 
 /**
@@ -853,7 +853,8 @@ try {
           check(await tablePage.locator(selector).first().isVisible(), `${name} is not on ${route} in ${locale} to measure`)
         }
         if (route !== '/logbook') continue
-        logbooksSeen += await logbookFits(tablePage, `the logbook in ${locale}`)
+        // Awaited before it is counted: the languages run at the same time, and `+= await` loses one.
+        if (await logbookFits(tablePage, `the logbook in ${locale}`)) logbooksSeen += 1
       }
     } finally {
       await context.close()

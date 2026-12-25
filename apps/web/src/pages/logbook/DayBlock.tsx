@@ -25,7 +25,7 @@ export function DayBlock({ day, today, named, query, onEdit }: {
   const language = i18n.language
   const { localDate, mood, note, events, counts } = day
   const isToday = localDate === today
-  const date = formatLongDate(localDate, language)
+  const date = formatLongDate(localDate, language, today)
   return (
     <li className="logbook-day" data-day={localDate}>
       <h3 className="logbook-day-date">

@@ -154,7 +154,7 @@ describe('the drawing', () => {
     page.server.notes.set(ago(2), 'x')
     await page.open()
     expect(lead()).toBe('You logged 1 of 3 days since Sep 21.')
-    expect(card().querySelector('[role="img"]')).toBeNull()
+    expect(card().querySelector('.logbook-chart')).toBeNull()
   })
 
   it('has a table with a row per day', async () => {
@@ -165,6 +165,21 @@ describe('the drawing', () => {
     expect(found).toHaveLength(28)
     expect(found.at(-1)).toEqual(['Wednesday, September 23', 'Good', 'Caffeine ×2, Travel'])
     expect(found[0]).toEqual(['Thursday, August 27', 'no mood', 'nothing logged'])
+  })
+
+  it('says Note, not nothing logged, for a day that has only a note', async () => {
+    moods(1)
+    page.server.notes.set(ago(1), 'Slept in')
+    await page.open()
+    const row = [...card().querySelectorAll('table.sr-only tbody tr')].at(-2)!
+    expect([...row.children].map((cell) => cell.textContent)).toEqual(['Tuesday, September 22', 'no mood', 'Note'])
+  })
+
+  it('leaves the names and counts readable: they are not inside a picture', async () => {
+    page.server.events = [event('caffeine', TODAY, '08:00')]
+    await page.open()
+    expect(card().querySelector('.logbook-row-count')!.closest('[role="img"], [aria-hidden="true"]')).toBeNull()
+    expect([...card().querySelectorAll('.logbook-chart svg')].filter((svg) => svg.closest('[aria-hidden="true"]') === null)).toEqual([])
   })
 })
 

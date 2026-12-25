@@ -85,6 +85,15 @@ describe('the days', () => {
   })
 })
 
+describe('a day in another year', () => {
+  it('says its year in the names of its buttons', async () => {
+    page.server.notes.set('2025-09-10', 'x')
+    await page.open()
+    expect([...blocks()[0]!.querySelectorAll('.logbook-day-ways > *')].map((el) => el.getAttribute('aria-label')))
+      .toEqual(['Edit, Wednesday, September 10, 2025', 'View day, Wednesday, September 10, 2025'])
+  })
+})
+
 describe('the search', () => {
   it('starts 300 ms after typing, says 4 days found and marks the words', async () => {
     for (let i = 0; i < 4; i++) page.server.notes.set(ago(i), 'My Knee hurts, that knee')

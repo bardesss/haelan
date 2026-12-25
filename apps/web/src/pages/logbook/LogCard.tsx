@@ -81,7 +81,7 @@ export function LogCard({ today, named, days }: {
         <div className="logbook-days" role="group" aria-label={t('logbook.days.label')}>
           {strip.map((of) => (
             <button key={of} type="button" className="logbook-day-pick" aria-pressed={of === day}
-              aria-label={dayWithMood(of, moodOf(of), language, t)} onClick={() => choose(of)}>
+              aria-label={dayWithMood(of, today, moodOf(of), language, t)} onClick={() => choose(of)}>
               <span>{wordOf(of)}</span>
               <DayMood mood={moodOf(of)} />
               <small>{Number(of.slice(8))}</small>
@@ -89,7 +89,7 @@ export function LogCard({ today, named, days }: {
           ))}
           <div className="logbook-earlier">
             <button type="button" className="logbook-day-pick" aria-pressed={earlier === null ? undefined : true}
-              aria-label={earlier === null ? t('logbook.days.pick') : dayWithMood(earlier, moodOf(earlier), language, t)}
+              aria-label={earlier === null ? t('logbook.days.pick') : dayWithMood(earlier, today, moodOf(earlier), language, t)}
               onClick={openField}>
               <span>{earlier === null ? t('logbook.days.earlier') : weekdayOf(earlier, language)}</span>
               {earlier === null ? <Icon name="calendar" /> : <DayMood mood={moodOf(earlier)} />}

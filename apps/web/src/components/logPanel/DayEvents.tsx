@@ -25,7 +25,9 @@ export function DayEvents({ events, onRemove }: {
               <span className="log-event-time">{time}</span> {[kind, ...eventDetails(event, i18n.language, t)].join(', ')}
             </span>
             <button type="button" className="log-event-remove"
-              aria-label={t('logPanel.events.remove', { kind, time })} onClick={() => onRemove(event)}>
+              aria-label={t('logPanel.events.remove', { kind, time })} onClick={() => onRemove(event)}
+              // A held Enter would press the × of each next row as the focus reaches it.
+              onKeyDown={(press) => { if (press.repeat) press.preventDefault() }}>
               <Icon name="close" />
             </button>
           </li>

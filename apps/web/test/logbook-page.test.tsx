@@ -55,7 +55,7 @@ describe.each(['en', 'nl'] as const)('the page (%s)', (lng) => {
     page.server.notes.set(ago(1), 'x')
     await page.open(lng)
     expect(weeks()!.querySelector('.logbook-lead')).not.toBeNull()
-    expect(weeks()!.querySelector('[role="img"]')).toBeNull()
+    expect(weeks()!.querySelector('.logbook-chart')).toBeNull()
   })
 
   it('has no rows for moods alone', async () => {

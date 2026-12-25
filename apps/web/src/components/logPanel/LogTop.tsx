@@ -33,7 +33,7 @@ export function LogTop({ day, today, named = true, titleId, onStep, onClose }: {
         onClick={() => onStep(yesterdayOf(day))}><Icon name="chevronLeft" /></button>
       <div className="log-title">
         <h2 id={titleId}>{title}</h2>
-        <small>{formatLongDate(day, language)}</small>
+        <small>{formatLongDate(day, language, today)}</small>
       </div>
       <button type="button" className="icon-button" aria-label={t('logPanel.nextDay')}
         aria-disabled={isLast ? true : undefined}

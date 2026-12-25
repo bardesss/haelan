@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { LogbookOverview } from '@haelan/core/logbook'
 import { useTranslation } from '../../i18n/index.js'
@@ -38,13 +38,13 @@ function sentences({ mood, logged, today }: LogbookOverview, language: string, t
  * the way down, and a press on it opens that day.
  *
  * Drawn by hand: everything in it is a dot or a line at a share of the width, so it needs no
- * measuring. The names and counts are text beside it, which on a phone goes above each row.
+ * measuring. The names and counts are text beside it, which on a phone goes above each row. A screen
+ * reader gets that text and the table: the dots and lines are hidden from it.
  */
 function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, rows: readonly Row[], onOpenDay: (day: string) => void }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const isPhone = useIsPhone()
-  const tableId = useId()
   const { days, spans, today } = overview
   const column = 100 / days.length
   const middle = (index: number) => `${(index + 0.5) * column}%`
@@ -73,12 +73,16 @@ function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, row
     ...spans.filter((span) => span.from <= day.localDate && day.localDate <= span.to).map((span) => kindLabel(t, span.kind)),
   ].join(', ')
 
+  // A day with only a note is logged all the same.
+  const nothingOf = (day: LogbookOverview['days'][number]) =>
+    day.mood === null && day.logged ? t('logPanel.note.label') : t('logbook.weeks.nothing')
+
   const path = days.map(({ mood }, i) =>
     mood === null ? '' : `${i > 0 && days[i - 1]!.mood !== null ? 'L' : 'M'}${i + 0.5} ${heightOf(mood)}`).join('')
 
   return (
     <div className="logbook-chart">
-      <div role="img" aria-label={t('logbook.weeks.title')} aria-describedby={tableId}>
+      <div>
         <svg className="logbook-columns" width="100%" height="100%" aria-hidden="true">
           {days.map(({ localDate }, i) => {
             const isWeekend = [0, 6].includes(new Date(`${localDate}T00:00:00Z`).getUTCDay())
@@ -89,21 +93,21 @@ function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, row
         {hasMoods && (
           <div className="logbook-mood">
             <span className="logbook-row-name">{t('logbook.weeks.felt')}</span>
-            <svg className="logbook-strip" width="100%" height="100%">
+            <svg className="logbook-strip" width="100%" height="100%" aria-hidden="true">
               <svg width="100%" height="100%" viewBox={`0 0 ${days.length} 100`} preserveAspectRatio="none"><path d={path} /></svg>
               {days.map(({ localDate, mood }, i) => mood !== null && (
                 <circle key={localDate} cx={middle(i)} cy={`${heightOf(mood)}%`} r={isPhone ? 3.5 : 4.5} />
               ))}
             </svg>
             {(isPhone ? [5, 1] : [5, 3, 1]).map((mood) => (
-              <span key={mood} className="logbook-mood-word" style={{ top: `${heightOf(mood)}%` }}>{t(MOOD_LABELS[mood - 1]!)}</span>
+              <span key={mood} className="logbook-mood-word" aria-hidden="true" style={{ top: `${heightOf(mood)}%` }}>{t(MOOD_LABELS[mood - 1]!)}</span>
             ))}
           </div>
         )}
         {rows.map((row) => (
           <div key={row.kind} className="logbook-row">
             <span className="logbook-row-name" title={kindLabel(t, row.kind)}>{kindLabel(t, row.kind)}</span>
-            <svg className="logbook-strip" width="100%" height="100%">
+            <svg className="logbook-strip" width="100%" height="100%" aria-hidden="true">
               {spans.filter((span) => span.kind === row.kind).map((span) => {
                 const first = days.findIndex((day) => day.localDate === span.from)
                 const last = days.findIndex((day) => day.localDate === span.to)
@@ -153,7 +157,7 @@ function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, row
               aria-label={t('logbook.weeks.day', {
                 day: formatLongDate(day.localDate, language),
                 what: [...(day.mood === null ? [] : [moodText(day.mood)]), eventsOf(day)].filter((text) => text !== '').join(', ')
-                  || (day.logged ? t('logPanel.note.label') : t('logbook.weeks.nothing')),
+                  || nothingOf(day),
               })}
               onKeyDown={moveAlongKeys} onFocus={() => { setStoodOn(day.localDate); setShown(day.localDate) }}
               onClick={() => openDay(day.localDate)} />
@@ -161,7 +165,7 @@ function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, row
         </div>
       </div>
       {/* In a wrapper, which is what really keeps a hidden table from widening the page (ChartFigure). */}
-      <div id={tableId} className="sr-only">
+      <div className="sr-only">
         <table className="sr-only">
           <caption>{t('logbook.weeks.title')}</caption>
           <thead>
@@ -176,7 +180,7 @@ function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, row
               <tr key={day.localDate}>
                 <th scope="row">{formatLongDate(day.localDate, language)}</th>
                 <td>{moodText(day.mood)}</td>
-                <td>{eventsOf(day) || t('logbook.weeks.nothing')}</td>
+                <td>{eventsOf(day) || nothingOf(day)}</td>
               </tr>
             ))}
           </tbody>

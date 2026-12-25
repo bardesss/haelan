@@ -104,6 +104,11 @@ function escape(from: Element): void {
 }
 
 describe('a day in the window', () => {
+  it('says the year of a day in another year, and leaves it out for this one', async () => {
+    await open('2025-09-10')
+    expect(dialog()!.querySelector('.log-title small')!.textContent).toBe('Wednesday, September 10, 2025')
+  })
+
   it('opens on the day, named by its title, and steps with ‹ ›', async () => {
     server.moods.set('2026-09-18', 1)
     await open()

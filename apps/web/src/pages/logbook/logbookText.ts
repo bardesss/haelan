@@ -18,8 +18,8 @@ export function weekdayOf(day: string, language: string): string {
 }
 
 /** A day with its mood in words, for a button that shows them as a number and a face. */
-export function dayWithMood(day: string, mood: number | null, language: string, t: Translate): string {
-  const name = formatLongDate(day, language)
+export function dayWithMood(day: string, today: string, mood: number | null, language: string, t: Translate): string {
+  const name = formatLongDate(day, language, today)
   return mood === null ? t('logbook.days.noMood', { day: name }) : t('logbook.days.mood', { day: name, mood: t(MOOD_LABELS[mood - 1]!) })
 }
 

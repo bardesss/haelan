@@ -20,6 +20,8 @@ import { formatLongDate, yesterdayOf } from '../../pages/dashboard/glanceText.js
 
 /** How long the undo line stays after a tap (spec M9c, "Undo"). */
 const UNDO_MS = 10_000
+/** How long × does nothing after a removal: the second press of a double one lands on the next row's. */
+const REMOVE_PAUSE_MS = 500
 
 // Looked up rather than assembled, so css-classes.test.ts reads both names as written.
 const CHIP_CLASS = { on: 'log-chip is-on', off: 'log-chip' } as const
@@ -130,6 +132,14 @@ export function LogBody({ day, today, named = true, log, wide = false }: {
   function clearUndo() {
     if (undoTimer.current !== null) clearTimeout(undoTimer.current)
     undoTimer.current = null
+    dropUndo()
+  }
+  // The line goes with the button in it, so a focus on that button moves to the heading above the
+  // chips. Not to another button: one more Enter would log or remove something.
+  const chipsLabel = useRef<HTMLSpanElement>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
+  function dropUndo() {
+    if (undoButton.current !== null && document.activeElement === undoButton.current) chipsLabel.current?.focus({ preventScroll: true })
     setUndoable(null)
   }
   // Whether this day's body is still on screen: a tap can settle after the reader has stepped to
@@ -144,7 +154,7 @@ export function LogBody({ day, today, named = true, log, wide = false }: {
   }, [])
   function offerUndo(what: Undoable) {
     setUndoable(what)
-    undoTimer.current = setTimeout(() => { undoTimer.current = null; setUndoable(null) }, UNDO_MS)
+    undoTimer.current = setTimeout(() => { undoTimer.current = null; dropUndo() }, UNDO_MS)
   }
   // Which tap or removal is the latest. They do not wait on one another, so they can settle out of
   // order, and only the latest one's line may show: an earlier one settling late must not replace it.
@@ -183,7 +193,6 @@ export function LogBody({ day, today, named = true, log, wide = false }: {
   // Where in the list the focus was when its row went, until the effect below has given it a place.
   const focusLostAt = useRef<number | null>(null)
   const eventsRef = useRef<HTMLDivElement>(null)
-  const undoButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     if (focusLostAt.current === null) return
     const active = document.activeElement
@@ -195,8 +204,10 @@ export function LogBody({ day, today, named = true, log, wide = false }: {
     focusLostAt.current = null
   })
 
+  const removedAt = useRef(-Infinity)
   function onRemove(event: StoredEvent) {
-    if (removed.current.has(event.id)) return
+    if (removed.current.has(event.id) || performance.now() - removedAt.current < REMOVE_PAUSE_MS) return
+    removedAt.current = performance.now()
     const seq = ++tapSeq.current
     const chip = kindMatcher(log.presets)(event.kind)
     if (eventsRef.current?.contains(document.activeElement) === true) focusLostAt.current = listed.indexOf(event)
@@ -316,7 +327,7 @@ export function LogBody({ day, today, named = true, log, wide = false }: {
       </section>}
       <section className="log-sec">
         <div className="log-sec-head">
-          <span className="label">{t('logPanel.chips.label')}</span>
+          <span ref={chipsLabel} className="label" tabIndex={-1}>{t('logPanel.chips.label')}</span>
           {!editing && !isAhead && (
             <button type="button" ref={editButton} className="log-link" onClick={() => setEditing(true)}>
               {t('logPanel.chips.edit')}

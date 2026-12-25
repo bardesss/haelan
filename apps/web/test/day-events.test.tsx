@@ -132,6 +132,8 @@ const named = (name: string) => container.querySelector<HTMLButtonElement>(`butt
 const undo = () => container.querySelector('.log-undo button')!
 const writes = () => requests.filter((r) => r.method !== 'GET')
 const click = (el: Element) => { act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })) }) }
+/** Long enough after a removal for the next × to count as a press of its own. */
+const aMomentLater = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 520)) })
 const field = () => container.querySelector('textarea')!
 function type(value: string): void {
   act(() => {
@@ -241,6 +243,61 @@ describe('the day\'s events in the log form', () => {
     expect(container.querySelectorAll('.log-undo')).toHaveLength(1)
   })
 
+  it('leaves the next event alone when a double press on × lands on it', async () => {
+    events = [event('caffeine', '08:10'), event('caffeine', '14:30'), event('alcohol', '23:05')]
+    await open()
+    const first = () => container.querySelector<HTMLButtonElement>('.log-event-remove')!
+    first().focus()
+    click(first())
+    // The row above is gone, so this × is where the first one was, under the pointer and with the focus.
+    click(first())
+    await settle()
+    click(first())
+    await settle()
+    expect(rows()).toEqual(['14:30 Caffeine', '23:05 Alcohol'])
+    expect(line()).toBe('Caffeine removedUndo')
+    await aMomentLater()
+    click(first())
+    await settle()
+    expect(rows()).toEqual(['23:05 Alcohol'])
+  })
+
+  it('removes one event while Enter is held down on ×', async () => {
+    events = [event('caffeine', '08:10'), event('alcohol', '23:05')]
+    await open()
+    const button = named('Remove Caffeine, 08:10')
+    const down = (repeat: boolean) => {
+      const key = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true })
+      act(() => { button.dispatchEvent(key) })
+      return key.defaultPrevented
+    }
+    // A browser presses the button on every Enter that is not prevented.
+    expect([down(false), down(true)]).toEqual([false, true])
+  })
+
+  it('keeps the focus in the form after Undo, and when its line goes by itself', async () => {
+    events = [event('alcohol', '23:05')]
+    await open()
+    const heading = () => [...container.querySelectorAll('.label')].find((el) => el.textContent === 'What happened?')
+    named('Remove Alcohol, 23:05').focus()
+    click(named('Remove Alcohol, 23:05'))
+    await settle()
+    expect(document.activeElement).toBe(undo())
+    click(undo())
+    await settle()
+    expect(document.activeElement).toBe(heading())
+
+    await aMomentLater()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    named('Remove Alcohol, 23:05').focus()
+    click(named('Remove Alcohol, 23:05'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    expect(document.activeElement).toBe(undo())
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(line()).toBe('')
+    expect(document.activeElement).toBe(heading())
+  })
+
   it('lowers the chip Sauna when an event sauna is removed', async () => {
     events = [event('sauna', '17:20')]
     await open()
@@ -307,6 +364,7 @@ describe('the day\'s events in the log form', () => {
     click(named('Remove Caffeine, 08:10'))
     await settle()
     expect(document.activeElement).toBe(named('Remove Alcohol, 23:05'))
+    await aMomentLater()
     click(named('Remove Alcohol, 23:05'))
     await settle()
     expect(document.activeElement).toBe(undo())
