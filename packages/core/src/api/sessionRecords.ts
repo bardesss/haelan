@@ -18,6 +18,8 @@ import { countsAsWorkout, countsForDistanceRecords, exerciseCategory, isIndoor, 
 import type { ExerciseCategory } from './exerciseCategory.ts'
 import { effortDistancesOf, fastestEfforts } from './fastestEfforts.ts'
 import type { Efforts } from './fastestEfforts.ts'
+import { historyOf } from './recordHistory.ts'
+import type { WorkoutMark } from './recordHistory.ts'
 import { workoutSummary } from './workoutSummary.ts'
 import type { RoutePoint } from '../query/workoutDerived.ts'
 
@@ -122,16 +124,28 @@ function valueOf(kind: SessionRecordKind, session: SessionForRecords): number | 
   return candidates.length === 0 ? null : whole(Math.min(...candidates))
 }
 
+/** One workout's value for one kind of record. */
+export interface SessionMark extends WorkoutMark { exerciseType: string | null }
+
+/** Every value that competes for one record of one category. */
+export interface SessionMarks {
+  category: ExerciseCategory
+  kind: SessionRecordKind
+  /** Lower is better for the fastest ones, and only for them. */
+  lower: boolean
+  /** In the order the sessions came in; never empty. */
+  marks: SessionMark[]
+}
+
 /**
- * The session records, one winner per category and kind, omitting any the sessions cannot support.
+ * Every workout's value for each record its category keeps, omitting any record no session supports.
  *
  * Omitted rather than reported as zero or null: a household that only lifts has a longest
  * session and no distance at all, and a card reading "furthest: none" is worse than no card.
- * Ties go to the earlier session, the same rule `recordOf` applies to a day - a record is when
- * you first did it. Listed category by category in RECORD_CATEGORY_ORDER, each in its
- * kinds' order. A session that is not a workout (countsAsWorkout) holds none.
+ * Listed category by category in RECORD_CATEGORY_ORDER, each in its kinds' order. A session that is
+ * not a workout (countsAsWorkout) competes for none.
  */
-export function sessionRecordsOf(sessions: readonly SessionForRecords[]): SessionRecord[] {
+export function sessionMarksOf(sessions: readonly SessionForRecords[]): SessionMarks[] {
   const byCategory = new Map<ExerciseCategory, SessionForRecords[]>()
   for (const session of sessions) {
     if (!countsAsWorkout(session.exerciseType)) continue
@@ -141,31 +155,31 @@ export function sessionRecordsOf(sessions: readonly SessionForRecords[]): Sessio
     else members.push(session)
   }
 
-  const records: SessionRecord[] = []
+  const found: SessionMarks[] = []
   for (const category of RECORD_CATEGORY_ORDER) {
-    const kinds = RECORD_KINDS_BY_CATEGORY[category]
     const members = byCategory.get(category) ?? []
-    for (const kind of kinds) {
-      // Lower is better for the fastest ones, and only for them.
-      const lower = kind.startsWith('fastest-')
-      let found: SessionRecord | null = null
+    for (const kind of RECORD_KINDS_BY_CATEGORY[category]) {
+      const marks: SessionMark[] = []
       for (const session of members) {
         const value = valueOf(kind, session)
         if (value === null) continue
-        const wins = found === null
-          || (lower ? value < found.value : value > found.value)
-          || (value === found.value && session.localDate < found.localDate)
-        if (wins) {
-          found = {
-            category, kind, sessionId: session.sessionId, localDate: session.localDate,
-            exerciseType: session.exerciseType, value,
-          }
-        }
+        marks.push({ sessionId: session.sessionId, localDate: session.localDate, exerciseType: session.exerciseType, value })
       }
-      if (found !== null) records.push(found)
+      if (marks.length > 0) found.push({ category, kind, lower: kind.startsWith('fastest-'), marks })
     }
   }
-  return records
+  return found
+}
+
+/**
+ * The session records, one winner per category and kind: the last step of each history, the rule a
+ * day's record follows too (recordHistory.ts). Ties go to the earlier session. Order and omissions
+ * are sessionMarksOf's.
+ */
+export function sessionRecordsOf(sessions: readonly SessionForRecords[]): SessionRecord[] {
+  return sessionMarksOf(sessions).map(({ category, kind, lower, marks }) => ({
+    category, kind, ...historyOf(marks, lower).at(-1)!,
+  }))
 }
 
 /** Whether a category reads efforts off a route at all: the ones with distances (run and ride). */
