@@ -1663,6 +1663,8 @@ button.week-bar-slot { cursor: pointer; }
   /* The Records page's category cards take the row here: four record columns do not fit half of
      a ~660px column. All of them, so the run stays uniform. */
   .grid .card:has(> .record-list[data-category]) { grid-column: span 12 !important; }
+  /* Two cards to a row leave a workout's fastest stretches about 300px just above the collapse. */
+  .override-table.workout-efforts th, .override-table.workout-efforts td { padding-inline: var(--space-2); }
 }
 
 /* The Dashboard's own mid band: every card takes the row. Halving as above would give recovery's
