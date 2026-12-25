@@ -1,4 +1,4 @@
-import { deletedAfter } from '../store/rawArchive.ts'
+import { answerRowOf, deletedAfter } from '../store/rawArchive.ts'
 import type { ArchivedPayload, NotedDeletion } from '../store/rawArchive.ts'
 import type { Deletion } from '../store/companionRecords.ts'
 
@@ -11,13 +11,55 @@ import type { Deletion } from '../store/companionRecords.ts'
  * carries the time it was asked for, and a phone upload can be stored before it arrives.
  *
  * The rows of one call stay together and in the order they were asked for, at the last row that was
- * stored for it, since the call was written after that. Pages with the same time, as an upgrade stores
- * them, go in the order they were stored.
+ * stored for it, since the call was written after that.
  */
 export function inReplayOrder(
   payloads: readonly ArchivedPayload[], { writtenAt }: ArchiveOrder = archiveOrder(payloads),
+  nextPageTokenOf: (page: ArchivedPayload) => string | null = () => null,
 ): ArchivedPayload[] {
-  return [...payloads].sort((a, b) => writtenAt(a) - writtenAt(b) || a.fetchedAtMs - b.fetchedAtMs || a.ref - b.ref)
+  const sorted = [...payloads].sort((a, b) => writtenAt(a) - writtenAt(b) || a.ref - b.ref)
+  const ordered: ArchivedPayload[] = []
+  for (let from = 0, to = 0; from < sorted.length; from = to) {
+    while (to < sorted.length && writtenAt(sorted[to]!) === writtenAt(sorted[from]!)) to++
+    for (const page of pagesInOrder(sorted.slice(from, to), nextPageTokenOf)) ordered.push(page)
+  }
+  return ordered
+}
+
+/**
+ * The pages of one call as they were asked for, from the order they were stored in. That is the same,
+ * except that pages which came before are stored again behind the new ones. Then each page is found by
+ * the token the one before it answered. The times decide only when those do not lead past every page,
+ * since the clock can be set back between two pages.
+ */
+function pagesInOrder(
+  pages: readonly ArchivedPayload[], nextPageTokenOf: (page: ArchivedPayload) => string | null,
+): readonly ArchivedPayload[] {
+  const again = pages.filter((page) => answerRowOf(page) !== page.id).length
+  if (again === 0 || again === pages.length) return pages
+
+  const askedWith = new Map(pages.map((page) => [requestedPageToken(page.requestParams), page]))
+  const ordered = new Set<ArchivedPayload>()
+  let page = askedWith.get(null)
+  while (page !== undefined && !ordered.has(page)) {
+    ordered.add(page)
+    const token = nextPageTokenOf(page)
+    page = token === null ? undefined : askedWith.get(token)
+  }
+  return ordered.size === pages.length ? [...ordered]
+    : [...pages].sort((a, b) => a.fetchedAtMs - b.fetchedAtMs || a.ref - b.ref)
+}
+
+/** The pageToken a list page was requested with, or null when it has none. */
+export function requestedPageToken(requestParams: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(requestParams)
+    if (typeof parsed !== 'object' || parsed === null || !('pageToken' in parsed)) return null
+    const token = (parsed as { pageToken: unknown }).pageToken
+    return typeof token === 'string' ? token : null
+  } catch {
+    return null
+  }
 }
 
 /** The order in which answers were written and records deleted, as far as the archive has it. */

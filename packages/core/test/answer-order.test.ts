@@ -3,10 +3,10 @@ import { inReplayOrder, placesOfDeletion } from '../src/rebuild/answerOrder.ts'
 import type { ArchivedPayload } from '../src/store/rawArchive.ts'
 
 /** Rows as `listFor` answers them, each stored after the one with the `ref` below its own. */
-const rows = (...all: Array<{ ref: number, at: number, type?: string, call?: string, lifted?: boolean }>) =>
-  all.map(({ ref, at, type = 'weight', call, lifted }): ArchivedPayload => ({
+const rows = (...all: Array<{ ref: number, at: number, type?: string, call?: string, lifted?: boolean, repeats?: string }>) =>
+  all.map(({ ref, at, type = 'weight', call, lifted, repeats }): ArchivedPayload => ({
     id: `r${ref}`, dataType: type, windowStartMs: 0, windowEndMs: 1, fetchedAtMs: at, fetchEpisodeId: call ?? null, ref,
-    requestParams: JSON.stringify(lifted ? { lifted: [{ recordId: 'a', dataType: type, deletedAtMs: at - 1 }] } : {}),
+    requestParams: JSON.stringify({ repeats, ...(lifted ? { lifted: [{ recordId: 'a', dataType: type, deletedAtMs: at - 1 }] } : {}) }),
   })).sort((a, b) => a.fetchedAtMs - b.fetchedAtMs)
 const order = (payloads: ArchivedPayload[]) => inReplayOrder(payloads).map((row) => row.ref)
 
@@ -37,10 +37,14 @@ describe('the order a replay takes the answers in', () => {
   })
 
   // The second page was new and the first came again, which is stored after it.
-  it('keeps the pages of one call in their own order', () => {
+  it('goes by the times of one call when a page came again and no token tells more', () => {
     expect(order(rows(
-      { ref: 1, at: 5, lifted: true }, { ref: 3, at: 10, call: 'x' }, { ref: 2, at: 11, call: 'x' },
+      { ref: 1, at: 5, lifted: true }, { ref: 3, at: 10, call: 'x', repeats: 'r1' }, { ref: 2, at: 11, call: 'x' },
     ))).toEqual([1, 3, 2])
+  })
+
+  it('keeps new pages of one call as they were stored, also with an earlier time', () => {
+    expect(order(rows({ ref: 1, at: 50, call: 'x' }, { ref: 2, at: 10, call: 'x' }, { ref: 3, at: 11, call: 'x' }))).toEqual([1, 2, 3])
   })
 })
 

@@ -16,7 +16,7 @@ import type { Deletion } from '../store/companionRecords.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { namesIn } from '../sync/runJob.ts'
-import { archiveOrder, inReplayOrder } from './answerOrder.ts'
+import { archiveOrder, inReplayOrder, requestedPageToken } from './answerOrder.ts'
 import type { ArchiveOrder } from './answerOrder.ts'
 import { DeletionReplay } from './deletionReplay.ts'
 import type { ReplayedAnswer } from './deletionReplay.ts'
@@ -262,15 +262,6 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     verticalAccuracyMetres: sql.placeholder('verticalAccuracyMetres'),
   } as unknown as typeof sessionRoutes.$inferInsert).prepare()
 
-  // Every unit in the order its call was stored, across window groups as well as
-  // within one. Grouping by window is what puts a call's pages back together, but replaying group
-  // by group would run a later fetch before an earlier one whenever their bounds differ, and a
-  // timezone change gives the same date different bounds. The sync wrote them as they
-  // arrived, so the last upsert onto a minute has to come from the last one here too. inReplayOrder
-  // says why the fetch time does not tell which that was.
-  const order = archiveOrder(input.payloads)
-  const payloads = inReplayOrder(input.payloads, order)
-  const position = new Map(payloads.map((payload, index) => [payload.id, index]))
   // Memoized per answer: withLeadingPages scans a window's pages backwards once per leading page
   // it looks for, and each uncached answer is a body read, a gunzip and a JSON parse.
   const tokens = new Map<string, string | null>()
@@ -289,6 +280,16 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     tokens.set(holder, token)
     return token
   }
+
+  // Every unit in the order its call was stored, across window groups as well as
+  // within one. Grouping by window is what puts a call's pages back together, but replaying group
+  // by group would run a later fetch before an earlier one whenever their bounds differ, and a
+  // timezone change gives the same date different bounds. The sync wrote them as they
+  // arrived, so the last upsert onto a minute has to come from the last one here too. inReplayOrder
+  // says why the fetch time does not tell which that was.
+  const order = archiveOrder(input.payloads)
+  const payloads = inReplayOrder(input.payloads, order, nextPageTokenOf)
+  const position = new Map(payloads.map((payload, index) => [payload.id, index]))
   const plan = planUnits(groupIntoWindows(payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
@@ -888,18 +889,6 @@ function withLeadingPages(
     earliest = found
   }
   return leading
-}
-
-/** The pageToken a list page was requested with, or null when it has none. */
-function requestedPageToken(requestParams: string): string | null {
-  try {
-    const parsed: unknown = JSON.parse(requestParams)
-    if (typeof parsed !== 'object' || parsed === null || !('pageToken' in parsed)) return null
-    const token = (parsed as { pageToken: unknown }).pageToken
-    return typeof token === 'string' ? token : null
-  } catch {
-    return null
-  }
 }
 
 /**

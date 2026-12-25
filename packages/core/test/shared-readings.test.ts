@@ -822,6 +822,39 @@ describe('a phone upload that is stored while Google is still answering', () => 
   })
 })
 
+describe('a clock set back between the pages of one answer', () => {
+  const syncWithCorrection = async () => {
+    let pages = 0
+    await h.sync(undefined, () => { if (++pages === 1) h.moveClock(-20 * 60_000) })
+  }
+
+  it('leaves the last page last', async () => {
+    open('weight')
+    h.google.pageSize = 1
+    for (const value of [60, 70]) h.googleHasUnnamed({ at: minute(0), value })
+    await syncWithCorrection()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 70'])
+    h.expectRebuildEqualsLive()
+  })
+
+  // Pages that came before are stored after the new one.
+  it('leaves the pages in their order when only the middle one is new', async () => {
+    open('weight')
+    h.google.pageSize = 1
+    const googleHas = (middle: number) => {
+      h.googleDeletesUnnamed()
+      for (const value of [60, middle]) h.googleHasUnnamed({ at: minute(0), value })
+      h.googleHasUnnamed({ at: minute(1), value: 80 })
+    }
+    googleHas(70)
+    await h.sync()
+    googleHas(71)
+    await syncWithCorrection()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 71', '0 2026-08-17T06:01 80'])
+    h.expectRebuildEqualsLive()
+  })
+})
+
 describe('a record deleted as one type and restored as another', () => {
   it('stays when the other type has answers', () => {
     open('weight')
