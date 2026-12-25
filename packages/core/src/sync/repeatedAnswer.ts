@@ -9,8 +9,11 @@ import { SERIES_METRICS } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
 import { RawArchive } from '../store/rawArchive.ts'
 
-/** A page the archive already had, and when it came this time. */
-export interface RepeatedPage { payloadId: string, atMs: number }
+/**
+ * A page the archive already had, and when it came this time. A page of Google also has the token it was
+ * asked with this time: the same page can come in another place of an answer.
+ */
+export interface RepeatedPage { payloadId: string, atMs: number, pageToken?: string | null }
 
 /**
  * Makes sure the archive holds what a rebuild needs to repeat the write of an answer, and answers
@@ -47,8 +50,8 @@ export function archiveForReplay(tx: DbOrTx, input: {
       ? changesReadings(tx, input.rows(), input.keys)
       : !findsRepeated(archive, input))))
   const newIds = new Map(again
-    ? repeated.map(({ payloadId, atMs }) =>
-        [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId })])
+    ? repeated.map(({ payloadId, atMs, pageToken }) =>
+        [payloadId, archive.repeat({ personId, payloadId, fetchedAtMs: atMs, fetchEpisodeId, pageToken })])
     : [])
   const ids = input.payloadIds.map((id) => newIds.get(id) ?? id)
   if (lifted.length > 0) archive.noteLifted(personId, ids[0]!, lifted)
@@ -62,10 +65,10 @@ export function archiveForReplay(tx: DbOrTx, input: {
 function findsRepeated(
   archive: RawArchive, input: { personId: string, payloadIds: readonly string[], repeated: readonly RepeatedPage[] },
 ): boolean {
-  const had = new Set(input.repeated.map((page) => page.payloadId))
+  const had = new Map(input.repeated.map((page) => [page.payloadId, page.pageToken ?? null]))
   const firstNew = input.payloadIds.findIndex((id) => !had.has(id))
   return input.payloadIds.every((id, i) =>
-    i < firstNew ? archive.isNewestAnswer(input.personId, id) : !had.has(id))
+    i < firstNew ? archive.isNewestAnswer(input.personId, id, had.get(id)!) : !had.has(id))
 }
 
 /**

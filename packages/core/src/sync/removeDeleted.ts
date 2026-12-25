@@ -163,6 +163,8 @@ function missingEntries(db: DbOrTx, input: {
   const qualifies = (row: StoredEntry): boolean =>
     row.oneInstant
     && listedCompletely(row, t, seen)
+    // Nothing goes on the word of an answer of which it cannot be read who gave it.
+    && row.fromPhone !== null
     && (row.fromPhone
       ? phoneLetGo(row)
       : isFromConnection(row.answeredAtMs, input.connectedAtMs) && wroteReading(row))
@@ -275,7 +277,7 @@ function phoneLetGoOf(
     )).all()) {
       const body = archive.getBody(personId, payload.id)
       if (pointsAt(body, row).some((point) => point.recordId === undefined)) return false
-      listedByGoogle ||= !payload.fromPhone && isFromConnection(payload.answeredAtMs, connectedAtMs)
+      listedByGoogle ||= payload.fromPhone === 0 && isFromConnection(payload.answeredAtMs, connectedAtMs)
         && namesIn([{ body }]).includes(row.name)
     }
     return listedByGoogle
@@ -314,8 +316,8 @@ interface StoredEntry {
   /** The archived answer the row was last written from. The first two are null when there is none. */
   rawPayloadId: string | null
   answeredAtMs: number | null
-  /** 1 when that answer is an upload of the phone, otherwise 0. */
-  fromPhone: number
+  /** See FROM_PHONE. */
+  fromPhone: number | null
 }
 
 interface EntryColumns { name: SQLWrapper, sourceId: SQLWrapper, atMs: SQLWrapper }

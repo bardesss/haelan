@@ -53,7 +53,7 @@ export interface ListResult {
   /** What each of `payloadIds` holds, as it came in. */
   bodies: string[]
   /** The pages whose body the archive already had, with the time each was asked for in this call. */
-  repeated: { payloadId: string, atMs: number }[]
+  repeated: { payloadId: string, atMs: number, pageToken: string | null }[]
   /** The call's own id, which its pages are archived under. */
   fetchEpisodeId: string
   pointCount: number
@@ -226,8 +226,7 @@ export class HealthClient {
 
       // Before the request, and before the token for it is read: an answer that arrives after the
       // person connected another account can still be the old account's. Stamped on arrival it would
-      // count as listed by the new one, and removeDeleted would trust it. Pages are asked for one
-      // after the other, so their times keep their order.
+      // count as listed by the new one, and removeDeleted would trust it.
       const askedAtMs = this.#deps.now()
       const fetched = await this.fetchWithRetry(url, input.personId)
       const { body, status } = fetched
@@ -258,7 +257,7 @@ export class HealthClient {
 
       payloadIds.push(id)
       bodies.push(body)
-      if (deduplicated) repeated.push({ payloadId: id, atMs: askedAtMs })
+      if (deduplicated) repeated.push({ payloadId: id, atMs: askedAtMs, pageToken: pageToken ?? null })
       pagesFetched++
 
       // A 200 whose body is not JSON, an HTML proxy error page, say, is already archived above,

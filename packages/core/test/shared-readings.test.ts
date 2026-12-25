@@ -855,6 +855,33 @@ describe('a clock set back between the pages of one answer', () => {
   })
 })
 
+describe('a page of Google that comes again in another place of its answer', () => {
+  const googleHas = (...readings: Array<[number, number]>) => {
+    h.googleDeletesUnnamed()
+    for (const [i, value] of readings) h.googleHasUnnamed({ at: minute(i), value })
+  }
+
+  it('as the only one', async () => {
+    open('heart-rate')
+    h.google.pageSize = 1
+    googleHas([0, 60], [0, 80])
+    await h.sync()
+    googleHas([0, 80])
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 80'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('as the first one, ahead of a new page', async () => {
+    open('heart-rate')
+    const page = (value: number, nextPageToken?: string) => ({ dataPoints: [h.pointOf({ at: minute(0), value })], nextPageToken })
+    await h.sync(undefined, undefined, { '': page(60, 'middle'), middle: page(80, 'last'), last: page(90) })
+    await h.sync(undefined, undefined, { '': page(80, 'last'), last: page(91) })
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 85.5'])
+    h.expectRebuildEqualsLive()
+  })
+})
+
 describe('a record deleted as one type and restored as another', () => {
   it('stays when the other type has answers', () => {
     open('weight')

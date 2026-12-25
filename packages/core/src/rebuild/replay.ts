@@ -926,7 +926,7 @@ function isRollupRequest(requestParams: string): boolean {
  *
  * The inference: client.ts writes pageToken: pageToken ?? null on every archived list page, so
  * null marks the first page of a fetch and a string marks a continuation of the fetch before it.
- * listFor orders pages by fetch time within a window, and a paginated fetch is sequential, so
+ * inReplayOrder keeps the pages in the order they were stored, and a paginated fetch is sequential, so
  * walking the array in order and starting a new episode at every null boundary recovers the
  * original calls: pagination pages of one fetch stay together, which is the reason
  * groupIntoWindows groups by window at all, and two separate fetches of the same window split
@@ -934,7 +934,7 @@ function isRollupRequest(requestParams: string): boolean {
  *
  * Either way a window re-fetched later really does replay after, and correct, the episode before
  * it, because there is an "after": each episode is its own mapWindowSamples call and its own
- * round of upserts, in the order listFor returned them. Episodes are emitted in the order their
+ * round of upserts, in the order inReplayOrder gives. Episodes are emitted in the order their
  * first page appears, which for a recorded id is the order the calls themselves ran in.
  *
  * If a re-fetch's first page came back byte-identical to what was already archived, RawArchive.put

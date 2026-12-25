@@ -88,13 +88,12 @@ export const ANSWERED_AT = sql<number>`coalesce(
   ${rawPayloads.fetchedAtMs})`
 
 /**
- * Whether a row is an upload of the phone, for many rows at once: `requestParams` itself can be long,
- * see noteDeletion. A row that cannot be read counts as one, since what only Google may take away then stays.
+ * Whether a row is an upload of the phone, 1 or 0, for many rows at once: `requestParams` itself can be
+ * long, see noteDeletion. Null when that cannot be read.
  */
-export const FROM_PHONE = sql<number>`case when ${rawPayloads.requestParams} is null then 0
+export const FROM_PHONE = sql<number | null>`case when ${rawPayloads.requestParams} is null then 0
   when json_valid(${rawPayloads.requestParams})
-    then coalesce(json_extract(${rawPayloads.requestParams}, '$.source') = ${sql.raw(`'${COMPANION_SOURCE}'`)}, 0)
-  else 1 end`
+    then coalesce(json_extract(${rawPayloads.requestParams}, '$.source') = ${sql.raw(`'${COMPANION_SOURCE}'`)}, 0) end`
 
 /**
  * The ref of a row about to be stored: its rowid, which SQLite makes one more than the highest. The
@@ -130,6 +129,16 @@ export function deletedAfter(requestParams: string): NotedDeletion[] {
   } catch {
     return []
   }
+}
+
+/** See RawArchive.repeat. */
+interface RepeatInput {
+  personId: string
+  payloadId: string
+  fetchedAtMs: number
+  fetchEpisodeId: string
+  /** What the page was asked with this time. As the copied row has it when left out. */
+  pageToken?: string | null
 }
 
 /** What a row that repeats another one holds itself. See RawArchive.repeat. */
@@ -298,7 +307,7 @@ export class RawArchive {
    * heart rate would otherwise be stored again each time. `getBody` looks the body up. A version from
    * before this reads a quiet window, and never deduplicates onto it.
    */
-  repeat(input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }): string {
+  repeat(input: RepeatInput): string {
     return this.#repeat(input, false)
   }
 
@@ -311,9 +320,7 @@ export class RawArchive {
     for (const payloadId of payloadIds) this.#repeat({ personId, payloadId, fetchedAtMs: nowMs, fetchEpisodeId }, true)
   }
 
-  #repeat(
-    input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }, forUpgrade: boolean,
-  ): string {
+  #repeat(input: RepeatInput, forUpgrade: boolean): string {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, input.payloadId), eq(rawPayloads.personId, input.personId))).get()
     if (!row) throw new ConfigError(`raw payload ${input.payloadId} not found for person ${input.personId}`)
@@ -327,7 +334,8 @@ export class RawArchive {
       ref: NEXT_REF,
       // Never the id of another repeat, so one lookup always finds the body.
       requestParams: JSON.stringify({
-        ...requestParams, repeats: answerRowOf(row), ...(forUpgrade ? { answeredAtMs } : {}),
+        ...requestParams, ...(input.pageToken === undefined ? {} : { pageToken: input.pageToken }),
+        repeats: answerRowOf(row), ...(forUpgrade ? { answeredAtMs } : {}),
       }),
       bodyGzip: gzipSync(Buffer.from(NO_POINTS, 'utf8')),
       bodyBytes: Buffer.byteLength(NO_POINTS, 'utf8'),
@@ -338,18 +346,18 @@ export class RawArchive {
   }
 
   /**
-   * Whether the newest answer to the request that archived `payloadId` is the answer it holds. A
-   * replay that looks for a page the archive did not store again takes the newest one, so only then
-   * does it find this one.
+   * Whether the newest answer for the window of `payloadId` that was asked with this page token is the
+   * answer it holds. A replay that looks for a page the archive did not store again takes the newest
+   * one, so only then does it find this one.
    */
-  isNewestAnswer(personId: string, payloadId: string): boolean {
+  isNewestAnswer(personId: string, payloadId: string, pageToken: string | null): boolean {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, payloadId), eq(rawPayloads.personId, personId))).get()
     if (!row) return false
     const newest = this.#latestMatching(row, and(
       eq(rawPayloads.windowStartMs, row.windowStartMs), eq(rawPayloads.windowEndMs, row.windowEndMs),
       sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.pageToken')
-        IS json_extract(${row.requestParams}, '$.pageToken')`,
+        IS ${pageToken}`,
     ))
     return newest !== undefined && answerRowOf(newest) === answerRowOf(row)
   }
@@ -463,14 +471,14 @@ export class RawArchive {
   }
 
   /**
-   * Every payload of one person's that a replay can map, oldest fetch first.
+   * Every payload of one person's that a replay can map, oldest fetch first. The replay puts them in
+   * the order they were stored itself, since a clock can be set back: see inReplayOrder.
    *
    * Non-200 responses are excluded. The archive keeps them because a 429 body is evidence about
    * a sync, but there are no data points inside one to map.
    *
-   * Ordered on fetch time rather than on window bounds, because fetch time is what the replay
-   * actually needs: a later body must land after the one it corrects, and the only thing that
-   * reliably says which came later is when each was fetched. Window bounds usually agree, which
+   * Ordered on fetch time rather than on window bounds, because a later body must land after the one
+   * it corrects. Window bounds usually agree, which
    * is why they were the sort key first, but they are derived from the person's local day, so a
    * timezone that moves westward gives the same date earlier bounds than it had before. A window
    * first sort then puts the correction ahead of the reading it corrects and the replay lands the

@@ -93,6 +93,8 @@ export function openHousehold(
 
   const h = {
     db, google, stores, personId, nameOf,
+    /** An entry without a name, as Google lists it. */
+    pointOf: (reading: Reading) => point(null, reading),
     now: () => clock,
     /** Somebody or something sets the server's clock. */
     moveClock(byMs: number) { clock += byMs },
@@ -114,12 +116,15 @@ export function openHousehold(
     /**
      * One ordinary sync. `failingDay` is a UTC date whose list request fails. `meanwhile` runs for each
      * request that answers with an entry of the week, after it was asked and before it is stored.
+     * `mondayPages` are the pages of Monday by the token they are asked with, the first one under `''`.
      */
-    async sync(failingDay?: string, meanwhile?: () => void) {
+    async sync(failingDay?: string, meanwhile?: () => void, mondayPages?: Record<string, unknown>) {
       clock += 10 * MINUTE_MS
       google.override = (request) =>
         failingDay !== undefined && request.kind === 'list' && request.filter!.includes(`>= "${failingDay}`)
-          ? jsonAnswer(400, {}) : undefined
+          ? jsonAnswer(400, {})
+          : mondayPages && request.kind === 'list' && request.filter!.includes('>= "2026-08-16T22')
+            ? jsonAnswer(200, mondayPages[request.pageToken ?? '']) : undefined
       await runSync({
         personIds: [personId], trailingDays: 7, userHorizonDays: DEFAULT_USER_HORIZON_DAYS,
         deps: {

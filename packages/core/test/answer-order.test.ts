@@ -3,10 +3,10 @@ import { inReplayOrder, placesOfDeletion } from '../src/rebuild/answerOrder.ts'
 import type { ArchivedPayload } from '../src/store/rawArchive.ts'
 
 /** Rows as `listFor` answers them, each stored after the one with the `ref` below its own. */
-const rows = (...all: Array<{ ref: number, at: number, type?: string, call?: string, lifted?: boolean, repeats?: string }>) =>
-  all.map(({ ref, at, type = 'weight', call, lifted, repeats }): ArchivedPayload => ({
+const rows = (...all: Array<{ ref: number, at: number, type?: string, call?: string, lifted?: boolean, repeats?: string, asked?: string | null }>) =>
+  all.map(({ ref, at, type = 'weight', call, lifted, repeats, asked }): ArchivedPayload => ({
     id: `r${ref}`, dataType: type, windowStartMs: 0, windowEndMs: 1, fetchedAtMs: at, fetchEpisodeId: call ?? null, ref,
-    requestParams: JSON.stringify({ repeats, ...(lifted ? { lifted: [{ recordId: 'a', dataType: type, deletedAtMs: at - 1 }] } : {}) }),
+    requestParams: JSON.stringify({ repeats, pageToken: asked, ...(lifted ? { lifted: [{ recordId: 'a', dataType: type, deletedAtMs: at - 1 }] } : {}) }),
   })).sort((a, b) => a.fetchedAtMs - b.fetchedAtMs)
 const order = (payloads: ArchivedPayload[]) => inReplayOrder(payloads).map((row) => row.ref)
 
@@ -37,6 +37,17 @@ describe('the order a replay takes the answers in', () => {
   })
 
   // The second page was new and the first came again, which is stored after it.
+  it.each([
+    ['their tokens', { r3: 'b', r2: 'c' } as Record<string, string>, [3, 2, 4]],
+    ['their times when the tokens do not lead past all', { r3: 'b' } as Record<string, string>, [2, 4, 3]],
+  ])('orders a call with new and repeated pages by %s', (_, answered, expected) => {
+    const pages = rows(
+      { ref: 3, at: 50, call: 'x', repeats: 'r0', asked: null }, { ref: 2, at: 10, call: 'x', asked: 'b' },
+      { ref: 4, at: 11, call: 'x', repeats: 'r1', asked: 'c' },
+    )
+    expect(inReplayOrder(pages, undefined, (page) => answered[page.id] ?? null).map((row) => row.ref)).toEqual(expected)
+  })
+
   it('goes by the times of one call when a page came again and no token tells more', () => {
     expect(order(rows(
       { ref: 1, at: 5, lifted: true }, { ref: 3, at: 10, call: 'x', repeats: 'r1' }, { ref: 2, at: 11, call: 'x' },

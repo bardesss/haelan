@@ -243,11 +243,13 @@ describe('RawArchive', () => {
   it('knows whether an answer is still the newest to its request', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
     const page = archive.put({ ...base, requestParams: { filter: 'x', pageToken: 't' }, body: '{"b":1}', fetchedAtMs: 15 })
-    expect(archive.isNewestAnswer('p1', id)).toBe(true)
+    expect(archive.isNewestAnswer('p1', id, null)).toBe(true)
+    expect(archive.isNewestAnswer('p1', id, 't')).toBe(false)
     const other = archive.put({ ...base, body: '{"dataPoints":[],"c":1}', fetchedAtMs: 20 })
-    expect(archive.isNewestAnswer('p1', id)).toBe(false)
+    expect(archive.isNewestAnswer('p1', id, null)).toBe(false)
     archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 30, fetchEpisodeId: 'two' })
-    expect([id, other.id, page.id].map((row) => archive.isNewestAnswer('p1', row))).toEqual([true, false, true])
+    expect([id, other.id].map((row) => archive.isNewestAnswer('p1', row, null))).toEqual([true, false])
+    expect(archive.isNewestAnswer('p1', page.id, 't')).toBe(true)
   })
 
   it('notes which deletions a write ended, and does not copy the note along', () => {
