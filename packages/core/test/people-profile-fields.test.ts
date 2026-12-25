@@ -65,6 +65,14 @@ describe('the profile fields that feed a cardio load', () => {
     expect(() => store.setBirthDate(personId, '4 March 1985')).toThrow()
   })
 
+  it('refuses a birthday before 1900, which only a mistyped year gives', () => {
+    const { store, personId } = freshPerson()
+    for (const typo of ['0198-03-04', '1899-12-31']) expect(() => store.setBirthDate(personId, typo), typo).toThrow('1900-01-01')
+    expect(store.get(personId)!.birthDate).toBeNull()
+    store.setBirthDate(personId, '1900-01-01')
+    expect(store.get(personId)!.birthDate).toBe('1900-01-01')
+  })
+
   it('refuses a birthday in the future', () => {
     const { store, personId } = freshPerson()
     expect(() => store.setBirthDate(personId, '2099-01-01')).toThrow()

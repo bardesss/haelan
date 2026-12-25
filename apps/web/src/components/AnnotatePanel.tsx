@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
-import { FIRST_EVENT_DAY, LAST_EVENT_DAY } from '@haelan/core/event-kinds'
+import { FIRST_ENTRY_DAY, LAST_ENTRY_DAY } from '@haelan/core/event-kinds'
 import { useTranslation } from '../i18n/index.js'
 import { isOverrideChanged, useDayNote, useOnceClosed, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
 import { usePresets } from '../data/useQuickLog.js'
@@ -49,7 +49,7 @@ export type AnnotateTarget =
   | { scope: 'day', localDate: string }
 
 // The browser says which times fit, in the reader's language, when one outside them is submitted.
-const EVENT_TIMES = { min: `${FIRST_EVENT_DAY}T00:00`, max: `${LAST_EVENT_DAY}T23:59` }
+const EVENT_TIMES = { min: `${FIRST_ENTRY_DAY}T00:00`, max: `${LAST_ENTRY_DAY}T23:59` }
 /** Compared as instants: as text, a year of five digits would sort among the others. */
 const isEventTime = (value: string): boolean => {
   const at = new Date(value).getTime()

@@ -9,11 +9,13 @@ export const SEED_KINDS: readonly string[] = [
 ]
 
 /**
- * The local days an event a person enters may start and end on. No one logs outside them on purpose:
- * a date field lets a year be typed as 202 or 20206, and the event then lies far from the day meant.
+ * The local days a person may enter something on: an event, a note, a mood, a correction. No one
+ * means a day outside them: a date field lets a year be typed as 202 or 20206, and the entry then
+ * lies far from the day meant. Only writes are held to them; a day stored earlier is still read and
+ * removed. A birthday shares the first one.
  */
-export const FIRST_EVENT_DAY = '1900-01-01'
-export const LAST_EVENT_DAY = '2099-12-31'
+export const FIRST_ENTRY_DAY = '1900-01-01'
+export const LAST_ENTRY_DAY = '2099-12-31'
 
 export const MAX_PRESETS = 16
 export const MAX_PRESET_LENGTH = 40

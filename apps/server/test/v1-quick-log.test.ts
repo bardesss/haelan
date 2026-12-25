@@ -236,6 +236,24 @@ describe('moods', () => {
   })
 })
 
+describe('a mood with a mistyped year', () => {
+  it('is refused before 1900, and one stored earlier can still be read and cleared', async () => {
+    harness = await withServer(); harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    const moods = harness.app.haelan.instance.moods
+    const refused = await req(harness, token, 'PUT', '/moods/0202-09-26', { score: 4 })
+    expect(refused.statusCode).toBe(400)
+    expect(refused.json().error.message).toBe('localDate must fall on a day from 1900-01-01 to 2099-12-31')
+    expect(moods.get('p1', '0202-09-26')).toBeNull()
+    expect((await req(harness, token, 'PUT', '/moods/1900-01-01', { score: 4 })).statusCode).toBe(200)
+
+    moods.put({ personId: 'p1', localDate: '0202-09-26', score: 4, nowMs: 1 })
+    expect((await get(harness, token, '/quick-log/day/0202-09-26')).json().mood).toBe(4)
+    expect((await req(harness, token, 'DELETE', '/moods/0202-09-26')).statusCode).toBe(200)
+    expect(moods.get('p1', '0202-09-26')).toBeNull()
+  })
+})
+
 describe('GET /quick-log/day/:localDate', () => {
   it("answers the day's presets, mood, counts and note, and refuses a future date", async () => {
     harness = await withServer(); harness.clock.nowMs = NOW_MS

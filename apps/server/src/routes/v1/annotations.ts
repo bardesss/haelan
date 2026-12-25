@@ -8,7 +8,7 @@ import { errorBody, statusFor } from '../../api/envelope.ts'
 import { trackFailures } from '../../derive/drainProgress.ts'
 import { logDayFailed } from '../../derive/logDayFailed.ts'
 import {
-  personIdOf, requireDateRange, requireEventDay, roundMetricValue, sendHashed, textField,
+  personIdOf, requireDateRange, requireEntryDay, roundMetricValue, sendHashed, textField,
 } from './shared.ts'
 
 interface PersonParams { personId: string }
@@ -120,7 +120,11 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     // outcome the 200 with applied false exists to avoid. A malformed key throws here instead,
     // where nothing has been written and the shared 400 is the right answer.
     // A day_metric key carries its date as free text, and the store would accept junk and mark it dirty.
-    if (scope === 'day_metric') requireDate('targetKey localDate', parseDayMetricTarget(targetKey).localDate)
+    if (scope === 'day_metric') {
+      const { localDate } = parseDayMetricTarget(targetKey)
+      requireDate('targetKey localDate', localDate)
+      requireEntryDay('targetKey localDate', localDate)
+    }
     const dates = overrides.affectedLocalDates({ personId, scope, targetKey })
     // No try/catch and no second transaction: put wraps the row and the queue mark in one
     // already, and registerV1's error handler turns its ConfigError into the shared 400
@@ -165,6 +169,7 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     const personId = personIdOf(request)
     const localDate = request.params.localDate
     requireDate('localDate', localDate)
+    requireEntryDay('localDate', localDate)
     const body = request.body ?? {}
     const noteBody = textField(body.body, 'body')
 
@@ -204,9 +209,9 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     const endedAtMs = integerField(body.endedAtMs, 'endedAtMs')
     const endedAtOffsetMinutes = offsetField(body.endedAtOffsetMinutes, 'endedAtOffsetMinutes')
     // The same offset lastDayOf reads an end under (core's api/logbook.ts).
-    requireEventDay('startedAtMs', localDateOf(startedAtMs, startedAtOffsetMinutes))
+    requireEntryDay('startedAtMs', localDateOf(startedAtMs, startedAtOffsetMinutes))
     if (endedAtMs !== undefined) {
-      requireEventDay('endedAtMs', localDateOf(endedAtMs, endedAtOffsetMinutes ?? startedAtOffsetMinutes))
+      requireEntryDay('endedAtMs', localDateOf(endedAtMs, endedAtOffsetMinutes ?? startedAtOffsetMinutes))
     }
     const value = numberField(body.value, 'value')
     const note = optionalTextField(body.note, 'note')

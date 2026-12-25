@@ -5,7 +5,7 @@ import { ConfigError } from '../errors.ts'
 import { DEFAULT_SLEEP_TARGET_MINUTES, SLEEP_TARGET_MINUTES_RANGE } from '../derive/metrics.ts'
 import { MAPPING_VERSION } from '../api/version.ts'
 import { DERIVATION_VERSION } from '../derive/version.ts'
-import { SEED_KINDS, validatePresets } from '../api/eventKinds.ts'
+import { FIRST_ENTRY_DAY, SEED_KINDS, validatePresets } from '../api/eventKinds.ts'
 
 export interface PersonRow {
   id: string
@@ -230,6 +230,9 @@ export class PeopleStore {
       const parsed = new Date(`${birthDate}T00:00:00Z`)
       if (Number.isNaN(parsed.getTime()) || !parsed.toISOString().startsWith(birthDate)) {
         throw new ConfigError(`'${birthDate}' is not a date`)
+      }
+      if (birthDate < FIRST_ENTRY_DAY) {
+        throw new ConfigError(`a birthday cannot be before ${FIRST_ENTRY_DAY}`)
       }
       // A birthday in the future is a typo every time, and it would make `ageAt` answer null and
       // Banister answer nothing, with no message saying why.

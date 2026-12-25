@@ -7,7 +7,7 @@ import type { PersonRow } from '@haelan/core'
 import { oneNightPerDate } from '@haelan/core/nights'
 import { MAX_PRESET_LENGTH } from '@haelan/core/event-kinds'
 import {
-  personIdOf, personQueryOf, requireDateRange, requireEventDay, sendHashed, textField,
+  personIdOf, personQueryOf, requireDateRange, requireEntryDay, sendHashed, textField,
 } from './shared.ts'
 
 interface PersonParams { personId: string }
@@ -65,7 +65,7 @@ export function registerQuickLogRoutes(app: FastifyInstance): void {
     const day = textField(body.day, 'day')
     const { zone, nowMs, today } = personAndToday(personId)
     notAfterToday('day', day, today)
-    requireEventDay('day', day)
+    requireEntryDay('day', day)
 
     // The main night that followed `day` (mapSessions.ts:55: a night is filed under the morning
     // it ended in, so the night that followed day D is filed under D+1), not one on `day` itself.
@@ -105,6 +105,7 @@ export function registerQuickLogRoutes(app: FastifyInstance): void {
     const { today } = personAndToday(personId)
     const localDate = request.params.localDate
     notAfterToday('localDate', localDate, today)
+    requireEntryDay('localDate', localDate)
     const body = request.body ?? {}
     // Narrowed here rather than left to MoodStore.put's own Number.isInteger check, which throws
     // the same ConfigError for a non-number and for a fractional or out-of-range one alike: this
@@ -120,9 +121,10 @@ export function registerQuickLogRoutes(app: FastifyInstance): void {
     const personId = personIdOf(request)
     const { today } = personAndToday(personId)
     const localDate = request.params.localDate
-    // The same shape the PUT above validates with, for consistency: a malformed date is refused
-    // the same way on either verb, and a future date is refused rather than silently removing a
-    // mood that could never have been written through this route in the first place.
+    // The same shape the PUT above validates with, for consistency, except its first day: a mood
+    // stored before that limit must stay clearable. A malformed date is refused the same way on
+    // either verb, and a future date is refused rather than silently removing a mood that could
+    // never have been written through this route in the first place.
     notAfterToday('localDate', localDate, today)
     app.haelan.instance.moods.remove({ personId, localDate })
     return reply.send({ localDate })

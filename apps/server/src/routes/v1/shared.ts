@@ -4,7 +4,7 @@ import {
   PersonQuery, requireBoundedSpan, roundMetricValue, requireDate, standingOf,
 } from '@haelan/core'
 import type { GlanceBaseline, GlanceFigure, GlanceStanding, PageFigure, SeriesResult, WorkoutFigure } from '@haelan/core'
-import { FIRST_EVENT_DAY, LAST_EVENT_DAY } from '@haelan/core/event-kinds'
+import { FIRST_ENTRY_DAY, LAST_ENTRY_DAY } from '@haelan/core/event-kinds'
 import { hashEtag, notModified } from '../../api/etag.ts'
 
 interface PersonParams { personId: string }
@@ -316,12 +316,12 @@ export function requireDateRange(query: DateRangeQuery): { from: string, to: str
 }
 
 /**
- * Refuses an event on a day outside FIRST_EVENT_DAY to LAST_EVENT_DAY. The length first: days are
+ * Refuses to write on a day outside FIRST_ENTRY_DAY to LAST_ENTRY_DAY. The length first: days are
  * compared as text, and '20206-08-01' sorts between the two.
  */
-export function requireEventDay(name: string, localDate: string): void {
-  if (localDate.length !== FIRST_EVENT_DAY.length || localDate < FIRST_EVENT_DAY || localDate > LAST_EVENT_DAY) {
-    throw new ConfigError(`${name} must fall on a day from ${FIRST_EVENT_DAY} to ${LAST_EVENT_DAY}`)
+export function requireEntryDay(name: string, localDate: string): void {
+  if (localDate.length !== FIRST_ENTRY_DAY.length || localDate < FIRST_ENTRY_DAY || localDate > LAST_ENTRY_DAY) {
+    throw new ConfigError(`${name} must fall on a day from ${FIRST_ENTRY_DAY} to ${LAST_ENTRY_DAY}`)
   }
 }
 

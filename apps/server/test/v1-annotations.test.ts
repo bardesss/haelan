@@ -457,6 +457,45 @@ describe('event and day override writes refuse junk', () => {
     }
   })
 
+  it('refuses a note on a day outside 1900 to 2099, and stores nothing', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    for (const day of ['0202-08-01', '1899-12-31', '2100-01-01']) {
+      const response = await putNote(harness, token, day, 'typo')
+      expect(response.statusCode, day).toBe(400)
+      expect(response.json().error.message).toBe('localDate must fall on a day from 1900-01-01 to 2099-12-31')
+    }
+    const stored = () => harness!.app.haelan.instance.notes.listFor('p1', '0000-01-01', '9999-12-31').map((note) => note.localDate)
+    expect(stored()).toEqual([])
+    for (const day of ['1900-01-01', '2099-12-31']) expect((await putNote(harness, token, day, 'fine')).statusCode).toBe(200)
+    expect(stored()).toEqual(['1900-01-01', '2099-12-31'])
+  })
+
+  it('still lists and removes a stored note outside those years', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    harness.app.haelan.instance.notes.put({ personId: 'p1', localDate: '0202-08-01', body: 'typo', nowMs: 1 })
+    const headers = { authorization: `Bearer ${token}`, ...ORIGIN }
+    const list = async () => (await harness!.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/notes?from=0202-08-01&to=0202-08-01', headers,
+    })).json().items
+    expect(await list()).toMatchObject([{ localDate: '0202-08-01', body: 'typo' }])
+    expect((await harness.app.inject({ method: 'DELETE', url: '/api/v1/p/p1/notes/0202-08-01', headers })).statusCode).toBe(200)
+    expect(await list()).toEqual([])
+  })
+
+  it.each([
+    ['exclude', 'steps', '0202-08-01'], ['exclude', 'steps', '2100-01-01'], ['confirm', 'nutrition', '0202-08-01'],
+  ])('answers 400 for an override that would %s %s on %s, and stores nothing', async (action, metric, localDate) => {
+    harness = await withServer(); const token = await harness.signIn()
+    const response = await harness.app.inject({
+      method: 'POST', url: '/api/v1/p/p1/overrides',
+      headers: { authorization: `Bearer ${token}`, ...ORIGIN },
+      payload: { scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric }), action, reason: 'test' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error.message).toBe('targetKey localDate must fall on a day from 1900-01-01 to 2099-12-31')
+    expect(harness.app.haelan.instance.overrides.listFor('p1')).toHaveLength(0)
+  })
+
   it.each(['2026-13-45', 'yesterday'])('answers 400 for a day_metric override on %s, and stores nothing', async (localDate) => {
     harness = await withServer(); const token = await harness.signIn()
     const response = await harness.app.inject({
