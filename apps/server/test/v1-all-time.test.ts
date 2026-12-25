@@ -35,7 +35,7 @@ describe('GET /p/:personId/all-time', () => {
       history: [{ localDate: '2026-01-01', value: 9000 }, { localDate: '2026-01-02', value: 21000 }],
       top: [{ localDate: '2026-01-02', value: 21000 }, { localDate: '2026-01-01', value: 9000 }],
       before: { localDate: '2026-01-01', value: 9000 }, clear: true, isNew: false,
-      bars: { size: 1, values: [9000, 21000], record: 1 },
+      yearBest: null, almost: null, bars: { size: 1, values: [9000, 21000], record: 1 },
     }])
     expect(body.newest).toEqual({ of: 'day', metric: 'steps' })
     expect(body.eddington).toMatchObject({ from: '2026-01-01', days: 2 })
@@ -53,7 +53,8 @@ describe('GET /p/:personId/all-time', () => {
       metric: 'floors', tier: 'provider', localDate: '2026-01-01', value: 12,
       from: '2026-01-01', days: 1, sourceName: null, sourceDefaultName: null,
       history: [{ localDate: '2026-01-01', value: 12 }], top: [{ localDate: '2026-01-01', value: 12 }],
-      before: null, clear: false, isNew: false, bars: { size: 1, values: [12], record: 0 },
+      before: null, clear: false, isNew: false, yearBest: null, almost: null,
+      bars: { size: 1, values: [12], record: 0 },
     }])
   })
 
@@ -83,7 +84,7 @@ describe('GET /p/:personId/all-time', () => {
     })
     expect(response.statusCode).toBe(200)
     expect(response.json()).toMatchObject({
-      records: [], sessionRecords: [], newest: null, eddington: null, milestones: [],
+      records: [], sessionRecords: [], newest: null, eddington: null, milestones: [], totals: [],
     })
   })
 
@@ -130,7 +131,14 @@ describe('GET /p/:personId/all-time', () => {
     harness = await withServer()
     const token = await harness.signIn()
     const db = harness.app.haelan.instance.db
+    // A record of last year that beat one, a near miss and a best of this year, over more than the
+    // seven days a week needs.
+    harness.clock.nowMs = at('2026-02-01T10:00:00Z')
+    seedDaily(harness, { localDate: '2025-12-19', value: 20_000 })
+    seedDaily(harness, { localDate: '2025-12-20', value: 30_000 })
+    seedDaily(harness, { localDate: '2025-12-22', value: 29_900 })
     seedRecord(harness)
+    for (const day of [6, 8, 10]) seedDaily(harness, { localDate: `2026-01-${String(day).padStart(2, '0')}`, value: 8000 })
     db.insert(schema.sources).values({ id: 'watch', personId: 'p1', externalId: 'watch', displayName: 'watch', kind: 'device', createdAtMs: 0 }).run()
     for (const [id, day, minutes] of [['a', 1, 30], ['b', 2, 60]] as const) {
       const startMs = Date.UTC(2026, 0, day, 8)
@@ -144,16 +152,16 @@ describe('GET /p/:personId/all-time', () => {
       method: 'GET', url: '/api/v1/p/p1/all-time', headers: { authorization: `Bearer ${token}` },
     })).json()
     const keys = (value: object) => Object.keys(value).sort()
-    const story = ['before', 'clear', 'history', 'isNew', 'top']
+    const story = ['almost', 'before', 'clear', 'history', 'isNew', 'top', 'yearBest']
 
-    expect(keys(body)).toEqual(['eddington', 'milestones', 'newest', 'records', 'sessionRecords', 'span'])
+    expect(keys(body)).toEqual(['eddington', 'milestones', 'newest', 'records', 'sessionRecords', 'span', 'totals'])
     expect(keys(body.span)).toEqual(['days', 'from', 'to'])
     const [day] = body.records
     expect(keys(day)).toEqual([
       ...story, 'bars', 'days', 'from', 'localDate', 'metric', 'sourceDefaultName', 'sourceName', 'tier', 'value',
     ].sort())
     expect(keys(day.bars)).toEqual(['record', 'size', 'values'])
-    for (const mark of [...day.history, ...day.top, day.before]) expect(keys(mark)).toEqual(['localDate', 'value'])
+    for (const mark of [...day.history, ...day.top, day.before, day.yearBest, day.almost]) expect(keys(mark)).toEqual(['localDate', 'value'])
     const [session] = body.sessionRecords
     expect(keys(session)).toEqual([
       ...story, 'category', 'exerciseType', 'kind', 'localDate', 'sessionId', 'value',
@@ -161,8 +169,16 @@ describe('GET /p/:personId/all-time', () => {
     for (const mark of [...session.history, ...session.top, session.before]) {
       expect(keys(mark)).toEqual(['localDate', 'sessionId', 'value'])
     }
-    // The steps record is from the 4th, the yoga one from the 2nd.
-    expect(body.newest).toEqual({ of: 'day', metric: 'steps' })
+    // The steps record is from last December, the yoga one from January 2nd.
+    expect(body.newest).toEqual({ of: 'session', category: 'other', kind: 'longest' })
+    expect(body.totals).toHaveLength(2)
+    for (const total of body.totals) {
+      expect(keys(total)).toEqual([
+        'bars', 'days', 'from', 'history', 'metric', 'perDay', 'periods', 'range', 'running', 'since', 'tier', 'to', 'top', 'value',
+      ])
+      expect(keys(total.bars)).toEqual(['record', 'size', 'values'])
+      for (const period of [...total.history, ...total.top]) expect(keys(period)).toEqual(['days', 'from', 'to', 'value'])
+    }
     expect(keys(body.eddington)).toEqual(['busiest', 'days', 'e', 'from', 'nextNeeds'])
     expect(body.milestones).toEqual([{ kind: 'first', metric: 'exercise', localDate: '2026-01-01' }])
   })

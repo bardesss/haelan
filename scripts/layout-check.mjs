@@ -273,7 +273,9 @@ const INJECTED_CORRECTIONS = [
 ].map((row, i) => ({ correctedValue: null, ...row, id: `layout-check-correction-${i}`, targetKey: JSON.stringify(row.targetKey) }))
 const INJECTED_OVERRIDES = JSON.stringify({ items: INJECTED_CORRECTIONS })
 // The Records read with what the demo has none of and a real archive can: ten years of days, a record of
-// five digits, a new one under the longest name, and a time on every distance a run is measured over.
+// five digits, a new one under the longest name, a time on every distance a run is measured over, near
+// misses and a best of this year in their longest words, and as many weeks as the server sends, the best one
+// over New Year and still running.
 const ALL_TIME_FILE = manifest['/api/v1/p/demo/all-time'] ?? null
 if (ALL_TIME_FILE === null) {
   console.error('layout:check found no Records read in the capture manifest')
@@ -284,20 +286,34 @@ function wideRecords(all) {
   const tenYears = (value) => ({ size: 10, values: Array.from({ length: 365 }, (_, i) => (i === 200 ? value : value * (0.5 + (i * 37 % 45) / 100))), record: 200 })
   const run = all.sessionRecords.find((record) => record.category === 'run' && record.kind === 'fastest-10k')
   const times = (mark, value) => ({ ...mark, value })
+  const near = (record, off) => ({ ...record.top[0], localDate: '2025-12-28', value: record.value - off })
+  const newYear = { from: '2025-12-29', to: '2026-01-04' }
   return {
     ...all,
     records: all.records.map((record) => {
       const value = record.metric === 'steps' ? 48030 : record.value
       return {
         ...record, value, isNew: record.metric === 'floors', bars: tenYears(value),
+        almost: record.metric === 'steps' ? { localDate: '2025-12-28', value: value - 480 } : record.almost,
+        yearBest: record.metric === 'distance' ? near(record, 100_000) : record.yearBest,
         top: record.top.map((mark, i) => (record.metric === 'steps' ? times(mark, value - i) : mark)),
         history: record.history.map((mark, i, marks) => (i === marks.length - 1 ? times(mark, value) : mark)),
       }
     }),
-    sessionRecords: all.sessionRecords.flatMap((record) => (record !== run ? [record] : [record, ...FAR.map(([kind, value]) => ({
+    totals: all.totals.map((total) => (total.range === 'month' ? { ...total, value: total.value * 5 } : {
+      ...total, ...newYear, value: total.value * 5, perDay: total.perDay * 5, running: true, bars: { ...tenYears(1), size: 5, values: tenYears(1).values.slice(0, 120), record: 60 },
+      top: total.top.map((sum) => ({ ...sum, ...newYear, value: total.value * 5 })),
+    })),
+    sessionRecords: all.sessionRecords.map((record) => ({ ...record, yearBest: near(record, 0) })).flatMap((record, i) => (all.sessionRecords[i] !== run ? [record] : [record, ...FAR.map(([kind, value]) => ({
       ...run, kind, value, before: null, top: [times(run.top[0], value)], history: [times(run.history.at(-1), value)],
     }))])),
   }
+}
+/** Records with that read in place of the demo's. */
+async function openWideRecords(recordsPage) {
+  await recordsPage.route(`**${DEMO_PREFIX}/demo-api/${ALL_TIME_FILE}`, async (route) =>
+    route.fulfill({ json: wideRecords(await (await route.fetch()).json()) }))
+  await recordsPage.goto(routeUrl(RECORDS_ROUTE), { waitUntil: 'networkidle' })
 }
 const CORRECTIONS_ROUTE = '/account'
 const LOCALES = ['en', 'nl']
@@ -626,17 +642,33 @@ try {
     )
   }
 
+  // The same tiles in Dutch with their longest words: a line may wrap, and nothing may stand out of its tile.
+  for (const width of [NARROW_PHONE, PHONE.width, ...RECORDS_WIDTHS]) {
+    const context = await browser.newContext({ viewport: { width, height: BAND.height }, locale: 'nl' })
+    try {
+      const recordsPage = await context.newPage()
+      await openWideRecords(recordsPage)
+      const parts = await recordsPage.locator('.record-tile-button > :not(svg)').evaluateAll((nodes) => nodes
+        .map((node) => ({ said: (node.textContent ?? '').replaceAll('\u00a0', ' ').slice(0, 60), past: Math.max(node.scrollWidth - node.clientWidth,
+          node.getBoundingClientRect().right - node.closest('.record-tile').getBoundingClientRect().right) })))
+      const out = parts.filter(({ past }) => past > 1)
+      check(parts.some(({ said }) => said.startsWith('Bijna op')) && parts.some(({ said }) => said.includes('tot nu toe')),
+        `${RECORDS_ROUTE} in nl at ${width}px shows no near miss or no running week, so their words went unmeasured`)
+      check(out.length === 0, `${RECORDS_ROUTE} in nl at ${width}px: words out of their tile: ${out.map(({ said, past }) => `"${said}" by ${Math.round(past)}px`).join(', ')}`)
+    } finally {
+      await context.close()
+    }
+  }
+
   // An opened record on a phone, in Dutch, whose words are the longer ones: its panel is a sheet there,
   // and three dates with a link each are the widest thing the page draws.
   for (const width of [PHONE.width, NARROW_PHONE]) {
     const context = await browser.newContext({ viewport: { width, height: PHONE.height }, locale: 'nl' })
     try {
       const recordsPage = await context.newPage()
-      await recordsPage.route(`**${DEMO_PREFIX}/demo-api/${ALL_TIME_FILE}`, async (route) =>
-        route.fulfill({ json: wideRecords(await (await route.fetch()).json()) }))
-      await recordsPage.goto(routeUrl(RECORDS_ROUTE), { waitUntil: 'networkidle' })
+      await openWideRecords(recordsPage)
       const where = `an opened record in nl at ${width}px`
-      for (const kind of ['day', 'session']) {
+      for (const kind of ['day', 'period', 'session']) {
         await recordsPage.locator(`.record-tiles[data-of="${kind}"] .record-tile-button`).first().click()
         const sheet = recordsPage.locator('.record-tile .period-hero-panel')
         const shown = await sheet.waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)
@@ -1348,7 +1380,7 @@ console.log(
   `layout:check passed: ${ROUTES.length} routes at ${PHONE.width}px and ${BAND.width}px, `
     + `hit areas on each of them with the drawer shut and again with it open, `
     + `the annotate panel opened and swept on ${PANEL_OPENERS.length} routes, `
-    + `${BAND_ROUTE} across the rest of the band, ${RECORDS_ROUTE} at ${RECORDS_WIDTHS.join(' and ')}px and its records opened in nl at ${PHONE.width} and ${NARROW_PHONE}px, `
+    + `${BAND_ROUTE} across the rest of the band, ${RECORDS_ROUTE} at ${RECORDS_WIDTHS.join(' and ')}px, its records in nl from ${NARROW_PHONE}px up and opened at ${PHONE.width} and ${NARROW_PHONE}px, `
     + 'the same routes rotated across the breakpoint, '
     + 'the drawer and its three ways out, the rail foot, the status panel opened '
     + `${statusPanelsOpened} times (phone sheet, desktop popover, collapsed-rail popover) with a long `

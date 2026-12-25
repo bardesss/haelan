@@ -4,7 +4,7 @@ import { RecordTile } from './RecordTile.js'
 import { recordKey } from './recordsText.js'
 import type { AnyRecord } from './recordsText.js'
 
-/** A grid of records, `least` columns at the least, so that one or two do not stretch over the card. */
+/** A grid of records of one kind, `least` columns at the least, so that one or two do not stretch over the card. */
 export function RecordTiles({ records, least, most, from, today, opened, onOpen, onClose }: {
   records: AnyRecord[], least: number, most: number
 } & PanelProps) {

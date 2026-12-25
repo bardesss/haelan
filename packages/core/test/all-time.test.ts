@@ -432,6 +432,7 @@ describe('readAllTime, how each day record grew', () => {
       ],
       before: { localDate: '2026-08-31', value: 10_000 },
       clear: false, isNew: false,
+      yearBest: null, almost: null,
       bars: { size: 1, values: [9000, 10_000, 10_050, 8000], record: 2 },
     })
   })
@@ -508,7 +509,7 @@ describe('readAllTime, how each workout record grew', () => {
     const c = { localDate: '2026-03-01', value: 60 * 60_000, sessionId: 'c' }
     expect(longest('2026-03-10')).toEqual({
       category: 'other', kind: 'longest', exerciseType: 'YOGA', ...c,
-      history: [a, c], top: [c, a, b], before: a, clear: true, isNew: true,
+      history: [a, c], top: [c, a, b], before: a, clear: true, isNew: true, yearBest: null, almost: null,
     })
   })
 
@@ -580,6 +581,140 @@ describe('readAllTime, the newest record', () => {
     insertDaily({ localDate: '2026-01-02', value: 10_050 })
     insertYoga('a', '2026-01-01', 30)
     expect(newest()).toBeNull()
+  })
+})
+
+describe('readAllTime, this year and near misses', () => {
+  const insertRide = (id: string, localDate: string, o: { minutes: number, metres: number, climb: number }) =>
+    insertSession({ kind: 'exercise', id, localDate, minutes: o.minutes, attrs: {
+      exerciseType: 'BIKING',
+      metricsSummary: { distanceMillimeters: o.metres * 1000, elevationGainMillimeters: o.climb * 1000 },
+    } })
+
+  it('sends a day record with the best of this year and the closest later day', () => {
+    insertDaily({ localDate: '2025-11-01', value: 20_000 })
+    insertDaily({ localDate: '2025-12-01', value: 19_900 })
+    insertDaily({ localDate: '2026-02-01', value: 15_000 })
+    insertDaily({ localDate: '2026-03-01', value: 12_000 })
+    expect(readAllTime(test.db, 'p1', { today: '2026-09-06' }).records[0]).toMatchObject({
+      localDate: '2025-11-01',
+      yearBest: { localDate: '2026-02-01', value: 15_000 },
+      almost: { localDate: '2025-12-01', value: 19_900 },
+    })
+  })
+
+  it('reads the best of this year downwards for a fastest time, and names its workout without the type', () => {
+    for (const [id, localDate, seconds] of [
+      ['a', '2025-11-01', 290], ['b', '2026-01-01', 320], ['c', '2026-02-01', 292],
+    ] as const) {
+      insertSession({ kind: 'exercise', id, localDate, attrs: {
+        exerciseType: 'RUNNING',
+        splits: [{ splitType: 'DISTANCE', activeDuration: `${seconds}s`, metricsSummary: { distanceMillimeters: 1_000_000 } }],
+      } })
+    }
+    const fastest = readAllTime(test.db, 'p1', { today: '2026-09-06' }).sessionRecords.find((r) => r.kind === 'fastest-1k')!
+    const c = { localDate: '2026-02-01', value: 292, sessionId: 'c' }
+    expect(fastest).toMatchObject({ sessionId: 'a' })
+    expect(fastest.yearBest).toEqual(c)
+    expect(fastest.almost).toEqual(c)
+  })
+
+  // The same route gives nearly the same distance and climb every time.
+  it('finds no near miss for a furthest or most climb', () => {
+    insertRide('a', '2026-01-01', { minutes: 200, metres: 40_000, climb: 300 })
+    insertRide('b', '2026-02-01', { minutes: 199, metres: 39_900, climb: 299 })
+    const { sessionRecords } = readAllTime(test.db, 'p1', { today: '2026-09-06' })
+    expect(sessionRecords.map((r) => [r.kind, r.almost?.sessionId ?? null])).toEqual([
+      ['longest', 'b'], ['furthest', null], ['most-climb', null],
+    ])
+  })
+})
+
+// 2026-08-03 is a Monday.
+describe('readAllTime, the best week and month', () => {
+  const totals = (today = TODAY) => readAllTime(test.db, 'p1', { today }).totals
+
+  it('sends the best week with its history, 3 best and average a day', () => {
+    insertRun('2026-08-24', 7, { value: 8300 })
+    insertRun('2026-08-31', 6, { value: 8900 })
+    const first = { from: '2026-08-24', to: '2026-08-30', value: 58_100, days: 7 }
+    insertDaily({ localDate: '2026-09-06', value: 8901 })
+    const second = { from: '2026-08-31', to: '2026-09-06', value: 62_301, days: 7 }
+    expect(totals('2026-09-06')[0]).toEqual({
+      metric: 'steps', range: 'week', tier: 'merged', ...second, perDay: 8900, running: true,
+      history: [first, second], top: [second, first],
+      bars: { size: 1, values: [58_100, 62_301], record: 1 },
+      since: '2026-08-24', periods: 2,
+    })
+  })
+
+  it('sends the four totals in their fixed order', () => {
+    insertRun('2026-08-03', 7, { metric: 'floors' })
+    insertRun('2026-08-03', 7, { metric: 'distance', value: 5_000_400 })
+    insertRun('2026-08-03', 7)
+    expect(totals().map((t) => [t.metric, t.range, t.value])).toEqual([
+      ['steps', 'week', 7000], ['distance', 'week', 35_000_000], ['steps', 'month', 7000], ['distance', 'month', 35_000_000],
+    ])
+  })
+
+  it('averages over the days with a value, to a whole metre for a distance', () => {
+    insertRun('2026-08-03', 6, { metric: 'distance', value: 5_000_000 })
+    insertDaily({ metric: 'distance', localDate: '2026-08-12', value: 40_000_000 })
+    insertDaily({ metric: 'distance', localDate: '2026-08-13', value: 1000 })
+    insertDaily({ metric: 'distance', localDate: '2026-08-14', value: 1000 })
+    expect(totals()[0]).toMatchObject({ range: 'week', value: 40_002_000, days: 3, perDay: 13_334_000 })
+    expect(totals()[1]).toMatchObject({ range: 'month', value: 70_002_000, days: 9, perDay: 7_778_000 })
+  })
+
+  it('lets the running week hold the record and says it is running, on its Sunday too', () => {
+    insertRun('2026-08-03', 7)
+    insertRun('2026-08-10', 3, { value: 5000 })
+    const week = (today: string) => totals(today)[0]!
+    expect(week('2026-08-12')).toMatchObject({ from: '2026-08-10', value: 15_000, days: 3, running: true })
+    expect(week('2026-08-16').running).toBe(true)
+    expect(week('2026-08-17').running).toBe(false)
+  })
+
+  it('sends no week or month under 7 days of data', () => {
+    insertRun('2026-08-03', 7)
+    insertRun('2026-08-03', 6, { metric: 'distance', value: 5_000_000 })
+    expect(totals().map((t) => t.metric)).toEqual(['steps', 'steps'])
+  })
+
+  it('sends none for a person with no days', () => {
+    expect(totals()).toEqual([])
+  })
+
+  it('sums the tier the day record comes from', () => {
+    insertRun('2026-08-03', 7)
+    insertRun('2026-08-03', 14, { source: 'provider', value: 9000 })
+    expect(totals()[0]).toMatchObject({ tier: 'merged', value: 7000, periods: 1 })
+  })
+
+  it('leaves an excluded day out of its week', () => {
+    insertRun('2026-08-03', 8, { source: 'provider' })
+    seedOverride(test.db, {
+      personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-08-04', metric: 'steps' }),
+    })
+    expect(totals()[0]).toMatchObject({ value: 6000, days: 6 })
+  })
+
+  it('joins 121 weeks by 2 and keeps the record', () => {
+    for (let week = 0; week < 121; week += 1) {
+      const localDate = new Date(Date.UTC(2024, 0, 1 + 7 * week)).toISOString().slice(0, 10)
+      insertDaily({ localDate, value: week === 50 ? 5000 : 1000 })
+    }
+    const week = totals()[0]!
+    expect(week).toMatchObject({ periods: 121, bars: { size: 2, record: 25 } })
+    expect(week.bars.values).toHaveLength(61)
+    expect(week.bars.values[25]).toBe(5000)
+  })
+
+  it('never names a week or month as the newest record', () => {
+    insertRun('2026-08-01', 9)
+    const all = readAllTime(test.db, 'p1', { today: TODAY })
+    expect(all.totals[0]!.history.map((p) => p.value)).toEqual([2000, 7000])
+    expect(all.newest).toBeNull()
   })
 })
 

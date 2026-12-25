@@ -2,23 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { initI18n } from '../src/i18n/index.js'
 import type { Translate } from '../src/format.js'
 import {
-  agoText, amountText, beatenText, gainText, heroGain, monthOf, recordKey, recordRateText, recordTitle, recordTypeText, recordValueText,
+  agoText, amountText, beatenText, extraLine, gainText, heroGain, monthOf, perDayText, periodText, yearBestText, recordKey, recordRateText, recordTitle, recordTypeText, recordValueText,
 } from '../src/pages/records/recordsText.js'
-import type { AnyRecord, TextContext } from '../src/pages/records/recordsText.js'
+import type { ComparedRecord, TextContext } from '../src/pages/records/recordsText.js'
 import { plainText } from '../src/pages/detail/periodText.js'
-import { dayRecord, TODAY, workoutRecord } from './fixtures/allTime.js'
+import { dayRecord, periodTotal, TODAY, WEEK, workoutRecord } from './fixtures/allTime.js'
 
 const context = (language: 'en' | 'nl', today = TODAY): TextContext => ({ t: initI18n(language).t as unknown as Translate, language, today })
 const en = context('en')
 const nl = context('nl')
 /** As it reads, with its no-break spaces made plain. */
 const said = (text: string) => text.replaceAll('\u00a0', ' ')
-const day = (...args: Parameters<typeof dayRecord>): AnyRecord => ({ of: 'day', record: dayRecord(...args) })
-const workout = (...args: Parameters<typeof workoutRecord>): AnyRecord => ({ of: 'session', record: workoutRecord(...args) })
+const day = (...args: Parameters<typeof dayRecord>): ComparedRecord => ({ of: 'day', record: dayRecord(...args) })
+const workout = (...args: Parameters<typeof workoutRecord>): ComparedRecord => ({ of: 'session', record: workoutRecord(...args) })
 const marks = (...pairs: [string, number][]) => pairs.map(([localDate, value]) => ({ localDate, value }))
 
 describe('the words of a record', () => {
-  it.each<[string, AnyRecord, string, string]>([
+  it.each<[string, ComparedRecord, string, string]>([
     ['longest', workout('run', 'longest', marks(['2026-05-21', 3_200_000], ['2026-08-31', 3_231_000])), '31 s longer than in May', '31 s langer dan in mei'],
     ['furthest', workout('run', 'furthest', marks(['2025-12-19', 9_300], ['2026-05-21', 10_400])), '1.1 km further than in Dec 2025', '1,1 km verder dan in dec 2025'],
     ['a swim', workout('swim', 'furthest', marks(['2025-09-19', 800], ['2026-04-30', 2_000])), '1,200 m further than in Sep 2025', '1.200 m verder dan in sep 2025'],
@@ -107,6 +107,44 @@ describe('the words of a record', () => {
     expect([recordTitle(climb, en), recordTitle(climb, nl)]).toEqual(['Most climb, running', 'Meeste klim, hardlopen'])
     expect([recordTitle(steps, en), recordTitle(steps, nl)]).toEqual(['Steps, best day', 'Stappen, beste dag'])
     expect([recordKey(climb), recordKey(steps)]).toEqual(['run:most-climb', 'day:steps'])
+  })
+
+  it('says almost, else the best this year, else nothing', () => {
+    const record = marks(['2025-12-19', 1_547])
+    const almost = { localDate: '2026-05-21', value: 1_559, sessionId: 'a' }
+    const yearBest = { localDate: '2026-07-02', value: 1_560, sessionId: 'b' }
+    const both = workout('run', 'fastest-5k', record, { almost, yearBest })
+    expect([extraLine(both, en), extraLine(both, nl)].map((line) => said(line!))).toEqual(['Almost on May 21: 12 s off', 'Bijna op 21 mei: 12 s verschil'])
+    expect(said(yearBestText(both, en)!)).toBe('Best this year: 26:00, Jul 2')
+    const year = workout('run', 'fastest-5k', record, { yearBest })
+    expect([extraLine(year, en), extraLine(year, nl)].map((line) => said(line!))).toEqual(['Best this year: 26:00, Jul 2', 'Beste dit jaar: 26:00, 2 jul'])
+    const none = workout('run', 'fastest-5k', record)
+    expect([extraLine(none, en), yearBestText(none, en), extraLine({ of: 'period', record: WEEK }, en)]).toEqual([null, null, null])
+  })
+
+  it('says a near miss of last year with its year, in the unit of its record', () => {
+    const steps = day('steps', marks(['2025-11-01', 15_674]), { almost: { localDate: '2025-12-21', value: 15_623 } })
+    expect(said(extraLine(steps, en)!)).toBe('Almost on Dec 21, 2025: 51 steps off')
+    expect(said(extraLine(steps, nl)!)).toBe('Bijna op 21 dec 2025: 51 stappen verschil')
+    const distance = day('distance', marks(['2026-01-01', 12_100_000]), { almost: { localDate: '2026-08-13', value: 12_000_000 } })
+    expect(said(extraLine(distance, en)!)).toBe('Almost on Aug 13: 100 m off')
+  })
+
+  it('names a week by its days and a month by its name, with what it comes to a day', () => {
+    const month = periodTotal('distance', 'month', [{ from: '2025-08-01', to: '2025-08-31', value: 211_000_000, days: 31 }], { perDay: 6_806_000 })
+    expect([recordKey({ of: 'period', record: WEEK }), recordKey({ of: 'period', record: month })]).toEqual(['week:steps', 'month:distance'])
+    expect([en, nl].map((c) => recordTitle({ of: 'period', record: WEEK }, c))).toEqual(['Steps, best week', 'Stappen, beste week'])
+    expect([en, nl].map((c) => recordTitle({ of: 'period', record: month }, c))).toEqual(['Distance, best month', 'Afstand, beste maand'])
+    expect(said(recordValueText({ of: 'period', record: WEEK }, WEEK.value, en))).toBe('62,300 steps')
+    expect(said(recordValueText({ of: 'period', record: month }, month.value, nl))).toBe('211 km')
+    expect([en, nl].map((c) => said(periodText('week', WEEK, c)).replaceAll('\u2009', ' '))).toEqual(['Aug 31 – Sep 6, 2026', '31 aug – 6 sep 2026'])
+    expect([en, nl].map((c) => said(periodText('month', month, c)))).toEqual(['August 2025', 'augustus 2025'])
+    expect([en, nl].map((c) => said(perDayText(month, c)))).toEqual(['6.8 km a day', '6,8 km per dag'])
+  })
+
+  it('says "so far" while the week or month runs', () => {
+    expect([en, nl].map((c) => said(perDayText(WEEK, c)))).toEqual(['8,900 a day · so far', '8.900 per dag · tot nu toe'])
+    expect(said(perDayText({ ...WEEK, running: false }, en))).toBe('8,900 a day')
   })
 
   it('keeps every figure and its unit on one line', () => {

@@ -20,11 +20,11 @@ import { NewestRecord } from './records/NewestRecord.js'
 import { SportCard } from './records/SportCard.js'
 import type { Opened, OpenedAt } from './records/opened.js'
 import { recordKey } from './records/recordsText.js'
-import type { AnyRecord } from './records/recordsText.js'
+import type { ComparedRecord } from './records/recordsText.js'
 import { hasPace, sportsOf } from './records/sports.js'
 
 /** The record the server named the newest, from the lists it sent. */
-function newestOf({ newest, records, sessionRecords }: AllTime): AnyRecord | null {
+function newestOf({ newest, records, sessionRecords }: AllTime): ComparedRecord | null {
   if (newest === null) return null
   if (newest.of === 'day') {
     const record = records.find(({ metric }) => metric === newest.metric)
@@ -36,7 +36,8 @@ function newestOf({ newest, records, sessionRecords }: AllTime): AnyRecord | nul
 
 /** Whether what a panel hangs under is still on the page. */
 function stillThere(all: AllTime, { key, at }: NonNullable<Opened>): boolean {
-  if (at === 'tile' && all.records.some((record) => recordKey({ of: 'day', record }) === key)) return true
+  if (at === 'tile' && (all.records.some((record) => recordKey({ of: 'day', record }) === key)
+    || all.totals.some((record) => recordKey({ of: 'period', record }) === key))) return true
   const record = all.sessionRecords.find((each) => recordKey({ of: 'session', record: each }) === key)
   return record !== undefined && (at === 'tile' || hasPace(record.category, all.sessionRecords.filter(({ category }) => category === record.category)))
 }
@@ -100,7 +101,7 @@ export function Records() {
   return page(
     <>
       {newest !== null && <NewestRecord of={newest} today={today} />}
-      {all.records.length > 0 && <BestDays records={all.records} {...panels} />}
+      {all.records.length > 0 && <BestDays records={all.records} totals={all.totals} {...panels} />}
       {sportsOf(all.sessionRecords).map((sport) => <SportCard key={sport.category} {...sport} {...panels} />)}
       {eddington !== null && <EddingtonCard eddington={eddington} span={hasMilestones ? 6 : 12} />}
       {hasMilestones && <Milestones milestones={all.milestones} span={eddington === null ? 12 : 6} />}

@@ -16,6 +16,7 @@ describe('the Records read', () => {
     expectTypeOf<Named>().toExtend<Sent>()
     expectTypeOf<keyof Read['records'][number]>().toEqualTypeOf<keyof SentRecord>()
     expectTypeOf<keyof Read['sessionRecords'][number]>().toEqualTypeOf<keyof Sent['sessionRecords'][number]>()
+    expectTypeOf<keyof Read['totals'][number]>().toEqualTypeOf<keyof Sent['totals'][number]>()
     expectTypeOf<keyof Read>().toEqualTypeOf<keyof Sent>()
   })
 })

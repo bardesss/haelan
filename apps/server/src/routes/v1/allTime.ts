@@ -16,8 +16,9 @@ interface PersonParams { personId: string }
  * page, and four round trips for one screen is four chances to render it half built.
  *
  * The ETag is worth having even without polling. A record is not beaten often, but the body can also
- * change at the person's own midnight, when a record stops being new; otherwise a reader moving between pages re-validates
- * rather than re-downloading.
+ * change at the person's own midnight, when a record stops being new, a near miss gets too old, a week
+ * or month ends or a year begins; otherwise a reader moving between pages re-validates rather than
+ * re-downloading.
  */
 export function registerAllTimeRoutes(app: FastifyInstance): void {
   app.get<{ Params: PersonParams }>('/p/:personId/all-time', async (request, reply) => {

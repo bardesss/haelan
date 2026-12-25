@@ -1,8 +1,8 @@
-/** Every day as a thin bar, joined with its neighbours when there are more than fit. */
+/** Every day, week or month as a thin bar, joined with its neighbours when there are more than fit. */
 export interface RecordBars {
-  /** How many days each bar holds; the last may hold fewer. */
+  /** How many days, weeks or months each bar holds; the last may hold fewer. */
   size: number
-  /** The highest day of each bar, oldest first. */
+  /** The highest of each bar, oldest first. */
   values: number[]
   /** Index in `values` of the bar holding the record. */
   record: number

@@ -73,7 +73,7 @@ describe('PersonQuery isolation', () => {
     // reader that crossed between them would report bart's record on alice's page - visible
     // rather than plausible, which is what that setup is for.
     for (const [person, value] of [[alice, 1000], [bart, 9000]] as const) {
-      const { records, eddington } = person.allTime({ today: '2026-08-28' })
+      const { records, eddington, totals } = person.allTime({ today: '2026-08-28' })
       const first = { localDate: '2026-08-01', value }
       expect(records.find((r) => r.metric === 'steps')).toMatchObject({
         value,
@@ -82,6 +82,11 @@ describe('PersonQuery isolation', () => {
         bars: { values: Array.from({ length: 28 }, () => value) },
       })
       expect(eddington!.busiest).toEqual(Array.from({ length: 2 * (value / 1000) }, () => value))
+      // August starts on a Saturday, so its first week has two days.
+      expect(totals.map((t) => [t.range, t.value, t.bars.values])).toEqual([
+        ['week', 7 * value, [2 * value, 7 * value, 7 * value, 7 * value, 5 * value]],
+        ['month', 28 * value, [28 * value]],
+      ])
     }
   })
 
