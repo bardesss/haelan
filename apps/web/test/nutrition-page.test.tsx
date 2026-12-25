@@ -20,6 +20,7 @@ import {
   NUTRITION_ALL_PARTLY, NUTRITION_DAY, NUTRITION_MONTH, NUTRITION_NEVER, NUTRITION_NO_CALORIES, NUTRITION_NOTHING, NUTRITION_ONLY_DRINKS,
   NUTRITION_ONLY_DRINK_TODAY, NUTRITION_ONLY_FOOD, NUTRITION_ONLY_TODAY, NUTRITION_QUARTER,
 } from './fixtures/nutritionPeriod.js'
+import { expectFocusRoundTrip } from './noteDialog.js'
 import { flush } from './flush.js'
 import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
 
@@ -488,7 +489,7 @@ describe('the focus, through "Exclude the day or add a note"', () => {
     act(() => { annotate.focus(); annotate.click() })
     expect(dialog()).not.toBeNull()
     // Nothing under the dialog takes it meanwhile.
-    expect(document.activeElement).toBe(document.body)
+    expect(document.activeElement).toBe(dialog()!.querySelector('h2'))
   }
   const PLACES: [string, string, () => HTMLElement][] = [
     ['the calories', 'nutrition', () => barOf(HERO)!], ['the drinks', 'hydration', () => barOf(DRINKS)!], ['the food log', 'nutrition', () => rowOf(DAY)!],
@@ -501,6 +502,15 @@ describe('the focus, through "Exclude the day or add a note"', () => {
     act(() => { close.focus(); close.click() })
     expect(dialog()).toBeNull()
     expect(document.activeElement).toBe(opener())
+  })
+
+  it.each(PLACES)('comes back after a mouse or a finger too, from %s', async (_name, metric, opener) => {
+    await page({ period: NUTRITION_MONTH })
+    expectFocusRoundTrip(() => {
+      if (opener() === rowOf(DAY)) press(opener())
+      else tapBar(metric === 'nutrition' ? HERO_CHART : DRINKS_CHART, DAY)
+      act(() => { button('Exclude the day or add a note')!.click() })
+    }, () => (opener() === rowOf(DAY) ? opener() : opener().closest('.chart-keys')!.querySelector('[tabindex="0"]')))
   })
 
   it.each(PLACES)('comes back when the day is excluded, from %s', async (_name, metric, opener) => {

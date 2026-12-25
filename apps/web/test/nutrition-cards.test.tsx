@@ -60,7 +60,7 @@ const nothing = () => {}
 
 function drinksCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof Drinks>> = {}) {
   return <Drinks data={data} overrides={undefined} span={6} onOpen={nothing} panel={null}
-    today={{ isOpen: false, onOpen: nothing, onClose: nothing, dialogOpen: false }} {...props} />
+    today={{ isOpen: false, onOpen: nothing, onClose: nothing }} {...props} />
 }
 function nutrientsCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof MoreNutrients>> = {}) {
   return <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={6} expanded={false} onToggle={nothing} {...props} />

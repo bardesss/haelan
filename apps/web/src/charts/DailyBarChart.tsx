@@ -177,11 +177,12 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
   }
   // The same resolver for both, so a phone's control names the bar it opens.
   const { host, style, tap } = useChart(build, height, onOpen === null ? undefined : {
-    onClick: (event) => { const slot = slotAt(event); if (slot !== undefined) onOpen(slot.from) },
+    onClick: (event) => { const slot = slotAt(event); if (slot !== undefined) { setStoodOn(slot.from); onOpen(slot.from) } },
     describe: (event) => { const slot = slotAt(event); return slot === undefined ? undefined : slotName(slot) },
   })
 
-  // The bar the keyboard stands on, by its date so that it survives a refetch; the newest until it moves.
+  // The bar the keyboard stands on, by its date so that it survives a refetch; the newest until it moves
+  // or a bar is pressed, which is where the focus comes back to from what that opened.
   const [stoodOn, setStoodOn] = useState<string | null>(null)
   const reachable = opens ? slots.filter(canOpen) : []
   const current = reachable.find((slot) => slot.from === stoodOn) ?? reachable.at(-1)

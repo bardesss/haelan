@@ -366,7 +366,7 @@ a.segment { text-decoration: none; display: inline-block; }
    React anything - unlocks the page by the same declaration that locked it. The rail drawer takes
    this exact measure for the same reason. */
 html:has(dialog.period-sheet[open]), html:has(dialog.status-sheet[open]), html:has(dialog.cal-sheet[open]),
-html:has(dialog.log-sheet[open]) { overflow: hidden; }
+html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overflow: hidden; }
 
 .button, .icon-button { appearance: none; font: inherit; cursor: pointer; color: var(--text-secondary); border-radius: var(--radius-md); }
 .button { display: inline-flex; align-items: center; gap: 7px; font-size: var(--font-size-xs); padding: 6px 11px; background: var(--surface-card); border: 1px solid var(--border-subtle); }
@@ -1549,7 +1549,7 @@ button.week-bar-slot { cursor: pointer; }
    than the toggle while it is live, because it acts on the reader's data rather than showing them
    numbers they already have, and back to the toggle's weight once it has nothing to act on. */
 .chart-annotate { background: none; border: 0; padding: 2px 0; font-size: var(--font-size-micro); color: var(--text-secondary); cursor: pointer; text-align: left; }
-.chart-annotate:disabled { color: var(--text-faint); cursor: default; }
+.chart-annotate[aria-disabled='true'] { color: var(--text-faint); cursor: default; }
 
 /* The same accessible table, shown. A scroll box rather than a plain block for the reason
    ChartFigure's own comment gives: a table's used width is floored at its min-content width, so it
@@ -1694,17 +1694,18 @@ button.week-bar-slot { cursor: pointer; }
    surface-page rather than a flat black, the same device .surface-chosen and .setup-rail's own
    done state use, so the backdrop stays theme aware instead of hardcoding a value that only
    suits one of the two palettes. */
-.annotate-overlay {
-  position: fixed; inset: 0; z-index: 100;
-  background: color-mix(in srgb, var(--surface-page) 80%, transparent);
-  display: grid; place-items: center; padding: var(--space-4);
-}
 .annotate-panel {
+  margin: auto; padding: 0; color: inherit;
   background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  padding: var(--space-4); width: min(420px, 100%); max-height: 90vh; overflow-y: auto;
+  width: min(420px, calc(100% - 2 * var(--space-4))); max-width: none; max-height: 90vh; overflow-y: auto;
 }
+.annotate-panel::backdrop { background: color-mix(in srgb, var(--surface-page) 80%, transparent); }
+/* Its own box, so that a press on the padding is not a press on the backdrop. */
+.annotate-body { padding: var(--space-4); }
 .annotate-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .annotate-header h2 { font-size: var(--font-size-sm); margin: 0; font-weight: var(--weight-medium); }
+/* It takes the focus as the dialog opens, to be read out; there is nothing on it to press. */
+.annotate-header h2:focus { outline: none; }
 /* The applied:false report: the write is saved, only the re-derive has not caught up, which is
    not an error state and does not borrow form-error's negative tone. Reused as-is by
    OverrideList.tsx for the same report after a removal, not copied under a second name.

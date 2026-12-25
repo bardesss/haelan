@@ -147,7 +147,7 @@ describe('a tap on a chart', () => {
     mount(true)
     const control = annotateControl()
     expect(control).not.toBeNull()
-    expect(control!.disabled).toBe(true)
+    expect(control!.getAttribute('aria-disabled')).toBe('true')
     expect(control!.textContent).toContain('Tap a point')
   })
 
@@ -158,7 +158,7 @@ describe('a tap on a chart', () => {
     tapPoint(1)
     const control = annotateControl()
     expect(control).not.toBeNull()
-    expect(control!.disabled).toBe(false)
+    expect(control!.getAttribute('aria-disabled')).toBe('false')
     expect(control!.textContent).toContain('2026-09-02')
 
     act(() => { control!.click() })
@@ -177,21 +177,28 @@ describe('a tap on a chart', () => {
   //
   // useChart's reset keyed on `build` is the whole of what prevents that, and every other case in
   // this file passes with it deleted. Verified by deleting it: the other five stayed green and
-  // this one failed at `control.disabled`, still armed over a September day under a chart that had
+  // this one failed at the control's state, still armed over a September day under a chart that had
   // moved to October.
   it('forgets the tapped point when the chart is handed new data', () => {
     const clicks = mount(true)
     tapPoint(1)
     expect(annotateControl()!.textContent).toContain('2026-09-02')
 
+    // The focus a closed dialog gave back to it, which a disabled button would lose.
+    act(() => { annotateControl()!.focus() })
+
     // A new range: a fresh array, so a fresh `build`, which is how a data change reaches useChart
     // from every chart in the app.
     renderProbe(LATER_DAYS, clicks)
 
     const control = annotateControl()
-    expect(control!.disabled).toBe(true)
+    expect(control!.getAttribute('aria-disabled')).toBe('true')
     expect(control!.textContent).toContain('Tap a point')
     expect(control!.textContent).not.toContain('2026-09-02')
+    expect(control!.disabled).toBe(false)
+    expect(document.activeElement).toBe(control)
+    act(() => { control!.click() })
+    expect(clicks).toHaveLength(0)
 
     // And the selection that replaces it comes from the new data, not the old: proof the reset
     // cleared the stored event rather than only the label rendered from it.

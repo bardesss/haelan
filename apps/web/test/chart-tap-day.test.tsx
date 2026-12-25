@@ -117,7 +117,7 @@ describe('the day a weigh-in opens and the day its tooltip names', () => {
       expect(control().textContent).toContain('Jan 21')
       await press(at(shown === '' ? 300 : YEAR.indexOf(shown), 80_000)[0], 150)
       expect(tooltip()).toBe(shown === '' ? '' : pointName({ date: shown }, 'en'))
-      expect(control().disabled).toBe(true)
+      expect(control().getAttribute('aria-disabled')).toBe('true')
     })
 
   it('leaves the mark of an excluded day its own day', async () => {
@@ -164,7 +164,7 @@ describe('a tap that lands on no point', () => {
     await press(...at(1, 9))
     await press(...at(2, 9))
     expect(tooltip()).toBe('three')
-    expect(control().disabled).toBe(true)
+    expect(control().getAttribute('aria-disabled')).toBe('true')
   })
 
   it('chooses the reading nearest in time where the axis has no days', async () => {

@@ -11,6 +11,7 @@ import { I18nProvider } from '../src/i18n/index.js'
 import type { RecoveryPeriodData } from '../src/data/periodTypes.js'
 import { RECOVERY_PERIOD_MONTH, RECOVERY_PERIOD_YEAR } from './fixtures/recoveryPeriod.js'
 import { PERSON, WATCH, withQuery } from './sleepPageStub.js'
+import { chartNamed, expectFocusRoundTrip, pressDot } from './noteDialog.js'
 import { flush } from './flush.js'
 import { seriesPoint } from './metricCoverage.js'
 
@@ -21,7 +22,7 @@ const { sparklines } = vi.hoisted(() => ({ sparklines: new Map<string, Sparkline
 vi.mock('../src/charts/Sparkline.js', () => ({
   Sparkline: (props: SparklineProps) => {
     sparklines.set(props.label, props)
-    return <div data-sparkline={props.label} />
+    return <figure className="chart-figure" data-sparkline={props.label}><div role="img" aria-label={props.label} /></figure>
   },
 }))
 
@@ -303,6 +304,15 @@ describe('the Recovery page: the tap panel', () => {
 
   // HRV by the name the figure row and the stretch give it, and the band in lower case like every
   // other verdict on the page, in Dutch too.
+  it('gives the focus to the note dialog and back to the chart it came from', async () => {
+    await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH)
+    expectFocusRoundTrip(() => {
+      act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-01') })
+      act(() => { container!.querySelector<HTMLButtonElement>('.point-panel-actions .button')!.click() })
+    }, () => chartNamed(HERO))
+    expectFocusRoundTrip(() => pressDot(chartNamed('HRV'), () => sparklines.get('HRV')!.onPointClick!('2026-08-03')), () => chartNamed('HRV'))
+  })
+
   it('says the same day panel in Dutch, HRV by its short name', async () => {
     await renderAt(MONTH_URL, RECOVERY_PERIOD_MONTH, 'nl')
     act(() => { sparklines.get(HERO_NL)!.onPointClick!('2026-08-01') })

@@ -341,6 +341,8 @@ describe('opening a bar', () => {
     click({ componentType: 'series', dataIndex: 3 })
     click({ componentType: 'markLine', dataIndex: 0 })
     expect(onOpen.mock.calls).toEqual([['2026-12-04'], ['2026-12-11']])
+    // The keyboard goes on from the bar that was pressed.
+    expect(key()!.getAttribute('aria-label')).toContain('Dec 11')
     expect(tooltip(3)).toMatch(/<br\/>Show its figures$/)
     expect(tooltip(5)).toBe('')
   })

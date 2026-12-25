@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
 import { isOverrideChanged, useDayNote, useOnceClosed, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
@@ -7,6 +8,7 @@ import { usePresets } from '../data/useQuickLog.js'
 import { SEED_KINDS, kindLabel } from '../data/eventKinds.js'
 import { metricName } from '../data/metricName.js'
 import { formatLocalDate } from '../format.js'
+import { rememberOpener } from '../ui/focusReturn.js'
 
 /**
  * What a clicked point (or, for `session`, a whole workout) hands the panel, tagged by where it
@@ -83,6 +85,11 @@ function actionsFor(target: AnnotateTarget): readonly Action[] {
  * write saved but the re-derive has not caught up yet, the one state where closing would let a
  * reader walk away believing a number that has not moved. The panel stays open and says so
  * instead of closing on a write that only half finished.
+ *
+ * A <dialog> for the reasons PeriodSheet gives, opened as it mounts. The heading takes the focus, not
+ * the first field: a phone would lay its keyboard over the dialog, and the actions come before the
+ * fields. Closed by its own button or after a save it only unmounts, and the focus goes back once it
+ * has gone, since everything outside an open modal dialog is inert.
  */
 export function AnnotatePanel({ target, words, onClose }: {
   target: AnnotateTarget
@@ -143,7 +150,7 @@ export function AnnotatePanel({ target, words, onClose }: {
   const isReplaceable = target.scope === 'day_metric' && target.metric === 'nutrition'
   const [expected, setExpected] = useState(target.scope === 'day_metric' ? target.replaces ?? null : null)
   // The exclusion or correction that is saved.
-  const [saved, setSaved] = useState<{ action: 'exclude' | 'correct', reason: string } | null>(null)
+  const [saved, setSaved] = useState<{ action: 'exclude' | 'correct', reason: string, value: string | null } | null>(null)
   // Saved, with numbers that have not caught up.
   const [isLate, setIsLate] = useState(false)
   const [isRefused, setIsRefused] = useState(false)
@@ -169,7 +176,7 @@ export function AnnotatePanel({ target, words, onClose }: {
     if (isOverrideChanged(error)) setIsRefused(true)
   }
   const finish = (action: 'exclude' | 'correct', applied: boolean): void => {
-    setSaved({ action, reason })
+    setSaved({ action, reason, value: action === 'correct' ? correctedValue : null })
     setIsLate(!applied)
     setJustSaved({ closes: applied })
   }
@@ -187,6 +194,7 @@ export function AnnotatePanel({ target, words, onClose }: {
   }
 
   const segments = useRef<HTMLDivElement>(null)
+  const [saysUnsaved, setSaysUnsaved] = useState(false)
   const [justSaved, setJustSaved] = useState<{ closes: boolean } | null>(null)
   // Set once a save left text behind.
   const [hasMore, setHasMore] = useState<{ moved: boolean } | null>(null)
@@ -194,6 +202,7 @@ export function AnnotatePanel({ target, words, onClose }: {
   useEffect(() => {
     if (justSaved === null) return
     setJustSaved(null)
+    setSaysUnsaved(false)
     const next = [action, ...actions].find((candidate) => isLeft[candidate])
     if (next !== undefined) {
       setAction(next)
@@ -208,9 +217,74 @@ export function AnnotatePanel({ target, words, onClose }: {
     if (hasMore.moved || isLost) segments.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
   }, [hasMore])
 
+  const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [giveFocusBack] = useState(rememberOpener)
+  // Before the page's own effects, so none of them finds the focus on nothing meanwhile.
+  useLayoutEffect(() => {
+    const page = document.documentElement
+    // Opening stops the page's scrolling (app.css). Without the room its scrollbar took, everything
+    // behind would move sideways; a page that has none must not get that room either.
+    if (window.innerWidth > page.clientWidth) page.style.setProperty('scrollbar-gutter', 'stable')
+    if (dialog.current?.open === false) dialog.current.showModal()
+    heading.current?.focus({ preventScroll: true })
+  }, [])
+  useEffect(() => {
+    const element = dialog.current
+    return () => {
+      // Still on the page only when StrictMode runs its effects twice.
+      if (element?.isConnected === true) return
+      document.documentElement.style.removeProperty('scrollbar-gutter')
+      giveFocusBack()
+    }
+  }, [giveFocusBack])
+
+  // Text that closing the dialog without a save would lose, so also what can no longer be saved, and an
+  // event's times. Not what is stored already.
+  const isValueUnsaved = correctedValue !== '' && correctedValue !== saved?.value
+  const holdsText: Record<Action, boolean> = {
+    // The reason belongs to both, a value only to a correction.
+    exclude: isReasonLeft && !isValueUnsaved,
+    correct: isReasonLeft || isValueUnsaved,
+    note: noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== savedNote && noteDraft !== existingNote?.body,
+    event: `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== noon,
+  }
+  const lastTypedIn = useRef(action)
+  const hasUnsavedText = actions.some((candidate) => holdsText[candidate])
+
+  // Escape and a press outside belong to the text first, as in PresetEditor, but leave it as it is:
+  // this can be sentences, not one word. The focus stays put too: on the close button, the next space
+  // would lose the text after all.
+  const keepOpen = () => {
+    // Where the text is, since the line about it speaks of the button below. The action in view first.
+    const textAt = [action, lastTypedIn.current, ...actions].find((candidate) => holdsText[candidate])
+    // At once, as the field that has the focus can go with the action it belongs to.
+    flushSync(() => {
+      setSaysUnsaved(true)
+      if (textAt !== undefined) setAction(textAt)
+    })
+    if (document.activeElement === dialog.current || dialog.current?.contains(document.activeElement) !== true) heading.current?.focus({ preventScroll: true })
+  }
+  // On the document, as a press on the dialog's own ground can leave the focus on nothing. The key and not
+  // only the cancel it leads to: a browser lets a page refuse one cancel, and closes on the next.
+  useEffect(() => {
+    if (!hasUnsavedText) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      keepOpen()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
+
+  const saysHeld = saysUnsaved && hasUnsavedText && !busy
+
+  const pressedOutside = useRef(false)
+
   function submit(event: FormEvent): void {
     event.preventDefault()
-    if (!canSubmit) return
+    if (!canSubmit || busy) return
     setHasMore(null)
 
     // A day target is never offered either (actionsFor); the guard keeps one from writing anything.
@@ -290,20 +364,37 @@ export function AnnotatePanel({ target, words, onClose }: {
   }
 
   return (
-    <div className="annotate-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="annotate-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-      >
+    <dialog
+      ref={dialog}
+      className="annotate-panel"
+      aria-labelledby={titleId}
+      onClose={onClose}
+      // A phone's back gesture, which comes without a key. The second in a row closes regardless.
+      onCancel={(event) => {
+        if (!hasUnsavedText) return
+        event.preventDefault()
+        keepOpen()
+      }}
+      // A press outside does not take the focus out of the field.
+      onMouseDown={(event) => {
+        pressedOutside.current = event.target === dialog.current
+        if (pressedOutside.current) event.preventDefault()
+      }}
+      // Text selected by dragging past the edge ends in a click on the dialog too.
+      onMouseUp={(event) => { if (event.target !== dialog.current) pressedOutside.current = false }}
+      onClick={(event) => {
+        if (event.target !== dialog.current || !pressedOutside.current) return
+        if (hasUnsavedText) keepOpen()
+        else onClose()
+      }}
+    >
+      <div className="annotate-body">
         <div className="annotate-header">
           {/* A session target carries no metric to name - the workout page opens this panel for
               the session as a whole, not for one chart's reading - so annotate.title's own
               "{{metric}} on {{date}}" has nothing to fill its first slot with. sessionTitle is the
               separate copy that shape needs rather than a blank or a made-up metric name. */}
-          <h2 id={titleId}>
+          <h2 id={titleId} ref={heading} tabIndex={-1}>
             {target.scope === 'session'
               ? t('annotate.sessionTitle', { date, ...words })
               : target.scope === 'day'
@@ -322,7 +413,7 @@ export function AnnotatePanel({ target, words, onClose }: {
               type="button"
               className="segment"
               aria-pressed={candidate === action}
-              onClick={() => { setAction(candidate); setHasMore(null) }}
+              onClick={() => { setAction(candidate); setHasMore(null); setSaysUnsaved(false) }}
             >
               {actionLabel(candidate)}
             </button>
@@ -338,7 +429,7 @@ export function AnnotatePanel({ target, words, onClose }: {
           </p>
         )}
 
-        <form onSubmit={submit}>
+        <form onSubmit={submit} onChange={() => { lastTypedIn.current = action; setSaysUnsaved(false) }}>
           {(action === 'exclude' || action === 'correct') && (
             <label className="field">
               <span className="label">{t('annotate.reasonLabel')}</span>
@@ -409,14 +500,17 @@ export function AnnotatePanel({ target, words, onClose }: {
           )}
 
           <div role="status">
-            {hasMore !== null && isLeft[action] && <p className="annotate-note">{t('annotate.notYetSaved')}</p>}
+            {saysHeld
+              ? <p className="annotate-note">{isDone && (action === 'exclude' || action === 'correct') ? t('annotate.notSavedClose') : t('annotate.notSaved')}</p>
+              : hasMore !== null && isLeft[action] && <p className="annotate-note">{t('annotate.notYetSaved')}</p>}
             {saved !== null && isDone && !isRefused && !isLate && (action === 'exclude' || action === 'correct') && (
               <p className="annotate-note">{t(`annotate.saved.${saved.action}`)}</p>
             )}
           </div>
 
           <div className="form-actions">
-            <button type="submit" className="button button-primary" disabled={!canSubmit || busy}>
+            {/* Not disabled while busy: that takes the focus off it, and a save that fails would leave it on nothing. */}
+            <button type="submit" className="button button-primary" disabled={!canSubmit} aria-disabled={busy}>
               {busy ? t('annotate.saving') : actionLabel(action)}
             </button>
           </div>
@@ -424,6 +518,6 @@ export function AnnotatePanel({ target, words, onClose }: {
 
         {isLate && !isRefused && !(isFailed && mutation === writeOverride) && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
       </div>
-    </div>
+    </dialog>
   )
 }

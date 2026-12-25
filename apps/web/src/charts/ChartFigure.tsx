@@ -90,10 +90,11 @@ export function ChartFigure({ label, table, host, style, tap, tableToggle = true
           Disabled until a tap has landed, and labelled with what that tap chose. The label is the
           only confirmation of the selection that outlives the tooltip, so it names the point
           rather than the chart: a reader who taps one bar, scrolls, and comes back can read which
-          point this is about to open.
+          point this is about to open. aria-disabled, as a save closes the note dialog onto this
+          control and the read after it clears the tap: disabled, it would drop the focus.
         */}
         {tap && (
-          <button type="button" className="chart-annotate" disabled={tap.name === null} onClick={tap.annotate}>
+          <button type="button" className="chart-annotate" aria-disabled={tap.name === null} onClick={tap.annotate}>
             {tap.name === null ? tapWords?.idle ?? t('charts.annotate.idle')
               : tapWords?.named(tap.name) ?? t('charts.annotate.point', { point: tap.name })}
           </button>

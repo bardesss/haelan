@@ -660,7 +660,7 @@ describe('annotate wiring', () => {
       // dataIndex 1 is the week's second day, 2026-08-11: the same day the override above targets,
       // clicked through the chart rather than read off state a caller assembled by hand.
       act(() => { clickHeartRate({ componentType: 'series', dataIndex: 1 }) })
-      const containers = document.querySelectorAll('[role="dialog"]')
+      const containers = document.querySelectorAll('dialog[open]')
       expect(containers).toHaveLength(1)
       const dialogHtml = containers[0]!.innerHTML
       // annotate.title is "{{metric}} on {{date}}": this asserts the panel opened with the

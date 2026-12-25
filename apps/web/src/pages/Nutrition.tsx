@@ -94,7 +94,7 @@ export function Nutrition() {
   // So does a new read without the week, or a later one that has it would open it again by itself.
   if (open !== null && query.data !== undefined && opensWeek(query.data, open.at) && weekOf(query.data, open) === undefined) setOpened(null)
   const { forgetFailures, refreshing } = corrections
-  const rememberOpener = useFocusReturn(open !== null && !isRow(open.at), refreshing || annotateTarget !== null)
+  const rememberOpener = useFocusReturn(open !== null && !isRow(open.at), refreshing)
   const openAt = useCallback((from: string, at: OpenedAt) => {
     forgetFailures()
     rememberOpener()
@@ -143,12 +143,11 @@ export function Nutrition() {
         <Meals data={data} span={meals} />
         <Drinks data={data} overrides={overrides} span={drinks} onOpen={openFromDrinks}
           panel={open?.at === 'drinks' || open?.at === 'today' ? panel : null}
-          today={{ isOpen: open?.at === 'today', onOpen: openToday, onClose: close, dialogOpen: annotateTarget !== null }} />
+          today={{ isOpen: open?.at === 'today', onOpen: openToday, onClose: close }} />
         <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={nutrients}
           expanded={nutrientsExpanded} onToggle={toggleNutrients} />
         <FoodLog log={data.log} range={data.period.range} span={log} expanded={expanded} onToggle={toggle}
-          openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel}
-          dialogOpen={annotateTarget !== null} />
+          openDate={open?.at === 'log' ? open.from : null} onOpen={openFromLog} onClose={close} panel={panel} />
         <HowNutritionWorks method={data.method} />
       </div>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}

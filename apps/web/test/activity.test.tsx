@@ -11,6 +11,7 @@ import { ACTIVITY_PERIOD_EMPTY, ACTIVITY_PERIOD_MONTH, ACTIVITY_PERIOD_YEAR } fr
 import { withQuery } from './sleepPageStub.js'
 import { stubActivity } from './activityPageStub.js'
 import type { ActivityStub } from './activityPageStub.js'
+import { chartNamed, expectFocusRoundTrip } from './noteDialog.js'
 import { flush, pumpUntil } from './flush.js'
 import { seriesPoint } from './metricCoverage.js'
 
@@ -21,7 +22,7 @@ const { sparklines } = vi.hoisted(() => ({ sparklines: new Map<string, Sparkline
 vi.mock('../src/charts/Sparkline.js', () => ({
   Sparkline: (props: SparklineProps) => {
     sparklines.set(props.label, props)
-    return <div data-sparkline={props.label} />
+    return <figure className="chart-figure" data-sparkline={props.label}><div role="img" aria-label={props.label} /></figure>
   },
 }))
 
@@ -216,6 +217,14 @@ describe('the Activity page: the hero', () => {
     act(() => { panel.querySelector<HTMLButtonElement>('.point-panel-actions .button')!.click() })
     expect(container!.querySelector('.point-panel')).toBeNull()
     expect(document.querySelector('.annotate-panel')).not.toBeNull()
+  })
+
+  it('gives the focus to the note dialog and back to the chart it came from', async () => {
+    await renderAt(MONTH_URL, { period: ACTIVITY_PERIOD_MONTH })
+    expectFocusRoundTrip(() => {
+      act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-01') })
+      act(() => { container!.querySelector<HTMLButtonElement>('.point-panel-actions .button')!.click() })
+    }, () => chartNamed(HERO))
   })
 
   it('opens a week\'s panel on a year with its steps alone and nowhere to go', async () => {
