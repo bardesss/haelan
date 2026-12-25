@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslation } from '../../i18n/index.js'
+import { formatLocalDate } from '../../format.js'
 import type { Translate } from '../../format.js'
 import { useAnnotations, useRemoveEvent, useRemoveNote } from '../../data/useAnnotations.js'
 import type { AnnotationRange, StoredEvent, StoredNote } from '../../data/useAnnotations.js'
@@ -112,13 +113,14 @@ export function NotesList({ range }: { range: AnnotationRange }) {
               </thead>
               <tbody>
                 {rows.map((row) => {
+                  const date = formatLocalDate(row.localDate, i18n.language)
                   const isEvent = row.eventId !== null
                   const removing = isEvent
                     ? removeEvent.isPending && removeEvent.variables?.eventId === row.eventId
                     : removeNote.isPending && removeNote.variables?.localDate === row.localDate
                   return (
                     <tr key={row.id}>
-                      <td>{row.localDate}</td>
+                      <td>{date}</td>
                       <td>{row.kind ?? ''}</td>
                       <td>{row.text}</td>
                       <td className="notes-value">
@@ -127,8 +129,8 @@ export function NotesList({ range }: { range: AnnotationRange }) {
                       <td>
                         <button type="button" className="button"
                           aria-label={isEvent
-                            ? t('notes.removeAria', { kind: row.kind, date: row.localDate })
-                            : t('notes.removeNoteAria', { date: row.localDate })}
+                            ? t('notes.removeAria', { kind: row.kind, date })
+                            : t('notes.removeNoteAria', { date })}
                           disabled={removing}
                           onClick={() => (isEvent
                             ? removeEvent.mutate({ eventId: row.eventId! })

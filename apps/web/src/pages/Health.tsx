@@ -205,8 +205,8 @@ export function Health() {
             </Card>
           </>
         )}
-        <Spo2RangeCard from={controls.from} to={controls.to} source={source}
-          rangeDates={rangeDates} range={data.period.range} period={`${controls.from} ${t('common.to')} ${controls.to}`} periodWords={period}
+        <Spo2RangeCard from={controls.from} to={controls.to} historicalTo={controls.historicalTo} source={source}
+          rangeDates={rangeDates} range={data.period.range} period={formatLocalDateRange(controls.from, controls.to, language)} periodWords={period}
           annotations={spo2Marks.annotations} excluded={spo2Marks.excluded}
           onDayClick={(localDate) => onReading(SPO2, localDate)} span={12} />
         <AlsoMeasured other={data.other} />

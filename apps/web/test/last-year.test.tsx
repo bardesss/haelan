@@ -54,25 +54,25 @@ describe('the chart\'s channels for last year', () => {
 
   it('adds a last-year cell to each table row, before the note', () => {
     const rows = dayTableRows({
-      values: [100, null], labels: ['2026-08-01', '2026-08-02'], excluded: [], annotations: [],
+      values: [100, null], labels: ['2026-08-01', '2026-08-02'], names: ['Aug 1, 2026', 'Aug 2, 2026'], excluded: [], annotations: [],
       format, t, lastYear: [90, 80],
     })
-    expect(rows).toEqual([['2026-08-01', '100', '90', ''], ['2026-08-02', 'charts.absence.noReading', '80', '']])
+    expect(rows).toEqual([['Aug 1, 2026', '100', '90', ''], ['Aug 2, 2026', 'charts.absence.noReading', '80', '']])
   })
 
   it('leaves the table as it was without a comparison', () => {
-    const rows = dayTableRows({ values: [100], labels: ['2026-08-01'], excluded: [], annotations: [], format, t })
-    expect(rows).toEqual([['2026-08-01', '100', '']])
+    const rows = dayTableRows({ values: [100], labels: ['2026-08-01'], names: ['Aug 1, 2026'], excluded: [], annotations: [], format, t })
+    expect(rows).toEqual([['Aug 1, 2026', '100', '']])
   })
 
   // An exclusion is something the reader did to this year's day; it says nothing about last year's.
   it('says a year earlier in the tooltip, as no reading rather than excluded', () => {
     const base = {
-      values: [null], labels: ['2026-08-01'], excluded: ['2026-08-01'], annotations: [],
+      values: [null], labels: ['2026-08-01'], names: ['Aug 1, 2026'], excluded: ['2026-08-01'], annotations: [],
       marks: { atValue: [], atDate: [] }, trend: undefined, hasTrend: false, episodic: false, unit: 'Steps', format, t,
     }
     expect(dayTooltip({ ...base, lastYear: [null] }, { componentType: 'series', dataIndex: 0 }))
-      .toBe('2026-08-01<br/>Steps: charts.absence.excluded<br/>charts.columns.lastYear: charts.absence.noReading')
+      .toBe('Aug 1, 2026<br/>Steps: charts.absence.excluded<br/>charts.columns.lastYear: charts.absence.noReading')
     expect(dayTooltip(base, { componentType: 'series', dataIndex: 0 })).not.toContain('lastYear')
   })
 })

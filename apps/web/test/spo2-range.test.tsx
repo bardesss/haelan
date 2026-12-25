@@ -83,7 +83,7 @@ it('names the day, the interval and the reading count in its accessible table', 
     </I18nProvider>,
   )
   const table = html.match(/<table class="sr-only">[\s\S]*?<\/table>/)![0]
-  expect(table).toContain('2026-08-14')
+  expect(table).toContain('Aug 14, 2026')
   expect(table).toContain('96.4')
   // The exact cell, not `toContain('412')`: formatNumber(412, 0, ...) and formatMetricValue(412,
   // 'spo2', ...) (precision 1) both render a string that CONTAINS "412" ("412" and "412.0"), so a
@@ -92,7 +92,7 @@ it('names the day, the interval and the reading count in its accessible table', 
   // agg (packages/core/src/derive/metrics.ts, spo2's own `count`), never spo2's precision, and this
   // is the one place a precision mix-up between the two would actually go red.
   expect(table).toContain('<td>412</td>')
-  expect(table).toContain('2026-08-15')
+  expect(table).toContain('Aug 15, 2026')
 })
 
 describe('tooltip reading count', () => {
@@ -190,10 +190,10 @@ describe('points that are weeks', () => {
     })
     expect(container!.querySelector('thead th')!.textContent).toBe('Week')
     expect([...container!.querySelectorAll('tbody tr')].map((row) => row.firstElementChild!.textContent))
-      .toEqual(['2026-07-27 – 2026-08-02', '2026-08-03 – 2026-08-09'])
+      .toEqual(['Jul 27\u2009–\u2009Aug 2, 2026', 'Aug 3\u2009–\u20099, 2026'])
     const option = chartStubs.at(-1)!.setOption.mock.calls[0]![0] as { tooltip: { formatter: (p: unknown) => string } }
-    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 0 }])).toMatch(/^2026-07-27 – 2026-08-02<br\/>/)
-    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 1 }])).toBe('2026-08-03 – 2026-08-09<br/>no reading')
+    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 0 }])).toMatch(/^Jul 27\u2009–\u2009Aug 2, 2026<br\/>/)
+    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 1 }])).toBe('Aug 3\u2009–\u20099, 2026<br/>no reading')
   })
 
   it('prints the labels it is handed, and day numbers without them', () => {

@@ -68,7 +68,7 @@ export function PeriodHero({ label, figure, lead, noun, standout, caption, hint,
   const language = i18n.language
   const verdictId = useId()
   const captionId = useId()
-  const strip = useMemo(() => periodStripOf(figure), [figure])
+  const strip = useMemo(() => periodStripOf(figure, language), [figure, language])
   const points = figure.weekly ?? figure.daily
   // The good points' rings (Sparkline's pointMarks): the server's judged better, and nothing else.
   const marks = useMemo(() => points.map((point) => (point.judged === 'better' ? 'good' as const : undefined)), [points])
@@ -133,7 +133,7 @@ export function PeriodHero({ label, figure, lead, noun, standout, caption, hint,
         {strip !== null && (
           <div className="dash-lead-strip period-hero-strip">
             <BasisContext.Provider value={lead === undefined && verdict !== null ? verdictId : captionId}>
-              <Sparkline values={strip.values} labels={strip.labels} label={label} unit={label} metric={figure.metric}
+              <Sparkline values={strip.values} labels={strip.labels} names={strip.names} label={label} unit={label} metric={figure.metric}
                 formatValue={formatValue} baseline={band} bands={strip.bands} bandLabels={bandLabels}
                 pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} dotTones={lead === undefined} pointMarks={marks}
                 lastYear={strip.weekly ? undefined : lastYear} height={64} dots tableToggle={false} onPointClick={openAt} opensDay={opens} />

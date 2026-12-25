@@ -310,11 +310,11 @@ describe('what it is made of', () => {
 
   it('prints its table in kg, and says on a long range that the values are smoothed', () => {
     made()
-    expect(tableRows(1)[0]).toEqual(['2026-12-01', '25.3 kg', '25.5 kg', ''])
+    expect(tableRows(1)[0]).toEqual(['Dec 1, 2026', '25.3 kg', '25.5 kg', ''])
     expect(tableRows(1)).toHaveLength(MONTH.parts[1]!.points.length)
     made(MONTH.parts, 'year')
     expect(container.querySelectorAll('table')[1]!.querySelectorAll('th')[1]!.textContent).toBe('Body fat in kilograms, smoothed')
-    expect(tableRows(1)[0]).toEqual(['2026-12-01', '25.5 kg', ''])
+    expect(tableRows(1)[0]).toEqual(['Dec 1, 2026', '25.5 kg', ''])
   })
 
   it('keeps the readings from before a gap, and breaks the line there', () => {

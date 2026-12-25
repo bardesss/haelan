@@ -1,4 +1,5 @@
 import { tip } from './base.js'
+import { pointName } from './pointName.js'
 import type { DayRow } from '../fixtures/july.js'
 import { formatMetricValue } from '../format.js'
 import type { Translate } from '../format.js'
@@ -12,17 +13,16 @@ import type { Translate } from '../format.js'
 // "mean 90.18407633664866 bpm", on a template literal that also never called t() at all, so the
 // words around that number stayed English no matter what language the rest of the app was in.
 //
-// `heading` names the point when it is not one day: HeartRateRange's weeks on 3 months and Year
-// pass the week's span, so the tooltip and the table name it alike.
-export function hrTooltip(days: DayRow[], index: number | undefined, t: Translate, language: string, heading?: string): string {
-  const found = index === undefined ? undefined : days[index]
-  if (!found) return ''
-  const day = { ...found, date: heading ?? found.date }
-  if (!day.worn) return tip`${day.date}<br/>${t('charts.absence.notWorn')}`
+// A point is a day, or on 3 months and Year a week, which carries its last day in `to`.
+export function hrTooltip(days: readonly (DayRow & { to?: string })[], index: number | undefined, t: Translate, language: string): string {
+  const day = index === undefined ? undefined : days[index]
+  if (!day) return ''
+  const name = pointName(day, language)
+  if (!day.worn) return tip`${name}<br/>${t('charts.absence.notWorn')}`
   if (day.hrMean === null || day.hrMin === null || day.hrMax === null) {
     // Same word the accessible tables beside this chart already use for a day with nothing to
     // report, rather than a second synonym ("no data") this tooltip used to keep on its own.
-    return tip`${day.date}<br/>${t('charts.absence.noReading')}`
+    return tip`${name}<br/>${t('charts.absence.noReading')}`
   }
   const mean = formatMetricValue(day.hrMean, 'heart_rate', language, '')
   const min = formatMetricValue(day.hrMin, 'heart_rate', language, '')
@@ -32,5 +32,5 @@ export function hrTooltip(days: DayRow[], index: number | undefined, t: Translat
   // an explicit {{unit}} for exactly that reason - this file is heart_rate-only, so its own unit
   // never varies, but the template it shares no longer bakes one in.
   const unit = t('charts.units.bpm')
-  return tip`${day.date}<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}<br/>${t('charts.hrTooltip.range', { min, max, unit })}`
+  return tip`${name}<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}<br/>${t('charts.hrTooltip.range', { min, max, unit })}`
 }

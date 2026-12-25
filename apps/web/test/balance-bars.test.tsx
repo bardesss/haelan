@@ -174,20 +174,20 @@ describe('BalanceBars', () => {
   it('writes the hour as "u" in Dutch, on the axis and in the table', () => {
     const option = mount({}, 'nl')
     expect(option.yAxis.axisLabel!.formatter!(-105)).toBe('-1u 45m')
-    expect(tableRowFor('2026-08-12')![1]).toBe('-1u 45m')
+    expect(tableRowFor('12 aug 2026')![1]).toBe('-1u 45m')
   })
 
   it('states a signed balance per readable night in its accessible table', () => {
     mount()
-    expect(tableRowFor('2026-08-10')).toEqual(['2026-08-10', '0h 45m', ''])
-    expect(tableRowFor('2026-08-12')).toEqual(['2026-08-12', '-1h 45m', ''])
+    expect(tableRowFor('Aug 10, 2026')).toEqual(['Aug 10, 2026', '0h 45m', ''])
+    expect(tableRowFor('Aug 12, 2026')).toEqual(['Aug 12, 2026', '-1h 45m', ''])
   })
 
   // Absent is never a zero. A night with no reading is a cell the table names rather than a row it
   // drops or a value it invents, which is the same rule the card's own headline obeys.
   it('states no reading for a silent night rather than a balance of zero', () => {
     mount()
-    const row = tableRowFor('2026-08-11')
+    const row = tableRowFor('Aug 11, 2026')
     expect(row).toBeDefined()
     expect(row![1]).toBe('no reading')
     expect(row![1]).not.toMatch(/^(0h 00m|0m)$/)
@@ -198,7 +198,7 @@ describe('BalanceBars', () => {
   // where it is drawn by position, so the two channels agree instead of one showing a silent gap.
   it('names an excluded night in the table and marks it on the canvas', () => {
     const option = mount({ excluded: ['2026-08-11'] })
-    expect(tableRowFor('2026-08-11')![1]).toBe('excluded')
+    expect(tableRowFor('Aug 11, 2026')![1]).toBe('excluded')
     // The excluded day's own mark, then the zero line last.
     expect(option.series[0]!.markLine!.data).toHaveLength(2)
   })
@@ -206,7 +206,7 @@ describe('BalanceBars', () => {
   it('keeps a note on the canvas and in the table', () => {
     const option = mount({ annotations: [{ date: '2026-08-13', text: 'travelling' }] })
     expect(option.series[0]!.markLine!.data).toHaveLength(2)
-    expect(tableRowFor('2026-08-13')![2]).toBe('travelling')
+    expect(tableRowFor('Aug 13, 2026')![2]).toBe('travelling')
   })
 
   it('thins the date labels by the point count', () => {

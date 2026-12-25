@@ -208,8 +208,8 @@
       "basisNoBaseline": "{{lines}} · nog geen gebruikelijk bereik",
       "basisBaselinePending": "{{lines}} · je gebruikelijke bereik wordt nog geladen",
       "basisBaselineUnknown": "{{lines}} · je gebruikelijke bereik kon niet worden gelezen, dus er is geen band",
-      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de hartslag in {{period}}",
-      "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de hartslag in {{period}}",
+      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de hartslag, {{period}}",
+      "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de hartslag, {{period}}",
       "toggleWeekly": {
         "hide": "Weekbereik verbergen",
         "show": "Weekbereik tonen"
@@ -288,7 +288,7 @@
     "title": "Gezondheid",
     "spo2Range": {
       "label": "Zuurstofsaturatiebereik",
-      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
+      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de zuurstofsaturatie, {{period}}"
     },
     "period": {
       "hero": "Waarden buiten je gebruikelijke bereik",
@@ -339,7 +339,7 @@
         },
         "readings_one": "{{amount}} meting",
         "readings_other": "{{amount}} metingen",
-        "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
+        "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de zuurstofsaturatie, {{period}}"
       }
     },
     "events": {
@@ -1310,7 +1310,8 @@
       "source": "Bron",
       "lastYear": "Vorig jaar",
       "trend": "Trend",
-      "week": "Week"
+      "week": "Week",
+      "month": "Maand"
     },
     "weekday": {
       "mon": "Ma",

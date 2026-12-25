@@ -53,9 +53,9 @@ export function PeriodFigureRows({ figures, labelOf, noun, max, side = false, ba
   const rows = useMemo(() => figures.flatMap((figure) => {
     if (figure.value === null) return []
     const label = labelOf(figure.metric)
-    const drawn = bars ? null : periodStripOf(figure)
+    const drawn = bars ? null : periodStripOf(figure, language)
     const strip: FigureRowStrip | undefined = drawn === null ? undefined : {
-      values: drawn.values, labels: drawn.labels, bands: drawn.bands,
+      values: drawn.values, labels: drawn.labels, names: drawn.names, bands: drawn.bands,
       pointStandings: drawn.pointStandings, pointJudged: drawn.pointJudged, metric: figure.metric, unit: label,
       formatValue: (value, absent) => (value === null ? absent : formatFigureValue(figure, value, language, t)),
       ...(onDayClick === undefined || drawn.weekly ? {} : { onPointClick: (localDate: string) => onDayClick(figure.metric, localDate) }),

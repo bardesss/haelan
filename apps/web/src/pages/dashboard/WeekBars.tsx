@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from '../../i18n/index.js'
 import { dayTooltipLines } from '../../charts/dayTooltip.js'
+import { formatLocalDate } from '../../format.js'
 import { formatLongDate } from './glanceText.js'
 
 const TONE_CLASS = { steps: 'week-bars is-steps', active: 'week-bars is-active', sleep: 'week-bars is-sleep' }
@@ -85,7 +86,7 @@ export function WeekBars({ values, dates, tone, label, line, language, format, c
         // reader announces on focus; reading it twice would say the day twice.
         <div ref={tipRef} className={place?.below ? 'week-bar-tip is-below' : 'week-bar-tip'} role="tooltip" aria-hidden="true"
           style={{ left: place?.left ?? 0, visibility: place === null ? 'hidden' : undefined }}>
-          {[...dayTooltipLines(shownDate, line, format(shownValue), t), ...(opens(shownDate) ? [t('glance.openDay')] : [])]
+          {[...dayTooltipLines(formatLocalDate(shownDate, language), line, format(shownValue), t), ...(opens(shownDate) ? [t('glance.openDay')] : [])]
             .map((text, i) => <Fragment key={i}>{i > 0 && <br />}{text}</Fragment>)}
         </div>
       )}

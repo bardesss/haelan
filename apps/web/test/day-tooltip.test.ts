@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { dayTooltip, notedTooltipPosition } from '../src/charts/dayTooltip.js'
+import { dayTooltip } from '../src/charts/dayTooltip.js'
+import { onScreenPosition } from '../src/charts/tooltipPosition.js'
 import type { DayTooltipInput } from '../src/charts/dayTooltip.js'
 import { dayMarks } from '../src/charts/base.js'
 import { formatMetricValue } from '../src/format.js'
@@ -22,6 +23,7 @@ const t: Translate = (key: string, options?: Record<string, unknown>) => {
 }
 
 const labels = ['2026-08-10', '2026-08-11', '2026-08-12', '2026-08-13', '2026-08-14']
+const names = ['Aug 10, 2026', 'Aug 11, 2026', 'Aug 12, 2026', 'Aug 13, 2026', 'Aug 14, 2026']
 const values = [9000, null, 8600, null, null]
 const excluded = ['2026-08-13']
 const annotations = [{ date: '2026-08-11', text: 'travelling' }, { date: '2026-08-11', text: 'ill' }]
@@ -32,7 +34,7 @@ const marks = dayMarks({ dates: labels, values, excluded, annotations, excludedT
 
 function input(overrides: Partial<DayTooltipInput> = {}): DayTooltipInput {
   return {
-    values, labels, excluded, annotations, marks,
+    values, labels, names, excluded, annotations, marks,
     trend: undefined,
     hasTrend: false,
     episodic: false,
@@ -46,7 +48,7 @@ function input(overrides: Partial<DayTooltipInput> = {}): DayTooltipInput {
 describe('the sparkline tooltip', () => {
   it('names the day and the value, labelled by the same header the table column carries', () => {
     expect(dayTooltip(input(), { componentType: 'series', dataIndex: 0 }))
-      .toBe('2026-08-10<br/>Steps: 9,000')
+      .toBe('Aug 10, 2026<br/>Steps: 9,000')
   })
 
   // Said on a line of its own, after the value it is about and before the lines beside it, and
@@ -54,13 +56,13 @@ describe('the sparkline tooltip', () => {
   it("puts a point's own note on a line after its value, and on no other point", () => {
     const pointNotes = [undefined, undefined, 'estimated <b>']
     const noted = dayTooltip(input({ pointNotes, hasTrend: true, trend: [9000, null, 8700, null, null] }), { componentType: 'series', dataIndex: 2 })
-    expect(noted.replace(/<span[^>]*>/, '<span>')).toBe('2026-08-12<br/>Steps: 8,600<br/><span>estimated &lt;b&gt;</span><br/>Trend: 8,700')
-    expect(dayTooltip(input({ pointNotes }), { componentType: 'series', dataIndex: 0 })).toBe('2026-08-10<br/>Steps: 9,000')
+    expect(noted.replace(/<span[^>]*>/, '<span>')).toBe('Aug 12, 2026<br/>Steps: 8,600<br/><span>estimated &lt;b&gt;</span><br/>Trend: 8,700')
+    expect(dayTooltip(input({ pointNotes }), { componentType: 'series', dataIndex: 0 })).toBe('Aug 10, 2026<br/>Steps: 9,000')
   })
 
   it('says no reading for a silent day rather than printing the literal null', () => {
     const text = dayTooltip(input(), { componentType: 'series', dataIndex: 1 })
-    expect(text).toBe('2026-08-11<br/>Steps: no reading')
+    expect(text).toBe('Aug 11, 2026<br/>Steps: no reading')
     expect(text).not.toContain('null')
   })
 
@@ -68,7 +70,7 @@ describe('the sparkline tooltip', () => {
   // never reported. The same distinction the accessible table draws one element away.
   it('says excluded, not no reading, for a day the reader excluded', () => {
     expect(dayTooltip(input(), { componentType: 'series', dataIndex: 3 }))
-      .toBe('2026-08-13<br/>Steps: excluded')
+      .toBe('Aug 13, 2026<br/>Steps: excluded')
   })
 
   // The mark trap: a markPoint/markLine dataIndex counts into marks.atValue/marks.atDate and never
@@ -76,7 +78,7 @@ describe('the sparkline tooltip', () => {
   // here, index 0, a completely different day from the one being hovered.
   it('resolves a markLine through marks.atDate, not through the values array', () => {
     expect(dayTooltip(input(), { componentType: 'markLine', dataIndex: 0 }))
-      .toBe('2026-08-11<br/>travelling, ill')
+      .toBe('Aug 11, 2026<br/>travelling, ill')
   })
 
   it('resolves a markPoint through marks.atValue and names the exclusion', () => {
@@ -85,7 +87,7 @@ describe('the sparkline tooltip', () => {
       annotations: [], excludedText: 'excluded',
     })
     expect(dayTooltip(input({ marks: stillPlotted }), { componentType: 'markPoint', dataIndex: 0 }))
-      .toBe('2026-08-13<br/>excluded')
+      .toBe('Aug 13, 2026<br/>excluded')
   })
 
   // Weight is taken by hand, so a day nobody weighed in is not a gap in the data, and the table
@@ -101,12 +103,12 @@ describe('the sparkline tooltip', () => {
   // denies the one day the reader actually touched.
   it('keeps the readout under episodic for a day that was excluded', () => {
     expect(dayTooltip(input({ episodic: true }), { componentType: 'series', dataIndex: 3 }))
-      .toBe('2026-08-13<br/>Steps: excluded')
+      .toBe('Aug 13, 2026<br/>Steps: excluded')
   })
 
   it('keeps the readout under episodic for a day that was annotated', () => {
     expect(dayTooltip(input({ episodic: true }), { componentType: 'series', dataIndex: 1 }))
-      .toBe('2026-08-11<br/>Steps: no reading')
+      .toBe('Aug 11, 2026<br/>Steps: no reading')
   })
 
   // The defect this project has already shipped once, in the table: Activity's distance plots raw
@@ -120,13 +122,13 @@ describe('the sparkline tooltip', () => {
       format: (value, absent) => value === null ? absent : `${(value / 1_000_000).toFixed(1)}`,
     })
     expect(dayTooltip(km, { componentType: 'series', dataIndex: 0 }))
-      .toBe('2026-08-10<br/>Distance in kilometers: 5.2')
+      .toBe('Aug 10, 2026<br/>Distance in kilometers: 5.2')
   })
 
   it('reports the trend on its own line, under the same name the table column carries', () => {
     const withTrend = input({ trend: [8800, null, 8700, null, null], hasTrend: true })
     expect(dayTooltip(withTrend, { componentType: 'series', dataIndex: 0 }))
-      .toBe('2026-08-10<br/>Steps: 9,000<br/>Trend: 8,800')
+      .toBe('Aug 10, 2026<br/>Steps: 9,000<br/>Trend: 8,800')
   })
 
   // A caller that says more about a day than its value (the Health page's "4 of 5") looks the day up by
@@ -134,7 +136,7 @@ describe('the sparkline tooltip', () => {
   it('hands the formatter the index with the day\'s own reading alone', () => {
     const indexed = input({ trend: [8800, null, 8700, null, null], hasTrend: true, format: (value, _absent, index) => `${value} at ${index}` })
     expect(dayTooltip(indexed, { componentType: 'series', dataIndex: 2 }))
-      .toBe('2026-08-12<br/>Steps: 8600 at 2<br/>Trend: 8700 at undefined')
+      .toBe('Aug 12, 2026<br/>Steps: 8600 at 2<br/>Trend: 8700 at undefined')
   })
 
   it('renders nothing for an index that is not a day', () => {
@@ -148,15 +150,15 @@ describe('the sparkline tooltip', () => {
     const shoutingT: Translate = (key: string, options?: Record<string, unknown>) =>
       (options ? t(key, options) : t(key)).toUpperCase()
     expect(dayTooltip(input({ t: shoutingT }), { componentType: 'series', dataIndex: 1 }))
-      .toBe('2026-08-11<br/>STEPS: NO READING')
+      .toBe('Aug 11, 2026<br/>STEPS: NO READING')
   })
 })
 
 // echarts places a tooltip by the chart's own width, and a figure row's strip on a phone is narrower
-// than a sentence: left to itself it flips to the far side of the finger and off the screen.
-describe('where a tooltip with a note goes', () => {
+// than a sentence or a week's dates: left to itself it flips to the far side of the finger and off the screen.
+describe('where a tooltip goes', () => {
   // A 160px strip whose left edge is 40px into a 375px screen, and a tooltip 180px wide.
-  const at = (x: number, o: { left?: number, screen?: number, chart?: number } = {}) => notedTooltipPosition({
+  const at = (x: number, o: { left?: number, screen?: number, chart?: number } = {}) => onScreenPosition({
     point: [x, 15], content: [180, 90], view: [o.chart ?? 160, 30], chartLeft: o.left ?? 40, screenWidth: o.screen ?? 375,
   })
 
