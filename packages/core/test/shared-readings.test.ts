@@ -551,6 +551,12 @@ describe('a row that names an answer which cannot be read any more', () => {
 
 describe('a server clock that was ahead and is corrected', () => {
   const DAY_MS = 24 * 3_600_000
+  /** Also without the order the archive notes, which it lacks for a deletion from before 2.27.0. */
+  const rebuildEqualsLive = () => {
+    h.expectRebuildEqualsLive()
+    h.forgetOrder()
+    h.expectRebuildEqualsLive()
+  }
 
   it('heart rate: a record that was deleted and restored, and then more of its parts', () => {
     open('heart-rate')
@@ -562,7 +568,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.upload([['a', { at: minute(2), value: 62 }]])
     h.upload([['a', { at: minute(3), value: 63 }], ['a', { at: minute(0), value: 70 }]])
     expect(h.readings()).toEqual([[0, 70], [2, 62], [3, 63]].map(([i, value]) => `0 2026-08-17T06:0${i} ${value}`))
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   it('weight: an entry that was deleted and restored, and then moved', () => {
@@ -574,7 +580,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.moveClock(-DAY_MS)
     h.upload([['a', { at: TUESDAY, value: 81_000 }]])
     expect(h.readings()).toEqual(['0 2026-08-18T06:00 81000'])
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   it('a deletion after the correction does not count as one from before it', () => {
@@ -589,7 +595,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.upload([['a', { at: minute(3), value: 63 }]])
     h.upload([[null, { at: minute(0), value: 64 }]])
     expect(h.readings()).toEqual([[0, 64], [2, 62], [3, 63]].map(([i, value]) => `0 2026-08-17T06:0${i} ${value}`))
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   // Nothing came back here, so no row says that a deletion was ended.
@@ -606,7 +612,7 @@ describe('a server clock that was ahead and is corrected', () => {
     if (when === 'after') h.phoneDeletes('a')
     await h.sync()
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
     const rows = h.archivedRows()
     await h.sync()
     expect(h.archivedRows()).toBe(rows)
@@ -623,7 +629,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.googleHasUnnamed({ at: MONDAY, value: 60 })
     await h.sync()
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 81'])
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   it('the last value under the corrected clock stays the last', () => {
@@ -632,7 +638,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.upload([['a', { at: MONDAY, value: 80_000 }]])
     h.moveClock(-DAY_MS)
     h.upload([['a', { at: MONDAY, value: 81_000 }]])
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   it('a clock that was behind and is corrected', async () => {
@@ -645,7 +651,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.moveClock(DAY_MS)
     await h.sync()
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   // Its time comes round again. Nothing names the record since, so the first of the two places counts.
@@ -660,7 +666,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.moveClock(2 * DAY_MS)
     h.upload([['b', { at: minute(1), value: 61 }]])
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 61'])
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   // Its time also fits between the answers from before the clock went ahead, when the record was not
@@ -678,7 +684,7 @@ describe('a server clock that was ahead and is corrected', () => {
     h.phoneDeletes('a')
     await h.sync()
     expect(h.readings()).toEqual([[1, 61], [2, 80], [3, 63]].map(([i, value]) => `0 2026-08-17T06:0${i} ${value}`))
-    h.expectRebuildEqualsLive()
+    rebuildEqualsLive()
   })
 
   // The minute is Google's by then, and it still has it.
@@ -693,6 +699,80 @@ describe('a server clock that was ahead and is corrected', () => {
     h.moveClock(-DAY_MS)
     await h.sync()
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 61'])
+    rebuildEqualsLive()
+  })
+})
+
+describe('a deletion whose time does not say where it belongs', () => {
+  const HOUR_MS = 3_600_000
+
+  it('while Google is answering', async () => {
+    open('heart-rate')
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync(undefined, () => h.phoneDeletes('a'))
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('between two pages of an answer, of which the last is not archived again', async () => {
+    open('heart-rate')
+    h.google.pageSize = 1
+    h.googleHasUnnamed({ at: minute(0), value: 60 })
+    h.googleHasUnnamed({ at: minute(1), value: 61 })
+    await h.sync()
+    h.googleDeletesUnnamed()
+    h.googleHasUnnamed({ at: minute(0), value: 70 })
+    h.googleHasUnnamed({ at: minute(1), value: 61 })
+    h.upload([['a', { at: minute(0), value: 60 }]])
+    let pages = 0
+    await h.sync(undefined, () => { if (++pages === 2) h.phoneDeletes('a') })
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 70', '0 2026-08-17T06:01 61'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('in a time ahead, with nothing archived between the two corrections', async () => {
+    open('heart-rate')
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    h.moveClock(24 * HOUR_MS)
+    h.phoneDeletes('a')
+    h.moveClock(-24 * HOUR_MS)
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
+    h.expectRebuildEqualsLive()
+  })
+
+  // The sync moves the clock ten minutes on, so in the archive it went back by less than a slow answer.
+  it('just before a small correction', async () => {
+    open('heart-rate')
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync()
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    h.phoneDeletes('a')
+    h.moveClock(-18 * 60_000)
+    await h.sync()
+    // By now it is later than the deletion again.
+    h.moveClock(10 * 60_000)
+    h.upload([['b', { at: minute(1), value: 61 }]])
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60', '0 2026-08-17T06:01 61'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('goes on when the last row of the archive is damaged', () => {
+    open('weight')
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    h.db.update(rawPayloads).set({ requestParams: 'no json' }).run()
+    h.phoneDeletes('a')
+    expect(h.readings()).toEqual([])
+  })
+
+  it('after a refused request, whose row a rebuild does not read', async () => {
+    open('heart-rate')
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync('2026-08-15', () => h.phoneDeletes('a'))
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
     h.expectRebuildEqualsLive()
   })
 })

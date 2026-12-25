@@ -16,7 +16,8 @@ import type { Deletion } from '../store/companionRecords.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { namesIn } from '../sync/runJob.ts'
-import { inReplayOrder } from './answerOrder.ts'
+import { archiveOrder, inReplayOrder } from './answerOrder.ts'
+import type { ArchiveOrder } from './answerOrder.ts'
 import { DeletionReplay } from './deletionReplay.ts'
 import type { ReplayedAnswer } from './deletionReplay.ts'
 import { isFatalRebuildError } from './fatalError.ts'
@@ -267,7 +268,8 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   // timezone change gives the same date different bounds. The sync wrote them as they
   // arrived, so the last upsert onto a minute has to come from the last one here too. inReplayOrder
   // says why the fetch time does not tell which that was.
-  const payloads = inReplayOrder(input.payloads)
+  const order = archiveOrder(input.payloads)
+  const payloads = inReplayOrder(input.payloads, order)
   const position = new Map(payloads.map((payload, index) => [payload.id, index]))
   // Memoized per answer: withLeadingPages scans a window's pages backwards once per leading page
   // it looks for, and each uncached answer is a body read, a gunzip and a JSON parse.
@@ -290,14 +292,15 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   const plan = planUnits(groupIntoWindows(payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
-  const deletions = new DeletionReplay(tx, input.personId, endedDeletions(input, plan.units), keys, input.nowMs)
+  const deletions = new DeletionReplay(tx, {
+    personId: input.personId, answers: endedDeletions(input, plan.units, order), deletedAt: order.deletedAt, keys, nowMs: input.nowMs,
+  })
   const replaced = replacedUnits(input, plan.units, deletions)
   // One for the whole replay, since it holds the statements it prepares.
   const records = new CompanionRecords(tx)
   for (const [index, planned] of plan.units.entries()) {
-    // At the first page's time, which is what the units are ordered on. Outside the unit's savepoint,
-    // so a tombstone's deletion holds whether or not the unit goes in. Those a page ended are only
-    // here when the page can be replayed, see endedDeletions.
+    // Outside the unit's savepoint, so a tombstone's deletion holds whether or not the unit goes in.
+    // Those a page ended are only here when the page can be replayed, see endedDeletions.
     deletions.before(index)
     if (replaced.has(index)) continue
     // planUnits only plans a unit for a type the catalogue still describes.
@@ -714,7 +717,9 @@ function planUnits(
  * deletions count only when that works and the page still names the record. Few pages have a note.
  * A page that maps but whose rows the database refuses is not caught here.
  */
-function endedDeletions(input: ReplayInput, units: readonly ReplayUnit[]): ReplayedAnswer[] {
+function endedDeletions(
+  input: ReplayInput, units: readonly ReplayUnit[], { writtenAt }: ArchiveOrder,
+): ReplayedAnswer[] {
   // A page can be in more than one unit, and is written first in the first.
   const seen = new Set<string>()
   // By answer and not by unit: one that came again many times is read once.
@@ -727,7 +732,8 @@ function endedDeletions(input: ReplayInput, units: readonly ReplayUnit[]): Repla
     })
     const names = noted.length > 0 ? namesOfReplayable(input, unit) : undefined
     return {
-      dataType: unit.dataType, fetchedAtMs: unit.pages[0]!.fetchedAtMs, ended: noted.filter((d) => names!.has(d.recordId)),
+      dataType: unit.dataType, fetchedAtMs: unit.pages[0]!.fetchedAtMs, writtenAt: writtenAt(unit.pages[0]!),
+      ended: noted.filter((d) => names!.has(d.recordId)),
       names: () => {
         const key = answerKeyOf(unit)
         const known = read.get(key) ?? new Set(namesOn(input, unit))

@@ -211,12 +211,17 @@ export function openHousehold(
       expect(report.failures).toEqual([])
       return report.people[0]!
     },
+    /** Takes out of the archive where each deletion belongs, which 2.26.0 did not note. */
+    forgetOrder() {
+      db.$client.prepare("update raw_payloads set request_params = json_remove(request_params, '$.deletedAfter') where person_id = ?").run(personId)
+    },
     /**
      * Leaves the archive as a version before 2.27.0 would have: no answer that came again has a row, no
      * row says which deletions it ended, and a reading of Google has no link.
      */
     asBefore227() {
       const client = db.$client
+      h.forgetOrder()
       client.prepare(`update samples set raw_payload_ref = null where raw_payload_ref in (
         select ref from raw_payloads where person_id = ? and json_extract(request_params, '$.repeats') is not null)`).run(personId)
       client.prepare("delete from raw_payloads where person_id = ? and json_extract(request_params, '$.repeats') is not null").run(personId)

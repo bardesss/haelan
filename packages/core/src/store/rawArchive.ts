@@ -94,6 +94,20 @@ export const ANSWERED_AT = sql<number>`coalesce(
  */
 const NEXT_REF = sql<number>`(select coalesce(max(rowid), 0) + 1 from ${rawPayloads})`
 
+/**
+ * The times of the deletions that came after a row was stored and before the next one was, first to
+ * last (`requestParams.deletedAfter`). See RawArchive.noteDeletion.
+ */
+export function deletedAfter(requestParams: string): number[] {
+  if (!requestParams.includes('"deletedAfter"')) return []
+  try {
+    const { deletedAfter: times } = JSON.parse(requestParams) as { deletedAfter?: unknown }
+    return Array.isArray(times) ? times as number[] : []
+  } catch {
+    return []
+  }
+}
+
 /** What a row that repeats another one holds itself. See RawArchive.repeat. */
 const NO_POINTS = '{"dataPoints":[]}'
 
@@ -281,8 +295,8 @@ export class RawArchive {
     if (!row) throw new ConfigError(`raw payload ${input.payloadId} not found for person ${input.personId}`)
     const id = randomUUID()
     const { ref: _, ...answer } = row
-    // Those deletions ended at the row that is copied.
-    const { lifted: __, answeredAtMs = row.fetchedAtMs, ...requestParams } =
+    // Those deletions ended at the row that is copied, and the others came after that one.
+    const { lifted: __, deletedAfter: ___, answeredAtMs = row.fetchedAtMs, ...requestParams } =
       JSON.parse(row.requestParams) as Record<string, unknown>
     this.#db.insert(rawPayloads).values({
       ...answer, id, fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
@@ -322,6 +336,22 @@ export class RawArchive {
     const bodyHash = holder === row.id ? row.bodyHash
       : this.#db.select({ bodyHash: rawPayloads.bodyHash }).from(rawPayloads).where(eq(rawPayloads.id, holder)).get()?.bodyHash
     return bodyHash?.split(':')[0]
+  }
+
+  /**
+   * Notes that a deletion of this time comes after everything archived so far, on the last row that a
+   * rebuild reads. Its time alone does not say so: the clock can be corrected, and an answer carries the
+   * time it was asked for. Without a row there is nothing yet that a deletion could come after.
+   */
+  noteDeletion(personId: string, deletedAtMs: number): void {
+    // The plus keeps SQLite from collecting and sorting all rows of the person first.
+    const last = this.#db.select({ id: rawPayloads.id, requestParams: rawPayloads.requestParams }).from(rawPayloads)
+      .where(and(sql`+${rawPayloads.personId} = ${personId}`, eq(rawPayloads.httpStatus, 200))).orderBy(desc(rawPayloads.ref)).limit(1).get()
+    if (!last) return
+    const times = JSON.stringify([...deletedAfter(last.requestParams), deletedAtMs])
+    this.#db.update(rawPayloads)
+      .set({ requestParams: sql`json_set(${rawPayloads.requestParams}, '$.deletedAfter', json(${times}))` })
+      .where(and(eq(rawPayloads.id, last.id), sql`json_valid(${rawPayloads.requestParams})`)).run()
   }
 
   /** Notes on an archived row which deletions its write ended. See liftedBy. */
