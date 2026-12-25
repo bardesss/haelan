@@ -60,6 +60,8 @@ export type ChartPointHandlers = {
    * means "not a selection", so the previous one stands, exactly as `onClick` does nothing there.
    */
   describe: (event: ECElementEvent) => string | undefined
+  /** One tap acts below the breakpoint as well, with no control beside it: what it opens says all the tooltip does, and more. */
+  direct?: true
 }
 
 /** The last tapped point and the control that acts on it. Below the breakpoint only. */
@@ -125,7 +127,7 @@ export function useChart(
         clearTimeout(tooltipTimer)
         tooltipTimer = setTimeout(() => { chart.dispatchAction({ type: 'showTip', ...tooltipAt }) })
       }
-      if (!isPhoneRef.current) { handlers.onClick(event); return }
+      if (!isPhoneRef.current || handlers.direct) { handlers.onClick(event); return }
       setTapped(event)
       setTappedName(handlers.describe(event) ?? null)
     }
@@ -206,6 +208,6 @@ export function useChart(
     // Only below the breakpoint, and only for a chart that has points to act on: above it a click
     // still opens the panel, so a second control beside the table toggle would be a second way to
     // do a thing the reader can already do, taking up room in a footer that is not getting wider.
-    ...(isPhone && point ? { tap: { name: tappedName, annotate } } : {}),
+    ...(isPhone && point && !point.direct ? { tap: { name: tappedName, annotate } } : {}),
   }
 }

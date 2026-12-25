@@ -48,7 +48,7 @@ export function effortOf(category: ExerciseCategory, kind: SessionRecordKind): {
   return effortDistancesOf(category).find(({ key }) => `fastest-${key}` === kind) ?? null
 }
 
-function stepsText(steps: number, { t, language }: TextContext): string {
+export function stepsText(steps: number, { t, language }: Pick<TextContext, 't' | 'language'>): string {
   return noBreak(t('records.steps', { count: steps, value: formatNumber(steps, 0, language, '') }))
 }
 

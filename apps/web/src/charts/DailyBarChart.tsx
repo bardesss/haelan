@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import type { CustomSeriesRenderItem, ECElementEvent, EChartsOption } from 'echarts'
 import * as echarts from 'echarts/core'
 import { useChart } from './useChart.js'
 import { ANNOTATION_JOIN, chartBase, dayMarks, dayPointDate, escapeHtml, OPACITY, STROKE } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
+import { moveAlongKeys } from './chartKeys.js'
 import { pointName } from './pointName.js'
 import { periodAxisMedia, zeroAxis } from './barAxis.js'
 import type { PeriodAxis } from './barAxis.js'
@@ -193,16 +193,6 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
     const at = chart()?.convertToPixel({ gridIndex: 0 }, [dates.indexOf(slot.from), 0])
     if (at !== undefined) chart()?.dispatchAction({ type: 'showTip', x: at[0], y: height / 2 })
   }
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const by = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
-    if (by === 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    // Claimed at the ends too, or the page would step its period on the same key (useShortcutKeys).
-    event.preventDefault()
-    const button = event.currentTarget
-    const next = by < 0 ? button.previousElementSibling : button.nextElementSibling
-    if (next instanceof HTMLElement) next.focus({ preventScroll: true })
-  }
-
   return (
     <ChartFigure label={label} host={host} style={style} tap={tap}
       tapWords={{ idle: t('period.tap.idleBar'), named: (date) => t('period.tap.named', { date }) }}
@@ -214,7 +204,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
             <button key={slot.from} type="button" tabIndex={slot === current ? 0 : -1}
               aria-label={[t('charts.tooltip.line', { label: t('period.tap.named', { date: slotName(slot) }), value: valueText(slot) }),
                 ...words(slot)].join(ANNOTATION_JOIN)}
-              onKeyDown={onKeyDown} onFocus={() => { setStoodOn(slot.from); point(slot) }} onClick={() => onOpen(slot.from)} />
+              onKeyDown={moveAlongKeys} onFocus={() => { setStoodOn(slot.from); point(slot) }} onClick={() => onOpen(slot.from)} />
           ))}
         </div>
       )}

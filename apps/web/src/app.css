@@ -1538,6 +1538,16 @@ button.week-bar-slot { cursor: pointer; }
 .chart-keys { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
 .chart-keys button { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 2px); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
 
+/* A record's small charts (MiniSteps, DayBars). Their dots reach over the edge at the first and last day. */
+.mini-steps, .day-bars { display: block; overflow: visible; }
+.mini-steps-area { fill: var(--chart-series); opacity: .13; }
+.mini-steps-level, .mini-steps-rise { stroke: var(--chart-series); stroke-width: 2; stroke-linecap: round; }
+.mini-steps-dot { fill: var(--surface-card); stroke: var(--chart-series); stroke-width: 2; }
+.mini-steps-record { fill: var(--chart-series); stroke: var(--surface-card); stroke-width: 2; }
+.day-bars-rest { fill: var(--chart-series); opacity: .28; }
+.day-bars-record { stroke: var(--chart-series); stroke-width: 3; }
+.day-bars-dot { fill: var(--chart-series); }
+
 /* The table's own control, deliberately lighter than `.button`: it sits under every chart on
    every page, so it is text rather than a bordered box. Spec section 5.3 sets the weight. */
 .chart-table-toggle { background: none; border: 0; padding: 2px 0; font-size: var(--font-size-micro); color: var(--text-faint); cursor: pointer; }
