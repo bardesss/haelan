@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sql } from 'drizzle-orm'
+import { gunzipSync } from 'node:zlib'
+import { eq, sql } from 'drizzle-orm'
 import { openDatabase, closeDatabase } from '../src/db/open.ts'
 import { migrateToLatest } from '../src/db/migrate.ts'
 import { credentials, people, rawPayloads } from '../src/db/schema/index.ts'
-import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
+import { COMPANION_SOURCE, RawArchive, answerRowOf, liftedBy, deletedAfter } from '../src/store/rawArchive.ts'
 import type { PutInput } from '../src/store/rawArchive.ts'
 import type { Database } from '../src/db/open.ts'
 
@@ -44,6 +45,226 @@ describe('RawArchive', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
     expect(archive.getBody('p1', id)).toBe(body)
     expect(() => archive.getBody('p2', id)).toThrow(/not found/)
+  })
+
+  it('gives a row its ref without a look at every reading', () => {
+    const put = (n: number, body = String(n)) => archive.put({
+      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: 1, windowEndMs: 2, fetchedAtMs: n,
+      httpStatus: 200, body,
+    }).id
+    // Setting the ref in an update, as the trigger does, makes SQLite read all of `samples`.
+    db.$client.exec("create trigger no_update before update of ref on raw_payloads begin select raise(abort, 'updated'); end")
+    const first = put(1)
+    archive.repeat({ personId: 'p1', payloadId: first, fetchedAtMs: 2, fetchEpisodeId: 'two' })
+    put(3)
+    db.update(rawPayloads).set({ bodyGzip: Buffer.from('damaged') }).where(eq(rawPayloads.id, first)).run()
+    expect(put(4, '1')).not.toBe(first)
+    expect(db.$client.prepare('select ref - rowid as off, count(*) as n from raw_payloads group by 1').all())
+      .toEqual([{ off: 0, n: 4 }])
+  })
+
+  it('repeats an archived answer as a row of its own that names the first and holds no points', () => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10, fetchEpisodeId: 'one', deduplicate: 'window' })
+    const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    expect(archive.getBody('p1', again)).toBe(body)
+    expect(archive.listFor('p1')).toMatchObject([
+      { id, fetchedAtMs: 10, fetchEpisodeId: 'one' },
+      { id: again, fetchedAtMs: 20, fetchEpisodeId: 'two', windowStartMs: 1000, windowEndMs: 2000 },
+    ])
+    const stored = db.select().from(rawPayloads).where(eq(rawPayloads.id, again)).get()!
+    expect(JSON.parse(stored.requestParams)).toEqual({ filter: 'x', repeats: id })
+    // What a version from before this reads: a quiet window.
+    expect(gunzipSync(stored.bodyGzip).toString()).toBe('{"dataPoints":[]}')
+    const refs = db.select({ ref: rawPayloads.ref }).from(rawPayloads).all().map((r) => r.ref)
+    expect(new Set(refs).size).toBe(2)
+    expect(refs).not.toContain(0)
+    // The next identical answer is compared with the newest row, which is the repeated one.
+    expect(archive.put({ ...base, body, fetchedAtMs: 30, deduplicate: 'window' })).toEqual({ id: again, deduplicated: true })
+    expect(() => archive.repeat({ personId: 'p2', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })).toThrow(/not found/)
+    // A repeat of a repeat names the row that has the body.
+    const third = archive.repeat({ personId: 'p1', payloadId: again, fetchedAtMs: 40, fetchEpisodeId: 'three' })
+    expect(archive.getBody('p1', third)).toBe(body)
+    expect(archive.listFor('p1').map(answerRowOf)).toEqual([id, id, id])
+  })
+
+  it('notes deletions on the last answer, and a repeat does not take them along', () => {
+    const put = (n: number, httpStatus = 200, personId = 'p1') => archive.put({
+      personId, dataType: 'steps', requestParams: {}, windowStartMs: n, windowEndMs: n + 1, fetchedAtMs: n,
+      httpStatus, body: String(n),
+    }).id
+    const noted = () => archive.listFor('p1').map((row) => deletedAfter(row.requestParams).map((note) => note.atMs))
+    db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+    const first = put(1)
+    put(4, 200, 'p2')
+    put(2, 403)
+    archive.noteDeletion('p1', 50, ['a'])
+    archive.noteDeletion('p1', 40, ['a'])
+    expect(archive.listFor('p2').flatMap((row) => deletedAfter(row.requestParams))).toEqual([])
+    archive.repeat({ personId: 'p1', payloadId: first, fetchedAtMs: 3, fetchEpisodeId: 'two' })
+    expect(noted()).toEqual([[50, 40], []])
+  })
+
+  it.each(['"abc"', '5', '{}', 'null'])('notes a deletion in place of a damaged note: %s', (damaged) => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
+    db.update(rawPayloads).set({ requestParams: `{"deletedAfter":${damaged}}` }).where(eq(rawPayloads.id, id)).run()
+    archive.noteDeletion('p1', 50, ['a'])
+    expect(deletedAfter(archive.listFor('p1')[0]!.requestParams).map((note) => [note.atMs, note.has('a')])).toEqual([[50, true]])
+  })
+
+  it('notes which records a deletion took, and little for each', () => {
+    archive.put({
+      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: 1, windowEndMs: 2, fetchedAtMs: 1, httpStatus: 200, body: '1',
+    })
+    const ids = Array.from({ length: 1000 }, (_, i) => `users/111/dataTypes/steps/dataPoints/${i}`)
+    archive.noteDeletion('p1', 50, ids)
+    const { requestParams } = archive.listFor('p1')[0]!
+    const [note] = deletedAfter(requestParams)
+    expect(ids.every((id) => note!.has(id))).toBe(true)
+    expect(note!.has('users/111/dataTypes/steps/dataPoints/1000')).toBe(false)
+    expect(requestParams.length).toBeLessThan(6_100)
+  })
+
+  it('starts at the last row of the person, and not at that of the archive', () => {
+    const plans: string[] = []
+    const prepare = db.$client.prepare.bind(db.$client)
+    vi.spyOn(db.$client, 'prepare').mockImplementation((text: string) => {
+      if (text.includes('order by') && text.includes('rowid')) {
+        const plan = prepare(`explain query plan ${text}`).all(...Array(text.split('?').length - 1).fill('p1')) as { detail: string }[]
+        plans.push(...plan.map((step) => step.detail))
+      }
+      return prepare(text)
+    })
+    archive.noteDeletion('p1', 50, ['a'])
+    expect(plans.some((step) => step.includes('COVERING INDEX') && step.includes('person_id=?'))).toBe(true)
+    expect(plans.some((step) => step.includes('INTEGER PRIMARY KEY (rowid<?)'))).toBe(true)
+    expect(plans.filter((step) => step.startsWith('SCAN') || step.includes('TEMP B-TREE'))).toEqual([])
+  })
+
+  it('stores an answer whole again when the row its repeat names is gone', () => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10, deduplicate: 'window' })
+    const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    db.delete(rawPayloads).where(eq(rawPayloads.id, id)).run()
+    expect(() => archive.getBody('p1', again)).toThrow(/not found/)
+    const next = archive.put({ ...base, body, fetchedAtMs: 30, deduplicate: 'window' })
+    expect(next.deduplicated).toBe(false)
+    expect(archive.getBody('p1', next.id)).toBe(body)
+  })
+
+  it.each(['any', 'window', 'latest'] as const)('stores a good answer again when the row that has it is damaged, once, under %s', (deduplicate) => {
+    const damage = (id: string) => db.update(rawPayloads).set({ bodyGzip: Buffer.from('not gzip') }).where(eq(rawPayloads.id, id)).run()
+    const put = (fetchedAtMs: number) => archive.put({ ...base, body, fetchedAtMs, deduplicate })
+    const first = put(10)
+    archive.repeat({ personId: 'p1', payloadId: first.id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    damage(first.id)
+    const second = put(30)
+    expect(second.deduplicated).toBe(false)
+    expect(archive.getBody('p1', second.id)).toBe(body)
+    expect(put(40)).toEqual({ id: second.id, deduplicated: true })
+    damage(second.id)
+    const third = put(50)
+    expect(third.deduplicated).toBe(false)
+    expect(put(60)).toEqual({ id: third.id, deduplicated: true })
+  })
+
+  it.each(['window', 'latest'] as const)('takes the last stored answer as the newest, also when the clock went back, under %s', (deduplicate) => {
+    const put = (b: string, fetchedAtMs: number) => archive.put({ ...base, body: b, fetchedAtMs, deduplicate })
+    put(body, 100)
+    const { id } = put('{"b":1}', 10)
+    expect(put('{"b":1}', 11)).toEqual({ id, deduplicated: true })
+  })
+
+  // The other row is stored after the first and has an earlier time, as after a clock correction.
+  it.each([['person', { personId: 'p2' }], ['type', { dataType: 'weight' }]])(
+    'does not take the later upload of another %s for the newest', (_, other) => {
+      db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+      const put = (b: string, fetchedAtMs: number, over = {}) => archive.put({
+        ...base, requestParams: { source: COMPANION_SOURCE, dataSource: 's1' }, body: b, fetchedAtMs, deduplicate: 'latest', ...over,
+      })
+      const { id } = put(body, 100)
+      put('{"b":1}', 10, other)
+      expect(put(body, 11)).toEqual({ id, deduplicated: true })
+    },
+  )
+
+  it('finds the row stored last over random uploads, syncs, reconnects and clock changes', () => {
+    db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+    let state = 7
+    const random = (n: number) => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff
+      return (state >>> 8) % n
+    }
+    const stored: Array<{ id: string, key: string, body: string, at: number, phone: boolean }> = []
+    const connectedAt = new Map<string, number>()
+    let now = 1_000
+    let again = 0
+    for (let i = 0; i < 3_000; i++) {
+      now += random(4)
+      if (random(60) === 0) now += [-300, 300, -40, 40][random(4)]!
+      const personId = `p${1 + random(2)}`
+      if (random(80) === 0) {
+        connectedAt.set(personId, now)
+        const row = { personId, refreshTokenEncrypted: 'x', grantedScopes: '[]', obtainedAtMs: now }
+        db.insert(credentials).values(row).onConflictDoUpdate({ target: credentials.personId, set: row }).run()
+        continue
+      }
+      const phone = random(3) > 0
+      // One type comes far more often than the other, so both ways of looking are used.
+      const dataType = random(12) === 0 ? 'weight' : 'steps'
+      const part = `${random(phone ? 3 : 2)}`
+      const text = `{"b":${random(2)}}`
+      const key = [personId, dataType, phone, part].join()
+      const last = stored.filter((r) => r.key === key && (r.phone || r.at > (connectedAt.get(personId) ?? -Infinity))).at(-1)
+      const result = archive.put({
+        personId, dataType, body: text, fetchedAtMs: now, httpStatus: 200, windowStartMs: 1, windowEndMs: 2,
+        requestParams: phone ? { source: COMPANION_SOURCE, dataSource: part } : { filter: 'x', pageToken: part },
+        deduplicate: phone ? 'latest' : 'window',
+      })
+      if (last?.body === text) {
+        expect(result, `step ${i}`).toEqual({ id: last.id, deduplicated: true })
+        again++
+      } else {
+        expect(result.deduplicated, `step ${i}`).toBe(false)
+        stored.push({ id: result.id, key, body: text, at: now, phone })
+      }
+    }
+    expect(again).toBeGreaterThan(500)
+    expect(stored.length).toBeGreaterThan(500)
+  })
+
+  it('does not read the body of another person through a repeat', () => {
+    db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
+    const theirs = archive.put({ ...base, personId: 'p2', body, fetchedAtMs: 10 }).id
+    const mine = archive.put({ ...base, body: '{"b":1}', fetchedAtMs: 10 }).id
+    const again = archive.repeat({ personId: 'p1', payloadId: mine, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    db.update(rawPayloads).set({ requestParams: JSON.stringify({ repeats: theirs }) }).where(eq(rawPayloads.id, again)).run()
+    expect(() => archive.getBody('p1', again)).toThrow(/not found for person p1/)
+  })
+
+  it('knows whether an answer is still the newest to its request', () => {
+    const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
+    const page = archive.put({ ...base, requestParams: { filter: 'x', pageToken: 't' }, body: '{"b":1}', fetchedAtMs: 15 })
+    expect(archive.isNewestAnswer('p1', id, null)).toBe(true)
+    expect(archive.isNewestAnswer('p1', id, 't')).toBe(false)
+    const other = archive.put({ ...base, body: '{"dataPoints":[],"c":1}', fetchedAtMs: 20 })
+    expect(archive.isNewestAnswer('p1', id, null)).toBe(false)
+    archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 30, fetchEpisodeId: 'two' })
+    expect([id, other.id].map((row) => archive.isNewestAnswer('p1', row, null))).toEqual([true, false])
+    expect(archive.isNewestAnswer('p1', page.id, 't')).toBe(true)
+  })
+
+  it('notes which deletions a write ended, and does not copy the note along', () => {
+    const lifted = [{ recordId: 'users/1/x"y', dataType: 'weight', deletedAtMs: 5 }]
+    const requestParams = { source: COMPANION_SOURCE, dataSource: 's1' }
+    const { id } = archive.put({ ...base, requestParams, body, fetchedAtMs: 10, deduplicate: 'latest' })
+    archive.noteLifted('p1', id, lifted)
+    const [row] = archive.listForSource('p1', COMPANION_SOURCE)
+    expect(liftedBy(row!.requestParams)).toEqual(lifted)
+    expect(JSON.parse(row!.requestParams)).toEqual({ ...requestParams, lifted })
+    expect(archive.put({ ...base, requestParams, body, fetchedAtMs: 11, deduplicate: 'latest' })).toEqual({ id, deduplicated: true })
+    expect(archive.lastFetchedByDataSource('p1', COMPANION_SOURCE)).toEqual([{ dataSource: 's1', lastFetchedAtMs: 10 }])
+    archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
+    expect(archive.listFor('p1').map((r) => liftedBy(r.requestParams))).toEqual([lifted, []])
+    expect(liftedBy('not json "lifted"')).toEqual([])
   })
 
   it('compresses the body, because heart rate alone is 23 MB per person-day', () => {

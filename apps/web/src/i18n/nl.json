@@ -208,8 +208,8 @@
       "basisNoBaseline": "{{lines}} · nog geen gebruikelijk bereik",
       "basisBaselinePending": "{{lines}} · je gebruikelijke bereik wordt nog geladen",
       "basisBaselineUnknown": "{{lines}} · je gebruikelijke bereik kon niet worden gelezen, dus er is geen band",
-      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de hartslag in {{period}}",
-      "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de hartslag in {{period}}",
+      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de hartslag, {{period}}",
+      "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de hartslag, {{period}}",
       "toggleWeekly": {
         "hide": "Weekbereik verbergen",
         "show": "Weekbereik tonen"
@@ -288,7 +288,7 @@
     "title": "Gezondheid",
     "spo2Range": {
       "label": "Zuurstofsaturatiebereik",
-      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
+      "chartLabel": "Dagelijks minimum, gemiddelde en maximum van de zuurstofsaturatie, {{period}}"
     },
     "period": {
       "hero": "Waarden buiten je gebruikelijke bereik",
@@ -339,7 +339,7 @@
         },
         "readings_one": "{{amount}} meting",
         "readings_other": "{{amount}} metingen",
-        "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de zuurstofsaturatie in {{period}}"
+        "chartLabelWeekly": "Wekelijks minimum, gemiddelde en maximum van de zuurstofsaturatie, {{period}}"
       }
     },
     "events": {
@@ -524,7 +524,7 @@
     "activityBands": {
       "label": "Actieve minuten per intensiteit",
       "bandLight": "Licht",
-      "bandModerate": "Gemiddeld",
+      "bandModerate": "Matig",
       "bandVigorous": "Intensief"
     },
     "activeZoneMinutes": {
@@ -1294,8 +1294,11 @@
       "weekday": "Weekdag",
       "steps": "Stappen",
       "minimum": "Minimum",
+      "minimumShort": "Min.",
       "mean": "Gemiddelde",
+      "meanShort": "Gem.",
       "maximum": "Maximum",
+      "maximumShort": "Max.",
       "count": "Aantal",
       "note": "Notitie",
       "from": "Van",
@@ -1310,7 +1313,8 @@
       "source": "Bron",
       "lastYear": "Vorig jaar",
       "trend": "Trend",
-      "week": "Week"
+      "week": "Week",
+      "month": "Maand"
     },
     "weekday": {
       "mon": "Ma",
@@ -1326,6 +1330,7 @@
       "noReading": "geen meting",
       "notLogged": "niets gelogd",
       "excluded": "uitgesloten",
+      "excludedBreaks": "uit\u00adge\u00adslo\u00adten",
       "none": "geen",
       "notStaged": "Deze nacht is niet in fasen ingedeeld, dus is er niets te tellen."
     },
@@ -1378,6 +1383,7 @@
     },
     "annotate": {
       "idle": "Tik een punt aan om te annoteren",
+      "idleBar": "Tik een balk aan om te annoteren",
       "point": "{{point}} annoteren"
     },
     "tableToggle": {
@@ -1755,6 +1761,7 @@
     "title": "{{metric}} op {{date}}",
     "sessionTitle": "Deze training, {{date}}",
     "sessionTitle_activity": "Deze activiteit, {{date}}",
+    "sessionTitle_recording": "Deze opname, {{date}}",
     "dayTitle": "Deze dag, {{date}}",
     "close": "Sluiten",
     "actionLabel": "Wat wil je doen",
@@ -1783,6 +1790,11 @@
     "dayChanged": "Dat is niet opgeslagen: deze dag was al gewijzigd, hier of op een ander apparaat. Sluit dit venster om te zien wat er nu staat.",
     "alreadyCorrected": "Dat is niet opgeslagen: hier staat al een correctie of uitsluiting. Verwijder die eerst op de pagina {{page}}, onder “{{list}}”.",
     "notYetApplied": "De uitsluiting is opgeslagen. De cijfers erachter zijn nog niet bijgewerkt.",
+    "notYetSaved": "Dat is opgeslagen. Wat je hier hebt getypt, is nog niet opgeslagen.",
+    "saved": {
+      "exclude": "De uitsluiting is opgeslagen.",
+      "correct": "De correctie is opgeslagen."
+    },
     "event": {
       "kinds": {
         "illness": "Ziekte",
@@ -1875,7 +1887,9 @@
         "carbs": "Koolhydraten",
         "fat": "Vet",
         "share": "{{label}} {{share}}%",
-        "caption": "aandeel in de calorieën van deze drie"
+        "caption": "aandeel in de calorieën van deze drie",
+        "weekly": "elk lijntje: het gemiddelde van een week, vanaf {{min}} gelogde dagen in een volle week",
+        "weeklyBand": "band = je gebruikelijke week"
       },
       "meals": {
         "label": "Maaltijden",
@@ -2177,11 +2191,18 @@
       },
       "target": {
         "sample": "{{metric}} van {{source}}",
-        "session": "Sessie {{sessionId}}",
+        "session": {
+          "workout": "Training",
+          "activity": "Activiteit",
+          "sleep": "Slaapopname",
+          "ecg": "ECG",
+          "food": "Eten",
+          "gone": "Opname niet gevonden"
+        },
         "unreadable": "Doel kon niet worden gelezen"
       },
       "date": {
-        "unavailable": "Niet geregistreerd voor dit bereik"
+        "unavailable": "Datum onbekend"
       },
       "action": {
         "exclude": "Uitsluiten",
@@ -2435,7 +2456,36 @@
       "vitamin_a": "Vitamine A",
       "vitamin_b12": "Vitamine B12",
       "vitamin_d": "Vitamine D",
-      "vitamin_k": "Vitamine K"
+      "vitamin_k": "Vitamine K",
+      "active_minutes_light": "Actieve minuten, licht",
+      "active_minutes_moderate": "Actieve minuten, matig",
+      "active_minutes_vigorous": "Actieve minuten, intensief",
+      "active_zone_minutes_fat_burn": "Actieve zoneminuten, vetverbranding",
+      "active_zone_minutes_cardio": "Actieve zoneminuten, cardio",
+      "active_zone_minutes_peak": "Actieve zoneminuten, piek",
+      "active_minutes_light_peak": "Actieve minuten in de piekzone, licht",
+      "active_minutes_moderate_peak": "Actieve minuten in de piekzone, matig",
+      "active_minutes_vigorous_peak": "Actieve minuten in de piekzone, intensief",
+      "heart_rate_zone_light_max_bpm": "Bovengrens van de lichte hartslagzone",
+      "heart_rate_zone_moderate_max_bpm": "Bovengrens van de matige hartslagzone",
+      "heart_rate_zone_vigorous_max_bpm": "Bovengrens van de intensieve hartslagzone",
+      "heart_rate_zone_peak_max_bpm": "Bovengrens van de piekzone",
+      "activity_level_sedentary_minutes": "Activiteitsniveau, inactief",
+      "activity_level_lightly_active_minutes": "Activiteitsniveau, licht actief",
+      "activity_level_moderately_active_minutes": "Activiteitsniveau, matig actief",
+      "activity_level_very_active_minutes": "Activiteitsniveau, zeer actief",
+      "time_in_heart_rate_zone_light_minutes": "Tijd in de lichte hartslagzone",
+      "time_in_heart_rate_zone_moderate_minutes": "Tijd in de matige hartslagzone",
+      "time_in_heart_rate_zone_vigorous_minutes": "Tijd in de intensieve hartslagzone",
+      "time_in_heart_rate_zone_peak_minutes": "Tijd in de piekzone",
+      "swim_lengths_freestyle_strokes": "Zwemslagen, vrije slag",
+      "swim_lengths_backstroke_strokes": "Zwemslagen, rugslag",
+      "swim_lengths_breaststroke_strokes": "Zwemslagen, schoolslag",
+      "swim_lengths_butterfly_strokes": "Zwemslagen, vlinderslag",
+      "sleep_efficiency": "Slaapefficiëntie",
+      "sleep_nap_minutes": "Duur van dutjes",
+      "sleep_rem_minutes": "Remslaap",
+      "ecg_heart_rate": "Hartslag tijdens een ECG"
     },
     "bests": {
       "label": "Beste dag ooit",
@@ -2722,6 +2772,7 @@
     "tap": {
       "tail": "Toon de cijfers",
       "idle": "Tik op een punt voor de cijfers",
+      "idleBar": "Tik op een balk voor de cijfers",
       "named": "Cijfers van {{date}}"
     },
     "this": {

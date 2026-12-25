@@ -6,10 +6,10 @@ import { useChart } from './useChart.js'
 import { ANNOTATION_JOIN, chartBase, dayMarks, dayPointDate, escapeHtml, OPACITY, STROKE } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
+import { pointName } from './pointName.js'
 import { periodAxisMedia, zeroAxis } from './barAxis.js'
 import type { PeriodAxis } from './barAxis.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatLocalDateRange } from '../format.js'
 
 /** One slot of the chart: a day, or a week from its first day to its last. */
 export interface DailyBar {
@@ -92,9 +92,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
   // "none" and not "nothing logged": last year's partly logged and excluded days are left out as well.
   const lastYearText = (slot: Slot) => (slot.lastYear === null ? t('charts.absence.none') : format(slot.lastYear))
   const words = (slot: Slot) => [slot.striped ? t('charts.bars.partlyLogged') : null, slot.note].filter((said) => said !== null)
-  const slotName = (slot: Slot) => (slot.to === slot.from ? formatLocalDate(slot.from, language) : formatLocalDateRange(slot.from, slot.to, language))
-  // The table's and the tooltip's first line: a day as every chart prints it.
-  const rowName = (slot: Slot) => (weekly ? slotName(slot) : slot.from)
+  const slotName = (slot: Slot) => pointName({ date: slot.from, to: slot.to }, language)
   const listed = (slot: Slot) => slot.future !== true || slot.lastYear !== null
 
   const tooltipOf = (slot: Slot): string => {
@@ -102,7 +100,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
     if (slot.value === null && slot.lastYear === null && slot.note === null && slot.absent === undefined) return ''
     const line = (name: string, value: string) => t('charts.tooltip.line', { label: name, value })
     return [
-      rowName(slot), line(label, valueText(slot)), ...words(slot),
+      slotName(slot), line(label, valueText(slot)), ...words(slot),
       ...(slot.lastYear !== null ? [line(t('charts.columns.lastYear'), lastYearText(slot))] : []),
       ...(opens && canOpen(slot) ? [t('period.tap.tail')] : []),
     ].map(escapeHtml).join('<br/>')
@@ -150,7 +148,9 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
           type: 'bar' as const,
           data: slots.map((slot) => ({ value: slot.value, ...(slot.striped && { itemStyle: striped }) })),
           itemStyle: { color: tokens.series, borderRadius: CORNER },
-          ...(band !== null && { markArea: { silent: true, itemStyle: { color: tokens.band, opacity: OPACITY.baselineBand },
+          // An edge, as a usual of a few kcal is under a pixel high; solid, since last year's line is dashed.
+          ...(band !== null && { markArea: { silent: true,
+            itemStyle: { color: tokens.band, borderColor: tokens.series, borderWidth: 1, opacity: OPACITY.baselineBand },
             data: [[{ yAxis: band.low }, { yAxis: band.high }]] } }),
           ...(marks.atDate.length > 0 && { markLine: { symbol: 'circle', lineStyle: { color: tokens.excluded, type: 'solid' as const },
             label: { distance: 2, color: tokens.muted, fontSize: base.axisLabel.fontSize, formatter: (p: { name: string }) => p.name },
@@ -205,7 +205,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
 
   return (
     <ChartFigure label={label} host={host} style={style} tap={tap}
-      tapWords={{ idle: t('period.tap.idle'), named: (date) => t('period.tap.named', { date }) }}
+      tapWords={{ idle: t('period.tap.idleBar'), named: (date) => t('period.tap.named', { date }) }}
       keys={onOpen !== null && reachable.length > 0 && (
         // A button a bar and one tab stop, as GlanceCalendar's days: a screen reader finds them all.
         <div role="group" className="chart-keys" aria-label={label} style={{ height }}
@@ -221,7 +221,7 @@ export function DailyBarChart({ bars, band, lastYear, axis, format, formatAxis =
       table={{
         columns: [t(weekly ? 'charts.columns.week' : 'charts.columns.date'), label,
           ...(comparing ? [t('charts.columns.lastYear')] : []), t('charts.columns.note')],
-        rows: slots.filter(listed).map((slot) => [rowName(slot), valueText(slot), ...(comparing ? [lastYearText(slot)] : []), words(slot).join(ANNOTATION_JOIN)]),
+        rows: slots.filter(listed).map((slot) => [slotName(slot), valueText(slot), ...(comparing ? [lastYearText(slot)] : []), words(slot).join(ANNOTATION_JOIN)]),
       }} />
   )
 }

@@ -59,7 +59,8 @@ const seen = (selector: string) => [...container.querySelectorAll(selector)].map
 const nothing = () => {}
 
 function drinksCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof Drinks>> = {}) {
-  return <Drinks data={data} overrides={undefined} span={6} onOpen={nothing} panel={null} {...props} />
+  return <Drinks data={data} overrides={undefined} span={6} onOpen={nothing} panel={null}
+    today={{ isOpen: false, onOpen: nothing, onClose: nothing }} {...props} />
 }
 function nutrientsCard(data: NutritionPeriodData, props: Partial<ComponentProps<typeof MoreNutrients>> = {}) {
   return <MoreNutrients nutrients={data.nutrients} loggedDays={data.calories?.loggedDays ?? null} span={6} expanded={false} onToggle={nothing} {...props} />
@@ -144,13 +145,23 @@ describe('protein, carbs and fat', () => {
 
   it('names the band of its strips by the range, and only while one is drawn', () => {
     draw(<Macros data={NUTRITION_QUARTER} />)
-    expect(seen('.dash-caption').at(-1)).toBe('each line: every week, the average of its days · band = your usual week')
+    expect(seen('.dash-caption').at(-1)).toBe('each line: a week\'s average, from 5 logged days in a full week · band = your usual week')
     draw(<Macros data={NUTRITION_QUARTER} />, 'nl')
-    expect(seen('.dash-caption').at(-1)).toBe('elk lijntje: elke week, het gemiddelde van haar dagen · band = je gebruikelijke week')
+    expect(seen('.dash-caption').at(-1)).toBe('elk lijntje: het gemiddelde van een week, vanaf 5 gelogde dagen in een volle week · band = je gebruikelijke week')
     const { macros } = NUTRITION_MONTH
     const unshaded = (figure: PeriodFigure): PeriodFigure => ({ ...figure, daily: figure.daily.map((day) => ({ ...day, band: null })) })
     draw(<Macros data={{ ...MONTH, macros: { ...macros, protein: unshaded(macros.protein), carbs: unshaded(macros.carbs), fat: unshaded(macros.fat) } }} />)
     expect(seen('.dash-caption')).toEqual(['share of the calories from these three'])
+  })
+
+  it('says how many days a strip\'s week needs by the read, also while no band is drawn', () => {
+    const { macros, method } = NUTRITION_QUARTER
+    const unshaded = (figure: PeriodFigure): PeriodFigure => ({ ...figure, weekly: figure.weekly!.map((week) => ({ ...week, band: null })) })
+    draw(<Macros data={{
+      ...NUTRITION_QUARTER, method: { ...method, weekStripMinDays: 6 },
+      macros: { ...macros, protein: unshaded(macros.protein), carbs: unshaded(macros.carbs), fat: unshaded(macros.fat) },
+    }} />)
+    expect(seen('.dash-caption').at(-1)).toBe('each line: a week\'s average, from 6 logged days in a full week')
   })
 
   it('keeps every strip\'s arrays through a render that changes nothing', () => {
@@ -205,6 +216,26 @@ describe('meals', () => {
 })
 
 describe('drinks', () => {
+  it.each([
+    ['en', 550, ['Wed, Dec 23', '0.6 L', 'so far']], ['nl', 550, ['wo 23 dec', '0,6 L', 'tot nu toe']],
+    ['en', null, ['Wed, Dec 23', 'excluded']], ['nl', null, ['wo 23 dec', 'uitgesloten']],
+  ])('has a row for today under the figures (%s, %s)', (lng, milliliters, cells) => {
+    draw(drinksCard({ ...MONTH, drinksToday: { milliliters } }), lng)
+    expect(seen('button.weigh-in-row span')).toEqual(cells)
+    expect(seen('.drinks-value')).toHaveLength(1)
+  })
+
+  it('has none without a drink today, and is that row alone with nothing before today', () => {
+    draw(drinksCard(MONTH))
+    expect(container.querySelector('button.weigh-in-row')).toBeNull()
+    const only = { ...MONTH, drinks: null, drinksToday: { milliliters: 300 } }
+    expect(hasDrinks(only)).toBe(true)
+    draw(drinksCard(only))
+    expect(seen('.label')).toEqual(['Drinks'])
+    expect(seen('button.weigh-in-row span')).toEqual(['Wed, Dec 23', '0.3 L', 'so far'])
+    expect(container.querySelector('.drinks-value, .drinks-chart, .workout-hero-line, .dash-caption')).toBeNull()
+  })
+
   it('leads with the litres a day and their verdict, over a bar a day', () => {
     draw(drinksCard(MONTH))
     expect(seen('.drinks-value')).toEqual(['1.8 L a day'])
@@ -461,7 +492,7 @@ describe('the food log', () => {
 
 describe('how this works', () => {
   it('makes five points, every number the read\'s own', () => {
-    const method = { windowDays: 45, minDays: 9, share: 0.4, weekMinDays: 3 }
+    const method = { windowDays: 45, minDays: 9, share: 0.4, weekMinDays: 3, weekStripMinDays: 5 }
     for (const lng of ['en', 'nl']) {
       draw(<HowNutritionWorks method={method} />, lng)
       expect(seen('p')).toHaveLength(5)

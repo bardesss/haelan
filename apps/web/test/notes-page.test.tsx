@@ -166,7 +166,8 @@ describe('interleaving notes and events', () => {
     await settle(c)
 
     const markup = html()
-    expect(markup.indexOf('2026-08-16')).toBeLessThan(markup.indexOf('2026-08-14'))
+    expect(markup).toContain('Aug 16, 2026')
+    expect(markup.indexOf('Aug 16, 2026')).toBeLessThan(markup.indexOf('Aug 14, 2026'))
   })
 
   it('shows a note\'s day and body, with no kind, and a remove button of its own', async () => {
@@ -175,7 +176,7 @@ describe('interleaving notes and events', () => {
 
     const row = rows()[0]!
     const [date, kind, text] = cells(row)
-    expect(date).toBe('2026-08-14')
+    expect(date).toBe('Aug 14, 2026')
     expect(kind).toBe('')
     expect(text).toBe('Slept badly')
     expect(row.querySelector('button')?.textContent).toBe('Remove')
@@ -186,7 +187,7 @@ describe('interleaving notes and events', () => {
     await settle(c)
 
     const button = rows()[0]!.querySelector('button')!
-    expect(button.getAttribute('aria-label')).toBe('Remove note, 2026-08-14')
+    expect(button.getAttribute('aria-label')).toBe('Remove note, Aug 14, 2026')
   })
 
   it('shows an event\'s translated kind, its own note and its value', async () => {
@@ -195,7 +196,7 @@ describe('interleaving notes and events', () => {
 
     const row = rows()[0]!
     const [date, kind, text, value] = cells(row)
-    expect(date).toBe('2026-08-16')
+    expect(date).toBe('Aug 16, 2026')
     expect(kind).toBe('Illness')
     expect(text).toBe('Fever')
     expect(value).toBe('38.5')
@@ -209,13 +210,26 @@ describe('interleaving notes and events', () => {
     expect(headers.map((h) => h.textContent)).toEqual(['Date', 'Kind', 'Text', 'Value', 'Remove'])
   })
 
+  it('states the roles of its table, which a phone lays out as blocks', async () => {
+    const c = mount({ events: [FEVER_EVENT] })
+    await settle(c)
+
+    const table = container!.querySelector('table.stacked-table.notes-table')!
+    expect(table.getAttribute('role')).toBe('table')
+    const roles = (selector: string) => [...table.querySelectorAll(selector)].map((el) => el.getAttribute('role'))
+    expect(new Set(roles('thead, tbody'))).toEqual(new Set(['rowgroup']))
+    expect(new Set(roles('tr'))).toEqual(new Set(['row']))
+    expect(new Set(roles('th'))).toEqual(new Set(['columnheader']))
+    expect(new Set(roles('td'))).toEqual(new Set(['cell']))
+  })
+
   it('gives an event\'s remove button its own text and an aria-label naming the row', async () => {
     const c = mount({ events: [FEVER_EVENT] })
     await settle(c)
 
     const button = rows()[0]!.querySelector('button')!
     expect(button.textContent).toBe('Remove')
-    expect(button.getAttribute('aria-label')).toBe('Remove Illness, 2026-08-16')
+    expect(button.getAttribute('aria-label')).toBe('Remove Illness, Aug 16, 2026')
   })
 
   it('prints an event kind past the seed set exactly as typed, not translated', async () => {

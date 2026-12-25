@@ -21,7 +21,7 @@ import { seriesPoint } from './metricCoverage.js'
 import { glanceBody } from './glanceFixture.js'
 import { nightPageFixture } from './fixtures/nightPage.js'
 import { workoutPageFixture } from './fixtures/workoutPage.js'
-import { flush } from './flush.js'
+import { atRest, flush } from './flush.js'
 
 // happy-dom applies no stylesheet, so echarts.init's effect throws "missing chart token" without
 // this.
@@ -337,7 +337,7 @@ describe('the charts across a rerender', () => {
     // A second render of the same component with the same client: every query is already settled
     // and staleTime is Infinity, so nothing the charts draw has changed.
     act(() => { root!.render(tree(<Dashboard />)) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     const after = chartRoots()
     expect(after).toHaveLength(before.length)
@@ -374,7 +374,7 @@ describe('the charts across a rerender', () => {
     expect(before.every((node) => node !== null)).toBe(true)
 
     act(() => { root!.render(tree(<Recovery />)) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     const after = chartRoots()
     expect(after).toHaveLength(before.length)
@@ -427,7 +427,7 @@ describe('the charts across a rerender', () => {
     // A second render of the same component with the same client: every query is already settled
     // and staleTime is Infinity, so nothing either chart draws has changed.
     act(() => { root!.render(tree(<WorkoutDetail />)) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     const after = chartRoots()
     expect(after).toHaveLength(before.length)
@@ -486,7 +486,7 @@ describe('the charts across a rerender', () => {
     // A second render of the same component with the same client: every query is already settled
     // and staleTime is Infinity, so nothing either chart draws has changed.
     act(() => { root!.render(tree(<NightDetail />)) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     const after = chartRoots()
     expect(after).toHaveLength(before.length)
@@ -526,7 +526,7 @@ describe('the charts across a rerender', () => {
     // A second render of the same component with the same client: every query is already settled
     // and staleTime is Infinity, so nothing any chart draws has changed.
     act(() => { root!.render(tree(<Sleep />)) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     const after = chartRoots()
     expect(after).toHaveLength(before.length)

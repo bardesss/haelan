@@ -27,12 +27,13 @@ function tsFiles(dir: string): string[] {
 const SOURCE = tsFiles(SRC).map((f) => readFileSync(f, 'utf8')).join('\n')
 
 // Its context suffix, the same way: "label_activity" is reached through "label" with the context the
-// page of a session that is not a workout passes (workoutText.ts's wordsFor).
-const CONTEXT_SUFFIX = '_activity'
+// page of a session that is not a workout passes (workoutText.ts's wordsFor, NightSessions.tsx).
+const CONTEXT_SUFFIXES = ['_activity', '_recording']
 
 function withoutSuffixes(key: string): string {
   const base = withoutPluralSuffix(key)
-  return base.endsWith(CONTEXT_SUFFIX) ? base.slice(0, -CONTEXT_SUFFIX.length) : base
+  const suffix = CONTEXT_SUFFIXES.find((one) => base.endsWith(one))
+  return suffix === undefined ? base : base.slice(0, -suffix.length)
 }
 
 function withoutPluralSuffix(key: string): string {

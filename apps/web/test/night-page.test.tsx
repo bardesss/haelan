@@ -71,6 +71,7 @@ function stubFetch(night: NightAnswer = NO_SUCH_NIGHT, heartRate: unknown[] = []
     const url = String(input)
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (init?.method === 'POST' && url.endsWith('/overrides')) return json({ id: 'o1', affected: { from: NIGHT_DATE, to: NIGHT_DATE }, applied: true })
     if (url.includes('/api/auth/me')) return json(PERSON)
     if (init?.method === 'POST') return json({ id: 'o1', affected: { from: NIGHT_DATE, to: NIGHT_DATE }, applied: true })
     if (url.includes('/night/')) return json(night.body, night.status)
@@ -93,7 +94,12 @@ async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?
     root!.render(<I18nProvider lng={lng}><QueryClientProvider client={client}><NightDetail /></QueryClientProvider></I18nProvider>)
   })
   await pumpUntil(() => !container!.innerHTML.includes('>Loading<'), 'the night page to leave its loading state')
-  await pumpUntil(() => client.isFetching() + client.isMutating() === 0, 'the page to have nothing left in flight')
+  // Twice in a row: react-query tells the page of the last answer a turn after the cache has it.
+  let idle = 0
+  await pumpUntil(() => {
+    idle = client.isFetching() + client.isMutating() === 0 ? idle + 1 : 0
+    return idle === 2
+  }, 'the page to have nothing left in flight')
   return container!
 }
 
@@ -145,6 +151,32 @@ describe('the night page\'s top', () => {
     act(() => { navigate(`/sleep/night/${NIGHT_PREVIOUS}`) })
     expect(text(host, '.night-session-label')).toBeDefined()
     expect(document.querySelector('dialog[open]')).toBeNull()
+  })
+
+  // Without its only recording the night answers 404, and the page has nothing left to hold the dialog.
+  it('keeps a note that is typed while the night\'s only recording is left out, and reads the night again once it closes', async () => {
+    const host = await mount(nightPageFixture())
+    act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
+    const dialog = () => document.querySelector('dialog')
+    const press = (selector: string, label?: string) => act(() => {
+      [...dialog()!.querySelectorAll<HTMLButtonElement>(selector)].find((found) => label === undefined || found.textContent === label)!.click()
+    })
+    const type = (value: string) => {
+      const input = dialog()!.querySelector<HTMLInputElement>('input.input')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      act(() => { input.dispatchEvent(new Event('input', { bubbles: true })) })
+    }
+    press('.segment', 'Add a note')
+    type('a long walk')
+    press('.segment', 'Exclude')
+    type('it was the cat')
+    press('button[type="submit"]')
+    await pumpUntil(() => dialog()?.querySelector('.segment[aria-pressed="true"]')?.textContent === 'Add a note', 'the note to come into view')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(dialog()?.querySelector<HTMLInputElement>('input.input')?.value).toBe('a long walk')
+    press('button[type="submit"]')
+    await pumpUntil(() => host.textContent!.includes('No night recorded'), 'the night to be read again')
+    expect(dialog()).toBeNull()
   })
 
   it('disables the arrow with no night behind it', async () => {

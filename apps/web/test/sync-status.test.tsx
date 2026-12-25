@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { useSyncStatus, syncPollInterval, SYNC_POLL_MS } from '../src/data/useSyncStatus.js'
+import { atRest, pumpUntil } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -69,7 +70,7 @@ describe('useSyncStatus', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     client.setQueryData(queryKeys.session(), PERSON)
     act(() => { root!.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     const first = calls
     expect(first).toBeGreaterThan(0)
@@ -77,8 +78,7 @@ describe('useSyncStatus', () => {
 
     // Real time rather than fake timers: react-query schedules the interval itself, and a test
     // that reaches past it into the scheduler stops standing guard on the wiring.
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, SYNC_POLL_MS + 500)) })
-    expect(calls).toBeGreaterThan(first)
+    await pumpUntil(() => calls > first, 'the status to be asked again')
 
     globalThis.fetch = original
   })
@@ -96,9 +96,11 @@ describe('useSyncStatus', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     client.setQueryData(queryKeys.session(), PERSON)
     act(() => { root!.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await atRest(client)
 
     const first = calls
+    // A real wait: a poll would be a timer set before this one and due before it, so it runs first
+    // however slow the machine is.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, SYNC_POLL_MS + 500)) })
     expect(calls).toBe(first)
 

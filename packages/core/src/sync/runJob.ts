@@ -14,7 +14,9 @@ import type { Window } from './windows.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import { mapWindowSamples } from '../api/mapSamples.ts'
+import type { SampleRow } from '../api/mapSamples.ts'
 import { sampleDirtyDates } from './dirtyDates.ts'
+import { archiveForReplay } from './repeatedAnswer.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
 import { mapSessions } from '../api/mapSessions.ts'
 import { mapObservations } from '../api/mapObservations.ts'
@@ -157,11 +159,9 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         })
       }
 
-      const pages = listed.payloadIds.map((id) => ({
-        body: deps.archive.getBody(input.personId, id), rawPayloadId: id,
-      }))
+      const fetchedPages = listed.payloadIds.map((id, i) => ({ body: listed.bodies[i]!, rawPayloadId: id }))
       // Read before the write, so a name counts as listed even when writing its window throws.
-      const names = namesIn(pages)
+      const names = namesIn(fetchedPages)
       for (const name of names) input.seen?.names.add(name)
 
       // One transaction per window, but the cursor is not part of it: recordSuccess runs once
@@ -176,15 +176,29 @@ export async function runJob(input: JobInput): Promise<JobResult> {
           deps.sources.resolve(input.personId, dataSource, deps.now(), tx)
         // An entry Google lists is not deleted, so its tombstone goes before its rows are written,
         // the order the companion ingest route keeps.
-        new CompanionRecords(tx).lift(input.personId, names)
+        const lifted = new CompanionRecords(tx).lift(input.personId, names)
         // One per transaction, and never hoisted out of this callback. Its caches answer from
         // memory, so an instance that outlived a rolled back window would keep handing out refs
         // for rows that went with it; the foreign keys on `samples` would then reject the next
         // write rather than let it land, but the window it rejected would be a good one.
         const keys = new SampleKeys(tx)
+        // Once for the check and the write, since a day of heart rate is most of a sync's work.
+        let mapped: SampleRow[] | undefined
+        const rows = () => mapped ??= mapWindowSamples({
+          dataType: t, personId: input.personId, resolveSource, pages: fetchedPages,
+        })
+        const ids = archiveForReplay(tx, {
+          personId: input.personId, dataType: t, payloadIds: listed.payloadIds, repeated: listed.repeated,
+          fetchEpisodeId: listed.fetchEpisodeId, lifted, keys, rows,
+        })
+        const writtenAs = new Map(listed.payloadIds.map((id, i) => [id, ids[i]!]))
+        const pages = fetchedPages.map((page, i) => ({ ...page, rawPayloadId: ids[i]! }))
         const writeFor = (target: DataType['target']) =>
           target === 'samples'
-            ? writeSamples(tx, { dataType: t, personId: input.personId, resolveSource, pages, keys })
+            ? writeSamples(tx, {
+                personId: input.personId, keys,
+                rows: rows().map((row) => ({ ...row, rawPayloadId: writtenAs.get(row.rawPayloadId)! })),
+              })
             : target === 'sessions'
             ? writeSessions(tx, { dataType: t, personId: input.personId, resolveSource, pages })
             : writeObservations(tx, { dataType: t, personId: input.personId, resolveSource, pages })
@@ -389,10 +403,9 @@ export function namesIn(pages: ReadonlyArray<{ body: string }>): string[] {
 interface Written { rows: number, localDates: string[] }
 
 function writeSamples(tx: Parameters<Parameters<Database['transaction']>[0]>[0], args: {
-  dataType: DataType, personId: string, resolveSource: (d: unknown) => string,
-  pages: Array<{ body: string, rawPayloadId: string }>, keys: SampleKeys,
+  personId: string, rows: readonly SampleRow[], keys: SampleKeys,
 }): Written {
-  const rows = mapWindowSamples(args)
+  const { rows } = args
   // Before the upsert: the stored offsets it is compared with are about to be overwritten.
   const localDates = sampleDirtyDates(tx, rows, args.keys)
   // Prepared once per window rather than once per row, for the reason replay.ts's identical

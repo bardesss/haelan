@@ -81,6 +81,7 @@ describe('the state of the page', () => {
     ['nothing here, something before', NUTRITION_NOTHING, true, 'nothing'],
     ['an answer about the stored data older than the entries', NUTRITION_NOTHING, false, 'nothing'],
     ['only a drink today', NUTRITION_ONLY_DRINK_TODAY, true, 'unfinished'],
+    ['only drinks of today, all excluded', { ...NUTRITION_NOTHING, drinksToday: { milliliters: null } }, true, 'unfinished'],
     ['only food today', NUTRITION_ONLY_TODAY, true, 'unfinished'],
     ['only food without calories today', { ...NUTRITION_ONLY_TODAY, calories: null }, true, 'unfinished'],
     ['every day partly logged', NUTRITION_ALL_PARTLY, true, 'partly'],
@@ -139,7 +140,7 @@ describe('the state of the page', () => {
       calories: row('2026-12-23', 'today', 900),
       noCalories: row('2026-12-23', 'today', null),
       excluded: row('2026-12-23', 'excluded', null),
-      // A drink is in no log row, so only `lastLogged` tells of it.
+      // A drink is in no log row, so only `drinksToday` tells of it.
       drink: null,
     }
     type Kind = keyof typeof FINISHED
@@ -155,6 +156,7 @@ describe('the state of the page', () => {
           partly: kinds.includes('partly') ? [{ localDate: FINISHED.partly.localDate, value: 600 }] : [],
         } : null,
         drinks: drinks ? MONTH.drinks : null,
+        drinksToday: today === 'drink' ? { milliliters: 300 } : null,
         lastLogged: today === 'drink' ? '2026-12-23' : log[0]?.localDate ?? (drinks ? '2026-12-12' : '2026-11-14'),
       }
     }

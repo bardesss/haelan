@@ -16,7 +16,7 @@ import {
   dayLogKey, useDayLog, useQuickLogTap, useSetMood, useSaveNote, useSavePresets,
 } from '../src/data/useQuickLog.js'
 import { glanceBody, glanceLog } from './glanceFixture.js'
-import { flush } from './flush.js'
+import { atRest, flush } from './flush.js'
 
 const PERSON: Session = {
   personId: 'p1', displayName: 'Test', username: 'test', isAdmin: false, timezone: 'Europe/Amsterdam', effectiveTimezone: 'Europe/Amsterdam', currentTimezone: null, followPhoneZone: true,
@@ -106,8 +106,8 @@ describe('useDayLog', () => {
     const client = newClient()
     mount(client, <Probe day="2026-09-20" initial={initial} />)
     // No query is ever in flight for this probe (initialData answers it synchronously), so there
-    // is nothing for flush() to wait on; a short settle is enough to let any stray fetch happen.
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    // is nothing for flush() to wait on; atRest() waits for any stray fetch instead.
+    await atRest(client)
     restore()
 
     expect(requests.filter((r) => r.url.includes('/quick-log/day/'))).toHaveLength(0)

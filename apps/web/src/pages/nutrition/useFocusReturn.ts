@@ -20,6 +20,11 @@ export function useFocusReturn(open: boolean, wait: boolean): () => void {
     if (pressed instanceof HTMLElement) pressed.focus({ preventScroll: true })
     // Gone or switched off after a new read; the chart still knows the bar the keyboard stood on.
     if (document.activeElement === document.body) chart?.querySelector<HTMLElement>('.chart-keys [tabindex="0"]')?.focus({ preventScroll: true })
+    // The chart can be gone as well, as when a new read has no calories left. The title is always there.
+    const title = document.querySelector('h1')
+    if (chart === null || title === null || document.activeElement !== document.body) return
+    title.tabIndex = -1
+    title.focus({ preventScroll: true })
   }, [open, wait])
   return useCallback(() => {
     const pressed = document.activeElement

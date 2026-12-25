@@ -11,6 +11,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import type { Night } from '../src/data/useNights.js'
 import { NightSessions } from '../src/pages/sleep/NightSessions.js'
+import { pumpUntil } from './flush.js'
 import { leaveUnanswered } from './leaveUnanswered.js'
 
 let container: HTMLDivElement | null = null
@@ -70,24 +71,20 @@ function respond(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-}
-
-function mount(night: Night): QueryClient {
+function mount(night: Night, lng = 'en'): QueryClient {
   // The source names: a row falls back to the source's own id until they arrive.
   leaveUnanswered(['/api/v1/p/p1/sources'])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
-  render(night, client)
+  render(night, client, lng)
   return client
 }
 
-function render(night: Night, client: QueryClient): void {
+function render(night: Night, client: QueryClient, lng = 'en'): void {
   act(() => {
     root?.render(
       <QueryClientProvider client={client}>
-        <I18nProvider lng="en"><NightSessions night={night} /></I18nProvider>
+        <I18nProvider lng={lng}><NightSessions night={night} /></I18nProvider>
       </QueryClientProvider>,
     )
   })
@@ -140,6 +137,15 @@ describe('the night\'s sessions', () => {
     // rows, which the test above already does.
     expect(container?.querySelectorAll('.night-session button')).toHaveLength(2)
   })
+
+  it.each([['en', 'This recording, Aug 3, 2026'], ['nl', 'Deze opname, 3 aug 2026']])(
+    'names a recording in the panel, never a workout (%s)', (lng, title) => {
+      mount(NIGHT, lng)
+      leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+      act(() => { container?.querySelector<HTMLButtonElement>('.night-session button')?.click() })
+      expect(container?.querySelector('dialog h2')?.textContent).toBe(title)
+      expect(container?.querySelector('dialog')?.textContent).not.toMatch(/workout|training/i)
+    })
 
   it('marks the session that is already excluded, rather than offering to exclude it again', () => {
     mount(NIGHT)
@@ -214,9 +220,8 @@ describe('the night\'s sessions', () => {
       type(reason, 'strap fell off')
       const submit = container?.querySelector('button[type="submit"]') as HTMLButtonElement
       act(() => { submit.click() })
-      await settle()
+      await pumpUntil(() => posted !== null, 'the exclusion to be sent')
 
-      expect(posted).not.toBeNull()
       // Built with sessionTarget itself, not a hand written literal, and named 's2' - the id of the
       // SECOND button clicked above, not night.sessionIds[0] ('s1').
       expect(posted!['targetKey']).toBe(sessionTarget('s2'))

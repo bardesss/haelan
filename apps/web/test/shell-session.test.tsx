@@ -163,7 +163,7 @@ describe('Shell, signing out', () => {
     )))
 
     const result = await signOutAndResetSession(client)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await vi.waitFor(() => { expect(observer.getCurrentResult().error).not.toBeNull() })
     unsubscribe()
 
     expect(result).toEqual({ ok: true })

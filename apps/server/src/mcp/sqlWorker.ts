@@ -67,6 +67,12 @@ function send(reply: ChildReply): void {
 // child's own listener attaches is queued, not dropped (three runs, zero drops), so a one-shot
 // handler here is enough.
 process.once('message', (input: SqlChildInput) => {
+  // The query waits until this has left: it blocks the whole process, and a message still queued
+  // behind it would only arrive with the answer. If it cannot leave, nobody is there to answer.
+  process.send!({ kind: 'running' }, (error: Error | null) => { if (error === null) answer(input) })
+})
+
+function answer(input: SqlChildInput): void {
   const { projectionPath, sql, rowCap } = input
   let db: BetterSqlite3.Database | undefined
   try {
@@ -126,7 +132,7 @@ process.once('message', (input: SqlChildInput) => {
   } finally {
     db?.close()
   }
-})
+}
 
 /** A rough byte size for one cell, for the running total against MAX_RESULT_BYTES. */
 function cellBytes(cell: unknown): number {

@@ -112,6 +112,10 @@ let personMenusOpened = 0
 let calendarsOpened = 0
 // The quick-log panel (M9c), opened once as the phone sheet and once as the popover above it.
 let logPanelsOpened = 0
+// The corrections list, measured with rows once per language.
+let correctionsListsSeen = 0
+// Every table on every route, opened and measured on a phone, both languages together.
+let phoneTablesSeen = 0
 
 // Every control `isExemptInlineLink` excused from the 44px rule across this whole run, with the
 // sweep that found it. An exemption that nothing counts is an exemption that can widen in
@@ -246,6 +250,75 @@ googleConnection.missingPermission = {
 }
 const INJECTED_STATUS = JSON.stringify(capturedStatus)
 
+// The corrections list on /account, which the capture holds empty: the seeded person never corrected
+// anything, so every sweep measured the empty message and none of them the table. It was 854px wide on
+// a 390px screen in Dutch, with its Remove buttons out of sight (issue #618).
+//
+// Injected for the reasons the status above is. One row of each scope and action, and in them the
+// words that cannot wrap at a space: a source named by its package, a session's id, a pasted address.
+// The page's own words come from its catalogues, so a row is only as wide as its language makes it.
+const OVERRIDES_FILE = manifest['/api/v1/p/demo/overrides'] ?? null
+if (OVERRIDES_FILE === null) {
+  console.error('layout:check found no corrections list in the capture manifest to put rows in')
+  process.exit(1)
+}
+const INJECTED_CORRECTIONS = [
+  { scope: 'day_metric', targetKey: { localDate: '2026-08-15', metric: 'active_zone_minutes' }, action: 'confirm', reason: 'Ok' },
+  { scope: 'day_metric', targetKey: { localDate: '2026-08-14', metric: 'steps' }, action: 'exclude', reason: 'The phone stayed at home on the kitchen table all day' },
+  { scope: 'sample', targetKey: { source: LONG_SOURCE_NAME, metric: 'respiratory_rate', utcMs: 1786700000000 }, action: 'correct', correctedValue: 14.5, reason: 'https://example.test/a-page-somebody-pasted-as-their-reason-0a1b2c3d4e5f' },
+  { scope: 'session', targetKey: { session: '0a1b2c3d4e5f60718293a4b5c6d7e8f9' }, action: 'exclude', reason: 'Imported twice' },
+  { scope: 'session', targetKey: {}, action: 'exclude', reason: 'A key nothing can read' },
+].map((row, i) => ({ correctedValue: null, ...row, id: `layout-check-correction-${i}`, targetKey: JSON.stringify(row.targetKey) }))
+const INJECTED_OVERRIDES = JSON.stringify({ items: INJECTED_CORRECTIONS })
+const CORRECTIONS_ROUTE = '/account'
+const LOCALES = ['en', 'nl']
+
+// What the tables below hold at their widest, which the demo's own days never do: a day of oxygen the
+// reader left out, which says so in every cell, and a note and an event holding an address with no space
+// to break at. Injected for the reasons the status above is, and on the last past day, which is inside
+// the period every page opens on.
+const PASTED = 'https://example.test/a-page-somebody-pasted-as-their-note-0a1b2c3d4e5f'
+const LEFT_OUT_OXYGEN = JSON.stringify({ items: [{
+  id: 'layout-check-oxygen', scope: 'day_metric', action: 'exclude', correctedValue: null, reason: PASTED,
+  targetKey: JSON.stringify({ localDate: PAST_DAY, metric: 'spo2' }),
+}] })
+const filesOf = (pattern) => new Set(manifestUrls.filter((url) => pattern.test(url)).map((url) => manifest[url]))
+const OXYGEN_FILES = filesOf(/\/series\?(.*&)?metric=spo2(&|$)/)
+const NOTES_FILES = filesOf(/\/notes\?from=/)
+const EVENTS_FILES = filesOf(/\/events\?from=/)
+const wideAnswer = {
+  [OVERRIDES_FILE]: () => LEFT_OUT_OXYGEN,
+}
+for (const file of OXYGEN_FILES) {
+  wideAnswer[file] = (body) => JSON.stringify({
+    ...body, spo2: { ...body.spo2, points: body.spo2.points.filter((point) => point.localDate !== PAST_DAY) },
+  })
+}
+for (const file of NOTES_FILES) {
+  wideAnswer[file] = (body) => JSON.stringify({ ...body, items: [
+    ...body.items, { id: 'layout-check-note', localDate: PAST_DAY, body: `${PASTED} and what it said` },
+  ] })
+}
+for (const file of EVENTS_FILES) {
+  wideAnswer[file] = (body) => JSON.stringify({ ...body, items: [...body.items, {
+    id: 'layout-check-event', kind: 'medication', startedAtMs: 1788243000000, startedAtOffsetMinutes: 120,
+    endedAtMs: null, endedAtOffsetMinutes: null, value: 1234.56, note: PASTED, localDate: PAST_DAY,
+  }] })
+}
+// The pages it opens: every route, and a few more workouts, since the figures a workout has and the one
+// before it set how wide its tables are.
+const TABLE_WORKOUTS = manifestUrls
+  .map((url) => url.match(/^\/api\/v1\/p\/[^/]+\/sessions\/([0-9a-f]+)$/)?.[1])
+  .filter((id) => id !== undefined && id !== SESSION_ID)
+  .slice(0, 3)
+// The tables this sweep is for, by the route each is on: a sweep that no longer meets one checks nothing.
+const PHONE_TABLES = [
+  { route: '/notes', name: 'the notes list', selector: '.notes-table' },
+  { route: '/health', name: 'the oxygen range', selector: '.chart-table tbody tr td:nth-child(6)' },
+  { route: `/activity/${SESSION_ID}`, name: 'the workout heart rate', selector: '.chart-table tbody tr td:nth-child(6)' },
+  { route: `/activity/${SESSION_ID}`, name: 'the workout beside the previous one', selector: '.workout-compared' },
+]
+
 /**
  * Whether an open status panel scrolls sideways, and whether the long name above is really in it.
  * scrollWidth over clientWidth on the panel's own scroll container, the popover or the dialog: the
@@ -355,6 +428,10 @@ try {
   // too, which is what a real instance's shell carries.
   await page.route(`**${DEMO_PREFIX}/demo-api/${STATUS_FILE}`, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_STATUS }))
+  // And the corrections list its rows, in every language's page below as well as this one.
+  const withCorrections = (target) => target.route(`**${DEMO_PREFIX}/demo-api/${OVERRIDES_FILE}`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_OVERRIDES }))
+  await withCorrections(page)
 
   const measure = () => page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -514,6 +591,107 @@ try {
         + `expected them to ${width > RECORDS_PAIRED_FROM ? 'pair' : 'take the row'}`,
     )
   }
+
+  // The corrections list with rows in it, on a phone in each language the app ships: a table's width is
+  // its words', and the Dutch ones are longer. The page's own width says the list fits; the button's
+  // box says the reader can reach what they came for, which a list clipped inside its card would hide.
+  for (const locale of LOCALES) {
+    const words = JSON.parse(await readFile(resolve(`apps/web/src/i18n/${locale}.json`), 'utf8')).settings.overrides
+    const context = await browser.newContext({ viewport: PHONE, locale })
+    try {
+      const listPage = await context.newPage()
+      await withCorrections(listPage)
+      await listPage.goto(routeUrl(CORRECTIONS_ROUTE), { waitUntil: 'networkidle' })
+      const where = `the corrections list in ${locale} at ${PHONE.width}px`
+      const remove = listPage.locator('.corrections-table button', { hasText: words.remove })
+      const shown = await remove.first().waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)
+      check(shown, `${where} did not show its rows`)
+      if (!shown) continue
+      const { scrollWidth, clientWidth } = await listPage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+      }))
+      check(scrollWidth <= clientWidth, `${where} makes the page ${scrollWidth}px wide in a ${clientWidth}px viewport`)
+      const boxes = await remove.evaluateAll((nodes) => nodes.map((node) => {
+        const { left, right, width, height } = node.getBoundingClientRect()
+        return { left, right, width, height }
+      }))
+      check(boxes.length === INJECTED_CORRECTIONS.length,
+        `${where} has ${boxes.length} Remove buttons for ${INJECTED_CORRECTIONS.length} corrections`)
+      const away = boxes.filter((box) => box.left < 0 || box.right > clientWidth)
+      check(away.length === 0, `${where}: ${away.length} Remove button(s) off the screen, `
+        + `the furthest ending at ${Math.round(Math.max(0, ...away.map((box) => box.right)))}px of ${clientWidth}px`)
+      const small = boxes.filter((box) => Math.min(box.width, box.height) < TOUCH_MIN)
+      check(small.length === 0, `${where}: ${small.length} Remove button(s) below ${TOUCH_MIN}px`)
+      // Text wider than its own cell paints over the next one, or past the card, without widening the page.
+      const spilled = await listPage.locator('.corrections-table tbody td').evaluateAll((cells) => cells
+        .filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => `"${cell.textContent}"`))
+      check(spilled.length === 0, `${where}: ${spilled.length} cell(s) narrower than their words: ${spilled.join(', ')}`)
+      correctionsListsSeen += 1
+    } finally {
+      await context.close()
+    }
+  }
+
+  // Every table on every route, and on a few more workouts, with its Show numbers pressed, on a phone in each language. A table in a
+  // scroller of its own never widens the page, so the route sweep above cannot see one that is too wide
+  // for its card: the reader has to push it sideways to read its last column (issue #631).
+  await Promise.all(LOCALES.map(async (locale) => {
+    const context = await browser.newContext({ viewport: PHONE, locale })
+    try {
+      const tablePage = await context.newPage()
+      // A page that failed to draw has no table to be too wide, and would pass: a recording older than the
+      // server's answers leaves a card without a field it reads (ErrorBoundary logs it).
+      let failedOn = ''
+      tablePage.on('console', (message) => {
+        if (message.type() === 'error' && message.text().startsWith('a card failed to render')) failedOn = message.text().split('\n')[0]
+      })
+      await tablePage.route(`**${DEMO_PREFIX}/demo-api/*.json`, async (route) => {
+        const file = route.request().url().split('/').at(-1)
+        if (wideAnswer[file] === undefined) return route.continue()
+        const body = JSON.parse(await readFile(join(DIST, 'demo-api', file), 'utf8'))
+        return route.fulfill({ status: 200, contentType: 'application/json', body: wideAnswer[file](body) })
+      })
+      for (const route of [...ROUTES, ...TABLE_WORKOUTS.map((id) => `/activity/${id}`)]) {
+        await tablePage.goto(routeUrl(route), { waitUntil: 'networkidle' })
+        await tablePage.waitForSelector('main', { timeout: 10_000 })
+        // A card can still arrive after the network has gone quiet, its table shut and unmeasured, so this
+        // keeps pressing until every table is open and no new one has come for a second.
+        await tablePage.evaluate(() => { window.tablesAt = { count: -1, since: 0 } })
+        await tablePage.waitForFunction(() => {
+          const shut = document.querySelectorAll('.chart-table-toggle[aria-expanded="false"]')
+          shut.forEach((toggle) => toggle.click())
+          const count = document.querySelectorAll('main table').length
+          if (shut.length > 0 || count !== window.tablesAt.count) window.tablesAt = { count, since: performance.now() }
+          return performance.now() - window.tablesAt.since > 1_000
+        }, undefined, { polling: 100, timeout: 20_000 })
+        const tables = await tablePage.evaluate(() => [...document.querySelectorAll('main table:not(.sr-only)')].map((table) => {
+          const box = table.parentElement
+          return {
+            name: table.querySelector('caption')?.textContent ?? '', content: box.scrollWidth, width: box.clientWidth,
+            spilled: [...table.querySelectorAll('th, td')].filter((cell) => cell.clientWidth > 1
+              && cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent),
+          }
+        }))
+        for (const { name, content, width, spilled } of tables) {
+          const where = `"${name}" on ${route} in ${locale} at ${PHONE.width}px`
+          check(content <= width, `${where} scrolls sideways: ${content}px of table in ${width}px`)
+          check(spilled.length === 0, `${where}: ${spilled.length} cell(s) narrower than their words: ${spilled.join(', ')}`)
+        }
+        check(failedOn === '', `${route} in ${locale}: ${failedOn} (is demo/capture/out up to date?)`)
+        failedOn = ''
+        phoneTablesSeen += tables.length
+        for (const { name, selector } of PHONE_TABLES.filter((table) => table.route === route)) {
+          check(await tablePage.locator(selector).first().isVisible(), `${name} is not on ${route} in ${locale} to measure`)
+        }
+        if (route !== '/notes') continue
+        const small = await tablePage.locator('.notes-table button').evaluateAll((buttons, least) => buttons
+          .map((button) => button.getBoundingClientRect()).filter(({ width, height }) => Math.min(width, height) < least).length, TOUCH_MIN)
+        check(small === 0, `the notes list in ${locale} at ${PHONE.width}px: ${small} Remove button(s) below ${TOUCH_MIN}px`)
+      }
+    } finally {
+      await context.close()
+    }
+  }))
 
   // Crossing the breakpoint upward with no reload in between: a tablet rotating portrait to
   // landscape. Anything that measures the page while the resize event is still being dispatched
@@ -1083,5 +1261,7 @@ console.log(
     + `the person menu opened ${personMenusOpened} times (collapsed and expanded rail), `
     + `and the dashboard on a past day (${DAY_ROUTE}) at both widths with its calendar opened `
     + `${calendarsOpened} times (phone sheet with hit areas, grey days included; popover), `
-    + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover).`,
+    + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover), `
+    + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages, `
+    + `and ${phoneTablesSeen} tables on the same routes, their numbers shown, with nothing to scroll sideways on a phone.`,
 )

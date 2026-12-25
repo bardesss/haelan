@@ -6,13 +6,13 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nProvider } from '../src/i18n/index.js'
 import { Shell } from '../src/Shell.js'
 import { queryKeys } from '../src/api/queryKeys.js'
-import { dataTypesKey } from '../src/data/useDataTypes.js'
-import { statusKey } from '../src/data/useStatusPanel.js'
+import { dataTypesKey, useDataTypes } from '../src/data/useDataTypes.js'
+import { statusKey, useStatusPanel } from '../src/data/useStatusPanel.js'
 import type { StatusPanel } from '../src/data/useStatusPanel.js'
 import { navigate } from '../src/router.js'
 import type { Session } from '../src/auth/session.js'
@@ -49,6 +49,8 @@ let client: QueryClient
 /** What the data-types request answers now; null leaves it open. */
 let reply: (() => Response) | null
 let asked: number
+/** What the tree on screen was last drawn from; see Reader. */
+let shown: { answer: 'pending' | 'success' | 'error', lastFinishedAtMs: number | null | undefined }
 
 const ok = (hasData: boolean) => () => Response.json(dataTypes(hasData))
 const broken = () => Response.json({ error: { kind: 'internal' } }, { status: 500 })
@@ -73,6 +75,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/**
+ * Reads what the shell reads, beside it. The query cache has an answer before the shell does:
+ * react-query tells its readers on a later turn, so a test that waits for the cache can look at the
+ * menu from before it. It tells all readers of an answer together and React draws them in one
+ * commit, so once this has it, so has the menu, also when the answer leaves the menu as it was.
+ */
+function Reader(): null {
+  const { isPending, isError } = useDataTypes()
+  const lastFinishedAtMs = useStatusPanel().data?.sync?.lastFinishedAtMs
+  useEffect(() => {
+    shown = { answer: isPending ? 'pending' : isError ? 'error' : 'success', lastFinishedAtMs }
+  }, [isPending, isError, lastFinishedAtMs])
+  return null
+}
+
 function mount({ phone = false, staleTime = Infinity } = {}): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: phone, media: query,
@@ -81,18 +98,18 @@ function mount({ phone = false, staleTime = Infinity } = {}): void {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } })
   client.setQueryDefaults(queryKeys.session(), { staleTime: Infinity })
   client.setQueryData(queryKeys.session(), PERSON)
+  shown = { answer: 'pending', lastFinishedAtMs: undefined }
   act(() => {
     root.render(
       <QueryClientProvider client={client}>
-        <I18nProvider lng="en"><Shell /></I18nProvider>
+        <I18nProvider lng="en"><Shell /><Reader /></I18nProvider>
       </QueryClientProvider>,
     )
   })
 }
 
-const settled = (status: 'success' | 'error') =>
-  pumpUntil(() => client.getQueryState(dataTypesKey('p1'))?.status === status
-    && client.isFetching({ queryKey: dataTypesKey('p1') }) === 0, `data-types to end in ${status}`)
+const settled = (answer: 'success' | 'error') =>
+  pumpUntil(() => shown.answer === answer, `the shell to have the data types end in ${answer}`)
 
 const railHas = (path: string) => container.querySelector(`.rail a[href="${path}"]`) !== null
 
@@ -154,16 +171,16 @@ describe('the menu keeping up', () => {
     await settled('success')
     expect(railHas('/nutrition')).toBe(false)
 
-    // One answer per turn: react-query tells its readers on the next one, and two at once would
-    // reach the shell as a single first answer.
-    const statusSays = (lastFinishedAtMs: number) => act(async () => {
+    // One answer at a time: two before the shell has read the first would reach it as a single
+    // first answer.
+    const statusSays = async (lastFinishedAtMs: number) => {
       const panel: StatusPanel = {
         connections: [], problems: 0, hiddenDevices: 0,
         sync: { running: false, lastFinishedAtMs, lastRowsWritten: 1, lastFailed: 0, cooldownRemainingMs: 0 },
       }
       client.setQueryData(statusKey('p1'), panel)
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    })
+      await pumpUntil(() => shown.lastFinishedAtMs === lastFinishedAtMs, `the shell to read finish ${lastFinishedAtMs}`)
+    }
     await statusSays(1)
     expect(asked, 'the first status is no sync finishing').toBe(1)
     reply = ok(true)

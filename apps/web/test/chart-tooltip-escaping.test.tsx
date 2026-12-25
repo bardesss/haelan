@@ -29,7 +29,7 @@ import type { Session } from '../src/auth/session.js'
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
 
 function chartStub() {
-  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }
+  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }
 }
 type ChartStub = ReturnType<typeof chartStub>
 const chartStubs: ChartStub[] = []
@@ -201,7 +201,7 @@ describe('a day level chart tooltip', () => {
         // that happen to agree today prove nothing about tomorrow. This is the property the chart
         // styling document binds, and the one the defect broke -- not because the table was wrong,
         // but because the tooltip stopped being text at all while the table stayed text.
-        expect(rendered.textContent).toBe(`2026-08-02${noteCellFor('2026-08-02')}`)
+        expect(rendered.textContent).toBe(`Aug 2, 2026${noteCellFor('Aug 2, 2026')}`)
       })
 
       it('leaves an ordinary note untouched, so escaping costs a plain reader nothing', () => {
@@ -209,7 +209,7 @@ describe('a day level chart tooltip', () => {
         // special characters must come out byte for byte, not double-escaped into visible
         // `&amp;lt;` and not re-encoded.
         const { params } = mount('Flew to Tokyo')
-        expect(tooltipFormatter()(params)).toBe('2026-08-02<br/>Flew to Tokyo')
+        expect(tooltipFormatter()(params)).toBe('Aug 2, 2026<br/>Flew to Tokyo')
       })
     })
   }

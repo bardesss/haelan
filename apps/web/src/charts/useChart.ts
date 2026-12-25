@@ -10,6 +10,7 @@ import {
 import { SVGRenderer } from 'echarts/renderers'
 import { currentChartTokens, type ChartTokens } from './tokens.js'
 import { withMotionPreference } from './base.js'
+import { chooseByTooltip } from './tooltipDay.js'
 import { useIsPhone } from '../ui/breakpoint.js'
 
 // Registers only what's used, not the echarts barrel, so the bundle stays proportional; add new
@@ -105,18 +106,41 @@ export function useChart(
     // gesture is the only way to read a value at all - touch has no hover, so the tap that shows
     // the tooltip is the tap that would open a modal over it - so the click is remembered instead
     // of run, and ChartFigure's own control is what opens the panel for it.
-    const handleClick = (event: ECElementEvent) => {
+    //
+    // Either way it is the day the tooltip shows (tooltipDay.ts), which is not always the item that
+    // ECharts found under the pointer.
+    let tooltipTimer: ReturnType<typeof setTimeout> | undefined
+    const choose = (hit: ECElementEvent | null, at: { x: number, y: number } | null) => {
       const handlers = pointRef.current
       if (!handlers) return
+      const names = (event: ECElementEvent) => handlers.describe(event) !== undefined
+      // Not a point: the axis, an edge label of the band.
+      if (hit !== null && !names(hit)) return
+      const chosen = at === null ? (hit === null ? null : { event: hit, tooltipAt: null }) : chooseByTooltip(chart, at, hit, names)
+      if (chosen === null) return
+      if (chosen === 'cleared') { setTapped(null); setTappedName(null); return }
+      const { event, tooltipAt } = chosen
+      if (tooltipAt !== null) {
+        // After ECharts' own answer to the same click, which puts the tooltip back under the pointer.
+        clearTimeout(tooltipTimer)
+        tooltipTimer = setTimeout(() => { chart.dispatchAction({ type: 'showTip', ...tooltipAt }) })
+      }
       if (!isPhoneRef.current) { handlers.onClick(event); return }
-      const name = handlers.describe(event)
-      // Not a point: the axis, the grid, the space between bars. Desktop does nothing here either,
-      // so neither does this - in particular it does not clear a selection the reader already made.
-      if (name === undefined) return
       setTapped(event)
-      setTappedName(name)
+      setTappedName(handlers.describe(event) ?? null)
     }
-    chart.on('click', handleClick)
+    let handled: unknown
+    chart.on('click', (event) => {
+      const press = event.event as { offsetX?: number, offsetY?: number } | undefined
+      handled = press
+      choose(event, press?.offsetX === undefined || press.offsetY === undefined ? null : { x: press.offsetX, y: press.offsetY })
+    })
+    // A tap that found no point still moves the tooltip, so on a phone the control goes with it. The
+    // same event as above when a point was found, and that one comes first.
+    chart.getZr().on('click', (press) => {
+      if (press === handled || !isPhoneRef.current) return
+      choose(null, { x: press.offsetX, y: press.offsetY })
+    })
     // Read per render rather than once: the preference can change while the page is open, and
     // the next redraw is the first chance to honour it.
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -150,6 +174,7 @@ export function useChart(
       sizeObserver.disconnect()
       scheme.removeEventListener('change', render)
       motion.removeEventListener('change', render)
+      clearTimeout(tooltipTimer)
       chart.dispose()
     }
   }, [build])

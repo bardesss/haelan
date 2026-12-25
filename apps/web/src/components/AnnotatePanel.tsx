@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
-import { isOverrideChanged, useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
+import { isOverrideChanged, useDayNote, useOnceClosed, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
 import { usePresets } from '../data/useQuickLog.js'
 import { SEED_KINDS, kindLabel } from '../data/eventKinds.js'
 import { metricName } from '../data/metricName.js'
@@ -76,9 +76,11 @@ function actionsFor(target: AnnotateTarget): readonly Action[] {
  * scope only, see actionsFor), add a note or add an event, every action scoped to whatever the
  * click named.
  *
- * `applied` decides what happens after an override write, and only after one: a note or an
- * event carries no drain (useAnnotations.ts's own comment on invalidateResource says why) and
- * always closes the panel once its write lands. An override's `applied: true` means the numbers
+ * A save closes the panel only when nothing typed under another action would be lost with it.
+ * Otherwise it goes to that action, says that its text is not saved yet, and closes after the last.
+ *
+ * `applied` decides what else happens after an override write, and only after one: a note or an
+ * event carries no drain (useAnnotations.ts's own comment on invalidateResource says why). An override's `applied: true` means the numbers
  * behind the panel have already changed, so it closes the same way. `applied: false` means the
  * write saved but the re-derive has not caught up yet, the one state where closing would let a
  * reader walk away believing a number that has not moved. The panel stays open and says so
@@ -92,7 +94,7 @@ function actionsFor(target: AnnotateTarget): readonly Action[] {
 export function AnnotatePanel({ target, words, onClose }: {
   target: AnnotateTarget
   /** The page's own word for a session target (workoutText.ts's wordsFor): a workout, unless told otherwise. */
-  words?: { context?: 'activity' }
+  words?: { context?: 'activity' | 'recording' }
   onClose: () => void
 }): ReactNode {
   const { t, i18n } = useTranslation()
@@ -109,20 +111,23 @@ export function AnnotatePanel({ target, words, onClose }: {
   // overwriting words typed before it arrived; any draft, even an emptied field, wins over it.
   const [noteDraft, setNoteDraft] = useState<string | null>(null)
   const [kind, setKind] = useState('')
-  const [startedAt, setStartedAt] = useState(() => `${target.localDate}T12:00`)
+  const noon = `${target.localDate}T12:00`
+  const [startedAt, setStartedAt] = useState(noon)
   const [endedAt, setEndedAt] = useState('')
   const [eventValue, setEventValue] = useState('')
   const [eventNote, setEventNote] = useState('')
 
+  const [savedNote, setSavedNote] = useState<string | null>(null)
   const dayNote = useDayNote(target.localDate)
   const existingNote = dayNote.data ?? null
   const noteBody = noteDraft ?? existingNote?.body ?? ''
   const actionLabel = (candidate: Action): string =>
-    candidate === 'note' && existingNote !== null ? t('annotate.actions.editNote') : t(`annotate.actions.${candidate}`)
+    candidate === 'note' && (existingNote !== null || savedNote !== null) ? t('annotate.actions.editNote') : t(`annotate.actions.${candidate}`)
 
-  const writeOverride = useWriteOverride()
-  const writeNote = useWriteNote()
-  const writeEvent = useWriteEvent()
+  const onceClosed = useOnceClosed()
+  const writeOverride = useWriteOverride(onceClosed)
+  const writeNote = useWriteNote(onceClosed)
+  const writeEvent = useWriteEvent(onceClosed)
   // The person's own chips (M9c), offered as suggestions ahead of the seed set once they have
   // loaded; SEED_KINDS covers the field while the request is pending or has failed, the same
   // fallback the panel gave every reader before presets existed at all.
@@ -144,13 +149,14 @@ export function AnnotatePanel({ target, words, onClose }: {
   // A day of nutrition alone takes a second override in place of the first.
   const isReplaceable = target.scope === 'day_metric' && target.metric === 'nutrition'
   const [expected, setExpected] = useState(target.scope === 'day_metric' ? target.replaces ?? null : null)
+  // The exclusion or correction that is saved.
+  const [saved, setSaved] = useState<{ action: 'exclude' | 'correct', reason: string, value: string | null } | null>(null)
   // Saved, with numbers that have not caught up.
-  const [saved, setSaved] = useState<{ reason: string, value: string | null } | null>(null)
-  const isSaved = saved !== null
+  const [isLate, setIsLate] = useState(false)
   const [isRefused, setIsRefused] = useState(false)
   // What was written of a workout's copies, over every try.
   const copies = useRef({ any: false, applied: true })
-  const isDone = isRefused || (isSaved && !isReplaceable)
+  const isDone = isRefused || (saved !== null && !isReplaceable)
 
   const canSubmit =
     action === 'exclude' ? !isDone && reason.trim() !== '' :
@@ -164,11 +170,52 @@ export function AnnotatePanel({ target, words, onClose }: {
   const busy = mutation.isPending
   const isFailed = mutation.isError && !isOverrideChanged(mutation.error)
 
-  const refuse = (error: unknown): void => { if (isOverrideChanged(error)) setIsRefused(true) }
-  const finish = (applied: boolean, value: string | null): void => {
-    if (applied) onClose()
-    else setSaved({ reason, value })
+  const refuse = (error: unknown): void => {
+    // Another text can have been saved meanwhile, and its message hides an earlier failure.
+    setHasMore(null)
+    if (isOverrideChanged(error)) setIsRefused(true)
   }
+  const finish = (action: 'exclude' | 'correct', applied: boolean): void => {
+    setSaved({ action, reason, value: action === 'correct' ? correctedValue : null })
+    setIsLate(!applied)
+    setJustSaved({ closes: applied })
+  }
+
+  // What a close would lose, and could still be saved. A reason belongs to an exclusion and to a
+  // correction, a value to a correction alone.
+  const isReasonLeft = reason.trim() !== '' && reason !== saved?.reason
+  const isValueLeft = correctedValue.trim() !== ''
+  const isLeft: Record<Action, boolean> = {
+    exclude: !isDone && isReasonLeft && !isValueLeft,
+    correct: !isDone && isValueLeft,
+    note: noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== savedNote && noteDraft !== existingNote?.body,
+    // Not its times: they are no event without a kind.
+    event: `${kind}${eventValue}${eventNote}`.trim() !== '',
+  }
+
+  const segments = useRef<HTMLDivElement>(null)
+  const [saysUnsaved, setSaysUnsaved] = useState(false)
+  const [justSaved, setJustSaved] = useState<{ closes: boolean } | null>(null)
+  // Set once a save left text behind.
+  const [hasMore, setHasMore] = useState<{ moved: boolean } | null>(null)
+  // An effect and not the save's own callback, which knows only what was typed before it was sent.
+  useEffect(() => {
+    if (justSaved === null) return
+    setJustSaved(null)
+    setSaysUnsaved(false)
+    const next = [action, ...actions].find((candidate) => isLeft[candidate])
+    if (next !== undefined) {
+      setAction(next)
+      setHasMore({ moved: next !== action })
+    } else if (justSaved.closes) onClose()
+  })
+  // The pressed action takes the focus: left on the save button, a second press would save the text that
+  // has just come into view, and in the field a phone would open its keyboard.
+  useEffect(() => {
+    if (hasMore === null) return
+    const isLost = document.activeElement === null || document.activeElement === document.body
+    if (hasMore.moved || isLost) segments.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+  }, [hasMore])
 
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -192,16 +239,15 @@ export function AnnotatePanel({ target, words, onClose }: {
     }
   }, [giveFocusBack])
 
-  // Text a close would lose. Not what is stored already: the day's note as it was, or the reason and
-  // the value of a write that is saved and waits for its numbers.
-  const isReasonUnsaved = reason.trim() !== '' && reason !== saved?.reason
+  // Text that closing the dialog without a save would lose, so also what can no longer be saved, and an
+  // event's times. Not what is stored already.
   const isValueUnsaved = correctedValue !== '' && correctedValue !== saved?.value
   const holdsText: Record<Action, boolean> = {
     // The reason belongs to both, a value only to a correction.
-    exclude: isReasonUnsaved && !isValueUnsaved,
-    correct: isReasonUnsaved || isValueUnsaved,
-    note: noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== existingNote?.body,
-    event: `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== `${target.localDate}T12:00`,
+    exclude: isReasonLeft && !isValueUnsaved,
+    correct: isReasonLeft || isValueUnsaved,
+    note: noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== savedNote && noteDraft !== existingNote?.body,
+    event: `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== noon,
   }
   const lastTypedIn = useRef(action)
   const hasUnsavedText = actions.some((candidate) => holdsText[candidate])
@@ -209,7 +255,6 @@ export function AnnotatePanel({ target, words, onClose }: {
   // Escape and a press outside belong to the text first, as in PresetEditor, but leave it as it is:
   // this can be sentences, not one word. The focus stays put too: on the close button, the next space
   // would lose the text after all.
-  const [saysUnsaved, setSaysUnsaved] = useState(false)
   const keepOpen = () => {
     // Where the text is, since the line about it speaks of the button below. The action in view first.
     const textAt = [action, lastTypedIn.current, ...actions].find((candidate) => holdsText[candidate])
@@ -233,11 +278,14 @@ export function AnnotatePanel({ target, words, onClose }: {
     return () => document.removeEventListener('keydown', onKey)
   })
 
+  const saysHeld = saysUnsaved && hasUnsavedText && !busy
+
   const pressedOutside = useRef(false)
 
   function submit(event: FormEvent): void {
     event.preventDefault()
     if (!canSubmit || busy) return
+    setHasMore(null)
 
     // A day target is never offered either (actionsFor); the guard keeps one from writing anything.
     if ((action === 'exclude' || action === 'correct') && (target.scope === 'day' || targetKey === null)) return
@@ -254,7 +302,7 @@ export function AnnotatePanel({ target, words, onClose }: {
       const writeFrom = (at: number): void => {
         const next = (): void => {
           if (at + 1 < keys.length) writeFrom(at + 1)
-          else finish(copies.current.applied, null)
+          else finish('exclude', copies.current.applied)
         }
         writeOverride.mutate({ scope: target.scope, targetKey: keys[at]!, action: 'exclude', reason, replaces: expected }, {
           onSuccess: (result) => {
@@ -278,10 +326,15 @@ export function AnnotatePanel({ target, words, onClose }: {
       // 400 a correct write at any other scope regardless.
       writeOverride.mutate(
         { scope: target.scope, targetKey, action: 'correct', correctedValue: Number(correctedValue), reason, replaces: null },
-        { onSuccess: (result) => finish(result.applied, correctedValue), onError: refuse },
+        { onSuccess: (result) => finish('correct', result.applied), onError: refuse },
       )
     } else if (action === 'note') {
-      writeNote.mutate({ localDate: target.localDate, body: noteBody }, { onSuccess: onClose })
+      writeNote.mutate({ localDate: target.localDate, body: noteBody }, {
+        onSuccess: () => {
+          setSavedNote(noteBody)
+          setJustSaved({ closes: true })
+        },
+      })
     } else {
       const started = new Date(startedAt)
       const ended = endedAt === '' ? null : new Date(endedAt)
@@ -296,7 +349,17 @@ export function AnnotatePanel({ target, words, onClose }: {
         endedAtOffsetMinutes: ended === null ? undefined : -ended.getTimezoneOffset(),
         value: eventValue.trim() === '' ? undefined : Number(eventValue),
         note: eventNote.trim() === '' ? undefined : eventNote,
-      }, { onSuccess: onClose })
+      }, {
+        // Emptied, or the same event could be added again. What was typed since it was sent stays.
+        onSuccess: () => {
+          setKind((now) => (now === kind ? '' : now))
+          setStartedAt((now) => (now === startedAt ? noon : now))
+          setEndedAt((now) => (now === endedAt ? '' : now))
+          setEventValue((now) => (now === eventValue ? '' : now))
+          setEventNote((now) => (now === eventNote ? '' : now))
+          setJustSaved({ closes: true })
+        },
+      })
     }
   }
 
@@ -343,14 +406,14 @@ export function AnnotatePanel({ target, words, onClose }: {
           </button>
         </div>
 
-        <div className="segmented" role="group" aria-label={t('annotate.actionLabel')}>
+        <div ref={segments} className="segmented" role="group" aria-label={t('annotate.actionLabel')}>
           {actions.map((candidate) => (
             <button
               key={candidate}
               type="button"
               className="segment"
               aria-pressed={candidate === action}
-              onClick={() => { setAction(candidate); setSaysUnsaved(false) }}
+              onClick={() => { setAction(candidate); setHasMore(null); setSaysUnsaved(false) }}
             >
               {actionLabel(candidate)}
             </button>
@@ -428,7 +491,7 @@ export function AnnotatePanel({ target, words, onClose }: {
             </>
           )}
 
-          {(isFailed || (mutation === writeOverride && isRefused)) && (
+          {((isFailed && hasMore === null) || (mutation === writeOverride && isRefused)) && (
             <p className="form-error" role="alert">
               {isFailed ? t('annotate.saveFailed')
                 : isReplaceable ? t('annotate.dayChanged')
@@ -437,10 +500,11 @@ export function AnnotatePanel({ target, words, onClose }: {
           )}
 
           <div role="status">
-            {saysUnsaved && hasUnsavedText && !busy && (
-              <p className="annotate-note">
-                {isDone && (action === 'exclude' || action === 'correct') ? t('annotate.notSavedClose') : t('annotate.notSaved')}
-              </p>
+            {saysHeld
+              ? <p className="annotate-note">{isDone && (action === 'exclude' || action === 'correct') ? t('annotate.notSavedClose') : t('annotate.notSaved')}</p>
+              : hasMore !== null && isLeft[action] && <p className="annotate-note">{t('annotate.notYetSaved')}</p>}
+            {saved !== null && isDone && !isRefused && !isLate && (action === 'exclude' || action === 'correct') && (
+              <p className="annotate-note">{t(`annotate.saved.${saved.action}`)}</p>
             )}
           </div>
 
@@ -452,7 +516,7 @@ export function AnnotatePanel({ target, words, onClose }: {
           </div>
         </form>
 
-        {isSaved && !isRefused && !(isFailed && mutation === writeOverride) && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
+        {isLate && !isRefused && !(isFailed && mutation === writeOverride) && <p className="annotate-note">{t('annotate.notYetApplied')}</p>}
       </div>
     </dialog>
   )

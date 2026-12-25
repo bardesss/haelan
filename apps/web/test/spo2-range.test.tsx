@@ -28,7 +28,7 @@ for (const variable of CHART_VARS) document.documentElement.style.setProperty(va
  * rendering and hovering) can be captured without a real canvas.
  */
 function chartStub() {
-  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }
+  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }
 }
 type ChartStub = ReturnType<typeof chartStub>
 const chartStubs: ChartStub[] = []
@@ -62,6 +62,34 @@ afterEach(() => {
   root = null
 })
 
+it('keeps the full column names for a screen reader beside the short ones a phone prints', () => {
+  const table = document.createElement('div')
+  table.innerHTML = renderToStaticMarkup(
+    <I18nProvider lng="nl">
+      <Spo2Range days={[{ date: '2026-08-14', min: 94, mean: 96.4, max: 99, count: 412 }]} label="SpO2" annotations={[]} excluded={[]} />
+    </I18nProvider>,
+  )
+  const short = [...table.querySelectorAll('th [aria-hidden="true"]')]
+  expect(short.map((el) => el.textContent)).toEqual(['Min.', 'Gem.', 'Max.'])
+  short.forEach((el) => el.remove())
+  expect([...table.querySelectorAll('thead th')].map((th) => th.textContent))
+    .toEqual(['Datum', 'Minimum', 'Gemiddelde', 'Maximum', 'Aantal', 'Notitie'])
+})
+
+it('says where the word for an excluded day may break once its numbers are shown', () => {
+  const host = document.createElement('div')
+  root = createRoot(host)
+  act(() => { root!.render(
+    <I18nProvider lng="nl">
+      <Spo2Range days={[{ date: '2026-08-14', min: null, mean: null, max: null, count: null }]} label="SpO2" annotations={[]} excluded={['2026-08-14']} />
+    </I18nProvider>,
+  ) })
+  const cells = () => [...host.querySelectorAll('td')].map((td) => td.textContent)
+  expect(cells()).toEqual(Array(5).fill('uitgesloten'))
+  act(() => { host.querySelector<HTMLButtonElement>('.chart-table-toggle')!.click() })
+  expect(cells()).toEqual(Array(5).fill('uit\u00adge\u00adslo\u00adten'))
+})
+
 it('names the day, the interval and the reading count in its accessible table', () => {
   const days: Spo2Day[] = [
     { date: '2026-08-14', min: 94, mean: 96.4, max: 99, count: 412 },
@@ -83,7 +111,7 @@ it('names the day, the interval and the reading count in its accessible table', 
     </I18nProvider>,
   )
   const table = html.match(/<table class="sr-only">[\s\S]*?<\/table>/)![0]
-  expect(table).toContain('2026-08-14')
+  expect(table).toContain('Aug 14, 2026')
   expect(table).toContain('96.4')
   // The exact cell, not `toContain('412')`: formatNumber(412, 0, ...) and formatMetricValue(412,
   // 'spo2', ...) (precision 1) both render a string that CONTAINS "412" ("412" and "412.0"), so a
@@ -92,7 +120,7 @@ it('names the day, the interval and the reading count in its accessible table', 
   // agg (packages/core/src/derive/metrics.ts, spo2's own `count`), never spo2's precision, and this
   // is the one place a precision mix-up between the two would actually go red.
   expect(table).toContain('<td>412</td>')
-  expect(table).toContain('2026-08-15')
+  expect(table).toContain('Aug 15, 2026')
 })
 
 describe('tooltip reading count', () => {
@@ -190,10 +218,10 @@ describe('points that are weeks', () => {
     })
     expect(container!.querySelector('thead th')!.textContent).toBe('Week')
     expect([...container!.querySelectorAll('tbody tr')].map((row) => row.firstElementChild!.textContent))
-      .toEqual(['2026-07-27 – 2026-08-02', '2026-08-03 – 2026-08-09'])
+      .toEqual(['Jul 27\u2009–\u2009Aug 2, 2026', 'Aug 3\u2009–\u20099, 2026'])
     const option = chartStubs.at(-1)!.setOption.mock.calls[0]![0] as { tooltip: { formatter: (p: unknown) => string } }
-    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 0 }])).toMatch(/^2026-07-27 – 2026-08-02<br\/>/)
-    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 1 }])).toBe('2026-08-03 – 2026-08-09<br/>no reading')
+    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 0 }])).toMatch(/^Jul 27\u2009–\u2009Aug 2, 2026<br\/>/)
+    expect(option.tooltip.formatter([{ componentType: 'series', dataIndex: 1 }])).toBe('Aug 3\u2009–\u20099, 2026<br/>no reading')
   })
 
   it('prints the labels it is handed, and day numbers without them', () => {

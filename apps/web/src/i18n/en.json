@@ -208,8 +208,8 @@
       "basisNoBaseline": "{{lines}} · no usual range yet",
       "basisBaselinePending": "{{lines}} · your usual range is still loading",
       "basisBaselineUnknown": "{{lines}} · your usual range could not be read, so no band is drawn",
-      "chartLabel": "Daily heart rate minimum, mean and maximum through {{period}}",
-      "chartLabelWeekly": "Weekly heart rate minimum, mean and maximum through {{period}}",
+      "chartLabel": "Daily heart rate minimum, mean and maximum, {{period}}",
+      "chartLabelWeekly": "Weekly heart rate minimum, mean and maximum, {{period}}",
       "toggleWeekly": {
         "hide": "Hide weekly range",
         "show": "Show weekly range"
@@ -288,7 +288,7 @@
     "title": "Health",
     "spo2Range": {
       "label": "Oxygen saturation range",
-      "chartLabel": "Daily oxygen saturation minimum, mean and maximum through {{period}}"
+      "chartLabel": "Daily oxygen saturation minimum, mean and maximum, {{period}}"
     },
     "period": {
       "hero": "Vitals outside your usual",
@@ -339,7 +339,7 @@
         },
         "readings_one": "{{amount}} reading",
         "readings_other": "{{amount}} readings",
-        "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum through {{period}}"
+        "chartLabelWeekly": "Weekly oxygen saturation minimum, mean and maximum, {{period}}"
       }
     },
     "events": {
@@ -1294,8 +1294,11 @@
       "weekday": "Weekday",
       "steps": "Steps",
       "minimum": "Minimum",
+      "minimumShort": "Min.",
       "mean": "Mean",
+      "meanShort": "Mean",
       "maximum": "Maximum",
+      "maximumShort": "Max.",
       "count": "Count",
       "note": "Note",
       "from": "From",
@@ -1310,7 +1313,8 @@
       "source": "Source",
       "lastYear": "Last year",
       "trend": "Trend",
-      "week": "Week"
+      "week": "Week",
+      "month": "Month"
     },
     "weekday": {
       "mon": "Mon",
@@ -1326,6 +1330,7 @@
       "noReading": "no reading",
       "notLogged": "nothing logged",
       "excluded": "excluded",
+      "excludedBreaks": "ex\u00adclud\u00aded",
       "none": "none",
       "notStaged": "This night was not staged, so there is nothing to total."
     },
@@ -1378,6 +1383,7 @@
     },
     "annotate": {
       "idle": "Tap a point to annotate",
+      "idleBar": "Tap a bar to annotate",
       "point": "Annotate {{point}}"
     },
     "tableToggle": {
@@ -1755,6 +1761,7 @@
     "title": "{{metric}} on {{date}}",
     "sessionTitle": "This workout, {{date}}",
     "sessionTitle_activity": "This activity, {{date}}",
+    "sessionTitle_recording": "This recording, {{date}}",
     "dayTitle": "This day, {{date}}",
     "close": "Close",
     "actionLabel": "What do you want to do",
@@ -1783,6 +1790,11 @@
     "dayChanged": "That did not save: this day was already changed, here or on another device. Close this to see what is stored now.",
     "alreadyCorrected": "That did not save: there is already a correction or exclusion here. Remove it first on the {{page}} page, under “{{list}}”.",
     "notYetApplied": "The exclusion is saved. The numbers behind it have not caught up yet.",
+    "notYetSaved": "That is saved. What you typed here is not saved yet.",
+    "saved": {
+      "exclude": "The exclusion is saved.",
+      "correct": "The correction is saved."
+    },
     "event": {
       "kinds": {
         "illness": "Illness",
@@ -1875,7 +1887,9 @@
         "carbs": "Carbs",
         "fat": "Fat",
         "share": "{{label}} {{share}}%",
-        "caption": "share of the calories from these three"
+        "caption": "share of the calories from these three",
+        "weekly": "each line: a week's average, from {{min}} logged days in a full week",
+        "weeklyBand": "band = your usual week"
       },
       "meals": {
         "label": "Meals",
@@ -2177,11 +2191,18 @@
       },
       "target": {
         "sample": "{{metric}} from {{source}}",
-        "session": "Session {{sessionId}}",
+        "session": {
+          "workout": "Workout",
+          "activity": "Activity",
+          "sleep": "Sleep recording",
+          "ecg": "ECG",
+          "food": "Food",
+          "gone": "Recording not found"
+        },
         "unreadable": "Target could not be read"
       },
       "date": {
-        "unavailable": "Not recorded for this scope"
+        "unavailable": "Date unknown"
       },
       "action": {
         "exclude": "Exclude",
@@ -2435,7 +2456,36 @@
       "vitamin_a": "Vitamin A",
       "vitamin_b12": "Vitamin B12",
       "vitamin_d": "Vitamin D",
-      "vitamin_k": "Vitamin K"
+      "vitamin_k": "Vitamin K",
+      "active_minutes_light": "Active minutes, light",
+      "active_minutes_moderate": "Active minutes, moderate",
+      "active_minutes_vigorous": "Active minutes, vigorous",
+      "active_zone_minutes_fat_burn": "Active zone minutes, fat burn",
+      "active_zone_minutes_cardio": "Active zone minutes, cardio",
+      "active_zone_minutes_peak": "Active zone minutes, peak",
+      "active_minutes_light_peak": "Light activity in the peak zone",
+      "active_minutes_moderate_peak": "Moderate activity in the peak zone",
+      "active_minutes_vigorous_peak": "Vigorous activity in the peak zone",
+      "heart_rate_zone_light_max_bpm": "Upper limit of the light heart rate zone",
+      "heart_rate_zone_moderate_max_bpm": "Upper limit of the moderate heart rate zone",
+      "heart_rate_zone_vigorous_max_bpm": "Upper limit of the vigorous heart rate zone",
+      "heart_rate_zone_peak_max_bpm": "Upper limit of the peak heart rate zone",
+      "activity_level_sedentary_minutes": "Activity level, sedentary",
+      "activity_level_lightly_active_minutes": "Activity level, lightly active",
+      "activity_level_moderately_active_minutes": "Activity level, moderately active",
+      "activity_level_very_active_minutes": "Activity level, very active",
+      "time_in_heart_rate_zone_light_minutes": "Time in the light heart rate zone",
+      "time_in_heart_rate_zone_moderate_minutes": "Time in the moderate heart rate zone",
+      "time_in_heart_rate_zone_vigorous_minutes": "Time in the vigorous heart rate zone",
+      "time_in_heart_rate_zone_peak_minutes": "Time in the peak heart rate zone",
+      "swim_lengths_freestyle_strokes": "Swim strokes, freestyle",
+      "swim_lengths_backstroke_strokes": "Swim strokes, backstroke",
+      "swim_lengths_breaststroke_strokes": "Swim strokes, breaststroke",
+      "swim_lengths_butterfly_strokes": "Swim strokes, butterfly",
+      "sleep_efficiency": "Sleep efficiency",
+      "sleep_nap_minutes": "Nap time",
+      "sleep_rem_minutes": "REM sleep",
+      "ecg_heart_rate": "Heart rate during an ECG"
     },
     "bests": {
       "label": "Best day on record",
@@ -2722,6 +2772,7 @@
     "tap": {
       "tail": "Show its figures",
       "idle": "Tap a point for its figures",
+      "idleBar": "Tap a bar for its figures",
       "named": "Figures for {{date}}"
     },
     "this": {

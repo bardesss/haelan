@@ -24,6 +24,7 @@ import { Account } from '../src/pages/Account.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
+import { formatLocalDate } from '../src/format.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { seriesPoint } from './metricCoverage.js'
 import { glanceBody } from './glanceFixture.js'
@@ -638,7 +639,7 @@ describe('annotate wiring', () => {
       // The heart rate range card's own accessible table, the card the override targets.
       const firstTable = html.match(/<table class="sr-only">[\s\S]*?<\/table>/)?.[0]
       if (!firstTable) throw new Error('no accessible table rendered')
-      const row = firstTable.match(new RegExp(`<tr><th scope="row">${OVERRIDE_DATE}</th>[\\s\\S]*?</tr>`))?.[0]
+      const row = firstTable.match(new RegExp(`<tr><th scope="row">${formatLocalDate(OVERRIDE_DATE, 'en')}</th>[\\s\\S]*?</tr>`))?.[0]
       if (!row) throw new Error(`no row for ${OVERRIDE_DATE}`)
       // 67: DAYS' own heart_rate value for 2026-08-11 (index 1, 60 + 1*7). Still present, not
       // replaced by an absence word: an override marks a reading, it does not remove it.
@@ -646,7 +647,7 @@ describe('annotate wiring', () => {
       expect(row).toContain('excluded')
       expect(row).toContain(OVERRIDE_REASON)
       // The untouched day beside it carries neither mark.
-      const otherRow = firstTable.match(/<tr><th scope="row">2026-08-10<\/th>[\s\S]*?<\/tr>/)?.[0]
+      const otherRow = firstTable.match(/<tr><th scope="row">Aug 10, 2026<\/th>[\s\S]*?<\/tr>/)?.[0]
       expect(otherRow, otherRow).not.toContain('excluded')
     } finally {
       cleanup()

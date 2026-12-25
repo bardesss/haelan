@@ -3,16 +3,24 @@ import type { DbOrTx } from '../db/open.ts'
 import { daily, observations, samples, sessions, sessionSegments, sessionRoutes } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { dataTypeById } from '../api/catalogue.ts'
-import { mapWindowSamples } from '../api/mapSamples.ts'
+import { mapWindowSamples, recordIdsOf } from '../api/mapSamples.ts'
 import { mapSessions } from '../api/mapSessions.ts'
 import { mapRollups } from '../api/mapRollups.ts'
 import { mapObservations } from '../api/mapObservations.ts'
 import { localDateOf } from '../derive/localDay.ts'
 import { PROVIDER_SOURCE } from '../derive/rollup.ts'
+import { answerRowOf, liftedBy } from '../store/rawArchive.ts'
 import type { ArchivedPayload, RawArchive } from '../store/rawArchive.ts'
-import { CompanionRecords } from '../store/companionRecords.ts'
+import { CompanionRecords, SERIES_METRICS } from '../store/companionRecords.ts'
+import type { Deletion } from '../store/companionRecords.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
+import { namesIn } from '../sync/runJob.ts'
+import { archiveOrder, inReplayOrder, requestedPageToken } from './answerOrder.ts'
+import type { ArchiveOrder } from './answerOrder.ts'
+import { DeletionReplay } from './deletionReplay.ts'
+import type { ReplayedAnswer } from './deletionReplay.ts'
+import { isFatalRebuildError } from './fatalError.ts'
 import { makeDropCollector, withPage } from './withPage.ts'
 import type { Drop, PageConnection } from './withPage.ts'
 
@@ -79,6 +87,13 @@ export interface ReplayCounts {
   routes: number
   providerDaily: number
   observations: number
+  /**
+   * Rows the replay produced and a repeated deletion then took out, which none of the counts above
+   * holds. A person whose every entry was deleted has an archive that replays, not an empty one.
+   */
+  deletedRows: number
+  /** Every source a replayed row was written under, also when nothing of it is left. */
+  sourceIds: ReadonlySet<string>
   /** Payloads no current mapper claims. Reported rather than thrown, see below. */
   unmappable: number
   /** Every local date a replayed row landed on, which is what needs deriving after. */
@@ -125,13 +140,17 @@ export interface ReplayCounts {
 export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   const counts: ReplayCounts = {
     samples: 0, sessions: 0, segments: 0, routes: 0, providerDaily: 0, observations: 0,
-    unmappable: 0, localDates: [], droppedPages: 0, payloadsWithData: 0, drops: [],
+    deletedRows: 0, sourceIds: new Set(), unmappable: 0, localDates: [], droppedPages: 0, payloadsWithData: 0, drops: [],
   }
   // A dropped unit can leave its date in this set: the set is in memory and a savepoint rollback
   // does not revert it. Harmless rather than a bug - deriving a day whose rows are absent is a
   // no-op, and the day usually carries rows from other types anyway - and written down because
   // the alternative reading is that it is a leak.
   const localDates = new Set<string>()
+  const sourceIds = new Set<string>()
+  // The sources of the unit being written, which count only once it commits: a dropped unit takes
+  // a source it created with it.
+  let unitSources = new Set<string>()
   const resolveSource = (dataSource: unknown): string =>
     input.sources.resolve(input.personId, dataSource, input.nowMs, tx)
   // Bound to the caller's transaction handle and not kept anywhere beyond this call: a rebuild is
@@ -180,11 +199,14 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
    * at all. Clearing both costs one select per identifier on the next unit that needs it.
    */
   const afterUnit = (committed: boolean): void => {
-    if (committed) committedUnits += 1
-    else {
+    if (committed) {
+      committedUnits += 1
+      for (const id of unitSources) sourceIds.add(id)
+    } else {
       input.sources.forget(input.personId)
       keys.forget()
     }
+    unitSources = new Set()
     breaker()
   }
 
@@ -240,29 +262,48 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     verticalAccuracyMetres: sql.placeholder('verticalAccuracyMetres'),
   } as unknown as typeof sessionRoutes.$inferInsert).prepare()
 
-  // Every unit in the order its own first page was fetched, across window groups as well as
-  // within one. Grouping by window is what puts a call's pages back together, but replaying group
-  // by group would run a later fetch before an earlier one whenever their bounds differ, and a
-  // timezone change gives the same date different bounds. The sync wrote them in fetch order, so
-  // the last upsert onto a minute has to come from the last fetch here too.
-  const position = new Map(input.payloads.map((payload, index) => [payload.id, index]))
-  // Memoized per page id: withLeadingPages scans a window's pages backwards once per leading page
+  // Memoized per answer: withLeadingPages scans a window's pages backwards once per leading page
   // it looks for, and each uncached answer is a body read, a gunzip and a JSON parse.
   const tokens = new Map<string, string | null>()
   const nextPageTokenOf = (page: ArchivedPayload): string | null => {
-    const known = tokens.get(page.id)
+    const holder = answerRowOf(page)
+    const known = tokens.get(holder)
     if (known !== undefined) return known
-    const envelope = readEnvelope(input.archive.getBody(input.personId, page.id), 'dataPoints')
-    const token = envelope.readable && typeof envelope.body['nextPageToken'] === 'string'
-      ? envelope.body['nextPageToken']
-      : null
-    tokens.set(page.id, token)
+    let token: string | null = null
+    try {
+      const envelope = readEnvelope(input.archive.getBody(input.personId, page.id), 'dataPoints')
+      if (envelope.readable && typeof envelope.body['nextPageToken'] === 'string') token = envelope.body['nextPageToken']
+    } catch (error) {
+      // The unit of this page is dropped and counted when its turn comes.
+      if (isFatalRebuildError(error)) throw error
+    }
+    tokens.set(holder, token)
     return token
   }
-  const plan = planUnits(groupIntoWindows(input.payloads), position, nextPageTokenOf)
+
+  // Every unit in the order its call was stored, across window groups as well as
+  // within one. Grouping by window is what puts a call's pages back together, but replaying group
+  // by group would run a later fetch before an earlier one whenever their bounds differ, and a
+  // timezone change gives the same date different bounds. The sync wrote them as they
+  // arrived, so the last upsert onto a minute has to come from the last one here too. inReplayOrder
+  // says why the fetch time does not tell which that was.
+  const order = archiveOrder(input.payloads)
+  const payloads = inReplayOrder(input.payloads, order, nextPageTokenOf)
+  const position = new Map(payloads.map((payload, index) => [payload.id, index]))
+  const plan = planUnits(groupIntoWindows(payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
-  for (const planned of plan.units) {
+  const deletions = new DeletionReplay(tx, {
+    personId: input.personId, answers: endedDeletions(input, plan.units, order), deletedAt: order.deletedAt, keys, nowMs: input.nowMs,
+  })
+  const replaced = replacedUnits(input, plan.units, deletions)
+  // One for the whole replay, since it holds the statements it prepares.
+  const records = new CompanionRecords(tx)
+  for (const [index, planned] of plan.units.entries()) {
+    // Outside the unit's savepoint, so a tombstone's deletion holds whether or not the unit goes in.
+    // Those a page ended are only here when the page can be replayed, see endedDeletions.
+    deletions.before(index)
+    if (replaced.has(index)) continue
     // planUnits only plans a unit for a type the catalogue still describes.
     const t = dataTypeById(planned.dataType)!
 
@@ -311,6 +352,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
       // have moved away from.
       for (const page of planned.pages) {
         const unit = { dataType: planned.dataType, pages: 1 }
+        let written: string[] = []
         const committed = withPage(input.client, unit, collector, () => {
           const body = input.archive.getBody(input.personId, page.id)
           const { sessions: rows, segments, routes } = mapSessions({
@@ -321,6 +363,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
           // without re-reading it. Only a page that produced nothing is asked, which is where
           // the two answers actually differ and where the cost is worth paying.
           if (rows.length > 0 || carriedData(body, 'dataPoints')) counts.payloadsWithData += 1
+          written = rows.map((row) => row.externalId)
           for (const row of rows) {
             tx.insert(sessions).values(row).onConflictDoUpdate({
               target: [sessions.personId, sessions.sourceId, sessions.kind, sessions.externalId],
@@ -335,6 +378,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
               },
             }).run()
             localDates.add(row.localDate)
+            unitSources.add(row.sourceId)
           }
           // Replaced wholesale for the sessions in this page, the same as ingest, a window
           // fetched twice legitimately revises a night's stage timeline or a run's route, and
@@ -353,6 +397,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
           }
         })
         afterUnit(committed)
+        if (committed) deletions.after(written)
       }
       continue
     }
@@ -389,6 +434,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
               },
             }).run()
             localDates.add(row.localDate)
+            unitSources.add(row.sourceId)
           }
         })
         afterUnit(committed)
@@ -418,7 +464,9 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     // how many times this loop gave up. The leading pages are left out of it: each is an
     // archived row of an earlier call, and counted with that call.
     const episode = planned.pages
-    const unit = { dataType: planned.dataType, pages: episode.length }
+    const standsFor = replaced.pages.get(index) ?? 0
+    const unit = { dataType: planned.dataType, pages: episode.length + standsFor }
+    let written: readonly string[] = []
     const committed = withPage(input.client, unit, collector, () => {
       const pages = episode.map((p) => ({
         body: input.archive.getBody(input.personId, p.id),
@@ -462,16 +510,23 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
         const stored = keys.sampleRefs(row)
         insertSample.run(stored)
         localDates.add(localDateOf(row.utcMs, row.tzOffsetMinutes))
+        unitSources.add(row.sourceId)
       }
       // Rows without a recordId (a point its sender did not name) are skipped by link, and a named
       // Google point is linked as the sync links it, so no page needs telling apart. Links are
-      // tier 2 and only the archive can bring them back. The dates of rows a move removes are not
-      // needed: tier 2 was emptied first, so this replay wrote each such row earlier and its date
-      // is in localDates already.
-      new CompanionRecords(tx).link(input.personId, rows, keys)
+      // tier 2 and only the archive can bring them back. The dates of rows a move or a deletion
+      // removes are not needed: tier 2 was emptied first, so this replay wrote each such row earlier
+      // and its date is in localDates already.
+      records.link(input.personId, rows, keys)
+      written = rows.flatMap(recordIdsOf)
     })
     afterUnit(committed)
+    if (committed) deletions.after(written)
   }
+
+  deletions.finish()
+  counts.deletedRows = deletions.rowsDeleted
+  counts.sourceIds = sourceIds
 
   // The second breaker, and the one that catches what DROP_BREAKER cannot.
   //
@@ -582,7 +637,7 @@ function groupIntoWindows(payloads: readonly ArchivedPayload[]): Window[] {
 
 /** One withPage unit of the replay: a page, or for samples a whole fetch episode. */
 interface ReplayUnit {
-  /** The index in `input.payloads` of the unit's own first page, which is its fetch order. */
+  /** The index of the unit's own first page in the replay order. */
   order: number
   kind: 'rollup' | 'sessions' | 'observations' | 'samples'
   dataType: string
@@ -592,14 +647,14 @@ interface ReplayUnit {
 }
 
 /**
- * Turns the window groups into the units the replay runs, in the order they were fetched.
+ * Turns the window groups into the units the replay runs, in the order they were stored.
  *
  * Grouping by window is still what puts a call's pages back together, but it cannot be the replay
  * order: a person's timezone changing gives the same date different window bounds, so one date's
  * fetches land in two groups, and walking group by group replays a later fetch before an earlier
- * one. The sync wrote every fetch as it arrived, so the last write onto a minute was the last
- * fetch, and a rebuild has to end on the same one. Sorting the units on their first page's
- * position in the archive's fetch order gives that. The sort is stable, so units that share a
+ * one. The sync wrote every fetch as it arrived, so the last write onto a minute was the last to
+ * arrive, and a rebuild has to end on the same one. Sorting the units on their first page's
+ * position in inReplayOrder gives that. The sort is stable, so units that share a
  * first page keep group and then target order.
  */
 function planUnits(
@@ -655,6 +710,129 @@ function planUnits(
 }
 
 /**
+ * What the deletions of a replay need to know of each unit, above all the deletions it ended.
+ *
+ * Such a deletion is repeated at its own time, before the page that brought the record back. If that
+ * page then turned out not to replay, the deletion would have taken the older reading and nothing
+ * would put the record back. So each noted page is mapped once ahead, writing nothing, and its
+ * deletions count only when that works and the page still names the record. Few pages have a note.
+ * A page that maps but whose rows the database refuses is not caught here.
+ */
+function endedDeletions(
+  input: ReplayInput, units: readonly ReplayUnit[], { writtenAt }: ArchiveOrder,
+): ReplayedAnswer[] {
+  // A page can be in more than one unit, and is written first in the first.
+  const seen = new Set<string>()
+  // By answer and not by unit: one that came again many times is read once.
+  const read = new Map<string, ReadonlySet<string>>()
+  return units.map((unit) => {
+    const noted = unit.pages.flatMap((page) => {
+      if (seen.has(page.id)) return []
+      seen.add(page.id)
+      return liftedBy(page.requestParams)
+    })
+    const names = noted.length > 0 ? namesOfReplayable(input, unit) : undefined
+    return {
+      dataType: unit.dataType, fetchedAtMs: unit.pages[0]!.fetchedAtMs, writtenAt: writtenAt(unit.pages[0]!),
+      ended: noted.filter((d) => names!.has(d.recordId)),
+      names: () => {
+        const key = answerKeyOf(unit)
+        const known = read.get(key) ?? new Set(namesOn(input, unit))
+        read.set(key, known)
+        return known
+      },
+    }
+  })
+}
+
+/**
+ * The units that need no write of their own, because a later one writes exactly the same rows.
+ *
+ * A phone and Google that disagree on a value both send their answer again and again, and each time
+ * is a row of the archive. A whole day of heart rate for every one of them would make a rebuild many
+ * times as long, while only the last of a run of equal answers decides what is stored.
+ *
+ * What lies between the two must not depend on the earlier one:
+ * - A record that is one reading can be moved, and the move takes what stood at the old place. So an
+ *   answer of such a type counts only when it names no record.
+ * - A series record is never moved, and its link only widens. What a deletion takes does depend on the
+ *   links of that moment, so for a series no deletion of its type may lie between them.
+ *
+ * Both read the same archived bodies, so when the later one cannot be replayed neither can this one.
+ */
+function replacedUnits(
+  input: ReplayInput, units: readonly ReplayUnit[], deletions: DeletionReplay,
+): { has: (index: number) => boolean, pages: ReadonlyMap<number, number> } {
+  const skipped = new Set<number>()
+  // How many archived pages the unit that is written also stands for.
+  const pages = new Map<number, number>()
+  const later = new Map<string, number>()
+  const named = new Map<string, boolean>()
+  for (let i = units.length - 1; i >= 0; i--) {
+    const unit = units[i]!
+    if (unit.kind !== 'samples') continue
+    const key = answerKeyOf(unit)
+    const next = later.get(key)
+    if (next !== undefined) {
+      let free: boolean
+      if (SERIES_METRICS.has(dataTypeById(unit.dataType)!.metric)) free = !deletions.takesBetween(i, next, unit.dataType)
+      else {
+        if (!named.has(key)) named.set(key, namesOn(input, unit)?.length !== 0)
+        free = !named.get(key)!
+      }
+      if (free) {
+        skipped.add(i)
+        pages.set(next, (pages.get(next) ?? 0) + unit.pages.length)
+        continue
+      }
+    }
+    later.set(key, i)
+  }
+  return { has: (index) => skipped.has(index), pages }
+}
+
+/** The same for two units that write the same answer. */
+function answerKeyOf(unit: ReplayUnit): string {
+  return `${unit.dataType} ${[...unit.leading, ...unit.pages].map(answerRowOf).join(' ')}`
+}
+
+/** The names on a unit's pages and the ones ahead of them, or undefined when one cannot be read. */
+function namesOn(input: ReplayInput, unit: ReplayUnit): string[] | undefined {
+  try {
+    return namesIn([...unit.leading, ...unit.pages].map((page) => ({
+      body: input.archive.getBody(input.personId, page.id),
+    })))
+  } catch (error) {
+    if (isFatalRebuildError(error)) throw error
+    return undefined
+  }
+}
+
+/** The names on a unit's pages, or none when the unit cannot be read or mapped. */
+function namesOfReplayable(input: ReplayInput, unit: ReplayUnit): Set<string> {
+  // planUnits only plans a unit for a type the catalogue still describes.
+  const dataType = dataTypeById(unit.dataType)!
+  // The registry would create a source, and nothing here is kept.
+  const { personId } = input
+  const resolveSource = (): string => ''
+  try {
+    const read = (page: ArchivedPayload) => ({ body: input.archive.getBody(personId, page.id), rawPayloadId: page.id })
+    const pages = unit.pages.map(read)
+    if (unit.kind === 'samples') {
+      mapWindowSamples({ dataType, personId, resolveSource, pages: [...unit.leading.map(read), ...pages] })
+    } else if (unit.kind === 'sessions') {
+      for (const page of pages) mapSessions({ dataType, personId, resolveSource, ...page })
+    } else if (unit.kind === 'observations') {
+      for (const page of pages) mapObservations({ dataType, personId, resolveSource, ...page })
+    }
+    return new Set(namesIn(pages))
+  } catch (error) {
+    if (isFatalRebuildError(error)) throw error
+    return new Set()
+  }
+}
+
+/**
  * The leading pages of a recorded fetch that the archive deduplicated away, found again.
  *
  * RawArchive.put stores a body once per person, so a re-fetch whose first page came back byte
@@ -675,8 +853,9 @@ function planUnits(
  * window whose first page read A, then B, then A again holds one row for A, stored at the first
  * fetch, and one for B. If A and B answered the same token, the third call's continuation matches
  * B as the latest page before it, though the call began with A, whose row sits further back.
- * Nothing in the archive tells the two apart. That holds for types outside DELETION_CHECKED_TYPES
- * only: for those seven RawArchive.put archives an answer again when it returns to an earlier state.
+ * Nothing in the archive tells the two apart. That holds for sessions and observations outside
+ * DELETION_CHECKED_TYPES, and for rows from before repeats were stored: for readings
+ * `archiveForReplay` gives a returning page a row again unless this function finds the right one.
  *
  * Only for a recorded episode, whose pages are known to be one call, and only when none of its
  * own pages is a first page: an episode that holds its own start deduplicated nothing at the
@@ -710,18 +889,6 @@ function withLeadingPages(
     earliest = found
   }
   return leading
-}
-
-/** The pageToken a list page was requested with, or null when it has none. */
-function requestedPageToken(requestParams: string): string | null {
-  try {
-    const parsed: unknown = JSON.parse(requestParams)
-    if (typeof parsed !== 'object' || parsed === null || !('pageToken' in parsed)) return null
-    const token = (parsed as { pageToken: unknown }).pageToken
-    return typeof token === 'string' ? token : null
-  } catch {
-    return null
-  }
 }
 
 /**
@@ -759,7 +926,7 @@ function isRollupRequest(requestParams: string): boolean {
  *
  * The inference: client.ts writes pageToken: pageToken ?? null on every archived list page, so
  * null marks the first page of a fetch and a string marks a continuation of the fetch before it.
- * listFor orders pages by fetch time within a window, and a paginated fetch is sequential, so
+ * inReplayOrder keeps the pages in the order they were stored, and a paginated fetch is sequential, so
  * walking the array in order and starting a new episode at every null boundary recovers the
  * original calls: pagination pages of one fetch stay together, which is the reason
  * groupIntoWindows groups by window at all, and two separate fetches of the same window split
@@ -767,7 +934,7 @@ function isRollupRequest(requestParams: string): boolean {
  *
  * Either way a window re-fetched later really does replay after, and correct, the episode before
  * it, because there is an "after": each episode is its own mapWindowSamples call and its own
- * round of upserts, in the order listFor returned them. Episodes are emitted in the order their
+ * round of upserts, in the order inReplayOrder gives. Episodes are emitted in the order their
  * first page appears, which for a recorded id is the order the calls themselves ran in.
  *
  * If a re-fetch's first page came back byte-identical to what was already archived, RawArchive.put
@@ -775,8 +942,8 @@ function isRollupRequest(requestParams: string): boolean {
  * archived it, and this function returns the re-fetch as only the pages it did add. That is not
  * all the call mapped, since the sync downsampled the deduplicated page together with the rest,
  * so withLeadingPages finds it again for a recorded episode and the replay maps it in front.
- * For the types in DELETION_CHECKED_TYPES that is only an unchanged page: one that returns to an
- * earlier state is archived again, and the once-only storage above holds for the other types.
+ * For readings that is only an unchanged page: when writing the answer again changed something,
+ * each of its pages has a row of its own that names the first one (RawArchive.repeat).
  */
 function splitIntoEpisodes(pages: readonly ArchivedPayload[]): ArchivedPayload[][] {
   const episodes: ArchivedPayload[][] = []

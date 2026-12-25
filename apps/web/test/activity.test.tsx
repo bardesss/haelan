@@ -12,7 +12,7 @@ import { withQuery } from './sleepPageStub.js'
 import { stubActivity } from './activityPageStub.js'
 import type { ActivityStub } from './activityPageStub.js'
 import { chartNamed, expectFocusRoundTrip } from './noteDialog.js'
-import { flush } from './flush.js'
+import { flush, pumpUntil } from './flush.js'
 import { seriesPoint } from './metricCoverage.js'
 
 // The hero's and the figure rows' strips, stubbed so a test can read what each was handed and click
@@ -548,9 +548,8 @@ describe('the Activity page: the workouts', () => {
     expect(workoutRows()).toHaveLength(MANY.length)
     // The stub answers every period with the same body, so only the period key tells them apart.
     act(() => { container!.querySelector<HTMLButtonElement>('button[aria-label="Previous period"]')!.click() })
-    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(new URLSearchParams(window.location.search).get('on')).not.toBe('2026-08-15')
-    expect(workoutRows()).toHaveLength(7)
+    await pumpUntil(() => cardFor('Workouts') !== undefined && workoutRows().length === 7, 'the new period to show its first seven workouts')
   })
 })
 

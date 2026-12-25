@@ -22,7 +22,7 @@ vi.mock('echarts/core', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>
   return {
     ...actual,
-    init: () => ({ on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }),
+    init: () => ({ on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }),
   }
 })
 

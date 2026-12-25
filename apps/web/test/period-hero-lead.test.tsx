@@ -36,7 +36,7 @@ type Dot = { itemStyle?: { color: string } } | null
 let options: { series: { data?: Dot[] }[] }[] = []
 vi.mock('echarts/core', async (importOriginal) => ({
   ...await importOriginal<Record<string, unknown>>(),
-  init: () => ({ on: vi.fn(), setOption: (option: (typeof options)[number]) => { options.push(option) }, dispose: vi.fn(), resize: vi.fn() }),
+  init: () => ({ on: vi.fn(), setOption: (option: (typeof options)[number]) => { options.push(option) }, dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }),
 }))
 const [SERIES, PRIMARY, NEGATIVE, POSITIVE] = ['#000001', '#000002', '#000003', '#000004']
 const TOKENS: Record<string, string> = { '--chart-series': SERIES!, '--text-primary': PRIMARY!, '--negative': NEGATIVE!, '--positive': POSITIVE! }

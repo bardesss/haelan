@@ -5,9 +5,10 @@ import { ANNOTATION_JOIN, chartBase, dayMarks, dayPointDate, escapeHtml, STROKE,
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { periodAxisMedia, type PeriodAxis } from './barAxis.js'
+import { pointName } from './pointName.js'
 import type { LinePoint } from '../data/periodTypes.js'
 import { useTranslation } from '../i18n/index.js'
-import { formatLocalDate, formatNumber, kg as kgText } from '../format.js'
+import { formatNumber, kg as kgText } from '../format.js'
 import { useIsPhone } from '../ui/breakpoint.js'
 
 type Props = {
@@ -145,13 +146,13 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
           if (p.componentType === 'markPoint' || p.componentType === 'markLine') {
             const atValue = p.componentType === 'markPoint'
             const mark = atValue ? marks.atValue[p.dataIndex] : marks.atDate[p.dataIndex]
-            return mark ? tip`${mark.date}<br/>${'text' in mark ? mark.text : t('charts.absence.excluded')}` : ''
+            return mark ? tip`${pointName(mark, language)}<br/>${'text' in mark ? mark.text : t('charts.absence.excluded')}` : ''
           }
           const day = days[p.dataIndex]
           if (day === undefined || (day.reading === null && day.lastYear === null && day.note === '')) return ''
           const absent = t(day.isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
           return [
-            day.date,
+            pointName(day, language),
             line(t('weight.period.columns.weighIn'), kg(day.reading, absent)),
             ...(day.line !== null ? [line(t('weight.period.columns.smoothed'), kg(day.line, absent))] : []),
             ...(day.lastYear !== null ? [line(t('charts.columns.lastYear'), kg(day.lastYear, absent))] : []),
@@ -198,7 +199,7 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
   // The same resolver as onClick, so a phone's control names the day it opens.
   const describe = useCallback((event: ECElementEvent) => {
     const date = dayPointDate(dates, marks, event)
-    return date === undefined ? undefined : formatLocalDate(date, language)
+    return date === undefined ? undefined : pointName({ date }, language)
   }, [dates, marks, language])
 
   const { host, style, tap } = useChart(build, isPhone ? HEIGHT.phone : HEIGHT.wide, { onClick, describe })
@@ -212,7 +213,7 @@ export function WeightChart({ dates, points, lastYear, annotations, excluded, la
           .filter((day) => day.reading !== null || day.lastYear !== null || day.note !== '')
           .map((day) => {
             const absent = t(day.isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
-            return [day.date, kg(day.reading, absent), kg(day.line, absent),
+            return [pointName(day, language), kg(day.reading, absent), kg(day.line, absent),
               ...(comparing ? [kg(day.lastYear, t('charts.absence.noReading'))] : []), day.note]
           }),
       }} />

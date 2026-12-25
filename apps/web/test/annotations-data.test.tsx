@@ -23,6 +23,7 @@ import { nightPageKey } from '../src/data/useNightPage.js'
 import { PERIOD_KINDS, periodKey, useNutritionPeriod } from '../src/data/usePeriodRead.js'
 import { useNutritionDay } from '../src/data/useNutritionDay.js'
 import { NUTRITION_DAY, NUTRITION_MONTH } from './fixtures/nutritionPeriod.js'
+import { atRest } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -39,6 +40,9 @@ afterEach(() => {
   container = null
   root = null
 })
+
+/** The client the last tree was made for. */
+let mounted: QueryClient
 
 /** Mounts a tree and flushes effects. Every render in these tests goes through act. */
 function mount(node: ReactNode): void {
@@ -60,8 +64,8 @@ const PERSON: Session = {
  * make a test that means to withhold the session quietly get it anyway.
  */
 function withoutSession(node: ReactNode): ReactNode {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  return <QueryClientProvider client={client}>{node}</QueryClientProvider>
+  mounted = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  return <QueryClientProvider client={mounted}>{node}</QueryClientProvider>
 }
 
 /** A client with the session already resolved, so a mutation's guard against an undefined person
@@ -70,6 +74,7 @@ function withSession(node: ReactNode): { client: QueryClient, tree: ReactNode } 
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   })
+  mounted = client
   client.setQueryData(queryKeys.session(), PERSON)
   return { client, tree: <QueryClientProvider client={client}>{node}</QueryClientProvider> }
 }
@@ -132,9 +137,7 @@ function click(): void {
   act(() => { button.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 }
 
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-}
+const settle = () => atRest(mounted)
 
 describe('path builders', () => {
   it('scopes notesPath to the range and the person', () => {
@@ -169,10 +172,10 @@ describe('useAnnotations', () => {
     // The session query's own fetch resolves asynchronously, so a synchronous check right after
     // mount would pass even with every `enabled` guard removed: a disabled query's queryFn simply
     // never runs, and the only way to see that has to include the trip through microtasks a real
-    // fetch takes, the same reasoning useSeries' own version of this test gives. Inside act for
-    // that test's reason too: the session settling re-renders Probe, and an unflushed render means
-    // the count below could be read before a request the arriving person enabled ever fired.
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    // fetch takes, the same reasoning useSeries' own version of this test gives. atRest for
+    // that test's reason too: the session settling re-renders Probe, and only then would a request
+    // the arriving person enabled go out.
+    await settle()
 
     globalThis.fetch = original
     // Exactly one fetch, the session's own. Three more (notes, events, overrides) firing for an
@@ -250,7 +253,7 @@ describe('useWriteOverride, applied true', () => {
   //
   // Refetch counts, not isInvalidated: both probes stay mounted, so both are active queries, and
   // an invalidated active query refetches immediately and clears its own isInvalidated the moment
-  // that refetch settles, which the 20ms in settle() is long enough for. A second request for the
+  // that refetch settles, which settle() waits for. A second request for the
   // same anchor is what "this one got invalidated" looks like from outside once that has already
   // happened; a disjoint anchor that was never invalidated never earns a second one.
   it('refetches the baseline whose sixty day window overlaps affected, and leaves a disjoint one alone', async () => {

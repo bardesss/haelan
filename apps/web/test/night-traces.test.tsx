@@ -28,13 +28,13 @@ for (const variable of CHART_VARS) document.documentElement.style.setProperty(va
  * Stands in for the real echarts instance, the same stub workout-trace-card.test.tsx uses, so a
  * card that actually has points to draw does not reach a real canvas.
  */
-interface ChartStub { on: Mock, setOption: Mock, dispose: Mock, resize: Mock }
+interface ChartStub { on: Mock, setOption: Mock, dispose: Mock, resize: Mock, getZr: () => { on: Mock } }
 
 /** Every chart instance init handed out, so a test can read the option a card drew with. */
 const charts: ChartStub[] = []
 
 function chartStub(): ChartStub {
-  const stub = { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }
+  const stub = { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }
   charts.push(stub)
   return stub
 }

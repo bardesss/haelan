@@ -311,11 +311,11 @@ describe('what it is made of', () => {
 
   it('prints its table in kg, and says on a long range that the values are smoothed', () => {
     made()
-    expect(tableRows(1)[0]).toEqual(['2026-12-01', '25.3 kg', '25.5 kg', ''])
+    expect(tableRows(1)[0]).toEqual(['Dec 1, 2026', '25.3 kg', '25.5 kg', ''])
     expect(tableRows(1)).toHaveLength(MONTH.parts[1]!.points.length)
     made(MONTH.parts, 'year')
     expect(container.querySelectorAll('table')[1]!.querySelectorAll('th')[1]!.textContent).toBe('Body fat in kilograms, smoothed')
-    expect(tableRows(1)[0]).toEqual(['2026-12-01', '25.5 kg', ''])
+    expect(tableRows(1)[0]).toEqual(['Dec 1, 2026', '25.5 kg', ''])
   })
 
   it('keeps the readings from before a gap, and breaks the line there', () => {
@@ -512,12 +512,12 @@ describe('the page', () => {
   })
 
   it('keeps one panel open, and none in a new period', async () => {
-    await page({ period: weightPeriod() })
+    const { settle } = await page({ period: weightPeriod() })
     act(() => { rows()[0]!.click() })
     act(() => { rows()[2]!.click() })
     expect(panelText().map(({ title }) => title)).toEqual(['Sunday, December 20'])
     act(() => { navigate(URL_OF.year) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await settle()
     expect(rows().length).toBeGreaterThan(0)
     expect(panels()).toHaveLength(0)
   })

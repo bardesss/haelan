@@ -1,11 +1,19 @@
+import type * as childProcess from 'node:child_process'
 import { join } from 'node:path'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { PersonQuery, createTestDatabase, seedPerson, schema, ConfigError, DATABASE_FILENAME } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
-import { SQL_ROW_CAP, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SQL_DEADLINE_MS, SQL_ROW_CAP, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
 import { PRAGMA_REFUSAL } from '../src/mcp/contract.ts'
 import { seedToolData } from './mcp-fixtures.ts'
+import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, untilRunning } from './sqlSandboxLoad.ts'
+
+vi.mock('node:child_process', async (original) => {
+  const real = await original<typeof childProcess>()
+  return { ...real, fork: vi.fn(real.fork) }
+})
+vi.setConfig({ testTimeout: SANDBOX_BUDGET_MS, hookTimeout: SANDBOX_BUDGET_MS })
 
 const tool = () => CATALOGUE.find((t) => t.name === 'sql_query')!
 
@@ -18,8 +26,12 @@ beforeEach(() => {
   seedPerson(test.db, 'bart')
   seedToolData(test.db)
   alice = new PersonQuery(test.db, 'alice')
+  holdDeadline()
 })
-afterEach(() => test.cleanup())
+afterEach(async () => {
+  await stopLeftBehind()
+  test.cleanup()
+})
 
 const run = (sql: string) => tool().run(alice, { sql }) as Promise<{
   columns: string[], rows: unknown[][], truncated: boolean, textTruncated: boolean
@@ -54,7 +66,7 @@ describe('what the caller\'s SQL cannot reach', () => {
     // Confirmed directly: ATTACHing this same, real, existing file via .run() instead of
     // .iterate() succeeds and a following SELECT against it answers - so this case would go from
     // red to green if the sandbox ever switched from .prepare().iterate() to .prepare().run().
-    await expect(run(`ATTACH DATABASE '${livePath}' AS live`)).rejects.toThrow(ConfigError)
+    await expect(run(`ATTACH DATABASE '${livePath}' AS live`)).rejects.toThrow(/exactly one SELECT/)
   })
 
   it('cannot smuggle a second statement - refused at prepare() itself, by any API', async () => {
@@ -64,7 +76,7 @@ describe('what the caller\'s SQL cannot reach', () => {
     // exec(), which is the one better-sqlite3 API that does accept multiple statements. It does
     // not, on its own, say anything about .run() versus .iterate().
     await expect(run("SELECT 1; SELECT 2"))
-      .rejects.toThrow(ConfigError)
+      .rejects.toThrow(/exactly one SELECT/)
   })
 
   it('cannot load an extension, and is told SQLite\'s own reason rather than the canned sentence', async () => {
@@ -96,23 +108,22 @@ describe('what the caller\'s SQL cannot reach', () => {
     expect((error as Error).message).not.toMatch(/exactly one SELECT/)
   })
 
-  it('cannot write - refused by readonly, by any API', async () => {
-    // Confirmed directly: "attempt to write a readonly database" is thrown by .run() exactly like
-    // .iterate() here. This pins the `readonly: true` connection flag, not the iterate() choice -
-    // see the RETURNING case below for the one write shape readonly alone does not cover.
+  it('cannot write - refused by the returns-no-data leg, before readonly is reached', async () => {
+    // A plain INSERT or DELETE returns no data, so columns() refuses it on a writable connection
+    // too: this case would stay green without `readonly: true`. The RETURNING case below is the
+    // one that pins that flag.
     await expect(run("INSERT INTO daily VALUES ('2026-01-01','steps','sum','merged',1,1,null,0)"))
-      .rejects.toThrow(ConfigError)
-    await expect(run('DELETE FROM daily')).rejects.toThrow(ConfigError)
+      .rejects.toThrow(/exactly one SELECT/)
+    await expect(run('DELETE FROM daily')).rejects.toThrow(/exactly one SELECT/)
   })
 
   it('cannot write even when the statement returns rows - readonly is the only thing refusing this one', async () => {
     // RETURNING gives the statement data, so iterate() would run this exactly like a SELECT; the
     // `readonly: true` on the connection in sqlWorker.ts is what actually stops it. Drop that flag
     // - it looks redundant beside fileMustExist - and this is the case that would go from red to
-    // green while every other write above stayed exactly as it is (readonly is what those pin
-    // too, but a plain INSERT/DELETE is refused before RETURNING would even matter).
+    // green while the plain INSERT and DELETE above stayed exactly as they are.
     await expect(run("INSERT INTO daily VALUES ('2026-01-01','steps','sum','merged',1,1,null,0) RETURNING *"))
-      .rejects.toThrow(ConfigError)
+      .rejects.toThrow(/readonly database/)
   })
 
   it('cannot VACUUM INTO a file - the one case the returns-no-data leg alone refuses, not readonly', async () => {
@@ -123,7 +134,7 @@ describe('what the caller\'s SQL cannot reach', () => {
     // where the difference is real: via .run() on this same readonly connection, VACUUM INTO
     // *succeeds* and creates the file. Every other case above would stay green under .run(); this
     // one would not, which is what makes it the case that actually pins .iterate() over .run().
-    await expect(run("VACUUM INTO 'should-never-be-created.db'")).rejects.toThrow(ConfigError)
+    await expect(run("VACUUM INTO 'should-never-be-created.db'")).rejects.toThrow(/exactly one SELECT/)
   })
 
   it('says what it does allow, rather than naming an API the agent cannot reach', async () => {
@@ -172,10 +183,8 @@ describe('the total size budget', () => {
     expect(result.rows.length).toBeGreaterThan(0)
     expect(result.rows.length).toBeLessThan(100)
 
-    // The point of a budget that stops the loop rather than crashing the process: a crashed or
-    // OOM-killed child would leave `busy` true forever (nothing would ever fire 'exit' to release
-    // it) and every later sql_query on this instance would be refused. This proves the sandbox
-    // came back clean.
+    // The point of a budget that stops the loop rather than crashing the process: the caller gets
+    // rows and not an error, and the next query finds the sandbox free.
     const again = await run('SELECT 1 AS one')
     expect(again.rows).toEqual([[1]])
   })
@@ -184,12 +193,11 @@ describe('the total size budget', () => {
 describe('the row cap', () => {
   it('stops pulling rather than materialising, so an infinite query still returns', async () => {
     // The shape that burned 10.8 seconds under .all(). Bounded here because the cap is applied by
-    // not pulling: measured at 0.8ms for 501 rows of an unbounded generator.
-    const started = Date.now()
+    // not pulling: measured at 0.8ms for 501 rows of an unbounded generator. No clock is needed to
+    // see it: this query has no end, so an answer at all means the loop stopped.
     const result = await run('WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) SELECT x FROM c')
     expect(result.rows).toHaveLength(SQL_ROW_CAP)
     expect(result.truncated).toBe(true)
-    expect(Date.now() - started).toBeLessThan(4000)
   })
 
   it('does not claim truncation when everything fitted', async () => {
@@ -258,11 +266,20 @@ describe('the deadline', () => {
     // anyway, because it still has to outlast 5 seconds to exercise the deadline at all; it no
     // longer has to be kept small for the sandbox's own sake.
     const query = run('WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < 60000000) SELECT count(*) FROM c')
-    let ticks = 0
-    const timer = setInterval(() => { ticks += 1 }, 100)
-    await expect(query).rejects.toThrow(/did not finish within/)
-    clearInterval(timer)
-    // A blocked event loop fires no timers at all. This is the assertion the child process is for.
-    expect(ticks).toBeGreaterThan(10)
-  }, 20_000)
+    let settled = false
+    query.catch(() => {}).finally(() => { settled = true })
+    await untilRunning()
+    // A blocked event loop fires no timers at all: getting past this is what the child process is for.
+    await new Promise<void>((resolve) => {
+      let ticks = 0
+      const timer = setInterval(() => { if (++ticks > 10) { clearInterval(timer); resolve() } }, 100)
+    })
+    vi.advanceTimersByTime(SQL_DEADLINE_MS - 1)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(settled).toBe(false)
+    vi.advanceTimersByTime(1)
+    await expect(query).rejects.toThrow(
+      /^\[config\] that query did not finish within 5 seconds\. Narrow it - add a WHERE clause, or aggregate over fewer rows\.$/,
+    )
+  })
 })

@@ -5,6 +5,7 @@ import { chartBase, OPACITY, STROKE, SYMBOL } from './base.js'
 import type { ChartTokens } from './tokens.js'
 import { nightMark, noDataYFor, axisTickInterval, fitWindow, type Night } from './schedule.js'
 import { ChartFigure } from './ChartFigure.js'
+import { pointName } from './pointName.js'
 import { formatClock } from '../format.js'
 import { useTranslation } from '../i18n/index.js'
 import { scheduleTooltip } from './scheduleTooltip.js'
@@ -40,7 +41,7 @@ export function SleepSchedule({ nights, label, showNaps = true, axisWindow, usua
   // to draw.
   axisWindow?: { min: number, max: number }
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // The bands count toward the fit as spans of their own, so a usual that runs past every night
   // drawn this week is still on the axis rather than clipped off its edge.
   const resolvedWindow = axisWindow ?? fitWindow(
@@ -57,7 +58,7 @@ export function SleepSchedule({ nights, label, showNaps = true, axisWindow, usua
         trigger: 'item' as const,
         formatter: (params: unknown) => {
           const p = Array.isArray(params) ? params[0] : params
-          return scheduleTooltip(nights, (p ?? {}) as { seriesType?: string; value?: unknown }, t)
+          return scheduleTooltip(nights, (p ?? {}) as { seriesType?: string; value?: unknown }, t, i18n.language)
         },
       },
       xAxis: { type: 'category' as const, data: nights.map((n) => n.date.slice(8)),
@@ -125,7 +126,7 @@ export function SleepSchedule({ nights, label, showNaps = true, axisWindow, usua
     // guarantee object
     // identity across renders just to avoid disposing and rebuilding this chart every commit, the
     // defect useChart.ts's own doc comment already names for a freshly constructed array.
-  }, [nights, showNaps, resolvedWindow.min, resolvedWindow.max, usualBands, t])
+  }, [nights, showNaps, resolvedWindow.min, resolvedWindow.max, usualBands, t, i18n.language])
 
   const { host, style } = useChart(build, 150)
   const baseColumns = [t('charts.columns.night'), t('charts.columns.toBed'), t('charts.columns.woke')]
@@ -135,7 +136,7 @@ export function SleepSchedule({ nights, label, showNaps = true, axisWindow, usua
   const columns = showNaps ? [...baseColumns, t('charts.columns.naps')] : baseColumns
   const rows = nights.map((n) => {
     const base = [
-      n.date,
+      pointName(n, i18n.language),
       n.bed === null ? t('charts.absence.noReading') : formatClock(n.bed),
       n.wake === null ? t('charts.absence.noReading') : formatClock(n.wake),
     ]

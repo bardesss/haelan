@@ -11,7 +11,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { OverrideList } from '../src/pages/settings/OverrideList.js'
 import type { StoredOverride } from '../src/data/useAnnotations.js'
-import { flush } from './flush.js'
+import { flush, pumpUntil } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -187,7 +187,7 @@ const UNPARSEABLE: StoredOverride = {
 }
 
 // A second row that fails to parse the same way UNPARSEABLE does, so its target and date cells
-// read identically ("Target could not be read" / "Not recorded for this scope") despite naming a
+// read identically ("Target could not be read" / "Date unknown") despite naming a
 // different real, unreadable key: the one case target+date alone cannot tell two rows apart.
 const UNPARSEABLE_2: StoredOverride = {
   id: 'o6', scope: 'day_metric',
@@ -207,12 +207,13 @@ describe('every scope renders a complete row', () => {
     expect(target).toBe('Steps')
     expect(action).toBe('Exclude')
     expect(reason).toBe('travelling, phone left at home')
-    expect(date).toBe('2026-08-15')
+    expect(date).toBe('Aug 15, 2026')
+    expect(row.querySelector('button')?.getAttribute('aria-label')).toBe('Remove Steps, Aug 15, 2026')
   })
 
   it.each([
-    ['en', 'Calories eaten', 'Marked as complete'], ['nl', 'Gegeten calorieën', 'Als compleet gemarkeerd'],
-  ])('says in %s that a day was marked complete', async (lng, metric, words) => {
+    ['en', 'Calories eaten', 'Marked as complete', 'Aug 15, 2026'], ['nl', 'Gegeten calorieën', 'Als compleet gemarkeerd', '15 aug 2026'],
+  ])('says in %s that a day was marked complete', async (lng, metric, words, day) => {
     stubFetch([{
       id: 'o10', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-08-15', metric: 'nutrition' }),
       action: 'confirm', correctedValue: null, reason: 'ate little',
@@ -221,7 +222,7 @@ describe('every scope renders a complete row', () => {
     await flush(c, html)
 
     const [, target, action, reason, date] = cells(rows()[0]!)
-    expect([target, action, reason, date]).toEqual([metric, words, 'ate little', '2026-08-15'])
+    expect([target, action, reason, date]).toEqual([metric, words, 'ate little', day])
   })
 
   // The one case the brief names directly: a corrected day was once labelled "excluded" while
@@ -287,17 +288,84 @@ describe('every scope renders a complete row', () => {
     expect(date).toBe(new Date(SAMPLE_UTC_MS).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }))
   })
 
-  // The scope this task exists for: nothing before it could show a session scoped row at all.
-  it('shows a session row with its session id, and says plainly that it carries no date', async () => {
-    stubFetch([SESSION])
-    const c = mount(<OverrideList />)
+  it.each([['en', 'Heart rate', 'from', 'Remove'], ['nl', 'Hartslag', 'van', 'Verwijder']])(
+    'names the source of a sample row, and shows no id while the names load (%s)', async (lng, metric, from, remove) => {
+      let answer = (_: Response) => {}
+      const names = new Promise<Response>((resolve) => { answer = resolve })
+      mockFetch((url) => url.includes('/sources') ? names : respond(200, { items: [SAMPLE] }))
+      const c = mount(<OverrideList />, lng)
+      await pumpUntil(() => rows().length > 0, 'the list')
+      expect(cells(rows()[0]!)[1]).toBe(metric)
+      expect(html()).not.toContain('watch')
+      answer(respond(200, { items: [{ id: 'watch', externalId: 'x', displayName: 'Pixel', alias: 'My watch', name: 'My watch' }] }))
+      await flush(c, html)
+      expect(cells(rows()[0]!)[1]).toBe(`${metric} ${from} My watch`)
+      const label = rows()[0]!.querySelector('button')!.getAttribute('aria-label')!
+      expect(label).toContain(`${remove} ${metric} ${from} My watch`)
+    })
+
+  it('falls back to the id of the source when the names cannot be read', async () => {
+    mockFetch((url) => url.includes('/sources') ? respond(500, {}) : respond(200, { items: [SAMPLE] }))
+    mount(<OverrideList />)
+    await pumpUntil(() => rows().length > 0 && cells(rows()[0]!)[1] === 'Heart rate from watch', 'the id')
+  })
+
+  // 23:06 on the 17th where it was recorded, which is another time and mostly another date in the
+  // zone this test runs in: the row says the recorded one.
+  const START = { startMs: Date.parse('2026-08-17T10:06:00Z'), startOffsetMinutes: 780, localDate: '2026-08-18' }
+  const EN = 'Aug 17, 2026, 11:06 PM'
+  const NL = '17 aug 2026, 23:06'
+  // toLocaleString puts a narrow no-break space before PM on some ICU versions.
+  const plain = (text: string | null | undefined) => (text ?? '').replace(/\s/g, ' ')
+
+  it.each([
+    ['en', { kind: 'exercise', exerciseType: 'RUNNING' }, 'Workout', EN, 'Remove'],
+    ['nl', { kind: 'exercise', exerciseType: 'RUNNING' }, 'Training', NL, 'Verwijder'],
+    ['en', { kind: 'exercise', exerciseType: null }, 'Workout', EN, 'Remove'],
+    ['en', { kind: 'exercise', exerciseType: 'SAUNA' }, 'Activity', EN, 'Remove'],
+    ['nl', { kind: 'exercise', exerciseType: 'SAUNA' }, 'Activiteit', NL, 'Verwijder'],
+    ['en', { kind: 'sleep' }, 'Sleep recording', EN, 'Remove'],
+    ['nl', { kind: 'sleep' }, 'Slaapopname', NL, 'Verwijder'],
+    ['en', { kind: 'food' }, 'Food', EN, 'Remove'],
+    ['nl', { kind: 'food' }, 'Eten', NL, 'Verwijder'],
+    ['en', { kind: 'ecg' }, 'ECG', EN, 'Remove'],
+    ['nl', { kind: 'ecg' }, 'ECG', NL, 'Verwijder'],
+  ] as const)('says in %s what a session of %j was and when it began, in the row and on its button', async (lng, session, name, when, remove) => {
+    stubFetch([{ ...SESSION, session: { ...START, ...session } }])
+    const c = mount(<OverrideList />, lng)
     await flush(c, html)
 
     const row = rows()[0]!
-    const [scope, target, , , date] = cells(row)
-    expect(scope).toBe('Session')
-    expect(target).toBe('Session s1')
-    expect(date).toBe('Not recorded for this scope')
+    const [, target, , , date] = cells(row)
+    expect(target).toBe(name)
+    expect(plain(date)).toBe(when)
+    expect(plain(row.querySelector('button')!.getAttribute('aria-label'))).toBe(`${remove} ${name}, ${when}`)
+    expect(html()).not.toContain('s1')
+  })
+
+  // The demo's recording knows a food's day and no time.
+  it.each([['en', 'Food', 'Aug 18, 2026'], ['nl', 'Eten', '18 aug 2026']])('says in %s the day alone of a food that comes without its time', async (lng, name, day) => {
+    stubFetch([{ ...SESSION, session: { kind: 'food', localDate: '2026-08-18' } }])
+    const c = mount(<OverrideList />, lng)
+    await flush(c, html)
+
+    const [, target, , , date] = cells(rows()[0]!)
+    expect([target, date]).toEqual([name, day])
+  })
+
+  it.each([
+    ['en', 'Recording not found', 'Date unknown', 'Remove'], ['nl', 'Opname niet gevonden', 'Datum onbekend', 'Verwijder'],
+  ])('says in %s that a session is not there any more, with a button of its own for each', async (lng, name, when, remove) => {
+    stubFetch([SESSION, { ...SESSION, id: 'o5', targetKey: sessionTarget('s2') }])
+    const c = mount(<OverrideList />, lng)
+    await flush(c, html)
+
+    for (const row of rows()) {
+      const [, target, , , date] = cells(row)
+      expect([target, date]).toEqual([name, when])
+    }
+    expect(rows().map((row) => row.querySelector('button')!.getAttribute('aria-label')))
+      .toEqual([`${remove} ${name}, ${when} (o4)`, `${remove} ${name}, ${when} (o5)`])
   })
 
   it('renders a target key this build cannot parse as a complete row, not a dropped one and not raw JSON', async () => {
@@ -311,7 +379,7 @@ describe('every scope renders a complete row', () => {
     expect(scope).toBe('Day and metric')
     expect(action).toBe('Exclude')
     expect(target).toBe('Target could not be read')
-    expect(date).toBe('Not recorded for this scope')
+    expect(date).toBe('Date unknown')
     expect(container!.textContent).not.toContain('{not valid json')
   })
 })
@@ -361,7 +429,7 @@ describe('the remove button names its own row', () => {
   })
 
   // The gap target+date alone cannot close: two rows whose keys both fail to parse read identical
-  // target and date cells ("Target could not be read" / "Not recorded for this scope"), so only
+  // target and date cells ("Target could not be read" / "Date unknown"), so only
   // the id folded into the aria-label keeps their remove buttons apart.
   it('stays distinct even for two rows whose target keys both fail to parse', async () => {
     stubFetch([UNPARSEABLE, UNPARSEABLE_2])

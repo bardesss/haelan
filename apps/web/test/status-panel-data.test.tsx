@@ -14,6 +14,7 @@ import {
 import type { StatusPanel } from '../src/data/useStatusPanel.js'
 import { sourceNamesKey, sourceActivityKey } from '../src/data/useSourceNames.js'
 import { workoutPageKey } from '../src/data/useWorkoutPage.js'
+import { atRest } from './flush.js'
 
 /**
  * The status panel's data layer, and the finished-run refresh that moved into it from SyncControl.
@@ -118,17 +119,11 @@ beforeEach(() => {
 })
 afterEach(() => { globalThis.fetch = originalFetch })
 
-// What the next poll would write. Written directly rather than waited for; the wait is not
+// What the next poll would write. Written directly rather than waited for; atRest() is not
 // optional, because react-query hands observers their notifications on a later tick.
 async function pollAnswers(status: StatusPanel, client: QueryClient): Promise<void> {
-  await act(async () => {
-    client.setQueryData(statusKey(PERSON.personId), status)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  })
-}
-
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+  act(() => { client.setQueryData(statusKey(PERSON.personId), status) })
+  await atRest(client)
 }
 
 describe('a finished sync', () => {
@@ -156,7 +151,8 @@ describe('a finished sync', () => {
     const client = seeded(false)
     client.setQueryData(statusKey(PERSON.personId), statusBody(false, 1_000))
     mount(client)
-    await pollAnswers(statusBody(false, 1_000), client)
+    // Another figure in it, or react-query would hand the harness its old answer and nothing would run.
+    await pollAnswers(statusBody(false, 1_000, { lastRowsWritten: 3 }), client)
     expect(container!.querySelector('.probe')!.textContent).toBe('idle')
     expect(client.getQueryState(DATA_KEY)!.isInvalidated).toBe(false)
   })
@@ -184,7 +180,7 @@ describe('a finished sync', () => {
     client.setQueryData(DATA_KEY, { points: [] })
     serverStatus = statusBody(false, 1_000)
     mount(client)
-    await settle()
+    await atRest(client)
     expect(statusReads).toBe(1)
     expect(client.getQueryState(DATA_KEY)!.isInvalidated).toBe(false)
   })
@@ -207,7 +203,7 @@ describe('a finished sync', () => {
     const client = seeded(false)
     mount(client)
     act(() => { runSync!.mutate() })
-    await settle()
+    await atRest(client)
 
     expect(requests.some((r) => r.method === 'POST' && r.url === '/api/sync/run')).toBe(true)
     expect(client.getQueryState(DATA_KEY)!.isInvalidated).toBe(true)
@@ -220,7 +216,7 @@ describe('a finished sync', () => {
     const client = seeded(false)
     mount(client)
     act(() => { runSync!.mutate() })
-    await settle()
+    await atRest(client)
 
     expect(client.getQueryState(DATA_KEY)!.isInvalidated).toBe(false)
     await pollAnswers(statusBody(false, Date.now()), client)
@@ -236,7 +232,7 @@ describe('starting a sync', () => {
     const client = seeded(false)
     mount(client)
     act(() => { runSync!.mutate() })
-    await settle()
+    await atRest(client)
 
     expect(runSync!.error).toBeInstanceOf(ApiError)
     expect(runSync!.error!.status).toBe(429)
@@ -253,7 +249,7 @@ describe('starting a sync', () => {
     mount(client)
     expect(statusReads).toBe(0)
     act(() => { runSync!.mutate() })
-    await settle()
+    await atRest(client)
 
     expect(statusReads).toBe(1)
     expect(client.getQueryData<StatusPanel>(statusKey(PERSON.personId))?.sync?.cooldownRemainingMs).toBe(45_000)
@@ -266,7 +262,7 @@ describe('the panel choice', () => {
     client.setQueryData(sourceActivityKey(PERSON.personId), { items: [] })
     mount(client)
     act(() => { setChoice!.mutate({ sourceId: 's1', visible: false }) })
-    await settle()
+    await atRest(client)
 
     const sent = requests.filter((r) => r.url.endsWith('/panel'))
     expect(sent).toEqual([{ method: 'PUT', url: '/api/v1/p/p1/sources/s1/panel', body: { visible: false } }])
@@ -284,7 +280,7 @@ describe('the panel choice', () => {
     client.setQueryData(sourceNamesKey(PERSON.personId), { items: [] })
     mount(client)
     act(() => { setChoice!.mutate({ sourceId: 's1', visible: null }) })
-    await settle()
+    await atRest(client)
 
     const sent = requests.filter((r) => r.url.endsWith('/panel'))
     expect(sent).toEqual([{ method: 'DELETE', url: '/api/v1/p/p1/sources/s1/panel', body: undefined }])

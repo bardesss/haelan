@@ -648,6 +648,8 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overfl
      sideways; the hero and the rows above it already say the usual. The caption's and the
      footnote's words about them (.workout-compared-wide) go with them. */
   .workout-compared-best, .workout-compared-usual, .workout-compared-wide { display: none; }
+  /* The three left are still a few pixels too wide in Dutch at the table's own spacing. */
+  .override-table.workout-compared th, .override-table.workout-compared td { padding-inline: var(--space-2); }
   /* Where in the run each fastest stretch lay goes too; the time and the best are what it is for. */
   .workout-efforts-where { display: none; }
   .workout-map[data-both="true"], .workout-zones { grid-template-columns: minmax(0, 1fr); }
@@ -1517,10 +1519,11 @@ button.week-bar-slot { cursor: pointer; }
 .chart-figure { margin: 0; }
 
 /* DailyBarChart's keyboard control: a button a bar, each over the whole chart so that the focus ring
-   goes round it, and transparent to the pointer, so a hover, a click and a tap still reach the bars. */
+   goes round it, and transparent to the pointer, so a hover, a click and a tap still reach the bars.
+   They end 2px short: the ring clears "Show numbers" below it and the axis labels inside it. */
 .chart-figure.is-keyed { position: relative; }
 .chart-keys { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
-.chart-keys button { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
+.chart-keys button { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 2px); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); }
 
 /* The table's own control, deliberately lighter than `.button`: it sits under every chart on
    every page, so it is text rather than a bordered box. Spec section 5.3 sets the weight. */
@@ -1543,6 +1546,11 @@ button.week-bar-slot { cursor: pointer; }
 .chart-table table { width: 100%; border-collapse: collapse; font-size: var(--font-size-micro); }
 .chart-table caption { text-align: left; color: var(--text-faint); padding-bottom: var(--space-1); }
 .chart-table th, .chart-table td { text-align: left; padding: 2px var(--space-1); border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); }
+/* On a phone a device named by its package, an address in a note, or the word every cell of an excluded
+   day holds breaks rather than widening the table: at a syllable where the word or the browser says one. */
+@media (max-width: 620px) {
+  .chart-table td { overflow-wrap: anywhere; hyphens: auto; }
+}
 .chart-table thead th { position: sticky; top: 0; background: var(--surface-card); color: var(--text-faint); }
 
 /* .grid > * reaches every ordinary grid item, but not a Card sitting one level under a
@@ -1586,6 +1594,13 @@ button.week-bar-slot { cursor: pointer; }
   .point-panel-row { display: flex; flex-wrap: wrap; column-gap: var(--space-3); }
   .point-panel-row .point-panel-value { margin-left: auto; }
   .point-panel-row .point-panel-verdict { flex: 0 0 100%; }
+}
+/* A column with a short name (ChartFigure's ChartColumn) prints that on a phone and in the column beside
+   the rail, its full one clipped the .sr-only way rather than dropped. */
+.chart-column-short { display: none; }
+@media (max-width: 900px) {
+  .chart-column-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .chart-column-short { display: inline; }
 }
 @media (max-width: 620px) {
   .detail-rows[data-columns="1"], .card[data-span="6"] .detail-rows[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
@@ -1696,9 +1711,40 @@ button.week-bar-slot { cursor: pointer; }
 /* The last row draws no rule under any of its cells, its row header included, so the table never
    ends in a rule under its first column alone. */
 .override-table tbody tr:last-child td, .override-table tbody tr:last-child th { border-bottom: 0; }
-/* NotesList.tsx's table in a scroller of its own, so a table wider than its card (five columns
-   and a Remove button, at phone width in Dutch) scrolls inside the card rather than widening the
-   page. Found once the demo seed gave the Notes page rows (M9c). */
+/* What was corrected and why (OverrideList.tsx), and a note's text (NotesList.tsx), hold words with no space in them (a source named by
+   its package, a pasted address), which break rather than set the width of the table. */
+.correction-target, .correction-reason, .notes-text { overflow-wrap: anywhere; }
+/* Six columns do not fit a phone, nor the column beside the rail up to 900px, and the Remove button is
+   the last of them. So each correction is a block: what it is about with Remove beside it, then what was
+   done and for when, then why. The scope goes, since the first line already says whether it is a day, a
+   reading or a session, and the header is clipped rather than dropped, for a screen reader. */
+@media (max-width: 900px) {
+  .stacked-table, .stacked-table tbody { display: block; }
+  .stacked-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .corrections-table .correction-scope { display: none; }
+  .stacked-table tbody tr {
+    display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr) auto; column-gap: var(--space-3);
+    row-gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle);
+  }
+  .stacked-table tbody tr:last-child { border-bottom: 0; }
+  .stacked-table tbody td { padding: 0; border-bottom: 0; }
+  .corrections-table .correction-target { grid-area: 1 / 1 / 2 / 3; align-self: center; font-weight: var(--weight-medium); }
+  .corrections-table .correction-action { grid-area: 2 / 1 / 3 / 2; }
+  .corrections-table .correction-date { grid-area: 2 / 2 / 3 / 4; color: var(--text-muted); }
+  .corrections-table .correction-reason { grid-area: 3 / 1 / 4 / 4; color: var(--text-secondary); }
+  .corrections-table .correction-remove { grid-area: 1 / 3 / 2 / 4; }
+  /* The notes list the same way (NotesList.tsx): the day with Remove beside it, then what was logged and
+     its value, then the text. A note has no kind and most events no value or text, and an empty cell
+     takes no line. */
+  .notes-table tbody td:empty { display: none; }
+  .notes-table .notes-date { grid-area: 1 / 1 / 2 / 3; align-self: center; font-weight: var(--weight-medium); }
+  .notes-table .notes-kind { grid-area: 2 / 1 / 3 / 2; }
+  .notes-table .notes-value { grid-area: 2 / 2 / 3 / 4; text-align: left; color: var(--text-muted); }
+  .notes-table .notes-text { grid-area: 3 / 1 / 4 / 4; color: var(--text-secondary); }
+  .notes-table .notes-remove { grid-area: 1 / 3 / 2 / 4; }
+}
+/* A table in a scroller of its own, so one wider than its card scrolls inside the card rather than
+   widening the page. layout-check.mjs holds each of them to fitting on a phone all the same. */
 .table-scroll { overflow-x: auto; }
 
 /* NotesList.tsx only: an override row carries no numeric value cell to share this with. */

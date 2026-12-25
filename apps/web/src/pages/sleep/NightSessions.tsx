@@ -92,6 +92,7 @@ export function NightSessions({ night }: { night: Night }): ReactNode {
       {openSessionId !== null && (
         <AnnotatePanel
           target={{ scope: 'session', localDate: night.localDate, sessionId: openSessionId }}
+          words={{ context: 'recording' }}
           onClose={() => setOpenSessionId(null)}
         />
       )}

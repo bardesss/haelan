@@ -9,7 +9,6 @@ import * as echarts from 'echarts/core'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { HeartRateCard } from '../src/pages/recovery/HeartRateCard.js'
-import { hrTooltip } from '../src/charts/hrTooltip.js'
 import { Recovery } from '../src/pages/Recovery.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -311,8 +310,8 @@ describe('the heart rate range by the range', () => {
     expect(xLabels()).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
     expect(tableHead()[0]).toBe('Week')
     expect(tableRows()).toHaveLength(53)
-    expect(tableRows()[0]![0]).toBe('2025-01-01 – 2025-01-05')
-    expect(tableRows()[1]![0]).toBe('2025-01-06 – 2025-01-12')
+    expect(tableRows()[0]![0]).toBe('Jan 1\u2009–\u20095, 2025')
+    expect(tableRows()[1]![0]).toBe('Jan 6\u2009–\u200912, 2025')
     expect(container!.querySelector('.card .dash-caption')?.textContent)
       .toBe('every week: its lowest daily minimum, the average of its days and its highest daily maximum · band = your usual day')
     restore()
@@ -339,7 +338,7 @@ describe('the heart rate range by the range', () => {
     expect(meanDrawn()).toHaveLength(31)
     expect(xLabels()).toEqual(['1', '8', '15', '22', '29'])
     expect(tableHead()[0]).toBe('Date')
-    expect(tableRows()[0]![0]).toBe('2026-08-01')
+    expect(tableRows()[0]![0]).toBe('Aug 1, 2026')
     restore()
   })
 
@@ -391,7 +390,7 @@ describe('the heart rate range by the range', () => {
     const month = withQuery(<HeartRateCard {...monthProps} excluded={['2026-08-04']} />)
     mount(<I18nProvider lng="en">{month.tree}</I18nProvider>)
     await flush(month.client, () => container!.innerHTML)
-    expect(tableRows().find((row) => row[0] === '2026-08-04')!.at(-1)).toBe('excluded')
+    expect(tableRows().find((row) => row[0] === 'Aug 4, 2026')!.at(-1)).toBe('excluded')
     restoreMonth()
   })
 
@@ -435,13 +434,6 @@ describe('the heart rate range toggle', () => {
 })
 
 describe('the weekly tooltip', () => {
-  it('heads hrTooltip with the span it is handed in place of the day', () => {
-    const t = ((key: string) => key) as Parameters<typeof hrTooltip>[2]
-    const week = { date: '2025-01-06', to: '2025-01-12', steps: null, sleepMinutes: null, hrMin: 50, hrMean: 60, hrMax: 120, worn: true }
-    expect(hrTooltip([week], 0, t, 'en', '2025-01-06 – 2025-01-12').startsWith('2025-01-06 – 2025-01-12<br/>')).toBe(true)
-    expect(hrTooltip([week], 0, t, 'en').startsWith('2025-01-06<br/>')).toBe(true)
-  })
-
   it('names a week on a year by its first and last day, and a day on a month by its date', async () => {
     const YEAR = datesFrom('2025-01-01', '2025-12-31')
     const tooltipAt = (dataIndex: number): string => {
@@ -454,7 +446,7 @@ describe('the weekly tooltip', () => {
       rangeDates={YEAR} range="year" />)
     mount(<I18nProvider lng="en">{tree}</I18nProvider>)
     await flush(client, () => container!.innerHTML)
-    expect(tooltipAt(1).startsWith('2025-01-06 – 2025-01-12<br/>')).toBe(true)
+    expect(tooltipAt(1).startsWith('Jan 6\u2009–\u200912, 2025<br/>')).toBe(true)
     restore()
 
     const AUGUST = datesFrom('2026-08-01', '2026-08-31')
@@ -462,7 +454,7 @@ describe('the weekly tooltip', () => {
     const month = withQuery(<HeartRateCard {...DEFAULT_PROPS} from="2026-08-01" to="2026-08-31" historicalTo="2026-08-31" rangeDates={AUGUST} />)
     mount(<I18nProvider lng="en">{month.tree}</I18nProvider>)
     await flush(month.client, () => container!.innerHTML)
-    expect(tooltipAt(3).startsWith('2026-08-04<br/>')).toBe(true)
+    expect(tooltipAt(3).startsWith('Aug 4, 2026<br/>')).toBe(true)
     restoreMonth()
   })
 })

@@ -1,5 +1,6 @@
 import type { ECElementEvent } from 'echarts'
 import type { ChartTokens } from './tokens.js'
+import { tooltipPosition } from './tooltipPosition.js'
 import type { Translate } from '../format.js'
 import type { GlanceStanding } from '../data/useGlance.js'
 
@@ -307,7 +308,7 @@ export function dayPointDate(
 }
 
 /**
- * The accessible table rows for a day-indexed value chart: one row per day, `[date, formatted
+ * The accessible table rows for a day-indexed value chart: one row per day, `[its name, formatted
  * value, ...optional trend, note]`. Sparkline and the bar charts each built this by hand -- verbatim
  * but for the trend column and the `episodic` filter, neither of which a bar chart draws -- which
  * is the third time this branch has pulled a piece of Sparkline out to a shared function rather
@@ -320,6 +321,8 @@ export function dayPointDate(
 export function dayTableRows(input: {
   values: readonly (number | null)[]
   labels: readonly string[]
+  /** What each label is called to a reader (usePointWords); `labels` only look things up. */
+  names: readonly string[]
   excluded: readonly string[]
   annotations: readonly Annotation[]
   /** A row's own reading comes with its index; the columns beside it come without one. */
@@ -343,7 +346,7 @@ export function dayTableRows(input: {
   /** Words about single points (pointNotes.ts), in the note cell after the verdict. */
   pointNotes?: readonly (string | undefined)[]
 }): (string | number)[][] {
-  const { values, labels, excluded, annotations, format, t, episodic = false, trend, hasTrend = false, lastYear, reference, standings, standingUnit, pointNotes } = input
+  const { values, labels, names, excluded, annotations, format, t, episodic = false, trend, hasTrend = false, lastYear, reference, standings, standingUnit, pointNotes } = input
   return values
     .map((v, i) => [v, i] as const)
     // Filtered before the map, not after: under episodic a SILENT day (no value, nothing the
@@ -365,7 +368,7 @@ export function dayTableRows(input: {
       // "no reading" is the honest cell only for the second of those.
       const absent = t(isExcluded ? 'charts.absence.excluded' : 'charts.absence.noReading')
       const cell = format(v, absent, i)
-      return [date, cell, ...(hasTrend ? [format(trend?.[i] ?? null, absent)] : []),
+      return [names[i] ?? date, cell, ...(hasTrend ? [format(trend?.[i] ?? null, absent)] : []),
         ...(lastYear !== undefined ? [format(lastYear[i] ?? null, t('charts.absence.noReading'))] : []),
         ...(reference !== undefined ? [format(reference[i] ?? null, t('charts.absence.noReading'))] : []),
         [standingShort(standings?.[i], standingUnit, t),
@@ -391,7 +394,7 @@ export function chartBase(t: ChartTokens) {
     splitLine: { lineStyle: { color: t.grid } },
     axisLine: { lineStyle: { color: t.grid } },
     hiddenAxis: { axisLine: { show: false }, axisTick: { show: false } },
-    tooltip: { backgroundColor: t.tooltipBg, borderColor: t.grid, textStyle: { color: t.muted } },
+    tooltip: { backgroundColor: t.tooltipBg, borderColor: t.grid, textStyle: { color: t.muted }, position: tooltipPosition },
     grid: (inset: Inset = {}) => ({ left: 34, right: 12, top: 12, bottom: 24, ...inset }),
     labelledAxis: { axisLabel, axisLine: { lineStyle: { color: t.grid } } },
   }
