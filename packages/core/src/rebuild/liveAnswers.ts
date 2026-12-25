@@ -3,9 +3,9 @@ import type { DbOrTx } from '../db/open.ts'
 import type { SampleKeys } from '../db/keys.ts'
 import { companionDeletions } from '../db/schema/index.ts'
 import { dataTypeById } from '../api/catalogue.ts'
-import type { DataType } from '../api/catalogue.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { mapWindowSamples, recordIdsOf } from '../api/mapSamples.ts'
+import type { SampleRow } from '../api/mapSamples.ts'
 import { COMPANION_SOURCE, RawArchive } from '../store/rawArchive.ts'
 import type { ArchivedPayload } from '../store/rawArchive.ts'
 import { SERIES_METRICS } from '../store/companionRecords.ts'
@@ -21,20 +21,30 @@ export function lacksRepeats(builtMappingVersion: number | null): boolean {
   return builtMappingVersion === null || builtMappingVersion < REPEATS_SINCE_MAPPING
 }
 
+/** How many answers of a window are compared with the live data, the one stored last first. */
+const MAX_TRIED = 3
+
 /**
- * Notes, once and before an upgrade empties the live data, which of Google's newest answers that data
- * still shows. Answers how many it noted.
+ * Notes, once and before an upgrade empties the live data, which of Google's answers that data still
+ * shows. Answers how many it noted.
  *
  * Until 2.27.0 an answer that came again was not archived again, also when it put back a reading that
  * a deletion had taken. A rebuild of such an archive ends without that reading, although Google still
- * has it. The live data knows better: when each reading of the newest answer of a window is there
- * with the same value, that answer was right at the end, and a repeat of it (RawArchive.repeat) makes
- * the replay end there too. An answer with a reading that is gone or different says nothing about
- * when that happened and gets no note, so an entry that was deleted does not come back.
+ * has it. The live data knows better: when each reading of an answer is there with the same value, a
+ * repeat of that answer (RawArchive.repeat) makes the replay end with those readings too. An answer
+ * with a reading that is gone or different says nothing about when that happened and gets no note, so
+ * an entry that was deleted does not come back.
  *
- * Only a phone deletes or moves records in an older archive, so only an answer with a source the phone
- * also sent under can have lost something. Uploads of the phone get no note: the status page and the
- * cursors route read their time as the last time the phone was there.
+ * Of each window that is the last such answer among the few that were stored last. It need not be the
+ * very last: when Google came back to an earlier answer, that one was not stored again either.
+ *
+ * A note must never do harm. The replay moves an entry of Google that has another time or source in a
+ * later answer, and 2.26.0 left its old place in the live data. A note of the older answer would move
+ * the entry back. So there is none when any page stored later has an entry of it somewhere else.
+ *
+ * Only an answer with a source the phone also sent under gets one, since in an older archive only the
+ * phone deletes or moves records in the live data. Uploads of the phone get none: the status page and
+ * the cursors route read their time as the last time the phone was there.
  *
  * Runs in the transaction of the rebuild. When that fails or is interrupted the notes go with it, and
  * the next start makes them again from live data that is still whole.
@@ -44,7 +54,7 @@ export function noteLiveAnswers(tx: DbOrTx, input: {
 }): number {
   const { personId, sources, keys, nowMs } = input
   const archive = new RawArchive(tx)
-  const pagesOf = new Map<string, Page[]>()
+  const pagesByType = new Map<string, Page[]>()
   const phoneSources = new Map<string, Set<string | null>>()
   for (const payload of [...input.payloads].sort((a, b) => b.ref - a.ref)) {
     const params = paramsOf(payload.requestParams)
@@ -54,92 +64,164 @@ export function noteLiveAnswers(tx: DbOrTx, input: {
       phoneSources.set(payload.dataType, (phoneSources.get(payload.dataType) ?? new Set()).add(source))
       continue
     }
-    const key = `${payload.dataType} ${payload.windowStartMs} ${payload.windowEndMs}`
-    const token = typeof params['pageToken'] === 'string' ? params['pageToken'] : null
-    const pages = pagesOf.get(key)
-    if (pages) pages.push({ payload, token })
-    else pagesOf.set(key, [{ payload, token }])
+    const page = { payload, token: typeof params['pageToken'] === 'string' ? params['pageToken'] : null }
+    const pages = pagesByType.get(payload.dataType)
+    if (pages) pages.push(page)
+    else pagesByType.set(payload.dataType, [page])
   }
-  if (phoneSources.size === 0) return 0
 
   const deletedTypes = new Set(tx.selectDistinct({ dataType: companionDeletions.dataType }).from(companionDeletions)
     .where(eq(companionDeletions.personId, personId)).all().map((row) => row.dataType))
-  /** Whether something in this archive can have taken a reading of the type. */
-  const canLose = (t: DataType | undefined): t is DataType =>
-    t?.target === 'samples' && phoneSources.has(t.id)
-    // A record of one reading takes its old one along when it moves. A series never moves.
-    && (!SERIES_METRICS.has(t.metric) || deletedTypes.has(t.id))
-
   const differs = readingsComparer(tx, keys)
-  const noted: ArchivedPayload[][] = []
-  // By record, over every newest answer stored later than the one at hand.
-  const namedLater = new Set<string>()
-  // The one stored last first, as `payloads` was sorted.
-  for (const pages of pagesOf.values()) {
-    const t = dataTypeById(pages[0]!.payload.dataType)
-    if (!canLose(t)) continue
-    try {
-      const answer = newestAnswer(pages, (id) => archive.getBody(personId, id))
-      if (answer === undefined) continue
-      const rows = mapWindowSamples({
-        dataType: t, personId,
-        resolveSource: (dataSource) => sources.resolve(personId, dataSource, nowMs, tx),
-        pages: answer.map(({ payload, body }) => ({ body, rawPayloadId: payload.id })),
-      })
-      const names = new Set(rows.flatMap(recordIdsOf))
-      // A repeat of the older one would move the record back, and take the reading at its new place.
-      const movedSince = [...names].some((name) => namedLater.has(name))
-      for (const name of names) namedLater.add(name)
-      const ofPhone = phoneSources.get(t.id)!
-      if (movedSince || !rows.some((row) => ofPhone.has(null) || ofPhone.has(row.sourceId))) continue
-      if (!differs(rows)) noted.push(answer.map(({ payload }) => payload))
-    } catch (error) {
-      // The replay counts and reports a page that cannot be read.
-      if (isFatalRebuildError(error)) throw error
-    }
+  const bodyOf = (page: Page) => archive.getBody(personId, page.payload.id)
+  const noted: Page[][] = []
+  for (const [dataType, pages] of pagesByType) {
+    const t = dataTypeById(dataType)
+    const ofPhone = phoneSources.get(dataType)
+    if (t?.target !== 'samples' || ofPhone === undefined) continue
+    // A record of one reading takes its old one along when it moves. A series never moves.
+    if (SERIES_METRICS.has(t.metric) && !deletedTypes.has(t.id)) continue
+
+    const rowsOf = (answer: readonly Page[]) => mapWindowSamples({
+      dataType: t, personId, resolveSource: (dataSource) => sources.resolve(personId, dataSource, nowMs, tx),
+      pages: answer.map((page) => ({ body: bodyOf(page), rawPayloadId: page.payload.id })),
+    })
+    const shown = [...byWindow(pages)].flatMap((ofWindow) => {
+      for (const answer of lastAnswers(ofWindow, bodyOf)) {
+        const rows = readable(() => rowsOf(answer))
+        if (rows === undefined || rows.length === 0) continue
+        if (!rows.some((row) => ofPhone.has(null) || ofPhone.has(row.sourceId))) return []
+        if (!differs(rows)) return [{ answer, rows }]
+      }
+      return []
+    })
+    noted.push(...withoutMoved(shown, pages, rowsOf))
   }
 
   // In the order they were stored, which is the order a replay without them writes them in.
-  for (const answer of noted.reverse()) archive.repeatForUpgrade(personId, answer.map((page) => page.id), nowMs)
+  noted.sort((a, b) => storedAt(a) - storedAt(b))
+  for (const answer of noted) archive.repeatForUpgrade(personId, answer.map(({ payload }) => payload.id), nowMs)
   return noted.length
 }
 
 interface Page { payload: ArchivedPayload, token: string | null }
-interface PageWithBody extends Page { body: string }
+
+/** An answer was written after the last of its pages was stored. */
+const storedAt = (answer: readonly Page[]) => Math.max(...answer.map(({ payload }) => payload.ref))
+
+/** The pages of each window, in the order they were given. */
+function byWindow(pages: readonly Page[]): Iterable<Page[]> {
+  const windows = new Map<string, Page[]>()
+  for (const page of pages) {
+    const key = `${page.payload.windowStartMs} ${page.payload.windowEndMs}`
+    const known = windows.get(key)
+    if (known) known.push(page)
+    else windows.set(key, [page])
+  }
+  return windows.values()
+}
 
 /**
- * The pages of the newest answer of one window, first page first, or undefined when they are not all
- * found. `pages` is every list page of the window, the one stored last first.
+ * Leaves out each answer with an entry that a page stored later has at another place. `pages` is
+ * every list page of the type, the one stored last first.
+ *
+ * Every page counts, not only those of the answers a window ended with: the replay writes them all, and
+ * moves the entry for each. One that cannot be read could name anything.
+ */
+function withoutMoved(
+  shown: readonly { answer: Page[], rows: readonly SampleRow[] }[], pages: readonly Page[],
+  rowsOf: (answer: readonly Page[]) => SampleRow[],
+): Page[][] {
+  // Google does not name most readings, and then there is nothing to look for.
+  const named = shown.filter(({ rows }) => rows.some((row) => row.recordId !== undefined))
+  const free = shown.filter((one) => !named.includes(one)).map(({ answer }) => answer)
+  const placesLater = new Map<string, Set<string>>()
+  let unreadLater = false
+  let next = 0
+  for (const { answer, rows } of named.sort((a, b) => storedAt(b.answer) - storedAt(a.answer))) {
+    for (; next < pages.length && pages[next]!.payload.ref > storedAt(answer); next++) {
+      const later = readable(() => rowsOf([pages[next]!]))
+      if (later === undefined) unreadLater = true
+      else for (const [name, places] of placesIn(later)) {
+        const known = placesLater.get(name)
+        if (known) for (const place of places) known.add(place)
+        else placesLater.set(name, places)
+      }
+    }
+    if (unreadLater) break
+    const moved = [...placesIn(rows)].some(([name, places]) =>
+      [...placesLater.get(name) ?? []].some((place) => !places.has(place)))
+    if (!moved) free.push(answer)
+  }
+  return free
+}
+
+function placesIn(rows: readonly SampleRow[]): Map<string, Set<string>> {
+  const placesOf = new Map<string, Set<string>>()
+  for (const row of rows) {
+    for (const name of recordIdsOf(row)) {
+      const places = placesOf.get(name) ?? new Set()
+      placesOf.set(name, places.add(`${row.sourceId} ${row.metric} ${row.utcMs}`))
+    }
+  }
+  return placesOf
+}
+
+/**
+ * The answers of one window that were stored last, latest first, each with its first page first.
+ * `pages` is every list page of the window, the one stored last first.
  *
  * A page that came again is only in the archive where it first came, so an answer can be spread over
  * the rows of several calls. Tokens put it together: a page names the one after it, and is archived
- * with the token it was asked for with. Whether it is what the live data has, that data decides.
+ * with the token it was asked for with. An answer of which a page is not found is left out. Whether
+ * one is what the live data has, that data decides.
  */
-function newestAnswer(pages: readonly Page[], bodyOf: (id: string) => string): PageWithBody[] | undefined {
-  const read = new Map<Page, { body: string, next: string | null }>()
-  const open = (page: Page) => {
-    let known = read.get(page)
-    if (known === undefined) {
-      const body = bodyOf(page.payload.id)
-      const envelope = readEnvelope(body, 'dataPoints')
-      const next = envelope.readable ? envelope.body['nextPageToken'] : undefined
-      known = { body, next: typeof next === 'string' && next !== '' ? next : null }
-      read.set(page, known)
+function* lastAnswers(pages: readonly Page[], bodyOf: (page: Page) => string): Generator<Page[]> {
+  // Only the token is kept: a day of heart rate can be here many times.
+  const tokens = new Map<Page, string | null | undefined>()
+  /** The token of the page after this one, null for a last page, undefined for one that cannot be read. */
+  const nextOf = (page: Page): string | null | undefined => {
+    if (!tokens.has(page)) {
+      const envelope = readable(() => readEnvelope(bodyOf(page), 'dataPoints'))
+      const next = envelope?.readable ? envelope.body['nextPageToken'] : undefined
+      tokens.set(page, envelope?.readable ? (typeof next === 'string' && next !== '' ? next : null) : undefined)
     }
-    return known
+    return tokens.get(page)
   }
+  const tried = new Set<Page>()
+  for (let i = 0, n = 0; i < pages.length && n < MAX_TRIED; i++) {
+    if (tried.has(pages[i]!)) continue
+    n++
+    const answer = answerWith(pages.slice(i), nextOf)
+    for (const page of answer ?? [pages[i]!]) tried.add(page)
+    if (answer !== undefined) yield answer
+  }
+}
+
+/** The answer the first of `pages` belongs to, made of these pages, or undefined when one is missing. */
+function answerWith(pages: readonly Page[], nextOf: (page: Page) => string | null | undefined): Page[] | undefined {
   const answer = [pages[0]!]
   while (answer[0]!.token !== null) {
-    const before = pages.find((page) => !answer.includes(page) && open(page).next === answer[0]!.token)
+    const before = pages.find((page) => !answer.includes(page) && nextOf(page) === answer[0]!.token)
     if (before === undefined) return undefined
     answer.unshift(before)
   }
-  for (let next = open(answer.at(-1)!).next; next !== null; next = open(answer.at(-1)!).next) {
+  for (let next = nextOf(answer.at(-1)!); next !== null; next = nextOf(answer.at(-1)!)) {
     const after = pages.find((page) => !answer.includes(page) && page.token === next)
-    if (after === undefined) return undefined
+    if (next === undefined || after === undefined) return undefined
     answer.push(after)
   }
-  return answer.map((page) => ({ ...page, body: open(page).body }))
+  return answer
+}
+
+/** What `read` answers, or undefined when an archived body is damaged. The replay reports such a page. */
+function readable<T>(read: () => T): T | undefined {
+  try {
+    return read()
+  } catch (error) {
+    if (isFatalRebuildError(error)) throw error
+    return undefined
+  }
 }
 
 function paramsOf(requestParams: string): Record<string, unknown> | undefined {

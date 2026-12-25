@@ -234,6 +234,9 @@ export function runRebuild(input: RebuildInput): RebuildReport {
       // depend on it. The version stamp commits and rolls back with the rows it describes, and
       // overrides.listFor below sees the keys retargetOverrides just rewrote. Moving the stores
       // onto tx is not a fix; if this ever does change, both properties have to survive it.
+      //
+      // Immediate, so that the write lock is there from the start. The notes read for a while before the
+      // first write, and a write by the server in that time would make this whole rebuild fail.
       personReport = input.db.transaction((tx) => {
         // One instance for this person's transaction, handed to the helpers below that need it. Not
         // shared with the replay, which makes its own: two instances inside one transaction cost a
@@ -337,7 +340,7 @@ export function runRebuild(input: RebuildInput): RebuildReport {
           payloadsWithData: counts.payloadsWithData,
           drops: counts.drops,
         }
-      })
+      }, { behavior: 'immediate' })
     } catch (error) {
       // Caught per person, so one broken payload shape costs one household member their
       // rebuild instead of costing everybody their sync. The transaction has already rolled

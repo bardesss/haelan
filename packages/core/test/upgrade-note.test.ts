@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Sqlite from 'better-sqlite3'
 import { eq } from 'drizzle-orm'
 import { MAPPING_VERSION } from '../src/api/version.ts'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
@@ -135,22 +136,50 @@ describe('the upgrade notes nothing for', () => {
 
   it('an answer with an entry that a later stored one has somewhere else', async () => {
     open('weight')
-    h.googleHas('g', { at: TUESDAY, value: 80_000 })
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
     await h.sync()
-    // Google still names it on Monday in an answer from before it moved.
-    h.db.update(rawPayloads).set({ requestParams: JSON.stringify({ filter: 'x', pageToken: null }) })
-      .where(eq(rawPayloads.personId, h.personId)).run()
     const [first] = h.db.select().from(rawPayloads).where(eq(rawPayloads.personId, h.personId)).all()
-      .filter((row) => h.bodyOf(row.id).includes(TUESDAY))
+      .filter((row) => !row.requestParams.includes('companion') && h.bodyOf(row.id).includes(MONDAY))
     const { ref: _, ...row } = first!
-    const body = h.bodyOf(first!.id)
-    h.db.insert(rawPayloads).values({
-      ...row, id: 'moved', bodyHash: 'moved', windowStartMs: row.windowStartMs + 1, bodyGzip: gzipSync(body),
-    }).run()
-    h.upload([['a', { at: MONDAY, value: 1 }]])
     h.asBefore227()
+    // Google moved it to Tuesday, and 2.26.0 left the reading of Monday where it was.
+    h.db.insert(rawPayloads).values({
+      ...row, id: 'moved', bodyHash: 'moved', windowStartMs: row.windowStartMs + 1,
+      bodyGzip: gzipSync(h.bodyOf(row.id).replaceAll(MONDAY, TUESDAY)),
+    }).run()
+    h.db.$client.exec(`insert into samples select person_ref, source_ref, metric_ref, ${Date.parse(TUESDAY)},
+      tz_offset_minutes, agg_ref, value, n, null from samples where utc_ms = ${Date.parse(MONDAY)}`)
+    expect(h.readings()).toHaveLength(2)
     upgraded()
     expect(notes().map((n) => JSON.parse(n.requestParams).repeats)).toEqual(['moved'])
+    expect(h.readings()).toContain('0 2026-08-18T06:00 80000')
+  })
+
+  it('an answer with an entry that a later damaged page could have somewhere else', async () => {
+    open('weight')
+    h.googleHas('g', { at: MONDAY, value: 80_000 })
+    h.upload([['a', { at: MONDAY, value: 80_000 }]])
+    await h.sync()
+    const [first] = h.db.select().from(rawPayloads).where(eq(rawPayloads.personId, h.personId)).all()
+      .filter((row) => !row.requestParams.includes('companion') && h.bodyOf(row.id).includes(MONDAY))
+    const { ref: _, ...row } = first!
+    h.asBefore227()
+    h.db.insert(rawPayloads).values({
+      ...row, id: 'damaged', bodyHash: 'damaged', windowStartMs: row.windowStartMs + 1, bodyGzip: Buffer.from('no gzip'),
+    }).run()
+    upgraded()
+    expect(notes()).toEqual([])
+  })
+
+  it('an answer of a source the phone does not send under', async () => {
+    open('weight')
+    h.googleHasUnnamed({ at: MONDAY, value: 80_000, source: 1 })
+    h.upload([['a', { at: TUESDAY, value: 1 }]])
+    await h.sync()
+    h.asBefore227()
+    upgraded()
+    expect(notes()).toEqual([])
   })
 
   it('a type the phone never sent', async () => {
@@ -263,6 +292,132 @@ describe('an upgrade', () => {
     h.googleDeletes('g')
     await h.sync()
     expect(h.readings()).toContain('0 2026-08-17T06:00 80000')
+  })
+})
+
+describe('an upgrade does not lose', () => {
+  const AUG_8 = '2026-08-08T06:00:00Z'
+  const AUG_16 = '2026-08-16T06:00:00Z'
+  const DAY_MS = 86_400_000
+
+  /** Google moved an entry off a day no sync asks for any more, and 2.26.0 kept its old place too. */
+  async function movedLongAgo(): Promise<void> {
+    open('weight')
+    h.moveClock(-10 * DAY_MS)
+    h.googleHas('g', { at: AUG_8, value: 80_000 })
+    h.upload([['a', { at: AUG_8, value: 80_000 }]])
+    await h.sync()
+    h.moveClock(10 * DAY_MS)
+    h.googleHas('g', { at: AUG_16, value: 80_000 })
+    await h.sync()
+  }
+  /** Writes the reading 2.26.0 would still have at the old place. */
+  const keepOldPlace = () => {
+    h.db.$client.exec(`insert or ignore into samples select person_ref, source_ref, metric_ref, ${Date.parse(AUG_8)},
+      tz_offset_minutes, agg_ref, value, n, null from samples where utc_ms = ${Date.parse(AUG_16)}`)
+    expect(h.readings()).toHaveLength(2)
+  }
+
+  it('an entry at its new place, when the last answer stored for that day is without it', async () => {
+    await movedLongAgo()
+    h.googleDeletes('g')
+    const [day] = h.db.select().from(rawPayloads).all().filter((row) => h.bodyOf(row.id).includes(AUG_16))
+    const { ref: _, ...row } = day!
+    h.asBefore227()
+    // Gone from the list once, and then back in an answer 2.26.0 had already.
+    h.db.insert(rawPayloads).values({ ...row, id: 'empty', bodyHash: 'empty', bodyGzip: gzipSync('{"dataPoints":[]}') }).run()
+    keepOldPlace()
+    upgraded()
+    expect(h.readings()).toContain('0 2026-08-16T06:00 80000')
+  })
+
+  it('an entry at its new place, when the last answer for that day broke off', async () => {
+    await movedLongAgo()
+    const [day] = h.db.select().from(rawPayloads).all().filter((row) => h.bodyOf(row.id).includes(AUG_16))
+    const { ref: _, ...row } = day!
+    h.asBefore227()
+    const body = JSON.stringify({ ...JSON.parse(h.bodyOf(row.id)), nextPageToken: 'never came' })
+    h.db.insert(rawPayloads).values({ ...row, id: 'broke', bodyHash: 'broke', bodyGzip: gzipSync(body) }).run()
+    keepOldPlace()
+    upgraded()
+    expect(h.readings()).toContain('0 2026-08-16T06:00 80000')
+  })
+
+  it('what an earlier answer had, when Google came back to it', async () => {
+    open('weight')
+    h.googleHasUnnamed({ at: MONDAY, value: 80_000 })
+    await h.sync()
+    h.upload([['x', { at: MONDAY, value: 80_000 }], ['y', { at: LATER, value: 81_000 }]])
+    h.googleHas('y', { at: LATER, value: 81_000 })
+    await h.sync()
+    h.googleDeletes('y')
+    h.phoneDeletes('x', 'y')
+    await h.sync()
+    h.asBefore227()
+    // 2.26.0 had the first answer already, and stored it only once.
+    h.db.$client.exec('update samples set raw_payload_ref = null')
+    h.db.$client.exec(`delete from raw_payloads where ref in (select max(ref) from raw_payloads
+      where json_extract(request_params, '$.source') is null group by window_start_ms, body_bytes having count(*) > 1)`)
+    h.db.$client.prepare('delete from samples where utc_ms = ?').run(Date.parse(LATER))
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 80000'])
+    upgraded()
+    expect(notes()).toHaveLength(1)
+    expect(h.readings()).toContain('0 2026-08-17T06:00 80000')
+  })
+
+  it('the order of the pages of an answer', async () => {
+    open('weight')
+    h.google.pageSize = 1
+    h.googleHasUnnamed({ at: MONDAY, value: 80_000 })
+    h.googleHasUnnamed({ at: MONDAY, value: 81_000 })
+    h.upload([['a', { at: MONDAY, value: 1 }]])
+    await h.sync()
+    h.asBefore227()
+    upgraded()
+    expect(notes()).toHaveLength(2)
+    // Two rows of one moment, whose ids say nothing about which came first.
+    for (const ids of [['0-first', '1-last'], ['1-first', '0-last']]) {
+      notes().forEach((row, i) => h.db.update(rawPayloads).set({ id: ids[i]! }).where(eq(rawPayloads.id, row.id)).run())
+      h.rebuild()
+      expect(h.readings()).toEqual(['0 2026-08-17T06:00 81000'])
+    }
+  })
+})
+
+it('notes answers in the order they were stored', async () => {
+  open('weight')
+  h.googleHasUnnamed({ at: TUESDAY, value: 81_000 })
+  h.upload([['a', { at: MONDAY, value: 80_000 }]])
+  await h.sync()
+  h.googleHasUnnamed({ at: MONDAY, value: 80_000 })
+  await h.sync()
+  h.asBefore227()
+  upgraded()
+  const refOf = new Map(h.db.select().from(rawPayloads).all().map((row) => [row.id, row.ref]))
+  const refs = notes().map((n) => refOf.get(JSON.parse(n.requestParams).repeats)!)
+  expect(refs).toHaveLength(2)
+  expect(refs).toEqual([...refs].sort((a, b) => a - b))
+})
+
+describe('an upgrade while the server is already answering', () => {
+  it('holds the write lock from its first look at the live data', async () => {
+    open('weight')
+    await sharedAndPutBack()
+    h.asBefore227()
+    const other = new Sqlite(h.db.$client.name, { timeout: 0 })
+    let refused = 0
+    const getBody = RawArchive.prototype.getBody
+    vi.spyOn(RawArchive.prototype, 'getBody').mockImplementation(function (this: RawArchive, ...args) {
+      try { other.exec("update people set display_name = 'x'") } catch { refused++ }
+      return getBody.apply(this, args)
+    })
+    try {
+      upgraded()
+    } finally {
+      other.close()
+    }
+    expect(refused).toBeGreaterThan(0)
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 80000'])
   })
 })
 
