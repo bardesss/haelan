@@ -12,8 +12,8 @@ import { SampleKeys } from '../src/db/keys.ts'
 import { dataTypeById } from '../src/api/catalogue.ts'
 import { people, rawPayloads, sessions, sessionSegments } from '../src/db/schema/index.ts'
 import { seedRebuildable } from '../src/testing/fixtures.ts'
-import { sleepPoint } from '../src/testing/payloads.ts'
-import { MONDAY, TUESDAY, openHousehold } from './sharedReadingsHarness.ts'
+import { samplePoint, sleepPoint } from '../src/testing/payloads.ts'
+import { MONDAY, SOURCES, TUESDAY, openHousehold } from './sharedReadingsHarness.ts'
 import type { Household } from './sharedReadingsHarness.ts'
 
 const LATER = '2026-08-17T07:00:00Z'
@@ -363,6 +363,72 @@ describe('an upgrade does not lose', () => {
     upgraded()
     expect(notes()).toHaveLength(1)
     expect(h.readings()).toContain('0 2026-08-17T06:00 80000')
+  })
+
+  /** One page of a list answer for the day of MONDAY, archived last. */
+  function archivePage(id: string, page: { token?: string, next?: string, points: Array<{ at: string, value: number, source?: number }> }) {
+    const weight = dataTypeById('weight')!
+    const body = JSON.stringify({
+      dataPoints: page.points.map(({ at, value, source = 0 }) => samplePoint({
+        payloadKey: weight.payloadKey, valuePath: weight.valuePath, value, physicalTime: at, utcOffset: '7200s', dataSource: SOURCES[source],
+      })),
+      nextPageToken: page.next,
+    })
+    h.moveClock(60_000)
+    const start = Date.parse('2026-08-17T00:00:00Z')
+    h.db.insert(rawPayloads).values({
+      id, personId: h.personId, dataType: 'weight', requestParams: JSON.stringify({ filter: 'f', pageToken: page.token ?? null }),
+      windowStartMs: start, windowEndMs: start + DAY_MS, fetchedAtMs: h.now(), fetchEpisodeId: id, httpStatus: 200,
+      bodyGzip: gzipSync(body), bodyHash: id, bodyBytes: body.length,
+    }).run()
+  }
+  /** Puts readings in the live data, next to the one the phone sent. */
+  const alsoLive = (readings: Array<{ at: string, value: number, source?: number }>) => {
+    const keys = new SampleKeys(h.db)
+    for (const { at, value, source = 0 } of readings) {
+      h.db.$client.prepare(`insert into samples select person_ref, ?, metric_ref, ?, tz_offset_minutes, agg_ref, ?, n, null
+        from samples limit 1`).run(keys.sourceRef(h.sourceId(source)), Date.parse(at), value)
+    }
+  }
+
+  it('an entry at its new place, when an answer that broke off fits an old second page', async () => {
+    await movedLongAgo()
+    const [old] = h.db.select().from(rawPayloads).all()
+      .filter((row) => !row.requestParams.includes('companion') && h.bodyOf(row.id).includes(AUG_8))
+    h.asBefore227()
+    h.db.update(rawPayloads).set({ requestParams: JSON.stringify({ filter: 'f', pageToken: 'two' }) })
+      .where(eq(rawPayloads.id, old!.id)).run()
+    keepOldPlace()
+    archivePage('new first', { next: 'two', points: [{ at: MONDAY, value: 82_000 }] })
+    h.db.update(rawPayloads).set({ windowStartMs: old!.windowStartMs, windowEndMs: old!.windowEndMs })
+      .where(eq(rawPayloads.id, 'new first')).run()
+    alsoLive([{ at: MONDAY, value: 82_000 }])
+    upgraded()
+    expect(h.readings()).toContain('0 2026-08-16T06:00 80000')
+  })
+
+  it('what an earlier first page had, when the second page never changed', () => {
+    open('weight')
+    h.upload([['a', { at: TUESDAY, value: 1 }]])
+    archivePage('first', { next: 'two', points: [{ at: MONDAY, value: 80_000 }] })
+    archivePage('second', { token: 'two', points: [{ at: LATER, value: 81_000 }] })
+    archivePage('other first', { next: 'two', points: [{ at: MONDAY, value: 82_000 }] })
+    alsoLive([{ at: MONDAY, value: 80_000 }, { at: LATER, value: 81_000 }])
+    h.asBefore227()
+    upgraded()
+    expect(notes().map((n) => JSON.parse(n.requestParams).repeats)).toEqual(['first', 'second'])
+    expect(h.readings()).toContain('0 2026-08-17T06:00 80000')
+  })
+
+  it('what an earlier answer had, when the last one is only of a source the phone does not send under', () => {
+    open('weight')
+    h.upload([['a', { at: TUESDAY, value: 1 }]])
+    archivePage('both', { points: [{ at: MONDAY, value: 80_000 }] })
+    archivePage('other', { points: [{ at: MONDAY, value: 70_000, source: 1 }] })
+    alsoLive([{ at: MONDAY, value: 80_000 }, { at: MONDAY, value: 70_000, source: 1 }])
+    h.asBefore227()
+    upgraded()
+    expect(notes().map((n) => JSON.parse(n.requestParams).repeats)).toEqual(['both'])
   })
 
   it('the order of the pages of an answer', async () => {

@@ -80,7 +80,8 @@ export function noteLiveAnswers(tx: DbOrTx, input: {
     const ofPhone = phoneSources.get(dataType)
     if (t?.target !== 'samples' || ofPhone === undefined) continue
     // A record of one reading takes its old one along when it moves. A series never moves.
-    if (SERIES_METRICS.has(t.metric) && !deletedTypes.has(t.id)) continue
+    const series = SERIES_METRICS.has(t.metric)
+    if (series && !deletedTypes.has(t.id)) continue
 
     const rowsOf = (answer: readonly Page[]) => mapWindowSamples({
       dataType: t, personId, resolveSource: (dataSource) => sources.resolve(personId, dataSource, nowMs, tx),
@@ -90,8 +91,9 @@ export function noteLiveAnswers(tx: DbOrTx, input: {
       for (const answer of lastAnswers(ofWindow, bodyOf)) {
         const rows = readable(() => rowsOf(answer))
         if (rows === undefined || rows.length === 0) continue
-        if (!rows.some((row) => ofPhone.has(null) || ofPhone.has(row.sourceId))) return []
-        if (!differs(rows)) return [{ answer, rows }]
+        if (!rows.some((row) => ofPhone.has(null) || ofPhone.has(row.sourceId))) continue
+        // Without the rows: all heart rate of a few years is too much to keep.
+        if (!differs(rows)) return [{ answer, places: series ? NO_PLACES : placesIn(rows) }]
       }
       return []
     })
@@ -106,8 +108,13 @@ export function noteLiveAnswers(tx: DbOrTx, input: {
 
 interface Page { payload: ArchivedPayload, token: string | null }
 
+/** Which readings each named entry has, by its name. */
+type Places = ReadonlyMap<string, ReadonlySet<string>>
+const NO_PLACES: Places = new Map()
+
 /** An answer was written after the last of its pages was stored. */
 const storedAt = (answer: readonly Page[]) => Math.max(...answer.map(({ payload }) => payload.ref))
+const firstStoredAt = (answer: readonly Page[]) => Math.min(...answer.map(({ payload }) => payload.ref))
 
 /** The pages of each window, in the order they were given. */
 function byWindow(pages: readonly Page[]): Iterable<Page[]> {
@@ -126,31 +133,30 @@ function byWindow(pages: readonly Page[]): Iterable<Page[]> {
  * every list page of the type, the one stored last first.
  *
  * Every page counts, not only those of the answers a window ended with: the replay writes them all, and
- * moves the entry for each. One that cannot be read could name anything.
+ * moves the entry for each. One that cannot be read could name anything. Later is after the first page
+ * of the answer that was stored: a call that broke off can fit a second page from long before it.
  */
 function withoutMoved(
-  shown: readonly { answer: Page[], rows: readonly SampleRow[] }[], pages: readonly Page[],
+  shown: readonly { answer: Page[], places: Places }[], pages: readonly Page[],
   rowsOf: (answer: readonly Page[]) => SampleRow[],
 ): Page[][] {
   // Google does not name most readings, and then there is nothing to look for.
-  const named = shown.filter(({ rows }) => rows.some((row) => row.recordId !== undefined))
-  const free = shown.filter((one) => !named.includes(one)).map(({ answer }) => answer)
+  const free = shown.filter(({ places }) => places.size === 0).map(({ answer }) => answer)
+  const named = shown.filter(({ places }) => places.size > 0)
+    .sort((a, b) => firstStoredAt(b.answer) - firstStoredAt(a.answer))
   const placesLater = new Map<string, Set<string>>()
-  let unreadLater = false
   let next = 0
-  for (const { answer, rows } of named.sort((a, b) => storedAt(b.answer) - storedAt(a.answer))) {
-    for (; next < pages.length && pages[next]!.payload.ref > storedAt(answer); next++) {
+  for (const { answer, places } of named) {
+    for (; next < pages.length && pages[next]!.payload.ref > firstStoredAt(answer); next++) {
       const later = readable(() => rowsOf([pages[next]!]))
-      if (later === undefined) unreadLater = true
-      else for (const [name, places] of placesIn(later)) {
+      if (later === undefined) return free
+      for (const [name, there] of placesIn(later)) {
         const known = placesLater.get(name)
-        if (known) for (const place of places) known.add(place)
-        else placesLater.set(name, places)
+        if (known) for (const place of there) known.add(place)
+        else placesLater.set(name, there)
       }
     }
-    if (unreadLater) break
-    const moved = [...placesIn(rows)].some(([name, places]) =>
-      [...placesLater.get(name) ?? []].some((place) => !places.has(place)))
+    const moved = [...places].some(([name, here]) => [...placesLater.get(name) ?? []].some((place) => !here.has(place)))
     if (!moved) free.push(answer)
   }
   return free
@@ -188,12 +194,13 @@ function* lastAnswers(pages: readonly Page[], bodyOf: (page: Page) => string): G
     }
     return tokens.get(page)
   }
-  const tried = new Set<Page>()
-  for (let i = 0, n = 0; i < pages.length && n < MAX_TRIED; i++) {
-    if (tried.has(pages[i]!)) continue
-    n++
+  // A page can be in several answers, so only the same pages together count as tried.
+  const tried = new Set<string>()
+  for (let i = 0; i < pages.length && tried.size < MAX_TRIED; i++) {
     const answer = answerWith(pages.slice(i), nextOf)
-    for (const page of answer ?? [pages[i]!]) tried.add(page)
+    const key = (answer ?? [pages[i]!]).map(({ payload }) => payload.ref).join(' ')
+    if (tried.has(key)) continue
+    tried.add(key)
     if (answer !== undefined) yield answer
   }
 }
