@@ -73,16 +73,20 @@ import { fileURLToPath } from 'node:url'
  * used to miss on all but three days of every overview page.
  *
  * Re-measured 2026-12-25 with the 3 best of every record: 2000 files, 14 993 837 bytes (14.3 MB), 96% of
- * the ceiling below, against 13 264 691 bytes just before it: the workouts of those records, and the best
- * days before the five-week window, each with its night and its workouts. The next page that adds to the
- * sweep has to make room first, or raise the ceiling on purpose.
+ * the old ceiling, against 13 264 691 bytes just before it: the workouts of those records, and the best
+ * days before the five-week window, each with its night and its workouts.
  *
- * MAX_CAPTURE_BYTES is roughly 1.5x the 2026-09-23 measurement (10 446 037 * 1.5 = 15 669 055.5, rounded
- * up): a ceiling that catches a runaway (a route that starts recording every source separately,
- * say, or a metric catalogue that grows sharply), not one that trips on the ordinary growth a new
- * card or a new day of seeded data adds.
+ * Re-measured 2026-12-25 with the best weeks and months of Records and every workout their Activity
+ * pages list: 2064 files, 16 075 116 bytes (15.3 MB), 89% of the ceiling below. Those workouts are
+ * 57 files and 0.7 MB of it.
+ *
+ * MAX_CAPTURE_BYTES was 15 669 056, 1.5x the 2026-09-23 measurement, until 2026-12-25. It was raised
+ * on purpose to 18 000 000: those workouts did not fit under the old one, and the Logbook page still
+ * has to. Every percentage above but the last is of the old ceiling. It stays a ceiling that catches a
+ * runaway (a route that starts recording every source separately, say, or a metric catalogue that
+ * grows sharply), not one that trips on the ordinary growth a new card or a new day of seeded data adds.
  */
-const MAX_CAPTURE_BYTES = 15_669_056
+const MAX_CAPTURE_BYTES = 18_000_000
 
 /** The span the published demo seeds when no day count is given. See the measurement above. */
 const DEFAULT_DAYS = 371

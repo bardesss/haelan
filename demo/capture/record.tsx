@@ -31,7 +31,7 @@ import { CHART_VARS } from '../../apps/web/src/charts/tokens.js'
 import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -299,8 +299,8 @@ describe('the capture sweep', () => {
 
     // A bar of Nutrition on 3 months and Year is a week, and its panel links to that week's own page.
     for (const path of unreachableNutritionWeeks(server.recorded)) await mount(path)
-    // And the 3 best weeks and months on Records each link to Activity on it. The workouts listed there stay out, as on any earlier period:
-    // they would take the capture over its ceiling.
+    // And the 3 best weeks and months on Records each link to Activity on it. The
+    // workouts listed there are mounted with the detail pages below.
     for (const path of unreachableRecordPeriods(server.recorded)) await mount(path)
 
     // The foods of a day, which Nutrition reads only once its panel is opened: every day the periods
@@ -426,6 +426,8 @@ describe('the capture sweep', () => {
     // mounted. Before the same-route passes below, so a record's own same-route card is
     // followed too.
     for (const { id } of unreachableRecordWorkouts(server.recorded)) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
+    // So does every workout listed on the best weeks and months, which can lie as far back.
+    for (const { id } of unreachableRecordPeriodWorkouts(server.recorded)) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
     // And a run's same-route card opens the earlier runs on its route, by its link to the previous
     // time and by each dot on its strips; those can lie months before anything above mounted. A few
     // passes, since a page mounted here has a same-route card of its own; a page that never records
@@ -460,6 +462,7 @@ describe('the capture sweep', () => {
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])
     expect(unreachableRecordPeriods(server.recorded), 'weeks and months a record links to that the demo cannot open').toEqual([])
+    expect(unreachableRecordPeriodWorkouts(server.recorded), 'workouts a best week or month lists that the demo cannot open').toEqual([])
     expect(unreachableNutritionDays(server.recorded), 'days Nutrition opens that the demo cannot answer').toEqual([])
     expect(unreachableNutritionWeeks(server.recorded), 'weeks Nutrition links to that the demo cannot open').toEqual([])
     // Without a week to link to, the line above would pass over nothing.

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
+import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -283,6 +283,39 @@ describe('unreachableRecordPeriods', () => {
     recorded.set(`${P}/activity/period?anchor=2025-12-22&range=week`, {})
     recorded.set(`${P}/activity/period?anchor=2026-08-01&range=month`, {})
     expect(unreachableRecordPeriods(recorded)).toEqual([])
+  })
+})
+
+describe('unreachableRecordPeriodWorkouts', () => {
+  const best = `${P}/activity/period?anchor=2026-08-10&range=week`
+  const month = `${P}/activity/period?anchor=2026-08-01&range=month`
+  const list = (...ids: string[]) => ({ workouts: ids.map((id) => ({ id })) })
+
+  it('names every workout a best week or month lists that has no page or session read, each once', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/all-time`, { totals: [{ range: 'week', top: [{ from: '2026-08-10' }] }, { range: 'month', top: [{ from: '2026-08-01' }] }] }],
+      [best, list('run', 'ride', 'a b')],
+      [month, list('ride', 'swim')],
+      // A period no record links to, and a best week read for one source.
+      [`${P}/activity/period?anchor=2026-08-03&range=week`, list('elsewhere')],
+      [`${best}&source=abc`, list('one-source')],
+      [`${P}/workout/run`, {}],
+      [`${P}/sessions/run`, { id: 'run' }],
+      // Half an opening each: the page without its session read, the session without its page.
+      [`${P}/workout/ride`, {}],
+      [`${P}/sessions/swim`, { id: 'swim' }],
+    ])
+    expect(unreachableRecordPeriodWorkouts(recorded)).toEqual([
+      { id: 'a b', from: best }, { id: 'ride', from: month }, { id: 'swim', from: month },
+    ])
+    for (const id of ['a%20b', 'ride', 'swim']) recorded.set(`${P}/workout/${id}`, {}).set(`${P}/sessions/${id}`, {})
+    expect(unreachableRecordPeriodWorkouts(recorded)).toEqual([])
+  })
+
+  it('leaves a best week that is not captured to unreachableRecordPeriods', () => {
+    const recorded = new Map<string, unknown>([[`${P}/all-time`, { totals: [{ range: 'week', top: [{ from: '2026-08-10' }] }] }]])
+    expect(unreachableRecordPeriodWorkouts(recorded)).toEqual([])
+    expect(unreachableRecordPeriods(recorded)).toEqual(['/activity?range=week&on=2026-08-10'])
   })
 })
 
