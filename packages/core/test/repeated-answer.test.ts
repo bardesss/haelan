@@ -42,7 +42,7 @@ describe('an answer the archive already had', () => {
   const isArchivedAgain = (type: string, rows: SampleRow[]): boolean => {
     const id = put('one', 1)
     const [now] = archiveForReplay(ctx.db, {
-      personId: 'p1', dataType: dataTypeById(type)!, fromPhone: true, payloadIds: [id],
+      personId: 'p1', dataType: dataTypeById(type)!, payloadIds: [id],
       repeated: [{ payloadId: id, atMs: 9 }], fetchEpisodeId: 'again', lifted: [], rows: () => rows,
       keys: new SampleKeys(ctx.db),
     })
@@ -73,7 +73,7 @@ describe('an answer the archive already had', () => {
     expect(isArchivedAgain('weight', [row('weight', 0)])).toBe(true)
   })
 
-  // Heart rate counts only what is missing, and its link holds every part of the record.
+  // The link of a heart rate record holds every part of it.
   it.each([
     ['the link reaches past it on both sides', -1, 3, false],
     ['the link starts after it', 1, 3, true],
@@ -93,7 +93,7 @@ it.each([['the archive had both pages', 2], ['the archive had only the second pa
     const ids = [put('one', 1), put('two', 2)]
     const lifted = [{ recordId: 'a', dataType: 'weight', deletedAtMs: 5 }]
     const now = archiveForReplay(ctx.db, {
-      personId: 'p1', dataType: dataTypeById('weight')!, fromPhone: false, payloadIds: ids,
+      personId: 'p1', dataType: dataTypeById('weight')!, payloadIds: ids,
       repeated: ids.slice(2 - had).map((payloadId) => ({ payloadId, atMs: 9 })),
       fetchEpisodeId: 'again', lifted, rows: () => [], keys: new SampleKeys(ctx.db),
     })

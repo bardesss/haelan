@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import { databaseBloat } from '../src/db/maintenance.ts'
+import { RawArchive } from '../src/store/rawArchive.ts'
 import { MoodStore } from '../src/store/moods.ts'
 import {
   BACKUP_DIR_NAME, backupDecision, listBackups, pruneBackups, runBackup, verifyBackup,
@@ -20,6 +21,32 @@ describe('runBackup', () => {
       expect(copy.pragma('integrity_check', { simple: true })).toBe('ok')
       expect(copy.prepare('select count(*) c from people').get()).toEqual({ c: 1 })
       copy.close()
+    } finally { test.cleanup() }
+  })
+
+  // A replay orders answers on it where the server clock cannot be trusted.
+  it('leaves the count of archived answers as it was, in the copy and after a vacuum, and it goes on', () => {
+    const test = createTestDatabase()
+    try {
+      seedPerson(test.db, 'p1')
+      const archive = new RawArchive(test.db)
+      const put = (n: number) => archive.put({
+        personId: 'p1', dataType: 'weight', requestParams: {}, windowStartMs: 0, windowEndMs: 1,
+        fetchedAtMs: 100 - n, httpStatus: 200, body: `{"n":${n}}`,
+      })
+      const refs = (from: { prepare(q: string): { all(): unknown[] } }) =>
+        (from.prepare('select ref from raw_payloads order by fetched_at_ms desc').all() as { ref: number }[]).map((r) => r.ref)
+      for (const n of [1, 2, 3, 4]) put(n)
+      test.db.$client.exec('delete from raw_payloads where ref = 2')
+      const file = runBackup({ db: test.db, dir: test.dir, nowMs: 1_770_000_000_000 })
+      const copy = new Database(file.path, { readonly: true })
+      expect(refs(copy)).toEqual([1, 3, 4])
+      copy.close()
+      test.db.$client.exec('VACUUM')
+      put(5)
+      const after = refs(test.db.$client)
+      expect(after.slice(0, 3)).toEqual([1, 3, 4])
+      expect(after[3]).toBeGreaterThan(4)
     } finally { test.cleanup() }
   })
 

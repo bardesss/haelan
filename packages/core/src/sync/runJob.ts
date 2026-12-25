@@ -14,6 +14,7 @@ import type { Window } from './windows.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import { mapWindowSamples } from '../api/mapSamples.ts'
+import type { SampleRow } from '../api/mapSamples.ts'
 import { sampleDirtyDates } from './dirtyDates.ts'
 import { archiveForReplay } from './repeatedAnswer.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
@@ -158,9 +159,7 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         })
       }
 
-      const fetchedPages = listed.payloadIds.map((id) => ({
-        body: deps.archive.getBody(input.personId, id), rawPayloadId: id,
-      }))
+      const fetchedPages = listed.payloadIds.map((id, i) => ({ body: listed.bodies[i]!, rawPayloadId: id }))
       // Read before the write, so a name counts as listed even when writing its window throws.
       const names = namesIn(fetchedPages)
       for (const name of names) input.seen?.names.add(name)
@@ -183,15 +182,23 @@ export async function runJob(input: JobInput): Promise<JobResult> {
         // for rows that went with it; the foreign keys on `samples` would then reject the next
         // write rather than let it land, but the window it rejected would be a good one.
         const keys = new SampleKeys(tx)
-        const ids = archiveForReplay(tx, {
-          personId: input.personId, dataType: t, fromPhone: false, payloadIds: listed.payloadIds, repeated: listed.repeated,
-          fetchEpisodeId: listed.fetchEpisodeId, lifted, keys,
-          rows: () => mapWindowSamples({ dataType: t, personId: input.personId, resolveSource, pages: fetchedPages }),
+        // Once for the check and the write, since a day of heart rate is most of a sync's work.
+        let mapped: SampleRow[] | undefined
+        const rows = () => mapped ??= mapWindowSamples({
+          dataType: t, personId: input.personId, resolveSource, pages: fetchedPages,
         })
+        const ids = archiveForReplay(tx, {
+          personId: input.personId, dataType: t, payloadIds: listed.payloadIds, repeated: listed.repeated,
+          fetchEpisodeId: listed.fetchEpisodeId, lifted, keys, rows,
+        })
+        const writtenAs = new Map(listed.payloadIds.map((id, i) => [id, ids[i]!]))
         const pages = fetchedPages.map((page, i) => ({ ...page, rawPayloadId: ids[i]! }))
         const writeFor = (target: DataType['target']) =>
           target === 'samples'
-            ? writeSamples(tx, { dataType: t, personId: input.personId, resolveSource, pages, keys })
+            ? writeSamples(tx, {
+                personId: input.personId, keys,
+                rows: rows().map((row) => ({ ...row, rawPayloadId: writtenAs.get(row.rawPayloadId)! })),
+              })
             : target === 'sessions'
             ? writeSessions(tx, { dataType: t, personId: input.personId, resolveSource, pages })
             : writeObservations(tx, { dataType: t, personId: input.personId, resolveSource, pages })
@@ -396,10 +403,9 @@ export function namesIn(pages: ReadonlyArray<{ body: string }>): string[] {
 interface Written { rows: number, localDates: string[] }
 
 function writeSamples(tx: Parameters<Parameters<Database['transaction']>[0]>[0], args: {
-  dataType: DataType, personId: string, resolveSource: (d: unknown) => string,
-  pages: Array<{ body: string, rawPayloadId: string }>, keys: SampleKeys,
+  personId: string, rows: readonly SampleRow[], keys: SampleKeys,
 }): Written {
-  const rows = mapWindowSamples(args)
+  const { rows } = args
   // Before the upsert: the stored offsets it is compared with are about to be overwritten.
   const localDates = sampleDirtyDates(tx, rows, args.keys)
   // Prepared once per window rather than once per row, for the reason replay.ts's identical
