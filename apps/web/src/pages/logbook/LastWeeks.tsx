@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { LogbookOverview } from '@haelan/core/logbook'
 import { useTranslation } from '../../i18n/index.js'
@@ -39,12 +39,13 @@ function sentences({ mood, logged, today }: LogbookOverview, language: string, t
  *
  * Drawn by hand: everything in it is a dot or a line at a share of the width, so it needs no
  * measuring. The names and counts are text beside it, which on a phone goes above each row. A screen
- * reader gets that text and the table: the dots and lines are hidden from it.
+ * reader gets that text, and the picture by its name and its table: what is inside a picture is not read.
  */
 function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, rows: readonly Row[], onOpenDay: (day: string) => void }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const isPhone = useIsPhone()
+  const tableId = useId()
   const { days, spans, today } = overview
   const column = 100 / days.length
   const middle = (index: number) => `${(index + 0.5) * column}%`
@@ -83,13 +84,15 @@ function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, row
   return (
     <div className="logbook-chart">
       <div>
-        <svg className="logbook-columns" width="100%" height="100%" aria-hidden="true">
-          {days.map(({ localDate }, i) => {
-            const isWeekend = [0, 6].includes(new Date(`${localDate}T00:00:00Z`).getUTCDay())
-            if (localDate !== shown && !isWeekend) return null
-            return <rect key={localDate} className={localDate === shown ? 'is-shown' : undefined} x={`${i * column}%`} width={`${column}%`} y="0" height="100%" />
-          })}
-        </svg>
+        <div role="img" aria-label={t('logbook.weeks.title')} aria-describedby={tableId}>
+          <svg className="logbook-columns" width="100%" height="100%" aria-hidden="true">
+            {days.map(({ localDate }, i) => {
+              const isWeekend = [0, 6].includes(new Date(`${localDate}T00:00:00Z`).getUTCDay())
+              if (localDate !== shown && !isWeekend) return null
+              return <rect key={localDate} className={localDate === shown ? 'is-shown' : undefined} x={`${i * column}%`} width={`${column}%`} y="0" height="100%" />
+            })}
+          </svg>
+        </div>
         {hasMoods && (
           <div className="logbook-mood">
             <span className="logbook-row-name">{t('logbook.weeks.felt')}</span>
@@ -165,7 +168,7 @@ function Drawing({ overview, rows, onOpenDay }: { overview: LogbookOverview, row
         </div>
       </div>
       {/* In a wrapper, which is what really keeps a hidden table from widening the page (ChartFigure). */}
-      <div className="sr-only">
+      <div id={tableId} className="sr-only">
         <table className="sr-only">
           <caption>{t('logbook.weeks.title')}</caption>
           <thead>

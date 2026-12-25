@@ -2701,8 +2701,8 @@ button.week-bar-slot { cursor: pointer; }
   .logbook-mood { display: block; height: 120px; }
   .logbook-mood .logbook-row-name { display: none; }
   /* Clear of the line, which can start at either end of the scale: Great above it, Bad below it. */
-  .logbook-mood-word { left: 0; line-height: 1; transform: translateY(calc(-50% - 11px)); }
-  .logbook-mood-word:last-child { transform: translateY(calc(-50% + 11px)); }
+  .logbook-mood-word { left: 0; line-height: var(--leading-tight); transform: translateY(calc(-50% - 12px)); }
+  .logbook-mood-word:last-child { transform: translateY(calc(-50% + 12px)); }
   /* The middle one of three would stand on the line. A phone draws two. */
   .logbook-mood-word:nth-child(4):not(:last-child) { display: none; }
   .logbook-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 22px 22px; height: 46px; }

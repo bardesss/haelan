@@ -179,6 +179,9 @@ describe('the drawing', () => {
     page.server.events = [event('caffeine', TODAY, '08:00')]
     await page.open()
     expect(card().querySelector('.logbook-row-count')!.closest('[role="img"], [aria-hidden="true"]')).toBeNull()
+    const picture = card().querySelector('.logbook-chart [role="img"]')!
+    expect(picture.getAttribute('aria-label')).toBe('The last 4 weeks')
+    expect(document.getElementById(picture.getAttribute('aria-describedby')!)!.querySelector('table')).not.toBeNull()
     expect([...card().querySelectorAll('.logbook-chart svg')].filter((svg) => svg.closest('[aria-hidden="true"]') === null)).toEqual([])
   })
 })
