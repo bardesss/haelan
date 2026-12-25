@@ -357,14 +357,14 @@ describe('namedSourcesOf', () => {
       sourceMix: JSON.stringify([{ source: 'haelan', hours: 20 }]),
       derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
     }).run()
-    expect(readAllTime(test.db, 'p1').records.find((r) => r.metric === 'steps')).toMatchObject({
+    expect(readAllTime(test.db, 'p1', { today: '2026-09-20' }).records.find((r) => r.metric === 'steps')).toMatchObject({
       sourceName: 'Haelan (phone)',
       sourceDefaultName: { key: 'haelanPhone', since: null, tag: null },
     })
 
     // Renamed, the record says the alias and carries no default that could outrank it.
     new SourceAliasStore(test.db).put({ personId: 'p1', sourceId: 'haelan', alias: 'My phone', nowMs: 10 })
-    expect(readAllTime(test.db, 'p1').records.find((r) => r.metric === 'steps')).toMatchObject({
+    expect(readAllTime(test.db, 'p1', { today: '2026-09-20' }).records.find((r) => r.metric === 'steps')).toMatchObject({
       sourceName: 'My phone', sourceDefaultName: null,
     })
   })

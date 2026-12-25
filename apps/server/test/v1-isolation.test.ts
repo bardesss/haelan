@@ -517,7 +517,11 @@ const ROUTES: readonly RouteCase[] = [
     // on a value nobody else could produce, since this route answers numbers rather than text.
     path: (p) => `/api/v1/p/${p}/all-time`,
     seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: dateOf(2), value: 1111 }),
-    seedOther: (h, personId) => seedDaily(h, { personId, localDate: dateOf(2), value: 999999 }),
+    // Two days of the other person's, so a history of theirs would show even where their record did not.
+    seedOther: (h, personId) => {
+      seedDaily(h, { personId, localDate: dateOf(1), value: 999999 })
+      seedDaily(h, { personId, localDate: dateOf(2), value: 9999999 })
+    },
     ownNeedle: '1111',
     otherNeedle: '999999',
   },

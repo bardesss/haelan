@@ -72,8 +72,21 @@ describe('PersonQuery isolation', () => {
     // The shared setup gives alice 1000 steps a day and bart 9000 for the same 28 days, so a
     // reader that crossed between them would report bart's record on alice's page - visible
     // rather than plausible, which is what that setup is for.
-    expect(alice.allTime().records.find((r) => r.metric === 'steps')?.value).toBe(1000)
-    expect(bart.allTime().records.find((r) => r.metric === 'steps')?.value).toBe(9000)
+    for (const [person, value] of [[alice, 1000], [bart, 9000]] as const) {
+      const { records, eddington } = person.allTime({ today: '2026-08-28' })
+      const first = { localDate: '2026-08-01', value }
+      expect(records.find((r) => r.metric === 'steps')).toMatchObject({
+        value,
+        history: [first],
+        top: [first, { localDate: '2026-08-02', value }, { localDate: '2026-08-03', value }],
+        bars: { values: Array.from({ length: 28 }, () => value) },
+      })
+      expect(eddington!.busiest).toEqual(Array.from({ length: 2 * (value / 1000) }, () => value))
+    }
+  })
+
+  it('refuses a malformed today for the all-time figures', () => {
+    expect(() => alice.allTime({ today: '2026-8-28' })).toThrow(/today/)
   })
 
   it('reports source activity only for its own person', () => {

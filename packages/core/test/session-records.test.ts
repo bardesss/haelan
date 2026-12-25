@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { RECORD_KINDS_BY_CATEGORY, sessionForRecords, sessionRecordsOf } from '../src/api/sessionRecords.ts'
+import { RECORD_KINDS_BY_CATEGORY, sessionForRecords, sessionMarksOf, sessionRecordsOf } from '../src/api/sessionRecords.ts'
+import { historyOf } from '../src/api/recordHistory.ts'
 import type { SessionForRecords } from '../src/api/sessionRecords.ts'
 
 const session = (over: Partial<SessionForRecords> = {}): SessionForRecords => ({
@@ -247,6 +248,52 @@ describe('sessionRecordsOf, per category', () => {
       strength: ['longest'],
       cardio: ['longest'],
       other: ['longest'],
+    })
+  })
+})
+
+describe('sessionMarksOf', () => {
+  it('lists one mark per workout that can hold the record, in whole printed units', () => {
+    const marks = sessionMarksOf([
+      session({ sessionId: 'a', localDate: '2026-01-01', distanceMm: 5_000_400, kilometreSeconds: [300.4] }),
+      session({ sessionId: 'b', localDate: '2026-01-02', distanceMm: 6_000_600, kilometreSeconds: [290.6], exerciseType: 'TRAIL_RUN' }),
+    ])
+    expect(marks.find((m) => m.kind === 'furthest')).toEqual({
+      category: 'run', kind: 'furthest', lower: false,
+      marks: [
+        { sessionId: 'a', localDate: '2026-01-01', exerciseType: 'RUNNING', value: 5000 },
+        { sessionId: 'b', localDate: '2026-01-02', exerciseType: 'TRAIL_RUN', value: 6001 },
+      ],
+    })
+    expect(marks.find((m) => m.kind === 'fastest-1k')).toMatchObject({ lower: true, marks: [{ value: 300 }, { value: 291 }] })
+  })
+
+  it('leaves out a workout with no value for a kind, and a kind no workout has', () => {
+    const marks = sessionMarksOf([
+      session({ sessionId: 'none', distanceMm: null }),
+      session({ sessionId: 'far' }),
+      session({ sessionId: 'sauna', exerciseType: 'SAUNA' }),
+    ])
+    expect(marks.map((m) => [m.kind, m.marks.map((mark) => mark.sessionId)])).toEqual([
+      ['longest', ['none', 'far']], ['furthest', ['far']],
+    ])
+  })
+
+  it('answers the last step of each history as the record, for every category', () => {
+    const types = ['RUNNING', 'BIKING', 'WALKING', 'SWIMMING', 'STRENGTH_TRAINING', 'CARDIO_WORKOUT', 'YOGA']
+    // Rising, a dip, a rise and a tie, so neither the last nor the first workout is always the best.
+    const sessions = types.flatMap((exerciseType) => [3, 2, 5, 5].map((step, i) => session({
+      sessionId: `${exerciseType}-${i}`, localDate: `2026-01-0${i + 1}`, exerciseType,
+      durationMs: step * 60_000, distanceMm: step * 1_000_000, elevationGainMeters: step * 10,
+      efforts: { '1k': 400 - step, mile: 600 - step, '20k': 3000 - step },
+    })))
+    const records = sessionRecordsOf(sessions)
+    const all = sessionMarksOf(sessions)
+    expect(new Set(all.map((m) => m.category)).size).toBe(types.length)
+    expect(records.map((r) => [r.category, r.kind])).toEqual(all.map((m) => [m.category, m.kind]))
+    all.forEach(({ category, kind, lower, marks }, i) => {
+      expect(records[i]).toEqual({ category, kind, ...historyOf(marks, lower).at(-1)! })
+      expect(records[i]!.sessionId).toMatch(/-2$/)
     })
   })
 })

@@ -32,7 +32,12 @@ describe('GET /p/:personId/all-time', () => {
     expect(body.records).toEqual([{
       metric: 'steps', tier: 'merged', localDate: '2026-01-02', value: 21000,
       from: '2026-01-01', days: 2, sourceName: null, sourceDefaultName: null,
+      history: [{ localDate: '2026-01-01', value: 9000 }, { localDate: '2026-01-02', value: 21000 }],
+      top: [{ localDate: '2026-01-02', value: 21000 }, { localDate: '2026-01-01', value: 9000 }],
+      before: { localDate: '2026-01-01', value: 9000 }, clear: true, isNew: false,
+      bars: { size: 1, values: [9000, 21000], record: 1 },
     }])
+    expect(body.newest).toEqual({ of: 'day', metric: 'steps' })
     expect(body.eddington).toMatchObject({ from: '2026-01-01', days: 2 })
   })
 
@@ -47,6 +52,8 @@ describe('GET /p/:personId/all-time', () => {
     expect(response.json().records).toEqual([{
       metric: 'floors', tier: 'provider', localDate: '2026-01-01', value: 12,
       from: '2026-01-01', days: 1, sourceName: null, sourceDefaultName: null,
+      history: [{ localDate: '2026-01-01', value: 12 }], top: [{ localDate: '2026-01-01', value: 12 }],
+      before: null, clear: false, isNew: false, bars: { size: 1, values: [12], record: 0 },
     }])
   })
 
@@ -76,8 +83,88 @@ describe('GET /p/:personId/all-time', () => {
     })
     expect(response.statusCode).toBe(200)
     expect(response.json()).toMatchObject({
-      records: [], sessionRecords: [], eddington: null, milestones: [],
+      records: [], sessionRecords: [], newest: null, eddington: null, milestones: [],
     })
+  })
+
+  // Set on 2026-01-04, new through 2026-02-02. Amsterdam is an hour ahead of UTC in February, so at
+  // 23:30 UTC on the 2nd it is already the 3rd there.
+  const at = (iso: string) => Date.parse(iso)
+  const seedRecord = (h: Harness) => {
+    seedDaily(h, { localDate: '2026-01-01', value: 9000 })
+    seedDaily(h, { localDate: '2026-01-04', value: 21000 })
+  }
+
+  it("decides new on the person's own day, not the server's", async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    seedRecord(harness)
+    const isNew = async () => (await harness!.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/all-time', headers: { authorization: `Bearer ${token}` },
+    })).json().records[0].isNew
+    harness.clock.nowMs = at('2026-02-02T22:30:00Z')
+    expect(await isNew()).toBe(true)
+    harness.clock.nowMs = at('2026-02-02T23:30:00Z')
+    expect(await isNew()).toBe(false)
+  })
+
+  it('answers 304 to the same ETag, and a new body the day a record stops being new', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    seedRecord(harness)
+    const get = (etag?: string) => harness!.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/all-time',
+      headers: { authorization: `Bearer ${token}`, ...(etag === undefined ? {} : { 'if-none-match': etag }) },
+    })
+    harness.clock.nowMs = at('2026-02-02T10:00:00Z')
+    const etag = (await get()).headers.etag as string
+    harness.clock.nowMs = at('2026-02-02T22:59:00Z')
+    expect((await get(etag)).statusCode).toBe(304)
+    harness.clock.nowMs = at('2026-02-02T23:01:00Z')
+    const next = await get(etag)
+    expect(next.statusCode).toBe(200)
+    expect(next.json().records[0]).toMatchObject({ clear: true, isNew: false })
+  })
+
+  it('answers exactly the fields of the contract, no more', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    seedRecord(harness)
+    db.insert(schema.sources).values({ id: 'watch', personId: 'p1', externalId: 'watch', displayName: 'watch', kind: 'device', createdAtMs: 0 }).run()
+    for (const [id, day, minutes] of [['a', 1, 30], ['b', 2, 60]] as const) {
+      const startMs = Date.UTC(2026, 0, day, 8)
+      db.insert(schema.sessions).values({
+        id, personId: 'p1', sourceId: 'watch', kind: 'exercise', externalId: id,
+        startMs, startOffsetMinutes: 60, endMs: startMs + minutes * 60_000, endOffsetMinutes: 60,
+        localDate: `2026-01-0${day}`, rawPayloadId: null, attrs: JSON.stringify({ exerciseType: 'YOGA' }),
+      }).run()
+    }
+    const body = (await harness.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/all-time', headers: { authorization: `Bearer ${token}` },
+    })).json()
+    const keys = (value: object) => Object.keys(value).sort()
+    const story = ['before', 'clear', 'history', 'isNew', 'top']
+
+    expect(keys(body)).toEqual(['eddington', 'milestones', 'newest', 'records', 'sessionRecords', 'span'])
+    expect(keys(body.span)).toEqual(['days', 'from', 'to'])
+    const [day] = body.records
+    expect(keys(day)).toEqual([
+      ...story, 'bars', 'days', 'from', 'localDate', 'metric', 'sourceDefaultName', 'sourceName', 'tier', 'value',
+    ].sort())
+    expect(keys(day.bars)).toEqual(['record', 'size', 'values'])
+    for (const mark of [...day.history, ...day.top, day.before]) expect(keys(mark)).toEqual(['localDate', 'value'])
+    const [session] = body.sessionRecords
+    expect(keys(session)).toEqual([
+      ...story, 'category', 'exerciseType', 'kind', 'localDate', 'sessionId', 'value',
+    ].sort())
+    for (const mark of [...session.history, ...session.top, session.before]) {
+      expect(keys(mark)).toEqual(['localDate', 'sessionId', 'value'])
+    }
+    // The steps record is from the 4th, the yoga one from the 2nd.
+    expect(body.newest).toEqual({ of: 'day', metric: 'steps' })
+    expect(keys(body.eddington)).toEqual(['busiest', 'days', 'e', 'from', 'nextNeeds'])
+    expect(body.milestones).toEqual([{ kind: 'first', metric: 'exercise', localDate: '2026-01-01' }])
   })
 
   // One straight 6 km run at 3 m/s: the GPS fastest kilometre is 333.33 s, the mile 536.4 and the

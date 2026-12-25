@@ -16,7 +16,7 @@ export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number]
 
 /**
  * The order a page lists the categories' records in: the sports with distances first, the busiest
- * of them leading, then the ones that keep only a longest session. sessionRecordsOf sends them in
+ * of them leading, then the ones that keep only a longest session. sessionMarksOf lists them in
  * this order and the Records page draws its cards in it.
  */
 export const RECORD_CATEGORY_ORDER: readonly ExerciseCategory[] = ['run', 'ride', 'walk', 'swim', 'strength', 'cardio', 'other']
