@@ -28,8 +28,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  globalThis.fetch = realFetch
+  // Before the fetch goes back: closing reads again what an exclusion changed.
   act(() => { root?.unmount() })
+  globalThis.fetch = realFetch
   container?.remove()
   container = null
   root = null
@@ -632,6 +633,8 @@ describe('what an exclusion says it takes the place of', () => {
     await settle()
     expect(posted).toHaveLength(1)
     expect(closed()).toBe(0)
+    expect(client.getQueryState(LIST)?.isInvalidated).toBe(false)
+    act(() => { root!.render(null) })
     expect(client.getQueryState(LIST)?.isInvalidated).toBe(true)
   })
 
@@ -733,5 +736,278 @@ describe('what an exclusion says it takes the place of', () => {
     expect(closed()).toBe(0)
     expect(container!.textContent).toContain(SAVED)
     expect(submitButton().disabled).toBe(true)
+  })
+})
+
+describe('text typed under another action than the one that is saved', () => {
+  const DAY_OF_FOOD: AnnotateTarget = { scope: 'day_metric', localDate: '2026-08-15', metric: 'nutrition', replaces: null }
+  const HEART_RATE: AnnotateTarget = { scope: 'sample', localDate: '2026-08-15', metric: 'heart_rate', sourceId: 'watch', utcMs: 1, n: 1 }
+  const NOT_YET = 'That is saved. What you typed here is not saved yet.'
+
+  /** `gate` holds every write until it is let go. */
+  function open(target: AnnotateTarget, { applied = true, gate = Promise.resolve(), fails = () => false, lng = 'en' }: {
+    applied?: boolean, gate?: Promise<void>, fails?: (path: string) => boolean, lng?: string
+  } = {}) {
+    const sent: [string, Record<string, unknown>][] = []
+    let closed = 0
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
+      const path = String(input).split('/p1/')[1]!
+      await gate
+      if (fails(path)) return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
+      sent.push([path.split('/')[0]!, JSON.parse(String(init!.body)) as Record<string, unknown>])
+      return respond(200, { id: `w${sent.length}`, affected: { from: '2026-08-15', to: '2026-08-15' }, applied })
+    }) as typeof fetch
+    act(() => {
+      root?.render(<I18nProvider lng={lng}>{withSession(<AnnotatePanel target={target} onClose={() => { closed += 1 }} />)}</I18nProvider>)
+    })
+    return { sent, closed: () => closed }
+  }
+  const pressed = () => container!.querySelector('.segment[aria-pressed="true"]')!
+  const status = () => container!.querySelector('[role="status"]')!.textContent
+  const save = async () => {
+    click(submitButton())
+    await settle()
+    await settle()
+  }
+
+  it.each([['en', 'Exclude', 'Add a note', 'Reason', 'Note', NOT_YET],
+    ['nl', 'Uitsluiten', 'Notitie toevoegen', 'Reden', 'Notitie', 'Dat is opgeslagen. Wat je hier hebt getypt, is nog niet opgeslagen.'],
+  ])('keeps the reason when a note is saved, shows it, and closes once it is saved too (%s)', async (lng, exclude, note, reasonLabel, noteLabel, message) => {
+    const { sent, closed } = open(TARGET, { lng })
+    await settle()
+    type(fieldFor(reasonLabel), 'strap was loose')
+    click(segment(note))
+    expect(status()).toBe('')
+    type(fieldFor(noteLabel), 'a long walk')
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['notes'])
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe(exclude)
+    expect(document.activeElement).toBe(pressed())
+    expect(fieldFor(reasonLabel).value).toBe('strap was loose')
+    expect(status()).toBe(message)
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['notes', 'overrides'])
+    expect(sent[1]![1]).toMatchObject({ action: 'exclude', reason: 'strap was loose' })
+    expect(closed()).toBe(1)
+  })
+
+  it.each([['a day of steps', TARGET], ['a day of nutrition', DAY_OF_FOOD]])('keeps the note when an exclusion of %s is saved', async (_label, target) => {
+    const { sent, closed } = open(target)
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Add a note')
+    expect(fieldFor('Note').value).toBe('a long walk')
+    expect(status()).toBe(NOT_YET)
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['overrides', 'notes'])
+    expect(closed()).toBe(1)
+  })
+
+  it('says an exclusion is saved to whoever goes back to it, and offers no second one', async () => {
+    open(TARGET)
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    click(segment('Exclude'))
+    expect(submitButton().disabled).toBe(true)
+    expect(status()).toBe('The exclusion is saved.')
+  })
+
+  it('keeps the note when an exclusion is saved whose numbers have not caught up, and says both', async () => {
+    const { closed } = open(TARGET, { applied: false })
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Add a note')
+    expect(status()).toBe(NOT_YET)
+    expect(container!.textContent).toContain('The exclusion is saved. The numbers behind it have not caught up yet.')
+  })
+
+  it('goes back to the correction when a value was typed with the reason', async () => {
+    const { closed } = open(HEART_RATE)
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Reason'), 'strap was loose')
+    type(fieldFor('Corrected value'), '62')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Correct')
+    expect(fieldFor('Corrected value').value).toBe('62')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('does not wait for a value that an exclusion leaves nothing to correct', async () => {
+    const { closed } = open(HEART_RATE)
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Corrected value'), '62')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('goes through every text left, and does not offer a saved event a second time', async () => {
+    const { sent, closed } = open(TARGET)
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Add an event'))
+    type(fieldFor('Kind'), 'travel')
+    await save()
+    expect(pressed().textContent).toBe('Exclude')
+    click(segment('Add an event'))
+    expect(fieldFor('Kind').value).toBe('')
+    expect(submitButton().disabled).toBe(true)
+    click(segment('Exclude'))
+    await save()
+    expect(pressed().textContent).toBe('Add a note')
+    await save()
+    expect(sent.map(([kind]) => kind)).toEqual(['events', 'overrides', 'notes'])
+    expect(closed()).toBe(1)
+  })
+
+  it('keeps what is typed while a save is under way, and leaves the reader where they are', async () => {
+    let release = () => {}
+    const { closed } = open(TARGET, { gate: new Promise((resolve) => { release = resolve }) })
+    await settle()
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(submitButton())
+    await settle()
+    click(segment('Exclude'))
+    const field = fieldFor('Reason')
+    field.focus()
+    type(field, 'strap was loose')
+    release()
+    await settle()
+    await settle()
+    expect(closed()).toBe(0)
+    expect(document.activeElement).toBe(field)
+    expect(field.value).toBe('strap was loose')
+  })
+
+  it('reports an exclusion that fails after a note was saved in the meantime', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
+      if (!String(input).endsWith('/overrides')) return respond(200, { id: 'n1' })
+      await gate
+      return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
+    }) as typeof fetch
+    mount(withSession(<AnnotatePanel target={TARGET} onClose={() => {}} />))
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(submitButton())
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(pressed().textContent).toBe('Exclude')
+    release()
+    await settle()
+    await settle()
+    expect(container!.querySelector('[role="alert"]')?.textContent).toBe('That did not save. Try again.')
+  })
+
+  it('reads the page again only once it is closed, and calls the note one to edit by then', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.session(), PERSON)
+    const glance = queryKeys.resource('p1', 'glance')
+    client.setQueryData(glance, {})
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => (
+      respond(200, (init?.method ?? 'GET') === 'GET' ? { items: [] } : { id: 'n1' }))) as typeof fetch
+    mount(<QueryClientProvider client={client}><AnnotatePanel target={TARGET} onClose={() => {}} /></QueryClientProvider>)
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(client.getQueryState(glance)?.isInvalidated).toBe(false)
+    expect(segment('Edit note')).toBeDefined()
+    act(() => { root!.render(null) })
+    expect(client.getQueryState(glance)?.isInvalidated).toBe(true)
+  })
+
+  it('names what is saved, and not the value that was never sent', async () => {
+    open(HEART_RATE)
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Corrected value'), '62')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    click(segment('Correct'))
+    expect(submitButton().disabled).toBe(true)
+    expect(status()).toBe('The exclusion is saved.')
+  })
+
+  it('does not stay open for the start of an event nobody named', async () => {
+    const { closed } = open(TARGET)
+    await settle()
+    click(segment('Add an event'))
+    type(fieldFor('Started'), '2026-08-15T09:00')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('leaves out an earlier failure when it comes back to the text of it', async () => {
+    let failing = true
+    open(TARGET, { fails: () => failing })
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(container!.querySelector('[role="alert"]')).not.toBeNull()
+    failing = false
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(pressed().textContent).toBe('Exclude')
+    expect(container!.querySelector('[role="alert"]')).toBeNull()
+    expect(status()).toBe(NOT_YET)
+  })
+
+  it('still closes when nothing but spaces is left', async () => {
+    const { closed } = open(TARGET)
+    await settle()
+    type(fieldFor('Reason'), '  ')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('says nothing is saved when the save fails', async () => {
+    const { closed } = open(TARGET, { fails: (path) => path.startsWith('notes') })
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(0)
+    expect(pressed().textContent).toBe('Add a note')
+    expect(status()).toBe('')
   })
 })

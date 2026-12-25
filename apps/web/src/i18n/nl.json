@@ -1788,6 +1788,11 @@
     "dayChanged": "Dat is niet opgeslagen: deze dag was al gewijzigd, hier of op een ander apparaat. Sluit dit venster om te zien wat er nu staat.",
     "alreadyCorrected": "Dat is niet opgeslagen: hier staat al een correctie of uitsluiting. Verwijder die eerst op de pagina {{page}}, onder “{{list}}”.",
     "notYetApplied": "De uitsluiting is opgeslagen. De cijfers erachter zijn nog niet bijgewerkt.",
+    "notYetSaved": "Dat is opgeslagen. Wat je hier hebt getypt, is nog niet opgeslagen.",
+    "saved": {
+      "exclude": "De uitsluiting is opgeslagen.",
+      "correct": "De correctie is opgeslagen."
+    },
     "event": {
       "kinds": {
         "illness": "Ziekte",
