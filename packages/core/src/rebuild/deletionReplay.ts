@@ -35,9 +35,10 @@ function firstAfter(answers: readonly ReplayedAnswer[], step: number): number {
  */
 function placer(answers: readonly ReplayedAnswer[], deletedAt: ArchiveOrder['deletedAt'], nowMs: number) {
   const placesOf = placesOfDeletion(answers.map((answer) => answer.fetchedAtMs), nowMs)
-  return ({ dataType, recordId, deletedAtMs }: Deletion, end: number): number => {
-    // Several only when two deletions had the same time, which takes a clock that was set back.
-    const noted = deletedAt(deletedAtMs).map((step) => ({ index: firstAfter(answers, step), unlikely: false }))
+  return (deletion: Deletion, end: number): number => {
+    const { dataType, recordId, deletedAtMs } = deletion
+    // Several only when a record was deleted twice at the same time, which takes a clock that was set back.
+    const noted = deletedAt(deletion).map((step) => ({ index: firstAfter(answers, step), unlikely: false }))
       .filter(({ index }) => index <= end)
     const places = noted.length > 0 ? noted : placesOf(deletedAtMs, end)
     const last = places.at(-1)!.index

@@ -88,18 +88,49 @@ describe('RawArchive', () => {
   })
 
   it('notes deletions on the last answer, and a repeat does not take them along', () => {
-    const put = (n: number, httpStatus = 200) => archive.put({
-      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: n, windowEndMs: n + 1, fetchedAtMs: n,
+    const put = (n: number, httpStatus = 200, personId = 'p1') => archive.put({
+      personId, dataType: 'steps', requestParams: {}, windowStartMs: n, windowEndMs: n + 1, fetchedAtMs: n,
       httpStatus, body: String(n),
     }).id
-    const noted = () => archive.listFor('p1').map((row) => deletedAfter(row.requestParams))
+    const noted = () => archive.listFor('p1').map((row) => deletedAfter(row.requestParams).map((note) => note.atMs))
+    db.insert(people).values({ id: 'p2', displayName: 'Other', timezone: 'Europe/Amsterdam', createdAtMs: 0 }).run()
     const first = put(1)
+    put(4, 200, 'p2')
     put(2, 403)
-    archive.noteDeletion('p1', 50)
-    archive.noteDeletion('p1', 40)
-    archive.noteDeletion('p2', 60)
+    archive.noteDeletion('p1', 50, ['a'])
+    archive.noteDeletion('p1', 40, ['a'])
+    expect(archive.listFor('p2').flatMap((row) => deletedAfter(row.requestParams))).toEqual([])
     archive.repeat({ personId: 'p1', payloadId: first, fetchedAtMs: 3, fetchEpisodeId: 'two' })
     expect(noted()).toEqual([[50, 40], []])
+  })
+
+  it('notes which records a deletion took, and little for each', () => {
+    archive.put({
+      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: 1, windowEndMs: 2, fetchedAtMs: 1, httpStatus: 200, body: '1',
+    })
+    const ids = Array.from({ length: 1000 }, (_, i) => `users/111/dataTypes/steps/dataPoints/${i}`)
+    archive.noteDeletion('p1', 50, ids)
+    const { requestParams } = archive.listFor('p1')[0]!
+    const [note] = deletedAfter(requestParams)
+    expect(ids.every((id) => note!.has(id))).toBe(true)
+    expect(note!.has('users/111/dataTypes/steps/dataPoints/1000')).toBe(false)
+    expect(requestParams.length).toBeLessThan(10_000)
+  })
+
+  it('finds the last answer of a person without a look at the rows of others', () => {
+    const plans: string[] = []
+    const prepare = db.$client.prepare.bind(db.$client)
+    vi.spyOn(db.$client, 'prepare').mockImplementation((text: string) => {
+      if (text.includes('order by') && text.includes('rowid')) {
+        const plan = prepare(`explain query plan ${text}`).all(...Array(text.split('?').length - 1).fill('p1')) as { detail: string }[]
+        plans.push(...plan.map((step) => step.detail))
+      }
+      return prepare(text)
+    })
+    archive.noteDeletion('p1', 50, ['a'])
+    expect(plans.some((step) => step.includes('COVERING INDEX') && step.includes('person_id=?'))).toBe(true)
+    expect(plans.some((step) => step.includes('INTEGER PRIMARY KEY (rowid<?)'))).toBe(true)
+    expect(plans.filter((step) => step.startsWith('SCAN') || step.includes('TEMP B-TREE'))).toEqual([])
   })
 
   it('stores an answer whole again when the row its repeat names is gone', () => {

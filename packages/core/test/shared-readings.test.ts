@@ -767,6 +767,21 @@ describe('a deletion whose time does not say where it belongs', () => {
     expect(h.readings()).toEqual([])
   })
 
+  // The clock is set back so that both have the same time, with an answer of Google in between.
+  it.each([['a', 'b'], ['b', 'a']])('at the same time as that of another record, %s first', async (first, second) => {
+    open('heart-rate')
+    h.upload([['a', { at: minute(0), value: 60 }], ['b', { at: minute(1), value: 61 }]])
+    h.phoneDeletes(first)
+    const at = h.now()
+    for (const i of [0, 1]) h.googleHasUnnamed({ at: minute(i), value: 70 + i })
+    await h.sync()
+    h.moveClock(at - h.now() - 60_000)
+    h.phoneDeletes(second)
+    expect(h.now()).toBe(at)
+    expect(h.readings()).toEqual([first === 'a' ? '0 2026-08-17T06:00 70' : '0 2026-08-17T06:01 71'])
+    h.expectRebuildEqualsLive()
+  })
+
   it('after a refused request, whose row a rebuild does not read', async () => {
     open('heart-rate')
     h.upload([['a', { at: MONDAY, value: 60 }]])

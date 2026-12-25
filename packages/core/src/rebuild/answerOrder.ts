@@ -1,5 +1,6 @@
 import { deletedAfter } from '../store/rawArchive.ts'
-import type { ArchivedPayload } from '../store/rawArchive.ts'
+import type { ArchivedPayload, NotedDeletion } from '../store/rawArchive.ts'
+import type { Deletion } from '../store/companionRecords.ts'
 
 /**
  * The archived answers in the order they were stored, which is the order the live data was written in.
@@ -23,21 +24,27 @@ export function inReplayOrder(
 export interface ArchiveOrder {
   /** The step in which the answer of a row was written. */
   writtenAt: (row: ArchivedPayload) => number
-  /** The steps in which something was deleted at this time. None when no row notes it, as before 2.27.0. */
-  deletedAt: (atMs: number) => readonly number[]
+  /** The steps of a deletion. None when no row notes it, as before 2.27.0. */
+  deletedAt: (deletion: Deletion) => readonly number[]
 }
 
 /** Counts a step for each row, and for each deletion noted on it, in the order they happened. */
 export function archiveOrder(payloads: readonly ArchivedPayload[]): ArchiveOrder {
   const callOf = (row: ArchivedPayload) => row.fetchEpisodeId ?? row.id
   const written = new Map<string, number>()
-  const deleted = new Map<number, number[]>()
+  const deleted = new Map<number, Array<{ note: NotedDeletion, step: number }>>()
   let step = 0
   for (const row of [...payloads].sort((a, b) => a.ref - b.ref)) {
     written.set(callOf(row), ++step)
-    for (const atMs of deletedAfter(row.requestParams)) deleted.set(atMs, [...deleted.get(atMs) ?? [], ++step])
+    for (const note of deletedAfter(row.requestParams)) {
+      deleted.set(note.atMs, [...deleted.get(note.atMs) ?? [], { note, step: ++step }])
+    }
   }
-  return { writtenAt: (row) => written.get(callOf(row))!, deletedAt: (atMs) => deleted.get(atMs) ?? [] }
+  return {
+    writtenAt: (row) => written.get(callOf(row))!,
+    deletedAt: ({ recordId, deletedAtMs }) =>
+      (deleted.get(deletedAtMs) ?? []).filter(({ note }) => note.has(recordId)).map(({ step: at }) => at),
+  }
 }
 
 /**

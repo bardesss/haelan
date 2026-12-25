@@ -137,7 +137,7 @@ export class CompanionRecords {
     input: { personId: string, dataType: DataType, recordIds: readonly string[], nowMs: number },
     keys: SampleKeys,
   ): DeletedRows {
-    new RawArchive(this.#db).noteDeletion(input.personId, input.nowMs)
+    new RawArchive(this.#db).noteDeletion(input.personId, input.nowMs, input.recordIds)
     return this.applyDeletions(input.personId, input.recordIds.map((recordId) => ({
       recordId, dataType: input.dataType.id, deletedAtMs: input.nowMs,
     })), keys)

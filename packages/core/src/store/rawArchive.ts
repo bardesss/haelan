@@ -94,15 +94,28 @@ export const ANSWERED_AT = sql<number>`coalesce(
  */
 const NEXT_REF = sql<number>`(select coalesce(max(rowid), 0) + 1 from ${rawPayloads})`
 
+/** A deletion as an archived row notes it: when it was, and whether it took this record. */
+export interface NotedDeletion { atMs: number, has: (recordId: string) => boolean }
+
 /**
- * The times of the deletions that came after a row was stored and before the next one was, first to
- * last (`requestParams.deletedAfter`). See RawArchive.noteDeletion.
+ * Stands for a record in a note, since a name of Google is ten times as long and a request can delete a
+ * thousand. It only has to tell apart deletions that have the same time.
  */
-export function deletedAfter(requestParams: string): number[] {
+const markOf = (recordId: string) => createHash('sha256').update(recordId).digest('base64url').slice(0, 6)
+
+/**
+ * The deletions that came after a row was stored and before the next one was, first to last
+ * (`requestParams.deletedAfter`). See RawArchive.noteDeletion.
+ */
+export function deletedAfter(requestParams: string): NotedDeletion[] {
   if (!requestParams.includes('"deletedAfter"')) return []
   try {
-    const { deletedAfter: times } = JSON.parse(requestParams) as { deletedAfter?: unknown }
-    return Array.isArray(times) ? times as number[] : []
+    const { deletedAfter: notes } = JSON.parse(requestParams) as { deletedAfter?: unknown }
+    if (!Array.isArray(notes)) return []
+    return (notes as { at: number, records: string[] }[]).map(({ at, records }) => {
+      const marks = new Set(records)
+      return { atMs: at, has: (recordId) => marks.has(markOf(recordId)) }
+    })
   } catch {
     return []
   }
@@ -339,19 +352,23 @@ export class RawArchive {
   }
 
   /**
-   * Notes that a deletion of this time comes after everything archived so far, on the last row that a
-   * rebuild reads. Its time alone does not say so: the clock can be corrected, and an answer carries the
-   * time it was asked for. Without a row there is nothing yet that a deletion could come after.
+   * Notes that this deletion comes after everything archived so far, on the last row that a rebuild
+   * reads. Its time alone does not say so: the clock can be corrected, and an answer carries the time it
+   * was asked for. Without a row there is nothing yet that a deletion could come after.
    */
-  noteDeletion(personId: string, deletedAtMs: number): void {
-    // The plus keeps SQLite from collecting and sorting all rows of the person first.
-    const last = this.#db.select({ id: rawPayloads.id, requestParams: rawPayloads.requestParams }).from(rawPayloads)
-      .where(and(sql`+${rawPayloads.personId} = ${personId}`, eq(rawPayloads.httpStatus, 200))).orderBy(desc(rawPayloads.ref)).limit(1).get()
+  noteDeletion(personId: string, deletedAtMs: number, recordIds: readonly string[]): void {
+    // Starts at the person's own last row, which an index knows. From the end of the archive it would
+    // pass every row of the others first.
+    const last = this.#db.select({ id: rawPayloads.id }).from(rawPayloads).where(and(
+      sql`${rawPayloads}.rowid <= (select max(rowid) from ${rawPayloads} where ${rawPayloads.personId} = ${personId})`,
+      sql`+${rawPayloads.personId} = ${personId}`, eq(rawPayloads.httpStatus, 200),
+    )).orderBy(sql`${rawPayloads}.rowid desc`).limit(1).get()
     if (!last) return
-    const times = JSON.stringify([...deletedAfter(last.requestParams), deletedAtMs])
-    this.#db.update(rawPayloads)
-      .set({ requestParams: sql`json_set(${rawPayloads.requestParams}, '$.deletedAfter', json(${times}))` })
-      .where(and(eq(rawPayloads.id, last.id), sql`json_valid(${rawPayloads.requestParams})`)).run()
+    const note = JSON.stringify({ at: deletedAtMs, records: recordIds.map(markOf) })
+    this.#db.update(rawPayloads).set({
+      requestParams: sql`json_set(${rawPayloads.requestParams}, '$.deletedAfter', json_insert(
+        coalesce(json_extract(${rawPayloads.requestParams}, '$.deletedAfter'), '[]'), '$[#]', json(${note})))`,
+    }).where(and(eq(rawPayloads.id, last.id), sql`json_valid(${rawPayloads.requestParams})`)).run()
   }
 
   /** Notes on an archived row which deletions its write ended. See liftedBy. */
