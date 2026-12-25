@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { LOCAL_DATE, requireToolRange } from '../dates.ts'
 import type { Tool } from '../contract.ts'
 import { defineTool, untrusted, UNTRUSTED } from '../contract.ts'
@@ -58,8 +59,10 @@ export const getEvents = defineTool({
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
+    // A harvested Google recovery score is stored as an event, but nobody typed it.
+    const typed = q.events({ from: args.from, to: args.to }).filter((e) => e.kind !== RECOVERY_HARVEST_EVENT_KIND)
     return {
-      events: q.events({ from: args.from, to: args.to }).map((e) => ({
+      events: typed.map((e) => ({
         id: e.id, kind: untrusted(e.kind), localDate: e.localDate,
         startedAtMs: e.startedAtMs, startedAtOffsetMinutes: e.startedAtOffsetMinutes,
         endedAtMs: e.endedAtMs, endedAtOffsetMinutes: e.endedAtOffsetMinutes,
