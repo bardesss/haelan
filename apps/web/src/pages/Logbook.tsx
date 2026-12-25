@@ -2,6 +2,8 @@ import { useTranslation } from '../i18n/index.js'
 import { Card } from '../components/Card.js'
 import { ControlRow } from '../components/ControlRow.js'
 import { usePageControls } from '../controls/usePageControls.js'
+import { useLogbookOverview } from '../data/useLogbook.js'
+import { LogCard } from './logbook/LogCard.js'
 import { NotesList } from './notes/NotesList.js'
 import { FlaggedDaysCard } from './notes/FlaggedDaysCard.js'
 
@@ -29,6 +31,7 @@ import { FlaggedDaysCard } from './notes/FlaggedDaysCard.js'
 export function Logbook() {
   const { t } = useTranslation()
   const controls = usePageControls()
+  const { overview, today, named } = useLogbookOverview()
   const range = { from: controls.from, to: controls.to }
 
   return (
@@ -36,6 +39,7 @@ export function Logbook() {
       <h1 style={{ fontSize: 'var(--font-size-lg)', margin: '0 0 var(--space-3)' }}>{t('notes.title')}</h1>
       <ControlRow controls={controls} sources={[]} />
       <div className="grid">
+        <LogCard today={today} named={named} days={overview.data?.days ?? null} />
         <FlaggedDaysCard range={range} span={12} />
         <Card span={12} label={t('notes.list.title')}>
           <NotesList range={range} />

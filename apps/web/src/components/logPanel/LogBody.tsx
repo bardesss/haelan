@@ -44,16 +44,21 @@ function own(numbers: Readonly<Record<string, number>>, kind: string): number {
  * note. The log panel holds it under its title, the Logbook page in its first card, where `wide`
  * lays the three parts beside each other. Key it on the day: what is typed or in flight belongs to
  * the day it was made on.
+ *
+ * A day after today has its events and its note only: a mood and a tap are for a day that has begun.
  */
-export function LogBody({ day, today, log, wide = false }: {
+export function LogBody({ day, today, named = true, log, wide = false }: {
   day: string
   today: string
+  /** False while it is not certain which day is today: no day is then called so. */
+  named?: boolean
   log: GlanceLog
   wide?: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const isToday = day === today
-  const isYesterday = day === yesterdayOf(today)
+  const isToday = named && day === today
+  const isYesterday = named && day === yesterdayOf(today)
+  const isAhead = day > today
   const queryClient = useQueryClient()
   const personId = useSession().data?.personId
   const setMood = useSetMood()
@@ -304,21 +309,21 @@ export function LogBody({ day, today, log, wide = false }: {
 
   return (
     <div className={wide ? BODY_CLASS.wide : BODY_CLASS.narrow}>
-      <section className="log-sec">
+      {!isAhead && <section className="log-sec">
         <span className="label" id={moodLabelId}>{isToday ? t('logPanel.mood.label') : t('logPanel.mood.labelPast')}</span>
         <MoodFaces value={mood} onChange={changeMood} labelledBy={moodLabelId} />
         {moodError !== null && <p className="log-error" role="alert">{moodError}</p>}
-      </section>
+      </section>}
       <section className="log-sec">
         <div className="log-sec-head">
           <span className="label">{t('logPanel.chips.label')}</span>
-          {!editing && (
+          {!editing && !isAhead && (
             <button type="button" ref={editButton} className="log-link" onClick={() => setEditing(true)}>
               {t('logPanel.chips.edit')}
             </button>
           )}
         </div>
-        {editing
+        {isAhead ? null : editing
           // Done closes only once the day log holds the saved list, so the chips come back in their
           // new order rather than showing the old one for the length of a refetch.
           ? <PresetEditor kinds={log.presets} suggestions={suggestions}

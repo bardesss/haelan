@@ -390,6 +390,6 @@ describe('the query states', () => {
     await settle(c)
 
     expect(html()).toContain('This did not load.')
-    expect(container!.querySelector('.card button')?.textContent).toBe('Try again')
+    expect([...container!.querySelectorAll('.card')].at(-1)!.querySelector('button')?.textContent).toBe('Try again')
   })
 })

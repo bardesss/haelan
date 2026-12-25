@@ -19,6 +19,8 @@ import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { Nutrition } from '../src/pages/Nutrition.js'
 import { Logbook } from '../src/pages/Logbook.js'
+import { dayLogOf, overviewOf, pageOf } from '@haelan/core/logbook'
+import type { LogbookSource } from '@haelan/core/logbook'
 import { Settings } from '../src/pages/Settings.js'
 import { Account } from '../src/pages/Account.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -135,6 +137,10 @@ function stubFetch(overrides: readonly unknown[] = []): () => void {
       })
     }
     if (url.includes('/overrides')) return json({ items: overrides })
+    // The Logbook's reads: one good day and one event, so its overview has something to draw.
+    if (url.includes('/logbook/overview')) return json(overviewOf(LOGGED, '2026-08-13'))
+    if (url.includes('/logbook')) return json(pageOf(LOGGED, { before: null, query: '', kinds: [] }, () => true))
+    if (url.includes('/quick-log/day/')) return json(dayLogOf(LOGGED, '2026-08-13', '2026-08-13'))
     if (url.includes('/notes')) return json({ items: [] })
     if (url.includes('/events')) return json({ items: [] })
     if (url.includes('/series')) {
@@ -232,6 +238,13 @@ const HEALTH_ROUTE = '/health?range=week&on=2026-08-12'
 const WEIGHT_ROUTE = '/weight?range=week&on=2026-08-12'
 const NUTRITION_ROUTE = '/nutrition?range=week&on=2026-08-12'
 const LOGBOOK_ROUTE = '/logbook?range=week&on=2026-08-12'
+const LOGGED: LogbookSource = {
+  moods: [{ localDate: '2026-08-12', score: 4 }], notes: [], presets: ['caffeine'],
+  events: [{
+    id: 'e1', kind: 'caffeine', localDate: '2026-08-12', startedAtMs: Date.parse('2026-08-12T06:10:00Z'), startedAtOffsetMinutes: 120,
+    endedAtMs: null, endedAtOffsetMinutes: null, value: null, note: null,
+  }],
+}
 // No range or anchor query params: neither page calls usePageControls, so these are real paths
 // for window.history.replaceState to carry and nothing in either reads a range back. Settings does
 // read one thing off its own path - which tab is open - and it is pinned to the instance tab here
@@ -462,7 +475,7 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
   // test still green, because "spo2Range" broke the match at the digit and the regex never
   // resumed past it.
   it('renders no raw message key', () => {
-    expect(html).not.toMatch(/\b(dashboard|sleep|common|charts|activity|recovery|health|weight|nutrition|notes|controlRow|emptyState|errorState|settings|annotate)\.[a-zA-Z0-9][a-zA-Z0-9.]*\b/)
+    expect(html).not.toMatch(/\b(dashboard|sleep|common|charts|activity|recovery|health|weight|nutrition|notes|logbook|logPanel|controlRow|emptyState|errorState|settings|annotate)\.[a-zA-Z0-9][a-zA-Z0-9.]*\b/)
   })
 
   // Both of these ran against Dashboard alone until the review that spotted three more pages had

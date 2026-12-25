@@ -1252,6 +1252,12 @@ h2.label { margin: 0; }
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   color: var(--text-primary);
 }
+/* The same dialog on a computer (LogDialog.tsx): a window in the middle of the page. */
+.log-sheet.log-window {
+  margin: auto; width: min(440px, calc(100vw - 2 * var(--space-4))); max-height: 90dvh; box-sizing: border-box;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+}
+.log-window .log-sheet-body { padding: var(--space-4); }
 .log-sheet::backdrop { background: color-mix(in srgb, var(--surface-page) 80%, transparent); }
 .log-sheet-body { padding: var(--space-2) var(--space-3) var(--space-3); }
 /* Decorative: the sheet does not drag. It says "this came up from the bottom" and nothing more. */
@@ -2645,4 +2651,31 @@ button.week-bar-slot { cursor: pointer; }
 @media (max-width: 620px) {
   .log-body-wide { display: flex; align-items: stretch; }
   .log-body-wide .log-note { min-height: 64px; }
+}
+
+/* The Logbook's first card (LogCard.tsx): the last few days beside each other, the way to an earlier
+   one last, and the form for the chosen day under them. */
+.logbook-log { display: flex; flex-direction: column; gap: var(--space-4); }
+.logbook-days { display: flex; gap: var(--space-2); padding-bottom: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.logbook-day-pick {
+  appearance: none; font: inherit; cursor: pointer; flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: var(--space-2) 2px;
+  background: none; border: 1px solid transparent; border-radius: var(--radius-md);
+  color: var(--text-secondary); font-size: var(--font-size-xs);
+}
+.logbook-day-pick:hover { color: var(--text-primary); }
+.logbook-day-pick[aria-pressed='true'] { background: var(--surface-accent); border-color: var(--border-accent); color: var(--text-primary); font-weight: var(--weight-semibold); }
+.logbook-day-pick svg { width: 26px; height: 26px; }
+.logbook-day-pick small { font-size: var(--font-size-micro); color: var(--text-muted); white-space: nowrap; }
+.logbook-no-mood { opacity: .55; }
+.logbook-earlier { position: relative; display: flex; flex: 1; min-width: 0; }
+/* The date field lies under the button, where the browser's calendar opens from it. It shows only
+   where a browser has no way to open that calendar and the date is typed. */
+.logbook-date { position: absolute; right: 0; bottom: 0; width: 100%; opacity: 0; pointer-events: none; }
+.logbook-date.is-shown { width: auto; opacity: 1; pointer-events: auto; }
+/* About the form's own height, so the page under it stays put while another day loads. */
+.logbook-form { min-height: 190px; }
+@media (max-width: 620px) {
+  .logbook-days { gap: 2px; }
+  .logbook-form { min-height: 480px; }
 }

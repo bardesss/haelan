@@ -2013,6 +2013,17 @@
     "removeNoteAria": "Remove note, {{date}}",
     "removeFailed": "That did not remove. Try again."
   },
+  "logbook": {
+    "days": {
+      "label": "Day to log for",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier",
+      "pick": "Pick an earlier day",
+      "mood": "{{day}}, {{mood}}",
+      "noMood": "{{day}}, no mood"
+    }
+  },
   "googlePermissions": {
     "title": "Google permission",
     "allGranted": "Google is connected, with permission for everything you sync.",

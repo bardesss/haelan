@@ -7,7 +7,7 @@ import { useTranslation } from '../../i18n/index.js'
 const MOUTHS = ['M10 22 Q16 16 22 22', 'M10 21 Q16 18 22 21', 'M10 20 L22 20', 'M10 19 Q16 22 22 19', 'M10 18 Q16 25 22 18']
 
 // Written out rather than built from the score, so catalogue-usage.test.ts sees every key.
-const LABELS = ['logPanel.mood.1', 'logPanel.mood.2', 'logPanel.mood.3', 'logPanel.mood.4', 'logPanel.mood.5'] as const
+export const MOOD_LABELS = ['logPanel.mood.1', 'logPanel.mood.2', 'logPanel.mood.3', 'logPanel.mood.4', 'logPanel.mood.5'] as const
 
 // Looked up rather than assembled, so css-classes.test.ts reads both names as written.
 const FACE_CLASS = { on: 'log-face is-on', off: 'log-face' } as const
@@ -21,6 +21,11 @@ function Face({ mouth }: { mouth: string }) {
       <path d={mouth} />
     </svg>
   )
+}
+
+/** One of the five faces as a bare drawing, sized by the caller, for a place that says the mood in words itself. */
+export function MoodGlyph({ score }: { score: number }) {
+  return <Face mouth={MOUTHS[score - 1]!} />
 }
 
 /**
@@ -89,7 +94,7 @@ export function MoodFaces({ value, onChange, labelledBy }: {
             className={on ? FACE_CLASS.on : FACE_CLASS.off} tabIndex={score === focusStop ? 0 : -1}
             onClick={() => onChange(on ? null : score)} onKeyDown={(event) => onKeyDown(event, score)}>
             <Face mouth={mouth} />
-            <span>{t(LABELS[i]!)}</span>
+            <span>{t(MOOD_LABELS[i]!)}</span>
           </button>
         )
       })}

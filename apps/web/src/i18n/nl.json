@@ -2013,6 +2013,17 @@
     "removeNoteAria": "Verwijder notitie, {{date}}",
     "removeFailed": "Dat is niet verwijderd. Probeer het opnieuw."
   },
+  "logbook": {
+    "days": {
+      "label": "Dag om voor te loggen",
+      "today": "Vandaag",
+      "yesterday": "Gisteren",
+      "earlier": "Eerder",
+      "pick": "Kies een eerdere dag",
+      "mood": "{{day}}, {{mood}}",
+      "noMood": "{{day}}, geen stemming"
+    }
+  },
   "googlePermissions": {
     "title": "Toestemming van Google",
     "allGranted": "Google is verbonden, met toestemming voor alles wat je synchroniseert.",

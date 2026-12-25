@@ -20,7 +20,8 @@ const HOUR_MS = 3_600_000
 /**
  * The person's today, moving on at their local midnight for a page left open. The wait is capped at
  * an hour so a DST transition (a day that is 23 or 25 hours long) is re-checked rather than
- * trusted to one long timer.
+ * trusted to one long timer. A page that is shown again looks at once: a computer that slept wakes
+ * with its timers late.
  */
 export function useToday(timezone: string | undefined): string {
   const [state, setState] = useState(() => ({ timezone, day: localToday(timezone) }))
@@ -32,12 +33,17 @@ export function useToday(timezone: string | undefined): string {
     // Rescheduled by hand: a capped wake-up that finds the same day changes no state, so an effect
     // keyed on the day would never run again and the page would stop rolling over.
     const tick = (): void => {
+      clearTimeout(handle)
       const day = localToday(timezone)
       setState((prev) => (prev.timezone === timezone && prev.day === day ? prev : { timezone, day }))
       handle = setTimeout(tick, Math.min(msUntilLocalMidnight(timezone, new Date()) + 1_000, HOUR_MS))
     }
     tick()
-    return () => { clearTimeout(handle) }
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      document.removeEventListener('visibilitychange', tick)
+      clearTimeout(handle)
+    }
   }, [timezone])
 
   return today
