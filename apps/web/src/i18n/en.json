@@ -1824,7 +1824,8 @@
       "3": "Okay",
       "4": "Good",
       "5": "Great",
-      "label": "How do you feel?"
+      "label": "How do you feel?",
+      "labelPast": "How did you feel?"
     },
     "chips": {
       "label": "What happened?",
@@ -1842,13 +1843,22 @@
       "full": "At most 16 chips",
       "duplicate": "{{kind}} is already a chip"
     },
+    "events": {
+      "remove": "Remove {{kind}}, {{time}}",
+      "until": "until {{date}}, {{time}}",
+      "untilTime": "until {{time}}",
+      "failed": "Could not load what you logged.",
+      "retry": "Try again"
+    },
     "undo": {
       "today": "{{kind}} logged",
       "day": "{{kind}} logged for {{day}}",
+      "removed": "{{kind}} removed",
       "action": "Undo"
     },
     "note": {
       "label": "Note",
+      "saved": "Saved",
       "placeholder": "Something to remember about this day…"
     }
   },

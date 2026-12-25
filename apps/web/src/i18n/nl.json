@@ -1824,7 +1824,8 @@
       "3": "Gaat wel",
       "4": "Goed",
       "5": "Top",
-      "label": "Hoe voel je je?"
+      "label": "Hoe voel je je?",
+      "labelPast": "Hoe voelde je je?"
     },
     "chips": {
       "label": "Wat speelde er?",
@@ -1842,13 +1843,22 @@
       "full": "Hoogstens 16 knoppen",
       "duplicate": "{{kind}} is al een knop"
     },
+    "events": {
+      "remove": "{{kind}} verwijderen, {{time}}",
+      "until": "tot {{date}} {{time}}",
+      "untilTime": "tot {{time}}",
+      "failed": "Laden van wat je logde is niet gelukt.",
+      "retry": "Opnieuw proberen"
+    },
     "undo": {
       "today": "{{kind}} gelogd",
       "day": "{{kind}} gelogd voor {{day}}",
+      "removed": "{{kind}} verwijderd",
       "action": "Ongedaan maken"
     },
     "note": {
       "label": "Notitie",
+      "saved": "Opgeslagen",
       "placeholder": "Iets om te onthouden over deze dag…"
     }
   },

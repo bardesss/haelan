@@ -450,14 +450,14 @@ describe('LogPanel edit mode', () => {
 
   it('keeps the editor up until the refetch brings the saved list, never showing the old order', async () => {
     let release: () => void = () => {}
-    handler = (req) => req.method === 'GET'
+    handler = (req) => req.method === 'GET' && req.url.includes('/quick-log/day/')
       ? new Promise<Response>((resolve) => { release = () => resolve(fakeServer(req)) })
       : fakeServer(req)
     renderPanel()
     click(button('Edit'))
     key(item('yoga'), 'ArrowLeft')
     click(button('Done'))
-    await pumpUntil(() => requests.some((r) => r.method === 'GET'), 'the refetch after saving')
+    await pumpUntil(() => requests.some((r) => r.url.includes('/quick-log/day/')), 'the refetch after saving')
     expect(container!.querySelector('.log-chips')).toBeNull()
     expect(names()).toEqual(['yoga', 'Caffeine'])
     release()
