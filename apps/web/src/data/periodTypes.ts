@@ -406,8 +406,8 @@ export interface NutritionPeriodData {
    * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
    */
   lastLogged: string | null
-  /** The numbers behind "partly logged", and the logged days a week's bar needs. */
-  method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
+  /** The numbers behind "partly logged", and the logged days a week's bar and a full week in a strip need. */
+  method: { windowDays: number, minDays: number, share: number, weekMinDays: number, weekStripMinDays: number }
 }
 
 /** `id` is null for a food that came without an ID of its own, which cannot be excluded by itself; `excludedBy` is the override that did it. */

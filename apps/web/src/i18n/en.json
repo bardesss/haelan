@@ -1294,8 +1294,11 @@
       "weekday": "Weekday",
       "steps": "Steps",
       "minimum": "Minimum",
+      "minimumShort": "Min.",
       "mean": "Mean",
+      "meanShort": "Mean",
       "maximum": "Maximum",
+      "maximumShort": "Max.",
       "count": "Count",
       "note": "Note",
       "from": "From",
@@ -1327,6 +1330,7 @@
       "noReading": "no reading",
       "notLogged": "nothing logged",
       "excluded": "excluded",
+      "excludedBreaks": "ex\u00adclud\u00aded",
       "none": "none",
       "notStaged": "This night was not staged, so there is nothing to total."
     },
@@ -1379,6 +1383,7 @@
     },
     "annotate": {
       "idle": "Tap a point to annotate",
+      "idleBar": "Tap a bar to annotate",
       "point": "Annotate {{point}}"
     },
     "tableToggle": {
@@ -1756,6 +1761,7 @@
     "title": "{{metric}} on {{date}}",
     "sessionTitle": "This workout, {{date}}",
     "sessionTitle_activity": "This activity, {{date}}",
+    "sessionTitle_recording": "This recording, {{date}}",
     "dayTitle": "This day, {{date}}",
     "close": "Close",
     "actionLabel": "What do you want to do",
@@ -1879,7 +1885,9 @@
         "carbs": "Carbs",
         "fat": "Fat",
         "share": "{{label}} {{share}}%",
-        "caption": "share of the calories from these three"
+        "caption": "share of the calories from these three",
+        "weekly": "each line: a week's average, from {{min}} logged days in a full week",
+        "weeklyBand": "band = your usual week"
       },
       "meals": {
         "label": "Meals",
@@ -2446,7 +2454,36 @@
       "vitamin_a": "Vitamin A",
       "vitamin_b12": "Vitamin B12",
       "vitamin_d": "Vitamin D",
-      "vitamin_k": "Vitamin K"
+      "vitamin_k": "Vitamin K",
+      "active_minutes_light": "Active minutes, light",
+      "active_minutes_moderate": "Active minutes, moderate",
+      "active_minutes_vigorous": "Active minutes, vigorous",
+      "active_zone_minutes_fat_burn": "Active zone minutes, fat burn",
+      "active_zone_minutes_cardio": "Active zone minutes, cardio",
+      "active_zone_minutes_peak": "Active zone minutes, peak",
+      "active_minutes_light_peak": "Light activity in the peak zone",
+      "active_minutes_moderate_peak": "Moderate activity in the peak zone",
+      "active_minutes_vigorous_peak": "Vigorous activity in the peak zone",
+      "heart_rate_zone_light_max_bpm": "Upper limit of the light heart rate zone",
+      "heart_rate_zone_moderate_max_bpm": "Upper limit of the moderate heart rate zone",
+      "heart_rate_zone_vigorous_max_bpm": "Upper limit of the vigorous heart rate zone",
+      "heart_rate_zone_peak_max_bpm": "Upper limit of the peak heart rate zone",
+      "activity_level_sedentary_minutes": "Activity level, sedentary",
+      "activity_level_lightly_active_minutes": "Activity level, lightly active",
+      "activity_level_moderately_active_minutes": "Activity level, moderately active",
+      "activity_level_very_active_minutes": "Activity level, very active",
+      "time_in_heart_rate_zone_light_minutes": "Time in the light heart rate zone",
+      "time_in_heart_rate_zone_moderate_minutes": "Time in the moderate heart rate zone",
+      "time_in_heart_rate_zone_vigorous_minutes": "Time in the vigorous heart rate zone",
+      "time_in_heart_rate_zone_peak_minutes": "Time in the peak heart rate zone",
+      "swim_lengths_freestyle_strokes": "Swim strokes, freestyle",
+      "swim_lengths_backstroke_strokes": "Swim strokes, backstroke",
+      "swim_lengths_breaststroke_strokes": "Swim strokes, breaststroke",
+      "swim_lengths_butterfly_strokes": "Swim strokes, butterfly",
+      "sleep_efficiency": "Sleep efficiency",
+      "sleep_nap_minutes": "Nap time",
+      "sleep_rem_minutes": "REM sleep",
+      "ecg_heart_rate": "Heart rate during an ECG"
     },
     "bests": {
       "label": "Best day on record",
@@ -2733,6 +2770,7 @@
     "tap": {
       "tail": "Show its figures",
       "idle": "Tap a point for its figures",
+      "idleBar": "Tap a bar for its figures",
       "named": "Figures for {{date}}"
     },
     "this": {

@@ -28,7 +28,7 @@ for (const variable of CHART_VARS) document.documentElement.style.setProperty(va
  * rendering and hovering) can be captured without a real canvas.
  */
 function chartStub() {
-  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }
+  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }
 }
 type ChartStub = ReturnType<typeof chartStub>
 const chartStubs: ChartStub[] = []
@@ -60,6 +60,34 @@ afterEach(() => {
   container?.remove()
   container = null
   root = null
+})
+
+it('keeps the full column names for a screen reader beside the short ones a phone prints', () => {
+  const table = document.createElement('div')
+  table.innerHTML = renderToStaticMarkup(
+    <I18nProvider lng="nl">
+      <Spo2Range days={[{ date: '2026-08-14', min: 94, mean: 96.4, max: 99, count: 412 }]} label="SpO2" annotations={[]} excluded={[]} />
+    </I18nProvider>,
+  )
+  const short = [...table.querySelectorAll('th [aria-hidden="true"]')]
+  expect(short.map((el) => el.textContent)).toEqual(['Min.', 'Gem.', 'Max.'])
+  short.forEach((el) => el.remove())
+  expect([...table.querySelectorAll('thead th')].map((th) => th.textContent))
+    .toEqual(['Datum', 'Minimum', 'Gemiddelde', 'Maximum', 'Aantal', 'Notitie'])
+})
+
+it('says where the word for an excluded day may break once its numbers are shown', () => {
+  const host = document.createElement('div')
+  root = createRoot(host)
+  act(() => { root!.render(
+    <I18nProvider lng="nl">
+      <Spo2Range days={[{ date: '2026-08-14', min: null, mean: null, max: null, count: null }]} label="SpO2" annotations={[]} excluded={['2026-08-14']} />
+    </I18nProvider>,
+  ) })
+  const cells = () => [...host.querySelectorAll('td')].map((td) => td.textContent)
+  expect(cells()).toEqual(Array(5).fill('uitgesloten'))
+  act(() => { host.querySelector<HTMLButtonElement>('.chart-table-toggle')!.click() })
+  expect(cells()).toEqual(Array(5).fill('uit\u00adge\u00adslo\u00adten'))
 })
 
 it('names the day, the interval and the reading count in its accessible table', () => {
