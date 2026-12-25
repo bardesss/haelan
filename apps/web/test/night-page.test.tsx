@@ -67,10 +67,11 @@ const NO_SUCH_NIGHT: NightAnswer = { status: 404, body: { error: { code: 'not_fo
 
 function stubFetch(night: NightAnswer = NO_SUCH_NIGHT, heartRate: unknown[] = []): void {
   const original = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (init?.method === 'POST' && url.endsWith('/overrides')) return json({ id: 'o1', affected: { from: NIGHT_DATE, to: NIGHT_DATE }, applied: true })
     if (url.includes('/api/auth/me')) return json(PERSON)
     if (url.includes('/night/')) return json(night.body, night.status)
     if (url.includes('/intraday/window')) return json({ points: url.includes('metric=heart_rate') ? heartRate : [], reduction: null })
@@ -144,6 +145,32 @@ describe('the night page\'s top', () => {
     act(() => { navigate(`/sleep/night/${NIGHT_PREVIOUS}`) })
     expect(text(host, '.night-session-label')).toBeDefined()
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  // Without its only recording the night answers 404, and the page has nothing left to hold the dialog.
+  it('keeps a note that is typed while the night\'s only recording is left out, and reads the night again once it closes', async () => {
+    const host = await mount(nightPageFixture())
+    act(() => { host.querySelector<HTMLButtonElement>('.night-session button')!.click() })
+    const dialog = () => document.querySelector('[role="dialog"]')
+    const press = (selector: string, label?: string) => act(() => {
+      [...dialog()!.querySelectorAll<HTMLButtonElement>(selector)].find((found) => label === undefined || found.textContent === label)!.click()
+    })
+    const type = (value: string) => {
+      const input = dialog()!.querySelector<HTMLInputElement>('input.input')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      act(() => { input.dispatchEvent(new Event('input', { bubbles: true })) })
+    }
+    press('.segment', 'Add a note')
+    type('a long walk')
+    press('.segment', 'Exclude')
+    type('it was the cat')
+    press('button[type="submit"]')
+    await pumpUntil(() => dialog()?.querySelector('.segment[aria-pressed="true"]')?.textContent === 'Add a note', 'the note to come into view')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(dialog()?.querySelector<HTMLInputElement>('input.input')?.value).toBe('a long walk')
+    press('button[type="submit"]')
+    await pumpUntil(() => host.textContent!.includes('No night recorded'), 'the night to be read again')
+    expect(dialog()).toBeNull()
   })
 
   it('disables the arrow with no night behind it', async () => {

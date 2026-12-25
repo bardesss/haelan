@@ -1783,7 +1783,10 @@
     "alreadyCorrected": "That did not save: there is already a correction or exclusion here. Remove it first on the {{page}} page, under “{{list}}”.",
     "notYetApplied": "The exclusion is saved. The numbers behind it have not caught up yet.",
     "notYetSaved": "That is saved. What you typed here is not saved yet.",
-    "alreadySaved": "This is saved.",
+    "saved": {
+      "exclude": "The exclusion is saved.",
+      "correct": "The correction is saved."
+    },
     "event": {
       "kinds": {
         "illness": "Illness",

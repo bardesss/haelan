@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { useTranslation } from '../i18n/index.js'
-import { isOverrideChanged, useDayNote, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
+import { isOverrideChanged, useDayNote, useOnceClosed, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
 import { usePresets } from '../data/useQuickLog.js'
 import { SEED_KINDS, kindLabel } from '../data/eventKinds.js'
 import { metricName } from '../data/metricName.js'
@@ -116,7 +116,7 @@ export function AnnotatePanel({ target, words, onClose }: {
   const actionLabel = (candidate: Action): string =>
     candidate === 'note' && existingNote !== null ? t('annotate.actions.editNote') : t(`annotate.actions.${candidate}`)
 
-  const writeOverride = useWriteOverride()
+  const writeOverride = useWriteOverride(useOnceClosed())
   const writeNote = useWriteNote()
   const writeEvent = useWriteEvent()
   // The person's own chips (M9c), offered as suggestions ahead of the seed set once they have
@@ -140,16 +140,15 @@ export function AnnotatePanel({ target, words, onClose }: {
   // A day of nutrition alone takes a second override in place of the first.
   const isReplaceable = target.scope === 'day_metric' && target.metric === 'nutrition'
   const [expected, setExpected] = useState(target.scope === 'day_metric' ? target.replaces ?? null : null)
-  // The reason of the exclusion or correction that is saved.
-  const [savedReason, setSavedReason] = useState<string | null>(null)
-  const isSaved = savedReason !== null
+  // The exclusion or correction that is saved.
+  const [saved, setSaved] = useState<{ action: 'exclude' | 'correct', reason: string } | null>(null)
   // Saved, with numbers that have not caught up.
   const [isLate, setIsLate] = useState(false)
   const [savedNote, setSavedNote] = useState<string | null>(null)
   const [isRefused, setIsRefused] = useState(false)
   // What was written of a workout's copies, over every try.
   const copies = useRef({ any: false, applied: true })
-  const isDone = isRefused || (isSaved && !isReplaceable)
+  const isDone = isRefused || (saved !== null && !isReplaceable)
 
   const canSubmit =
     action === 'exclude' ? !isDone && reason.trim() !== '' :
@@ -164,21 +163,22 @@ export function AnnotatePanel({ target, words, onClose }: {
   const isFailed = mutation.isError && !isOverrideChanged(mutation.error)
 
   const refuse = (error: unknown): void => { if (isOverrideChanged(error)) setIsRefused(true) }
-  const finish = (applied: boolean): void => {
-    setSavedReason(reason)
+  const finish = (action: 'exclude' | 'correct', applied: boolean): void => {
+    setSaved({ action, reason })
     setIsLate(!applied)
     setJustSaved({ closes: applied })
   }
 
   // What a close would lose, and could still be saved. A reason belongs to an exclusion and to a
   // correction, a value to a correction alone.
-  const isReasonLeft = reason.trim() !== '' && reason !== savedReason
+  const isReasonLeft = reason.trim() !== '' && reason !== saved?.reason
   const isValueLeft = correctedValue.trim() !== ''
   const isLeft: Record<Action, boolean> = {
     exclude: !isDone && isReasonLeft && !isValueLeft,
     correct: !isDone && isValueLeft,
     note: noteDraft !== null && noteDraft.trim() !== '' && noteDraft !== savedNote && noteDraft !== existingNote?.body,
-    event: `${kind}${endedAt}${eventValue}${eventNote}`.trim() !== '' || startedAt !== noon,
+    // Not its times: they are no event without a kind.
+    event: `${kind}${eventValue}${eventNote}`.trim() !== '',
   }
 
   const segments = useRef<HTMLDivElement>(null)
@@ -223,7 +223,7 @@ export function AnnotatePanel({ target, words, onClose }: {
       const writeFrom = (at: number): void => {
         const next = (): void => {
           if (at + 1 < keys.length) writeFrom(at + 1)
-          else finish(copies.current.applied)
+          else finish('exclude', copies.current.applied)
         }
         writeOverride.mutate({ scope: target.scope, targetKey: keys[at]!, action: 'exclude', reason, replaces: expected }, {
           onSuccess: (result) => {
@@ -247,7 +247,7 @@ export function AnnotatePanel({ target, words, onClose }: {
       // 400 a correct write at any other scope regardless.
       writeOverride.mutate(
         { scope: target.scope, targetKey, action: 'correct', correctedValue: Number(correctedValue), reason, replaces: null },
-        { onSuccess: (result) => finish(result.applied), onError: refuse },
+        { onSuccess: (result) => finish('correct', result.applied), onError: refuse },
       )
     } else if (action === 'note') {
       writeNote.mutate({ localDate: target.localDate, body: noteBody }, {
@@ -395,7 +395,7 @@ export function AnnotatePanel({ target, words, onClose }: {
             </>
           )}
 
-          {(isFailed || (mutation === writeOverride && isRefused)) && (
+          {((isFailed && hasMore === null) || (mutation === writeOverride && isRefused)) && (
             <p className="form-error" role="alert">
               {isFailed ? t('annotate.saveFailed')
                 : isReplaceable ? t('annotate.dayChanged')
@@ -405,8 +405,8 @@ export function AnnotatePanel({ target, words, onClose }: {
 
           <div role="status">
             {hasMore !== null && isLeft[action] && <p className="annotate-note">{t('annotate.notYetSaved')}</p>}
-            {isSaved && isDone && !isRefused && !isLate && (action === 'exclude' || action === 'correct') && (
-              <p className="annotate-note">{t('annotate.alreadySaved')}</p>
+            {saved !== null && isDone && !isRefused && !isLate && (action === 'exclude' || action === 'correct') && (
+              <p className="annotate-note">{t(`annotate.saved.${saved.action}`)}</p>
             )}
           </div>
 

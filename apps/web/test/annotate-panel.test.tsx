@@ -28,8 +28,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  globalThis.fetch = realFetch
+  // Before the fetch goes back: closing reads again what an exclusion changed.
   act(() => { root?.unmount() })
+  globalThis.fetch = realFetch
   container?.remove()
   container = null
   root = null
@@ -632,6 +633,8 @@ describe('what an exclusion says it takes the place of', () => {
     await settle()
     expect(posted).toHaveLength(1)
     expect(closed()).toBe(0)
+    expect(client.getQueryState(LIST)?.isInvalidated).toBe(false)
+    act(() => { root!.render(null) })
     expect(client.getQueryState(LIST)?.isInvalidated).toBe(true)
   })
 
@@ -817,7 +820,7 @@ describe('text typed under another action than the one that is saved', () => {
     await save()
     click(segment('Exclude'))
     expect(submitButton().disabled).toBe(true)
-    expect(status()).toBe('This is saved.')
+    expect(status()).toBe('The exclusion is saved.')
   })
 
   it('keeps the note when an exclusion is saved whose numbers have not caught up, and says both', async () => {
@@ -900,6 +903,48 @@ describe('text typed under another action than the one that is saved', () => {
     expect(closed()).toBe(0)
     expect(document.activeElement).toBe(field)
     expect(field.value).toBe('strap was loose')
+  })
+
+  it('names what is saved, and not the value that was never sent', async () => {
+    open(HEART_RATE)
+    await settle()
+    click(segment('Correct'))
+    type(fieldFor('Corrected value'), '62')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    click(segment('Exclude'))
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    click(segment('Correct'))
+    expect(submitButton().disabled).toBe(true)
+    expect(status()).toBe('The exclusion is saved.')
+  })
+
+  it('does not stay open for the start of an event nobody named', async () => {
+    const { closed } = open(TARGET)
+    await settle()
+    click(segment('Add an event'))
+    type(fieldFor('Started'), '2026-08-15T09:00')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(closed()).toBe(1)
+  })
+
+  it('leaves out an earlier failure when it comes back to the text of it', async () => {
+    let failing = true
+    open(TARGET, { fails: () => failing })
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    await save()
+    expect(container!.querySelector('[role="alert"]')).not.toBeNull()
+    failing = false
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(pressed().textContent).toBe('Exclude')
+    expect(container!.querySelector('[role="alert"]')).toBeNull()
+    expect(status()).toBe(NOT_YET)
   })
 
   it('still closes when nothing but spaces is left', async () => {

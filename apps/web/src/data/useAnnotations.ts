@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef } from 'react'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import type { QueryClient, UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { parseDayMetricTarget } from '@haelan/core/target-key'
@@ -341,7 +342,29 @@ export function storedOn(overrides: readonly StoredOverride[] | undefined, metri
   })
 }
 
-export function useWriteOverride(): UseMutationResult<OverrideWriteResult, ApiError, WriteOverrideInput> {
+/**
+ * Runs what it is given once the component is gone, or at once if it is already. For a dialog whose
+ * page can lose it to the read a write asks for: a night without its only recording has no page left
+ * to hold the dialog, nor what is still typed in it.
+ */
+export function useOnceClosed(): (read: () => void) => void {
+  const isOpen = useRef(true)
+  const waiting = useRef<(() => void)[]>([])
+  useEffect(() => {
+    isOpen.current = true
+    return () => {
+      isOpen.current = false
+      for (const read of waiting.current.splice(0)) read()
+    }
+  }, [])
+  return useCallback((read) => {
+    if (isOpen.current) waiting.current.push(read)
+    else read()
+  }, [])
+}
+
+/** `when` decides when the page reads again what a write changed: at once, unless told otherwise. */
+export function useWriteOverride(when: (read: () => void) => void = (read) => read()): UseMutationResult<OverrideWriteResult, ApiError, WriteOverrideInput> {
   const session = useSession()
   const personId = session.data?.personId
   const queryClient = useQueryClient()
@@ -353,7 +376,7 @@ export function useWriteOverride(): UseMutationResult<OverrideWriteResult, ApiEr
     // TanStack Query v5 hands onSuccess (data, variables, context); `input` here is the second
     // argument, the mutate() call's own WriteOverrideInput, which is where the scope this write
     // targeted actually lives - the response (`result`) never carries it back.
-    onSuccess: (result, input) => {
+    onSuccess: (result, input) => when(() => {
       if (personId === undefined) return
       // Unconditional, unlike invalidateAffected below: the row is written to the store before
       // applyOverride ever runs (annotations.ts commits the write, then drains), so the override
@@ -383,11 +406,11 @@ export function useWriteOverride(): UseMutationResult<OverrideWriteResult, ApiEr
         invalidateResource(queryClient, personId, 'intraday-window')
         invalidateResource(queryClient, personId, 'glance')
       }
-    },
+    }),
     // Changed elsewhere, so anything read of this person may be from before that.
     onError: (error) => {
       if (personId !== undefined && isOverrideChanged(error)) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.person(personId) })
+        when(() => void queryClient.invalidateQueries({ queryKey: queryKeys.person(personId) }))
       }
     },
   })
