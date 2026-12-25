@@ -256,18 +256,38 @@ export function unreachableRecordDays(recorded: ReadonlyMap<string, unknown>, to
  * (GET /activity/period, all sources) is not recorded, each once.
  */
 export function unreachableRecordPeriods(recorded: ReadonlyMap<string, unknown>): string[] {
-  const missing = new Set<string>()
-  for (const [url, body] of recorded) {
-    const [path = ''] = url.split('?')
-    if (!ALL_TIME.test(path)) continue
-    const base = path.slice(0, -'/all-time'.length)
-    for (const { range, top } of (body as RecordCards).totals) {
-      for (const { from } of top) {
-        if (!recorded.has(`${base}/activity/period?anchor=${from}&range=${range}`)) missing.add(`/activity?range=${range}&on=${from}`)
-      }
+  const missing = recordPeriods(recorded).filter(({ url }) => !recorded.has(url))
+  return [...new Set(missing.map(({ page }) => page))].sort()
+}
+
+/**
+ * Every workout those Activity pages list, each row a link to its own page, whose page the demo
+ * cannot open: no recorded `/workout/:id` or `/sessions/:id`, as in unreachableRecordWorkouts. A
+ * page that is not captured lists nothing here; unreachableRecordPeriods names it. `from` is the
+ * page's read.
+ */
+export function unreachableRecordPeriodWorkouts(recorded: ReadonlyMap<string, unknown>): { id: string, from: string }[] {
+  const missing = new Map<string, string>()
+  for (const { base, url } of recordPeriods(recorded)) {
+    const period = recorded.get(url) as { workouts: { id: string }[] } | undefined
+    for (const { id } of period?.workouts ?? []) {
+      const key = encodeURIComponent(id)
+      const opens = recorded.has(`${base}/workout/${key}`) && recorded.has(`${base}/sessions/${key}`)
+      if (!opens) missing.set(id, url)
     }
   }
-  return [...missing].sort()
+  return [...missing].map(([id, from]) => ({ id, from })).sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/** The page and the read behind every best week and month a captured Records page links to. */
+function recordPeriods(recorded: ReadonlyMap<string, unknown>): { base: string, page: string, url: string }[] {
+  return [...recorded].flatMap(([allTime, body]) => {
+    const [path = ''] = allTime.split('?')
+    if (!ALL_TIME.test(path)) return []
+    const base = path.slice(0, -'/all-time'.length)
+    return (body as RecordCards).totals.flatMap(({ range, top }) => top.map(({ from }) => (
+      { base, page: `/activity?range=${range}&on=${from}`, url: `${base}/activity/period?anchor=${from}&range=${range}` })))
+  })
 }
 
 /** The fields of a Records read the functions above follow. */
