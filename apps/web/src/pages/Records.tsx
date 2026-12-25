@@ -17,7 +17,7 @@ import { useAllTime } from '../data/useAllTime.js'
 import { sourceLabel } from '../data/useSourceNames.js'
 import { useSession } from '../auth/session.js'
 import { localToday } from '../controls/range.js'
-import type { AllTime, MetricRecord, Milestone, SessionRecord } from '../data/useAllTime.js'
+import type { AllTime, MetricRecord, Milestone, SessionRecordStory } from '../data/useAllTime.js'
 import { figureAs, formatFigureValue, noBreak } from './detail/figureText.js'
 
 /**
@@ -89,7 +89,7 @@ function recordValue(metric: string, value: number, language: string, t: Transla
  * that keep only a longest session), each keeping the order the server listed its kinds in. A
  * category with no record has no group, so no card.
  */
-function recordGroups(records: readonly SessionRecord[]): { category: ExerciseCategory, records: SessionRecord[] }[] {
+function recordGroups(records: readonly SessionRecordStory[]): { category: ExerciseCategory, records: SessionRecordStory[] }[] {
   return RECORD_CATEGORY_ORDER
     .map((category) => ({ category, records: records.filter((r) => r.category === category) }))
     .filter((group) => group.records.length > 0)
@@ -221,7 +221,7 @@ function RecordRow({ record, t, language }: {
  * as its stopwatch followed by the category's rate over that distance: a pace a kilometre on foot,
  * a speed on a bike ("km/u" in Dutch). A run's kilometre is its pace alone, as it always read.
  */
-function sessionValue(record: SessionRecord, language: string, t: Translate): string {
+function sessionValue(record: SessionRecordStory, language: string, t: Translate): string {
   const value = (metric: string, unit: string, v: number) => formatFigureValue(figureAs(metric, unit), v, language, t)
   if (record.kind === 'longest') return value('longest', 'minutes', record.value / 60_000)
   if (record.kind === 'furthest') {
@@ -245,7 +245,7 @@ function sessionValue(record: SessionRecord, language: string, t: Translate): st
 }
 
 function SessionRecordRow({ record, t, language }: {
-  record: SessionRecord, t: Translate, language: string
+  record: SessionRecordStory, t: Translate, language: string
 }) {
   // Named only when it says more than the card's label does: "Trail run" under Running, never
   // "Running" again. A category with no one plain type names every type.
@@ -276,9 +276,7 @@ function MilestoneRow({ milestone, t, language }: {
 }) {
   // Every branch reads its copy from a key of its own rather than assembling a sentence from
   // fragments: Dutch does not order these the way English does.
-  const label = milestone.kind === 'record'
-    ? t('records.milestones.record', { metric: t(`records.metric.${milestone.metric}`) })
-    : milestone.kind === 'first'
+  const label = milestone.kind === 'first'
       // "First recorded", never "first": this marks when syncing began rather than anything
       // about the person, and the copy has to be honest about which.
       ? t(`records.milestones.first.${milestone.metric}`)

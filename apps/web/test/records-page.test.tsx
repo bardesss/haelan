@@ -39,11 +39,11 @@ const PERSON: Session = {
 
 const EMPTY: AllTime = {
   span: { from: '2026-01-01', to: '2026-01-31', days: 31 },
-  records: [], sessionRecords: [], eddington: null, milestones: [],
+  records: [], sessionRecords: [], newest: null, eddington: null, milestones: [],
 }
 
 /** The page's own query key pre-seeded: an unseeded query reaches the real network here. */
-function mountPage(all: AllTime, lng = 'en'): void {
+function mountPage(all: object, lng = 'en'): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   client.setQueryData(allTimeKey(PERSON.personId), all)
