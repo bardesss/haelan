@@ -2,7 +2,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { bash, needsBash } from './bash.ts'
 
 // android-release-workflow.test.ts asserts that the release workflow's steps are present, ordered
 // and shaped the way the plan described them. That is not the same fact as those steps working,
@@ -46,6 +47,8 @@ function stepScript(label: string): string {
   return script
 }
 
+beforeEach(needsBash)
+
 const dirs: string[] = []
 afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true })
@@ -60,7 +63,7 @@ function workspace(): string {
 /** bash leaves `status: null` and sets `error` when it never ran, which `not.toBe(0)` would read
  *  as the step refusing. Asserting it keeps every case about the step's own verdict. */
 function verdict(result: ReturnType<typeof spawnSync>): { status: number | null, output: string } {
-  expect(result.error, 'bash must be on PATH for these tests to mean anything').toBeUndefined()
+  expect(result.error, 'bash must start for these tests to mean anything').toBeUndefined()
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
 
@@ -79,7 +82,7 @@ function runSignerCheck(certs: string, expected: string = KEY): { status: number
   writeFileSync(join(dir, 'sdk', 'build-tools', '37.0.0', 'apksigner'), '#!/bin/sh\ncat "$(dirname "$0")/../../../certs.txt"\n')
   writeFileSync(join(dir, 'step.sh'), stepScript('The APK is signed by the release key'))
 
-  return verdict(spawnSync('bash', ['-e', '-c', 'chmod +x "$ANDROID_HOME"/build-tools/*/apksigner && exec bash -e step.sh'], {
+  return verdict(spawnSync(bash(), ['-e', '-c', 'chmod +x "$ANDROID_HOME"/build-tools/*/apksigner && exec bash -e step.sh'], {
     cwd: dir,
     encoding: 'utf8',
     env: { ...process.env, ANDROID_HOME: join(dir, 'sdk') },
@@ -98,7 +101,7 @@ function runTagGuard(tag: string, released = ''): { status: number | null, outpu
   const prelude = 'gh() { [ "$1" = "release" ] && [ "$2" = "view" ] && [ "$3" = "$RELEASED" ]; }\n. ./step.sh\n'
   writeFileSync(join(dir, 'harness.sh'), prelude)
 
-  return verdict(spawnSync('bash', ['-e', 'harness.sh'], {
+  return verdict(spawnSync(bash(), ['-e', 'harness.sh'], {
     cwd: dir,
     encoding: 'utf8',
     env: { ...process.env, TAG: tag, RELEASED: released },
