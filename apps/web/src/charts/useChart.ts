@@ -8,6 +8,7 @@ import {
   MarkPointComponent, TooltipComponent, VisualMapComponent,
 } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
+import { LabelLayout } from 'echarts/features'
 import { currentChartTokens, type ChartTokens } from './tokens.js'
 import { withMotionPreference } from './base.js'
 import { chooseByTooltip } from './tooltipDay.js'
@@ -24,6 +25,8 @@ import { useIsPhone } from '../ui/breakpoint.js'
 // what made it invisible to both the suite and a casual look. `chart-series-registered.test.ts`
 // now reads this list against every series type in src/charts, so the next one cannot be silent.
 echarts.use([
+  // For `labelLayout`, which PaceByDistance hides colliding labels with.
+  LabelLayout,
   BarChart, CustomChart, HeatmapChart, LineChart, ScatterChart,
   GraphicComponent, GridComponent, MarkAreaComponent, MarkLineComponent,
   MarkPointComponent, TooltipComponent, VisualMapComponent,
@@ -60,6 +63,8 @@ export type ChartPointHandlers = {
    * means "not a selection", so the previous one stands, exactly as `onClick` does nothing there.
    */
   describe: (event: ECElementEvent) => string | undefined
+  /** One tap acts below the breakpoint as well, with no control beside it: what it opens says all the tooltip does, and more. */
+  direct?: true
 }
 
 /** The last tapped point and the control that acts on it. Below the breakpoint only. */
@@ -125,7 +130,7 @@ export function useChart(
         clearTimeout(tooltipTimer)
         tooltipTimer = setTimeout(() => { chart.dispatchAction({ type: 'showTip', ...tooltipAt }) })
       }
-      if (!isPhoneRef.current) { handlers.onClick(event); return }
+      if (!isPhoneRef.current || handlers.direct) { handlers.onClick(event); return }
       setTapped(event)
       setTappedName(handlers.describe(event) ?? null)
     }
@@ -206,6 +211,6 @@ export function useChart(
     // Only below the breakpoint, and only for a chart that has points to act on: above it a click
     // still opens the panel, so a second control beside the table toggle would be a second way to
     // do a thing the reader can already do, taking up room in a footer that is not getting wider.
-    ...(isPhone && point ? { tap: { name: tappedName, annotate } } : {}),
+    ...(isPhone && point && !point.direct ? { tap: { name: tappedName, annotate } } : {}),
   }
 }

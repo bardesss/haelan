@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { nutritionWeekLinks, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
+import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -188,7 +188,7 @@ describe('unreachableRouteWorkouts', () => {
 })
 
 describe('unreachableRecordWorkouts', () => {
-  const records = (...ids: string[]) => ({ sessionRecords: ids.map((sessionId) => ({ sessionId })) })
+  const records = (...ids: string[]) => ({ sessionRecords: ids.map((sessionId) => ({ sessionId, top: [{ sessionId }] })) })
 
   it('names every record row whose workout has no recorded page or session read, each once', () => {
     const recorded = new Map<string, unknown>([
@@ -206,6 +206,18 @@ describe('unreachableRecordWorkouts', () => {
     ])
   })
 
+  it('follows the 3 best of every record, each workout once', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/all-time`, { sessionRecords: [
+        { sessionId: 'run', top: [{ sessionId: 'run' }, { sessionId: 'second' }, { sessionId: 'third' }] },
+        { sessionId: 'second', top: [{ sessionId: 'second' }, { sessionId: 'run' }] },
+      ] }],
+      [`${P}/workout/run`, {}],
+      [`${P}/sessions/run`, { id: 'run' }],
+    ])
+    expect(unreachableRecordWorkouts(recorded).map(({ id }) => id)).toEqual(['second', 'third'])
+  })
+
   it('is empty when every record opens, and reads no other url', () => {
     const recorded = new Map<string, unknown>([
       [`${P}/all-time`, records('run')],
@@ -214,6 +226,40 @@ describe('unreachableRecordWorkouts', () => {
       [`${P}/insights`, records('elsewhere')],
     ])
     expect(unreachableRecordWorkouts(recorded)).toEqual([])
+  })
+})
+
+describe('the best days', () => {
+  const allTime = { sessionRecords: [], records: [
+    { top: [{ localDate: '2026-01-09' }, { localDate: '2026-08-21' }, { localDate: '2025-12-07' }] },
+    { top: [{ localDate: '2026-08-22' }, { localDate: '2026-01-09' }] },
+  ] }
+
+  it('names a best day outside the window that has no glance', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/all-time`, allTime],
+      [`${P}/glance`, glance('2026-08-22')],
+      [`${P}/glance?day=2026-08-21`, glance('2026-08-21')],
+      [`${P}/glance?day=2025-12-07`, glance('2025-12-07')],
+    ])
+    expect(recordDays(recorded)).toEqual(['2025-12-07', '2026-01-09', '2026-08-21', '2026-08-22'])
+    // The demo's own day opens the plain read.
+    expect(unreachableRecordDays(recorded, '2026-08-22')).toEqual(['2026-01-09'])
+  })
+
+  it('gives a day outside the window no arrows and no dots to other days', () => {
+    const captured = glance('2026-01-09', { previous: '2026-01-08', next: '2026-01-10' })
+    const island = islandGlance(captured, '2026-01-09')
+    expect(island.nav).toEqual({ previous: null, next: null })
+    expect(island.day.steps.strip.map((day) => day.value)).toEqual([null, null, null, null, null, null, 7000])
+    expect(island.day.steps.value).toBe(7000)
+    expect(captured.nav.next).toBe('2026-01-10')
+
+    // The slice leaves such a day to it, so nothing on the day leads to one the demo has no answer for.
+    const recorded = new Map<string, unknown>([[`${P}/glance?day=2026-01-09`, captured]])
+    sliceToFirstDay(recorded, '2026-08-20')
+    expect(recorded.get(`${P}/glance?day=2026-01-09`)).toEqual(island)
+    expect(unreachableDays(recorded, '2026-08-22')).toEqual([])
   })
 })
 

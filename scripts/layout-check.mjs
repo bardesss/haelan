@@ -40,6 +40,8 @@ const BAND_ROUTE = '/activity'
 const RECORDS_ROUTE = '/records'
 const RECORDS_WIDTHS = [1000, 1280]
 const RECORDS_PAIRED_FROM = 1200
+// The narrowest phone still sold.
+const NARROW_PHONE = 320
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -270,6 +272,33 @@ const INJECTED_CORRECTIONS = [
   { scope: 'session', targetKey: {}, action: 'exclude', reason: 'A key nothing can read' },
 ].map((row, i) => ({ correctedValue: null, ...row, id: `layout-check-correction-${i}`, targetKey: JSON.stringify(row.targetKey) }))
 const INJECTED_OVERRIDES = JSON.stringify({ items: INJECTED_CORRECTIONS })
+// The Records read with what the demo has none of and a real archive can: ten years of days, a record of
+// five digits, a new one under the longest name, and a time on every distance a run is measured over.
+const ALL_TIME_FILE = manifest['/api/v1/p/demo/all-time'] ?? null
+if (ALL_TIME_FILE === null) {
+  console.error('layout:check found no Records read in the capture manifest')
+  process.exit(1)
+}
+const FAR = [['fastest-half', 6962], ['fastest-marathon', 14346]]
+function wideRecords(all) {
+  const tenYears = (value) => ({ size: 10, values: Array.from({ length: 365 }, (_, i) => (i === 200 ? value : value * (0.5 + (i * 37 % 45) / 100))), record: 200 })
+  const run = all.sessionRecords.find((record) => record.category === 'run' && record.kind === 'fastest-10k')
+  const times = (mark, value) => ({ ...mark, value })
+  return {
+    ...all,
+    records: all.records.map((record) => {
+      const value = record.metric === 'steps' ? 48030 : record.value
+      return {
+        ...record, value, isNew: record.metric === 'floors', bars: tenYears(value),
+        top: record.top.map((mark, i) => (record.metric === 'steps' ? times(mark, value - i) : mark)),
+        history: record.history.map((mark, i, marks) => (i === marks.length - 1 ? times(mark, value) : mark)),
+      }
+    }),
+    sessionRecords: all.sessionRecords.flatMap((record) => (record !== run ? [record] : [record, ...FAR.map(([kind, value]) => ({
+      ...run, kind, value, before: null, top: [times(run.top[0], value)], history: [times(run.history.at(-1), value)],
+    }))])),
+  }
+}
 const CORRECTIONS_ROUTE = '/account'
 const LOCALES = ['en', 'nl']
 
@@ -572,28 +601,78 @@ try {
     check(scrollWidth <= clientWidth, `${BAND_ROUTE} is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
   }
 
-  // The Records page above the band: no sideways scroll, no record row wider than its card, and
-  // above 1200px the category cards really do pair, or this would be measuring the stacked layout
-  // twice and calling it the paired one.
+  // The Records page above the band: no sideways scroll, no record wider than its card, and above
+  // 1200px the half-width sports really do pair, or this would be measuring the stacked layout twice
+  // and calling it the paired one.
   for (const width of RECORDS_WIDTHS) {
     await page.setViewportSize({ width, height: BAND.height })
     await open(RECORDS_ROUTE)
     await page.waitForTimeout(SETTLE_MS)
     const { scrollWidth, clientWidth } = await measure()
     check(scrollWidth <= clientWidth, `${RECORDS_ROUTE} is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
-    const spilled = await page.locator('.record-row').evaluateAll((nodes) => nodes
-      .filter((node) => node.scrollWidth > node.clientWidth + 1)
+    const spilled = await page.locator('.record-tile').evaluateAll((nodes) => nodes
+      .filter((node) => node.scrollWidth > node.clientWidth + 1
+        || node.getBoundingClientRect().right > node.closest('.card').getBoundingClientRect().right + 1)
       .map((node) => `"${(node.textContent ?? '').trim().slice(0, 40)}"`))
-    check(spilled.length === 0, `${RECORDS_ROUTE} at ${width}px: ${spilled.length} record row(s) wider than their card: ${spilled.join(', ')}`)
-    const tops = await page.locator('.record-list[data-category]').evaluateAll((lists) => lists
-      .map((list) => Math.round(list.closest('.card').getBoundingClientRect().top)))
-    check(tops.length >= 2, `${RECORDS_ROUTE} at ${width}px shows ${tops.length} category card(s), too few to tell a paired layout`)
+    check(spilled.length === 0, `${RECORDS_ROUTE} at ${width}px: ${spilled.length} record(s) wider than their card: ${spilled.join(', ')}`)
+    const tops = await page.locator('.card[data-span="6"]:has(> .record-tiles)').evaluateAll((cards) => cards
+      .map((card) => Math.round(card.getBoundingClientRect().top)))
+    check(tops.length >= 2, `${RECORDS_ROUTE} at ${width}px shows ${tops.length} half-width sport(s), too few to tell a paired layout`)
     const paired = new Set(tops).size < tops.length
     check(
       paired === (width > RECORDS_PAIRED_FROM),
-      `${RECORDS_ROUTE} at ${width}px: category cards ${paired ? 'pair' : 'each take the row'}, `
+      `${RECORDS_ROUTE} at ${width}px: half-width sports ${paired ? 'pair' : 'each take the row'}, `
         + `expected them to ${width > RECORDS_PAIRED_FROM ? 'pair' : 'take the row'}`,
     )
+  }
+
+  // An opened record on a phone, in Dutch, whose words are the longer ones: its panel is a sheet there,
+  // and three dates with a link each are the widest thing the page draws.
+  for (const width of [PHONE.width, NARROW_PHONE]) {
+    const context = await browser.newContext({ viewport: { width, height: PHONE.height }, locale: 'nl' })
+    try {
+      const recordsPage = await context.newPage()
+      await recordsPage.route(`**${DEMO_PREFIX}/demo-api/${ALL_TIME_FILE}`, async (route) =>
+        route.fulfill({ json: wideRecords(await (await route.fetch()).json()) }))
+      await recordsPage.goto(routeUrl(RECORDS_ROUTE), { waitUntil: 'networkidle' })
+      const where = `an opened record in nl at ${width}px`
+      for (const kind of ['day', 'session']) {
+        await recordsPage.locator(`.record-tiles[data-of="${kind}"] .record-tile-button`).first().click()
+        const sheet = recordsPage.locator('.record-tile .period-hero-panel')
+        const shown = await sheet.waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)
+        check(shown, `${where} did not show its panel (${kind})`)
+        if (!shown) continue
+        await recordsPage.waitForTimeout(SETTLE_MS)
+        // The sheet's own content scrolls in .point-panel, and a cell too narrow for its words paints
+        // over the next one without widening anything, so both are asked.
+        const { left, right, bottom, spills } = await sheet.evaluate((node) => {
+          const box = node.getBoundingClientRect()
+          const inside = [node.querySelector('.point-panel'), ...node.querySelectorAll('.record-top li > *')]
+          return { left: box.left, right: box.right, bottom: box.bottom, spills: inside.filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent.slice(0, 40)) }
+        })
+        check(left >= 0 && right <= width && bottom <= PHONE.height + 1, `${where} (${kind}) runs off the screen: ${left} to ${right}, down to ${bottom}`)
+        check(spills.length === 0, `${where} (${kind}) has words wider than their place: ${spills.join(', ')}`)
+        const { small } = await smallTargets(recordsPage, '.record-tile .period-hero-panel')
+        check(small.length === 0, `${where} (${kind}): ${small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(small)}`)
+        await recordsPage.keyboard.press('Escape')
+      }
+      const { scrollWidth, clientWidth } = await recordsPage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+      }))
+      check(scrollWidth <= clientWidth, `${RECORDS_ROUTE} in nl is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
+      const pills = await recordsPage.locator('.record-new').evaluateAll((nodes) => nodes
+        .map((node) => node.getBoundingClientRect().right - node.closest('.record-tile').getBoundingClientRect().right))
+      check(pills.length > 0 && pills.every((past) => past <= 1), `${RECORDS_ROUTE} in nl at ${width}px: the mark of a new record stands out of its tile (${pills.map(Math.round).join(', ')})`)
+      const names = await recordsPage.locator('.records-pace svg text').evaluateAll((nodes) => nodes.map((node) => {
+        const { left, right, top, bottom } = node.getBoundingClientRect()
+        return { text: node.textContent, left, right, top, bottom }
+      }))
+      const meeting = names.flatMap((a, i) => names.slice(i + 1).filter((b) =>
+        a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 2 && b.top < a.bottom - 2).map((b) => `${a.text} / ${b.text}`))
+      check(names.length > 0 && meeting.length === 0, `${RECORDS_ROUTE} in nl at ${width}px: names print over each other under the pace chart: ${meeting.join(', ')}`)
+    } finally {
+      await context.close()
+    }
   }
 
   // The corrections list with rows in it, on a phone in each language the app ships: a table's width is
@@ -1269,7 +1348,7 @@ console.log(
   `layout:check passed: ${ROUTES.length} routes at ${PHONE.width}px and ${BAND.width}px, `
     + `hit areas on each of them with the drawer shut and again with it open, `
     + `the annotate panel opened and swept on ${PANEL_OPENERS.length} routes, `
-    + `${BAND_ROUTE} across the rest of the band, ${RECORDS_ROUTE} at ${RECORDS_WIDTHS.join(' and ')}px, `
+    + `${BAND_ROUTE} across the rest of the band, ${RECORDS_ROUTE} at ${RECORDS_WIDTHS.join(' and ')}px and its records opened in nl at ${PHONE.width} and ${NARROW_PHONE}px, `
     + 'the same routes rotated across the breakpoint, '
     + 'the drawer and its three ways out, the rail foot, the status panel opened '
     + `${statusPanelsOpened} times (phone sheet, desktop popover, collapsed-rail popover) with a long `

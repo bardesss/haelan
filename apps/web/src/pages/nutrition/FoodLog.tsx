@@ -53,7 +53,7 @@ export function FoodLog({ log, range, span, expanded, onToggle, openDate, onOpen
       <p className="dash-caption night-list-caption">{t('nutrition.period.log.caption')}</p>
       <ExpandableList items={log} keyOf={keyOf} expanded={expanded} onToggle={onToggle} showAll={showAll}
         render={(row) => (
-          <PanelRow localDate={row.localDate} onOpen={onOpen} onClose={onClose}
+          <PanelRow id={row.localDate} onOpen={onOpen} onClose={onClose}
             panel={row.localDate === openDate ? panel : null}>
             <span className="night-row-date">{formatWeekdayDate(row.localDate, language)}</span>
             {row.kcal !== null && <span className="night-row-duration food-log-kcal">{formatFigureValue(KCAL, row.kcal, language, t)}</span>}

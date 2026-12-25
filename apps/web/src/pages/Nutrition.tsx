@@ -20,7 +20,7 @@ import { NutritionHero } from './nutrition/NutritionHero.js'
 import { WeekPanel } from './nutrition/WeekPanel.js'
 import { nutritionState } from './nutrition/nutritionText.js'
 import { useDayCorrections } from './nutrition/useDayCorrections.js'
-import { useFocusReturn } from './nutrition/useFocusReturn.js'
+import { useFocusReturn } from './period/useFocusReturn.js'
 import { LIST_VISIBLE } from './period/ExpandableList.js'
 import { usePeriodShell, usePeriodSource } from './period/usePeriodPage.js'
 

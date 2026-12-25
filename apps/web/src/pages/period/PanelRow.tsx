@@ -1,15 +1,24 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
+const LOOKS = {
+  row: { item: 'weigh-in', button: 'night-row-link weigh-in-row' },
+  tile: { item: 'record-tile', button: 'record-tile-button' },
+}
+
 /**
- * A day in an overview page's list (Weight's weigh-ins, Nutrition's food log) as a button that opens
- * that day's panel right after itself, so the keyboard reaches both. `children` are its cells.
+ * A day in an overview page's list (Weight's weigh-ins, Nutrition's food log) or a record's tile, as a
+ * button that opens its panel right after itself, so the keyboard reaches both. `children` are its cells.
  */
-export function PanelRow({ localDate, onOpen, onClose, panel, children }: {
-  localDate: string
-  onOpen: (localDate: string) => void
+export function PanelRow({ id, look = 'row', label, onOpen, onClose, panel, children }: {
+  /** What `onOpen` is told: a day, a record's key. */
+  id: string
+  look?: keyof typeof LOOKS
+  /** The button's name, where its cells read badly in a row. */
+  label?: string
+  onOpen: (id: string) => void
   onClose: () => void
-  /** The day's panel while it is open at this row, or null. */
+  /** Its panel while it is open at this row, or null. */
   panel: ReactNode
   children: ReactNode
 }) {
@@ -31,7 +40,7 @@ export function PanelRow({ localDate, onOpen, onClose, panel, children }: {
   }
   const onClick = () => {
     if (open || pressClosed.current) onClose()
-    else onOpen(localDate)
+    else onOpen(id)
     forgetPress()
   }
   // A panel closed from inside takes the focus with it; it goes back to the row that opened it. Not
@@ -43,8 +52,8 @@ export function PanelRow({ localDate, onOpen, onClose, panel, children }: {
     if (document.activeElement === document.body) row.current?.focus({ preventScroll: true })
   }, [open])
   return (
-    <div className="weigh-in">
-      <button ref={row} type="button" className="night-row-link weigh-in-row" aria-haspopup="dialog" aria-expanded={open}
+    <div className={LOOKS[look].item}>
+      <button ref={row} type="button" className={LOOKS[look].button} aria-label={label} aria-haspopup="dialog" aria-expanded={open}
         onPointerDown={onPointerDown} onPointerCancel={forgetPress} onKeyDown={forgetPress} onClick={onClick}>
         {children}
       </button>

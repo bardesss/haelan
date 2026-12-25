@@ -1660,9 +1660,9 @@ button.week-bar-slot { cursor: pointer; }
   /* Five rows across (the Health page's vitals) go three across here: a fifth of a ~660px column is
      narrower than one Dutch label ("Huidtemperatuur"). */
   .detail-rows[data-columns="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  /* The Records page's category cards take the row here: four record columns do not fit half of
-     a ~660px column. All of them, so the run stays uniform. */
-  .grid .card:has(> .record-list[data-category]) { grid-column: span 12 !important; }
+  /* The Records page's sports take the row here: two or more tiles do not fit half of a ~660px
+     column. All of them, so the run stays uniform. */
+  .grid .card:has(> .record-tiles[data-category]) { grid-column: span 12 !important; }
   /* Two cards to a row leave a workout's fastest stretches about 300px just above the collapse. */
   .override-table.workout-efforts th, .override-table.workout-efforts td { padding-inline: var(--space-2); }
 }
@@ -1824,82 +1824,131 @@ button.week-bar-slot { cursor: pointer; }
 /* ControlRow.tsx: said under the controls rather than over the charts, because it explains the
    charts rather than replacing them. Muted for the same reason .source-name-stale is: a device
    that stopped is a fact to notice, not an alarm. */
-/* Records.tsx: the only page in the app with no control row, so the span line does the job the
-   control row does everywhere else - saying what the reader is looking at. Muted, because it is
-   a statement of scope rather than a heading. */
-.all-time-span {
-  margin: 0 0 var(--space-4); font-size: var(--font-size-sm); color: var(--text-muted);
+/* The Records page's tiles (RecordTile): as many across as `data-columns` says, the lines of a row's
+   tiles shared, so that one with a pace or a type does not push its own chart below its neighbours'.
+   Each line is a row of the grid, so what stands between two rows of tiles is theirs, not a gap. */
+.record-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--space-5); }
+.record-tiles[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.record-tiles[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.record-tiles[data-columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.record-tile { position: relative; display: grid; grid-row: span 6; grid-template-rows: subgrid; min-width: 0; }
+.record-tiles[data-of="day"] .record-tile { grid-row: span 5; }
+.record-tile-button {
+  display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); align-items: start; width: 100%;
+  padding: 0 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
 }
-.all-time-empty { margin: 0; font-size: var(--font-size-sm); color: var(--text-muted); }
-.record-list, .milestone-list { list-style: none; margin: 0; padding: 0; }
-/* Columns, not a row of flex children. Four tracks shared by both lists on this page - the metric
-   records add a fifth cell, their window, which spans all four beneath the rest. `display: contents`
-   on the row is what lets a cell in one row line up with the cell above it: the spans become items
-   of the list's own grid rather than of a grid per row, which is the only arrangement in which a
-   column exists at all.
-   Under 620px it reverts to the wrapping flex row below, where columns have no room to mean
-   anything. */
-.record-list { display: grid; grid-template-columns: minmax(7rem, 1fr) auto auto auto; }
-/* Subgrid, not `display: contents`. Both would align a cell with the cell above it, and contents
-   costs two things this row needs: a box to hang its own border on - which forced the separator
-   onto the cells, split by which list the row was in - and its standing with
-   grid-collapse.test.ts, which requires every `display: contents` wrapper to appear in the 900px
-   collapse rule. That requirement is right for the wrappers it was written for, which sit inside
-   `.grid` and hand their Card straight to it. This row is two levels below `.grid`, inside a grid
-   of its own, so `grid-column: span 12 !important` on its cells would stack the columns between
-   620px and 900px - the guard would have been satisfied and the layout wrong. */
-.record-row {
-  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline;
-  padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--font-size-sm);
+.record-tiles:last-child { margin-bottom: calc(-1 * var(--space-4)); }
+.record-tile-button:hover .record-tile-name, .record-tile-button[aria-expanded="true"] .record-tile-name { color: var(--accent-soft); }
+.record-tile-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.record-tile-name { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); }
+.record-new {
+  flex: none; margin-block: -2px; padding: 0 var(--space-2); border-radius: 999px; background: var(--accent-soft); color: var(--surface-card);
+  font-weight: var(--weight-bold); letter-spacing: 0; line-height: var(--leading-tight); text-transform: none;
 }
-.record-row:last-child { border-bottom: 0; }
-/* A session record opens the workout that set it, the whole row the target as an Activity list
-   row is (.session-row-link). The link takes the row's columns (a subgrid of the row's subgrid)
-   and its padding, so the hover surface and the focus ring cover the whole row. */
-.record-row-linked { padding: 0; }
-.record-row-link {
-  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline;
-  padding: var(--space-3) 0; color: inherit; text-decoration: none;
+.record-tile-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.record-tile-more, .record-tile-gain { font-size: var(--font-size-xs); color: var(--text-muted); }
+.record-tile-date { font-size: var(--font-size-xs); color: var(--text-primary); }
+.record-tile .mini-steps, .record-tile .day-bars { margin: var(--space-2) 0; }
+.record-tile .day-bars { margin-bottom: 0; }
+/* Its panel, at the side of the tile that keeps it on the page. */
+@media (width > 620px) {
+  .record-tile > .period-hero-panel { left: 0; right: auto; width: 24rem; }
+  .record-tiles[data-columns="2"] > .record-tile:nth-child(2n) > .period-hero-panel { left: auto; right: 0; }
 }
-.record-row-link:hover { background: var(--surface-hover); }
-.record-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (width > 900px) {
+  .record-tiles[data-columns="3"] > .record-tile:nth-child(3n) > .period-hero-panel,
+  .record-tiles[data-columns="4"] > .record-tile:nth-child(4n) > .period-hero-panel,
+  .record-tiles[data-columns="4"] > .record-tile:nth-child(4n + 3) > .period-hero-panel { left: auto; right: 0; }
+}
+@media (width > 900px) and (max-width: 1200px) {
+  .record-tiles[data-columns="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .record-tiles[data-columns="5"] > .record-tile:nth-child(3n) > .period-hero-panel { left: auto; right: 0; }
+}
+@media (width > 1200px) {
+  .record-tiles[data-columns="5"] > .record-tile:nth-child(5n) > .period-hero-panel,
+  .record-tiles[data-columns="5"] > .record-tile:nth-child(5n + 4) > .period-hero-panel { left: auto; right: 0; }
+}
+/* Two across under the grid's collapse, whatever the row had. */
+@media (max-width: 900px) {
+  .record-tiles[data-columns] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (width > 620px) and (max-width: 900px) {
+  .record-tiles[data-columns] > .record-tile:nth-child(2n) > .period-hero-panel { left: auto; right: 0; }
+}
+/* On a phone a workout's records are rows: what it is, when and by how much on the left, the figure on
+   the right. The best days stay tiles, the first across the card with its days and the rest without. */
+@media (max-width: 620px) {
+  .record-tiles[data-columns] { column-gap: var(--space-4); }
+  .record-tiles[data-of="session"] { grid-template-columns: minmax(0, 1fr); }
+  .record-tiles[data-of="session"] .record-tile { display: block; border-bottom: 1px solid var(--border-subtle); }
+  .record-tiles[data-of="session"] .record-tile:last-child { border-bottom: 0; }
+  .record-tiles[data-of="session"] .record-tile-button { padding: var(--space-2) 0; grid-template: auto auto auto / minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-3); }
+  .record-tiles[data-of="session"] .record-tile-name { grid-area: 1 / 1; justify-content: flex-start; }
+  .record-tiles[data-of="session"] .record-tile-value { grid-area: 1 / 2; text-align: end; }
+  .record-tiles[data-of="session"] .record-tile-date { grid-area: 2 / 1; }
+  .record-tiles[data-of="session"] .record-tile-more { grid-area: 2 / 2; text-align: end; }
+  .record-tiles[data-of="session"] .record-tile-gain { grid-area: 3 / 1 / auto / -1; }
+  .record-tiles[data-of="session"]:last-child { margin-bottom: 0; }
+  .record-tile .mini-steps { display: none; }
+  .record-tiles[data-of="day"] .record-tile:first-child { grid-column: 1 / -1; }
+  .record-tiles[data-of="day"] .record-tile:not(:first-child) :is(.record-tile-gain, .day-bars) { display: none; }
+  .records-more { min-height: 44px; margin-top: var(--space-3); }
+}
+
+/* The newest record: what it is beside how it came to be. The page's one coloured card. */
+.card:has(> .records-newest) { background: var(--surface-accent); border-color: var(--border-chosen); }
+.records-newest { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: var(--space-5); }
+.records-newest > :last-child { align-self: end; }
+.records-newest p { margin-bottom: 0; }
+.records-newest .dash-caption { color: var(--text-muted); }
+.records-newest-title { display: flex; align-items: center; margin: 0 0 var(--space-1); font-size: var(--font-size-md); font-weight: var(--weight-semibold); }
+.records-newest-title .card-label-icon { color: var(--chart-series); }
+.records-newest-title .card-label-icon svg { display: block; width: 24px; height: 24px; }
+.records-newest .dash-headline { margin-top: 0; }
+.records-newest strong, .records-eddington strong { color: var(--text-primary); }
+/* The fastest times against their distance, under the tiles that name them. */
+.records-pace { margin-top: var(--space-4); }
+.records-pace h3 { margin: 0; }
+.records-eddington { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--space-4); align-items: end; max-width: 44rem; }
+.records-eddington + .dash-caption { margin-top: var(--space-2); }
+.records-eddington .dash-headline { margin: 0; }
+.records-milestone { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; }
+.records-milestone:last-child { border-bottom: 0; }
+.records-milestone-date { flex: none; font-size: var(--font-size-xs); color: var(--text-muted); }
+@media (max-width: 620px) {
+  .records-newest, .records-eddington { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+}
+
+/* RecordPanel: the history, then the best three in columns. */
+.record-panel { container-type: inline-size; margin-top: var(--space-2); }
+.record-panel .record-panel-label { margin: var(--space-3) 0 0; }
+.record-top { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; column-gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.record-top li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); }
+.record-top li:last-child { border-bottom: 0; }
+.record-top-rank, .record-top-date { font-size: var(--font-size-xs); color: var(--text-muted); }
+.record-top-value { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.record-top .card-link { margin: 0; }
+/* In the narrowest sheet a long value needs the date's room, so the date goes under it. */
+@container (max-width: 330px) {
+  .record-top { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+  .record-top-date { grid-area: 2 / 2; }
+  .record-top .card-link { grid-area: 1 / 3 / span 2; align-self: center; }
+}
+.record-panel-basis { margin-top: var(--space-2); }
+
+/* A record's small charts (MiniSteps, DayBars). Their dots reach over the edge at the first and last day. */
+.mini-steps, .day-bars { display: block; overflow: visible; }
+.mini-steps-area { fill: var(--chart-series); opacity: .13; }
+.mini-steps-level, .mini-steps-rise { stroke: var(--chart-series); stroke-width: 2; stroke-linecap: round; }
+.mini-steps-dot { fill: var(--surface-card); stroke: var(--chart-series); stroke-width: 2; }
+.mini-steps-record { fill: var(--chart-series); stroke: var(--surface-card); stroke-width: 2; }
+.day-bars-rest { fill: var(--chart-series); opacity: .28; }
+.day-bars-record { stroke: var(--chart-series); stroke-width: 3; }
+.day-bars-dot { fill: var(--chart-series); }
+
 /* A Records card's category glyph, before the label in its heading, at the label's small size. */
 .card-label-icon { vertical-align: middle; margin-right: var(--space-2); }
 .card-label-icon svg { width: 14px; height: 14px; }
-.record-metric { min-width: 0; }
-.record-value, .record-date, .record-source { padding-left: var(--space-4); }
-/* The window is the row's second line: it cannot be folded into one footnote per card, because
-   these spans genuinely differ per metric - a metric's history can begin long after the archive's,
-   and M6c states each one for that reason. */
-.record-window { grid-column: 1 / -1; padding-top: var(--space-1); }
-/* The number is the point of the row, so it carries the weight and the tabular figures. Right
-   aligned so a column of them shares an edge: tabular figures equalise digit widths within a
-   string and can do nothing across strings of different lengths, which is exactly what this row
-   needed and never had. */
-.record-value {
-  text-align: right; font-weight: var(--weight-medium); font-variant-numeric: tabular-nums;
-}
-.record-source { text-align: right; min-width: 7rem; }
-.record-date, .record-window { color: var(--text-muted); }
-/* The device that set a record, and on a session row the activity it was. Both are quiet: the
-   number is the row's subject and these say where it came from. */
-.record-source { color: var(--text-faint); font-size: var(--font-size-xs); }
-.record-window { font-size: var(--font-size-xs); }
-.eddington-value {
-  margin: 0; font-size: var(--font-size-xl); font-weight: var(--weight-medium);
-  font-variant-numeric: tabular-nums;
-}
-.eddington-meaning { margin: var(--space-1) 0 0; font-size: var(--font-size-sm); }
-.eddington-window {
-  margin: var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--text-muted);
-}
-.milestone {
-  display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3);
-  padding: var(--space-2) 0; font-size: var(--font-size-sm);
-}
-.milestone-date { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 7rem; }
-.milestone-label { color: var(--text-primary); }
 /* The year-over-year comparison: the toggle in the control row, pressed like a range button when on. */
 .compare-toggle { font-size: var(--font-size-xs); color: var(--text-secondary); }
 .compare-toggle[aria-pressed='true'] { background: var(--surface-inset); color: var(--text-primary); border-color: var(--accent); }
@@ -1930,8 +1979,7 @@ button.week-bar-slot { cursor: pointer; }
 /* Columns shared by every row, not four tracks per row. A grid on the row alone aligns nothing:
    each row becomes its own grid, so a row with two buttons puts its state label in a different
    place from the row above it with one - which is what a cell lining up with the cell above it
-   actually requires. The list owns the tracks and each row is a subgrid of them, exactly as
-   .record-list and .record-row do one card up, including why subgrid rather than
+   actually requires. The list owns the tracks and each row is a subgrid of them, rather than
    `display: contents` (the row needs a box to hang its own separator on). */
 .member-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(8rem, auto) minmax(0, 1fr) auto auto; }
 /* Tracks, not a flex line with the name on one edge and the state on the other. At card width
@@ -2079,7 +2127,7 @@ button.week-bar-slot { cursor: pointer; }
 .today-workouts { min-width: 0; }
 
 /* NightRow.tsx: a night in the Sleep page's list (M10b; M8c's list before it), one row per night
-   with the date as its first column; the rows' own bottom borders separate them, as .record-row's do.
+   with the date as its first column; the rows' own bottom borders separate them.
    HealthEvents.tsx's rows are the same without a link, so the row itself keeps whole in the expanded columns. */
 .night-row-date { color: var(--text-secondary); font-weight: var(--weight-medium); min-width: 6.5rem; }
 .night-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; }
@@ -2344,36 +2392,7 @@ button.week-bar-slot { cursor: pointer; }
    defaults to a min-width of auto, so one long label ("3 maanden") would push its column past its
    share and take the row with it, whatever the column template says. */
 @media (max-width: 620px) {
-  /* Columns need width to mean anything, and at 375px there is none to give: four tracks would
-     each be a few characters wide and the alignment they exist for would cost more than it buys.
-     So the record rows go back to the wrapping flex row they were before, which is what a phone
-     wants anyway. The border returns to the row, which has a box of its own again here.
-
-     This block rather than the earlier 620px block above: `.record-list { display: grid }` sits
-     between the two, and at equal specificity the later rule wins. Put in the earlier block these
-     overrides lost to it, the grid stayed on at 375px with half its rules overridden, and the
-     value and the date drew on top of each other. */
-  .record-list { display: block; }
-  .record-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
-  .record-row > *, .record-window { padding: 0; }
-  .record-value, .record-source { text-align: left; min-width: 0; }
-  /* The metric keeps the width it had before the columns existed. Without it the name shrinks to
-     its longest word and the cells after it are squeezed until "13 jun 2026" breaks across three
-     lines - which is exactly what handing this rule over to the grid's own track did here. */
-  .record-metric { min-width: 9rem; }
-  /* A date is one thing and reads as one. Broken, it stacks a month and a year under a day and
-     reads as three separate figures. */
-  .record-date { white-space: nowrap; }
-  .record-window { flex-basis: 100%; }
-  /* A linked row wraps the same way, its link now the flex row and holding the padding. */
-  .record-row-linked > .record-row-link {
-    display: flex; flex-wrap: wrap; flex-basis: 100%; gap: var(--space-1) var(--space-3);
-    padding: var(--space-3) 0;
-  }
-  .record-row-link > * { padding: 0; }
-
-  /* Four columns need width to mean anything, and at 375px there is none to give - the same
-     ruling the record rows take one block up. Back to the wrapping flex line this row was before
+  /* Four columns need width to mean anything, and at 375px there is none to give. Back to the wrapping flex line this row was before
      the columns existed, which is what a phone wants anyway: each part as wide as its content,
      wrapping when the row runs out. */
   .member-list { display: block; }
@@ -2447,7 +2466,7 @@ button.week-bar-slot { cursor: pointer; }
      them, so a mis-tap did not miss, it navigated to the neighbour. The check now sweeps the
      drawer open as well as closed, which is what turned this from an argument into a failure. */
   .button, .icon-button, .chart-table-toggle, .chart-annotate, .card-link,
-  .session-row-link, .night-row-link, .record-row-link, .date-picker, .input, .rail-item, .rail-person,
+  .session-row-link, .night-row-link, .date-picker, .input, .rail-item, .rail-person,
   .source-order-list button, .log-face, .log-chip, .log-edit-item {
     min-height: 44px;
   }

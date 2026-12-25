@@ -12,7 +12,27 @@ import type { ExerciseCategory } from '@haelan/core/exercise-category'
 
 export interface AllTimeSpan { from: string, to: string, days: number }
 
-export interface MetricRecord {
+/** A value on its day, in whole printed units: whole seconds, metres, kcal, steps. */
+export interface RecordMark { localDate: string, value: number }
+export interface WorkoutMark extends RecordMark { sessionId: string }
+
+/** How a record grew. The server decides all of it; the page only words and draws it. */
+export interface RecordStory<M extends RecordMark> {
+  /** Every value better than all before it, oldest first. Never empty: the last one is the record. */
+  history: M[]
+  /** One to three, best first; the first is the record. */
+  top: M[]
+  /** What the record is compared with: the best that stood a month before it. Null for a first value. */
+  before: M | null
+  /** Whether the gain on `before` is large enough to be news. */
+  clear: boolean
+  isNew: boolean
+}
+
+/** A record's days as bars, `size` days in each, the record in the bar at index `record`. Never empty. */
+export interface RecordBars { size: number, values: number[], record: number }
+
+export interface MetricRecord extends RecordStory<RecordMark> {
   metric: string
   tier: 'merged' | 'provider'
   localDate: string
@@ -22,18 +42,15 @@ export interface MetricRecord {
   days: number
   /** The device behind the record day, or null when no single one can be named. */
   sourceName: string | null
-  /**
-   * Set when `sourceName` is a default name, for sourceLabel to say it locally. Optional
-   * because the demo's captured responses predate it until they are next regenerated, and a
-   * missing one just means the server's English `sourceName` is printed as sent.
-   */
-  sourceDefaultName?: DefaultName | null
+  /** Set when `sourceName` is a default name, for sourceLabel to say it locally. */
+  sourceDefaultName: DefaultName | null
+  bars: RecordBars
 }
 
 /** sessionRecords.ts's SessionRecordKind: `fastest-${key}` over EFFORT_DISTANCES_BY_CATEGORY's keys. */
 export type SessionRecordKind = 'longest' | 'furthest' | 'most-climb' | `fastest-${string}`
 
-export interface SessionRecord {
+export interface SessionRecordStory extends RecordStory<WorkoutMark> {
   /** The category the record is held in (exerciseCategory.ts): a ride never holds a run's record. */
   category: ExerciseCategory
   kind: SessionRecordKind
@@ -44,21 +61,41 @@ export interface SessionRecord {
   value: number
 }
 
+/** The record the page leads with. It always names an entry of `records` or `sessionRecords`. */
+export type NewestRecord =
+  | { of: 'day', metric: string }
+  | { of: 'session', category: ExerciseCategory, kind: SessionRecordKind }
+
 export interface Milestone {
-  kind: 'record' | 'count' | 'first' | 'run'
+  kind: 'count' | 'first' | 'run'
   localDate: string
   metric?: string
   count?: number
   days?: number
 }
 
+export interface Eddington {
+  /** Can be 0, before the first day of a thousand steps. */
+  e: number
+  /** The step history's own window, not the span's. */
+  from: string
+  days: number
+  /** The days still needed for `e + 1`. */
+  nextNeeds: number
+  /** The busiest days' steps, highest first: twice `e` of them, at most 40. */
+  busiest: number[]
+}
+
 export interface AllTime {
   span: AllTimeSpan
   records: MetricRecord[]
   /** Only the session records the sessions actually support; may be empty. */
-  sessionRecords: SessionRecord[]
-  /** `from` and `days` are the step history's own window, not the span's. Null without steps. */
-  eddington: { e: number, from: string, days: number } | null
+  sessionRecords: SessionRecordStory[]
+  /** Null while no record has clearly beaten another. */
+  newest: NewestRecord | null
+  /** Null without steps. */
+  eddington: Eddington | null
+  /** Oldest first. */
   milestones: Milestone[]
 }
 

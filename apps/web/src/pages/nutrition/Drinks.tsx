@@ -55,7 +55,7 @@ export function Drinks({ data, overrides, span, onOpen, panel, today }: {
   }, [drinks])
   const label = t('nutrition.period.drinks.label')
   const todayRow = drinksToday !== null && (
-    <PanelRow localDate={date} onOpen={today.onOpen} onClose={today.onClose} panel={today.isOpen ? panel : null}>
+    <PanelRow id={date} onOpen={today.onOpen} onClose={today.onClose} panel={today.isOpen ? panel : null}>
       <span className="night-row-date">{formatWeekdayDate(date, language)}</span>
       {drinksToday.milliliters !== null && (
         <span className="night-row-duration food-log-kcal">{formatFigureValue(DRUNK, drinksToday.milliliters, language, t)}</span>

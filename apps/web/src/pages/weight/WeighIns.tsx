@@ -45,7 +45,7 @@ export function WeighIns({ weighIns, range, span, expanded, onToggle, openDate, 
       <p className="dash-caption night-list-caption">{t('weight.period.weighIns.caption')}</p>
       <ExpandableList items={weighIns} keyOf={keyOf} expanded={expanded} onToggle={onToggle} showAll={showAll}
         render={(reading) => (
-          <PanelRow localDate={reading.localDate} onOpen={onOpen} onClose={onClose}
+          <PanelRow id={reading.localDate} onOpen={onOpen} onClose={onClose}
             panel={reading.localDate === openDate ? panel : null}>
             <WeighInCells reading={reading} />
           </PanelRow>

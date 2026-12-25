@@ -86,16 +86,28 @@ export function trimGlance(captured: Glance, firstDay: string): Glance {
 }
 
 /**
+ * A captured glance of a day before the slice, which only a record on the Records page opens: a best
+ * day can lie months before the window. Its own figures, and no arrow or dot to a day around it.
+ */
+export function islandGlance(captured: Glance, day: string): Glance {
+  const glance = trimGlance(captured, day)
+  glance.nav = { ...glance.nav, next: null }
+  return glance
+}
+
+/**
  * Rewrites the captured glances and calendars in place so the demo's archive begins on `firstDay`:
  * no glance steps back past it or offers a dot before it, every calendar names it as the first day
  * and lists no day before it, and a calendar month wholly before it is dropped, since the calendar
- * never pages back past the first day's own month.
+ * never pages back past the first day's own month. A best day before it stands alone (islandGlance).
  */
 export function sliceToFirstDay(recorded: Map<string, unknown>, firstDay: string): void {
   for (const [url, body] of [...recorded]) {
     const [path = '', search = ''] = url.split('?')
     if (GLANCE.test(path)) {
-      recorded.set(url, trimGlance(body as Glance, firstDay))
+      const day = new URLSearchParams(search).get('day')
+      const alone = day !== null && day < firstDay
+      recorded.set(url, alone ? islandGlance(body as Glance, day) : trimGlance(body as Glance, firstDay))
     } else if (CALENDAR.test(path)) {
       const month = new URLSearchParams(search).get('month')
       if (month !== null && month < firstDay.slice(0, 7)) {
@@ -199,8 +211,8 @@ export function unreachableRouteWorkouts(recorded: ReadonlyMap<string, unknown>)
 const ALL_TIME = /^\/api\/v1\/p\/[^/]+\/all-time$/
 
 /**
- * Every workout a captured Records page links to (each `sessionRecords` row opens the workout that
- * set it) whose page the demo cannot open: no recorded `/workout/:id` or `/sessions/:id`, the two
+ * Every workout a captured Records page links to (a record of a workout opens on its 3 best, each
+ * with a link to its workout) whose page the demo cannot open: no recorded `/workout/:id` or `/sessions/:id`, the two
  * reads WorkoutDetail makes. A record can be set months before anything the sweep mounts, so the
  * recorder mounts these after it. Each entry is the missing id; `from` is the Records read.
  */
@@ -210,7 +222,7 @@ export function unreachableRecordWorkouts(recorded: ReadonlyMap<string, unknown>
     const [path = ''] = url.split('?')
     if (!ALL_TIME.test(path)) continue
     const base = path.slice(0, -'/all-time'.length)
-    for (const { sessionId } of (body as { sessionRecords: { sessionId: string }[] }).sessionRecords) {
+    for (const { sessionId } of (body as RecordCards).sessionRecords.flatMap((record) => record.top)) {
       const id = encodeURIComponent(sessionId)
       const opens = recorded.has(`${base}/workout/${id}`) && recorded.has(`${base}/sessions/${id}`)
       if (!opens) missing.set(sessionId, url)
@@ -218,6 +230,29 @@ export function unreachableRecordWorkouts(recorded: ReadonlyMap<string, unknown>
   }
   return [...missing].map(([id, from]) => ({ id, from })).sort((a, b) => a.id.localeCompare(b.id))
 }
+
+/** Every day a captured Records page links to: the 3 best days of each day record, oldest first. */
+export function recordDays(recorded: ReadonlyMap<string, unknown>): string[] {
+  const days = new Set<string>()
+  for (const [url, body] of recorded) {
+    if (!ALL_TIME.test(url.split('?')[0] ?? '')) continue
+    for (const { localDate } of (body as RecordCards).records.flatMap((record) => record.top)) days.add(localDate)
+  }
+  return [...days].sort()
+}
+
+/** Those days with no captured glance to open. `today` opens the plain `/glance`, as in unreachableDays. */
+export function unreachableRecordDays(recorded: ReadonlyMap<string, unknown>, today: string): string[] {
+  const glances = new Set<string>()
+  for (const url of recorded.keys()) {
+    const [path = '', search = ''] = url.split('?')
+    if (GLANCE.test(path)) glances.add(new URLSearchParams(search).get('day') ?? today)
+  }
+  return recordDays(recorded).filter((day) => !glances.has(day))
+}
+
+/** The fields of a Records read the functions above follow. */
+interface RecordCards { records: { top: { localDate: string }[] }[], sessionRecords: { top: { sessionId: string }[] }[] }
 
 const NUTRITION_PERIOD = /^\/api\/v1\/p\/[^/]+\/nutrition\/period$/
 

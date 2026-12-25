@@ -104,7 +104,7 @@ export function WorkoutEfforts({ page, span }: { page: WorkoutPageData, span: 6 
         <p key={row.key} className="workout-hero-line">{`${MARK} ${bestLine(row)}`}</p>
       ))}
       <p className="dash-caption workout-compared-footnote">{footnote}</p>
-      <Link to="/records" className="card-link">{t('activity.workout.page.efforts.view')}</Link>
+      <Link to={`/records#${exerciseCategory(page.exerciseType)}`} className="card-link">{t('activity.workout.page.efforts.view')}</Link>
     </Card>
   )
 }
