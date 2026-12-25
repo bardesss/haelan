@@ -107,7 +107,7 @@ export function RecordSteps({ history, lower, today, label, format, height }: Pr
         formatter: (params) => {
           const index = (Array.isArray(params) ? params[0] : params)?.dataIndex
           const mark = index === undefined ? undefined : marks[index]
-          return mark === undefined ? '' : `${tip`${formatLocalDate(mark.localDate, language)}`}<br/>${tip`${print(mark.value)}`}`
+          return mark === undefined ? '' : tip`${formatLocalDate(mark.localDate, language)}<br/>${print(mark.value)}`
         },
       },
       xAxis: { type: 'value' as const, min: start, max: end, splitLine: { show: false }, axisTick: { show: false },

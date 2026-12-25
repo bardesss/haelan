@@ -1844,7 +1844,7 @@ button.week-bar-slot { cursor: pointer; }
 .record-tile-name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .record-new {
   flex: none; padding: 0 var(--space-2); border-radius: 999px; background: var(--accent-soft); color: var(--surface-card);
-  font-weight: var(--weight-bold); letter-spacing: 0; line-height: 16px; text-transform: none;
+  font-weight: var(--weight-bold); letter-spacing: 0; line-height: var(--leading-tight); text-transform: none;
 }
 .record-tile-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .record-tile-more, .record-tile-gain { font-size: var(--font-size-xs); color: var(--text-muted); }
