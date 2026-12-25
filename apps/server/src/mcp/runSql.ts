@@ -51,6 +51,9 @@ type ChildReply =
   | { kind: 'ok', columns: string[], rows: unknown[][], truncated: boolean, textTruncated: boolean }
   | { kind: 'error', name: string, message: string, code: string | null }
 
+/** Sent before the query runs, so that a deadline can tell a slow query from a slow start. */
+type ChildMessage = { kind: 'running' } | ChildReply
+
 /**
  * One at a time, per instance.
  *
@@ -134,6 +137,7 @@ export async function runSql(
         // since every real result crosses the 'ipc' channel below instead.
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       })
+      let running = false
       const timer = setTimeout(() => {
         // Unlike the worker_threads version, this actually lands close to now rather than
         // whenever a native call happens to return: measured at single-digit milliseconds for
@@ -142,9 +146,11 @@ export async function runSql(
         // cleanup, for the same reasons it always did.
         // Rejected first: a kill that fails emits 'error' before it returns, and the caller should
         // still read this sentence.
-        reject(new ConfigError(
-          `that query did not finish within ${SQL_DEADLINE_MS / 1000} seconds. Narrow it - add a WHERE clause, or aggregate over fewer rows.`,
-        ))
+        const seconds = SQL_DEADLINE_MS / 1000
+        reject(new ConfigError(running
+          ? `that query did not finish within ${seconds} seconds. Narrow it - add a WHERE clause, or aggregate over fewer rows.`
+          // The deadline includes starting the process. No narrower query would have helped here.
+          : `the server was too busy to start that query within ${seconds} seconds. Try again in a moment.`))
         child?.kill()
       }, SQL_DEADLINE_MS)
       timer.unref?.()
@@ -155,7 +161,10 @@ export async function runSql(
       // message leaves a window in which a caller's own next query is refused as busy,
       // milliseconds after the previous one returned to it.
       let reply: ChildReply | undefined
-      child.on('message', (message: ChildReply) => { reply = message })
+      child.on('message', (message: ChildMessage) => {
+        if (message.kind === 'running') running = true
+        else reply = message
+      })
       // A forked child's own 'error' event is not the equivalent of a worker's: it fires only for
       // a spawn, kill or send failure, never for an uncaught exception in the child's code -
       // sqlWorker.ts now catches everything itself and always sends a reply for exactly that

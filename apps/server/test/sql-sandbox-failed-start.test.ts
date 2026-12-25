@@ -91,6 +91,27 @@ describe('a child process that cannot start', () => {
   })
 })
 
+describe('a query that has not started by the deadline', () => {
+  it('is put down to a busy server, not to the query', async () => {
+    // The child is real and simply not given its query yet, which is where a slow start leaves it.
+    const { fork } = await vi.importActual<typeof childProcess>('node:child_process')
+    vi.mocked(childProcess.fork).mockImplementationOnce(((...args: Parameters<typeof fork>) => {
+      const child = fork(...args)
+      child.send = () => true
+      return child
+    }) as typeof fork)
+    const late = query()
+    vi.advanceTimersByTime(SQL_DEADLINE_MS)
+    await expect(late.result).rejects.toThrow(
+      /^\[config\] the server was too busy to start that query within 5 seconds\. Try again in a moment\.$/,
+    )
+    await stopLeftBehind()
+    expect(existsSync(dirname(late.path))).toBe(false)
+    holdDeadline()
+    expect((await query().result).rows).toEqual([[1]])
+  })
+})
+
 describe('a child process that starts and never gets its query', () => {
   it('is stopped at the deadline, so the next query can run', async () => {
     withRealDeadline()

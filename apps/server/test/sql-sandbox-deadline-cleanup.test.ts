@@ -4,8 +4,8 @@ import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PersonQuery, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
-import { runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
-import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, withRealDeadline } from './sqlSandboxLoad.ts'
+import { SQL_DEADLINE_MS, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, untilRunning, withRealDeadline } from './sqlSandboxLoad.ts'
 
 vi.mock('node:child_process', async (original) => {
   const real = await original<typeof childProcess>()
@@ -70,21 +70,24 @@ describe('the deadline, and the file it leaves behind', () => {
     // rejection fired, not seconds. The poll loop below is sized to comfortably outlast that on a
     // slow CI machine without reintroducing the old multi-second wait as this test's normal
     // runtime.
-    withRealDeadline()
     const projection = makeProjectionDir()
     alice.writeProjection(projection.path)
-    const started = Date.now()
-    await expect(runSql({
+    const query = runSql({
       projectionPath: projection.path,
       sql: 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < 60000000) SELECT count(*) FROM c',
       cleanup: projection.remove,
-    })).rejects.toThrow(/did not finish within/)
+    })
+    await untilRunning()
+    vi.advanceTimersByTime(SQL_DEADLINE_MS)
+    const started = Date.now()
+    await expect(query).rejects.toThrow(/did not finish within/)
+    withRealDeadline()
 
     const dir = dirname(projection.path)
     const pollDeadline = started + 15_000
     while (existsSync(dir)) {
       if (Date.now() > pollDeadline) {
-        throw new Error(`projection directory still present 15s after the query started: ${dir}`)
+        throw new Error(`projection directory still present 15s after the deadline: ${dir}`)
       }
       await new Promise((resolve) => setTimeout(resolve, 50))
     }

@@ -1,14 +1,14 @@
 import { fork } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 
 /**
  * Keeps the sql_query sandbox tests about the sandbox rather than about how busy the machine is.
  *
  * SQL_DEADLINE_MS is wall-clock time and starts before the child process does. That is right for a
  * caller, who waits just as long either way, but on a loaded machine `SELECT 1` can spend all of it
- * on starting Node. So the deadline only runs in the tests that are about it (`withRealDeadline`).
+ * on starting Node. So it is held back, and a test that is about it says when it has passed.
  *
  * A file that uses this mocks `node:child_process` with a `fork` that is `vi.fn(real.fork)`.
  */
@@ -23,6 +23,13 @@ export function holdDeadline(): void {
 
 export function withRealDeadline(): void {
   vi.useRealTimers()
+}
+
+/** Until the query sent last is with SQLite, so that a deadline from here on is about the query itself. */
+export async function untilRunning(): Promise<void> {
+  const child = vi.mocked(fork).mock.results.at(-1)!.value as ChildProcess
+  const [first] = await once(child, 'message') as [unknown]
+  expect(first).toEqual({ kind: 'running' })
 }
 
 /**
