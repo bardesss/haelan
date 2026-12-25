@@ -2,7 +2,8 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
-import { describe, it, expect, afterAll } from 'vitest'
+import { describe, it, expect, afterAll, beforeEach } from 'vitest'
+import { bash, needsBash } from './bash.ts'
 
 // Merging an Android release pull request starts release.yml and android-tag.yml on the same push.
 // For android-v0.12.1, release-please listed the tags at 15:58:08 and the tag was created at
@@ -96,7 +97,7 @@ async function runWait(repo: Repository) {
     }
     . ./step.sh
   `)
-  const child = spawn('bash', ['-e', 'harness.sh'], {
+  const child = spawn(bash(), ['-e', 'harness.sh'], {
     cwd: dir,
     env: {
       ...process.env,
@@ -115,7 +116,7 @@ async function runWait(repo: Repository) {
   let log = ''
   child.stdout.on('data', (chunk) => { log += chunk })
   child.stderr.on('data', (chunk) => { log += chunk })
-  // Rejects when bash is not on PATH, without which these tests mean nothing.
+  // Rejects when bash does not start, without which these tests mean nothing.
   const status = await new Promise<number | null>((resolve, reject) => {
     child.on('error', reject)
     child.on('close', resolve)
@@ -136,10 +137,7 @@ const expectedTags = Object.entries(config.packages)
 const present = Object.fromEntries(expectedTags.map((tag) => [tag, 0]))
 
 describe.concurrent('the wait for tags release-please does not create', () => {
-  it('has a tag to wait for', () => {
-    expect(expectedTags.length, 'no package sets skip-github-release; is the wait still needed?').toBeGreaterThan(0)
-    expect(expectedTags).toContain(`android-v${manifest['apps/android']}`)
-  })
+  beforeEach(needsBash)
 
   it('goes on at once when every tag is there', async () => {
     expect(await runWait({ tags: present })).toMatchObject({ status: 0, ready: true, waits: 0 })
@@ -207,6 +205,11 @@ describe.concurrent('the wait for tags release-please does not create', () => {
 })
 
 describe('the wait step in release.yml', () => {
+  it('has a tag to wait for', () => {
+    expect(expectedTags.length, 'no package sets skip-github-release; is the wait still needed?').toBeGreaterThan(0)
+    expect(expectedTags).toContain(`android-v${manifest['apps/android']}`)
+  })
+
   it('sits between cutting the release and proposing the next one', () => {
     const at = (label: string) => yaml.indexOf(`- name: ${label}\n`)
     expect(at(CUT)).toBeGreaterThan(-1)
