@@ -22,6 +22,10 @@ describe('local day attribution', () => {
     expect(localHourOf(utcMs, AMSTERDAM_WINTER)).toBe(0)
   })
 
+  it('writes a year before 1000 in four digits, so dates still sort as text', () => {
+    expect(localDateOf(Date.parse('0202-09-26T10:00:00Z'), 0)).toBe('0202-09-26')
+  })
+
   it('handles a negative offset without rolling the wrong way', () => {
     const utcMs = Date.UTC(2026, 7, 22, 2, 0)
     expect(localDateOf(utcMs, -300)).toBe('2026-08-21')
