@@ -4,10 +4,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { PersonQuery, createTestDatabase, seedPerson, schema, ConfigError, DATABASE_FILENAME } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
-import { SQL_ROW_CAP, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SQL_DEADLINE_MS, SQL_ROW_CAP, runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
 import { PRAGMA_REFUSAL } from '../src/mcp/contract.ts'
 import { seedToolData } from './mcp-fixtures.ts'
-import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, withRealDeadline } from './sqlSandboxLoad.ts'
+import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, untilRunning } from './sqlSandboxLoad.ts'
 
 vi.mock('node:child_process', async (original) => {
   const real = await original<typeof childProcess>()
@@ -265,13 +265,21 @@ describe('the deadline', () => {
     // the native call in single-digit milliseconds, not minutes. The bound stays the same size
     // anyway, because it still has to outlast 5 seconds to exercise the deadline at all; it no
     // longer has to be kept small for the sandbox's own sake.
-    withRealDeadline()
     const query = run('WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < 60000000) SELECT count(*) FROM c')
-    let ticks = 0
-    const timer = setInterval(() => { ticks += 1 }, 100)
-    await expect(query).rejects.toThrow(/did not finish within/)
-    clearInterval(timer)
-    // A blocked event loop fires no timers at all. This is the assertion the child process is for.
-    expect(ticks).toBeGreaterThan(10)
+    let settled = false
+    query.catch(() => {}).finally(() => { settled = true })
+    await untilRunning()
+    // A blocked event loop fires no timers at all: getting past this is what the child process is for.
+    await new Promise<void>((resolve) => {
+      let ticks = 0
+      const timer = setInterval(() => { if (++ticks > 10) { clearInterval(timer); resolve() } }, 100)
+    })
+    vi.advanceTimersByTime(SQL_DEADLINE_MS - 1)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(settled).toBe(false)
+    vi.advanceTimersByTime(1)
+    await expect(query).rejects.toThrow(
+      /^\[config\] that query did not finish within 5 seconds\. Narrow it - add a WHERE clause, or aggregate over fewer rows\.$/,
+    )
   })
 })
