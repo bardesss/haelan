@@ -31,7 +31,7 @@ import { CHART_VARS } from '../../apps/web/src/charts/tokens.js'
 import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -299,6 +299,8 @@ describe('the capture sweep', () => {
 
     // A bar of Nutrition on 3 months and Year is a week, and its panel links to that week's own page.
     for (const path of unreachableNutritionWeeks(server.recorded)) await mount(path)
+    // And the 3 best weeks and months on Records each link to Activity on it.
+    for (const path of unreachableRecordPeriods(server.recorded)) await mount(path)
 
     // The foods of a day, which Nutrition reads only once its panel is opened: every day the periods
     // above can open, for each source they were read with. Fetched directly, since a mount per day
@@ -456,6 +458,7 @@ describe('the capture sweep', () => {
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])
+    expect(unreachableRecordPeriods(server.recorded), 'weeks and months a record links to that the demo cannot open').toEqual([])
     expect(unreachableNutritionDays(server.recorded), 'days Nutrition opens that the demo cannot answer').toEqual([])
     expect(unreachableNutritionWeeks(server.recorded), 'weeks Nutrition links to that the demo cannot open').toEqual([])
     // Without a week to link to, the line above would pass over nothing.

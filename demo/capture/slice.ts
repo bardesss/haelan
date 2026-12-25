@@ -251,8 +251,31 @@ export function unreachableRecordDays(recorded: ReadonlyMap<string, unknown>, to
   return recordDays(recorded).filter((day) => !glances.has(day))
 }
 
+/**
+ * The Activity page behind the "View week" or "View month" of every best week and month whose read
+ * (GET /activity/period, all sources) is not recorded, each once.
+ */
+export function unreachableRecordPeriods(recorded: ReadonlyMap<string, unknown>): string[] {
+  const missing = new Set<string>()
+  for (const [url, body] of recorded) {
+    const [path = ''] = url.split('?')
+    if (!ALL_TIME.test(path)) continue
+    const base = path.slice(0, -'/all-time'.length)
+    for (const { range, top } of (body as RecordCards).totals) {
+      for (const { from } of top) {
+        if (!recorded.has(`${base}/activity/period?anchor=${from}&range=${range}`)) missing.add(`/activity?range=${range}&on=${from}`)
+      }
+    }
+  }
+  return [...missing].sort()
+}
+
 /** The fields of a Records read the functions above follow. */
-interface RecordCards { records: { top: { localDate: string }[] }[], sessionRecords: { top: { sessionId: string }[] }[] }
+interface RecordCards {
+  records: { top: { localDate: string }[] }[]
+  sessionRecords: { top: { sessionId: string }[] }[]
+  totals: { range: string, top: { from: string }[] }[]
+}
 
 const NUTRITION_PERIOD = /^\/api\/v1\/p\/[^/]+\/nutrition\/period$/
 

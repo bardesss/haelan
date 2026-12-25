@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
+import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -260,6 +260,29 @@ describe('the best days', () => {
     sliceToFirstDay(recorded, '2026-08-20')
     expect(recorded.get(`${P}/glance?day=2026-01-09`)).toEqual(island)
     expect(unreachableDays(recorded, '2026-08-22')).toEqual([])
+  })
+})
+
+describe('unreachableRecordPeriods', () => {
+  const week = (from: string) => ({ from })
+  const allTime = { records: [], sessionRecords: [], totals: [
+    { range: 'week', top: [week('2026-08-10'), week('2025-12-22')] },
+    { range: 'week', top: [week('2025-12-22')] },
+    { range: 'month', top: [week('2026-08-01')] },
+  ] }
+
+  it('names a best week or month whose Activity page is not captured', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/all-time`, allTime],
+      [`${P}/activity/period?anchor=2026-08-10&range=week`, {}],
+      // The same first day, but another range and another source.
+      [`${P}/activity/period?anchor=2025-12-22&range=month`, {}],
+      [`${P}/activity/period?anchor=2026-08-01&range=month&source=abc`, {}],
+    ])
+    expect(unreachableRecordPeriods(recorded)).toEqual(['/activity?range=month&on=2026-08-01', '/activity?range=week&on=2025-12-22'])
+    recorded.set(`${P}/activity/period?anchor=2025-12-22&range=week`, {})
+    recorded.set(`${P}/activity/period?anchor=2026-08-01&range=month`, {})
+    expect(unreachableRecordPeriods(recorded)).toEqual([])
   })
 })
 
