@@ -30,7 +30,7 @@ for (const variable of CHART_VARS) document.documentElement.style.setProperty(va
  * without asking zrender to resolve a coordinate against a rendered SVG under happy-dom.
  */
 function chartStub() {
-  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }
+  return { on: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }
 }
 type ChartStub = ReturnType<typeof chartStub>
 const chartStubs: ChartStub[] = []
