@@ -40,6 +40,14 @@ describe('readDayLog', () => {
     expect(readDayLog(stores, { id: 'p1', quickLogPresets: ['Sauna', 'caffeine'] }, '2026-09-20', '2026-09-20').counts)
       .toEqual({ Sauna: 3, 'Cold plunge': 1 })
   })
+  it('counts chips named constructor and __proto__', () => {
+    const kinds = ['constructor', '__proto__']
+    for (const kind of [...kinds, ...kinds]) {
+      stores.events.add({ personId: 'p1', kind, startedAtMs: noon('2026-09-20'), startedAtOffsetMinutes: 120 })
+    }
+    const log = readDayLog(stores, { id: 'p1', quickLogPresets: kinds }, '2026-09-20', '2026-09-20')
+    expect(new Map(Object.entries(log.counts))).toEqual(new Map([['constructor', 2], ['__proto__', 2]]))
+  })
   it('leaves out a harvested Google recovery score, which nobody logged, and keeps the row', () => {
     stores.events.add({ personId: 'p1', kind: RECOVERY_HARVEST_EVENT_KIND, value: 52, startedAtMs: noon('2026-09-20'), startedAtOffsetMinutes: 120 })
     stores.events.add({ personId: 'p1', kind: 'sauna', startedAtMs: noon('2026-09-20'), startedAtOffsetMinutes: 120 })
