@@ -662,6 +662,30 @@ const ROUTES: readonly RouteCase[] = [
     ownNeedle: '2026-01-11',
     otherNeedle: '2026-01-22',
   },
+  // The Logbook page's two reads. Both dates are on or before the harness's today (2026-02-02),
+  // since the overview leaves later days out.
+  {
+    name: 'logbook overview',
+    template: '/api/v1/p/:personId/logbook/overview',
+    path: (p) => `/api/v1/p/${p}/logbook/overview`,
+    seedOwn: (h) => h.app.haelan.instance.events.add({
+      personId: 'p1', kind: 'own-event-ok', startedAtMs: h.clock.nowMs, startedAtOffsetMinutes: OFFSET_MINUTES,
+    }),
+    seedOther: (h, personId) => h.app.haelan.instance.events.add({
+      personId, kind: 'leaked-kind-999999', startedAtMs: h.clock.nowMs, startedAtOffsetMinutes: OFFSET_MINUTES,
+    }),
+    ownNeedle: 'own-event-ok',
+    otherNeedle: 'leaked-kind-999999',
+  },
+  {
+    name: 'logbook',
+    template: '/api/v1/p/:personId/logbook',
+    path: (p) => `/api/v1/p/${p}/logbook`,
+    seedOwn: (h) => h.app.haelan.instance.notes.put({ personId: 'p1', localDate: '2026-02-01', body: 'own-note-ok', nowMs: h.clock.nowMs }),
+    seedOther: (h, personId) => h.app.haelan.instance.notes.put({ personId, localDate: '2026-02-02', body: 'leaked-note-999999', nowMs: h.clock.nowMs }),
+    ownNeedle: 'own-note-ok',
+    otherNeedle: 'leaked-note-999999',
+  },
   // M10a: the two detail pages. NightPage.sourceId and WorkoutPage.sourceId carry the needle.
   {
     name: 'night/:localDate',

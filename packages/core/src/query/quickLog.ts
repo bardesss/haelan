@@ -1,11 +1,14 @@
 import { ConfigError } from '../errors.ts'
-import { RECOVERY_HARVEST_EVENT_KIND } from '../api/recoveryIndex.ts'
+import { dayLogOf } from '../api/logbook.ts'
+import type { DayLog } from '../api/logbook.ts'
 import { localMidnightMs, zoneOffsetMinutes } from '../sync/localDate.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { quickLogPresetsOf, type PersonRow } from '../store/people.ts'
 import type { EventStore } from '../store/events.ts'
 import type { NoteStore } from '../store/notes.ts'
 import type { MoodStore } from '../store/moods.ts'
+
+export type { DayLog } from '../api/logbook.ts'
 
 const HOUR_MS = 3_600_000
 const MINUTE_MS = 60_000
@@ -45,27 +48,6 @@ export function quickLogInstant(input: {
   return { startedAtMs, startedAtOffsetMinutes: zoneOffsetMinutes(startedAtMs, timeZone) }
 }
 
-/** What the log panel shows for one day. */
-export interface DayLog {
-  presets: string[]
-  mood: number | null
-  /**
-   * The day's events per kind, by local start date. Kinds that are not presets count too. An
-   * event counts under the preset whose name matches it ignoring case, the way preset names are
-   * kept unique, so a "sauna" event lights a "Sauna" chip; with no such preset it keeps its own
-   * spelling. A harvested Google recovery score is left out: nobody logged it
-   * (RECOVERY_HARVEST_EVENT_KIND's own comment).
-   */
-  counts: Record<string, number>
-  note: string | null
-  /**
-   * The person's today as the server computes it, whichever day this log is for. The browser's
-   * clock can disagree with it near midnight, and a glance for a past day names only that day, so
-   * this is the one place the web app can learn which day a tap may still go to.
-   */
-  today: string
-}
-
 /** `today` comes from the route, which knows the person's zone and the clock; core knows neither. */
 export function readDayLog(
   stores: { notes: NoteStore, events: EventStore, moods: MoodStore },
@@ -73,14 +55,10 @@ export function readDayLog(
   localDate: string,
   today: string,
 ): DayLog {
-  const presets = quickLogPresetsOf(person)
-  const presetByKey = new Map(presets.map((preset) => [preset.toLowerCase(), preset]))
-  const counts: Record<string, number> = {}
-  for (const event of stores.events.listFor(person.id, localDate, localDate)) {
-    if (event.kind === RECOVERY_HARVEST_EVENT_KIND) continue
-    const kind = presetByKey.get(event.kind.toLowerCase()) ?? event.kind
-    counts[kind] = (counts[kind] ?? 0) + 1
-  }
-  const note = stores.notes.listFor(person.id, localDate, localDate)[0]?.body ?? null
-  return { presets, mood: stores.moods.get(person.id, localDate), counts, note, today }
+  return dayLogOf({
+    presets: quickLogPresetsOf(person),
+    moods: stores.moods.listFor(person.id, localDate, localDate),
+    notes: stores.notes.listFor(person.id, localDate, localDate),
+    events: stores.events.listFor(person.id, localDate, localDate),
+  }, localDate, today)
 }

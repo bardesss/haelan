@@ -109,6 +109,7 @@ export class EventStore {
         note: row.note ?? null,
         localDate: localDateOf(row.startedAtMs, row.startedAtOffsetMinutes),
       }))
-      .filter((row) => row.localDate >= from && row.localDate <= to)
+      // A date in the year 10000 is a character longer, and sorts before 9999-12-31 as text.
+      .filter((row) => row.localDate.length === to.length && row.localDate >= from && row.localDate <= to)
   }
 }

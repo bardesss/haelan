@@ -236,6 +236,9 @@ export { coverageIsMeaningful } from './query/coverageSignal.ts'
 export { quickLogInstant, readDayLog } from './query/quickLog.ts'
 export type { DayLog } from './query/quickLog.ts'
 
+// The Logbook page: a person's whole log, for the rules in api/logbook.ts, which has its own subpath.
+export { readLogbookSource } from './query/logbook.ts'
+
 // M3b1. The rest of PersonQuery's readers: intraday samples, sleep nights, workout sessions and
 // the computed trend. Only the shapes they hand back are exported here, never the module level
 // readers themselves: those take a person id as a plain argument, and PersonQuery is the only

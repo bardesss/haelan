@@ -27,3 +27,12 @@ export function validatePresets(input: unknown): string[] {
     return kind
   })
 }
+
+/**
+ * The chip an event counts under: the one with the same name whatever its capitals, the way chip
+ * names are kept unique, or the event's own spelling when there is none.
+ */
+export function kindMatcher(presets: readonly string[]): (kind: string) => string {
+  const presetByKey = new Map(presets.map((preset) => [preset.toLowerCase(), preset]))
+  return (kind) => presetByKey.get(kind.toLowerCase()) ?? kind
+}

@@ -178,4 +178,11 @@ describe('EventStore', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]!.kind).toBe('at-boundary')
   })
+
+  // The widened window reaches past 9999-12-31, and '10000-01-01' sorts before it as text.
+  it('leaves out the first day of the year 10000, which no local date can name', () => {
+    events.add({ personId: 'p1', kind: 'typo', startedAtMs: Date.UTC(10000, 0, 1, 5), startedAtOffsetMinutes: 0 })
+    events.add({ personId: 'p1', kind: 'last', startedAtMs: Date.UTC(9999, 11, 31, 5), startedAtOffsetMinutes: 0 })
+    expect(events.listFor('p1', '0000-01-01', '9999-12-31').map((row) => row.kind)).toEqual(['last'])
+  })
 })

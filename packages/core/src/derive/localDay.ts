@@ -6,7 +6,9 @@ const pad = (n: number): string => String(n).padStart(2, '0')
 
 export function localDateOf(utcMs: number, tzOffsetMinutes: number): string {
   const shifted = new Date(utcMs + tzOffsetMinutes * 60_000)
-  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`
+  // Four digits always: dates are compared as text, and a mistyped year can be 202.
+  const year = String(shifted.getUTCFullYear()).padStart(4, '0')
+  return `${year}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`
 }
 
 export function localHourOf(utcMs: number, tzOffsetMinutes: number): number {
