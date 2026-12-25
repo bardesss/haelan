@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { schema } from '@haelan/core'
+import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -240,5 +241,18 @@ describe('GET /quick-log/day/:localDate', () => {
 
     const future = await get(harness, token, '/quick-log/day/2026-09-27')
     expect(future.statusCode).toBe(400)
+  })
+
+  it('leaves out a harvested Google recovery score, which GET /events still lists', async () => {
+    harness = await withServer(); harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    await req(harness, token, 'POST', '/quick-log', { kind: 'caffeine', day: '2026-09-26' })
+    harness.app.haelan.instance.events.add({
+      personId: 'p1', kind: RECOVERY_HARVEST_EVENT_KIND, value: 52, startedAtMs: NOW_MS, startedAtOffsetMinutes: 120,
+    })
+
+    expect((await get(harness, token, '/quick-log/day/2026-09-26')).json().counts).toEqual({ caffeine: 1 })
+    const { items } = (await get(harness, token, '/events?from=2026-09-26&to=2026-09-26')).json()
+    expect(items.map((e: { kind: string }) => e.kind).sort()).toEqual(['caffeine', RECOVERY_HARVEST_EVENT_KIND])
   })
 })

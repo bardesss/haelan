@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { DERIVATION_VERSION, insertSample, schema } from '@haelan/core'
+import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -480,9 +481,15 @@ describe('log on the glance', () => {
       headers: { authorization: `Bearer ${token}`, origin: 'http://localhost:4235', host: 'localhost:4235' },
       payload: { score: 5 },
     })
+    for (const kind of ['sauna', RECOVERY_HARVEST_EVENT_KIND]) {
+      harness.app.haelan.instance.events.add({
+        personId: 'p1', kind, startedAtMs: Date.parse('2026-08-18T10:00:00Z'), startedAtOffsetMinutes: 120,
+      })
+    }
 
     const body = (await get(harness, token, '/glance?day=2026-08-18')).json()
     expect(body.log.mood).toBe(5)
+    expect(body.log.counts).toEqual({ sauna: 1 })
     // The glance's own `today` names the day shown; only the log still carries the real today,
     // which is what the Log button needs to know where its › stops and which day a tap may go to.
     expect(body.today).toBe('2026-08-18')

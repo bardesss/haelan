@@ -1,7 +1,8 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { and, eq, gt, lte } from 'drizzle-orm'
-import { PersonQuery, createTestDatabase, seedPerson, schema, DERIVATION_VERSION, shiftLocalDate } from '@haelan/core'
+import { EventStore, PersonQuery, createTestDatabase, seedPerson, schema, DERIVATION_VERSION, shiftLocalDate } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
+import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { explainTool } from '../src/mcp/tools/explain.ts'
 import { insertSession } from './mcp-fixtures.ts'
 
@@ -238,6 +239,16 @@ describe('explain, kind day', () => {
     expect(answer.stoppedAt).toBe('loggedEvent')
     expect([...answer.evidence.eventIds!].sort()).toEqual(['e0', 'e1'])
     expect(answer.finding).not.toMatch(/sentinel|illness/)
+  })
+
+  it('does not take a harvested Google recovery score for a logged event', () => {
+    seed({ on: { rhr: 65 } })
+    new EventStore(test.db).add({
+      personId: 'robin', kind: RECOVERY_HARVEST_EVENT_KIND, value: 52, startedAtMs: Date.parse(`${D}T08:00:00Z`), startedAtOffsetMinutes: 0,
+    })
+    const answer = explain()
+    expect(answer.stoppedAt).toBe('noLivedFactor')
+    expect(answer.evidence.eventIds).toEqual([])
   })
 
   it('ends at noLivedFactor, naming what it looked at', () => {

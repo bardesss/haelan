@@ -5,6 +5,7 @@ import { NoteStore } from '../src/store/notes.ts'
 import { MoodStore } from '../src/store/moods.ts'
 import { readDayLog } from '../src/query/quickLog.ts'
 import { SEED_KINDS } from '../src/api/eventKinds.ts'
+import { RECOVERY_HARVEST_EVENT_KIND } from '../src/api/recoveryIndex.ts'
 
 let test: ReturnType<typeof createTestDatabase>
 let stores: { notes: NoteStore, events: EventStore, moods: MoodStore }
@@ -38,5 +39,11 @@ describe('readDayLog', () => {
     stores.events.add({ personId: 'p1', kind: 'Cold plunge', startedAtMs: noon('2026-09-20'), startedAtOffsetMinutes: 120 })
     expect(readDayLog(stores, { id: 'p1', quickLogPresets: ['Sauna', 'caffeine'] }, '2026-09-20', '2026-09-20').counts)
       .toEqual({ Sauna: 3, 'Cold plunge': 1 })
+  })
+  it('leaves out a harvested Google recovery score, which nobody logged, and keeps the row', () => {
+    stores.events.add({ personId: 'p1', kind: RECOVERY_HARVEST_EVENT_KIND, value: 52, startedAtMs: noon('2026-09-20'), startedAtOffsetMinutes: 120 })
+    stores.events.add({ personId: 'p1', kind: 'sauna', startedAtMs: noon('2026-09-20'), startedAtOffsetMinutes: 120 })
+    expect(readDayLog(stores, { id: 'p1', quickLogPresets: null }, '2026-09-20', '2026-09-20').counts).toEqual({ sauna: 1 })
+    expect(stores.events.listFor('p1', '2026-09-20', '2026-09-20')).toHaveLength(2)
   })
 })
