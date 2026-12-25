@@ -110,7 +110,9 @@ export function RecordSteps({ history, lower, today, label, format, height }: Pr
           return mark === undefined ? '' : `${tip`${formatLocalDate(mark.localDate, language)}`}<br/>${tip`${print(mark.value)}`}`
         },
       },
-      xAxis: { type: 'value' as const, min: start, max: end, splitLine: { show: false }, axisTick: { show: false }, ...base.labelledAxis },
+      xAxis: { type: 'value' as const, min: start, max: end, splitLine: { show: false }, axisTick: { show: false },
+        // Along the bottom, not across the chart where a value of 0 would be.
+        axisLabel: base.axisLabel, axisLine: { ...base.axisLine, onZero: false } },
       // Under the lowest step, room for its label; one value alone stands at seven tenths.
       yAxis: { type: 'value' as const, show: false, min: span === 0 ? low - 0.7 : low - span * 0.45, max: span === 0 ? low + 0.3 : low + span },
       series: [{

@@ -2,7 +2,6 @@ import { useCallback } from 'react'
 import type { EChartsOption } from 'echarts'
 import { useChart } from './useChart.js'
 import { chartBase, tip } from './base.js'
-import { zeroAxis } from './barAxis.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { formatNumber } from '../format.js'
@@ -19,6 +18,16 @@ type Props = {
 }
 
 const FAINT = 0.28
+const STEPS = [1, 2, 5]
+const MOST_LINES = 4
+
+/** A round step that puts at most four lines under `highest`. */
+function roundStep(highest: number): number {
+  for (let scale = 1; ; scale *= 10) {
+    const step = STEPS.map((each) => each * scale).find((each) => highest / each <= MOST_LINES)
+    if (step !== undefined) return step
+  }
+}
 
 /** The busiest days in order, those that make the number solid and the number itself across them. */
 export function BusiestDays({ values, e, label, height }: Props) {
@@ -29,7 +38,10 @@ export function BusiestDays({ values, e, label, height }: Props) {
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
     const compact = new Intl.NumberFormat(language, { notation: 'compact' })
-    const print = (value: number) => compact.format(value)
+    // Up to the busiest day and no further: the days are nearly alike, and an emptier plot would only make them lower.
+    const highest = Math.max(1, e * 1000, ...values)
+    const step = roundStep(highest)
+    const print = (value: number) => (value > 0 && value % step === 0 ? compact.format(value) : '')
     return {
       grid: base.grid({ left: 38, right: 0, top: 8, bottom: 6 }),
       tooltip: {
@@ -40,7 +52,7 @@ export function BusiestDays({ values, e, label, height }: Props) {
         },
       },
       xAxis: { type: 'category' as const, data: values.map((_, index) => String(index + 1)), ...base.hiddenAxis, axisLabel: { show: false } },
-      yAxis: { type: 'value' as const, splitLine: base.splitLine, ...zeroAxis(Math.max(0, ...values), height, print), axisLabel: { ...base.axisLabel, formatter: print } },
+      yAxis: { type: 'value' as const, splitLine: { ...base.splitLine, showMaxLine: false }, min: 0, max: highest, interval: step, axisLabel: { ...base.axisLabel, formatter: print } },
       series: [{
         type: 'bar' as const, barCategoryGap: '18%', itemStyle: { color: tokens.series, borderRadius: [2, 2, 0, 0] },
         data: values.map((value, index) => ({ value, itemStyle: { opacity: index < e ? 1 : FAINT } })),
@@ -50,7 +62,7 @@ export function BusiestDays({ values, e, label, height }: Props) {
         },
       }],
     }
-  }, [values, e, height, language, said])
+  }, [values, e, language, said])
 
   const { host, style } = useChart(build, height)
   return (

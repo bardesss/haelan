@@ -32,6 +32,7 @@ type Props = {
 
 const DOT = 14
 const WASH = 0.12
+const LABEL_ASIDE = 12
 /** A round step of the axis: seconds of a pace, or metres a second that make whole or half km/h. */
 const STEPS = { lower: [5, 10, 15, 30, 60, 120, 300, 600], higher: [0.5, 1, 2, 5, 10, 20].map((kmh) => kmh / 3.6) }
 const MOST_STEPS = 4
@@ -72,12 +73,11 @@ export function PaceByDistance({ points, faster, format, label, height, onOpen }
         },
       },
       xAxis: {
-        type: 'value' as const, min: places[0]! - side, max: places.at(-1)! + side, splitLine: { show: false }, axisTick: { show: false },
-        ...base.labelledAxis,
+        type: 'value' as const, min: places[0]! - side, max: places.at(-1)! + side, splitLine: { show: false }, axisTick: { show: false }, axisLine: { ...base.axisLine, onZero: false },
         axisLabel: { ...base.axisLabel, customValues: places, formatter: (place: number) => names.get(place) ?? '' },
       },
       yAxis: {
-        type: 'value' as const, splitLine: base.splitLine, ...rateAxis(points.map((point) => up(point.rate)), STEPS[faster]),
+        type: 'value' as const, ...base.hiddenAxis, splitLine: base.splitLine, ...rateAxis(points.map((point) => up(point.rate)), STEPS[faster]),
         axisLabel: { ...base.axisLabel, formatter: (value: number) => valueParts(formatRef.current(up(value))).number.trim() },
       },
       series: [{
@@ -85,7 +85,11 @@ export function PaceByDistance({ points, faster, format, label, height, onOpen }
         lineStyle: { color: tokens.series, width: 2.5 }, areaStyle: { color: tokens.series, opacity: WASH, origin: 'start' as const },
         itemStyle: { color: tokens.series, borderColor: tokens.surface, borderWidth: 2 },
         label: { show: true, position: 'top' as const, distance: 6, color: tokens.primary, fontWeight: 'bold' as const, fontSize: base.axisLabel.fontSize + 1 },
-        data: points.map((point, index) => ({ value: [places[index]!, up(point.rate)], label: { formatter: point.time } })),
+        // A line coming down from the left would cross its own label, so that one stands to the right of it.
+        data: points.map((point, index) => ({
+          value: [places[index]!, up(point.rate)],
+          label: { formatter: point.time, ...(index > 0 && index < points.length - 1 && up(points[index - 1]!.rate) > up(point.rate) && { offset: [LABEL_ASIDE, 0] }) },
+        })),
       }],
     }
     // `language` for the printed rates, which come through the ref.
