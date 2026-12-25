@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
-import { Notes } from '../src/pages/Notes.js'
+import { Logbook } from '../src/pages/Logbook.js'
 import type { StoredEvent, StoredNote } from '../src/data/useAnnotations.js'
 import { flush } from './flush.js'
 
@@ -66,7 +66,7 @@ function cells(row: HTMLTableRowElement): string[] {
 }
 
 /**
- * Answers every request Notes.tsx and the ControlRow it renders can issue: notes and events off
+ * Answers every request Logbook.tsx and the ControlRow it renders can issue: notes and events off
  * mutable lists, so a DELETE actually shrinks what the next GET answers rather than the stub
  * lying about what a real removal does underneath it (stubFetch in override-list.test.tsx holds
  * the same discipline for overrides); an always-empty overrides list, since useAnnotations fetches
@@ -116,7 +116,7 @@ function mockFetch(
   restoreFetch = () => { globalThis.fetch = original }
 }
 
-/** Mounts Notes inside a real I18nProvider (English) and a QueryClientProvider carrying a signed
+/** Mounts Logbook inside a real I18nProvider (English) and a QueryClientProvider carrying a signed
  * in session, the same shape override-list.test.tsx's own mount takes: a real fetch backed set of
  * queries and mutations only exists once the tree is mounted for real. Returns the QueryClient so
  * a test can wait on it with flush(). */
@@ -128,7 +128,7 @@ function mount(
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   })
   c.setQueryData(queryKeys.session(), PERSON)
-  act(() => { root?.render(<I18nProvider lng="en"><QueryClientProvider client={c}><Notes /></QueryClientProvider></I18nProvider>) })
+  act(() => { root?.render(<I18nProvider lng="en"><QueryClientProvider client={c}><Logbook /></QueryClientProvider></I18nProvider>) })
   return c
 }
 
@@ -386,7 +386,7 @@ describe('the query states', () => {
 
     const c = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     c.setQueryData(queryKeys.session(), PERSON)
-    act(() => { root?.render(<I18nProvider lng="en"><QueryClientProvider client={c}><Notes /></QueryClientProvider></I18nProvider>) })
+    act(() => { root?.render(<I18nProvider lng="en"><QueryClientProvider client={c}><Logbook /></QueryClientProvider></I18nProvider>) })
     await settle(c)
 
     expect(html()).toContain('This did not load.')

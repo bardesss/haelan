@@ -26,7 +26,7 @@ import { FlaggedDaysCard } from './notes/FlaggedDaysCard.js'
  * calls with, so the two share one cache entry and this page pays no extra request for it. No
  * `link` prop: a reader is already on the page that card's Dashboard copy would have sent them to.
  */
-export function Notes() {
+export function Logbook() {
   const { t } = useTranslation()
   const controls = usePageControls()
   const range = { from: controls.from, to: controls.to }

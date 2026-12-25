@@ -1,5 +1,17 @@
-import { describe, it, expect } from 'vitest'
+// @vitest-environment happy-dom
+//
+// happy-dom for the moved addresses at the end, which are about the browser's own address and history.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Shell } from '../src/Shell.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { queryKeys } from '../src/api/queryKeys.js'
+import { setBaseForTest } from '../src/router.js'
+import type { Session } from '../src/auth/session.js'
 import { Sidebar, RAIL_PATHS, PERSON_MENU_PATHS } from '../src/components/Sidebar.js'
 import { ROUTES, NIGHT_ROUTE } from '../src/routes.js'
 import { Dashboard } from '../src/pages/Dashboard.js'
@@ -11,7 +23,7 @@ import { BodyAge } from '../src/pages/BodyAge.js'
 import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { Nutrition } from '../src/pages/Nutrition.js'
-import { Notes } from '../src/pages/Notes.js'
+import { Logbook } from '../src/pages/Logbook.js'
 import { Settings } from '../src/pages/Settings.js'
 import { Account } from '../src/pages/Account.js'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
@@ -88,7 +100,7 @@ describe('the route table', () => {
 
   it('has an entry for every page the design names', () => {
     expect(ROUTES.map((r) => r.path).sort()).toEqual(
-      ['/', '/account', '/activity', '/activity/:sessionId', '/health', '/notes', '/nutrition',
+      ['/', '/account', '/activity', '/activity/:sessionId', '/health', '/logbook', '/nutrition',
         '/records', '/recovery', '/body-age', '/settings', '/sleep', NIGHT_ROUTE, '/weight'].sort(),
     )
   })
@@ -111,7 +123,7 @@ describe('the route table', () => {
   // out would have made this test silently correct about eight of nine paths and asserted nothing
   // about the ninth, which is the same "wrote a map that looks complete but resolves nothing"
   // wound the M3e review found the last time a map like this stayed partial. `/nutrition` and
-  // `/notes` both joined the resolved side across these two tasks, the same way `/weight` and
+  // `/logbook` (then `/notes`) both joined the resolved side across these two tasks, the same way `/weight` and
   // `/health` did in the tasks before them.
   it('resolves every path to the page component it names, not one that merely renders', () => {
     const byPath: Record<string, unknown> = {
@@ -124,7 +136,7 @@ describe('the route table', () => {
       '/health': Health,
       '/weight': Weight,
       '/nutrition': Nutrition,
-      '/notes': Notes,
+      '/logbook': Logbook,
       '/account': Account,
       '/settings': Settings,
       '/activity/:sessionId': WorkoutDetail,
@@ -134,5 +146,69 @@ describe('the route table', () => {
       const element = route.element as { type: unknown }
       expect(element.type, route.path).toBe(byPath[route.path])
     }
+  })
+})
+
+describe('an address that moved', () => {
+  const PERSON: Session = {
+    personId: 'p1', displayName: 'Wilma', username: 'wilma', isAdmin: false, timezone: 'Europe/Amsterdam',
+    effectiveTimezone: 'Europe/Amsterdam', currentTimezone: null, followPhoneZone: true, birthDate: null, sex: null,
+    sleepTargetMinutes: 480, sleepUseBaseline: true, quickLogEnabled: true, connected: true,
+    credentialsUnreadable: false, baseUrl: 'http://localhost:4235',
+  }
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    // What the page asks for stays unanswered: these cases are about the address alone.
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+  })
+  afterEach(() => {
+    act(() => { root.unmount() })
+    container.remove()
+    vi.unstubAllGlobals()
+    setBaseForTest('')
+    window.history.replaceState(null, '', '/')
+  })
+
+  function open(address: string): void {
+    window.history.replaceState(null, '', address)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    client.setQueryData(queryKeys.session(), PERSON)
+    act(() => {
+      root.render(
+        <QueryClientProvider client={client}><I18nProvider lng="en"><Shell /></I18nProvider></QueryClientProvider>,
+      )
+    })
+  }
+  const address = () => window.location.pathname + window.location.search
+
+  it('sends /notes on to /logbook, and Back does not return to it', () => {
+    window.history.replaceState(null, '', '/notes')
+    const before = window.history.length
+    open('/notes')
+    expect(address()).toBe('/logbook')
+    expect(window.history.length).toBe(before)
+  })
+
+  it('sends /notes?range=month&on=2026-08-15 on without its query', () => {
+    open('/notes?range=month&on=2026-08-15')
+    expect(address()).toBe('/logbook')
+  })
+
+  it('does it under a base path as well', () => {
+    setBaseForTest('/haelan/demo/')
+    open('/haelan/demo/notes')
+    expect(address()).toBe('/haelan/demo/logbook')
+  })
+
+  it('marks Logbook in the rail and draws its icon', () => {
+    open('/notes')
+    const current = container.querySelector('.rail [aria-current="page"]')
+    expect(current?.textContent).toBe('Logbook')
+    expect(current?.querySelector('svg rect')).not.toBeNull()
   })
 })

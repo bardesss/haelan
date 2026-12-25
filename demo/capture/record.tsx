@@ -234,7 +234,7 @@ describe('the capture sweep', () => {
     // the room, and the other ranges' toggles had been answering "no recorded response" underneath
     // data/lastYear.ts drawing nothing.
     for (const route of ROUTES) {
-      if (route.path.includes(':') || !usesPageControls(route.path) || route.path === '/notes') continue
+      if (route.path.includes(':') || !usesPageControls(route.path) || route.path === '/logbook') continue
       for (const range of RANGE_KEYS) {
         if (range === 'day') continue
         await mount(`${route.path}?range=${range}&on=${DEMO_DATE}&compare=year`)

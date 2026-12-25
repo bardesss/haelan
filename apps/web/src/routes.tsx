@@ -8,7 +8,7 @@ import { BodyAge } from './pages/BodyAge.js'
 import { Health } from './pages/Health.js'
 import { Weight } from './pages/Weight.js'
 import { Nutrition } from './pages/Nutrition.js'
-import { Notes } from './pages/Notes.js'
+import { Logbook } from './pages/Logbook.js'
 import { Settings } from './pages/Settings.js'
 import { Account } from './pages/Account.js'
 import { WorkoutDetail } from './pages/WorkoutDetail.js'
@@ -42,9 +42,13 @@ export const ROUTES: readonly Route[] = [
   { path: '/health', element: <Health /> },
   { path: '/weight', element: <Weight /> },
   { path: '/nutrition', element: <Nutrition /> },
-  { path: '/notes', element: <Notes /> },
+  { path: '/logbook', element: <Logbook /> },
   { path: '/account', element: <Account /> },
   { path: '/settings', element: <Settings /> },
   { path: WORKOUT_ROUTE, element: <WorkoutDetail />, rail: '/activity' },
   { path: NIGHT_ROUTE, element: <NightDetail />, rail: '/sleep' },
 ]
+
+/** Addresses a page used to have, and where it is now, so an old bookmark still opens it. Apart from
+ *  ROUTES, because every unparameterised path there has to be in the rail and in the layout check. */
+export const MOVED: Readonly<Record<string, string>> = { '/notes': '/logbook' }

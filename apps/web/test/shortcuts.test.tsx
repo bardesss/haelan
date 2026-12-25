@@ -95,7 +95,7 @@ describe('the go-to box', () => {
     expect(dialog?.getAttribute('aria-label')).toBe('Go to a page')
     expect(document.activeElement?.className).toContain('goto-input')
     expect(options()).toEqual([
-      'Dashboard', 'Records', 'Activity', 'Sleep', 'Recovery', 'Body age', 'Health', 'Weight', 'Nutrition', 'Notes', 'Settings', 'Account',
+      'Dashboard', 'Records', 'Activity', 'Sleep', 'Recovery', 'Body age', 'Health', 'Weight', 'Nutrition', 'Logbook', 'Settings', 'Account',
     ])
   })
 

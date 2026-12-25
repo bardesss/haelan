@@ -362,7 +362,7 @@ const TABLE_WORKOUTS = manifestUrls
 const TABLE_WIDTHS = [PHONE.width, BAND.width, 701, 821, 901]
 // The tables this sweep is for, by the route each is on: a sweep that no longer meets one checks nothing.
 const PHONE_TABLES = [
-  { route: '/notes', name: 'the notes list', selector: '.notes-table' },
+  { route: '/logbook', name: 'the notes list', selector: '.notes-table' },
   { route: '/health', name: 'the oxygen range', selector: '.chart-table tbody tr td:nth-child(6)' },
   { route: `/activity/${SESSION_ID}`, name: 'the workout heart rate', selector: '.chart-table tbody tr td:nth-child(6)' },
   { route: `/activity/${SESSION_ID}`, name: 'the workout beside the previous one', selector: '.workout-compared' },
@@ -810,7 +810,7 @@ try {
         for (const { name, selector } of PHONE_TABLES.filter((table) => table.route === route)) {
           check(await tablePage.locator(selector).first().isVisible(), `${name} is not on ${route} in ${locale} to measure`)
         }
-        if (route !== '/notes') continue
+        if (route !== '/logbook') continue
         const small = await tablePage.locator('.notes-table button').evaluateAll((buttons, least) => buttons
           .map((button) => button.getBoundingClientRect()).filter(({ width, height }) => Math.min(width, height) < least).length, TOUCH_MIN)
         check(small === 0, `the notes list in ${locale} at ${PHONE.width}px: ${small} Remove button(s) below ${TOUCH_MIN}px`)

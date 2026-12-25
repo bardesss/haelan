@@ -18,7 +18,7 @@ import { NUTRITION_MONTH } from './fixtures/nutritionPeriod.js'
 import { Health } from '../src/pages/Health.js'
 import { Weight } from '../src/pages/Weight.js'
 import { Nutrition } from '../src/pages/Nutrition.js'
-import { Notes } from '../src/pages/Notes.js'
+import { Logbook } from '../src/pages/Logbook.js'
 import { Settings } from '../src/pages/Settings.js'
 import { Account } from '../src/pages/Account.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -231,7 +231,7 @@ const SLEEP_ROUTE = '/sleep?range=week&on=2026-08-12'
 const HEALTH_ROUTE = '/health?range=week&on=2026-08-12'
 const WEIGHT_ROUTE = '/weight?range=week&on=2026-08-12'
 const NUTRITION_ROUTE = '/nutrition?range=week&on=2026-08-12'
-const NOTES_ROUTE = '/notes?range=week&on=2026-08-12'
+const LOGBOOK_ROUTE = '/logbook?range=week&on=2026-08-12'
 // No range or anchor query params: neither page calls usePageControls, so these are real paths
 // for window.history.replaceState to carry and nothing in either reads a range back. Settings does
 // read one thing off its own path - which tab is open - and it is pinned to the instance tab here
@@ -273,7 +273,7 @@ const settledSleep = (lng: string) => settledPage(Sleep, SLEEP_ROUTE, lng)
 const settledHealth = (lng: string) => settledPage(Health, HEALTH_ROUTE, lng)
 const settledWeight = (lng: string) => settledPage(Weight, WEIGHT_ROUTE, lng)
 const settledNutrition = (lng: string) => settledPage(Nutrition, NUTRITION_ROUTE, lng)
-const settledNotes = (lng: string) => settledPage(Notes, NOTES_ROUTE, lng)
+const settledLogbook = (lng: string) => settledPage(Logbook, LOGBOOK_ROUTE, lng)
 const settledSettings = (lng: string) => settledPage(Settings, SETTINGS_ROUTE, lng)
 const settledAccount = (lng: string) => settledPage(Account, ACCOUNT_ROUTE, lng)
 
@@ -284,7 +284,7 @@ const restore = stubFetch()
 // assertion below. All nine settle for real now through the same stubFetch week,
 // rather than excluding a whole page because one of its charts cannot answer every assertion (see
 // HAS_ABSENCE_CHART and IS_CHART_PAGE below for the assertions that genuinely do not apply to
-// every page). Settings and Notes are two of them with no chart and no delta at all,
+// every page). Settings and Logbook are two of them with no chart and no delta at all,
 // not a page whose chart happens not to draw absences, which is why both get their own named
 // carve-out rather than reusing HAS_ABSENCE_CHART's.
 //
@@ -298,7 +298,7 @@ const pages = {
   Health: await settledHealth('en'),
   Weight: await settledWeight('en'),
   Nutrition: await settledNutrition('en'),
-  Notes: await settledNotes('en'),
+  Logbook: await settledLogbook('en'),
   Settings: await settledSettings('en'),
   // The sections that used to make up most of Settings, on the page they moved to. Listed here
   // for the same reason Settings is: this battery is where a page's own markup is held to the
@@ -354,7 +354,7 @@ restore()
 // `pages` without a matching entry here would inherit an exemption nobody wrote down. `=== false`
 // requires the exemption to be spelled out; anything absent runs the assertion instead.
 //
-// Notes is false for the same structural reason Settings is: it draws no `role="img"` chart host
+// Logbook is false for the same structural reason Settings is: it draws no `role="img"` chart host
 // at all (its own table is an ordinary list, not a chart's `sr-only` accessible table), so there
 // is no dense by-position calendar for an absence mark to land on.
 //
@@ -362,19 +362,19 @@ restore()
 // day and say "nothing logged" (daily-bar-chart.test.tsx).
 const HAS_ABSENCE_CHART: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: false, Health: true, Weight: false,
-  Nutrition: false, Notes: false, Settings: false, Account: false,
+  Nutrition: false, Logbook: false, Settings: false, Account: false,
 }
 
 // Whether a page carries any chart at all. Settings has none: it is a table, not a metric page, so
 // "names every chart" has nothing to check on it and is gated here by name rather than by
 // leaving Settings out of `pages` entirely, the same instinct HAS_ABSENCE_CHART
 // above already states for a narrower case (a page with charts that just do not draw absences).
-// Notes joins Settings here for the same reason: a list of notes and events is no chart.
+// Logbook joins Settings here for the same reason: a list of notes and events is no chart.
 // Read as `=== false` at each call site, not `!value`, for the same reason HAS_ABSENCE_CHART is: an
 // unlisted page must run the assertion, not skip it by omission.
 const IS_CHART_PAGE: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: true, Health: true, Weight: true,
-  Nutrition: true, Notes: false, Settings: false, Account: false,
+  Nutrition: true, Logbook: false, Settings: false, Account: false,
 }
 
 // Everything inside the accessible tables, which is where a chart's own numbers and absence words

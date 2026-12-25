@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { FlaggedDaysCard } from '../src/pages/notes/FlaggedDaysCard.js'
-import { Notes } from '../src/pages/Notes.js'
+import { Logbook } from '../src/pages/Logbook.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { flush } from './flush.js'
 
@@ -53,7 +53,7 @@ function withQuery(node: ReactNode): { client: QueryClient, tree: ReactNode } {
 const RANGE = { from: '2026-08-01', to: '2026-08-31' }
 
 /**
- * Answers every route FlaggedDaysCard (and, mounted on Notes, NotesList beside it) calls:
+ * Answers every route FlaggedDaysCard (and, mounted on the Logbook page, NotesList beside it) calls:
  * /events with the given items, /notes and /overrides in the real `{ items: [] }` shape, and a
  * quiet sync status. Mirrors dashboard-cards.test.tsx's own stubFetchWithEvents, which this card
  * used to be read against before it moved.
@@ -114,17 +114,17 @@ describe('the flagged days card', () => {
   })
 })
 
-describe('mounted on Notes', () => {
-  // The point of this task: Notes now mounts the same card Dashboard has always drawn, above its
+describe('mounted on the Logbook page', () => {
+  // The point of this task: Logbook mounts the same card Dashboard has always drawn, above its
   // own list, reading the same range-keyed useAnnotations() call NotesList already issues, so this
   // card costs the page no extra request.
   it('shows a card labelled Flagged days above the notes list', async () => {
-    window.history.replaceState(null, '', '/notes?range=month&on=2026-08-15')
+    window.history.replaceState(null, '', '/logbook?range=month&on=2026-08-15')
     const restore = stubFetchWithEvents([
       { id: 'e1', kind: 'illness', startedAtMs: 0, startedAtOffsetMinutes: 0, endedAtMs: null,
         endedAtOffsetMinutes: null, value: null, note: null, localDate: '2026-08-05' },
     ])
-    const { client, tree } = withQuery(<Notes />)
+    const { client, tree } = withQuery(<Logbook />)
     mount(<I18nProvider lng="en">{tree}</I18nProvider>)
     await flush(client, () => container!.innerHTML)
     const card = [...container!.querySelectorAll('.card')]

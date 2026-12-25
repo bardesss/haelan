@@ -43,7 +43,7 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M12 8.4V5.2M12 5.2c2 0 3.1-1 3.1-2.2" />
     </>
   ),
-  notes: (
+  logbook: (
     <>
       <rect x="5" y="3.2" width="14" height="17.6" rx="2.2" />
       <path d="M9 8.4h6M9 12h6M9 15.6h4" />
