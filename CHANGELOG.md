@@ -9,6 +9,23 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.28.0](https://github.com/bardesss/haelan/compare/v2.27.0...v2.28.0) (2026-12-25)
+
+
+### Features
+
+* add best weeks, best months and near misses to Records ([#669](https://github.com/bardesss/haelan/issues/669)) ([d9b615e](https://github.com/bardesss/haelan/commit/d9b615e90ffe178eb14ec3abcc2e00fc67efb4e6))
+* **server:** send how every record grew ([#663](https://github.com/bardesss/haelan/issues/663)) ([3a1a921](https://github.com/bardesss/haelan/commit/3a1a92121d3b3a655fd17cfdeaa2a48568e1c568))
+* **web:** build the new Records page ([#667](https://github.com/bardesss/haelan/issues/667)) ([f60eda3](https://github.com/bardesss/haelan/commit/f60eda3d166d3c79cc08ba180688232c867f8d56))
+
+
+### Bug Fixes
+
+* **core:** keep Google's recovery score out of what you logged ([#670](https://github.com/bardesss/haelan/issues/670)) ([fe6decc](https://github.com/bardesss/haelan/commit/fe6decc82160858fe47881209652c0c647aa853c))
+* **core:** name the same best on Records and the workout page ([#664](https://github.com/bardesss/haelan/issues/664)) ([f54fbd9](https://github.com/bardesss/haelan/commit/f54fbd9e847d46de9791a3ac5a70207fd67385b6))
+* **demo:** open every workout a best week or month lists ([#671](https://github.com/bardesss/haelan/issues/671)) ([3095d93](https://github.com/bardesss/haelan/commit/3095d932f29248d7da4fb0f69220ca1b54828b03))
+* **mcp:** list only the events you logged ([#672](https://github.com/bardesss/haelan/issues/672)) ([64f8755](https://github.com/bardesss/haelan/commit/64f875540b8ec50bab2e382f0749d2ed92a114bf))
+
 ## [2.27.0](https://github.com/bardesss/haelan/compare/v2.26.0...v2.27.0) (2026-12-25)
 
 
