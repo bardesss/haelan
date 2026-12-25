@@ -7,6 +7,7 @@ import {
   DeriveQueue, OverrideStore,
 } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
+import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 import { budgetFor, MAX_POINTS, DEFAULT_DAILY_POINTS, PRAGMA_REFUSAL } from '../src/mcp/contract.ts'
 import { TOOL_INPUTS, insertSession, seedToolData } from './mcp-fixtures.ts'
@@ -684,6 +685,23 @@ describe('get_events', () => {
     expect(out.events[0]!.kind.untrustedText).toBe('caffeine')
     expect(out.events[0]!.value).toBe(1)
     expect(out.events[0]!.note.untrustedText).toBeNull()
+  })
+
+  it('leaves out harvested Google recovery scores, which nobody typed, and keeps the rows', () => {
+    const events = new EventStore(test.db)
+    const add = (kind: string, day: number) => events.add({
+      personId: 'robin', kind, startedAtMs: Date.UTC(2026, 7, day, 8, 0), startedAtOffsetMinutes: 120, value: 52,
+    })
+    for (let day = 1; day <= 20; day += 1) add(RECOVERY_HARVEST_EVENT_KIND, day)
+    add('sauna', 10)
+    const kinds = (from: string, to: string) => (tool('get_events').run(q(), { from, to }) as {
+      events: { kind: { untrustedText: string | null } }[]
+    }).events.map((e) => e.kind.untrustedText)
+
+    expect(kinds('2026-08-01', '2026-08-31')).toEqual(['sauna'])
+    // A range holding only scores answers as an empty one.
+    expect(kinds('2026-08-01', '2026-08-05')).toEqual([])
+    expect(events.listFor('robin', '2026-08-01', '2026-08-31')).toHaveLength(21)
   })
 })
 
