@@ -12,9 +12,12 @@ import type { Session } from '../src/auth/session.js'
 import { noteDialog, pressEscape } from './noteDialog.js'
 import { AnnotatePanel } from '../src/components/AnnotatePanel.js'
 import type { AnnotateTarget } from '../src/components/AnnotatePanel.js'
+import { atRest } from './flush.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
+/** The client the last panel was mounted with. */
+let client: QueryClient
 
 const realFetch = globalThis.fetch
 
@@ -56,7 +59,7 @@ const PERSON: Session = {
 }
 
 function withSession(node: ReactNode): ReactNode {
-  const client = new QueryClient({
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   })
   client.setQueryData(queryKeys.session(), PERSON)
@@ -67,9 +70,8 @@ function respond(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-}
+/** `held` is how many requests the test itself keeps open. */
+const settle = (held = 0) => atRest(client, { held })
 
 // Same device control-row.test.tsx's own copy of this helper uses: assigning .value directly goes
 // through React's own tracked setter and leaves onChange never firing, pass or fail, no matter
@@ -791,8 +793,6 @@ describe('excluding a workout several sources recorded', () => {
     click(submitButton())
     // One settle per write: the second is sent only once the first has answered.
     await settle()
-    await settle()
-    await settle()
     globalThis.fetch = original
 
     expect(posted.map((body) => [body['scope'], body['targetKey'], body['action'], body['reason']])).toEqual([
@@ -896,7 +896,7 @@ describe('what an exclusion says it takes the place of', () => {
       if (answer === 'fail') return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
       return respond(200, { id: `o${posted.length}`, affected: { from: '2026-08-15', to: '2026-08-15' }, applied: answer === 'applied' })
     }) as typeof fetch
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
     client.setQueryData(queryKeys.session(), PERSON)
     client.setQueryData(LIST, { items: [] })
     const show = (shown: AnnotateTarget) => act(() => {
@@ -908,7 +908,7 @@ describe('what an exclusion says it takes the place of', () => {
     const submit = async (reason = 'a feast') => {
       type(fields()[0]!, reason)
       click(submitButton())
-      for (let turn = 0; turn < 4; turn += 1) await settle()
+      await settle()
     }
     return { client, posted, others, show, submit, closed: () => closed }
   }
@@ -1103,10 +1103,9 @@ describe('text typed under another action than the one that is saved', () => {
   }
   const pressed = () => container!.querySelector('.segment[aria-pressed="true"]')!
   const status = () => container!.querySelector('[role="status"]')!.textContent
-  const save = async () => {
+  const save = async (held = 0) => {
     click(submitButton())
-    await settle()
-    await settle()
+    await settle(held)
   }
 
   it.each([['en', 'Exclude', 'Add a note', 'Reason', 'Note', NOT_YET],
@@ -1230,13 +1229,12 @@ describe('text typed under another action than the one that is saved', () => {
     click(segment('Add a note'))
     type(fieldFor('Note'), 'a long walk')
     click(submitButton())
-    await settle()
+    await settle(1)
     click(segment('Exclude'))
     const field = fieldFor('Reason')
     field.focus()
     type(field, 'strap was loose')
     release()
-    await settle()
     await settle()
     expect(closed()).toBe(0)
     expect(document.activeElement).toBe(field)
@@ -1258,16 +1256,15 @@ describe('text typed under another action than the one that is saved', () => {
     click(submitButton())
     click(segment('Add a note'))
     type(fieldFor('Note'), 'a long walk')
-    await save()
+    await save(1)
     expect(pressed().textContent).toBe('Exclude')
     release()
-    await settle()
     await settle()
     expect(container!.querySelector('[role="alert"]')?.textContent).toBe('That did not save. Try again.')
   })
 
   it('reads the page again only once it is closed, and calls the note one to edit by then', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
     client.setQueryData(queryKeys.session(), PERSON)
     const glance = queryKeys.resource('p1', 'glance')
     client.setQueryData(glance, {})

@@ -3,6 +3,7 @@ import { QueryObserver } from '@tanstack/react-query'
 import { createQueryClient, createBoundQueryClient, shouldRetry } from '../src/api/queryClient.js'
 import { ApiError } from '../src/api/client.js'
 import { queryKeys } from '../src/api/queryKeys.js'
+import { atRest } from './flush.js'
 
 describe('shouldRetry', () => {
   // The regression this task fixes: an 'internal' kind means the server hit a bug in its own
@@ -31,11 +32,6 @@ describe('shouldRetry', () => {
     expect(shouldRetry(new TypeError('boom'))).toBe(false)
   })
 })
-
-// Gives an in-flight loop time to run its extra fetches before we count them. Long enough that a
-// real loop (each iteration is a microtask, not a timer) fires several times over; short enough
-// that a passing suite does not notice it.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 describe('the query client', () => {
   it('calls back on any unauthorized answer, not only the session query', async () => {
@@ -109,13 +105,13 @@ describe('createBoundQueryClient', () => {
     const observer = new QueryObserver(client, options)
     const unsubscribe = observer.subscribe(() => {})
 
-    await settle()
+    await atRest(client)
     expect(queryFn).toHaveBeenCalledTimes(1)
     expect(observer.getCurrentResult().isPending).toBe(false)
 
     // Simulates the next render: useBaseQuery calls setOptions on every one.
     observer.setOptions({ ...options })
-    await settle()
+    await atRest(client)
     unsubscribe()
 
     expect(queryFn).toHaveBeenCalledTimes(1)
@@ -127,14 +123,14 @@ describe('createBoundQueryClient', () => {
     const sessionQueryFn = vi.fn(() => Promise.reject(new ApiError('unauthorized', 401, 'no session')))
     const observer = new QueryObserver(client, { queryKey: queryKeys.session(), queryFn: sessionQueryFn, retry: false })
     const unsubscribe = observer.subscribe(() => {})
-    await settle()
+    await atRest(client)
     expect(sessionQueryFn).toHaveBeenCalledTimes(1)
 
     await client.fetchQuery({
       queryKey: ['person', 'p1', 'series'],
       queryFn: () => Promise.reject(new ApiError('unauthorized', 401, 'no session')),
     }).catch(() => undefined)
-    await settle()
+    await atRest(client)
     unsubscribe()
 
     // The foreign 401 invalidates the observed session query, which refetches once. That refetch
