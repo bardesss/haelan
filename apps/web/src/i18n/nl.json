@@ -1985,7 +1985,6 @@
     }
   },
   "notes": {
-    "title": "Notities",
     "list": {
       "title": "Notities en gebeurtenissen"
     },
@@ -2014,6 +2013,9 @@
     "removeFailed": "Dat is niet verwijderd. Probeer het opnieuw."
   },
   "logbook": {
+    "title": "Logboek",
+    "line_one": "{{range}} · {{count}} dag gelogd",
+    "line_other": "{{range}} · {{count}} dagen gelogd",
     "days": {
       "label": "Dag om voor te loggen",
       "today": "Vandaag",
@@ -2022,6 +2024,33 @@
       "pick": "Kies een eerdere dag",
       "mood": "{{day}}, {{mood}}",
       "noMood": "{{day}}, geen stemming"
+    },
+    "weeks": {
+      "title": "De laatste 4 weken",
+      "mood": "Je voelde je het vaakst **{{mood}}**, op {{days}} van {{of}} dagen.",
+      "logged": "Je logde op **{{now}} van {{of}} dagen**.",
+      "loggedBefore": "Je logde op **{{now}} van {{of}} dagen**, in de 4 weken ervoor op {{before}}.",
+      "loggedSince_one": "Je logde op **{{now}} van {{count}} dag** sinds {{date}}.",
+      "loggedSince_other": "Je logde op **{{now}} van {{count}} dagen** sinds {{date}}.",
+      "felt": "Hoe je je voelde",
+      "what": "Wat je logde",
+      "noMood": "geen stemming",
+      "nothing": "niets gelogd",
+      "day": "{{day}}: {{what}}",
+      "times_one": "{{count}} keer",
+      "times_other": "{{count}} keer",
+      "beforeThat": "{{before}} daarvoor",
+      "beforeShort": "{{before}} daarvoor",
+      "since": "sinds {{date}}",
+      "legend": {
+        "column": "elke kolom is een dag",
+        "big": "grote stip = vaker dan één keer",
+        "before": "daarvoor = de 4 weken ervoor"
+      },
+      "tap": "tik op een dag om die te openen",
+      "quiet": "Niets gelogd in de laatste 4 weken.",
+      "emptyTitle": "Nog niets gelogd",
+      "emptyDetail": "Tik hierboven op een gezichtje om te beginnen. Vanaf dan zie je hier per dag hoe je je voelde en wat je logde."
     }
   },
   "googlePermissions": {

@@ -382,12 +382,11 @@ const HAS_ABSENCE_CHART: Record<string, boolean> = {
 // "names every chart" has nothing to check on it and is gated here by name rather than by
 // leaving Settings out of `pages` entirely, the same instinct HAS_ABSENCE_CHART
 // above already states for a narrower case (a page with charts that just do not draw absences).
-// Logbook joins Settings here for the same reason: a list of notes and events is no chart.
 // Read as `=== false` at each call site, not `!value`, for the same reason HAS_ABSENCE_CHART is: an
 // unlisted page must run the assertion, not skip it by omission.
 const IS_CHART_PAGE: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: true, Health: true, Weight: true,
-  Nutrition: true, Logbook: false, Settings: false, Account: false,
+  Nutrition: true, Logbook: true, Settings: false, Account: false,
 }
 
 // Everything inside the accessible tables, which is where a chart's own numbers and absence words

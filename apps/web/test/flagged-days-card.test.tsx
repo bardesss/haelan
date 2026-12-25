@@ -71,6 +71,7 @@ function stubFetchWithEvents(items: unknown[]): () => void {
     if (url.includes('/api/sync/status')) {
       return json({ running: false, lastFinishedAtMs: null, rebuild: NO_REBUILD_NEWS })
     }
+    if (url.includes('log')) return new Response('{}', { status: 500 })
     return json({})
   }) as typeof fetch
   return () => { globalThis.fetch = original }

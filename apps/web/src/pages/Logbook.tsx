@@ -1,9 +1,14 @@
+import { useState } from 'react'
 import { useTranslation } from '../i18n/index.js'
 import { Card } from '../components/Card.js'
 import { ControlRow } from '../components/ControlRow.js'
+import { PageHeader } from '../components/PageHeader.js'
 import { usePageControls } from '../controls/usePageControls.js'
 import { useLogbookOverview } from '../data/useLogbook.js'
+import { DayWindow } from './logbook/DayWindow.js'
+import { LastWeeks } from './logbook/LastWeeks.js'
 import { LogCard } from './logbook/LogCard.js'
+import { headerLine } from './logbook/logbookText.js'
 import { NotesList } from './notes/NotesList.js'
 import { FlaggedDaysCard } from './notes/FlaggedDaysCard.js'
 
@@ -29,22 +34,25 @@ import { FlaggedDaysCard } from './notes/FlaggedDaysCard.js'
  * `link` prop: a reader is already on the page that card's Dashboard copy would have sent them to.
  */
 export function Logbook() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const controls = usePageControls()
   const { overview, today, named } = useLogbookOverview()
+  const [openDay, setOpenDay] = useState<string | null>(null)
   const range = { from: controls.from, to: controls.to }
 
   return (
     <>
-      <h1 style={{ fontSize: 'var(--font-size-lg)', margin: '0 0 var(--space-3)' }}>{t('notes.title')}</h1>
+      <PageHeader title={t('logbook.title')} line={overview.data && headerLine(overview.data, i18n.language, t)} />
       <ControlRow controls={controls} sources={[]} />
       <div className="grid">
         <LogCard today={today} named={named} days={overview.data?.days ?? null} />
+        <LastWeeks read={overview} onOpenDay={setOpenDay} />
         <FlaggedDaysCard range={range} span={12} />
         <Card span={12} label={t('notes.list.title')}>
           <NotesList range={range} />
         </Card>
       </div>
+      {openDay !== null && <DayWindow day={openDay} today={today} named={named} onClose={() => setOpenDay(null)} />}
     </>
   )
 }
