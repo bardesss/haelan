@@ -17,6 +17,7 @@ import { navigate } from '../src/router.js'
 import { statusKey } from '../src/data/useStatusPanel.js'
 import type { StatusPanel, StatusConnection } from '../src/data/useStatusPanel.js'
 import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
+import { atRest } from './flush.js'
 
 /**
  * The status icon beside the reader's name, and the panel it opens: a popover in the rail's foot
@@ -155,8 +156,9 @@ const DATA_KEY = queryKeys.resource(PERSON.personId, 'series', { metric: 'steps'
 // Mounted where the shell puts it, inside the rail's foot, so the portal test below can prove the
 // popover is NOT inside the rail - the rail is a scroll container, and anything absolutely placed
 // inside it is clipped at its edge.
+let client: QueryClient
 function mount(status: StatusPanel, lng = 'en', railClass = 'rail', person: Session = PERSON): QueryClient {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), person)
   client.setQueryData(statusKey(PERSON.personId), status)
   client.setQueryData(DATA_KEY, { points: [] })
@@ -173,15 +175,11 @@ function mount(status: StatusPanel, lng = 'en', railClass = 'rail', person: Sess
   return client
 }
 
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-}
+const settle = () => atRest(client)
 
-async function pollAnswers(status: StatusPanel, client: QueryClient): Promise<void> {
-  await act(async () => {
-    client.setQueryData(statusKey(PERSON.personId), status)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  })
+async function pollAnswers(status: StatusPanel): Promise<void> {
+  act(() => { client.setQueryData(statusKey(PERSON.personId), status) })
+  await settle()
 }
 
 const icon = (): HTMLButtonElement => container!.querySelector<HTMLButtonElement>('.status-button')!
@@ -220,9 +218,9 @@ describe('the status icon', () => {
   // Mounted in the shell whether or not its panel is open, because this is the one place that
   // turns a finished run into fresh charts; the panel being shut must not switch that off.
   it('refreshes the person\'s data when a run ends, with the panel closed', async () => {
-    const client = mount(panel({}, { running: true }))
+    mount(panel({}, { running: true }))
     expect(popover()).toBeNull()
-    await pollAnswers(panel({}, { running: false, lastFinishedAtMs: Date.now() }), client)
+    await pollAnswers(panel({}, { running: false, lastFinishedAtMs: Date.now() }))
     expect(client.getQueryState(DATA_KEY)!.isInvalidated).toBe(true)
   })
 })
@@ -453,14 +451,14 @@ describe('the sync button', () => {
   })
 
   it('says nothing new arrived when the run it watched wrote no rows', async () => {
-    const client = mount(panel({}, { running: true }))
+    mount(panel({}, { running: true }))
     // Opening the panel refetches (see 'refetches the status when the panel opens' above), so the
     // server's own answer is set to the finished state before the press that opens it - a value
     // set only after press() would lose a race against that refetch's own in-flight read.
     serverStatus = panel({}, { running: false, lastRowsWritten: 0, lastFinishedAtMs: Date.now() })
     press(icon())
     expect(popover()!.querySelector('.status-result')).toBeNull()
-    await pollAnswers(serverStatus, client)
+    await pollAnswers(serverStatus)
     expect(popover()!.querySelector('.status-result')!.textContent).toBe('Nothing new.')
   })
 
@@ -885,12 +883,12 @@ describe('closing', () => {
   })
 
   it('forgets a watched run\'s result once the panel closes', async () => {
-    const client = mount(panel({}, { running: true }))
+    mount(panel({}, { running: true }))
     // Set before press(), for the reason the previous describe block's version of this test gives:
     // the open-panel refetch reads serverStatus synchronously as it fires.
     serverStatus = panel({}, { running: false, lastRowsWritten: 0, lastFinishedAtMs: Date.now() })
     press(icon())
-    await pollAnswers(serverStatus, client)
+    await pollAnswers(serverStatus)
     expect(popover()!.querySelector('.status-result')!.textContent).toBe('Nothing new.')
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
     press(icon())

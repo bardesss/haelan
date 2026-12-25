@@ -511,12 +511,12 @@ describe('the page', () => {
   })
 
   it('keeps one panel open, and none in a new period', async () => {
-    await page({ period: weightPeriod() })
+    const { settle } = await page({ period: weightPeriod() })
     act(() => { rows()[0]!.click() })
     act(() => { rows()[2]!.click() })
     expect(panelText().map(({ title }) => title)).toEqual(['Sunday, December 20'])
     act(() => { navigate(URL_OF.year) })
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await settle()
     expect(rows().length).toBeGreaterThan(0)
     expect(panels()).toHaveLength(0)
   })

@@ -54,7 +54,8 @@ async function press(x: number, y: number): Promise<void> {
   const { handler } = chart().getZr() as unknown as { handler: { dispatch: (name: string, event: object) => void } }
   await act(async () => {
     for (const name of ['mousemove', 'mousedown', 'mouseup', 'click']) handler.dispatch(name, { zrX: x, zrY: y, offsetX: x, offsetY: y })
-    await new Promise((done) => { setTimeout(done, 20) })
+    // The chart puts the tooltip back on a zero timer (useChart), set before this one and so run first.
+    await new Promise((done) => { setTimeout(done, 0) })
   })
 }
 const tooltip = () => {

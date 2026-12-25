@@ -10,6 +10,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import type { Night } from '../src/data/useNights.js'
 import { NightSessions } from '../src/pages/sleep/NightSessions.js'
+import { pumpUntil } from './flush.js'
 import { leaveUnanswered } from './leaveUnanswered.js'
 
 let container: HTMLDivElement | null = null
@@ -67,10 +68,6 @@ function type(input: HTMLInputElement, value: string): void {
 
 function respond(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-}
-
-async function settle(): Promise<void> {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
 }
 
 function mount(night: Night, lng = 'en'): QueryClient {
@@ -185,9 +182,8 @@ describe('the night\'s sessions', () => {
       type(reason, 'strap fell off')
       const submit = container?.querySelector('button[type="submit"]') as HTMLButtonElement
       act(() => { submit.click() })
-      await settle()
+      await pumpUntil(() => posted !== null, 'the exclusion to be sent')
 
-      expect(posted).not.toBeNull()
       // Built with sessionTarget itself, not a hand written literal, and named 's2' - the id of the
       // SECOND button clicked above, not night.sessionIds[0] ('s1').
       expect(posted!['targetKey']).toBe(sessionTarget('s2'))

@@ -2,10 +2,11 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
+import type { ReactNode } from 'react'
 import { act, useEffect, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import vitestConfig from '../../../vitest.config.js'
-import { flush, pumpUntil, HANG_BUDGET_MS, TOTAL_CEILING_MS } from './flush.js'
+import { atRest, flush, pumpUntil, HANG_BUDGET_MS, TOTAL_CEILING_MS } from './flush.js'
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
@@ -197,5 +198,56 @@ describe('the flush helpers', () => {
     let redraws = 0
     await expect(flush(queryClient, () => `<span>${redraws++}</span>`, 250, 9000))
       .rejects.toThrow(/250ms without a query result/)
+  })
+})
+
+describe('atRest()', () => {
+  function mount(client: QueryClient, node: ReactNode): void {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() => { root!.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>) })
+  }
+
+  // The case a fixed pause gets wrong: each request goes out only once the page has been told of the
+  // answer before it. Five in a row, each answer taking 15ms, outlast any pause a test would pick.
+  it('follows a chain of requests to its end', async () => {
+    function Chain() {
+      const [step, setStep] = useState(1)
+      const read = useQuery({
+        queryKey: ['step', step],
+        queryFn: async () => { await new Promise((resolve) => setTimeout(resolve, 15)); return step },
+      })
+      useEffect(() => { if (read.data !== undefined && read.data < 5) setStep(read.data + 1) }, [read.data])
+      return <span>{read.data ?? ''}</span>
+    }
+    const client = new QueryClient()
+    mount(client, <Chain />)
+    await atRest(client)
+    expect(container!.textContent).toBe('5')
+  })
+
+  // The answer is in the cache before the page is told of it, and nothing is in flight in between.
+  it('waits for the page to be told of an answer the cache already has', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['shown'], 'before')
+    function Shown() { return <span>{useQuery({ queryKey: ['shown'], queryFn: () => 'x', staleTime: Infinity }).data}</span> }
+    mount(client, <Shown />)
+    act(() => { client.setQueryData(['shown'], 'after') })
+    expect(container!.textContent).toBe('before')
+    await atRest(client)
+    expect(container!.textContent).toBe('after')
+  })
+
+  it('returns when nothing was asked at all', async () => {
+    await atRest(new QueryClient(), { budgetMs: 1_000 })
+  })
+
+  it('reports a request that never ends, unless the test holds it open itself', async () => {
+    const client = new QueryClient()
+    function Held() { useQuery({ queryKey: ['held'], queryFn: () => new Promise<string>(() => {}) }); return null }
+    mount(client, <Held />)
+    await expect(atRest(client, { budgetMs: 100 })).rejects.toThrow('atRest() timed out: 1 in flight')
+    await atRest(client, { held: 1 })
   })
 })

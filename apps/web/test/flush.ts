@@ -247,3 +247,40 @@ export async function pumpUntil(
   } while (performance.now() < deadline)
   throw new Error(`pumpUntil() timed out waiting for ${what}`)
 }
+
+/**
+ * Pumps until react-query is done: nothing in flight, and one whole pump in which neither cache
+ * reported anything.
+ *
+ * For a test that asserts that something did NOT happen, a request that must not be sent or an entry
+ * that must stay fresh. A fixed pause cannot carry that: on a slow machine it ends first, and the
+ * test passes without having looked. pumpUntil() cannot either, because there is nothing to wait for.
+ *
+ * The quiet pump is what makes this true rather than likely. react-query tells its readers of an
+ * answer on a zero timer, set before the pump that follows it starts and so always run inside it.
+ * Whatever a reader then does, an invalidation or a next request, is reported by a cache in the same
+ * pump and asks for another one.
+ *
+ * Unlike flush() this does not need to have seen a request, so it also serves a test in which none
+ * is sent. `held` is for a request the test itself keeps open: that many may stay in flight.
+ */
+export async function atRest(
+  queryClient: QueryClient,
+  { held = 0, budgetMs = HANG_BUDGET_MS }: { held?: number, budgetMs?: number } = {},
+): Promise<void> {
+  let reports = 0
+  const count = () => { reports += 1 }
+  const stops = [queryClient.getQueryCache().subscribe(count), queryClient.getMutationCache().subscribe(count)]
+  const inFlight = () => queryClient.isFetching() + queryClient.isMutating()
+  try {
+    const deadline = performance.now() + budgetMs
+    do {
+      reports = 0
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)) })
+      if (reports === 0 && inFlight() <= held) return
+    } while (performance.now() < deadline)
+    throw new Error(`atRest() timed out: ${inFlight()} in flight, ${reports} cache reports in the last pump`)
+  } finally {
+    for (const stop of stops) stop()
+  }
+}

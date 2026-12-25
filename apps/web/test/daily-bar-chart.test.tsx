@@ -320,10 +320,7 @@ describe('the colours', () => {
     }
     uses(LIGHT)
     paint(DARK)
-    await act(async () => {
-      document.documentElement.setAttribute('data-theme', 'dark')
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+    await act(async () => { document.documentElement.setAttribute('data-theme', 'dark') })
     uses(DARK)
   })
 })
