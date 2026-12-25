@@ -11,7 +11,7 @@ import { deriveDayInto } from '../derive/deriveDay.ts'
 import { DEFAULT_NIGHT_GAP_MINUTES } from '../derive/sleep.ts'
 import { DEFAULT_OVERLAP_RATIO } from '../derive/sessionOverlap.ts'
 import { SourceRegistry } from '../store/sources.ts'
-import type { RawArchive } from '../store/rawArchive.ts'
+import { RawArchive } from '../store/rawArchive.ts'
 import type { PeopleStore } from '../store/people.ts'
 import type { OverrideStore } from '../store/overrides.ts'
 import type { SourcePriorityStore } from '../store/sourcePriority.ts'
@@ -20,6 +20,7 @@ import type { RebuildStateStore } from '../store/rebuildState.ts'
 import { ObservationStore } from '../store/observations.ts'
 import { peopleNeedingRebuild } from './versions.ts'
 import { replayPerson } from './replay.ts'
+import { lacksRepeats, noteLiveAnswers } from './liveAnswers.ts'
 import { retargetOverrides } from './retarget.ts'
 import type { OldSession, OrphanedOverride } from './retarget.ts'
 import type { Drop } from './withPage.ts'
@@ -225,7 +226,7 @@ export function runRebuild(input: RebuildInput): RebuildReport {
       // Oldest fetch first, which is the order the syncs wrote in. Not oldest window: a backfill
       // walks history backwards, so window order and write order disagree, and replaying by
       // window would let a stale reading overwrite the correction a later fetch brought.
-      const payloads = input.archive.listFor(personId)
+      const listed = input.archive.listFor(personId)
       // input.peopleStore, input.priority and input.overrides were built on the outer db handle
       // and are used inside this transaction anyway. That is correct rather than an oversight:
       // better-sqlite3 runs on one connection, so every statement issued while the transaction
@@ -234,6 +235,16 @@ export function runRebuild(input: RebuildInput): RebuildReport {
       // overrides.listFor below sees the keys retargetOverrides just rewrote. Moving the stores
       // onto tx is not a fix; if this ever does change, both properties have to survive it.
       personReport = input.db.transaction((tx) => {
+        // One instance for this person's transaction, handed to the helpers below that need it. Not
+        // shared with the replay, which makes its own: two instances inside one transaction cost a
+        // repeated lookup or two, where one instance escaping the transaction would cost correctness.
+        const keys = new SampleKeys(tx)
+        // While the live data is still there, since an older archive does not say all of what it shows.
+        const noted = lacksRepeats(input.peopleStore.get(personId)?.builtMappingVersion ?? null)
+          ? noteLiveAnswers(tx, { personId, payloads: listed, sources: registry, keys, nowMs: input.nowMs })
+          : 0
+        const payloads = noted > 0 ? new RawArchive(tx).listFor(personId) : listed
+
         // Captured before the delete, because re-targeting a session override needs to know what
         // the id it names used to mean, and after the delete nothing does.
         const oldSessions = new Map<string, OldSession>(
@@ -252,11 +263,6 @@ export function runRebuild(input: RebuildInput): RebuildReport {
         // write load-bearing: everything it takes has to be put back from the archive, and a
         // rebuild that took routes without replaying them lost a household's tracks permanently.
         tx.delete(sessions).where(eq(sessions.personId, personId)).run()
-        // One instance for this person's transaction, handed to the two helpers below that need
-        // it. Not shared with the replay, which makes its own: two instances inside one
-        // transaction cost a repeated lookup or two, where one instance escaping the transaction
-        // would cost correctness.
-        const keys = new SampleKeys(tx)
         tx.delete(samples).where(eq(samples.personRef, keys.personRef(personId))).run()
         // Tier 2, rebuilt by the replay. companion_deletions is tier 1: the
         // replay takes the tombstones out and leaves them exactly as they were.

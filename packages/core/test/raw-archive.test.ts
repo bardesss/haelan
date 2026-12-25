@@ -47,6 +47,21 @@ describe('RawArchive', () => {
     expect(() => archive.getBody('p2', id)).toThrow(/not found/)
   })
 
+  it('a repeat gets the ref any other row gets, without a look at every reading', () => {
+    const put = (n: number) => archive.put({
+      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: n, windowEndMs: n + 1, fetchedAtMs: n,
+      httpStatus: 200, body: String(n),
+    }).id
+    const first = put(1)
+    // Setting the ref in an update, as the trigger does, makes SQLite read all of `samples`.
+    db.$client.exec("create trigger no_update before update on raw_payloads begin select raise(abort, 'updated'); end")
+    archive.repeat({ personId: 'p1', payloadId: first, fetchedAtMs: 2, fetchEpisodeId: 'two' })
+    db.$client.exec('drop trigger no_update')
+    put(3)
+    expect(db.$client.prepare('select ref - rowid as off, count(*) as n from raw_payloads group by 1').all())
+      .toEqual([{ off: 0, n: 3 }])
+  })
+
   it('repeats an archived answer as a row of its own that names the first and holds no points', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10, fetchEpisodeId: 'one', deduplicate: 'window' })
     const again = archive.repeat({ personId: 'p1', payloadId: id, fetchedAtMs: 20, fetchEpisodeId: 'two' })
