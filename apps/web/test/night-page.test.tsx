@@ -92,7 +92,12 @@ async function mount(page: NightPageData | null, lng: 'en' | 'nl' = 'en', night?
     root!.render(<I18nProvider lng={lng}><QueryClientProvider client={client}><NightDetail /></QueryClientProvider></I18nProvider>)
   })
   await pumpUntil(() => !container!.innerHTML.includes('>Loading<'), 'the night page to leave its loading state')
-  await pumpUntil(() => client.isFetching() + client.isMutating() === 0, 'the page to have nothing left in flight')
+  // Twice in a row: react-query tells the page of the last answer a turn after the cache has it.
+  let idle = 0
+  await pumpUntil(() => {
+    idle = client.isFetching() + client.isMutating() === 0 ? idle + 1 : 0
+    return idle === 2
+  }, 'the page to have nothing left in flight')
   return container!
 }
 
