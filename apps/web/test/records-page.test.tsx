@@ -13,7 +13,7 @@ import type { AllTime, RecordMark, SessionRecordStory } from '../src/data/useAll
 import { I18nProvider } from '../src/i18n/index.js'
 import { Records } from '../src/pages/Records.js'
 import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
-import { ALL_TIME, NOTHING, TODAY, dayRecord, workoutRecord } from './fixtures/allTime.js'
+import { ALL_TIME, NOTHING, TODAY, WEEK, dayRecord, periodTotal, workoutRecord } from './fixtures/allTime.js'
 
 let container: HTMLDivElement
 let root: Root
@@ -164,6 +164,51 @@ describe('the Records page', () => {
     ] })
     expect(container.querySelector('.record-tiles')!.getAttribute('data-columns')).toBe('3')
     expect(text('.dash-caption')).toBe('every line is the best of 9 days in a row, the solid one is the record')
+  })
+
+  const MONTH = periodTotal('distance', 'month', [
+    { from: '2026-07-01', to: '2026-07-31', value: 198_000_000, days: 31 }, { from: '2026-08-01', to: '2026-08-31', value: 211_000_000, days: 31 },
+  ], { perDay: 6_806_000 })
+
+  it('shows the best week and month with the average a day', () => {
+    mountPage({ ...ALL_TIME, newest: null, totals: [WEEK, MONTH] })
+    const card = cards()[0]!
+    expect(text('h2.label', card)).toBe('Best days, weeks and months')
+    const [, row] = card.querySelectorAll<HTMLElement>('.record-tiles')
+    expect([row!.dataset.of, row!.dataset.columns]).toEqual(['period', '3'])
+    const said = [...row!.querySelectorAll('.record-tile-button')].map((button) => [...button.children].map((part) =>
+      (part.tagName === 'svg' ? part.getAttribute('class') : clean(part.textContent).replace(/\u2009/g, ' '))))
+    expect(said).toEqual([
+      ['Steps, best week', '62,300 steps', 'Aug 31 – Sep 6, 2026', '8,900 a day · so far', 'period-bars'],
+      ['Distance, best month', '211 km', 'August 2026', '6.8 km a day', 'period-bars'],
+    ])
+    expect(texts('.dash-caption', card)).toEqual([
+      'every line is one of your days, the solid one is the record', 'tap a record for your 3 best',
+      'every bar is a week or a month, the solid one is the record',
+    ])
+  })
+
+  it('says so when the weeks no longer each have a bar', () => {
+    mountPage({ ...ALL_TIME, totals: [{ ...WEEK, bars: { size: 2, values: [62_300], record: 0 } }, MONTH] })
+    expect(texts('.dash-caption', cardOf('Best days, weeks and months')).at(-1))
+      .toBe('every bar is a week or a month, or the best of a few in a row, the solid one is the record')
+  })
+
+  it('leaves the row out without totals, and the card keeps its title', () => {
+    mountPage({ ...ALL_TIME, newest: null })
+    expect(text('h2.label', cards()[0]!)).toBe('Best days')
+    expect(cards()[0]!.querySelectorAll('.record-tiles')).toHaveLength(1)
+    expect(cards()[0]!.querySelectorAll('.dash-caption')).toHaveLength(2)
+  })
+
+  it('opens a best week at its own tile, and closes it once it is gone', async () => {
+    mountPage({ ...ALL_TIME, totals: [WEEK] })
+    click(tile('Steps, best week'))
+    expect(dialog()!.getAttribute('aria-label')).toBe('Steps, best week')
+    await readAgain({ ...ALL_TIME, totals: [{ ...WEEK, value: 62_400 }] })
+    expect(dialog()).not.toBeNull()
+    await readAgain(ALL_TIME)
+    expect(dialog()).toBeNull()
   })
 
   it('shows a card per sport in the fixed order', () => {

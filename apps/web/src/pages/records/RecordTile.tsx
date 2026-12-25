@@ -5,7 +5,8 @@ import { useTranslation } from '../../i18n/index.js'
 import { PanelRow } from '../period/PanelRow.js'
 import { DayBars } from './DayBars.js'
 import { MiniSteps } from './MiniSteps.js'
-import { gainText, isLower, recordKey, recordName, recordRateText, recordTitle, recordTypeText, recordValueText } from './recordsText.js'
+import { PeriodBars } from './PeriodBars.js'
+import { extraLine, gainText, isLower, perDayText, periodText, recordKey, recordName, recordRateText, recordTitle, recordTypeText, recordValueText } from './recordsText.js'
 import type { AnyRecord } from './recordsText.js'
 
 /** One record as a figure with its history small under it: a button that opens its panel at itself. */
@@ -23,28 +24,41 @@ export function RecordTile({ of, from, today, isOpen, onOpen, onClose, panel }: 
   const c = { t, language: i18n.language, today }
   const { record } = of
   const value = recordValueText(of, record.value, c)
-  const date = formatLocalDate(record.localDate, c.language)
+  const date = of.of === 'period' ? periodText(of.record.range, of.record, c) : formatLocalDate(of.record.localDate, c.language)
+  const isNew = of.of !== 'period' && of.record.isNew
+  const extra = extraLine(of, c)
   const { number, unit } = valueParts(value)
-  const when = (
-    <>
-      <span className="record-tile-date">{date}</span>
-      <span className="record-tile-gain">{gainText(of, c)}</span>
-    </>
-  )
+  const when = <span className="record-tile-date">{date}</span>
   return (
     <PanelRow id={recordKey(of)} look="tile" onOpen={onOpen} onClose={onClose} panel={isOpen ? panel : null}
-      label={[`${recordTitle(of, c)}: ${value}`, date, ...(record.isNew ? [t('records.new')] : [])].join(', ')}>
+      label={[`${recordTitle(of, c)}: ${value}`, date, ...(isNew ? [t('records.new')] : [])].join(', ')}>
       <span className="label record-tile-name">
         {recordName(of, t)}
-        {record.isNew && <span className="record-new">{t('records.new')}</span>}
+        {isNew && <span className="record-new">{t('records.new')}</span>}
       </span>
       <span className="record-tile-value">{number}{unit !== null && <span className="figure-row-unit">{unit}</span>}</span>
-      {of.of === 'day' ? <>{when}<DayBars bars={of.record.bars} /></> : (
+      {of.of === 'day' && (
+        <>
+          {when}
+          <span className="record-tile-gain">{extra ?? gainText(of, c)}</span>
+          <DayBars bars={of.record.bars} />
+        </>
+      )}
+      {of.of === 'period' && (
+        <>
+          {when}
+          <span className="record-tile-gain" data-running={of.record.running || undefined}>{perDayText(of.record, c)}</span>
+          <PeriodBars bars={of.record.bars} />
+        </>
+      )}
+      {of.of === 'session' && (
         <>
           {/* Rendered without words too: a row's tiles share their lines. */}
           <span className="record-tile-more">{recordRateText(of.record, c) ?? recordTypeText(of.record, c)}</span>
-          <MiniSteps history={record.history} lower={isLower(of)} from={from} today={today} />
+          <MiniSteps history={of.record.history} lower={isLower(of)} from={from} today={today} />
           {when}
+          <span className="record-tile-gain">{gainText(of, c)}</span>
+          {extra !== null && <span className="record-tile-extra">{extra}</span>}
         </>
       )}
     </PanelRow>

@@ -2410,6 +2410,8 @@
     "line_other": "{{range}} · {{days}} days",
     "titled": "{{record}}, {{sport}}",
     "titledDay": "{{metric}}, best day",
+    "titledWeek": "{{metric}}, best week",
+    "titledMonth": "{{metric}}, best month",
     "steps_one": "{{value}} step",
     "steps_other": "{{value}} steps",
     "newest": {
@@ -2421,8 +2423,11 @@
     "stepsCaption": "your best so far, a step up each time you beat it",
     "days": {
       "label": "Best days",
+      "labelPeriods": "Best days, weeks and months",
       "caption": "every line is one of your days, the solid one is the record",
-      "captionJoined": "every line is the best of {{days}} days in a row, the solid one is the record"
+      "captionJoined": "every line is the best of {{days}} days in a row, the solid one is the record",
+      "captionPeriods": "every bar is a week or a month, the solid one is the record",
+      "captionPeriodsJoined": "every bar is a week or a month, or the best of a few in a row, the solid one is the record"
     },
     "hint": "tap a record for your 3 best",
     "new": "New",
@@ -2435,6 +2440,10 @@
       "sinceDay": "{{gain}} than on {{date}}"
     },
     "notBeaten": "not beaten yet",
+    "almost": "Almost on {{date}}: {{difference}} off",
+    "yearBest": "Best this year: {{value}}, {{date}}",
+    "perDay": "{{value}} a day",
+    "soFar": "so far",
     "pace": {
       "label": "Your fastest, by distance",
       "caption": "pace per kilometre, higher = faster",
@@ -2445,8 +2454,14 @@
       "top_other": "Your {{count}} best",
       "workout": "View workout",
       "day": "View day",
+      "week": "View week",
+      "month": "View month",
       "outOf_one": "Best of {{days}} day since {{from}}",
-      "outOf_other": "Best of {{days}} days since {{from}}"
+      "outOf_other": "Best of {{days}} days since {{from}}",
+      "outOfWeeks_one": "Best of {{count}} week since {{from}}",
+      "outOfWeeks_other": "Best of {{count}} weeks since {{from}}",
+      "outOfMonths_one": "Best of {{count}} month since {{from}}",
+      "outOfMonths_other": "Best of {{count}} months since {{from}}"
     },
     "showAll": "Show all {{count}} records",
     "chart": {

@@ -16,6 +16,8 @@ type Props = {
   today: string
   label: string
   format: (value: number) => string
+  /** What a step's date is called, where it stands for more than its day: a best week, by the Monday it began on. */
+  dateText?: (localDate: string) => string
   height: number
 }
 
@@ -58,7 +60,7 @@ function monthTicks(from: number, to: number, most: number, language: string): M
 }
 
 /** The best so far through time, a step up each time it was beaten and on to today. */
-export function RecordSteps({ history, lower, today, label, format, height }: Props) {
+export function RecordSteps({ history, lower, today, label, format, dateText, height }: Props) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const drawn = useMemo(() => {
@@ -69,12 +71,13 @@ export function RecordSteps({ history, lower, today, label, format, height }: Pr
   }, [history, today])
 
   // A ref rather than a `build` dependency: a caller's formatter is a fresh arrow on every render.
-  const formatRef = useRef(format)
-  useLayoutEffect(() => { formatRef.current = format })
+  const dated = dateText ?? ((localDate: string) => formatLocalDate(localDate, language))
+  const formatRef = useRef({ format, dated })
+  useLayoutEffect(() => { formatRef.current = { format, dated } })
 
   const build = useCallback((tokens: ChartTokens): EChartsOption => {
     const base = chartBase(tokens)
-    const print = (value: number) => formatRef.current(value)
+    const print = (value: number) => formatRef.current.format(value)
     const { start, end, marks } = drawn
     const last = history.length - 1
     const up = (value: number) => (lower ? -value : value)
@@ -108,7 +111,7 @@ export function RecordSteps({ history, lower, today, label, format, height }: Pr
           // Every point at the date: a day that beat its own record has more than one step.
           const steps = new Set([params].flat().map(({ dataIndex }) => marks[dataIndex]).filter((mark) => mark !== undefined))
           const [first] = steps
-          return first === undefined ? '' : [formatLocalDate(first.localDate, language), ...[...steps].map((mark) => print(mark.value))].map(escapeHtml).join('<br/>')
+          return first === undefined ? '' : [formatRef.current.dated(first.localDate), ...[...steps].map((mark) => print(mark.value))].map(escapeHtml).join('<br/>')
         },
       },
       xAxis: { type: 'value' as const, min: start, max: end, splitLine: { show: false }, axisTick: { show: false },
@@ -143,7 +146,7 @@ export function RecordSteps({ history, lower, today, label, format, height }: Pr
     <ChartFigure label={label} host={host} style={style} tableToggle={false}
       table={{
         columns: [t('records.chart.date'), t('records.chart.value')],
-        rows: history.map((mark) => [formatLocalDate(mark.localDate, language), format(mark.value)]),
+        rows: history.map((mark) => [dated(mark.localDate), format(mark.value)]),
       }} />
   )
 }

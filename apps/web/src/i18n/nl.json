@@ -2410,6 +2410,8 @@
     "line_other": "{{range}} · {{days}} dagen",
     "titled": "{{record}}, {{sport}}",
     "titledDay": "{{metric}}, beste dag",
+    "titledWeek": "{{metric}}, beste week",
+    "titledMonth": "{{metric}}, beste maand",
     "steps_one": "{{value}} stap",
     "steps_other": "{{value}} stappen",
     "newest": {
@@ -2421,8 +2423,11 @@
     "stepsCaption": "je beste tot dan toe, een stap omhoog bij elke verbetering",
     "days": {
       "label": "Beste dagen",
+      "labelPeriods": "Beste dagen, weken en maanden",
       "caption": "elk lijntje is een van je dagen, het volle is het record",
-      "captionJoined": "elk lijntje is de beste van {{days}} dagen op rij, het volle is het record"
+      "captionJoined": "elk lijntje is de beste van {{days}} dagen op rij, het volle is het record",
+      "captionPeriods": "elke balk is een week of een maand, de volle is het record",
+      "captionPeriodsJoined": "elke balk is een week of een maand, of de beste van een paar op rij, de volle is het record"
     },
     "hint": "tik op een record voor je 3 beste",
     "new": "Nieuw",
@@ -2435,6 +2440,10 @@
       "sinceDay": "{{gain}} dan op {{date}}"
     },
     "notBeaten": "nog niet verbeterd",
+    "almost": "Bijna op {{date}}: {{difference}} verschil",
+    "yearBest": "Beste dit jaar: {{value}}, {{date}}",
+    "perDay": "{{value}} per dag",
+    "soFar": "tot nu toe",
     "pace": {
       "label": "Je snelste, per afstand",
       "caption": "tempo per kilometer, hoger = sneller",
@@ -2445,8 +2454,14 @@
       "top_other": "Je {{count}} beste",
       "workout": "Bekijk training",
       "day": "Bekijk dag",
+      "week": "Bekijk week",
+      "month": "Bekijk maand",
       "outOf_one": "Beste van {{days}} dag sinds {{from}}",
-      "outOf_other": "Beste van {{days}} dagen sinds {{from}}"
+      "outOf_other": "Beste van {{days}} dagen sinds {{from}}",
+      "outOfWeeks_one": "Beste van {{count}} week sinds {{from}}",
+      "outOfWeeks_other": "Beste van {{count}} weken sinds {{from}}",
+      "outOfMonths_one": "Beste van {{count}} maand sinds {{from}}",
+      "outOfMonths_other": "Beste van {{count}} maanden sinds {{from}}"
     },
     "showAll": "Toon alle {{count}} records",
     "chart": {

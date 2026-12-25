@@ -1831,8 +1831,9 @@ button.week-bar-slot { cursor: pointer; }
 .record-tiles[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .record-tiles[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .record-tiles[data-columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.record-tile { position: relative; display: grid; grid-row: span 6; grid-template-rows: subgrid; min-width: 0; }
-.record-tiles[data-of="day"] .record-tile { grid-row: span 5; }
+.record-tile { position: relative; display: grid; grid-row: span 7; grid-template-rows: subgrid; min-width: 0; }
+.record-tiles:not([data-of="session"]) .record-tile { grid-row: span 5; }
+.period-hero-captions + .record-tiles { margin-top: var(--space-4); }
 .record-tile-button {
   display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); align-items: start; width: 100%;
   padding: 0 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
@@ -1847,9 +1848,9 @@ button.week-bar-slot { cursor: pointer; }
 }
 .record-tile-value { font-size: var(--font-size-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .record-tile-more, .record-tile-gain { font-size: var(--font-size-xs); color: var(--text-muted); }
-.record-tile-date { font-size: var(--font-size-xs); color: var(--text-primary); }
-.record-tile .mini-steps, .record-tile .day-bars { margin: var(--space-2) 0; }
-.record-tile .day-bars { margin-bottom: 0; }
+.record-tile-date, .record-tile-extra { font-size: var(--font-size-xs); color: var(--text-primary); }
+.record-tile :is(.mini-steps, .day-bars, .period-bars) { margin: var(--space-2) 0; }
+.record-tile :is(.day-bars, .period-bars) { margin-bottom: 0; }
 /* Its panel, at the side of the tile that keeps it on the page. */
 @media (width > 620px) {
   .record-tile > .period-hero-panel { left: 0; right: auto; width: 24rem; }
@@ -1876,22 +1877,25 @@ button.week-bar-slot { cursor: pointer; }
   .record-tiles[data-columns] > .record-tile:nth-child(2n) > .period-hero-panel { left: auto; right: 0; }
 }
 /* On a phone a workout's records are rows: what it is, when and by how much on the left, the figure on
-   the right. The best days stay tiles, the first across the card with its days and the rest without. */
+   the right. The best days, weeks and months stay tiles: the first across the card with its days, the rest
+   without theirs. A week or month still running keeps the line that says so. */
 @media (max-width: 620px) {
   .record-tiles[data-columns] { column-gap: var(--space-4); }
   .record-tiles[data-of="session"] { grid-template-columns: minmax(0, 1fr); }
   .record-tiles[data-of="session"] .record-tile { display: block; border-bottom: 1px solid var(--border-subtle); }
   .record-tiles[data-of="session"] .record-tile:last-child { border-bottom: 0; }
-  .record-tiles[data-of="session"] .record-tile-button { padding: var(--space-2) 0; grid-template: auto auto auto / minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-3); }
+  .record-tiles[data-of="session"] .record-tile-button { padding: var(--space-2) 0; grid-template: auto auto auto auto / minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-3); }
   .record-tiles[data-of="session"] .record-tile-name { grid-area: 1 / 1; justify-content: flex-start; }
   .record-tiles[data-of="session"] .record-tile-value { grid-area: 1 / 2; text-align: end; }
   .record-tiles[data-of="session"] .record-tile-date { grid-area: 2 / 1; }
   .record-tiles[data-of="session"] .record-tile-more { grid-area: 2 / 2; text-align: end; }
   .record-tiles[data-of="session"] .record-tile-gain { grid-area: 3 / 1 / auto / -1; }
+  .record-tiles[data-of="session"] .record-tile-extra { grid-area: 4 / 1 / auto / -1; }
   .record-tiles[data-of="session"]:last-child { margin-bottom: 0; }
   .record-tile .mini-steps { display: none; }
   .record-tiles[data-of="day"] .record-tile:first-child { grid-column: 1 / -1; }
   .record-tiles[data-of="day"] .record-tile:not(:first-child) :is(.record-tile-gain, .day-bars) { display: none; }
+  .record-tiles[data-of="period"] :is(.record-tile-gain:not([data-running]), .period-bars) { display: none; }
   .records-more { min-height: 44px; margin-top: var(--space-3); }
 }
 
@@ -1928,23 +1932,27 @@ button.week-bar-slot { cursor: pointer; }
 .record-top-rank, .record-top-date { font-size: var(--font-size-xs); color: var(--text-muted); }
 .record-top-value { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .record-top .card-link { margin: 0; }
-/* In the narrowest sheet a long value needs the date's room, so the date goes under it. */
+/* A week's days are too long to stand beside its steps, and in the narrowest sheet any date is: under them, then. */
+.record-top[data-of="period"] { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+.record-top[data-of="period"] .record-top-date { grid-area: 2 / 2; }
+.record-top[data-of="period"] .card-link { grid-area: 1 / 3 / span 2; align-self: center; }
 @container (max-width: 330px) {
   .record-top { grid-template-columns: max-content minmax(0, 1fr) max-content; }
   .record-top-date { grid-area: 2 / 2; }
   .record-top .card-link { grid-area: 1 / 3 / span 2; align-self: center; }
 }
+.record-panel-year { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); }
 .record-panel-basis { margin-top: var(--space-2); }
 
-/* A record's small charts (MiniSteps, DayBars). Their dots reach over the edge at the first and last day. */
-.mini-steps, .day-bars { display: block; overflow: visible; }
+/* A record's small charts (MiniSteps, DayBars, PeriodBars). Their dots reach over the edge at the first and last day. */
+.mini-steps, .day-bars, .period-bars { display: block; overflow: visible; }
 .mini-steps-area { fill: var(--chart-series); opacity: .13; }
 .mini-steps-level, .mini-steps-rise { stroke: var(--chart-series); stroke-width: 2; stroke-linecap: round; }
 .mini-steps-dot { fill: var(--surface-card); stroke: var(--chart-series); stroke-width: 2; }
 .mini-steps-record { fill: var(--chart-series); stroke: var(--surface-card); stroke-width: 2; }
-.day-bars-rest { fill: var(--chart-series); opacity: .28; }
+.day-bars-rest, .period-bars-rest { fill: var(--chart-series); opacity: .28; }
 .day-bars-record { stroke: var(--chart-series); stroke-width: 3; }
-.day-bars-dot { fill: var(--chart-series); }
+.day-bars-dot, .period-bars-record { fill: var(--chart-series); }
 
 /* A Records card's category glyph, before the label in its heading, at the label's small size. */
 .card-label-icon { vertical-align: middle; margin-right: var(--space-2); }

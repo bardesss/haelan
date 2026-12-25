@@ -9,13 +9,13 @@ import { workoutPath } from '../activity/workout/workoutText.js'
 import { EmphasisedText } from '../period/EmphasisedText.js'
 import { CategoryIcon } from './CategoryIcon.js'
 import { agoText, beatenText, heroGain, isLower, recordRateText, recordTitle, recordTypeText, recordValueText } from './recordsText.js'
-import type { AnyRecord } from './recordsText.js'
+import type { ComparedRecord } from './recordsText.js'
 
 const HEIGHT = 200
 const PHONE_HEIGHT = 140
 
 /** The newest clear record: what it is, by how much, and how it was built up. The page's one coloured card. */
-export function NewestRecord({ of, today }: { of: AnyRecord, today: string }) {
+export function NewestRecord({ of, today }: { of: ComparedRecord, today: string }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const isPhone = useIsPhone()

@@ -10,7 +10,7 @@ import { RecordPanel } from '../src/pages/records/RecordPanel.js'
 import { RecordTile } from '../src/pages/records/RecordTile.js'
 import { recordKey } from '../src/pages/records/recordsText.js'
 import type { AnyRecord } from '../src/pages/records/recordsText.js'
-import { ALL_TIME, TODAY, dayRecord, workoutRecord } from './fixtures/allTime.js'
+import { ALL_TIME, TODAY, WEEK, dayRecord, periodTotal, workoutRecord } from './fixtures/allTime.js'
 
 let container: HTMLDivElement
 let root: Root
@@ -148,6 +148,53 @@ describe('a record', () => {
       .toBe('your best so far, a step up each time you beat it · Beaten 2 times since September 2025')
     press(tiles()[1]!)
     expect(said(container.querySelector('.record-panel .dash-caption'))).toBe('not beaten yet')
+  })
+
+  it('shows the best this year in the panel although the tile says almost', () => {
+    const mark = [{ localDate: '2025-12-19', value: 1_547 }]
+    mount([{ of: 'session', record: workoutRecord('run', 'fastest-5k', mark, {
+      almost: { localDate: '2026-05-21', value: 1_559, sessionId: 'a' }, yearBest: { localDate: '2026-05-21', value: 1_559, sessionId: 'a' },
+    }) }])
+    expect(said(tiles()[0]!.querySelector('.record-tile-gain'))).toBe('not beaten yet')
+    expect(said(tiles()[0]!.querySelector('.record-tile-extra'))).toBe('Almost on May 21: 12 s off')
+    press(tiles()[0]!)
+    expect(said(container.querySelector('.record-panel-year'))).toBe('Best this year: 25:59, May 21')
+    mount([CLIMB])
+    press(tiles()[0]!)
+    expect(container.querySelector('.record-panel-year')).toBeNull()
+    expect(tiles()[0]!.querySelector('.record-tile-extra')).toBeNull()
+  })
+
+  it('says the extra line of a day in place of its gain', () => {
+    const marks = [{ localDate: '2025-10-01', value: 20 }, { localDate: '2025-12-08', value: 21 }]
+    mount([{ of: 'day', record: dayRecord('floors', marks, { yearBest: { localDate: '2026-03-01', value: 19 } }) }])
+    expect([...tiles()[0]!.querySelectorAll('.record-tile-gain, .record-tile-extra')].map(said)).toEqual(['Best this year: 19, Mar 1'])
+  })
+
+  it('opens a week and a month, and links to Activity on it', () => {
+    const month = periodTotal('distance', 'month', [{ from: '2025-08-01', to: '2025-08-31', value: 211_000_000, days: 31 }])
+    mount([{ of: 'period', record: WEEK }, { of: 'period', record: month }])
+    press(tiles()[0]!)
+    expect(dialogs().map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Steps, best week'])
+    expect(best().map((row) => said(row).replace(/\u2009/g, ' '))).toEqual(['162,300 steps ✦Aug 31 – Sep 6, 2026View week', '258,100 stepsAug 24 – 30, 2026View week'])
+    expect(container.querySelector('.record-top a')!.getAttribute('href')).toBe('/activity?range=week&on=2026-08-31')
+    // A step of its history is a week too, not the Monday it began on.
+    expect(said(container.querySelector('.record-panel tbody tr')).replace(/\u2009/g, ' ')).toBe('Aug 24 – 30, 202658,100 steps')
+    press(tiles()[1]!)
+    expect(best().map(said)).toEqual(['1211 km ✦August 2025View month'])
+    expect(container.querySelector('.record-top a')!.getAttribute('href')).toBe('/activity?range=month&on=2025-08-01')
+  })
+
+  it('counts weeks as weeks, not as days', () => {
+    const month = periodTotal('steps', 'month', [{ from: '2026-08-01', to: '2026-08-31', value: 211_000, days: 31 }])
+    const basis = () => said(container.querySelector('.record-panel-basis'))
+    mount([{ of: 'period', record: WEEK }, { of: 'period', record: month }])
+    press(tiles()[0]!)
+    expect(basis()).toBe('Best of 2 weeks since Aug 24, 2026')
+    press(tiles()[1]!)
+    expect(basis()).toBe('Best of 1 month since Aug 1, 2026')
+    mount([{ of: 'period', record: { ...month, periods: 13 } }], 'nl')
+    expect(basis()).toBe('Beste van 13 maanden sinds 1 aug 2026')
   })
 
   it('marks a new record in words, not by colour alone', () => {

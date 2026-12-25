@@ -29,10 +29,13 @@ export interface RecordStory<M extends RecordMark> {
   isNew: boolean
 }
 
-/** A record's days as bars, `size` days in each, the record in the bar at index `record`. Never empty. */
+/** What happened beside a record that stands: the best of this year where the record is older, and the closest a later value came. */
+export interface RecordExtras<M extends RecordMark> { yearBest: M | null, almost: M | null }
+
+/** A record's days, weeks or months as bars, `size` of them in each, the record in the bar at index `record`. Never empty. */
 export interface RecordBars { size: number, values: number[], record: number }
 
-export interface MetricRecord extends RecordStory<RecordMark> {
+export interface MetricRecord extends RecordStory<RecordMark>, RecordExtras<RecordMark> {
   metric: string
   tier: 'merged' | 'provider'
   localDate: string
@@ -50,7 +53,7 @@ export interface MetricRecord extends RecordStory<RecordMark> {
 /** sessionRecords.ts's SessionRecordKind: `fastest-${key}` over EFFORT_DISTANCES_BY_CATEGORY's keys. */
 export type SessionRecordKind = 'longest' | 'furthest' | 'most-climb' | `fastest-${string}`
 
-export interface SessionRecordStory extends RecordStory<WorkoutMark> {
+export interface SessionRecordStory extends RecordStory<WorkoutMark>, RecordExtras<WorkoutMark> {
   /** The category the record is held in (exerciseCategory.ts): a ride never holds a run's record. */
   category: ExerciseCategory
   kind: SessionRecordKind
@@ -59,6 +62,27 @@ export interface SessionRecordStory extends RecordStory<WorkoutMark> {
   exerciseType: string | null
   /** Milliseconds for `longest`, whole metres for `furthest` and `most-climb`, whole seconds for every `fastest-*`. */
   value: number
+}
+
+/** A week or month added up; `days` counts those with a value. */
+export interface PeriodSum { from: string, to: string, value: number, days: number }
+
+/** The best week or month of a metric. It never leads the page, so it carries no gain. */
+export interface PeriodTotal extends PeriodSum {
+  metric: 'steps' | 'distance'
+  range: 'week' | 'month'
+  tier: 'merged' | 'provider'
+  /** Over the days with a value. */
+  perDay: number
+  /** Not over yet, so it can still grow. */
+  running: boolean
+  history: PeriodSum[]
+  top: PeriodSum[]
+  bars: RecordBars
+  /** The metric's first day. */
+  since: string
+  /** How many weeks or months have data. */
+  periods: number
 }
 
 /** The record the page leads with. It always names an entry of `records` or `sessionRecords`. */
@@ -97,6 +121,8 @@ export interface AllTime {
   eddington: Eddington | null
   /** Oldest first. */
   milestones: Milestone[]
+  /** Weeks before months; empty under seven days of data. */
+  totals: PeriodTotal[]
 }
 
 export function allTimeKey(personId: string): readonly unknown[] {
