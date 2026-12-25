@@ -32,7 +32,14 @@ const BOTH = {
 }
 const ENTRIES = { ...BOTH, uploadUnnamed: 1, googleHas: 4, googleDeletes: 2, googleHasUnnamed: 1, googleDeletesUnnamed: 0.5 }
 const HEART_RATE = { ...BOTH, googleHasUnnamed: 3, googleDeletesUnnamed: 0.5 }
-type Step = keyof typeof ENTRIES
+type Step = keyof typeof ENTRIES | 'syncMeanwhile' | 'smallJump'
+
+/**
+ * Series from this seed on also have what only the order noted in the archive tells: corrections of a
+ * few minutes, and a phone that deletes or sends something while Google is answering.
+ */
+const TIMED_FROM = 1_000_000
+const TIMED = { syncMeanwhile: 4, smallJump: 2 }
 
 /** The same numbers from 0 up to 1 for the same seed. */
 function randomFrom(seed: number): () => number {
@@ -59,7 +66,10 @@ async function runSeries(seed: number): Promise<void> {
   const random = randomFrom(seed)
   const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)]!
   const type = TYPES[seed % TYPES.length]!
-  const weights = Object.entries(type === 'heart-rate' ? HEART_RATE : ENTRIES) as Array<[Step, number]>
+  const timed = seed >= TIMED_FROM
+  const weights = Object.entries({
+    ...(type === 'heart-rate' ? HEART_RATE : ENTRIES), ...(timed ? TIMED : {}),
+  }) as Array<[Step, number]>
   const total = weights.reduce((sum, [, weight]) => sum + weight, 0)
   const nextStep = (): Step => {
     let left = random() * total
@@ -71,6 +81,7 @@ async function runSeries(seed: number): Promise<void> {
   }
 
   const h = openHousehold(type, `p${seed}`, ctx)
+  if (timed && random() < 0.5) h.google.pageSize = 1
   // What the phone and Google hold, to know which readings may not go.
   const phone = new Map<string, Reading[]>()
   const google = new Map<string, Reading>()
@@ -120,6 +131,18 @@ async function runSeries(seed: number): Promise<void> {
       const by = pick([1, 0.3, 0.02]) * (random() < 0.5 ? 1 : -1) * DAY_MS
       // Google is not asked for a day that has yet to come.
       if (h.now() + by > Date.parse(TUESDAY) + HOUR_MS) h.moveClock(by)
+    },
+    syncMeanwhile: () => {
+      const at = Math.floor(random() * 4)
+      let requests = 0
+      return h.sync(undefined, () => {
+        if (requests++ !== at) return
+        take[pick(['phoneDeletes', 'phoneDeletes', 'upload', 'smallJump'] as const)]()
+      })
+    },
+    smallJump: () => {
+      const by = Math.floor(random() * 40 * 60_000)
+      if (h.now() - by > Date.parse(TUESDAY) + HOUR_MS) h.moveClock(-by)
     },
     uploadUnnamed: () => upload([[null, reading()]]),
     googleHas: () => {

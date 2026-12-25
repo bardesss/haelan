@@ -1,3 +1,4 @@
+import { deletedAfter } from '../store/rawArchive.ts'
 import type { ArchivedPayload } from '../store/rawArchive.ts'
 
 /**
@@ -12,12 +13,31 @@ import type { ArchivedPayload } from '../store/rawArchive.ts'
  * stored for it, since the call was written after that. Pages with the same time, as an upgrade stores
  * them, go in the order they were stored.
  */
-export function inReplayOrder(payloads: readonly ArchivedPayload[]): ArchivedPayload[] {
+export function inReplayOrder(
+  payloads: readonly ArchivedPayload[], { writtenAt }: ArchiveOrder = archiveOrder(payloads),
+): ArchivedPayload[] {
+  return [...payloads].sort((a, b) => writtenAt(a) - writtenAt(b) || a.fetchedAtMs - b.fetchedAtMs || a.ref - b.ref)
+}
+
+/** The order in which answers were written and records deleted, as far as the archive has it. */
+export interface ArchiveOrder {
+  /** The step in which the answer of a row was written. */
+  writtenAt: (row: ArchivedPayload) => number
+  /** The steps in which something was deleted at this time. None for a deletion from before 2.27.0. */
+  deletedAt: (atMs: number) => readonly number[]
+}
+
+/** Counts a step for each row, and for each deletion noted on it, in the order they happened. */
+export function archiveOrder(payloads: readonly ArchivedPayload[]): ArchiveOrder {
   const callOf = (row: ArchivedPayload) => row.fetchEpisodeId ?? row.id
-  const storedAt = new Map<string, number>()
-  for (const row of payloads) storedAt.set(callOf(row), Math.max(storedAt.get(callOf(row)) ?? 0, row.ref))
-  return [...payloads].sort((a, b) => storedAt.get(callOf(a))! - storedAt.get(callOf(b))!
-    || a.fetchedAtMs - b.fetchedAtMs || a.ref - b.ref)
+  const written = new Map<string, number>()
+  const deleted = new Map<number, number[]>()
+  let step = 0
+  for (const row of [...payloads].sort((a, b) => a.ref - b.ref)) {
+    written.set(callOf(row), ++step)
+    for (const atMs of deletedAfter(row.requestParams)) deleted.set(atMs, [...deleted.get(atMs) ?? [], ++step])
+  }
+  return { writtenAt: (row) => written.get(callOf(row))!, deletedAt: (atMs) => deleted.get(atMs) ?? [] }
 }
 
 /**
@@ -34,8 +54,9 @@ export interface Place {
 }
 
 /**
- * Where a deletion can belong among answers with these `times`, in the order they were stored: before
- * the answer at which index, at most `end`, lowest first. There is always one.
+ * Where a deletion can belong that the archive has no step for, as from before 2.27.0. Among answers
+ * with these `times`, in the order they were stored, that is before the answer at which index, at most
+ * `end`, lowest first. There is always one.
  *
  * An answer at the same time comes first. Next to the place between an earlier and a later answer
  * there is each moment the clock went back, where the times say little: a deletion there is either
