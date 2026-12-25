@@ -344,7 +344,8 @@ function eddingtonFrom(stepDays: readonly DayRow[]): AllTime['eddington'] {
     from: stepDays[0]!.localDate,
     days: stepDays.length,
     nextNeeds: next - values.filter((value) => value >= next * EDDINGTON_UNIT).length,
-    busiest: [...values].sort((a, b) => b - a).slice(0, Math.min(2 * e, MAX_BUSIEST)).map(Math.round),
+    // Rounded down, so a day just short of a thousand never looks like one that counted.
+    busiest: [...values].sort((a, b) => b - a).slice(0, Math.min(2 * e, MAX_BUSIEST)).map(Math.floor),
   }
 }
 

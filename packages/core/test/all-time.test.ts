@@ -599,6 +599,13 @@ describe('readAllTime, the next Eddington number', () => {
     expect(eddington()).toMatchObject({ e: 30, busiest: Array.from({ length: 40 }, () => 30_000) })
   })
 
+  it('counts a day just short of a thousand as short, in the number and in the busiest days', () => {
+    // Rounded, 1,999.6 would read as a second day of 2,000 beside a number of 1.
+    insertDaily({ localDate: '2026-01-01', value: 1999.6 })
+    insertDaily({ localDate: '2026-01-02', value: 2000 })
+    expect(eddington()).toMatchObject({ e: 1, nextNeeds: 1, busiest: [2000, 1999] })
+  })
+
   it('answers a number of 0 with no busiest days and one day to go', () => {
     insertDaily({ localDate: '2026-01-01', value: 400 })
     expect(eddington()).toEqual({ e: 0, from: '2026-01-01', days: 1, nextNeeds: 1, busiest: [] })

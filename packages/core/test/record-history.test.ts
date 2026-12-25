@@ -95,6 +95,10 @@ describe('storyOf, clear and new', () => {
     expect(story(days, { today: shiftLocalDate('2026-03-01', 30) })).toMatchObject({ clear: true, isNew: false })
   })
 
+  it('is new when set after today, as happens after flying west', () => {
+    expect(story([mark('2026-01-01', 10), mark('2026-03-02', 20)], { today: '2026-03-01' }).isNew).toBe(true)
+  })
+
   it('decides new on the today it is given, across New Year', () => {
     const days = [mark('2025-10-01', 10), mark('2025-12-10', 20)]
     expect(story(days, { today: '2026-01-08' }).isNew).toBe(true)
