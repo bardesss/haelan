@@ -107,13 +107,18 @@ export interface LogbookSource {
   presets: readonly string[]
 }
 
+// Dates are compared as text, which holds up to the year 9999. An end mistyped past it is read as
+// this one: later than any today, so it is clipped the same way.
+const LAST_END_MS = Date.parse('9999-12-30T00:00:00Z')
+
 /**
  * The local day an event ends on. An end at 00:00 belongs to the day before it, and an end before
  * the start counts as no end: the event then stays on its own day.
  */
 export function lastDayOf(event: LogbookEvent): string {
-  if (event.endedAtMs === null) return event.localDate
-  const last = localDateOf(event.endedAtMs - 1, event.endedAtOffsetMinutes ?? event.startedAtOffsetMinutes)
+  if (event.endedAtMs === null || event.endedAtMs <= event.startedAtMs) return event.localDate
+  const endedAtMs = Math.min(event.endedAtMs - 1, LAST_END_MS)
+  const last = localDateOf(endedAtMs, event.endedAtOffsetMinutes ?? event.startedAtOffsetMinutes)
   return last > event.localDate ? last : event.localDate
 }
 

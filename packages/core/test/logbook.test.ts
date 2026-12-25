@@ -189,6 +189,37 @@ describe('overviewOf: events with an end', () => {
     expect(got.days.find((day) => day.localDate === '2026-09-10')!.events).toEqual([{ kind: 'travel', count: 1 }])
   })
 
+  it('treats an end before the start as a single day when its offset names a later one', () => {
+    // 23:00 at +0, ended half an hour earlier at +120: that clock already reads the next day.
+    const wrong = event('travel', '2026-09-10', {
+      time: '23:00', startedAtOffsetMinutes: 0, endedAtMs: at('2026-09-10', '22:30', 0), endedAtOffsetMinutes: 120,
+    })
+    expect(lastDayOf(wrong)).toBe('2026-09-10')
+  })
+
+  it('clips an end with a mistyped year of five digits to today', () => {
+    for (const endedAtMs of [Date.UTC(12026, 8, 12), Date.UTC(20206, 8, 12), Number.MAX_SAFE_INTEGER]) {
+      expect(overviewOf(source({ events: [event('travel', '2026-09-10', { endedAtMs })] }), today).spans)
+        .toMatchObject([{ from: '2026-09-10', to: today }])
+    }
+  })
+
+  it('draws a trip begun before both windows, and counts it in neither', () => {
+    const got = overviewOf(source({ events: [span('travel', '2026-07-20', '2026-08-27')] }), today)
+    expect(got.spans).toMatchObject([{ from: '2026-08-27', to: '2026-08-27', startedOn: '2026-07-20' }])
+    expect(got.rows).toEqual([{ kind: 'travel', now: 0, before: 0, since: '2026-07-20' }])
+  })
+
+  it('leaves out a trip that ended the day before the window', () => {
+    const got = overviewOf(source({ events: [span('travel', '2026-07-20', '2026-08-26')] }), today)
+    expect([got.spans, got.rows]).toEqual([[], []])
+  })
+
+  it('names a span as its chip', () => {
+    expect(overviewOf(source({ events: [span('sauna', '2026-09-10', '2026-09-12')] }), today).spans)
+      .toMatchObject([{ kind: 'Sauna' }])
+  })
+
   it('clips an end in the future to today', () => {
     expect(overviewOf(source({ events: [span('travel', '2026-09-20', '2026-10-04')] }), today).spans)
       .toMatchObject([{ from: '2026-09-20', to: today }])

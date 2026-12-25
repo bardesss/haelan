@@ -125,10 +125,13 @@ describe('GET /logbook', () => {
 
   it('says whether the dashboard can open the day', async () => {
     for (const day of ['2026-09-27', TODAY, '2026-09-25', '2026-09-24']) await note(day, 'here')
-    harness.app.haelan.instance.db.insert(schema.daily).values({
-      personId: 'p1', localDate: '2026-09-25', metric: 'steps', agg: 'sum', source: 'merged', value: 4000,
-      coverage: null, sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
-    }).run()
+    // Tomorrow has steps too, so it is the date and not the missing data that keeps it closed.
+    for (const localDate of ['2026-09-27', '2026-09-25']) {
+      harness.app.haelan.instance.db.insert(schema.daily).values({
+        personId: 'p1', localDate, metric: 'steps', agg: 'sum', source: 'merged', value: 4000,
+        coverage: null, sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
+      }).run()
+    }
     expect((await page()).days.map((day) => [day.localDate, day.dashboard])).toEqual([
       ['2026-09-27', false], [TODAY, true], ['2026-09-25', true], ['2026-09-24', false],
     ])
