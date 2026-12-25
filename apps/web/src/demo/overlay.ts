@@ -597,6 +597,7 @@ function withoutPeriodEntries(data: NutritionPeriodData, overlay: Overlay): { da
         ...calories, figure, high: highestOf(figure),
         partly: calories.partly.map((day) => ({ ...day, value: kcalOf(day.localDate) ?? day.value })),
       },
+      drinksToday: data.drinksToday !== null && drunk.has(data.period.today) ? { milliliters: drunk.get(data.period.today) ?? null } : data.drinksToday,
       drinks: drinks === null || drunk.size === 0 ? drinks : { ...drinks, figure: drawn(drinks.figure, (localDate) => drunk.get(localDate)) },
     },
   }
@@ -635,7 +636,8 @@ function composeNutritionPeriod(recorded: NutritionPeriodData, overlay: Overlay)
   const dry = new Map([...drunk, ...noDrinks.map((localDate) => [localDate, ''] as const)])
   const hasFood = data.log.some(({ localDate }) => emptied.has(localDate) || confirmed.has(localDate))
   const hasDrinks = data.drinks?.figure.daily.some((day) => day.value !== null && dry.has(day.from)) === true
-  if (!hasFood && !hasDrinks) return data
+  const drinksToday = data.drinksToday !== null && drunk.has(data.period.today) ? { milliliters: null } : data.drinksToday
+  if (!hasFood && !hasDrinks) return drinksToday === data.drinksToday ? data : { ...data, drinksToday }
 
   const log = data.log.map((row) => {
     const excludedBy = food.get(row.localDate)
@@ -662,6 +664,7 @@ function composeNutritionPeriod(recorded: NutritionPeriodData, overlay: Overlay)
       : { ...macros, protein, carbs: left(macros.carbs), fat: left(macros.fat) },
     meals: meals === null || mealFigures.every(({ figure }) => figure.value === null) ? null : { ...meals, meals: mealFigures },
     drinks: drinks === null || (drinks.figure.value === null && drinks.excludedDays.length === 0) ? null : drinks,
+    drinksToday,
     nutrients: log.some(({ state }) => state === 'logged' || state === 'confirmed') ? data.nutrients : [],
   }
 }
