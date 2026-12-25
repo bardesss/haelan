@@ -312,8 +312,9 @@ const TABLE_WORKOUTS = manifestUrls
   .filter((id) => id !== undefined && id !== SESSION_ID)
   .slice(0, 3)
 // The widths it measures at: a phone, and the narrowest window for each set of columns the workout
-// comparison has beside the rail (app.css: this one and the previous, then the usual, then the best as well).
-const TABLE_WIDTHS = [PHONE.width, BAND.width, 701, 821]
+// comparison has beside the rail (app.css: this one and the previous, then the usual, then the best as well),
+// and the narrowest with two cards to a row.
+const TABLE_WIDTHS = [PHONE.width, BAND.width, 701, 821, 901]
 // The tables this sweep is for, by the route each is on: a sweep that no longer meets one checks nothing.
 const PHONE_TABLES = [
   { route: '/notes', name: 'the notes list', selector: '.notes-table' },
