@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.0](https://github.com/bardesss/haelan/compare/android-v0.13.0...android-v0.14.0) (2026-12-25)
+
+
+### Features
+
+* **android:** send food from Health Connect ([#589](https://github.com/bardesss/haelan/issues/589)) ([eda26e1](https://github.com/bardesss/haelan/commit/eda26e115b583022d34bfb0013936b7257e50523))
+
+
+### Bug Fixes
+
+* **android:** go on where a read that stopped halfway left off ([#597](https://github.com/bardesss/haelan/issues/597)) ([b3625c4](https://github.com/bardesss/haelan/commit/b3625c456cfe14f47f134cb745fe04158c247486))
+* **android:** keep uploads within twelve hours for times on a whole minute ([#594](https://github.com/bardesss/haelan/issues/594)) ([4acaa1d](https://github.com/bardesss/haelan/commit/4acaa1dc8660fafca59b25a1e43b01695d030ba0))
+
 ## [0.13.0](https://github.com/bardesss/haelan/compare/android-v0.12.1...android-v0.13.0) (2026-12-24)
 
 
