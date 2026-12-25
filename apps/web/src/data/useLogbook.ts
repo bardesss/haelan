@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { QueryState, UseQueryResult } from '@tanstack/react-query'
-import type { LogbookOverview } from '@haelan/core/logbook'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { InfiniteData, QueryState, UseInfiniteQueryResult, UseQueryResult } from '@tanstack/react-query'
+import type { LogbookOverview, LogbookPage } from '@haelan/core/logbook'
 import { apiGet } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
@@ -66,4 +66,28 @@ export function useLogbookOverview(): Logbook {
     today: overview.data?.today ?? clientToday,
     named: !overview.isPlaceholderData && !isBehind(queryClient.getQueryState<LogbookOverview>(queryKey), clientToday),
   }
+}
+
+/**
+ * The logged days, newest first and a page at a time; with a search only those that match it. The
+ * search is part of the key, so an answer that comes late can only land under its own search.
+ */
+export function useLogbookDays(query: string, kinds: readonly string[]): UseInfiniteQueryResult<InfiniteData<LogbookPage>> {
+  const personId = useSession().data?.personId
+  return useInfiniteQuery({
+    queryKey: queryKeys.resource(personId ?? '', 'logbook', { q: query, kinds }),
+    enabled: personId !== undefined,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({
+        ...(pageParam === null ? {} : { before: pageParam }),
+        ...(query === '' ? {} : { q: query }),
+        ...(kinds.length === 0 ? {} : { kinds: kinds.join(',') }),
+      })
+      return apiGet<LogbookPage>(`/api/v1/p/${personId!}/logbook${params.size === 0 ? '' : `?${params.toString()}`}`)
+    },
+    getNextPageParam: (page) => page.next,
+    // The list stays on screen while a search is on its way, but only the same person's.
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === personId ? previous : undefined,
+  })
 }

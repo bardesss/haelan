@@ -67,21 +67,6 @@ describe('CardGrid', () => {
     expect(container!.textContent).toContain('emptyState.page.title')
   })
 
-  // The carve-out that would otherwise cancel the feature on the one page that prompted it.
-  // Dashboard's flagged days card reads the reader's own annotations, so it renders on a day
-  // where nothing was synced at all; counting like any other card, it alone would hold the tally
-  // above zero forever.
-  it('lets an ambient card render without speaking for the page', () => {
-    mount(<CardGrid><Card span={4} ambient><span>flagged</span></Card></CardGrid>)
-    expect(container!.textContent).toContain('flagged')
-    expect(container!.textContent).toContain('emptyState.page.title')
-  })
-
-  it('counts a card that did not ask to be ambient', () => {
-    mount(<CardGrid><Card span={4}><span>flagged</span></Card></CardGrid>)
-    expect(container!.textContent).not.toContain('emptyState.page.title')
-  })
-
   // A Card outside any CardGrid must keep working: Settings, Account, the detail pages and
   // ConnectGoogle all render one with no grid above it.
   it('lets a card render with no grid above it', () => {

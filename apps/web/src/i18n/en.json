@@ -1984,34 +1984,6 @@
       }
     }
   },
-  "notes": {
-    "list": {
-      "title": "Notes and events"
-    },
-    "flaggedDays": {
-      "label": "Flagged days",
-      "emptyTitle": "No flagged days in this period.",
-      "emptyDetail": "No events have been logged for this period. Click any chart to add one.",
-      "basis_one": "{{count}} day flagged in this period",
-      "basis_other": "{{count}} days flagged in this period"
-    },
-    "empty": {
-      "title": "No notes or events yet",
-      "detail": "Nothing has been written for this period."
-    },
-    "columns": {
-      "date": "Date",
-      "kind": "Kind",
-      "text": "Text",
-      "value": "Value",
-      "remove": "Remove"
-    },
-    "remove": "Remove",
-    "removing": "Removing",
-    "removeAria": "Remove {{kind}}, {{date}}",
-    "removeNoteAria": "Remove note, {{date}}",
-    "removeFailed": "That did not remove. Try again."
-  },
   "logbook": {
     "title": "Logbook",
     "line_one": "{{range}} · {{count}} day logged",
@@ -2051,6 +2023,17 @@
       "quiet": "Nothing logged in the last 4 weeks.",
       "emptyTitle": "Nothing logged yet",
       "emptyDetail": "Tap a face above to start. From then on this shows how you felt and what you logged, day by day."
+    },
+    "all": {
+      "title": "All days",
+      "search": "Search your notes and events",
+      "clear": "Clear the search",
+      "found_one": "{{count}} day found",
+      "found_other": "{{count}} days found",
+      "none": "Nothing found for “{{query}}”.",
+      "edit": "Edit",
+      "view": "View day",
+      "older": "Show older days"
     }
   },
   "googlePermissions": {

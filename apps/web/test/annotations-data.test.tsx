@@ -6,7 +6,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import {
-  useAnnotations, useWriteOverride, useRemoveOverride, useWriteNote, useRemoveNote, useWriteEvent, useRemoveEvent,
+  useAnnotations, useWriteOverride, useRemoveOverride, useWriteNote, useWriteEvent, useRemoveEvent,
   notesPath, eventsPath, overridesPath,
 } from '../src/data/useAnnotations.js'
 import type { WriteOverrideInput, WriteNoteInput } from '../src/data/useAnnotations.js'
@@ -95,11 +95,6 @@ function WriteOverrideButton({ input }: { input: WriteOverrideInput }) {
 function WriteNoteButton({ input }: { input: WriteNoteInput }) {
   const mutation = useWriteNote()
   return <button type="button" onClick={() => mutation.mutate(input)}>write note</button>
-}
-
-function RemoveNoteButton() {
-  const mutation = useRemoveNote()
-  return <button type="button" onClick={() => mutation.mutate({ localDate: '2026-08-15' })}>remove note</button>
 }
 
 function WriteEventButton() {
@@ -486,7 +481,6 @@ describe('useWriteNote', () => {
 describe('note and event writes outside the Log panel', () => {
   const cases: Array<[string, () => ReactNode]> = [
     ['useWriteNote', () => <WriteNoteButton input={{ localDate: '2026-08-15', body: 'flew to Tokyo' }} />],
-    ['useRemoveNote', () => <RemoveNoteButton />],
     ['useWriteEvent', () => <WriteEventButton />],
     ['useRemoveEvent', () => <RemoveEventButton />],
   ]

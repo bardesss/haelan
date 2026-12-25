@@ -38,8 +38,8 @@ export interface SaveNoteInput {
 
 /**
  * The resources a quick-log write can change. `'glance'` is here because the dashboard's own
- * `log` rides on it (M9c); `'notes'` and `'events'` because the Notes page lists both and a tap or
- * a mood is one of each; `'logbook'` and `'logbook-overview'` are that page's own two reads;
+ * `log` rides on it (M9c); `'notes'` and `'events'` because a day's list of events, its note and the charts' marks read them;
+ * `'logbook'` and `'logbook-overview'` are the Logbook page's own two reads;
  * `'quick-log-day'` and `'quick-log-presets'` are this file's own reads.
  * Named by value rather than derived from the query keys below, the same choice useAnnotations.ts
  * makes for its own invalidateResource: five call sites naming a resource each would be five

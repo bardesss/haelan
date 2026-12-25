@@ -3,7 +3,7 @@
 // The harvested Google recovery scores are instrumentation, not something a person recorded about
 // their day, and every surface that reads events was showing them as if they were. One household's
 // twenty harvested days read as twenty flagged days on the Dashboard, marked every one of those
-// days on every chart, and filled the Notes page with rows nobody wrote.
+// days on every chart, and filled the list of notes with rows nobody wrote.
 //
 // Asserted through `useAnnotations` rather than by calling the filter directly, because the filter
 // being correct was never the risk: the risk is a surface that stops going through this hook, or a
@@ -19,6 +19,9 @@ import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { useAnnotations, withoutHarvest } from '../src/data/useAnnotations.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import { flush } from './flush.js'
+import { Logbook } from '../src/pages/Logbook.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { LogbookServer, event } from './logbookServer.js'
 import type { Session } from '../src/auth/session.js'
 
 let container: HTMLDivElement | null = null
@@ -104,6 +107,21 @@ describe('harvested recovery scores are not a reader-facing event', () => {
     await render([HARVESTED])
     expect(seen.some((url) => url.includes('/events'))).toBe(true)
     expect(events).toEqual([])
+  })
+
+  // The Logbook does not read through that hook: the server leaves the score out, and the day's own
+  // list of events, which does, must agree with it.
+  it('shows no day, chip or row for them in the Logbook', async () => {
+    const server = new LogbookServer(new Date().toISOString().slice(0, 10))
+    server.events = [event(RECOVERY_HARVEST_EVENT_KIND, server.today), event('illness', server.today)]
+    server.install()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    client.setQueryData(queryKeys.session(), PERSON)
+    act(() => { root?.render(<I18nProvider lng="en"><QueryClientProvider client={client}><Logbook /></QueryClientProvider></I18nProvider>) })
+    await flush(client, () => container?.innerHTML ?? '')
+    expect([...container!.querySelectorAll('.day-log-chip')].map((el) => el.textContent)).toEqual(['Illness'])
+    expect(container!.querySelectorAll('.log-event')).toHaveLength(1)
+    expect(container!.innerHTML).not.toContain(RECOVERY_HARVEST_EVENT_KIND)
   })
 
   // Keyed on the constant rather than the string, so renaming the kind in core cannot leave this

@@ -1984,34 +1984,6 @@
       }
     }
   },
-  "notes": {
-    "list": {
-      "title": "Notities en gebeurtenissen"
-    },
-    "flaggedDays": {
-      "label": "Gemarkeerde dagen",
-      "emptyTitle": "Geen gemarkeerde dagen in deze periode.",
-      "emptyDetail": "Er zijn geen gebeurtenissen vastgelegd voor deze periode. Klik op een grafiek om er een toe te voegen.",
-      "basis_one": "{{count}} dag gemarkeerd in deze periode",
-      "basis_other": "{{count}} dagen gemarkeerd in deze periode"
-    },
-    "empty": {
-      "title": "Nog geen notities of gebeurtenissen",
-      "detail": "Voor deze periode is niets geschreven."
-    },
-    "columns": {
-      "date": "Datum",
-      "kind": "Soort",
-      "text": "Tekst",
-      "value": "Waarde",
-      "remove": "Verwijderen"
-    },
-    "remove": "Verwijderen",
-    "removing": "Bezig met verwijderen",
-    "removeAria": "Verwijder {{kind}}, {{date}}",
-    "removeNoteAria": "Verwijder notitie, {{date}}",
-    "removeFailed": "Dat is niet verwijderd. Probeer het opnieuw."
-  },
   "logbook": {
     "title": "Logboek",
     "line_one": "{{range}} · {{count}} dag gelogd",
@@ -2051,6 +2023,17 @@
       "quiet": "Niets gelogd in de laatste 4 weken.",
       "emptyTitle": "Nog niets gelogd",
       "emptyDetail": "Tik hierboven op een gezichtje om te beginnen. Vanaf dan zie je hier per dag hoe je je voelde en wat je logde."
+    },
+    "all": {
+      "title": "Alle dagen",
+      "search": "Zoek in je notities en gebeurtenissen",
+      "clear": "Zoekopdracht wissen",
+      "found_one": "{{count}} dag gevonden",
+      "found_other": "{{count}} dagen gevonden",
+      "none": "Niets gevonden voor “{{query}}”.",
+      "edit": "Bewerken",
+      "view": "Bekijk dag",
+      "older": "Toon oudere dagen"
     }
   },
   "googlePermissions": {

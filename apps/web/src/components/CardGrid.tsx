@@ -28,20 +28,13 @@ const CardPresence = createContext<((id: string) => () => void) | null>(null)
 
 /**
  * Called by `Card`, once, unconditionally. Outside a `CardGrid` the context is null and this is a
- * no-op, which is the path every `Card` on Settings, Account, Notes and the two detail pages
+ * no-op, which is the path every `Card` on Settings, Account, the Logbook and the two detail pages
  * takes, and the path the fallback below takes by sitting outside the provider.
- *
- * `counts` is false for an ambient card (see `Card`'s own prop): it renders, it is visible, and it
- * does not speak for the page. The check lives inside the effect rather than around the hook call,
- * because a hook behind an `if` moves hook order the first time a card changes its mind.
  */
-export function useCardPresence(counts: boolean): void {
+export function useCardPresence(): void {
   const register = useContext(CardPresence)
   const id = useId()
-  useEffect(() => {
-    if (!counts) return
-    return register?.(id)
-  }, [register, id, counts])
+  useEffect(() => register?.(id), [register, id])
 }
 
 // `className` is appended to the grid's own, so a page can scope rules to its grid (the Dashboard's

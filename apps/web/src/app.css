@@ -1738,19 +1738,17 @@ button.week-bar-slot { cursor: pointer; }
    which can render at the same time. */
 .annotate-note, .annotate-note-withheld { font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal); background: var(--surface-inset); border-radius: var(--radius-md); padding: var(--space-3); margin: var(--space-3) 0 0; }
 
-/* The overrides management list (OverrideList.tsx) and the notes and events list
-   (pages/notes/NotesList.tsx): both a table with a row per record and a remove control, so both
-   render this same class rather than each keeping its own copy of one row rhythm. Row rhythm
-   borrowed from .setup-progress's own list rather than invented fresh. */
+/* The overrides management list (OverrideList.tsx): a table with a row per record and a remove
+   control. Row rhythm borrowed from .setup-progress's own list rather than invented fresh. */
 .override-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
 .override-table th, .override-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
 .override-table thead th { font-size: var(--font-size-micro); letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); font-weight: var(--weight-medium); }
 /* The last row draws no rule under any of its cells, its row header included, so the table never
    ends in a rule under its first column alone. */
 .override-table tbody tr:last-child td, .override-table tbody tr:last-child th { border-bottom: 0; }
-/* What was corrected and why (OverrideList.tsx), and a note's text (NotesList.tsx), hold words with no space in them (a source named by
+/* What was corrected and why (OverrideList.tsx) hold words with no space in them (a source named by
    its package, a pasted address), which break rather than set the width of the table. */
-.correction-target, .correction-reason, .notes-text { overflow-wrap: anywhere; }
+.correction-target, .correction-reason { overflow-wrap: anywhere; }
 /* Six columns do not fit a phone, nor the column beside the rail up to 900px, and the Remove button is
    the last of them. So each correction is a block: what it is about with Remove beside it, then what was
    done and for when, then why. The scope goes, since the first line already says whether it is a day, a
@@ -1770,22 +1768,10 @@ button.week-bar-slot { cursor: pointer; }
   .corrections-table .correction-date { grid-area: 2 / 2 / 3 / 4; color: var(--text-muted); }
   .corrections-table .correction-reason { grid-area: 3 / 1 / 4 / 4; color: var(--text-secondary); }
   .corrections-table .correction-remove { grid-area: 1 / 3 / 2 / 4; }
-  /* The notes list the same way (NotesList.tsx): the day with Remove beside it, then what was logged and
-     its value, then the text. A note has no kind and most events no value or text, and an empty cell
-     takes no line. */
-  .notes-table tbody td:empty { display: none; }
-  .notes-table .notes-date { grid-area: 1 / 1 / 2 / 3; align-self: center; font-weight: var(--weight-medium); }
-  .notes-table .notes-kind { grid-area: 2 / 1 / 3 / 2; }
-  .notes-table .notes-value { grid-area: 2 / 2 / 3 / 4; text-align: left; color: var(--text-muted); }
-  .notes-table .notes-text { grid-area: 3 / 1 / 4 / 4; color: var(--text-secondary); }
-  .notes-table .notes-remove { grid-area: 1 / 3 / 2 / 4; }
 }
 /* A table in a scroller of its own, so one wider than its card scrolls inside the card rather than
    widening the page. layout-check.mjs holds each of them to fitting on a phone all the same. */
 .table-scroll { overflow-x: auto; }
-
-/* NotesList.tsx only: an override row carries no numeric value cell to share this with. */
-.notes-value { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* SourceNames.tsx: not .override-table, because each row is a field a reader edits rather than a
    fact a table cell states, and a table cell holding an <input> reads oddly next to plain text
@@ -2677,13 +2663,13 @@ button.week-bar-slot { cursor: pointer; }
 .logbook-form { min-height: 190px; }
 @media (max-width: 620px) {
   .logbook-days { gap: 2px; }
-  .logbook-form { min-height: 480px; }
+  .logbook-form { min-height: 420px; }
 }
 
 /* The Logbook's second card (LastWeeks.tsx): names on the left, the drawing, the counts on the right.
    What lies over all the rows, the weekends behind them and the part that takes a press, is placed by
    the same two widths as the rows' own columns. */
-.logbook-lead { margin: 0 0 var(--space-3); font-size: var(--font-size-sm); color: var(--text-secondary); }
+.logbook-lead { margin: var(--space-3) 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
 .logbook-lead b { color: var(--text-primary); font-weight: var(--weight-semibold); }
 .logbook-chart { --names: 132px; --counts: 190px; --axis: 22px; position: relative; font-size: var(--font-size-xs); }
 .logbook-columns, .logbook-plot { position: absolute; top: 0; left: var(--names); width: calc(100% - var(--names) - var(--counts)); height: calc(100% - var(--axis)); }
@@ -2691,7 +2677,7 @@ button.week-bar-slot { cursor: pointer; }
 .logbook-columns .is-shown { fill: var(--surface-accent); }
 .logbook-plot { cursor: pointer; }
 .logbook-plot .chart-keys { height: 100%; }
-.logbook-mood, .logbook-row { position: relative; display: grid; grid-template-columns: var(--names) minmax(0, 1fr) var(--counts); align-items: center; height: 36px; }
+.logbook-mood, .logbook-row { position: relative; display: grid; grid-template: minmax(0, 1fr) / var(--names) minmax(0, 1fr) var(--counts); align-items: center; height: 36px; }
 .logbook-row { border-top: 1px solid var(--border-subtle); }
 .logbook-row:first-of-type { border-top: 0; }
 .logbook-mood { height: 104px; }
@@ -2707,14 +2693,61 @@ button.week-bar-slot { cursor: pointer; }
 .logbook-caption { display: flex; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); }
 .logbook-caption i { white-space: nowrap; }
 .logbook-show-all { margin-top: var(--space-2); }
-@media (max-width: 620px) {
+/* Once the cards stack, 28 columns no longer fit between the names and the counts: those go above. */
+@media (max-width: 900px) {
   .logbook-chart { --names: 0px; --counts: 0px; }
   .logbook-mood { display: block; height: 96px; }
   .logbook-mood .logbook-row-name { display: none; }
   .logbook-mood-word { left: 0; }
+  /* The middle one of three would stand on the line. A phone draws two. */
+  .logbook-mood-word:nth-child(4):not(:last-child) { display: none; }
   .logbook-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 22px 22px; height: 46px; }
   .logbook-row .logbook-row-count { grid-area: 1 / 2; }
   .logbook-row .logbook-strip { grid-area: 2 / 1 / 3 / 3; }
+}
+@media (max-width: 620px) {
   .logbook-caption i { display: none; }
   .logbook-show-all { min-height: 44px; }
+}
+
+/* The Logbook's third card (AllDays.tsx, DayBlock.tsx): a day per block, its parts under each other in
+   columns of their own, and the ways into it at the end of the line. */
+.logbook-all-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.logbook-all-head .label { margin: 0; }
+.logbook-search { position: relative; width: 300px; max-width: 100%; color: var(--text-muted); }
+.logbook-search > svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; margin-top: -8px; pointer-events: none; }
+.logbook-search .input { box-sizing: border-box; width: 100%; padding-left: 34px; }
+.logbook-search .input:not(:placeholder-shown) { padding-right: 34px; }
+.logbook-search .input::-webkit-search-cancel-button { display: none; }
+.logbook-search .icon-button { position: absolute; right: 0; top: 0; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 100%; padding: 0; background: none; border: 0; }
+.logbook-search .icon-button svg { width: 12px; height: 12px; }
+.logbook-found { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.logbook-found:empty { margin: 0; }
+.logbook-list { list-style: none; margin: 0; padding: 0; }
+.logbook-day { display: grid; grid-template-columns: 112px 100px minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); align-items: start; padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); }
+.logbook-list .logbook-day:last-child { border-bottom: 0; }
+.logbook-day-date { margin: 0; font-size: var(--font-size-xs); font-weight: var(--weight-medium); color: var(--text-muted); }
+.logbook-day-date b { display: block; font-size: var(--font-size-sm); font-weight: var(--weight-semibold); color: var(--text-primary); }
+.logbook-day-mood { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; font-size: var(--font-size-xs); color: var(--text-secondary); }
+.logbook-day-mood svg { flex: none; width: 24px; height: 24px; }
+.logbook-day-body { display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
+.logbook-day-event { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); white-space: pre-line; }
+.logbook-day-note { margin: 0; font-size: var(--font-size-sm); color: var(--text-primary); white-space: pre-line; }
+.logbook-day mark { background: var(--surface-accent); color: inherit; border-radius: 2px; box-shadow: 0 0 0 1px var(--border-accent); }
+.logbook-day-ways { display: flex; align-items: center; gap: var(--space-4); min-height: 28px; font-size: var(--font-size-xs); }
+.logbook-day-ways a { text-decoration: none; }
+.logbook-day-ways a:hover { text-decoration: underline; }
+.logbook-older { margin-top: var(--space-3); }
+@media (max-width: 620px) {
+  .logbook-all-head { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+  .logbook-search { width: 100%; }
+  .logbook-search .input { min-height: 44px; }
+  .logbook-search .input:not(:placeholder-shown) { padding-right: 44px; }
+  .logbook-search .icon-button { width: 44px; }
+  .logbook-day { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: var(--space-1); }
+  .logbook-day-date b { display: inline; }
+  .logbook-day-mood { min-height: 0; }
+  .logbook-day-body, .logbook-day-ways { grid-column: 1 / 3; }
+  .logbook-day-ways .log-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .logbook-older { min-height: 44px; }
 }

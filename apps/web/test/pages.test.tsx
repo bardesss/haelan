@@ -237,7 +237,7 @@ const SLEEP_ROUTE = '/sleep?range=week&on=2026-08-12'
 const HEALTH_ROUTE = '/health?range=week&on=2026-08-12'
 const WEIGHT_ROUTE = '/weight?range=week&on=2026-08-12'
 const NUTRITION_ROUTE = '/nutrition?range=week&on=2026-08-12'
-const LOGBOOK_ROUTE = '/logbook?range=week&on=2026-08-12'
+const LOGBOOK_ROUTE = '/logbook'
 const LOGGED: LogbookSource = {
   moods: [{ localDate: '2026-08-12', score: 4 }], notes: [], presets: ['caffeine'],
   events: [{
@@ -474,7 +474,7 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
   // test still green, because "spo2Range" broke the match at the digit and the regex never
   // resumed past it.
   it('renders no raw message key', () => {
-    expect(html).not.toMatch(/\b(dashboard|sleep|common|charts|activity|recovery|health|weight|nutrition|notes|logbook|logPanel|controlRow|emptyState|errorState|settings|annotate)\.[a-zA-Z0-9][a-zA-Z0-9.]*\b/)
+    expect(html).not.toMatch(/\b(dashboard|sleep|common|charts|activity|recovery|health|weight|nutrition|logbook|logPanel|controlRow|emptyState|errorState|settings|annotate)\.[a-zA-Z0-9][a-zA-Z0-9.]*\b/)
   })
 
   // Both of these ran against Dashboard alone until the review that spotted three more pages had

@@ -47,8 +47,8 @@ export interface StoredEvent {
   // apps/server/src/routes/v1/annotations.ts (it already needs the answer to decide whether this
   // row belongs in the requested range) and handed back on the wire rather than recomputed here:
   // that arithmetic is DST sensitive and lives in packages/core/src/derive/localDay.ts, which has
-  // no browser safe subpath the way ./target-key and ./metrics do. The Notes page's
-  // list and its flagged days read it.
+  // no browser safe subpath the way ./target-key and ./metrics do. A day's
+  // list of events reads it.
   localDate: string
 }
 
@@ -129,10 +129,6 @@ export interface RemoveEventInput {
   eventId: string
 }
 
-export interface RemoveNoteInput {
-  localDate: string
-}
-
 /** Every write here answers at least its own id; the override writes answer more, above. */
 export interface IdResult {
   id: string
@@ -167,8 +163,8 @@ export function overridesPath(personId: string): string {
  * person recorded about their day.
  *
  * Reading them as ordinary events made a household's twenty harvested days read as twenty flagged
- * days on the Dashboard, put a marker on every one of them on every chart, and filled the Notes
- * page with rows nobody wrote. All three are surfaces that mean "here is what you said about these
+ * days on the Dashboard, put a marker on every one of them on every chart, and filled the list of
+ * notes with rows nobody wrote. All three were surfaces that mean "here is what you said about these
  * days", and the answer they were giving was "you said the calibration ran".
  *
  * Filtered here rather than in each of the three, because three filters are three chances for one
@@ -464,21 +460,6 @@ export function useWriteNote(when: When = atOnce): UseMutationResult<IdResult, A
     },
     onSuccess: () => {
       if (personId !== undefined) when(() => invalidateLog(queryClient, personId))
-    },
-  })
-}
-
-export function useRemoveNote(): UseMutationResult<IdResult, ApiError, RemoveNoteInput> {
-  const session = useSession()
-  const personId = session.data?.personId
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: RemoveNoteInput) => {
-      const id = requirePersonId(personId)
-      return apiSend<IdResult>('DELETE', `/api/v1/p/${id}/notes/${input.localDate}`)
-    },
-    onSuccess: () => {
-      if (personId !== undefined) invalidateLog(queryClient, personId)
     },
   })
 }
