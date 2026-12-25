@@ -905,6 +905,48 @@ describe('text typed under another action than the one that is saved', () => {
     expect(field.value).toBe('strap was loose')
   })
 
+  it('reports an exclusion that fails after a note was saved in the meantime', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return respond(200, { items: [] })
+      if (!String(input).endsWith('/overrides')) return respond(200, { id: 'n1' })
+      await gate
+      return respond(500, { error: { kind: 'internal', code: 'internal_error', message: 'x' } })
+    }) as typeof fetch
+    mount(withSession(<AnnotatePanel target={TARGET} onClose={() => {}} />))
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(submitButton())
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(pressed().textContent).toBe('Exclude')
+    release()
+    await settle()
+    await settle()
+    expect(container!.querySelector('[role="alert"]')?.textContent).toBe('That did not save. Try again.')
+  })
+
+  it('reads the page again only once it is closed, and calls the note one to edit by then', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.session(), PERSON)
+    const glance = queryKeys.resource('p1', 'glance')
+    client.setQueryData(glance, {})
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => (
+      respond(200, (init?.method ?? 'GET') === 'GET' ? { items: [] } : { id: 'n1' }))) as typeof fetch
+    mount(<QueryClientProvider client={client}><AnnotatePanel target={TARGET} onClose={() => {}} /></QueryClientProvider>)
+    await settle()
+    type(fieldFor('Reason'), 'strap was loose')
+    click(segment('Add a note'))
+    type(fieldFor('Note'), 'a long walk')
+    await save()
+    expect(client.getQueryState(glance)?.isInvalidated).toBe(false)
+    expect(segment('Edit note')).toBeDefined()
+    act(() => { root!.render(null) })
+    expect(client.getQueryState(glance)?.isInvalidated).toBe(true)
+  })
+
   it('names what is saved, and not the value that was never sent', async () => {
     open(HEART_RATE)
     await settle()

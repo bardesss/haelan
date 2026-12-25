@@ -342,12 +342,16 @@ export function storedOn(overrides: readonly StoredOverride[] | undefined, metri
   })
 }
 
+/** When the page reads again what a write changed: at once, unless told otherwise. */
+type When = (read: () => void) => void
+const atOnce: When = (read) => read()
+
 /**
  * Runs what it is given once the component is gone, or at once if it is already. For a dialog whose
  * page can lose it to the read a write asks for: a night without its only recording has no page left
  * to hold the dialog, nor what is still typed in it.
  */
-export function useOnceClosed(): (read: () => void) => void {
+export function useOnceClosed(): When {
   const isOpen = useRef(true)
   const waiting = useRef<(() => void)[]>([])
   useEffect(() => {
@@ -363,8 +367,7 @@ export function useOnceClosed(): (read: () => void) => void {
   }, [])
 }
 
-/** `when` decides when the page reads again what a write changed: at once, unless told otherwise. */
-export function useWriteOverride(when: (read: () => void) => void = (read) => read()): UseMutationResult<OverrideWriteResult, ApiError, WriteOverrideInput> {
+export function useWriteOverride(when: When = atOnce): UseMutationResult<OverrideWriteResult, ApiError, WriteOverrideInput> {
   const session = useSession()
   const personId = session.data?.personId
   const queryClient = useQueryClient()
@@ -450,7 +453,7 @@ export function useRemoveOverride(): UseMutationResult<OverrideWriteResult, ApiE
   })
 }
 
-export function useWriteNote(): UseMutationResult<IdResult, ApiError, WriteNoteInput> {
+export function useWriteNote(when: When = atOnce): UseMutationResult<IdResult, ApiError, WriteNoteInput> {
   const session = useSession()
   const personId = session.data?.personId
   const queryClient = useQueryClient()
@@ -460,7 +463,7 @@ export function useWriteNote(): UseMutationResult<IdResult, ApiError, WriteNoteI
       return apiSend<IdResult>('PUT', `/api/v1/p/${id}/notes/${input.localDate}`, { body: input.body })
     },
     onSuccess: () => {
-      if (personId !== undefined) invalidateLog(queryClient, personId)
+      if (personId !== undefined) when(() => invalidateLog(queryClient, personId))
     },
   })
 }
@@ -480,7 +483,7 @@ export function useRemoveNote(): UseMutationResult<IdResult, ApiError, RemoveNot
   })
 }
 
-export function useWriteEvent(): UseMutationResult<IdResult, ApiError, WriteEventInput> {
+export function useWriteEvent(when: When = atOnce): UseMutationResult<IdResult, ApiError, WriteEventInput> {
   const session = useSession()
   const personId = session.data?.personId
   const queryClient = useQueryClient()
@@ -490,7 +493,7 @@ export function useWriteEvent(): UseMutationResult<IdResult, ApiError, WriteEven
       return apiSend<IdResult>('POST', `/api/v1/p/${id}/events`, input)
     },
     onSuccess: () => {
-      if (personId !== undefined) invalidateLog(queryClient, personId)
+      if (personId !== undefined) when(() => invalidateLog(queryClient, personId))
     },
   })
 }
