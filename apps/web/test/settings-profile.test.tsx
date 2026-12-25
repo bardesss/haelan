@@ -168,6 +168,11 @@ describe('the profile section', () => {
     expect(container!.textContent).toContain('Used only to compute your cardio load. Nothing else reads them, and you can clear them at any time.')
   })
 
+  it('tells the browser the first birthday it takes', () => {
+    mountSection()
+    expect(fields()[FIELDS.birthDate]!.min).toBe('1900-01-01')
+  })
+
   // Unlike the timezone control directly above them: nothing derived reads either field, so no
   // warning is owed regardless of what either control holds.
   it('carries no rebuild warning for either the birthday or the sex control', () => {

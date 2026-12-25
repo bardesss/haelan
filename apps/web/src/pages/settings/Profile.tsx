@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { FIRST_ENTRY_DAY } from '@haelan/core/event-kinds'
 import { SLEEP_TARGET_MINUTES_RANGE } from '@haelan/core/metrics'
 import { useTranslation } from '../../i18n/index.js'
 import { useSession } from '../../auth/session.js'
@@ -172,7 +173,7 @@ export function Profile() {
             explicit `null` in the draft, not the absent field the other three controls send. */}
         <label className="field">
           <span className="label">{t('settings.profile.birthDate')}</span>
-          <input className="input" type="date" value={value.birthDate ?? ''}
+          <input className="input" type="date" min={FIRST_ENTRY_DAY} value={value.birthDate ?? ''}
             onChange={(e) => edit({ birthDate: e.currentTarget.value === '' ? null : e.currentTarget.value })} />
         </label>
 
