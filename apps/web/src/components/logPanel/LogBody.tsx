@@ -262,7 +262,7 @@ export function LogBody({ day, today, named = true, log, wide = false }: {
   const savedRef = useRef(saved)
   const noteField = useRef<HTMLTextAreaElement>(null)
 
-  // A note saved elsewhere (the annotate panel, the notes page) arrives through the day log. It is
+  // A note saved elsewhere (the annotate panel, the Logbook's own window) arrives through the day log. It is
   // taken only while the reader is not typing here and holds no unsaved edit, so it never
   // overwrites text in progress. A save in flight counts as an unsaved edit: `savedRef` has moved
   // already, but the server holds the old note until the PUT lands, and a refetch carrying it must

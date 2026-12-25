@@ -66,7 +66,7 @@ mirror is the only place minute-level history stays available at that resolution
 
 ### 📊 Ten pages of it
 
-Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Notes: sleep with
+Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Logbook: sleep with
 stages and nap detection, resting heart rate and HRV, SpO2 with its daily range, steps,
 active minutes and every workout, with a page behind each night and each workout. There is also an
 intraday chart, and a weight page that says whether your weight is changing and calls no change good
