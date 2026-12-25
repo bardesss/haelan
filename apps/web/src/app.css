@@ -599,9 +599,10 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 /* The table's footnote, a caption's distance under its last row rather than flush against it. */
 .workout-compared-footnote { margin-top: var(--space-2); }
 /* WorkoutMap.tsx: the route with its height profile, two thirds, beside the kilometres, one third;
-   either alone takes the whole card. */
+   either alone takes the whole card. The kilometres are never narrower than their table: beside the
+   rail a third of the card is, and the route gives up the difference. */
 .workout-map { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-.workout-map[data-both="true"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.workout-map[data-both="true"] { grid-template-columns: minmax(0, 2fr) minmax(min-content, 1fr); }
 .workout-map-route, .workout-map-km { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .workout-km { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .workout-km th { text-align: left; color: var(--text-muted); font-weight: var(--weight-medium); padding: var(--space-1) 0; }
@@ -643,13 +644,25 @@ html:has(dialog.log-sheet[open]) { overflow: hidden; }
 /* A refused press, said beside the button a shade stronger than the line it sits in. Never hidden
    while empty: it is a live region, and one shown only once filled is not reliably announced. */
 .workout-sync-outcome { color: var(--text-primary); }
-@media (max-width: 620px) {
-  /* The best and the usual columns go on a phone, so the table fits its card instead of scrolling
-     sideways; the hero and the rows above it already say the usual. The caption's and the
-     footnote's words about them (.workout-compared-wide) go with them. */
-  .workout-compared-best, .workout-compared-usual, .workout-compared-wide { display: none; }
-  /* The three left are still a few pixels too wide in Dutch at the table's own spacing. */
+/* The comparison fits its card rather than scrolling sideways in it: the best column goes first, with the
+   caption's and the footnote's words about it (.workout-compared-wide), and in a card too narrow for four
+   columns the usual too, which the hero and the rows above it already say. While the usual is there
+   without the best, the caption says so in words of its own (.workout-compared-without-best).
+   Asked of the card and not of the window: the rail, open or collapsed, sits between the two. The first
+   card is a window of about 820px with the rail open, the second one of about 700px. */
+.workout-compared-card { container: compared / inline-size; }
+.workout-compared-without-best { display: none; }
+@container compared (max-width: 560px) {
+  .workout-compared-best, .workout-compared-wide { display: none; }
+  .workout-compared-without-best { display: inline; }
   .override-table.workout-compared th, .override-table.workout-compared td { padding-inline: var(--space-2); }
+}
+@container compared (max-width: 440px) {
+  .workout-compared-usual, .workout-compared-without-best { display: none; }
+}
+@media (max-width: 620px) {
+  /* A phone keeps this workout and the previous one, however wide it is. */
+  .workout-compared-best, .workout-compared-wide, .workout-compared-usual, .workout-compared-without-best { display: none; }
   /* Where in the run each fastest stretch lay goes too; the time and the best are what it is for. */
   .workout-efforts-where { display: none; }
   .workout-map[data-both="true"], .workout-zones { grid-template-columns: minmax(0, 1fr); }
@@ -1601,6 +1614,8 @@ button.week-bar-slot { cursor: pointer; }
 @media (max-width: 900px) {
   .chart-column-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .chart-column-short { display: inline; }
+  /* Beside its summary and the rail, a workout's chart leaves its numbers about 220px for six columns. */
+  .workout-through .chart-table th, .workout-through .chart-table td { padding-inline: 2px; }
 }
 @media (max-width: 620px) {
   .detail-rows[data-columns="1"], .card[data-span="6"] .detail-rows[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }

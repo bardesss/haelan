@@ -114,8 +114,8 @@ let calendarsOpened = 0
 let logPanelsOpened = 0
 // The corrections list, measured with rows once per language.
 let correctionsListsSeen = 0
-// Every table on every route, opened and measured on a phone, both languages together.
-let phoneTablesSeen = 0
+// Every table on every route, opened and measured at each of TABLE_WIDTHS, both languages together.
+let tablesSeen = 0
 
 // Every control `isExemptInlineLink` excused from the 44px rule across this whole run, with the
 // sweep that found it. An exemption that nothing counts is an exemption that can widen in
@@ -311,6 +311,9 @@ const TABLE_WORKOUTS = manifestUrls
   .map((url) => url.match(/^\/api\/v1\/p\/[^/]+\/sessions\/([0-9a-f]+)$/)?.[1])
   .filter((id) => id !== undefined && id !== SESSION_ID)
   .slice(0, 3)
+// The widths it measures at: a phone, and the narrowest window for each set of columns the workout
+// comparison has beside the rail (app.css: this one and the previous, then the usual, then the best as well).
+const TABLE_WIDTHS = [PHONE.width, BAND.width, 701, 821]
 // The tables this sweep is for, by the route each is on: a sweep that no longer meets one checks nothing.
 const PHONE_TABLES = [
   { route: '/notes', name: 'the notes list', selector: '.notes-table' },
@@ -632,10 +635,14 @@ try {
     }
   }
 
-  // Every table on every route, and on a few more workouts, with its Show numbers pressed, on a phone in each language. A table in a
+  // Every table on every route, and on a few more workouts, with its Show numbers pressed, on a phone and
+  // beside the rail (TABLE_WIDTHS), in each language. A table in a
   // scroller of its own never widens the page, so the route sweep above cannot see one that is too wide
-  // for its card: the reader has to push it sideways to read its last column (issue #631).
-  await Promise.all(LOCALES.map(async (locale) => {
+  // for its card: the reader has to push it sideways to read its last column (issues #631 and #633).
+  // Two tabs per language, each with every other page, since most of the time goes to waiting.
+  const tableRoutes = [...ROUTES, ...TABLE_WORKOUTS.map((id) => `/activity/${id}`)]
+  const tableTabs = LOCALES.flatMap((locale) => [0, 1].map((half) => ({ locale, routes: tableRoutes.filter((_, i) => i % 2 === half) })))
+  await Promise.all(tableTabs.map(async ({ locale, routes }) => {
     const context = await browser.newContext({ viewport: PHONE, locale })
     try {
       const tablePage = await context.newPage()
@@ -651,35 +658,43 @@ try {
         const body = JSON.parse(await readFile(join(DIST, 'demo-api', file), 'utf8'))
         return route.fulfill({ status: 200, contentType: 'application/json', body: wideAnswer[file](body) })
       })
-      for (const route of [...ROUTES, ...TABLE_WORKOUTS.map((id) => `/activity/${id}`)]) {
+      for (const route of routes) {
         await tablePage.goto(routeUrl(route), { waitUntil: 'networkidle' })
         await tablePage.waitForSelector('main', { timeout: 10_000 })
         // A card can still arrive after the network has gone quiet, its table shut and unmeasured, so this
         // keeps pressing until every table is open and no new one has come for a second.
-        await tablePage.evaluate(() => { window.tablesAt = { count: -1, since: 0 } })
-        await tablePage.waitForFunction(() => {
-          const shut = document.querySelectorAll('.chart-table-toggle[aria-expanded="false"]')
-          shut.forEach((toggle) => toggle.click())
-          const count = document.querySelectorAll('main table').length
-          if (shut.length > 0 || count !== window.tablesAt.count) window.tablesAt = { count, since: performance.now() }
-          return performance.now() - window.tablesAt.since > 1_000
-        }, undefined, { polling: 100, timeout: 20_000 })
-        const tables = await tablePage.evaluate(() => [...document.querySelectorAll('main table:not(.sr-only)')].map((table) => {
-          const box = table.parentElement
-          return {
-            name: table.querySelector('caption')?.textContent ?? '', content: box.scrollWidth, width: box.clientWidth,
-            spilled: [...table.querySelectorAll('th, td')].filter((cell) => cell.clientWidth > 1
-              && cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent),
+        const settled = async (quietMs) => {
+          await tablePage.evaluate(() => { window.tablesAt = { count: -1, since: 0 } })
+          await tablePage.waitForFunction((quiet) => {
+            const shut = document.querySelectorAll('.chart-table-toggle[aria-expanded="false"]')
+            shut.forEach((toggle) => toggle.click())
+            const count = document.querySelectorAll('main table').length
+            if (shut.length > 0 || count !== window.tablesAt.count) window.tablesAt = { count, since: performance.now() }
+            return performance.now() - window.tablesAt.since > quiet
+          }, quietMs, { polling: 100, timeout: 20_000 })
+        }
+        await settled(1_000)
+        // The phone last, since what follows measures there.
+        for (const windowWidth of [...TABLE_WIDTHS.slice(1), PHONE.width]) {
+          await tablePage.setViewportSize({ width: windowWidth, height: PHONE.height })
+          await settled(200)
+          const tables = await tablePage.evaluate(() => [...document.querySelectorAll('main table:not(.sr-only)')].map((table) => {
+            const box = table.parentElement
+            return {
+              name: table.querySelector('caption')?.textContent ?? '', content: box.scrollWidth, width: box.clientWidth,
+              spilled: [...table.querySelectorAll('th, td')].filter((cell) => cell.clientWidth > 1
+                && cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent),
+            }
+          }))
+          for (const { name, content, width, spilled } of tables) {
+            const where = `"${name}" on ${route} in ${locale} at ${windowWidth}px`
+            check(content <= width, `${where} scrolls sideways: ${content}px of table in ${width}px`)
+            check(spilled.length === 0, `${where}: ${spilled.length} cell(s) narrower than their words: ${spilled.join(', ')}`)
           }
-        }))
-        for (const { name, content, width, spilled } of tables) {
-          const where = `"${name}" on ${route} in ${locale} at ${PHONE.width}px`
-          check(content <= width, `${where} scrolls sideways: ${content}px of table in ${width}px`)
-          check(spilled.length === 0, `${where}: ${spilled.length} cell(s) narrower than their words: ${spilled.join(', ')}`)
+          tablesSeen += tables.length
         }
         check(failedOn === '', `${route} in ${locale}: ${failedOn} (is demo/capture/out up to date?)`)
         failedOn = ''
-        phoneTablesSeen += tables.length
         for (const { name, selector } of PHONE_TABLES.filter((table) => table.route === route)) {
           check(await tablePage.locator(selector).first().isVisible(), `${name} is not on ${route} in ${locale} to measure`)
         }
@@ -1263,5 +1278,5 @@ console.log(
     + `${calendarsOpened} times (phone sheet with hit areas, grey days included; popover), `
     + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover), `
     + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages, `
-    + `and ${phoneTablesSeen} tables on the same routes, their numbers shown, with nothing to scroll sideways on a phone.`,
+    + `and ${tablesSeen} tables measured on the same routes at ${TABLE_WIDTHS.join(', ')}px, their numbers shown, with nothing to scroll sideways.`,
 )
