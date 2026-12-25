@@ -56,7 +56,11 @@ interface Repository {
   tags?: Record<string, number>
   /** Closed pull requests carrying `autorelease: pending`. */
   pending?: { number: number, merged: boolean }[]
-  /** The number of waits after which that label is gone. */
+  /** The labels on the pull request each tag's commit came from. No entry: GitHub names none. */
+  pulls?: Record<string, { number: number, labels: string[] }>
+  /** The call that looks those up fails. */
+  pullsDown?: boolean
+  /** The number of waits after which `autorelease: pending` is gone, from the list and from those. */
   relabelledAfter?: number
   /** The API answers nothing at all. */
   down?: boolean
@@ -74,6 +78,11 @@ async function runWait(repo: Repository) {
     { number, pull_request: { merged_at: merged ? '2026-12-23T15:57:44Z' : null } }
   ))
   writeFileSync(join(dir, 'tags'), Object.entries(repo.tags ?? {}).map(([tag, after]) => `${tag} ${after}\n`).join(''))
+  for (const [tag, { number, labels }] of Object.entries(repo.pulls ?? {})) {
+    const answer = (names: string[]) => JSON.stringify([{ number, labels: names.map((name) => ({ name })) }])
+    writeFileSync(join(dir, `pulls-${tag}`), answer(labels))
+    writeFileSync(join(dir, `pulls-${tag}-later`), answer(labels.map((name) => name.replace('pending', 'tagged'))))
+  }
   writeFileSync(join(dir, 'step.sh'), waitScript())
   writeFileSync(join(dir, 'harness.sh'), `
     waits=0
@@ -87,6 +96,11 @@ async function runWait(repo: Repository) {
         *"repos/o/r/contents/.release-please-manifest.json?ref=master"*) echo "$FAKE_MANIFEST" ;;
         *"repos/o/r/issues?labels=autorelease:%20pending&state=closed"*)
           if [ "$waits" -ge "$RELABELLED_AFTER" ]; then echo '[]'; else echo "$FAKE_ISSUES"; fi ;;
+        "api repos/o/r/commits/"*"/pulls")
+          [ "$PULLS_DOWN" = "" ] || { echo "gh: Bad Gateway (HTTP 502)" >&2; return 1; }
+          name=\${2#repos/o/r/commits/}; name=pulls-\${name%/pulls}
+          [ "$waits" -lt "$RELABELLED_AFTER" ] || name=$name-later
+          if [ -e "$name" ]; then cat "$name"; else echo '[]'; fi ;;
         *"repos/o/r/git/ref/tags/"*)
           while read -r name after; do
             case "$*" in *"/git/ref/tags/$name") [ "$waits" -lt "$after" ] || return 0 ;; esac
@@ -108,6 +122,7 @@ async function runWait(repo: Repository) {
       WAIT_SECONDS: '10',
       RELABELLED_AFTER: String(repo.relabelledAfter ?? 999),
       DOWN: repo.down ? 'yes' : '',
+      PULLS_DOWN: repo.pullsDown ? 'yes' : '',
       FAKE_CONFIG: repo.config ?? configText,
       FAKE_MANIFEST: repo.manifest ?? manifestText,
       FAKE_ISSUES: JSON.stringify(issues),
@@ -195,6 +210,34 @@ describe.concurrent('the wait for tags release-please does not create', () => {
     const { status, ready, log } = await runWait({ tags: present, pending: [{ number: 547, merged: true }] })
     expect({ status, ready }).toEqual({ status: 0, ready: false })
     expect(log).toMatch(/^::error::.*#547/m)
+  })
+
+  // For android 0.14.0 a list of merged pull requests was still without #593, 16 seconds after the merge.
+  it('waits for the pull request of a tag that the list leaves out', async () => {
+    const pulls = { [expectedTags[0]!]: { number: 593, labels: ['autorelease: pending'] } }
+    expect(await runWait({ tags: present, pulls, relabelledAfter: 1, tries: 2 })).toMatchObject({ status: 0, ready: true, waits: 1 })
+    const { status, ready, log } = await runWait({ tags: present, pulls })
+    expect({ status, ready }).toEqual({ status: 0, ready: false })
+    expect(log).toMatch(/^::error::.*#593/m)
+  })
+
+  it('names a pull request once when both answers have it', async () => {
+    const { log } = await runWait({
+      tags: present, pending: [{ number: 593, merged: true }], pulls: { [expectedTags[0]!]: { number: 593, labels: ['autorelease: pending'] } },
+    })
+    expect(/^::error::.*$/m.exec(log)?.[0].match(/#593/g)).toHaveLength(1)
+  })
+
+  // Neither changes by waiting, so waiting would hold back every release pull request from then on.
+  // release-please itself stops only on `autorelease: pending`.
+  it('goes on for a tag without a release pull request, and for one without either label', async () => {
+    expect(await runWait({ tags: present, pulls: {} })).toMatchObject({ ready: true, waits: 0 })
+    expect(await runWait({ tags: present, pulls: { [expectedTags[0]!]: { number: 319, labels: [] } } })).toMatchObject({ ready: true, waits: 0 })
+  })
+
+  it('does not take a failed look at the pull request for one that is done', async () => {
+    const { status, ready } = await runWait({ tags: present, pullsDown: true })
+    expect({ status, ready }).toEqual({ status: 0, ready: false })
   })
 
   // A release pull request closed without merging keeps the label for good. #556 is one.
