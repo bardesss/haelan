@@ -80,9 +80,14 @@ import { fileURLToPath } from 'node:url'
  * pages list: 2064 files, 16 075 116 bytes (15.3 MB), 89% of the ceiling below. Those workouts are
  * 57 files and 0.7 MB of it.
  *
+ * Re-measured 2026-12-25 with the Logbook page: 1658 files, 16 096 419 bytes (15.4 MB), 89% of the
+ * ceiling below. The whole lists the demo works the logbook out of are 27 KB, and replaced a note and
+ * a log per day, 400 files. Its log reaches back 8 weeks, but the dashboard's days stayed at five: with
+ * 56 days of dashboards the same capture was 18 092 719 bytes, over the ceiling.
+ *
  * MAX_CAPTURE_BYTES was 15 669 056, 1.5x the 2026-09-23 measurement, until 2026-12-25. It was raised
  * on purpose to 18 000 000: those workouts did not fit under the old one, and the Logbook page still
- * has to. Every percentage above but the last is of the old ceiling. It stays a ceiling that catches a
+ * has to. Every percentage above but the last two is of the old ceiling. It stays a ceiling that catches a
  * runaway (a route that starts recording every source separately, say, or a metric catalogue that
  * grows sharply), not one that trips on the ordinary growth a new card or a new day of seeded data adds.
  */

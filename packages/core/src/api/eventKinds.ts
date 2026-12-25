@@ -1,6 +1,6 @@
 // The kinds a person's quick-log chips start from, and the rules a saved list must keep. Browser
 // safe, and reached by apps/web through the `@haelan/core/event-kinds` subpath, so the chart panel,
-// the Notes list and the server share one list and one set of rules.
+// the Logbook page and the server share one list and one set of rules.
 
 /** In chip order. Each has an `annotate.event.kinds.*` translation in the web app. */
 export const SEED_KINDS: readonly string[] = [

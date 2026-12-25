@@ -246,8 +246,7 @@ describe('ControlRow', () => {
     expect(select.value).toBe('watch')
   })
 
-  // Notes hands this component `sources={[]}` (Notes.tsx: a note or an event has no source
-  // dimension), and the unconditional select used to draw anyway, holding one option, "All
+  // The unconditional select used to draw for `sources={[]}` too, holding one option, "All
   // sources", choosing between nothing. A picker of one choice is not a picker.
   it('draws no source picker when there are no sources', () => {
     mount(withQuery(<ControlRow controls={stubControls()} sources={[]} />))

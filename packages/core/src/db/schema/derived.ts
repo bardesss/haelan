@@ -178,7 +178,7 @@ export const sessionRoutes = sqliteTable('session_routes', {
 // Tier 2, not events. events is tier 1, user-authored, and survives every rebuild; an
 // observation is machine-written and a rebuild deletes and regenerates it. One table holding
 // both would force a rebuild to delete some rows and keep others, let a person delete something
-// the next sync recreates, and put machine-written rows on the Notes page as though somebody had
+// the next sync recreates, and put machine-written rows on the Logbook page as though somebody had
 // typed them. That is why ObservationStore.deleteForPerson takes a person rather than a row: it
 // exists for the rebuild path, which events has no equivalent of. Spec section 3, group C.
 export const observations = sqliteTable('observations', {

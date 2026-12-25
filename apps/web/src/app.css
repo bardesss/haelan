@@ -2663,6 +2663,8 @@ button.week-bar-slot { cursor: pointer; }
 .logbook-form { min-height: 190px; }
 @media (max-width: 620px) {
   .logbook-days { gap: 2px; }
+  /* "Vandaag" in bold has to fit a fifth of a narrow phone. */
+  .logbook-day-pick > span { font-size: var(--font-size-micro); }
   .logbook-form { min-height: 420px; }
 }
 

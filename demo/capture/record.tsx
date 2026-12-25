@@ -28,7 +28,9 @@ import { RANGE_KEYS, addDays, datesFor, stepAnchor } from '../../apps/web/src/co
 import { ALL_SOURCES } from '../../apps/web/src/controls/source.js'
 import { sourcesIn } from '../../apps/web/src/data/pageShell.js'
 import { CHART_VARS } from '../../apps/web/src/charts/tokens.js'
+import { canonicalUrl } from '../../apps/web/src/demo/canonicalUrl.js'
 import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
+import { answerLogbook, answersLogbook, logLists } from '../../apps/web/src/demo/logbook.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
 import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
@@ -74,7 +76,11 @@ const DEMO_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam
 // ControlRow at all - routes.tsx's own table names every unparameterised path, and this is that
 // table minus those three. The Dashboard is not here either since M9b: it is the glance now, which
 // has no source picker, so sweeping it by source would only remount one page for nothing.
-/** How many days the dashboard steps back through in the demo, the demo day included (M9c: five weeks). */
+/**
+ * How many days the dashboard steps back through in the demo, the demo day included: five weeks. The
+ * seed logs 8, but 56 days of dashboards took the capture over its ceiling (capture-demo.mjs has the
+ * measurement), so the oldest 3 weeks in the Logbook have no "View day".
+ */
 const DAY_WINDOW = 35
 
 /** Every 'YYYY-MM' from `from`'s month through `to`'s, in order. */
@@ -100,9 +106,10 @@ function usesPageControls(path: string): boolean {
   // carries no range. Five range mounts therefore ask for one already-cached resource, and only
   // the first is owed a landing. The Dashboard (M9b) is the fourth: the glance reads one payload
   // for today and never the range, so only its first mount lands anything new. Body age (this
-  // feature) is the fifth: one read at the last scored day, no ControlRow, so likewise.
+  // feature) is the fifth: one read at the last scored day, no ControlRow, so likewise. The Logbook
+  // is the sixth: always the last 4 weeks and every day logged.
   return path !== '/' && path !== '/settings' && path !== '/account'
-    && path !== '/records' && path !== '/body-age'
+    && path !== '/records' && path !== '/body-age' && path !== '/logbook'
 }
 
 let server: CaptureServer
@@ -234,7 +241,7 @@ describe('the capture sweep', () => {
     // the room, and the other ranges' toggles had been answering "no recorded response" underneath
     // data/lastYear.ts drawing nothing.
     for (const route of ROUTES) {
-      if (route.path.includes(':') || !usesPageControls(route.path) || route.path === '/logbook') continue
+      if (route.path.includes(':') || !usesPageControls(route.path)) continue
       for (const range of RANGE_KEYS) {
         if (range === 'day') continue
         await mount(`${route.path}?range=${range}&on=${DEMO_DATE}&compare=year`)
@@ -309,12 +316,6 @@ describe('the capture sweep', () => {
     const foodDays = unreachableNutritionDays(server.recorded)
     expect(foodDays.length, 'the seed has no day on the Nutrition page to open').toBeGreaterThan(0)
     for (const url of foodDays) await server.fetch(url)
-
-    // The note already on a day, which "Exclude or add a note" reads when it opens. The overview pages
-    // offer that on any day with data, so every seeded day has its answer.
-    const dayNotes: string[] = []
-    for (let day = wideFrom; day <= DEMO_DATE; day = addDays(day, 1)) dayNotes.push(`/api/v1/p/${server.personId}/notes?from=${day}&to=${day}`)
-    for (const url of dayNotes) await server.fetch(url)
 
     // Detail pages: every night and session the default Week and Month lists actually show,
     // rather than a fixed handful of the most recent. The critical review's own finding: the Sleep
@@ -402,14 +403,21 @@ describe('the capture sweep', () => {
     expect([...server.recorded.keys()].filter((url) => !beforeDay.has(url)), 'a past day read more than its glance')
       .toEqual([])
 
-    // The log panel's days (M9c): every day of the window and the demo day, since the panel steps
-    // one day at a time whether or not a day has data, and the chips the chart panel suggests.
-    // Fetched after the mount above, so that check still proves the dashboard reads none of them
-    // until the panel is stepped (or the chart panel opened).
-    for (let day = windowStart; day <= DEMO_DATE; day = addDays(day, 1)) {
-      await server.fetch(`/api/v1/p/${server.personId}/quick-log/day/${day}`)
+    // Everything logged, as whole lists and the chips: the demo works the logbook, any day's log and
+    // any day's notes and events out of these (apps/web/src/demo/logbook.ts). Fetched after the mount
+    // above, so that check still proves the dashboard reads none of them until the panel is stepped.
+    const person = `/api/v1/p/${server.personId}`
+    for (const url of logLists(person)) await server.fetch(url)
+    // What the server itself answers for them, held against what the demo works out, below.
+    const serverAnswers = new Map<string, unknown>()
+    for (const path of [
+      'logbook/overview', 'logbook', 'logbook?q=knee', `quick-log/day/${DEMO_DATE}`, `quick-log/day/${addDays(DEMO_DATE, -15)}`,
+      ...['notes', 'events'].map((list) => `${list}?from=${addDays(DEMO_DATE, -15)}&to=${addDays(DEMO_DATE, -15)}`),
+    ]) {
+      const reply = await server.fetch(`${person}/${path}`)
+      expect(reply.status, path).toBe(200)
+      serverAnswers.set(`${person}/${path}`, await reply.json())
     }
-    await server.fetch(`/api/v1/p/${server.personId}/quick-log/presets`)
 
     // Each past day's night card links to that night's own page.
     const mountedNights = new Set(nights.map((night) => night.localDate))
@@ -467,7 +475,14 @@ describe('the capture sweep', () => {
     expect(unreachableNutritionWeeks(server.recorded), 'weeks Nutrition links to that the demo cannot open').toEqual([])
     // Without a week to link to, the line above would pass over nothing.
     expect(nutritionWeekLinks(server.recorded).size, 'no captured Nutrition period has a week to open').toBeGreaterThan(0)
-    expect(dayNotes.filter((url) => !server.recorded.has(url)), 'days whose note the demo cannot answer').toEqual([])
+    const recordedRead = async (path: string) => server.recorded.get(canonicalUrl(path))
+    for (const [url, answer] of serverAnswers) {
+      expect(await answerLogbook(url, {
+        today: DEMO_DATE, read: recordedRead, hasGlance: (day) => server.recorded.has(canonicalUrl(`${person}/glance?day=${day}`)),
+      }), `${url} as the demo works it out`).toEqual(answer)
+    }
+    // So none of these has to be kept.
+    for (const url of [...server.recorded.keys()]) if (answersLogbook(url)) server.recorded.delete(url)
 
     // The manifest itself still has to be non-empty (writeCapture's own refusal), which is a
     // stricter, whole-sweep fact that every per-mount landing check above cannot by itself
