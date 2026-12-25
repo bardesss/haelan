@@ -1,9 +1,17 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import type * as childProcess from 'node:child_process'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PersonQuery, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { runSql, makeProjectionDir } from '../src/mcp/runSql.ts'
+import { SANDBOX_BUDGET_MS, holdDeadline, stopLeftBehind, withRealDeadline } from './sqlSandboxLoad.ts'
+
+vi.mock('node:child_process', async (original) => {
+  const real = await original<typeof childProcess>()
+  return { ...real, fork: vi.fn(real.fork) }
+})
+vi.setConfig({ testTimeout: SANDBOX_BUDGET_MS, hookTimeout: SANDBOX_BUDGET_MS })
 
 /**
  * In its own file, deliberately, not folded into `sql-sandbox.test.ts`'s `describe('the
@@ -30,8 +38,12 @@ beforeEach(() => {
   test = createTestDatabase()
   seedPerson(test.db, 'alice')
   alice = new PersonQuery(test.db, 'alice')
+  holdDeadline()
 })
-afterEach(() => test.cleanup())
+afterEach(async () => {
+  await stopLeftBehind()
+  test.cleanup()
+})
 
 describe('the deadline, and the file it leaves behind', () => {
   it('removes the projection file once the killed child actually exits', async () => {
@@ -58,6 +70,7 @@ describe('the deadline, and the file it leaves behind', () => {
     // rejection fired, not seconds. The poll loop below is sized to comfortably outlast that on a
     // slow CI machine without reintroducing the old multi-second wait as this test's normal
     // runtime.
+    withRealDeadline()
     const projection = makeProjectionDir()
     alice.writeProjection(projection.path)
     const started = Date.now()
@@ -80,7 +93,7 @@ describe('the deadline, and the file it leaves behind', () => {
     // how long it actually took is a property of this machine's SQLite throughput on the day it
     // ran, and is reported by hand rather than pinned here.
     expect(existsSync(dir)).toBe(false)
-  }, 20_000)
+  })
 })
 
 // Cleanup was, until now, only ever asserted on the hardest path above - the killed child.
