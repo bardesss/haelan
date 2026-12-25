@@ -1348,7 +1348,7 @@ console.log(
   `layout:check passed: ${ROUTES.length} routes at ${PHONE.width}px and ${BAND.width}px, `
     + `hit areas on each of them with the drawer shut and again with it open, `
     + `the annotate panel opened and swept on ${PANEL_OPENERS.length} routes, `
-    + `${BAND_ROUTE} across the rest of the band, ${RECORDS_ROUTE} at ${RECORDS_WIDTHS.join(' and ')}px, `
+    + `${BAND_ROUTE} across the rest of the band, ${RECORDS_ROUTE} at ${RECORDS_WIDTHS.join(' and ')}px and its records opened in nl at ${PHONE.width} and ${NARROW_PHONE}px, `
     + 'the same routes rotated across the breakpoint, '
     + 'the drawer and its three ways out, the rail foot, the status panel opened '
     + `${statusPanelsOpened} times (phone sheet, desktop popover, collapsed-rail popover) with a long `

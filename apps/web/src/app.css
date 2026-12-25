@@ -1920,7 +1920,7 @@ button.week-bar-slot { cursor: pointer; }
 }
 
 /* RecordPanel: the history, then the best three in columns. */
-.record-panel { margin-top: var(--space-2); }
+.record-panel { container-type: inline-size; margin-top: var(--space-2); }
 .record-panel .record-panel-label { margin: var(--space-3) 0 0; }
 .record-top { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; column-gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .record-top li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); }
@@ -1928,7 +1928,8 @@ button.week-bar-slot { cursor: pointer; }
 .record-top-rank, .record-top-date { font-size: var(--font-size-xs); color: var(--text-muted); }
 .record-top-value { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .record-top .card-link { margin: 0; }
-@media (max-width: 360px) {
+/* In the narrowest sheet a long value needs the date's room, so the date goes under it. */
+@container (max-width: 330px) {
   .record-top { grid-template-columns: max-content minmax(0, 1fr) max-content; }
   .record-top-date { grid-area: 2 / 2; }
   .record-top .card-link { grid-area: 1 / 3 / span 2; align-self: center; }
