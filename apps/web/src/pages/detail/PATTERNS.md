@@ -67,6 +67,7 @@ Every redesigned page is built from the pieces below. A section that looks like 
 - Legends use `.detail-legend`, captions `.dash-caption`; a basis that describes one chart is a caption under it, so a card's first line is always its label. A key's colour is its series' chart token (`--chart-stage-*`, `--chart-zone-*`), never one borrowed from another chart.
 - A strip may shade spans of its points (`spans`, first to last index, whole slots), used for a run of days such as the HRV stretch, in its own wash (`--chart-band-span`, the chart token `band-span`, ChartTokens' `span`), behind the usual's steps and the dots. Shading only: the accessible table does not mark which days sit inside one.
 - A strip has no show-numbers control, on a detail page (the hero's and a `FigureRow`'s) as on the dashboard: it passes `tableToggle={false}` and keeps its table for a screen reader. A detail page's other charts keep theirs.
+- A click on a chart with an axis tooltip, and on a phone a tap, always chooses the day the tooltip shows (`tooltipDay.ts`, through `useChart`, so every chart has it). When that day has nothing to open but the pointer is on a point, or a finger within 22px of one, the point is chosen and the tooltip moves to it, so a day narrower than a pixel stays within reach. A mark keeps its own day. A tap in the plot on a day that opens nothing drops the earlier choice, since the tooltip can name that day.
 
 ## The day block
 

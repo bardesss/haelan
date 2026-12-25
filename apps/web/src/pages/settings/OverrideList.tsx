@@ -208,9 +208,9 @@ export function OverrideList() {
           <EmptyState title={t('settings.overrides.empty.title')} detail={t('settings.overrides.empty.detail')} />
         ) : (
           // The roles are the ones these elements already have. On a narrow screen app.css lays each row
-          // out as a block (.corrections-table), and a browser may stop calling a table one once its
+          // out as a block (.stacked-table), and a browser may stop calling a table one once its
           // display says otherwise; stated, a screen reader hears rows and column names at any width.
-          <table className="override-table corrections-table" role="table">
+          <table className="override-table stacked-table corrections-table" role="table">
             <caption className="sr-only">{t('settings.overrides.title')}</caption>
             <thead role="rowgroup">
               <tr role="row">

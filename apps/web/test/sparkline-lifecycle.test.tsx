@@ -27,7 +27,7 @@ vi.mock('echarts/core', async (importOriginal) => {
   return {
     ...actual,
     init: () => ({ on: (name: string, fn: (event: unknown) => void) => { if (name === 'click') clickHandler = fn },
-      setOption: (option: unknown) => { lastOption = option }, dispose, resize: vi.fn() }),
+      setOption: (option: unknown) => { lastOption = option }, dispose, resize: vi.fn(), getZr: () => ({ on: vi.fn() }) }),
   }
 })
 
