@@ -299,7 +299,8 @@ describe('the capture sweep', () => {
 
     // A bar of Nutrition on 3 months and Year is a week, and its panel links to that week's own page.
     for (const path of unreachableNutritionWeeks(server.recorded)) await mount(path)
-    // And the 3 best weeks and months on Records each link to Activity on it.
+    // And the 3 best weeks and months on Records each link to Activity on it. The workouts listed there stay out, as on any earlier period:
+    // they would take the capture over its ceiling.
     for (const path of unreachableRecordPeriods(server.recorded)) await mount(path)
 
     // The foods of a day, which Nutrition reads only once its panel is opened: every day the periods

@@ -10,7 +10,8 @@ export interface RecordExtras<M extends RecordMark> { yearBest: M | null, almost
 
 /**
  * The best of the calendar year `today` falls in, equal values the earlier first. Null when the
- * record itself is from that year, since it would only repeat it, and when the year has no value.
+ * record itself is from that year, since it would only repeat it, and when the year has no value
+ * above zero: a day without a floor is not a best.
  */
 export function yearBestOf<M extends RecordMark>(
   marks: readonly M[], record: M, rule: { lower: boolean, today: string },
@@ -19,7 +20,7 @@ export function yearBestOf<M extends RecordMark>(
   if (record.localDate.slice(0, 4) >= year) return null
   let best: M | null = null
   for (const mark of marks) {
-    if (mark.localDate.slice(0, 4) !== year) continue
+    if (mark.localDate.slice(0, 4) !== year || mark.value <= 0) continue
     const gain = best === null ? 0 : rule.lower ? best.value - mark.value : mark.value - best.value
     if (best === null || gain > 0 || (gain === 0 && mark.localDate < best.localDate)) best = mark
   }

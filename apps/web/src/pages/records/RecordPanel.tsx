@@ -9,7 +9,7 @@ import { useTranslation } from '../../i18n/index.js'
 import { Link } from '../../router.js'
 import { workoutPath } from '../activity/workout/workoutText.js'
 import { PointPanel } from '../period/PointPanel.js'
-import { beatenText, isLower, periodText, recordTitle, recordValueText, yearBestText } from './recordsText.js'
+import { almostText, beatenText, isLower, perDayText, periodText, recordTitle, recordValueText, yearBestText } from './recordsText.js'
 import type { AnyRecord, TextContext } from './recordsText.js'
 
 const HEIGHT = 160
@@ -48,7 +48,7 @@ function basisOf(of: AnyRecord, { t, language, today }: TextContext): string | n
   ].join(' · ')
 }
 
-/** What a record's tile opens: its history, the best three with a way to each, the best of this year, and what it was the best of. */
+/** What a record's tile opens: its history, the best three with a way to each, what stands beside it, and what it was the best of. */
 export function RecordPanel({ of, today, onClose }: { of: AnyRecord, today: string, onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
@@ -60,7 +60,7 @@ export function RecordPanel({ of, today, onClose }: { of: AnyRecord, today: stri
   const title = recordTitle(of, c)
   const beaten = beatenText(of, c)
   const best = bestOf(of, c)
-  const yearBest = of.of === 'period' ? null : yearBestText(of, c)
+  const lines = (of.of === 'period' ? [perDayText(of.record, c)] : [almostText(of, c), yearBestText(of, c)]).filter((line) => line !== null)
   const basis = basisOf(of, c)
   return (
     <PointPanel title={title} rows={[]} open={null} onAnnotate={null} onClose={onClose}>
@@ -79,7 +79,7 @@ export function RecordPanel({ of, today, onClose }: { of: AnyRecord, today: stri
             </li>
           ))}
         </ol>
-        {yearBest !== null && <p className="record-panel-year">{yearBest}</p>}
+        {lines.map((line) => <p key={line} className="record-panel-line">{line}</p>)}
         {basis !== null && <p className="dash-caption record-panel-basis">{basis}</p>}
       </div>
     </PointPanel>

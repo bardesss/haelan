@@ -26,6 +26,11 @@ describe('yearBestOf', () => {
     expect(yearBestOf([mark('2024-05-01', 90), record], record, higher)).toBeNull()
   })
 
+  it('does not call a year of zeros a best', () => {
+    const record = mark('2025-05-01', 21)
+    expect(yearBestOf([record, mark('2026-01-01', 0)], record, higher)).toBeNull()
+  })
+
   it('takes the year from the today it is given', () => {
     const record = mark('2024-06-01', 100)
     const lastDay = mark('2025-12-31', 90)

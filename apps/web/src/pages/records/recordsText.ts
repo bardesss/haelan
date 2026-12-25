@@ -146,8 +146,8 @@ export function heroGain(of: ComparedRecord, c: TextContext): Emphasised | null 
 export function beatenText(of: AnyRecord, c: TextContext): string | null {
   const { history } = of.record
   if (history.length < 2) return null
-  const [first] = history
-  const since = 'from' in first! ? first.from : first!.localDate
+  // The first week can begin in the month before the first day it counts.
+  const since = of.of === 'period' ? of.record.since : of.record.history[0]!.localDate
   return c.t('records.beaten', { count: history.length - 1, month: monthOf(since, c, 'long') })
 }
 
@@ -159,12 +159,15 @@ export function yearBestText(of: ComparedRecord, c: TextContext): string | null 
   return yearBest === null ? null : c.t('records.yearBest', { value: recordValueText(of, yearBest.value, c), date: shortDate(yearBest.localDate, c) })
 }
 
-/** The one line a tile adds: how close a later day or workout came, else the best of this year. */
-export function extraLine(of: AnyRecord, c: TextContext): string | null {
-  if (of.of === 'period') return null
+/** "Almost on May 21: 12 s off": how close a later day or workout came. */
+export function almostText(of: ComparedRecord, c: TextContext): string | null {
   const { almost, value } = of.record
-  if (almost === null) return yearBestText(of, c)
-  return c.t('records.almost', { date: shortDate(almost.localDate, c), difference: amountText(of, almost.value - value, c) })
+  return almost === null ? null : c.t('records.almost', { date: shortDate(almost.localDate, c), difference: amountText(of, almost.value - value, c) })
+}
+
+/** The one line a tile adds: the near miss, else the best of this year. */
+export function extraLine(of: AnyRecord, c: TextContext): string | null {
+  return of.of === 'period' ? null : almostText(of, c) ?? yearBestText(of, c)
 }
 
 /** A week by its days, a month by its name and year. */

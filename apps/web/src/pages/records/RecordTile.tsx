@@ -27,11 +27,12 @@ export function RecordTile({ of, from, today, isOpen, onOpen, onClose, panel }: 
   const date = of.of === 'period' ? periodText(of.record.range, of.record, c) : formatLocalDate(of.record.localDate, c.language)
   const isNew = of.of !== 'period' && of.record.isNew
   const extra = extraLine(of, c)
+  const said = of.of === 'period' ? perDayText(of.record, c) : extra
   const { number, unit } = valueParts(value)
   const when = <span className="record-tile-date">{date}</span>
   return (
     <PanelRow id={recordKey(of)} look="tile" onOpen={onOpen} onClose={onClose} panel={isOpen ? panel : null}
-      label={[`${recordTitle(of, c)}: ${value}`, date, ...(isNew ? [t('records.new')] : [])].join(', ')}>
+      label={[`${recordTitle(of, c)}: ${value}`, date, ...(isNew ? [t('records.new')] : []), ...(said === null ? [] : [said])].join(', ')}>
       <span className="label record-tile-name">
         {recordName(of, t)}
         {isNew && <span className="record-new">{t('records.new')}</span>}
@@ -47,7 +48,7 @@ export function RecordTile({ of, from, today, isOpen, onOpen, onClose, panel }: 
       {of.of === 'period' && (
         <>
           {when}
-          <span className="record-tile-gain" data-running={of.record.running || undefined}>{perDayText(of.record, c)}</span>
+          <span className="record-tile-gain" data-running={of.record.running || undefined}>{said}</span>
           <PeriodBars bars={of.record.bars} />
         </>
       )}

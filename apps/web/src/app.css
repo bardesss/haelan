@@ -1879,8 +1879,8 @@ button.week-bar-slot { cursor: pointer; }
   .record-tiles[data-columns] > .record-tile:nth-child(2n) > .period-hero-panel { left: auto; right: 0; }
 }
 /* On a phone a workout's records are rows: what it is, when and by how much on the left, the figure on
-   the right. The best days, weeks and months stay tiles: the first across the card with its days, the rest
-   without theirs. A week or month still running keeps the line that says so. */
+   the right. The best days, weeks and months stay tiles: the first day across the card with its days, the rest
+   without their bars. A week or month still running keeps the line that says so. */
 @media (max-width: 620px) {
   .record-tiles[data-columns] { column-gap: var(--space-4); }
   .record-tiles[data-of="session"] { grid-template-columns: minmax(0, 1fr); }
@@ -1898,6 +1898,7 @@ button.week-bar-slot { cursor: pointer; }
   .record-tiles[data-of="day"] .record-tile:first-child { grid-column: 1 / -1; }
   .record-tiles[data-of="day"] .record-tile:not(:first-child) :is(.record-tile-gain, .day-bars) { display: none; }
   .record-tiles[data-of="period"] :is(.record-tile-gain:not([data-running]), .period-bars), .record-periods-caption { display: none; }
+  .record-tiles[data-of="period"] { margin-bottom: calc(-1 * var(--space-4)); }
   .records-more { min-height: 44px; margin-top: var(--space-3); }
 }
 
@@ -1943,7 +1944,7 @@ button.week-bar-slot { cursor: pointer; }
   .record-top-date { grid-area: 2 / 2; }
   .record-top .card-link { grid-area: 1 / 3 / span 2; align-self: center; }
 }
-.record-panel-year { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); }
+.record-panel-line { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); }
 .record-panel-basis { margin-top: var(--space-2); }
 
 /* A record's small charts (MiniSteps, DayBars, PeriodBars). Their dots reach over the edge at the first and last day. */

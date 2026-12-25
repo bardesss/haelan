@@ -158,10 +158,10 @@ describe('a record', () => {
     expect(said(tiles()[0]!.querySelector('.record-tile-gain'))).toBe('not beaten yet')
     expect(said(tiles()[0]!.querySelector('.record-tile-extra'))).toBe('Almost on May 21: 12 s off')
     press(tiles()[0]!)
-    expect(said(container.querySelector('.record-panel-year'))).toBe('Best this year: 25:59, May 21')
+    expect([...container.querySelectorAll('.record-panel-line')].map(said)).toEqual(['Almost on May 21: 12 s off', 'Best this year: 25:59, May 21'])
     mount([CLIMB])
     press(tiles()[0]!)
-    expect(container.querySelector('.record-panel-year')).toBeNull()
+    expect(container.querySelector('.record-panel-line')).toBeNull()
     expect(tiles()[0]!.querySelector('.record-tile-extra')).toBeNull()
   })
 
@@ -183,6 +183,22 @@ describe('a record', () => {
     press(tiles()[1]!)
     expect(best().map(said)).toEqual(['1211 km ✦August 2025View month'])
     expect(container.querySelector('.record-top a')!.getAttribute('href')).toBe('/activity?range=month&on=2025-08-01')
+  })
+
+  it('says in the tile\'s name what its extra line says', () => {
+    const near = dayRecord('floors', [{ localDate: '2026-01-08', value: 200 }], { almost: { localDate: '2026-03-01', value: 199 } })
+    mount([{ of: 'period', record: WEEK }, { of: 'day', record: near }, CLIMB])
+    const names = tiles().map((tile) => tile.getAttribute('aria-label')!.replace(/[\u00a0\u2009]/g, ' '))
+    expect(names.slice(0, 2)).toEqual(['Steps, best week: 62,300 steps, Aug 31 – Sep 6, 2026, 8,900 a day · so far', 'Floors, best day: 200, Jan 8, 2026, Almost on Mar 1: 1 off'])
+    expect(names[2]).not.toContain('Almost')
+  })
+
+  it('says the average a day in the panel, and counts its weeks from the first day', () => {
+    // The first data came on a Wednesday, and its week began the month before.
+    mount([{ of: 'period', record: { ...WEEK, since: '2026-09-02', history: [{ from: '2026-08-31', to: '2026-09-06', value: 1, days: 5 }, ...WEEK.history.slice(1)] } }])
+    press(tiles()[0]!)
+    expect(said(container.querySelector('.record-panel-line'))).toBe('8,900 a day · so far')
+    expect(said(container.querySelector('.record-panel'))).toContain('Beaten once since September')
   })
 
   it('counts weeks as weeks, not as days', () => {

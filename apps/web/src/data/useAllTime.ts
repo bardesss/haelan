@@ -29,7 +29,7 @@ export interface RecordStory<M extends RecordMark> {
   isNew: boolean
 }
 
-/** What happened beside a record that stands: the best of this year where the record is older, and the closest a later value came. */
+/** What happened beside a record that stands: the best of this year where the record is older, and the closest later value short of it. */
 export interface RecordExtras<M extends RecordMark> { yearBest: M | null, almost: M | null }
 
 /** A record's days, weeks or months as bars, `size` of them in each, the record in the bar at index `record`. Never empty. */
