@@ -23,7 +23,7 @@ export function inReplayOrder(
 export interface ArchiveOrder {
   /** The step in which the answer of a row was written. */
   writtenAt: (row: ArchivedPayload) => number
-  /** The steps in which something was deleted at this time. None for a deletion from before 2.27.0. */
+  /** The steps in which something was deleted at this time. None when no row notes it, as before 2.27.0. */
   deletedAt: (atMs: number) => readonly number[]
 }
 

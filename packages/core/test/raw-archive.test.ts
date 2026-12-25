@@ -7,7 +7,7 @@ import { eq, sql } from 'drizzle-orm'
 import { openDatabase, closeDatabase } from '../src/db/open.ts'
 import { migrateToLatest } from '../src/db/migrate.ts'
 import { credentials, people, rawPayloads } from '../src/db/schema/index.ts'
-import { COMPANION_SOURCE, RawArchive, answerRowOf, liftedBy } from '../src/store/rawArchive.ts'
+import { COMPANION_SOURCE, RawArchive, answerRowOf, liftedBy, deletedAfter } from '../src/store/rawArchive.ts'
 import type { PutInput } from '../src/store/rawArchive.ts'
 import type { Database } from '../src/db/open.ts'
 
@@ -45,6 +45,21 @@ describe('RawArchive', () => {
     const { id } = archive.put({ ...base, body, fetchedAtMs: 10 })
     expect(archive.getBody('p1', id)).toBe(body)
     expect(() => archive.getBody('p2', id)).toThrow(/not found/)
+  })
+
+  it('notes deletions on the last answer, and a repeat does not take them along', () => {
+    const put = (n: number, httpStatus = 200) => archive.put({
+      personId: 'p1', dataType: 'steps', requestParams: {}, windowStartMs: n, windowEndMs: n + 1, fetchedAtMs: n,
+      httpStatus, body: String(n),
+    }).id
+    const noted = () => archive.listFor('p1').map((row) => deletedAfter(row.requestParams))
+    const first = put(1)
+    put(2, 403)
+    archive.noteDeletion('p1', 50)
+    archive.noteDeletion('p1', 40)
+    archive.noteDeletion('p2', 60)
+    archive.repeat({ personId: 'p1', payloadId: first, fetchedAtMs: 3, fetchEpisodeId: 'two' })
+    expect(noted()).toEqual([[50, 40], []])
   })
 
   it('a repeat gets the ref any other row gets, without a look at every reading', () => {

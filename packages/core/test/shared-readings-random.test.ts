@@ -21,6 +21,8 @@ const TYPES = ['weight', 'hydration-log', 'heart-rate'] as const
 const TIMES = [MONDAY, '2026-08-17T06:01:00Z', '2026-08-17T06:02:00Z', TUESDAY]
 /** The start of a list filter of each day the entries are on, civil and as an instant. */
 const DAYS = ['2026-08-16T22', '2026-08-17']
+/** The same of two days ahead of them, so that the last archived row can be a refusal. */
+const DAYS_BEFORE = ['2026-08-14T22', '2026-08-15T22', '2026-08-15', '2026-08-16']
 
 /**
  * How often each step comes up. Google names no heart rate reading, and a sync takes none of that
@@ -135,7 +137,7 @@ async function runSeries(seed: number): Promise<void> {
     syncMeanwhile: () => {
       const at = Math.floor(random() * 4)
       let requests = 0
-      return h.sync(undefined, () => {
+      return h.sync(random() < 0.3 ? pick(DAYS_BEFORE) : undefined, () => {
         if (requests++ !== at) return
         take[pick(['phoneDeletes', 'phoneDeletes', 'upload', 'smallJump'] as const)]()
       })

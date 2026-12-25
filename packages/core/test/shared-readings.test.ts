@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readSamples } from '../src/testing/fixtures.ts'
 import { eq } from 'drizzle-orm'
-import { companionDeletions, rawPayloads, samples } from '../src/db/schema/index.ts'
+import { rawPayloads, samples } from '../src/db/schema/index.ts'
 import { SampleKeys } from '../src/db/keys.ts'
 import { CompanionRecords } from '../src/store/companionRecords.ts'
 import { RawArchive } from '../src/store/rawArchive.ts'
@@ -767,34 +767,14 @@ describe('a deletion whose time does not say where it belongs', () => {
     expect(h.readings()).toEqual([])
   })
 
-  it('twice at the same time, for two records', async () => {
+  it('after a refused request, whose row a rebuild does not read', async () => {
     open('heart-rate')
-    h.googleHasUnnamed({ at: minute(0), value: 60 })
-    h.upload([['a', { at: minute(0), value: 60 }], ['b', { at: minute(1), value: 61 }]])
-    h.phoneDeletes('a')
-    await h.sync()
-    h.moveClock(-(10 * 60_000 + 60_000))
-    const at = h.db.select({ at: companionDeletions.deletedAtMs }).from(companionDeletions).get()!.at
-    h.moveClock(at - h.now() - 60_000)
-    h.phoneDeletes('b')
+    h.upload([['a', { at: MONDAY, value: 60 }]])
+    h.googleHasUnnamed({ at: MONDAY, value: 60 })
+    await h.sync('2026-08-15', () => h.phoneDeletes('a'))
     expect(h.readings()).toEqual(['0 2026-08-17T06:00 60'])
     h.expectRebuildEqualsLive()
   })
-})
-
-it('an upload while Google is answering, of which the first page came already', async () => {
-  open('heart-rate')
-  h.google.pageSize = 1
-  h.googleHasUnnamed({ at: minute(0), value: 60 })
-  h.googleHasUnnamed({ at: minute(1), value: 61 })
-  await h.sync()
-  h.googleDeletesUnnamed()
-  h.googleHasUnnamed({ at: minute(0), value: 70 })
-  h.googleHasUnnamed({ at: minute(1), value: 61 })
-  let pages = 0
-  await h.sync(undefined, () => { if (++pages === 2) h.upload([['a', { at: minute(0), value: 80 }]]) })
-  expect(h.readings()).toEqual(['0 2026-08-17T06:00 70', '0 2026-08-17T06:01 61'])
-  h.expectRebuildEqualsLive()
 })
 
 describe('a phone upload that is stored while Google is still answering', () => {

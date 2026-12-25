@@ -339,14 +339,14 @@ export class RawArchive {
   }
 
   /**
-   * Notes that a deletion of this time comes after everything archived so far. Its time alone does not
-   * say so: the clock can be corrected, and an answer carries the time it was asked for. A person
-   * without a row has nothing yet that a deletion could come after.
+   * Notes that a deletion of this time comes after everything archived so far, on the last row that a
+   * rebuild reads. Its time alone does not say so: the clock can be corrected, and an answer carries the
+   * time it was asked for. Without a row there is nothing yet that a deletion could come after.
    */
   noteDeletion(personId: string, deletedAtMs: number): void {
     // The plus keeps SQLite from collecting and sorting all rows of the person first.
     const last = this.#db.select({ id: rawPayloads.id, requestParams: rawPayloads.requestParams }).from(rawPayloads)
-      .where(sql`+${rawPayloads.personId} = ${personId}`).orderBy(desc(rawPayloads.ref)).limit(1).get()
+      .where(and(sql`+${rawPayloads.personId} = ${personId}`, eq(rawPayloads.httpStatus, 200))).orderBy(desc(rawPayloads.ref)).limit(1).get()
     if (!last) return
     const times = JSON.stringify([...deletedAfter(last.requestParams), deletedAtMs])
     this.#db.update(rawPayloads)
