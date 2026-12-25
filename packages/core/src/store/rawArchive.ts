@@ -90,8 +90,7 @@ export const ANSWERED_AT = sql<number>`coalesce(
 /**
  * The ref of a row about to be stored: its rowid, which SQLite makes one more than the highest. The
  * trigger would set the same, but in an update, and `samples` has a foreign key to `ref` and no index
- * on it. SQLite then reads all of `samples` for each row: 100 ms with two million readings. An upgrade
- * stores thousands of rows at once.
+ * on it. SQLite then reads all of `samples` for each row: 100 ms with two million readings.
  */
 const NEXT_REF = sql<number>`(select coalesce(max(rowid), 0) + 1 from ${rawPayloads})`
 
@@ -190,6 +189,7 @@ export class RawArchive {
     // a crash.
     const row = {
       id,
+      ref: NEXT_REF,
       personId: input.personId,
       dataType: input.dataType,
       requestParams: JSON.stringify(input.requestParams),
