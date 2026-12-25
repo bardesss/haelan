@@ -2405,6 +2405,57 @@
     "empty": "Nothing on record yet. Sync some history and come back.",
     "span_one": "All time: {{from}} to {{to}}, {{days}} day",
     "span_other": "All time: {{from}} to {{to}}, {{days}} days",
+    "line_one": "{{range}} · {{days}} day",
+    "line_other": "{{range}} · {{days}} days",
+    "titled": "{{record}}, {{sport}}",
+    "titledDay": "{{metric}}, best day",
+    "steps_one": "{{value}} step",
+    "steps_other": "{{value}} steps",
+    "newest": {
+      "label": "Newest record",
+      "gain": "{{gain}} than your best before it, on {{date}}"
+    },
+    "beaten_one": "Beaten once since {{month}}",
+    "beaten_other": "Beaten {{count}} times since {{month}}",
+    "stepsCaption": "your best so far, a step up each time you beat it",
+    "days": {
+      "label": "Best days",
+      "caption": "every line is one of your days, the solid one is the record",
+      "captionJoined": "every line is the best of {{days}} days in a row, the solid one is the record"
+    },
+    "hint": "tap a record for your 3 best",
+    "new": "New",
+    "gain": {
+      "longer": "{{amount}} longer",
+      "further": "{{amount}} further",
+      "more": "{{amount}} more",
+      "faster": "{{amount}} faster",
+      "sinceMonth": "{{gain}} than in {{month}}",
+      "sinceDay": "{{gain}} than on {{date}}"
+    },
+    "notBeaten": "not beaten yet",
+    "pace": {
+      "label": "Your fastest, by distance",
+      "caption": "pace per kilometre, higher = faster",
+      "captionSpeed": "speed, higher = faster"
+    },
+    "panel": {
+      "top_one": "Your best",
+      "top_other": "Your {{count}} best",
+      "workout": "View workout",
+      "day": "View day",
+      "outOf_one": "Best of {{days}} day since {{from}}",
+      "outOf_other": "Best of {{days}} days since {{from}}"
+    },
+    "showAll": "Show all {{count}} records",
+    "chart": {
+      "steps": "History of {{record}}",
+      "date": "Date",
+      "value": "Value",
+      "distance": "Distance",
+      "time": "Time",
+      "rank": "Day"
+    },
     "metric": {
       "steps": "Steps",
       "distance": "Distance",
@@ -2495,6 +2546,11 @@
     },
     "eddington": {
       "label": "Eddington number",
+      "next": "For {{next}}: {{days}} of {{next}},000",
+      "more_one": "{{count}} more day",
+      "more_other": "{{count}} more days",
+      "busiest_one": "your busiest day",
+      "busiest_other": "your {{count}} busiest days",
       "meaning_one": "{{e}} day of at least {{e}},000 steps.",
       "meaning_other": "{{e}} days of at least {{e}},000 steps.",
       "window_one": "Over {{days}} day with a step count, from {{from}}.",
@@ -2502,6 +2558,7 @@
     },
     "milestones": {
       "label": "Milestones",
+      "showAll": "Show all {{count}} milestones",
       "record": "Best {{metric}} set",
       "first": {
         "exercise": "First recorded workout",

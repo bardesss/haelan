@@ -1,0 +1,165 @@
+import { PLAIN_TYPE, RATE_FIGURES, rateOf } from '@haelan/core/exercise-category'
+import type { ExerciseCategory } from '@haelan/core/exercise-category'
+import { effortDistancesOf } from '@haelan/core/fastest-efforts'
+import { METRICS } from '@haelan/core/metrics'
+import { formatLocalDate, formatNumber, formatShortDate } from '../../format.js'
+import type { Translate } from '../../format.js'
+import { exerciseTypeLabel } from '../../data/exerciseTypeLabel.js'
+import type { MetricRecord, RecordMark, SessionRecordKind, SessionRecordStory } from '../../data/useAllTime.js'
+import { distanceText, sessionRateText } from '../activity/categoryText.js'
+import { figureAs, formatFigureValue, formatStopwatch, noBreak } from '../detail/figureText.js'
+import { emphasise } from '../detail/periodText.js'
+import type { Emphasised } from '../detail/periodText.js'
+
+/** A best day or a workout's record: one tile, one panel, one set of words. */
+export type AnyRecord = { of: 'day', record: MetricRecord } | { of: 'session', record: SessionRecordStory }
+
+/** `today` is the person's own day, which decides what is said with its year and how long ago it was. */
+export interface TextContext { t: Translate, language: string, today: string }
+
+const DAY_MS = 86_400_000
+const MINUTE_S = 60
+/** Up to this many days ago is said in days. */
+const MONTH_DAYS = 30
+
+export function recordKey(of: AnyRecord): string {
+  return of.of === 'day' ? `day:${of.record.metric}` : `${of.record.category}:${of.record.kind}`
+}
+
+/** A record's name inside its own card, where the card says the sport. */
+export function recordName(of: AnyRecord, t: Translate): string {
+  return of.of === 'day' ? t(`records.metric.${of.record.metric}`) : t(`records.sessions.${of.record.kind}`)
+}
+
+/** Its name where nothing around it says more: "Most climb, running", "Steps, best day". */
+export function recordTitle(of: AnyRecord, { t, language }: TextContext): string {
+  const name = recordName(of, t)
+  if (of.of === 'day') return t('records.titledDay', { metric: name })
+  return t('records.titled', { record: name, sport: t(`records.categories.${of.record.category}`).toLocaleLowerCase(language) })
+}
+
+export const isFastest = (kind: SessionRecordKind): boolean => kind.startsWith('fastest-')
+/** Whether a lower value is the better one. */
+export const isLower = (of: AnyRecord): boolean => of.of === 'session' && isFastest(of.record.kind)
+
+/** The distance a fastest time was run or ridden over, through core's own list. */
+export function effortOf(category: ExerciseCategory, kind: SessionRecordKind): { key: string, meters: number } | null {
+  if (!isFastest(kind)) return null
+  return effortDistancesOf(category).find(({ key }) => `fastest-${key}` === kind) ?? null
+}
+
+function stepsText(steps: number, { t, language }: TextContext): string {
+  return noBreak(t('records.steps', { count: steps, value: formatNumber(steps, 0, language, '') }))
+}
+
+/** `value` as this record prints one, its own or another day's or workout's. */
+export function recordValueText(of: AnyRecord, value: number, c: TextContext): string {
+  const { t, language } = c
+  if (of.of === 'day') {
+    const { metric } = of.record
+    if (metric === 'steps') return stepsText(value, c)
+    const { unit = 'count', precision } = METRICS[metric] ?? {}
+    return formatFigureValue(figureAs(metric, unit, precision), value, language, t)
+  }
+  const { category, kind } = of.record
+  if (kind === 'longest') return formatFigureValue(figureAs('longest', 'minutes'), value / 60_000, language, t)
+  if (kind === 'furthest') return distanceText(category, value, language, t)
+  if (kind === 'most-climb') return formatFigureValue(figureAs('climb', 'meters'), value, language, t)
+  return formatStopwatch(value)
+}
+
+/** What a fastest time comes to: a pace on foot, a speed on a bike. Null for 1 km, whose time is its pace, and for any other kind. */
+export function recordRateText({ category, kind, value }: SessionRecordStory, { t, language }: TextContext): string | null {
+  const effort = effortOf(category, kind)
+  if (effort === null || effort.key === '1k' || value <= 0) return null
+  return rateText(category, rateValue(category, effort.meters, value), language, t)
+}
+
+const rateKeyOf = (category: ExerciseCategory) => (rateOf(category) === 'speed' ? 'speed' : 'pace')
+
+/** Seconds a kilometre on foot, metres a second on a bike. */
+export function rateValue(category: ExerciseCategory, meters: number, seconds: number): number {
+  return rateKeyOf(category) === 'speed' ? meters / seconds : seconds / (meters / 1000)
+}
+
+export function rateText(category: ExerciseCategory, value: number, language: string, t: Translate): string | null {
+  const key = rateKeyOf(category)
+  return sessionRateText({ key, unit: RATE_FIGURES[key].unit, value }, language, t)
+}
+
+/** Named only where it says more than the sport does: "Trail run" under Running. A sport with no one plain type names every type. */
+export function recordTypeText({ category, exerciseType }: SessionRecordStory, { t }: TextContext): string | null {
+  return exerciseType === null || exerciseType === PLAIN_TYPE[category] ? null : exerciseTypeLabel(t, exerciseType)
+}
+
+const secondsText = (seconds: number, { t, language }: TextContext) =>
+  noBreak(t('activity.workout.page.efforts.seconds', { value: formatNumber(seconds, 0, language, '') }))
+
+/** A difference between two values of this record: "31 s", "5 min", "1:05", "230 m", "51 steps". */
+export function amountText(of: AnyRecord, difference: number, c: TextContext): string {
+  const { t, language } = c
+  const amount = Math.abs(difference)
+  if (of.of === 'day') return of.record.metric === 'distance' ? distanceText(null, amount / 1000, language, t) : recordValueText(of, amount, c)
+  if (of.record.kind === 'longest') {
+    const seconds = Math.round(amount / 1000)
+    return seconds < MINUTE_S ? secondsText(seconds, c) : noBreak(`${formatNumber(Math.round(seconds / MINUTE_S), 0, language, '')} ${t('activity.units.min')}`)
+  }
+  if (isFastest(of.record.kind)) return amount < MINUTE_S ? secondsText(amount, c) : formatStopwatch(amount)
+  return recordValueText(of, amount, c)
+}
+
+function gainWord(of: AnyRecord): 'longer' | 'further' | 'more' | 'faster' {
+  if (of.of === 'day' || of.record.kind === 'most-climb') return 'more'
+  if (of.record.kind === 'longest') return 'longer'
+  return of.record.kind === 'furthest' ? 'further' : 'faster'
+}
+
+/** "230 m more", the record against the best before it. */
+function gainOver(of: AnyRecord, before: RecordMark, c: TextContext): string {
+  return c.t(`records.gain.${gainWord(of)}`, { amount: amountText(of, of.record.value - before.value, c) })
+}
+
+/** The day instead of the month where both fall in one: "than in May" would say nothing of a record of May. */
+export function gainText(of: AnyRecord, c: TextContext): string {
+  const { before, localDate } = of.record
+  if (before === null) return c.t('records.notBeaten')
+  const gain = gainOver(of, before, c)
+  return before.localDate.slice(0, 7) === localDate.slice(0, 7)
+    ? c.t('records.gain.sinceDay', { gain, date: noBreak(formatShortDate(before.localDate, c.today, c.language)) })
+    : c.t('records.gain.sinceMonth', { gain, month: monthOf(before.localDate, c) })
+}
+
+export function heroGain(of: AnyRecord, c: TextContext): Emphasised | null {
+  const { before } = of.record
+  if (before === null) return null
+  return emphasise(c.t, 'records.newest.gain', { gain: gainOver(of, before, c), date: noBreak(formatLocalDate(before.localDate, c.language)) }, ['gain'])
+}
+
+/** "Beaten 3 times since September 2025", or null for a first value. */
+export function beatenText(of: AnyRecord, c: TextContext): string | null {
+  const { history } = of.record
+  if (history.length < 2) return null
+  return c.t('records.beaten', { count: history.length - 1, month: monthOf(history[0]!.localDate, c, 'long') })
+}
+
+/** Whole calendar months from one date to a later one. */
+function monthsBetween(from: string, to: string): number {
+  const [y0, m0, d0] = from.split('-').map(Number) as [number, number, number]
+  const [y1, m1, d1] = to.split('-').map(Number) as [number, number, number]
+  return (y1 - y0) * 12 + m1 - m0 - (d1 < d0 ? 1 : 0)
+}
+
+/** How long ago a day was. One after today, which a flight west can leave, is today. */
+export function agoText(localDate: string, { language, today }: TextContext): string {
+  const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+  const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(localDate)) / DAY_MS))
+  if (days <= MONTH_DAYS) return relative.format(days === 0 ? 0 : -days, 'day')
+  const months = monthsBetween(localDate, today)
+  return months < 12 ? relative.format(-Math.max(1, months), 'month') : relative.format(-Math.floor(months / 12), 'year')
+}
+
+/** A date's month, with its year where that is not the present one. */
+export function monthOf(localDate: string, { language, today }: TextContext, month: 'short' | 'long' = 'short'): string {
+  const year = localDate.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' as const }
+  return noBreak(new Date(`${localDate}T00:00:00Z`).toLocaleString(language, { month, timeZone: 'UTC', ...year }))
+}

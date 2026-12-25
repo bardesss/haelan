@@ -2405,6 +2405,57 @@
     "empty": "Nog niets vastgelegd. Synchroniseer wat geschiedenis en kom terug.",
     "span_one": "Alles: {{from}} tot {{to}}, {{days}} dag",
     "span_other": "Alles: {{from}} tot {{to}}, {{days}} dagen",
+    "line_one": "{{range}} · {{days}} dag",
+    "line_other": "{{range}} · {{days}} dagen",
+    "titled": "{{record}}, {{sport}}",
+    "titledDay": "{{metric}}, beste dag",
+    "steps_one": "{{value}} stap",
+    "steps_other": "{{value}} stappen",
+    "newest": {
+      "label": "Nieuwste record",
+      "gain": "{{gain}} dan je vorige beste, op {{date}}"
+    },
+    "beaten_one": "1 keer verbeterd sinds {{month}}",
+    "beaten_other": "{{count}} keer verbeterd sinds {{month}}",
+    "stepsCaption": "je beste tot dan toe, een stap omhoog bij elke verbetering",
+    "days": {
+      "label": "Beste dagen",
+      "caption": "elk lijntje is een van je dagen, het volle is het record",
+      "captionJoined": "elk lijntje is de beste van {{days}} dagen op rij, het volle is het record"
+    },
+    "hint": "tik op een record voor je 3 beste",
+    "new": "Nieuw",
+    "gain": {
+      "longer": "{{amount}} langer",
+      "further": "{{amount}} verder",
+      "more": "{{amount}} meer",
+      "faster": "{{amount}} sneller",
+      "sinceMonth": "{{gain}} dan in {{month}}",
+      "sinceDay": "{{gain}} dan op {{date}}"
+    },
+    "notBeaten": "nog niet verbeterd",
+    "pace": {
+      "label": "Je snelste, per afstand",
+      "caption": "tempo per kilometer, hoger = sneller",
+      "captionSpeed": "snelheid, hoger = sneller"
+    },
+    "panel": {
+      "top_one": "Je beste",
+      "top_other": "Je {{count}} beste",
+      "workout": "Bekijk training",
+      "day": "Bekijk dag",
+      "outOf_one": "Beste van {{days}} dag sinds {{from}}",
+      "outOf_other": "Beste van {{days}} dagen sinds {{from}}"
+    },
+    "showAll": "Toon alle {{count}} records",
+    "chart": {
+      "steps": "Verloop van {{record}}",
+      "date": "Datum",
+      "value": "Waarde",
+      "distance": "Afstand",
+      "time": "Tijd",
+      "rank": "Dag"
+    },
     "metric": {
       "steps": "Stappen",
       "distance": "Afstand",
@@ -2495,6 +2546,11 @@
     },
     "eddington": {
       "label": "Eddingtongetal",
+      "next": "Voor {{next}}: nog {{days}} van {{next}}.000",
+      "more_one": "{{count}} dag",
+      "more_other": "{{count}} dagen",
+      "busiest_one": "je drukste dag",
+      "busiest_other": "je {{count}} drukste dagen",
       "meaning_one": "{{e}} dag met minstens {{e}}.000 stappen.",
       "meaning_other": "{{e}} dagen met minstens {{e}}.000 stappen.",
       "window_one": "Over {{days}} dag met een stappenteller, vanaf {{from}}.",
@@ -2502,6 +2558,7 @@
     },
     "milestones": {
       "label": "Mijlpalen",
+      "showAll": "Toon alle {{count}} mijlpalen",
       "record": "Beste {{metric}} neergezet",
       "first": {
         "exercise": "Eerste vastgelegde training",
