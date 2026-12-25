@@ -386,6 +386,49 @@ describe('the event kind field', () => {
   })
 })
 
+describe('the years an event can have', () => {
+  const started = () => fieldFor('Started')
+  const ended = () => fieldFor('Ended, optional')
+  /** Straight to the form, past the browser's own check of min and max. */
+  const submitForm = async () => {
+    await act(async () => { container!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await settle()
+  }
+  async function openEvent(): Promise<unknown[]> {
+    const sent: unknown[] = []
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return respond(200, { items: [] })
+      sent.push(JSON.parse(String(init.body)))
+      return respond(200, { id: 'e1' })
+    }) as typeof fetch
+    mount(withSession(<AnnotatePanel target={{ scope: 'day', localDate: '2026-08-15' }} onClose={() => {}} />))
+    await settle()
+    click(segment('Add an event'))
+    type(fieldFor('Kind'), 'travel')
+    return sent
+  }
+
+  it('tells the browser the first and last minute of both fields', async () => {
+    await openEvent()
+    for (const field of [started(), ended()]) {
+      expect([field.min, field.max]).toEqual(['1900-01-01T00:00', '2099-12-31T23:59'])
+    }
+  })
+
+  it.each([
+    ['Started', '0202-08-15T12:00'], ['Started', '1899-12-31T23:59'],
+    ['Ended, optional', '0202-08-16T12:00'], ['Ended, optional', '2100-01-01T00:00'],
+  ])('sends nothing while %s is %s, and sends it once put right', async (label, value) => {
+    const sent = await openEvent()
+    type(fieldFor(label), value)
+    await submitForm()
+    expect(sent).toEqual([])
+    type(fieldFor(label), '2099-12-31T23:59')
+    await submitForm()
+    expect(sent).toHaveLength(1)
+  })
+})
+
 describe('the two applied outcomes render differently', () => {
   it('closes the panel once the write has applied', async () => {
     const original = globalThis.fetch

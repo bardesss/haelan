@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { dayMetricTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
+import { FIRST_EVENT_DAY, LAST_EVENT_DAY } from '@haelan/core/event-kinds'
 import { useTranslation } from '../i18n/index.js'
 import { isOverrideChanged, useDayNote, useOnceClosed, useWriteEvent, useWriteNote, useWriteOverride } from '../data/useAnnotations.js'
 import { usePresets } from '../data/useQuickLog.js'
@@ -46,6 +47,14 @@ export type AnnotateTarget =
   // exclusion aimed at one of its inputs instead would quietly remove that input everywhere. So it
   // names the day alone and is offered only what a day carries, a note and an event.
   | { scope: 'day', localDate: string }
+
+// The browser says which times fit, in the reader's language, when one outside them is submitted.
+const EVENT_TIMES = { min: `${FIRST_EVENT_DAY}T00:00`, max: `${LAST_EVENT_DAY}T23:59` }
+/** Compared as instants: as text, a year of five digits would sort among the others. */
+const isEventTime = (value: string): boolean => {
+  const at = new Date(value).getTime()
+  return at >= new Date(EVENT_TIMES.min).getTime() && at <= new Date(EVENT_TIMES.max).getTime()
+}
 
 type Action = 'exclude' | 'correct' | 'note' | 'event'
 
@@ -285,6 +294,7 @@ export function AnnotatePanel({ target, words, onClose }: {
   function submit(event: FormEvent): void {
     event.preventDefault()
     if (!canSubmit || busy) return
+    if (action === 'event' && !(isEventTime(startedAt) && (endedAt === '' || isEventTime(endedAt)))) return
     setHasMore(null)
 
     // A day target is never offered either (actionsFor); the guard keeps one from writing anything.
@@ -471,12 +481,12 @@ export function AnnotatePanel({ target, words, onClose }: {
               </label>
               <label className="field">
                 <span className="label">{t('annotate.startedAtLabel')}</span>
-                <input className="input" type="datetime-local" value={startedAt}
+                <input className="input" type="datetime-local" {...EVENT_TIMES} value={startedAt}
                   onChange={(event) => setStartedAt(event.target.value)} />
               </label>
               <label className="field">
                 <span className="label">{t('annotate.endedAtLabel')}</span>
-                <input className="input" type="datetime-local" value={endedAt}
+                <input className="input" type="datetime-local" {...EVENT_TIMES} value={endedAt}
                   onChange={(event) => setEndedAt(event.target.value)} />
               </label>
               <label className="field">

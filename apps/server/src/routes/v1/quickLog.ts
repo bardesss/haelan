@@ -7,7 +7,7 @@ import type { PersonRow } from '@haelan/core'
 import { oneNightPerDate } from '@haelan/core/nights'
 import { MAX_PRESET_LENGTH } from '@haelan/core/event-kinds'
 import {
-  personIdOf, personQueryOf, requireDateRange, sendHashed, textField,
+  personIdOf, personQueryOf, requireDateRange, requireEventDay, sendHashed, textField,
 } from './shared.ts'
 
 interface PersonParams { personId: string }
@@ -65,6 +65,7 @@ export function registerQuickLogRoutes(app: FastifyInstance): void {
     const day = textField(body.day, 'day')
     const { zone, nowMs, today } = personAndToday(personId)
     notAfterToday('day', day, today)
+    requireEventDay('day', day)
 
     // The main night that followed `day` (mapSessions.ts:55: a night is filed under the morning
     // it ended in, so the night that followed day D is filed under D+1), not one on `day` itself.

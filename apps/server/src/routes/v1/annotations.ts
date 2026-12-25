@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import {
-  ConfigError, peopleNeedingRebuild, requireDate, runDerive,
+  ConfigError, localDateOf, peopleNeedingRebuild, requireDate, runDerive,
 } from '@haelan/core'
 import type { ListedOverride, OverrideScope } from '@haelan/core'
 import { parseDayMetricTarget, parseSampleTarget } from '@haelan/core/target-key'
@@ -8,7 +8,7 @@ import { errorBody, statusFor } from '../../api/envelope.ts'
 import { trackFailures } from '../../derive/drainProgress.ts'
 import { logDayFailed } from '../../derive/logDayFailed.ts'
 import {
-  personIdOf, requireDateRange, roundMetricValue, sendHashed, textField,
+  personIdOf, requireDateRange, requireEventDay, roundMetricValue, sendHashed, textField,
 } from './shared.ts'
 
 interface PersonParams { personId: string }
@@ -203,6 +203,11 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     const startedAtOffsetMinutes = offsetField(body.startedAtOffsetMinutes, 'startedAtOffsetMinutes') ?? 0
     const endedAtMs = integerField(body.endedAtMs, 'endedAtMs')
     const endedAtOffsetMinutes = offsetField(body.endedAtOffsetMinutes, 'endedAtOffsetMinutes')
+    // The same offset lastDayOf reads an end under (core's api/logbook.ts).
+    requireEventDay('startedAtMs', localDateOf(startedAtMs, startedAtOffsetMinutes))
+    if (endedAtMs !== undefined) {
+      requireEventDay('endedAtMs', localDateOf(endedAtMs, endedAtOffsetMinutes ?? startedAtOffsetMinutes))
+    }
     const value = numberField(body.value, 'value')
     const note = optionalTextField(body.note, 'note')
 
