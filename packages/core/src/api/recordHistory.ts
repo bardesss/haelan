@@ -71,7 +71,7 @@ function beforeOf<M extends RecordMark>(history: readonly M[]): M | null {
   const record = history.at(-1)
   if (record === undefined) return null
   const standing = shiftLocalDate(record.localDate, -BEFORE_DAYS)
-  return history.findLast((step) => step.localDate <= standing) ?? history.at(-2) ?? null
+  return history.filter((step) => step.localDate <= standing).at(-1) ?? history.at(-2) ?? null
 }
 
 /** How much the record gained, as a share of what it is compared with: 0 without one, Infinity from 0. */

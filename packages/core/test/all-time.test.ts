@@ -15,6 +15,9 @@ vi.mock('../src/api/routeMatch.ts', async (importOriginal) => {
   return { ...actual, routeSignature: vi.fn(actual.routeSignature) }
 })
 
+// After every fixture here: only the tests about "new" care which day it is.
+const TODAY = '2026-12-31'
+
 let test: TestDatabase
 let sessionsInserted = 0
 beforeEach(() => {
@@ -75,7 +78,7 @@ describe('readAllTime', () => {
     insertDaily({ metric: 'steps', source: 'merged', localDate: '2026-01-01', value: 9000 })
     insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-01-01', value: 12 })
 
-    const { records } = readAllTime(test.db, 'p1')
+    const { records } = readAllTime(test.db, 'p1', { today: TODAY })
     expect(records.find((r) => r.metric === 'floors')).toMatchObject({ tier: 'provider', value: 12 })
     expect(records.find((r) => r.metric === 'steps')).toMatchObject({ tier: 'merged', value: 9000 })
   })
@@ -87,13 +90,13 @@ describe('readAllTime', () => {
     insertDaily({ metric: 'floors', source: 'merged', localDate: '2026-01-01', value: 20 })
     insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-01-01', value: 12 })
 
-    expect(readAllTime(test.db, 'p1').records.find((r) => r.metric === 'floors'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).records.find((r) => r.metric === 'floors'))
       .toMatchObject({ tier: 'merged', value: 20 })
   })
 
   it('leaves out a metric with no rows in either tier rather than showing a zero record', () => {
     insertDaily({ metric: 'steps', localDate: '2026-01-01', value: 9000 })
-    const metrics = readAllTime(test.db, 'p1').records.map((r) => r.metric)
+    const metrics = readAllTime(test.db, 'p1', { today: TODAY }).records.map((r) => r.metric)
     expect(metrics).toEqual(['steps'])
   })
 
@@ -105,7 +108,7 @@ describe('readAllTime', () => {
       targetKey: dayMetricTarget({ localDate: '2024-08-25', metric: 'total_calories' }),
     })
 
-    const { records, span } = readAllTime(test.db, 'p1')
+    const { records, span } = readAllTime(test.db, 'p1', { today: TODAY })
     expect(records.find((r) => r.metric === 'total_calories')).toMatchObject({ value: 2000, localDate: '2026-01-01', days: 1 })
     expect(span.from).toBe('2026-01-01')
   })
@@ -120,7 +123,7 @@ describe('readAllTime', () => {
       seedOverride(test.db, { personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric }) })
     }
 
-    const { records } = readAllTime(test.db, 'p1')
+    const { records } = readAllTime(test.db, 'p1', { today: TODAY })
     expect(records.find((r) => r.metric === 'total_calories')).toBeUndefined()
     expect(records.find((r) => r.metric === 'steps')).toMatchObject({ value: 7000, localDate: '2024-08-26' })
   })
@@ -131,7 +134,7 @@ describe('readAllTime', () => {
     insertDaily({ metric: 'total_calories', source: 'provider', localDate: '2024-08-25', value: 2000 })
     insertRun('2026-01-21', 20, { value: 12000 })
 
-    const { span, eddington } = readAllTime(test.db, 'p1')
+    const { span, eddington } = readAllTime(test.db, 'p1', { today: TODAY })
     expect(span.from).toBe('2024-08-25')
     expect(eddington).toMatchObject({ from: '2026-01-21', days: 20 })
     expect(eddington!.from).not.toBe(span.from)
@@ -139,16 +142,13 @@ describe('readAllTime', () => {
 
   it('answers no eddington number at all when there are no step rows', () => {
     insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-01-01', value: 12 })
-    expect(readAllTime(test.db, 'p1').eddington).toBeNull()
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).eddington).toBeNull()
   })
 
-  it('dates a record milestone to the day the record was set', () => {
+  it('has no milestone for a record', () => {
     insertDaily({ metric: 'steps', localDate: '2026-01-01', value: 9000 })
     insertDaily({ metric: 'steps', localDate: '2026-02-14', value: 21000 })
-
-    const record = readAllTime(test.db, 'p1').milestones
-      .find((m) => m.kind === 'record' && m.metric === 'steps')
-    expect(record).toMatchObject({ localDate: '2026-02-14' })
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).milestones).toEqual([])
   })
 
   it('counts workouts and nights separately, never one as the other', () => {
@@ -160,7 +160,7 @@ describe('readAllTime', () => {
       insertSession({ kind: 'exercise', id: `e${i}`, localDate: '2026-01-01' })
       insertSession({ kind: 'sleep', id: `s${i}`, localDate: '2026-01-01' })
     }
-    const counts = readAllTime(test.db, 'p1').milestones.filter((m) => m.kind === 'count')
+    const counts = readAllTime(test.db, 'p1', { today: TODAY }).milestones.filter((m) => m.kind === 'count')
     expect(counts).toEqual([{ kind: 'count', metric: 'exercise', count: 50, localDate: '2026-01-01' }])
   })
 
@@ -177,7 +177,7 @@ describe('readAllTime', () => {
       targetKey: JSON.stringify({ session: 'e49' }), reason: 'test',
     })
 
-    const counts = readAllTime(test.db, 'p1').milestones.filter((m) => m.kind === 'count')
+    const counts = readAllTime(test.db, 'p1', { today: TODAY }).milestones.filter((m) => m.kind === 'count')
     expect(counts).toEqual([])
   })
 
@@ -189,7 +189,7 @@ describe('readAllTime', () => {
       targetKey: JSON.stringify({ session: 'e-first' }), reason: 'test',
     })
 
-    const first = readAllTime(test.db, 'p1').milestones.find((m) => m.kind === 'first')
+    const first = readAllTime(test.db, 'p1', { today: TODAY }).milestones.find((m) => m.kind === 'first')
     expect(first).toMatchObject({ metric: 'exercise', localDate: '2026-01-09' })
   })
 
@@ -197,7 +197,7 @@ describe('readAllTime', () => {
     insertSession({ kind: 'exercise', id: 'e1', localDate: '2026-01-27' })
     insertSession({ kind: 'sleep', id: 's1', localDate: '2026-01-24' })
 
-    const firsts = readAllTime(test.db, 'p1').milestones.filter((m) => m.kind === 'first')
+    const firsts = readAllTime(test.db, 'p1', { today: TODAY }).milestones.filter((m) => m.kind === 'first')
     expect(firsts).toEqual([
       { kind: 'first', metric: 'sleep', localDate: '2026-01-24' },
       { kind: 'first', metric: 'exercise', localDate: '2026-01-27' },
@@ -222,7 +222,7 @@ describe('readAllTime', () => {
       },
     })
 
-    const { sessionRecords } = readAllTime(test.db, 'p1')
+    const { sessionRecords } = readAllTime(test.db, 'p1', { today: TODAY })
     expect(sessionRecords.find((r) => r.kind === 'longest' && r.category === 'cardio')).toMatchObject({
       sessionId: 'long', exerciseType: 'CARDIO_WORKOUT', value: 264 * 60_000,
     })
@@ -243,7 +243,7 @@ describe('readAllTime', () => {
       targetKey: JSON.stringify({ session: 'excluded' }), reason: 'test',
     })
 
-    expect(readAllTime(test.db, 'p1').sessionRecords.find((r) => r.kind === 'longest'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords.find((r) => r.kind === 'longest'))
       .toMatchObject({ sessionId: 'kept' })
   })
 
@@ -275,7 +275,7 @@ describe('readAllTime', () => {
     let sessionRecords: ReturnType<typeof readAllTime>['sessionRecords'] = []
     vi.mocked(routeSignature).mockClear()
     const prepare = vi.spyOn(test.db.$client, 'prepare')
-    sessionRecords = readAllTime(test.db, 'p1').sessionRecords
+    sessionRecords = readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords
     const routeReads = prepare.mock.calls.map(([source]) => String(source)).filter((source) => source.includes('"session_routes"'))
     prepare.mockRestore()
     expect(routeReads).toHaveLength(1)
@@ -294,13 +294,13 @@ describe('readAllTime', () => {
     insertSession({ kind: 'exercise', id: 'ride', localDate: '2026-03-01', attrs: { exerciseType: 'BIKING' } })
     seedRoute('ride', 8, 700)
     let sessionRecords: ReturnType<typeof readAllTime>['sessionRecords'] = []
-    expect(countRouteReads(() => { sessionRecords = readAllTime(test.db, 'p1').sessionRecords })).toBe(1)
+    expect(countRouteReads(() => { sessionRecords = readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords })).toBe(1)
     expect(sessionRecords.map((r) => [r.category, r.kind, r.value]))
       .toEqual([['ride', 'longest', 60 * 60_000], ['ride', 'fastest-20k', 2500], ['ride', 'fastest-40k', 5000]])
 
     insertSession({ kind: 'exercise', id: 'run', localDate: '2026-03-02', attrs: { exerciseType: 'RUNNING' } })
     seedRoute('run', 3, 200)
-    expect(readAllTime(test.db, 'p1').sessionRecords.map((r) => [r.category, r.kind, r.sessionId])).toEqual([
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords.map((r) => [r.category, r.kind, r.sessionId])).toEqual([
       ['run', 'longest', 'run'], ['run', 'fastest-1k', 'run'], ['run', 'fastest-mile', 'run'], ['run', 'fastest-5k', 'run'],
       ['ride', 'longest', 'ride'], ['ride', 'fastest-20k', 'ride'], ['ride', 'fastest-40k', 'ride'],
     ])
@@ -314,7 +314,7 @@ describe('readAllTime', () => {
       seedRoute(id, 5, 200)
     }
     const spy = vi.spyOn(test.db.$client, 'prepare')
-    const { sessionRecords } = readAllTime(test.db, 'p1')
+    const { sessionRecords } = readAllTime(test.db, 'p1', { today: TODAY })
     const routeReads = spy.mock.calls.map(([source]) => String(source)).filter((source) => source.includes('"session_routes"'))
     spy.mockRestore()
     expect(routeReads).toHaveLength(1)
@@ -329,7 +329,7 @@ describe('readAllTime', () => {
       insertSession({ kind: 'exercise', id: `run-${i}`, localDate: '2026-03-01', minutes: 30, attrs: { exerciseType: 'RUNNING' } })
       seedRoute(`run-${i}`, 3, 1)
     }
-    expect(countRouteReads(() => readAllTime(test.db, 'p1'))).toBe(3)
+    expect(countRouteReads(() => readAllTime(test.db, 'p1', { today: TODAY }))).toBe(3)
   })
 
   it('names the source that set a daily record', () => {
@@ -342,14 +342,14 @@ describe('readAllTime', () => {
       derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
     }).run()
 
-    expect(readAllTime(test.db, 'p1').records.find((r) => r.metric === 'steps'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).records.find((r) => r.metric === 'steps'))
       .toMatchObject({ sourceName: 'Watch' })
   })
 
   it('leaves a record unattributed rather than guessing when the row carries no mix', () => {
     // Provider rows never carry one - rollup.ts writes it null - and floors is provider only.
     insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-01-01', value: 12 })
-    expect(readAllTime(test.db, 'p1').records.find((r) => r.metric === 'floors'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).records.find((r) => r.metric === 'floors'))
       .toMatchObject({ sourceName: null })
   })
 
@@ -360,7 +360,7 @@ describe('readAllTime', () => {
     insertDaily({ metric: 'steps', localDate: '2026-01-02', value: 600_000 })
     insertDaily({ metric: 'steps', localDate: '2026-01-03', value: 100 })
 
-    const crossings = readAllTime(test.db, 'p1').milestones
+    const crossings = readAllTime(test.db, 'p1', { today: TODAY }).milestones
       .filter((m) => m.kind === 'count' && m.metric === 'steps')
     expect(crossings).toEqual([
       { kind: 'count', metric: 'steps', count: 1_000_000, localDate: '2026-01-02' },
@@ -369,7 +369,7 @@ describe('readAllTime', () => {
 
   it('reports the longest run of days carrying a reading', () => {
     insertRun('2026-01-01', MIN_RUN_DAYS + 3)
-    const run = readAllTime(test.db, 'p1').milestones.find((m) => m.kind === 'run')
+    const run = readAllTime(test.db, 'p1', { today: TODAY }).milestones.find((m) => m.kind === 'run')
     expect(run).toMatchObject({ days: MIN_RUN_DAYS + 3, localDate: '2026-01-10' })
   })
 
@@ -382,21 +382,22 @@ describe('readAllTime', () => {
     insertRun('2026-01-01', 40, { metric: 'total_calories', source: 'provider' })
     insertRun('2026-01-01', MIN_RUN_DAYS + 1, { metric: 'steps' })
 
-    const run = readAllTime(test.db, 'p1').milestones.find((m) => m.kind === 'run')
+    const run = readAllTime(test.db, 'p1', { today: TODAY }).milestones.find((m) => m.kind === 'run')
     expect(run).toMatchObject({ days: MIN_RUN_DAYS + 1 })
   })
 
   it('withholds the run below the floor rather than naming a short one', () => {
     insertRun('2026-01-01', MIN_RUN_DAYS - 1)
-    expect(readAllTime(test.db, 'p1').milestones.find((m) => m.kind === 'run')).toBeUndefined()
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).milestones.find((m) => m.kind === 'run')).toBeUndefined()
   })
 
   it('answers a person with no rows at all rather than throwing', () => {
-    const all = readAllTime(test.db, 'p1')
+    const all = readAllTime(test.db, 'p1', { today: TODAY })
     expect(all.records).toEqual([])
     expect(all.eddington).toBeNull()
     expect(all.milestones).toEqual([])
-    expect(all.span.days).toBe(0)
+    expect(all.newest).toBeNull()
+    expect(all.span).toEqual({ from: '', to: '', days: 0 })
   })
 
   it('never reads another person’s rows', () => {
@@ -404,8 +405,203 @@ describe('readAllTime', () => {
     insertDaily({ metric: 'steps', localDate: '2026-01-01', value: 9000 })
     insertDaily({ metric: 'steps', localDate: '2026-01-02', value: 99000, personId: 'p2' })
 
-    expect(readAllTime(test.db, 'p1').records.find((r) => r.metric === 'steps'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).records.find((r) => r.metric === 'steps'))
       .toMatchObject({ value: 9000 })
+  })
+})
+
+describe('readAllTime, how each day record grew', () => {
+  const recordOf = (metric: string, today = TODAY) =>
+    readAllTime(test.db, 'p1', { today }).records.find((r) => r.metric === metric)!
+
+  it('sends each day record with its history, 3 best and what it beat', () => {
+    insertDaily({ localDate: '2026-08-30', value: 9000 })
+    insertDaily({ localDate: '2026-08-31', value: 10_000 })
+    insertDaily({ localDate: '2026-09-01', value: 10_050 })
+    insertDaily({ localDate: '2026-09-02', value: 8000 })
+    expect(recordOf('steps', '2026-09-06')).toEqual({
+      metric: 'steps', tier: 'merged', localDate: '2026-09-01', value: 10_050,
+      sourceName: null, sourceDefaultName: null, from: '2026-08-30', days: 4,
+      history: [
+        { localDate: '2026-08-30', value: 9000 }, { localDate: '2026-08-31', value: 10_000 },
+        { localDate: '2026-09-01', value: 10_050 },
+      ],
+      top: [
+        { localDate: '2026-09-01', value: 10_050 }, { localDate: '2026-08-31', value: 10_000 },
+        { localDate: '2026-08-30', value: 9000 },
+      ],
+      before: { localDate: '2026-08-31', value: 10_000 },
+      clear: false, isNew: false,
+      bars: { size: 1, values: [9000, 10_000, 10_050, 8000], record: 2 },
+    })
+  })
+
+  it('counts two distances that print the same metre as a tie, the earlier day holding it', () => {
+    insertDaily({ metric: 'distance', localDate: '2026-01-01', value: 5_000_100 })
+    insertDaily({ metric: 'distance', localDate: '2026-01-02', value: 5_000_400 })
+    expect(recordOf('distance')).toMatchObject({
+      localDate: '2026-01-01', value: 5_000_000, history: [{ localDate: '2026-01-01', value: 5_000_000 }],
+      bars: { values: [5_000_000, 5_000_000], record: 0 },
+    })
+  })
+
+  it('compares every other metric in whole units too', () => {
+    insertDaily({ metric: 'active_energy', localDate: '2026-01-01', value: 500.1 })
+    insertDaily({ metric: 'active_energy', localDate: '2026-01-02', value: 500.4 })
+    expect(recordOf('active_energy')).toMatchObject({ localDate: '2026-01-01', value: 500 })
+  })
+
+  it('sends one bar per day with a value, the record marked', () => {
+    insertRun('2026-01-01', 5)
+    insertDaily({ localDate: '2026-01-10', value: 3000 })
+    insertDaily({ localDate: '2026-01-11', value: 2000 })
+    expect(recordOf('steps').bars).toEqual({ size: 1, values: [1000, 1000, 1000, 1000, 1000, 3000, 2000], record: 5 })
+  })
+
+  it('joins the days of more than 400 into at most 400 bars', () => {
+    insertRun('2024-01-01', 401)
+    insertDaily({ localDate: '2025-06-01', value: 3000 })
+    const { bars } = recordOf('steps')
+    expect(bars).toMatchObject({ size: 2, record: 200 })
+    expect(bars.values).toHaveLength(201)
+    expect(bars.values[200]).toBe(3000)
+  })
+
+  it('tells the history from the tier the record comes from, never both', () => {
+    insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-01-01', value: 5 })
+    insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-01-03', value: 50 })
+    insertDaily({ metric: 'floors', source: 'merged', localDate: '2026-01-02', value: 10 })
+    insertDaily({ metric: 'floors', source: 'merged', localDate: '2026-01-04', value: 20 })
+    const floors = recordOf('floors')
+    expect(floors.history.map((m) => m.value)).toEqual([10, 20])
+    expect(floors.top.map((m) => m.value)).toEqual([20, 10])
+    expect(floors.bars.values).toEqual([10, 20])
+  })
+
+  it('gives the next best its own history once the record day is excluded', () => {
+    insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-01-01', value: 10 })
+    insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-03-01', value: 90 })
+    insertDaily({ metric: 'floors', source: 'provider', localDate: '2026-04-01', value: 20 })
+    expect(recordOf('floors').history.map((m) => m.value)).toEqual([10, 90])
+    seedOverride(test.db, {
+      personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-03-01', metric: 'floors' }),
+    })
+    expect(recordOf('floors')).toMatchObject({
+      localDate: '2026-04-01', value: 20, history: [{ value: 10 }, { value: 20 }], top: [{ value: 20 }, { value: 10 }],
+      before: { value: 10 }, bars: { values: [10, 20], record: 1 },
+    })
+  })
+})
+
+describe('readAllTime, how each workout record grew', () => {
+  const longest = (today = TODAY) =>
+    readAllTime(test.db, 'p1', { today }).sessionRecords.find((r) => r.kind === 'longest')!
+  const insertYoga = (id: string, localDate: string, minutes: number) =>
+    insertSession({ kind: 'exercise', id, localDate, minutes, attrs: { exerciseType: 'YOGA' } })
+
+  it('sends each workout record with its history, naming the workout of each mark and no more', () => {
+    insertYoga('a', '2026-01-01', 30)
+    insertYoga('b', '2026-02-01', 20)
+    insertYoga('c', '2026-03-01', 60)
+    const a = { localDate: '2026-01-01', value: 30 * 60_000, sessionId: 'a' }
+    const b = { localDate: '2026-02-01', value: 20 * 60_000, sessionId: 'b' }
+    const c = { localDate: '2026-03-01', value: 60 * 60_000, sessionId: 'c' }
+    expect(longest('2026-03-10')).toEqual({
+      category: 'other', kind: 'longest', exerciseType: 'YOGA', ...c,
+      history: [a, c], top: [c, a, b], before: a, clear: true, isNew: true,
+    })
+  })
+
+  it('reads a fastest time downwards', () => {
+    const splits = (seconds: number) => ({
+      exerciseType: 'RUNNING',
+      splits: [{ splitType: 'DISTANCE', activeDuration: `${seconds}s`, metricsSummary: { distanceMillimeters: 1_000_000 } }],
+    })
+    for (const [id, localDate, seconds] of [['a', '2026-01-01', 300], ['b', '2026-02-01', 320], ['c', '2026-03-01', 290]] as const) {
+      insertSession({ kind: 'exercise', id, localDate, attrs: splits(seconds) })
+    }
+    const fastest = readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords.find((r) => r.kind === 'fastest-1k')!
+    expect(fastest.history.map((m) => m.value)).toEqual([300, 290])
+    expect(fastest.top.map((m) => m.sessionId)).toEqual(['c', 'a', 'b'])
+  })
+
+  it('gives the next best its own history once the record workout is excluded', () => {
+    insertYoga('a', '2026-01-01', 30)
+    insertYoga('b', '2026-02-01', 90)
+    insertYoga('c', '2026-03-01', 60)
+    seedOverride(test.db, {
+      personId: 'p1', scope: 'session', action: 'exclude', targetKey: JSON.stringify({ session: 'b' }), reason: 'test',
+    })
+    const record = longest()
+    expect(record).toMatchObject({ sessionId: 'c', before: { sessionId: 'a' } })
+    expect(record.history.map((m) => m.sessionId)).toEqual(['a', 'c'])
+    expect(record.top.map((m) => m.sessionId)).toEqual(['c', 'a'])
+  })
+})
+
+describe('readAllTime, the newest record', () => {
+  const newest = () => readAllTime(test.db, 'p1', { today: TODAY }).newest
+  const insertYoga = (id: string, localDate: string, minutes: number) =>
+    insertSession({ kind: 'exercise', id, localDate, minutes, attrs: { exerciseType: 'YOGA' } })
+
+  it('names the latest clear record, never a later small one', () => {
+    insertYoga('a', '2026-01-01', 30)
+    insertYoga('b', '2026-03-01', 60)
+    insertDaily({ localDate: '2026-01-01', value: 10_000 })
+    insertDaily({ localDate: '2026-05-01', value: 10_050 })
+    expect(newest()).toEqual({ of: 'session', category: 'other', kind: 'longest' })
+    insertDaily({ metric: 'floors', localDate: '2026-01-01', value: 10 })
+    insertDaily({ metric: 'floors', localDate: '2026-04-01', value: 11 })
+    expect(newest()).toEqual({ of: 'day', metric: 'floors' })
+  })
+
+  it('names the larger gain in percent when two were set on one day', () => {
+    // 100 more steps is the larger number, 50% more floors the larger gain.
+    insertDaily({ localDate: '2026-01-01', value: 1000 })
+    insertDaily({ localDate: '2026-04-01', value: 1100 })
+    insertDaily({ metric: 'floors', localDate: '2026-01-01', value: 10 })
+    insertDaily({ metric: 'floors', localDate: '2026-04-01', value: 15 })
+    expect(newest()).toEqual({ of: 'day', metric: 'floors' })
+    insertYoga('a', '2026-01-01', 30)
+    insertYoga('b', '2026-04-01', 60)
+    expect(newest()).toEqual({ of: 'session', category: 'other', kind: 'longest' })
+  })
+
+  it('names the first of the page when day and gain are equal', () => {
+    for (const metric of ['floors', 'steps']) {
+      insertDaily({ metric, localDate: '2026-01-01', value: 10 })
+      insertDaily({ metric, localDate: '2026-04-01', value: 20 })
+    }
+    expect(newest()).toEqual({ of: 'day', metric: 'steps' })
+  })
+
+  it('names none while no record has beaten another', () => {
+    insertDaily({ localDate: '2026-01-01', value: 10_000 })
+    insertDaily({ localDate: '2026-01-02', value: 10_050 })
+    insertYoga('a', '2026-01-01', 30)
+    expect(newest()).toBeNull()
+  })
+})
+
+describe('readAllTime, the next Eddington number', () => {
+  const eddington = () => readAllTime(test.db, 'p1', { today: TODAY }).eddington!
+
+  it('counts the days still needed for the next Eddington number', () => {
+    // Three days of 3,000 or more make 3; one of them reaches 4,000, so 4 needs three more.
+    for (const [i, value] of [3000, 3500, 4000, 500].entries()) insertDaily({ localDate: `2026-01-0${i + 1}`, value })
+    expect(eddington()).toMatchObject({ e: 3, nextNeeds: 3 })
+  })
+
+  it('sends the busiest days, twice the number and at most 40', () => {
+    for (const [i, value] of [900, 2500, 1200, 2100, 800, 700].entries()) insertDaily({ localDate: `2026-01-0${i + 1}`, value })
+    expect(eddington()).toMatchObject({ e: 2, busiest: [2500, 2100, 1200, 900] })
+    insertRun('2026-02-01', 60, { value: 30_000 })
+    expect(eddington()).toMatchObject({ e: 30, busiest: Array.from({ length: 40 }, () => 30_000) })
+  })
+
+  it('answers a number of 0 with no busiest days and one day to go', () => {
+    insertDaily({ localDate: '2026-01-01', value: 400 })
+    expect(eddington()).toEqual({ e: 0, from: '2026-01-01', days: 1, nextNeeds: 1, busiest: [] })
   })
 })
 
@@ -457,11 +653,23 @@ describe('readAllTime session records over merged workouts', () => {
   it('counts a run recorded twice once, naming the merged primary with its value', () => {
     insertRunTwice()
 
-    const { sessionRecords } = readAllTime(test.db, 'p1')
+    const { sessionRecords } = readAllTime(test.db, 'p1', { today: TODAY })
     expect(sessionRecords.find((r) => r.kind === 'furthest'))
       .toMatchObject({ sessionId: 'fitbit-run', value: 5_000 })
     expect(sessionRecords.find((r) => r.kind === 'longest'))
       .toMatchObject({ sessionId: 'fitbit-run', value: 30 * MINUTE })
+  })
+
+  it('counts a run two devices recorded as one step and one of the 3 best', () => {
+    insertRunTwice()
+    insertCopy({
+      id: 'later-run', sourceId: 'fitbit', minutes: 40, day: 3,
+      attrs: { exerciseType: 'RUNNING', metricsSummary: { distanceMillimeters: 6_000_000 } },
+    })
+    for (const record of readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords) {
+      expect(record.history.map((m) => m.sessionId)).toEqual(['fitbit-run', 'later-run'])
+      expect(record.top.map((m) => m.sessionId)).toEqual(['later-run', 'fitbit-run'])
+    }
   })
 
   it('reads a field the primary lacks from the copy the merge fills it from', () => {
@@ -471,7 +679,7 @@ describe('readAllTime session records over merged workouts', () => {
       attrs: { exerciseType: 'RUNNING', metricsSummary: { distanceMillimeters: 5_200_000 } },
     })
 
-    expect(readAllTime(test.db, 'p1').sessionRecords.find((r) => r.kind === 'furthest'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords.find((r) => r.kind === 'furthest'))
       .toMatchObject({ sessionId: 'fitbit-run', value: 5_200 })
   })
 
@@ -479,7 +687,7 @@ describe('readAllTime session records over merged workouts', () => {
     insertRunTwice()
     exclude('fitbit-run')
 
-    expect(readAllTime(test.db, 'p1').sessionRecords.find((r) => r.kind === 'furthest'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords.find((r) => r.kind === 'furthest'))
       .toMatchObject({ sessionId: 'phone-run', value: 5_200 })
   })
 
@@ -487,7 +695,7 @@ describe('readAllTime session records over merged workouts', () => {
     insertRunTwice()
     exclude('phone-run')
 
-    expect(readAllTime(test.db, 'p1').sessionRecords.find((r) => r.kind === 'furthest'))
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords.find((r) => r.kind === 'furthest'))
       .toMatchObject({ sessionId: 'fitbit-run', value: 5_000 })
   })
 
@@ -499,7 +707,7 @@ describe('readAllTime session records over merged workouts', () => {
       insertCopy({ id: `phone-${day}`, sourceId: 'phone', minutes: 31, attrs: {}, day })
     }
 
-    const counts = readAllTime(test.db, 'p1').milestones.filter((m) => m.kind === 'count')
+    const counts = readAllTime(test.db, 'p1', { today: TODAY }).milestones.filter((m) => m.kind === 'count')
     expect(counts).toEqual([{ kind: 'count', metric: 'exercise', count: 50, localDate: '2026-11-08' }])
   })
 
@@ -508,7 +716,7 @@ describe('readAllTime session records over merged workouts', () => {
     exclude('fitbit-run')
     exclude('phone-run')
 
-    expect(readAllTime(test.db, 'p1').sessionRecords).toEqual([])
+    expect(readAllTime(test.db, 'p1', { today: TODAY }).sessionRecords).toEqual([])
   })
 })
 
@@ -518,7 +726,7 @@ describe('readAllTime, sessions that are not a workout', () => {
     for (let i = 0; i < 50; i += 1) {
       insertSession({ kind: 'exercise', localDate: i === 49 ? '2026-03-01' : '2026-02-01', id: `yoga-${i}`, minutes: 30, attrs: { exerciseType: 'YOGA' } })
     }
-    const { sessionRecords, milestones } = readAllTime(test.db, 'p1')
+    const { sessionRecords, milestones } = readAllTime(test.db, 'p1', { today: TODAY })
     expect(sessionRecords.map((r) => [r.kind, r.exerciseType])).toEqual([['longest', 'YOGA']])
     expect(milestones.filter((m) => 'metric' in m && m.metric === 'exercise').map((m) => [m.kind, m.localDate]))
       .toEqual([['first', '2026-02-01'], ['count', '2026-03-01']])

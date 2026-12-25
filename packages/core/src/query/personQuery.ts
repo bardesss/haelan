@@ -287,12 +287,13 @@ export class PersonQuery {
   /**
    * Every figure the all-time page shows, in one call.
    *
-   * No range, and no arguments at all: these are the questions the range on screen cannot answer,
-   * which is the whole reason M6 exists. One call rather than four because they are one page, and
+   * No range: these are the questions the range on screen cannot answer, which is the whole reason
+   * M6 exists. `today` is the person's own day, and only says which records are still new. One call rather than four because they are one page, and
    * four round trips for one screen is four chances to render it half built.
    */
-  allTime(): AllTime {
-    return readAllTime(this.#db, this.#personId)
+  allTime(input: { today: string }): AllTime {
+    requireDate('today', input.today)
+    return readAllTime(this.#db, this.#personId, input)
   }
 
   /** Body age over this person's whole archive up to `today`: see readBodyAge. */

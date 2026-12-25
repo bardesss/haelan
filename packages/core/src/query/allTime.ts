@@ -1,11 +1,15 @@
 import { sql } from 'drizzle-orm'
 import { eddingtonOf } from '../api/eddington.ts'
-import { recordOf } from '../api/allTimeRecords.ts'
+import { barsOf } from '../api/recordBars.ts'
+import type { RecordBars } from '../api/recordBars.ts'
+import { gainShareOf, storyOf } from '../api/recordHistory.ts'
+import type { RecordMark, RecordStory, StoryRule, WorkoutMark } from '../api/recordHistory.ts'
 import { longestRun, MIN_RUN_DAYS } from '../api/runs.ts'
-import { readsEfforts, sessionForRecords, sessionRecordsOf } from '../api/sessionRecords.ts'
+import { readsEfforts, sessionForRecords, sessionMarksOf } from '../api/sessionRecords.ts'
 import { countsAsWorkout, countsForDistanceRecords, exerciseCategory } from '../api/exerciseCategory.ts'
+import type { ExerciseCategory } from '../api/exerciseCategory.ts'
 import { workoutSummary } from '../api/workoutSummary.ts'
-import type { SessionForRecords, SessionRecord } from '../api/sessionRecords.ts'
+import type { SessionForRecords, SessionMark, SessionMarks, SessionRecordKind } from '../api/sessionRecords.ts'
 import { dayMetricNotExcluded } from './dayExclusion.ts'
 import { namedSourcesOf } from '../store/sourceAliases.ts'
 import type { NamedSource } from '../store/sourceAliases.ts'
@@ -52,6 +56,11 @@ import { readRouteSummaries } from './workoutDerived.ts'
  * as M6a's 23ms and it is paid once per visit to one page, not on every page like the read M6a
  * had to move off the hot path. Nothing is cached beyond the route's ETag. If this ever measures
  * slow, the next move is an index rather than a stored column: nothing here writes.
+ *
+ * Measured again 2026-12-25, when every record gained its history: over the seeded demo archive (371
+ * days, 124 workouts), a median of 16 to 20ms before and 15 to 16ms after, and 35 to 81ms against 39
+ * to 52ms for the first call of a process. The histories cost less than the noise between runs; the
+ * body grew from 4.6 KB to 27.6 KB before compression.
  */
 
 /**
@@ -81,6 +90,12 @@ type Tier = (typeof TIERS)[number]
 /** A thousand steps per unit of E. */
 const EDDINGTON_UNIT = 1000
 
+/** The busiest step days sent beside the Eddington number: twice the number, and at most this many. */
+const MAX_BUSIEST = 40
+
+/** At most this many bars for a day record's days; more days than that are joined (barsOf). */
+const MAX_DAY_BARS = 400
+
 /** Cumulative step totals worth marking. */
 const STEP_MILLIONS = 1_000_000
 
@@ -98,7 +113,13 @@ const COUNT_EVERY = { exercise: 50, sleep: 100 } as const
 
 export interface AllTimeSpan { from: string, to: string, days: number }
 
-export interface MetricRecord {
+/**
+ * One metric's best day, and how it got there.
+ *
+ * `value` and every mark are whole printed units: steps and floors as counts, energy in kcal,
+ * distance in millimetres but always a whole metre (wholeUnits).
+ */
+export interface MetricRecord extends RecordStory<RecordMark> {
   metric: string
   tier: Tier
   localDate: string
@@ -120,12 +141,32 @@ export interface MetricRecord {
   /** This metric's own first day, which is not the page's - see `eddington` for why that matters. */
   from: string
   days: number
+  /** Every day with a value as a bar, the record's one named. */
+  bars: RecordBars
 }
 
-export interface Milestone {
-  kind: 'record' | 'count' | 'first' | 'run'
+/**
+ * One record a workout holds, and how it got there. Values are SessionRecord's: milliseconds in whole
+ * seconds for `longest`, whole metres for `furthest` and `most-climb`, whole seconds for `fastest-*`.
+ */
+export interface SessionRecordStory extends RecordStory<WorkoutMark> {
+  category: ExerciseCategory
+  kind: SessionRecordKind
+  sessionId: string
   localDate: string
-  /** A metric name for `record`, a session kind for `count` and `first`. */
+  exerciseType: string | null
+  value: number
+}
+
+/** Names an entry of `records` or of `sessionRecords`. */
+export type NewestRecord =
+  | { of: 'day', metric: string }
+  | { of: 'session', category: ExerciseCategory, kind: SessionRecordKind }
+
+export interface Milestone {
+  kind: 'count' | 'first' | 'run'
+  localDate: string
+  /** A session kind for `count` and `first`, or `steps` for a million of them. */
   metric?: string
   count?: number
   days?: number
@@ -141,7 +182,9 @@ export interface AllTime {
    * payload attributes, one off `daily` - and because a household may support some and not
    * others. Only the records the sessions actually support appear.
    */
-  sessionRecords: SessionRecord[]
+  sessionRecords: SessionRecordStory[]
+  /** The most recent clear record, or null while no record has clearly beaten another. */
+  newest: NewestRecord | null
   /**
    * `from` and `days` are the STEP history's own window, not the span's.
    *
@@ -154,14 +197,25 @@ export interface AllTime {
    * assumed: the archive holds 457 step payloads reaching back to 2025-08-25, and the 149 dated
    * before 2026-01-21 are empty - median body three bytes, every one HTTP 200. Google was asked
    * and had nothing. So the window is the honest answer here, not a label over a bug.
+   *
+   * `nextNeeds` is how many more days of `e + 1` thousand steps make the number `e + 1`; `busiest`
+   * the highest step days, highest first, twice `e` of them and at most MAX_BUSIEST.
    */
-  eddington: { e: number, from: string, days: number } | null
+  eddington: { e: number, from: string, days: number, nextNeeds: number, busiest: number[] } | null
   milestones: Milestone[]
 }
 
 interface DayRow { localDate: string, value: number }
 
-export function readAllTime(db: DbOrTx, personId: string): AllTime {
+/**
+ * A day's value in the whole unit it is printed in, distance in millimetres of whole metres: two days
+ * that print the same are a tie, and no step of a history reads "0 m more".
+ */
+const wholeUnits = (metric: string, value: number): number =>
+  (metric === 'distance' ? Math.round(value / 1000) * 1000 : Math.round(value))
+
+/** `today` is the person's own day; it decides only which records are still new. */
+export function readAllTime(db: DbOrTx, personId: string, input: { today: string }): AllTime {
   const rowsFor = (metric: string, tier: Tier): DayRow[] => db.all<DayRow>(sql`
     SELECT local_date AS localDate, value FROM daily
      WHERE person_id = ${personId} AND metric = ${metric} AND source = ${tier}
@@ -200,18 +254,22 @@ export function readAllTime(db: DbOrTx, personId: string): AllTime {
 
     if (metric === 'steps') stepDays = rows
 
-    const best = recordOf(rows)
-    if (best !== null) {
-      const sole = soleSourceOn(db, personId, metric, best.localDate, namedById)
-      records.push({
-        metric, tier, localDate: best.localDate, value: best.value,
-        from: rows[0]!.localDate, days: rows.length,
-        sourceName: sole?.name ?? null,
-        // Null beside an alias, for the reason the status route gives: a record carries no alias
-        // for the web to check first.
-        sourceDefaultName: sole !== null && sole.alias === null ? sole.defaultName : null,
-      })
-    }
+    // One tier's rows, so the history and the bars never mix the two either.
+    const marks = rows.map((row): RecordMark => ({ localDate: row.localDate, value: wholeUnits(metric, row.value) }))
+    const story = storyOf(marks, { lower: false, today: input.today })
+    if (story === null) continue
+    const best = story.history.at(-1)!
+    const sole = soleSourceOn(db, personId, metric, best.localDate, namedById)
+    records.push({
+      metric, tier, ...best,
+      from: rows[0]!.localDate, days: rows.length,
+      sourceName: sole?.name ?? null,
+      // Null beside an alias, for the reason the status route gives: a record carries no alias
+      // for the web to check first.
+      sourceDefaultName: sole !== null && sole.alias === null ? sole.defaultName : null,
+      ...story,
+      bars: barsOf(marks.map((mark) => mark.value), marks.indexOf(best), MAX_DAY_BARS),
+    })
   }
 
   const span = db.all<{ from: string, to: string, days: number }>(sql`
@@ -221,25 +279,72 @@ export function readAllTime(db: DbOrTx, personId: string): AllTime {
        AND ${dayMetricNotExcluded()}`)[0]
     ?? { from: '', to: '', days: 0 }
 
-  const eddington = stepDays.length === 0 ? null : {
-    e: eddingtonOf(stepDays.map((day) => day.value), EDDINGTON_UNIT),
-    from: stepDays[0]!.localDate,
-    days: stepDays.length,
-  }
-
   // Read once and shared: the session records and the workout counts both mean one workout per
   // event, and reading it twice would pay the whole-history merge twice.
   const workouts = keptWorkouts(db, personId)
+  const sessionRecords = sessionMarksOf(sessionsForRecords(db, workouts))
+    .map((marks) => sessionStoryOf(marks, input.today))
 
   return {
     span: { from: span.from ?? '', to: span.to ?? '', days: span.days ?? 0 },
     records,
-    sessionRecords: sessionRecordsOf(sessionsForRecords(db, workouts)),
-    eddington,
-    milestones: milestonesOf(records, stepDays, {
+    sessionRecords,
+    newest: newestOf(records, sessionRecords),
+    eddington: eddingtonFrom(stepDays),
+    milestones: milestonesOf(stepDays, {
       exercise: workouts.map((workout) => workout.localDate),
       sleep: keptNightDates(db, personId),
     }),
+  }
+}
+
+/** One record's marks as the page reads them: the record itself, and its story without the types. */
+function sessionStoryOf({ category, kind, lower, marks }: SessionMarks, today: string): SessionRecordStory {
+  const rule: StoryRule = { lower, today }
+  const story = storyOf(marks, rule)! // sessionMarksOf leaves out a record with no marks.
+  const bare = ({ localDate, value, sessionId }: SessionMark): WorkoutMark => ({ localDate, value, sessionId })
+  return {
+    category, kind, ...story.history.at(-1)!,
+    ...story,
+    history: story.history.map(bare),
+    top: story.top.map(bare),
+    before: story.before === null ? null : bare(story.before),
+  }
+}
+
+/**
+ * The latest clear record; of two set on one day the larger gain in percent, then the first of the
+ * page. Only a clear one, so a run one second longer never leads the page.
+ */
+function newestOf(records: readonly MetricRecord[], sessionRecords: readonly SessionRecordStory[]): NewestRecord | null {
+  const candidates: { name: NewestRecord, record: MetricRecord | SessionRecordStory }[] = [
+    ...records.map((record) => ({ name: { of: 'day' as const, metric: record.metric }, record })),
+    ...sessionRecords.map((record) => ({ name: { of: 'session' as const, category: record.category, kind: record.kind }, record })),
+  ]
+  let newest: (typeof candidates)[number] | null = null
+  for (const candidate of candidates) {
+    if (!candidate.record.clear) continue
+    if (newest === null || candidate.record.localDate > newest.record.localDate
+      || (candidate.record.localDate === newest.record.localDate
+        && gainShareOf(candidate.record, candidate.record.before) > gainShareOf(newest.record, newest.record.before))) {
+      newest = candidate
+    }
+  }
+  return newest === null ? null : newest.name
+}
+
+/** The Eddington number over the step days, what the next one needs, and the busiest days behind it. */
+function eddingtonFrom(stepDays: readonly DayRow[]): AllTime['eddington'] {
+  if (stepDays.length === 0) return null
+  const values = stepDays.map((day) => day.value)
+  const e = eddingtonOf(values, EDDINGTON_UNIT)
+  const next = e + 1
+  return {
+    e,
+    from: stepDays[0]!.localDate,
+    days: stepDays.length,
+    nextNeeds: next - values.filter((value) => value >= next * EDDINGTON_UNIT).length,
+    busiest: [...values].sort((a, b) => b - a).slice(0, Math.min(2 * e, MAX_BUSIEST)).map(Math.round),
   }
 }
 
@@ -312,7 +417,7 @@ function keptWorkouts(db: DbOrTx, personId: string): WorkoutSession[] {
 }
 
 /**
- * Every workout in the shape sessionRecordsOf reads, in the same order, each parsed once. Only a
+ * Every workout in the shape sessionMarksOf reads, in the same order, each parsed once. Only a
  * category with effort distances (run and ride: readsEfforts) reads efforts off a route, so only
  * its workouts have their routes read, in chunks, through readRouteSummaries.
  */
@@ -353,27 +458,19 @@ function keptNightDates(db: DbOrTx, personId: string): string[] {
 }
 
 function milestonesOf(
-  records: readonly MetricRecord[], stepDays: readonly DayRow[],
+  stepDays: readonly DayRow[],
   datesByKind: Record<keyof typeof COUNT_EVERY, readonly string[]>,
 ): Milestone[] {
   const milestones: Milestone[] = []
 
-  // 1. When each standing record was set. One event per metric, NOT one per time a record was
-  // beaten: day one always sets a record and day two usually beats it, which is how one metric
-  // produced 70 events across 750 days in the archive. Seventy entries clustered at the start is
-  // a history of the archive beginning rather than of anything the person did.
-  for (const record of records) {
-    milestones.push({ kind: 'record', metric: record.metric, localDate: record.localDate })
-  }
-
-  // 2. Round numbers reached, per session kind and never across them.
+  // 1. Round numbers reached, per session kind and never across them.
   for (const kind of ['exercise', 'sleep'] as const) {
     const every = COUNT_EVERY[kind]
     const dates = datesByKind[kind]
     for (let at = every; at <= dates.length; at += every) {
       milestones.push({ kind: 'count', metric: kind, count: at, localDate: dates[at - 1]! })
     }
-    // 3. The first of each kind. Labelled "first recorded" by the page, never "first": both fall
+    // 2. The first of each kind. Labelled "first recorded" by the page, never "first": both fall
     // on the day syncing started, so they say when the mirror began rather than anything about
     // the person.
     if (dates.length > 0) {
@@ -396,7 +493,7 @@ function milestonesOf(
     }
   }
 
-  // 4. The longest unbroken run of WORN days, dated to the day it ended.
+  // 3. The longest unbroken run of WORN days, dated to the day it ended.
   //
   // Over the step history, not over every row this person has, and the difference is the whole
   // milestone. Measured against the real archive: a run over any row at all answers 751 days and

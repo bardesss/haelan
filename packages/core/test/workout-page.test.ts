@@ -8,6 +8,8 @@ import { sampleTarget, sessionTarget } from '../src/derive/targetKey.ts'
 import { PeopleStore } from '../src/store/people.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
 import { readWorkoutPage, splitTrendOf } from '../src/query/workoutPage.ts'
+import { RECORD_CATEGORY_ORDER } from '../src/api/exerciseCategory.ts'
+import { RECORD_KINDS_BY_CATEGORY, readsEfforts } from '../src/api/sessionRecords.ts'
 import { compareWorkout } from '../src/api/workoutComparison.ts'
 import { fastestEfforts, fastestEffortsAlong } from '../src/api/fastestEfforts.ts'
 
@@ -948,7 +950,7 @@ describe('readWorkoutPage: this route and fastest efforts', () => {
     seedRide('outdoor', '2026-08-02', {})
     seedRoute('outdoor', '2026-08-02', { speed: 8, fixes: 313 })
     seedWorkout('spin', SUBJECT_DATE, 'STATIONARY_BIKE', {}, { hhmm: '18:00' })
-    const records = q().allTime().sessionRecords
+    const records = q().allTime({ today: TODAY }).sessionRecords
     const same = (sessionId: string, category: string) => {
       const { best } = readWorkoutPage(q(), input(sessionId))!
       const held = records.filter((r) => r.category === category)
@@ -980,11 +982,37 @@ describe('readWorkoutPage: this route and fastest efforts', () => {
       'most-climb': { sessionId: 'subject', value: 350 },
       'fastest-1k': { sessionId: 'road', value: 280 },
     })
-    const run = q().allTime().sessionRecords.filter((r) => r.category === 'run')
+    const run = q().allTime({ today: TODAY }).sessionRecords.filter((r) => r.category === 'run')
     for (const record of run) {
       expect(best[record.kind], record.kind).toEqual({ value: record.value, sessionId: record.sessionId, localDate: record.localDate })
     }
     expect(run.map((r) => r.kind)).toEqual(['longest', 'furthest', 'most-climb', 'fastest-1k'])
+  })
+
+  it('answers the best the Records page ends its history on, for every kind of every category', () => {
+    // 116 km, past a marathon and a ride's 100 km. The middle of three is the best, so neither the
+    // first nor the last workout wins by its place.
+    const types = { run: 'RUNNING', ride: 'BIKING', walk: 'WALKING', swim: 'SWIMMING', strength: 'STRENGTH_TRAINING', cardio: 'CARDIO_WORKOUT', other: 'YOGA' }
+    RECORD_CATEGORY_ORDER.forEach((category, hour) => {
+      for (const [i, size] of [1, 3, 2].entries()) {
+        const id = `${category}-${i}`
+        const localDate = `2026-08-0${i + 1}`
+        const hhmm = `${String(7 + hour).padStart(2, '0')}:00`
+        seedWorkout(id, localDate, types[category], { distance: size * 1000, metrics: { elevationGainMillimeters: size * 50_000 } }, { hhmm, minutes: 20 + size })
+        if (readsEfforts(category)) seedRoute(id, localDate, { speed: 5 + size, fixes: 1450, hhmm })
+      }
+    })
+    const records = q().allTime({ today: TODAY }).sessionRecords
+    for (const category of RECORD_CATEGORY_ORDER) {
+      const { best } = readWorkoutPage(q(), input(`${category}-0`))!
+      const held = records.filter((r) => r.category === category)
+      expect(held.map((r) => r.kind)).toEqual(RECORD_KINDS_BY_CATEGORY[category])
+      for (const record of held) {
+        expect(record.sessionId, `${category} ${record.kind}`).toBe(`${category}-1`)
+        expect(best[record.kind], `${category} ${record.kind}`).toEqual(record.history.at(-1))
+        expect(record.top[0]).toEqual(record.history.at(-1))
+      }
+    }
   })
 
   it('prints the kilometre Records holds, a split when it beat the GPS, and where that split began', () => {
