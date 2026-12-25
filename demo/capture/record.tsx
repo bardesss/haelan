@@ -31,7 +31,7 @@ import { CHART_VARS } from '../../apps/web/src/charts/tokens.js'
 import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -376,7 +376,10 @@ describe('the capture sweep', () => {
     const firstDay = glanceDays[0]!
     const pastNights = new Set<string>()
     const pastWorkouts = new Set<string>()
-    for (const day of glanceDays) {
+    // And the 3 best days of every record on the Records page, most of them before that window: each
+    // stands alone in the demo (slice.ts's islandGlance), with its night and its workouts.
+    const bestDays = unreachableRecordDays(server.recorded, DEMO_DATE).filter((day) => !glanceDays.includes(day))
+    for (const day of [...glanceDays, ...bestDays]) {
       const reply = await server.fetch(`/api/v1/p/${server.personId}/glance?day=${day}`)
       const { sleep, day: { workouts }, recovery } = await reply.json() as
         { sleep: { localDate: string } | null, day: { workouts: { id: string }[] }, recovery: { hrv: { value: number | null, asOfDate: string | null } } }
@@ -416,8 +419,8 @@ describe('the capture sweep', () => {
     for (const id of [...pastWorkouts].sort()) {
       if (!mountedSessions.has(id)) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
     }
-    // And every Records row opens the workout that set it, which can lie years before anything
-    // above mounted. Before the same-route passes below, so a record's own same-route card is
+    // And every record of a workout opens on its 3 best, which can lie years before anything above
+    // mounted. Before the same-route passes below, so a record's own same-route card is
     // followed too.
     for (const { id } of unreachableRecordWorkouts(server.recorded)) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
     // And a run's same-route card opens the earlier runs on its route, by its link to the previous
@@ -451,7 +454,8 @@ describe('the capture sweep', () => {
     expect(unreachableDays(server.recorded, DEMO_DATE), 'days the dashboard opens that the demo cannot answer').toEqual([])
     expect(unreachableWorkouts(server.recorded), 'workouts a glance lists that the demo cannot open').toEqual([])
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
-    expect(unreachableRecordWorkouts(server.recorded), 'workouts a Records row opens that the demo cannot open').toEqual([])
+    expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
+    expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])
     expect(unreachableNutritionDays(server.recorded), 'days Nutrition opens that the demo cannot answer').toEqual([])
     expect(unreachableNutritionWeeks(server.recorded), 'weeks Nutrition links to that the demo cannot open').toEqual([])
     // Without a week to link to, the line above would pass over nothing.

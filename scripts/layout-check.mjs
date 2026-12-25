@@ -40,6 +40,8 @@ const BAND_ROUTE = '/activity'
 const RECORDS_ROUTE = '/records'
 const RECORDS_WIDTHS = [1000, 1280]
 const RECORDS_PAIRED_FROM = 1200
+// The narrowest phone still sold.
+const NARROW_PHONE = 320
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -572,28 +574,63 @@ try {
     check(scrollWidth <= clientWidth, `${BAND_ROUTE} is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
   }
 
-  // The Records page above the band: no sideways scroll, no record row wider than its card, and
-  // above 1200px the category cards really do pair, or this would be measuring the stacked layout
-  // twice and calling it the paired one.
+  // The Records page above the band: no sideways scroll, no record wider than its card, and above
+  // 1200px the half-width sports really do pair, or this would be measuring the stacked layout twice
+  // and calling it the paired one.
   for (const width of RECORDS_WIDTHS) {
     await page.setViewportSize({ width, height: BAND.height })
     await open(RECORDS_ROUTE)
     await page.waitForTimeout(SETTLE_MS)
     const { scrollWidth, clientWidth } = await measure()
     check(scrollWidth <= clientWidth, `${RECORDS_ROUTE} is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
-    const spilled = await page.locator('.record-row').evaluateAll((nodes) => nodes
-      .filter((node) => node.scrollWidth > node.clientWidth + 1)
+    const spilled = await page.locator('.record-tile').evaluateAll((nodes) => nodes
+      .filter((node) => node.scrollWidth > node.clientWidth + 1
+        || node.getBoundingClientRect().right > node.closest('.card').getBoundingClientRect().right + 1)
       .map((node) => `"${(node.textContent ?? '').trim().slice(0, 40)}"`))
-    check(spilled.length === 0, `${RECORDS_ROUTE} at ${width}px: ${spilled.length} record row(s) wider than their card: ${spilled.join(', ')}`)
-    const tops = await page.locator('.record-list[data-category]').evaluateAll((lists) => lists
-      .map((list) => Math.round(list.closest('.card').getBoundingClientRect().top)))
-    check(tops.length >= 2, `${RECORDS_ROUTE} at ${width}px shows ${tops.length} category card(s), too few to tell a paired layout`)
+    check(spilled.length === 0, `${RECORDS_ROUTE} at ${width}px: ${spilled.length} record(s) wider than their card: ${spilled.join(', ')}`)
+    const tops = await page.locator('.card[data-span="6"]:has(> .record-tiles)').evaluateAll((cards) => cards
+      .map((card) => Math.round(card.getBoundingClientRect().top)))
+    check(tops.length >= 2, `${RECORDS_ROUTE} at ${width}px shows ${tops.length} half-width sport(s), too few to tell a paired layout`)
     const paired = new Set(tops).size < tops.length
     check(
       paired === (width > RECORDS_PAIRED_FROM),
-      `${RECORDS_ROUTE} at ${width}px: category cards ${paired ? 'pair' : 'each take the row'}, `
+      `${RECORDS_ROUTE} at ${width}px: half-width sports ${paired ? 'pair' : 'each take the row'}, `
         + `expected them to ${width > RECORDS_PAIRED_FROM ? 'pair' : 'take the row'}`,
     )
+  }
+
+  // An opened record on a phone, in Dutch, whose words are the longer ones: its panel is a sheet there,
+  // and three dates with a link each are the widest thing the page draws.
+  for (const width of [PHONE.width, NARROW_PHONE]) {
+    const context = await browser.newContext({ viewport: { width, height: PHONE.height }, locale: 'nl' })
+    try {
+      const recordsPage = await context.newPage()
+      await recordsPage.goto(routeUrl(RECORDS_ROUTE), { waitUntil: 'networkidle' })
+      const where = `an opened record in nl at ${width}px`
+      for (const kind of ['day', 'session']) {
+        await recordsPage.locator(`.record-tiles[data-of="${kind}"] .record-tile-button`).first().click()
+        const sheet = recordsPage.locator('.record-tile .period-hero-panel')
+        const shown = await sheet.waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)
+        check(shown, `${where} did not show its panel (${kind})`)
+        if (!shown) continue
+        await recordsPage.waitForTimeout(SETTLE_MS)
+        const { left, right, bottom, spills } = await sheet.evaluate((node) => {
+          const box = node.getBoundingClientRect()
+          return { left: box.left, right: box.right, bottom: box.bottom, spills: node.scrollWidth > node.clientWidth + 1 }
+        })
+        check(left >= 0 && right <= width && bottom <= PHONE.height + 1, `${where} (${kind}) runs off the screen: ${left} to ${right}, down to ${bottom}`)
+        check(!spills, `${where} (${kind}) is wider inside than its sheet`)
+        const { small } = await smallTargets(recordsPage, '.record-tile .period-hero-panel')
+        check(small.length === 0, `${where} (${kind}): ${small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(small)}`)
+        await recordsPage.keyboard.press('Escape')
+      }
+      const { scrollWidth, clientWidth } = await recordsPage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+      }))
+      check(scrollWidth <= clientWidth, `${RECORDS_ROUTE} in nl is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
+    } finally {
+      await context.close()
+    }
   }
 
   // The corrections list with rows in it, on a phone in each language the app ships: a table's width is
