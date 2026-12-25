@@ -406,6 +406,49 @@ describe('event and day override writes refuse junk', () => {
     expect(harness.app.haelan.instance.events.listFor('p1', '1969-12-31', '1970-01-02')).toHaveLength(0)
   })
 
+  // 1900-01-01 up to and including 2099-12-31, each end by its own local day.
+  const YEAR = Date.parse('2026-08-01T10:00:00Z')
+  it.each([
+    ['a start in the year 202', { startedAtMs: Date.parse('0202-08-01T10:00:00Z') }, 'startedAtMs'],
+    ['a start in the year 20206', { startedAtMs: Date.UTC(20206, 7, 1) }, 'startedAtMs'],
+    ['a start no calendar has', { startedAtMs: Number.MAX_SAFE_INTEGER }, 'startedAtMs'],
+    ['a start the minute before 1900', { startedAtMs: Date.UTC(1900, 0, 1) - 60_000 }, 'startedAtMs'],
+    ['a start that is still 1899 under its own offset', { startedAtMs: Date.UTC(1900, 0, 1), startedAtOffsetMinutes: -60 }, 'startedAtMs'],
+    ['an end in the year 202', { startedAtMs: YEAR, endedAtMs: Date.parse('0202-08-02T10:00:00Z') }, 'endedAtMs'],
+    ['an end at the first minute of 2100', { startedAtMs: YEAR, endedAtMs: Date.UTC(2100, 0, 1) }, 'endedAtMs'],
+    ['an end that is 2100 under its own offset', { startedAtMs: YEAR, endedAtMs: Date.UTC(2099, 11, 31, 23), endedAtOffsetMinutes: 60 }, 'endedAtMs'],
+    ['an end that is 2100 under the offset of its start', { startedAtMs: YEAR, startedAtOffsetMinutes: 60, endedAtMs: Date.UTC(2099, 11, 31, 23) }, 'endedAtMs'],
+  ])('answers 400 for an event with %s, and stores nothing', async (_label, fields, named) => {
+    harness = await withServer(); const token = await harness.signIn()
+    const response = await postEvent(harness, token, { kind: 'travel', startedAtOffsetMinutes: 0, ...fields })
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error.message).toBe(`${named} must fall on a day from 1900-01-01 to 2099-12-31`)
+    expect(harness.app.haelan.instance.db.select().from(schema.events).all()).toEqual([])
+  })
+
+  it('takes an event from the first minute of 1900 to the last of 2099', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const response = await postEvent(harness, token, {
+      kind: 'travel', startedAtMs: Date.UTC(1900, 0, 1) - 60 * 60_000, startedAtOffsetMinutes: 60,
+      endedAtMs: Date.UTC(2099, 11, 31, 23, 59) + 60 * 60_000, endedAtOffsetMinutes: -60,
+    })
+    expect(response.statusCode, response.body).toBe(200)
+  })
+
+  it('still lists and removes a stored event outside those years', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const id = harness.app.haelan.instance.events.add({
+      personId: 'p1', kind: 'travel', startedAtMs: Date.parse('0202-08-01T10:00:00Z'), startedAtOffsetMinutes: 0,
+    })
+    const headers = { authorization: `Bearer ${token}`, ...ORIGIN }
+    const list = async () => (await harness!.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/events?from=0202-08-01&to=0202-08-01', headers,
+    })).json().items
+    expect(await list()).toMatchObject([{ id, localDate: '0202-08-01' }])
+    expect((await harness.app.inject({ method: 'DELETE', url: `/api/v1/p/p1/events/${id}`, headers })).statusCode).toBe(200)
+    expect(await list()).toEqual([])
+  })
+
   it('accepts offsets of exactly 840 and -840', async () => {
     harness = await withServer(); const token = await harness.signIn()
     for (const offset of [840, -840]) {

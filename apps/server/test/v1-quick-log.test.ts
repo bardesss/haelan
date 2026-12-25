@@ -111,6 +111,18 @@ describe('POST /quick-log', () => {
     expect(list.json().items[0].id).toBe(body.id)
   })
 
+  it('refuses a day before 1900, which only a mistyped year names, and stores nothing', async () => {
+    harness = await withServer(); harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    for (const day of ['0202-09-26', '1899-12-31']) {
+      const written = await req(harness, token, 'POST', '/quick-log', { kind: 'caffeine', day })
+      expect(written.statusCode, day).toBe(400)
+      expect(written.json().error.message).toBe('day must fall on a day from 1900-01-01 to 2099-12-31')
+    }
+    expect(harness.app.haelan.instance.events.listFor('p1', '0000-01-01', '9999-12-31')).toEqual([])
+    expect((await req(harness, token, 'POST', '/quick-log', { kind: 'caffeine', day: '1900-01-01' })).statusCode).toBe(200)
+  })
+
   it('files a past day\'s tap an hour before the bedtime of the night that followed it', async () => {
     harness = await withServer(); harness.clock.nowMs = NOW_MS
     const token = await harness.signIn()

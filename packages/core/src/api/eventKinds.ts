@@ -8,6 +8,13 @@ export const SEED_KINDS: readonly string[] = [
   'meditation', 'sauna', 'reading', 'screen_free', 'stretching',
 ]
 
+/**
+ * The local days an event a person enters may start and end on. No one logs outside them on purpose:
+ * a date field lets a year be typed as 202 or 20206, and the event then lies far from the day meant.
+ */
+export const FIRST_EVENT_DAY = '1900-01-01'
+export const LAST_EVENT_DAY = '2099-12-31'
+
 export const MAX_PRESETS = 16
 export const MAX_PRESET_LENGTH = 40
 

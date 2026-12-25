@@ -137,9 +137,9 @@ describe('GET /logbook', () => {
     ])
   })
 
-  it('still answers with an event of the year 202, which a mistyped date makes', async () => {
-    await write('POST', '/events', {
-      kind: 'travel', startedAtMs: Date.parse('0202-09-26T10:00:00Z'), startedAtOffsetMinutes: 0,
+  it('still answers with an event of the year 202, stored before the route refused one', async () => {
+    harness.app.haelan.instance.events.add({
+      personId: 'p1', kind: 'travel', startedAtMs: Date.parse('0202-09-26T10:00:00Z'), startedAtOffsetMinutes: 0,
     })
     expect((await page()).days).toMatchObject([{ localDate: '0202-09-26', dashboard: false }])
     expect(await overview()).toMatchObject({ firstDay: '0202-09-26' })
