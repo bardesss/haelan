@@ -138,19 +138,38 @@ const CHARTS: { name: string, render: (onPointClick?: (...args: never[]) => void
   },
 ]
 
-function mount(node: React.ReactNode): void {
+function mount(node: React.ReactNode, lng = 'en'): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), SESSION)
   client.setQueryData(sourceNamesKey('p1'), { items: [] })
   act(() => {
     root!.render(
-      <I18nProvider lng="en"><QueryClientProvider client={client}>{node}</QueryClientProvider></I18nProvider>,
+      <I18nProvider lng={lng}><QueryClientProvider client={client}>{node}</QueryClientProvider></I18nProvider>,
     )
   })
 }
 
 const annotateControl = (): HTMLButtonElement | null =>
   container!.querySelector<HTMLButtonElement>('.chart-annotate')
+
+describe('the annotate control before a tap', () => {
+  it('asks for a bar where bars are drawn', () => {
+    mount(CHARTS.find(({ name }) => name === 'BalanceBars')!.render(() => {}))
+    expect(annotateControl()?.textContent).toBe('Tap a bar to annotate')
+  })
+})
+
+describe('the heatmap, whose squares open their day', () => {
+  it.each([
+    ['en', 'Tap a day to open it', 'Open Sep 1, 2026'],
+    ['nl', 'Tik op een dag om hem te openen', 'Open 1 sep 2026'],
+  ])('says so before a tap and after one (%s)', (lng, idle, named) => {
+    mount(CHARTS.find(({ name }) => name === 'ActivityHeatmap')!.render(() => {}), lng)
+    expect(annotateControl()?.textContent).toBe(idle)
+    act(() => { clickHandler!({ componentType: 'series', seriesIndex: 0, dataIndex: 0, value: [0, 1, 7100] }) })
+    expect(annotateControl()?.textContent).toBe(named)
+  })
+})
 
 describe('the annotate control names a recorded point at its own offset', () => {
   // 04:00Z taken in New York (UTC-4) is 00:00 there; the session's zone here is UTC, which would

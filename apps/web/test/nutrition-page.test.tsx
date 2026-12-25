@@ -261,6 +261,18 @@ describe('the control row', () => {
     await page({ period: NUTRITION_ONLY_TODAY })
     expect(button('Compare with last year')).toBeDefined()
   })
+
+  it('does not offer the comparison again while the next period loads, with only drinks', async () => {
+    let slow = false
+    const { settle } = await page({ period: NUTRITION_ONLY_DRINKS, slowPeriod: () => slow })
+    slow = true
+    act(() => { navigate('/nutrition?range=month&on=2026-11-15') })
+    expect(cardFor(HOW)).toBeUndefined()
+    expect(button('Compare with last year')).toBeUndefined()
+    await settle()
+    expect(cardFor(HOW)).toBeDefined()
+    expect(button('Compare with last year')).toBeUndefined()
+  })
 })
 
 describe('the states', () => {
@@ -402,7 +414,7 @@ describe('the open panel', () => {
   })
 
   it.each([['without calories', { calories: null }], ['without that week', { calories: { ...NUTRITION_QUARTER.calories, weeks: [] } }]] as const)(
-    'never turns a week into a day when a new read comes %s', async (_name, change) => {
+    'never turns a week into a day when a new read comes %s, and leaves it closed after that', async (_name, change) => {
       let later = false
       const { readAgain } = await page({ period: () => (later ? { ...NUTRITION_QUARTER, ...change } as NutritionPeriodData : NUTRITION_QUARTER) }, URL_OF['3months'])
       tapBar(HERO_CHART, '2026-10-05')
@@ -411,7 +423,30 @@ describe('the open panel', () => {
       await readAgain()
       expect(cardFor(LOG)).toBeDefined()
       expect(titles()).toEqual([])
+      later = false
+      await readAgain()
+      expect(chartOf(HERO_CHART)).toBeDefined()
+      expect(titles()).toEqual([])
     })
+
+  const { calories } = NUTRITION_QUARTER
+  it.each([
+    ['its chart when only its bar is gone', { calories: { ...calories, weeks: calories.weeks.filter((week) => week.from !== '2026-10-05') } },
+      () => cardFor(HERO)!.querySelector('.chart-keys button[tabindex="0"]')],
+    ['the title when the chart is gone too', { calories: null }, () => container.querySelector('h1')],
+  ])('gives the focus of a week that vanished to %s', async (_name, change, target) => {
+    let later = false
+    const { readAgain } = await page({ period: () => (later ? { ...NUTRITION_QUARTER, ...change } as NutritionPeriodData : NUTRITION_QUARTER) }, URL_OF['3months'])
+    const bar = [...cardFor(HERO)!.querySelectorAll<HTMLButtonElement>('.chart-keys button')]
+      .find((one) => one.getAttribute('aria-label')!.includes('Oct 5'))!
+    act(() => { bar.focus(); bar.click() })
+    act(() => { container.querySelector<HTMLButtonElement>('.point-panel-close')!.focus() })
+    later = true
+    await readAgain()
+    expect(titles()).toEqual([])
+    expect(target()).not.toBeNull()
+    expect(document.activeElement).toBe(target())
+  })
 
   it('opens from the keyboard and gives the focus back to its bar', async () => {
     await page({ period: NUTRITION_MONTH })

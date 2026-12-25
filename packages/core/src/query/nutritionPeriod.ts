@@ -17,7 +17,7 @@ import type { FoodDays, FoodDayState } from './foodDays.ts'
 import { countedValues, LOGGED_DAYS, mealValues, sharesOf, weekBars } from './loggedDays.ts'
 import { minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
-import { highOf } from './periodFigure.ts'
+import { blockMinDays, highOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh } from './periodFigure.ts'
 import { orNull, periodChanges, periodHeader, readPoints, readSpan, shown, valuesFigure } from './periodRead.ts'
 
@@ -83,8 +83,8 @@ export interface NutritionPeriod {
    * out by itself does not count. Whether anything is stored at all is `hasData` on data-types.
    */
   lastLogged: string | null
-  /** The numbers behind "partly logged", and the logged days a week's bar needs. */
-  method: { windowDays: number, minDays: number, share: number, weekMinDays: number }
+  /** The numbers behind "partly logged", and the logged days a week's bar and a full week in a strip need. */
+  method: { windowDays: number, minDays: number, share: number, weekMinDays: number, weekStripMinDays: number }
 }
 
 type Values = ReadonlyMap<string, number>
@@ -157,7 +157,10 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
     nutrients: nutrientsOf(counted, bounds, log.filter((row) => row.state === 'logged' || row.state === 'confirmed').length, figureOf),
     log,
     lastLogged: q.lastIntakeDate({ to: today, source }),
-    method: { windowDays: LOGGED_DAYS.windowDays, minDays: LOGGED_DAYS.minDays, share: LOGGED_DAYS.share, weekMinDays: LOGGED_DAYS.weekMinDays },
+    method: {
+      windowDays: LOGGED_DAYS.windowDays, minDays: LOGGED_DAYS.minDays, share: LOGGED_DAYS.share,
+      weekMinDays: LOGGED_DAYS.weekMinDays, weekStripMinDays: blockMinDays(7),
+    },
   }
 }
 

@@ -73,7 +73,7 @@ async function settle(): Promise<void> {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
 }
 
-function mount(night: Night): QueryClient {
+function mount(night: Night, lng = 'en'): QueryClient {
   // The source names: a row falls back to the source's own id until they arrive.
   leaveUnanswered(['/api/v1/p/p1/sources'])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
@@ -81,7 +81,7 @@ function mount(night: Night): QueryClient {
   act(() => {
     root?.render(
       <QueryClientProvider client={client}>
-        <I18nProvider lng="en"><NightSessions night={night} /></I18nProvider>
+        <I18nProvider lng={lng}><NightSessions night={night} /></I18nProvider>
       </QueryClientProvider>,
     )
   })
@@ -135,6 +135,15 @@ describe('the night\'s sessions', () => {
     // rows, which the test above already does.
     expect(container?.querySelectorAll('.night-session button')).toHaveLength(2)
   })
+
+  it.each([['en', 'This recording, Aug 3, 2026'], ['nl', 'Deze opname, 3 aug 2026']])(
+    'names a recording in the panel, never a workout (%s)', (lng, title) => {
+      mount(NIGHT, lng)
+      leaveUnanswered(['/api/v1/p/p1/sources', '/api/v1/p/p1/notes?from=2026-08-03&to=2026-08-03', '/api/v1/p/p1/quick-log/presets'])
+      act(() => { container?.querySelector<HTMLButtonElement>('.night-session button')?.click() })
+      expect(container?.querySelector('[role="dialog"] h2')?.textContent).toBe(title)
+      expect(container?.querySelector('[role="dialog"]')?.textContent).not.toMatch(/workout|training/i)
+    })
 
   it('marks the session that is already excluded, rather than offering to exclude it again', () => {
     mount(NIGHT)

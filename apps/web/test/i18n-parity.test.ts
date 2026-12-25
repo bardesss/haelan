@@ -5,6 +5,8 @@ import nl from '../src/i18n/nl.json' with { type: 'json' }
 import { SEED_KINDS } from '@haelan/core/event-kinds'
 import { dataTypeForMetric } from '@haelan/core/metric-data-type'
 import { METRICS } from '@haelan/core/metrics'
+import { metricName } from '../src/data/metricName.js'
+import type { Translate } from '../src/format.js'
 
 // A key present in one catalogue and missing from the other renders as the raw key to whoever
 // chose that language. This catches the missing half; nothing here can catch a wrong translation,
@@ -73,6 +75,21 @@ describe('the message catalogues', () => {
       const names = catalogue.records.metric as Record<string, string>
       for (const metric of metrics) expect(names[metric], `${locale}: records.metric.${metric}`).toBeTypeOf('string')
       expect(new Set(Object.values(names)).size, locale).toBe(Object.keys(names).length)
+    }
+  })
+
+  // The corrections list in Settings names whatever a correction was written for, through the API too.
+  // `food` is no reading: nothing ever stores one.
+  it('name every metric a correction can be about in both languages, no two alike', () => {
+    const metrics = Object.keys(METRICS).filter((metric) => metric !== 'food')
+    for (const [locale, catalogue] of [['en', en], ['nl', nl]] as const) {
+      const t = (key: string) => {
+        const value = key.split('.').reduce<unknown>((at, part) => (at as Record<string, unknown> | undefined)?.[part], catalogue)
+        return typeof value === 'string' ? value : key
+      }
+      const names = metrics.map((metric) => metricName(t as Translate, metric))
+      expect(metrics.filter((metric, i) => names[i] === metric), locale).toEqual([])
+      expect(names.filter((name, i) => names.indexOf(name) !== i), locale).toEqual([])
     }
   })
 
