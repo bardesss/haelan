@@ -105,6 +105,9 @@ function table(html: string): string {
  * table states for the same date, from one render, rather than each against its own hardcoded
  * expectation: two literals that happen to agree today prove nothing about tomorrow.
  */
+/** A day as these charts print it. No provider here, so in this machine's own language, as `toLocaleString(undefined)` below. */
+const said = (date: string): string => new Date(`${date}T00:00:00Z`).toLocaleString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+
 function noteCellFor(html: string, date: string): string {
   const row = html.match(new RegExp(`<tr><th scope="row">${date}</th>[\\s\\S]*?</tr>`))
   if (!row) throw new Error(`no row for ${date}`)
@@ -134,14 +137,14 @@ describe('Sparkline', () => {
     const rows = table(html)
     // Three rows, not two: the day the reader excluded is still in the record, saying what it is.
     expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(3)
-    const day2Row = rows.slice(rows.indexOf('2026-08-02'), rows.indexOf('2026-08-03'))
+    const day2Row = rows.slice(rows.indexOf(said('2026-08-02')), rows.indexOf(said('2026-08-03')))
     // "excluded" in the value cell, not "no reading": there was a reading and the reader threw it
     // out, so a cell claiming the device reported nothing states a cause this row can rule out.
     expect(day2Row).not.toContain('charts.absence.noReading')
     expect(day2Row).toContain('charts.absence.excluded')
     expect(day2Row).toContain(EXCLUDED_REASON)
     // The two untouched days carry no such note.
-    const day1Row = rows.slice(rows.indexOf('2026-08-01'), rows.indexOf('2026-08-02'))
+    const day1Row = rows.slice(rows.indexOf(said('2026-08-01')), rows.indexOf(said('2026-08-02')))
     expect(day1Row).not.toContain('charts.absence.excluded')
   })
 
@@ -152,7 +155,7 @@ describe('Sparkline', () => {
     )
     const rows = table(html)
     expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(3)
-    const day2Row = rows.slice(rows.indexOf('2026-08-02'), rows.indexOf('2026-08-03'))
+    const day2Row = rows.slice(rows.indexOf(said('2026-08-02')), rows.indexOf(said('2026-08-03')))
     expect(day2Row).toContain('charts.absence.excluded')
     expect(day2Row).not.toContain('charts.absence.noReading')
   })
@@ -178,7 +181,7 @@ describe('Sparkline', () => {
         ]} excluded={[]} />,
     )
     const rows = table(html)
-    const day2Row = rows.slice(rows.indexOf('2026-08-02'), rows.indexOf('2026-08-03'))
+    const day2Row = rows.slice(rows.indexOf(said('2026-08-02')), rows.indexOf(said('2026-08-03')))
     expect(day2Row).toContain('Watch left charging, Flew to Tokyo')
   })
 
@@ -192,8 +195,8 @@ describe('Sparkline', () => {
         annotations={[]} excluded={['2026-08-01']} />,
     )
     const rows = table(html)
-    const excludedRow = rows.slice(rows.indexOf('2026-08-01'), rows.indexOf('2026-08-02'))
-    const nextRow = rows.slice(rows.indexOf('2026-08-02'), rows.indexOf('2026-08-03'))
+    const excludedRow = rows.slice(rows.indexOf(said('2026-08-01')), rows.indexOf(said('2026-08-02')))
+    const nextRow = rows.slice(rows.indexOf(said('2026-08-02')), rows.indexOf(said('2026-08-03')))
     expect(excludedRow).toContain('charts.absence.excluded')
     expect(nextRow).not.toContain('charts.absence.excluded')
   })
@@ -220,9 +223,9 @@ describe('Sparkline', () => {
       const rows = table(html)
       // Two rows, not three: the day with no reading is not a row this table states anything about.
       expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(2)
-      expect(rows).toContain('<th scope="row">2026-08-14</th>')
-      expect(rows).toContain('<th scope="row">2026-08-16</th>')
-      expect(rows).not.toContain('2026-08-15')
+      expect(rows).toContain(`<th scope="row">${said('2026-08-14')}</th>`)
+      expect(rows).toContain(`<th scope="row">${said('2026-08-16')}</th>`)
+      expect(rows).not.toContain(said('2026-08-15'))
     })
 
     // Review's own Critical: a day the reader excluded still draws a markLine on the canvas
@@ -240,7 +243,7 @@ describe('Sparkline', () => {
       )
       const rows = table(html)
       expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(3)
-      const day2Row = rows.slice(rows.indexOf('2026-08-02'), rows.indexOf('2026-08-03'))
+      const day2Row = rows.slice(rows.indexOf(said('2026-08-02')), rows.indexOf(said('2026-08-03')))
       expect(day2Row).toContain('charts.absence.excluded')
       expect(day2Row).toContain(EXCLUDED_REASON)
       expect(day2Row).not.toContain('charts.absence.noReading')
@@ -258,7 +261,7 @@ describe('Sparkline', () => {
       )
       const rows = table(html)
       expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(2)
-      const day2Row = rows.slice(rows.indexOf('2026-08-15'))
+      const day2Row = rows.slice(rows.indexOf(said('2026-08-15')))
       expect(day2Row).toContain('felt unwell, skipped the scale')
       expect(day2Row).toContain('charts.absence.noReading')
       expect(day2Row).not.toContain('charts.absence.excluded')
@@ -293,7 +296,7 @@ describe('Sparkline', () => {
       )
       const rows = table(html)
       expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(2)
-      expect(rows).toContain('<th scope="row">2026-08-15</th>')
+      expect(rows).toContain(`<th scope="row">${said('2026-08-15')}</th>`)
       expect(rows).toContain('charts.absence.noReading')
     })
 
@@ -361,7 +364,7 @@ describe('Sparkline', () => {
       // (appliedValues[0] and [2]), and 2026-08-02 keeps its row despite carrying none, which is
       // the Critical this test guards.
       expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(3)
-      const noteCell = noteCellFor(container!.innerHTML, '2026-08-02')
+      const noteCell = noteCellFor(container!.innerHTML, said('2026-08-02'))
       expect(noteCell).toBe(`charts.absence.excluded, ${EXCLUDED_REASON}`)
       expect(markLineEntry?.['name']).toBe(noteCell)
     })
@@ -454,7 +457,7 @@ describe('Sparkline', () => {
         )
       })
       const markLineEntry = optionOf().series[0]!.markLine?.data[0]
-      const noteCell = noteCellFor(container!.innerHTML, '2026-08-02')
+      const noteCell = noteCellFor(container!.innerHTML, said('2026-08-02'))
       expect(noteCell).toBe(`charts.absence.excluded, ${EXCLUDED_REASON}`)
       expect(markLineEntry?.['name']).toBe(noteCell)
     })
@@ -504,7 +507,7 @@ describe('Sparkline', () => {
     // Only entry in `marks.atDate` here is the excluded, annotated 2026-08-02, so its markLine
     // dataIndex is 0.
     const text = option.tooltip.formatter({ componentType: 'markLine', dataIndex: 0 })
-    expect(text).toBe(`2026-08-02<br/>charts.absence.excluded, ${EXCLUDED_REASON}`)
+    expect(text).toBe(`${said('2026-08-02')}<br/>charts.absence.excluded, ${EXCLUDED_REASON}`)
     expect(text).not.toContain('series0')
   })
 
@@ -558,7 +561,7 @@ describe('ActivityHeatmap', () => {
     )
     const rows = table(html)
     expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(3)
-    expect(rows).toContain('2026-07-07')
+    expect(rows).toContain(said('2026-07-07'))
     expect(rows).toContain('charts.absence.excluded')
   })
 
@@ -582,7 +585,7 @@ describe('ActivityHeatmap', () => {
         ]} excluded={[]} />,
     )
     const rows = table(html)
-    const day7Row = rows.slice(rows.indexOf('2026-07-07'), rows.indexOf('2026-07-08'))
+    const day7Row = rows.slice(rows.indexOf(said('2026-07-07')), rows.indexOf(said('2026-07-08')))
     expect(day7Row).toContain('Watch left charging, Flew to Tokyo')
   })
 
@@ -594,8 +597,8 @@ describe('ActivityHeatmap', () => {
         annotations={[]} excluded={['2026-07-06']} />,
     )
     const rows = table(html)
-    const excludedRow = rows.slice(rows.indexOf('2026-07-06'), rows.indexOf('2026-07-07'))
-    const nextRow = rows.slice(rows.indexOf('2026-07-07'), rows.indexOf('2026-07-08'))
+    const excludedRow = rows.slice(rows.indexOf(said('2026-07-06')), rows.indexOf(said('2026-07-07')))
+    const nextRow = rows.slice(rows.indexOf(said('2026-07-07')), rows.indexOf(said('2026-07-08')))
     expect(excludedRow).toContain('charts.absence.excluded')
     expect(nextRow).not.toContain('charts.absence.excluded')
   })
@@ -629,7 +632,7 @@ describe('ActivityHeatmap', () => {
     const excludedMark = option.series[0]!.markPoint?.data.find((d) => d.name === 'excluded')
     expect(excludedMark).toMatchObject({ coord: [0, 1] })
     const rows = table(container!.innerHTML)
-    const day7Row = rows.slice(rows.indexOf('2026-07-07'), rows.indexOf('2026-07-08'))
+    const day7Row = rows.slice(rows.indexOf(said('2026-07-07')), rows.indexOf(said('2026-07-08')))
     // Same rule Sparkline's own applied case pins: the steps cell says "excluded", not "no reading".
     expect(day7Row).not.toContain('charts.absence.noReading')
     expect(day7Row).toContain('charts.absence.excluded')
@@ -658,7 +661,7 @@ describe('ActivityHeatmap', () => {
       })
       // Only entry in `marks` here is the one annotation, so its markPoint dataIndex is 0.
       const text = formatterOf()({ componentType: 'markPoint', dataIndex: 0 })
-      expect(text).toBe('2026-07-07<br/>Ik was ziek.')
+      expect(text).toBe(`${said('2026-07-07')}<br/>Ik was ziek.`)
       expect(text).not.toContain('series0')
     })
 
@@ -670,7 +673,7 @@ describe('ActivityHeatmap', () => {
         )
       })
       const text = formatterOf()({ componentType: 'markPoint', dataIndex: 0 })
-      expect(text).toBe('2026-07-06<br/>charts.absence.excluded')
+      expect(text).toBe(`${said('2026-07-06')}<br/>charts.absence.excluded`)
     })
 
     // dataIndex counts into `marks`, not always 0: every other markPoint test above only ever
@@ -686,7 +689,7 @@ describe('ActivityHeatmap', () => {
       })
       // marks = [excluded 2026-07-06 (dataIndex 0), annotation 2026-07-08 (dataIndex 1)].
       const text = formatterOf()({ componentType: 'markPoint', dataIndex: 1 })
-      expect(text).toBe('2026-07-08<br/>Three glasses of wine')
+      expect(text).toBe(`${said('2026-07-08')}<br/>Three glasses of wine`)
     })
 
     // The ordinary cell branch's own excluded/no-reading distinction, the same wording rule
@@ -705,7 +708,7 @@ describe('ActivityHeatmap', () => {
         )
       })
       const text = formatterOf()({ componentType: 'series', dataIndex: 0, value: [0, 1] })
-      expect(text).toBe('2026-07-07<br/>charts.absence.excluded')
+      expect(text).toBe(`${said('2026-07-07')}<br/>charts.absence.excluded`)
       expect(text).not.toContain('charts.absence.noReading')
     })
 
@@ -725,7 +728,7 @@ describe('ActivityHeatmap', () => {
       // resolves to whichever locale this runtime's own ICU data defaults to, which is not
       // necessarily en-US grouping. Building the expectation with the same call the component
       // makes keeps this test honest about what it is pinning regardless of which machine runs it.
-      expect(text).toBe(`2026-07-07<br/>charts.columns.steps: ${(9000).toLocaleString(undefined)}`)
+      expect(text).toBe(`${said('2026-07-07')}<br/>charts.columns.steps: ${(9000).toLocaleString(undefined)}`)
       expect(text).not.toContain('Week')
     })
 
@@ -747,9 +750,9 @@ describe('ActivityHeatmap', () => {
       // ICU data defaults to (see the "9000" test above for the same reasoning).
       const grouped = (11999).toLocaleString(undefined)
       const tooltipText = formatterOf()({ componentType: 'series', dataIndex: 0, value: [0, 0, 11999] })
-      expect(tooltipText).toBe(`2026-07-06<br/>charts.columns.steps: ${grouped}`)
+      expect(tooltipText).toBe(`${said('2026-07-06')}<br/>charts.columns.steps: ${grouped}`)
 
-      const rowMatch = container!.innerHTML.match(/<tr><th scope="row">2026-07-06<\/th>[\s\S]*?<\/tr>/)
+      const rowMatch = container!.innerHTML.match(new RegExp(`<tr><th scope="row">${said('2026-07-06')}</th>[\\s\\S]*?</tr>`))
       if (!rowMatch) throw new Error(`no row for 2026-07-06 in:\n${container!.innerHTML}`)
       expect(rowMatch[0]).toContain(`<td>${grouped}</td>`)
     })
@@ -765,7 +768,7 @@ describe('ActivityHeatmap', () => {
       })
       // The absent scatter series' own value has no third element, unlike the heatmap series above.
       const text = formatterOf()({ componentType: 'series', dataIndex: 0, value: [0, 1] })
-      expect(text).toBe('2026-07-07<br/>charts.absence.noReading')
+      expect(text).toBe(`${said('2026-07-07')}<br/>charts.absence.noReading`)
     })
   })
 
@@ -840,7 +843,7 @@ describe('ActivityHeatmap', () => {
     const stub = chartStubs.at(-1)!
     const option = stub.setOption.mock.calls[0]![0] as { series: { markPoint?: { data: Record<string, unknown>[] } }[] }
     const diamond = option.series[0]!.markPoint?.data.find((d) => d.symbol === 'diamond')
-    const noteCell = noteCellFor(container!.innerHTML, '2026-07-07')
+    const noteCell = noteCellFor(container!.innerHTML, said('2026-07-07'))
     // Sanity against a vacuous pass (both sides empty or undefined would also satisfy toBe below).
     expect(noteCell).toBe('Watch left charging, Flew to Tokyo')
     expect(diamond?.name).toBe(noteCell)
@@ -895,7 +898,7 @@ describe('HeartRateRange', () => {
     )
     const rows = table(html)
     expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(3)
-    expect(rows).toContain('2026-08-11')
+    expect(rows).toContain(said('2026-08-11'))
     expect(rows).toContain('charts.absence.excluded')
   })
 
@@ -919,7 +922,7 @@ describe('HeartRateRange', () => {
         ]} label="hr range" />,
     )
     const rows = table(html)
-    const day11Row = rows.slice(rows.indexOf('2026-08-11'), rows.indexOf('2026-08-12'))
+    const day11Row = rows.slice(rows.indexOf(said('2026-08-11')), rows.indexOf(said('2026-08-12')))
     expect(day11Row).toContain('Watch left charging, Flew to Tokyo')
   })
 
@@ -931,8 +934,8 @@ describe('HeartRateRange', () => {
       <HeartRateRange days={days} annotations={[]} excluded={['2026-08-10']} label="hr range" />,
     )
     const rows = table(html)
-    const excludedRow = rows.slice(rows.indexOf('2026-08-10'), rows.indexOf('2026-08-11'))
-    const nextRow = rows.slice(rows.indexOf('2026-08-11'), rows.indexOf('2026-08-12'))
+    const excludedRow = rows.slice(rows.indexOf(said('2026-08-10')), rows.indexOf(said('2026-08-11')))
+    const nextRow = rows.slice(rows.indexOf(said('2026-08-11')), rows.indexOf(said('2026-08-12')))
     expect(excludedRow).toContain('charts.absence.excluded')
     expect(nextRow).not.toContain('charts.absence.excluded')
   })
@@ -1000,7 +1003,7 @@ describe('HeartRateRange', () => {
     it('labels the line with the same text its own accessible table row states for that date', () => {
       renderApplied()
       const markLineEntry = meanSeriesOf().markLine?.data[0]
-      const noteCell = noteCellFor(container!.innerHTML, '2026-08-11')
+      const noteCell = noteCellFor(container!.innerHTML, said('2026-08-11'))
       expect(noteCell).toBe(`charts.absence.excluded, ${EXCLUDED_REASON}`)
       expect(markLineEntry?.['name']).toBe(noteCell)
     })
@@ -1009,7 +1012,7 @@ describe('HeartRateRange', () => {
       renderApplied()
       const rows = table(container!.innerHTML)
       expect([...rows.matchAll(/<th scope="row">/g)]).toHaveLength(3)
-      const day11Row = rows.slice(rows.indexOf('2026-08-11'), rows.indexOf('2026-08-12'))
+      const day11Row = rows.slice(rows.indexOf(said('2026-08-11')), rows.indexOf(said('2026-08-12')))
       // All three of min, mean and max say "excluded" rather than "no reading": a day_metric
       // exclusion names the metric, so the three summaries of it leave together and none of them
       // is absent because the device stayed quiet.
@@ -1055,7 +1058,7 @@ describe('HeartRateRange', () => {
       // marks.atValue[1] is 2026-08-15 (days[5]); days[1] is 2026-08-11, the wrong day the old
       // code named.
       const text = formatterOf()({ componentType: 'markPoint', dataIndex: 1 })
-      expect(text).toBe('2026-08-15<br/>charts.absence.excluded')
+      expect(text).toBe(`${said('2026-08-15')}<br/>charts.absence.excluded`)
     })
 
     it('names the day and reason on a markLine gap mark, from the mark itself', () => {
@@ -1066,7 +1069,7 @@ describe('HeartRateRange', () => {
         )
       })
       const text = formatterOf()({ componentType: 'markLine', dataIndex: 0 })
-      expect(text).toBe(`2026-08-11<br/>charts.absence.excluded, ${EXCLUDED_REASON}`)
+      expect(text).toBe(`${said('2026-08-11')}<br/>charts.absence.excluded, ${EXCLUDED_REASON}`)
     })
 
     it('still resolves an ordinary axis hover through hrTooltip, unaffected by the mark branches', () => {
@@ -1077,11 +1080,10 @@ describe('HeartRateRange', () => {
       // The same no-provider echo t() this file's own header comment establishes: with no
       // I18nProvider mounted, react-i18next's global fallback returns a key verbatim rather than
       // interpolating it, options included, so a plain key echo reproduces what the component's
-      // own real t actually did. The language argument itself is not under test here (every day
-      // in `days` is a whole number, so no locale grouping or decimal separator can tell 'en'
-      // apart from the real i18n.language this environment leaves undefined); 'en' stands in.
+      // own real t actually did. The language is the undefined one the chart itself reads here,
+      // which writes the day in this machine's own.
       const noProviderT: Translate = (key) => key
-      expect(text).toBe(hrTooltip(days, 1, noProviderT, 'en'))
+      expect(text).toBe(hrTooltip(days, 1, noProviderT, undefined as unknown as string))
     })
   })
 
@@ -1192,7 +1194,7 @@ describe('HeartRateRange', () => {
       const option = stub.setOption.mock.calls[0]![0] as { series: { markLine?: { data: { name: string, xAxis: number }[] } }[] }
       const meanSeries = option.series[2]!
       const markLineEntry = meanSeries.markLine?.data[0]
-      const noteCell = noteCellFor(container!.innerHTML, '2026-08-11')
+      const noteCell = noteCellFor(container!.innerHTML, said('2026-08-11'))
       expect(noteCell).toBe('Watch left charging, Flew to Tokyo')
       expect(markLineEntry?.name).toBe(noteCell)
     })

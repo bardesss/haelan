@@ -13,6 +13,7 @@ import { gaugeFraction, gaugeScale } from '../pages/dashboard/UsualGauge.js'
 import { Sparkline } from '../charts/Sparkline.js'
 import { BasisContext } from './basis.js'
 import { verdictTone } from '../charts/base.js'
+import type { PointNames } from '../charts/pointName.js'
 import type { PointJudged, PointStanding } from '../charts/base.js'
 
 // verdictTone lives in charts/base.ts, since a strip's dots take the same tone; re-exported here,
@@ -20,7 +21,7 @@ import type { PointJudged, PointStanding } from '../charts/base.js'
 export { verdictTone }
 
 export interface FigureRowStrip {
-  values: (number | null)[], labels: string[], bands?: readonly ({ low: number, high: number } | null)[]
+  values: (number | null)[], labels: string[], names?: PointNames, bands?: readonly ({ low: number, high: number } | null)[]
   metric: string, unit: string, formatValue: (value: number | null, absent: string) => string
   // Where the server said each day stood and how it judged it, so each dot takes its day's verdict tone.
   pointStandings?: readonly PointStanding[]
@@ -107,7 +108,7 @@ export function FigureRow({ label, value, verdict, judged, standing, band, mark,
       <span className="figure-row-value">{parts.number}{parts.unit !== null && <span className="figure-row-unit">{parts.unit}</span>}</span>
       {strip !== undefined ? (
         <BasisContext.Provider value={verdict === null ? undefined : verdictId}>
-          <Sparkline values={strip.values} labels={strip.labels} label={strip.label ?? label} unit={strip.unit} metric={strip.metric}
+          <Sparkline values={strip.values} labels={strip.labels} names={strip.names} label={strip.label ?? label} unit={strip.unit} metric={strip.metric}
             formatValue={strip.formatValue} bands={strip.bands} pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} dotTones={strip.dotTones} height={30} dots={strip.dots ?? true} tableToggle={false}
             trend={strip.trend} straightTrend={strip.straightTrend} episodic={strip.episodic} breaks={strip.breaks}
             pointIds={strip.pointIds} onPointClick={strip.onPointClick} opensDay={strip.opensDay} inverse={strip.inverse} />

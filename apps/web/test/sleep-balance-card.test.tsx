@@ -43,6 +43,7 @@ const MONTH_URL = '/sleep?range=month&on=2026-08-15'
 const YEAR_URL = '/sleep?range=year&on=2025-06-01'
 // The month fixture's sixth night (2026-08-06) has no reading: its balance value is null.
 const SILENT = '2026-08-06'
+const SILENT_NAME = 'Aug 6, 2026'
 
 async function renderWith(stub: SleepStub, lng = 'en', url = MONTH_URL): Promise<string[]> {
   window.history.replaceState(null, '', url)
@@ -106,16 +107,16 @@ describe('the sleep balance card', () => {
   it('draws each night on its own date, and a night with no reading as no bar rather than a zero', async () => {
     await renderWith({ period: SLEEP_PERIOD_MONTH })
     expect(drawn()).toEqual(SLEEP_PERIOD_MONTH.balance.values)
-    expect(rowFor('2026-08-01')).toBeDefined()
-    expect(rowFor(SILENT)![1]).toBe('no reading')
+    expect(rowFor('Aug 1, 2026')).toBeDefined()
+    expect(rowFor(SILENT_NAME)![1]).toBe('no reading')
   })
 
   it('names an excluded night rather than leaving it silent, from the exclusions it asks for', async () => {
     const urls = await renderWith({ period: SLEEP_PERIOD_MONTH, overrides: EXCLUDE_SILENT })
     expect(urls.filter((url) => url.includes('/overrides'))).toHaveLength(1)
-    expect(rowFor(SILENT)![1]).toBe('excluded')
+    expect(rowFor(SILENT_NAME)![1]).toBe('excluded')
     // The other silent nights, which the reader did nothing to, say something else.
-    expect(rowFor('2026-08-17')![1]).toBe('no reading')
+    expect(rowFor('Aug 17, 2026')![1]).toBe('no reading')
   })
 
   it("labels a month's bars by day number, every seventh day", async () => {
@@ -127,7 +128,7 @@ describe('the sleep balance card', () => {
     await renderWith({ period: SLEEP_PERIOD_YEAR }, 'en', YEAR_URL)
     expect(drawn()).toEqual(SLEEP_PERIOD_YEAR.balance.weekly.map((week) => week.value))
     expect(drawn()).toHaveLength(53)
-    expect(rowFor('2025-01-06')).toBeDefined()
+    expect(rowFor('Jan 6\u2009–\u200912, 2025')).toBeDefined()
     expect(xLabels()).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
     expect(balanceCard()!.querySelector('.night-week-bars-caption')?.textContent).toBe('each bar: that week added up, against your usual')
     // The total and its nights stay the period's.

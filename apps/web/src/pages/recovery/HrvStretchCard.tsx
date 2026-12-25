@@ -5,6 +5,7 @@ import { Card } from '../../components/Card.js'
 import { BasisContext } from '../../components/basis.js'
 import { valueParts, verdictTone } from '../../components/FigureRow.js'
 import { Sparkline } from '../../charts/Sparkline.js'
+import { weekNames } from '../../charts/pointName.js'
 import type { PointJudged, PointStanding } from '../../charts/base.js'
 import type { HrvDeviationDay, RecoveryMethod, RecoveryStretch } from '../../data/periodTypes.js'
 import { formatFigureValue } from '../detail/figureText.js'
@@ -86,6 +87,7 @@ export function HrvStretchCard({ stretch, method }: { stretch: RecoveryStretch |
       points,
       values: points.map((point) => measuredDay(point)?.rolling ?? null),
       labels: points.map((point) => point.from),
+      names: stretch.weeks === null ? undefined : weekNames(points, language),
       bands,
       // The last step, the band the edge labels name, as the hero's strip labels its latest usual.
       baseline: last < 0 ? undefined : bands[last]!,
@@ -94,7 +96,7 @@ export function HrvStretchCard({ stretch, method }: { stretch: RecoveryStretch |
       spans: spansOf(stretch, points),
       weekly: stretch.weeks !== null,
     }
-  }, [stretch])
+  }, [stretch, language])
   const formatValue = useMemo(
     () => (value: number | null, absent: string) => (value === null ? absent : formatFigureValue(HRV, value, language, t)),
     [language, t],
@@ -147,7 +149,7 @@ export function HrvStretchCard({ stretch, method }: { stretch: RecoveryStretch |
         <span className="label figure-row-label">{t('recovery.stretch.average', { days: method.stretch.weekDays })}</span>
         <span className="figure-row-value">{parts.number}{parts.unit !== null && <span className="figure-row-unit">{parts.unit}</span>}</span>
         <BasisContext.Provider value={verdictId}>
-          <Sparkline values={strip.values} labels={strip.labels} label={label} unit={HRV.unit} metric={HRV.metric}
+          <Sparkline values={strip.values} labels={strip.labels} names={strip.names} label={label} unit={HRV.unit} metric={HRV.metric}
             formatValue={formatValue} baseline={strip.baseline} bands={strip.bands} bandLabels={bandLabels}
             pointStandings={strip.pointStandings} pointJudged={strip.pointJudged}
             spans={strip.spans} height={64} dots tableToggle={false} />

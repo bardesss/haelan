@@ -5,6 +5,7 @@ import { BasisContext } from '../../../components/basis.js'
 import { StackedDailyBars } from '../../../charts/StackedDailyBars.js'
 import type { BandSeries } from '../../../charts/StackedDailyBars.js'
 import { periodAxisLabels } from '../../../charts/barAxis.js'
+import { weekNames } from '../../../charts/pointName.js'
 import type { ChartTokens } from '../../../charts/tokens.js'
 import { formatDuration, formatNumber, hourUnit } from '../../../format.js'
 import type { PeriodFigure, PeriodRange, SleepPeriodData } from '../../../data/periodTypes.js'
@@ -40,6 +41,7 @@ export function SleepStages({ stages, range }: { stages: SleepPeriodData['stages
     return figure === null ? [] : [{ stage, token, figure }]
   }), [stages])
   const labels = useMemo(() => (present[0] === undefined ? [] : pointsOf(present[0].figure).map((point) => point.from)), [present])
+  const names = useMemo(() => (present[0]?.figure.weekly ? weekNames(present[0].figure.weekly, language) : undefined), [present, language])
   const axis = useMemo(() => periodAxisLabels(labels, range, language), [labels, range, language])
   const series = useMemo<BandSeries[]>(() => present.map(({ stage, token, figure }) => ({
     key: figure.metric, name: t(`sleep.stage.${stage}`), token, values: pointsOf(figure).map((point) => point.value),
@@ -60,7 +62,7 @@ export function SleepStages({ stages, range }: { stages: SleepPeriodData['stages
   return (
     <Card span={12} label={label}>
       <BasisContext.Provider value={legendId}>
-        <StackedDailyBars series={series} labels={labels} label={label} unit={t('sleep.units.minutes')}
+        <StackedDailyBars series={series} labels={labels} names={names} label={label} unit={t('sleep.units.minutes')}
           axisUnit={t('sleep.units.minutes')} metric="sleep_deep_minutes" valueAxis={valueAxis} axis={axis} />
       </BasisContext.Provider>
       <ul className="detail-legend" id={legendId}>

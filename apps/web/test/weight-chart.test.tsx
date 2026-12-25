@@ -213,7 +213,7 @@ describe('the weight axis', () => {
     expect(option().yAxis[0]!.axisLabel.formatter(84500)).toBe('84,5')
     expect(tooltip(0)).toContain('Weging: 85,4 kg')
     expect(tooltip(0)).toContain('Afgevlakt gewicht: 85,5 kg')
-    expect(rows()[0]).toEqual(['2026-12-01', '85,4 kg', '85,5 kg', ''])
+    expect(rows()[0]).toEqual(['1 dec 2026', '85,4 kg', '85,5 kg', ''])
     expect(rawTooltip(0)).toContain('85,4\u00a0kg')
     expect(cells()[0]![1]).toBe('85,4\u00a0kg')
   })
@@ -264,7 +264,7 @@ describe('last year', () => {
     expect(paths(svg, MUTED).filter((path) => path.includes('fill="#000000"'))).toHaveLength(POINTS.length)
     expectFittedAxis([90000, ...POINTS.map((p) => p.reading)])
     expect(headers()).toContain('Last year')
-    expect(rows().find(([date]) => date === '2026-12-09')).toEqual(['2026-12-09', 'no reading', 'no reading', '90.0 kg', ''])
+    expect(rows().find(([date]) => date === 'Dec 9, 2026')).toEqual(['Dec 9, 2026', 'no reading', 'no reading', '90.0 kg', ''])
     expect(tooltip(8)).toContain('Last year: 90.0 kg')
   })
 
@@ -283,7 +283,7 @@ describe('last year', () => {
     const svg = draw()
     expect(lastYearDots(svg)).toHaveLength(1)
     expectFittedAxis([84000, 84100, 90000])
-    expect(rows().find(([date]) => date === '2026-12-20')).toEqual(['2026-12-20', '84.4 kg', '84.9 kg', '90.0 kg', ''])
+    expect(rows().find(([date]) => date === 'Dec 20, 2026')).toEqual(['Dec 20, 2026', '84.4 kg', '84.9 kg', '90.0 kg', ''])
     expect(tooltip(19)).toContain('Last year: 90.0 kg')
   })
 
@@ -293,9 +293,9 @@ describe('last year', () => {
     expect(tooltip(0)).not.toContain('Last year')
     mount({ lastYear: MONTH.yearAgo.points })
     expect(headers()).toEqual(['Date', 'Weigh-in', 'Smoothed weight', 'Last year', 'Note'])
-    expect(rows()[0]).toEqual(['2026-12-01', '85.4 kg', '85.5 kg', '84.8 kg', ''])
+    expect(rows()[0]).toEqual(['Dec 1, 2026', '85.4 kg', '85.5 kg', '84.8 kg', ''])
     // A day only last year has keeps its value.
-    expect(rows().find(([date]) => date === '2026-12-31')).toEqual(['2026-12-31', 'no reading', 'no reading', '85.3 kg', ''])
+    expect(rows().find(([date]) => date === 'Dec 31, 2026')).toEqual(['Dec 31, 2026', 'no reading', 'no reading', '85.3 kg', ''])
     expect(tooltip(0)).toContain('Last year: 84.8 kg')
   })
 })
@@ -304,22 +304,22 @@ describe('the numbers behind the chart', () => {
   it('lists the date, the weigh-in and the smoothed weight of every reading', () => {
     mount()
     expect(rows()).toHaveLength(POINTS.length)
-    expect(rows()[1]).toEqual(['2026-12-02', '85.3 kg', '85.5 kg', ''])
+    expect(rows()[1]).toEqual(['Dec 2, 2026', '85.3 kg', '85.5 kg', ''])
     expect(container.querySelector('.chart-table-toggle')!.textContent).toBe('Show numbers')
   })
 
   it('names the date, the weigh-in and the smoothed weight in the tooltip, and nothing on an empty day', () => {
     mount()
-    expect(tooltip(1)).toMatch(/^2026-12-02<br\/>Weigh-in: 85\.3 kg<br\/>Smoothed weight: 85\.5 kg/)
+    expect(tooltip(1)).toMatch(/^Dec 2, 2026<br\/>Weigh-in: 85\.3 kg<br\/>Smoothed weight: 85\.5 kg/)
     expect(tooltip(2)).toBe('')
   })
 
   it('lists excluded and noted days that have no reading', () => {
     mount({ excluded: ['2026-12-05'], annotations: [{ date: '2026-12-05', text: 'with shoes' }, { date: '2026-12-07', text: 'ill <b>' }] })
     expect(rows()).toHaveLength(POINTS.length + 2)
-    expect(rows().find(([date]) => date === '2026-12-05')).toEqual(['2026-12-05', 'excluded', 'excluded', 'excluded, with shoes'])
-    expect(rows().find(([date]) => date === '2026-12-07')).toEqual(['2026-12-07', 'no reading', 'no reading', 'ill <b>'])
-    expect(tooltip(1, 'markLine')).toBe('2026-12-07<br/>ill &lt;b&gt;')
+    expect(rows().find(([date]) => date === 'Dec 5, 2026')).toEqual(['Dec 5, 2026', 'excluded', 'excluded', 'excluded, with shoes'])
+    expect(rows().find(([date]) => date === 'Dec 7, 2026')).toEqual(['Dec 7, 2026', 'no reading', 'no reading', 'ill <b>'])
+    expect(tooltip(1, 'markLine')).toBe('Dec 7, 2026<br/>ill &lt;b&gt;')
   })
 })
 

@@ -2,6 +2,7 @@ import { formatClock } from '../format.js'
 import type { Translate } from '../format.js'
 import type { Night } from './schedule.js'
 import { escapeHtml, tip } from './base.js'
+import { pointName } from './pointName.js'
 
 /**
  * One hovered night, or one hovered nap, said the way the accessible table's own row says it.
@@ -21,6 +22,7 @@ export function scheduleTooltip(
   nights: readonly Night[],
   event: { seriesType?: string; value?: unknown },
   t: Translate,
+  language: string,
 ): string {
   const value = Array.isArray(event.value) ? event.value : undefined
   const index = typeof value?.[0] === 'number' ? value[0] : undefined
@@ -30,7 +32,7 @@ export function scheduleTooltip(
   if (event.seriesType === 'scatter') {
     const at = typeof value?.[1] === 'number' ? value[1] : undefined
     if (at === undefined) return ''
-    return tip`${night.date}<br/>${t('charts.tooltip.line', {
+    return tip`${pointName(night, language)}<br/>${t('charts.tooltip.line', {
       label: t('charts.columns.naps'), value: formatClock(at),
     })}`
   }
@@ -39,7 +41,7 @@ export function scheduleTooltip(
   // absence, not a zero, and a zero on this axis would read as a real clock time.
   const absent = t('charts.absence.noReading')
   return [
-    night.date,
+    pointName(night, language),
     t('charts.tooltip.line', {
       label: t('charts.columns.toBed'), value: night.bed === null ? absent : formatClock(night.bed),
     }),
