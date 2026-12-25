@@ -16,7 +16,7 @@ import type { Deletion } from '../store/companionRecords.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { namesIn } from '../sync/runJob.ts'
-import { archiveOrder, inReplayOrder } from './answerOrder.ts'
+import { archiveOrder, inReplayOrder, requestedPageToken } from './answerOrder.ts'
 import type { ArchiveOrder } from './answerOrder.ts'
 import { DeletionReplay } from './deletionReplay.ts'
 import type { ReplayedAnswer } from './deletionReplay.ts'
@@ -262,15 +262,6 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     verticalAccuracyMetres: sql.placeholder('verticalAccuracyMetres'),
   } as unknown as typeof sessionRoutes.$inferInsert).prepare()
 
-  // Every unit in the order its call was stored, across window groups as well as
-  // within one. Grouping by window is what puts a call's pages back together, but replaying group
-  // by group would run a later fetch before an earlier one whenever their bounds differ, and a
-  // timezone change gives the same date different bounds. The sync wrote them as they
-  // arrived, so the last upsert onto a minute has to come from the last one here too. inReplayOrder
-  // says why the fetch time does not tell which that was.
-  const order = archiveOrder(input.payloads)
-  const payloads = inReplayOrder(input.payloads, order)
-  const position = new Map(payloads.map((payload, index) => [payload.id, index]))
   // Memoized per answer: withLeadingPages scans a window's pages backwards once per leading page
   // it looks for, and each uncached answer is a body read, a gunzip and a JSON parse.
   const tokens = new Map<string, string | null>()
@@ -289,6 +280,16 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
     tokens.set(holder, token)
     return token
   }
+
+  // Every unit in the order its call was stored, across window groups as well as
+  // within one. Grouping by window is what puts a call's pages back together, but replaying group
+  // by group would run a later fetch before an earlier one whenever their bounds differ, and a
+  // timezone change gives the same date different bounds. The sync wrote them as they
+  // arrived, so the last upsert onto a minute has to come from the last one here too. inReplayOrder
+  // says why the fetch time does not tell which that was.
+  const order = archiveOrder(input.payloads)
+  const payloads = inReplayOrder(input.payloads, order, nextPageTokenOf)
+  const position = new Map(payloads.map((payload, index) => [payload.id, index]))
   const plan = planUnits(groupIntoWindows(payloads), position, nextPageTokenOf)
   counts.unmappable += plan.unmappable
 
@@ -890,18 +891,6 @@ function withLeadingPages(
   return leading
 }
 
-/** The pageToken a list page was requested with, or null when it has none. */
-function requestedPageToken(requestParams: string): string | null {
-  try {
-    const parsed: unknown = JSON.parse(requestParams)
-    if (typeof parsed !== 'object' || parsed === null || !('pageToken' in parsed)) return null
-    const token = (parsed as { pageToken: unknown }).pageToken
-    return typeof token === 'string' ? token : null
-  } catch {
-    return null
-  }
-}
-
 /**
  * Which call fetched this payload. dailyRollUpDataPoints records a range and the list call
  * records a filter, and several data types answer both, so nothing else in the row can say.
@@ -937,7 +926,7 @@ function isRollupRequest(requestParams: string): boolean {
  *
  * The inference: client.ts writes pageToken: pageToken ?? null on every archived list page, so
  * null marks the first page of a fetch and a string marks a continuation of the fetch before it.
- * listFor orders pages by fetch time within a window, and a paginated fetch is sequential, so
+ * inReplayOrder keeps the pages in the order they were stored, and a paginated fetch is sequential, so
  * walking the array in order and starting a new episode at every null boundary recovers the
  * original calls: pagination pages of one fetch stay together, which is the reason
  * groupIntoWindows groups by window at all, and two separate fetches of the same window split
@@ -945,7 +934,7 @@ function isRollupRequest(requestParams: string): boolean {
  *
  * Either way a window re-fetched later really does replay after, and correct, the episode before
  * it, because there is an "after": each episode is its own mapWindowSamples call and its own
- * round of upserts, in the order listFor returned them. Episodes are emitted in the order their
+ * round of upserts, in the order inReplayOrder gives. Episodes are emitted in the order their
  * first page appears, which for a recorded id is the order the calls themselves ran in.
  *
  * If a re-fetch's first page came back byte-identical to what was already archived, RawArchive.put

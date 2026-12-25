@@ -11,8 +11,9 @@ const FROM = Number(process.env.SHARED_READINGS_FROM ?? 0)
 // Without that, a few that each fail when a part of the rebuild is left out: 5, 36, 77 and 79 the
 // deletions in their order, 5 and 36 the repeated answers, 77 and 79 the deletions that ended, 60, 77
 // and 79 the order of storage, 79 the deletions that turn out to be placed too early, 251 the second
-// record of a heart rate minute, 2000240 where the archive notes a deletion.
-const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [5, 36, 60, 77, 79, 251, 2_000_240]
+// record of a heart rate minute, 2000240 where the archive notes a deletion, 2400507
+// the order of pages.
+const SEEDS = COUNT > 0 ? Array.from({ length: COUNT }, (_, i) => FROM + i) : [5, 36, 60, 77, 79, 251, 2_000_240, 2_400_507]
 const STEPS = 16
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS

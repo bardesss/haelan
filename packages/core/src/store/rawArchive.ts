@@ -88,24 +88,57 @@ export const ANSWERED_AT = sql<number>`coalesce(
   ${rawPayloads.fetchedAtMs})`
 
 /**
+ * Whether a row is an upload of the phone, 1 or 0, for many rows at once: `requestParams` itself can be
+ * long, see noteDeletion. Null when that cannot be read.
+ */
+export const FROM_PHONE = sql<number | null>`case when ${rawPayloads.requestParams} is null then 0
+  when json_valid(${rawPayloads.requestParams})
+    then coalesce(json_extract(${rawPayloads.requestParams}, '$.source') = ${sql.raw(`'${COMPANION_SOURCE}'`)}, 0) end`
+
+/**
  * The ref of a row about to be stored: its rowid, which SQLite makes one more than the highest. The
  * trigger would set the same, but in an update, and `samples` has a foreign key to `ref` and no index
  * on it. SQLite then reads all of `samples` for each row: 100 ms with two million readings.
  */
 const NEXT_REF = sql<number>`(select coalesce(max(rowid), 0) + 1 from ${rawPayloads})`
 
+/** A deletion as an archived row notes it: when it was, and whether it took this record. */
+export interface NotedDeletion { atMs: number, has: (recordId: string) => boolean }
+
 /**
- * The times of the deletions that came after a row was stored and before the next one was, first to
- * last (`requestParams.deletedAfter`). See RawArchive.noteDeletion.
+ * Stands for a record in a note, since a name of Google is ten times as long and a request can delete a
+ * thousand. It only has to tell apart deletions that have the same time. The marks of a note are one
+ * string, which SQLite reads much faster than a list when many notes are on one row.
  */
-export function deletedAfter(requestParams: string): number[] {
+const markOf = (recordId: string) => createHash('sha256').update(recordId).digest('base64url').slice(0, 6)
+const EACH_MARK = /.{6}/g
+
+/**
+ * The deletions that came after a row was stored and before the next one was, first to last
+ * (`requestParams.deletedAfter`). See RawArchive.noteDeletion.
+ */
+export function deletedAfter(requestParams: string): NotedDeletion[] {
   if (!requestParams.includes('"deletedAfter"')) return []
   try {
-    const { deletedAfter: times } = JSON.parse(requestParams) as { deletedAfter?: unknown }
-    return Array.isArray(times) ? times as number[] : []
+    const { deletedAfter: notes } = JSON.parse(requestParams) as { deletedAfter?: unknown }
+    if (!Array.isArray(notes)) return []
+    return (notes as { at: number, records: string }[]).map(({ at, records }) => {
+      const marks = new Set(records.match(EACH_MARK))
+      return { atMs: at, has: (recordId) => marks.has(markOf(recordId)) }
+    })
   } catch {
     return []
   }
+}
+
+/** See RawArchive.repeat. */
+interface RepeatInput {
+  personId: string
+  payloadId: string
+  fetchedAtMs: number
+  fetchEpisodeId: string
+  /** What the page was asked with this time. As the copied row has it when left out. */
+  pageToken?: string | null
 }
 
 /** What a row that repeats another one holds itself. See RawArchive.repeat. */
@@ -274,7 +307,7 @@ export class RawArchive {
    * heart rate would otherwise be stored again each time. `getBody` looks the body up. A version from
    * before this reads a quiet window, and never deduplicates onto it.
    */
-  repeat(input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }): string {
+  repeat(input: RepeatInput): string {
     return this.#repeat(input, false)
   }
 
@@ -287,9 +320,7 @@ export class RawArchive {
     for (const payloadId of payloadIds) this.#repeat({ personId, payloadId, fetchedAtMs: nowMs, fetchEpisodeId }, true)
   }
 
-  #repeat(
-    input: { personId: string, payloadId: string, fetchedAtMs: number, fetchEpisodeId: string }, forUpgrade: boolean,
-  ): string {
+  #repeat(input: RepeatInput, forUpgrade: boolean): string {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, input.payloadId), eq(rawPayloads.personId, input.personId))).get()
     if (!row) throw new ConfigError(`raw payload ${input.payloadId} not found for person ${input.personId}`)
@@ -303,7 +334,8 @@ export class RawArchive {
       ref: NEXT_REF,
       // Never the id of another repeat, so one lookup always finds the body.
       requestParams: JSON.stringify({
-        ...requestParams, repeats: answerRowOf(row), ...(forUpgrade ? { answeredAtMs } : {}),
+        ...requestParams, ...(input.pageToken === undefined ? {} : { pageToken: input.pageToken }),
+        repeats: answerRowOf(row), ...(forUpgrade ? { answeredAtMs } : {}),
       }),
       bodyGzip: gzipSync(Buffer.from(NO_POINTS, 'utf8')),
       bodyBytes: Buffer.byteLength(NO_POINTS, 'utf8'),
@@ -314,18 +346,18 @@ export class RawArchive {
   }
 
   /**
-   * Whether the newest answer to the request that archived `payloadId` is the answer it holds. A
-   * replay that looks for a page the archive did not store again takes the newest one, so only then
-   * does it find this one.
+   * Whether the newest answer for the window of `payloadId` that was asked with this page token is the
+   * answer it holds. A replay that looks for a page the archive did not store again takes the newest
+   * one, so only then does it find this one.
    */
-  isNewestAnswer(personId: string, payloadId: string): boolean {
+  isNewestAnswer(personId: string, payloadId: string, pageToken: string | null): boolean {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, payloadId), eq(rawPayloads.personId, personId))).get()
     if (!row) return false
     const newest = this.#latestMatching(row, and(
       eq(rawPayloads.windowStartMs, row.windowStartMs), eq(rawPayloads.windowEndMs, row.windowEndMs),
       sql`json_valid(${rawPayloads.requestParams}) AND json_extract(${rawPayloads.requestParams}, '$.pageToken')
-        IS json_extract(${row.requestParams}, '$.pageToken')`,
+        IS ${pageToken}`,
     ))
     return newest !== undefined && answerRowOf(newest) === answerRowOf(row)
   }
@@ -339,19 +371,24 @@ export class RawArchive {
   }
 
   /**
-   * Notes that a deletion of this time comes after everything archived so far, on the last row that a
-   * rebuild reads. Its time alone does not say so: the clock can be corrected, and an answer carries the
-   * time it was asked for. Without a row there is nothing yet that a deletion could come after.
+   * Notes that this deletion comes after everything archived so far, on the last row that a rebuild
+   * reads. Its time alone does not say so: the clock can be corrected, and an answer carries the time it
+   * was asked for. Without a row there is nothing yet that a deletion could come after.
    */
-  noteDeletion(personId: string, deletedAtMs: number): void {
-    // The plus keeps SQLite from collecting and sorting all rows of the person first.
-    const last = this.#db.select({ id: rawPayloads.id, requestParams: rawPayloads.requestParams }).from(rawPayloads)
-      .where(and(sql`+${rawPayloads.personId} = ${personId}`, eq(rawPayloads.httpStatus, 200))).orderBy(desc(rawPayloads.ref)).limit(1).get()
+  noteDeletion(personId: string, deletedAtMs: number, recordIds: readonly string[]): void {
+    // Starts at the person's own last row, which an index of only that person's rows gives. From the end
+    // of the archive it would read every later row of the others first.
+    const last = this.#db.select({ id: rawPayloads.id }).from(rawPayloads).where(and(
+      sql`${rawPayloads}.rowid <= (select max(rowid) from ${rawPayloads} where ${rawPayloads.personId} = ${personId})`,
+      sql`+${rawPayloads.personId} = ${personId}`, eq(rawPayloads.httpStatus, 200),
+    )).orderBy(sql`${rawPayloads}.rowid desc`).limit(1).get()
     if (!last) return
-    const times = JSON.stringify([...deletedAfter(last.requestParams), deletedAtMs])
-    this.#db.update(rawPayloads)
-      .set({ requestParams: sql`json_set(${rawPayloads.requestParams}, '$.deletedAfter', json(${times}))` })
-      .where(and(eq(rawPayloads.id, last.id), sql`json_valid(${rawPayloads.requestParams})`)).run()
+    const note = JSON.stringify({ at: deletedAtMs, records: recordIds.map(markOf).join('') })
+    this.#db.update(rawPayloads).set({
+      requestParams: sql`json_set(${rawPayloads.requestParams}, '$.deletedAfter', json_insert(
+        case json_type(${rawPayloads.requestParams}, '$.deletedAfter') when 'array'
+          then json_extract(${rawPayloads.requestParams}, '$.deletedAfter') else '[]' end, '$[#]', json(${note})))`,
+    }).where(and(eq(rawPayloads.id, last.id), sql`json_valid(${rawPayloads.requestParams})`)).run()
   }
 
   /** Notes on an archived row which deletions its write ended. See liftedBy. */
@@ -434,14 +471,14 @@ export class RawArchive {
   }
 
   /**
-   * Every payload of one person's that a replay can map, oldest fetch first.
+   * Every payload of one person's that a replay can map, oldest fetch first. The replay puts them in
+   * the order they were stored itself, since a clock can be set back: see inReplayOrder.
    *
    * Non-200 responses are excluded. The archive keeps them because a 429 body is evidence about
    * a sync, but there are no data points inside one to map.
    *
-   * Ordered on fetch time rather than on window bounds, because fetch time is what the replay
-   * actually needs: a later body must land after the one it corrects, and the only thing that
-   * reliably says which came later is when each was fetched. Window bounds usually agree, which
+   * Ordered on fetch time rather than on window bounds, because a later body must land after the one
+   * it corrects. Window bounds usually agree, which
    * is why they were the sort key first, but they are derived from the person's local day, so a
    * timezone that moves westward gives the same date earlier bounds than it had before. A window
    * first sort then puts the correction ahead of the reading it corrects and the replay lands the

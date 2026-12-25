@@ -549,6 +549,14 @@ describe('entries deleted in Google Health', () => {
       ctx.db.update(samples).set({ rawPayloadRef: ref }).where(eq(samples.utcMs, Date.parse(GONE_AT))).run()
     }
 
+    it.each(['weight', 'exercise'])('when it cannot be read who wrote the %s last', async (type) => {
+      await deletedAtGoogle(type)
+      ctx.db.update(rawPayloads).set({ requestParams: 'damaged' }).run()
+      await sync()
+      expectKept(type, gone(type))
+      expect(google.asked).toEqual([])
+    })
+
     it.each(['weight', 'exercise'])('when the phone wrote the %s last', async (type) => {
       await deletedAtGoogle(type)
       writtenByPhone(type, gone(type))

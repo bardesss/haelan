@@ -767,6 +767,21 @@ describe('a deletion whose time does not say where it belongs', () => {
     expect(h.readings()).toEqual([])
   })
 
+  // The clock is set back so that both have the same time, with an answer of Google in between.
+  it.each([['a', 'b'], ['b', 'a']])('at the same time as that of another record, %s first', async (first, second) => {
+    open('heart-rate')
+    h.upload([['a', { at: minute(0), value: 60 }], ['b', { at: minute(1), value: 61 }]])
+    h.phoneDeletes(first)
+    const at = h.now()
+    for (const i of [0, 1]) h.googleHasUnnamed({ at: minute(i), value: 70 + i })
+    await h.sync()
+    h.moveClock(at - h.now() - 60_000)
+    h.phoneDeletes(second)
+    expect(h.now()).toBe(at)
+    expect(h.readings()).toEqual([first === 'a' ? '0 2026-08-17T06:00 70' : '0 2026-08-17T06:01 71'])
+    h.expectRebuildEqualsLive()
+  })
+
   it('after a refused request, whose row a rebuild does not read', async () => {
     open('heart-rate')
     h.upload([['a', { at: MONDAY, value: 60 }]])
@@ -803,6 +818,66 @@ describe('a phone upload that is stored while Google is still answering', () => 
     await h.sync(undefined, () => h.upload([['a', { at: MONDAY, value: 80 }]]))
     h.phoneDeletes('a')
     expect(h.readings()).toEqual([])
+    h.expectRebuildEqualsLive()
+  })
+})
+
+describe('a clock set back between the pages of one answer', () => {
+  const syncWithCorrection = async () => {
+    let pages = 0
+    await h.sync(undefined, () => { if (++pages === 1) h.moveClock(-20 * 60_000) })
+  }
+
+  it('leaves the last page last', async () => {
+    open('weight')
+    h.google.pageSize = 1
+    for (const value of [60, 70]) h.googleHasUnnamed({ at: minute(0), value })
+    await syncWithCorrection()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 70'])
+    h.expectRebuildEqualsLive()
+  })
+
+  // Pages that came before are stored after the new one.
+  it('leaves the pages in their order when only the middle one is new', async () => {
+    open('weight')
+    h.google.pageSize = 1
+    const googleHas = (middle: number) => {
+      h.googleDeletesUnnamed()
+      for (const value of [60, middle]) h.googleHasUnnamed({ at: minute(0), value })
+      h.googleHasUnnamed({ at: minute(1), value: 80 })
+    }
+    googleHas(70)
+    await h.sync()
+    googleHas(71)
+    await syncWithCorrection()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 71', '0 2026-08-17T06:01 80'])
+    h.expectRebuildEqualsLive()
+  })
+})
+
+describe('a page of Google that comes again in another place of its answer', () => {
+  const googleHas = (...readings: Array<[number, number]>) => {
+    h.googleDeletesUnnamed()
+    for (const [i, value] of readings) h.googleHasUnnamed({ at: minute(i), value })
+  }
+
+  it('as the only one', async () => {
+    open('heart-rate')
+    h.google.pageSize = 1
+    googleHas([0, 60], [0, 80])
+    await h.sync()
+    googleHas([0, 80])
+    await h.sync()
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 80'])
+    h.expectRebuildEqualsLive()
+  })
+
+  it('as the first one, ahead of a new page', async () => {
+    open('heart-rate')
+    const page = (value: number, nextPageToken?: string) => ({ dataPoints: [h.pointOf({ at: minute(0), value })], nextPageToken })
+    await h.sync(undefined, undefined, { '': page(60, 'middle'), middle: page(80, 'last'), last: page(90) })
+    await h.sync(undefined, undefined, { '': page(80, 'last'), last: page(91) })
+    expect(h.readings()).toEqual(['0 2026-08-17T06:00 85.5'])
     h.expectRebuildEqualsLive()
   })
 })
