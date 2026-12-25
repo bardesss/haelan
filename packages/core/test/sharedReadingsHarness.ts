@@ -222,14 +222,26 @@ export function openHousehold(
     },
     /**
      * Leaves the archive as a version before 2.27.0 would have: no answer that came again has a row, no
-     * row says which deletions it ended, and a reading of Google has no link.
+     * row says which deletions it ended, and a reading of Google has no link. A reading names the row its
+     * answer was first stored in.
+     *
+     * It stored each answer of Google once, however often it came back. `sameUploads` does that to the
+     * uploads of the phone too, as when the clock was set back: it took the latest one by its time.
      */
-    asBefore227() {
+    asBefore227({ sameUploads = false } = {}) {
       const client = db.$client
       h.forgetOrder()
-      client.prepare(`update samples set raw_payload_ref = null where raw_payload_ref in (
-        select ref from raw_payloads where person_id = ? and json_extract(request_params, '$.repeats') is not null)`).run(personId)
+      client.prepare(`update samples set raw_payload_ref = first.ref from raw_payloads again
+        join raw_payloads first on first.id = json_extract(again.request_params, '$.repeats')
+        where again.ref = samples.raw_payload_ref and again.person_id = ?`).run(personId)
       client.prepare("delete from raw_payloads where person_id = ? and json_extract(request_params, '$.repeats') is not null").run(personId)
+      client.exec(`create temp table twins as select ref, first from (
+        select ref, person_id, request_params, min(ref) over (
+          partition by person_id, data_type, window_start_ms, window_end_ms, substr(body_hash, 1, 64)) first from raw_payloads
+        ) where ref > first and (${sameUploads} or json_extract(request_params, '$.source') is null)`)
+      client.exec(`update samples set raw_payload_ref = (select first from twins where ref = raw_payload_ref)
+        where raw_payload_ref in (select ref from twins);
+        delete from raw_payloads where ref in (select ref from twins); drop table twins`)
       client.prepare("update raw_payloads set request_params = json_remove(request_params, '$.lifted') where person_id = ?").run(personId)
       client.prepare("delete from companion_record_samples where person_ref = ? and record_id like 'users/%'")
         .run(new SampleKeys(db).personRef(personId))

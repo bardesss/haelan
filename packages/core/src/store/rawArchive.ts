@@ -78,16 +78,6 @@ export function liftedBy(requestParams: string): Deletion[] {
 }
 
 /**
- * When the answer of a row was given: its fetch time, except for a row an upgrade stored. That one
- * has the time of the upgrade, so that a replay puts the deletions from before it in their place, and
- * says itself when its answer was fetched. Whoever asks whether an answer is of the present connection
- * to Google needs this one, or an answer of the account before would count as listed again.
- */
-export const ANSWERED_AT = sql<number>`coalesce(
-  case when json_valid(${rawPayloads.requestParams}) then json_extract(${rawPayloads.requestParams}, '$.answeredAtMs') end,
-  ${rawPayloads.fetchedAtMs})`
-
-/**
  * Whether a row is an upload of the phone, 1 or 0, for many rows at once: `requestParams` itself can be
  * long, see noteDeletion. Null when that cannot be read.
  */
@@ -157,6 +147,29 @@ export function answerRowOf({ id, requestParams }: { id: string, requestParams: 
   } catch {
     return id
   }
+}
+
+/** The first and the last index of points that follow each other in an answer. */
+export type PointRange = [first: number, last: number]
+
+/** Points of one archived page. See RawArchive.repeatPoints. */
+export interface PickedPage { payloadId: string, points: readonly PointRange[] }
+
+/** Which points of its answer a row repeats that an upgrade stored, undefined for any other row: all of them. */
+export function repeatedPoints(requestParams: string): PointRange[] | undefined {
+  if (!requestParams.includes('"points"')) return undefined
+  try {
+    const { points } = JSON.parse(requestParams) as { points?: unknown }
+    return Array.isArray(points) ? points as PointRange[] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** An answer with only these of its points. */
+export function pickPoints(body: string, ranges: readonly PointRange[]): string {
+  const answer = JSON.parse(body) as { dataPoints: unknown[] }
+  return JSON.stringify({ ...answer, dataPoints: ranges.flatMap(([first, last]) => answer.dataPoints.slice(first, last + 1)) })
 }
 
 export interface ArchivedPayload {
@@ -308,34 +321,36 @@ export class RawArchive {
    * before this reads a quiet window, and never deduplicates onto it.
    */
   repeat(input: RepeatInput): string {
-    return this.#repeat(input, false)
+    return this.#repeat(input)
   }
 
   /**
-   * Stores the pages of one answer again for an upgrade, which found all of it in the live data
-   * (noteLiveAnswers). Nobody was asked, so each row keeps when the answer was given: see ANSWERED_AT.
+   * Stores that some points of an answer still held when an upgrade read the live data, one row for each
+   * of its pages, and answers their ids. See LiveReadings. A replay writes only those points, and every
+   * other reader has the whole answer. Nobody was asked, so each row keeps the time its page was fetched:
+   * whoever asks when the phone was last there, or for which account Google answered, reads that.
    */
-  repeatForUpgrade(personId: string, payloadIds: readonly string[], nowMs: number): void {
+  repeatPoints(personId: string, pages: readonly PickedPage[]): string[] {
     const fetchEpisodeId = randomUUID()
-    for (const payloadId of payloadIds) this.#repeat({ personId, payloadId, fetchedAtMs: nowMs, fetchEpisodeId }, true)
+    return pages.map(({ payloadId, points }) => this.#repeat({ personId, payloadId, fetchEpisodeId }, points))
   }
 
-  #repeat(input: RepeatInput, forUpgrade: boolean): string {
+  #repeat(input: Omit<RepeatInput, 'fetchedAtMs'> & { fetchedAtMs?: number }, points?: readonly PointRange[]): string {
     const row = this.#db.select().from(rawPayloads)
       .where(and(eq(rawPayloads.id, input.payloadId), eq(rawPayloads.personId, input.personId))).get()
     if (!row) throw new ConfigError(`raw payload ${input.payloadId} not found for person ${input.personId}`)
     const id = randomUUID()
     const { ref: _, ...answer } = row
     // Those deletions ended at the row that is copied, and the others came after that one.
-    const { lifted: __, deletedAfter: ___, answeredAtMs = row.fetchedAtMs, ...requestParams } =
+    const { lifted: __, deletedAfter: ___, points: ____, ...requestParams } =
       JSON.parse(row.requestParams) as Record<string, unknown>
     this.#db.insert(rawPayloads).values({
-      ...answer, id, fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs,
+      ...answer, id, fetchEpisodeId: input.fetchEpisodeId, fetchedAtMs: input.fetchedAtMs ?? row.fetchedAtMs,
       ref: NEXT_REF,
       // Never the id of another repeat, so one lookup always finds the body.
       requestParams: JSON.stringify({
         ...requestParams, ...(input.pageToken === undefined ? {} : { pageToken: input.pageToken }),
-        repeats: answerRowOf(row), ...(forUpgrade ? { answeredAtMs } : {}),
+        repeats: answerRowOf(row), ...(points ? { points } : {}),
       }),
       bodyGzip: gzipSync(Buffer.from(NO_POINTS, 'utf8')),
       bodyBytes: Buffer.byteLength(NO_POINTS, 'utf8'),
@@ -452,7 +467,7 @@ export class RawArchive {
       sql`json_valid(${rawPayloads.requestParams})
         AND json_extract(${rawPayloads.requestParams}, '$.pageToken') IS ${stringParam(input, 'pageToken')}`,
       sql`not exists (select 1 from ${credentials} where ${credentials.personId} = ${input.personId}
-        and ${credentials.obtainedAtMs} >= ${ANSWERED_AT})`,
+        and ${credentials.obtainedAtMs} >= ${rawPayloads.fetchedAtMs})`,
     ))
   }
 

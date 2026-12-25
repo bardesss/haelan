@@ -20,7 +20,7 @@ import type { RebuildStateStore } from '../store/rebuildState.ts'
 import { ObservationStore } from '../store/observations.ts'
 import { peopleNeedingRebuild } from './versions.ts'
 import { replayPerson } from './replay.ts'
-import { lacksRepeats, noteLiveAnswers } from './liveAnswers.ts'
+import { lacksRepeats, LiveReadings } from './liveReadings.ts'
 import { retargetOverrides } from './retarget.ts'
 import type { OldSession, OrphanedOverride } from './retarget.ts'
 import type { Drop } from './withPage.ts'
@@ -226,7 +226,7 @@ export function runRebuild(input: RebuildInput): RebuildReport {
       // Oldest fetch first, which is the order the syncs wrote in. Not oldest window: a backfill
       // walks history backwards, so window order and write order disagree, and replaying by
       // window would let a stale reading overwrite the correction a later fetch brought.
-      const listed = input.archive.listFor(personId)
+      const payloads = input.archive.listFor(personId)
       // input.peopleStore, input.priority and input.overrides were built on the outer db handle
       // and are used inside this transaction anyway. That is correct rather than an oversight:
       // better-sqlite3 runs on one connection, so every statement issued while the transaction
@@ -243,10 +243,9 @@ export function runRebuild(input: RebuildInput): RebuildReport {
         // repeated lookup or two, where one instance escaping the transaction would cost correctness.
         const keys = new SampleKeys(tx)
         // While the live data is still there, since an older archive does not say all of what it shows.
-        const noted = lacksRepeats(input.peopleStore.get(personId)?.builtMappingVersion ?? null)
-          ? noteLiveAnswers(tx, { personId, payloads: listed, sources: registry, keys, nowMs: input.nowMs })
-          : 0
-        const payloads = noted > 0 ? new RawArchive(tx).listFor(personId) : listed
+        const live = lacksRepeats(input.peopleStore.get(personId)?.builtMappingVersion ?? null)
+          ? new LiveReadings(tx, { personId, payloads, sources: registry, keys, nowMs: input.nowMs })
+          : undefined
 
         // Captured before the delete, because re-targeting a session override needs to know what
         // the id it names used to mean, and after the delete nothing does.
@@ -279,12 +278,14 @@ export function runRebuild(input: RebuildInput): RebuildReport {
         new ObservationStore(tx).deleteForPerson(personId)
 
         const counts = replayPerson(tx, {
-          personId, payloads, archive: input.archive, sources: registry, nowMs: input.nowMs,
+          personId, payloads, archive: input.archive, sources: registry, nowMs: input.nowMs, live,
           // The connection this transaction is running on, which the replay's per-page
           // savepoints are issued against. Same connection, same transaction - the property the
           // comment above already depends on for the stores.
           client: input.db.$client,
         })
+
+        live?.drop()
 
         const dropped = dropUnreferencedSources(tx, personId, keys, counts.sourceIds)
 

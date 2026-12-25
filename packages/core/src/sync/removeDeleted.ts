@@ -9,7 +9,7 @@ import type { SampleRow } from '../api/mapSamples.ts'
 import { sessionKindOf } from '../api/mapSessions.ts'
 import { pointIdOf } from '../api/pointName.ts'
 import type { PointAnswer } from '../api/client.ts'
-import { ANSWERED_AT, FROM_PHONE, RawArchive } from '../store/rawArchive.ts'
+import { FROM_PHONE, RawArchive } from '../store/rawArchive.ts'
 import { CompanionRecords } from '../store/companionRecords.ts'
 import { localDateOf } from '../derive/localDay.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
@@ -270,7 +270,7 @@ function phoneLetGoOf(
 
     let listedByGoogle = false
     for (const payload of db.select({
-      id: rawPayloads.id, answeredAtMs: ANSWERED_AT, fromPhone: FROM_PHONE,
+      id: rawPayloads.id, answeredAtMs: rawPayloads.fetchedAtMs, fromPhone: FROM_PHONE,
     }).from(rawPayloads).where(and(
       eq(rawPayloads.personId, personId), eq(rawPayloads.dataType, t.id), eq(rawPayloads.httpStatus, 200),
       lte(rawPayloads.windowStartMs, row.atMs + ZONE_SPREAD_MS), gte(rawPayloads.windowEndMs, row.atMs - ZONE_SPREAD_MS),
@@ -339,7 +339,7 @@ function storedEntries(
   db: DbOrTx, personId: string, t: DataType, where: (column: EntryColumns) => SQL | undefined, limit = -1,
 ): StoredEntry[] {
   const payload = {
-    rawPayloadId: rawPayloads.id, answeredAtMs: ANSWERED_AT, fromPhone: FROM_PHONE,
+    rawPayloadId: rawPayloads.id, answeredAtMs: rawPayloads.fetchedAtMs, fromPhone: FROM_PHONE,
   }
   if (t.target === 'sessions') {
     const atMs = t.filterMember === 'interval.end_time' ? sessions.endMs : sessions.startMs

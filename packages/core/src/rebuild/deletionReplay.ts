@@ -16,6 +16,8 @@ export interface ReplayedAnswer {
   writtenAt: number
   ended: readonly Deletion[]
   names: () => ReadonlySet<string>
+  /** Whether an upgrade noted it from the live data (LiveReadings). */
+  ofUpgrade: boolean
 }
 
 /** The index of the first answer that was written after `step`. */
@@ -34,13 +36,16 @@ function firstAfter(answers: readonly ReplayedAnswer[], step: number): number {
  * that was ended, `end` is the answer that ended it.
  */
 function placer(answers: readonly ReplayedAnswer[], deletedAt: ArchiveOrder['deletedAt'], nowMs: number) {
-  const placesOf = placesOfDeletion(answers.map((answer) => answer.fetchedAtMs), nowMs)
+  // A deletion without a step is from before the upgrade, and what that noted came after all of those.
+  const firstNoted = answers.findIndex((answer) => answer.ofUpgrade)
+  const beforeUpgrade = firstNoted === -1 ? answers : answers.slice(0, firstNoted)
+  const placesOf = placesOfDeletion(beforeUpgrade.map((answer) => answer.fetchedAtMs), nowMs)
   return (deletion: Deletion, end: number): number => {
     const { dataType, recordId, deletedAtMs } = deletion
     // Several only when a record was deleted twice at the same time, which takes a clock that was set back.
     const noted = deletedAt(deletion).map((step) => ({ index: firstAfter(answers, step), unlikely: false }))
       .filter(({ index }) => index <= end)
-    const places = noted.length > 0 ? noted : placesOf(deletedAtMs, end)
+    const places = noted.length > 0 ? noted : placesOf(deletedAtMs, Math.min(end, beforeUpgrade.length))
     const last = places.at(-1)!.index
     // An answer that names the record ends its deletion, so it cannot lie between that deletion and
     // `end`. Reading answers is only for a time that fits in more than one place.
