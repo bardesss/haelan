@@ -2,11 +2,13 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { UseMutationResult } from '@tanstack/react-query'
 import type { ApiError } from '../../api/client.js'
+import { isInAndroidApp } from '../../auth/inAndroidApp.js'
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
 import { useRefusal } from '../../refusal.js'
 import type { Translate } from '../../format.js'
 import { HorizonRow } from '../../components/HorizonRow.js'
+import { InBrowser } from '../../components/InBrowser.js'
 import { RebuildNotice } from '../../components/RebuildNotice.js'
 import { RowForm, SettingRow, SettingRows, failedRead } from '../../components/SettingRow.js'
 import type { SettingRowProps } from '../../components/SettingRow.js'
@@ -18,6 +20,7 @@ import { useRebuildHealth } from '../../data/useRebuildHealth.js'
 import type { RebuildHealthStatus, RebuildPersonState } from '../../data/useRebuildHealth.js'
 import { useRouteBasemapStatus, useSetRouteBasemap } from '../../data/useRouteBasemap.js'
 import { useSetUpdateCheck, useUpdateStatus } from '../../data/useUpdateCheck.js'
+import { withBase } from '../../router.js'
 import { CopyField } from '../../setup/CopyField.js'
 import { useSetupState } from '../../setup/useSetupState.js'
 import { APP_VERSION, CHANGELOG_LINK, updateState } from './project.js'
@@ -184,6 +187,7 @@ function BackupNow({ status }: { status: MaintenanceStatus }) {
   const say = useRefusal()
   const backup = useBackupNow()
   const latest = status.backups[0]
+  const inApp = isInAndroidApp()
   // With backups off the server declines every one, so there is no button for it.
   if (status.keep === 0 && latest === undefined) return null
   return (
@@ -197,7 +201,7 @@ function BackupNow({ status }: { status: MaintenanceStatus }) {
         )}
         {/* A plain link: the session is a cookie, so the browser may fetch it, and the file goes to
             disk instead of through memory. */}
-        {latest !== undefined && (
+        {latest !== undefined && !inApp && (
           <a className="button" download href={`/api/settings/maintenance/backups/${encodeURIComponent(latest.name)}/download`}>
             {t('settings.server.backupDownload')}
           </a>
@@ -210,6 +214,9 @@ function BackupNow({ status }: { status: MaintenanceStatus }) {
             ? t('settings.maintenance.backupResult', { name: backup.data.name, size: megabytes(backup.data.bytes, i18n.language) })
             : t(BACKUP_DECLINED[backup.data.reason])}
       </p>
+      {latest !== undefined && inApp && (
+        <InBrowser text={t('inBrowser.backup')} address={`${window.location.origin}${withBase('/settings')}#backups`} />
+      )}
       {latest !== undefined && <p className="field-hint">{t('settings.maintenance.backups.downloadNote')}</p>}
     </div>
   )

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from '../i18n/index.js'
+import { isInAndroidApp } from '../auth/inAndroidApp.js'
 import { Icon } from './icons.js'
+import { ExportInBrowser } from './InBrowser.js'
 import { PeriodSheet } from './PeriodSheet.js'
 import { RANGE_KEYS } from '../controls/range.js'
 import type { PageControlsState } from '../controls/usePageControls.js'
@@ -213,13 +215,14 @@ export function ControlRow({
             Icon only since M10, with the words on the title and in the accessible name. It is the
             rarest control in this row and it carried the longest label in it - "Download daily
             totals", "Dagtotalen downloaden" - which is what made the row wrap on a laptop. */}
-        {exportPath !== undefined && (
+        {exportPath !== undefined && !isInAndroidApp() && (
           <a className="button icon-button" href={exportPath}
             title={t('controlRow.downloadTotals')} aria-label={t('controlRow.downloadTotals')}>
             <Icon name="download" />
           </a>
         )}
       </div>
+      {exportPath !== undefined && isInAndroidApp() && <ExportInBrowser controls={controls} />}
     </div>
   )
 }

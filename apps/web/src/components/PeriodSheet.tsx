@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from '../i18n/index.js'
+import { isInAndroidApp } from '../auth/inAndroidApp.js'
 import { Icon } from './icons.js'
+import { ExportInBrowser } from './InBrowser.js'
 import { RANGE_KEYS } from '../controls/range.js'
 import type { PageControlsState } from '../controls/usePageControls.js'
 import { ALL_SOURCES } from '../controls/source.js'
@@ -122,11 +124,11 @@ export function PeriodSheet({ controls, sources, exportPath, open, onClose, labe
           </button>
         )}
 
-        {exportPath !== undefined && (
+        {exportPath !== undefined && (isInAndroidApp() ? <ExportInBrowser controls={controls} /> : (
           <a className="button period-sheet-export" href={exportPath}>
             <Icon name="download" />{t('controlRow.downloadTotals')}
           </a>
-        )}
+        ))}
       </div>
     </dialog>
   )
