@@ -120,7 +120,7 @@ class CardTitleTest : DrawnScreen() {
                 val under = button.top >= words.bottom
                 if (Rect.intersects(words, button) || !(beside || under)) wrong += "$where at $words and its link at $button"
                 if (fontScale == 1f && !beside) wrong += "$where has its link under it at the normal letter size"
-                if (fontScale == 2f && head.title == "Afgelopen nacht" && !under) wrong += "$where has its link beside it"
+                if (fontScale == 2f && head.kind == CardKind.NIGHT && !under) wrong += "$where has its link beside it"
             }
             instrumentation.runOnMainSync { checkNotNull(activity).finish() }
             instrumentation.waitForIdleSync()
