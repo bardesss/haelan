@@ -56,6 +56,8 @@ body {
    not also dimmed. The current page stays distinguishable by its chip and accent colour, which is
    what carried that distinction at full width too. */
 .rail-collapsed .rail-item svg { opacity: 1; }
+/* The first group has no heading, so it opens on the space a heading's own padding gives. */
+.brand-row + div { padding-top: var(--space-2); }
 .rail-group { font-size: var(--font-size-micro); letter-spacing: .15em; text-transform: uppercase; color: var(--text-faint); padding: var(--space-3) var(--space-3) var(--space-1); }
 .rail-item { display: flex; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); border-radius: 7px; font-size: var(--font-size-sm); color: var(--text-secondary); text-decoration: none; }
 .rail-item[aria-current='page'] { background: var(--surface-selected); color: var(--accent-soft); font-weight: var(--weight-medium); }
@@ -76,7 +78,7 @@ body {
 .rail-foot {
   margin-top: auto; padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
-  display: flex; flex-direction: column; gap: var(--space-2);
+  display: flex; flex-direction: column; gap: var(--space-1);
   position: sticky; bottom: 0; background: var(--surface-rail);
 }
 /* A button now rather than a Link, so the reset a .button would bring is not wanted here: this
