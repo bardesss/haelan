@@ -2593,6 +2593,7 @@ button.week-bar-slot { cursor: pointer; }
 .settings-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
 .settings-columns > div { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .setting-rows { list-style: none; margin: 0; padding: 0; container: setting-rows / inline-size; }
+.label + .setting-rows { margin-top: var(--space-2); }
 .setting-row { border-bottom: 1px solid var(--border-subtle); scroll-margin-top: 56px; }
 .setting-row:last-child { border-bottom: 0; }
 .setting-row > h2, .setting-row > h3 { margin: 0; font: inherit; }
@@ -2653,7 +2654,9 @@ button.setting-row-head, a.setting-row-head, label.setting-row-head { cursor: po
 .setting-under .field { margin-bottom: 0; }
 .setting-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0 var(--space-4); }
 .setting-more { margin-top: var(--space-4); }
-.setting-more .field-hint { margin-top: var(--space-2); }
+.setting-row-body .setting-more .field-hint { margin-top: var(--space-2); }
+.setting-row-body .instance-url-warning { margin-bottom: var(--space-3); }
+.setting-link { color: var(--accent-soft); }
 .setting-warning { margin: 0; font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal); }
 .setting-switch { font-size: var(--font-size-sm); color: var(--text-primary); margin-bottom: var(--space-2); }
 .setting-switch input { width: 17px; height: 17px; flex: none; margin: 0; accent-color: var(--accent); }
@@ -2667,5 +2670,5 @@ button.setting-row-head, a.setting-row-head, label.setting-row-head { cursor: po
 .settings-about a { text-decoration: none; }
 .settings-about a:hover { text-decoration: underline; }
 @media (max-width: 620px) {
-  .setting-switch, .settings-about a, .settings-about span, .settings-about b { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .setting-switch, .setting-link, .settings-about a, .settings-about span, .settings-about b { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 }

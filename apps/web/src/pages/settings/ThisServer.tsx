@@ -253,7 +253,7 @@ function UpdatesRow() {
       {() => (
         <SwitchForm stored={query.data!.enabled} save={save} label={t('settings.about.update.toggle')} detail={t('settings.about.update.sends')}>
           <p className="field-hint">
-            <a href={CHANGELOG_LINK} target="_blank" rel="noreferrer">{t('settings.about.changelog')}</a>
+            <a className="setting-link" href={CHANGELOG_LINK} target="_blank" rel="noreferrer">{t('settings.about.changelog')}</a>
           </p>
         </SwitchForm>
       )}
