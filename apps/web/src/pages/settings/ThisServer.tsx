@@ -58,7 +58,7 @@ function AddressForm({ stored }: { stored: InstanceUrl }) {
     <RowForm changed={changed} valid={redirect !== ''} saving={save.isPending} saved={save.isSuccess}
       saveLabel={t('settings.instanceUrl.save')}
       refusal={save.error === null ? undefined : t('settings.instanceUrl.failed', { reason: save.error.message })}
-      onSave={() => save.mutate({ baseUrl: value }, { onSuccess: () => setDraft(null) })}
+      onSave={() => save.mutate({ baseUrl: value }, { onSuccess: () => setDraft((now) => now === value ? null : now) })}
       onCancel={() => { setDraft(null); save.reset() }}>
       <label className="field">
         <span className="label">{t('settings.instanceUrl.newLabel')}</span>
@@ -130,7 +130,12 @@ function BackupPolicyForm({ stored }: { stored: MaintenanceStatus }) {
       valid={keepValid && hoursValid} saving={save.isPending} saved={save.isSuccess}
       saveLabel={t('settings.maintenance.policy.save')}
       refusal={save.error === null ? undefined : t('settings.maintenance.policy.failed', { reason: save.error.message })}
-      onSave={() => save.mutate({ keep: Number(keep), intervalHours: Number(hours) }, { onSuccess: clear })}
+      onSave={() => save.mutate({ keep: Number(keep), intervalHours: Number(hours) }, {
+        onSuccess: () => {
+          setKeepDraft((now) => now === keep ? null : now)
+          setHoursDraft((now) => now === hours ? null : now)
+        },
+      })}
       onCancel={() => { clear(); save.reset() }}>
       <div className="setting-pair">
         <label className="field">
@@ -218,7 +223,8 @@ function StorageRow() {
 function FreeUpSpace({ blocked }: { blocked: boolean }) {
   const { t, i18n } = useTranslation()
   const reclaim = useReclaimSpace()
-  if (blocked) return <p className="field-error">{t('settings.maintenance.declined.notEnoughDisk')}</p>
+  // Not after a press: the server found the disk too full just now, and says so under the button.
+  if (blocked && reclaim.isIdle) return <p className="field-error">{t('settings.maintenance.declined.notEnoughDisk')}</p>
   return (
     <>
       <p className="field-hint">{t('settings.server.storageDetail')}</p>
@@ -288,7 +294,7 @@ function SwitchForm({ stored, save, label, detail, children }: {
   const checked = draft ?? stored
   return (
     <RowForm changed={checked !== stored} saving={save.isPending} saved={save.isSuccess} refusal={save.error?.message}
-      onSave={() => save.mutate({ enabled: checked }, { onSuccess: () => setDraft(null) })}
+      onSave={() => save.mutate({ enabled: checked }, { onSuccess: () => setDraft((now) => now === checked ? null : now) })}
       onCancel={() => { setDraft(null); save.reset() }}>
       <label className="check-row setting-switch">
         <input type="checkbox" checked={checked} onChange={(event) => setDraft(event.currentTarget.checked)} />

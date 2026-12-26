@@ -62,4 +62,12 @@ describe('the message catalogue', () => {
     const orphans = paths(en).filter((key) => !isReferenced(key) && !isReferenced(withoutPluralSuffix(key)) && !isReferenced(withoutSuffixes(key)))
     expect(orphans).toEqual([])
   })
+
+  // The other way round: a key that is gone shows its own name on the page, and nothing else fails.
+  it('has every key that src asks for by its full name', () => {
+    const known = new Set(paths(en).flatMap((key) => [key, withoutPluralSuffix(key), withoutSuffixes(key)]))
+    const asked = [...SOURCE.matchAll(/\bt\(\s*['"]([\w.]+)['"]/g)].map((match) => match[1]!)
+    expect(asked.length).toBeGreaterThan(500)
+    expect([...new Set(asked)].filter((key) => !known.has(key))).toEqual([])
+  })
 })

@@ -28,12 +28,15 @@ export function failedRead(query: Pick<UseQueryResult<unknown, unknown>, 'data' 
 interface RowState {
   /** Closes the row and puts the focus back on it. */
   close: () => void
-  /** Puts the focus on the row, for when the button that had it is gone. */
+  /** Puts the focus on the row, for when the button that had it is gone. Leaves it alone when the
+   *  reader has meanwhile gone on somewhere else. */
   focus: () => void
   setUnsaved: (unsaved: boolean) => void
+  /** Something was sent and is not answered yet. */
+  setWaiting: (waiting: boolean) => void
 }
 
-const RowContext = createContext<RowState>({ close: () => {}, focus: () => {}, setUnsaved: () => {} })
+const RowContext = createContext<RowState>({ close: () => {}, focus: () => {}, setUnsaved: () => {}, setWaiting: () => {} })
 
 /** For content of an open row that is not a RowForm or RowActions. */
 export function useSettingRow(): RowState {
@@ -68,7 +71,8 @@ export interface SettingRowProps {
   children?: () => ReactNode
   /** Open without being asked, until the reader closes it. */
   startOpen?: boolean
-  /** Throw away what is inside on closing, for a password. Otherwise it is kept, out of view. */
+  /** Throw away what is inside on closing, for a password. Otherwise it is kept, out of view. A row
+   *  closed before the server answered keeps it once more: a refusal has to be there on opening. */
   forget?: boolean
 }
 
@@ -82,18 +86,28 @@ export function SettingRow({
   const [chosen, setChosen] = useState<boolean | null>(null)
   const [seen, setSeen] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
+  const [kept, setKept] = useState(!forget)
+  const waiting = useRef(false)
 
   const loading = value === undefined && failed === undefined
   const opens = to === undefined && (children !== undefined || failed !== undefined)
   const open = opens && (chosen ?? startOpen)
   if (open && !seen) setSeen(true)
 
-  const focus = useCallback(() => { button.current?.focus() }, [])
-  const close = useCallback(() => {
-    setChosen(false)
-    button.current?.focus()
+  const focus = useCallback(() => {
+    const at = document.activeElement
+    if (at === null || at === document.body || button.current?.closest('.setting-row')?.contains(at)) button.current?.focus()
   }, [])
-  const row = useMemo(() => ({ close, focus, setUnsaved }), [close, focus])
+  const shut = useCallback(() => {
+    setKept(!forget || waiting.current)
+    setChosen(false)
+  }, [forget])
+  const close = useCallback(() => {
+    shut()
+    button.current?.focus()
+  }, [shut])
+  const setWaiting = useCallback((is: boolean) => { waiting.current = is }, [])
+  const row = useMemo(() => ({ close, focus, setUnsaved, setWaiting }), [close, focus, setWaiting])
 
   useHashArrival(id, !loading, () => setChosen(true))
 
@@ -114,7 +128,7 @@ export function SettingRow({
     </>
   )
   const Heading = level === 2 ? 'h2' : 'h3'
-  const keep = seen && (open || !forget)
+  const keep = seen && (open || kept)
 
   return (
     <li className="setting-row" id={id} data-lead={lead !== undefined || undefined} data-muted={muted || undefined}>
@@ -128,7 +142,7 @@ export function SettingRow({
         <>
           <Heading>
             <button type="button" className="setting-row-head" ref={button} aria-labelledby={labelled}
-              aria-expanded={open} aria-controls={`${ids}body`} onClick={() => setChosen(!open)}>
+              aria-expanded={open} aria-controls={`${ids}body`} onClick={() => { if (open) shut(); else setChosen(true) }}>
               {line}<span className="setting-row-sign"><Icon name="chevronDown" /></span>
             </button>
           </Heading>
@@ -179,7 +193,9 @@ function TryAgain({ failed }: { failed: FailedRead }) {
  * The form in an open row: its fields, a refusal under them, Save and Cancel.
  *
  * `changed` says that the fields differ from what is stored. It turns Save on, and a row closed
- * meanwhile says "Not saved". Cancel closes the row; `onCancel` puts the fields back.
+ * meanwhile says "Not saved". Cancel closes the row; `onCancel` puts the fields back. The fields
+ * stay open to typing during a save, so once it went well, let go of a draft only when it still is
+ * what was sent.
  */
 export function RowForm({ changed, valid = true, saving, saved, refusal, saveLabel, savedText, onSave, onCancel, children }: {
   changed: boolean
@@ -196,11 +212,15 @@ export function RowForm({ changed, valid = true, saving, saved, refusal, saveLab
   children: ReactNode
 }) {
   const { t } = useTranslation()
-  const { close, setUnsaved } = useSettingRow()
+  const { close, setUnsaved, setWaiting } = useSettingRow()
   useEffect(() => {
     setUnsaved(changed)
     return () => setUnsaved(false)
   }, [changed, setUnsaved])
+  useEffect(() => {
+    setWaiting(saving)
+    return () => setWaiting(false)
+  }, [saving, setWaiting])
 
   const off = !changed || !valid || saving
   return (
@@ -236,7 +256,7 @@ export interface RowAction {
 /** The buttons in an open row that do something at once, or after a question. */
 export function RowActions({ actions }: { actions: readonly RowAction[] }) {
   const { t } = useTranslation()
-  const { focus } = useSettingRow()
+  const { focus, setWaiting } = useSettingRow()
   const ids = useId()
   const [asking, setAsking] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
@@ -249,6 +269,7 @@ export function RowActions({ actions }: { actions: readonly RowAction[] }) {
     const done = action.run()
     if (done === undefined) return
     setRunning(true)
+    setWaiting(true)
     setRefusal(null)
     done.then(() => {
       setAsking(null)
@@ -256,7 +277,10 @@ export function RowActions({ actions }: { actions: readonly RowAction[] }) {
       focus()
     }, (error: unknown) => {
       setRefusal(t('settings.row.failed', { reason: error instanceof Error ? error.message : String(error) }))
-    }).finally(() => setRunning(false))
+    }).finally(() => {
+      setRunning(false)
+      setWaiting(false)
+    })
   }
 
   const refused = refusal !== null && <p className="field-error" role="alert">{refusal}</p>

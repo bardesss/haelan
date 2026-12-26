@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { navigate } from '../src/router.js'
 import { placeOfOldTab } from '../src/pages/Settings.js'
 import { APP_VERSION, updateState } from '../src/pages/settings/project.js'
-import { answers, member, openSettings } from './settingsPage.js'
+import { answers, held, member, openSettings } from './settingsPage.js'
 
 const MEMBER = { personId: 'p-robin', displayName: 'Robin', username: 'robin', isAdmin: false }
 const out = { 'GET /api/settings/update': { enabled: true, latest: '99.0.0', checkedAtMs: 1, reachable: true } }
@@ -40,11 +40,13 @@ describe('the settings page', () => {
     expect(page.sent.map(({ call }) => call)).toEqual(['GET /api/settings/update'])
   })
 
-  it('has every row name while the reads are still open', async () => {
+  it('has every card and row name while the reads are still open, with the values empty', async () => {
     const server = answers()
-    for (const call of Object.keys(server)) if (call.startsWith('GET /api/settings')) server[call] = { refuse: 'no', status: 500 }
-    const page = await openSettings({ server })
+    for (const call of Object.keys(server)) server[call] = held().answer
+    const page = await openSettings({ server, settle: false })
+    expect(page.cards()).toEqual(['You', 'Household', 'This server'])
     expect(page.names('server')).toHaveLength(6)
+    expect(page.value('Backups')).toBe('\u00a0')
   })
 })
 
@@ -101,9 +103,13 @@ describe('an address from when the page had tabs', () => {
     expect(placeOfOldTab('/settings?x=1', '#backups', true)).toBeNull()
   })
 
-  it('goes to its card, once that card has its people', async () => {
+  it('goes to its card, once the card above it has its people', async () => {
     const seen = arrivals()
-    await openSettings({ at: '/settings?tab=instance' })
+    const list = held()
+    const page = await openSettings({ at: '/settings?tab=instance', server: { ...answers(), 'GET /api/members': list.answer }, settle: false })
+    expect(seen).toEqual([])
+    list.give({ items: [member({ displayName: 'Alex', isAdmin: true })] })
+    await page.beat()
     expect(seen).toEqual(['server'])
   })
 })

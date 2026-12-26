@@ -92,7 +92,8 @@ export function useInviteMember(): UseMutationResult<InviteResult, ApiError, { d
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<InviteResult>('POST', '/api/members', input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey() }),
+    // Not waited for, unlike the three below: the answer holds a link that is readable only now.
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: membersKey() }) },
   })
 }
 

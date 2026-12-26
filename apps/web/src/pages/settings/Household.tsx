@@ -23,16 +23,19 @@ import { shortDay, startOfLine } from './settingText.js'
 export function Household() {
   const session = useSession()
   const query = useMembers()
-  const inviteButton = useRef<HTMLButtonElement>(null)
+  const under = useRef<HTMLDivElement>(null)
   const [withdrawn, setWithdrawn] = useState<string | null>(null)
+  const [made, setMade] = useState<InviteResult | null>(null)
 
   const members = query.data?.items ?? []
   const isGone = members.some((member) => member.personId === withdrawn && member.state === 'expired')
-  // A withdrawn invite stays in the list as a row without a button, so the focus moves on.
+  // A withdrawn invite stays in the list as a row without a button, so the focus moves on, unless the
+  // reader already did.
   useEffect(() => {
     if (!isGone) return
     setWithdrawn(null)
-    inviteButton.current?.focus()
+    const at = document.activeElement
+    if (at === null || at === document.body) under.current?.querySelector<HTMLElement>('input, button')?.focus()
   }, [isGone])
 
   const failed = failedRead(query)
@@ -46,10 +49,14 @@ export function Household() {
       <SettingRows>
         {ordered.map((member) => (
           <PersonRow key={member.personId} member={member} isSelf={member.personId === self}
-            onWithdrawn={() => setWithdrawn(member.personId)} />
+            onWithdrawn={() => {
+              setWithdrawn(member.personId)
+              // Its link may still be in view, and no longer works.
+              setMade((now) => now?.personId === member.personId ? null : now)
+            }} />
         ))}
       </SettingRows>
-      <Invite alone={ordered.every((member) => member.personId === self)} button={inviteButton} />
+      <Invite alone={ordered.every((member) => member.personId === self)} made={made} setMade={setMade} under={under} />
     </>
   )
 }
@@ -107,13 +114,13 @@ function PersonActions({ member, onWithdrawn }: { member: MemberRow, onWithdrawn
   const [resetting, setResetting] = useState(false)
   const { accountId, inviteId, displayName: name } = member
 
-  const reset: RowAction = {
-    label: t('settings.members.reset'), run: () => setResetting(true),
-  }
+  // Two people's rows can be open at once, with the same buttons in them.
+  const named = (label: string) => ({ label, fullLabel: `${label}: ${name}` })
+  const reset: RowAction = { ...named(t('settings.members.reset')), run: () => setResetting(true) }
   const actions: RowAction[] = []
   if (member.state === 'invited' && inviteId !== null) {
     actions.push({
-      label: t('settings.household.withdraw'),
+      ...named(t('settings.household.withdraw')),
       run: () => revoke.mutateAsync({ inviteId }).then(onWithdrawn),
       ask: {
         title: t('settings.household.withdrawTitle', { name }),
@@ -124,7 +131,7 @@ function PersonActions({ member, onWithdrawn }: { member: MemberRow, onWithdrawn
   }
   if (member.state === 'active' && accountId !== null) {
     actions.push(reset, {
-      label: t('settings.members.suspend'),
+      ...named(t('settings.members.suspend')),
       run: () => disable.mutateAsync({ accountId }),
       ask: {
         title: t('settings.household.suspendTitle', { name }),
@@ -134,7 +141,7 @@ function PersonActions({ member, onWithdrawn }: { member: MemberRow, onWithdrawn
     })
   }
   if (member.state === 'disabled' && accountId !== null) {
-    actions.push({ label: t('settings.members.restore'), run: () => enable.mutateAsync({ accountId }) }, reset)
+    actions.push({ ...named(t('settings.members.restore')), run: () => enable.mutateAsync({ accountId }) }, reset)
   }
 
   return (
@@ -164,7 +171,7 @@ function ResetPassword({ accountId, name }: { accountId: string, name: string })
     <RowForm changed={password !== ''} saving={reset.isPending} saved={reset.isSuccess}
       saveLabel={t('settings.members.resetSubmit')} savedText={t('settings.members.resetDone', { name })}
       refusal={reset.error?.message}
-      onSave={() => reset.mutate({ accountId, password }, { onSuccess: () => setPassword('') })}
+      onSave={() => reset.mutate({ accountId, password }, { onSuccess: () => setPassword((now) => now === password ? '' : now) })}
       onCancel={() => setPassword('')}>
       <label className="field">
         <span className="label">{t('settings.members.resetLabel', { name })}</span>
@@ -178,30 +185,36 @@ function ResetPassword({ accountId, name }: { accountId: string, name: string })
 
 /** The button under the list, then the form, then the link. The link is readable this one time: the
  *  server keeps only a hash of it, so it stays until the reader says it is copied. */
-function Invite({ alone, button }: { alone: boolean, button: RefObject<HTMLButtonElement | null> }) {
+function Invite({ alone, made, setMade, under }: {
+  alone: boolean
+  made: InviteResult | null
+  setMade: (made: InviteResult | null) => void
+  under: RefObject<HTMLDivElement | null>
+}) {
   const { t, i18n } = useTranslation()
+  const session = useSession()
   const invite = useInviteMember()
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
-  const [made, setMade] = useState<InviteResult | null>(null)
-  const link = useRef<HTMLDivElement>(null)
   const back = useRef(false)
 
-  useEffect(() => { if (made !== null) link.current?.querySelector('button')?.focus() }, [made])
+  useEffect(() => { if (made !== null) under.current?.querySelector('button')?.focus() }, [made, under])
   useEffect(() => {
     if (asking || made !== null || !back.current) return
     back.current = false
-    button.current?.focus()
-  }, [asking, made, button])
+    under.current?.querySelector('button')?.focus()
+  }, [asking, made, under])
 
   if (made !== null) {
     return (
-      <div className="setting-under" ref={link}>
+      <div className="setting-under" ref={under}>
         <CopyField label={t('settings.members.linkTitle')} value={`${window.location.origin}/invite/${made.token}`} />
         <p className="field-hint">{t('settings.members.linkOnce')}</p>
         <p className="field-hint">
           {t('settings.members.expiresOn', {
-            date: new Date(made.expiresAtMs).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }),
+            date: new Date(made.expiresAtMs).toLocaleString(i18n.language, {
+              dateStyle: 'medium', timeStyle: 'short', timeZone: session.data?.effectiveTimezone,
+            }),
           })}
         </p>
         <div className="form-actions">
@@ -214,7 +227,7 @@ function Invite({ alone, button }: { alone: boolean, button: RefObject<HTMLButto
   }
   if (asking) {
     return (
-      <div className="setting-under">
+      <div className="setting-under" ref={under}>
         <RowForm changed={name.trim() !== ''} saving={invite.isPending} saved={false}
           saveLabel={t('settings.members.create')}
           refusal={invite.error?.message}
@@ -232,9 +245,9 @@ function Invite({ alone, button }: { alone: boolean, button: RefObject<HTMLButto
     )
   }
   return (
-    <div className="setting-under">
+    <div className="setting-under" ref={under}>
       {alone && <p className="field-hint">{t('settings.household.alone')}</p>}
-      <button type="button" className="button" ref={button} onClick={() => setAsking(true)}>{t('settings.members.invite')}</button>
+      <button type="button" className="button" onClick={() => setAsking(true)}>{t('settings.members.invite')}</button>
     </div>
   )
 }

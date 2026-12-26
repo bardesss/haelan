@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest'
 import type { MemberRow } from '../src/data/useMembers.js'
-import { DAY, HOUR, answers, member, openSettings } from './settingsPage.js'
+import { DAY, HOUR, answers, held, member, openSettings } from './settingsPage.js'
 
 const ALEX = member({ displayName: 'Alex', isAdmin: true })
 const withPeople = (...items: MemberRow[]): ReturnType<typeof answers> => ({ ...answers(), 'GET /api/members': { items: [ALEX, ...items] } })
@@ -51,12 +51,16 @@ describe('Household', () => {
   for (const [state, expected] of buttons) {
     it(`offers what can be done for somebody ${state}`, async () => {
       const page = await openSettings({ server: withPeople(member({ displayName: 'Robin', state })) })
+      // Never a password form by itself, and none at all for somebody without an account.
+      expect(page.container.querySelector('input[type=password]')).toBeNull()
       if (expected === null) {
         expect(page.row('Robin').querySelector('button')).toBeNull()
         return
       }
       await page.open('Robin')
       expect(page.buttons('Robin')).toEqual(expected)
+      expect([...page.body('Robin').querySelectorAll('button')].map((one) => one.getAttribute('aria-label')))
+        .toEqual(expected.map((label) => `${label}: Robin`))
       expect(page.container.querySelector('input[type=password]')).toBeNull()
     })
   }
@@ -159,6 +163,72 @@ describe('Household', () => {
     expect(card.querySelector('.copy-value')).toBeNull()
     expect(document.activeElement).toBe(page.button('Invite someone'))
     expect(card.textContent).not.toContain('Someone you invite')
+  })
+
+  it('shows the link before the list is read again, and takes it away with the invite', async () => {
+    const server = answers()
+    const list = held()
+    server['POST /api/members'] = () => {
+      server['GET /api/members'] = list.answer
+      return { personId: 'p-noor', inviteId: 'i-noor', token: 'tok', expiresAtMs: now + 7 * DAY }
+    }
+    const page = await openSettings({ server, settle: false })
+    await page.press(page.button('Invite someone'))
+    const card = page.container.querySelector('#household')!
+    await page.type(card.querySelector('input')!, 'Noor')
+    await page.press(page.button('Create invite'))
+    expect(card.querySelector('.copy-value')).not.toBeNull()
+
+    list.give({ items: [ALEX, member({ displayName: 'Noor', state: 'invited' })] })
+    await page.beat()
+    server['DELETE /api/members/invites/i-noor'] = () => {
+      server['GET /api/members'] = { items: [ALEX, member({ displayName: 'Noor', state: 'expired' })] }
+      return undefined
+    }
+    await page.open('Noor')
+    await page.press(page.button('Withdraw invite'))
+    await page.press(page.button('Withdraw invite'))
+    expect(card.querySelector('.copy-value')).toBeNull()
+    expect(document.activeElement).toBe(page.button('Invite someone'))
+  })
+
+  it('keeps a refusal for a row that was closed before the answer', async () => {
+    const answer = held()
+    const page = await openSettings({
+      server: { ...withPeople(member({ displayName: 'Robin' })), 'POST /api/members/a-robin/disable': answer.answer }, settle: false,
+    })
+    await page.open('Robin')
+    await page.press(page.button('Suspend'))
+    await page.press(page.button('Suspend Robin'))
+    await page.open('Robin')
+    answer.give({ refuse: 'admin only', status: 403 })
+    await page.beat()
+    await page.open('Robin')
+    expect(page.alert()).toBe('That did not work: admin only')
+    await page.open('Robin')
+    await page.open('Robin')
+    expect(page.alert()).toBeUndefined()
+  })
+
+  it('leaves the focus in a field the reader went to meanwhile', async () => {
+    const answer = held()
+    const page = await openSettings({
+      server: { ...withPeople(member({ displayName: 'Robin', state: 'disabled' })), 'POST /api/members/a-robin/enable': answer.answer }, settle: false,
+    })
+    await page.open('Robin')
+    await page.press(page.button('Restore'))
+    await page.open('Address')
+    const field = page.body('Address').querySelector('input')!
+    field.focus()
+    answer.give({ state: 'active' })
+    await page.beat()
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('says of an opened person that they never signed in', async () => {
+    const page = await openSettings({ server: withPeople(member({ displayName: 'Robin' })) })
+    await page.open('Robin')
+    expect(page.body('Robin').textContent).toContain('robin · never signed in')
   })
 
   it('says so when the list did not load, with Try again, and the other card works', async () => {

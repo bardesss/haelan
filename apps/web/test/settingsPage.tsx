@@ -64,9 +64,18 @@ export function answers(): Record<string, Answer> {
 
 export interface Sent { call: string, body: Record<string, unknown> | undefined }
 
+/** An answer that comes when the test says so. */
+export function held() {
+  let give!: (answer: unknown) => void
+  const answer = new Promise<unknown>((done) => { give = done })
+  return { answer: () => answer, give }
+}
+
 /** The whole page as `session` sees it, on a server that gives `server`. */
-export async function openSettings({ session = {}, server = answers(), lng = 'en', at = '/settings' }: {
+export async function openSettings({ session = {}, server = answers(), lng = 'en', at = '/settings', settle = true }: {
   session?: Partial<Session>, server?: Record<string, Answer>, lng?: string, at?: string
+  /** False for a page some of whose answers are still under way (`held`). */
+  settle?: boolean
 } = {}) {
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -81,7 +90,7 @@ export async function openSettings({ session = {}, server = answers(), lng = 'en
     sent.push({ call, body })
     if (!(call in server)) throw new Error(`no answer for ${call}`)
     const given = server[call]
-    const answer = typeof given === 'function' ? (given as (body: unknown) => unknown)(body) : given
+    const answer = typeof given === 'function' ? await (given as (body: unknown) => unknown)(body) : given
     const refusal = answer as Refusal | undefined
     return refusal?.refuse !== undefined
       ? new Response(JSON.stringify({ error: { kind: 'config', code: 'config', message: refusal.refuse } }), { status: refusal.status ?? 400 })
@@ -97,7 +106,9 @@ export async function openSettings({ session = {}, server = answers(), lng = 'en
   act(() => {
     root.render(<QueryClientProvider client={client}><I18nProvider lng={lng}><Settings /></I18nProvider></QueryClientProvider>)
   })
-  await atRest(client)
+  const beat = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((done) => { setTimeout(done, 0) }) })
+  const rest = () => (settle ? atRest(client) : beat())
+  await rest()
 
   const rows = (): HTMLElement[] => [...container.querySelectorAll<HTMLElement>('.setting-row')]
   const row = (name: string): HTMLElement => {
@@ -113,10 +124,10 @@ export async function openSettings({ session = {}, server = answers(), lng = 'en
   }
   const press = async (element: HTMLElement): Promise<void> => {
     act(() => { element.click() })
-    await atRest(client)
+    await rest()
   }
   return {
-    container, client, sent, row, head, button, press,
+    container, client, sent, beat, row, head, button, press,
     writes: () => sent.filter(({ call }) => !call.startsWith('GET ')),
     cards: () => [...container.querySelectorAll('.card > .label')].map((one) => one.textContent),
     names: (card: string) => [...container.querySelectorAll(`#${card} .setting-row-name > span:first-child`)].map((one) => one.textContent),
@@ -130,7 +141,7 @@ export async function openSettings({ session = {}, server = answers(), lng = 'en
     type: async (input: HTMLInputElement, text: string) => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
       act(() => { input.dispatchEvent(new Event('input', { bubbles: true })) })
-      await atRest(client)
+      await rest()
     },
   }
 }

@@ -84,7 +84,7 @@ export function McpTokens() {
                 <code className="copy-value">{endpoint}</code>
                 <button type="button" className="button"
                   onClick={() => { void navigator.clipboard.writeText(endpoint) }}>
-                  {t('settings.members.copy')}
+                  {t('setup.copyField.copy')}
                 </button>
               </div>
             )}
@@ -93,7 +93,7 @@ export function McpTokens() {
             <code className="copy-value">{justMinted.secret}</code>
             <button type="button" className="button"
               onClick={() => { void navigator.clipboard.writeText(justMinted.secret) }}>
-              {t('settings.members.copy')}
+              {t('setup.copyField.copy')}
             </button>
           </div>
           <p className="field-hint">{t('settings.mcp.secretHint')}</p>

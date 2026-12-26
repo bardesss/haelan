@@ -419,8 +419,8 @@ back: `?range=week&on=2026-09-06`.
 ## Backups, and restoring one
 
 An instance takes a compacted copy of its database once a day into `backups/` inside the data
-directory, keeps the newest seven, and does it while the app is running. Settings, under Database
-maintenance, changes how many are kept and how many hours pass between them, and setting the count
+directory, keeps the newest seven, and does it while the app is running. Settings, under This
+server, Backups, changes how many are kept and how many hours pass between them, and setting the count
 to `0` turns backups off for an operator who backs the volume up by other means. The same screen
 shows when the last one was taken, can take one now, and can download the most recent one through
 the browser, for a household whose instance is not on the machine they are sitting at.

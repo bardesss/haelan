@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import type { VacuumDeclineReason } from '../src/data/useMaintenance.js'
 import { APP_VERSION } from '../src/pages/settings/project.js'
-import { DAY, answers, maintenance, openSettings, rebuilt } from './settingsPage.js'
+import { DAY, answers, held, maintenance, openSettings, rebuilt } from './settingsPage.js'
 
 const update = (over: object) => ({ 'GET /api/settings/update': { enabled: true, latest: null, checkedAtMs: null, reachable: true, ...over } })
 const kept = (over: Parameters<typeof maintenance>[0]) => ({ 'GET /api/settings/maintenance': maintenance(over) })
@@ -94,7 +94,39 @@ describe('Address', () => {
   })
 })
 
+describe('what is typed during a save', () => {
+  it('stays, and can be saved after it', async () => {
+    const answer = held()
+    const page = await openSettings({ server: { ...answers(), 'PUT /api/settings/instance-url': answer.answer }, settle: false })
+    await page.open('Address')
+    const input = page.body('Address').querySelector('input')!
+    await page.type(input, 'https://new.example.com')
+    await page.press(page.button('Save address'))
+    await page.type(input, 'https://newer.example.com')
+    answer.give({ baseUrl: 'https://new.example.com', redirectUri: 'https://new.example.com/oauth/callback' })
+    await page.beat()
+    expect(page.value('Address')).toBe('https://new.example.com')
+    expect(input.value).toBe('https://newer.example.com')
+    expect(page.button('Save address').getAttribute('aria-disabled')).toBeNull()
+  })
+})
+
 describe('Backups', () => {
+  it('shows why the numbers were refused, keeps both, and says Not saved once closed', async () => {
+    const page = await openSettings({
+      server: { ...answers(), 'PUT /api/settings/maintenance/backup-policy': { refuse: 'at most 365' } },
+    })
+    await page.open('Backups')
+    const [keep, hours] = [...page.body('Backups').querySelectorAll('input')]
+    await page.type(keep!, '400')
+    await page.type(hours!, '12')
+    await page.press(page.button('Save backup schedule'))
+    expect(page.alert()).toContain('at most 365')
+    expect([keep!.value, hours!.value]).toEqual(['400', '12'])
+    await page.open('Backups')
+    expect(page.value('Backups')).toBe('Not saved')
+  })
+
   it('saves both numbers together, and says that 0 turns them off before that', async () => {
     const server: ReturnType<typeof answers> = { ...answers() }
     server['PUT /api/settings/maintenance/backup-policy'] = (body: unknown) => {
@@ -177,6 +209,21 @@ describe('Storage', () => {
       expect(page.body('Storage').querySelector('.field-error')).toBeNull()
     })
   }
+
+  it('keeps the button and the reason when the disk turns out too full', async () => {
+    const server: ReturnType<typeof answers> = { ...answers() }
+    server['POST /api/settings/maintenance/reclaim'] = () => {
+      server['GET /api/settings/maintenance'] = maintenance({ vacuumBlocked: true })
+      return { ran: false, reason: 'not_enough_disk' }
+    }
+    const page = await openSettings({ server })
+    await page.open('Storage')
+    const button = page.button('Free up space')
+    button.focus()
+    await page.press(button)
+    expect(page.body('Storage').querySelector('[role=status]')!.textContent).toContain('There is not enough free disk')
+    expect(document.activeElement).toBe(button)
+  })
 
   it('has no button when the disk is too full for it', async () => {
     const page = await openSettings({ server: { ...answers(), ...kept({ vacuumBlocked: true }) } })
