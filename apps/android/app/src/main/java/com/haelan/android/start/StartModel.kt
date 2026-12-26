@@ -89,7 +89,7 @@ class StartModel(app: Application) : AndroidViewModel(app) {
         // still new the next time.
         val newHere = !WebData.isOf(before, result.personId)
         val phone = if (newHere) usesPhone(server, result.cookie) else null
-        val next = stepAfterSignIn(newHere, phone, if (newHere && phone != false) granted() else null)
+        val next = stepAfterSignIn(newHere, phone, if (newHere && phone != false) allowedNow { PermissionState(app).granted() } else null)
         if (WebData.changesHands(before, server, result.personId)) {
             // The stored pages, and what the website's pages left, were somebody else's. They go
             // before the session is saved, so nothing of it is ever drawn for this person.
@@ -102,16 +102,6 @@ class StartModel(app: Application) : AndroidViewModel(app) {
         // Here, where every sign-in passes: the screens after this one may never be finished.
         SyncSchedule.enqueue(app)
         step = next
-    }
-
-    /** What Health Connect allows, or null when it is not there or does not answer. Connecting the phone meets it again. */
-    private suspend fun granted(): Set<String>? = try {
-        PermissionState(getApplication<Application>()).granted()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "Health Connect did not say what it allows: $e")
-        null
     }
 
     /** As at sign-out: what cannot be deleted is kept by server and person, and shown to nobody else. */

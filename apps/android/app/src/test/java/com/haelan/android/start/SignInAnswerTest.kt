@@ -6,12 +6,14 @@ import com.haelan.android.SyncEngine
 import com.haelan.android.SyncTypes
 import com.haelan.android.TestInstance
 import com.haelan.android.sync.PermissionState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.net.UnknownHostException
 
@@ -99,6 +101,21 @@ class SignInAnswerTest {
     fun `with everything allowed there is nothing to ask`() {
         assertEquals(StartStep.FIRST_SYNC, stepAfterSignIn(newHere = true, usesPhone = true, granted = all))
         assertEquals(StartStep.CONNECT, stepAfterSignIn(newHere = true, usesPhone = true, granted = all - steps))
+    }
+
+    @Test
+    fun `a Health Connect that throws leads to connecting the phone, not to a crash`() = runBlocking {
+        val logged = mutableListOf<String>()
+        val granted = allowedNow(logged::add) { throw SecurityException("the provider is updating") }
+        assertNull(granted)
+        assertEquals(1, logged.size)
+        assertEquals(StartStep.CONNECT, stepAfterSignIn(newHere = true, usesPhone = true, granted = granted))
+        assertEquals(all, allowedNow(logged::add) { all })
+    }
+
+    @Test
+    fun `leaving while Health Connect is asked is not taken for its answer`() {
+        assertThrows(CancellationException::class.java) { runBlocking { allowedNow({}) { throw CancellationException("gone") } } }
     }
 
     @Test

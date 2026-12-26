@@ -137,6 +137,22 @@ class SignInTest : DrawnScreen() {
     }
 
     @Test
+    fun aSessionThatEndsBeforeTheDashboardSaysWhySignInIsBack() {
+        me = """{"username":"robin","usesPhone":true}"""
+        val screen = signIn()
+        await("connecting the phone") { find("Connect your phone") }
+        // As a sync does that meets a 401 while another app is in front.
+        SessionStore.clearSession(SessionStore.prefs(context))
+        val again = instrumentation.addMonitor(SignInActivity::class.java.name, null, false)
+        instrumentation.runOnMainSync(screen::recreate)
+        screens += checkNotNull(again.waitForActivityWithTimeout(20_000)) { "the screen did not come back" }
+        instrumentation.removeMonitor(again)
+        await("why") { find("Your session ended. Sign in again to go on where you were.") }
+        assertEquals(listOf(instance.address, "robin"), fields().take(2).map { it.text.toString() })
+        assertEquals(0, app.hits)
+    }
+
+    @Test
     fun aRefusedPasswordIsToBeTypedAgainAndNothingElse() {
         login = "401 Unauthorized"
         signIn()
