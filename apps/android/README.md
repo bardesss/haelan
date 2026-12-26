@@ -15,17 +15,17 @@ Connect, the sync and sign-out.
 ## Build
 
 A fresh clone is enough: JDK 17 (the JBR inside Android Studio works), the Android SDK, and Node
-with `pnpm` at the repository root for the token palette. Android Studio opens this directory as
+with `pnpm` at the repository root for the token palette and sizes. Android Studio opens this directory as
 a Gradle project, and nothing here needs the IDE.
 
 ```
 pnpm install                                 # repository root, once per clone
-pnpm --filter @haelan/tokens build:android   # the palette, into app/build/haelan-tokens
+pnpm --filter @haelan/tokens build:android   # palette and sizes, into app/build/haelan-tokens
 cd apps/android
 ./gradlew assembleDebug                      # gradlew.bat on Windows
 ```
 
-The palette step is mandatory: the build fails with the command to run when the generated
+The token step is mandatory: the build fails with the command to run when the generated
 resources are missing, because an Android build must not need a Node toolchain. With no
 machine-local SDK path, point `JAVA_HOME` at the Studio JBR and `ANDROID_HOME` at the SDK, or
 write `sdk.dir` into `local.properties`, which is git-ignored.
