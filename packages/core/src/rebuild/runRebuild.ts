@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Database, DbOrTx } from '../db/open.ts'
 import { checkpointTruncate } from '../db/open.ts'
 import {
-  companionRecordSamples, daily, samples, sessions, sources, sourceAliases, sourcePriority, sourcePanelVisibility,
+  companionRecordSamples, daily, samples, sessions, sources, sourceAliases, sourcePriority, sourcePanelVisibility, sourceUngrouped,
 } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { MAPPING_VERSION } from '../api/version.ts'
@@ -498,6 +498,12 @@ export function dropUnreferencedSources(
   tx.delete(sourcePanelVisibility).where(and(
     eq(sourcePanelVisibility.personId, personId),
     inArray(sourcePanelVisibility.sourceId, stale),
+  )).run()
+
+  // The same for a source that was taken out of its group.
+  tx.delete(sourceUngrouped).where(and(
+    eq(sourceUngrouped.personId, personId),
+    inArray(sourceUngrouped.sourceId, stale),
   )).run()
 
   // A link must not outlive the source it names, rows or no rows. The source's ref is a rowid that

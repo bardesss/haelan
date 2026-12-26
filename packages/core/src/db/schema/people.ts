@@ -157,3 +157,12 @@ export const sourcePanelVisibility = sqliteTable('source_panel_visibility', {
   visible: integer('visible', { mode: 'boolean' }).notNull(),
   updatedAtMs: integer('updated_at_ms').notNull(),
 }, (t) => [primaryKey({ columns: [t.personId, t.sourceId] })])
+
+// Per person, the sources they took out of the group the names put them in (api/sourceGroups.ts).
+// The groups themselves are worked out on every read and stored nowhere; this is the one part of
+// them a person decided. Its own table for the reason source_aliases is.
+export const sourceUngrouped = sqliteTable('source_ungrouped', {
+  personId: text('person_id').notNull().references(() => people.id),
+  sourceId: text('source_id').notNull().references(() => sources.id),
+  updatedAtMs: integer('updated_at_ms').notNull(),
+}, (t) => [primaryKey({ columns: [t.personId, t.sourceId] })])

@@ -7,6 +7,7 @@ import { DeriveQueue } from './store/deriveQueue.ts'
 import { SourcePriorityStore } from './store/sourcePriority.ts'
 import { SourceAliasStore } from './store/sourceAliases.ts'
 import { SourceVisibilityStore } from './store/sourceVisibility.ts'
+import { SourceGroupStore } from './store/sourceGroups.ts'
 import { ExcludedDataTypeStore } from './store/excludedDataTypes.ts'
 import { OverrideStore } from './store/overrides.ts'
 import { SettingsStore } from './store/settings.ts'
@@ -28,6 +29,7 @@ export interface Instance {
   sourcePriority: SourcePriorityStore
   sourceAliases: SourceAliasStore
   sourceVisibility: SourceVisibilityStore
+  sourceGroups: SourceGroupStore
   excludedDataTypes: ExcludedDataTypeStore
   overrides: OverrideStore
   notes: NoteStore
@@ -63,6 +65,7 @@ export function openHaelan(dir: string, env: NodeJS.ProcessEnv = process.env): I
       sourcePriority: new SourcePriorityStore(db, deriveQueue),
       sourceAliases: new SourceAliasStore(db),
       sourceVisibility: new SourceVisibilityStore(db),
+      sourceGroups: new SourceGroupStore(db),
       excludedDataTypes: new ExcludedDataTypeStore(db),
       overrides: new OverrideStore(db, deriveQueue),
       notes: new NoteStore(db),
