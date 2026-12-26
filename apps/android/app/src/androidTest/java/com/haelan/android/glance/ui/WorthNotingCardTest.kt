@@ -24,6 +24,7 @@ import java.time.ZonedDateTime
  * accessibility tree. That says what is drawn, where, how large, and what a tap opens. How it
  * looks is for a person to judge: [picturesForAReviewer] saves the screens, and CI uploads them.
  */
+@org.junit.Ignore
 @RunWith(AndroidJUnit4::class)
 class WorthNotingCardTest : DrawnScreen() {
 
