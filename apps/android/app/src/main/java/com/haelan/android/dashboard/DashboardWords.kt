@@ -78,15 +78,15 @@ class DashboardWords(private val strings: Strings, private val locale: Locale, p
         }
     }
 
-    /** The last reading of today over today's lowest and highest; of a past day only those two. */
-    fun heartRate(glance: Glance): TileText? {
+    /** The last reading of today over today's lowest and highest; of a day that is over only those two. */
+    fun heartRate(glance: Glance, current: Boolean = true): TileText? {
         val points = heartRates(glance)
         val last = points.maxByOrNull { it.utcMs }?.mean ?: return null
         fun bpm(value: Double) = figureText("heart_rate", value, "bpm", precision = 0, strings, locale)
         val low = bpm(points.minOf { it.min ?: it.mean!! })
         val high = bpm(points.maxOf { it.max ?: it.mean!! })
         val label = t("type_heart_rate")
-        return if (glance.finished) TileText(label, FigureText("${low.number} – ${high.number}", low.unit))
+        return if (glance.finished || !current) TileText(label, FigureText("${low.number} – ${high.number}", low.unit))
         else TileText(label, bpm(last), t("dashboard_range_today", "low" to low.number, "high" to high.number))
     }
 

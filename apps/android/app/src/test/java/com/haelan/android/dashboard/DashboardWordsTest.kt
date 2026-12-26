@@ -98,6 +98,8 @@ class DashboardWordsTest {
         assertEquals(TileText("Heart rate", FigureText("66", "bpm"), "58 – 70 today"), english.heartRate(today))
         assertEquals("58 – 70 vandaag", dutch.heartRate(today)!!.detail)
         assertEquals(TileText("Heart rate", FigureText("58 – 70", "bpm")), english.heartRate(today.copy(finished = true)))
+        // Stored, and of a day that is over by now.
+        assertEquals(TileText("Heart rate", FigureText("58 – 70", "bpm")), english.heartRate(today, current = false))
         // One the person left out is not the last, nor the highest.
         val points = today.day.heartRate.points.let { it.dropLast(1) + it.last().copy(excluded = true) }
         val without = today.copy(day = today.day.copy(heartRate = today.day.heartRate.copy(points = points)))

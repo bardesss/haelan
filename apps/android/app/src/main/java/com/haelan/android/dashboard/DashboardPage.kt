@@ -77,9 +77,10 @@ internal fun PageContext.DashboardPage() {
         ) { day ->
             key(day) {
                 if (day == now) {
-                    Day(PageKey.GLANCE, glance, words, bodyAge, sides)
+                    Day(PageKey.GLANCE, glance, words, bodyAge, sides, current)
                 } else {
-                    PastDay(day, words, sides, inFront = day == shown) { problem -> insteadOf(problem, now)?.let(::show) }
+                    // On its way past an empty day, that day has no say in where the swipe ends.
+                    PastDay(day, words, sides, inFront = day == shown && goOnTo == null) { problem -> insteadOf(problem, now)?.let(::show) }
                 }
             }
         }
@@ -112,6 +113,8 @@ private fun PageContext.Day(
     words: DashboardWords,
     bodyAge: BodyAge?,
     sides: MutableMap<String, GlanceNav>,
+    /** False for a stored day that was today when it was fetched, and is over. */
+    current: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val shown = state.value
@@ -123,5 +126,5 @@ private fun PageContext.Day(
             if (key == PageKey.GLANCE) scope.launch { loader.refresh(BODY_AGE) }
         },
         zone,
-    ) { if (shown != null) DayFigures(shown, bodyAge, isToday = key == PageKey.GLANCE, words, zone, nav) }
+    ) { if (shown != null) DayFigures(shown, bodyAge, isToday = key == PageKey.GLANCE, current, words, zone, nav) }
 }

@@ -81,7 +81,15 @@ private const val STACK_FROM = 1.6f
 
 /** Everything the dashboard says of one day, each part a way to the page with more of it. */
 @Composable
-internal fun DayFigures(glance: Glance, bodyAge: BodyAge?, isToday: Boolean, words: DashboardWords, zone: ZoneId, nav: (AppRoute) -> Unit) {
+internal fun DayFigures(
+    glance: Glance,
+    bodyAge: BodyAge?,
+    isToday: Boolean,
+    current: Boolean,
+    words: DashboardWords,
+    zone: ZoneId,
+    nav: (AppRoute) -> Unit,
+) {
     if (holdsNoValue(glance)) return NothingYet(isToday, nav)
     // Today is a tab's own page, a past day that day of it.
     fun open(tab: AppTab, day: String = glance.today) =
@@ -101,7 +109,7 @@ internal fun DayFigures(glance: Glance, bodyAge: BodyAge?, isToday: Boolean, wor
                 when (tile) {
                     DashboardTile.SLEEP -> Night(glance, words, top = false, Modifier) { open(AppTab.SLEEP, it) }
                     DashboardTile.STEPS -> Steps(glance, words, top = false, Modifier) { open(AppTab.ACTIVITY) }
-                    DashboardTile.HEART_RATE -> HeartRate(glance, words, zone) { open(AppTab.ACTIVITY) }
+                    DashboardTile.HEART_RATE -> HeartRate(glance, current, words, zone) { open(AppTab.ACTIVITY) }
                     DashboardTile.ACTIVE -> words.active(glance)?.let {
                         WeekTile(it, glance.day.activeMinutes, active = true) { open(AppTab.ACTIVITY) }
                     }
@@ -201,8 +209,8 @@ private fun WeekTile(
 }
 
 @Composable
-private fun HeartRate(glance: Glance, words: DashboardWords, zone: ZoneId, onOpen: () -> Unit) {
-    val text = words.heartRate(glance) ?: return
+private fun HeartRate(glance: Glance, current: Boolean, words: DashboardWords, zone: ZoneId, onOpen: () -> Unit) {
+    val text = words.heartRate(glance, current) ?: return
     val heartRate = glance.day.heartRate
     val window = remember(glance, zone) { traceWindow(glance.today, glance.finished, zone, heartRate.offsetMinutes) }
     Tile(text.label, text.figure, onOpen = onOpen) {

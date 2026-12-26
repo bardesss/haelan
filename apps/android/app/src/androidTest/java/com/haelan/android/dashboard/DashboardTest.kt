@@ -180,6 +180,37 @@ class DashboardTest : ReadTexts() {
     }
 
     @Test
+    fun aSwipeForwardsPassesOverThemToo() {
+        // The day between has nothing, and the server names the one it was swiped from as the nearest.
+        val nav = JSONObject(past).apply { getJSONObject("nav").put("next", JSONObject.NULL) }.toString()
+        dashboard(server("glance" to today, "body-age" to bodyAge, "glance?day=2026-08-18" to nav))
+        press("Tuesday, August 18")
+        await("its steps") { find("9,000") }
+        swipe(toEarlier = false)
+        await("today") { find("Today") }
+        await("the steps of today") { find("4,000") }
+    }
+
+    @Test
+    fun aSwipeBeforeTheFirstDayStaysThere() {
+        val first = JSONObject(past).apply { getJSONObject("nav").put("previous", JSONObject.NULL) }.toString()
+        val pages = server("glance" to today, "body-age" to bodyAge, "glance?day=2026-08-18" to first)
+        val asked = CopyOnWriteArrayList<String>()
+        dashboard({ path ->
+            asked += path
+            if (path != "glance?day=2026-08-17") pages(path)
+            else InstanceClient.Outcome.Failed(InstanceClient.InstanceHttpException(400, """{"error":{"code":"invalid_day","message":"Too early"}}"""))
+        })
+        press("Tuesday, August 18")
+        await("its steps") { find("9,000") }
+        swipe(toEarlier = true)
+        await("the question about the day before") { asked.firstOrNull { it.endsWith("2026-08-17") } }
+        // Long enough for the swipe to come to rest and the page to go wherever it would.
+        Thread.sleep(2_000)
+        assertTrue("still the first day", find("Tue, Aug 18") != null && find("9,000") != null)
+    }
+
+    @Test
     fun anEmptyDayMakesWayForTheNearest() {
         dashboard(full)
         await("the steps of today") { find("4,000") }

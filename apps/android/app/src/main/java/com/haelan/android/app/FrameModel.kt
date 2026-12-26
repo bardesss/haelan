@@ -244,7 +244,8 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         val loader = mutableLoader.value
         viewModelScope.launch {
             // Cut short, it is done over at the next answer of the dashboard.
-            if (!Prefetch(loader).run(mainPages(glance.today)) && loader === mutableLoader.value) readAhead = null
+            val done = Prefetch(loader).run(mainPages(glance.today))
+            if (!done && loader === mutableLoader.value && readAhead == glance.today) readAhead = null
         }
     }
 
