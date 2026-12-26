@@ -3,9 +3,10 @@ import { afterAll, afterEach, describe, expect, test } from 'vitest'
 import * as fc from 'fast-check'
 import { eq } from 'drizzle-orm'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
-import { sourceAliases, sources } from '../src/db/schema/index.ts'
+import { sourceAliases, sourcePriority, sources } from '../src/db/schema/index.ts'
 import { SourceAliasStore } from '../src/store/sourceAliases.ts'
 import { SourceVisibilityStore } from '../src/store/sourceVisibility.ts'
+import { SourceGroupStore } from '../src/store/sourceGroups.ts'
 import { insertSample, openRebuildLab, readSamples, seedRebuildable } from '../src/testing/fixtures.ts'
 import type { Rebuildable } from '../src/testing/fixtures.ts'
 
@@ -313,5 +314,25 @@ describe('a source a rebuild drops takes its name with it', () => {
 
     expect(report.people[0]!.sourcesRemoved).toBe(1)
     expect(visibility.list(h.personId).has('stale')).toBe(false)
+  })
+
+  test('drops a taken-out source with the source, and keeps one that survives, with the stored order', () => {
+    h = seedRebuildable()
+    const survivingId = idFor(h.personId, 'FITBIT')
+    h.db.insert(sources).values([
+      { id: 'stale', personId: h.personId, externalId: 'OLD:phone', displayName: 'phone', kind: 'app', createdAtMs: 0 },
+      { id: survivingId, personId: h.personId, externalId: 'FITBIT', displayName: 'FITBIT', kind: 'app', createdAtMs: 0 },
+    ]).run()
+    const groups = new SourceGroupStore(h.db)
+    groups.takeOut({ personId: h.personId, sourceId: 'stale', nowMs: 0 })
+    groups.takeOut({ personId: h.personId, sourceId: survivingId, nowMs: 0 })
+    h.db.insert(sourcePriority).values({ personId: h.personId, metric: '*', sourceId: survivingId, rank: 0 }).run()
+
+    const report = runRebuild({ ...h.deps, nowMs: 1, force: true })
+
+    expect(report.people[0]!.sourcesRemoved).toBe(1)
+    expect(groups.takenOut(h.personId)).toEqual(new Set([survivingId]))
+    expect(h.db.select().from(sourcePriority).all().filter((r) => r.personId === h.personId))
+      .toEqual([{ personId: h.personId, metric: '*', sourceId: survivingId, rank: 0 }])
   })
 })

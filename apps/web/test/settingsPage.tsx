@@ -51,7 +51,7 @@ export function rebuilt(displayName: string, over: Partial<RebuildPersonState> =
 export function yourData(personId: string): Record<string, Answer> {
   return {
     [`GET /api/v1/p/${personId}/data-types`]: { items: [{ id: 'steps', tier: 'daily', excluded: false }] },
-    [`GET /api/v1/p/${personId}/sources`]: { items: [] },
+    [`GET /api/v1/p/${personId}/sources`]: { items: [], groups: [] },
     [`GET /api/v1/p/${personId}/source-priority`]: { configured: false, order: [] },
     [`GET /api/v1/p/${personId}/overrides`]: { items: [] },
     'GET /api/profile/mcp-tokens': { tokens: [] },

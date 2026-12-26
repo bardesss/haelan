@@ -9,7 +9,7 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { SourceNames } from '../src/pages/settings/SourceNames.js'
 import { sourceActivityKey } from '../src/data/useSourceNames.js'
-import type { NamedSourceWithActivity } from '../src/data/useSourceNames.js'
+import type { NamedSourceWithActivity, SourceGroupWithActivity } from '../src/data/useSourceNames.js'
 import { sourcePriorityKey } from '../src/data/useSourcePriority.js'
 import type { PriorityBody } from '../src/data/useSourcePriority.js'
 import { flush } from './flush.js'
@@ -47,6 +47,22 @@ const src = (id: string, over: Partial<NamedSourceWithActivity> = {}): NamedSour
 const orderOf = (ids: string[], configured = false): PriorityBody =>
   ({ configured, order: ids.map((sourceId) => ({ sourceId, configured })) })
 
+/** The group of these sources, the way the server puts it together. */
+const groupOf = (members: NamedSourceWithActivity[], over: Partial<SourceGroupWithActivity> = {}): SourceGroupWithActivity => {
+  const latest = [...members].sort((a, b) => (b.lastReportedDate ?? '').localeCompare(a.lastReportedDate ?? ''))[0]!
+  const named = members.find((s) => s.alias !== null)
+  const chosen = members.filter((s) => s.panelChoice !== null)
+  return {
+    key: `group ${members[0]!.id}`, name: named?.alias ?? members[0]!.name, alias: named?.alias ?? null,
+    defaultName: members[0]!.defaultName ?? null, sourceIds: members.map((s) => s.id), returnsTo: null,
+    reportingDates: latest.reportingDates, lastReportedDate: latest.lastReportedDate, status: latest.status,
+    reportingNow: members.some((s) => s.reportingNow), nameSourceId: (named ?? latest).id,
+    panelChoice: chosen.length === 0 ? null : chosen.some((s) => s.panelChoice), ...over,
+  }
+}
+/** What the server answers when a test passes no groups of its own: every source is one. */
+const alone = (items: NamedSourceWithActivity[]) => items.map((source) => groupOf([source]))
+
 interface Sent { method: string, path: string, body: unknown }
 
 /** Answers the way the server does, so what a write's own refetch brings back is the new state. */
@@ -54,8 +70,12 @@ function mount(items: NamedSourceWithActivity[], options: {
   order?: PriorityBody | 'fails', refuse?: { status: number, message: string }, hold?: boolean, lng?: string,
   /** Every read after the first answer fails. */
   readsFail?: boolean,
+  /** The groups as they stand for these sources, given the ids that were taken out. */
+  groups?: (items: NamedSourceWithActivity[], takenOut: string[]) => SourceGroupWithActivity[],
 } = {}): Sent[] {
   let sources = items
+  let takenOut: string[] = []
+  const listing = () => ({ items: sources, groups: (options.groups ?? alone)(sources, takenOut) })
   let priority = options.order === 'fails' ? null : options.order ?? orderOf(items.map((s) => s.id))
   const sent: Sent[] = []
   const json = (status: number, payload: unknown) =>
@@ -66,7 +86,7 @@ function mount(items: NamedSourceWithActivity[], options: {
     if (method === 'GET') {
       if (options.readsFail) return json(500, {})
       if (path.includes('/source-priority')) return priority === null ? json(500, {}) : json(200, priority)
-      return json(200, path.includes('/sources') ? { items: sources } : {})
+      return json(200, path.includes('/sources') ? listing() : {})
     }
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined
     sent.push({ method, path, body })
@@ -78,15 +98,21 @@ function mount(items: NamedSourceWithActivity[], options: {
       return json(200, priority)
     }
     const id = /\/sources\/([^/]+)\//.exec(path)![1]
-    const change = path.endsWith('/panel')
+    if (path.endsWith('/ungrouped')) {
+      takenOut = method === 'DELETE' ? takenOut.filter((one) => one !== id) : [...takenOut, id!]
+      return json(200, { ungrouped: method === 'PUT' })
+    }
+    const change = path.endsWith('/group-panel')
       ? { panelChoice: method === 'DELETE' ? null : body!['visible'] as boolean }
       : { alias: method === 'DELETE' ? null : body!['alias'] as string }
-    sources = sources.map((s) => (s.id === id ? { ...s, ...change } : s))
+    const changed = path.endsWith('/group-panel')
+      ? listing().groups.find((group) => group.sourceIds.includes(id!))!.sourceIds : [id]
+    sources = sources.map((s) => (changed.includes(s.id) ? { ...s, ...change } : s))
     return json(200, {})
   })
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), SESSION)
-  client.setQueryData(sourceActivityKey('p1'), { items })
+  client.setQueryData(sourceActivityKey('p1'), listing())
   if (priority !== null) client.setQueryData(sourcePriorityKey('p1'), priority)
   act(() => {
     root.render(
@@ -285,7 +311,7 @@ describe('changing the order', () => {
     await settle()
     press(opened, 'Move up')
     await settle()
-    expect(bodies).toEqual([{ sourceIds: ['B', 'A'] }, { sourceIds: ['B', 'A', 'C'] }])
+    expect(bodies).toEqual([{ sourceIds: ['B', 'A'] }, { sourceIds: ['B', 'C', 'A'] }])
   })
 
   it('offers the default order only once an order was chosen, and moves the focus to the list', async () => {
@@ -370,7 +396,7 @@ describe('showing a source in the status panel', () => {
     type(field(opened), 'Typed')
     act(() => { box(opened).click() })
     await settle()
-    expect(sent).toEqual([{ method: 'PUT', path: '/api/v1/p/p1/sources/Watch/panel', body: { visible: false } }])
+    expect(sent).toEqual([{ method: 'PUT', path: '/api/v1/p/p1/sources/Watch/group-panel', body: { visible: false } }])
     expect(box(opened).checked).toBe(false)
     expect(field(opened).value).toBe('Typed')
     expect(box(opened).getAttribute('aria-label')).toBe('Show in status panel: Watch')
@@ -382,7 +408,7 @@ describe('showing a source in the status panel', () => {
     expect(button(opened, 'Back to automatic')!.getAttribute('aria-label')).toBe('Back to automatic: Watch')
     press(opened, 'Back to automatic')
     await settle()
-    expect(sent.map((s) => [s.method, s.path])).toEqual([['DELETE', '/api/v1/p/p1/sources/Watch/panel']])
+    expect(sent.map((s) => [s.method, s.path])).toEqual([['DELETE', '/api/v1/p/p1/sources/Watch/group-panel']])
     expect(box(opened).checked).toBe(true)
     expect(document.activeElement).toBe(box(opened))
   })
@@ -396,5 +422,186 @@ describe('showing a source in the status panel', () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
     expect(sent).toHaveLength(1)
     expect(box(opened).getAttribute('aria-disabled')).toBe('true')
+  })
+})
+
+describe('a device of several sources', () => {
+  // Seven names of one watch, W1 the latest, between a phone and a scale.
+  const watches = [1, 2, 3, 4, 5, 6, 7].map((n) => src(`W${n}`, {
+    lastReportedDate: `2026-01-${String(32 - n * 3).padStart(2, '0')}`, reportingDates: n, reportingNow: n === 1,
+    status: n === 1 ? 'reporting' : 'stale', displayName: `Watch name ${n}`,
+  }))
+  const all = [src('Phone'), ...watches, src('Scale')]
+  const watchGroup = (items: NamedSourceWithActivity[], takenOut: string[]) => {
+    const of = (id: string) => items.find((s) => s.id === id)!
+    const inIt = watches.map((s) => of(s.id)).filter((s) => !takenOut.includes(s.id))
+    const watch = groupOf(inIt, { reportingDates: 486, name: inIt.find((s) => s.alias !== null)?.alias ?? 'Pixel Watch 4' })
+    return [
+      groupOf([of('Phone')]), watch, groupOf([of('Scale')]),
+      ...takenOut.map((id) => groupOf([of(id)], { returnsTo: { name: watch.name, alias: watch.alias, defaultName: null } })),
+    ]
+  }
+  const grouped = (options: Parameters<typeof mount>[1] = {}, items = all) => mount(items, { groups: watchGroup, ...options })
+  const together = orderOf(all.map((s) => s.id))
+  const spreadOut = orderOf(['Phone', 'W1', 'Scale', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7'])
+  const lines = (scope: HTMLElement) => [...scope.querySelectorAll<HTMLElement>('.source-member')]
+  const lineNames = (scope: HTMLElement) => lines(scope).map((line) => line.querySelector('.source-member-name')!.textContent)
+  const NOTICE = 'Some groups are spread through the order'
+
+  it.each([
+    ['en', '7 sources · 486 days · last 4 days ago'], ['nl', '7 bronnen · 486 dagen · laatst 4 dagen geleden'],
+  ])('is one row that says how many, how many days and when last (%s)', (lng, expected) => {
+    grouped({ lng })
+    expect(names()).toEqual(['Phone', 'Pixel Watch 4', 'Scale'])
+    expect(places()).toEqual(['1', '2', '3'])
+    expect(values()[1]).toBe(expected)
+    expect(row('Pixel Watch 4').dataset['muted']).toBeUndefined()
+  })
+
+  it('says nothing about the number for a source alone', () => {
+    grouped()
+    expect(values()[0]).toBe('30 days · last yesterday')
+    expect(lines(open('Phone'))).toEqual([])
+    expect(row('Phone').querySelector('.source-name-detail')!.textContent).toBe('Provider Phone - Phone')
+  })
+
+  it('writes nothing when it opens', async () => {
+    const sent = grouped({ order: spreadOut })
+    names().forEach((name) => open(name))
+    await settle()
+    expect(sent).toEqual([])
+  })
+
+  it('moves with all its sources, and says its new place among the groups', async () => {
+    const sent = grouped({ order: spreadOut })
+    expect(container.textContent).toContain(NOTICE)
+    press(open('Pixel Watch 4'), 'Move up')
+    await settle()
+    expect(sent.map((s) => s.body)).toEqual([{ sourceIds: ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'Phone', 'Scale'] }])
+    expect(said()).toBe('Pixel Watch 4 moved to position 1 of 3')
+    expect(names()).toEqual(['Pixel Watch 4', 'Phone', 'Scale'])
+    expect(container.textContent).not.toContain(NOTICE)
+  })
+
+  it('does not say the groups are spread out when they are not', () => {
+    grouped({ order: together })
+    expect(container.textContent).not.toContain(NOTICE)
+  })
+
+  it('lists its sources, the latest first, with days, provider and id', () => {
+    grouped({ order: orderOf(['Phone', 'W3', 'W2', 'W1', 'W4', 'W5', 'W6', 'W7', 'Scale']) })
+    const opened = open('Pixel Watch 4')
+    expect(opened.textContent).toContain('7 sources in this group')
+    expect(lineNames(opened)).toEqual(['W1', 'W2', 'W3', 'W4', 'W5'])
+    expect(lines(opened)[1]!.textContent).toContain('2 days · stopped reporting, last on Jan 26, 2026')
+    expect(lines(opened)[1]!.querySelector('.source-name-detail')!.textContent).toBe('Watch name 2 - W2')
+  })
+
+  it('shows all of them on Show all, and puts the focus on the first new one', () => {
+    grouped()
+    const opened = open('Pixel Watch 4')
+    press(opened, 'Show all 7')
+    expect(lineNames(opened)).toHaveLength(7)
+    expect(button(opened, 'Show all 7')).toBeUndefined()
+    expect(lines(opened)[5]!.contains(document.activeElement)).toBe(true)
+  })
+
+  it('shows five without a button', () => {
+    const five = all.filter((s) => !['W6', 'W7'].includes(s.id))
+    mount(five, { groups: (items) => [groupOf(items.filter((s) => s.id.startsWith('W')), { name: 'Pixel Watch 4' })] })
+    const opened = open('Pixel Watch 4')
+    expect(lineNames(opened)).toHaveLength(5)
+    expect(opened.textContent).not.toContain('Show all')
+  })
+
+  it('lets go of a source on Take out, says so, and puts the focus on the row it came from', async () => {
+    const sent = grouped()
+    const opened = open('Pixel Watch 4')
+    const takeOut = press(lines(opened)[1]!, 'Take out')
+    expect(takeOut.getAttribute('aria-label')).toBe('Take out: W2')
+    await settle()
+    expect(sent).toEqual([{ method: 'PUT', path: '/api/v1/p/p1/sources/W2/ungrouped', body: undefined }])
+    expect(names()).toContain('W2')
+    expect(row('Pixel Watch 4').contains(opened) || row('Pixel Watch 4') === opened).toBe(true)
+    expect(lineNames(row('Pixel Watch 4'))).not.toContain('W2')
+    expect(document.activeElement).toBe(row('Pixel Watch 4').querySelector('.setting-row-head'))
+    expect(said()).toBe('W2 now has a row of its own')
+  })
+
+  it('leaves the focus where somebody went on in the meantime', async () => {
+    grouped()
+    const scale = open('Scale')
+    press(lines(open('Pixel Watch 4'))[1]!, 'Take out')
+    field(scale).focus()
+    await settle()
+    expect(names()).toContain('W2')
+    expect(document.activeElement).toBe(field(scale))
+  })
+
+  it('takes it back from its own row, and puts the focus on the row it went to', async () => {
+    const sent = grouped()
+    press(lines(open('Pixel Watch 4'))[1]!, 'Take out')
+    await settle()
+    press(open('W2'), 'Put back in Pixel Watch 4')
+    await settle()
+    expect(sent.at(-1)).toEqual({ method: 'DELETE', path: '/api/v1/p/p1/sources/W2/ungrouped', body: undefined })
+    expect(names()).toEqual(['Phone', 'Pixel Watch 4', 'Scale'])
+    expect(document.activeElement).toBe(row('Pixel Watch 4').querySelector('.setting-row-head'))
+    expect(said()).toBe('W2 is back in Pixel Watch 4')
+  })
+
+  it('says beside the button when taking out was not saved', async () => {
+    grouped({ refuse: { status: 500, message: 'no' } })
+    const opened = open('Pixel Watch 4')
+    const pressed = press(lines(opened)[1]!, 'Take out')
+    await settle()
+    expect(lines(opened)[1]!.querySelector('[role="alert"]')!.textContent).toBe('That did not save. Try again.')
+    expect(document.activeElement).toBe(pressed)
+    expect(said()).toBe('')
+  })
+
+  it('takes one source out at a time', async () => {
+    const sent = grouped({ hold: true })
+    const opened = open('Pixel Watch 4')
+    press(lines(opened)[1]!, 'Take out')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    press(lines(opened)[2]!, 'Take out')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('has no way back for a source of which the group is gone', () => {
+    mount([src('W1')])
+    expect(open('W1').textContent).not.toContain('Put back')
+  })
+
+  it('writes its name to the source the server says, and shows the other name once that is cleared', async () => {
+    const named = all.map((s) => (s.id === 'W2' ? { ...s, alias: 'My watch', name: 'My watch' }
+      : s.id === 'W3' ? { ...s, alias: 'Old watch', name: 'Old watch' } : s))
+    const sent = grouped({}, named)
+    const opened = open('My watch')
+    type(field(opened), '')
+    press(opened, 'Save')
+    await settle()
+    expect(sent).toEqual([{ method: 'DELETE', path: '/api/v1/p/p1/sources/W2/alias', body: undefined }])
+    expect(names()).toEqual(['Phone', 'Old watch', 'Scale'])
+  })
+
+  it('has one status panel choice, which stays also when the list cannot be read again', async () => {
+    const sent = grouped({ readsFail: true })
+    const opened = open('Pixel Watch 4')
+    act(() => { box(opened).click() })
+    await settle()
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.path).toMatch(/\/sources\/W\d\/group-panel$/)
+    expect(box(opened).checked).toBe(false)
+  })
+
+  it('still is one row, without a place, when the order cannot be read', async () => {
+    grouped({ order: 'fails' })
+    await settle()
+    expect(names()).toEqual(['Phone', 'Pixel Watch 4', 'Scale'])
+    expect(places()).toEqual([undefined, undefined, undefined])
+    expect(container.textContent).not.toContain(NOTICE)
   })
 })

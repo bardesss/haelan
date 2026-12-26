@@ -20,11 +20,17 @@ const row = (o: Partial<NameableSource> & { id: string, displayName: string }): 
 })
 
 describe('knownAppOf', () => {
-  it('knows the three packages by what describe() stores for an app with no device name', () => {
+  it('knows the packages by what describe() stores for an app with no device name', () => {
     expect(knownAppOf({ kind: 'app', displayName: 'com.haelan.android' })?.key).toBe('haelanPhone')
     expect(knownAppOf({ kind: 'app', displayName: 'health.openscale.sync.oss' })?.key).toBe('openScale')
     expect(knownAppOf({ kind: 'app', displayName: HC_A })?.key).toBe('healthConnectPhone')
     expect(knownAppOf({ kind: 'app', displayName: 'com.android.healthconnect.phone' })?.key).toBe('healthConnectPhone')
+    expect(knownAppOf({ kind: 'app', displayName: 'com.health.openscale.sync.oss' })?.key).toBe('openScale')
+    expect(knownAppOf({ kind: 'app', displayName: 'com.hevy' })?.key).toBe('hevy')
+    expect(knownAppOf({ kind: 'app', displayName: 'com.lyfta' })?.key).toBe('lyfta')
+    expect(knownAppOf({ kind: 'app', displayName: 'com.google.android.apps.fitness' })?.key).toBe('googleFit')
+    // A payload that names no platform either.
+    expect(knownAppOf({ kind: 'app', displayName: 'unknown' })?.key).toBe('unknown')
   })
 
   it('includes a manual source, which describe() names after its package as well', () => {
@@ -39,7 +45,7 @@ describe('knownAppOf', () => {
   it('does not match a package that merely starts the same way', () => {
     expect(knownAppOf({ kind: 'app', displayName: 'com.haelan.android.debug' })).toBeNull()
     expect(knownAppOf({ kind: 'app', displayName: 'com.android.healthconnect.phonebook' })).toBeNull()
-    expect(knownAppOf({ kind: 'app', displayName: 'com.lyfta' })).toBeNull()
+    expect(knownAppOf({ kind: 'app', displayName: 'com.example.steps' })).toBeNull()
   })
 })
 
@@ -128,7 +134,7 @@ describe('defaultNamesOf', () => {
 
   it('leaves an unknown app and a device out entirely', () => {
     const names = defaultNamesOf([
-      row({ id: 'app', displayName: 'com.lyfta' }),
+      row({ id: 'app', displayName: 'com.example.steps' }),
       row({ id: 'watch', displayName: 'Pixel Watch 4', kind: 'device' }),
     ])
     expect(names.size).toBe(0)
@@ -266,7 +272,7 @@ describe('namedSourcesOf', () => {
     seedPerson(test.db, 'p1')
     test.db.insert(sources).values([
       { id: 'watch', personId: 'p1', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', kind: 'device', createdAtMs: 1 },
-      { id: 'lyfta', personId: 'p1', externalId: 'HEALTH_CONNECT:com.lyfta', displayName: 'com.lyfta', kind: 'app', createdAtMs: 2 },
+      { id: 'steps', personId: 'p1', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', kind: 'app', createdAtMs: 2 },
       { id: 'haelan', personId: 'p1', externalId: 'HEALTH_CONNECT:com.haelan.android', displayName: 'com.haelan.android', kind: 'app', createdAtMs: 3 },
       { id: 'scale', personId: 'p1', externalId: 'HEALTH_CONNECT:health.openscale.sync.oss', displayName: 'health.openscale.sync.oss', kind: 'app', createdAtMs: 4 },
       { id: 'hcA', personId: 'p1', externalId: `HEALTH_CONNECT:${HC_A}`, displayName: HC_A, kind: 'app', createdAtMs: LATE_ON_THE_3RD_UTC },
@@ -280,7 +286,7 @@ describe('namedSourcesOf', () => {
   it('names known apps readably and leaves everything else as it was', () => {
     expect(names()).toEqual({
       watch: 'Pixel Watch 4',
-      lyfta: 'com.lyfta',
+      steps: 'com.example.steps',
       haelan: 'Haelan (phone)',
       scale: 'openScale',
       // The first-seen date in the person's zone, not UTC's.
@@ -300,7 +306,7 @@ describe('namedSourcesOf', () => {
   it('carries the key and date the web localises from', () => {
     const hcA = namedSourcesOf(test.db, 'p1').find((s) => s.id === 'hcA')!
     expect(hcA.defaultName).toEqual({ key: 'healthConnectPhone', since: '2026-09-04', tag: null })
-    expect(namedSourcesOf(test.db, 'p1').find((s) => s.id === 'lyfta')!.defaultName).toBeNull()
+    expect(namedSourcesOf(test.db, 'p1').find((s) => s.id === 'steps')!.defaultName).toBeNull()
   })
 
   // Review of PR 383: this read is behind every page's source picker, so it must not pay for a

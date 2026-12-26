@@ -1,10 +1,11 @@
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
 import { formatSince } from '../../format.js'
+import { localToday } from '../../controls/range.js'
 import { useDataTypes } from '../../data/useDataTypes.js'
 import { mcpTokenWorks, useMcpTokens } from '../../data/useMcpTokens.js'
 import { useOverridesList } from '../../data/useOverridesList.js'
-import { useSourceNames } from '../../data/useSourceNames.js'
+import { sourceLabel, useSourceNames } from '../../data/useSourceNames.js'
 import { useSourcePriority } from '../../data/useSourcePriority.js'
 
 /**
@@ -35,19 +36,22 @@ export function useSyncValue(): SettingsValue {
 }
 
 export function useSourcesValue(): SettingsValue {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const session = useSession()
   const names = useSourceNames()
   const priority = useSourcePriority()
-  const count = names.sources.length
+  // Devices and apps, as the page behind the row lists them.
+  const count = names.groups.length
   if (names.isPending) return WAITING
   if (names.isError && count === 0) return FAILED
   if (count === 0) return same(t('settings.values.sourcesNone'))
   if (priority.isPending) return WAITING
-  const line = t('settings.values.sources', { count })
-  // Which one goes first is left out when the order could not be read, and says nothing about one source.
-  const first = priority.data?.order[0]
+  const line = t('settings.values.devices', { count })
+  // Which one goes first is left out when the order could not be read, and says nothing about one alone.
+  const highest = priority.data?.order[0]?.sourceId
+  const first = highest === undefined ? undefined : names.groups.find((group) => group.sourceIds.includes(highest))
   if (first === undefined || count === 1) return { text: String(count), line, bad: false, failed: false }
-  const goesFirst = t('settings.values.goesFirst', { name: names.nameOf(first.sourceId) })
+  const goesFirst = t('settings.values.goesFirst', { name: sourceLabel(first, t, i18n.language, localToday(session.data?.effectiveTimezone)) })
   return { text: `${count} · ${goesFirst}`, line: `${line} · ${goesFirst}`, bad: false, failed: false }
 }
 

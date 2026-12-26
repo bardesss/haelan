@@ -1719,6 +1719,21 @@ button.week-bar-slot { cursor: pointer; }
 .sources > .form-actions { margin-top: var(--space-4); }
 .sources .field-error { margin: var(--space-2) 0 0; }
 .sources .source-name-detail { margin: var(--space-4) 0 0; }
+/* SourceMembers.tsx: the sources of one device or app, under a hairline each. */
+.source-members { margin-top: var(--space-6); }
+.source-members > .field-hint { margin: var(--space-1) 0 0; }
+.source-members > ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.source-members > .button { margin-top: var(--space-3); }
+.source-member {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle);
+}
+.source-member > div { min-width: 0; }
+.source-member > .button { flex: none; }
+.source-member p { margin: 0; }
+.source-member-name { overflow-wrap: anywhere; }
+.source-member-stands { font-size: var(--font-size-xs); color: var(--text-secondary); }
+.sources .source-member .source-name-detail { margin: 2px 0 0; }
 /* ControlRow.tsx: said under the controls rather than over the charts, because it explains the
    charts rather than replacing them. Muted: a device
    that stopped is a fact to notice, not an alarm. */

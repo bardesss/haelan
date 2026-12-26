@@ -57,7 +57,7 @@ const SOURCES: NamedSourceWithActivity[] = [
     id: 'renamed', displayName: 'health.openscale.sync.oss', name: 'Bathroom scale', alias: 'Bathroom scale',
     defaultName: { key: 'openScale', since: null, tag: null },
   }),
-  source({ id: 'lyfta', displayName: 'com.lyfta', name: 'com.lyfta' }),
+  source({ id: 'steps', displayName: 'com.example.steps', name: 'com.example.steps' }),
 ]
 
 describe('sourceLabel', () => {
@@ -106,7 +106,7 @@ describe('sourceLabel', () => {
   })
 
   it('prints the server\'s name for an unknown app, and for a key this catalogue lacks', () => {
-    expect(sourceLabel(SOURCES[3]!, nl, 'nl', TODAY)).toBe('com.lyfta')
+    expect(sourceLabel(SOURCES[3]!, nl, 'nl', TODAY)).toBe('com.example.steps')
     expect(sourceLabel({ name: 'Newer app', defaultName: { key: 'notYetKnown', since: null, tag: null } }, nl, 'nl', TODAY))
       .toBe('Newer app')
   })
@@ -132,7 +132,10 @@ describe('the Settings source list', () => {
   function mount(lng: string): void {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     client.setQueryData(queryKeys.session(), PERSON)
-    client.setQueryData(sourceActivityKey(PERSON.personId), { items: SOURCES })
+    client.setQueryData(sourceActivityKey(PERSON.personId), {
+      items: SOURCES,
+      groups: SOURCES.map((s) => ({ ...s, key: s.id, sourceIds: [s.id], returnsTo: null, nameSourceId: s.id })),
+    })
     client.setQueryData(sourcePriorityKey(PERSON.personId), {
       configured: false, order: SOURCES.map((s) => ({ sourceId: s.id, configured: false })),
     })
@@ -157,20 +160,20 @@ describe('the Settings source list', () => {
   it('shows the readable default as the placeholder, and keeps the raw id in the detail line (en)', () => {
     mount('en')
     // The renamed source's placeholder is what it goes back to being called, not its alias.
-    expect(placeholders()).toEqual(['Haelan (phone)', 'Health Connect (phone), since Sep 4', 'openScale', 'com.lyfta'])
+    expect(placeholders()).toEqual(['Haelan (phone)', 'Health Connect (phone), since Sep 4', 'openScale', 'com.example.steps'])
     expect(details()).toEqual([
       'com.haelan.android - haelan',
       'com.android.healthconnect.phone.0a1b2c3d - hc',
       'health.openscale.sync.oss - renamed',
-      'com.lyfta - lyfta',
+      'com.example.steps - steps',
     ])
-    expect(names()).toEqual(['Haelan (phone)', 'Health Connect (phone), since Sep 4', 'Bathroom scale', 'com.lyfta'])
+    expect(names()).toEqual(['Haelan (phone)', 'Health Connect (phone), since Sep 4', 'Bathroom scale', 'com.example.steps'])
   })
 
   it('says the same defaults in Dutch (nl)', () => {
     mount('nl')
-    expect(placeholders()).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'openScale', 'com.lyfta'])
-    expect(names()).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'Bathroom scale', 'com.lyfta'])
+    expect(placeholders()).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'openScale', 'com.example.steps'])
+    expect(names()).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'Bathroom scale', 'com.example.steps'])
   })
 })
 
@@ -228,7 +231,7 @@ describe('useSourceNames().nameOf', () => {
   }
 
   it('names each source in Dutch', () => {
-    expect(render('nl')).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'Bathroom scale', 'com.lyfta'])
+    expect(render('nl')).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'Bathroom scale', 'com.example.steps'])
   })
 })
 

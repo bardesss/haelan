@@ -1,7 +1,10 @@
+import { groupSources } from '@haelan/core/source-groups'
+import { shownByDefault } from '@haelan/core/status-panel'
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { ApiError } from '../api/apiError.js'
 import type { OverriddenSession } from '../data/useAnnotations.js'
 import type { Night } from '../data/useNights.js'
+import type { NamedSourceWithActivity, SourceGroupWithActivity } from '../data/useSourceNames.js'
 import type { BodyFigure, LinePoint, NutritionDayData, NutritionPeriodData, PeriodFigure, PeriodHigh, WeightPeriodData } from '../data/periodTypes.js'
 import { DEMO_CLOCK_MS, amsterdamOffsetSeconds } from './instant.js'
 
@@ -67,6 +70,12 @@ export interface Overlay {
   // default" apart from "never written at all", which behaves identically here but would not once
   // a future write path needed to tell a visitor had touched this source at all.
   panelChoices: Map<string, boolean | null>
+  // sourceId -> taken out of its group (true) or put back (false) in this session, over what the
+  // capture already says about it.
+  ungrouped: Map<string, boolean>
+  // The groups as last read, each a list of source ids: a panel choice names one source and holds for
+  // its whole group, and a write never sees the captured list.
+  sourceGroups: string[][]
   // sessionId -> what the session's own captured read said it was, recorded on every read of a workout
   // or a night regardless of whether that session carries an override: affectedRangeFor needs its date
   // for a session-scope write, and the corrections list names the session by the rest.
@@ -91,6 +100,8 @@ export function createOverlay(): Overlay {
     deletedOverrideIds: new Set(),
     aliases: new Map(),
     panelChoices: new Map(),
+    ungrouped: new Map(),
+    sourceGroups: [],
     sessions: new Map(),
     nutritionDays: new Map(),
     moods: new Map(),
@@ -106,7 +117,8 @@ const OVERRIDES_LIST = /^\/api\/v1\/p\/[^/]+\/overrides$/
 const OVERRIDE_ITEM = /^\/api\/v1\/p\/[^/]+\/overrides\/([^/]+)$/
 const SOURCES_LIST = /^\/api\/v1\/p\/[^/]+\/sources$/
 const SOURCE_ALIAS = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/alias$/
-const SOURCE_PANEL = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/panel$/
+const SOURCE_PANEL = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/(?:group-)?panel$/
+const SOURCE_UNGROUPED = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/ungrouped$/
 // Flat, with no personId segment: apps/server/src/routes/status.ts's own doc comment on
 // /api/status says why - it answers for the caller's own person off the session, the same as
 // /api/sync/status beside it, never off a path segment the way every /p/:personId route is.
@@ -185,6 +197,8 @@ export function writeThrough(method: string, url: string, payload: unknown, over
   if (method === 'DELETE' && (match = path.match(SOURCE_ALIAS))) return clearSourceAlias(match[1]!, overlay)
   if (method === 'PUT' && (match = path.match(SOURCE_PANEL))) return setPanelChoice(match[1]!, payload, overlay)
   if (method === 'DELETE' && (match = path.match(SOURCE_PANEL))) return clearPanelChoice(match[1]!, overlay)
+  if (method === 'PUT' && (match = path.match(SOURCE_UNGROUPED))) return setUngrouped(match[1]!, true, overlay)
+  if (method === 'DELETE' && (match = path.match(SOURCE_UNGROUPED))) return setUngrouped(match[1]!, false, overlay)
   if (method === 'POST' && QUICK_LOG.test(path)) return quickLog(payload, overlay)
   if (method === 'PUT' && QUICK_LOG_PRESETS.test(path)) return savePresets(payload, overlay)
   if (method === 'PUT' && (match = path.match(MOOD_ITEM))) return setMood(match[1]!, payload, overlay)
@@ -976,7 +990,9 @@ function clearSourceAlias(sourceId: string, overlay: Overlay): { name: string } 
 }
 
 function composeSources(body: unknown, overlay: Overlay): unknown {
-  if (overlay.aliases.size === 0 && overlay.panelChoices.size === 0) return body
+  const captured = (body as { groups?: SourceGroupWithActivity[] }).groups
+  if (overlay.sourceGroups.length === 0) overlay.sourceGroups = (captured ?? []).map((group) => group.sourceIds)
+  if (overlay.aliases.size === 0 && overlay.panelChoices.size === 0 && overlay.ungrouped.size === 0) return body
   const items = (body as { items: Record<string, unknown>[] }).items.map((item) => {
     // The real wire field is `id` (useSourceNames.ts's NamedSource); read `sourceId` too, the
     // name this task's own fixture uses for the same row, for the reason removeSeriesPoints
@@ -999,22 +1015,68 @@ function composeSources(body: unknown, overlay: Overlay): unknown {
     }
     return result
   })
-  return { items }
+  if (captured === undefined) return { items }
+  const groups = regroup(items as unknown as NamedSourceWithActivity[], captured, overlay)
+  overlay.sourceGroups = groups.map((group) => group.sourceIds)
+  return { items, groups }
+}
+
+function setUngrouped(sourceId: string, ungrouped: boolean, overlay: Overlay): { ungrouped: boolean } {
+  overlay.ungrouped.set(sourceId, ungrouped)
+  return { ungrouped }
+}
+
+/**
+ * The groups after this session's writes, by the server's own rule. A group that is still what the
+ * capture held keeps its captured figures; of any other the days are those of its busiest source,
+ * since the capture does not say which days two sources share.
+ */
+function regroup(
+  items: readonly NamedSourceWithActivity[], captured: readonly SourceGroupWithActivity[], overlay: Overlay,
+): SourceGroupWithActivity[] {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const takenOut = new Set(captured.filter((group) => group.returnsTo !== null).flatMap((group) => group.sourceIds))
+  for (const [sourceId, out] of overlay.ungrouped) {
+    if (out) takenOut.add(sourceId)
+    else takenOut.delete(sourceId)
+  }
+  const sources = items.map((item) => ({ ...item, firstSeenDate: new Date(item.createdAtMs).toISOString().slice(0, 10) }))
+  return groupSources(sources, captured.flatMap((group) => group.sourceIds), takenOut).map((group) => {
+    const members = group.sourceIds.map((id) => byId.get(id)!)
+    const latest = members.reduce((best, one) => ((one.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? one : best))
+    const same = captured.find((one) => [...one.sourceIds].sort().join() === [...group.sourceIds].sort().join())
+    const today = new Date(DEMO_CLOCK_MS).toISOString().slice(0, 10)
+    return {
+      ...group,
+      lastReportedDate: latest.lastReportedDate,
+      status: latest.status,
+      reportingNow: members.some((one) => one.reportingNow),
+      reportingDates: same?.reportingDates ?? Math.max(...members.map((one) => one.reportingDates)),
+      panelChoice: members.every((one) => (one.panelChoice ?? null) === null) ? null
+        : members.some((one) => one.panelChoice ?? shownByDefault(one.lastReportedDate, today)),
+      nameSourceId: members.find((one) => one.alias !== null)?.id ?? latest.id,
+    }
+  })
 }
 
 // ---- status panel choices -----------------------------------------------------------------------
 
 function setPanelChoice(sourceId: string, payload: unknown, overlay: Overlay): { visible: boolean } {
   const body = payload as { visible: boolean }
-  overlay.panelChoices.set(sourceId, body.visible)
+  for (const id of groupOf(sourceId, overlay)) overlay.panelChoices.set(id, body.visible)
   return { visible: body.visible }
 }
 
 function clearPanelChoice(sourceId: string, overlay: Overlay): { visible: null } {
   // Stored as an explicit null, not deleted - see the Overlay interface's own comment on
   // `panelChoices` for why an absent key and a cleared one cannot be collapsed into each other.
-  overlay.panelChoices.set(sourceId, null)
+  for (const id of groupOf(sourceId, overlay)) overlay.panelChoices.set(id, null)
   return { visible: null }
+}
+
+/** The sources a choice for this one holds for, by the list as it was last read. */
+function groupOf(sourceId: string, overlay: Overlay): string[] {
+  return overlay.sourceGroups.find((ids) => ids.includes(sourceId)) ?? [sourceId]
 }
 
 interface OverlayStatusDevice { sourceId: string, choice: boolean | null, stale?: boolean, [key: string]: unknown }

@@ -112,7 +112,7 @@ beforeEach(() => {
     }
     if (method === 'GET' && url === '/api/status') statusReads += 1
     const body = url === '/api/status' ? serverStatus
-      : url.endsWith('/panel') ? { visible: method === 'DELETE' ? null : (JSON.parse(String(init?.body)) as { visible: boolean }).visible }
+      : url.endsWith('/group-panel') ? { visible: method === 'DELETE' ? null : (JSON.parse(String(init?.body)) as { visible: boolean }).visible }
         : {}
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
@@ -264,8 +264,8 @@ describe('the panel choice', () => {
     act(() => { setChoice!.mutate({ sourceId: 's1', visible: false }) })
     await atRest(client)
 
-    const sent = requests.filter((r) => r.url.endsWith('/panel'))
-    expect(sent).toEqual([{ method: 'PUT', url: '/api/v1/p/p1/sources/s1/panel', body: { visible: false } }])
+    const sent = requests.filter((r) => r.url.endsWith('/group-panel'))
+    expect(sent).toEqual([{ method: 'PUT', url: '/api/v1/p/p1/sources/s1/group-panel', body: { visible: false } }])
     // The activity listing is a child of sourceNamesKey, and is where panelChoice arrives; it is
     // unobserved here, so the flag stays set rather than being refetched away.
     expect(client.getQueryState(sourceActivityKey(PERSON.personId))!.isInvalidated).toBe(true)
@@ -282,8 +282,8 @@ describe('the panel choice', () => {
     act(() => { setChoice!.mutate({ sourceId: 's1', visible: null }) })
     await atRest(client)
 
-    const sent = requests.filter((r) => r.url.endsWith('/panel'))
-    expect(sent).toEqual([{ method: 'DELETE', url: '/api/v1/p/p1/sources/s1/panel', body: undefined }])
+    const sent = requests.filter((r) => r.url.endsWith('/group-panel'))
+    expect(sent).toEqual([{ method: 'DELETE', url: '/api/v1/p/p1/sources/s1/group-panel', body: undefined }])
     expect(client.getQueryState(sourceNamesKey(PERSON.personId))!.isInvalidated).toBe(true)
     expect(setChoice!.data).toEqual({ visible: null })
   })

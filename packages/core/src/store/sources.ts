@@ -2,6 +2,7 @@
 import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { sources } from '../db/schema/index.ts'
+import { joinSourceGroup } from './joinSourceGroup.ts'
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -101,10 +102,13 @@ export class SourceRegistry {
     }
 
     const id = sourceIdOf(personId, dataSource)
-    into.insert(sources)
-      .values({ id, personId, externalId, displayName, kind, createdAtMs: nowMs })
-      .onConflictDoNothing({ target: [sources.personId, sources.externalId] })
-      .run()
+    into.transaction((tx) => {
+      const { changes } = tx.insert(sources)
+        .values({ id, personId, externalId, displayName, kind, createdAtMs: nowMs })
+        .onConflictDoNothing({ target: [sources.personId, sources.externalId] })
+        .run()
+      if (changes > 0) joinSourceGroup(tx, { personId, sourceId: id, nowMs })
+    })
     this.#cache.set(cacheKey, id)
     return id
   }

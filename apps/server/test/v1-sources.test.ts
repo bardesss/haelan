@@ -12,7 +12,7 @@ beforeEach(async () => {
   token = await h.signIn()
   h.app.haelan.instance.db.insert(schema.sources).values([
     { id: 'watch', personId: 'p1', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', kind: 'device', createdAtMs: 10 },
-    { id: 'app', personId: 'p1', externalId: 'HEALTH_CONNECT:com.lyfta', displayName: 'com.lyfta', kind: 'app', createdAtMs: 20 },
+    { id: 'app', personId: 'p1', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', kind: 'app', createdAtMs: 20 },
   ]).run()
 })
 afterEach(() => h.cleanup())
@@ -120,7 +120,7 @@ describe('GET /sources', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json().items).toEqual([
       { id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null, name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null },
-      { id: 'app', externalId: 'HEALTH_CONNECT:com.lyfta', displayName: 'com.lyfta', alias: null, name: 'com.lyfta', kind: 'app', createdAtMs: 20, defaultName: null },
+      { id: 'app', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', alias: null, name: 'com.example.steps', kind: 'app', createdAtMs: 20, defaultName: null },
     ])
   })
 
@@ -359,5 +359,141 @@ describe('DELETE /sources/:sourceId/alias', () => {
       method: 'DELETE', url: '/api/v1/p/p1/sources/watch/alias', headers: auth(),
     })
     expect(response.statusCode).toBe(200)
+  })
+})
+
+describe('GET /sources, the groups', () => {
+  // The fixture's watch and app, and one more name for the watch, one phone under two codes.
+  const HC = 'com.android.healthconnect.phone'
+  const addSources = (...rows: [id: string, displayName: string, kind: 'device' | 'app' | 'manual'][]) =>
+    h.app.haelan.instance.db.insert(schema.sources).values(rows.map(([id, displayName, kind], at) => ({
+      id, personId: 'p1', externalId: `HEALTH_CONNECT:${id}`, displayName, kind, createdAtMs: 100 + at,
+    }))).run()
+  const groups = async (activity = true) =>
+    (await (activity ? listWithActivity() : list())).json().groups as Record<string, unknown>[]
+  const groupWith = async (id: string, activity = true) =>
+    (await groups(activity)).find((group) => (group['sourceIds'] as string[]).includes(id))!
+  const send = (method: 'PUT' | 'DELETE', path: string, payload?: unknown) => h.app.inject({
+    method, url: `/api/v1/p/p1/sources/${path}`,
+    headers: { ...auth(), ...(payload === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(payload === undefined ? {} : { payload: payload as object }),
+  })
+  const rankAs = (sourceIds: string[]) => h.app.haelan.instance.sourcePriority.put({
+    personId: 'p1', metric: DEFAULT_LIST, sourceIds, nowMs: h.clock.nowMs,
+  })
+  const TODAY = () => new Date(h.clock.nowMs).toISOString().slice(0, 10)
+  const daysAgo = (days: number) => new Date(Date.parse(TODAY()) - days * 86_400_000).toISOString().slice(0, 10)
+
+  beforeEach(() => addSources(['watch2', 'Google Pixel Watch 4 (45mm)', 'device'], ['hc1', `${HC}.0a1b2c`, 'app'], ['hc2', `${HC}.1b2c3d`, 'app']))
+
+  it('sends them beside the items, and the items as before', async () => {
+    const body = (await list()).json()
+    expect(body.items.map((item: { id: string }) => item.id)).toEqual(['watch', 'app', 'watch2', 'hc1', 'hc2'])
+    expect(body.items[0]).toEqual({
+      id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null,
+      name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null,
+    })
+    expect(await groupWith('watch', false)).toEqual({
+      key: expect.any(String), name: 'Pixel Watch 4', alias: null, defaultName: null,
+      sourceIds: expect.arrayContaining(['watch', 'watch2']), returnsTo: null,
+    })
+    expect(body.groups).toHaveLength(3)
+  })
+
+  it('orders them by the stored order, or by the default order without one', async () => {
+    const byDefault = (await h.app.inject({ method: 'GET', url: '/api/v1/p/p1/source-priority', headers: auth() })).json()
+      .order.map((entry: { sourceId: string }) => entry.sourceId) as string[]
+    const flat = (await groups()).map((group) => (group['sourceIds'] as string[])[0]!)
+    expect(flat).toEqual([...flat].sort((a, b) => byDefault.indexOf(a) - byDefault.indexOf(b)))
+
+    rankAs(['hc2', 'app', 'watch2', 'hc1', 'watch'])
+    expect((await groups()).map((group) => group['sourceIds'])).toEqual([['hc2', 'hc1'], ['app'], ['watch2', 'watch']])
+  })
+
+  it('counts a day once when two sources of a group reported on it', async () => {
+    seedDates('watch', '2026-01-01', 3)
+    seedDates('watch2', '2026-01-02', 3)
+    expect(await groupWith('watch')).toMatchObject({ reportingDates: 4, lastReportedDate: '2026-01-04' })
+  })
+
+  it('is live when one source is, and never reported when none did', async () => {
+    seedDates('hc1', daysAgo(200), 30)
+    seedDates('hc2', daysAgo(29), 30)
+    expect(await groupWith('hc1')).toMatchObject({ reportingNow: true, status: 'reporting', lastReportedDate: TODAY(), reportingDates: 60 })
+    expect(await groupWith('app')).toMatchObject({ reportingNow: false, status: 'unjudged', lastReportedDate: null, reportingDates: 0 })
+  })
+
+  it('has the status of the source that reported last once none is live', async () => {
+    seedDates('hc1', daysAgo(400), 30)
+    seedDates('hc2', daysAgo(200), 30)
+    expect(await groupWith('hc1')).toMatchObject({ reportingNow: false, status: 'stale', lastReportedDate: daysAgo(171) })
+  })
+
+  it('says the panel choice of the group: whether any source shows, or null without a choice', async () => {
+    const choose = (sourceId: string, visible: boolean) =>
+      h.app.haelan.instance.sourceVisibility.put({ personId: 'p1', sourceId, visible, nowMs: 1 })
+    seedDates('hc2', daysAgo(5), 6)
+    seedDates('watch2', daysAgo(90), 6)
+    expect((await groupWith('hc1'))['panelChoice']).toBeNull()
+    // The other one has no choice and reported lately, so the panel shows it.
+    choose('hc1', false)
+    expect((await groupWith('hc1'))['panelChoice']).toBe(true)
+    choose('hc2', false)
+    expect((await groupWith('hc1'))['panelChoice']).toBe(false)
+    // The other one has no choice and is silent for months.
+    choose('watch', false)
+    expect((await groupWith('watch'))['panelChoice']).toBe(false)
+  })
+
+  it('writes a new name to the source that has one, or else to the one that reported last', async () => {
+    rankAs(['hc1', 'hc2', 'watch', 'watch2', 'app'])
+    expect((await groupWith('hc1'))['nameSourceId']).toBe('hc1')
+    seedDates('hc1', '2026-01-01', 3)
+    seedDates('hc2', '2026-01-03', 3)
+    expect((await groupWith('hc1'))['nameSourceId']).toBe('hc2')
+    await rename('hc1', 'My phone')
+    expect(await groupWith('hc1')).toMatchObject({ nameSourceId: 'hc1', alias: 'My phone', name: 'My phone' })
+  })
+
+  it('takes a source out and puts it back, and the order stays as it was', async () => {
+    rankAs(['watch', 'watch2', 'hc1', 'hc2', 'app'])
+    const before = h.app.haelan.instance.sourcePriority.lists('p1')
+    const etag = (await list()).headers['etag']
+
+    const out = await send('PUT', 'watch2/ungrouped')
+    expect([out.statusCode, out.json()]).toEqual([200, { ungrouped: true }])
+    expect((await list()).headers['etag']).not.toBe(etag)
+    expect((await groupWith('watch2'))).toMatchObject({ sourceIds: ['watch2'], returnsTo: { name: 'Pixel Watch 4' } })
+    expect((await groupWith('watch'))['sourceIds']).toEqual(['watch'])
+
+    const back = await send('DELETE', 'watch2/ungrouped')
+    expect([back.statusCode, back.json()]).toEqual([200, { ungrouped: false }])
+    expect((await groupWith('watch'))['sourceIds']).toEqual(['watch', 'watch2'])
+    expect(h.app.haelan.instance.sourcePriority.lists('p1')).toEqual(before)
+  })
+
+  it('hides and shows a whole group, and forgets the choice', async () => {
+    const choices = () => h.app.haelan.instance.sourceVisibility.list('p1')
+    const hidden = await send('PUT', 'hc2/group-panel', { visible: false })
+    expect([hidden.statusCode, hidden.json()]).toEqual([200, { visible: false }])
+    expect(choices()).toEqual(new Map([['hc1', false], ['hc2', false]]))
+    const shown = await send('PUT', 'hc1/group-panel', { visible: true })
+    expect([shown.statusCode, shown.json()]).toEqual([200, { visible: true }])
+    expect([...choices().values()]).toEqual([true])
+    const forgotten = await send('DELETE', 'hc1/group-panel')
+    expect([forgotten.statusCode, forgotten.json()]).toEqual([200, { visible: null }])
+    expect(choices().size).toBe(0)
+  })
+
+  it('refuses a visible that is not a boolean', async () => {
+    const put = await send('PUT', 'hc1/group-panel', { visible: 'yes' })
+    expect(put.statusCode).toBe(400)
+    expect(put.json().error.kind).toBe('config')
+  })
+
+  it('leaves the activity fields out unless they are asked for', async () => {
+    for (const field of ['reportingDates', 'lastReportedDate', 'status', 'reportingNow', 'panelChoice', 'nameSourceId']) {
+      expect(await groupWith('hc1', false)).not.toHaveProperty(field)
+    }
   })
 })

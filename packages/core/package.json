@@ -24,6 +24,7 @@
     "./event-kinds": "./src/api/eventKinds.ts",
     "./logbook": "./src/api/logbook.ts",
     "./status-panel": "./src/api/statusPanel.ts",
+    "./source-groups": "./src/api/sourceGroups.ts",
     "./fastest-efforts": "./src/api/fastestEfforts.ts",
     "./exercise-category": "./src/api/exerciseCategory.ts"
   },

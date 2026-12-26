@@ -26,7 +26,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ASLEEP_STAGES, DATABASE_FILENAME, DeriveQueue, EventStore, NoteStore, OverrideStore,
   PeopleStore, RawArchive, SourceRegistry, closeDatabase, declaredColumnDefaults, listBackups,
-  openDatabase, openHaelan, readSamples, runBackup, runRebuild, schema, seedArchive, vacuumIfBloated,
+  createTestDatabase, openDatabase, openHaelan, readSamples, runBackup, runRebuild, schema, seedArchive, seedPerson, vacuumIfBloated,
 } from '@haelan/core'
 import type { Database, SampleText } from '@haelan/core'
 import { sampleTarget } from '@haelan/core/target-key'
@@ -289,8 +289,20 @@ describe('the upgrade path', () => {
       // Resolved through the real registry rather than spelled out here, because a source id is
       // derived from the person and the payload's descriptor precisely so that a rebuild
       // reconstructs it. That property is what lets an override written today still name a row
-      // regenerated tomorrow, and it is what step 3 checks.
-      const sourceId = new SourceRegistry(old).resolve(PERSON, SEED_HEART_RATE_SOURCE, NOW)
+      // regenerated tomorrow, and it is what step 3 checks. In a database of today, whose tables the
+      // registry reads, and the row it wrote there is copied over.
+      const today = createTestDatabase()
+      let sourceId: string
+      try {
+        seedPerson(today.db, PERSON)
+        sourceId = new SourceRegistry(today.db).resolve(PERSON, SEED_HEART_RATE_SOURCE, NOW)
+        const row = today.db.$client.prepare('select * from sources where id = ?').get(sourceId) as Record<string, unknown>
+        const columns = columnsOf(old, 'sources')
+        old.$client.prepare(`insert into sources (${columns.join(', ')}) values (${columns.map(() => '?').join(', ')})`)
+          .run(...columns.map((column) => row[column]))
+      } finally {
+        today.cleanup()
+      }
 
       seedArchive({
         archive: new RawArchive(old), personId: PERSON, days: SEED_DAYS, endMs: SEED_END,

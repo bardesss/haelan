@@ -185,6 +185,7 @@ A workout reads as its category does (core's `exerciseCategory`, the one map cor
 - Buttons that act at once are `RowActions`. One that shuts someone out or cannot be undone has `ask`: the question takes the place of the buttons, the focus on Cancel, and nothing is sent before the second press.
 - `/settings#<id>` opens the row with that `id` and brings it into view (`useHashArrival`), also for a link pressed while already on the page. A link to a setting names its row ("Fix this" in the status panel goes to `/settings#google`), not the page.
 - Rows that save parts of one record each send only the fields that differ, and put the answer in the cache at once, so no row shows its old value again (`useProfileRow` in `pages/settings/You.tsx`). What has to stay said after the next save (a restart that is needed) lives in the row, not in its form.
+- A row can stand for several of the same thing, as one device does for its sources on `/settings/sources`. Its value starts with how many, what is set inside holds for all of them, and they are listed inside: the five latest first, the rest behind "Toon alle" / "Show all", each with its own way out of the group.
 - Two rows that read the same answer say the same thing as every other place that reads it: Google and Android phone take theirs from `/api/status`, as the status panel does.
 
 ## Terms (nl / en)

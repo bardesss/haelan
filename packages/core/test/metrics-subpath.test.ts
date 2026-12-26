@@ -65,7 +65,7 @@ describe('the @haelan/core/metrics subpath', () => {
     // logbook-subpath.test.ts holds ./logbook to the three pure modules it reads.
     expect(Object.keys(pkg.exports).sort()).toEqual([
       '.', './baseline-window', './body-age', './cardio-load', './coverage-signal', './event-kinds', './exercise-category', './fastest-efforts', './logbook', './metric-data-type', SUBPATH,
-      './nights', './recovery-index', './source-cadence', './split-heart-rate', './status-panel', './target-key', './training-load',
+      './nights', './recovery-index', './source-cadence', './source-groups', './split-heart-rate', './status-panel', './target-key', './training-load',
       './workout-comparison', './workout-summary',
     ])
   })
