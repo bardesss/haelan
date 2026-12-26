@@ -27,7 +27,14 @@ export interface SyncStatus {
   backfill: BackfillSummary[]
 }
 
-export const getSetupState = () => apiGet<{ step: string, companionMode: boolean }>('/api/setup/state')
+export interface SetupState {
+  step: string
+  companionMode: boolean
+  /** The server has a Google key it can read. */
+  googleClientConfigured: boolean
+}
+
+export const getSetupState = () => apiGet<SetupState>('/api/setup/state')
 export const getLastError = () => apiGet<SetupError>('/api/setup/last-error')
 export const getSyncStatus = () => apiGet<SyncStatus>('/api/sync/status')
 export const getRedirectUris = (host: string) =>

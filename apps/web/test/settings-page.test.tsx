@@ -48,7 +48,7 @@ describe('the settings page', () => {
     for (const call of Object.keys(server)) server[call] = held().answer
     const page = await openSettings({ server, settle: false })
     expect(page.cards()).toEqual(['You', 'Your data', 'Household', 'This server'])
-    expect(page.names('server')).toHaveLength(7)
+    expect(page.names('server')).toEqual(['Address', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
     expect(page.value('Backups')).toBe('\u00a0')
   })
 })

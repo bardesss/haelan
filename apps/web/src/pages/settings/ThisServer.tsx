@@ -18,16 +18,19 @@ import type { RebuildHealthStatus, RebuildPersonState } from '../../data/useRebu
 import { useRouteBasemapStatus, useSetRouteBasemap } from '../../data/useRouteBasemap.js'
 import { useSetUpdateCheck, useUpdateStatus } from '../../data/useUpdateCheck.js'
 import { CopyField } from '../../setup/CopyField.js'
+import { useSetupState } from '../../setup/useSetupState.js'
 import { APP_VERSION, CHANGELOG_LINK, updateState } from './project.js'
 import { megabytes, namedDay } from './settingText.js'
 
 /** What the whole household shares. For an admin only: the server refuses the writes, and most of
  *  these reads, to anyone else. */
 export function ThisServer() {
+  const setup = useSetupState()
   return (
     <SettingRows>
       <AddressRow />
-      <HorizonRow />
+      {/* Only Google has a history to ask for: without its key this would change nothing. */}
+      {setup.data?.googleClientConfigured === true && <HorizonRow />}
       <BackupsRow />
       <StorageRow />
       <UpdatesRow />

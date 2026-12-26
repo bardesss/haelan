@@ -1400,6 +1400,8 @@ try {
         if (settingsRoute === '/settings' && width !== PHONE.width) {
           const drawn = await settingsPage.locator('.phone-app-code').evaluate((img) => img.naturalWidth)
           check(drawn > 0, `${where}: the QR code did not load`)
+          const address = await settingsPage.locator('.phone-steps .copy-value').allTextContents()
+          check(address.join() === 'https://haelan.example.com', `${where}: the phone steps give "${address.join()}", not the made-up address of the demo`)
         }
         if (width !== PHONE.width) continue
         const targets = await smallTargets(settingsPage, 'main')

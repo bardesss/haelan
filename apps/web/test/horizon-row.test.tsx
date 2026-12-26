@@ -30,6 +30,20 @@ describe('How far back', () => {
     expect(text).not.toContain('GB')
   })
 
+  it.each([
+    ['the server has no Google key', { step: 'done', companionMode: true, googleClientConfigured: false }],
+    ['that is not known', { refuse: 'broken', status: 500 }],
+  ])('is not there when %s', async (_name, state) => {
+    const page = await openSettings({ server: { ...answers(), 'GET /api/setup/state': state } })
+    expect(page.names('server')).toEqual(['Address', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
+    expect(page.sent.map(({ call }) => call)).not.toContain(HORIZON)
+  })
+
+  it('opens for its own address, though it comes in after the other rows', async () => {
+    const page = await openSettings({ at: '/settings#how-far-back' })
+    expect(page.isOpen('How far back')).toBe(true)
+  })
+
   it('saves the pick, and shows it at once', async () => {
     const page = await openSettings({ server: { ...answers(), [SAVE]: { backfillHorizonDays: FIVE } } })
     await page.open('How far back')
