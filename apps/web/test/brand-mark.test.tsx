@@ -88,12 +88,13 @@ describe('the setup column wears the mark', () => {
   })
 })
 
-// The mark's geometry lives in scripts/render-icons.mjs, and five files write it out again
+// The mark's geometry lives in scripts/render-icons.mjs, and six files write it out again
 // because none of them can read that script at runtime: a React component, a tab icon, a README
-// image and two of the Android app's vector drawables (the mark on its pages, and the one it opens
-// with). Nothing else pins them together, and a mark that differs between the rail and the
-// tab, or between the web and the phone, is the kind of drift nobody reports as a bug.
-describe('one geometry, written out in six places', () => {
+// image, two of the Android app's vector drawables (the mark on its pages, and the one it opens
+// with) and the paths its beating mark is drawn from. Nothing else pins them together, and a mark
+// that differs between the rail and the tab, or between the web and the phone, is the kind of drift
+// nobody reports as a bug.
+describe('one geometry, written out in seven places', () => {
   const read = (path: string) => readFileSync(repo(path), 'utf8')
   const sources = {
     'BrandMark.tsx': read('src/components/BrandMark.tsx'),
@@ -101,6 +102,7 @@ describe('one geometry, written out in six places', () => {
     'mark.svg': read('../../assets/brand/mark.svg'),
     'ic_brand_mark.xml': read('../android/app/src/main/res/drawable/ic_brand_mark.xml'),
     'ic_opening.xml': read('../android/app/src/main/res/drawable/ic_opening.xml'),
+    'HeartbeatPath.kt': read('../android/app/src/main/java/com/haelan/android/ui/geometry/HeartbeatPath.kt'),
   }
 
   it.each(Object.entries(sources))('%s carries the same two paths', async (_name, source) => {

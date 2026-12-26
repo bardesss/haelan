@@ -46,12 +46,14 @@ abstract class DrawnScreen {
     }
 
     /** The phone's own dark theme, on or off. */
-    protected fun dark(on: Boolean) = shell("cmd uimode night ${if (on) "yes" else "no"}")
+    protected fun dark(on: Boolean) {
+        shell("cmd uimode night ${if (on) "yes" else "no"}")
+    }
 
-    private fun shell(command: String) {
+    /** What [command] prints, once it is done. */
+    protected fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
-        // Read to its end, which is when the command is done.
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }.decodeToString().trim()
     }
 
     private var changed = false
