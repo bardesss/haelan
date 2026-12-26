@@ -5,8 +5,8 @@
          every translatable string lives in both, and MissingTranslation enforces it. -->
     <string name="app_name" translatable="false">Hælan</string>
 
-    <!-- Login: same copy as the web (signIn.* + shell.sessionExpired). The brand mark is not a
-         string: it is the vector drawable, as on the web sign-in card. -->
+    <!-- Login. The app has its own words here: the web's (signIn.* and shell.sessionExpired) say
+         "server" and name the waiting time. The brand mark is not a string but a vector drawable. -->
     <string name="login_title">Sign in</string>
     <string name="login_server">Instance address</string>
     <string name="login_server_hint">http://192.168.x.x:4235</string>

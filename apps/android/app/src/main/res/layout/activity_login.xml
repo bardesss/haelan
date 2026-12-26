@@ -28,8 +28,8 @@
                 android:orientation="vertical"
                 android:padding="20dp">
 
-                <!-- The mark instead of the wordmark, as on the web sign-in card
-                     (auth/SignIn.tsx): 30dp, the same size as .signin .brand-mark. -->
+                <!-- The mark on its own, 30dp. The web's sign-in page (auth/SignIn.tsx) has the
+                     name beside a smaller one. -->
                 <ImageView
                     android:layout_width="30dp"
                     android:layout_height="30dp"
