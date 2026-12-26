@@ -43,7 +43,7 @@ class PageStore(
 
     @Synchronized
     fun load(owner: Owner, key: PageKey): Kept? =
-        read(owner, key) ?: if (key == PageKey.GLANCE) takeOver(owner) else null
+        if (key == PageKey.GLANCE) read(owner, key)?.also { older?.delete() } ?: takeOver(owner) else read(owner, key)
 
     private fun read(owner: Owner, key: PageKey): Kept? {
         val file = fileOf(owner, key)
@@ -65,12 +65,12 @@ class PageStore(
     }
 
     /**
-     * Today's dashboard as an older version kept it, once: it becomes a page like any other. When it
-     * cannot be saved here it stays where it was, and is shown all the same.
+     * Today's dashboard as an older version kept it, once: it becomes a page like any other, and
+     * the old file goes. When it cannot be saved here it stays where it was, and is shown all the same.
      */
     private fun takeOver(owner: Owner): Kept? {
         val old = older?.load(owner.server, owner.personId) ?: return null
-        return Kept(old.json, old.etag, old.fetchedAtMs).also { save(owner, PageKey.GLANCE, it) }
+        return Kept(old.json, old.etag, old.fetchedAtMs).also { if (save(owner, PageKey.GLANCE, it)) older?.delete() }
     }
 
     /**

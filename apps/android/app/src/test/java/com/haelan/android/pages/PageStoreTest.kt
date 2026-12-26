@@ -221,7 +221,8 @@ class PageStoreTest {
     fun `the dashboard an older version kept is there on the first run after the update`() {
         older.save(anna.server, anna.personId, "\"v1\"", 1234L, dashboard)
         assertEquals(PageStore.Kept(dashboard, "\"v1\"", 1234L), updated().load(anna, PageKey.GLANCE))
-        // It is a page of its own now, whatever becomes of the old file.
+        // It is a page of its own now, and the old file has gone.
+        assertNull(older.load(anna.server, anna.personId))
         assertEquals(PageStore.Kept(dashboard, "\"v1\"", 1234L), store().load(anna, PageKey.GLANCE))
     }
 
@@ -237,6 +238,7 @@ class PageStoreTest {
         store.save(anna, PageKey.GLANCE, page())
         older.save(anna.server, anna.personId, null, 1234L, dashboard)
         assertEquals(page(), updated().load(anna, PageKey.GLANCE))
+        assertNull("nor does it stay behind", older.load(anna.server, anna.personId))
     }
 
     @Test

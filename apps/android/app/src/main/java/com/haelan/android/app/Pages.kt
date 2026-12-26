@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.haelan.android.R
+import com.haelan.android.dashboard.DashboardPage
+import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
@@ -52,6 +54,8 @@ class PageContext(
     val website: @Composable () -> Unit,
     /** The server let the session go: the person signs in again. */
     val signedOut: () -> Unit,
+    /** Today's dashboard, which the frame keeps open for every page. */
+    val glance: PageState<Glance> = WAITING,
 )
 
 /**
@@ -86,7 +90,9 @@ fun <T> PageContext.Figures(
 }
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
-val PAGES: List<Page> = emptyList()
+val PAGES: List<Page> = listOf(
+    Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
+)
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
     pages.firstOrNull {

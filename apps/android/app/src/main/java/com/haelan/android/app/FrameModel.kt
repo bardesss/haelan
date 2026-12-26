@@ -11,28 +11,42 @@ import com.haelan.android.SessionStore
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceParser
 import com.haelan.android.glance.GlanceRegistry
+import com.haelan.android.glance.LogSheetActions
+import com.haelan.android.glance.LogSheetModel
+import com.haelan.android.glance.LogSheetState
+import com.haelan.android.glance.MidnightTicker
 import com.haelan.android.glance.PersonZone
+import com.haelan.android.glance.QuickLogClient
+import com.haelan.android.glance.SyncSignal
 import com.haelan.android.more.MorePage
 import com.haelan.android.more.SourceState
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
+import com.haelan.android.pages.Prefetch
 import com.haelan.android.sync.SyncController
 import com.haelan.android.sync.SyncUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Who is signed in, as `/api/auth/me` says it. */
 data class Person(val name: String, val quickLog: Boolean) {
@@ -51,13 +65,19 @@ data class Person(val name: String, val quickLog: Boolean) {
 /** The numbers on More's tiles. */
 private val MORE = PageKey("more")
 
+/** How long a sync, which finishes one kind of data after another, is let settle before asking again. */
+private const val SYNC_SETTLE_MS = 2_000L
+
+/** How long past midnight the new day is asked for: a server's clock may be a little behind the phone's. */
+private const val MIDNIGHT_MARGIN_MS = 5_000L
+
 /**
- * What the frame itself shows and no page owns: who is signed in, how the sources are doing, the
- * numbers on More, and the phone's own sync, which it only watches. It has the loader the native
- * pages read through. Kept across a rotation, as the dashboard's model is.
+ * What every page shares and none owns: who is signed in and in which zone, which day today is, how
+ * the sources are doing, the numbers on More, the log sheet, and the phone's own sync, which it only
+ * watches. It has the loader the native pages read through. Kept across a rotation.
  *
- * A read that fails leaves the last answer standing. A session the server refuses is the
- * dashboard's to act on, whose read goes out at the same moments.
+ * A read that fails leaves the last answer standing. A session the server refuses is told by the
+ * pages kept open here ([glance], [more]) and by the log sheet ([signedOut]).
  */
 class FrameModel(app: Application, private val session: SessionStore.Session) : AndroidViewModel(app) {
 
@@ -67,7 +87,10 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
             viewModelFactory { initializer { FrameModel(app, session) } }
     }
 
+    @Volatile
     private var cookie = session.cookie
+
+    private val prefs = SessionStore.prefs(app)
 
     private val controller = SyncController(app, session)
 
@@ -76,6 +99,40 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     // Until the server has said, the name typed at sign-in, and no quick logging.
     private val mutablePerson = MutableStateFlow(Person(session.username, quickLog = false))
     val person: StateFlow<Person> = mutablePerson.asStateFlow()
+
+    private val mutableZone = MutableStateFlow(
+        PersonZone.choose(SessionStore.loadTimezone(prefs, session.server, session.personId), ZoneId.systemDefault()),
+    )
+
+    /** The zone clock times are read in: the person's, the phone's until it is known. */
+    val zone: StateFlow<ZoneId> = mutableZone.asStateFlow()
+
+    private val midnight = MidnightTicker(clock = System::currentTimeMillis, delay = { delay(it) })
+    private var midnightWait: Job? = null
+
+    /** The clock what is on screen goes by: moved at the person's midnight and whenever the app comes back. */
+    val now: StateFlow<Long> = midnight.now
+
+    // Conflated: the 401 may come while the app is stopped, and waits.
+    private val refused = Channel<Unit>(Channel.CONFLATED)
+
+    /** Fires when the server refused the session to the log sheet. */
+    val signedOut: Flow<Unit> = refused.receiveAsFlow()
+
+    private val log = LogSheetModel(
+        calls = { QuickLogClient(session.server, session.personId, cookie) },
+        dispatcher = Dispatchers.IO,
+        onWrote = { viewModelScope.launch { refreshPages() } },
+        onSignedOut = { refused.trySend(Unit) },
+    )
+
+    /** The log sheet, or null while it is closed. */
+    val logSheet: StateFlow<LogSheetState?> = log.state
+    val logActions: LogSheetActions = log
+
+    // A field: SharedPreferences holds its listeners weakly.
+    private val syncSignal = SyncSignal(prefs) { viewModelScope.launch { synced() } }
+    private var syncRefresh: Job? = null
 
     private val mutableSources = MutableStateFlow<SourceState?>(null)
 
@@ -104,6 +161,9 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
 
     private var showing: Job? = null
 
+    /** The day the other main pages were read ahead for, with the loader now in use. */
+    private var readAhead: String? = null
+
     init {
         // Before anybody has opened More, so its numbers are there when they do, without a connection too.
         show()
@@ -111,11 +171,16 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         viewModelScope.launch {
             sync.map { it.run.running }.distinctUntilChanged().drop(1).filter { !it }.collect { refresh() }
         }
+        syncSignal.start()
+        waitForMidnight()
     }
 
     /** The app came to the front. */
     fun resumed() {
         controller.resumed()
+        midnight.touch()
+        // From the start: a midnight slept through is found now.
+        waitForMidnight()
         // Opening it has asked for More's numbers already.
         if (seen) refresh() else read()
         seen = true
@@ -126,15 +191,62 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     /** Asks for all of it again: More is opened, or come back to from a page that may have changed something. */
     fun refresh() {
         read()
+        refreshPages()
+    }
+
+    private fun refreshPages() {
         viewModelScope.launch { mutableLoader.value.refresh(PageKey.GLANCE) }
         viewModelScope.launch { mutableLoader.value.refresh(MORE) }
+    }
+
+    /** A sync finished a kind of data, from the button or in the background: ask again once it has settled. */
+    private fun synced() {
+        syncRefresh?.cancel()
+        syncRefresh = viewModelScope.launch {
+            delay(SYNC_SETTLE_MS)
+            // The person as well: a sync carries the phone's zone, which can move theirs.
+            refresh()
+        }
+    }
+
+    /** At the person's midnight the day on screen is over, and nothing else may be about to ask. */
+    private fun waitForMidnight() {
+        midnightWait?.cancel()
+        midnightWait = viewModelScope.launch {
+            zone.collectLatest { zone ->
+                midnight.run(zone) {
+                    delay(MIDNIGHT_MARGIN_MS)
+                    refresh()
+                }
+            }
+        }
+    }
+
+    /** Opens the log sheet for [day], or for today. */
+    fun openLog(day: String?) {
+        val answered = answeredToday(glance.value, System.currentTimeMillis(), zone.value)
+        val today = answered?.today ?: LocalDate.now(zone.value).toString()
+        val known = answered?.log
+        if (known != null && (day == null || day == today)) log.open(today, known) else log.openOn(day ?: today, today)
+    }
+
+    private fun arrived(state: PageState<Glance>) {
+        mutableGlance.value = state.orStill(mutableGlance.value)
+        val glance = state.value ?: return
+        glance.log?.let { log.glanceArrived(glance.today, it) }
+        if (answeredToday(state, System.currentTimeMillis(), zone.value) == null) return
+        log.todayConfirmed(glance.today)
+        if (readAhead == glance.today) return
+        readAhead = glance.today
+        val loader = mutableLoader.value
+        viewModelScope.launch { Prefetch(loader).run(mainPages(glance.today)) }
     }
 
     private fun show() {
         val glance = mutableLoader.value.open(PageKey.GLANCE, GlanceParser::parse)
         val more = mutableLoader.value.open(MORE, MorePage::parse)
         showing = viewModelScope.launch {
-            launch { glance.collect { mutableGlance.value = it.orStill(mutableGlance.value) } }
+            launch { glance.collect(::arrived) }
             launch { more.collect { mutableMore.value = it } }
         }
     }
@@ -148,6 +260,7 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         val ended = mutableLoader.value
         showing?.cancel()
         mutableLoader.value = newLoader()
+        readAhead = null
         show()
         GlanceRegistry.app.close(ended)
         read()
@@ -157,7 +270,14 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         val cookieNow = cookie
         reading?.cancel()
         reading = viewModelScope.launch {
-            launch { get(PersonZone.ME_PATH, cookieNow)?.let(Person::parse)?.let { mutablePerson.value = it } }
+            launch {
+                val me = get(PersonZone.ME_PATH, cookieNow) ?: return@launch
+                Person.parse(me)?.let { mutablePerson.value = it }
+                PersonZone.parseMe(me)?.let {
+                    SessionStore.saveTimezone(prefs, session.server, session.personId, it)
+                    mutableZone.value = ZoneId.of(it)
+                }
+            }
             launch { get("/api/status", cookieNow)?.let(SourceState::parse)?.let { mutableSources.value = it } }
         }
     }
@@ -168,12 +288,14 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
 
     override fun onCleared() {
         controller.close()
+        syncSignal.close()
+        log.close()
         GlanceRegistry.app.close(mutableLoader.value)
     }
 }
 
 /** Before the store has answered. */
-private val WAITING = PageState<Glance>(null, null, reachable = true, loading = true, problem = null)
+internal val WAITING = PageState<Glance>(null, null, reachable = true, loading = true, problem = null)
 
 /**
  * This state, or [shown] for as long as this one has nothing to draw and is still being read: a new
@@ -181,3 +303,9 @@ private val WAITING = PageState<Glance>(null, null, reachable = true, loading = 
  */
 internal fun <T> PageState<T>.orStill(shown: PageState<T>): PageState<T> =
     if (value == null && loading && shown.value != null) shown.copy(loading = true, problem = null) else this
+
+/** The dashboard of [state], if the server has just said this is today's; null for a stored one it has not. */
+internal fun answeredToday(state: PageState<Glance>, nowMs: Long, zone: ZoneId): Glance? = state.value?.takeIf {
+    val at = state.fetchedAtMs
+    state.reachable && !state.loading && state.problem == null && at != null && PersonZone.sameDay(at, nowMs, zone)
+}

@@ -1,0 +1,19 @@
+{
+  "glance_day_nav_today": "glance.dayNav.today",
+  "glance_day_nav_calendar": "glance.dayNav.calendar",
+  "glance_recovery_title": "glance.recovery.title",
+  "glance_recovery_hrv": "glance.recovery.hrv",
+  "glance_today_steps": "glance.today.steps",
+  "glance_week_active": "glance.week.active",
+  "glance_pace_ahead": "glance.pace.ahead",
+  "glance_pace_on": "glance.pace.on",
+  "glance_pace_behind": "glance.pace.behind",
+  "glance_worth_noting_label": "glance.worthNoting.label",
+  "glance_empty_title": "glance.empty.title",
+  "glance_empty_detail": "glance.empty.detail",
+  "recovery_index_band_low": "recoveryIndex.band.low",
+  "recovery_index_band_below": "recoveryIndex.band.below",
+  "recovery_index_band_usual": "recoveryIndex.band.usual",
+  "recovery_index_band_above": "recoveryIndex.band.above",
+  "recovery_index_band_high": "recoveryIndex.band.high"
+}
