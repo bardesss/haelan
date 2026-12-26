@@ -167,7 +167,9 @@ class HealthWords(private val strings: Strings, private val units: Strings, priv
     fun nothing(date: String, today: String): String =
         if (date == today) t("health_nothing_today") else t("health_nothing_day", "date" to date(date))
 
-    val nothingInPeriod: String get() = t("health_nothing_period")
+    /** [header] is null while the page already has the period's dates, or does not know them yet. */
+    fun nothing(header: PeriodHeader?, today: String): String =
+        listOfNotNull(header?.takeIf { it.to != today }?.let(::dates), t("health_nothing_period")).joinToString(SEPARATOR)
 
     private companion object {
         const val SEPARATOR = " · "

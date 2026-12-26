@@ -140,8 +140,8 @@ private fun DayFigures(day: HealthDay, today: String, words: HealthWords, contex
     if (count != null) {
         Tile(words.label(day.date, today), words.count(count), large = true, aside = { Dots(count) })
     } else {
-        // The count carries the date; without it that stands alone.
-        if (day.date != today) {
+        // The count carries the date, and so does the sentence of a day without vitals; otherwise it stands alone.
+        if (day.date != today && day.vitals.isNotEmpty()) {
             Text(words.date(day.date), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
         }
         // An ECG of last week does not say that today has nothing yet.
@@ -257,7 +257,7 @@ private fun PageContext.Period(span: Span, end: String, today: String, tooOld: @
     val page = healthKey(span, end)
     Figures(page, HealthPeriod::parse, tooOld) { state ->
         val shown = state.orNothing(state.value?.isNothing == true)
-        PageBody(shown, refresh(page), zone, nothing = words.nothingInPeriod) {
+        PageBody(shown, refresh(page), zone, nothing = words.nothing(state.value?.header, today)) {
             shown.value?.let { PeriodFigures(it, page, span, today, words, this@Period) }
         }
     }
@@ -286,7 +286,7 @@ private fun PeriodFigures(period: HealthPeriod, page: PageKey, span: Span, today
         if (period.header.to != today) {
             Text(words.dates(period.header), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
         }
-        if (period.vitals.isEmpty()) Sentence(words.nothingInPeriod) else period.noCount?.let { Sentence(words.noCount(it)) }
+        if (period.vitals.isEmpty()) Sentence(words.nothing(header = null, today)) else period.noCount?.let { Sentence(words.noCount(it)) }
     }
     if (period.vitals.isNotEmpty()) FigureRows {
         period.vitals.forEach { vital ->

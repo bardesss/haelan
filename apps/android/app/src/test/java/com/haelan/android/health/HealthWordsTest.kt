@@ -143,6 +143,7 @@ class HealthWordsTest {
         assertEquals("No health readings yet today", english.nothing(today, today))
         assertEquals("No health readings on Sat, Sep 5", english.nothing("2026-09-05", today))
         assertEquals("Vandaag nog geen gezondheidsmetingen", dutch.nothing(today, today))
-        assertEquals("No health readings for this period", english.nothingInPeriod)
+        assertEquals("No health readings for this period", english.nothing(month.header, today))
+        assertEquals("Aug 8 – Sep 6 · No health readings for this period", english.nothing(month.header, "2026-09-07"))
     }
 }
