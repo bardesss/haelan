@@ -213,6 +213,21 @@ class PartsTest : DrawnScreen() {
     }
 
     @Test
+    fun aTileWithoutAUsualRangeHasOnlyItsFigure() {
+        show("en") {
+            Parts {
+                Tile("Asleep", FigureText("7h\u00a011m"), aside = { RangeBar(431.0, null, null, null, "no usual") })
+                Tiles {
+                    Tile("Pulse", FigureText("58", "bpm"), aside = { RangeBar(58.0, null, null, null, "no usual") })
+                    Tile("Load", FigureText("86"))
+                }
+            }
+        }
+        for (label in listOf("Asleep", "Pulse", "Load")) await(label) { find(label) }
+        assertNull(said("no usual"))
+    }
+
+    @Test
     fun aChartWithoutValuesIsNotThere() {
         val nothing = week.copy(title = "Nothing", points = week.points.map { it.copy(value = null) })
         show("en") {
@@ -324,9 +339,9 @@ class PartsTest : DrawnScreen() {
     @Test
     fun aValueStaysClearOfItsBarWhenTheLettersAreLarge() {
         show("en", 2f) {
-            Parts { FigureRows { FigureRow("Breathing", FigureText("13.6", "breaths/min"), RangeValues(13.6, 13.0, 14.8, null, "within")) } }
+            Parts { FigureRows { FigureRow("Breathing", FigureText("13.6", "breaths/minute"), RangeValues(13.6, 13.0, 14.8, null, "within")) } }
         }
-        val value = await("the value") { find("13.6\u00a0breaths/min") }.bounds()
+        val value = await("the value") { find("13.6\u00a0breaths/minute") }.bounds()
         val bar = await("the bar") { said("within") }.bounds()
         assertTrue("$bar is under $value", !Rect.intersects(bar, value))
     }
