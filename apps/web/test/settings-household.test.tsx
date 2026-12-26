@@ -156,6 +156,75 @@ describe('Household', () => {
     expect(document.activeElement).toBe(page.button('Copy'))
   })
 
+  it('keeps a link nobody copied yet when somebody else is invited again', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'invited' }), member({ displayName: 'Sam', state: 'expired' }))
+    for (const name of ['noor', 'sam']) {
+      server[`POST /api/members/people/p-${name}/invite`] = { personId: `p-${name}`, inviteId: 'i', token: `for-${name}`, expiresAtMs: now + 7 * DAY }
+    }
+    server['DELETE /api/members/people/p-sam'] = () => {
+      server['GET /api/members'] = { items: [ALEX, member({ displayName: 'Noor', state: 'invited' })] }
+      return undefined
+    }
+    const page = await openSettings({ server })
+    const links = () => [...page.container.querySelectorAll('#household .copy-field')]
+      .map((one) => `${one.querySelector('.label')!.textContent} ${one.querySelector('.copy-value')!.textContent!.split('/').at(-1)}`)
+    await page.open('Sam')
+    await page.press(page.button('Invite again', page.row('Sam')))
+    await page.open('Noor')
+    await page.press(page.button('Invite again', page.row('Noor')))
+    await page.press(page.button('Invite again', page.row('Noor')))
+    expect(links()).toEqual(['Invite link for Sam for-sam', 'Invite link for Noor for-noor'])
+    // On the link that was just made.
+    expect(document.activeElement).toBe(page.container.querySelectorAll('#household .copy-field button')[1])
+
+    // Whoever is removed takes their own link along, and nobody else's.
+    await page.press(page.button('Remove', page.row('Sam')))
+    await page.press(page.button('Remove Sam'))
+    expect(links()).toEqual(['Invite link for Noor for-noor'])
+    expect(document.activeElement).toBe(page.button('Copy'))
+    await page.press(page.button('I have copied it'))
+    expect(links()).toEqual([])
+    expect(document.activeElement).toBe(page.button('Invite someone'))
+  })
+
+  it('goes back to the row of a withdrawn invite while the link of somebody else is in view', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'expired' }), member({ displayName: 'Sam', state: 'invited' }))
+    for (const name of ['noor', 'sam']) {
+      server[`POST /api/members/people/p-${name}/invite`] = { personId: `p-${name}`, inviteId: 'i', token: `for-${name}`, expiresAtMs: now + 7 * DAY }
+    }
+    server['DELETE /api/members/invites/i-sam'] = () => {
+      server['GET /api/members'] = { items: [ALEX, member({ displayName: 'Noor', state: 'invited' }), member({ displayName: 'Sam', state: 'expired' })] }
+      return undefined
+    }
+    const page = await openSettings({ server })
+    await page.open('Noor')
+    await page.press(page.button('Invite again', page.row('Noor')))
+    await page.open('Sam')
+    await page.press(page.button('Invite again', page.row('Sam')))
+    await page.press(page.button('Invite again', page.row('Sam')))
+    await page.press(page.button('Withdraw invite', page.row('Sam')))
+    await page.press(page.button('Withdraw invite', page.row('Sam')))
+    expect(link(page)).toBe(`${window.location.origin}/invite/for-noor`)
+    expect(document.activeElement).toBe(page.head('Sam'))
+  })
+
+  it('leaves the focus in a field the reader went to before the new link came', async () => {
+    const answer = held()
+    const page = await openSettings({
+      server: { ...withPeople(member({ displayName: 'Noor', state: 'expired' })), 'POST /api/members/people/p-noor/invite': answer.answer }, settle: false,
+    })
+    await page.open('Noor')
+    page.button('Invite again').focus()
+    await page.press(page.button('Invite again'))
+    await page.open('Address')
+    const field = page.body('Address').querySelector('input')!
+    field.focus()
+    answer.give({ personId: 'p-noor', inviteId: 'i', token: 'late', expiresAtMs: now + 7 * DAY })
+    await page.beat()
+    expect(link(page)).toBe(`${window.location.origin}/invite/late`)
+    expect(document.activeElement).toBe(field)
+  })
+
   it('removes somebody after the second press, and moves the focus to Invite someone', async () => {
     const server = withPeople(member({ displayName: 'Noor', state: 'expired' }), member({ displayName: 'Robin' }))
     server['DELETE /api/members/people/p-noor'] = () => {

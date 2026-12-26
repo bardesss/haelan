@@ -16,8 +16,8 @@ import type { Translate } from '../../format.js'
 import { CopyField } from '../../setup/CopyField.js'
 import { shortDay, startOfLine } from './settingText.js'
 
-/** An invite just made, and whose it is. */
-type Made = InviteResult & { name: string }
+/** An invite just made, whose it is, and the row it was asked for in. */
+type Made = InviteResult & { name: string, from: Element | null }
 
 /**
  * Everybody on this server, the reader's own row first: how each of them stands, and what an admin
@@ -28,7 +28,10 @@ export function Household() {
   const query = useMembers()
   const under = useRef<HTMLDivElement>(null)
   const [removed, setRemoved] = useState<string | null>(null)
-  const [made, setMade] = useState<Made | null>(null)
+  // One for each person: a link nobody copied yet is not lost by inviting somebody else.
+  const [made, setMade] = useState<readonly Made[]>([])
+  const forget = (personId: string) => setMade((now) => now.filter((one) => one.personId !== personId))
+  const add = (one: Made) => setMade((now) => [...now.filter((other) => other.personId !== one.personId), one])
 
   const members = query.data?.items ?? []
   const isGone = removed !== null && !members.some((member) => member.personId === removed)
@@ -52,13 +55,13 @@ export function Household() {
       <SettingRows>
         {ordered.map((member) => (
           <PersonRow key={member.personId} member={member} isSelf={member.personId === self}
-            onInvited={(invite) => setMade({ ...invite, name: member.displayName })}
+            onInvited={(invite, from) => add({ ...invite, name: member.displayName, from })}
             // Their link may still be in view, and no longer works.
-            onWithdrawn={() => setMade((now) => now?.personId === member.personId ? null : now)}
-            onRemoved={() => setRemoved(member.personId)} />
+            onWithdrawn={() => forget(member.personId)}
+            onRemoved={() => { forget(member.personId); setRemoved(member.personId) }} />
         ))}
       </SettingRows>
-      <Invite alone={ordered.every((member) => member.personId === self)} made={made} setMade={setMade} under={under} />
+      <Invite alone={ordered.every((member) => member.personId === self)} made={made} add={add} forget={forget} under={under} />
     </>
   )
 }
@@ -94,7 +97,7 @@ export function memberLine(member: MemberRow, t: Translate, language: string, no
 
 /** What the list has to know of something done in a row. */
 interface PersonDone {
-  onInvited: (invite: InviteResult) => void
+  onInvited: (invite: InviteResult, from: Element | null) => void
   onWithdrawn: () => void
   onRemoved: () => void
 }
@@ -122,13 +125,18 @@ function PersonActions({ member, onInvited, onWithdrawn, onRemoved }: { member: 
   const again = useInviteAgain()
   const remove = useRemovePerson()
   const [resetting, setResetting] = useState(false)
+  const place = useRef<HTMLDivElement>(null)
   const { personId, accountId, inviteId, displayName: name } = member
 
   // Two people's rows can be open at once, with the same buttons in them.
   const named = (label: string) => ({ label, fullLabel: `${label}: ${name}` })
   const reset: RowAction = { ...named(t('settings.members.reset')), run: () => setResetting(true) }
   const inviteAgain: RowAction = {
-    ...named(t('settings.household.again')), run: () => again.mutateAsync({ personId }).then(onInvited),
+    ...named(t('settings.household.again')),
+    run: () => {
+      const from = place.current?.closest('.setting-row') ?? null
+      return again.mutateAsync({ personId }).then((invite) => onInvited(invite, from))
+    },
   }
   const actions: RowAction[] = []
   if (member.state === 'expired') {
@@ -190,7 +198,8 @@ function PersonActions({ member, onInvited, onWithdrawn, onRemoved }: { member: 
       {/* Only for somebody with an account: an invited person has no password to set. */}
       {resetting && accountId !== null
         ? <ResetPassword accountId={accountId} name={name} />
-        : <RowActions actions={actions} />}
+        // Keyed: a question belongs to how the person stood when it was asked.
+        : <div ref={place}><RowActions key={member.state} actions={actions} /></div>}
     </>
   )
 }
@@ -217,44 +226,42 @@ function ResetPassword({ accountId, name }: { accountId: string, name: string })
 
 /** The button under the list, then the form, then the link. The link is readable this one time: the
  *  server keeps only a hash of it, so it stays until the reader says it is copied. */
-function Invite({ alone, made, setMade, under }: {
+function Invite({ alone, made, add, forget, under }: {
   alone: boolean
-  made: Made | null
-  setMade: (made: Made | null) => void
+  made: readonly Made[]
+  add: (made: Made) => void
+  forget: (personId: string) => void
   under: RefObject<HTMLDivElement | null>
 }) {
-  const { t, i18n } = useTranslation()
-  const session = useSession()
+  const { t } = useTranslation()
   const invite = useInviteMember()
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
   const back = useRef(false)
+  const newest = made.at(-1)
+  const seen = useRef(new Set<string>())
 
-  useEffect(() => { if (made !== null) under.current?.querySelector('button')?.focus() }, [made, under])
+  // On the link that was just made, unless the reader meanwhile went on somewhere else. Not again
+  // when a later one goes and leaves this one last.
   useEffect(() => {
-    if (asking || made !== null || !back.current) return
+    if (newest === undefined || seen.current.has(newest.token)) return
+    seen.current.add(newest.token)
+    const at = document.activeElement
+    if (at !== null && at !== document.body && under.current?.contains(at) !== true && newest.from?.contains(at) !== true) return
+    under.current?.querySelector<HTMLElement>('[data-made]:last-child button')?.focus()
+  }, [newest, under])
+  useEffect(() => {
+    if (asking || !back.current) return
     back.current = false
     under.current?.querySelector('button')?.focus()
   }, [asking, made, under])
 
-  if (made !== null) {
+  if (made.length > 0) {
     return (
-      <div className="setting-under" ref={under}>
-        {/* Keyed, or a second link would still say that the first was copied. */}
-        <CopyField key={made.token} label={t('settings.members.linkTitle', { name: made.name })} value={`${window.location.origin}/invite/${made.token}`} />
-        <p className="field-hint">{t('settings.members.linkOnce')}</p>
-        <p className="field-hint">
-          {t('settings.members.expiresOn', {
-            date: new Date(made.expiresAtMs).toLocaleString(i18n.language, {
-              dateStyle: 'medium', timeStyle: 'short', timeZone: session.data?.effectiveTimezone,
-            }),
-          })}
-        </p>
-        <div className="form-actions">
-          <button type="button" className="button" onClick={() => { back.current = true; setMade(null) }}>
-            {t('settings.household.copied')}
-          </button>
-        </div>
+      <div ref={under}>
+        {made.map((one) => (
+          <MadeLink key={one.token} made={one} onCopied={() => { back.current = true; forget(one.personId) }} />
+        ))}
       </div>
     )
   }
@@ -265,7 +272,7 @@ function Invite({ alone, made, setMade, under }: {
           saveLabel={t('settings.members.create')}
           refusal={invite.error?.message}
           onSave={() => invite.mutate({ displayName: name }, {
-            onSuccess: (result) => { setMade({ ...result, name: name.trim() }); setAsking(false); setName('') },
+            onSuccess: (result) => { add({ ...result, name: name.trim(), from: null }); setAsking(false); setName('') },
           })}
           onCancel={() => { back.current = true; setAsking(false); setName(''); invite.reset() }}>
           <label className="field">
@@ -281,6 +288,28 @@ function Invite({ alone, made, setMade, under }: {
     <div className="setting-under" ref={under}>
       {alone && <p className="field-hint">{t('settings.household.alone')}</p>}
       <button type="button" className="button" onClick={() => setAsking(true)}>{t('settings.members.invite')}</button>
+    </div>
+  )
+}
+
+function MadeLink({ made, onCopied }: { made: Made, onCopied: () => void }) {
+  const { t, i18n } = useTranslation()
+  const session = useSession()
+  const copied = t('settings.household.copied')
+  return (
+    <div className="setting-under" data-made="">
+      <CopyField label={t('settings.members.linkTitle', { name: made.name })} value={`${window.location.origin}/invite/${made.token}`} />
+      <p className="field-hint">{t('settings.members.linkOnce')}</p>
+      <p className="field-hint">
+        {t('settings.members.expiresOn', {
+          date: new Date(made.expiresAtMs).toLocaleString(i18n.language, {
+            dateStyle: 'medium', timeStyle: 'short', timeZone: session.data?.effectiveTimezone,
+          }),
+        })}
+      </p>
+      <div className="form-actions">
+        <button type="button" className="button" aria-label={`${copied}: ${made.name}`} onClick={onCopied}>{copied}</button>
+      </div>
     </div>
   )
 }
