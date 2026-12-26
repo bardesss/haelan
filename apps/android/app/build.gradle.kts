@@ -170,6 +170,13 @@ android {
                     apiLevel = 33
                     systemImageSource = "aosp"
                 }
+                (2..7).forEach { n ->
+                    create("emulator$n") {
+                        device = "Pixel 2"
+                        apiLevel = 33
+                        systemImageSource = "aosp"
+                    }
+                }
             }
         }
     }
@@ -247,5 +254,15 @@ afterEvaluate {
                 if (releaseSigningVars.any { it.second.isNullOrEmpty() }) releaseSigningError()
             }
         }
+    }
+}
+
+// Temporary: the same tests on seven fresh emulators, one after another.
+afterEvaluate {
+    val runs = listOf("emulator") + (2..7).map { "emulator$it" }
+    runs.zipWithNext { a, b ->
+        tasks.named("${a}DebugAndroidTest") { finalizedBy("${b}DebugAndroidTest") }
+        tasks.named("${b}DebugAndroidTest") { mustRunAfter("${a}DebugAndroidTest") }
+        tasks.named("${b}Setup") { mustRunAfter("${a}DebugAndroidTest") }
     }
 }

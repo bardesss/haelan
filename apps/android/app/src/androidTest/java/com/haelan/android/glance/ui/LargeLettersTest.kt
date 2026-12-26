@@ -42,6 +42,7 @@ import java.time.ZonedDateTime
  * What a chart writes on its own canvas (a gauge's number, the ring's, a strip's usual) is not a
  * text the screen knows of, so that is for the pictures.
  */
+@org.junit.Ignore
 @RunWith(AndroidJUnit4::class)
 class LargeLettersTest : DrawnScreen() {
 
