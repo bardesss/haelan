@@ -81,7 +81,7 @@ function withQueryAwaitingStatus(node: ReactNode): ReactNode {
 function stubControls(over: Partial<PageControlsState> = {}): PageControlsState {
   return {
     tab: 'month', anchor: '2026-08-15', source: ALL_SOURCES,
-    from: '2026-08-01', to: '2026-08-31', historicalTo: '2026-08-31', today: '2026-08-31',
+    from: '2026-08-01', to: '2026-08-31', historicalTo: '2026-08-31', today: '2026-09-15',
     setTab: () => {}, setAnchor: () => {}, step: () => {}, setSource: () => {},
     ...over,
   }
@@ -112,6 +112,27 @@ describe('ControlRow', () => {
     act(() => { buttons[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     act(() => { buttons[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     expect(steps).toEqual([-1, 1])
+  })
+
+  // The dashboard's arrow stops at today; a period after this one has nothing in it.
+  it('stops at the period today falls in, on the button and on its key', () => {
+    const steps: number[] = []
+    const atToday = (today: string) => mount(withQuery(
+      <ControlRow controls={stubControls({ today, step: (d) => steps.push(d) })} sources={['merged']} />))
+    const next = () => [...container!.querySelectorAll<HTMLButtonElement>('.stepper .icon-button')][1]!
+    const pressRight = () => act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+    })
+    for (const today of ['2026-08-10', '2026-08-31']) {
+      atToday(today)
+      expect(next().disabled).toBe(true)
+      pressRight()
+    }
+    expect(steps).toEqual([])
+    atToday('2026-09-01')
+    expect(next().disabled).toBe(false)
+    pressRight()
+    expect(steps).toEqual([1])
   })
 
   it('sets the anchor from the calendar picker', () => {

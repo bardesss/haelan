@@ -322,7 +322,7 @@ describe('the Recovery page: the tap panel', () => {
       ['Herstelindex', '71', 'boven gebruikelijk'],
       ['HRV', '+21 punten'],
       ['Rusthartslag', '0 punten'],
-      ['Ademhalingsfrequentie', '0 punten'],
+      ['Ademhalings\u00adfrequentie', '0 punten'],
       ['Afgelopen week aan slaap', '0 punten'],
     ])
   })

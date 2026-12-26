@@ -56,6 +56,7 @@ const { seedArchive, localMidnightMs } = await import('../packages/core/src/test
 const { runRebuild } = await import('../packages/core/src/rebuild/runRebuild.ts')
 const { PeopleStore } = await import('../packages/core/src/store/people.ts')
 const { AccountStore } = await import('../packages/core/src/store/accounts.ts')
+const { SyncStateStore } = await import('../packages/core/src/store/syncState.ts')
 const { SCOPES } = await import('../packages/core/src/api/oauth.ts')
 const { quickLogInstant } = await import('../packages/core/src/query/quickLog.ts')
 const { PersonQuery } = await import('../packages/core/src/query/personQuery.ts')
@@ -203,6 +204,13 @@ try {
   instance.credentials.putRefreshToken({
     personId: PERSON_ID, refreshToken: 'seed-demo-does-not-talk-to-google', scopes: [...SCOPES], nowMs,
   })
+  // And a sync an hour before the demo clock, the last hour the seed holds. Without one the settings
+  // say "Nothing from Google yet" beside a year of days that came from it.
+  const sync = new SyncStateStore(instance.db)
+  const syncedAtMs = DEMO_CLOCK_MS - 3_600_000
+  for (const { dataType } of sync.dueJobs([PERSON_ID], syncedAtMs)) {
+    sync.recordSuccess({ personId: PERSON_ID, dataType, highWaterMs: syncedAtMs, nowMs: syncedAtMs })
+  }
   instance.settings.markSetupComplete(nowMs)
 
   console.log(`setup complete: sign in at http://localhost:${port} with username '${USERNAME}' and `

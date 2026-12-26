@@ -324,7 +324,7 @@
       "otherDays_one": "{{count}} dag met een meting",
       "otherDays_other": "{{count}} dagen met een meting",
       "glucose": "Bloedglucose",
-      "bodyTemperature": "Lichaamstemperatuur",
+      "bodyTemperature": "Lichaams\u00adtemperatuur",
       "how": {
         "title": "Hoe deze controle werkt",
         "counts": "Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de {{days}} dagen vóór elke dag. Een dag telt mee zodra er minstens {{min}} te vergelijken zijn. Het aantal bovenaan vergelijkt de hele periode met eerdere periodes van dezelfde lengte.",
@@ -2745,7 +2745,7 @@
       "hrv": "Hartslagvariabiliteit",
       "restingHeartRate": "Rusthartslag",
       "sleep": "Afgelopen week aan slaap",
-      "respiratoryRate": "Ademhalingsfrequentie"
+      "respiratoryRate": "Ademhalings\u00adfrequentie"
     },
     "points": "{{points}} punten"
   },

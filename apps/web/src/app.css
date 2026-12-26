@@ -366,6 +366,8 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overfl
 .button-primary svg { color: var(--accent); }
 .icon-button { display: inline-flex; padding: 5px; background: none; border: 0; color: var(--text-muted); }
 .icon-button:hover { color: var(--text-primary); }
+/* The period stepper's arrow at the period today falls in (ControlRow). */
+.icon-button:disabled { opacity: .35; cursor: default; color: var(--text-muted); }
 /* The rail foot's row: the person menu and the status icon side by side. The status control sat
    above the name as a row of its own until the status panel replaced it (StatusControl.tsx); an
    icon beside the name costs the foot no height, and the foot is the one part of the rail that is
@@ -1323,8 +1325,10 @@ button.week-bar-slot { cursor: pointer; }
 .figure-row { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 /* The row's label is a .label (FigureRow.tsx), so it takes the card label's own type; this only
    keeps a label that wraps to two lines ("Actieve minuten") from spreading them apart, and breaks
-   one wider than its column rather than letting it run into the next: "Ademhalingsfrequentie" is
-   189px, over a 153px half on a 375px phone and Health's 175px fifth at a 1201px window. */
+   one wider than its column rather than letting it run into the next. A Dutch label that long
+   carries a soft hyphen in nl.json, so it breaks between its parts and shows the hyphen:
+   "Ademhalingsfrequentie" is 189px, over a 153px half on a 375px phone and Health's 175px fifth at a
+   1201px window. */
 .figure-row-label { line-height: var(--leading-tight); overflow-wrap: anywhere; }
 /* A wrapping row, number and unit each an item, so a line may break between them despite the
    no-break space: "13.7 breaths/min" is wider than a 125px half at 320px, and the unit goes whole
