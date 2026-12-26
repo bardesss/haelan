@@ -144,7 +144,7 @@ private fun BesideOrUnder(content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth(), remember(gap) { BesideOrUnderPolicy(gap) })
 }
 
-/** Says itself how wide it can be: [Tiles] asks, and [measure] cannot work with endless room. */
+/** Says itself how wide and how tall it can be: [Tiles] asks that for endless room, which [measure] cannot work with. */
 private class BesideOrUnderPolicy(private val gap: Dp) : MeasurePolicy {
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
@@ -152,6 +152,22 @@ private class BesideOrUnderPolicy(private val gap: Dp) : MeasurePolicy {
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
         measurables.sumOf { it.maxIntrinsicWidth(height) } + gap.roundToPx()
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        tall(measurables, width) { minIntrinsicHeight(it) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        tall(measurables, width) { maxIntrinsicHeight(it) }
+
+    private fun IntrinsicMeasureScope.tall(measurables: List<IntrinsicMeasurable>, width: Int, height: IntrinsicMeasurable.(Int) -> Int): Int {
+        val (first, second) = measurables
+        val space = gap.roundToPx()
+        val asideWidth = second.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
+        val endless = width == Constraints.Infinity
+        val beside = endless || first.maxIntrinsicWidth(Constraints.Infinity) + space + asideWidth <= width
+        val end = second.height(asideWidth)
+        return if (beside) maxOf(first.height(if (endless) width else width - space - asideWidth), end) else first.height(width) + space + end
+    }
 
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val (first, second) = measurables
