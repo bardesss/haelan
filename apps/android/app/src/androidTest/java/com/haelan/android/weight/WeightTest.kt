@@ -166,6 +166,7 @@ class WeightTest : ReadTexts() {
     fun theWeighInsAndAllFiguresOpenTheWebsite() {
         weight()
         await("the weight") { find("Smoothed weight") }
+        while (scrollOn()) Unit
         press("Weigh-ins")
         await("the weigh-ins") { opened.firstOrNull() }
         press("All figures")
