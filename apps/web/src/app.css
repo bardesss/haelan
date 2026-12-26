@@ -129,13 +129,14 @@ body {
   display: flex; flex: none; box-sizing: border-box; height: var(--bottom-bar);
   padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   background: var(--surface-rail); border-top: 1px solid var(--border-subtle);
+  container: bottom-tabs / inline-size;
 }
 .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; }
 .bottom-tab {
   position: relative; flex: 1 1 0; min-width: 0; padding: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   appearance: none; background: none; border: 0; cursor: pointer; text-decoration: none;
-  font-family: inherit; font-size: var(--font-size-micro); line-height: 1.2; color: var(--text-secondary);
+  font-family: inherit; font-size: var(--font-size-micro); line-height: var(--leading-tight); color: var(--text-secondary);
 }
 .bottom-tab svg { width: 21px; height: 21px; display: block; }
 .bottom-tab-icon { position: relative; }
@@ -149,7 +150,7 @@ body {
 /* Offset inwards: the bar runs to the edges of the screen, where an outline outside it is cut off. */
 .bottom-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; border-radius: var(--radius-md); }
 /* Narrower than any phone sold, but a reader's own zoom gets there: five words no longer fit. */
-@media (max-width: 299px) {
+@container bottom-tabs (max-width: 299px) {
   .bottom-tab-label {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; margin: -1px;
@@ -177,7 +178,7 @@ body {
   margin: 0; padding: var(--space-2) 0; font-size: var(--font-size-micro); font-weight: var(--weight-medium);
   letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted);
 }
-.more-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-2); }
+.more-tiles { container: more-tiles / inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-2); }
 .more-tile, .more-row {
   box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); min-height: 48px; width: 100%;
   font-family: inherit; font-size: var(--font-size-sm); text-align: left; text-decoration: none; color: var(--text-primary);
@@ -185,7 +186,7 @@ body {
 .more-tile { padding: var(--space-1) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .more-tile span { min-width: 0; overflow-wrap: break-word; }
 /* The narrowest phones: "Lichaamsleeftijd" stays one word. */
-@media (max-width: 350px) { .more-tile { padding: 0 var(--space-2); font-size: var(--font-size-xs); } }
+@container more-tiles (max-width: 326px) { .more-tile { padding: 0 var(--space-2); font-size: var(--font-size-xs); } }
 .more-tile svg, .more-row svg { width: 19px; height: 19px; flex: none; color: var(--text-secondary); }
 .more-tile[aria-current], .more-row[aria-current] { color: var(--accent-soft); font-weight: var(--weight-medium); }
 .more-tile[aria-current] { background: var(--surface-selected); border-color: transparent; }
