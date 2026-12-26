@@ -178,6 +178,7 @@
     <string name="glance_pace_on">On your usual pace</string>
     <string name="glance_pace_behind">Behind your usual pace</string>
     <string name="glance_pace_usual_by">usual by {{time}} is {{value}}</string>
+    <string name="glance_pace_usual_between">usual by {{time}} is between {{low}} and {{high}}</string>
     <string name="glance_sleep_title">Last night</string>
     <string name="glance_sleep_asleep">Time asleep</string>
     <string name="glance_sleep_efficiency">Efficiency</string>

@@ -153,7 +153,8 @@
     <string name="glance_pace_ahead">Vóór op je gebruikelijke tempo</string>
     <string name="glance_pace_on">Op je gebruikelijke tempo</string>
     <string name="glance_pace_behind">Achter op je gebruikelijke tempo</string>
-    <string name="glance_pace_usual_by">normaal zit je om {{time}} op {{value}}</string>
+    <string name="glance_pace_usual_by">gebruikelijk om {{time}}: {{value}}</string>
+    <string name="glance_pace_usual_between">gebruikelijk om {{time}}: tussen {{low}} en {{high}}</string>
     <string name="glance_sleep_title">Afgelopen nacht</string>
     <string name="glance_sleep_asleep">Slaaptijd</string>
     <string name="glance_sleep_efficiency">Efficiëntie</string>

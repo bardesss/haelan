@@ -51,6 +51,7 @@ internal val GLANCE_STRING_IDS: Map<String, Int> = mapOf(
     "glance_pace_on" to R.string.glance_pace_on,
     "glance_pace_behind" to R.string.glance_pace_behind,
     "glance_pace_usual_by" to R.string.glance_pace_usual_by,
+    "glance_pace_usual_between" to R.string.glance_pace_usual_between,
     "glance_sleep_title" to R.string.glance_sleep_title,
     "glance_sleep_asleep" to R.string.glance_sleep_asleep,
     "glance_sleep_efficiency" to R.string.glance_sleep_efficiency,
