@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Sleep page. What the website says too is held to its text by shared-words/sleep.json. -->
+    <string name="sleep_last_night">Afgelopen nacht</string>
+    <string name="sleep_span_night">Nacht</string>
+    <string name="sleep_time_asleep">Tijd in slaap</string>
+    <string name="sleep_efficiency">Efficiëntie</string>
+    <string name="sleep_skin_temperature">Huidtemperatuur</string>
+    <string name="sleep_bedtime">Naar bed</string>
+    <string name="sleep_wake_time">Wakker geworden</string>
+    <string name="sleep_no_night">Geen nacht geregistreerd</string>
+    <string name="sleep_no_nights">Geen nachten in deze periode</string>
+    <!-- The app's own: a row has room for less than the website says. -->
+    <string name="sleep_average_night">Gemiddeld per nacht</string>
+    <string name="sleep_lowest_heart_rate">Laagste hartslag</string>
+    <string name="sleep_breathing">Ademhaling</string>
+</resources>

@@ -22,6 +22,8 @@ import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -186,15 +188,44 @@ class ActivityTest : ReadTexts() {
         assertNotNull("another span can still be chosen", button("30 days"))
     }
 
+    /** Somebody new without any steps; [change] does the rest. */
+    private fun withoutSteps(change: (JSONObject) -> Unit = {}) = JSONObject(answer("two-days-30days")).apply {
+        getJSONObject("hero").put("value", JSONObject.NULL)
+        put("high", JSONObject.NULL)
+        change(this)
+    }.toString()
+
     @Test
     fun aPeriodWithNothingSaysSo() {
-        val empty = Regex("\"hero\":\\{[^}]*?\"value\":6400")
-        page(period(Span.DAYS_30)) {
-            val body = answer("two-days-30days")
-            checkNotNull(empty.find(body)) { "the fixture changed" }
-            body.replace(empty) { match -> match.value.removeSuffix("6400") + "null" }.replace(Regex("\"high\":\\{[^}]*\\}"), "\"high\":null")
-        }
+        page(period(Span.DAYS_30)) { withoutSteps { it.put("figures", JSONArray()) } }
         await("nothing") { find("Nothing was recorded in this period.") }
+    }
+
+    @Test
+    fun aPeriodWithOnlyADistanceShowsIt() {
+        page(period(Span.DAYS_30)) { withoutSteps() }
+        await("the distance") { find("4.6\u00a0km") }
+        assertNotNull(find("per day"))
+        assertNull(find("Nothing was recorded in this period."))
+        press("Distance")
+        assertEquals(AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$today"), "distance", Span.DAYS_30), went())
+        press("All figures")
+        assertEquals(AppRoute.Web("/activity?range=month", "Activity"), went())
+    }
+
+    @Test
+    fun aTileWithoutAPointToDrawIsNoButton() {
+        page(period(Span.MONTHS_12)) {
+            JSONObject(answer("12months")).apply {
+                val figures = getJSONArray("figures")
+                val active = (0 until figures.length()).map(figures::getJSONObject).first { it.getString("metric") == "active_minutes" }
+                val weeks = active.getJSONArray("weekly")
+                for (week in 0 until weeks.length()) weeks.getJSONObject(week).put("value", JSONObject.NULL)
+            }.toString()
+        }
+        await("the tile") { find("Active") }
+        assertNotNull("the steps still open theirs", button("Steps a day"))
+        assertNull(button("Active"))
     }
 
     @Test
