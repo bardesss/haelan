@@ -13,6 +13,7 @@ import { useTranslation } from '../i18n/index.js'
 import { Link, navigate, readQuery, useRoute } from '../router.js'
 import { AccountStep } from './AccountStep.js'
 import { getLastError } from './api.js'
+import { ownWords } from '../refusal.js'
 import { callbackCodeOf, refusalMessage } from './callbackError.js'
 import { DidNotLoad } from './DidNotLoad.js'
 import { DoneScreen, nothingConnected } from './DoneScreen.js'
@@ -89,8 +90,8 @@ export function SetupApp({ fromShell = false }: { fromShell?: boolean }) {
   const storedAddress = useSetupAddress(stored ?? '', path === '/setup/google' && configured && elsewhere)
 
   const code = path === '/setup/google' ? callbackCodeOf(route) : null
-  const ownWords = code === null ? null : code === 'access_denied' ? t('setup.signIn.denied') : refusalMessage(code, window.location.origin, t)
-  const lastError = useQuery({ queryKey: ['setup-last-error', route], enabled: code !== null && ownWords === null, queryFn: getLastError, staleTime: 0 })
+  const callbackWords = code === null ? null : code === 'access_denied' ? t('setup.signIn.denied') : refusalMessage(code, window.location.origin, t)
+  const lastError = useQuery({ queryKey: ['setup-last-error', route], enabled: code !== null && callbackWords === null, queryFn: getLastError, staleTime: 0 })
 
   // A page that stands in for the one at this address, until Back.
   const [detour, setDetour] = useState<{ at: SetupPath, to: 'address' | 'key' } | null>(null)
@@ -141,7 +142,8 @@ export function SetupApp({ fromShell = false }: { fromShell?: boolean }) {
         const storedAccepted = stored !== null && (elsewhere ? storedAddress.data?.registrable === true : registrable)
         const view = googleView({ configured, isAdmin, hereAccepted: registrable, storedAccepted })
         const label = wizard ? 'google' as const : undefined
-        const reason = code === null ? null : ownWords ?? (lastError.data === undefined && !lastError.isError ? null : (lastError.data?.message || t('setup.genericError')))
+        const reason = code === null ? null : callbackWords ?? (lastError.data === undefined && !lastError.isError ? null
+          : (ownWords(lastError.data?.reason, t) ?? (lastError.data?.message || t('setup.genericError'))))
         const alert = reason === null ? null : <p className="form-error" role="alert">{reason}</p>
         const leave = wizard ? <button type="button" className="button" onClick={back}>{t('setup.back')}</button> : toSettings
         const mayMakeKey = isAdmin && registrable && state.data.googleClientReplaceable

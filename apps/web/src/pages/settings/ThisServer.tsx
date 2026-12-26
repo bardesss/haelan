@@ -4,6 +4,7 @@ import type { UseMutationResult } from '@tanstack/react-query'
 import type { ApiError } from '../../api/client.js'
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
+import { useRefusal } from '../../refusal.js'
 import type { Translate } from '../../format.js'
 import { HorizonRow } from '../../components/HorizonRow.js'
 import { RebuildNotice } from '../../components/RebuildNotice.js'
@@ -52,6 +53,7 @@ function AddressRow() {
 
 function AddressForm({ stored }: { stored: InstanceUrl }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const save = useSaveInstanceUrl()
   // Null until something is typed, so that the field follows the stored address.
   const [draft, setDraft] = useState<string | null>(null)
@@ -62,7 +64,7 @@ function AddressForm({ stored }: { stored: InstanceUrl }) {
   return (
     <RowForm changed={changed} valid={redirect !== ''} saving={save.isPending} saved={save.isSuccess}
       saveLabel={t('settings.instanceUrl.save')}
-      refusal={save.error === null ? undefined : t('settings.instanceUrl.failed', { reason: save.error.message })}
+      refusal={say(save.error, 'settings.instanceUrl.failed')}
       onSave={() => save.mutate({ baseUrl: value }, { onSuccess: () => setDraft((now) => now === value ? null : now) })}
       onCancel={() => { setDraft(null); save.reset() }}>
       <label className="field">
@@ -120,6 +122,7 @@ function wholeAtLeast(typed: string, floor: number): boolean {
 
 function BackupPolicyForm({ stored }: { stored: MaintenanceStatus }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const save = useSaveBackupPolicy()
   const [keepDraft, setKeepDraft] = useState<string | null>(null)
   const [hoursDraft, setHoursDraft] = useState<string | null>(null)
@@ -134,7 +137,7 @@ function BackupPolicyForm({ stored }: { stored: MaintenanceStatus }) {
       changed={!keepValid || !hoursValid || Number(keep) !== stored.keep || Number(hours) !== stored.intervalHours}
       valid={keepValid && hoursValid} saving={save.isPending} saved={save.isSuccess}
       saveLabel={t('settings.maintenance.policy.save')}
-      refusal={save.error === null ? undefined : t('settings.maintenance.policy.failed', { reason: save.error.message })}
+      refusal={say(save.error, 'settings.maintenance.policy.failed')}
       onSave={() => save.mutate({ keep: Number(keep), intervalHours: Number(hours) }, {
         onSuccess: () => {
           setKeepDraft((now) => now === keep ? null : now)
@@ -178,6 +181,7 @@ const RECLAIM_DECLINED: Record<VacuumDeclineReason, string> = {
 
 function BackupNow({ status }: { status: MaintenanceStatus }) {
   const { t, i18n } = useTranslation()
+  const say = useRefusal()
   const backup = useBackupNow()
   const latest = status.backups[0]
   // With backups off the server declines every one, so there is no button for it.
@@ -199,7 +203,7 @@ function BackupNow({ status }: { status: MaintenanceStatus }) {
           </a>
         )}
       </div>
-      {backup.isError && <p className="field-error" role="alert">{t('settings.row.failed', { reason: backup.error.message })}</p>}
+      {backup.isError && <p className="field-error" role="alert">{say(backup.error, 'settings.row.failed')}</p>}
       <p className="setting-row-saved" role="status">
         {!backup.isSuccess ? ''
           : backup.data.ran
@@ -227,6 +231,7 @@ function StorageRow() {
 
 function FreeUpSpace({ blocked }: { blocked: boolean }) {
   const { t, i18n } = useTranslation()
+  const say = useRefusal()
   const reclaim = useReclaimSpace()
   // Not after a press: the server found the disk too full just now, and says so under the button.
   if (blocked && reclaim.isIdle) return <p className="field-error">{t('settings.maintenance.declined.notEnoughDisk')}</p>
@@ -239,7 +244,7 @@ function FreeUpSpace({ blocked }: { blocked: boolean }) {
           {t(reclaim.isPending ? 'settings.maintenance.reclaiming' : 'settings.maintenance.reclaim')}
         </button>
       </div>
-      {reclaim.isError && <p className="field-error" role="alert">{t('settings.row.failed', { reason: reclaim.error.message })}</p>}
+      {reclaim.isError && <p className="field-error" role="alert">{say(reclaim.error, 'settings.row.failed')}</p>}
       <p className="setting-row-saved" role="status">
         {!reclaim.isSuccess ? ''
           : !reclaim.data.ran ? t(RECLAIM_DECLINED[reclaim.data.reason])
@@ -295,10 +300,11 @@ function SwitchForm({ stored, save, label, detail, children }: {
   detail: string
   children?: ReactNode
 }) {
+  const say = useRefusal()
   const [draft, setDraft] = useState<boolean | null>(null)
   const checked = draft ?? stored
   return (
-    <RowForm changed={checked !== stored} saving={save.isPending} saved={save.isSuccess} refusal={save.error?.message}
+    <RowForm changed={checked !== stored} saving={save.isPending} saved={save.isSuccess} refusal={say(save.error)}
       onSave={() => save.mutate({ enabled: checked }, { onSuccess: () => setDraft((now) => now === checked ? null : now) })}
       onCancel={() => { setDraft(null); save.reset() }}>
       <label className="check-row setting-switch">

@@ -110,7 +110,7 @@ export async function exchangeAuthorizationCode(input: ExchangeInput): Promise<E
   if (typeof parsed.refresh_token !== 'string' || parsed.refresh_token === '') {
     // Google omits it when the account granted before and prompt=consent did not reach it.
     // Accepting the access token would leave an instance that syncs once and then stops.
-    throw new ConfigError('Google returned no refresh token. Revoke the app under your Google account permissions and grant consent again.')
+    throw new ConfigError('Google returned no refresh token. Revoke the app under your Google account permissions and grant consent again.', { code: 'google_no_refresh_token' })
   }
   return {
     refreshToken: parsed.refresh_token,
@@ -125,10 +125,10 @@ export async function exchangeAuthorizationCode(input: ExchangeInput): Promise<E
 function exchangeError(status: number, text: string): Error {
   const code = errorCode(text)
   if (code === 'invalid_client') {
-    return new ConfigError('invalid_client: the client ID or the secret does not match the OAuth client in the console. Re-copy both from Credentials.')
+    return new ConfigError('invalid_client: the client ID or the secret does not match the OAuth client in the console. Re-copy both from Credentials.', { code: 'google_wrong_key' })
   }
   if (code === 'redirect_uri_mismatch') {
-    return new ConfigError('redirect_uri_mismatch: the redirect URI this instance sent is not registered on the OAuth client. Add it verbatim under Authorised redirect URIs.')
+    return new ConfigError('redirect_uri_mismatch: the redirect URI this instance sent is not registered on the OAuth client. Add it verbatim under Authorised redirect URIs.', { code: 'google_unknown_redirect' })
   }
   if (code === 'invalid_grant') {
     return new AuthError('invalid_grant: the authorization code was already used or has expired. Start the connect step again.')
@@ -164,10 +164,10 @@ export async function probeAccess(input: ProbeInput): Promise<void> {
   const text = await response.text()
   if (response.status === 403) {
     if (text.includes('SERVICE_DISABLED') || text.includes('has not been used in project')) {
-      throw new ConfigError('The Google Health API is not enabled on this project. Enable it under APIs and services, then try again.')
+      throw new ConfigError('The Google Health API is not enabled on this project. Enable it under APIs and services, then try again.', { code: 'google_api_off' })
     }
     if (text.toLowerCase().includes('scopes')) {
-      throw new ConfigError('Consent did not grant the scopes haelan needs. Grant every requested permission on the consent screen.')
+      throw new ConfigError('Consent did not grant the scopes haelan needs. Grant every requested permission on the consent screen.', { code: 'google_permission_missing' })
     }
   }
   throw classifyHttp(response.status) === 'transient'

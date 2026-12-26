@@ -58,8 +58,29 @@ export class DataQualityError extends HaelanError {
   constructor(message: string, options?: { cause?: unknown }) { super('data_quality', message, options) }
 }
 
+/**
+ * The refusals somebody runs into while setting haelan up, joining it, or filling in a form on
+ * Settings. Each travels as `error.code`, and the web app has a sentence for every one of them in
+ * both languages (apps/web/src/refusal.ts). Written here because the web app reads the type from
+ * this file, which imports nothing.
+ */
+export type RefusalCode =
+  | 'username_required' | 'username_taken' | 'password_too_short' | 'name_required' | 'unknown_timezone'
+  | 'birthday_in_future' | 'source_name_taken' | 'token_label_required'
+  | 'backups_to_keep' | 'backup_interval'
+  | 'address_unusable' | 'address_scheme' | 'address_has_login' | 'address_is_ip' | 'address_needs_https' | 'address_not_public'
+  | 'not_a_client_id'
+  | 'google_wrong_key' | 'google_unknown_redirect' | 'google_api_off' | 'google_permission_missing' | 'google_no_refresh_token'
+  | 'google_code_expired' | 'google_unreachable'
+
 export class ConfigError extends HaelanError {
-  constructor(message: string, options?: { cause?: unknown }) { super('config', message, options) }
+  /** Which refusal this is, for a page that words it in the reader's own language. Most have none. */
+  readonly code: RefusalCode | undefined
+
+  constructor(message: string, options?: { cause?: unknown, code?: RefusalCode }) {
+    super('config', message, options)
+    this.code = options?.code
+  }
 }
 
 /** What a caller expected to be stored is not what is stored: it was changed since they last read it. */

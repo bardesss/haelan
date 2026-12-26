@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./metrics": "./src/derive/metrics.ts",
+    "./errors": "./src/errors.ts",
     "./coverage-signal": "./src/query/coverageSignal.ts",
     "./target-key": "./src/derive/targetKey.ts",
     "./baseline-window": "./src/query/baseline.ts",

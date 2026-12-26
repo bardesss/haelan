@@ -98,6 +98,7 @@ describe('the name of a device', () => {
   it('is refused when another device has it, by itself or through one of its sources', () => {
     name(CLOCK, 'Mine')
     expect(() => name(WATCH, 'Mine')).toThrow(/already the name of another/)
+    expect(() => name(WATCH, 'Mine')).toThrow(expect.objectContaining({ code: 'source_name_taken' }))
     oldName(SCALE, 'Weighing')
     expect(() => name(WATCH, 'Weighing')).toThrow(/already the name of another/)
     expect(row(WATCH).alias).toBeNull()

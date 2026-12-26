@@ -213,6 +213,18 @@ describe('the consent handoff', () => {
       method: 'GET', url: '/api/setup/last-error', headers, cookies: { haelan_session: cookie },
     })
     expect(String(detail.json().message)).toContain('redirect_uri_mismatch')
+    expect(detail.json()).toMatchObject({ code: 'exchange_failed', reason: 'google_unknown_redirect' })
+  })
+
+  it('says in one word that Google gave no answer', async () => {
+    harness = await withServer({ google: 'ok' })
+    const cookie = await readyForConsent(harness)
+    const start = await harness.app.inject({ method: 'GET', url: '/oauth/start', headers, cookies: { haelan_session: cookie } })
+    const state = new URL(start.headers.location as string).searchParams.get('state')!
+    Object.assign(harness.app.haelan, { fetch: async () => { throw new TypeError('fetch failed', { cause: new Error('ENOTFOUND') }) } })
+    await harness.app.inject({ method: 'GET', url: `/oauth/callback?code=good&state=${encodeURIComponent(state)}`, headers, cookies: { haelan_session: cookie } })
+    const detail = await harness.app.inject({ method: 'GET', url: '/api/setup/last-error', headers, cookies: { haelan_session: cookie } })
+    expect(detail.json()).toMatchObject({ code: 'exchange_failed', reason: 'google_unreachable' })
   })
 
   it('reports a disabled API from the profile probe, not from the exchange', async () => {
@@ -227,6 +239,7 @@ describe('the consent handoff', () => {
       method: 'GET', url: '/api/setup/last-error', headers, cookies: { haelan_session: cookie },
     })
     expect(String(detail.json().message)).toContain('not enabled')
+    expect(detail.json().reason).toBe('google_api_off')
     // The probe failed, so nothing was stored: an instance that says it is set up and cannot
     // read a single data point is the failure mode this whole step exists to prevent.
     expect(harness.app.haelan.stores.settings.get()?.setupCompletedAtMs ?? null).toBeNull()

@@ -114,6 +114,7 @@ describe('PUT /api/settings/maintenance/backup-policy', () => {
     const body = response.json()
     expect(body.error.kind).toBe('config')
     expect(body.error.message).toContain('0 to 365')
+    expect(body.error.code).toBe('backups_to_keep')
     // Nothing written: the store threw before the update, so the status route still answers the
     // default rather than a half-applied policy.
     const status = await harness.app.inject({

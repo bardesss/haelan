@@ -21,7 +21,7 @@ export function registerInviteRoutes(app: FastifyInstance): void {
   // setErrorHandler below catches only what these two routes throw. AccountStore.create throws
   // ConfigError for a taken username or a short password, and sendCoreError is the shared mapping
   // from that to the { kind, code, message } shape - registering it here means the POST handler
-  // below can let the throw travel instead of re-deriving setup.ts's own ad hoc catch.
+  // below can let the throw travel.
   void app.register(async (scope) => {
     scope.setErrorHandler((error, _request, reply) => sendCoreError(reply, error))
 

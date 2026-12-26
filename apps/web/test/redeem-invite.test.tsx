@@ -93,7 +93,7 @@ describe('an invite', () => {
   })
 
   it('says that the username is taken, and keeps what was typed', async () => {
-    const at = invited({ instead: { [POST]: { refuse: 'username robin is already taken' } } })
+    const at = invited({ instead: { [POST]: { refuse: 'username robin is already taken', code: 'username_taken' } } })
     const page = await opened(at)
     await join(page)
     expect(page.alert()).toBe('That username is taken. Pick another one.')
@@ -103,8 +103,18 @@ describe('an invite', () => {
     expect(page.where()).toBe('/setup/sources')
   })
 
+  it('does not call another refusal a taken username', async () => {
+    const at = invited({ instead: { [POST]: { refuse: 'password must be at least 8 characters', code: 'password_too_short' } } })
+    const page = await opened(at)
+    await join(page)
+    expect(page.alert()).toBe('The password needs at least 8 characters.')
+    at.instead[POST] = { refuse: 'a rule of a newer server' }
+    await page.press(page.button('Continue'))
+    expect(page.alert()).toBe('a rule of a newer server')
+  })
+
   it('says one thing at a time', async () => {
-    const page = await opened(invited({ instead: { [POST]: { refuse: 'username robin is already taken' } } }))
+    const page = await opened(invited({ instead: { [POST]: { refuse: 'username robin is already taken', code: 'username_taken' } } }))
     await join(page)
     await join(page, '7 chars')
     expect([...page.container.querySelectorAll('[role=alert]')].map((one) => one.textContent)).toEqual(['At least 8 characters'])

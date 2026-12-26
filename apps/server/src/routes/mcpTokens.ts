@@ -36,7 +36,7 @@ export function registerMcpTokenRoutes(app: FastifyInstance): void {
     scope.post<{ Body: MintBody }>('/api/profile/mcp-tokens', { preHandler: [scope.requireSession] }, async (request, reply) => {
       const { label, days } = request.body ?? {}
       if (typeof label !== 'string') {
-        return reply.code(statusFor('config')).send(errorBody('config', 'config', 'a token needs a label'))
+        return reply.code(statusFor('config')).send(errorBody('config', 'token_label_required', 'a token needs a label'))
       }
       if (days !== undefined && typeof days !== 'number') {
         return reply.code(statusFor('config')).send(errorBody('config', 'config', 'days must be a number'))

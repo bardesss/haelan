@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { buildConsentUrl, exchangeAuthorizationCode, probeAccess, setupStep } from '@haelan/core'
+import type { RefusalCode } from '@haelan/core/errors'
+import { AuthError, ConfigError, HaelanError, TransientError, buildConsentUrl, exchangeAuthorizationCode, probeAccess, setupStep } from '@haelan/core'
 import { addressFor, consentPathFor, redirectUriFor } from '../oauth/redirectUri.ts'
 import { ConsumedStates, signState, verifyState } from '../oauth/state.ts'
 import type { StatePayload } from '../oauth/state.ts'
@@ -8,12 +9,20 @@ import { errorBody } from '../api/envelope.ts'
 
 interface ClientBody { clientId?: unknown, clientSecret?: unknown, baseUrl?: unknown }
 
+/** Why the exchange failed. A fetch that got no answer throws a TypeError with a cause. */
+function reasonOf(error: unknown): RefusalCode | undefined {
+  if (error instanceof ConfigError) return error.code
+  if (error instanceof AuthError) return 'google_code_expired'
+  if (error instanceof TransientError || (error instanceof TypeError && error.cause !== undefined)) return 'google_unreachable'
+  return undefined
+}
+
 export function registerOauth(app: FastifyInstance): void {
   const stores = () => app.haelan.stores
   // One slot per person, overwritten per attempt. The callback is reachable by anyone, so a single
   // shared slot let one caller write the message another reads. The wizard reads its own slot
   // right after a failed callback and nothing else does, so persisting it would outlive its reader.
-  const lastErrors = new Map<string, { code: string, message: string }>()
+  const lastErrors = new Map<string, { code: string, message: string, reason?: string }>()
   const consumed = new ConsumedStates()
 
   app.post<{ Body: ClientBody }>('/api/setup/google-client', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
@@ -25,7 +34,7 @@ export function registerOauth(app: FastifyInstance): void {
     if (!clientId.trim().endsWith('.apps.googleusercontent.com')) {
       // A cheap check that catches the commonest paste error while the owner is still in the
       // console. It is not validation: only the exchange can validate.
-      return reply.code(400).send(errorBody('config', 'config', 'that does not look like a client ID. It ends in .apps.googleusercontent.com'))
+      return reply.code(400).send(errorBody('config', 'not_a_client_id', 'that does not look like a client ID. It ends in .apps.googleusercontent.com'))
     }
     // The address the key was made for, when the page sends it: after setup with only the phone the
     // stored one may be an address Google refuses. Checked before either is written, so a refusal
@@ -34,7 +43,7 @@ export function registerOauth(app: FastifyInstance): void {
       if (typeof baseUrl !== 'string') return reply.code(400).send(errorBody('config', 'config', 'baseUrl must be text'))
       const candidate = addressFor(baseUrl)
       if (!candidate.registrable) {
-        return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
+        return reply.code(400).send(errorBody('config', candidate.code ?? 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
       }
       // Before the choice of sources there is no settings row, and writing the first one here would
       // skip that step.
@@ -86,8 +95,10 @@ export function registerOauth(app: FastifyInstance): void {
       reply.redirect(`/setup/google?error=${encodeURIComponent(code)}${from === undefined ? '' : `&from=${from}`}`, 302)
     // Only reached once the state, the session and the single use have all checked out, so the
     // slot it writes belongs to the person who really started this round trip.
-    const fail = ({ personId, from }: StatePayload, code: string, message: string) => {
-      lastErrors.set(personId, { code, message })
+    // `reason` is the RefusalCode where there is one: `code` is also in the address, and says only
+    // at which point it went wrong.
+    const fail = ({ personId, from }: StatePayload, code: string, message: string, reason?: RefusalCode) => {
+      lastErrors.set(personId, { code, message, ...(reason === undefined ? {} : { reason }) })
       return refuse(code, from)
     }
 
@@ -160,7 +171,8 @@ export function registerOauth(app: FastifyInstance): void {
       // first time or again. That row says whether everything was granted.
       return reply.redirect('/settings?google=connected#google', 302)
     } catch (error) {
-      return fail(payload, 'exchange_failed', error instanceof Error ? error.message : 'the exchange failed')
+      return fail(payload, 'exchange_failed', error instanceof HaelanError ? error.detail : error instanceof Error ? error.message : 'the exchange failed',
+        reasonOf(error))
     }
   })
 

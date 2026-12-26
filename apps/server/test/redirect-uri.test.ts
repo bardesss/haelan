@@ -41,6 +41,21 @@ describe('redirect URI candidates', () => {
   })
 })
 
+describe('why an address is refused, in one word', () => {
+  it.each([
+    ['', 'address_unusable'],
+    ['http://', 'address_unusable'],
+    ['ftp://haelan.example.com', 'address_scheme'],
+    ['robin@haelan.example.com', 'address_has_login'],
+    ['http://192.168.1.20:4235', 'address_is_ip'],
+    ['http://haelan.example.com', 'address_needs_https'],
+    ['haelan.local', 'address_not_public'],
+    ['https://haelan.example.com', undefined],
+  ])('%s: %s', (input, code) => {
+    expect(addressFor(input).code).toBe(code)
+  })
+})
+
 describe('the consent path of an address', () => {
   it('follows from the host alone', () => {
     for (const origin of ['http://localhost:4235', 'http://127.0.0.1:4392', 'http://[::1]:4235']) {

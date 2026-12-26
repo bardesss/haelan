@@ -180,7 +180,7 @@ export class PeopleStore {
    */
   setDisplayName(id: string, displayName: string): void {
     const trimmed = displayName.trim()
-    if (trimmed === '') throw new ConfigError('a name is required')
+    if (trimmed === '') throw new ConfigError('a name is required', { code: 'name_required' })
     this.#db.update(people).set({ displayName: trimmed }).where(eq(people.id, id)).run()
   }
 
@@ -237,7 +237,7 @@ export class PeopleStore {
       // A birthday in the future is a typo every time, and it would make `ageAt` answer null and
       // Banister answer nothing, with no message saying why.
       if (parsed.getTime() > Date.now()) {
-        throw new ConfigError('a birthday cannot be in the future')
+        throw new ConfigError('a birthday cannot be in the future', { code: 'birthday_in_future' })
       }
     }
     this.#db.update(people).set({ birthDate }).where(eq(people.id, id)).run()
