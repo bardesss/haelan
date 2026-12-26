@@ -250,24 +250,3 @@ afterEvaluate {
         }
     }
 }
-
-// Temporary: what the emulator's setup task knows of its testedAbi.
-tasks.matching { it.name == "emulatorSetup" }.configureEach {
-    doFirst {
-        println("ABICHECK dsl=" + android.testOptions.managedDevices.localDevices.getByName("emulator").testedAbi)
-        inputs.properties.filterKeys { it.contains("abi", ignoreCase = true) }.forEach { (k, v) -> println("ABICHECK input $k=$v") }
-        var type: Class<*> = javaClass
-        while (type.name.endsWith("_Decorated")) type = type.superclass
-        val jar = File(type.protectionDomain.codeSource.location.toURI())
-        println("ABICHECK $type in $jar")
-        for (name in listOf(type.name, type.name + "\$CreationAction")) {
-            val out = ProcessBuilder(System.getProperty("java.home") + "/bin/javap", "-p", "-c", "-cp", jar.path, name)
-                .redirectErrorStream(true).start().inputStream.bufferedReader().readLines()
-            var show = false
-            for (line in out) {
-                if (line.startsWith("  ") && !line.startsWith("   ")) show = line.contains("Abi") || line.contains("configure") || line.contains("<init>") || line.contains("CreationAction(")
-                if (show) println("ABICHECK $line")
-            }
-        }
-    }
-}
