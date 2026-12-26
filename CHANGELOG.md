@@ -9,6 +9,35 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.30.0](https://github.com/bardesss/haelan/compare/v2.29.0...v2.30.0) (2026-12-26)
+
+
+### Features
+
+* **android:** show what is worth noting above the glance's cards ([#695](https://github.com/bardesss/haelan/issues/695)) ([26d3676](https://github.com/bardesss/haelan/commit/26d36765e91d47002b7c75616fde00740590f1ca))
+* join sources by hand, and treat a device as one source everywhere ([#709](https://github.com/bardesss/haelan/issues/709)) ([7ddcf05](https://github.com/bardesss/haelan/commit/7ddcf05719b8210cc0323f253a722cc9e12c3b29))
+* **server:** send what is worth noting about a day ([#701](https://github.com/bardesss/haelan/issues/701)) ([bae03df](https://github.com/bardesss/haelan/commit/bae03df48816f48a5754f35501440a92f69f8c33))
+* **web:** invite somebody again or remove them from the household list ([#691](https://github.com/bardesss/haelan/issues/691)) ([694336c](https://github.com/bardesss/haelan/commit/694336c48abbfae5330f0416c6a270fa250c78ef))
+* **web:** settings on one page, each setting a row that says how it stands ([#690](https://github.com/bardesss/haelan/issues/690)) ([960c681](https://github.com/bardesss/haelan/commit/960c681e4209a1754e6aa11a30462e30408bfd1f))
+* **web:** show what is worth noting above the dashboard's cards ([#703](https://github.com/bardesss/haelan/issues/703)) ([a94a769](https://github.com/bardesss/haelan/commit/a94a769aecb36aab0143dbe79f1e654e98f21db0))
+* **web:** sources grouped by device or app ([#700](https://github.com/bardesss/haelan/issues/700)) ([fe75a7a](https://github.com/bardesss/haelan/commit/fe75a7a3b59dbefb8a08992abb4828be7639ebf8))
+* **web:** sources, corrections, what to sync and AI access each have a page under Settings ([#689](https://github.com/bardesss/haelan/issues/689)) ([f17e694](https://github.com/bardesss/haelan/commit/f17e694a920ff752587d45d85fede3d2f7fd8266))
+* **web:** your own settings, Google and the phone on Settings, and no Account page ([#692](https://github.com/bardesss/haelan/issues/692)) ([03dc83e](https://github.com/bardesss/haelan/commit/03dc83e3ca13372afdd01bb88f3bbdb22333035b))
+
+
+### Bug Fixes
+
+* count strength workouts the body age missed ([#688](https://github.com/bardesss/haelan/issues/688)) ([0bab136](https://github.com/bardesss/haelan/commit/0bab136833a28154866a56e440e5372c9b1fcbde))
+* **demo:** moving a source, and the default order, stay for the visit ([#702](https://github.com/bardesss/haelan/issues/702)) ([bb8cfd8](https://github.com/bardesss/haelan/commit/bb8cfd86c51e8743ef0dabdf10f1e967a3e24489))
+* no two rows with one name after an undo, and sources of one device told apart ([#715](https://github.com/bardesss/haelan/issues/715)) ([e9658e5](https://github.com/bardesss/haelan/commit/e9658e5fbe79b6058e647e37cac00828b47ea358))
+* say usual in one Dutch word on the website and in the app, and tidy the app's finished day ([#726](https://github.com/bardesss/haelan/issues/726)) ([30fc90a](https://github.com/bardesss/haelan/commit/30fc90aabf832a9332a4f562c3af3d7030c2a04a))
+* **server:** let an admin invite again or remove somebody whose invite expired ([#686](https://github.com/bardesss/haelan/issues/686)) ([ed5d697](https://github.com/bardesss/haelan/commit/ed5d697f76e5c1e7c2a58822611c675d5839a72e))
+* **web:** Copy works over plain http, and the Google row says only what is true ([#694](https://github.com/bardesss/haelan/issues/694)) ([f19064e](https://github.com/bardesss/haelan/commit/f19064eb16a602fcab9f1a9940ae68410e1164fa))
+* **web:** say when a body age goes down and which months count, and keep chart tooltips on the screen ([#720](https://github.com/bardesss/haelan/issues/720)) ([904e23d](https://github.com/bardesss/haelan/commit/904e23d0d9bcb4c05cce9d13c09d9359ec1b01ca))
+* **web:** show a workout's times on a phone, and the range behind the steps pace ([#712](https://github.com/bardesss/haelan/issues/712)) ([b6f4f9c](https://github.com/bardesss/haelan/commit/b6f4f9cdbe0475ba65a97f4299359ea5bb96c8b3))
+* **web:** show no password form for an invited person, and correct three texts ([#685](https://github.com/bardesss/haelan/issues/685)) ([73f6781](https://github.com/bardesss/haelan/commit/73f67811dc7e39cca0b8287e946edc4b3a8baaff))
+* **web:** stop the period arrow at today, and hyphenate two long Dutch labels ([#717](https://github.com/bardesss/haelan/issues/717)) ([2899d32](https://github.com/bardesss/haelan/commit/2899d32e34752c1f14e9e6a3e19df666879a46b3))
+
 ## [2.29.0](https://github.com/bardesss/haelan/compare/v2.28.0...v2.29.0) (2026-12-26)
 
 
