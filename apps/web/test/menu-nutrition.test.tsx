@@ -21,7 +21,7 @@ import { pumpUntil } from './flush.js'
 // Stand-in pages, for the reason error-boundary.test.tsx gives: what is asserted here is the menu
 // around the page. That the real table has /nutrition is shell.test.tsx's to say.
 vi.mock('../src/routes.js', () => ({
-  MOVED: {},
+  movedTo: () => null,
   ROUTES: [
     { path: '/', element: 'the dashboard' },
     { path: '/weight', element: 'the weight page' },

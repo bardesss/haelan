@@ -368,6 +368,9 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overfl
   background: var(--surface-disabled); color: var(--text-disabled); border-color: var(--border-subtle); cursor: not-allowed;
 }
 .button-primary svg { color: var(--accent); }
+/* What cannot be undone, only ever inside the question that asks first. */
+.button-danger { color: var(--negative); border-color: var(--negative); }
+.button-danger:hover { color: var(--negative); border-color: var(--negative); background: color-mix(in srgb, var(--negative) 10%, transparent); }
 .icon-button { display: inline-flex; padding: 5px; background: none; border: 0; color: var(--text-muted); }
 .icon-button:hover { color: var(--text-primary); }
 /* The rail foot's row: the person menu and the status icon side by side. The status control sat
@@ -1936,8 +1939,9 @@ button.week-bar-slot { cursor: pointer; }
 .data-type-row:last-child { border-bottom: 0; }
 .data-type-row label { display: flex; align-items: center; gap: var(--space-2); flex: 1; }
 .data-type-label { color: var(--text-primary); }
-.data-type-tier {
-  font-size: var(--font-size-micro); letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
+/* 37 rows are one long column; on What to sync they stand in two, read across, so both ends level. */
+@media (min-width: 900px) {
+  .detail-page .data-type-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); }
 }
 
 
@@ -2203,6 +2207,14 @@ button.week-bar-slot { cursor: pointer; }
   padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm);
 }
 .mcp-token:last-child { border-bottom: 0; }
+.mcp-token-name { color: var(--text-primary); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+/* The question takes a line of its own in the token's row, under the facts it is about. */
+.mcp-revoke { flex-basis: 100%; }
+.mcp-revoke p { margin: 0; }
+.mcp-revoke .form-actions { margin-top: var(--space-3); }
+.mcp-create { margin-top: var(--space-4); }
+.mcp-ended { margin-top: var(--space-4); }
+.mcp-tokens > .profile-subhead { margin-top: var(--space-6); }
 /* The calls list: plain rows of muted text rather than .mcp-token's flex line, since a call has no
    action to align to the right the way a live token's Revoke button does. */
 .mcp-call-list {

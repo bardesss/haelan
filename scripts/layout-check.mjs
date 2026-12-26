@@ -255,7 +255,7 @@ googleConnection.missingPermission = {
 }
 const INJECTED_STATUS = JSON.stringify(capturedStatus)
 
-// The corrections list on /account, which the capture holds empty: the seeded person never corrected
+// The corrections list on /settings/corrections, which the capture holds empty: the seeded person never corrected
 // anything, so every sweep measured the empty message and none of them the table. It was 854px wide on
 // a 390px screen in Dutch, with its Remove buttons out of sight (issue #618).
 //
@@ -318,7 +318,7 @@ async function openWideRecords(recordsPage) {
     route.fulfill({ json: wideRecords(await (await route.fetch()).json()) }))
   await recordsPage.goto(routeUrl(RECORDS_ROUTE), { waitUntil: 'networkidle' })
 }
-const CORRECTIONS_ROUTE = '/account'
+const CORRECTIONS_ROUTE = '/settings/corrections'
 const LOCALES = ['en', 'nl']
 
 // What the tables below hold at their widest, which the demo's own days never do: a day of oxygen the
@@ -922,8 +922,8 @@ try {
 
     // Every destination by path, not a count of .rail-item. A count passes with three nav items
     // missing, because the three external resource links carry .rail-item too and make up the
-    // total. Unparameterised routes only: a workout or a night has no rail link of its own (routes.tsx's
-    // own `rail` field points a parameterised route back at '/activity' or '/sleep' instead), so
+    // total. Without the routes that have no rail link of their own: a workout, a night and the
+    // pages behind a row of Settings (routes.tsx's own `rail` field points those at another item), so
     // the drawer was never going to carry a literal `/activity/:sessionId` href to find.
     const hrefsNow = () => page.locator('dialog.rail-dialog a').evaluateAll(
       (nodes) => nodes.map((node) => node.getAttribute('href')),
@@ -949,7 +949,7 @@ try {
     // as long as the nav already carried every route - which is exactly the state this check was
     // added for, read the other way round.
     check(hrefs.length > navHrefs.length, 'the person menu added no destination to the drawer')
-    for (const route of RAW_ROUTES.filter((r) => !r.includes(':'))) {
+    for (const route of RAW_ROUTES.filter((r) => !r.includes(':') && !r.startsWith('/settings/'))) {
       check(hrefs.includes(`${DEMO_PREFIX}${route}`), `the drawer has no link to ${route}`)
     }
 

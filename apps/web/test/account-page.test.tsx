@@ -73,7 +73,7 @@ describe('the account page', () => {
   it('holds every section that acts on the reader, in reading order', () => {
     mountAs()
     expect(cardLabels()).toEqual([
-      'Your account', 'What to sync', 'Agent access', 'Corrections and exclusions', 'Source names',
+      'Your account', 'What to sync', 'AI access', 'Corrections and exclusions', 'Sources',
     ])
   })
 

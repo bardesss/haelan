@@ -16,6 +16,11 @@ export interface McpTokenRow {
   revokedReason: 'manual' | 'password_changed' | 'password_reset' | null
 }
 
+/** Whether an agent can still use this token. Core's mcpTokenUsable for a row already fetched: the server decides. */
+export function mcpTokenWorks(token: McpTokenRow, nowMs: number): boolean {
+  return token.revokedAtMs === null && token.expiresAtMs > nowMs
+}
+
 export interface McpCallRow {
   id: string
   tokenId: string

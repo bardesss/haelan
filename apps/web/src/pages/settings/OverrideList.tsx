@@ -1,28 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
-import type { UseQueryResult } from '@tanstack/react-query'
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget } from '@haelan/core/target-key'
 import { METRICS } from '@haelan/core/metrics'
 import { countsAsWorkout } from '@haelan/core/exercise-category'
 import type { Translate } from '../../format.js'
 import { formatLocalDate, formatMetricValue, formatNumber } from '../../format.js'
 import { useTranslation } from '../../i18n/index.js'
-import { useSession } from '../../auth/session.js'
-import { apiGet } from '../../api/client.js'
-import { queryKeys } from '../../api/queryKeys.js'
-import { overridesPath, useRemoveOverride } from '../../data/useAnnotations.js'
+import { useRemoveOverride } from '../../data/useAnnotations.js'
 import type { OverriddenSession, StoredOverride } from '../../data/useAnnotations.js'
+import { useOverridesList } from '../../data/useOverridesList.js'
 import { metricName } from '../../data/metricName.js'
 import { useSourceNames } from '../../data/useSourceNames.js'
 import type { SourceNames } from '../../data/useSourceNames.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { EmptyState } from '../../components/EmptyState.js'
-
-interface OverridesResponse { items: StoredOverride[] }
-
-function fetchOverrides(personId: string): Promise<OverridesResponse> {
-  return apiGet<OverridesResponse>(overridesPath(personId))
-}
 
 // Only reached when a correction's target key fails to parse at all (targetInfo's own catch
 // branch below), so METRICS[metric].precision cannot be looked up for it: that row already
@@ -31,27 +21,6 @@ function fetchOverrides(personId: string): Promise<OverridesResponse> {
 // metrics this store can correct (weight, spo2, respiratory_rate) carry a genuine decimal, and
 // this function has no way to know from here whether the value it cannot place is one of them.
 const UNREADABLE_METRIC_PRECISION = 2
-
-/**
- * Every override this person has ever written, across all three scopes. GET /overrides carries no
- * range at all (overridesPath's own comment on useAnnotations.ts says why: this list wants every
- * correction regardless, not a window of them), so this reads it directly with the same query key
- * useAnnotations' own `overrides` query uses, rather than going through useAnnotations itself,
- * which would bundle the identical request with a notes and an events read scoped to a range this
- * page has no chart to draw and no use for. Sharing the key (queryKeys.resource(personId,
- * 'overrides')) is what matters: useWriteOverride and useRemoveOverride both invalidate on exactly
- * that key regardless of which hook first populated it, the same device useSyncStatus.ts's own
- * dedicated single-resource query uses.
- */
-function useOverridesList(): UseQueryResult<OverridesResponse> {
-  const session = useSession()
-  const personId = session.data?.personId
-  return useQuery({
-    queryKey: queryKeys.resource(personId ?? '', 'overrides'),
-    enabled: personId !== undefined,
-    queryFn: () => fetchOverrides(personId!),
-  })
-}
 
 /** What a row shows in its target and date cells, resolved together because both come off the
  * same row. `ambiguous` marks the two cases target and date alone cannot keep two rows apart: a key

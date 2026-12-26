@@ -2190,6 +2190,23 @@
       "waiting": "Waiting for a restart",
       "rebuilding": "Rebuilding now"
     },
+    "values": {
+      "syncAll": "All {{total}} kinds",
+      "syncSome": "{{on}} of {{total}} kinds",
+      "syncNothing": "Nothing",
+      "sourcesNone": "None yet",
+      "sources_one": "{{count}} source",
+      "sources_other": "{{count}} sources",
+      "goesFirst": "{{name}} goes first",
+      "correctionsNone": "None",
+      "corrections_one": "{{count}} correction",
+      "corrections_other": "{{count}} corrections",
+      "aiOff": "Off",
+      "tokens_one": "{{count}} token",
+      "tokens_other": "{{count}} tokens",
+      "used": "used {{when}}",
+      "neverUsed": "never used"
+    },
     "profile": {
       "title": "Your account",
       "displayName": "Name",
@@ -2244,7 +2261,7 @@
       }
     },
     "mcp": {
-      "title": "Agent access",
+      "title": "AI access",
       "intro": "A token lets an AI agent on another machine read this account's health data through haelan's tool surface. It reads and never writes, it answers for this account only, and it expires on its own. Anything an agent reads leaves the house for whichever model provider is on the other end of the conversation.",
       "empty": "No tokens yet. Until one exists, the agent surface answers as though it were not there at all.",
       "label": "What is this for",
@@ -2275,9 +2292,16 @@
       "callsHint": "What was asked and when. The arguments are not recorded: there is no column for them, so a search of your own notes cannot be read back here.",
       "outcomeOk": "ok",
       "outcomeError": "refused by the tool",
-      "outcomeRefused": "refused"
+      "outcomeRefused": "refused",
+      "noneWorking": "None of your tokens work any more, so the agent surface answers as though it were not there at all.",
+      "revokeLabel": "Revoke {{label}}",
+      "revokeQuestion": "Revoke this token?",
+      "revokeConsequence": "Whatever uses it stops at once.",
+      "revokedNow": "{{label}} no longer works.",
+      "showEnded": "Show ended tokens"
     },
     "overrides": {
+      "page": "Corrections",
       "title": "Corrections and exclusions",
       "empty": {
         "title": "No corrections yet",
@@ -2341,7 +2365,7 @@
       "issues": "Report a problem"
     },
     "sourceNames": {
-      "title": "Source names",
+      "title": "Sources",
       "nameLabel": "Name for {{source}}",
       "empty": {
         "title": "No sources yet",

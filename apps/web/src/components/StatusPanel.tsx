@@ -255,9 +255,8 @@ function Foot({ hiddenDevices }: { hiddenDevices: number }) {
   const { t } = useTranslation()
   return (
     <div className="status-foot">
-      {/* The source list on the account page is where each device's "Show in status panel" switch
-          lives; the anchor lands on that card rather than at the top of a long page. */}
-      <Link to="/account#sources">{t('status.choose')}</Link>
+      {/* Where each device's "Show in status panel" switch lives. */}
+      <Link to="/settings/sources">{t('status.choose')}</Link>
       {hiddenDevices > 0 && <span>{t('status.hidden', { count: hiddenDevices })}</span>}
     </div>
   )

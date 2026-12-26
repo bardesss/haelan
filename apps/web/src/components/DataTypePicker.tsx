@@ -61,7 +61,6 @@ export function DataTypePicker({ items, excluded, onChange, disabled, allOffKey 
               />
               <span className="data-type-label">{dataTypeName(t, item.id)}</span>
             </label>
-            <span className="data-type-tier">{item.tier}</span>
           </li>
         ))}
       </ul>

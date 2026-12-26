@@ -11,6 +11,10 @@
   "/logbook",
   "/account",
   "/settings",
+  "/settings/sync",
+  "/settings/sources",
+  "/settings/corrections",
+  "/settings/ai",
   "/activity/:sessionId",
   "/sleep/night/:localDate"
 ]

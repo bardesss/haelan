@@ -15,7 +15,7 @@ import { ApiError } from './api/client.js'
 import { useDataTypes, useRefreshDataTypesOnPageChange } from './data/useDataTypes.js'
 import { signOutAndResetSession } from './auth/signOutRequest.js'
 import { queryKeys } from './api/queryKeys.js'
-import { MOVED, ROUTES } from './routes.js'
+import { ROUTES, movedTo } from './routes.js'
 import { ErrorBoundary } from './components/ErrorBoundary.js'
 import { Shortcuts } from './components/Shortcuts.js'
 
@@ -31,7 +31,7 @@ export function Shell() {
   const queryClient = useQueryClient()
   // Looked up under the new address straight away, so the dashboard never flashes in between; the
   // address itself follows in the effect below.
-  const moved = Object.entries(MOVED).find(([from]) => matchRoute(from, route))?.[1] ?? null
+  const moved = movedTo(route, window.location.hash)
   const active = ROUTES.find((r) => matchRoute(r.path, moved ?? route)) ?? ROUTES[0]!
 
   // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the

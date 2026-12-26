@@ -1,5 +1,6 @@
 import { Records } from './pages/Records.js'
 import type { ReactNode } from 'react'
+import { matchRoute } from './router.js'
 import { Dashboard } from './pages/Dashboard.js'
 import { Activity } from './pages/Activity.js'
 import { Sleep } from './pages/Sleep.js'
@@ -11,12 +12,17 @@ import { Nutrition } from './pages/Nutrition.js'
 import { Logbook } from './pages/Logbook.js'
 import { Settings } from './pages/Settings.js'
 import { Account } from './pages/Account.js'
+import { SyncPage } from './pages/settings/SyncPage.js'
+import { SourcesPage } from './pages/settings/SourcesPage.js'
+import { CorrectionsPage } from './pages/settings/CorrectionsPage.js'
+import { AiPage } from './pages/settings/AiPage.js'
 import { WorkoutDetail } from './pages/WorkoutDetail.js'
 import { NightDetail } from './pages/NightDetail.js'
 
 /** `rail` names the rail item a route belongs under, for the routes the rail cannot list itself.
  *  A parameterised path can never be a rail destination (there is no session id to link to), and
- *  without this the reader would stand on a workout page with nothing in the rail marked current. */
+ *  without this the reader would stand on a workout page with nothing in the rail marked current.
+ *  The pages behind a row of Settings are reached from that row, so they name it too. */
 export interface Route { path: string, element: ReactNode, rail?: string }
 
 export const WORKOUT_ROUTE = '/activity/:sessionId'
@@ -29,7 +35,7 @@ export const NIGHT_ROUTE = '/sleep/night/:localDate'
 // table, and stays that way: M3e closes with this milestone, and Sidebar.tsx's own comment on
 // RAIL_PATHS says the collapsible rail leaves that derivation untouched. A test enforces that the
 // two path sets match, so an edit to either cannot silently leave the other with a route nothing
-// links to or a rail item pointing nowhere. That comparison is over unparameterised paths only,
+// links to or a rail item pointing nowhere. That comparison is over the paths without a `rail` of their own,
 // since M8b: shell.test.tsx's own comment on that case says why a `:` segment is excluded.
 export const ROUTES: readonly Route[] = [
   { path: '/', element: <Dashboard /> },
@@ -44,6 +50,10 @@ export const ROUTES: readonly Route[] = [
   { path: '/logbook', element: <Logbook /> },
   { path: '/account', element: <Account /> },
   { path: '/settings', element: <Settings /> },
+  { path: '/settings/sync', element: <SyncPage />, rail: '/settings' },
+  { path: '/settings/sources', element: <SourcesPage />, rail: '/settings' },
+  { path: '/settings/corrections', element: <CorrectionsPage />, rail: '/settings' },
+  { path: '/settings/ai', element: <AiPage />, rail: '/settings' },
   { path: WORKOUT_ROUTE, element: <WorkoutDetail />, rail: '/activity' },
   { path: NIGHT_ROUTE, element: <NightDetail />, rail: '/sleep' },
 ]
@@ -51,3 +61,9 @@ export const ROUTES: readonly Route[] = [
 /** Addresses a page used to have, and where it is now, so an old bookmark still opens it. Apart from
  *  ROUTES, because every unparameterised path there has to be in the rail and in the layout check. */
 export const MOVED: Readonly<Record<string, string>> = { '/notes': '/logbook' }
+
+/** The new address of an old one, or null. The hash is asked for apart, since a route leaves it out. */
+export function movedTo(route: string, hash: string): string | null {
+  if (hash === '#sources' && matchRoute('/account', route)) return '/settings/sources'
+  return Object.entries(MOVED).find(([from]) => matchRoute(from, route))?.[1] ?? null
+}

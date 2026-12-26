@@ -505,7 +505,7 @@ export function AnnotatePanel({ target, words, onClose }: {
             <p className="form-error" role="alert">
               {isFailed ? t('annotate.saveFailed')
                 : isReplaceable ? t('annotate.dayChanged')
-                  : t('annotate.alreadyCorrected', { page: t('account.title'), list: t('settings.overrides.title') })}
+                  : t('annotate.alreadyCorrected', { page: t('settings.title'), list: t('settings.overrides.page') })}
             </p>
           )}
 

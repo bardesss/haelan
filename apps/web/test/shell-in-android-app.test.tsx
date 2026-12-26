@@ -15,7 +15,7 @@ import type { Session } from '../src/auth/session.js'
 // A stand-in page, for the reason error-boundary.test.tsx gives: what is asserted here is what
 // Shell puts around the page, and a real page would bring its own requests and charts along.
 vi.mock('../src/routes.js', () => ({
-  MOVED: {},
+  movedTo: () => null,
   ROUTES: [{ path: '/', element: 'the page itself' }],
 }))
 
