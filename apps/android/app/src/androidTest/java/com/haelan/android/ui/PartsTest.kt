@@ -315,6 +315,8 @@ class PartsTest : DrawnScreen() {
         show("en") { Parts { LineChart(week.copy(title = "Chart $TODAY", points = week.points.takeLast(2)), reading, 100.dp) { reading = it } } }
         assertTrue(chart().performAction(AccessibilityAction.ACTION_SCROLL_BACKWARD.id))
         await("the one before") { (reading == 0).takeIf { it } }
+        // The screen has to have heard of it before the next step.
+        await("its place on the screen") { chart().takeIf { it.rangeInfo?.current == 0f } }
         assertTrue(chart().performAction(AccessibilityAction.ACTION_SCROLL_FORWARD.id))
         await("the last") { (reading == 1).takeIf { it } }
     }
