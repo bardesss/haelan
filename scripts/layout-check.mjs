@@ -213,6 +213,27 @@ if (SESSION_ID === null || NIGHT_DATE === null || PAST_DAY === null) {
 }
 const DAY_ROUTE = `/?day=${PAST_DAY}`
 
+// The latest past day with something worth noting: the strip above the dashboard's cards, which an
+// ordinary day does not have. Read out of the capture, whose dates move with every seed.
+let notingDay = null
+for (const url of manifestUrls) {
+  const day = url.match(/^\/api\/v1\/p\/[^/]+\/glance\?day=(\d{4}-\d{2}-\d{2})$/)?.[1]
+  if (day === undefined || (notingDay !== null && day < notingDay.day)) continue
+  const { worthNoting } = JSON.parse(await readFile(join(DIST, 'demo-api', manifest[url]), 'utf8'))
+  if (worthNoting?.length > 0) notingDay = { day, file: manifest[url], items: worthNoting.length }
+}
+if (notingDay === null) {
+  console.error('layout:check found no day with something worth noting in the capture manifest')
+  process.exit(1)
+}
+// All four at once, in their longest words, which no demo day has.
+const ALL_WORTH_NOTING = [
+  { kind: 'vital', metric: 'daily_spo2', value: 91.2, standing: 'below' },
+  { kind: 'vital', metric: 'sleep_temperature', value: 34.6, standing: 'above' },
+  { kind: 'record', of: 'session', category: 'run', record: 'fastest-half', value: 6962, more: 3 },
+  { kind: 'weight', value: 104900, direction: 'down', gapDays: 128 },
+]
+
 // The status panel as a real instance can answer it and the demo's own capture never does: a device
 // named by a Health Connect package with its hash suffix, and a sync failure whose stored message is
 // an HTTP body. Both are single unbroken words far wider than the 20rem panel. The owner's panel
@@ -812,6 +833,40 @@ try {
       const meeting = names.flatMap((a, i) => names.slice(i + 1).filter((b) =>
         a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 2 && b.top < a.bottom - 2).map((b) => `${a.text} / ${b.text}`))
       check(names.length > 0 && meeting.length === 0, `${RECORDS_ROUTE} in nl at ${width}px: names print over each other under the pace chart: ${meeting.join(', ')}`)
+    } finally {
+      await context.close()
+    }
+  }
+
+  // What is worth noting: the captured day as it is, then with all four items. Rows for a finger on a
+  // phone, and beside the label on a wide window.
+  for (const [locale, width, all] of LOCALES.flatMap((name) => [NARROW_PHONE, PHONE.width, BAND.width, 1280].flatMap((size) => [[name, size, false], [name, size, true]]))) {
+    const context = await browser.newContext({ viewport: { width, height: PHONE.height }, locale })
+    try {
+      const dayPage = await context.newPage()
+      if (all) {
+        await dayPage.route(`**${DEMO_PREFIX}/demo-api/${notingDay.file}`, async (route) =>
+          route.fulfill({ json: { ...await (await route.fetch()).json(), worthNoting: ALL_WORTH_NOTING } }))
+      }
+      await dayPage.goto(routeUrl(`/?day=${notingDay.day}`), { waitUntil: 'networkidle' })
+      const where = `worth noting${all ? ', all four,' : ''} on ${notingDay.day} in ${locale} at ${width}px`
+      const shown = await dayPage.locator('.worth-noting').waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)
+      check(shown, `${where} is not shown`)
+      if (!shown) continue
+      const { page: wide, rows, sameLine } = await dayPage.evaluate(() => {
+        const card = document.querySelector('.worth-noting').closest('.card')
+        const rows = [...card.querySelectorAll('a')].map((row) => ({
+          text: row.textContent, height: row.getBoundingClientRect().height,
+          fits: row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= card.getBoundingClientRect().right,
+        }))
+        const label = card.querySelector('.label').getBoundingClientRect()
+        return { page: document.documentElement.scrollWidth, rows, sameLine: card.querySelector('a').getBoundingClientRect().top < label.bottom }
+      })
+      check(wide <= width, `${where} makes the page ${wide}px wide`)
+      check(rows.length === (all ? ALL_WORTH_NOTING.length : notingDay.items), `${where} has ${rows.length} items`)
+      for (const row of rows) check(row.fits, `${where}: "${row.text}" does not fit its place`)
+      if (width <= PHONE.width) for (const row of rows) check(row.height >= TOUCH_MIN, `${where}: "${row.text}" is ${row.height}px high, below ${TOUCH_MIN}px`)
+      if (width > PHONE.width) check(sameLine, `${where}: the items are not beside their label`)
     } finally {
       await context.close()
     }
@@ -1546,6 +1601,7 @@ console.log(
     + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover), `
     + `and ${settingRowsOpened} settings rows and ${sourceRowsOpened} source rows opened in ${LOCALES.length} languages, `
     + `and the logbook with its window opened in ${logbooksSeen} languages, `
+    + `and what is worth noting on ${notingDay.day}, as captured and with all four items, in ${LOCALES.length} languages from ${NARROW_PHONE}px up, `
     + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages, `
     + `and ${tablesSeen} tables measured on the same routes at ${TABLE_WIDTHS.join(', ')}px, their numbers shown, with nothing to scroll sideways.`,
 )

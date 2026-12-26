@@ -180,6 +180,28 @@ export function unreachableWorkouts(recorded: ReadonlyMap<string, unknown>): str
   return [...missing].sort()
 }
 
+/**
+ * The page behind every item a captured glance finds worth noting whose read is not recorded, each
+ * once: a vital opens Health on that week, a weigh-in Weight on that month (worthNotingText.ts). A
+ * record opens Records, one page the sweep always mounts. A record's best day (islandGlance) can lie
+ * months before the window, so the recorder mounts these after it.
+ */
+export function unreachableWorthNoting(recorded: ReadonlyMap<string, unknown>): string[] {
+  const missing = new Set<string>()
+  for (const [url, body] of recorded) {
+    const [path = ''] = url.split('?')
+    if (!GLANCE.test(path)) continue
+    const base = path.slice(0, -'/glance'.length)
+    const { today, worthNoting } = body as Glance
+    for (const { kind } of worthNoting) {
+      if (kind === 'record') continue
+      const [page, range] = kind === 'vital' ? ['health', 'week'] : ['weight', 'month']
+      if (!recorded.has(`${base}/${page}/period?anchor=${today}&range=${range}`)) missing.add(`/${page}?range=${range}&on=${today}`)
+    }
+  }
+  return [...missing].sort()
+}
+
 const WORKOUT = /^\/api\/v1\/p\/[^/]+\/workout\/[^/]+$/
 
 /**

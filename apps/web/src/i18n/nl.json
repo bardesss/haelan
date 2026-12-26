@@ -2871,6 +2871,21 @@
       "thatDay": "die dag",
       "dayBefore": "de dag ervoor"
     },
+    "worthNoting": {
+      "label": "Opvallend",
+      "oxygen": "Zuurstof",
+      "skinTemperature": "Huidtemperatuur",
+      "record": "Nieuw record",
+      "weight": "Gewicht",
+      "wellAbove": "ruim boven je gebruikelijke bereik",
+      "wellBelow": "ruim onder je gebruikelijke bereik",
+      "bestDay": "beste dag",
+      "more_one": "{{note}}, en nog {{count}} record",
+      "more_other": "{{note}}, en nog {{count}} records",
+      "up": "omhoog in de laatste 30 dagen",
+      "down": "omlaag in de laatste 30 dagen",
+      "firstIn": "eerste weging in {{days}} dagen"
+    },
     "empty": {
       "title": "Nog niets te zien",
       "detail": "Zodra een synchronisatie een nacht of een dag binnenhaalt, verschijnt die hier."

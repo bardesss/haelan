@@ -2871,6 +2871,21 @@
       "thatDay": "that day",
       "dayBefore": "the day before"
     },
+    "worthNoting": {
+      "label": "Worth noting",
+      "oxygen": "Oxygen",
+      "skinTemperature": "Skin temperature",
+      "record": "New record",
+      "weight": "Weight",
+      "wellAbove": "well above your usual",
+      "wellBelow": "well below your usual",
+      "bestDay": "best day",
+      "more_one": "{{note}}, and {{count}} more record",
+      "more_other": "{{note}}, and {{count}} more records",
+      "up": "up over the last 30 days",
+      "down": "down over the last 30 days",
+      "firstIn": "first weigh-in in {{days}} days"
+    },
     "empty": {
       "title": "Nothing here yet",
       "detail": "Once a sync brings in a night or a day, it shows up here."

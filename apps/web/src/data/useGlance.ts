@@ -1,7 +1,9 @@
 import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { IntradayPoint } from './useIntraday.js'
+import type { ExerciseCategory } from '@haelan/core/exercise-category'
 import type { WorkoutSession } from './useSessions.js'
+import type { SessionRecordKind } from './useAllTime.js'
 import { apiGet, ApiError } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
@@ -145,6 +147,15 @@ export interface GlanceLog {
   today: string
 }
 
+/** What is unusual about the day: core's WorthNoting (packages/core/src/query/worthNoting.ts), which decides what is in it and in what order. */
+export type WorthNoting =
+  | { kind: 'vital', metric: 'daily_spo2' | 'sleep_temperature', value: number, standing: 'above' | 'below' }
+  /** `value` in the record's own whole unit, as the Records page gets it; `more` the other records of that day. */
+  | { kind: 'record', of: 'day', metric: string, value: number, more: number }
+  | { kind: 'record', of: 'session', category: ExerciseCategory, record: SessionRecordKind, value: number, more: number }
+  /** Grams. `direction` is null while steady or not known, `gapDays` null for less than a week since the previous one. */
+  | { kind: 'weight', value: number, direction: 'up' | 'down' | null, gapDays: number | null }
+
 export interface Glance {
   today: string
   sleep: GlanceSleep | null
@@ -158,6 +169,8 @@ export interface Glance {
   /** Present only when this person turned quick logging on (routes/v1/glance.ts's own comment on
    *  why it rides on the glance rather than a request of its own); absent otherwise. */
   log?: GlanceLog
+  /** Empty on an ordinary day; an older server sends none. */
+  worthNoting?: WorthNoting[]
 }
 
 /**

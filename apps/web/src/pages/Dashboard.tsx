@@ -14,6 +14,7 @@ import { NightCard } from './dashboard/NightCard.js'
 import { RecoveryCard } from './dashboard/RecoveryCard.js'
 import { TodayCard } from './dashboard/TodayCard.js'
 import { WeekCard } from './dashboard/WeekCard.js'
+import { WorthNotingStrip } from './dashboard/WorthNotingStrip.js'
 import { DayNav } from './dashboard/DayNav.js'
 import { CalendarButton } from './dashboard/GlanceCalendar.js'
 import { LogButton } from '../components/logPanel/LogButton.js'
@@ -185,7 +186,10 @@ export function Dashboard() {
   return (
     <div className="dashboard">
       <Header timezone={timezone} day={shownDay} nav={nav} line={line} />
-      <CardGrid className={stepping ? GRID_CLASS.stepping : GRID_CLASS.settled}>{dashboardRows(glance).flat().map(card)}</CardGrid>
+      <CardGrid className={stepping ? GRID_CLASS.stepping : GRID_CLASS.settled}>
+        <WorthNotingStrip glance={glance} />
+        {dashboardRows(glance).flat().map(card)}
+      </CardGrid>
       {annotateTarget && <AnnotatePanel target={annotateTarget} onClose={() => setAnnotateTarget(null)} />}
     </div>
   )
