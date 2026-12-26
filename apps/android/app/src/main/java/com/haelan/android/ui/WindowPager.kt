@@ -23,8 +23,8 @@ import com.haelan.android.ui.geometry.windowsAhead
 /** How many windows back a page can be swiped: more days than anybody has. */
 private const val WINDOWS_BACK = 20_000
 
-/** Where the pager was laid out from, and the anchor it last showed or was given. */
-private class Windows(var span: Span, var today: String, var base: String, var shown: String)
+/** Where the pager was laid out from, for the how-manieth time, and the anchor it last showed or was given. */
+private class Windows(var span: Span, var today: String, var base: String, var shown: String, var laidOut: Int = 0)
 
 /**
  * A page that is swiped through time, one [span] at a time and never past [today]. [content] draws
@@ -39,10 +39,12 @@ fun WindowPager(anchor: String, today: String, span: Span, onAnchor: (String) ->
         windows.today = today
         windows.base = anchor
         windows.shown = anchor
+        windows.laidOut++
     }
     val base = windows.base
     val report by rememberUpdatedState(onAnchor)
-    key(base, span, today) {
+    // By count and not by date: back to the anchor it started from is a new start too.
+    key(windows.laidOut) {
         val pager = remember { PagerState(WINDOWS_BACK) { WINDOWS_BACK + 1 + windowsAhead(base, today, span) } }
         LaunchedEffect(pager) {
             snapshotFlow { pager.settledPage }.collect { page ->

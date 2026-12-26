@@ -87,9 +87,22 @@ fun Heartbeat(
     size: Dp = style.size,
     color: Color = colorResource(R.color.accent),
 ) {
-    val context = LocalContext.current
     val done = style == HeartbeatStyle.RING && progress != null && progress >= 1f
-    val working = lastsAWhile(busy && !done)
+    Heart(lastsAWhile(busy && !done), style, progress, spoken, modifier, size, color)
+}
+
+/** A [Heartbeat] whose [working] has already lasted long enough to say so. */
+@Composable
+internal fun Heart(
+    working: Boolean,
+    style: HeartbeatStyle,
+    progress: Float? = null,
+    spoken: String,
+    modifier: Modifier = Modifier,
+    size: Dp = style.size,
+    color: Color = colorResource(R.color.accent),
+) {
+    val context = LocalContext.current
     val beating = working && remember(working) { animationsOn(context) }
     // Read only while drawing, so a beat redraws the mark and composes nothing.
     val phase = remember { mutableFloatStateOf(0f) }
@@ -114,7 +127,7 @@ fun Heartbeat(
             HeartbeatStyle.LINE -> drawMark(this.size.height, color, now, line = true)
             HeartbeatStyle.MARK -> drawMark(this.size.height, color, now, line = false)
             HeartbeatStyle.RING -> {
-                drawRing(progress ?: 0f, track, if (done) full else color)
+                drawRing(progress ?: 0f, track, if (progress != null && progress >= 1f) full else color)
                 drawMark(this.size.height * MARK_IN_RING, color, now, line = false)
             }
         }

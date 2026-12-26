@@ -10,11 +10,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
@@ -25,6 +32,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import com.haelan.android.R
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.ui.format.FigureText
@@ -56,7 +64,8 @@ fun PartCard(modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null, conten
 
 /**
  * A figure with its name above it and, below it, one short line: a verdict in the colour of
- * [judged], or anything else worth a few words. [large] is for the one figure a page is about.
+ * [judged], or anything else worth a few words. [large] is for the one figure a page is about, [small]
+ * for three beside each other.
  */
 @Composable
 fun Figure(
@@ -66,6 +75,7 @@ fun Figure(
     detail: String? = null,
     judged: GlanceJudgement? = null,
     large: Boolean = false,
+    small: Boolean = false,
 ) {
     val type = MaterialTheme.typography
     Column(modifier) {
@@ -81,7 +91,7 @@ fun Figure(
                 append(figure.number)
                 if (figure.unit.isNotEmpty()) withStyle(unit) { append("\u00a0${figure.unit}") }
             },
-            style = (if (large) type.displayMedium else type.headlineMedium).copy(fontWeight = FontWeight.Bold),
+            style = (if (large) type.displayMedium else if (small) type.titleLarge else type.headlineMedium).copy(fontWeight = FontWeight.Bold),
             color = colorResource(R.color.text_primary),
         )
         if (detail != null) {
@@ -107,16 +117,17 @@ fun Tile(
     detail: String? = null,
     judged: GlanceJudgement? = null,
     large: Boolean = false,
+    small: Boolean = false,
     onOpen: (() -> Unit)? = null,
     aside: (@Composable () -> Unit)? = null,
     picture: (@Composable () -> Unit)? = null,
 ) {
     PartCard(modifier.semantics(mergeDescendants = true) {}, onOpen) {
         if (aside == null) {
-            Figure(label, figure, Modifier, detail, judged, large)
+            Figure(label, figure, Modifier, detail, judged, large, small)
         } else {
             BesideOrUnder {
-                Figure(label, figure, Modifier, detail, judged, large)
+                Figure(label, figure, Modifier, detail, judged, large, small)
                 aside()
             }
         }
@@ -130,23 +141,36 @@ fun Tile(
 @Composable
 private fun BesideOrUnder(content: @Composable () -> Unit) {
     val gap = dimensionResource(R.dimen.space_3)
-    Layout(content, Modifier.fillMaxWidth()) { (first, second), constraints ->
+    Layout(content, Modifier.fillMaxWidth(), remember(gap) { BesideOrUnderPolicy(gap) })
+}
+
+/** Says itself how wide it can be: [Tiles] asks, and [measure] cannot work with endless room. */
+private class BesideOrUnderPolicy(private val gap: Dp) : MeasurePolicy {
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOf { it.minIntrinsicWidth(height) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.sumOf { it.maxIntrinsicWidth(height) } + gap.roundToPx()
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val (first, second) = measurables
         val width = constraints.maxWidth
-        val loose = Constraints(maxWidth = width)
-        val end = second.measure(loose)
-        val beside = first.maxIntrinsicWidth(Constraints.Infinity) + gap.roundToPx() + end.width <= width
-        val start = first.measure(if (beside) Constraints(maxWidth = width - gap.roundToPx() - end.width) else loose)
-        if (beside) {
-            val height = maxOf(start.height, end.height)
-            layout(width, height) {
-                start.placeRelative(0, Alignment.CenterVertically.align(start.height, height))
-                end.placeRelative(width - end.width, Alignment.CenterVertically.align(end.height, height))
-            }
-        } else {
-            layout(width, start.height + gap.roundToPx() + end.height) {
+        val space = gap.roundToPx()
+        val asideWidth = second.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
+        val beside = first.maxIntrinsicWidth(Constraints.Infinity) + space + asideWidth <= width
+        val end = second.measure(Constraints(maxWidth = asideWidth))
+        val start = first.measure(Constraints(maxWidth = if (beside) width - space - asideWidth else width))
+        if (!beside) {
+            return layout(width, start.height + space + end.height) {
                 start.placeRelative(0, 0)
-                end.placeRelative(0, start.height + gap.roundToPx())
+                end.placeRelative(0, start.height + space)
             }
+        }
+        val height = maxOf(start.height, end.height)
+        return layout(width, height) {
+            start.placeRelative(0, Alignment.CenterVertically.align(start.height, height))
+            end.placeRelative(width - end.width, Alignment.CenterVertically.align(end.height, height))
         }
     }
 }

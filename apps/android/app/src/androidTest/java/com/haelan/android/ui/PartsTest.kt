@@ -1,5 +1,6 @@
 package com.haelan.android.ui
 
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.foundation.background
@@ -186,28 +187,28 @@ class PartsTest : DrawnScreen() {
 
     @Test
     fun tilesStandUnderEachOtherWhenTheLettersAreLarge() {
-        fun tiles(letters: Float, first: String): Pair<AccessibilityNodeInfo, AccessibilityNodeInfo> {
+        fun tiles(letters: Float, first: String, second: String): Pair<AccessibilityNodeInfo, AccessibilityNodeInfo> {
             show("en", letters) {
                 Parts {
                     Tiles {
                         Tile(first, FigureText("58", "bpm"))
-                        Tile("Load", FigureText("86"))
+                        Tile(second, FigureText("86"), aside = { RangeBar(5.0, 0.0, 10.0, null, "usual") })
                     }
                 }
             }
             val one = await(first) { find(first) }
-            val other = await("Load") { find("Load") }
+            val other = await(second) { find(second) }
             instrumentation.runOnMainSync { activity?.finish() }
             return one to other
         }
 
-        val (left, right) = tiles(1f, "Pulse")
+        val (left, right) = tiles(1f, "Pulse", "Load")
         assertEquals("beside each other", left.bounds().top, right.bounds().top)
         assertTrue(left.bounds().right < right.bounds().left)
-        val (top, under) = tiles(2f, "Pulse")
+        val (top, under) = tiles(2f, "Heart", "Work")
         assertEquals("under each other", top.bounds().left, under.bounds().left)
         assertTrue(top.bounds().bottom < under.bounds().top)
-        val (long, short) = tiles(1f, "Electroencephalographically")
+        val (long, short) = tiles(1f, "Electroencephalographically", "Strain")
         assertEquals("a word too long for half the width", long.bounds().left, short.bounds().left)
     }
 
@@ -259,11 +260,11 @@ class PartsTest : DrawnScreen() {
     @Test
     fun aFingerOnAChartReadsItAndLeavesThePageAlone() {
         showWeeks()
-        drag(chart(), 0.9f, 0.2f)
-        await("the second night") { (reading == 1).takeIf { it } }
+        drag(chart(), 0.9f, 0.02f)
+        await("the first night") { (reading == 0).takeIf { it } }
         // To the right, where the page would go back a week.
-        drag(chart(), 0.1f, 0.65f)
-        await("the fifth night") { (reading == 4).takeIf { it } }
+        drag(chart(), 0.1f, 0.98f)
+        await("the last night") { (reading == 6).takeIf { it } }
         assertEquals(TODAY, anchor)
 
         val at = chart().bounds()
@@ -290,17 +291,42 @@ class PartsTest : DrawnScreen() {
     fun aSwipeGoesOneWindowBackAndNeverPastToday() {
         showWeeks()
         drag(await("this week") { find("Week to $TODAY") }, 0.9f, 0.1f)
-        assertEquals("there is nothing after today", TODAY, anchor)
+        assertEquals(TODAY, anchor)
+        // One swipe back is a week back, so the swipe before it did not go on to an empty page.
 
         drag(await("this week") { find("Week to $TODAY") }, 0.1f, 0.9f)
         await("last week") { find("Week to 2026-08-30") }
         await("its date") { (anchor == "2026-08-30").takeIf { it } }
+
+        // Back to where it started, as a button to today does.
+        anchor = TODAY
+        await("today, asked for") { find("Week to $TODAY")?.takeIf { it.isVisibleToUser } }
 
         // Another day from outside, as a calendar picks one: the next week is cut short by today.
         anchor = "2026-09-04"
         await("the week to the fourth") { find("Week to 2026-09-04")?.takeIf { it.isVisibleToUser } }
         drag(await("the fourth") { find("Week to 2026-09-04") }, 0.9f, 0.1f)
         await("today again") { (anchor == TODAY).takeIf { it } }
+    }
+
+    @Test
+    fun aScreenReaderStepsBetweenTwoReadings() {
+        reading = 1
+        show("en") { Parts { LineChart(week.copy(title = "Chart $TODAY", points = week.points.takeLast(2)), reading, 100.dp) { reading = it } } }
+        assertTrue(chart().performAction(AccessibilityAction.ACTION_SCROLL_BACKWARD.id))
+        await("the one before") { (reading == 0).takeIf { it } }
+        assertTrue(chart().performAction(AccessibilityAction.ACTION_SCROLL_FORWARD.id))
+        await("the last") { (reading == 1).takeIf { it } }
+    }
+
+    @Test
+    fun aValueStaysClearOfItsBarWhenTheLettersAreLarge() {
+        show("en", 2f) {
+            Parts { FigureRows { FigureRow("Breathing", FigureText("13.6", "breaths/min"), RangeValues(13.6, 13.0, 14.8, null, "within")) } }
+        }
+        val value = await("the value") { find("13.6\u00a0breaths/min") }.bounds()
+        val bar = await("the bar") { said("within") }.bounds()
+        assertTrue("$bar is under $value", !Rect.intersects(bar, value))
     }
 
     @Test
