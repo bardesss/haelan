@@ -29,8 +29,8 @@ describe('vitalsDaysOf', () => {
   it("takes a vital's second series on a day its first has nothing, against that series' own usual", () => {
     const others = [series(55, 1, 0), series(45, 3, 0)]
     const second = series(20, 0.2, 1, { [DAY]: 25 })
-    expect(on([...others, { ...series(14, 0.2, 1, { [DAY]: null }), otherwise: second.values }])).toEqual({ localDate: DAY, outside: 1, of: 3 })
-    expect(on([...others, { ...series(14, 0.2, 1), otherwise: second.values }])).toEqual({ localDate: DAY, outside: 0, of: 3 })
+    expect(on([...others, { ...series(14, 0.2, 1, { [DAY]: null }), otherwise: { values: second.values, notOn: new Map() } }])).toEqual({ localDate: DAY, outside: 1, of: 3 })
+    expect(on([...others, { ...series(14, 0.2, 1), otherwise: { values: second.values, notOn: new Map() } }])).toEqual({ localDate: DAY, outside: 0, of: 3 })
   })
   it('never counts a flat vital as outside', () => {
     expect(on([series(34.1, 0, 1), series(55, 1, 0), series(45, 3, 0)])).toEqual({ localDate: DAY, outside: 0, of: 3 })

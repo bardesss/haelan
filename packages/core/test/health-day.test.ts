@@ -2,11 +2,14 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, sources } from '../src/db/schema/index.ts'
+import { dayMetricTarget } from '../src/derive/targetKey.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { ConfigError } from '../src/errors.ts'
 import { datesIn } from '../src/query/periodBounds.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
+import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { ObservationStore } from '../src/store/observations.ts'
+import { OverrideStore } from '../src/store/overrides.ts'
 
 // Synthetic mornings only, daily rows as the derive step stores them.
 const TODAY = '2026-09-06'
@@ -113,6 +116,28 @@ describe('healthDay', () => {
     expect(days.at(-1)).toEqual({ localDate: TODAY, outside: 1, of: 4 })
     expect(readDay().summary).toEqual({ outside: 1, of: 4, reason: null })
     expect(readDay().vitals[0]).toMatchObject({ metric: 'sleep_respiratory_rate', standing: 'above' })
+  })
+
+  it('leaves breathing out of a day whose daily rate was thrown out, and gives it back once that is undone', () => {
+    seed('resting_heart_rate', around(55, 1, { [TODAY]: 55 }))
+    seed('daily_hrv', around(45, 3, { [TODAY]: 45 }))
+    seed('daily_spo2', around(96, 0.5, { [TODAY]: 96 }))
+    // As derivation leaves the day: the daily rate gone, the one asleep still there and just as far off.
+    seed('respiratory_rate', around(14, 0.2, { [TODAY]: null }))
+    seed('sleep_respiratory_rate', around(15, 0.2, { [TODAY]: 19 }))
+    const counts = () => {
+      const day = q().healthPeriod({ range: 'week', anchor: TODAY, today: TODAY }).days.at(-1)!
+      expect(readDay().summary).toEqual({ outside: day.outside, of: day.of, reason: null })
+      return [day.localDate, day.outside, day.of]
+    }
+    const store = new OverrideStore(test.db, new DeriveQueue(test.db))
+    const id = store.put({
+      personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: TODAY, metric: 'respiratory_rate' }),
+      action: 'exclude', reason: 'test', nowMs: 2,
+    })
+    expect(counts()).toEqual([TODAY, 0, 3])
+    store.remove({ personId: 'p1', id, nowMs: 3 })
+    expect(counts()).toEqual([TODAY, 1, 4])
   })
 
   it('counts breathing once on a day with both rates, by the daily one', () => {

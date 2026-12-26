@@ -3,7 +3,8 @@
 // of the Health overview (healthPeriod.ts), so a day here counts what that day counts there.
 //
 // - Session kinds: none. The events come from observations, as healthEvents lists them.
-// - Override actions: those the daily rows and healthEvents already honour.
+// - Override actions: those the daily rows and healthEvents already honour, and an excluded daily
+//   breathing rate, which the rate asleep does not replace.
 // - Thinned: no.
 import type { PersonQuery } from './personQuery.ts'
 import { METRICS } from '../derive/metrics.ts'
@@ -71,8 +72,9 @@ export function readDayVitals(q: PersonQuery, localDate: string): DayVitals {
   const read = (metric: string) => vitalOn(q, metric, localDate)
   const found = [
     read('resting_heart_rate'), read('daily_hrv'),
-    // The overview counts a day by the same choice: its daily rate, else the one asleep.
-    read('respiratory_rate') ?? read('sleep_respiratory_rate'),
+    // The overview counts a day by the same choice: its daily rate, else the one asleep. A daily rate
+    // that was thrown out is not a missing one, and taking the other would put the day back in the count.
+    read('respiratory_rate') ?? (q.exclusionsOf('respiratory_rate').has(localDate) ? null : read('sleep_respiratory_rate')),
     read('daily_spo2'), read('sleep_temperature'),
   ].filter((figure) => figure !== null)
   const outside = found.filter((f) => f.standing === 'above' || f.standing === 'below')

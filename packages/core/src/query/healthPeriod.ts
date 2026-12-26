@@ -8,9 +8,9 @@ import { datesIn, minDate, periodBounds } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import type { HealthEvent } from './healthEvents.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader } from './periodFigure.ts'
-import { breathingRead, catalogueRead, periodChanges, periodHeader, readPeriodSeries, readSpan, shown, valuesFigure } from './periodRead.ts'
+import { breathingRead, catalogueRead, periodChanges, periodHeader, readPoints, readSpan, shown, valuesFigure } from './periodRead.ts'
 import { mostOutside, VITALS_MIN_JUDGED, vitalsDaysOf, vitalsSummaryOf } from './vitalsCount.ts'
-import type { VitalsDay, VitalsHigh, VitalsSummary } from './vitalsCount.ts'
+import type { VitalSeries, VitalsDay, VitalsHigh, VitalsSummary } from './vitalsCount.ts'
 
 export interface HealthPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
 /** A reading taken by hand now and then: its latest in the period and how many days have one. Never judged. */
@@ -50,12 +50,14 @@ export function readHealthPeriod(q: PersonQuery, input: HealthPeriodInput): Heal
   const read = (metric: string) => catalogueRead(q, { ...base, metric, agg: 'last' })
 
   // The row shows one of the two breathing rates, and a day is counted by its own: the daily rate, or
-  // the one asleep when it has no daily one, as readDayVitals counts it.
+  // the one asleep when it has no daily one, as readDayVitals counts it. A day whose daily rate was
+  // thrown out has neither.
   const breathing = breathingRead(q, base)
-  const asleep = breathing.asleep ?? readPeriodSeries(q, { ...base, metric: 'sleep_respiratory_rate', agg: 'last' })
-  const reads: { figure: PeriodFigure, series: { values: ReadonlyMap<string, number> }, otherwise?: ReadonlyMap<string, number> }[] = [
+  const asleep = new Map(breathing.asleep?.values
+    ?? readPoints(q, { metric: 'sleep_respiratory_rate', agg: 'last', span: { from: span.from, to: lastDay }, source }).map((p) => [p.localDate, p.value] as const))
+  const reads: { figure: PeriodFigure, series: Pick<VitalSeries, 'values'>, otherwise?: VitalSeries['otherwise'] }[] = [
     read('resting_heart_rate'), read('daily_hrv'),
-    { figure: breathing.figure, series: breathing.daily, otherwise: asleep.values },
+    { figure: breathing.figure, series: breathing.daily, otherwise: { values: asleep, notOn: q.exclusionsOf('respiratory_rate') } },
     read('daily_spo2'), read('sleep_temperature'),
   ].filter((r) => shown(r.figure))
   const vitals = reads.map((r) => r.figure)
