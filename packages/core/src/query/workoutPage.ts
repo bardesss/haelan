@@ -533,7 +533,12 @@ const LEAD_ORDER: readonly WorkoutFigureKey[] = [
 const LEAD_FIGURES = 4
 
 function leadOf(hero: WorkoutFigureKey, figures: WorkoutPage['figures']): WorkoutFigureKey[] {
-  return LEAD_ORDER.filter((key) => key !== hero && figures[key] !== undefined && figures[key].value !== null).slice(0, LEAD_FIGURES)
+  const seconds = (key: WorkoutFigureKey) => Math.round(figures[key]?.value ?? -1)
+  // Without a pause both times are the same, and the place goes to something that says more.
+  const oneTime = seconds('elapsed') === seconds('movingTime')
+  return LEAD_ORDER
+    .filter((key) => key !== hero && (figures[key]?.value ?? null) !== null && !(key === 'elapsed' && oneTime))
+    .slice(0, LEAD_FIGURES)
 }
 
 const RATES: ReadonlySet<WorkoutFigureKey> = new Set(['pace', 'speed', 'swimPace'])

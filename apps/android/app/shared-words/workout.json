@@ -1,0 +1,20 @@
+{
+  "workout_pace": "activity.workout.page.figures.pace",
+  "workout_speed": "activity.workout.page.figures.speed",
+  "workout_swim_pace": "activity.workout.page.figures.swimPace",
+  "workout_moving_time": "activity.workout.page.figures.movingTime",
+  "workout_elapsed": "activity.workout.page.figures.elapsed_activity",
+  "workout_distance": "activity.workout.page.figures.distance",
+  "workout_calories": "activity.workout.page.figures.calories",
+  "workout_steps": "activity.workout.page.figures.steps",
+  "workout_heart_rate": "activity.workout.page.through.heartRate",
+  "workout_highest": "activity.workout.page.through.highestOnly",
+  "workout_zone_light": "activity.workout.zones.light",
+  "workout_zone_moderate": "activity.workout.zones.moderate",
+  "workout_zone_vigorous": "activity.workout.zones.vigorous",
+  "workout_zone_peak": "activity.workout.zones.peak",
+  "workout_route": "activity.workout.route.description",
+  "workout_pending": "activity.workout.page.about.pending",
+  "workout_filled": "activity.workout.page.filled.figure",
+  "workout_filled_rate": "activity.workout.page.filled.rate"
+}

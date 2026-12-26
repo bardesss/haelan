@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page of one activity. The website's own words, held to it by shared-words/workout.json. -->
+    <string name="workout_pace">Tempo</string>
+    <string name="workout_speed">Snelheid</string>
+    <string name="workout_swim_pace">Zwemtempo</string>
+    <string name="workout_moving_time">Tijd in beweging</string>
+    <string name="workout_elapsed">Duur</string>
+    <string name="workout_distance">Afstand</string>
+    <string name="workout_calories">Calorieën</string>
+    <string name="workout_steps">Stappen</string>
+    <string name="workout_heart_rate">Hartslag</string>
+    <string name="workout_highest">hoogste {{value}}</string>
+    <string name="workout_zone_light">Licht</string>
+    <string name="workout_zone_moderate">Matig</string>
+    <string name="workout_zone_vigorous">Intensief</string>
+    <string name="workout_zone_peak">Piek</string>
+    <string name="workout_route">De route getekend als lijn</string>
+    <string name="workout_pending">de cijfers van je horloge komen met de volgende synchronisatie</string>
+    <string name="workout_filled">uit je metingen</string>
+    <string name="workout_filled_rate">uit je metingen, over de verstreken tijd</string>
+
+    <!-- Only the app says these: four figures stand beside each other, so their names are short. -->
+    <string name="workout_time">Tijd</string>
+    <string name="workout_load">Belasting</string>
+    <string name="workout_highest_short">Hoogste</string>
+    <string name="workout_nothing">Deze activiteit staat niet in je gegevens.</string>
+</resources>

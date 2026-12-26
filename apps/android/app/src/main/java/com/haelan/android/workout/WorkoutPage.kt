@@ -1,0 +1,94 @@
+package com.haelan.android.workout
+
+import com.haelan.android.pages.DayFigure
+import com.haelan.android.pages.dayFigure
+import com.haelan.android.pages.number
+import com.haelan.android.pages.objects
+import com.haelan.android.pages.part
+import org.json.JSONObject
+
+/** One figure of an activity. Its strip is this activity and up to nine of its type before it, oldest first. */
+data class WorkoutFigure(
+    /** What the server calls it on this page; [DayFigure.metric] is what it is worded by. */
+    val key: String,
+    val figure: DayFigure,
+    /** A pace: the smaller it is, the faster. */
+    val lowerIsBetter: Boolean,
+)
+
+/** When an activity ran, each end in the zone it was recorded in. */
+data class WorkoutTimes(val startMs: Long, val endMs: Long, val startOffsetMinutes: Int, val endOffsetMinutes: Int)
+
+data class RoutePoint(val latitude: Double, val longitude: Double)
+
+/** A mean heart rate, [atSeconds] after the start. */
+data class Beat(val atSeconds: Int, val bpm: Double)
+
+/** The heart rate over an activity. Two beats further apart than [everySeconds] have a gap between them. */
+data class HeartRate(val everySeconds: Int, val beats: List<Beat>)
+
+/** Where the zones above light begin. */
+data class ZoneBounds(val moderate: Double, val vigorous: Double, val peak: Double)
+
+enum class Zone { LIGHT, MODERATE, VIGOROUS, PEAK }
+
+/** The page of one activity, as `workout/:id` sends it. */
+data class WorkoutPage(
+    val localDate: String,
+    val type: String?,
+    /** The watch's own figures are still to come. */
+    val pending: Boolean,
+    /** The figures that come from the phone's readings instead of the watch, by key. */
+    val filled: Set<String>,
+    val hero: WorkoutFigure?,
+    /** At most four, chosen by the server; none from a server before that. */
+    val lead: List<WorkoutFigure>,
+    val highestHeartRate: DayFigure?,
+    val zoneBounds: ZoneBounds?,
+    /** This and what follows are empty from a server before them. */
+    val times: WorkoutTimes?,
+    val route: List<RoutePoint>,
+    val heartRate: HeartRate?,
+    /** Whole minutes in each zone that has any. */
+    val zones: Map<Zone, Double>,
+) {
+    companion object {
+        /** Throws [org.json.JSONException] on an answer that is not this one. */
+        fun parse(json: String): WorkoutPage {
+            val page = JSONObject(json)
+            val figures = page.getJSONObject("figures")
+            fun figure(key: String): WorkoutFigure? = figures.part(key)?.let {
+                WorkoutFigure(key, dayFigure(it), lowerIsBetter = it.optString("direction") == "down")
+            }?.takeIf { it.figure.value != null }
+            val drawing = page.part("drawing")
+            return WorkoutPage(
+                localDate = page.getString("localDate"),
+                type = if (page.isNull("exerciseType")) null else page.getString("exerciseType"),
+                pending = page.optBoolean("pending"),
+                filled = page.words("filled").toSet(),
+                hero = figure(page.getString("hero")),
+                lead = page.words("lead").mapNotNull(::figure),
+                highestHeartRate = figure("highestHeartRate")?.figure,
+                zoneBounds = page.part("zoneBounds")?.let {
+                    ZoneBounds(it.getDouble("moderateMin"), it.getDouble("vigorousMin"), it.getDouble("peakMin"))
+                },
+                times = drawing?.let {
+                    WorkoutTimes(it.getLong("startMs"), it.getLong("endMs"), it.getInt("startOffsetMinutes"), it.getInt("endOffsetMinutes"))
+                },
+                route = drawing?.getJSONArray("route")?.let { points ->
+                    (0 until points.length()).map(points::getJSONArray).map { RoutePoint(it.getDouble(0), it.getDouble(1)) }
+                }.orEmpty(),
+                heartRate = drawing?.part("heartRate")?.let { line ->
+                    HeartRate(line.getInt("everySeconds"), line.getJSONArray("points").objects().map { Beat(it.getInt("elapsedSeconds"), it.getDouble("value")) })
+                },
+                zones = drawing?.part("zones")?.let { zones ->
+                    Zone.entries.mapNotNull { zone -> zones.number(zone.name.lowercase())?.takeIf { it > 0 }?.let { zone to it } }.toMap()
+                }.orEmpty(),
+            )
+        }
+    }
+}
+
+/** The words of the list under [key], or none where the server does not send it. */
+private fun JSONObject.words(key: String): List<String> =
+    optJSONArray(key)?.let { list -> (0 until list.length()).map(list::getString) }.orEmpty()
