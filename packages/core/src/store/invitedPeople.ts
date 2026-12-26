@@ -1,8 +1,14 @@
-import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { accounts, invites, people } from '../db/schema/index.ts'
 import { InviteStore } from './invites.ts'
 import type { PendingInvite } from './invites.ts'
+
+/**
+ * How long a redeemed invite without an account still counts as a redemption in progress. Hashing
+ * a password takes well under a second, so five minutes is far past any that is still running.
+ */
+export const REDEMPTION_GRACE_MS = 300_000
 
 /** Why a person can be neither invited again nor removed. */
 export type InvitedPersonRefusal = 'unknown_person' | 'has_account' | 'invite_redeemed'
@@ -30,7 +36,7 @@ export class InvitedPeopleStore {
   inviteAgain(input: { id: string, personId: string, createdByAccountId: string, nowMs: number }):
     { invite: PendingInvite, token: string } | InvitedPersonRefusal {
     return this.#db.transaction((tx) => {
-      const refusal = refusalFor(tx, input.personId)
+      const refusal = refusalFor(tx, input.personId, input.nowMs)
       if (refusal) return refusal
       tx.update(invites).set({ revokedAtMs: input.nowMs })
         .where(and(eq(invites.personId, input.personId), isNull(invites.revokedAtMs))).run()
@@ -45,10 +51,11 @@ export class InvitedPeopleStore {
    */
   remove(personId: string, nowMs: number): RemoveInvitedPersonResult {
     return this.#db.transaction((tx) => {
-      const refusal = refusalFor(tx, personId)
+      const refusal = refusalFor(tx, personId, nowMs)
       if (refusal) return refusal
       const live = tx.select({ id: invites.id }).from(invites).where(and(
-        eq(invites.personId, personId), isNull(invites.revokedAtMs), gt(invites.expiresAtMs, nowMs),
+        eq(invites.personId, personId), isNull(invites.redeemedAtMs), isNull(invites.revokedAtMs),
+        gt(invites.expiresAtMs, nowMs),
       )).get()
       if (live) return 'invite_live'
       if (hasStoredRows(tx, personId)) return 'has_data'
@@ -59,14 +66,15 @@ export class InvitedPeopleStore {
   }
 }
 
-function refusalFor(tx: DbOrTx, personId: string): InvitedPersonRefusal | null {
+function refusalFor(tx: DbOrTx, personId: string, nowMs: number): InvitedPersonRefusal | null {
   if (!tx.select({ id: people.id }).from(people).where(eq(people.id, personId)).get()) return 'unknown_person'
   if (tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.personId, personId)).get()) return 'has_account'
   // Redeemed with no account yet is a redemption in progress: the route claims the invite before
   // it hashes the password and writes the account after. A redemption that fails gives the claim
-  // back, so the refusal ends with it.
+  // back, but one cut off by a crash cannot, so an old claim no longer counts. Without that limit
+  // the person could never be invited again or removed.
   const redeemed = tx.select({ id: invites.id }).from(invites)
-    .where(and(eq(invites.personId, personId), isNotNull(invites.redeemedAtMs))).get()
+    .where(and(eq(invites.personId, personId), gt(invites.redeemedAtMs, nowMs - REDEMPTION_GRACE_MS))).get()
   return redeemed ? 'invite_redeemed' : null
 }
 

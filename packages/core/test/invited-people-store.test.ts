@@ -5,7 +5,7 @@ import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { closeDatabase, openDatabase } from '../src/db/open.ts'
 import { AccountStore } from '../src/store/accounts.ts'
 import { InviteStore, INVITE_TTL_MS } from '../src/store/invites.ts'
-import { InvitedPeopleStore } from '../src/store/invitedPeople.ts'
+import { InvitedPeopleStore, REDEMPTION_GRACE_MS } from '../src/store/invitedPeople.ts'
 import { PeopleStore } from '../src/store/people.ts'
 
 const NOW = 1_770_000_000_000
@@ -125,8 +125,14 @@ describe('remove', () => {
   // The state between the claim and the account, which lasts as long as hashing the password does.
   it('refuses once an invite is redeemed, even before the account exists', () => {
     invites.claimRedemption('i-bob', NOW)
-    expect(store.remove('bob', LATER)).toBe('invite_redeemed')
+    expect(store.remove('bob', NOW + REDEMPTION_GRACE_MS - 1)).toBe('invite_redeemed')
     expect(people.get('bob')).not.toBeNull()
+  })
+
+  // A crash between the claim and the account leaves the claim behind with nobody to release it.
+  it('does not let a redemption that was cut off block the person for good', () => {
+    invites.claimRedemption('i-bob', NOW)
+    expect(store.remove('bob', NOW + REDEMPTION_GRACE_MS)).toBe('removed')
   })
 
   it('answers unknown for a person who does not exist', () => {
@@ -144,7 +150,7 @@ describe('remove', () => {
       const prepare = test.db.$client.prepare.bind(test.db.$client)
       vi.spyOn(test.db.$client, 'prepare').mockImplementation(((source: string) => {
         try {
-          new InviteStore(other).claimRedemption('i-bob', NOW)
+          new InviteStore(other).claimRedemption('i-bob', LATER)
           claims.push('claimed')
         } catch (error) { claims.push((error as { code: string }).code) }
         return prepare(source)
@@ -178,6 +184,17 @@ describe('inviteAgain', () => {
     expect(invites.listPending(NOW + 2).filter((i) => i.personId === 'bob').map((i) => i.id)).toEqual(['i-3'])
     // And only this person's.
     expect(invites.listPending(NOW + 2).map((i) => i.personId).sort()).toEqual(['bob', 'carol'])
+  })
+
+  // Releasing the claim late must not bring the old link back beside the new one.
+  it('replaces an invite whose redemption was cut off, for good', () => {
+    const old = again('bob', 'i-old', NOW)
+    if (typeof old === 'string') throw new Error(old)
+    invites.claimRedemption('i-old', NOW)
+    const nowMs = NOW + REDEMPTION_GRACE_MS
+    expect(again('bob', 'i-new', nowMs)).toMatchObject({ invite: { id: 'i-new' } })
+    invites.releaseRedemption('i-old')
+    expect(invites.findByToken(old.token, nowMs)).toBeNull()
   })
 
   it('refuses an account, a redeemed invite and an unknown person', async () => {
