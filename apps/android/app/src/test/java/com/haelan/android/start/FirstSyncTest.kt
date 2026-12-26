@@ -1,5 +1,6 @@
 package com.haelan.android.start
 
+import android.content.SharedPreferences
 import com.haelan.android.MemoryPreferences
 import com.haelan.android.SyncEngine
 import com.haelan.android.SyncRunState
@@ -112,12 +113,12 @@ class FirstSyncTest {
 
     private val phone = FakePhone()
 
-    private fun controller() = SyncController(
-        MemoryPreferences(), SyncEngine.Session("https://h.example", "p2", "cookie-2"), phone, runs, null, Dispatchers.Unconfined,
+    private fun controller(prefs: SharedPreferences = MemoryPreferences()) = SyncController(
+        prefs, SyncEngine.Session("https://h.example", "p2", "cookie-2"), phone, runs, null, Dispatchers.Unconfined,
     ) { 1_000_000_000_000L }
 
     @Test
-    fun `leaving the first sync does not stop it`() = runBlocking {
+    fun `closing the screen leaves the run alone`() = runBlocking {
         val controller = controller()
         startFirstSync(controller, started = false) {}
         controller.close()
@@ -126,7 +127,7 @@ class FirstSyncTest {
         assertEquals(1, controller().state.value.run.marks.size)
     }
 
-    @Test
+    @Test(timeout = 10_000)
     fun `turning the phone starts no second one, also after it has ended`() = runBlocking {
         startFirstSync(controller(), started = false) {}
         startFirstSync(controller(), started = true) {}
@@ -142,6 +143,18 @@ class FirstSyncTest {
     }
 
     @Test
+    fun `with everything switched off none began, and an older run is not taken for it`() = runBlocking {
+        runs.begin(setOf("steps"))
+        runs.finish()
+        val off = MemoryPreferences().apply { edit().also { edit -> SyncTypes.KEYS.forEach { edit.putBoolean("sync_$it", false) } }.commit() }
+        var begun = false
+        startFirstSync(controller(off), started = false) { begun = true }
+        assertFalse(begun)
+        startFirstSync(controller(), started = false) { begun = true }
+        assertTrue(begun)
+    }
+
+    @Test(timeout = 10_000)
     fun `a run of the person before ends first`() = runBlocking {
         runs.begin(setOf("steps"))
         var begun = false

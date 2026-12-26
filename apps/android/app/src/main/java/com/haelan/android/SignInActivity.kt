@@ -65,9 +65,10 @@ class SignInActivity : ComponentActivity(), SyncScreen {
             model.username = savedInstanceState?.getString(STATE_USERNAME) ?: username
             model.syncStarted = savedInstanceState?.getBoolean(STATE_SYNC_STARTED) ?: false
             // Between two steps when Android ended the app, or opened by somebody with a session.
-            if (signedIn) model.step = savedInstanceState?.getString(STATE_STEP)?.let(StartStep::valueOf)?.takeIf { it != StartStep.SIGN_IN } ?: StartStep.DASHBOARD
-        } else if (!signedIn && !model.working) {
-            model.step = StartStep.SIGN_IN
+            val later = savedInstanceState?.getString(STATE_STEP)?.let(StartStep::valueOf)?.takeIf { it != StartStep.SIGN_IN }
+            if (signedIn) model.step = later ?: StartStep.DASHBOARD else if (later != null) model.backToSignIn()
+        } else if (!signedIn && model.step != StartStep.SIGN_IN) {
+            model.backToSignIn()
         }
         if (model.step == StartStep.DASHBOARD) return startMain()
 
@@ -86,7 +87,7 @@ class SignInActivity : ComponentActivity(), SyncScreen {
                 onUsername = { model.username = it },
                 onPassword = { model.password = it },
                 working = model.working,
-                expired = intent.getBooleanExtra(EXTRA_EXPIRED, false) && !model.tried,
+                expired = (model.ended || intent.getBooleanExtra(EXTRA_EXPIRED, false)) && !model.tried,
                 unencrypted = SessionStore.insecureFallback,
                 error = model.error,
                 refusals = model.refusals,

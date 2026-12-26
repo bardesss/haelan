@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
@@ -35,9 +38,15 @@ import com.haelan.android.ui.WideButton
 @Composable
 fun ConnectScreen(@StringRes problem: Int?, onAllow: () -> Unit, onLater: () -> Unit) {
     val gutter = Modifier.padding(horizontal = dimensionResource(R.dimen.space_4))
+    val scroll = rememberScrollState()
+    LaunchedEffect(problem) {
+        if (problem == null) return@LaunchedEffect
+        // The next frame knows how long the page became.
+        withFrameNanos {}
+        scroll.animateScrollTo(scroll.maxValue)
+    }
     StartPage(
         actions = {
-            if (problem != null) StartProblem(stringResource(problem), Modifier.padding(vertical = dimensionResource(R.dimen.space_2)))
             WideButton(stringResource(R.string.start_connect_allow), onClick = onAllow)
             TextButton(onLater, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(
@@ -47,6 +56,7 @@ fun ConnectScreen(@StringRes problem: Int?, onAllow: () -> Unit, onLater: () -> 
                 )
             }
         },
+        scroll = scroll,
     ) {
         val title = stringResource(R.string.start_connect_title)
         Heartbeat(false, HeartbeatStyle.LINE, spoken = title, modifier = Modifier.padding(top = 56.dp), size = 60.dp)
@@ -68,5 +78,7 @@ fun ConnectScreen(@StringRes problem: Int?, onAllow: () -> Unit, onLater: () -> 
                 }
             }
         }
+        // In the part that scrolls: with large letters it would push the buttons off a small phone.
+        if (problem != null) StartProblem(stringResource(problem), gutter.padding(bottom = dimensionResource(R.dimen.space_4)))
     }
 }

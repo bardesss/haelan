@@ -24,7 +24,7 @@ class StartTest : ReadTexts() {
         working = false, expired = expired, unencrypted = false, error = error, refusals = 0, onSubmit = {},
     )
 
-    private val screens = listOf("sign-in", "sign-in-expired", "sign-in-failed", "connect", "connect-refused", "first-sync", "rationale")
+    private val screens = listOf("sign-in", "sign-in-expired", "sign-in-failed", "connect", "connect-refused", "first-sync", "first-sync-not-all", "rationale")
 
     @Composable
     private fun Screen(name: String) = when (name) {
@@ -34,6 +34,7 @@ class StartTest : ReadTexts() {
         "connect" -> ConnectScreen(null, {}, {})
         "connect-refused" -> ConnectScreen(R.string.start_connect_refused, {}, {})
         "first-sync" -> FirstSyncScreen(drawn(halfway()), null) {}
+        "first-sync-not-all" -> FirstSyncScreen(drawn(ended(SyncTypes.HEART_KEYS.first())), null) {}
         "rationale" -> RationaleScreen {}
         else -> error("no screen $name")
     }
@@ -61,7 +62,8 @@ class StartTest : ReadTexts() {
         show("en") { FirstSyncScreen(drawn(halfway()), null, onDashboard = { opened = true }) }
         await("the title") { find("Getting your data") }
         for ((name, state) in listOf("Activity" to "done", "Body" to "70\u00A0%", "Heart and breathing" to "waiting")) {
-            val row = await(name) { nodes().firstOrNull { name in it.texts() && it.within().any { part -> state == "${part.text}" || state == "${part.contentDescription}" } } }
+            // The last that holds both is the row itself; the page around it holds every name and state.
+            val row = await(name) { nodes().lastOrNull { name in it.texts() && it.within().any { part -> state == "${part.text}" || state == "${part.contentDescription}" } } }
             assertTrue(row.isVisibleToUser)
         }
         val button = await("the way on") { nodes().firstOrNull { it.isClickable && "Go to the dashboard" in it.texts() } }

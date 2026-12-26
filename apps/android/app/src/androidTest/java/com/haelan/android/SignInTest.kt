@@ -95,11 +95,11 @@ class SignInTest : DrawnScreen() {
     }
 
     /** Signs in as p2, on a phone whose last person was [before], who left a page behind. */
-    private fun signInAfter(before: String): PageStore.Kept? {
-        val owner = Owner(instance.address, before)
+    private fun signInAfter(before: String, server: String = instance.address): PageStore.Kept? {
+        val owner = Owner(server, before)
         PageStore.of(context).save(owner, key, PageStore.Kept("""{"asleep":420}""", null, 100L))
         assertNotNull(PageStore.of(context).load(owner, key))
-        SessionStore.saveWebOwner(SessionStore.prefs(context), WebData.owner(instance.address, before))
+        SessionStore.saveWebOwner(SessionStore.prefs(context), WebData.owner(server, before))
         signIn()
         theApp()
         return PageStore.of(context).load(owner, key)
@@ -113,6 +113,12 @@ class SignInTest : DrawnScreen() {
         // Who uses the phone, and is still not asked to connect it a second time.
         me = """{"username":"robin","usesPhone":true}"""
         assertNotNull(signInAfter("p2"))
+    }
+
+    @Test
+    fun theSamePersonAtANewAddressIsNotNewHere() {
+        me = """{"username":"robin","usesPhone":true}"""
+        assertNull("kept by an address that is gone", signInAfter("p2", server = "http://old.example:4235"))
     }
 
     @Test

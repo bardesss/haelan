@@ -59,6 +59,8 @@ suspend fun startFirstSync(controller: SyncController, started: Boolean, onStart
     val run = controller.state.value.run
     if (started && run.sending.isNotEmpty()) return
     controller.state.first { !it.run.running }
+    val before = controller.state.value.run
     controller.syncNow()
-    onStarted()
+    // Without Health Connect, or with every kind switched off, none began, and what stands there is an older one.
+    if (controller.state.value.run !== before) onStarted()
 }

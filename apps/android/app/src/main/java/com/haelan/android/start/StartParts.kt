@@ -2,6 +2,7 @@ package com.haelan.android.start
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,9 +31,13 @@ import com.haelan.android.sync.SyncGroupName
 
 /** A screen before the dashboard: [content] that scrolls, over what to press, which stays in reach. */
 @Composable
-internal fun StartPage(actions: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+internal fun StartPage(
+    actions: @Composable ColumnScope.() -> Unit = {},
+    scroll: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(Modifier.fillMaxSize().background(colorResource(R.color.surface_page)).safeDrawingPadding()) {
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), content = content)
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll), content = content)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.space_4)).padding(bottom = dimensionResource(R.dimen.space_4)),
             Arrangement.spacedBy(dimensionResource(R.dimen.space_1)),

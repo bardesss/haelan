@@ -20,7 +20,10 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
@@ -69,7 +72,12 @@ fun SignInScreen(
     val gutter = Modifier.padding(horizontal = dimensionResource(R.dimen.space_4))
     val focus = LocalFocusManager.current
     val passwordField = remember { FocusRequester() }
-    LaunchedEffect(refusals) { if (refusals > 0) passwordField.requestFocus() }
+    // Kept over a rotation, which must not take somebody out of the field they went on to.
+    var answered by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(refusals) {
+        if (refusals > answered) passwordField.requestFocus()
+        answered = refusals
+    }
     fun submit() {
         focus.clearFocus()
         onSubmit()
@@ -91,13 +99,14 @@ fun SignInScreen(
                 KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next),
                 Modifier.semantics { contentType = ContentType.Username },
             )
+            // Above the password, which a refusal opens the keyboard for: below it, the keyboard hides this.
+            if (error != null) StartProblem(stringResource(error))
             Field(
                 stringResource(R.string.start_password), password, onPassword,
                 KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 Modifier.focusRequester(passwordField).semantics { contentType = ContentType.Password },
                 onDone = ::submit, hidden = true,
             )
-            if (error != null) StartProblem(stringResource(error))
             WideButton(stringResource(if (working) R.string.start_working else R.string.start_submit), onClick = ::submit)
         }
         Column(gutter.padding(vertical = dimensionResource(R.dimen.space_4))) {
