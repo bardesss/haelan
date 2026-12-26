@@ -104,8 +104,8 @@ class ActivityPageTest {
     fun `a period with nothing to draw is nothing`() {
         val thin = ActivityPeriod.parse(answer("two-days-30days"))
         val empty = thin.copy(steps = thin.steps.copy(value = null), busiest = null)
-        assertEquals(4_600_000.0, empty.figure("distance")!!.value!!, 0.0)
-        assertTrue("a distance is not on this page", empty.isNothing)
+            .let { period -> period.copy(figures = period.figures.map { it.copy(value = null) }) }
+        assertTrue(empty.isNothing)
         assertTrue(empty.copy(zoneMinutes = 0.0).isNothing)
         assertFalse(empty.copy(zoneMinutes = 12.0).isNothing)
         assertFalse(empty.copy(sports = listOf(Sport("YOGA", 1, 1800.0, null))).isNothing)
@@ -113,6 +113,16 @@ class ActivityPageTest {
         assertFalse(empty.copy(busiest = thin.busiest).isNothing)
         val active = ActivityPeriod.parse(answer("30days")).figure("active_minutes")!!
         assertFalse(empty.copy(figures = listOf(active)).isNothing)
+    }
+
+    @Test
+    fun `distance and energy are there only when there is nothing else`() {
+        val thin = ActivityPeriod.parse(answer("two-days-30days"))
+        assertTrue("steps tell more", thin.alone.isEmpty())
+        val bare = thin.copy(steps = thin.steps.copy(value = null), busiest = null)
+        assertEquals(listOf("distance" to 4_600_000.0), bare.alone.map { it.metric to it.value })
+        assertFalse(bare.isNothing)
+        assertTrue(bare.copy(zoneMinutes = 12.0).alone.isEmpty())
     }
 
     @Test
