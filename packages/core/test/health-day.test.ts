@@ -5,6 +5,7 @@ import { daily, sources } from '../src/db/schema/index.ts'
 import { dayMetricTarget } from '../src/derive/targetKey.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { ConfigError } from '../src/errors.ts'
+import { standingOf } from '../src/query/glance.ts'
 import { datesIn } from '../src/query/periodBounds.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
@@ -113,7 +114,9 @@ describe('healthDay', () => {
     seed('sleep_respiratory_rate', around(15, 0.2, { [TODAY]: 19 }))
     const { days } = q().healthPeriod({ range: 'week', anchor: TODAY, today: TODAY })
     // 19 is far outside the 15 it is asleep, and is never set against the daily rate's own usual.
-    expect(days.at(-1)).toEqual({ localDate: TODAY, outside: 1, of: 4 })
+    expect(days.at(-1)).toEqual({
+      localDate: TODAY, outside: 1, of: 4, breathing: { metric: 'sleep_respiratory_rate', value: 19, standing: 'above', judged: null },
+    })
     expect(readDay().summary).toEqual({ outside: 1, of: 4, reason: null })
     expect(readDay().vitals[0]).toMatchObject({ metric: 'sleep_respiratory_rate', standing: 'above' })
   })
@@ -178,6 +181,109 @@ describe('healthDay', () => {
     expect(readDay('2026-08-18').summary).toEqual({ outside: 1, of: 4, reason: null })
     // Asleep already had its usual; a daily rate that only just began has none yet.
     expect(readDay().summary).toEqual(after === 'sleep_respiratory_rate' ? { outside: 1, of: 4, reason: null } : { outside: 0, of: 3, reason: null })
+  })
+
+  /** The four other vitals as usual, so a count says what breathing did. */
+  function seedOthers(): void {
+    seed('resting_heart_rate', around(55, 1))
+    seed('daily_hrv', around(45, 3))
+    seed('daily_spo2', around(96, 0.5))
+    seed('sleep_temperature', around(34, 0.2))
+  }
+  const breathingOf = (localDate: string) => readDay(localDate).vitals.filter((f) => f.metric.endsWith('respiratory_rate'))
+    .map((f) => [f.metric, f.value, f.standing])
+  const round = (x: number) => Number(x.toFixed(1))
+  /** The breathing rate each day of a period lists: its row's, or the one the day carries in its place. */
+  function expectListedAlike(range: 'week' | 'month', anchor: string): void {
+    const page = q().healthPeriod({ range, anchor, today: TODAY })
+    const row = page.vitals.find((f) => f.metric.endsWith('respiratory_rate'))
+    for (const { localDate, outside, of, breathing } of page.days) {
+      const point = row?.daily.find((p) => p.from === localDate)
+      const listed = breathing === undefined
+        ? (point === undefined || point.value === null ? [] : [[row!.metric, round(point.value), point.band === null ? null
+            : standingOf(round(point.value), { ...point.band, low: round(point.band.low), high: round(point.band.high) }, false)]])
+        : breathing === null ? [] : [[breathing.metric, breathing.value, breathing.standing]]
+      expect(listed, `${range} ${anchor} ${localDate}`).toEqual(breathingOf(localDate))
+      expect({ outside, of, reason: null }, localDate).toEqual(readDay(localDate).summary)
+    }
+  }
+
+  it('counts the rate asleep while a daily rate that only just began has no usual', () => {
+    seedOthers()
+    seed('sleep_respiratory_rate', around(15, 0.2, { [TODAY]: 19 }))
+    seed('respiratory_rate', around(14, 0.2), { from: '2026-07-20' })
+    // The daily rate has 42 days, and with them its usual, on 31 August.
+    expect(breathingOf('2026-08-30')).toEqual([['sleep_respiratory_rate', expect.any(Number), 'within']])
+    expect(breathingOf('2026-08-31')).toEqual([['respiratory_rate', expect.any(Number), 'within']])
+    expect(readDay('2026-08-30').summary.of).toBe(5)
+    expectListedAlike('month', '2026-08-15')
+    expectListedAlike('week', TODAY)
+    expect(readDay().summary).toEqual({ outside: 0, of: 5, reason: null })
+  })
+
+  it('counts the rate asleep for somebody whose daily rate comes now and then', () => {
+    seedOthers()
+    seed('sleep_respiratory_rate', around(15, 0.2, { [TODAY]: 19 }))
+    seed('respiratory_rate', (d, i) => (i % 3 === 0 || d === TODAY ? 14 : null))
+    expect(breathingOf(TODAY)).toEqual([['sleep_respiratory_rate', 19, 'above']])
+    expect(readDay().summary).toEqual({ outside: 1, of: 5, reason: null })
+    expectListedAlike('month', '2026-08-15')
+    expectListedAlike('week', TODAY)
+    expect(q().moreOverview({ today: TODAY, excludedDataTypes: [], logbook: { moods: [], notes: [], events: [], presets: [] } }).health)
+      .toEqual({ outside: 1, of: 5, localDate: TODAY })
+  })
+
+  it('keeps the daily value without a verdict when neither rate can be judged', () => {
+    seedOthers()
+    seed('sleep_respiratory_rate', () => 15, { from: '2026-09-01' })
+    seed('respiratory_rate', () => 14, { from: '2026-09-01' })
+    expect(breathingOf(TODAY)).toEqual([['respiratory_rate', 14, null]])
+    expect(readDay().summary).toEqual({ outside: 0, of: 4, reason: null })
+    expectListedAlike('week', TODAY)
+  })
+
+  it('lists no breathing rate on a day whose daily one was thrown out, whichever rate its row shows', () => {
+    seedOthers()
+    seed('sleep_respiratory_rate', around(15, 0.2, { '2026-08-12': 19, [TODAY]: 19 }))
+    // The week of 6 September has no other daily rate, so its row shows the one asleep.
+    seed('respiratory_rate', around(14, 0.2, { '2026-08-12': null }), { to: '2026-08-20' })
+    const store = new OverrideStore(test.db, new DeriveQueue(test.db))
+    for (const localDate of ['2026-08-12', TODAY]) {
+      store.put({
+        personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate, metric: 'respiratory_rate' }),
+        action: 'exclude', reason: 'test', nowMs: 2,
+      })
+      expect(breathingOf(localDate)).toEqual([])
+      expect(readDay(localDate).summary).toEqual({ outside: 0, of: 4, reason: null })
+    }
+    expectListedAlike('month', '2026-08-15')
+    expectListedAlike('week', TODAY)
+    const { vitals, days } = q().healthPeriod({ range: 'week', anchor: TODAY, today: TODAY })
+    expect(vitals.map((f) => f.metric)).toContain('sleep_respiratory_rate')
+    expect(days.at(-1)).toEqual({ localDate: TODAY, outside: 0, of: 4, breathing: null })
+  })
+
+  it.each([
+    ['daily to asleep', 'respiratory_rate', 'sleep_respiratory_rate'],
+    ['asleep to daily', 'sleep_respiratory_rate', 'respiratory_rate'],
+  ] as const)('lists the rate each day counts around a change of watch: %s', (_, before, after) => {
+    seedOthers()
+    seed(before, around(14, 0.2, { '2026-08-18': 18 }), { to: '2026-08-19' })
+    seed(after, around(15, 0.2), { from: '2026-08-20' })
+    for (const anchor of ['2026-08-15', TODAY]) expectListedAlike('month', anchor)
+    for (const anchor of ['2026-08-19', '2026-08-26', TODAY]) expectListedAlike('week', anchor)
+    const { days } = q().healthPeriod({ range: 'month', anchor: '2026-08-15', today: TODAY })
+    // The month's row shows the daily rate, so only the days asleep carry one.
+    expect(days.filter((d) => d.breathing !== undefined).map((d) => d.localDate))
+      .toEqual(datesIn(before === 'respiratory_rate' ? { from: '2026-08-20', to: '2026-08-31' } : { from: '2026-08-01', to: '2026-08-19' }))
+  })
+
+  it('sends no rate per day for somebody with one kind of it', () => {
+    seedOthers()
+    seed('sleep_respiratory_rate', around(15, 0.2))
+    const { days } = q().healthPeriod({ range: 'month', anchor: '2026-08-15', today: TODAY })
+    expect(days).toHaveLength(31)
+    for (const day of days) expect(Object.keys(day)).toEqual(['localDate', 'outside', 'of'])
   })
 
   it('finds the newest event and reading by hand in the thirty days up to the day', () => {

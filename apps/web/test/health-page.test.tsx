@@ -383,6 +383,57 @@ describe('the Health page: the tap panel', () => {
     expect(panelRows().map((row) => row[0])).toEqual(VITALS.filter((name) => name !== 'HRV'))
   })
 
+  /** The month with the breathing rate one day counts in place of its row's; null for none. */
+  const counting = (breathing: HealthPeriodData['days'][number]['breathing']): HealthPeriodData => month({
+    days: HEALTH_PERIOD_MONTH.days.map((day) => (day.localDate === '2026-08-13' ? { ...day, breathing } : day)),
+  })
+  const ASLEEP = { metric: 'sleep_respiratory_rate', value: 19.2, standing: 'above', judged: null } as const
+  const actions = () => [...container!.querySelectorAll('.point-panel-actions > *')].map((action) => action.textContent)
+
+  it.each([
+    ['en', HERO, ['Breathing in sleep', '19.2 breaths/min', 'above your usual'], ['View day', 'Exclude breathing in sleep', 'Add a note or an event']],
+    ['nl', HERO_NL, ['Ademhaling in slaap', '19,2 ademh./min', 'boven je gebruikelijke bereik'], ['Bekijk dag', 'Ademhaling in slaap uitsluiten', 'Notitie of gebeurtenis toevoegen']],
+  ] as const)('lists the rate asleep under its own name on a day that counts it (%s)', async (lng, hero, row, buttons) => {
+    await renderAt(MONTH_URL, counting(ASLEEP), lng)
+    act(() => { sparklines.get(hero)!.onPointClick!('2026-08-13') })
+    expect(panelRows()).toHaveLength(5)
+    expect(panelRows()[2]).toEqual(row)
+    expect(container!.querySelectorAll('.point-panel-verdict')[2]!.className).toBe('point-panel-verdict is-out')
+    expect(actions()).toEqual(buttons)
+    // The next day counts its row's own rate, which has a dot to be excluded from.
+    act(() => { sparklines.get(hero)!.onPointClick!('2026-08-12') })
+    expect(panelRows()[2]![0]).toBe(lng === 'en' ? 'Breathing rate' : 'Ademhalings\u00adfrequentie')
+    expect(actions()).toHaveLength(2)
+  })
+
+  it('excludes the rate asleep from that panel, and gives the focus back to the chart', async () => {
+    await renderAt(MONTH_URL, counting(ASLEEP))
+    expectFocusRoundTrip(() => {
+      act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-13') })
+      act(() => { container!.querySelector<HTMLButtonElement>('.point-panel-actions .button')!.click() })
+      expect(container!.querySelector('.point-panel')).toBeNull()
+      const dialog = document.querySelector('.annotate-panel')!
+      expect(dialog.querySelector('h2')?.textContent).toBe('Breathing in sleep on Aug 13, 2026')
+      expect(dialog.querySelector('.segment[aria-pressed="true"]')?.textContent).toBe('Exclude')
+    }, () => chartNamed(HERO))
+  })
+
+  it('lists no breathing rate on a day that counts none', async () => {
+    await renderAt(MONTH_URL, counting(null))
+    act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-13') })
+    expect(panelRows().map((row) => row[0])).toEqual(VITALS.filter((name) => name !== 'Breathing rate'))
+    expect(actions()).toEqual(['View day', 'Add a note or an event'])
+  })
+
+  it('lists the rate asleep in its place when the row has no reading that day', async () => {
+    const gap = MONTH_VITALS.map((figure) => (figure.metric !== 'respiratory_rate' ? figure : {
+      ...figure, daily: figure.daily.map((point) => (point.from === '2026-08-13' ? { ...point, value: null, standing: null, judged: null } : point)),
+    }))
+    await renderAt(MONTH_URL, { ...counting(ASLEEP), vitals: gap })
+    act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-13') })
+    expect(panelRows().map((row) => row[0])).toEqual(VITALS.map((name) => (name === 'Breathing rate' ? 'Breathing in sleep' : name)))
+  })
+
   it('opens a week with every vital and no link', async () => {
     await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
     act(() => { sparklines.get(HERO)!.onPointClick!('2026-08-10') })

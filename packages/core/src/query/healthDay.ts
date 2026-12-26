@@ -16,7 +16,7 @@ import { otherReading } from './healthPeriod.ts'
 import type { OtherReading } from './healthPeriod.ts'
 import type { PageFigure } from './pageFigure.ts'
 import { readPoints } from './periodRead.ts'
-import { VITALS_MIN_JUDGED } from './vitalsCount.ts'
+import { takenOf, VITALS_MIN_JUDGED } from './vitalsCount.ts'
 import type { VitalsSummary } from './vitalsCount.ts'
 
 export interface HealthDayInput { localDate: string, today: string }
@@ -72,9 +72,9 @@ export function readDayVitals(q: PersonQuery, localDate: string): DayVitals {
   const read = (metric: string) => vitalOn(q, metric, localDate)
   const found = [
     read('resting_heart_rate'), read('daily_hrv'),
-    // The overview counts a day by the same choice: its daily rate, else the one asleep. A daily rate
-    // that was thrown out is not a missing one, and taking the other would put the day back in the count.
-    read('respiratory_rate') ?? (q.exclusionsOf('respiratory_rate').has(localDate) ? null : read('sleep_respiratory_rate')),
+    // The overview counts a day by the same choice. A daily rate that was thrown out is not a missing
+    // one, and taking the other would put the day back in the count.
+    takenOf(read('respiratory_rate'), () => read('sleep_respiratory_rate'), q.exclusionsOf('respiratory_rate').has(localDate)),
     read('daily_spo2'), read('sleep_temperature'),
   ].filter((figure) => figure !== null)
   const outside = found.filter((f) => f.standing === 'above' || f.standing === 'below')

@@ -683,6 +683,26 @@ describe('GET /health/period', () => {
     }
   })
 
+  it("sends the breathing rate a day counts only where it is not the row's, and no days on a year", async () => {
+    const { h, token } = await started()
+    const missing = '2026-08-14'
+    h.app.haelan.instance.db.transaction(() => {
+      for (let d = '2026-05-01', i = 0; d <= '2026-09-10'; d = shiftLocalDate(d, 1), i += 1) {
+        for (const [metric, level, swing] of [...VITALS, ['sleep_respiratory_rate', 15, 0.2] as const]) {
+          if (metric === 'respiratory_rate' && d === missing) continue
+          seedDailyAgg(h, d, metric, 'last', metric === 'sleep_respiratory_rate' && d === missing ? 19.04 : level + (i % 2 === 0 ? swing : -swing))
+        }
+      }
+    })
+    const days = async (range: string) => (await get(h, token, `/health/period?range=${range}&anchor=${missing}`)).json().days as HealthPeriod['days']
+    const month = await days('month')
+    expect(month).toHaveLength(31)
+    expect(month.filter((d) => 'breathing' in d)).toEqual([{
+      localDate: missing, outside: 1, of: 5, breathing: { metric: 'sleep_respiratory_rate', value: 19, standing: 'above', judged: null },
+    }])
+    expect(await days('year')).toEqual([])
+  })
+
   it("answers 304 to a repeat request carrying the first one's ETag, and treats source=all as no source", async () => {
     const { h, token } = await started()
     seedVitals(h)

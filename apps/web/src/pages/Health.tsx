@@ -38,6 +38,8 @@ const EXPORT_METRICS = [
 // strip; the comparison with last year is the stood-out line alone.
 const LAST_YEAR_GROUPS: readonly MetricGroup[] = []
 const SPO2 = 'spo2'
+// The two breathing rates, of which a period's rows show one.
+const BREATHING: readonly string[] = ['respiratory_rate', 'sleep_respiratory_rate']
 // Read as a deviation from its usual, as on Sleep; a module constant, since the rows memoise on it.
 const DEVIATION: readonly string[] = ['sleep_temperature']
 // The page that covers each vital. Oxygen has none: its range is on this page.
@@ -153,12 +155,19 @@ export function Health() {
   const weekly = hero.weekly !== null
   const period = thisPeriod(data.period.range, t)
 
-  // A point's panel: its count under the title, then every vital with a reading that day (or week),
+  // A point's panel: its count under the title, then the vitals that day counts (or that week read),
   // each with that point's own verdict in words and tone. A day opens on the dashboard and takes a note
   // or an event (a day target: the count is worked out, so there is no reading to exclude); a week has
-  // nowhere to go.
+  // nowhere to go. A breathing rate that is not its row's has no dot, so the panel itself excludes it.
   const panel = (point: PeriodStripPoint, close: () => void) => {
+    const breathing = dayOn.get(point.from)?.breathing
     const rows = data.vitals.flatMap((vital) => {
+      if (!weekly && breathing !== undefined && BREATHING.includes(vital.metric)) {
+        return breathing === null ? [] : [{
+          label: labelOf(breathing.metric), value: formatFigureValue(vital, breathing.value, language, t),
+          verdict: pointVerdictWords(breathing.standing, vital.unit, t), tone: verdictTone(breathing.judged, breathing.standing),
+        }]
+      }
       const own = (weekly ? vital.weekly : vital.daily)?.find((other) => other.from === point.from)
       return own === undefined || own.value === null ? [] : [pointRow(vital, own, labelOf(vital.metric), language, t)]
     })
@@ -174,6 +183,9 @@ export function Health() {
       <PointPanel title={formatLongDate(point.from, language)} rows={rows}
         subtitle={count === null ? null : t('health.period.panel.day', { outside: count })}
         open={{ to: dashboardLink(point.from), text: t('health.period.panel.openDay') }}
+        action={breathing === undefined || breathing === null ? undefined : {
+          text: t('health.period.panel.excludeAsleep'), onPress: () => { close(); onReading(breathing.metric, point.from) },
+        }}
         onAnnotate={() => { close(); setAnnotateTarget({ scope: 'day', localDate: point.from }) }}
         annotateText={t('health.period.panel.annotate')}
         onClose={close} />
