@@ -38,3 +38,6 @@ apps/android/app/src/test/resources/dashboard/*.json text eol=lf
 
 # The Activity page's parser fixtures, written by apps/server/test/android-activity-fixture.test.ts.
 apps/android/app/src/test/resources/activity/*.json text eol=lf
+
+# The same for the Health page, by apps/server/test/android-health-fixture.test.ts.
+apps/android/app/src/test/resources/health/*.json text eol=lf

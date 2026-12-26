@@ -22,6 +22,10 @@ sealed interface AppRoute {
     data class Web(val path: String, val title: String) : AppRoute
 
     data object Health : AppRoute
+
+    /** Health on the day [date]. */
+    data class HealthDay(val date: String) : AppRoute
+
     data object Weight : AppRoute
     data object BodyAge : AppRoute
     data object Nutrition : AppRoute

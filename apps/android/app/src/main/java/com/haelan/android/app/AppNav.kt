@@ -104,6 +104,7 @@ data class AppNav(val tab: AppTab, val stacks: Map<AppTab, List<AppRoute>>) {
                 is AppRoute.Tab -> json.put("page", "tab").put("tab", route.tab.name)
                 is AppRoute.Day -> json.put("page", "day").put("tab", route.tab.name).put("span", route.span.name)
                     .put("anchor", route.anchor ?: JSONObject.NULL)
+                is AppRoute.HealthDay -> json.put("page", "healthDay").put("date", route.date)
                 is AppRoute.Workout -> json.put("page", "workout").put("session", route.sessionId)
                 is AppRoute.Chart -> json.put("page", "chart").put("source", route.source.path).put("metric", route.metric)
                     .put("span", route.span.name)
@@ -121,6 +122,7 @@ data class AppNav(val tab: AppTab, val stacks: Map<AppTab, List<AppRoute>>) {
                 Span.valueOf(json.getString("span")),
                 if (json.isNull("anchor")) null else json.getString("anchor"),
             )
+            "healthDay" -> AppRoute.HealthDay(json.getString("date"))
             "workout" -> AppRoute.Workout(json.getString("session"))
             "chart" -> AppRoute.Chart(
                 PageKey(json.getString("source")), json.getString("metric"), Span.valueOf(json.getString("span")),

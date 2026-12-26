@@ -1,0 +1,22 @@
+{
+  "health_average": "health.period.average",
+  "health_average_judged": "health.period.averageJudged",
+  "health_thin_usual": "glance.usual.thin",
+  "health_too_few_days": "period.reason.tooFewDays",
+  "health_resting_heart_rate": "sleep.night.morning.restingHeartRate",
+  "health_hrv": "sleep.night.morning.hrv",
+  "health_skin_temperature": "sleep.night.morning.skinTemperature",
+  "health_glucose": "health.period.glucose",
+  "health_body_temperature": "health.period.bodyTemperature",
+  "health_result_normal_sinus_rhythm": "health.events.result.NORMAL_SINUS_RHYTHM",
+  "health_result_atrial_fibrillation": "health.events.result.ATRIAL_FIBRILLATION",
+  "health_result_inconclusive": "health.events.result.INCONCLUSIVE",
+  "health_result_inconclusive_high_heart_rate": "health.events.result.INCONCLUSIVE_HIGH_HEART_RATE",
+  "health_result_inconclusive_low_heart_rate": "health.events.result.INCONCLUSIVE_LOW_HEART_RATE",
+  "health_result_unreadable": "health.events.result.UNREADABLE",
+  "health_result_not_analyzed": "health.events.result.NOT_ANALYZED",
+  "health_result_result_classification_unspecified": "health.events.result.RESULT_CLASSIFICATION_UNSPECIFIED",
+  "health_result_not_recognised": "health.events.notRecognised",
+  "health_not_assessed": "health.events.foot",
+  "health_nothing_period": "health.period.emptyTitle"
+}

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { balanceOf, balanceWeeks, carriedByOf, countsOf, drawnByWeeks, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
+import { balanceOf, balanceWeeks, carriedByOf, countsOf, drawnByWeeks, highOf, judge, lowOf, mostOutside, nightMonths, skinDeviationOf, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
 import type {
   ActivityDay, ActivityPeriod, BodyFigure, HealthDay, HealthEvent, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
   WeightPeriod,
@@ -256,6 +256,7 @@ export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
     previous: roundChange(p.previous, hero),
     yearEarlier: roundChange(p.yearEarlier, hero),
     vitals,
+    skinTemperatureDeviation: skinDeviationOf(vitals),
     other: p.other.map((o) => ({ ...o, latest: { ...o.latest, value: roundMetricValue(o.metric, o.latest.value) } })),
     events: p.events.map(roundEvent),
   }

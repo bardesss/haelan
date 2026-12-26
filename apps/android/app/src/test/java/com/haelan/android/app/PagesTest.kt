@@ -18,6 +18,7 @@ internal val EVERY_ROUTE: List<AppRoute> = listOf(
     AppRoute.Workout("a/b c+d"),
     AppRoute.Web("/records#run", "Records"),
     AppRoute.Chart(PageKey("weight?range=30days"), "weight", Span.DAYS_30),
+    AppRoute.HealthDay("2026-09-05"),
     AppRoute.Health, AppRoute.Weight, AppRoute.BodyAge, AppRoute.Nutrition, AppRoute.Logbook, AppRoute.Records,
     AppRoute.PhoneSync, AppRoute.WhatToSync,
 )
@@ -45,6 +46,7 @@ class PagesTest {
             AppRoute.Web("/records#run", "Records") to "/records#run",
             AppRoute.Chart(PageKey("weight?range=30days"), "weight", Span.DAYS_30) to "/",
             AppRoute.Health to "/health",
+            AppRoute.HealthDay("2026-09-05") to "/health?range=week&on=2026-09-05",
             AppRoute.Weight to "/weight",
             AppRoute.BodyAge to "/body-age",
             AppRoute.Nutrition to "/nutrition",
