@@ -1,6 +1,5 @@
 package com.haelan.android.sync
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -143,13 +142,14 @@ internal fun PageContext.WithSync(syncWhenStale: Boolean, content: @Composable (
     val sync by host.controller.state.collectAsStateWithLifecycle()
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var askedInVain by rememberSaveable { mutableStateOf(false) }
+    // What was missing when the question opened, for the answer that comes to a turned phone.
+    var askedFor by rememberSaveable { mutableStateOf(emptyArray<String>()) }
     var healthApi by remember { mutableStateOf<String?>(null) }
     var askingHealthApi by remember { mutableStateOf(false) }
 
     val permissions = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        val before = host.controller.state.value.missingPermissions
         val missing = host.controller.permissionsAnswered(granted)
-        askedInVain = missing.isNotEmpty() && missing == before
+        askedInVain = missing.isNotEmpty() && missing == askedFor.toSet()
     }
     val route = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { host.routes.answered(it) }
     SideEffect {
@@ -177,7 +177,8 @@ internal fun PageContext.WithSync(syncWhenStale: Boolean, content: @Composable (
     fun open(intent: Intent, otherwise: Int? = null) {
         try {
             context.startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
+        } catch (e: RuntimeException) {
+            // Nothing there to open it, or a phone that keeps its settings page to itself.
             Log.w(TAG, "${intent.action} opens nothing here")
             otherwise?.let { host.say(it, long = true) }
         }
@@ -209,7 +210,10 @@ internal fun PageContext.WithSync(syncWhenStale: Boolean, content: @Composable (
                         open(Intent(Intent.ACTION_VIEW, HEALTH_CONNECT_IN_STORE.toUri()), R.string.perm_unavailable)
                     is SyncProblem.NotAllowed, SyncProblem.NotInBackground ->
                         if (askedInVain) open(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
-                        else permissions.launch(PermissionState.ASKED)
+                        else {
+                            askedFor = sync.missingPermissions.toTypedArray()
+                            permissions.launch(PermissionState.ASKED)
+                        }
                     is SyncProblem.NotSent, is SyncProblem.Stopped -> scope.launch { host.controller.syncNow() }
                     SyncProblem.Paused -> open(BatteryState(context).settings())
                 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.app.PageContext
 import com.haelan.android.more.RowLine
+import com.haelan.android.more.stacked
 import com.haelan.android.ui.PageFrame
 
 @Composable
@@ -70,7 +71,7 @@ internal fun WhatToSyncScreen(ui: SyncPageUi, actions: SyncActions, onBack: () -
                     }
                     if (open == group) for (row in rows) {
                         RowLine()
-                        KindRow(row, words.kind(row.key), words.why(ui.sync, row), failed = ui.sync.run.hasFailed(row.key)) { on ->
+                        KindRow(row, words.kind(row.key), words.why(ui.sync, row, ui.nowMs, ui.zone), failed = ui.sync.run.hasFailed(row.key)) { on ->
                             // What is switched off is no problem any more, and must not close its own group.
                             chosen = group
                             actions.setOn(row.key, on)
@@ -103,13 +104,19 @@ private fun GroupHead(group: SyncGroupName, name: String, count: String, open: B
         Alignment.CenterVertically,
     ) {
         Icon(painterResource(iconOf(group)), contentDescription = null, Modifier.size(22.dp), tint = colorResource(R.color.accent))
-        Text(
-            name,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (open) FontWeight.Bold else FontWeight.Normal),
-            color = colorResource(R.color.text_primary),
-        )
-        Text(count, style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
+        val under = stacked()
+        val counted: @Composable () -> Unit = {
+            Text(count, style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                name,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (open) FontWeight.Bold else FontWeight.Normal),
+                color = colorResource(R.color.text_primary),
+            )
+            if (under) counted()
+        }
+        if (!under) counted()
         Icon(
             painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
@@ -130,12 +137,15 @@ private fun KindRow(row: SyncRow, name: String, why: String?, failed: Boolean, o
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
+        val under = stacked()
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
             if (why != null) {
                 Text(why, style = MaterialTheme.typography.bodySmall, color = colorResource(if (failed) R.color.negative else R.color.text_muted))
             }
+            // The longest names need the whole line at large letters.
+            if (under) Switch(row.on, onCheckedChange = null)
         }
-        Switch(row.on, onCheckedChange = null)
+        if (!under) Switch(row.on, onCheckedChange = null)
     }
 }

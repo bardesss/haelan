@@ -75,7 +75,7 @@ class SyncWordsTest {
         val off = ui(off = setOf("steps", "sleep"), run = ran("sleep"), missing = setOf(steps))
         assertNull(off.problem())
         assertEquals(SyncStanding.UP_TO_DATE, off.standing(now))
-        assertNull(english.why(off, off.rows.first { it.key == "sleep" }))
+        assertNull(english.why(off, off.rows.first { it.key == "sleep" }, now, zone))
     }
 
     @Test
@@ -165,10 +165,32 @@ class SyncWordsTest {
     @Test
     fun `a kind that is not allowed says so`() {
         val refused = ui(missing = setOf(weight), run = ran("sleep"))
-        fun why(key: String) = english.why(refused, refused.rows.first { it.key == key })
+        fun why(key: String) = english.why(refused, refused.rows.first { it.key == key }, now, zone)
         assertEquals("Not allowed in Health Connect yet", why("weight"))
         assertEquals("refused", why("sleep"))
         assertNull(why("steps"))
+    }
+
+    @Test
+    fun `a kind left behind while others went says since when`() {
+        val old = sentAt - 3 * 24 * 60 * 60 * 1000L
+        fun why(lastMs: Long, empty: Boolean = false, all: Long = sentAt): String? {
+            val ui = ui(lastRunMs = all).let { it.copy(rows = it.rows.map { row -> if (row.key == "steps") row.copy(lastMs = lastMs, empty = empty) else row }) }
+            return english.why(ui, ui.rows.first { it.key == "steps" }, now, zone)
+        }
+        assertEquals("Sent Thu, Sep 3 at 10:42", why(old))
+        assertEquals("Checked Thu, Sep 3 at 10:42", why(old, empty = true))
+        assertEquals("Never synced", why(0))
+        assertNull("it keeps up", why(sentAt))
+        assertNull("nothing went, which Phone sync says", why(old, all = old))
+    }
+
+    @Test
+    fun `a run with nothing new to send does not say it sent`() {
+        val nothing = ui().let { it.copy(rows = it.rows.map { row -> row.copy(empty = true) }) }
+        assertEquals("Up to date", english.standing(nothing.standing(now)))
+        assertEquals("Checked today at 10:42", english.detail(nothing, now, zone))
+        assertEquals("Vandaag om 10:42 gecontroleerd", dutch.detail(nothing, now, zone))
     }
 
     @Test

@@ -101,6 +101,9 @@ internal val SYNC_STRING_IDS: Map<String, Int> = mapOf(
     "phone_sync_up_to_date" to R.string.phone_sync_up_to_date,
     "phone_sync_sent_today" to R.string.phone_sync_sent_today,
     "phone_sync_sent_day" to R.string.phone_sync_sent_day,
+    "phone_sync_checked_today" to R.string.phone_sync_checked_today,
+    "phone_sync_checked_day" to R.string.phone_sync_checked_day,
+    "status_never" to R.string.status_never,
     "phone_sync_count" to R.string.phone_sync_count,
     "phone_sync_no_health_connect" to R.string.phone_sync_no_health_connect,
     "phone_sync_not_allowed_one" to R.string.phone_sync_not_allowed_one,
@@ -180,11 +183,19 @@ class SyncWords(
     fun detail(ui: SyncUi, nowMs: Long, zone: ZoneId): String? {
         if (ui.run.running) return count(ui.run.sending.count { ui.run.marks[it]?.answered == true }, ui.run.sending.size)
         if (ui.lastRunMs <= 0L) return null
+        return last(ui.lastRunMs, sent = ui.rows.any { it.on && it.lastMs == ui.lastRunMs && !it.empty }, nowMs, zone)
+    }
+
+    /** When a run was, and whether it [sent] anything: often there is nothing new to send. */
+    private fun last(atMs: Long, sent: Boolean, nowMs: Long, zone: ZoneId): String {
         fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
-        val time = GlanceFormat.clock(ui.lastRunMs, zone)
-        val day = day(ui.lastRunMs)
-        return if (day == day(nowMs)) text("phone_sync_sent_today", "time" to time)
-        else text("phone_sync_sent_day", "day" to GlanceFormat.headerDate(day.toString(), locale, short = true), "time" to time)
+        val time = GlanceFormat.clock(atMs, zone)
+        val day = day(atMs)
+        return if (day == day(nowMs)) text(if (sent) "phone_sync_sent_today" else "phone_sync_checked_today", "time" to time)
+        else text(
+            if (sent) "phone_sync_sent_day" else "phone_sync_checked_day",
+            "day" to GlanceFormat.headerDate(day.toString(), locale, short = true), "time" to time,
+        )
     }
 
     private fun count(part: Int, of: Int) = text("phone_sync_count", "part" to "$part", "of" to "$of")
@@ -226,10 +237,16 @@ class SyncWords(
         SyncProblem.Paused -> text("more_settings")
     }
 
-    /** Why a kind that is switched on does not go, or null when nothing keeps it. */
-    fun why(ui: SyncUi, row: SyncRow): String? = when {
+    /**
+     * Why a kind that is switched on does not go. Without a reason, when it last did, if it was left
+     * behind while others went. Null for a kind that keeps up.
+     */
+    fun why(ui: SyncUi, row: SyncRow, nowMs: Long, zone: ZoneId): String? = when {
         !row.on -> null
         ui.isRefused(row.key) -> text("skip_no_permission")
-        else -> row.problem
+        row.problem != null -> row.problem
+        ui.run.running || SyncStatus.isStale(ui.lastRunMs, nowMs) || !SyncStatus.isStale(row.lastMs, nowMs) -> null
+        row.lastMs <= 0L -> text("status_never")
+        else -> last(row.lastMs, sent = !row.empty, nowMs, zone)
     }
 }

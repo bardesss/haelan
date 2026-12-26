@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Material "account_circle" symbol, for the glance's way to the sync screen, which also holds
+<!-- The Material "account_circle" symbol, for the glance's way to More, which holds the account and
      sign-out. The fill is only a default: Compose's Icon tints it with the top bar's content colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

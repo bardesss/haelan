@@ -141,9 +141,9 @@ class SyncController internal constructor(
 
     private val mutableState = MutableStateFlow(
         SyncUi(
-            run = runs.status(),
+            run = stillTrue(runs.status()),
             lastRunMs = lastRunMs(),
-            rows = rows(runs.status()),
+            rows = rows(stillTrue(runs.status())),
             missingPermissions = emptySet(),
             routesWaiting = routesWaiting(),
             inBackground = phone.mayRunInBackground(),
@@ -187,9 +187,11 @@ class SyncController internal constructor(
     /** The screen came to the front: everything that can have changed meanwhile is read again. */
     fun resumed() {
         runThrew = false
+        val run = stillTrue(state.value.run)
         mutableState.value = state.value.copy(
+            run = run,
             lastRunMs = lastRunMs(),
-            rows = rows(state.value.run),
+            rows = rows(run),
             routesWaiting = routesWaiting(),
             inBackground = phone.mayRunInBackground(),
         )
@@ -278,10 +280,11 @@ class SyncController internal constructor(
 
     /** The run changed, or this has just begun to watch it. */
     private fun painted(status: SyncRunState.Status) {
+        val run = stillTrue(status)
         mutableState.value = state.value.copy(
-            run = status,
+            run = run,
             lastRunMs = lastRunMs(),
-            rows = rows(status),
+            rows = rows(run),
             // A finished run may have met new withheld routes, or delivered some the list still named.
             routesWaiting = if (status.running) state.value.routesWaiting else routesWaiting(),
         )
@@ -305,6 +308,10 @@ class SyncController internal constructor(
             }
         }
     }
+
+    /** What of [run] still holds, now that the background may have synced since. */
+    private fun stillTrue(run: SyncRunState.Status): SyncRunState.Status =
+        run.without(lastRunMs()) { prefs.getLong(SyncStatus.lastKey(it), 0L) }
 
     private fun rows(run: SyncRunState.Status): List<SyncRow> = SyncGroupName.entries.flatMap { group ->
         group.keys.map { key ->

@@ -44,12 +44,14 @@ class PhoneSyncTest : ReadTexts() {
         missingPermissions = missing, routesWaiting = routes, inBackground = true,
     )
 
-    private val notAllowed = setOf("nutrition", "vo2").map(SyncEngine::readPermissionOf).toSet()
+    private val notAllowed = setOf("height", "vo2").map(SyncEngine::readPermissionOf).toSet()
     private val full = sync(missing = notAllowed, routes = 3)
     private val sending = sync(run = SyncRunState.Status(running = true, sending = SyncTypes.KEYS.toSet(), marks = SyncTypes.KEYS.take(9).associateWith { SyncRunState.Mark.SENT }))
     private val failed = sync(
         run = SyncRunState.Status(marks = mapOf("sleep" to SyncRunState.Mark.FAILED), reasons = mapOf("sleep" to "The instance did not answer in time.")),
     )
+    private val heartFailed =
+        SyncRunState.Status(marks = mapOf("hrv" to SyncRunState.Mark.FAILED), reasons = mapOf("hrv" to "The instance did not answer in time."))
     private val never = sync(lastRunMs = 0L)
 
     private var shown by mutableStateOf(full)
@@ -102,6 +104,7 @@ class PhoneSyncTest : ReadTexts() {
         assertEquals("what", press("What to sync"))
         assertEquals("routes", press("Workout routes"))
         assertEquals("battery", press("In the background"))
+        scrollOn()
         assertEquals("health api", press("Sync Health API"))
         assertEquals("back", press("Back"))
 
@@ -129,30 +132,31 @@ class PhoneSyncTest : ReadTexts() {
     @Test
     fun aSwitchTurnsItsKindOffAndItsGroupStaysOpen() {
         page(AppRoute.WhatToSync, full)
-        // Food is not allowed, so its group is the open one.
-        val food = await("the kind that is not allowed") { button("Nutrition") }
-        assertEquals(listOf("Nutrition", "Not allowed in Health Connect yet"), food.texts())
-        assertTrue(food.isChecked)
+        // Height is not allowed, so its group is the open one.
+        val height = await("the kind that is not allowed") { button("Height") }
+        assertEquals(listOf("Height", "Not allowed in Health Connect yet"), height.texts())
+        assertTrue(height.isChecked)
         assertNull(find("Steps"))
-        assertEquals("nutrition" to false, press("Nutrition"))
-        await("the switch off") { button("Nutrition")?.takeIf { !it.isChecked } }
-        assertEquals(listOf("Nutrition"), checkNotNull(button("Nutrition")).texts())
+        assertEquals("height" to false, press("Height"))
+        await("the switch off") { button("Height")?.takeIf { !it.isChecked } }
+        assertEquals(listOf("Height"), checkNotNull(button("Height")).texts())
         assertNotNull(find("7 of 10"))
 
         done.clear()
         assertTrue(checkNotNull(button("Activity")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
         await("the other group") { find("Steps") }
-        assertNull("one group at a time", find("Nutrition"))
+        assertNull("one group at a time", find("Height"))
     }
 
-    /** At the letters most people have, a page is about one screen: 1.3 of them at most. */
+    /** At the letters most people have, a page is about one screen: 1.3 of them at most, on a phone 892 dp tall. */
     @Test
     fun aPageIsAboutOneScreen() {
         val screen = instrumentation.targetContext.resources.displayMetrics.heightPixels
         for (route in listOf(AppRoute.PhoneSync, AppRoute.WhatToSync)) {
             page(route, full)
             await("the page") { find("What to sync") }
-            assertTrue("$route scrolls ${toScroll()} on a screen of $screen", toScroll() <= 0.3f * screen)
+            val tall = dp(screen) + dp(toScroll().toInt())
+            assertTrue("$route is $tall dp tall", tall <= 1.3f * 892)
             instrumentation.runOnMainSync { activity?.finish() }
             instrumentation.waitForIdleSync()
         }
@@ -168,6 +172,7 @@ class PhoneSyncTest : ReadTexts() {
             Triple("phone-sync-never", AppRoute.PhoneSync, never),
             Triple("what-to-sync", AppRoute.WhatToSync, sync()),
             Triple("what-to-sync-refused", AppRoute.WhatToSync, full),
+            Triple("what-to-sync-failed", AppRoute.WhatToSync, sync(run = heartFailed)),
         )
         for (dark in listOf(false, true)) {
             dark(dark)

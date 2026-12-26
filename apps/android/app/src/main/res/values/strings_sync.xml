@@ -14,6 +14,9 @@
     <string name="phone_sync_behind">Not up to date</string>
     <string name="phone_sync_sent_today">Sent today at {{time}}</string>
     <string name="phone_sync_sent_day">Sent {{day}} at {{time}}</string>
+    <!-- The last run found nothing new to send. -->
+    <string name="phone_sync_checked_today">Checked today at {{time}}</string>
+    <string name="phone_sync_checked_day">Checked {{day}} at {{time}}</string>
     <string name="phone_sync_count">{{part}} of {{of}}</string>
 
     <!-- One problem at a time, and the button beside it. -->

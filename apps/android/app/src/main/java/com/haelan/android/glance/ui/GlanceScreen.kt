@@ -330,7 +330,7 @@ private fun Brand() {
 }
 
 /**
- * The way to the sync screen, which also holds the account and sign-out: Material's account
+ * The way to More, which holds the phone's sync, the account and sign-out: Material's account
  * symbol, as a phone app's top-right corner reads. A long press names it, since the symbol alone
  * does not say that sync is behind it.
  */

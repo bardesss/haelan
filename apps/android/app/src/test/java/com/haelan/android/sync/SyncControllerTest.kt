@@ -150,6 +150,26 @@ class SyncControllerTest {
     }
 
     @Test
+    fun `what the background has made good since is no failure any more`() {
+        val controller = controller()
+        runs.begin(setOf("steps", "sleep"))
+        runs.mark("steps", SyncRunState.Mark.FAILED, "the server is full")
+        runs.mark("sleep", SyncRunState.Mark.FAILED, "the server is full")
+        runs.failed(IllegalStateException("no"))
+        runs.finish(nowMs = now)
+        controller.resumed()
+        assertEquals(setOf("steps", "sleep"), controller.state.value.run.reasons.keys)
+        assertTrue(controller.state.value.run.stopped != null)
+
+        SyncStatus.finished(prefs, "steps", now + 1, empty = false)
+        controller.resumed()
+        assertNull(controller.state.value.run.stopped)
+        assertEquals(setOf("sleep"), controller.state.value.run.reasons.keys)
+        assertNull(controller.state.value.rows.first { it.key == "steps" }.problem)
+        assertTrue(controller.state.value.run.hasFailed("sleep"))
+    }
+
+    @Test
     fun `a run that ends well while the screen is in front is passed on once`() {
         controller()
         runs.begin(setOf("exercise"))

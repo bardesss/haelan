@@ -311,7 +311,7 @@ class AppActivity : ComponentActivity() {
             state = state,
             text = text,
             nowMs = nowMs,
-            onOpenSync = { open(AppRoute.PhoneSync) },
+            onOpenSync = { press(AppTab.MORE) },
             onOpenDay = glance::open,
             onOpenPage = { path, title -> open(routeOf(path, title)) },
             calendar = calendar,

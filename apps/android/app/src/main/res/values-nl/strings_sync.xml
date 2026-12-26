@@ -5,13 +5,15 @@
     <string name="phone_sync_on">Aan</string>
     <string name="phone_sync_off">Uit</string>
 
-    <string name="phone_sync_sending">Je gegevens worden verstuurd</string>
+    <string name="phone_sync_sending">Gegevens versturen</string>
     <string name="phone_sync_incomplete">Niet alles is verstuurd</string>
     <string name="phone_sync_none_on">Er staat niets aan</string>
     <string name="phone_sync_never">Nog niets verstuurd</string>
     <string name="phone_sync_behind">Niet bijgewerkt</string>
     <string name="phone_sync_sent_today">Vandaag om {{time}} verstuurd</string>
     <string name="phone_sync_sent_day">Verstuurd op {{day}} om {{time}}</string>
+    <string name="phone_sync_checked_today">Vandaag om {{time}} gecontroleerd</string>
+    <string name="phone_sync_checked_day">Gecontroleerd op {{day}} om {{time}}</string>
     <string name="phone_sync_count">{{part}} van {{of}}</string>
 
     <string name="phone_sync_no_health_connect">Health Connect ontbreekt of is te oud</string>
