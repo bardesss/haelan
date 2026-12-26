@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The website's own words, held to it by shared-words/recovery.json. -->
+    <string name="recovery_resting_heart_rate">Rusthartslag</string>
+    <string name="recovery_period_empty">Geen herstelindex voor deze periode</string>
+
+    <!-- Only the app says these. -->
+    <string name="recovery_average">Gemiddeld per dag</string>
+    <string name="recovery_sleep_week">Slaap deze week</string>
+    <string name="recovery_breathing">Ademhaling</string>
+</resources>
