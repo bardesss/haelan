@@ -25,12 +25,16 @@ Charts read token *names* from `@haelan/tokens` and resolve their *values* from
 `getComputedStyle` at render time, so a rename in the tokens package is a compile error here and
 a theme switch needs no reload.
 
+The theme follows the browser's light or dark setting; the app has no switch of its own. To see the
+other one, run `document.documentElement.dataset.theme = 'light'` (or `'dark'`) in the console: every
+surface, text colour and chart should change without a reload.
+
 ## The setup wizard
 
-`src/setup/` renders at any `/setup/*` path and is mounted by `main.tsx` when the server says
-setup is unfinished, whatever the URL says. The server owns which step is due, derived from what
-is actually in the database, so the browser asks rather than remembers and a reload mid wizard
-resumes correctly.
+`src/setup/` renders at any `/setup/*` path. When the server says setup is unfinished, `Shell.tsx`
+sends the browser there from any other address, except an invite link. The server owns which step
+is due, derived from what is actually in the database, so the browser asks rather than remembers
+and a reload mid wizard resumes correctly.
 
 Its one rule, and the reason `CopyField` exists as its own component: **nothing copyable ever
 contains a placeholder.** Every redirect URI shown is complete and concrete, built from the
@@ -38,19 +42,21 @@ running port and the hostname the owner typed. A value Google's rules reject is 
 rejected, with the rule quoted, and is given no copy control at all, because offering it would
 cost the reader a console trip to find that out.
 
-Forms use the shared vocabulary in `app.css` (`.field`, `.input`, `.choice`, `.form-actions`),
-which M1d added because the dashboard had none and M3's override controls and typed events need
-the same one. Add to that layer rather than defining inputs a second time beside a screen.
+Forms use the shared vocabulary in `app.css` (`.field`, `.input`, `.choice`, `.form-actions`). Add
+to that layer rather than defining inputs a second time beside a screen.
 
 ## Pages
 
-- `Dashboard` (`src/pages/Dashboard.tsx`): the glance, three cards answering last night,
-  recovery and today so far from one read of `/glance`, with no control row.
-- `Sleep` (`src/pages/Sleep.tsx`): the sleep overview for a week, month, three months or year:
-  time asleep against its usual, the stages, the schedule, the balance and the nights list.
+`src/routes.tsx` lists every page and its address, and the component for each is in `src/pages/`:
 
-Both are wired up behind the sidebar in `src/main.tsx`, with a theme switch left for manual
-review: in a browser console, `document.documentElement.dataset.theme = 'light'` should update
-every surface, text colour and chart series with no reload. See
-`docs/superpowers/design/chart-styling.md` for how and why that works, and for the full styling
-specification the next milestone builds against.
+- the ten in the menu: Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight,
+  Nutrition and Logbook. The menu leaves out Nutrition for somebody who has never logged food or drink,
+  or who switched both off.
+- one night (`/sleep/night/:localDate`) and one workout (`/activity/:sessionId`)
+- Settings, with pages of its own for sync, sources, corrections and AI access
+
+[`docs/pages.md`](../../docs/pages.md) says what each one shows. The signed-in pages sit in
+`src/Shell.tsx`, which also decides between them, the sign-in screen, an invite and the wizard.
+
+[`src/pages/detail/PATTERNS.md`](src/pages/detail/PATTERNS.md) describes the parts the pages are built
+from. Use the component it names rather than a copy of it.
