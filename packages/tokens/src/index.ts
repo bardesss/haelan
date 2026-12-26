@@ -8,7 +8,7 @@ export { chartTokens, resolveChart, STAGE_KEYS, ZONE_KEYS, ACTIVITY_KEYS, SCALE_
 export { mapTokens, resolveMap, MAP_KEYS, type MapToken } from './map.js'
 export { emitCss, semanticVar, chartVar, mapVar, themeVarNames } from './emit.js'
 export {
-  emitAndroidColors, androidColorFiles, resolveAndroidColors, ANDROID_COLOR_NAMES,
+  emitAndroidColors, androidColorFiles, androidDimenFile, resolveAndroidColors, ANDROID_COLOR_NAMES,
   type AndroidColorName,
 } from './android.js'
 export { simulate, minSeparation, CVD_KINDS, type CvdKind } from './color/cvd.js'
