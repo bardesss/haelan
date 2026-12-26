@@ -16,6 +16,9 @@ import com.haelan.android.activity.ActivityScreen
 import com.haelan.android.activity.PERIOD
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
+import com.haelan.android.nutrition.NUTRITION_PERIOD
+import com.haelan.android.nutrition.NutritionChart
+import com.haelan.android.nutrition.NutritionScreen
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
@@ -102,6 +105,8 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
     Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
+    Page(AppRoute.Nutrition::class) { _, context -> NutritionScreen(context) },
+    Page(AppRoute.Chart::class, source = NUTRITION_PERIOD) { route, context -> NutritionChart(route as AppRoute.Chart, context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =

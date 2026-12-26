@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Nutrition page. What it shares with the website is listed in shared-words/nutrition.json. -->
+<resources>
+    <string name="nutrition_calories">Calorieën</string>
+    <string name="nutrition_calories_a_day">Calorieën per dag</string>
+    <string name="nutrition_logged_days_one">{{count}} gelogde dag</string>
+    <string name="nutrition_logged_days_other">{{count}} gelogde dagen</string>
+    <string name="nutrition_on_days">op {{days}} van {{count}} dagen</string>
+    <string name="nutrition_striped">Gestreept: deels gelogd, telt niet mee</string>
+    <string name="nutrition_outlined">Omlijnd: vandaag tot nu toe</string>
+    <string name="nutrition_unfinished">Nog geen afgeronde dag</string>
+    <string name="nutrition_all_partly_one">De enige afgeronde dag met eten lijkt deels gelogd</string>
+    <string name="nutrition_all_partly_other">Elke afgeronde dag met eten lijkt deels gelogd</string>
+    <string name="nutrition_none_counted">Geen afgeronde dag heeft calorieën die meetellen</string>
+    <string name="nutrition_all_excluded_one">De enige afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde</string>
+    <string name="nutrition_all_excluded_other">Elke afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde</string>
+    <string name="nutrition_nothing">Er is niets gelogd.</string>
+    <string name="nutrition_empty">Nog geen eten of drinken</string>
+    <string name="nutrition_protein">Eiwit</string>
+    <string name="nutrition_carbs">Koolhydraten</string>
+    <string name="nutrition_fat">Vet</string>
+    <string name="nutrition_drinks_a_day">Drinken per dag</string>
+    <string name="nutrition_burned">Verbrand</string>
+    <string name="nutrition_burned_same_days">per dag, op dezelfde dagen</string>
+    <string name="nutrition_so_far">tot nu toe</string>
+    <string name="nutrition_partly">deels gelogd</string>
+    <string name="nutrition_day_excluded">Het eten van deze dag is uitgesloten en telt niet mee in de gemiddelden.</string>
+    <string name="nutrition_breakfast">Ontbijt</string>
+    <string name="nutrition_lunch">Lunch</string>
+    <string name="nutrition_dinner">Avondeten</string>
+    <string name="nutrition_snacks">Tussendoortjes</string>
+    <string name="nutrition_no_meal">Zonder maaltijd</string>
+    <string name="nutrition_unnamed">Eten zonder naam</string>
+    <string name="nutrition_drinks">Drinken</string>
+    <string name="nutrition_entries_one">{{count}} item</string>
+    <string name="nutrition_entries_other">{{count}} items</string>
+</resources>
