@@ -3,10 +3,13 @@ package com.haelan.android.glance.ui
 import android.app.Instrumentation
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
@@ -30,13 +33,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 
 /**
  * The strip on a real Android, read back the way TalkBack reads a screen: through the
- * accessibility tree. That says what is drawn, where, how large, and what a tap opens. It says
- * nothing of colour, and the emulator's image has no screen to take a picture of.
+ * accessibility tree. That says what is drawn, where, how large, and what a tap opens. How it
+ * looks is for a person to judge: [picturesForAReviewer] saves the screens, and CI uploads them.
  */
 @RunWith(AndroidJUnit4::class)
 class WorthNotingCardTest {
@@ -44,10 +49,22 @@ class WorthNotingCardTest {
     private val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
     private var activity: ComponentActivity? = null
     private val opened = mutableListOf<Pair<String, String>>()
+    private val zone = ZoneId.of("Europe/Amsterdam")
+
+    /** A quarter to twelve on the day [previewGlance] is for. */
+    private val now = ZonedDateTime.of(2026, 8, 20, 11, 45, 0, 0, zone).toInstant().toEpochMilli()
 
     @After
     fun close() {
         activity?.let { instrumentation.runOnMainSync(it::finish) }
+        dark(false)
+    }
+
+    /** The phone's own dark theme, on or off. */
+    private fun dark(on: Boolean) {
+        val output = instrumentation.uiAutomation.executeShellCommand("cmd uimode night ${if (on) "yes" else "no"}")
+        // Read to its end, which is when the command is done.
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
     }
 
     /** [content] on screen in [language], at [fontScale]. The rationale screen is only a window to draw in. */
@@ -61,6 +78,7 @@ class WorthNotingCardTest {
         }
         val context = window.createConfigurationContext(configuration)
         instrumentation.runOnMainSync {
+            window.enableEdgeToEdge()
             window.setContent {
                 CompositionLocalProvider(
                     LocalContext provides context,
@@ -72,10 +90,13 @@ class WorthNotingCardTest {
     }
 
     @Composable
-    private fun Page(glance: Glance) = GlanceScreen(
-        GlanceUiState(shownDay = null, glance = glance, fetchedAtMs = 0L, reachable = true, loading = false, problem = null),
-        rememberCardText(ZoneId.of("Europe/Amsterdam")),
-        nowMs = 0L,
+    private fun Page(glance: Glance, stepping: Boolean = false) = GlanceScreen(
+        GlanceUiState(
+            shownDay = if (stepping) "2026-08-19" else null,
+            glance = glance, fetchedAtMs = now, reachable = true, loading = stepping, problem = null,
+        ),
+        rememberCardText(zone),
+        nowMs = now,
         onOpenSync = {},
         onOpenDay = {},
         onOpenPage = { path, title -> opened += path to title },
@@ -187,6 +208,39 @@ class WorthNotingCardTest {
         assertNull(find("ruim boven je gebruikelijke bereik"))
     }
 
+    /** The whole screen as it is drawn, in the folder Gradle copies off the emulator; run any other way it saves nothing. */
+    private fun picture(name: String) {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "no picture of $name" }
+        File(folder).mkdirs()
+        File(folder, "$name.png").outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun picturesForAReviewer() {
+        val several = previewGlance.copy(worthNoting = previewNotingAll)
+        val ordinary = previewGlance.copy(worthNoting = emptyList())
+        val weight = previewGlance.copy(worthNoting = previewNotingAll.takeLast(1))
+
+        fun take(name: String, language: String, night: Boolean, fontScale: Float = 1f, content: @Composable () -> Unit) {
+            dark(night)
+            show(language, fontScale, content)
+            await("the calendar button") { nodes().firstOrNull { it.contentDescription in listOf("Kies een datum", "Pick a date") } }
+            picture("worth-noting-$name-$language-${if (night) "dark" else "light"}")
+            instrumentation.runOnMainSync { checkNotNull(activity).finish() }
+            instrumentation.waitForIdleSync()
+        }
+        for (night in listOf(true, false)) {
+            for (language in listOf("nl", "en")) take("several", language, night) { Page(several) }
+            take("ordinary-day", "nl", night) { Page(ordinary) }
+        }
+        take("longest-line", "nl", night = true) { Page(weight) }
+        take("longest-line-double-letters", "nl", night = true, fontScale = 2f) { Page(weight) }
+        take("several-double-letters", "nl", night = true, fontScale = 2f) { Page(several) }
+        take("stepping", "nl", night = true) { Page(several, stepping = true) }
+    }
+
     @Test
     fun rowsGrowWithTheLargestLetters() {
         val lines = listOf(previewNotingAll[1], previewNotingAll[3])
@@ -194,7 +248,7 @@ class WorthNotingCardTest {
 
         @Composable
         fun Strip() = Column(Modifier.safeDrawingPadding()) {
-            WorthNotingCard(rememberCardText(ZoneId.of("Europe/Amsterdam")).noting.lines(lines, "2026-08-20")) { _, _ -> }
+            WorthNotingCard(rememberCardText(zone).noting.lines(lines, "2026-08-20")) { _, _ -> }
         }
 
         show("nl") { Strip() }
