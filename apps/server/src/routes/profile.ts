@@ -13,6 +13,7 @@ interface ProfileBody {
   sleepUseBaseline?: unknown
   quickLogEnabled?: unknown
   followPhoneZone?: unknown
+  usesPhone?: unknown
 }
 interface PasswordBody { currentPassword?: unknown, newPassword?: unknown }
 
@@ -49,7 +50,7 @@ export function registerProfile(app: FastifyInstance): void {
 
       const {
         displayName, username, timezone, birthDate, sex, sleepTargetMinutes, sleepUseBaseline, quickLogEnabled,
-        followPhoneZone,
+        followPhoneZone, usesPhone,
       } = request.body ?? {}
       // Each field is optional and absent means untouched, so a client can save one control
       // without restating the other two. A present field must still be a string: `undefined` and
@@ -116,6 +117,9 @@ export function registerProfile(app: FastifyInstance): void {
       if (followPhoneZone !== undefined && typeof followPhoneZone !== 'boolean') {
         return reply.code(statusFor('config')).send(errorBody('config', 'config', 'followPhoneZone must be a boolean'))
       }
+      if (usesPhone !== undefined && typeof usesPhone !== 'boolean') {
+        return reply.code(statusFor('config')).send(errorBody('config', 'config', 'usesPhone must be a boolean'))
+      }
       // The zone comparison is against what is stored, not against whether the field was sent.
       // Saving the form unchanged sends all three every time, and a timezone write costs this
       // person every derived row they have until a rebuild replays them (PeopleStore.setTimezone),
@@ -145,6 +149,8 @@ export function registerProfile(app: FastifyInstance): void {
       if (typeof quickLogEnabled === 'boolean') stores().people.setQuickLogEnabled(person.id, quickLogEnabled)
       // Cheap, unlike the zone write below: it moves read-time "today" and clears no stamp.
       if (typeof followPhoneZone === 'boolean') stores().people.setFollowPhoneZone(person.id, followPhoneZone)
+      // The choice of sources on a finished server, where POST /api/setup/sources is shut.
+      if (typeof usesPhone === 'boolean') stores().people.setCompanionPath(person.id, usesPhone)
       if (zoneMoved) stores().people.setTimezone(person.id, timezone)
 
       const saved = stores().people.get(person.id)!
@@ -159,6 +165,7 @@ export function registerProfile(app: FastifyInstance): void {
         sleepUseBaseline: saved.sleepUseBaseline,
         quickLogEnabled: saved.quickLogEnabled,
         followPhoneZone: saved.followPhoneZone,
+        usesPhone: saved.companionPath,
         // What the caller is owed rather than what happened: nothing rebuilds on this request. The
         // derivation stamp is cleared, which is what the boot rebuild reads, so this says "your
         // history is being re-derived from the archive the next time this instance starts" and the

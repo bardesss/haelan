@@ -1,3 +1,5 @@
+import type { ConsentPath } from '@haelan/core'
+
 export const CALLBACK_PATH = '/oauth/callback'
 
 export interface RedirectCandidate {
@@ -32,6 +34,10 @@ const RULE_TLD = 'Host TLDs (Top Level Domains) must belong to the public suffix
 const THIS_MACHINE = 'thisMachine'
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+// A colon that is not followed by a port, so `homelab.example.com:8443` stays a host.
+const OTHER_SCHEME = /^(?!https?:\/\/)[a-z][a-z0-9+.-]*:(?!\d)/i
+// An @ before the first slash: a name or password in front of the host.
+const USERINFO = /^(https?:\/\/)?[^/\\?#]*@/i
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
 
 export function loopbackCandidates(port: number): RedirectCandidate[] {
@@ -67,6 +73,27 @@ export function candidateFor(hostOrUrl: string): RedirectCandidate {
     return { uri, origin, labelKey, registrable: false, reason: RULE_TLD }
   }
   return { uri, origin, labelKey, registrable: true }
+}
+
+/**
+ * candidateFor for a value that is going to be stored, or shown as one that could be. candidateFor
+ * reads anything without http(s) in front as a bare host, so `ftp://haelan.example.com` would come
+ * out as an address on a host called "ftp", and it drops a name or password before the host, so an
+ * email address would come out as its domain. Here neither has an origin at all. An address Google
+ * refuses still has one: a server that only the phone uses may live there.
+ */
+export function addressFor(input: string): RedirectCandidate {
+  const trimmed = input.trim()
+  if (OTHER_SCHEME.test(trimmed)) return { ...candidateFor(''), reason: 'The address has to start with http:// or https://.' }
+  if (USERINFO.test(trimmed)) return { ...candidateFor(''), reason: 'The address cannot hold a name or password.' }
+  return candidateFor(input)
+}
+
+/** The settings row requires one. Worked out from the address, so nobody has to be asked. */
+export function consentPathFor(origin: string): ConsentPath {
+  const host = safeUrl(origin)?.hostname ?? ''
+  if (LOOPBACK.has(host)) return 'localhost'
+  return host.endsWith('.ts.net') ? 'tailscale' : 'proxy'
 }
 
 export function redirectUriFor(baseUrl: string): string {
