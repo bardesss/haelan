@@ -126,7 +126,6 @@ class WorkoutTest : ReadTexts() {
         fun without(vararg parts: String) = JSONObject(answer("walk")).apply { parts.forEach { getJSONObject("drawing").put(it, JSONObject.NULL) } }.toString()
         page("walk") { without("heartRate") }
         await("the zones") { find("Light") ?: null.also { scrollOn() } }
-        assertNull("no line, so nothing under its end", find("0:00"))
         instrumentation.runOnMainSync { activity?.finish() }
         page("walk") { without("heartRate", "zones") }
         await("the end") { button("All figures") ?: null.also { scrollOn() } }

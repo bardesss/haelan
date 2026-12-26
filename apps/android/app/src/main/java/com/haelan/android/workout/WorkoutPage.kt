@@ -24,7 +24,7 @@ data class RoutePoint(val latitude: Double, val longitude: Double)
 /** A mean heart rate, [atSeconds] after the start. */
 data class Beat(val atSeconds: Int, val bpm: Double)
 
-/** The heart rate over an activity. Two beats further apart than [everySeconds] have a gap between them. */
+/** The heart rate over an activity. Two beats twice [everySeconds] apart or more have a gap between them. */
 data class HeartRate(val everySeconds: Int, val beats: List<Beat>)
 
 /** Where the zones above light begin. */

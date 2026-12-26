@@ -35,7 +35,7 @@ fun fitRoute(points: List<RoutePoint>, width: Float, height: Float): List<Offset
 fun HeartRate.runs(): List<List<Beat>> = buildList<MutableList<Beat>> {
     for (beat in beats) {
         val run = lastOrNull()
-        if (run != null && beat.atSeconds - run.last().atSeconds <= everySeconds) run.add(beat) else add(mutableListOf(beat))
+        if (run != null && beat.atSeconds - run.last().atSeconds < 2 * everySeconds) run.add(beat) else add(mutableListOf(beat))
     }
 }
 

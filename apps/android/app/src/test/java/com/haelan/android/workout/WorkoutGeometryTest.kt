@@ -51,6 +51,8 @@ class WorkoutGeometryTest {
     fun `a gap in the heart rate breaks its line`() {
         val line = HeartRate(60, listOf(Beat(0, 90.0), Beat(30, 95.0), Beat(90, 99.0), Beat(210, 110.0)))
         assertEquals(listOf(listOf(0, 30, 90), listOf(210)), line.runs().map { run -> run.map { it.atSeconds } })
+        // Five and six minutes in turn is a device that takes its time, and no reading is missing.
+        assertEquals(1, HeartRate(300, listOf(Beat(0, 90.0), Beat(300, 95.0), Beat(660, 99.0), Beat(960, 98.0))).runs().size)
         // The walk's watch sat loose for two minutes.
         assertEquals(listOf(20, 14), WorkoutPage.parse(answer("walk")).heartRate!!.runs().map { it.size })
     }

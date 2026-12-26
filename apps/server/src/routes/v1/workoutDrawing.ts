@@ -16,7 +16,7 @@ export interface WorkoutDrawing {
   endOffsetMinutes: number
   /** Latitude and longitude, oldest first; empty without a route. */
   route: [number, number][]
-  /** Whole bpm, each the mean of `everySeconds`. Two points further apart than that have a gap between them. */
+  /** Whole bpm, each the mean of `everySeconds` and at the mean time of its readings. Two points twice that apart or more have a gap between them. */
   heartRate: { everySeconds: number, points: { elapsedSeconds: number, value: number }[] } | null
   /** Whole minutes; null for a zone the session has none of recorded, and altogether for one that is no workout. */
   zones: { light: number | null, moderate: number | null, vigorous: number | null, peak: number | null } | null
@@ -52,9 +52,10 @@ export function thinned<T>(all: readonly T[], most: number): T[] {
   return Array.from({ length: most }, (_, i) => all[Math.round((i * (all.length - 1)) / (most - 1))]!)
 }
 
-// A device that logs once every few minutes has no gap between each two of its readings.
+// A device that logs once every few minutes has no gap between each two of its readings. Two devices
+// can log in the same minute, which says nothing about how often either does.
 function usualMinutesApart(readings: readonly { utcMs: number }[]): number {
-  const apart = readings.slice(1).map((r, i) => r.utcMs - readings[i]!.utcMs).sort((a, b) => a - b)
+  const apart = readings.slice(1).map((r, i) => r.utcMs - readings[i]!.utcMs).filter((ms) => ms > 0).sort((a, b) => a - b)
   return Math.ceil((apart[Math.floor((apart.length - 1) / 2)] ?? 0) / MINUTE_MS)
 }
 
@@ -67,16 +68,17 @@ function heartRateOf(q: PersonQuery, sourceId: string, startMs: number, endMs: n
   const readings = own.length > 0 ? own : read()
   if (readings.length === 0) return null
   const everyMs = Math.max(1, Math.ceil((endMs - startMs) / MINUTE_MS / MOST_MINUTES), usualMinutesApart(readings)) * MINUTE_MS
-  const steps = new Map<number, number[]>()
-  for (const { utcMs, bpm } of readings) {
-    const step = Math.floor(utcMs / everyMs)
-    steps.set(step, [...(steps.get(step) ?? []), bpm])
+  const steps = new Map<number, typeof readings>()
+  for (const reading of readings) {
+    const step = Math.floor(reading.utcMs / everyMs)
+    steps.set(step, [...(steps.get(step) ?? []), reading])
   }
+  const mean = (all: number[]) => all.reduce((sum, v) => sum + v, 0) / all.length
   return {
     everySeconds: everyMs / 1000,
-    points: [...steps].sort(([a], [b]) => a - b).map(([step, all]) => ({
-      elapsedSeconds: Math.max(0, Math.round((step * everyMs - startMs) / 1000)),
-      value: Math.round(all.reduce((sum, v) => sum + v, 0) / all.length),
+    points: [...steps].sort(([a], [b]) => a - b).map(([, all]) => ({
+      elapsedSeconds: Math.round(mean(all.map((r) => r.utcMs - startMs)) / 1000),
+      value: Math.round(mean(all.map((r) => r.bpm))),
     })),
   }
 }
