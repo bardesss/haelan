@@ -61,6 +61,7 @@ import com.haelan.android.glance.confirmedNow
 import com.haelan.android.glance.format.GlanceFormat
 import com.haelan.android.glance.format.GlanceWords
 import com.haelan.android.glance.format.WorkoutWords
+import com.haelan.android.glance.format.WorthNotingWords
 import java.time.ZoneId
 import java.util.Locale
 
@@ -169,10 +170,17 @@ internal fun noticeOf(state: GlanceUiState?): GlanceNotice? {
 }
 
 /**
- * Everything a card needs to word itself: the sentences, the workout rows, and the locale and zone
- * the few words built in place (a long date, a clock time) are written in. One per composition.
+ * Everything a card needs to word itself: the sentences, the workout rows, the lines of what is
+ * worth noting, and the locale and zone the few words built in place (a long date, a clock time)
+ * are written in. One per composition.
  */
-class CardText(val words: GlanceWords, val workouts: WorkoutWords, val locale: Locale, val zone: ZoneId)
+class CardText(
+    val words: GlanceWords,
+    val workouts: WorkoutWords,
+    val noting: WorthNotingWords,
+    val locale: Locale,
+    val zone: ZoneId,
+)
 
 /** The [CardText] for the language the resources resolved to and [zone], rebuilt when either changes. */
 @Composable
@@ -182,7 +190,7 @@ fun rememberCardText(zone: ZoneId): CardText {
     val locale = remember(resources, LocalConfiguration.current) { glanceLocale(resources.getString(R.string.glance_locale)) }
     return remember(resources, locale, zone) {
         val strings = ResourceStrings(resources)
-        CardText(GlanceWords(strings, locale, zone), WorkoutWords(strings, locale), locale, zone)
+        CardText(GlanceWords(strings, locale, zone), WorkoutWords(strings, locale), WorthNotingWords(strings, locale), locale, zone)
     }
 }
 
@@ -456,6 +464,9 @@ private fun Cards(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // Inside the dimmed column, so it steps with the cards. Nothing worth noting draws nothing.
+        val noting = text.noting.lines(glance.worthNoting, glance.today)
+        if (noting.isNotEmpty()) WorthNotingCard(noting, onOpenPage)
         body.cards.forEach { slot ->
             when (slot.kind) {
                 CardKind.NIGHT -> glance.sleep?.let { NightCard(it, glance.today, glance.finished, text, onOpenDay, onOpenPage) }

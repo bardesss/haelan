@@ -113,6 +113,15 @@ class WebPagePolicyTest {
     }
 
     @Test
+    fun `a card's path keeps its query and the place on the page it names`() {
+        assertEquals(
+            "http://nas:4235/health?range=week&on=2026-09-20",
+            WebPagePolicy.pageUrl(server, "/health?range=week&on=2026-09-20"),
+        )
+        assertEquals("http://nas:4235/records#run", WebPagePolicy.pageUrl(server, "/records#run"))
+    }
+
+    @Test
     fun `a path that does not start at the root makes no page`() {
         assertEquals(null, WebPagePolicy.pageUrl(server, "evil.example/recovery"))
         assertEquals(null, WebPagePolicy.pageUrl(server, "@evil.example/recovery"))

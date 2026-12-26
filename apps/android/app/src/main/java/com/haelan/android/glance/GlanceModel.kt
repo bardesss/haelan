@@ -211,6 +211,31 @@ data class DayLog(
     val today: String,
 )
 
+/**
+ * One thing that stands out about the day. The server decided that it does; the app only words and
+ * links it. The names stay the server's own words, not enums, so one the app has no words for is
+ * left out where the words are made (WorthNotingWords).
+ */
+sealed interface WorthNoting {
+    /** Oxygen (percent) or skin temperature (degrees Celsius), well outside the person's usual. */
+    data class Vital(val metric: String, val value: Double, val above: Boolean) : WorthNoting
+
+    /**
+     * A day's total that set a record, in the metric's stored unit (a distance is millimetres).
+     * [more] is how many other records the day set.
+     */
+    data class DayRecord(val metric: String, val value: Double, val more: Int) : WorthNoting
+
+    /** A workout's record: `longest` in milliseconds, a distance or a climb in metres, a `fastest-*` in seconds. */
+    data class SessionRecord(val category: String, val record: String, val value: Double, val more: Int) : WorthNoting
+
+    /**
+     * A weigh-in, in grams. [up] is null when the direction is steady or not known, and [gapDays]
+     * when the weigh-in before it was less than a week ago.
+     */
+    data class WeighIn(val value: Double, val up: Boolean?, val gapDays: Int?) : WorthNoting
+}
+
 data class Glance(
     /** The day this glance is for: today, or the finished day that was asked for. */
     val today: String,
@@ -223,6 +248,8 @@ data class Glance(
     val nav: GlanceNav,
     /** Present only for a person who turned quick logging on; null otherwise. */
     val log: DayLog?,
+    /** What stands out about the day, in the order to show it; empty on an ordinary one. */
+    val worthNoting: List<WorthNoting>,
 )
 
 /** One day of the month calendar; only days with data are listed. */

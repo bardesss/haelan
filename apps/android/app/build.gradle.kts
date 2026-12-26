@@ -160,15 +160,15 @@ android {
     }
 
     // The emulator CI runs src/androidTest on: ./gradlew emulatorDebugAndroidTest. Gradle fetches
-    // and starts it itself, so there is no emulator to set up by hand. "aosp-atd" is Google's image
-    // for tests, without the apps a phone comes with.
+    // and starts it itself, so there is no emulator to set up by hand. "aosp" and not "aosp-atd",
+    // Google's lighter image for tests: that one draws nothing to the screen, so it has no pictures.
     testOptions {
         managedDevices {
             localDevices {
                 create("emulator") {
                     device = "Pixel 2"
                     apiLevel = 33
-                    systemImageSource = "aosp-atd"
+                    systemImageSource = "aosp"
                 }
             }
         }

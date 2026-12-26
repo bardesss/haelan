@@ -85,6 +85,7 @@ internal fun glance(
     week: GlanceWeek = GlanceWeek(steps = null, activeMinutes = null, asleep = null),
     finished: Boolean = false,
     recovery: GlanceRecovery = recovery(),
+    worthNoting: List<WorthNoting> = emptyList(),
 ) = Glance(
     today = today,
     sleep = sleep,
@@ -94,4 +95,5 @@ internal fun glance(
     finished = finished,
     nav = GlanceNav(previous = null, next = null),
     log = null,
+    worthNoting = worthNoting,
 )

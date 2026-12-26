@@ -7,6 +7,7 @@ import com.haelan.android.glance.GlanceUiState
 import com.haelan.android.glance.GlanceUiState.Problem
 import com.haelan.android.glance.GlanceWeek
 import com.haelan.android.glance.GlanceWeekFigure
+import com.haelan.android.glance.WorthNoting
 import com.haelan.android.glance.figure
 import com.haelan.android.glance.format.DUTCH_TEXT
 import com.haelan.android.glance.format.ENGLISH_TEXT
@@ -87,6 +88,13 @@ class GlanceScreenRulesTest {
     fun `the seeded fixtures show the cards they hold`() {
         val todayGlance = GlanceParser.parse(glanceFixture("today.json"))
         assertEquals(listOf(night, CardSlot(CardKind.RECOVERY), today, weekCard), cardRows(todayGlance))
+    }
+
+    @Test
+    fun `what is worth noting moves no card`() {
+        val items = listOf(WorthNoting.Vital("sleep_temperature", 34.6, above = true), WorthNoting.WeighIn(84100.0, null, 9))
+        assertEquals(cardRows(glance(week = week)), cardRows(glance(week = week, worthNoting = items)))
+        assertEquals(cardRows(glance(sleep = null)), cardRows(glance(sleep = null, worthNoting = items)))
     }
 
     private fun state(glance: Glance?, problem: Problem? = null) =

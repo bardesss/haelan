@@ -402,6 +402,73 @@ class GlanceParserTest {
     }
 
     @Test
+    fun `what is worth noting lands in the order the server sent it`() {
+        assertEquals(
+            listOf(WorthNoting.Vital("sleep_temperature", 34.6, above = true), WorthNoting.WeighIn(84100.0, up = null, gapDays = 9)),
+            today.worthNoting,
+        )
+        assertEquals(
+            listOf(WorthNoting.DayRecord("steps", 20000.0, more = 0)),
+            GlanceParser.parse(fixture("record-day.json")).worthNoting,
+        )
+        assertEquals(emptyList<WorthNoting>(), GlanceParser.parse(fixture("empty.json")).worthNoting)
+    }
+
+    @Test
+    fun `a glance from before the field has nothing worth noting`() {
+        assertEquals(emptyList<WorthNoting>(), GlanceParser.parse(edited("today.json") { it.remove("worthNoting") }).worthNoting)
+    }
+
+    /** today.json with [items] in the place of what the server found worth noting. */
+    private fun noting(items: String): List<WorthNoting> =
+        GlanceParser.parse(edited("today.json") { it.put("worthNoting", JSONArray(items)) }).worthNoting
+
+    @Test
+    fun `a workout's record and both directions of a weight land`() {
+        assertEquals(
+            listOf(
+                WorthNoting.Vital("daily_spo2", 91.2, above = false),
+                WorthNoting.SessionRecord("run", "most-climb", 309.0, more = 3),
+                WorthNoting.WeighIn(85100.0, up = false, gapDays = 9),
+                WorthNoting.WeighIn(85100.0, up = true, gapDays = null),
+            ),
+            noting(
+                """[
+                {"kind":"vital","metric":"daily_spo2","value":91.2,"standing":"below"},
+                {"kind":"record","of":"session","category":"run","record":"most-climb","value":309,"more":3},
+                {"kind":"weight","value":85100,"direction":"down","gapDays":9},
+                {"kind":"weight","value":85100,"direction":"up","gapDays":null}
+                ]""",
+            ),
+        )
+    }
+
+    @Test
+    fun `an item the app cannot read is left out alone, and never costs the glance`() {
+        assertEquals(
+            listOf(WorthNoting.DayRecord("steps", 21304.0, more = 0)),
+            noting(
+                """[
+                {"kind":"moon","value":1},
+                {"kind":"vital","metric":"sleep_temperature","value":34.6,"standing":"sideways"},
+                {"kind":"vital","metric":"sleep_temperature","standing":"above"},
+                {"kind":"record","of":"decade","metric":"steps","value":1,"more":0},
+                {"kind":"record","of":"day","metric":"steps","value":"many","more":0},
+                {"kind":"weight","value":85100,"direction":"sideways","gapDays":9},
+                {"kind":"weight","value":85100,"direction":"down"},
+                "a word", null, 4,
+                {"kind":"record","of":"day","metric":"steps","value":21304,"more":0}
+                ]""",
+            ),
+        )
+        for (odd in listOf(JSONObject.NULL, "none", JSONObject())) {
+            val glance = GlanceParser.parse(edited("today.json") { it.put("worthNoting", odd) })
+            assertEquals(emptyList<WorthNoting>(), glance.worthNoting)
+            assertEquals(today.day, glance.day)
+        }
+    }
+
+    @Test
     fun `a log lands the same on the glance and on its own`() {
         val onGlance = checkNotNull(GlanceParser.parse(fixture("today-quick-log.json")).log)
         val alone = GlanceParser.parseDayLog(JSONObject(fixture("today-quick-log.json")).getJSONObject("log").toString())
