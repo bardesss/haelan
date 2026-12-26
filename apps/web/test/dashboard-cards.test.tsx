@@ -17,6 +17,8 @@ import { queryKeys } from '../src/api/queryKeys.js'
 import { addDays } from '../src/controls/range.js'
 import type { GlanceFigure, GlanceSleep, GlanceRecovery, GlanceDay } from '../src/data/useGlance.js'
 import { glanceBody, GLANCE_TODAY } from './glanceFixture.js'
+import { activityDayBody } from './activityDayFixture.js'
+import { TodayFigures } from '../src/pages/dashboard/TodayFigures.js'
 import type { Sparkline } from '../src/charts/Sparkline.js'
 import type { IntradayHeartRate } from '../src/charts/IntradayHeartRate.js'
 
@@ -668,6 +670,42 @@ describe('TodayCard', () => {
     expect(sparklineProps).not.toBeNull()
     expect(sparklineProps?.baseline).toBeUndefined()
     expect(sparklineProps?.bandLabels).toBeUndefined()
+  })
+})
+
+describe('TodayFigures', () => {
+  const figures = (day: Parameters<typeof TodayFigures>[0]['day'], finished = false, lng = 'en'): string => renderToStaticMarkup(
+    <I18nProvider lng={lng}><TodayFigures day={day} finished={finished} /></I18nProvider>)
+  const texts = (html: string) => [...html.matchAll(/<span class="dash-mini">(.*?)<\/span>(?=<span class="dash-mini">|<\/div>)/g)]
+    .map((m) => m[1]!.replace(/<[^>]+>/g, '').replaceAll('\u00a0', ' '))
+  const outside = activityDayBody({
+    distance: { value: 9_100_000, standing: 'above', judged: 'better' }, activeEnergy: { value: 320, standing: 'below', judged: 'worse' },
+  })
+
+  it('shows today\'s three figures so far', () => {
+    expect(texts(figures(activityDayBody()))).toEqual(['Distance 4.2 km', 'Active energy 310 kcal', 'Active Zone Minutes 22 min'])
+    expect(texts(figures(activityDayBody(), false, 'nl'))).toEqual(['Afstand 4,2 km', 'Actieve energie 310 kcal', 'Actieve zoneminuten 22 min'])
+  })
+
+  // 310 kcal against a usual from 450 is no shortfall while the day still runs. The server judges no
+  // running day; the card would not print a verdict on one either.
+  it('has no verdict on a running day, however low', () => {
+    expect(figures(activityDayBody())).not.toContain('dash-mini-note')
+    expect(figures(outside)).not.toContain('dash-mini-note')
+  })
+
+  it('prints a verdict on a finished day only outside the usual, in its tone', () => {
+    const html = figures(outside, true, 'nl')
+    expect(html).toContain('<span class="dash-mini-note better"> boven je gebruikelijke bereik</span>')
+    expect(html).toContain('<span class="dash-mini-note worse"> onder je gebruikelijke bereik</span>')
+    expect(figures(activityDayBody({ distance: { standing: 'within' } }), true)).not.toContain('dash-mini-note')
+  })
+
+  it('leaves a missing figure out, and the row when all three are', () => {
+    expect(texts(figures(activityDayBody({ activeEnergy: { value: null } })))).toEqual(['Distance 4.2 km', 'Active Zone Minutes 22 min'])
+    expect(texts(figures(activityDayBody({ zoneMinutes: { fatBurn: 0, cardio: 0, peak: 0 } })))).toContain('Active Zone Minutes 0 min')
+    expect(figures(activityDayBody({ distance: { value: null }, activeEnergy: { value: null }, zoneMinutes: null }))).toBe('')
+    expect(figures(undefined)).toBe('')
   })
 })
 

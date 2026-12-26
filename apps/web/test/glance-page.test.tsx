@@ -17,7 +17,9 @@ import { CHART_VARS } from '../src/charts/tokens.js'
 import type { Session } from '../src/auth/session.js'
 import type { Glance, GlanceFigure, WorthNoting } from '../src/data/useGlance.js'
 import type { WorkoutSession } from '../src/data/useSessions.js'
+import type { ActivityDay } from '../src/data/useActivityDay.js'
 import { glanceBody, glanceFigure, glanceLog } from './glanceFixture.js'
+import { activityDayBody } from './activityDayFixture.js'
 import { flush } from './flush.js'
 
 // happy-dom applies no stylesheet, so echarts.init's effect throws "missing chart token" without
@@ -60,7 +62,7 @@ afterEach(() => {
  * the heart rate trace's legend, and records every URL asked for, so a test can hold the page to
  * the one read it claims to make.
  */
-function stubFetch(body: Glance, seen: string[], status = 200): () => void {
+function stubFetch(body: Glance, seen: string[], status = 200, activity: ActivityDay | null = activityDayBody()): () => void {
   const original = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
@@ -73,15 +75,16 @@ function stubFetch(body: Glance, seen: string[], status = 200): () => void {
       return json({ month: '2026-09', firstDay: '2026-09-01', days })
     }
     if (url.includes('/glance')) return status === 200 ? json(body) : json({ error: 'internal' }, status)
+    if (url.includes('/activity/day/')) return activity === null ? json({ error: 'internal' }, 500) : json(activity)
     if (url.includes('/sources')) return json({ items: [] })
     return json({})
   }) as typeof fetch
   return () => { globalThis.fetch = original }
 }
 
-async function mountPage(body: Glance = glanceBody(), o: { lng?: string, status?: number } = {}): Promise<{ seen: string[], client: QueryClient, restore: () => void }> {
+async function mountPage(body: Glance = glanceBody(), o: { lng?: string, status?: number, activity?: ActivityDay | null } = {}): Promise<{ seen: string[], client: QueryClient, restore: () => void }> {
   const seen: string[] = []
-  const restore = stubFetch(body, seen, o.status)
+  const restore = stubFetch(body, seen, o.status, o.activity)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   const tree: ReactNode = (
@@ -127,6 +130,35 @@ function nothingBody(): Glance {
     },
   }
 }
+
+describe('the day\'s distance, energy and zone minutes', () => {
+  const row = () => cardTitled('Today')?.querySelector('.dash-today-more') ?? cardTitled('That day')?.querySelector('.dash-today-more')
+
+  it('sit in one row under steps and active minutes', async () => {
+    const { restore } = await mountPage()
+    try {
+      expect(row()?.previousElementSibling?.className).toBe('dash-today-figures')
+      expect(row()?.querySelectorAll('.dash-mini')).toHaveLength(3)
+    } finally { restore() }
+  })
+
+  it('are asked for the day the dashboard shows', async () => {
+    window.history.replaceState(null, '', '/?day=2026-09-22')
+    const { seen, restore } = await mountPage({ ...glanceBody(), today: '2026-09-22', finished: true }, { activity: activityDayBody({ localDate: '2026-09-22' }) })
+    try {
+      expect(seen.filter((url) => url.includes('/activity/day/'))).toEqual(['/api/v1/p/p1/activity/day/2026-09-22'])
+    } finally { restore() }
+  })
+
+  it('leave the rest of the card as it was when their request fails', async () => {
+    const { restore } = await mountPage(glanceBody(), { activity: null })
+    try {
+      expect(row()).toBeUndefined()
+      expect(cardTitled('Today')!.querySelector('.dash-today-figures')?.textContent).toContain('4,820')
+      expect(container!.querySelector('[role="alert"]')).toBeNull()
+    } finally { restore() }
+  })
+})
 
 describe('the glance Dashboard', () => {
   it('greets, then draws last night beside recovery and today beside the week', async () => {
@@ -647,12 +679,13 @@ describe('the glance Dashboard', () => {
   // /sources is the heart rate trace's own legend lookup (IntradayHeartRate's useSourceNames), a
   // name table rather than a read of anyone's data, so it is the one other request allowed. The
   // recovery card's HRV stretch note is the second: one day of /hrv-deviation, for the HRV reading's
-  // own day, because /glance's body is pinned by the phone app's fixtures and cannot carry it.
-  it('makes one data request, to /glance, and one for the HRV stretch', async () => {
+  // own day, because /glance's body is pinned by the phone app's fixtures and cannot carry it. The
+  // today card's distance, energy and zone minutes are the third, the read the phone app shares.
+  it('makes one data request, to /glance, and one each for the HRV stretch and the day\'s activity', async () => {
     const { seen, restore } = await mountPage()
     try {
       const data = seen.filter((u) => !u.includes('/sources') && !u.includes('/api/auth/me'))
-      expect(data).toEqual(['/api/v1/p/p1/glance', '/api/v1/p/p1/hrv-deviation?from=2026-09-23&to=2026-09-23'])
+      expect(data).toEqual(['/api/v1/p/p1/glance', '/api/v1/p/p1/hrv-deviation?from=2026-09-23&to=2026-09-23', '/api/v1/p/p1/activity/day/2026-09-23'])
     } finally { restore() }
   })
 })

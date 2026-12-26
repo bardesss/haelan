@@ -33,7 +33,7 @@ import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { answerLogbook, answersLogbook, logLists } from '../../apps/web/src/demo/logbook.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, unreachableActivityDays, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -386,6 +386,8 @@ describe('the capture sweep', () => {
       const reply = await server.fetch(`/api/v1/p/${server.personId}/glance?day=${day}`)
       const { sleep, day: { workouts }, recovery } = await reply.json() as
         { sleep: { localDate: string } | null, day: { workouts: { id: string }[] }, recovery: { hrv: { value: number | null, asOfDate: string | null } } }
+      // The today card's distance, energy and zone minutes (useActivityDay).
+      await server.fetch(`/api/v1/p/${server.personId}/activity/day/${day}`)
       // The recovery card's HRV stretch note reads one day of /hrv-deviation for the HRV reading's own
       // day (RecoveryCard.tsx), once per past day the demo can open; a day without an HRV value asks nothing.
       if (recovery.hrv.value !== null && recovery.hrv.asOfDate !== null) {
@@ -395,11 +397,11 @@ describe('the capture sweep', () => {
       for (const { id } of workouts) pastWorkouts.add(id)
     }
 
-    // One past day through the real page, to prove the glance is the whole of what it reads: had
+    // One past day through the real page, to prove the reads above are the whole of what it asks for: had
     // it asked for anything else, that url would be recorded for this one day only.
     const beforeDay = new Set(server.recorded.keys())
     await mount(`/?day=${firstDay}`)
-    expect([...server.recorded.keys()].filter((url) => !beforeDay.has(url)), 'a past day read more than its glance')
+    expect([...server.recorded.keys()].filter((url) => !beforeDay.has(url)), 'a past day read more than the loop above did')
       .toEqual([])
 
     // Everything logged, as whole lists and the chips: the demo works the logbook, any day's log and
@@ -467,6 +469,7 @@ describe('the capture sweep', () => {
       expect(calendar.days.every((day) => day.localDate >= firstDay), url).toBe(true)
     }
     expect(unreachableDays(server.recorded, DEMO_DATE), 'days the dashboard opens that the demo cannot answer').toEqual([])
+    expect(unreachableActivityDays(server.recorded), 'days whose distance, energy and zone minutes the demo cannot answer').toEqual([])
     expect(unreachableWorkouts(server.recorded), 'workouts a glance lists that the demo cannot open').toEqual([])
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])

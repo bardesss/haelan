@@ -33,6 +33,7 @@ import { formatLocalDate } from '../src/format.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { seriesPoint } from './metricCoverage.js'
 import { glanceBody } from './glanceFixture.js'
+import { activityDayBody } from './activityDayFixture.js'
 import { flush } from './flush.js'
 
 // happy-dom applies no stylesheet, so echarts.init's effect throws "missing chart token" without
@@ -230,6 +231,7 @@ function stubFetch(overrides: readonly unknown[] = []): () => void {
     }
     // The glance Dashboard's one read. Its own fixture rather than DAYS: the glance is today's, not
     // a week's, and has no range for this stub's week to be scoped to.
+    if (url.includes('/activity/day/')) return json(activityDayBody())
     if (url.includes('/glance')) return json(glanceBody())
     return json({ baseline: { center: 62, spread: 4, n: 40, thin: false } })
   }) as typeof fetch

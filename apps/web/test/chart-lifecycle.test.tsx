@@ -19,6 +19,7 @@ import { CHART_VARS } from '../src/charts/tokens.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { seriesPoint } from './metricCoverage.js'
 import { glanceBody } from './glanceFixture.js'
+import { activityDayBody } from './activityDayFixture.js'
 import { nightPageFixture } from './fixtures/nightPage.js'
 import { workoutPageFixture } from './fixtures/workoutPage.js'
 import { atRest, flush } from './flush.js'
@@ -116,6 +117,7 @@ function stubFetch(): () => void {
     }
     // The glance Dashboard's one read, carrying a night (the hypnogram) and today's heart rate
     // points (the trace), so both of its echarts instances mount.
+    if (url.includes('/activity/day/')) return json(activityDayBody())
     if (url.includes('/glance')) return json(glanceBody())
     // The Recovery overview's one read, the week tab's case below.
     if (url.includes('/recovery/period')) return json(RECOVERY_PERIOD_MONTH)

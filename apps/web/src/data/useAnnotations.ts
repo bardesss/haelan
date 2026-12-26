@@ -293,6 +293,8 @@ function invalidateAffected(queryClient: QueryClient, personId: string, result: 
   // a reload, and a past day's cards kept the old figure until the glance aged out.
   invalidateResource(queryClient, personId, 'glance')
   invalidateResource(queryClient, personId, 'glance-calendar')
+  // The dashboard's distance, energy and zone minutes, keyed by their day alone.
+  invalidateResource(queryClient, personId, 'activity-day')
   // The period reads, the night page and Nutrition's open day are keyed by a range name, an anchor
   // or a date, never a from/to pair, so overlapsAffected cannot see them either: without these an excluded night kept
   // its place in the Sleep page's hero, counts and list until the read aged out. Every overview

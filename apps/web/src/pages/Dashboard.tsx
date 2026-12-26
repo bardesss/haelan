@@ -69,11 +69,13 @@ function StatePage({ header, children }: { header: ReactNode, children: ReactNod
  * over: titled with its date, "that night, and the whole day" under it, and every card in its
  * finished form. Still a day, never a range, so still no control row.
  *
- * **One read.** Everything on the page comes from GET /glance, assembled on the server in the
+ * **One read for the cards.** Bar two details the figures come from GET /glance, assembled on the server in the
  * person's own zone, so the cards cannot disagree about which day it is and the phone app
  * (M12) opens on the same answer. The old page's cards each asked for their own range and agg, a
  * dozen requests settling at different moments; the views that lived only here moved to Recovery
- * and Notes rather than disappearing (M9b's first two tasks).
+ * and Notes rather than disappearing (M9b's first two tasks). The two details are read by
+ * their own cards for the day the glance shows: the recovery card's HRV stretch, and the today card's
+ * distance, energy and zone minutes (TodayFigures).
  */
 export function Dashboard() {
   const { t, i18n } = useTranslation()
