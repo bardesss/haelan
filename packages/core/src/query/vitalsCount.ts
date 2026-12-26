@@ -62,7 +62,8 @@ export function vitalReadingOn({ precision, values, otherwise }: VitalSeries, lo
 /**
  * The count for each of `dates` that has one, each vital judged against that day's own daily usual.
  * Value and band are rounded to the vital's precision first, so a day's count equals the number of
- * row dots drawn outside their band, but for a day counted by `otherwise`, which has no dot.
+ * row dots drawn outside their band, but for a day whose reading is not the one its row draws
+ * (HealthPeriodDay.breathing).
  */
 export function vitalsDaysOf(series: readonly VitalSeries[], dates: readonly string[]): VitalsDay[] {
   return dates.flatMap((localDate) => {
