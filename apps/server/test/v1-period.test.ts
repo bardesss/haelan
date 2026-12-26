@@ -372,6 +372,7 @@ describe('roundRecoveryPeriod', () => {
       yearEarlier: { from: '2025-08-31', to: '2025-09-06', value: null, delta: null },
       carriedBy: 'hrv',
       figures: [figure({ metric: 'daily_hrv', unit: 'ms', value: 45.4, total: null })],
+      sleep: figure({ metric: 'sleep_week_minutes', unit: 'minutes', precision: 0, value: 431.4, total: null }),
       stretch: {
         days: [
           { localDate: '2026-08-31', measured: true, rolling: 44.46, band: { low: 40.04, high: 49.96 }, side: 'within' },
@@ -407,6 +408,8 @@ describe('roundRecoveryPeriod', () => {
     // 61 against 56 is 5, though the unrounded difference is 5.4.
     expect(rounded.previous).toEqual({ from: '2026-08-24', to: '2026-08-30', value: 56, delta: 5 })
     expect(rounded.figures[0]!.value).toBe(45)
+    expect(rounded.sleep!.value).toBe(431)
+    expect(roundRecoveryPeriod(recovery({ sleep: null })).sleep).toBeNull()
     expect(rounded.carriedBy).toBe('hrv')
   })
 

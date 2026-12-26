@@ -38,7 +38,7 @@ class MoreTest : ReadTexts() {
         val text = rememberCardText(ZoneId.of("Europe/Amsterdam"))
         AppFrame(AppNav.start().press(AppTab.MORE), emptyMap(), null, {}) {
             MoreScreen(
-                MoreUi(page, sources, lastSync = "10:42", syncProblem = false, person = "Demo", version = "1.0.0"),
+                MoreUi(page, today = "2026-09-06", sources, lastSync = "10:42", syncProblem = false, person = "Demo", version = "1.0.0"),
                 MoreWords(ResourceStrings(LocalResources.current), text.locale),
                 onOpen = { opened += it },
                 onSignOut = {},
@@ -58,7 +58,8 @@ class MoreTest : ReadTexts() {
             Triple("Records", "309\u00A0m", AppRoute.Records),
         )) {
             val tile = await(name) { nodes().firstOrNull { it.isClickable && name in it.texts() } }
-            assertEquals(listOf(name, value), tile.texts())
+            // Only the last food was logged on another day than today.
+            assertEquals(listOfNotNull(name, value, "Sat, Sep 5".takeIf { name == "Nutrition" }), tile.texts())
             opened.clear()
             tile.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
             assertEquals(route, await("the page behind $name") { opened.firstOrNull() })

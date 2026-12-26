@@ -1,5 +1,6 @@
 package com.haelan.android.app
 
+import com.haelan.android.pages.PageKey
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -104,6 +105,8 @@ data class AppNav(val tab: AppTab, val stacks: Map<AppTab, List<AppRoute>>) {
                 is AppRoute.Day -> json.put("page", "day").put("tab", route.tab.name).put("span", route.span.name)
                     .put("anchor", route.anchor ?: JSONObject.NULL)
                 is AppRoute.Workout -> json.put("page", "workout").put("session", route.sessionId)
+                is AppRoute.Chart -> json.put("page", "chart").put("source", route.source.path).put("metric", route.metric)
+                    .put("span", route.span.name)
                 is AppRoute.Web -> json.put("page", "web").put("path", route.path).put("title", route.title)
                 AppRoute.Health, AppRoute.Weight, AppRoute.BodyAge, AppRoute.Nutrition, AppRoute.Logbook,
                 AppRoute.Records, AppRoute.PhoneSync, AppRoute.WhatToSync,
@@ -119,6 +122,9 @@ data class AppNav(val tab: AppTab, val stacks: Map<AppTab, List<AppRoute>>) {
                 if (json.isNull("anchor")) null else json.getString("anchor"),
             )
             "workout" -> AppRoute.Workout(json.getString("session"))
+            "chart" -> AppRoute.Chart(
+                PageKey(json.getString("source")), json.getString("metric"), Span.valueOf(json.getString("span")),
+            )
             "web" -> AppRoute.Web(json.getString("path"), json.getString("title"))
             else -> PLAIN.getValue(page)
         }

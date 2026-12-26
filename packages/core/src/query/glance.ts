@@ -8,6 +8,7 @@ import { oneNightPerDate } from '../api/nights.ts'
 import type { NightSegment } from './sleepNights.ts'
 import { recoveryIndexSeries, bandOf } from '../api/recoveryIndex.ts'
 import type { RecoveryBand } from '../api/recoveryIndex.ts'
+import { recoveryUsualBaseline } from './recoveryIndexFigure.ts'
 import { readRecoveryInput } from './recoveryInput.ts'
 import type { WorkoutSession } from './sessions.ts'
 import { ConfigError } from '../errors.ts'
@@ -453,6 +454,13 @@ export interface GlanceRecovery {
    * naming which; `value` null when neither did. Its strip still ends on today.
    */
   index: GlanceFigure
+  /**
+   * That score against the usual band every index is read by, as the Recovery page judges the day;
+   * null without one. Beside `index` rather than on it: `index.standing` stays null, since the
+   * figure has no baseline of its own to be judged against.
+   */
+  indexStanding: GlanceStanding | null
+  indexJudged: Judged
   /** The band of the day `index.asOfDate` names. */
   band: RecoveryBand | null
   /** Why today could not be scored, the index's own reasons; null when today or yesterday scored. */
@@ -509,6 +517,7 @@ export function readRecovery(ctx: GlanceContext): GlanceRecovery {
   const respiratory = figure('respiratory_rate')
   const elevated = respiratory.value !== null && respiratory.baseline !== null && !respiratory.baseline.thin
     && respiratory.value > respiratory.baseline.high
+  const indexStanding = standingOf(scored?.score ?? null, toGlanceBaseline(recoveryUsualBaseline()), false)
 
   return {
     index: {
@@ -529,6 +538,8 @@ export function readRecovery(ctx: GlanceContext): GlanceRecovery {
       standing: null,
       judged: null,
     },
+    indexStanding,
+    indexJudged: judge(indexStanding, 'up'),
     band: scored === null ? null : bandOf(scored.score),
     // Reported only when neither day scored, and then with today's reasons: yesterday's score
     // answers the section, and today's gaps are what the person can still do something about.

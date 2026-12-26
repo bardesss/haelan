@@ -8,8 +8,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.haelan.android.InstanceClient
 import com.haelan.android.SessionStore
+import com.haelan.android.glance.GlanceRegistry
 import com.haelan.android.glance.PersonZone
+import com.haelan.android.more.MorePage
 import com.haelan.android.more.SourceState
+import com.haelan.android.pages.Owner
+import com.haelan.android.pages.PageKey
+import com.haelan.android.pages.PageLoader
 import com.haelan.android.sync.SyncController
 import com.haelan.android.sync.SyncUi
 import kotlinx.coroutines.Dispatchers
@@ -40,9 +45,13 @@ data class Person(val name: String, val quickLog: Boolean) {
     }
 }
 
+/** The numbers on More's tiles. */
+private val MORE = PageKey("more")
+
 /**
- * What the frame itself shows and no page owns: who is signed in, how the sources are doing, and the
- * phone's own sync, which it only watches. Kept across a rotation, as the dashboard's model is.
+ * What the frame itself shows and no page owns: who is signed in, how the sources are doing, the
+ * numbers on More, and the phone's own sync, which it only watches. It has the loader the native
+ * pages read through. Kept across a rotation, as the dashboard's model is.
  *
  * A read that fails leaves the last answer standing. A session the server refuses is the
  * dashboard's to act on, whose read goes out at the same moments.
@@ -72,7 +81,21 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
 
     private var reading: Job? = null
 
+    private val mutableLoader = MutableStateFlow(newLoader())
+
+    /** One for each session, since a loader keeps the cookie it was made with. */
+    val loader: StateFlow<PageLoader> = mutableLoader.asStateFlow()
+
+    private val mutableMore = MutableStateFlow<MorePage?>(null)
+
+    /** Null until there are any, and with a server from before this page. */
+    val more: StateFlow<MorePage?> = mutableMore.asStateFlow()
+
+    private var showingMore: Job? = null
+
     init {
+        // Before anybody has opened More, so its numbers are there when they do, without a connection too.
+        openMore()
         // A run that ends may have cured a problem the server knew of, or met one.
         viewModelScope.launch {
             sync.map { it.run.running }.distinctUntilChanged().drop(1).filter { !it }.collect { read() }
@@ -83,12 +106,34 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     fun resumed() {
         controller.resumed()
         read()
+        // Opening it has asked already.
+        if (seen) refreshMore()
+        seen = true
     }
+
+    private var seen = false
+
+    /** Asks for More's numbers again: something may have been logged since. */
+    fun refreshMore() {
+        viewModelScope.launch { mutableLoader.value.refresh(MORE) }
+    }
+
+    private fun openMore() {
+        val page = mutableLoader.value.open(MORE, MorePage::parse)
+        showingMore = viewModelScope.launch { page.collect { mutableMore.value = it.value } }
+    }
+
+    private fun newLoader() = PageLoader.of(getApplication(), Owner(session.server, session.personId), cookie)
 
     /** The same person signed in again, with a new session. */
     fun useCookie(newCookie: String) {
         if (newCookie == cookie) return
         cookie = newCookie
+        val ended = mutableLoader.value
+        showingMore?.cancel()
+        mutableLoader.value = newLoader()
+        openMore()
+        GlanceRegistry.app.close(ended)
         read()
     }
 
@@ -105,5 +150,8 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         (InstanceClient.get(session.server, path, cookie) { it.body } as? InstanceClient.Outcome.Ok)?.value
     }
 
-    override fun onCleared() = controller.close()
+    override fun onCleared() {
+        controller.close()
+        GlanceRegistry.app.close(mutableLoader.value)
+    }
 }

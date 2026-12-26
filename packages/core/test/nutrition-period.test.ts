@@ -9,6 +9,7 @@ import { dayMetricTarget, sampleTarget, sessionTarget } from '../src/derive/targ
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { ConfigError } from '../src/errors.ts'
 import type { NutritionDay } from '../src/query/nutritionDay.ts'
+import { macroSharesOf } from '../src/query/nutritionPeriod.ts'
 import type { NutritionPeriod, NutritionPeriodInput } from '../src/query/nutritionPeriod.ts'
 import { datesIn } from '../src/query/periodBounds.ts'
 import type { PeriodRange } from '../src/query/periodBounds.ts'
@@ -547,7 +548,7 @@ describe('nutritionDay', () => {
     drink('2026-08-01', 1250)
     const food = (n: number, name: string | null, kcal: number | null) => ({ id: `food-0000${n}`, name, kcal, excludedBy: null })
     expect(readDay('2026-08-01')).toEqual({
-      localDate: '2026-08-01', state: 'logged', kcal: 551.5, overrideId: null, drinksMilliliters: 1250,
+      localDate: '2026-08-01', state: 'logged', kcal: 551.5, overrideId: null, drinksMilliliters: 1250, macros: null, standing: null, usual: null,
       meals: [
         { meal: 'breakfast', kcal: 200, foods: [food(1, 'Bread', 200), food(0, 'Coffee', 0)] },
         { meal: 'dinner', kcal: 300.5, foods: [food(4, 'Soup', 300.5)] },
@@ -610,7 +611,7 @@ describe('nutritionDay', () => {
       const { log } = read('week', TODAY, { source })
       expect(log.length).toBeGreaterThan(0)
       for (const { entries, ...row } of log) {
-        const { meals, drinksMilliliters: _total, drinks: _drinks, ...day } = readDay(row.localDate, { source })
+        const { meals, drinksMilliliters: _total, drinks: _drinks, macros: _macros, standing: _standing, usual: _usual, ...day } = readDay(row.localDate, { source })
         expect(day).toEqual(row)
         expect(meals.flatMap((m) => m.foods)).toHaveLength(entries)
       }
@@ -622,9 +623,43 @@ describe('nutritionDay', () => {
     drink('2026-08-01', 700)
     expect(readDay('2026-08-01')).toEqual({
       localDate: '2026-08-01', state: null, kcal: null, overrideId: null, meals: [], drinksMilliliters: 700,
-      drinks: [expect.objectContaining({ milliliters: 700 })],
+      drinks: [expect.objectContaining({ milliliters: 700 })], macros: null, standing: null, usual: null,
     })
     expect(readDay('2026-08-02').drinksMilliliters).toBeNull()
+  })
+
+  it('gives the macros with their shares only on a day that carries all three', () => {
+    eat('2026-08-01', [
+      { kcal: 400, nutrients: { PROTEIN: 20, CARBOHYDRATES: 50, TOTAL_FAT: 10 } }, { kcal: 300, nutrients: { PROTEIN: 11, CARBOHYDRATES: 30, TOTAL_FAT: 9 } },
+    ])
+    eat('2026-08-02', [{ kcal: 400, nutrients: { PROTEIN: 20, CARBOHYDRATES: 50 } }])
+    const { macros } = readDay('2026-08-01')
+    expect(macros).toEqual({ protein: 31, carbs: 80, fat: 19, shares: macroSharesOf(31, 80, 19) })
+    expect(macros!.shares.protein + macros!.shares.carbs + macros!.shares.fat).toBe(100)
+    expect(readDay('2026-08-02').macros).toBeNull()
+    expect(readDay('2026-08-03').macros).toBeNull()
+    override('exclude', '2026-08-01')
+    expect(readDay('2026-08-01').macros).toBeNull()
+  })
+
+  it('judges a day as the period judges it, and never today, a partly logged or an excluded one', () => {
+    eatDaily('2026-07-01', '2026-09-13', (date) => [2000, 1900, 2100][Number(date.slice(8)) % 3]!)
+    eat('2026-09-14', [{ kcal: 3000 }])
+    eat('2026-09-15', [{ kcal: 300 }])
+    eat('2026-09-16', [{ kcal: 2900 }])
+    eat(TODAY, [{ kcal: 2900 }])
+    override('exclude', '2026-09-16')
+    const daily = read('month', TODAY).calories!.figure.daily
+    const pointOn = (date: string) => daily.find((point) => point.from === date)!
+    for (const date of ['2026-09-12', '2026-09-14']) {
+      const day = readDay(date)
+      expect([day.standing, day.usual], date).toEqual([pointOn(date).standing, pointOn(date).band])
+    }
+    expect(readDay('2026-09-12').standing).toBe('within')
+    expect(readDay('2026-09-14').standing).toBe('above')
+    expect(readDay('2026-09-15')).toMatchObject({ state: 'partly', standing: null })
+    expect(readDay('2026-09-16')).toMatchObject({ state: 'excluded', standing: null })
+    expect(readDay(TODAY)).toMatchObject({ state: 'today', standing: null })
   })
 
   it('refuses a date after today, a malformed one and an unknown source', () => {

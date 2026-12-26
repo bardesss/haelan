@@ -50,14 +50,21 @@ class GlanceRegistryTest {
     }
 
     @Test
-    fun `the sign-out closes every glance before it deletes the store`() {
+    fun `the sign-out closes every glance before it clears the pages and deletes the store`() {
         val registry = GlanceRegistry()
         registry.register(Repo("a"))
         registry.register(Repo("b"))
 
-        forgetGlances(registry) { log += "delete" }
+        forgetGlances(registry, clearPages = { log += "clear pages" }) { log += "delete" }
 
-        assertEquals(listOf("close a", "close b", "delete"), log)
+        assertEquals(listOf("close a", "close b", "clear pages", "delete"), log)
+    }
+
+    @Test
+    fun `pages that cannot be cleared do not keep the glance on the phone`() {
+        runCatching { forgetGlances(GlanceRegistry(), clearPages = { error("the disk is busy") }) { log += "delete" } }
+
+        assertEquals(listOf("delete"), log)
     }
 
     /** The real repository is what the app registers, and once the sign-out has closed it, it keeps nothing. */
@@ -70,7 +77,7 @@ class GlanceRegistryTest {
             GlanceRepository(reads, store, "http://instance", "p1", clock = { 0L }, dispatcher = Dispatchers.Unconfined, log = {}),
         )
 
-        forgetGlances(registry) { store.delete() }
+        forgetGlances(registry, clearPages = {}) { store.delete() }
         repository.refresh()
 
         assertEquals(0, registry.size)

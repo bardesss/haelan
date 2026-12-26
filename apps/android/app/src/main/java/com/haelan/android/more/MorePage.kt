@@ -17,12 +17,15 @@ import java.util.Locale
  */
 data class MorePage(
     val bodyAge: Double?,
-    /** How many of today's vitals are outside their usual, of how many. */
+    /** How many vitals are outside their usual, of how many, on [healthDay]: yesterday's while today has none. */
     val health: Pair<Int, Int>?,
+    val healthDay: String?,
     val weightGrams: Double?,
+    val weightDay: String?,
     /** Whether this person has a Nutrition page at all. */
     val hasNutrition: Boolean,
     val kcal: Double?,
+    val kcalDay: String?,
     val loggedToday: Int,
     val record: WorthNoting?,
 ) {
@@ -32,12 +35,17 @@ data class MorePage(
             val body = JSONObject(json)
             fun part(key: String): JSONObject? = if (body.isNull(key)) null else body.getJSONObject(key)
             val nutrition = part("nutrition")
+            val health = part("health")
+            val weight = part("weight")
             return MorePage(
                 bodyAge = part("bodyAge")?.getDouble("years"),
-                health = part("health")?.let { it.getInt("outside") to it.getInt("of") },
-                weightGrams = part("weight")?.getDouble("grams"),
+                health = health?.let { it.getInt("outside") to it.getInt("of") },
+                healthDay = health?.getString("localDate"),
+                weightGrams = weight?.getDouble("grams"),
+                weightDay = weight?.getString("localDate"),
                 hasNutrition = nutrition != null,
                 kcal = nutrition?.let { if (it.isNull("kcal")) null else it.getDouble("kcal") },
+                kcalDay = nutrition?.let { if (it.isNull("localDate")) null else it.getString("localDate") },
                 loggedToday = body.getJSONObject("logbook").getInt("today"),
                 record = part("records")?.let(::record),
             )
@@ -105,6 +113,10 @@ class MoreWords(private val strings: Strings, private val locale: Locale) {
 
     fun logbook(page: MorePage): String =
         strings.get("more_logged_today", mapOf("count" to "${page.loggedToday}"))
+
+    /** The day a number is from, or null when that is [today] and needs no saying. */
+    fun day(localDate: String?, today: String?): String? =
+        localDate?.takeIf { it != today }?.let { GlanceFormat.headerDate(it, locale, short = true) }
 
     /** Null as well for a record this version has no words for. */
     fun record(page: MorePage): String? =

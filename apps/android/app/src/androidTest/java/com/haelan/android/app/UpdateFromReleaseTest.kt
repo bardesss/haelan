@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.haelan.android.FakeInstance
 import com.haelan.android.KeystoreWrap
 import com.haelan.android.SealedPreferences
 import com.haelan.android.SessionStore
@@ -19,10 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.security.KeyStore
-import kotlin.concurrent.thread
 
 /**
  * The update from app 0.16.0, the last one with a screen for every page: somebody who was signed in
@@ -123,31 +121,17 @@ class UpdateFromReleaseTest : DrawnScreen() {
         press("Sleep")
         await("the app's own message") { find("This instance did not answer.") }
         picture("web-page-offline")
-        ServerSocket(PORT, 50, InetAddress.getByName("127.0.0.1")).use { listening ->
-            thread(isDaemon = true) { answer(listening) }
+        // It has a page for every address, and no answers for the app itself.
+        FakeInstance(PORT) { path ->
+            if ("/api/" in path) FakeInstance.Answer("503 Service Unavailable")
+            else FakeInstance.Answer("200 OK", "<p>A page</p>", type = "text/html")
+        }.use {
             press("Try again")
             await("the page in place of the message") { "gone".takeIf { find("This instance did not answer.") == null } }
         }
 
         press("Dashboard")
         await("the dashboard as it was") { said("7h 00m") }
-    }
-
-    /** An instance that has a page for every address, and no answers for the app itself. */
-    private fun answer(listening: ServerSocket) {
-        while (true) {
-            // Closed by the test when it is done.
-            val asked = runCatching { listening.accept() }.getOrNull() ?: return
-            runCatching {
-                asked.use {
-                    val path = it.getInputStream().bufferedReader().readLine().orEmpty()
-                    val (status, body) = if ("/api/" in path) "503 Service Unavailable" to "" else "200 OK" to "<p>A page</p>"
-                    it.getOutputStream().write(
-                        "HTTP/1.1 $status\r\nContent-Type: text/html\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray(),
-                    )
-                }
-            }
-        }
     }
 
     private fun press(name: String) {

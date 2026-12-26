@@ -3,6 +3,7 @@ package com.haelan.android.app
 import com.haelan.android.WebPagePolicy
 import com.haelan.android.app.AppRoute.Day
 import com.haelan.android.app.AppRoute.Tab
+import com.haelan.android.pages.PageKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -16,6 +17,7 @@ internal val EVERY_ROUTE: List<AppRoute> = listOf(
     Day(AppTab.RECOVERY, Span.DAYS_30, null),
     AppRoute.Workout("a/b c+d"),
     AppRoute.Web("/records#run", "Records"),
+    AppRoute.Chart(PageKey("weight?range=30days"), "weight", Span.DAYS_30),
     AppRoute.Health, AppRoute.Weight, AppRoute.BodyAge, AppRoute.Nutrition, AppRoute.Logbook, AppRoute.Records,
     AppRoute.PhoneSync, AppRoute.WhatToSync,
 )
@@ -41,6 +43,7 @@ class PagesTest {
             Day(AppTab.ACTIVITY, Span.MONTHS_12, null) to "/activity?range=year",
             AppRoute.Workout("a/b c+d") to "/activity/a%2Fb%20c%2Bd",
             AppRoute.Web("/records#run", "Records") to "/records#run",
+            AppRoute.Chart(PageKey("weight?range=30days"), "weight", Span.DAYS_30) to "/",
             AppRoute.Health to "/health",
             AppRoute.Weight to "/weight",
             AppRoute.BodyAge to "/body-age",

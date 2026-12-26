@@ -9,6 +9,8 @@ fun webPathOf(route: AppRoute): String = when (route) {
     is AppRoute.Day -> dayPath(route)
     is AppRoute.Workout -> "/activity/" + URLEncoder.encode(route.sessionId, "UTF-8").replace("+", "%20")
     is AppRoute.Web -> route.path
+    // The website draws a figure over time inside its pages, and has no page for one alone.
+    is AppRoute.Chart -> "/"
     AppRoute.Health -> "/health"
     AppRoute.Weight -> "/weight"
     AppRoute.BodyAge -> "/body-age"

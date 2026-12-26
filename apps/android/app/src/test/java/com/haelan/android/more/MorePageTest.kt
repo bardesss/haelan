@@ -73,6 +73,16 @@ class MorePageTest {
     }
 
     @Test
+    fun `a number of another day than today says which`() {
+        val page = MorePage.parse(full)
+        assertNull(english.day(page.healthDay, today = "2026-09-06"))
+        assertEquals("Sun, Sep 6", english.day(page.healthDay, today = "2026-09-07"))
+        assertEquals("Sun, Sep 6", english.day(page.weightDay, today = "2026-09-07"))
+        assertEquals("Sat, Sep 5", english.day(page.kcalDay, today = "2026-09-06"))
+        assertNull(english.day(MorePage.parse(nothing).healthDay, today = "2026-09-06"))
+    }
+
+    @Test
     fun `somebody new has empty tiles and no Nutrition`() {
         val page = MorePage.parse(nothing)
         assertFalse(page.hasNutrition)

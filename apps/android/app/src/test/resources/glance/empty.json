@@ -65,6 +65,8 @@
       "standing": null,
       "judged": null
     },
+    "indexStanding": null,
+    "indexJudged": null,
     "band": null,
     "missing": [
       "hrv",

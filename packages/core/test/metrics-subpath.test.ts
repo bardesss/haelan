@@ -62,10 +62,11 @@ describe('the @haelan/core/metrics subpath', () => {
     // holds ./fastest-efforts to the one pure module it reads, workoutThrough.ts;
     // exercise-category-subpath.test.ts holds ./exercise-category to an empty import list;
     // body-age-factors.test.ts holds ./body-age to an empty import list too;
+    // intake-subpath.test.ts holds ./intake to an empty import list;
     // logbook-subpath.test.ts holds ./logbook to the three pure modules it reads;
     // target-key-subpath.test.ts holds ./errors, read for its type RefusalCode, to an empty list.
     expect(Object.keys(pkg.exports).sort()).toEqual([
-      '.', './baseline-window', './body-age', './cardio-load', './coverage-signal', './errors', './event-kinds', './exercise-category', './fastest-efforts', './logbook', './metric-data-type', SUBPATH,
+      '.', './baseline-window', './body-age', './cardio-load', './coverage-signal', './errors', './event-kinds', './exercise-category', './fastest-efforts', './intake', './logbook', './metric-data-type', SUBPATH,
       './nights', './recovery-index', './source-cadence', './source-groups', './split-heart-rate', './status-panel', './target-key', './training-load',
       './workout-comparison', './workout-summary',
     ])

@@ -6,6 +6,7 @@ import android.util.Log
 import com.haelan.android.glance.GlanceRegistry
 import com.haelan.android.glance.GlanceStore
 import com.haelan.android.glance.forgetGlances
+import com.haelan.android.pages.PageStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +18,8 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * **The sign-out, in the order that makes it final whatever interrupts it.** Everything on the
- * phone goes first: every open glance is closed and the stored one deleted ([forgetGlances], on
- * [io], since the delete is disk), then the session, then the in-app page's web data. Only then
+ * phone goes first: every open glance and page is closed and the stored ones deleted
+ * ([SignOut.forgetPages], on [io], since the delete is disk), then the session, then the in-app page's web data. Only then
  * is the instance told ([sendLogout], which hands the POST to [SignOut.background] and returns at
  * once), and the person goes to sign-in ([goLogin]).
  *
@@ -53,7 +54,7 @@ internal suspend fun signOutInOrder(
     goLogin()
 }
 
-/** What outlives the screen that signed out. */
+/** The parts of a sign-out that need no screen. */
 internal object SignOut {
     /**
      * The logout POST's scope: the application's lifetime, never cancelled, so the instance hears of
@@ -61,6 +62,13 @@ internal object SignOut {
      * client returns a failure rather than throwing it, and the session is already gone either way.
      */
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Closes every open page and deletes every stored one, the glance included. Off the main thread. */
+    fun forgetPages(context: Context) = forgetGlances(
+        GlanceRegistry.app,
+        clearPages = { PageStore.of(context).clear() },
+        deleteStore = { GlanceStore.encrypted(context).delete() },
+    )
 }
 
 /**
@@ -73,10 +81,10 @@ internal fun signOut(context: Context, scope: CoroutineScope, session: SessionSt
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
         signOutInOrder(
             io = Dispatchers.IO,
-            // The last glance is health data on the device; it leaves with the session. Every open
-            // glance is closed first (forgetGlances), so a read still in flight cannot write the
-            // glance back after the delete.
-            forgetGlances = { forgetGlances(GlanceRegistry.app) { GlanceStore.encrypted(app).delete() } },
+            // The stored pages are health data on the device; they leave with the session. Every open
+            // one is closed first, so a read still in flight cannot write its page back after the
+            // delete.
+            forgetGlances = { SignOut.forgetPages(app) },
             clearSession = { SessionStore.clearSession(SessionStore.prefs(app)) },
             // The website pages inside the app keep the session as a cookie of their own, their
             // storage beside it and the view's cache; all of it leaves with the session. On the main

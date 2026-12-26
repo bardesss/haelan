@@ -1,7 +1,7 @@
 // The recovery index as a period figure, shared by the Sleep mornings and the Recovery overview.
 import type { PersonQuery } from './personQuery.ts'
 import { RECOVERY_USUAL_BAND, recoveryIndexSeries } from '../api/recoveryIndex.ts'
-import type { RecoveryIndexAvailable } from '../api/recoveryIndex.ts'
+import type { RecoveryIndexAvailable, RecoveryIndexInput } from '../api/recoveryIndex.ts'
 import { BASELINE_WINDOW_DAYS } from './baseline.ts'
 import type { Baseline } from './baseline.ts'
 import { readRecoveryInput } from './recoveryInput.ts'
@@ -28,6 +28,8 @@ export interface RecoveryIndexRead {
   figure: PeriodFigure
   /** Every scored day in the read span, for the tap panel and carriedBy. */
   scores: Map<string, RecoveryIndexAvailable>
+  /** The nights the index read, for the sleep figure beside it. */
+  asleepMinutes: RecoveryIndexInput['asleepMinutes']
 }
 
 /**
@@ -39,7 +41,8 @@ export function recoveryIndexFigure(q: PersonQuery, o: {
 }): RecoveryIndexRead {
   const { range, anchor, bounds, span, lastDay } = o
   const read = { from: span.from, to: lastDay }
-  const series = recoveryIndexSeries(readRecoveryInput(q, read).input, read)
+  const { input } = readRecoveryInput(q, read)
+  const series = recoveryIndexSeries(input, read)
   const scores = new Map([...series].flatMap(([date, day]) => (day.enough ? [[date, day] as const] : [])))
   const end = minDate(bounds.to, lastDay)
   const band = recoveryUsualBaseline()
@@ -48,5 +51,5 @@ export function recoveryIndexFigure(q: PersonQuery, o: {
     metric: 'recovery_index', unit: 'score', precision: 0, direction: 'up', range, anchor, bounds, lastDay,
     values: new Map([...scores].map(([date, day]) => [date, day.score] as const)), dailyBands, additive: false,
   })
-  return { figure, scores }
+  return { figure, scores, asleepMinutes: input.asleepMinutes }
 }

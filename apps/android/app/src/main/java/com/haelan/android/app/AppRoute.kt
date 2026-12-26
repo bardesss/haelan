@@ -1,5 +1,7 @@
 package com.haelan.android.app
 
+import com.haelan.android.pages.PageKey
+
 /** The five tabs, in the order the bar shows them. */
 enum class AppTab { DASHBOARD, SLEEP, RECOVERY, ACTIVITY, MORE }
 
@@ -12,6 +14,9 @@ sealed interface AppRoute {
     data class Day(val tab: AppTab, val span: Span, val anchor: String?) : AppRoute
 
     data class Workout(val sessionId: String) : AppRoute
+
+    /** One figure of a page over time: [metric] as [source] gives it. */
+    data class Chart(val source: PageKey, val metric: String, val span: Span) : AppRoute
 
     /** Any page of the website: [path] with its query, and the [title] above it. */
     data class Web(val path: String, val title: String) : AppRoute

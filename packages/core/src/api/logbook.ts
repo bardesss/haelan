@@ -282,6 +282,13 @@ export function pageOf(
   }
 }
 
+/** How many things were logged on a day: its mood, its note, and every event that began on it. */
+export function loggedOn(source: LogbookSource, localDate: string): number {
+  const day = byDay(source).get(localDate)
+  if (day === undefined) return 0
+  return (day.mood === null ? 0 : 1) + (day.note === null ? 0 : 1) + day.events.length
+}
+
 export function dayLogOf(source: LogbookSource, localDate: string, today: string): DayLog {
   const day = byDay(source).get(localDate)
   const counts = countsOf(day?.events ?? [], kindMatcher(source.presets))

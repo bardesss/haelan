@@ -522,6 +522,8 @@
       "standing": null,
       "judged": null
     },
+    "indexStanding": "below",
+    "indexJudged": "worse",
     "band": "low",
     "missing": null,
     "restingHeartRate": {

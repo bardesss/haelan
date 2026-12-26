@@ -89,7 +89,7 @@ export interface NutritionPeriod {
 
 type Values = ReadonlyMap<string, number>
 
-const MACRO_METRICS = ['protein', 'carbohydrates', 'total_fat'] as const
+export const MACRO_METRICS = ['protein', 'carbohydrates', 'total_fat'] as const
 const SALT = { key: 'salt', unit: 'grams', precision: 1 } as const
 /** Sodium in milligrams to salt in grams. */
 const saltOf = (sodium: number): number => sodium * 2.5 / 1000

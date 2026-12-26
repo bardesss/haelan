@@ -45,6 +45,8 @@ import com.haelan.android.app.PageTop
 /** What More shows. A figure or a state nobody has given yet is null, and its place stays empty. */
 data class MoreUi(
     val page: MorePage?,
+    /** The person's own today, or null until the server has named it. */
+    val today: String?,
     val sources: SourceState?,
     /** The phone's last sync in words. */
     val lastSync: String,
@@ -61,16 +63,16 @@ private const val SETTINGS_PATH = "/settings"
 /** From this letter size on, two tiles beside each other would break their words. */
 private const val STACKED_FROM = 1.5f
 
-private class Tile(val route: AppRoute, @DrawableRes val icon: Int, @StringRes val name: Int, val value: String?)
+private class Tile(val route: AppRoute, @DrawableRes val icon: Int, @StringRes val name: Int, val value: String?, val day: String? = null)
 
 @Composable
 fun MoreScreen(ui: MoreUi, words: MoreWords, onOpen: (AppRoute) -> Unit, onSignOut: () -> Unit) {
     val page = ui.page
     val tiles = listOfNotNull(
         Tile(AppRoute.BodyAge, R.drawable.ic_page_body_age, R.string.more_body_age, page?.let(words::bodyAge)),
-        Tile(AppRoute.Health, R.drawable.ic_page_health, R.string.more_health, page?.let(words::health)),
-        Tile(AppRoute.Weight, R.drawable.ic_page_weight, R.string.more_weight, page?.let(words::weight)),
-        Tile(AppRoute.Nutrition, R.drawable.ic_page_nutrition, R.string.more_nutrition, page?.let(words::nutrition))
+        Tile(AppRoute.Health, R.drawable.ic_page_health, R.string.more_health, page?.let(words::health), words.day(page?.healthDay, ui.today)),
+        Tile(AppRoute.Weight, R.drawable.ic_page_weight, R.string.more_weight, page?.let(words::weight), words.day(page?.weightDay, ui.today)),
+        Tile(AppRoute.Nutrition, R.drawable.ic_page_nutrition, R.string.more_nutrition, page?.let(words::nutrition), words.day(page?.kcalDay, ui.today))
             .takeIf { page?.hasNutrition != false },
         Tile(AppRoute.Logbook, R.drawable.ic_page_logbook, R.string.more_logbook, page?.let(words::logbook)),
         Tile(AppRoute.Records, R.drawable.ic_page_records, R.string.more_records, page?.let(words::record)),
@@ -142,6 +144,11 @@ private fun TileCard(tile: Tile, onOpen: (AppRoute) -> Unit, modifier: Modifier)
             tile.value.orEmpty(),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (tile.day != null) Text(
+            tile.day,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

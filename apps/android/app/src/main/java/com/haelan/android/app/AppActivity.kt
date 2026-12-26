@@ -187,6 +187,7 @@ class AppActivity : ComponentActivity() {
             if (tab == AppTab.DASHBOARD) glance.showToday()
         }
         nav = nav.press(tab)
+        if (tab == AppTab.MORE) frame.refreshMore()
     }
 
     private fun open(route: AppRoute) {
@@ -212,6 +213,8 @@ class AppActivity : ComponentActivity() {
         val sync by frame.sync.collectAsStateWithLifecycle()
         val sources by frame.sources.collectAsStateWithLifecycle()
         val person by frame.person.collectAsStateWithLifecycle()
+        val loader by frame.loader.collectAsStateWithLifecycle()
+        val more by frame.more.collectAsStateWithLifecycle()
         // Read so a midnight tick recomposes: the +, the greeting and today go with the day.
         val tick by glance.now.collectAsStateWithLifecycle()
         val nowMs = maxOf(tick, System.currentTimeMillis())
@@ -231,7 +234,8 @@ class AppActivity : ComponentActivity() {
                     AppRoute.Tab(AppTab.DASHBOARD) -> Dashboard(state, text, nowMs)
                     AppRoute.Tab(AppTab.MORE) -> MoreScreen(
                         MoreUi(
-                            page = null,
+                            page = more,
+                            today = state.today,
                             sources = sources,
                             lastSync = moreWords.lastSync(sync, nowMs, zone),
                             syncProblem = sync.hasProblem(),
@@ -248,6 +252,7 @@ class AppActivity : ComponentActivity() {
                             page.content(
                                 route,
                                 PageContext(
+                                    loader = loader,
                                     nav = ::open,
                                     // The server's word; the phone's own clock only until it has said.
                                     today = state.today ?: Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString(),
@@ -255,17 +260,12 @@ class AppActivity : ComponentActivity() {
                                     locale = text.locale,
                                     logAllowed = person.quickLog,
                                     log = glance::openLogOn,
+                                    website = { Website(route, current) },
+                                    signedOut = ::sessionExpired,
                                 ),
                             )
                         } else {
-                            val title = (route as? AppRoute.Web)?.title ?: titleOf(route)?.let { stringResource(it) }.orEmpty()
-                            WebScreen(
-                                current,
-                                webPathOf(route),
-                                title.ifBlank { stringResource(R.string.app_name) },
-                                onUp = if (nav.isDeep) ::back else null,
-                                onSignedOut = ::sessionExpired,
-                            )
+                            Website(route, current)
                         }
                     }
                 }
@@ -273,6 +273,18 @@ class AppActivity : ComponentActivity() {
             // The dashboard draws the sheet itself; every other page opens the same one through here.
             if (nav.current != AppRoute.Tab(AppTab.DASHBOARD)) logSheet?.let { LogSheet(it, text, glance.logActions) }
         }
+    }
+
+    @Composable
+    private fun Website(route: AppRoute, current: SessionStore.Session) {
+        val title = (route as? AppRoute.Web)?.title ?: titleOf(route)?.let { stringResource(it) }.orEmpty()
+        WebScreen(
+            current,
+            webPathOf(route),
+            title.ifBlank { stringResource(R.string.app_name) },
+            onUp = if (nav.isDeep) ::back else null,
+            onSignedOut = ::sessionExpired,
+        )
     }
 
     @Composable

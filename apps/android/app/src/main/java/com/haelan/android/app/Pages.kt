@@ -2,7 +2,18 @@ package com.haelan.android.app
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.haelan.android.R
+import com.haelan.android.pages.PageKey
+import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -19,6 +30,8 @@ class Page(
 
 /** What a page is given besides its route. */
 class PageContext(
+    /** Where a page gets its figures; [Figures] asks it. */
+    val loader: PageLoader,
     /** Opens another page. */
     val nav: (AppRoute) -> Unit,
     /** The person's own today, as the server last named it. */
@@ -31,7 +44,36 @@ class PageContext(
     val logAllowed: Boolean,
     /** Opens the log sheet for a day, or for today. */
     val log: (String?) -> Unit,
+    /** The website's page for the same route. */
+    val website: @Composable () -> Unit,
+    /** The server let the session go: the person signs in again. */
+    val signedOut: () -> Unit,
 )
+
+/**
+ * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
+ * ones first and asked for again whenever the app comes back to the front. A server that does not
+ * have the page yet gets the website's page instead, which it does have.
+ */
+@Composable
+fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Composable (PageState<T>) -> Unit) {
+    key(loader, page) {
+        // Remembered, since the loader itself does not hold on to it.
+        val figures = remember { loader.open(page, parse) }
+        val state by figures.collectAsStateWithLifecycle()
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(Unit) {
+            // Opening the page has asked already.
+            var asked = true
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (!asked) loader.refresh(page)
+                asked = false
+            }
+        }
+        if (state.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { signedOut() }
+        if (state.problem == PageState.Problem.ServerTooOld) website() else content(state)
+    }
+}
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
 val PAGES: List<Page> = emptyList()
@@ -45,13 +87,13 @@ private fun tabOf(route: AppRoute): AppTab? = when (route) {
     else -> null
 }
 
-/** The title above [route]'s page; null for a website page, which brings its own. */
+/** The title above [route]'s page; null for a page that brings its own. */
 @StringRes
 internal fun titleOf(route: AppRoute): Int? = when (route) {
     is AppRoute.Tab -> tabName(route.tab)
     is AppRoute.Day -> tabName(route.tab)
     is AppRoute.Workout -> R.string.frame_tab_activity
-    is AppRoute.Web -> null
+    is AppRoute.Web, is AppRoute.Chart -> null
     AppRoute.Health -> R.string.more_health
     AppRoute.Weight -> R.string.more_weight
     AppRoute.BodyAge -> R.string.more_body_age
