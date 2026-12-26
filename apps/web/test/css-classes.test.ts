@@ -31,6 +31,18 @@ function definedClasses(css: string): Set<string> {
   return names
 }
 
+describe('app.css', () => {
+  // Without a rule of its own a link takes the browser's blue: nothing colours a bare `a`.
+  it('colours the link in the Google permission steps', () => {
+    expect(readFileSync(APP_CSS, 'utf8')).toMatch(/\.permission-steps a \{ color:/)
+  })
+
+  // The input itself is out of view, and forced colours drop the tint that says which one is picked.
+  it('shows which .pick is chosen in forced colours', () => {
+    expect(readFileSync(APP_CSS, 'utf8')).toMatch(/@media \(forced-colors: active\) \{\s*\.pick:has\(input:checked\)/)
+  })
+})
+
 /** A name CSS could style, which is the same shape definedClasses reads off a selector. */
 const CLASS_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/

@@ -27,6 +27,9 @@ export interface CaptureServer {
 
 export async function startCaptureServer(dataDir: string): Promise<CaptureServer> {
   const instance = openHaelan(dataDir)
+  // The seed stores localhost, which is right for somebody who runs it at home. In the published demo
+  // the phone steps would then fall back to the demo site's own address, where no server runs.
+  instance.settings.put({ baseUrl: 'https://haelan.example.com', consentPath: 'proxy', nowMs: DEMO_CLOCK_MS })
   const app = buildServer({
     instance,
     dataDir,

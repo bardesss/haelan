@@ -67,6 +67,8 @@ export function answers(): Record<string, Answer> {
   return {
     'GET /api/members': { items: [member({ displayName: 'Alex', isAdmin: true })] },
     'GET /api/settings/instance-url': { baseUrl: 'https://haelan.example.com', redirectUri: 'https://haelan.example.com/oauth/callback' },
+    'GET /api/setup/state': { step: 'done', companionMode: false, googleClientConfigured: true },
+    'GET /api/settings/backfill-horizon': { days: 730, choices: [365, 730, 1825] },
     'GET /api/settings/maintenance': maintenance(),
     'GET /api/settings/update': { enabled: false, latest: null, checkedAtMs: null, reachable: true },
     'GET /api/settings/route-basemap': { enabled: false },

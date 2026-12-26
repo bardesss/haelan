@@ -7,13 +7,18 @@ import { copyText } from '../ui/copyText.js'
  * nothing for the owner to fill in, which is the whole point of the component: a value the
  * console would reject is never offered here, it is shown as rejected somewhere else.
  */
-export function CopyField({ value, label }: { value: string, label: string }) {
+export function CopyField({ value, label, wrap = false }: {
+  value: string
+  label: string
+  /** Shows all of it over more lines, for a value that somebody types over by hand. */
+  wrap?: boolean
+}) {
   const { t } = useTranslation()
   const shown = useRef<HTMLElement>(null)
   const [copied, setCopied] = useState<boolean | null>(null)
   return (
     <>
-      <div className="copy-field">
+      <div className="copy-field" data-wrap={wrap || undefined}>
         <span className="label">{label}</span>
         <code className="copy-value" ref={shown}>{value}</code>
         <button
