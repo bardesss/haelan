@@ -253,7 +253,7 @@ private fun PeriodFigures(period: NutritionPeriod, page: PageKey, span: Span, wo
     val burned = period.burned
     if (drunk != null || drunkToday != null || burned != null) Tiles {
         if (drinks != null && drunk != null) {
-            val chart = drinks.chart(stringResource(R.string.nutrition_drinks))
+            val chart = drinks.chart(stringResource(R.string.nutrition_drinks), zeroBased = true)
             // For somebody who logs drinks alone they are what the page is about.
             val alone = period.calories == null
             Tile(

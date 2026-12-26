@@ -59,9 +59,12 @@ data class Intake(val figure: PeriodFigure, val days: Int, val weeks: List<Chart
             )
         }
 
-    /** The figure over time, large. Null where there is nothing to draw. Nothing here is good or bad, so no point is judged. */
-    fun chart(title: String): ChartData? = points.takeIf { all -> all.any { it.value != null } }
-        ?.let { ChartData(title, figure.metric, figure.unit, figure.precision, it, figure.value, zeroBased = true) }
+    /**
+     * The figure over time, or null where there is nothing to draw. [zeroBased] is for bars, which start at nothing.
+     * Nothing here is good or bad, so no point is judged.
+     */
+    fun chart(title: String, zeroBased: Boolean = false): ChartData? = points.takeIf { all -> all.any { it.value != null } }
+        ?.let { ChartData(title, figure.metric, figure.unit, figure.precision, it, figure.value, zeroBased) }
 }
 
 /** Grams of the three, and their shares of the calories in whole percents. [days] is how many days they rest on, over a period. */
