@@ -3,7 +3,6 @@ package com.haelan.android.glance.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -14,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -21,6 +21,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -52,7 +53,7 @@ internal fun DashCard(
         colors = CardDefaults.cardColors(containerColor = colors.surfaceCard, contentColor = colors.textPrimary),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            HeadRow {
                 Text(
                     buildAnnotatedString {
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(title) }
@@ -62,13 +63,49 @@ internal fun DashCard(
                         }
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f).semantics { heading() },
+                    modifier = Modifier.semantics { heading() },
                 )
                 if (link != null) {
                     TextButton(onClick = { onOpenPage(link.path, link.pageTitle) }) { Text(link.text) }
                 }
             }
             content()
+        }
+    }
+}
+
+/** What a text button keeps free beside its words, Material's own content padding. */
+private val LINK_INSET = 12.dp
+
+/**
+ * [content] is a card's title and, on a card that has one, its link: the link at the far end, both
+ * centred on one line. Large letters can leave the title so little room that a word would break, or
+ * that it runs down the card in a narrow column. The link goes under the title when a word does not
+ * fit beside it, or when the head is shorter that way, its words starting where the title does.
+ */
+@Composable
+private fun HeadRow(content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val title = measurables[0]
+        val button = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val beside = (width - (button?.width ?: 0)).coerceAtLeast(0)
+        val under = button != null && (
+            title.minIntrinsicWidth(Constraints.Infinity) > beside ||
+                title.minIntrinsicHeight(width) + button.height < title.minIntrinsicHeight(beside)
+            )
+        val words = title.measure(Constraints.fixedWidth(if (under) width else beside))
+        if (under) {
+            layout(width, words.height + (button?.height ?: 0)) {
+                words.placeRelative(0, 0)
+                button?.placeRelative(-LINK_INSET.roundToPx(), words.height)
+            }
+        } else {
+            val height = maxOf(words.height, button?.height ?: 0)
+            layout(width, height) {
+                words.placeRelative(0, Alignment.CenterVertically.align(words.height, height))
+                button?.placeRelative(beside, Alignment.CenterVertically.align(button.height, height))
+            }
         }
     }
 }
