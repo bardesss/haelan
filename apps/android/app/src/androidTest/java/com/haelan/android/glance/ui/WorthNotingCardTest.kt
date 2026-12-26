@@ -121,30 +121,33 @@ class WorthNotingCardTest : DrawnScreen() {
         var glance by mutableStateOf(previewGlance)
         show("nl") { Page(glance) }
         await("OPVALLEND") { find("OPVALLEND") }
-        fun old(): Int {
-            val night = await("Afgelopen nacht") { nodes().firstOrNull { it.text?.startsWith("Afgelopen nacht") == true } }
-            val dayLine = await("the day line") { nodes().firstOrNull { it.text?.contains("20 augustus") == true } }
-            return dp(night.bounds().top - dayLine.bounds().bottom).toInt()
-        }
-        val withStrip = old()
-        instrumentation.runOnMainSync { glance = previewGlance.copy(worthNoting = emptyList()) }
-        await("a page without the strip") { nodes().takeIf { it.isNotEmpty() && find("OPVALLEND") == null } }
-        // The strip leaves the tree before the cards under it are read at their new place, so this
-        // waits for that place. The space between two things on the page, the card's own padding, and
-        // its title centred beside a 48dp link; a card left empty would add at least another 24dp.
-        val firstRead = old()
+        // The page as this test read it before: whatever Android remembers of it.
+        fun remembered(node: android.view.accessibility.AccessibilityNodeInfo? = instrumentation.uiAutomation.rootInActiveWindow): List<android.view.accessibility.AccessibilityNodeInfo> =
+            if (node == null) emptyList() else listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap { remembered(it) }
         fun log(what: String) = android.util.Log.i("HaelanGap", what)
-        val began = System.currentTimeMillis()
-        log("with strip $withStrip, first read $firstRead")
-        try {
-            val then = await("the first card's title right under the day line") { gapUnderDayLine()?.takeIf { it < 60 } }
-            log("then $then after ${System.currentTimeMillis() - began}ms")
-        } catch (e: AssertionError) {
-            log("never: anew ${gapUnderDayLine()}, as read ${old()}")
-            picture("gap-never")
-            nodes().filter { it.text != null }.take(12).forEach { log("${it.bounds()} refresh=${it.refresh()} ${it.bounds()} ${it.text}") }
-            throw e
+        fun gap(of: List<android.view.accessibility.AccessibilityNodeInfo>): Float? {
+            val night = of.firstOrNull { it.text?.startsWith("Afgelopen nacht") == true } ?: return null
+            val dayLine = of.firstOrNull { it.text?.contains("20 augustus") == true } ?: return null
+            return dp(night.bounds().top - dayLine.bounds().bottom)
         }
+        remembered()
+        instrumentation.runOnMainSync { glance = previewGlance.copy(worthNoting = emptyList()) }
+        val began = System.currentTimeMillis()
+        fun strip(of: List<android.view.accessibility.AccessibilityNodeInfo>) = of.isEmpty() || of.any { it.text?.toString() == "OPVALLEND" }
+        while (strip(remembered()) && System.currentTimeMillis() - began < 20_000) Thread.sleep(200)
+        val page = remembered()
+        log("OLD READING: strip ${strip(page)}, gap ${gap(page)} after ${System.currentTimeMillis() - began}ms")
+        if (strip(page)) {
+            val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            com.haelan.android.savePicture(shot, "gap-old-page")
+            // The strip's own heading is drawn or it is not: ask the app itself, on its own thread.
+            log("OLD PAGE of ${page.size} nodes, root anew ${page.first().refresh()}")
+        }
+        val fresh = nodes()
+        log("NEW READING: strip ${strip(fresh)}, gap ${gap(fresh)}, ${fresh.size} nodes")
+        if (strip(page)) log("OLD READING AGAIN: strip ${strip(remembered())}, gap ${gap(remembered())}")
+        await("a page without the strip") { nodes().takeIf { it.isNotEmpty() && find("OPVALLEND") == null } }
+        await("the first card's title right under the day line") { gapUnderDayLine()?.takeIf { it < 60 } }
         assertNull(find("ruim boven je gebruikelijke bereik"))
     }
 

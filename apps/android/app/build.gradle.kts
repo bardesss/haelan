@@ -170,7 +170,7 @@ android {
                     apiLevel = 33
                     systemImageSource = "aosp"
                 }
-                (2..7).forEach { n ->
+                (2..12).forEach { n ->
                     create("emulator$n") {
                         device = "Pixel 2"
                         apiLevel = 33
@@ -259,7 +259,7 @@ afterEvaluate {
 
 // Temporary: the same tests on seven fresh emulators, one after another.
 afterEvaluate {
-    val runs = listOf("emulator") + (2..7).map { "emulator$it" }
+    val runs = listOf("emulator") + (2..12).map { "emulator$it" }
     val results = layout.buildDirectory.dir("outputs/androidTest-results").get().asFile
     val say = tasks.register("sayWhatEachRunSaw") {
         doLast {
