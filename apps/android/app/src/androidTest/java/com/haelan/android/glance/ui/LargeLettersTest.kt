@@ -170,12 +170,12 @@ class LargeLettersTest : DrawnScreen() {
             val layout = drawn.layout
             for (line in 1 until layout.lineCount) {
                 val start = layout.getLineStart(line)
-                val broken = drawn.text[start - 1].isLetterOrDigit() && drawn.text[start].isLetterOrDigit()
+                val broken = drawn.text.getOrNull(start - 1)?.isLetterOrDigit() == true && drawn.text.getOrNull(start)?.isLetterOrDigit() == true
                 val hyphens = layout.layoutInput.style.hyphens == Hyphens.Auto
                 if (broken && !hyphens) add("\"${drawn.text}\" breaks before \"${drawn.text.substring(start)}\"")
             }
             if (layout.hasVisualOverflow || (0 until layout.lineCount).any(layout::isLineEllipsized)) add("\"${drawn.text}\" is cut off")
-            if (!drawn.scrolls && drawn.lines.last().bottom > height) add("\"${drawn.text}\" is off the screen, with nothing to scroll")
+            if (!drawn.scrolls && drawn.lines.any { it.bottom > height }) add("\"${drawn.text}\" is off the screen, with nothing to scroll")
         }
         for (i in texts.indices) for (j in i + 1 until texts.size) {
             val over = texts[i].lines.any { a -> texts[j].lines.any { b -> RectF(a).apply { inset(1f, 1f) }.intersect(b) } }
@@ -221,7 +221,7 @@ class LargeLettersTest : DrawnScreen() {
         val wrong = mutableListOf<String>()
         dark(true)
 
-        fun look(name: String, language: String, fontScale: Float, content: @Composable () -> Unit) {
+        fun read(name: String, language: String, fontScale: Float, content: @Composable () -> Unit) {
             show(language, fontScale, content)
             await("something to read") { onMain { windows().flatMap { it.texts() } }.ifEmpty { null } }
             instrumentation.uiAutomation.waitForIdle(500, 10_000)
@@ -230,7 +230,16 @@ class LargeLettersTest : DrawnScreen() {
                 .map { "$name $fontScale $language: $it" }
             var page = 1
             do picture("large-letters-$name-$fontScale-$language-${page++}") while (scrollOn())
-            instrumentation.runOnMainSync { checkNotNull(activity).finish() }
+        }
+
+        /** One page that cannot be read is one more fault, and the others are still looked at. */
+        fun look(name: String, language: String, fontScale: Float, content: @Composable () -> Unit) {
+            try {
+                read(name, language, fontScale, content)
+            } catch (e: Throwable) {
+                wrong += "$name $fontScale $language cannot be read: ${e.stackTraceToString().lines().take(12).joinToString("\n")}"
+            }
+            instrumentation.runOnMainSync { activity?.finish() }
             instrumentation.waitForIdleSync()
         }
 
