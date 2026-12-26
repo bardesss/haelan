@@ -866,7 +866,7 @@ try {
       check(rows.length === (all ? ALL_WORTH_NOTING.length : notingDay.items), `${where} has ${rows.length} items`)
       for (const row of rows) check(row.fits, `${where}: "${row.text}" does not fit its place`)
       if (width <= PHONE.width) for (const row of rows) check(row.height >= TOUCH_MIN, `${where}: "${row.text}" is ${row.height}px high, below ${TOUCH_MIN}px`)
-      if (width === 1280 && !all) check(sameLine, `${where}: the item is not beside its label`)
+      if (width > PHONE.width) check(sameLine, `${where}: the items are not beside their label`)
     } finally {
       await context.close()
     }

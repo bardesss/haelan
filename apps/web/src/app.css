@@ -1230,9 +1230,10 @@ h2.label { margin: 0; }
 .dash-mini-note.worse, .dash-mini-note.is-out { color: var(--negative); }
 .dash-caption { margin: var(--space-1) 0 0; font-size: var(--font-size-micro); color: var(--text-faint); }
 
-/* WorthNotingStrip.tsx: the label and the items on one line, wrapping if they must. No tone: it does
+/* WorthNotingStrip.tsx: the label, and beside it the items on one line, wrapping if they must. No tone: it does
    not say whether what stands out is good. */
-.card:has(> .worth-noting) { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-5); }
+.card:has(> .worth-noting) { display: flex; align-items: baseline; gap: var(--space-5); }
+.card:has(> .worth-noting) > .label { flex: none; }
 .worth-noting { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--font-size-xs); }
 .worth-noting-link { display: block; border-radius: var(--radius-sm); color: var(--text-muted); text-decoration: none; }
 .worth-noting-link strong { color: var(--text-primary); font-weight: var(--weight-semibold); }
