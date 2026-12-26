@@ -49,11 +49,12 @@ to that layer rather than defining inputs a second time beside a screen.
 
 `src/routes.tsx` lists every page and its address, and the component for each is in `src/pages/`:
 
-- the ten in the menu: Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight,
-  Nutrition and Logbook. The menu leaves out Nutrition for somebody who has never logged food or drink,
-  or who switched both off.
+- the ten in the menu, in three groups: Dashboard, Sleep, Recovery and Activity; Health, Body age, Weight
+  and Nutrition; Logbook and Records. The menu leaves out Nutrition for somebody who has never logged food
+  or drink, or who switched both off. On a phone the first four are a bar along the bottom, and the rest is
+  behind More.
 - one night (`/sleep/night/:localDate`) and one workout (`/activity/:sessionId`)
-- Settings, with pages of its own for sync, sources, corrections and AI access
+- Settings, at the foot of the menu, with pages of its own for sync, sources, corrections and AI access
 
 [`docs/pages.md`](../../docs/pages.md) says what each one shows. The signed-in pages sit in
 `src/Shell.tsx`, which also decides between them, the sign-in screen, an invite and the wizard.
