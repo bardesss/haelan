@@ -4,14 +4,9 @@ import android.app.Instrumentation
 import android.app.LocaleManager
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Rect
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
-import android.text.StaticLayout
-import android.text.TextPaint
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,12 +18,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import com.haelan.android.FailurePicture
 import com.haelan.android.RationaleActivity
+import com.haelan.android.savePicture
 import org.junit.After
 import org.junit.Rule
-import org.junit.rules.TestWatcher
-import org.junit.runner.Description
-import java.io.File
 import java.util.Locale
 
 /**
@@ -41,24 +35,8 @@ abstract class DrawnScreen {
     protected var activity: ComponentActivity? = null
         private set
 
-    /** CI's log keeps a failed test's name and message to itself and uploads only pictures, so they are one. */
     @get:Rule
-    val failures = object : TestWatcher() {
-        override fun failed(e: Throwable, description: Description) {
-            val trace = e.stackTraceToString().lines().take(80).joinToString("\n") { it.take(400) }
-            save(written("${description.methodName}\n$trace"), "failed-${description.testClass.simpleName}-${description.methodName}")
-        }
-    }
-
-    /** [text] in black on white. */
-    private fun written(text: String): Bitmap {
-        val paint = TextPaint().apply { textSize = 22f }
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 1500).build()
-        return Bitmap.createBitmap(1500, layout.height, Bitmap.Config.ARGB_8888).also {
-            it.eraseColor(Color.WHITE)
-            layout.draw(Canvas(it))
-        }
-    }
+    val failures = FailurePicture()
 
     @After
     fun close() {
@@ -147,7 +125,7 @@ abstract class DrawnScreen {
 
     protected fun dp(pixels: Int) = pixels / instrumentation.targetContext.resources.displayMetrics.density
 
-    /** The whole screen as it is drawn, saved as [save] does. */
+    /** The whole screen as it is drawn, saved as [savePicture] does. */
     protected fun picture(name: String) {
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
         fun shot() = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "no picture of $name" }
@@ -156,16 +134,9 @@ abstract class DrawnScreen {
         repeat(10) {
             Thread.sleep(150)
             val next = shot()
-            if (next.sameAs(last)) return save(next, name)
+            if (next.sameAs(last)) return savePicture(next, name)
             last = next
         }
-        save(last, name)
-    }
-
-    /** [image] in the folder Gradle copies off the emulator; run any other way it saves nothing. */
-    protected fun save(image: Bitmap, name: String) {
-        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        File(folder).mkdirs()
-        File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        savePicture(last, name)
     }
 }
