@@ -89,13 +89,14 @@ export function Shell() {
   }, [moved])
 
   // Ahead of every other branch, including the isPending guard below: the join screen depends on
-  // the token in the URL, never on the session, so there is no reason to wait for the session
-  // query to settle, or to fall through to the sign-in or wizard screens further down, before
-  // showing it. Joining goes on in the wizard, at the choice of where the data comes from.
+  // the token in the URL, so there is no reason to wait for the session query to settle, or to
+  // fall through to the sign-in or wizard screens further down, before showing it. Only that a link
+  // is closed waits for the session, in RedeemInvite. Joining goes on in the wizard, at the choice of where the data comes from.
   if (inviteToken !== null && !signedIn) {
     return (
       <RedeemInvite
         token={inviteToken}
+        sessionKnown={session.isFetched}
         onJoined={() => {
           // Whatever was read or picked in this tab so far was not by this person.
           forgetPicks()

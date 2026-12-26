@@ -19,6 +19,7 @@
     "passwordHint": "At least 8 characters",
     "goneTitle": "This link no longer works",
     "gone": "It was used already, withdrawn, or too old. Ask whoever runs this server for a new one.",
+    "maybeJoined": "Your account may have been made already. Try signing in with the username and password you just chose. If that does not work, ask whoever runs this server for a new link.",
     "haveAccount": "I already have an account",
     "notReadyTitle": "This server is not ready yet",
     "notReady": "Whoever runs it has to finish setting it up first. Your link has not been used."

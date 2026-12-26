@@ -23,10 +23,16 @@ function closedBy(error: unknown): 'gone' | 'notReady' | null {
 }
 
 /**
- * The page a one-time invite link opens: step 1 of the setup of one person. It asks nothing about the
- * session, because whoever holds this link has no account yet. What comes after it is the wizard's.
+ * The page a one-time invite link opens: step 1 of the setup of one person. It shows without
+ * waiting for the session, because whoever holds this link has no account yet. What comes after it is
+ * the wizard's.
  */
-export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () => void }) {
+export function RedeemInvite({ token, sessionKnown, onJoined }: {
+  token: string
+  /** Whether somebody is signed in has been answered, or could not be. */
+  sessionKnown: boolean
+  onJoined: () => void
+}) {
   const { t } = useTranslation()
   const say = useRefusal()
   const url = `/api/invite/${encodeURIComponent(token)}`
@@ -39,16 +45,22 @@ export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () 
   const passwordField = useRef<HTMLInputElement>(null)
 
   const queryClient = useQueryClient()
+  const inviteKey = ['invite', token]
+  // Joining was tried here and no answer came, or the server broke off, so the account may be there
+  // all the same.
+  const unanswered = useRef(false)
   // A closed link is an answer and not a failure, so that it is still known on Back.
   const invite = useQuery({
-    queryKey: ['invite', token], retry: false,
+    queryKey: inviteKey, retry: false,
     queryFn: async () => {
       try {
         return await apiGet<{ displayName: string }>(url)
       } catch (error) {
         const closed = closedBy(error)
         if (closed === null) throw error
-        return closed
+        // What is known from joining here says more than the server can.
+        const maybe = unanswered.current || queryClient.getQueryData(inviteKey) === 'maybeJoined'
+        return closed === 'gone' && maybe ? 'maybeJoined' : closed
       }
     },
   })
@@ -69,14 +81,29 @@ export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () 
       onJoined()
     } catch (error) {
       const closed = closedBy(error)
-      if (closed !== null) queryClient.setQueryData(['invite', token], closed)
-      else setRefusal(error instanceof ApiError && error.code !== null ? say(error)! : t('signIn.unreachable'))
+      if (closed !== null) queryClient.setQueryData(inviteKey, closed === 'gone' && unanswered.current ? 'maybeJoined' : closed)
+      else {
+        // A 400 is about what was filled in, so the link was still good. Any other refusal says
+        // nothing about an earlier press.
+        if (!(error instanceof ApiError) || error.code === null || (error.status ?? 500) >= 500) unanswered.current = true
+        else if (error.status === 400) unanswered.current = false
+        setRefusal(error instanceof ApiError && error.code !== null ? say(error)! : t('signIn.unreachable'))
+      }
       under.current = false
       setBusy(false)
     }
   }
 
+  if (invite.data === 'maybeJoined') {
+    return (
+      <EntryPage title={t('invite.goneTitle')} intro={t('invite.maybeJoined')}>
+        <div className="form-actions"><Link to="/" className="button">{t('signIn.title')}</Link></div>
+      </EntryPage>
+    )
+  }
   if (invite.data === 'gone') {
+    // Somebody signed in goes to the dashboard, and would read this first about the link they used.
+    if (!sessionKnown) return null
     return (
       <EntryPage title={t('invite.goneTitle')} intro={t('invite.gone')}>
         <div className="form-actions"><Link to="/" className="button">{t('invite.haveAccount')}</Link></div>

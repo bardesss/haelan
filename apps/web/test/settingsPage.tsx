@@ -59,7 +59,8 @@ export function yourData(personId: string): Record<string, Answer> {
   }
 }
 
-export interface Refusal { refuse: string, status?: number, kind?: string, code?: string }
+/** `code: null` is an answer of something in front of the server, which gives none. */
+export interface Refusal { refuse: string, status?: number, kind?: string, code?: string | null }
 type Answer = unknown | ((body: Record<string, unknown> | undefined) => unknown)
 
 /** What the server answers, by "GET /api/members". A function can change another answer. */
