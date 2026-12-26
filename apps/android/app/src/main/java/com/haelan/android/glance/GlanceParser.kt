@@ -101,6 +101,9 @@ object GlanceParser {
         restingHeartRate = figure(node.obj("restingHeartRate")),
         hrv = figure(node.obj("hrv")),
         respiratoryRate = node.nullableObj("respiratoryRate")?.let(::figure),
+        // Absent from a server that predates them, as `judged` is.
+        indexStanding = if (node.has("indexStanding")) node.nullableEnum("indexStanding", STANDINGS) else null,
+        indexJudged = if (node.has("indexJudged")) node.nullableEnum("indexJudged", JUDGEMENTS) else null,
     )
 
     private fun day(node: Node): GlanceDay {

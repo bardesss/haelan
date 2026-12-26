@@ -108,6 +108,9 @@ data class GlanceRecovery(
     val restingHeartRate: GlanceFigure,
     val hrv: GlanceFigure,
     val respiratoryRate: GlanceFigure?,
+    /** The index against the usual every index is read by; null without one, and from an older server. */
+    val indexStanding: GlanceStanding? = null,
+    val indexJudged: GlanceJudgement? = null,
 )
 
 /** Today's steps against the usual count by this minute of the day. */
