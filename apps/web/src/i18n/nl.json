@@ -464,8 +464,8 @@
       "allYears": {
         "label": "Alle jaren",
         "caption": "elk punt: het gemiddelde van een maand",
-        "highest": "Hoogste afgeronde maand: {{weight}} in {{month}}",
-        "lowest": "Laagste afgeronde maand: {{weight}} in {{month}}",
+        "highest": "Hoogste hele maand: {{weight}} in {{month}}",
+        "lowest": "Laagste hele maand: {{weight}} in {{month}}",
         "columns": {
           "month": "Maand",
           "average": "Gemiddelde",

@@ -158,8 +158,9 @@ describe('the sparkline tooltip', () => {
 // than a sentence or a week's dates: left to itself it flips to the far side of the finger and off the screen.
 describe('where a tooltip goes', () => {
   // A 160px strip whose left edge is 40px into a 375px screen, and a tooltip 180px wide.
-  const at = (x: number, o: { left?: number, screen?: number, chart?: number } = {}) => onScreenPosition({
+  const at = (x: number, o: { left?: number, screen?: number, chart?: number, top?: number, height?: number } = {}) => onScreenPosition({
     point: [x, 15], content: [180, 90], view: [o.chart ?? 160, 30], chartLeft: o.left ?? 40, screenWidth: o.screen ?? 375,
+    chartTop: o.top ?? 300, screenHeight: o.height ?? 667,
   })
 
   it('keeps the whole tooltip on the screen, on either side', () => {
@@ -168,6 +169,22 @@ describe('where a tooltip goes', () => {
       expect(left + offset).toBeGreaterThanOrEqual(0)
       expect(left + offset + 180).toBeLessThanOrEqual(375)
     }
+  })
+
+  // The tooltip is 90px high, the pointer 15px into the chart, with a 20px gap between the two.
+  it('goes to the other side of the pointer when it would leave the screen at the top or the bottom', () => {
+    expect(at(10, { top: 95 })[1]).toBe(-95)
+    expect(at(10, { top: 94 })[1]).toBe(35)
+    const tall = (chartTop: number) => onScreenPosition({
+      point: [10, 15], content: [180, 90], view: [160, 200], chartLeft: 40, screenWidth: 375, chartTop, screenHeight: 667,
+    })[1]
+    expect(tall(542)).toBe(35)
+    expect(tall(543)).toBe(-95)
+  })
+
+  it('moves just enough to stay on the screen when neither side has room, and keeps its top when it is taller', () => {
+    expect(at(10, { top: 60, height: 160 })[1]).toBe(-60)
+    expect(at(10, { top: 60, height: 80 })[1]).toBe(-60)
   })
 
   it('goes where echarts puts any other tooltip when there is room', () => {

@@ -849,7 +849,7 @@ describe('all years', () => {
       .toEqual(['Highest finished month: 85.6 kg in Nov 2026', 'Lowest finished month: 84.2 kg in Mar 2025'])
     await page({ period: weightPeriod({ lowest: null }) }, URL_OF.month, 'nl')
     expect([...cardFor('Alle jaren')!.querySelectorAll('.workout-hero-line')].map((line) => seen(line.textContent)))
-      .toEqual(['Hoogste afgeronde maand: 85,6 kg in nov 2026'])
+      .toEqual(['Hoogste hele maand: 85,6 kg in nov 2026'])
   })
 
   it('hides all years under 3 months with readings', async () => {
