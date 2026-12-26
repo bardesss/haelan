@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { INVITE_TTL_MS, USER_HORIZON_CHOICES } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -44,6 +45,20 @@ const resetPassword = (token: string | null, accountId: string) => h.app.inject(
 
 const revoke = (token: string | null, id: string) => h.app.inject({
   method: 'DELETE', url: `/api/members/invites/${id}`, headers: authHeader(token),
+})
+
+const inviteAgain = (token: string | null, personId: string) => h.app.inject({
+  method: 'POST', url: `/api/members/people/${personId}/invite`, headers: authHeader(token),
+})
+
+const removePerson = (token: string | null, personId: string) => h.app.inject({
+  method: 'DELETE', url: `/api/members/people/${personId}`, headers: authHeader(token),
+})
+
+const peek = (inviteToken: string) => h.app.inject({ method: 'GET', url: `/api/invite/${inviteToken}` })
+
+const redeem = (inviteToken: string, username: string) => h.app.inject({
+  method: 'POST', url: `/api/invite/${inviteToken}`, payload: { username, password: PASSWORD },
 })
 
 const login = (username: string, password: string) => h.app.inject({
@@ -122,6 +137,8 @@ describe('every route requires a session and an admin', () => {
     { name: 'POST /api/members/:accountId/enable', send: (token) => enable(token, 'a-nonexistent') },
     { name: 'POST /api/members/:accountId/password', send: (token) => resetPassword(token, 'a-nonexistent') },
     { name: 'DELETE /api/members/invites/:id', send: (token) => revoke(token, 'invite-nonexistent') },
+    { name: 'POST /api/members/people/:personId/invite', send: (token) => inviteAgain(token, 'p-nonexistent') },
+    { name: 'DELETE /api/members/people/:personId', send: (token) => removePerson(token, 'p-nonexistent') },
   ]
 
   it.each(cases)('$name answers unauthorized with no session', async ({ send }) => {
@@ -231,5 +248,172 @@ describe('DELETE /api/members/invites/:id', () => {
     const response = await revoke(adminToken, 'no-such-invite')
     expect(response.statusCode).toBe(404)
     expect(response.json().error.kind).toBe('not_found')
+  })
+})
+
+// Somebody whose invite ran out or was withdrawn: invited again, or taken off the list.
+describe('a person whose invite is no longer live', () => {
+  let bob: { personId: string, inviteId: string, token: string, expiresAtMs: number }
+
+  const rowOf = async (personId: string) => (await list(adminToken)).json().items
+    .find((m: { personId: string }) => m.personId === personId)
+
+  // Withdrawn rather than expired unless a test says otherwise: moving the clock a week on would
+  // end the admin's own session as well.
+  beforeEach(async () => {
+    bob = (await invite(adminToken, 'Bob')).json()
+    await revoke(adminToken, bob.inviteId)
+  })
+
+  describe('POST /api/members/people/:personId/invite', () => {
+    it('answers what POST /api/members answers, for the same person', async () => {
+      h.clock.nowMs += 1000
+      const response = await inviteAgain(adminToken, bob.personId)
+      expect(response.statusCode).toBe(200)
+      const again = response.json()
+      expect(again).toEqual({
+        personId: bob.personId, inviteId: expect.any(String),
+        token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), expiresAtMs: h.clock.nowMs + INVITE_TTL_MS,
+      })
+      expect(again.inviteId).not.toBe(bob.inviteId)
+
+      const items = (await list(adminToken)).json().items
+      expect(items.filter((m: { displayName: string }) => m.displayName === 'Bob')).toEqual([
+        expect.objectContaining({ personId: bob.personId, state: 'invited', inviteId: again.inviteId }),
+      ])
+    })
+
+    it('leaves the old token dead and makes the new one usable', async () => {
+      const again = (await inviteAgain(adminToken, bob.personId)).json()
+      expect((await peek(bob.token)).statusCode).toBe(404)
+      expect((await redeem(bob.token, 'bob')).statusCode).toBe(404)
+      const redeemed = await redeem(again.token, 'bob')
+      expect(redeemed.statusCode).toBe(201)
+      expect(redeemed.json()).toEqual({ personId: bob.personId, username: 'bob' })
+      expect(await rowOf(bob.personId)).toMatchObject({ state: 'active' })
+    })
+
+    it('replaces an invite that is still live', async () => {
+      const second = (await inviteAgain(adminToken, bob.personId)).json()
+      const third = (await inviteAgain(adminToken, bob.personId)).json()
+      expect((await peek(second.token)).statusCode).toBe(404)
+      expect((await peek(third.token)).statusCode).toBe(200)
+    })
+
+    it('works for an invite that expired', async () => {
+      h.clock.nowMs += INVITE_TTL_MS + 1
+      const freshAdmin = await h.signIn()
+      const response = await inviteAgain(freshAdmin, bob.personId)
+      expect(response.statusCode).toBe(200)
+      expect((await peek(response.json().token)).statusCode).toBe(200)
+    })
+  })
+
+  describe('DELETE /api/members/people/:personId', () => {
+    it('takes the person off the list and leaves everybody else', async () => {
+      const carol = (await invite(adminToken, 'Carol')).json()
+      const response = await removePerson(adminToken, bob.personId)
+      expect(response.statusCode).toBe(204)
+      expect(response.body).toBe('')
+      expect((await list(adminToken)).json().items.map((m: { personId: string }) => m.personId).sort())
+        .toEqual(['p1', carol.personId].sort())
+      expect((await peek(carol.token)).statusCode).toBe(200)
+      // A second removal finds nobody.
+      expect((await removePerson(adminToken, bob.personId)).statusCode).toBe(404)
+    })
+
+    it('refuses while an invite is live, until it is withdrawn', async () => {
+      const again = (await inviteAgain(adminToken, bob.personId)).json()
+      const response = await removePerson(adminToken, bob.personId)
+      expect(response.statusCode).toBe(409)
+      expect(response.json().error).toMatchObject({ kind: 'conflict', code: 'invite_live' })
+      expect((await peek(again.token)).statusCode).toBe(200)
+
+      await revoke(adminToken, again.inviteId)
+      expect((await removePerson(adminToken, bob.personId)).statusCode).toBe(204)
+    })
+
+    // Through the real route, because the rows it leaves behind for an invited person are the point.
+    it('still removes somebody after the backfill horizon was raised', async () => {
+      const raised = await h.app.inject({
+        method: 'PUT', url: '/api/settings/backfill-horizon', headers: authHeader(adminToken),
+        payload: { days: Math.max(...USER_HORIZON_CHOICES) },
+      })
+      expect(raised.statusCode).toBe(200)
+      const rows = h.app.haelan.instance.db.$client
+        .prepare('select count(*) as n from sync_state where person_id = ?').get(bob.personId) as { n: number }
+      expect(rows.n).toBeGreaterThan(0)
+      expect((await removePerson(adminToken, bob.personId)).statusCode).toBe(204)
+    })
+
+    it('refuses a person with anything stored, and keeps it', async () => {
+      h.app.haelan.instance.notes.put({
+        personId: bob.personId, localDate: '2026-02-01', body: 'kept', nowMs: h.clock.nowMs,
+      })
+      const response = await removePerson(adminToken, bob.personId)
+      expect(response.statusCode).toBe(409)
+      expect(response.json().error).toMatchObject({ kind: 'conflict', code: 'person_has_data' })
+      expect(await rowOf(bob.personId)).toMatchObject({ state: 'expired' })
+    })
+  })
+
+  const both = [
+    { name: 'inviting again', send: (personId: string) => inviteAgain(adminToken, personId) },
+    { name: 'removing', send: (personId: string) => removePerson(adminToken, personId) },
+  ]
+
+  it.each(both)('$name refuses a person with an account, suspended or not', async ({ send }) => {
+    const { personId, accountId } = await h.addPerson({ id: 'p-dave', displayName: 'Dave', username: 'dave' })
+    const active = await send(personId)
+    expect(active.statusCode).toBe(409)
+    expect(active.json().error).toMatchObject({ kind: 'conflict', code: 'has_account' })
+
+    await disable(adminToken, accountId)
+    const suspended = await send(personId)
+    expect(suspended.statusCode).toBe(409)
+    expect(suspended.json().error.code).toBe('has_account')
+    expect(await rowOf(personId)).toMatchObject({ state: 'disabled', inviteId: null })
+  })
+
+  it.each(both)('$name refuses the caller', async ({ send }) => {
+    const response = await send('p1')
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error.kind).toBe('config')
+    expect(await rowOf('p1')).toMatchObject({ state: 'active' })
+  })
+
+  it.each(both)('$name refuses an unknown id', async ({ send }) => {
+    const response = await send('no-such-person')
+    expect(response.statusCode).toBe(404)
+    expect(response.json().error).toMatchObject({ kind: 'not_found', code: 'no_such_person' })
+  })
+
+  // Redeeming claims the invite, then hashes the password, then writes the account. The request
+  // is held at the hash here, which is the one moment the person has neither a live invite nor an
+  // account and so looks exactly like somebody who may be removed.
+  it.each(both)('$name loses to an invite being redeemed at that moment', async ({ send }) => {
+    const again = (await inviteAgain(adminToken, bob.personId)).json()
+    const { accounts } = h.app.haelan.stores
+    const create = accounts.create.bind(accounts)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    let reached = () => {}
+    const claimed = new Promise<void>((resolve) => { reached = resolve })
+    const spy = vi.spyOn(accounts, 'create').mockImplementation(async (input) => {
+      reached()
+      await held
+      return create(input)
+    })
+    try {
+      // then(), because inject does not send until something waits for it.
+      const redeeming = redeem(again.token, 'bob').then((response) => response)
+      await claimed
+      const response = await send(bob.personId)
+      expect(response.statusCode).toBe(409)
+      expect(response.json().error).toMatchObject({ kind: 'conflict', code: 'invite_redeemed' })
+      release()
+      expect((await redeeming).statusCode).toBe(201)
+    } finally { release(); spy.mockRestore() }
+    expect(await rowOf(bob.personId)).toMatchObject({ state: 'active', username: 'bob' })
   })
 })
