@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +53,9 @@ import java.net.URLEncoder
 /** Where the title starts beside the arrow back: under it stands when the activity was. */
 private val UNDER_TITLE = 44.dp
 
+/** The arrow is taller than the title, which leaves this much too much room between the title and that line. */
+private val CLOSER = 8.dp
+
 private fun workoutKey(sessionId: String) = PageKey("workout/" + URLEncoder.encode(sessionId, "UTF-8").replace("+", "%20"))
 
 /** One activity: where it went, how it compares with the ones before it, and its heart rate. */
@@ -69,7 +73,7 @@ fun WorkoutScreen(route: AppRoute.Workout, context: PageContext) {
             above = {
                 if (page != null) {
                     Text(
-                        words.moment(page), Modifier.padding(start = UNDER_TITLE),
+                        words.moment(page), Modifier.padding(start = UNDER_TITLE).offset(y = -CLOSER),
                         style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted),
                     )
                 }

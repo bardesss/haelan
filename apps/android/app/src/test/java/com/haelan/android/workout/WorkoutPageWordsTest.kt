@@ -114,5 +114,8 @@ class WorkoutPageWordsTest {
         assertEquals("0:00" to "36:00", english.ends(walk.times!!))
         assertEquals("Matig 21 min", "${dutch.zoneName(Zone.MODERATE)} ${dutch.minutes(21.0)}".plain())
         assertNull(english.highest(WorkoutPage.parse(answer("first"))))
+        val sauna = WorkoutPage.parse(answer("sauna"))
+        assertEquals(listOf("Heart rate 98 bpm", "Highest 103 bpm"), english.leads(sauna))
+        assertNull("said once", english.highest(sauna))
     }
 }

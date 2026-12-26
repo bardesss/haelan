@@ -59,9 +59,9 @@ class WorkoutPageWords(private val words: Strings, private val locale: Locale) {
         }?.replaceFirstChar { it.titlecase(locale) }
     }
 
-    /** "highest 121 bpm". */
+    /** "highest 121 bpm", unless it is one of the four already. */
     fun highest(page: WorkoutPage): String? =
-        page.highestHeartRate?.let(::text)?.let { t("workout_highest", "value" to it.toString()) }
+        page.highestHeartRate?.takeIf { page.lead.none { it.key == "highestHeartRate" } }?.let(::text)?.let { t("workout_highest", "value" to it.toString()) }
 
     fun zoneName(zone: Zone): String = t("workout_zone_${zone.name.lowercase(Locale.ROOT)}")
 
