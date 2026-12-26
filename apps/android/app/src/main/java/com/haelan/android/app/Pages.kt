@@ -63,17 +63,22 @@ class PageContext(
  * ones first and asked for again whenever the app comes back to the front. A server that does not
  * have the page yet gets the website's page instead, which it does have. A page that draws its own
  * title around this gives [tooOld], to make way for that page as a whole.
+ *
+ * Without a connection a [page] for today that was not opened yet today shows an earlier day's
+ * figures. So a page takes the day it names from the answer, and one that puts two answers together
+ * passes [older] false for the one that would then be of another day.
  */
 @Composable
 fun <T> PageContext.Figures(
     page: PageKey,
     parse: (String) -> T,
     tooOld: @Composable () -> Unit = website,
+    older: Boolean = true,
     content: @Composable (PageState<T>) -> Unit,
 ) {
     key(loader, page) {
         // Remembered, since the loader itself does not hold on to it.
-        val figures = remember { loader.open(page, parse) }
+        val figures = remember { loader.open(page, older, parse) }
         val state by figures.collectAsStateWithLifecycle()
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(Unit) {

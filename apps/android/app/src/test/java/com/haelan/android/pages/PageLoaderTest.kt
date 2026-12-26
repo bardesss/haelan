@@ -460,6 +460,117 @@ class PageLoaderTest {
         assertEquals(PageKey("night/2026-09-07"), loader.keyForToday(lastNight))
     }
 
+    private val yesterday = PageKey("weight/period?range=30days&anchor=2026-09-05")
+    private val weight = PageKey("weight/period?range=30days&anchor=2026-09-06")
+
+    /** The loader hears from the server that it is 6 September. */
+    private fun todayIsThe6th() {
+        server.answer("glance", """{"today":"2026-09-06"}""")
+        loader.open(PageKey.GLANCE) { it }
+    }
+
+    @Test
+    fun `a page not opened yet today shows yesterday's without a connection, and says of when`() {
+        storedEarlier(PageKey("weight/period?range=30days&anchor=2026-08-20"), """{"v":"older still"}""")
+        storedEarlier(yesterday, """{"v":"yesterday"}""")
+        // Of another span, and of a day after today: neither is this page.
+        storedEarlier(PageKey("weight/period?range=90days&anchor=2026-09-05"), """{"v":"another span"}""")
+        storedEarlier(PageKey("weight/period?range=30days&anchor=2026-09-07"), """{"v":"tomorrow"}""")
+        var whileAsking: PageState<String>? = null
+        lateinit var page: StateFlow<PageState<String>>
+        val queue = QueueDispatcher()
+        server.unreachable(weight.path)
+        server.onAsk = { if (it == weight.path) whileAsking = page.value }
+        val slow = loader(queue)
+        server.answer("glance", """{"today":"2026-09-06"}""")
+        slow.open(PageKey.GLANCE) { it }
+        queue.runFirst()
+        page = slow.open(weight, ::v)
+        queue.runFirst()
+
+        assertNull("not before it is known that there is no connection", whileAsking?.value)
+        assertEquals(PageState("yesterday", 100L, reachable = false, loading = false, problem = null), page.value)
+        assertNull("it is not today's page", store.load(owner, weight))
+    }
+
+    @Test
+    fun `yesterday's figures make way for today's, whose ETag they never send`() = runBlocking {
+        storedEarlier(yesterday, """{"v":"yesterday"}""")
+        todayIsThe6th()
+        server.unreachable(weight.path)
+        val page = loader.open(weight, ::v)
+        assertEquals("yesterday", page.value.value)
+
+        server.answer(weight.path, body, "\"v2\"")
+        loader.refresh(weight)
+        assertEquals(PageState("fresh", 500L, reachable = true, loading = false, problem = null), page.value)
+        assertEquals(listOf(null, null), server.asked.filter { it.path == weight.path }.map { it.etag })
+        assertEquals("""{"v":"yesterday"}""", store.load(owner, yesterday)?.json)
+
+        server.unreachable(weight.path)
+        loader.refresh(weight)
+        assertEquals("fresh", page.value.value)
+    }
+
+    @Test
+    fun `yesterday's figures do not stay under what the server says about today`() = runBlocking {
+        storedEarlier(yesterday, """{"v":"yesterday"}""")
+        todayIsThe6th()
+        val answers = listOf<Pair<Problem, () -> Unit>>(
+            Problem.ServerTooOld to { server.refuse(weight.path, 400, errorBody("bad_range")) },
+            Problem.ServerTooOld to { server.answer(weight.path, "{}") },
+            Problem.Nothing to { server.refuse(weight.path, 404, errorBody("no_such_page")) },
+        )
+        for ((problem, answer) in answers) {
+            server.unreachable(weight.path)
+            val page = loader.open(weight, ::v)
+            assertEquals("yesterday", page.value.value)
+            answer()
+            loader.refresh(weight)
+            assertEquals(PageState<String>(null, null, reachable = true, loading = false, problem = problem), page.value)
+        }
+    }
+
+    @Test
+    fun `a past day somebody chose is never another day`() {
+        storedEarlier(PageKey("night/2026-09-03"))
+        todayIsThe6th()
+        val chosen = PageKey("night/2026-09-04")
+        server.unreachable(chosen.path)
+        assertEquals(PageState<String>(null, null, reachable = false, loading = false, problem = null), loader.open(chosen, ::v).value)
+    }
+
+    @Test
+    fun `a part that stands beside today's figures is not yesterday's`() {
+        storedEarlier(PageKey("activity/day/2026-09-05"))
+        todayIsThe6th()
+        val day = PageKey("activity/day/2026-09-06")
+        server.unreachable(day.path)
+        assertNull(loader.open(day, older = false, ::v).value.value)
+        server.unreachable(day.path)
+        assertEquals("stored", loader.open(day, ::v).value.value)
+    }
+
+    @Test
+    fun `before the server has named today no day is taken for one before it`() {
+        storedEarlier(yesterday)
+        server.unreachable(weight.path)
+        assertNull(loader.open(weight, ::v).value.value)
+    }
+
+    @Test
+    fun `the days before today, the last one first, and only of a page that asks for today`() {
+        val today = "2026-03-01"
+        assertEquals(
+            listOf("night/2026-02-28", "night/2026-02-27"),
+            PageKey("night/$today").before(today).take(2).map { it.path }.toList(),
+        )
+        assertEquals(31, PageKey("night/$today").before(today).count())
+        for (path in listOf("glance", "body-age", "night/2026-02-28", "glance/calendar?month=2026-03")) {
+            assertEquals(path, 0, PageKey(path).before(today).count())
+        }
+    }
+
     @Test
     fun `nothing about the page or its figures reaches the log`() {
         server.onAsk = { throw IllegalStateException("resting heart rate 58 on 2026-09-06") }

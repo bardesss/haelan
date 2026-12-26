@@ -173,6 +173,8 @@ jobs:
         if: failure()
         run: |
           find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -hE -B1 -A20 '<failure' {} + | cut -c1-2000
+          # Of a crash the results only say that there was one; its stack is in the phone's own log.
+          find app/build/outputs/androidTest-results -name 'logcat*.txt' -exec grep -hE -A30 'FATAL EXCEPTION' {} + | cut -c1-500 | head -200
 
       # What a test saved with takeScreenshot, for whoever reviews a change to a screen.
       - name: Upload the pictures the tests took

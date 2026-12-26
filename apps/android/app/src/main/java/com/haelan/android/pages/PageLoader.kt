@@ -62,6 +62,11 @@ data class PageState<T>(
  * Only a kind of failure is ever logged. A key holds a date and an exception's message can hold a
  * figure, so neither goes to the log.
  *
+ * A page that asks for today has nothing stored on the first opening of a day. Without a connection
+ * it then shows the newest copy of an earlier day, which [PageState.reachable] and
+ * [PageState.fetchedAtMs] tell apart. That copy is never taken for today's: its ETag is not sent,
+ * and an answer about today, whatever it is, takes its place.
+ *
  * [open] and [close] may be called from any thread. The reads block, so [dispatcher] is IO.
  */
 class PageLoader(
@@ -119,18 +124,27 @@ class PageLoader(
 
     /** A body one view has parsed, ready to draw. */
     private fun interface Drawing {
-        fun draw(fetchedAtMs: Long, status: Status)
+        /** [older] when the body is an earlier day's, standing in for the page. */
+        fun draw(fetchedAtMs: Long, status: Status, older: Boolean)
     }
 
     /**
      * One [open]: how it reads the body, and the state it draws. The state is held weakly, so a page
      * the person has left costs nothing once its screen lets go of it.
      */
-    private class View<T>(private val parse: (String) -> T, state: MutableStateFlow<PageState<T>>) {
+    private class View<T>(private val parse: (String) -> T, state: MutableStateFlow<PageState<T>>, val takesOlder: Boolean) {
         private val state = WeakReference(state)
 
+        /** What is drawn is an earlier day's; guarded by [lock]. */
+        private var older = false
+
         val alive get() = state.get() != null
-        val blank get() = state.get()?.value?.value == null
+
+        /** Nothing of this page itself is drawn. */
+        val blank get() = older || state.get()?.value?.value == null
+
+        /** Has nothing to show, and no word from the server why. */
+        val wantsEarlier get() = takesOlder && alive && blank && status?.problem == null
         val status get() = state.get()?.value?.let { Status(it.reachable, it.loading, it.problem) }
 
         fun parsed(json: String): Drawing? {
@@ -139,7 +153,8 @@ class PageLoader(
             } catch (e: Exception) {
                 return null
             }
-            return Drawing { fetchedAtMs, status ->
+            return Drawing { fetchedAtMs, status, older ->
+                this.older = older
                 state.get()?.value = PageState(value, fetchedAtMs, status.reachable, status.loading, status.problem)
             }
         }
@@ -151,14 +166,21 @@ class PageLoader(
 
         /** Nothing to draw any more. */
         fun blank(status: Status) {
+            older = false
             state.get()?.value = PageState(null, null, status.reachable, status.loading, status.problem)
         }
     }
 
     /** The page's state: the stored copy as soon as it is read, then what the server says. */
-    fun <T> open(key: PageKey, parse: (String) -> T): StateFlow<PageState<T>> {
+    fun <T> open(key: PageKey, parse: (String) -> T): StateFlow<PageState<T>> = open(key, older = true, parse)
+
+    /**
+     * As [open] above. Without [older] a page for today is never drawn from an earlier day's copy:
+     * for a part that stands beside today's figures from another answer.
+     */
+    fun <T> open(key: PageKey, older: Boolean, parse: (String) -> T): StateFlow<PageState<T>> {
         val state = MutableStateFlow(PageState<T>(null, null, reachable = true, loading = false, problem = null))
-        val (page, number) = begin(key, View(parse, state)) ?: return state.asStateFlow()
+        val (page, number) = begin(key, View(parse, state, older)) ?: return state.asStateFlow()
         scope.launch { ask(page, number) }
         return state.asStateFlow()
     }
@@ -250,7 +272,7 @@ class PageLoader(
             if (today == null) today = named
             for ((view, drawing) in drawings) {
                 val status = view.status ?: continue
-                if (view.blank) drawing?.draw(stored.fetchedAtMs, status.copy(loading = page.loading))
+                if (view.blank) drawing?.draw(stored.fetchedAtMs, status.copy(loading = page.loading), older = false)
             }
             stored
         }
@@ -291,8 +313,8 @@ class PageLoader(
                     if (named != null) today = named
                 }
                 for ((view, drawing) in drawings) when {
-                    drawing != null -> drawing.draw(kept.fetchedAtMs, status)
-                    view.blank -> view.show(status.copy(problem = Problem.ServerTooOld))
+                    drawing != null -> drawing.draw(kept.fetchedAtMs, status, older = false)
+                    view.blank -> view.blank(status.copy(problem = Problem.ServerTooOld))
                     else -> view.show(status.copy(reachable = false))
                 }
             }
@@ -315,18 +337,40 @@ class PageLoader(
     }
 
     private fun refused(page: Page, number: Int, problem: Problem) {
-        answer(page, number) { status -> page.views.forEach { it.show(status.copy(problem = problem)) } }
+        answer(page, number) { status ->
+            val said = status.copy(problem = problem)
+            page.views.forEach { if (it.blank) it.blank(said) else it.show(said) }
+        }
     }
 
-    /** No answer: the page stays as it is, and an older read still on its way may yet draw. */
+    /**
+     * No answer: the page stays as it is, and an older read still on its way may yet draw. Where
+     * nothing is drawn, an earlier day's copy is.
+     */
     private fun unreachable(page: Page, number: Int) {
-        synchronized(lock) {
-            page.running -= number
-            if (closed || number <= page.answered) return
-            page.views.forEach { view ->
-                view.status?.let { view.show(it.copy(reachable = false, loading = page.loading)) }
-            }
+        val earlier = earlierCopy(page, number)
+        if (earlier == null) return synchronized(lock) { failed(page, number, null, emptyMap()) }
+        withDrawings(page, earlier.json) { failed(page, number, earlier, it) }
+    }
+
+    /** Under [lock]: read [number] of [page] failed, with [earlier] as each view reads it to fall back on. */
+    private fun failed(page: Page, number: Int, earlier: PageStore.Kept?, drawings: Map<View<*>, Drawing?>) {
+        page.running -= number
+        if (closed || number <= page.answered) return
+        page.views.toList().forEach { view ->
+            val status = view.status?.copy(reachable = false, loading = page.loading) ?: return@forEach
+            val drawing = if (view.wantsEarlier) drawings[view] else null
+            if (earlier != null && drawing != null) drawing.draw(earlier.fetchedAtMs, status, older = true) else view.show(status)
         }
+    }
+
+    /** What to show of [page] when read [number] of it failed: the newest copy of a day before today, or null. */
+    private fun earlierCopy(page: Page, number: Int): PageStore.Kept? {
+        val day = synchronized(lock) {
+            if (closed || page.gone || number <= page.answered || page.views.none { it.wantsEarlier }) return null
+            today
+        } ?: return null
+        return page.key.before(day).firstNotNullOfOrNull { store.load(owner, it) }
     }
 
     /** Runs [draw] as the answer to read [number], unless the loader is closed or a newer answer is drawn. */
