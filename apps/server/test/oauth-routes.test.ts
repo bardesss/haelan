@@ -163,7 +163,7 @@ describe('the consent handoff', () => {
       method: 'GET', url: `/oauth/callback?code=good&state=${encodeURIComponent(state)}`, headers, cookies: { haelan_session: cookie },
     })
     expect(callback.statusCode).toBe(302)
-    expect(callback.headers.location).toBe('/setup/backfill')
+    expect(callback.headers.location).toBe('/setup/done')
 
     const stored = harness.app.haelan.instance.db.$client
       .prepare('select refresh_token_encrypted from credentials').get() as { refresh_token_encrypted: string }
@@ -344,6 +344,82 @@ describe('the consent handoff', () => {
       headers, cookies: { haelan_session: member },
     })
     expect(response.headers.location).toBe('/setup/google?error=no_session')
+    expect(harness.app.haelan.stores.credentials.listConnectedPeople()).not.toContain('p2')
+  })
+})
+
+describe('coming back from Google to where the person started', () => {
+  const start = async (h: Harness, cookie: string, query = ''): Promise<string> => {
+    const response = await h.app.inject({
+      method: 'GET', url: `/oauth/start${query}`, headers, cookies: { haelan_session: cookie },
+    })
+    expect(response.statusCode).toBe(302)
+    return new URL(response.headers.location as string).searchParams.get('state')!
+  }
+  const comeBack = async (h: Harness, cookie: string | null, state: string, answer = 'code=good') =>
+    (await h.app.inject({
+      method: 'GET', url: `/oauth/callback?${answer}&state=${encodeURIComponent(state)}`, headers,
+      cookies: cookie === null ? {} : { haelan_session: cookie },
+    })).headers.location
+
+  async function finished(h: Harness, usesPhone: boolean): Promise<string> {
+    await h.connectPerson()
+    h.app.haelan.stores.people.setCompanionPath('p1', usesPhone)
+    return h.signIn()
+  }
+
+  it.each([[true, '/setup/phone'], [false, '/setup/done']])(
+    'goes on with the wizard on a finished server (phone: %s)', async (usesPhone, location) => {
+      harness = await withServer({ google: 'ok' })
+      const cookie = await finished(harness, usesPhone)
+      expect(await comeBack(harness, cookie, await start(harness, cookie, '?from=setup'))).toBe(location)
+    })
+
+  it.each(['', '?from=elsewhere', '?from=', '?from=setup&from=setup'])(
+    'goes to Settings on a finished server for "%s"', async (query) => {
+      harness = await withServer({ google: 'ok' })
+      const cookie = await finished(harness, true)
+      expect(await comeBack(harness, cookie, await start(harness, cookie, query))).toBe('/settings?google=connected#google')
+    })
+
+  it.each([
+    ['', true, '/setup/phone'], ['', false, '/setup/done'],
+    ['?from=setup', true, '/setup/phone'], ['?from=setup', false, '/setup/done'],
+  ])('goes on with the wizard after the first consent of the server ("%s", phone: %s)', async (query, usesPhone, location) => {
+    harness = await withServer({ google: 'ok' })
+    const cookie = await readyForConsent(harness)
+    const personId = harness.app.haelan.stores.people.list()[0]!.id
+    harness.app.haelan.stores.people.setCompanionPath(personId, usesPhone)
+    expect(await comeBack(harness, cookie, await start(harness, cookie, query))).toBe(location)
+  })
+
+  // Cancelling at Google and pressing Try again has to end up in the wizard as well, so every
+  // refusal of a state that checks out carries where it came from.
+  it('keeps where the person started when Google or haelan refuses', async () => {
+    harness = await withServer({ google: 'ok' })
+    const { admin, member } = await memberConsent(harness)
+    const denied = await start(harness, member, '?from=setup')
+    expect(await comeBack(harness, null, denied)).toBe('/setup/google?error=no_session&from=setup')
+    expect(await comeBack(harness, admin, denied)).toBe('/setup/google?error=wrong_person&from=setup')
+    expect(await comeBack(harness, member, denied, 'error=access_denied')).toBe('/setup/google?error=access_denied&from=setup')
+    expect(await comeBack(harness, member, denied)).toBe('/setup/google?error=bad_state&from=setup')
+    expect(await comeBack(harness, member, await start(harness, member), 'error=access_denied')).toBe('/setup/google?error=access_denied')
+  })
+
+  it('keeps it when the exchange fails', async () => {
+    harness = await withServer({ google: 'redirect_uri_mismatch' })
+    const cookie = await finished(harness, false)
+    expect(await comeBack(harness, cookie, await start(harness, cookie, '?from=setup')))
+      .toBe('/setup/google?error=exchange_failed&from=setup')
+  })
+
+  it('refuses a state whose start was changed after signing, and stores nothing', async () => {
+    harness = await withServer({ google: 'ok' })
+    const { member, state } = await memberConsent(harness)
+    const [encoded, signature] = state.split('.') as [string, string]
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as Record<string, unknown>
+    const altered = `${Buffer.from(JSON.stringify({ ...payload, from: 'setup' })).toString('base64url')}.${signature}`
+    expect(await comeBack(harness, member, altered)).toBe('/setup/google?error=bad_state')
     expect(harness.app.haelan.stores.credentials.listConnectedPeople()).not.toContain('p2')
   })
 })

@@ -100,7 +100,7 @@ describe('empty volume to syncing instance', () => {
       `${base}/oauth/callback?code=good&state=${encodeURIComponent(state!)}`,
       { headers: { cookie }, redirect: 'manual' },
     )
-    expect(callback.headers.get('location')).toBe('/setup/backfill')
+    expect(callback.headers.get('location')).toBe('/setup/done')
     expect(await (await fetch(`${base}/api/setup/state`)).json()).toEqual({ step: 'done', companionMode: false, googleClientConfigured: true })
 
     // The refresh token is on disk and it is not readable as plaintext.

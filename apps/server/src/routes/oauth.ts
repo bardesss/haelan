@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { buildConsentUrl, exchangeAuthorizationCode, probeAccess, setupStep } from '@haelan/core'
 import { addressFor, consentPathFor, redirectUriFor } from '../oauth/redirectUri.ts'
 import { ConsumedStates, signState, verifyState } from '../oauth/state.ts'
+import type { StatePayload } from '../oauth/state.ts'
 import { SESSION_COOKIE } from '../auth/cookie.ts'
 import { errorBody } from '../api/envelope.ts'
 
@@ -55,7 +56,7 @@ export function registerOauth(app: FastifyInstance): void {
     return (account && lastErrors.get(account.personId)) ?? { code: 'none', message: '' }
   })
 
-  app.get('/oauth/start', { preHandler: [app.requireSession] }, async (request, reply) => {
+  app.get<{ Querystring: { from?: unknown } }>('/oauth/start', { preHandler: [app.requireSession] }, async (request, reply) => {
     const account = request.accountId ? stores().accounts.getById(request.accountId) : null
     const client = readableClient()
     const settings = stores().settings.get()
@@ -65,7 +66,9 @@ export function registerOauth(app: FastifyInstance): void {
     }
 
     const state = signState(app.haelan.instance.key, {
-      personId: account.personId, issuedAtMs: app.haelan.now(),
+      personId: account.personId,
+      issuedAtMs: app.haelan.now(),
+      ...(request.query.from === 'setup' ? { from: 'setup' as const } : {}),
     })
     return reply.redirect(buildConsentUrl({
       clientId: client.clientId,
@@ -77,12 +80,15 @@ export function registerOauth(app: FastifyInstance): void {
 
   app.get<{ Querystring: { code?: string, state?: string, error?: string } }>('/oauth/callback', async (request, reply) => {
     // Records nothing: a refusal is about a caller who is not the person the state names.
-    const refuse = (code: string) => reply.redirect(`/setup/google?error=${encodeURIComponent(code)}`, 302)
+    // `from` only ever comes out of a state that checked out, so that Try again leads back to the
+    // wizard for somebody who came from it.
+    const refuse = (code: string, from?: StatePayload['from']) =>
+      reply.redirect(`/setup/google?error=${encodeURIComponent(code)}${from === undefined ? '' : `&from=${from}`}`, 302)
     // Only reached once the state, the session and the single use have all checked out, so the
     // slot it writes belongs to the person who really started this round trip.
-    const fail = (personId: string, code: string, message: string) => {
+    const fail = ({ personId, from }: StatePayload, code: string, message: string) => {
       lastErrors.set(personId, { code, message })
-      return refuse(code)
+      return refuse(code, from)
     }
 
     const state = typeof request.query.state === 'string' ? request.query.state : null
@@ -92,21 +98,21 @@ export function registerOauth(app: FastifyInstance): void {
     // Otherwise a consent link opened by someone else stores their Google grant under the
     // person who started it.
     const sessionPerson = sessionPersonId(request)
-    if (sessionPerson === null) return refuse('no_session')
-    if (sessionPerson !== payload.personId) return refuse('wrong_person')
+    if (sessionPerson === null) return refuse('no_session', payload.from)
+    if (sessionPerson !== payload.personId) return refuse('wrong_person', payload.from)
     if (!consumed.consume(state, payload.issuedAtMs, app.haelan.now())) {
-      return refuse('bad_state')
+      return refuse('bad_state', payload.from)
     }
     if (typeof request.query.error === 'string' && request.query.error !== '') {
-      return fail(payload.personId, request.query.error, `Google reported ${request.query.error}.`)
+      return fail(payload, request.query.error, `Google reported ${request.query.error}.`)
     }
     if (typeof request.query.code !== 'string' || request.query.code === '') {
-      return fail(payload.personId, 'no_code', 'Google returned no authorization code.')
+      return fail(payload, 'no_code', 'Google returned no authorization code.')
     }
 
     const client = readableClient()
     const settings = stores().settings.get()
-    if (!client || !settings) return fail(payload.personId, 'wrong_step', 'The OAuth client is no longer configured.')
+    if (!client || !settings) return fail(payload, 'wrong_step', 'The OAuth client is no longer configured.')
 
     // Read before this callback can change it: an invited member granting their own consent
     // reaches this route with setup already 'done' (the admin finished it long ago), and that has
@@ -140,22 +146,23 @@ export function registerOauth(app: FastifyInstance): void {
       })
       stores().settings.markSetupComplete(app.haelan.now())
       lastErrors.delete(payload.personId)
-      // The wizard's next screen says haelan is walking backwards through the history, so
-      // something has to be. Without this the scheduler's first tick is a whole interval away
-      // and the backfill screen truthfully reports that nothing has started, for an hour.
+      // The wizard's last screens say the history is coming in, so something has to be. Without
+      // this the scheduler's first tick is a whole interval away and they would truthfully report
+      // that nothing has started, for an hour.
       app.haelan.runner.tryStart('setup')
-      // A member invited after the admin's own setup finished has no wizard steps left to walk --
-      // '/setup/backfill' shows Continue buttons that call an admin only route (PUT
-      // /api/settings/backfill-horizon) and no way back to the Dashboard for anyone else. Settings is
-      // reachable regardless of who is signed in, and setupGate.ts's own gate is already 'done' by
-      // this point (this route runs unauthenticated, and stays open past 'done' by that file's own
-      // design), so there is nothing this redirect needs to route around.
-      if (!alreadySetUp) return reply.redirect('/setup/backfill', 302)
-      // Whoever comes here after the setup pressed a button in the row Google on Settings, for the
+      // Somebody in the wizard goes on in it: to the phone when they picked that too, otherwise to
+      // the end. The first consent of a server is always the wizard, whatever the state says.
+      // Until the wizard has these two pages it sends any path it does not know to the step that
+      // is due (refresh() in SetupApp.tsx), which on a finished server is its last screen.
+      if (!alreadySetUp || payload.from === 'setup') {
+        const usesPhone = stores().people.get(payload.personId)?.companionPath === true
+        return reply.redirect(usesPhone ? '/setup/phone' : '/setup/done', 302)
+      }
+      // Anybody else who comes here after setup pressed a button in the row Google on Settings, for the
       // first time or again. That row says whether everything was granted.
       return reply.redirect('/settings?google=connected#google', 302)
     } catch (error) {
-      return fail(payload.personId, 'exchange_failed', error instanceof Error ? error.message : 'the exchange failed')
+      return fail(payload, 'exchange_failed', error instanceof Error ? error.message : 'the exchange failed')
     }
   })
 
