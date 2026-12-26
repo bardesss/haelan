@@ -76,7 +76,7 @@ fun <T> PageContext.Figures(
     older: Boolean = true,
     content: @Composable (PageState<T>) -> Unit,
 ) {
-    key(loader, page) {
+    key(loader, page, older) {
         // Remembered, since the loader itself does not hold on to it.
         val figures = remember { loader.open(page, older, parse) }
         val state by figures.collectAsStateWithLifecycle()

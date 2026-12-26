@@ -62,8 +62,8 @@ data class PageState<T>(
  * Only a kind of failure is ever logged. A key holds a date and an exception's message can hold a
  * figure, so neither goes to the log.
  *
- * A page that asks for today has nothing stored on the first opening of a day. Without a connection
- * it then shows the newest copy of an earlier day, which [PageState.reachable] and
+ * A page that asks for today has nothing stored until it was opened today. Without a connection it
+ * then shows the newest copy of an earlier day, which [PageState.reachable] and
  * [PageState.fetchedAtMs] tell apart. That copy is never taken for today's: its ETag is not sent,
  * and an answer about today, whatever it is, takes its place.
  *
@@ -359,7 +359,7 @@ class PageLoader(
         if (closed || number <= page.answered) return
         page.views.toList().forEach { view ->
             val status = view.status?.copy(reachable = false, loading = page.loading) ?: return@forEach
-            val drawing = if (view.wantsEarlier) drawings[view] else null
+            val drawing = if (view.wantsEarlier && !page.gone) drawings[view] else null
             if (earlier != null && drawing != null) drawing.draw(earlier.fetchedAtMs, status, older = true) else view.show(status)
         }
     }
