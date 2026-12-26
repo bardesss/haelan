@@ -8,11 +8,12 @@ import { useStatusPanelState } from './useStatusPanelState.js'
  * sheet More opens. Apart from BottomBar because this reads queries, and stays mounted for the
  * whole session so a finished sync refreshes the page (useStatusPanelState).
  */
-export function PhoneNav({ active, person, onSignOut, signOutError, hiddenPages }: {
+export function PhoneNav({ active, person, onSignOut, signOutError, onMoreClosed, hiddenPages }: {
   active: string
   person: string
   onSignOut: () => void
   signOutError?: string | null
+  onMoreClosed?: () => void
   hiddenPages?: ReadonlySet<string>
 }) {
   const [statusOpen, setStatusOpen] = useState(false)
@@ -23,7 +24,7 @@ export function PhoneNav({ active, person, onSignOut, signOutError, hiddenPages 
   return (
     <>
       <BottomBar active={active} person={person} onSignOut={onSignOut} signOutError={signOutError}
-        hiddenPages={hiddenPages} status={status} onOpenStatus={() => setStatusOpen(true)} moreRef={more} />
+        onMoreClosed={onMoreClosed} hiddenPages={hiddenPages} status={status} onOpenStatus={() => setStatusOpen(true)} moreRef={more} />
       <StatusSheet open={statusOpen} onClose={() => setStatusOpen(false)} content={status.content} returnFocusTo={more} />
     </>
   )

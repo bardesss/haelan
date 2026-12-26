@@ -111,6 +111,30 @@ describe('the navigation on a phone', () => {
     expect(document.activeElement).toBe(find('[data-testid="more-open"]'))
   })
 
+  // One modal after the other: the sheet takes focus last, or More would take it back from under it.
+  it('closes More before it opens the status', () => {
+    open('/')
+    press('[data-testid="more-open"]')
+    const order: string[] = []
+    const { showModal, close } = HTMLDialogElement.prototype
+    HTMLDialogElement.prototype.showModal = function () { order.push(`open ${this.className}`); showModal.call(this) }
+    HTMLDialogElement.prototype.close = function () { order.push(`close ${this.className}`); close.call(this) }
+    press('[data-testid="more-status"]')
+    expect(order).toEqual(['close more-dialog', 'open status-sheet'])
+  })
+
+  it('says signing out failed, and no longer once More has closed', async () => {
+    open('/')
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('offline'))))
+    press('[data-testid="more-open"]')
+    press('[data-testid="more-sign-out"]')
+    await vi.waitFor(() => { expect(find('.more-sheet [role="alert"]')).not.toBeNull() })
+    expect(find('dialog.more-dialog')!.hasAttribute('open')).toBe(true)
+    press('[data-testid="more-close"]')
+    press('[data-testid="more-open"]')
+    expect(find('.more-sheet [role="alert"]')).toBeNull()
+  })
+
   it('refreshes the data when a sync ends, with everything shut', async () => {
     open('/', status(true))
     expect(client.getQueryState(DATA_KEY)!.isInvalidated).toBe(false)

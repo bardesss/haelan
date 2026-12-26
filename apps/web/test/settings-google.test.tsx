@@ -67,14 +67,14 @@ describe('the row Google', () => {
   it('has one sentence and no button while all is well', async () => {
     const page = await openSettings({ server: server(google()) })
     await page.open('Google')
-    expect(page.body('Google').textContent).toBe('Google is connected. The status panel beside your name says how syncing goes.')
+    expect(page.body('Google').textContent).toBe('Google is connected. Status in the menu says how syncing goes.')
     expect(page.body('Google').querySelector('a, button')).toBeNull()
   })
 
   it('points to the status panel when syncing fails, and to consent when a permission is missing too', async () => {
     const fails = await openSettings({ server: server(FAILS) })
     await fails.open('Google')
-    expect(fails.body('Google').textContent).toContain('The status panel beside your name')
+    expect(fails.body('Google').textContent).toContain('Status in the menu')
     expect(consent(fails)).toBeNull()
     const both = await openSettings({ server: server({ ...FAILS, missingPermission: TWO }) })
     await both.open('Google')
@@ -87,7 +87,7 @@ describe('the row Google', () => {
     const page = await openSettings({ session: HERE, server: server(google({ problem: 'sync_failed', failures })) })
     expect(page.value('Google')).toBe('Sync fails')
     await page.open('Google')
-    expect(page.body('Google').textContent).toContain('The status panel beside your name')
+    expect(page.body('Google').textContent).toContain('Status in the menu')
     expect(consent(page)!.textContent).toBe('Connect')
   })
 

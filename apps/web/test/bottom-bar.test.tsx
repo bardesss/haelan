@@ -174,12 +174,21 @@ describe('the status in more', () => {
     expect(inSheet('[data-testid="more-status"]').textContent).toBe('Status')
   })
 
-  it('closes itself before the status opens', () => {
-    const wasOpen: boolean[] = []
-    render({ status: FINE, onOpenStatus: () => { wasOpen.push(isOpen()) } })
+  // The dot still says there is a problem; the word beside it is the sync's.
+  it('does not colour "syncing" as a problem', () => {
+    render({ status: { loaded: true, state: 'bezig met synchroniseren', problems: 1, problemsText: '1 probleem' } })
+    openMore()
+    expect(inSheet('.more-state').textContent).toBe('bezig met synchroniseren')
+    expect(inSheet('.more-state').hasAttribute('data-problem')).toBe(false)
+    expect(more.current!.querySelector('.status-dot')).not.toBeNull()
+  })
+
+  it('closes, and asks for the status once', () => {
+    const onOpenStatus = vi.fn()
+    render({ status: FINE, onOpenStatus })
     openMore()
     press(inSheet('[data-testid="more-status"]'))
-    expect(wasOpen).toHaveLength(1)
+    expect(onOpenStatus).toHaveBeenCalledTimes(1)
     expect(isOpen()).toBe(false)
   })
 })

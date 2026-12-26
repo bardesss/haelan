@@ -122,6 +122,14 @@ describe('the status sheet', () => {
     expect(document.activeElement).toBe(opener())
   })
 
+  it('says the status could not be read, rather than nothing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
+    mount(undefined)
+    await atRest(client)
+    press(opener())
+    expect(sheet().textContent).toContain('Could not load')
+  })
+
   it('stays open on a press inside it that is not a link', () => {
     mount(panel())
     press(opener())

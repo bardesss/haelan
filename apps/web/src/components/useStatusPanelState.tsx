@@ -16,7 +16,7 @@ export interface StatusPanelState {
   /** "2 problems", null when there are none. Said apart from `state`, which is "syncing" during a run. */
   problemsText: string | null
   running: boolean
-  /** The panel itself, null while there is no answer. */
+  /** The panel itself: a line saying so when it could not be read, null while it loads. */
   content: ReactNode
 }
 
@@ -93,7 +93,7 @@ export function useStatusPanelState(open: boolean): StatusPanelState {
     problems,
     problemsText: problems > 0 ? t('status.state.problems', { count: problems }) : null,
     running,
-    content: status.data === undefined ? null : (
+    content: status.data === undefined ? status.isError ? <p className="dash-caption">{t('settings.row.couldNotLoad')}</p> : null : (
       <StatusPanel status={status.data} today={today} syncPending={runSync.isPending}
         outcome={outcome} onSync={startSync} />
     ),

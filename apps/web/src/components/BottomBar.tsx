@@ -19,12 +19,14 @@ const TABS: readonly RailItem[] = railGroupsFor(new Set())[0]!.items
  * a second press on More closes it, and the other tabs still lead somewhere. Its contents exist
  * only while it is open, so the page never has two navigations.
  */
-export function BottomBar({ active, person, onSignOut, signOutError, hiddenPages, status, onOpenStatus, moreRef }: {
+export function BottomBar({ active, person, onSignOut, signOutError, onMoreClosed, hiddenPages, status, onOpenStatus, moreRef }: {
   /** A path of the rail, or '' for an address no page has. */
   active: string
   person: string
   onSignOut: () => void
   signOutError?: string | null
+  /** For the shell to forget a sign out that failed: it belongs to the visit it happened in. */
+  onMoreClosed?: () => void
   hiddenPages?: ReadonlySet<string>
   status?: Pick<StatusPanelState, 'loaded' | 'state' | 'problems' | 'problemsText'>
   onOpenStatus?: () => void
@@ -61,8 +63,13 @@ export function BottomBar({ active, person, onSignOut, signOutError, hiddenPages
   // Focus back to More, which the browser does not do for a dialog closed by Escape. Only after it
   // was open: on a mount there is nothing to give back.
   const wasOpen = useRef(false)
+  const closed = useRef(onMoreClosed)
+  closed.current = onMoreClosed
   useEffect(() => {
-    if (wasOpen.current && !open) moreRef.current?.focus({ preventScroll: true })
+    if (wasOpen.current && !open) {
+      moreRef.current?.focus({ preventScroll: true })
+      closed.current?.()
+    }
     wasOpen.current = open
   }, [open, moreRef])
 
@@ -128,7 +135,7 @@ export function BottomBar({ active, person, onSignOut, signOutError, hiddenPages
                   onClick={() => { setOpen(false); onOpenStatus?.() }}>
                   <Icon name="status" /><span>{t('status.title')}</span>
                   {status?.loaded === true && (
-                    <span className="more-state" data-problem={status.problems > 0 ? 'true' : undefined}>{status.state}</span>
+                    <span className="more-state" data-problem={status.state === problemsText ? 'true' : undefined}>{status.state}</span>
                   )}
                 </button>
                 <div className="more-row" data-testid="more-person">

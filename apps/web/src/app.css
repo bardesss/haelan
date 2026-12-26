@@ -522,8 +522,6 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]), html:ha
    register .card-link uses for a card's own way onward. */
 .status-foot a { color: var(--accent-soft); text-decoration: none; }
 .status-foot a:hover { text-decoration: underline; }
-/* Pushed to the end of the top bar so the hamburger and the wordmark keep the positions a reader
-   already knows. */
 
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 

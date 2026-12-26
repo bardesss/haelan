@@ -52,8 +52,8 @@ export function Shell() {
 
   // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the
   // rule, also for an answer still loading or failed). Read here rather than inside Sidebar because
-  // the rail is rendered by two components and by several tests, and a hook in there would put a
-  // request behind every one of them.
+  // the rail is rendered by several tests, and a hook in there would put a request behind every one
+  // of them.
   const dataTypes = useDataTypes()
   const hiddenPages = pagesWithoutData(dataTypes.answer)
   useRefreshDataTypesOnPageChange(page)
@@ -172,7 +172,7 @@ export function Shell() {
           syncing are the app's jobs, not this page's. */}
       {!inAndroidApp && <ErrorBoundary>
         {isPhone
-          ? <PhoneNav {...nav} />
+          ? <PhoneNav {...nav} onMoreClosed={() => setSignOutError(null)} />
           // Built here rather than inside the rail, because StatusControl reads queries and the
           // rail is mounted by tests that provide no client. Here a client is guaranteed, and the
           // control renders once for the whole app instead of once per page, which is also what

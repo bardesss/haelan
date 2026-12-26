@@ -2186,8 +2186,8 @@
       "failing": "Sync fails",
       "connected": "Connected",
       "synced": "Connected · synced {{when}}",
-      "connectedDetail": "Google is connected. The status panel beside your name says how syncing goes.",
-      "failingDetail": "Part of the last sync failed. The status panel beside your name says which data, and why."
+      "connectedDetail": "Google is connected. Status in the menu says how syncing goes.",
+      "failingDetail": "Part of the last sync failed. Status in the menu says which data, and why."
     },
     "phone": {
       "title": "Android phone",
