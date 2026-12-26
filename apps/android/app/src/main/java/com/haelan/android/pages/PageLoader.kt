@@ -78,7 +78,7 @@ class PageLoader(
     /** Guards the pages and everything drawn. Never held over the disk, since [open] takes it on the main thread. */
     private val lock = Any()
 
-    /** Held over every write, so [close] can wait for one. The two are never held together. */
+    /** Held over every write, so [close] can wait for one. Whoever holds it never asks for [lock]. */
     private val disk = Any()
 
     @Volatile
@@ -94,6 +94,9 @@ class PageLoader(
 
         /** The copy the views are drawn from, and whose ETag the next read sends. */
         var kept: PageStore.Kept? = null
+
+        /** The server had no such page, so a copy still on the disk is on its way out. */
+        var gone = false
         var started = 0
 
         /** The reads on their way, by number. */
@@ -230,13 +233,17 @@ class PageLoader(
 
     /** Draws the stored copy where nothing is drawn yet. The copy whose ETag may be sent, or null. */
     private fun drawStored(page: Page): PageStore.Kept? {
-        val (inMemory, answered) = synchronized(lock) { page.kept to page.answered }
+        val (inMemory, answered) = synchronized(lock) {
+            if (page.gone) return null
+            page.kept to page.answered
+        }
         val stored = inMemory ?: store.load(owner, page.key) ?: return null
         val named = todayIn(page.key, stored.json)
         var unreadable = false
         val sent = withDrawings(page, stored.json) { drawings ->
-            // Another read was answered meanwhile, and knows better than the copy.
-            if (closed || page.answered != answered) return@withDrawings page.kept
+            // Another read was answered meanwhile, and knows better than the copy, unless it left it as it was.
+            val overtaken = page.answered != answered && (inMemory == null || page.kept !== inMemory)
+            if (closed || overtaken) return@withDrawings page.kept
             unreadable = nobodyReads(drawings)
             page.kept = if (unreadable) null else stored
             if (unreadable) return@withDrawings null
@@ -280,6 +287,7 @@ class PageLoader(
             val answered = answer(page, number) { status ->
                 if (!useless) {
                     page.kept = kept
+                    page.gone = false
                     if (named != null) today = named
                 }
                 for ((view, drawing) in drawings) when {
@@ -300,6 +308,7 @@ class PageLoader(
     private fun gone(page: Page, number: Int, problem: Problem) {
         val drawn = answer(page, number) { status ->
             page.kept = null
+            page.gone = true
             page.views.forEach { it.blank(status.copy(problem = problem)) }
         }
         if (drawn) write(page, number) { store.delete(owner, page.key) }

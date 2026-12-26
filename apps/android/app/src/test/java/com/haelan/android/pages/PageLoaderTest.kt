@@ -364,6 +364,58 @@ class PageLoaderTest {
     }
 
     @Test
+    fun `a refresh between a night going and its file going does not draw the file`() {
+        storedEarlier()
+        val queue = QueueDispatcher()
+        val loader = loader(queue)
+        server.refuse(night.path, 404, errorBody("no_such_night"))
+        server.unreachable(night.path)
+        val page = loader.open(night, ::v)
+        val screen = CoroutineScope(Dispatchers.Unconfined)
+        screen.launch { loader.refresh(night) }
+        var between = false
+        screen.launch {
+            page.collect {
+                if (it.problem == Problem.Nothing && !between) {
+                    between = true
+                    queue.runFirst()
+                }
+            }
+        }
+        queue.runFirst()
+
+        assertTrue(between)
+        assertNull(page.value.value)
+        assertNull(store.load(owner, night))
+    }
+
+    @Test
+    fun `a part opened while the session is lost still draws the copy the other part has`() {
+        val queue = QueueDispatcher()
+        val loader = loader(queue)
+        server.answer(night.path, body)
+        val first = loader.open(night, ::v)
+        queue.runFirst()
+
+        server.refuse(night.path, 401, errorBody("no_session"))
+        server.unreachable(night.path)
+        var lost = false
+        val second = loader.open(night) { json ->
+            if (!lost) {
+                lost = true
+                queue.runFirst()
+            }
+            v(json)
+        }
+        CoroutineScope(Dispatchers.Unconfined).launch { loader.refresh(night) }
+        queue.runFirst()
+
+        assertTrue(lost)
+        assertEquals("fresh", first.value.value)
+        assertEquals("fresh", second.value.value)
+    }
+
+    @Test
     fun `a loader closed between drawing and saving saves nothing`() {
         val queue = QueueDispatcher()
         val loader = loader(queue)
