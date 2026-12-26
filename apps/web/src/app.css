@@ -1724,7 +1724,7 @@ button.week-bar-slot { cursor: pointer; }
 .sources > .field-hint { margin: 0 0 var(--space-2); }
 .sources > .form-actions { margin-top: var(--space-4); }
 .sources .field-error { margin: var(--space-2) 0 0; }
-.sources .source-name-detail { margin-top: var(--space-4); }
+.sources .source-name-detail { margin: var(--space-4) 0 0; }
 /* ControlRow.tsx: said under the controls rather than over the charts, because it explains the
    charts rather than replacing them. Muted: a device
    that stopped is a fact to notice, not an alarm. */
