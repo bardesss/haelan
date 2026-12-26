@@ -28,7 +28,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -113,6 +112,13 @@ class DashboardTest : ReadTexts() {
         (node.isClickable || node.isSelected) && node.within().any { it.text?.toString() == text || it.contentDescription?.toString() == text }
     }
 
+    /** Scrolls down to [text]: what lies below the screen is not among the nodes. */
+    private fun reach(text: String): AccessibilityNodeInfo {
+        await("the day") { find("Recovery") ?: find("HRV") }
+        while (find(text) == null && scrollOn()) Unit
+        return await(text) { find(text) }
+    }
+
     private fun press(text: String) = assertTrue(await(text) { named(text) }.performAction(AccessibilityAction.ACTION_CLICK.id))
 
     private fun swipe(toEarlier: Boolean) {
@@ -135,6 +141,7 @@ class DashboardTest : ReadTexts() {
             "Running" to AppRoute.Workout("run-1"),
         )) {
             // The tab in the bar has the same name for some; the part comes before it.
+            reach(part)
             press(part)
             assertEquals(route, await("the page behind $part") { opened.firstOrNull() })
             opened.clear()
@@ -194,7 +201,7 @@ class DashboardTest : ReadTexts() {
     fun worthNotingOpensAllOfIt() {
         dashboard(full)
         press("+1")
-        await("the sheet") { find("Worth noting") }
+        await("the sheet") { find("WORTH NOTING") }
         picture("dashboard-noting")
     }
 
@@ -218,19 +225,19 @@ class DashboardTest : ReadTexts() {
     @Test
     fun withoutAConnectionTheStoredDayStaysWithWhenItWas() {
         dashboard(full)
-        await("body age") { find("Body age") }
+        reach("Body age")
         gone()
         dashboard(offline)
         await("the line") { nodes().firstOrNull { it.text?.startsWith("Shown from ") == true } }
-        assertNotNull(await("the steps") { find("4,000") })
-        await("body age from the phone") { find("Body age") }
         picture("dashboard-offline")
+        reach("4,000")
+        reach("Body age")
     }
 
     @Test
     fun aFullDayFitsAboutOneScreen() {
         dashboard(full)
-        await("body age") { find("Body age") }
+        reach("Body age")
         val whole = wholeHeight()
         assertTrue("$whole dp", whole <= 892 * 1.3f)
     }
@@ -243,8 +250,9 @@ class DashboardTest : ReadTexts() {
             dark(dark)
             for (fontScale in listOf(1f, 2f)) for (language in listOf("en", "nl")) for ((day, answer) in listOf("full" to full, "thin" to thin)) {
                 dashboard(answer, language, fontScale)
-                val steps = if (language == "nl") listOf("4.000", "2.300") else listOf("4,000", "2,300")
-                await("the steps") { steps.firstNotNullOfOrNull(::find) }
+                // Of the card at the top: the steps are below the screen in large letters.
+                val top = if (day == "full") "HRV" else if (language == "nl") "6u\u00a040m" else "6h\u00a040m"
+                await(top) { find(top) }
                 val name = "dashboard-$day-${if (dark) "dark" else "light"}-$fontScale-$language"
                 wrong += faultsOnScreen().map { "$name: $it" }
                 var part = 1

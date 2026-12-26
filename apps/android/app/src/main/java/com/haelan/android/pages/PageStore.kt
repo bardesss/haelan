@@ -34,7 +34,7 @@ class PageStore(
     private val clock: () -> Long,
     private val maxPages: Int = 60,
     private val maxBytes: Long = 20L * 1024 * 1024,
-    /** Where versions up to 0.17 kept today's dashboard, for the first run after an update. */
+    /** Where versions from before the app had pages kept today's dashboard, for the first run after an update. */
     private val older: GlanceStore? = null,
 ) {
 

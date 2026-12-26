@@ -31,6 +31,13 @@ class ShownDayTest {
     }
 
     @Test
+    fun `two quick swipes are not turned back`() {
+        val nav = GlanceNav(previous = "2026-08-14", next = "2026-08-16")
+        assertEquals("2026-08-13", swipedTo("2026-08-15", "2026-08-13", nav, today))
+        assertEquals("2026-08-17", swipedTo("2026-08-15", "2026-08-17", nav, today))
+    }
+
+    @Test
     fun `a swipe past the last day ends at today, and before the first where it was`() {
         val alone = GlanceNav(previous = null, next = null)
         assertEquals(today, swipedTo("2026-08-15", "2026-08-16", alone, today))

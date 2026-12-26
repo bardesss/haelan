@@ -17,6 +17,7 @@ import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceNav
+import com.haelan.android.glance.PersonZone
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.ui.DayPicker
@@ -25,8 +26,6 @@ import com.haelan.android.ui.PageFrame
 import com.haelan.android.ui.WindowPager
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-
-private val BODY_AGE = PageKey("body-age")
 
 /**
  * The dashboard: one day at a glance, today first. Another day comes by swiping, by the strip of
@@ -40,6 +39,8 @@ internal fun PageContext.DashboardPage() {
     // Null for today, so a page left open over midnight goes on to the new day.
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = chosen?.takeIf { it < now } ?: now
+    // A stored dashboard may be of a day that is over by now, until the server has answered.
+    val current = glance.fetchedAtMs.let { it == null || PersonZone.sameDay(it, System.currentTimeMillis(), zone) }
     fun show(day: String) {
         chosen = day.takeIf { it < now }
     }
@@ -58,10 +59,10 @@ internal fun PageContext.DashboardPage() {
     Figures(BODY_AGE, ::bodyAgeOf, tooOld = {}) { state -> LaunchedEffect(state.value) { bodyAge = state.value } }
 
     PageFrame(
-        words.title(shown, now),
+        words.title(shown, now.takeIf { current }),
         tab = true,
         onBack = null,
-        onLog = if (logAllowed) ({ log(shown.takeIf { it != now }) }) else null,
+        onLog = if (logAllowed) ({ log(shown.takeIf { it != now || !current }) }) else null,
         modifier = Modifier.statusBarsPadding(),
         actions = { DayPicker(shown, now, ::show) },
         above = { DayStrip(shown, now, locale, ::show) },
@@ -78,24 +79,25 @@ internal fun PageContext.DashboardPage() {
                 if (day == now) {
                     Day(PageKey.GLANCE, glance, words, bodyAge, sides)
                 } else {
-                    PastDay(day, words, sides) { problem -> if (day == shown) insteadOf(problem, now)?.let(::show) }
+                    PastDay(day, words, sides, inFront = day == shown) { problem -> insteadOf(problem, now)?.let(::show) }
                 }
             }
         }
     }
 }
 
-/** A day before today. A [onProblem] it cannot show itself is for the page, which goes to another day. */
+/** A day before today. What keeps it from being shown is for the page, once it is [inFront]: that goes to another day. */
 @Composable
 private fun PageContext.PastDay(
     day: String,
     words: DashboardWords,
     sides: MutableMap<String, GlanceNav>,
+    inFront: Boolean,
     onProblem: (PageState.Problem) -> Unit,
 ) {
     val key = pastDay(day)
     @Composable
-    fun problem(problem: PageState.Problem) = LaunchedEffect(problem) { onProblem(problem) }
+    fun problem(problem: PageState.Problem) = LaunchedEffect(problem, inFront) { if (inFront) onProblem(problem) }
     Figures(key, remember(day) { glanceOf(day) }, tooOld = { problem(PageState.Problem.ServerTooOld) }) { state ->
         if (state.value == null) state.problem?.let { problem(it) }
         Day(key, state, words, bodyAge = null, sides)

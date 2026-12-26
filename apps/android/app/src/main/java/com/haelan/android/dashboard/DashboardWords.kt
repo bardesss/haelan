@@ -36,8 +36,8 @@ class DashboardWords(private val strings: Strings, private val locale: Locale, p
     private fun text(figure: GlanceFigure): FigureText? =
         figure.value?.let { figureText(figure.metric, it, figure.unit, precision = 0, strings, locale) }
 
-    /** "Today", or the date of a past day. */
-    fun title(day: String, today: String): String =
+    /** "Today", or the date of a past day, and of every day while [today] is not known. */
+    fun title(day: String, today: String?): String =
         if (day == today) t("glance_day_nav_today") else GlanceFormat.headerDate(day, locale, short = true)
 
     /** The recovery index against the usual, in words. */

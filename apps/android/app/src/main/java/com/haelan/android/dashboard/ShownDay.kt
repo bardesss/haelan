@@ -21,14 +21,15 @@ fun stripOf(day: String, today: String): List<String> {
 }
 
 /**
- * Where a swipe from [from] to its neighbour [to] ends. Days without anything are passed over, as
- * [nav] of the day it started on names the nearest others: forwards at the last at today, and
- * backwards at the first where it was. Without [nav] it is the neighbour itself.
+ * Where a swipe from [from] that came to rest on [to] ends. Days without anything are passed over,
+ * as [nav] of the day it started on names the nearest others: forwards at the last at today, and
+ * backwards at the first where it was. Two quick swipes can be further than that already, and what
+ * lies there is not known here: then, and without [nav], it is [to] itself.
  */
 fun swipedTo(from: String, to: String, nav: GlanceNav?, today: String): String = when {
     nav == null || to == today -> to
-    to > from -> nav.next ?: today
-    else -> nav.previous ?: from
+    to > from -> maxOf(to, nav.next ?: today)
+    else -> nav.previous?.let { minOf(to, it) } ?: from
 }
 
 /** The day to show instead of a past day the server has nothing for, or null to stay. */

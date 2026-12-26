@@ -1,7 +1,10 @@
 package com.haelan.android.dashboard
 
+import com.haelan.android.pages.PageKey
 import org.json.JSONException
 import org.json.JSONObject
+
+internal val BODY_AGE = PageKey("body-age")
 
 /** The body age of today, in years; [gap] is how far it is from the calendar age, below zero for younger. */
 data class BodyAge(val years: Double, val gap: Double)

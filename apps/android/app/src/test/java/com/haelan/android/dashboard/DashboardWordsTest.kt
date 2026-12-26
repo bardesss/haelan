@@ -22,14 +22,14 @@ import java.time.ZoneId
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
-/** The page's own words from its resource file, and every other from [others]. */
+/** The words of the page, the frame and More from their resource files, and every other from [others]. */
 private class PageText(folder: String, private val others: Strings) : Strings {
     private val own: Map<String, String> = run {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }
-            .map { File(it, "src/main/res/$folder/strings_dashboard.xml") }
-            .first { it.isFile }
-        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
-        (0 until nodes.length).map { nodes.item(it) as Element }.associate { it.getAttribute("name") to it.textContent }
+        val res = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "src/main/res/$folder") }.first { it.isDirectory }
+        listOf("dashboard", "frame", "more").flatMap { name ->
+            val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "strings_$name.xml")).getElementsByTagName("string")
+            (0 until nodes.length).map { nodes.item(it) as Element }.map { it.getAttribute("name") to it.textContent }
+        }.toMap()
     }
 
     override fun has(key: String) = key in own || others.has(key)
@@ -52,6 +52,7 @@ class DashboardWordsTest {
     fun `the title is today, or a past day's date`() {
         assertEquals("Today", english.title("2026-08-20", "2026-08-20"))
         assertEquals("Tue, Aug 18", english.title("2026-08-18", "2026-08-20"))
+        assertEquals("a stored day of which nobody knows whether it is today", "Thu, Aug 20", english.title("2026-08-20", null))
         assertEquals("di 18 aug", dutch.title("2026-08-18", "2026-08-20"))
     }
 

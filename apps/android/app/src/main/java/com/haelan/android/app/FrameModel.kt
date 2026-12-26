@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.haelan.android.InstanceClient
 import com.haelan.android.SessionStore
+import com.haelan.android.dashboard.BODY_AGE
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceParser
 import com.haelan.android.glance.GlanceRegistry
@@ -197,6 +198,8 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     private fun refreshPages() {
         viewModelScope.launch { mutableLoader.value.refresh(PageKey.GLANCE) }
         viewModelScope.launch { mutableLoader.value.refresh(MORE) }
+        // Of today as well, and on the dashboard next to it.
+        viewModelScope.launch { mutableLoader.value.refresh(BODY_AGE) }
     }
 
     /** A sync finished a kind of data, from the button or in the background: ask again once it has settled. */
@@ -239,7 +242,10 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         if (readAhead == glance.today) return
         readAhead = glance.today
         val loader = mutableLoader.value
-        viewModelScope.launch { Prefetch(loader).run(mainPages(glance.today)) }
+        viewModelScope.launch {
+            // Cut short, it is done over at the next answer of the dashboard.
+            if (!Prefetch(loader).run(mainPages(glance.today)) && loader === mutableLoader.value) readAhead = null
+        }
     }
 
     private fun show() {
