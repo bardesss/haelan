@@ -123,7 +123,9 @@ class UpdateFromReleaseTest : DrawnScreen() {
         oldPhone()
         open()
         await("the stored dashboard") { said("7h 00m") }
-        press("Sleep")
+        press("More")
+        // One of the pages that stay the website's.
+        press("Settings")
         await("the app's own message") { find("This instance did not answer.") }
         picture("web-page-offline")
         // It has a page for every address, and no answers for the app itself.
