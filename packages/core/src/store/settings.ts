@@ -184,7 +184,7 @@ export class SettingsStore {
    */
   seedBackupPolicy(seed: Partial<BackupPolicy>, nowMs: number): Partial<BackupPolicy> {
     const row = this.get()
-    // No row means setup has not reached the instance-url step. Nothing to seed onto, and
+    // No row means setup has not got past the sources step. Nothing to seed onto, and
     // nothing lost: the columns are still null when the wizard does write it, so the next boot
     // seeds them then.
     if (!row) return {}
@@ -282,7 +282,7 @@ export class SettingsStore {
   }
 }
 
-export type SetupStep = 'account' | 'instance-url' | 'google-client' | 'consent' | 'done'
+export type SetupStep = 'account' | 'sources' | 'google-client' | 'consent' | 'done'
 
 export interface SetupDeps {
   accounts: AccountStore
@@ -296,7 +296,7 @@ export interface SetupDeps {
 export function setupStep(deps: SetupDeps): SetupStep {
   if (deps.accounts.count() === 0) return 'account'
   const settings = deps.settings.get()
-  if (!settings) return 'instance-url'
+  if (!settings) return 'sources'
   // The instance flag says only that the wizard once closed without a client, never
   // which member walks which path. A companion mode instance finished with its flag and stamp,
   // so both steps are behind it rather than ahead of it. The completion stamp is checked
@@ -308,9 +308,8 @@ export function setupStep(deps: SetupDeps): SetupStep {
   // No client is required for that 'done', and none may be: letting a phone-only instance fall
   // through to the check below would answer 'google-client' instead, which shuts every route
   // outside the wizard (setupGate.ts) and stops the phone syncing with no way back to done. This
-  // short-circuit closes no door of its own - the gate keeps /api/setup/google-client open on a
-  // completed companion instance while nobody has connected Google yet, so a client can still be
-  // pasted afterwards.
+  // short-circuit closes no door of its own: takesGoogleClient in the server's setupGate.ts decides
+  // when a finished server still takes a client.
   if (settings.companionMode && settings.setupCompletedAtMs !== null) return 'done'
   // Unreadable counts as not configured, and is asked first so this function stays total -
   // getClient throws on a secret this key cannot open, and setupStep runs in a preHandler on

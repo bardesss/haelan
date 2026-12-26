@@ -6,18 +6,20 @@ import { BrandMark } from '../components/BrandMark.js'
  * The frame of every page outside the app itself: no rail and no menu, one column with the brand,
  * the title and one thing to do.
  */
-export function EntryPage({ title, step, intro, children }: {
+export function EntryPage({ title, step, intro, focusOnOpen = false, children }: {
   title: string
   /** "Step 3 of 4", already in words. Only the wizard has one. */
   step?: string
   intro?: ReactNode
+  /** For a page that takes the place of another EntryPage, such as the one after signing in. */
+  focusOnOpen?: boolean
   children: ReactNode
 }) {
   const stepId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   // A new title is a new screen, and without this a screen reader is left on a button that is gone.
   // Not on the first render: that is a page being opened, which the browser announces itself.
-  const shown = useRef(title)
+  const shown = useRef<string | null>(focusOnOpen ? null : title)
   useEffect(() => {
     if (shown.current === title) return
     shown.current = title

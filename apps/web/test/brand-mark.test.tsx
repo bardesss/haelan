@@ -80,7 +80,7 @@ describe('the sign-in page wears the mark', () => {
 // same component as the other two, which is the property that matters and the one that would
 // break if someone reintroduced a bare text wordmark.
 describe('the setup column wears the mark', () => {
-  const source = readFileSync(repo('src/setup/SetupApp.tsx'), 'utf8')
+  const source = readFileSync(repo('src/auth/EntryPage.tsx'), 'utf8')
 
   it('renders BrandMark inside the brand line', () => {
     expect(source).toContain('<BrandMark />')

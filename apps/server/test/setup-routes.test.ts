@@ -28,7 +28,7 @@ describe('setup routes', () => {
     harness = await withServer()
     const response = await createAccount(harness)
     expect(response.statusCode).toBe(201)
-    expect(response.json()).toEqual({ personId: expect.any(String), step: 'instance-url' })
+    expect(response.json()).toEqual({ personId: expect.any(String), step: 'sources' })
     expect(response.cookies.find((c) => c.name === 'haelan_session')).toBeDefined()
   })
 
@@ -212,7 +212,7 @@ describe('setup routes', () => {
     const cookie = await accountCookie(harness)
     const cookies = { haelan_session: cookie }
 
-    // At the instance-url step: there is no settings row yet to complete.
+    // At the sources step: there is no settings row yet to complete.
     const early = await harness.app.inject({
       method: 'POST', url: '/api/setup/companion', headers, cookies, payload: {},
     })
@@ -589,7 +589,7 @@ describe('choosing the sources', () => {
     harness = await withServer()
     const who = await owner(harness)
     expect((await address(harness, who.cookies, LAN)).json()).toEqual({
-      stored: null, origin: LAN, redirectUri: `${LAN}/oauth/callback`, registrable: false,
+      stored: null, origin: LAN, redirectUri: `${LAN}/oauth/callback`, registrable: false, isAdmin: true,
     })
     await choose(harness, who, { google: true, phone: true, baseUrl: 'https://haelan.example.com' })
     expect((await address(harness, who.cookies, 'http://127.0.0.1:4392')).json()).toEqual({
@@ -597,7 +597,10 @@ describe('choosing the sources', () => {
       origin: 'http://127.0.0.1:4392',
       redirectUri: 'http://127.0.0.1:4392/oauth/callback',
       registrable: true,
+      isAdmin: true,
     })
+    // The setup pages cannot read the session yet, and a restored server has members before it is set up.
+    expect((await address(harness, await memberOf(harness), LAN)).json()).toMatchObject({ isAdmin: false })
   })
 
   it('answers the address route without a usable origin', async () => {
@@ -606,7 +609,7 @@ describe('choosing the sources', () => {
     for (const query of ['', '?origin=', '?origin=ftp://haelan.example.com', '?origin=https://a.example.com&origin=https://b.example.com']) {
       const response = await harness.app.inject({ method: 'GET', url: `/api/setup/address${query}`, headers, cookies })
       expect(response.statusCode, query).toBe(200)
-      expect(response.json(), query).toEqual({ stored: null, origin: '', redirectUri: '', registrable: false })
+      expect(response.json(), query).toEqual({ stored: null, origin: '', redirectUri: '', registrable: false, isAdmin: true })
     }
   })
 

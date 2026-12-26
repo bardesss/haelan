@@ -59,7 +59,7 @@ export function registerSetup(app: FastifyInstance): void {
   })
 
   app.post<{ Body: InstanceUrlBody }>('/api/setup/instance-url', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
-    if (step() !== 'instance-url') {
+    if (step() !== 'sources') {
       const current = step()
       return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${current} step`))
     }
@@ -124,7 +124,7 @@ export function registerSetup(app: FastifyInstance): void {
   // http://192.168.1.20:4235 perfectly well. Everything is checked before the first write.
   app.post<{ Body: SourcesBody }>('/api/setup/sources', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
     const current = step()
-    if (current !== 'instance-url' && current !== 'google-client' && current !== 'consent') {
+    if (current !== 'sources' && current !== 'google-client' && current !== 'consent') {
       return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${current} step`))
     }
     const { google, phone, baseUrl } = request.body ?? {}
@@ -158,15 +158,18 @@ export function registerSetup(app: FastifyInstance): void {
 
   // Google's rule on addresses is asked here rather than repeated in the browser. An origin that
   // is missing or unusable is answered with empty strings, because the stored address is worth
-  // reading either way.
+  // reading either way. isAdmin because the setup pages show an admin something else, and until
+  // setup is finished they cannot read the session (setupGate.ts).
   app.get<{ Querystring: { origin?: unknown } }>('/api/setup/address', { preHandler: [app.requireSession] }, async (request, reply) => {
     const { origin } = request.query
     const candidate = addressFor(typeof origin === 'string' ? origin : '')
+    const account = request.accountId ? stores().accounts.getById(request.accountId) : null
     return reply.send({
       stored: stores().settings.get()?.baseUrl ?? null,
       origin: candidate.origin,
       redirectUri: candidate.uri,
       registrable: candidate.registrable,
+      isAdmin: account?.isAdmin ?? false,
     })
   })
 

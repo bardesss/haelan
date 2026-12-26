@@ -12,7 +12,7 @@ export interface MaintenanceTickDeps {
    * the Maintenance card must not have to restart the container for the schedule to notice.
    *
    * A function rather than the store itself so a test can state a policy without a settings row -
-   * there is none until the wizard reaches its instance-url step, and this schedule starts before
+   * there is none until the wizard gets past its sources step, and this schedule starts before
    * that. Production passes `() => instance.settings.backupPolicy()`.
    */
   policy: () => BackupPolicy

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { ConnectGoogle } from '../../auth/ConnectGoogle.js'
 import { GooglePermissions } from '../../auth/GooglePermissions.js'
 import { SettingRow, failedRead } from '../../components/SettingRow.js'
@@ -20,6 +21,18 @@ export function googleState(google: StatusConnection | undefined): GoogleState {
   return google.problem === 'sync_failed' ? 'failing' : 'connected'
 }
 
+export const googleIsWrong = (state: GoogleState): boolean => state !== 'none' && state !== 'connected'
+
+/** How Google stands, in a few words. */
+export function googleText(t: TFunction, language: string, google: StatusConnection | undefined): string {
+  const state = googleState(google)
+  if (state === 'missing') return t('settings.google.missing', { count: google!.missingPermission!.dataTypes.length })
+  if (state !== 'connected') return t(`settings.google.${state}`)
+  // Before the first sync has ended there is no time to give.
+  if (google!.lastDeliveryAtMs === null) return t('settings.google.connected')
+  return t('settings.google.synced', { when: formatSince(google!.lastDeliveryAtMs, Date.now(), language) })
+}
+
 /** From the same answer as the status panel, so the two never say something different. */
 export function GoogleRow() {
   const { t, i18n } = useTranslation()
@@ -31,16 +44,11 @@ export function GoogleRow() {
   const missing = google?.missingPermission ?? null
   const refused = google?.failures?.some((failure) => failureKind(failure.lastError) === 'auth') === true
 
-  const value = status.data === undefined ? undefined
-    : state === 'missing' ? t('settings.google.missing', { count: missing!.dataTypes.length })
-      : state !== 'connected' ? t(`settings.google.${state}`)
-        // Before the first sync has ended there is no time to give.
-        : google!.lastDeliveryAtMs === null ? t('settings.google.connected')
-          : t('settings.google.synced', { when: formatSince(google!.lastDeliveryAtMs, Date.now(), i18n.language) })
+  const value = status.data === undefined ? undefined : googleText(t, i18n.language, google)
 
   return (
     <SettingRow id="google" name={t('settings.google.title')} value={value} failed={failedRead(status)}
-      tone={state === 'none' || state === 'connected' ? undefined : 'problem'}>
+      tone={googleIsWrong(state) ? 'problem' : undefined}>
       {() => (state === 'missing' ? <GooglePermissions missing={missing!} returned={returned} />
         : state === 'failing' || state === 'connected' ? (
           <>

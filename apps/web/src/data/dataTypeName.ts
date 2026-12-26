@@ -1,9 +1,8 @@
 import type { Translate } from '../format.js'
 
 /**
- * The label a reader sees for a catalogue id, in DataTypePicker and BackfillStep alike -- the two
- * screens that used to print `daily-resting-heart-rate` next to `heart-rate-variability` next to
- * `daily-heart-rate-variability` and left a reader to guess which was which. `dataTypes.<id>`
+ * The label a reader sees for a catalogue id. Two screens used to print `daily-resting-heart-rate` next to `heart-rate-variability` next to
+ * `daily-heart-rate-variability`, and left a reader to guess which was which. `dataTypes.<id>`
  * carries the actual distinction (a continuous stream against a once-a-day summary reading) that a
  * title-cased id cannot.
  *

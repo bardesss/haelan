@@ -1,252 +1,221 @@
-﻿import { useEffect, useState } from 'react'
-import { useTranslation } from '../i18n/index.js'
-import { useRoute, navigate } from '../router.js'
-import { AccountStep } from './AccountStep.js'
-import { InstanceUrlStep } from './InstanceUrlStep.js'
-import { GoogleStep } from './GoogleStep.js'
-import { ConsentFailed } from './ConsentFailed.js'
-import { BackfillStep } from './BackfillStep.js'
-import { CompanionHistoryStep } from './CompanionHistoryStep.js'
-import { DataTypeStep } from './DataTypeStep.js'
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseQueryResult } from '@tanstack/react-query'
+import { addressMismatch } from '../auth/ConnectGoogle.js'
+import { EntryPage } from '../auth/EntryPage.js'
+import { useSession } from '../auth/session.js'
 import { SignIn } from '../auth/SignIn.js'
-import { BrandMark } from '../components/BrandMark.js'
-import {
-  getLastError, getRedirectUris, getScopes, getSetupState, getSyncStatus, putBackfillHorizon,
-} from './api.js'
-import type { RedirectCandidate, SetupError, SyncStatus } from './api.js'
 import { ApiError } from '../api/client.js'
+import { Loading } from '../components/Loading.js'
+import { useStatusSnapshot } from '../data/useStatusPanel.js'
+import { useTranslation } from '../i18n/index.js'
+import { Link, navigate, readQuery, useRoute } from '../router.js'
+import { AccountStep } from './AccountStep.js'
+import { getLastError } from './api.js'
 import { callbackCodeOf, refusalMessage } from './callbackError.js'
+import { DidNotLoad } from './DidNotLoad.js'
+import { DoneScreen, nothingConnected } from './DoneScreen.js'
+import { GoogleConsole } from './GoogleConsole.js'
+import { GoogleSignIn } from './GoogleSignIn.js'
+import { googleView, inWizard } from './googleView.js'
+import { OtherAddress } from './OtherAddress.js'
+import { PhoneScreen, phoneSentAtMs } from './PhoneScreen.js'
+import { readPicks, savePicks, stepLabel } from './picks.js'
+import { SourcesStep } from './SourcesStep.js'
+import { useSetupAddress, useSetupState } from './useSetupState.js'
 
 // Exported for apps/web/test/layout-routes.test.ts, which holds the boot layout harness's
-// declared screen list against this table: a step added here without a screen added there is a
+// declared screen list against these two: a page added here without a screen added there is a
 // wizard screen nothing measures at 375px, which is the exact gap that harness exists to close.
 export const STEPS = [
-  { step: 'account', path: '/setup/account', titleKey: 'setup.app.steps.account' },
-  { step: 'instance-url', path: '/setup/instance-url', titleKey: 'setup.app.steps.address' },
-  { step: 'google-client', path: '/setup/google', titleKey: 'setup.app.steps.google' },
-  { step: 'consent', path: '/setup/google', titleKey: 'setup.app.steps.consent' },
+  { step: 'account', path: '/setup/account' },
+  { step: 'sources', path: '/setup/sources' },
+  { step: 'google-client', path: '/setup/google' },
+  { step: 'consent', path: '/setup/google' },
 ] as const
 
-const pathForStep = (step: string) =>
-  STEPS.find((entry) => entry.step === step)?.path ?? '/setup/backfill'
+/** What somebody can open for themselves once the server is set up. */
+export const PERSON_PATHS = ['/setup/sources', '/setup/google', '/setup/phone', '/setup/done'] as const
+type SetupPath = '/setup/account' | typeof PERSON_PATHS[number]
 
-// Reload survival for dataTypesDone (see the state below): sessionStorage rather than a plain
-// module variable, because a reload discards the module the same way it discards React state, and
-// rather than localStorage, because this is scoped to the setup session that is still open, not a
-// fact worth remembering into a future one where the wizard runs again for a different household
-// member's own browser profile.
-const DATA_TYPES_DONE_KEY = 'haelan.setup.dataTypesDone'
+const POLL_MS = 5000
 
-function readDataTypesDone(): boolean {
-  if (typeof sessionStorage === 'undefined') return false
-  return sessionStorage.getItem(DATA_TYPES_DONE_KEY) === 'true'
+/** The page to show. The server names the step, so a reload halfway, an old address and a database
+ *  that was put back all end up where there is something to do. */
+export function pathFor(step: string, asked: string): SetupPath {
+  if (step === 'done') return PERSON_PATHS.find((path) => path === asked) ?? '/setup/done'
+  // Back, for as long as the choice can still be made again.
+  if ((step === 'google-client' || step === 'consent') && asked === '/setup/sources') return asked
+  return STEPS.find((entry) => entry.step === step)?.path ?? '/setup/sources'
 }
 
-function Rail({ current }: { current: string }) {
-  const { t } = useTranslation()
-  const index = STEPS.findIndex((entry) => entry.step === current)
-  return (
-    <ol className="setup-rail">
-      {STEPS.map((entry, position) => (
-        <li
-          key={entry.titleKey}
-          data-state={position === index ? 'current' : position < index || index === -1 ? 'done' : 'todo'}
-        >
-          {t(entry.titleKey)}
-        </li>
-      ))}
-    </ol>
-  )
-}
+const unauthorized = (query: Pick<UseQueryResult<unknown, Error>, 'error'>): boolean => query.error instanceof ApiError && query.error.status === 401
 
 export function SetupApp() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const route = useRoute()
-  const [step, setStep] = useState<string | null>(null)
-  // Whether the wizard was closed without Google: the backfill step asks how
-  // far back to read, which is meaningless on a path that reads nothing back, so this
-  // screen shows the history start instead. The data types step is skipped for the same
-  // reason: exclusions govern what the instance fetches from Google, and a
-  // phone-only history fetches nothing, so there is nothing to choose. Read once with
-  // the step, from the same response, so the three can never disagree about which
-  // wizard this is.
-  const [companionMode, setCompanionMode] = useState(false)
-  const [candidates, setCandidates] = useState<RedirectCandidate[]>([])
-  const [scopes, setScopes] = useState<string[]>([])
-  const [callbackError, setCallbackError] = useState<SetupError | null>(null)
-  const [status, setStatus] = useState<SyncStatus | null>(null)
-  const [horizonFailure, setHorizonFailure] = useState<string | null>(null)
-  const [statusFailure, setStatusFailure] = useState<string | null>(null)
-  // Not one of setupStep's values (see DataTypeStep.tsx's own doc comment for why): the server
-  // has nothing to say about whether this screen has been shown, so the browser tracks it here,
-  // the same way it already tracks candidates and scopes for the Google screen above. Written
-  // through to sessionStorage, not left as bare useState: a reload mid-backfill used to re-run the
-  // getSetupState() effect below, land back on /setup/backfill with dataTypesDone reset to false,
-  // and re-show DataTypeStep over a backfill that was already running -- harmless to click Continue
-  // on again, but a lie about where the wizard actually was.
-  const [dataTypesDone, setDataTypesDoneState] = useState(readDataTypesDone)
-  const setDataTypesDone = (done: boolean): void => {
-    setDataTypesDoneState(done)
-    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(DATA_TYPES_DONE_KEY, String(done))
-  }
+  const [askedPath = '', search = ''] = route.split('?')
+  const asked = askedPath.replace(/\/+$/, '')
+  const query = readQuery(search)
 
-  // Every step but the first needs a session, and the first one mints one as it goes - so a
-  // wizard walked in one sitting never sees this. Something else has to have brought the reader
-  // to an unfinished wizard: a reload after the cookie expired, another browser, or a database
-  // restored without its instance.key, which cannot decrypt the Google client and so puts a
-  // finished instance back on this very step with nobody signed in. A 401 there is not a red
-  // line under a form, it is the sign-in screen; the server leaves /api/auth/login open during
-  // setup for exactly this (apps/server/src/routes/setupGate.ts).
-  const [needsSignIn, setNeedsSignIn] = useState(false)
-  const orSignIn = (cause: unknown): void => {
-    if (cause instanceof ApiError && cause.status === 401) {
-      setNeedsSignIn(true)
-      return
-    }
-    // Anything else is not this handler's to eat. Rethrowing leaves it exactly the rejection it
-    // was before this catch existed, rather than turning a 500 into a screen that quietly shows
-    // an empty list and never says why.
-    throw cause
-  }
-
-  // The server owns which step is due, so the browser asks rather than remembers. A reload
-  // mid wizard, or a callback that landed on the wrong path, both resolve here.
-  const refresh = () => {
-    void getSetupState().then(({ step: due, companionMode: companion }) => {
-      setStep(due)
-      setCompanionMode(companion)
-      // Done navigates too, to the backfill screen both finished paths share: the OAuth
-      // callback arrives there by redirect, and the companion exit lands on done while the
-      // browser still shows the Google step. Skipping the navigate there leaves the finished
-      // wizard on that step's working state, with the clicked button reading "saving" and
-      // no error to explain it. pathForStep falls through to backfill for done, which is
-      // where CompanionHistoryStep renders on a companion instance.
-      //
-      // The exception is a finished instance that was sent here by a failed consent: the failure
-      // is what the reader came to read, and the backfill screen would bury it.
-      const target = pathForStep(due)
-      const showsFailure = due === 'done' && route.startsWith('/setup/google') && callbackCodeOf(route) !== null
-      if (!route.startsWith(target) && !showsFailure) navigate(target)
-    })
-  }
-  useEffect(refresh, [])
-
-  const onGoogleRoute = route.startsWith('/setup/google')
+  const state = useSetupState()
+  const step = state.data?.step
+  const finished = step === 'done'
+  const path = step === undefined ? null : pathFor(step, asked)
   useEffect(() => {
-    // Waits for the step: a finished instance has no use for the console form's lists, and
-    // asking for them would answer 4xx and flash a sign-in over the failure it came to show.
-    if (!onGoogleRoute || needsSignIn || step === null) return
-    if (step !== 'done') {
-      void getRedirectUris(window.location.hostname).then((r) => setCandidates(r.candidates)).catch(orSignIn)
-      void getScopes().then((r) => setScopes(r.scopes)).catch(orSignIn)
-    }
-    // The callback redirects here with an error code in the query, and the message that goes
-    // with it lives on the server. Fetching it is what puts the console fix on screen.
-    // The three refusals that come before the exchange have no server message, so they are
-    // worded here and the server is not asked.
-    const code = callbackCodeOf(route)
-    if (code === null) return
-    const message = refusalMessage(code, window.location.origin, t)
-    if (message !== null) setCallbackError({ code, message })
-    else void getLastError().then(setCallbackError).catch(orSignIn)
-  }, [onGoogleRoute, route, needsSignIn, step])
+    if (path !== null && path !== asked) navigate(path, { replace: true })
+  }, [path, asked])
 
-  const onBackfill = route.startsWith('/setup/backfill')
-  // Gated on dataTypesDone as well as the route: fetching progress and opening the live stream
-  // is preparation for BackfillStep specifically, and starting it while DataTypeStep is still on
-  // screen would mean tearing an open EventSource down again the moment Continue is clicked,
-  // for no reader-visible benefit.
-  const showBackfill = onBackfill && dataTypesDone && !companionMode
-  // An expired session goes to sign-in like every other setup read; anything else is said on
-  // screen, since a rejected read here used to leave "loading" up forever.
-  const onStatusFailure = (cause: unknown): void => {
-    if (cause instanceof ApiError && cause.status === 401) {
-      setNeedsSignIn(true)
-      return
+  const address = useSetupAddress(window.location.origin, step !== undefined && step !== 'account')
+  const session = useSession(finished)
+  const status = useStatusSnapshot({
+    enabled: finished && (path === '/setup/phone' || path === '/setup/done'),
+    everyMs: (now) => (path === '/setup/phone' && phoneSentAtMs(now) !== null ? false : POLL_MS),
+  })
+  const configured = state.data?.googleClientConfigured === true
+  const stored = address.data?.stored ?? null
+  const elsewhere = stored !== null && addressMismatch(stored)
+  const storedAddress = useSetupAddress(stored ?? '', path === '/setup/google' && configured && elsewhere)
+
+  const code = path === '/setup/google' ? callbackCodeOf(route) : null
+  const ownWords = code === null ? null : code === 'access_denied' ? t('setup.signIn.denied') : refusalMessage(code, window.location.origin, t)
+  const lastError = useQuery({ queryKey: ['setup-last-error', route], enabled: code !== null && ownWords === null, queryFn: getLastError, staleTime: 0 })
+
+  // A page that stands in for the one at this address, until Back.
+  const [detour, setDetour] = useState<{ at: SetupPath, to: 'address' | 'key' } | null>(null)
+  const detourTo = detour?.at === path ? detour.to : null
+
+  const [signedIn, setSignedIn] = useState(false)
+  const [shownTitle, setShownTitle] = useState<string | null>(null)
+
+  // Every step but the first needs a session, and the first one makes one, so a wizard walked in one
+  // go never gets here. A reload after the session ended does, another browser, and a database put
+  // back without its instance.key. The server leaves /api/auth/login open during setup for this
+  // (apps/server/src/routes/setupGate.ts).
+  if (unauthorized(address) || (finished && unauthorized(session))) {
+    return <SignIn onSignedIn={() => { setSignedIn(true); setShownTitle(null); void queryClient.resetQueries() }} />
+  }
+
+  const wizard = step !== undefined && inWizard(step, query)
+  const screen = ((): { title: string, step?: 'account' | 'sources' | 'google' | 'phone', body: ReactNode } | 'waiting' | { failed: () => void } => {
+    const missing = (...reads: UseQueryResult<unknown, Error>[]): 'waiting' | { failed: () => void } => {
+      const failed = reads.filter((read) => read.isError && read.data === undefined)
+      return failed.length === 0 ? 'waiting' : { failed: () => { for (const read of failed) void read.refetch() } }
     }
-    setStatusFailure(cause instanceof Error ? cause.message : t('setup.genericError'))
-  }
-  const readStatus = (): void => {
-    void getSyncStatus().then((next) => { setStatus(next); setStatusFailure(null) }, onStatusFailure)
-  }
-  // Stops behind the sign-in screen (no poll against a dead session) and restarts after sign-in.
-  useEffect(() => {
-    if (!showBackfill || needsSignIn) return
-    readStatus()
-    // EventSource for live progress, with the status route as the fallback: a proxy that
-    // buffers the stream would otherwise leave the page frozen at whatever it first drew.
-    const stream = new EventSource('/api/sync/events')
-    stream.onmessage = (event) => {
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(event.data as string)
-      } catch {
-        parsed = null
+    if (state.data === undefined || path === null) return missing(state)
+    if (path === '/setup/account') return { title: t('setup.account.title'), step: 'account', body: <AccountStep /> }
+    if (address.data === undefined) return missing(address)
+    const { isAdmin, registrable, redirectUri } = address.data
+    const toSettings = <Link to="/settings#google" className="button">{t('setup.backToSettings')}</Link>
+    const back = () => { setDetour(null); navigate('/setup/sources') }
+
+    switch (path) {
+      case '/setup/sources': {
+        if (detourTo === 'address') {
+          const picks = readPicks()
+          return {
+            title: t('setup.address.title'), step: 'google',
+            body: <OtherAddress path={`/setup/sources?google${picks?.phone === true ? '&phone' : ''}`} finished={finished} back={() => setDetour(null)} />,
+          }
+        }
+        return {
+          title: t('setup.sources.title'), step: 'sources',
+          body: <SourcesStep finished={finished} isAdmin={isAdmin} googleClientConfigured={configured} registrable={registrable} query={query}
+            onOtherAddress={(picks) => { savePicks(picks); setDetour({ at: path, to: 'address' }) }} />,
+        }
       }
-      if (typeof parsed === 'object' && parsed !== null && 'running' in parsed) {
-        setStatus(parsed as SyncStatus)
-      } else {
-        readStatus()
+      case '/setup/google': {
+        if (configured && elsewhere && storedAddress.data === undefined) return missing(storedAddress)
+        const storedAccepted = stored !== null && (elsewhere ? storedAddress.data?.registrable === true : registrable)
+        const view = googleView({ configured, isAdmin, hereAccepted: registrable, storedAccepted })
+        const label = wizard ? 'google' as const : undefined
+        const reason = code === null ? null : ownWords ?? (lastError.data === undefined && !lastError.isError ? null : (lastError.data?.message || t('setup.genericError')))
+        const alert = reason === null ? null : <p className="form-error" role="alert">{reason}</p>
+        const leave = wizard ? <button type="button" className="button" onClick={back}>{t('setup.back')}</button> : toSettings
+        const mayMakeKey = isAdmin && registrable && state.data.googleClientReplaceable
+
+        if (view === 'address') {
+          const picks = readPicks()
+          return {
+            title: t('setup.address.title'), step: label,
+            body: (
+              <>
+                {alert}
+                <OtherAddress finished={finished} back={wizard ? back : null}
+                  path={finished ? `/setup/google${wizard ? '?from=setup' : ''}` : `/setup/sources?google${picks?.phone === true ? '&phone' : ''}`} />
+                {!wizard && <div className="form-actions">{toSettings}</div>}
+              </>
+            ),
+          }
+        }
+        if (view === 'notReady') {
+          return {
+            title: t('setup.google.title'), step: label,
+            // Until setup is finished the choice is the admin's, so there is nowhere to go back to.
+            body: <><p>{t('setup.google.notReady')}</p>{finished && <div className="form-actions">{leave}</div>}</>,
+          }
+        }
+        if (view === 'console' || (detourTo === 'key' && mayMakeKey)) {
+          const replacing = view !== 'console'
+          return {
+            title: t('setup.google.title'), step: label,
+            body: (
+              <>
+                {alert}
+                <GoogleConsole redirectUri={redirectUri} startAt={replacing ? 'key' : undefined} onSaved={() => {
+                  setDetour(null)
+                  // Leaves the reason of the last attempt behind: it was about the old key.
+                  if (code !== null) return `/setup/google${finished && wizard ? '?from=setup' : ''}`
+                }} />
+                <div className="form-actions">
+                  {replacing ? <button type="button" className="button" onClick={() => setDetour(null)}>{t('setup.back')}</button> : leave}
+                </div>
+              </>
+            ),
+          }
+        }
+        return {
+          title: t('setup.signIn.title'), step: label,
+          body: (
+            <>
+              {alert}
+              <GoogleSignIn address={address.data} storedAccepted={storedAccepted} finished={finished} wizard={wizard} failed={code !== null}
+                leave={toSettings} onOtherKey={mayMakeKey ? () => setDetour({ at: path, to: 'key' }) : undefined} />
+            </>
+          ),
+        }
+      }
+      case '/setup/phone': {
+        if (session.data === undefined) return missing(session)
+        // A status that cannot be read is no reason to hold back the steps.
+        if (status.isPending) return 'waiting'
+        return {
+          title: t('setup.phone.title'), step: 'phone',
+          body: <PhoneScreen status={status.data} username={session.data.username} stored={stored} />,
+        }
+      }
+      case '/setup/done': {
+        if (session.data === undefined || status.data === undefined) return missing(session, status)
+        return {
+          title: t(nothingConnected(status.data) ? 'setup.done.nothingTitle' : 'setup.done.title'),
+          body: <DoneScreen status={status.data} isAdmin={isAdmin} googleClientConfigured={configured} />,
+        }
       }
     }
-    const poll = setInterval(readStatus, 5000)
-    return () => { stream.close(); clearInterval(poll) }
-  }, [showBackfill, needsSignIn])
+  })()
 
-  // On its own, the way Shell renders it, rather than inside the wizard's column: the rail is a
-  // claim about progress through steps this reader cannot take a single one of until they are
-  // signed in. The step may also have moved while nobody was, which is exactly what a restore
-  // does, so signing in asks the server where it is now rather than resuming this screen.
-  if (needsSignIn) {
-    return <SignIn onSignedIn={() => { setNeedsSignIn(false); refresh() }} />
-  }
-
+  // The last page stays in place while the next one is read, so its title is the only thing that
+  // changes, and the focus goes there once.
+  const title = screen === 'waiting' ? shownTitle : 'failed' in screen ? t('errorState.title') : screen.title
+  if (title !== shownTitle) setShownTitle(title)
+  if (title === null) return null
+  const label = screen !== 'waiting' && 'step' in screen && screen.step !== undefined ? stepLabel(screen.step, readPicks()) : null
   return (
-    <div className="setup-shell">
-      <div className="setup-column">
-        <div className="setup-brand"><BrandMark />Hælan</div>
-        <Rail current={step ?? 'account'} />
-
-        {route.startsWith('/setup/instance-url')
-          ? <InstanceUrlStep onDone={refresh} />
-          : onGoogleRoute
-            ? (step === 'done' && callbackCodeOf(route) !== null
-              ? <ConsentFailed error={callbackError} />
-              : <GoogleStep
-                candidates={candidates}
-                scopes={scopes}
-                error={callbackError}
-                onDone={() => { window.location.assign('/oauth/start') }}
-                onCompanion={refresh}
-              />)
-            : onBackfill
-              ? (!dataTypesDone && !companionMode
-                ? <DataTypeStep onDone={() => setDataTypesDone(true)} />
-                : companionMode
-                  ? <CompanionHistoryStep />
-                  : status
-                  ? <BackfillStep
-                      status={status}
-                      nowMs={Date.now()}
-                      failure={horizonFailure}
-                      onHorizonChange={(days) => {
-                        // Mirrors AccountStep/InstanceUrlStep's clear-then-catch shape: BackfillStep
-                        // is presentational, so the failure lives here and is handed down to render,
-                        // rather than silently leaving an unhandled rejection and a clicked button
-                        // that appears to do nothing.
-                        setHorizonFailure(null)
-                        putBackfillHorizon(days)
-                          .then(() => getSyncStatus().then(setStatus))
-                          .catch((cause: unknown) => {
-                            setHorizonFailure(cause instanceof Error ? cause.message : t('setup.genericError'))
-                          })
-                      }}
-                    />
-                  : statusFailure !== null
-                    ? <p className="form-error" role="alert">{statusFailure}</p>
-                    : <p className="empty">{t('setup.app.loadingProgress')}</p>)
-              : <AccountStep onDone={refresh} />}
-      </div>
-    </div>
+    <EntryPage title={title} focusOnOpen={signedIn}
+      step={label === null ? undefined : label.of === null ? t('setup.step', { n: label.n }) : t('setup.stepOf', { n: label.n, of: label.of })}>
+      {screen === 'waiting' ? <Loading /> : 'failed' in screen ? <DidNotLoad onRetry={screen.failed} /> : screen.body}
+    </EntryPage>
   )
 }

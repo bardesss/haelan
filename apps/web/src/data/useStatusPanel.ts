@@ -94,16 +94,19 @@ export function useStatusPanel(): UseQueryResult<StatusPanel> {
  * page's "Sync now"): the same query and key as useStatusPanel, but with no timer of its own and
  * no refetch on mount or focus while it holds an answer, so it adds no reads beside the shell's
  * poll. It still refetches when invalidated, as useRunSync does after a press.
+ *
+ * The setup pages have no shell, so nothing polls beside them: they ask for `everyMs`, which also
+ * reads again on arrival, and only once the server lets them (`enabled`).
  */
-export function useStatusSnapshot(): UseQueryResult<StatusPanel> {
-  const session = useSession()
+export function useStatusSnapshot({ enabled = true, everyMs }: { enabled?: boolean, everyMs?: number | ((status: StatusPanel | undefined) => number | false) } = {}): UseQueryResult<StatusPanel> {
+  const session = useSession(enabled)
   const personId = session.data?.personId
   return useQuery({
     queryKey: statusKey(personId ?? ''),
-    enabled: personId !== undefined,
+    enabled: enabled && personId !== undefined,
     queryFn: () => apiGet<StatusPanel>('/api/status'),
-    staleTime: Infinity,
-    refetchInterval: false,
+    staleTime: everyMs === undefined ? Infinity : 0,
+    refetchInterval: typeof everyMs === 'function' ? (query) => everyMs(query.state.data) : everyMs ?? false,
     refetchOnWindowFocus: false,
   })
 }

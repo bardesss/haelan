@@ -13,7 +13,7 @@ describe('SettingsStore last sync', () => {
     fixture = createTestDatabase()
     seedPerson(fixture.db, 'p1')
     settings = new SettingsStore(fixture.db)
-    // put() is what setup writes on the instance-url step; lastSync/putLastSync update that row
+    // put() is what setup writes on the sources step; lastSync/putLastSync update that row
     // rather than creating one, so a test of them needs the row to already exist the way it would
     // on a real instance.
     settings.put({ baseUrl: 'http://localhost:4235', consentPath: 'localhost', nowMs: 0 })
