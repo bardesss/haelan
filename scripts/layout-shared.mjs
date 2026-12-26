@@ -45,8 +45,7 @@ export const TOUCH_MIN = 44
 /**
  * WCAG 2.5.8 Target Size (Minimum) exempts a target "in a sentence or whose size is otherwise
  * constrained by the line-height of non-target text" - an inline link sitting inside a paragraph
- * of running text (GoogleStep.tsx's console link, wrapped in a sentence: "...visit
- * <a>console.cloud.google.com</a> and...") is exactly that case, and forcing it to a 44px box
+ * of running text ("...a page on <a>console.cloud.google.com</a> and...") is exactly that case, and forcing it to a 44px box
  * would change how the sentence sets rather than fix anything.
  *
  * Three conditions, all of them load bearing:
@@ -88,7 +87,7 @@ export function isExemptInlineLink({ isAnchor, inlineDisplay, siblingText }) {
  *
  * `where` is the nearest class-carrying ancestor, self included, and it is there because `cls`
  * alone is frequently empty: the controls this sweep catches tend to be bare elements styled
- * through a descendant selector (`.setup-horizon li button`, `.choice input`), so a report that
+ * through a descendant selector (`.setup-ways a`, `.source-card input`), so a report that
  * named only the tag and its own class said `input. 13x13` and left whoever has to fix it
  * guessing which input.
  *
@@ -117,7 +116,7 @@ export const smallTargets = async (page, root) => {
       .filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().width > 0)
       .map((el) => {
         // A checkbox or radio's own box stays small by design (DataTypePicker.tsx and
-        // InstanceUrlStep.tsx each wrap one in a <label> that also carries its name) - the label
+        // SourcesStep.tsx each wrap one in a <label> that also carries its name) - the label
         // is what a reader actually taps, so that is what gets measured here instead of the
         // input alone.
         const target = el.matches('input[type="checkbox"], input[type="radio"]') ? (el.closest('label') ?? el) : el

@@ -331,7 +331,7 @@
       "otherDays_one": "{{count}} dag met een meting",
       "otherDays_other": "{{count}} dagen met een meting",
       "glucose": "Bloedglucose",
-      "bodyTemperature": "Lichaams\u00adtemperatuur",
+      "bodyTemperature": "Lichaams­temperatuur",
       "how": {
         "title": "Hoe deze controle werkt",
         "counts": "Dit telt vijf metingen: rusthartslag, HRV, ademhaling, zuurstof en huidtemperatuur. Je gebruikelijke bereik is van jezelf, uit de {{days}} dagen vóór elke dag. Een dag telt mee zodra er minstens {{min}} te vergelijken zijn. Het aantal bovenaan vergelijkt de hele periode met eerdere periodes van dezelfde lengte.",
@@ -1348,7 +1348,7 @@
       "noReading": "geen meting",
       "notLogged": "niets gelogd",
       "excluded": "uitgesloten",
-      "excludedBreaks": "uit\u00adge\u00adslo\u00adten",
+      "excludedBreaks": "uit­ge­slo­ten",
       "none": "geen",
       "notStaged": "Deze nacht is niet in fasen ingedeeld, dus is er niets te tellen."
     },
@@ -1662,120 +1662,119 @@
       "failed": "Kopiëren lukt niet",
       "byHand": "De tekst is geselecteerd, dus je kunt hem zelf kopiëren."
     },
+    "step": "Stap {{n}}",
+    "stepOf": "Stap {{n}} van {{of}}",
+    "continue": "Doorgaan",
+    "back": "Terug",
+    "later": "Doe dit later",
+    "backToSettings": "Terug naar Instellingen",
     "account": {
-      "title": "Account aanmaken",
-      "intro": "Dit is het eerste account op deze instantie, en het account waaraan de Google-verbinding gekoppeld is. Niets hiervan verlaat de machine waarop haelan draait.",
+      "title": "Maak je account",
+      "intro": "Jij beheert deze server. Anderen uitnodigen kan later, in Instellingen.",
       "nameLabel": "Naam",
-      "nameHint": "Verschijnt op de eigen pagina's. Verder ziet niemand dit.",
       "usernameLabel": "Gebruikersnaam",
       "passwordLabel": "Wachtwoord",
-      "passwordHint": "Minimaal 8 tekens. Er is geen resetlink: deze instantie verstuurt geen e-mail.",
+      "passwordHint": "Minimaal 8 tekens. haelan verstuurt geen e-mail, dus er is geen resetlink.",
       "timezoneLabel": "Tijdzone",
-      "timezoneHint": "Elke daggrens wordt berekend in deze zone, zodat een nacht die om 07:00 eindigt bij de juiste dag hoort. Een latere wijziging herberekent de dagen.",
-      "submitting": "Bezig met aanmaken",
-      "submit": "Account aanmaken"
+      "timezoneHint": "Bepaalt wanneer je dag begint en eindigt."
     },
-    "instanceUrl": {
-      "title": "Hoe deze instantie wordt bereikt",
-      "intro": "Google moet het exacte adres weten waar het na het geven van toestemming naar terugstuurt, en dat moet overeenkomen met wat de browser daadwerkelijk gebruikte. Kies hieronder hoe haelan wordt bereikt.",
-      "paths": {
-        "localhost": {
-          "title": "Deze machine",
-          "detail": "haelan wordt geopend in een browser op de machine waarop het draait. Google stelt loopback vrij van de HTTPS-regel, dus dit werkt zonder certificaat."
-        },
-        "tailscale": {
-          "title": "Tailscale",
-          "detail": "De tailnet-naam: een echte hostnaam met een echt certificaat. Bereikbaar vanaf de telefoon zonder iets aan het internet bloot te stellen."
-        },
-        "proxy": {
-          "title": "Reverse proxy",
-          "detail": "Een zelf beheerde hostnaam die HTTPS afhandelt vóór haelan. Het certificaat is al aanwezig."
-        }
+    "sources": {
+      "title": "Waar komen je gegevens vandaan?",
+      "intro": "Kies er een of allebei. De andere toevoegen kan later, in Instellingen.",
+      "google": "Google",
+      "googleFor": "Voor een Fitbit, een Pixel Watch, of iets anders in je Google Health-account.",
+      "googleHistory": "Tot 5 jaar geschiedenis",
+      "googleExtras": "Ook ECG's en dagoverzichten",
+      "googleProject": "Duurt het langst: je maakt een Google-project, één keer per huishouden",
+      "googleAccount": "Je logt in met je eigen Google-account",
+      "app": "Android-app",
+      "appFor": "Leest wat je apps op de telefoon bewaren in Health Connect.",
+      "appHistory": "Ongeveer 30 dagen geschiedenis",
+      "appRoutes": "Ook de routes van je trainingen",
+      "appInstall": "Je installeert één app en logt in",
+      "together": "Samen halen ze het meeste binnen. Een training die via allebei komt, zie je één keer."
+    },
+    "google": {
+      "title": "Google verbinden",
+      "intro": "Dit deel moet je van Google zelf doen, één keer voor het hele huishouden. Het opent in een nieuw tabblad.",
+      "notReady": "Nog niet klaar: wie deze server beheert moet Google eerst instellen.",
+      "open": "Open deze pagina bij Google",
+      "next": "Klaar, volgende stap",
+      "done": "Klaar",
+      "project": {
+        "title": "Maak een project",
+        "detail": "Geef het een naam, bijvoorbeeld haelan."
       },
-      "addressLabel": "Adres",
-      "addressHint": "Google weigert een kaal IP-adres als redirect-doel, dus een LAN-adres zoals de router uitdeelt is hier geen optie, wat de adresbalk ook toont. Loopback en echte hostnamen zijn dat wel.",
-      "saving": "Bezig met opslaan",
-      "submit": "Doorgaan"
+      "api": {
+        "title": "Zet de Google Health API aan",
+        "detail": "Druk op Inschakelen."
+      },
+      "describe": {
+        "title": "Beschrijf de app",
+        "detail": "Vul een naam en je e-mailadres in. Kies Extern als doelgroep."
+      },
+      "access": {
+        "title_one": "Sta {{count}} soort toegang toe",
+        "title_other": "Sta {{count}} soorten toegang toe",
+        "paste": "Druk op Bereiken toevoegen of verwijderen, plak deze lijst in het veld onderaan en sla op.",
+        "detail": "Alleen lezen. Voeg ze alle {{count}} toe, ook voor gegevens die je nu niet wilt: iedereen kiest daarna nog zelf."
+      },
+      "publish": {
+        "title": "Publiceer de app",
+        "detail": "Druk op App publiceren, zodat de status In productie is. Blijft die op Testen staan, dan stopt het synchroniseren na een week."
+      },
+      "key": {
+        "title": "Maak de sleutel",
+        "redirect": "Kies Webapplicatie. Plak dit onder Geautoriseerde omleidings-URI's:",
+        "values": "Google toont dan twee waarden. Plak ze hier:",
+        "clientId": "Client-ID",
+        "clientSecret": "Clientgeheim"
+      }
     },
-    "redirect": {
-      "thisMachine": "Deze machine",
-      "literalLoopback": "Deze machine, letterlijke loopback",
-      "proxyOrTailscale": "Reverse proxy of Tailscale"
+    "signIn": {
+      "title": "Log in bij Google",
+      "tick": "Elke toestemming aan te vinken. Daarna stuurt Google je hierheen terug.",
+      "go": "Naar Google",
+      "again": "Opnieuw proberen",
+      "denied": "Je gaf bij Google geen toestemming, dus er is niets verbonden.",
+      "useAddress": "Gebruik dit adres",
+      "addRedirect": "Voeg eerst het omleidingsadres ervan toe bij Google:",
+      "otherKey": "Een andere sleutel gebruiken",
+      "asks": "Google vraagt je om:",
+      "refused": "Google accepteert {{stored}} niet, het adres dat deze server nu heeft."
+    },
+    "address": {
+      "title": "Google heeft een ander adres nodig",
+      "intro": "Je hebt haelan geopend op {{address}}. Google werkt alleen met localhost of een https-adres. Open haelan op een van deze manieren, log in en ga daar verder.",
+      "here": "Op de computer waar haelan op draait",
+      "hereDetail": "Open dit daar in de browser:",
+      "tailscale": "Tailscale",
+      "tailscaleDetail": "Geeft je server een https-adres dat ook op je telefoon werkt.",
+      "tailscaleLink": "Hoe het werkt",
+      "domain": "Een eigen domein",
+      "domainDetail": "Met een reverse proxy die https regelt.",
+      "appOnly": "Verder met alleen de app"
+    },
+    "phone": {
+      "title": "Verbind je telefoon",
+      "intro": "Google is verbonden en je geschiedenis komt al binnen.",
+      "waiting": "Wachten op je telefoon…",
+      "arrived": "De eerste gegevens van je telefoon zijn binnen."
+    },
+    "done": {
+      "title": "Je bent klaar",
+      "intro": "Je kunt deze pagina sluiten.",
+      "introComing": "Je kunt deze pagina sluiten. Je geschiedenis blijft binnenkomen, de nieuwste dagen eerst.",
+      "nothingTitle": "Verbinden kan later",
+      "nothingIntro": "Alles staat in Instellingen.",
+      "coming": "Je geschiedenis komt binnen · {{percent}}%",
+      "notYet": "Nog niet verbonden",
+      "dashboard": "Naar het dashboard"
     },
     "callback": {
       "badState": "Die koppeling met Google is verlopen of al gebruikt. Koppel Google opnieuw.",
       "wrongPerson": "Google gaf een toestemming terug die iemand anders in dit huishouden heeft gestart. Log in als jezelf en koppel Google opnieuw.",
-      "noSession": "Je was niet ingelogd op {{baseUrl}}, het adres waar Google je naar terugstuurt. Open haelan op {{baseUrl}}, log daar in en koppel Google opnieuw.",
-      "failedTitle": "Google koppelen is niet gelukt",
-      "backToSettings": "Terug naar Instellingen"
-    },
-    "google": {
-      "title": "Google verbinden",
-      "intro": "Dit is de ene stap die niet te automatiseren is. Google biedt geen API om een OAuth-client aan te maken; die wordt eenmalig aangemaakt in de console en hier weer geplakt.",
-      "step1Before": "Open",
-      "step1After": "en maak een project aan, of kies een bestaand project.",
-      "step2": "Schakel onder APIs en services de Google Health API in.",
-      "step3": "Configureer het OAuth-toestemmingsscherm en declareer de {{count}} scopes hieronder, ook de datatypen die nu niet gewenst zijn: declareren gebeurt eenmalig, toestemming geven per persoon, en een overgeslagen scope betekent later een tweede bezoek. De console verdeelt ze zelf in gevoelige en beperkte groepen; dat is normaal.",
-      "allScopesLabel": "Alles",
-      "publishingIntro": "Zet de publicatiestatus op",
-      "inProduction": "In productie",
-      "publishingWarning": "Bij de status Testing krijgt elk refresh-token een levensduur van zeven dagen, en stopt de synchronisatie van het huishouden een week na installatie zonder duidelijke oorzaak.",
-      "step5": "Maak een OAuth-client van het type Webtoepassing aan en registreer alle onderstaande redirect-URI's in één keer. Een ongebruikte URI kost niets. Een ontbrekende URI kost een nieuw bezoek.",
-      "step6": "Kopieer de client-ID en het geheim naar de velden hieronder.",
-      "cannotBeRegistered": "kan niet worden geregistreerd.",
-      "unverifiedNote": "De client is niet geverifieerd en blijft dat ook. Iedereen die toestemming geeft, ziet een waarschuwing voor een niet-geverifieerde app; dat is hier verwacht en geen teken dat iets mis is: verificatie bestaat om een limiet van honderd gebruikers op te heffen die een huishoudinstantie nooit bereikt.",
-      "clientIdLabel": "Client-ID",
-      "clientSecretLabel": "Clientgeheim",
-      "saving": "Bezig met opslaan",
-      "submit": "Opslaan en toestemming geven",
-      "withoutGoogle": "Doorgaan zonder Google",
-      "withoutGoogleNote": "Geen Google Cloud-project, geen consolestappen, en geen waarschuwing over een niet-geverifieerde app. De Android-app leest Health Connect en stuurt metingen hierheen.",
-      "choiceTitle": "Hoe verbind je?",
-      "companionTitle": "Met de Android-app",
-      "withoutGoogleCostsIntro": "Dit pad is kleiner. Dit kan het niet:",
-      "withoutGoogleCost1": "Alleen Android. Een huisgenoot met een iPhone heeft nog steeds een Google-client nodig.",
-      "withoutGoogleCost2": "Geen ECG en geen meldingen voor onregelmatig hartritme. Health Connect kent ze allebei niet.",
-      "withoutGoogleCost3": "Geen dagoverzichten. Slaaptemperatuur, zoneminuten en de ademhalingsfrequentie overdag rekent Google op zijn eigen servers uit. 's Nachts komt die frequentie nog steeds van de telefoon.",
-      "withoutGoogleCost4": "Ongeveer 30 dagen geschiedenis, terug tot voordat je de app installeert. Niets van eerder dan dat.",
-      "withoutGoogleCost5": "Alleen wat andere apps naar Health Connect hebben geschreven.",
-      "withoutGoogleCost6": "Synchroniseren hangt af van de telefoon. Doze en batterijbesparing veroorzaken gaten, en die gaten zie je niet."
-    },
-    "backfill": {
-      "title": "De geschiedenis wordt aangevuld",
-      "intro": "haelan loopt vanaf vandaag terug in de tijd, meest recent eerst, zodat de dagen die het vaakst bekeken worden het eerst binnenkomen. Deze pagina kan gesloten worden. Het werk gaat verder waar het stopte als de instantie opnieuw start, en de afgelopen week wordt bij elke run sowieso opnieuw opgehaald.",
-      "runningNote": "Actief. {{finished}} van {{total}} datatypen hebben hun horizon bereikt.",
-      "idleNote": "Inactief. {{finished}} van {{total}} datatypen hebben hun horizon bereikt.",
-      "daysBack": "{{days}} dagen terug",
-      "complete": "voltooid",
-      "notStarted": "nog niet gestart",
-      "horizonQuestion": "Hoe ver moet haelan teruggaan?",
-      "horizonNote": "Detail op minuutniveau blijft bewaard voor de laatste {{intradayDays}} dagen, ongeacht de keuze, omdat dit het grootste deel van de omvang uitmaakt. Deze keuze bepaalt hoe ver de dagelijkse geschiedenis teruggaat. Een latere wijziging richt de terugloop opnieuw en verwijdert nooit iets dat al is opgehaald.",
-      "horizon": {
-        "oneYear": "1 jaar",
-        "twoYears": "2 jaar",
-        "fiveYears": "5 jaar"
-      }
-    },
-    "companionHistory": {
-      "title": "Je geschiedenis begint hier",
-      "intro": "Er valt niets in te vullen: op dit pad leest haelan niets terug. Je geschiedenis begint bij de eerste metingen die de telefoon verstuurt. Open de companion-app en druk op Sync.",
-      "startedOn": "Telefoongeschiedenis sinds {{date}}.",
-      "toDashboard": "Ga naar het dashboard"
-    },
-    "dataTypes": {
-      "title": "Wat wordt gesynchroniseerd",
-      "intro": "Alles, tenzij je anders aangeeft. Dit kun je later nog aanpassen in Instellingen.",
-      "continue": "Doorgaan",
-      "allOff": "Er wordt dan niets gesynchroniseerd. Zet er minstens één weer aan om iets op te halen."
-    },
-    "app": {
-      "steps": {
-        "account": "Account",
-        "address": "Adres",
-        "google": "Google",
-        "consent": "Toestemming"
-      },
-      "loadingProgress": "Voortgang wordt geladen"
+      "noSession": "Je was niet ingelogd op {{baseUrl}}, het adres waar Google je naar terugstuurt. Open haelan op {{baseUrl}}, log daar in en koppel Google opnieuw."
     }
   },
   "horizon": {
@@ -2767,7 +2766,7 @@
       "hrv": "Hartslagvariabiliteit",
       "restingHeartRate": "Rusthartslag",
       "sleep": "Afgelopen week aan slaap",
-      "respiratoryRate": "Ademhalings\u00adfrequentie"
+      "respiratoryRate": "Ademhalings­frequentie"
     },
     "points": "{{points}} punten"
   },
@@ -2839,8 +2838,14 @@
       "rhr": "Rusthartslag",
       "hrv": "HRV",
       "hrvRun": {
-        "days": { "below": "HRV {{days}} gemeten dagen onder je gebruikelijke bereik", "above": "HRV {{days}} gemeten dagen boven je gebruikelijke bereik" },
-        "capped": { "below": "HRV meer dan {{lookback}} dagen onder je gebruikelijke bereik", "above": "HRV meer dan {{lookback}} dagen boven je gebruikelijke bereik" }
+        "days": {
+          "below": "HRV {{days}} gemeten dagen onder je gebruikelijke bereik",
+          "above": "HRV {{days}} gemeten dagen boven je gebruikelijke bereik"
+        },
+        "capped": {
+          "below": "HRV meer dan {{lookback}} dagen onder je gebruikelijke bereik",
+          "above": "HRV meer dan {{lookback}} dagen boven je gebruikelijke bereik"
+        }
       },
       "respiratory": "Ademhaling {{value}}, boven je gebruikelijke waarde",
       "unscored": "Nog niet genoeg metingen om te scoren.",

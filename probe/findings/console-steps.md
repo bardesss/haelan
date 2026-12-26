@@ -8,8 +8,8 @@ which means recording the friction while it is fresh rather than from memory.
 account, in a browser. The console side produced no friction worth a table: the redirect URIs the
 wizard offered were accepted verbatim with no editing, publishing reached In production with a
 branding warning and nothing else, and **no billing account was demanded at any point**, which
-closes the question M0 left open at `scopes.md`. The numbered copy in
-`apps/web/src/setup/GoogleStep.tsx` needed no correction against what the console actually showed.
+closes the question M0 left open at `scopes.md`. The numbered copy of the
+wizard of that time needed no correction against what the console actually showed.
 
 The friction was all on haelan's side, and the walk is the only reason it was found. Three
 defects, none of which any test was positioned to catch, fixed in
@@ -43,7 +43,7 @@ line is worth reading before starting: an acceptance run that quietly reopened a
 an earlier attempt is not an empty volume, and would prove nothing.
 
 Then walk the wizard end to end, recording any console page that fought back, and correct
-`GoogleStep.tsx` wherever the reality differs from what the copy claims. On the 2026-08-21 run
+`consolePages.ts` and the `setup.google` texts wherever the reality differs from what the copy claims. On the 2026-08-21 run
 none did, which is why there is no table here: an empty table of friction reads as unrecorded,
 where a sentence saying there was none reads as a result.
 

@@ -6,9 +6,10 @@ import { useDataTypes, useSetDataTypes } from '../data/useDataTypes.js'
 import type { MissingPermission } from '../data/useStatusPanel.js'
 import { CopyField } from '../setup/CopyField.js'
 import { addressMismatch } from './ConnectGoogle.js'
+import { GoogleSignInSteps } from './GoogleSignInSteps.js'
 import { useSession } from './session.js'
 
-// Google's own page for the scopes a project declares. Not translated, for GoogleStep's reason.
+// Google's own page for the scopes a project declares. Not translated, for the reason consolePages.ts gives.
 const DATA_ACCESS_URL = 'https://console.cloud.google.com/auth/scopes'
 const DATA_ACCESS_LABEL = new URL(DATA_ACCESS_URL).host
 
@@ -36,11 +37,7 @@ export function GooglePermissions({ missing, returned }: { missing: MissingPermi
         {missing.dataTypes.map((id) => <li key={id}>{dataTypeName(t, id)}</li>)}
       </ul>
       <p className="connect-detail">{t('googlePermissions.stepsIntro')}</p>
-      <ol className="permission-steps">
-        <li>{t('googlePermissions.stepAccount')}</li>
-        <li>{t('googlePermissions.stepUnverified')}</li>
-        <li>{t('googlePermissions.stepTick')}</li>
-      </ol>
+      <GoogleSignInSteps last={t('googlePermissions.stepTick')} />
       {addressMismatch(baseUrl) && <p className="connect-warning">{t('connect.wrongAddress', { baseUrl })}</p>}
       <div className="permission-actions">
         <a href="/oauth/start" className="button button-primary">{t('googlePermissions.give')}</a>

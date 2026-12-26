@@ -1348,7 +1348,7 @@
       "noReading": "no reading",
       "notLogged": "nothing logged",
       "excluded": "excluded",
-      "excludedBreaks": "ex\u00adclud\u00aded",
+      "excludedBreaks": "ex­clud­ed",
       "none": "none",
       "notStaged": "This night was not staged, so there is nothing to total."
     },
@@ -1662,120 +1662,119 @@
       "failed": "Could not copy",
       "byHand": "The text is selected, so you can copy it yourself."
     },
+    "step": "Step {{n}}",
+    "stepOf": "Step {{n}} of {{of}}",
+    "continue": "Continue",
+    "back": "Back",
+    "later": "Do this later",
+    "backToSettings": "Back to Settings",
     "account": {
       "title": "Create your account",
-      "intro": "This is the first account on this instance, and it is the one that owns the Google connection. Nothing here leaves the machine haelan is running on.",
+      "intro": "You run this server. You can invite others later, in Settings.",
       "nameLabel": "Your name",
-      "nameHint": "Shown on your own pages. Nobody else sees it.",
       "usernameLabel": "Username",
       "passwordLabel": "Password",
-      "passwordHint": "At least 8 characters. There is no reset link: this instance sends no email.",
+      "passwordHint": "At least 8 characters. haelan sends no email, so there is no reset link.",
       "timezoneLabel": "Time zone",
-      "timezoneHint": "Every day boundary is computed in this zone, so a night that ends at 07:00 belongs to the right day. Change it later and the days are recomputed.",
-      "submitting": "Creating",
-      "submit": "Create account"
+      "timezoneHint": "Decides when your day starts and ends."
     },
-    "instanceUrl": {
-      "title": "How you reach this instance",
-      "intro": "Google has to be told the exact address it sends you back to after you grant consent, and it has to match what your browser actually used. Pick how you reach haelan.",
-      "paths": {
-        "localhost": {
-          "title": "This machine",
-          "detail": "You open haelan in a browser on the machine it runs on. Google exempts loopback from its HTTPS rule, so this works with no certificate."
-        },
-        "tailscale": {
-          "title": "Tailscale",
-          "detail": "Your tailnet name, which is a real hostname with a real certificate. Reachable from your phone without exposing anything to the internet."
-        },
-        "proxy": {
-          "title": "Reverse proxy",
-          "detail": "A hostname you own, terminating HTTPS in front of haelan. You already have the certificate."
-        }
+    "sources": {
+      "title": "Where does your data come from?",
+      "intro": "Pick one or both. You can add the other later, in Settings.",
+      "google": "Google",
+      "googleFor": "For a Fitbit, a Pixel Watch, or anything else in your Google Health account.",
+      "googleHistory": "Up to 5 years of history",
+      "googleExtras": "Also ECGs and daily summaries",
+      "googleProject": "Takes the longest: you make a Google project, once per household",
+      "googleAccount": "You sign in with your own Google account",
+      "app": "Android app",
+      "appFor": "Reads what your apps save on the phone in Health Connect.",
+      "appHistory": "About 30 days of history",
+      "appRoutes": "Also the routes of your workouts",
+      "appInstall": "You install one app and sign in",
+      "together": "Together they bring in the most. A workout that arrives both ways is shown once."
+    },
+    "google": {
+      "title": "Connect Google",
+      "intro": "Google wants you to do this part by hand, once for the whole household. It opens in a new tab.",
+      "notReady": "Not ready yet: whoever runs this server has to set up Google first.",
+      "open": "Open this page at Google",
+      "next": "Done, next step",
+      "done": "Done",
+      "project": {
+        "title": "Create a project",
+        "detail": "Give it any name, for example haelan."
       },
-      "addressLabel": "Address",
-      "addressHint": "Google refuses a raw IP address as a redirect target, so a LAN address like the one your router hands out is not an option here, whatever it says in your browser bar. Loopback and real hostnames are.",
-      "saving": "Saving",
-      "submit": "Continue"
+      "api": {
+        "title": "Turn on the Google Health API",
+        "detail": "Press Enable."
+      },
+      "describe": {
+        "title": "Describe the app",
+        "detail": "Fill in a name and your email address. Choose External as the audience."
+      },
+      "access": {
+        "title_one": "Allow {{count}} kind of access",
+        "title_other": "Allow {{count}} kinds of access",
+        "paste": "Press Add or remove scopes, paste this list in the field at the bottom, and save.",
+        "detail": "Read only. Add all {{count}}, also for data you do not want now: everybody still chooses for themselves."
+      },
+      "publish": {
+        "title": "Publish the app",
+        "detail": "Press Publish app, so the status says In production. If it stays on Testing, syncing stops after a week."
+      },
+      "key": {
+        "title": "Make the key",
+        "redirect": "Choose Web application. Paste this under Authorized redirect URIs:",
+        "values": "Google then shows two values. Paste them here:",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret"
+      }
     },
-    "redirect": {
-      "thisMachine": "This machine",
-      "literalLoopback": "This machine, literal loopback",
-      "proxyOrTailscale": "Reverse proxy or Tailscale"
+    "signIn": {
+      "title": "Sign in with Google",
+      "tick": "Tick every permission. Google then sends you back here.",
+      "go": "Go to Google",
+      "again": "Try again",
+      "denied": "You did not give permission at Google, so nothing was connected.",
+      "useAddress": "Use this address instead",
+      "addRedirect": "First add its redirect address at Google:",
+      "otherKey": "Use another key",
+      "asks": "Google will ask you to:",
+      "refused": "Google does not accept {{stored}}, the address this server has now."
+    },
+    "address": {
+      "title": "Google needs another address",
+      "intro": "You opened haelan at {{address}}. Google only works with localhost or an https address. Open haelan in one of these ways, sign in, and go on there.",
+      "here": "On the computer haelan runs on",
+      "hereDetail": "Open this in the browser there:",
+      "tailscale": "Tailscale",
+      "tailscaleDetail": "Gives your server an https address that also works on your phone.",
+      "tailscaleLink": "How it works",
+      "domain": "Your own domain",
+      "domainDetail": "With a reverse proxy that takes care of https.",
+      "appOnly": "Go on with only the app"
+    },
+    "phone": {
+      "title": "Connect your phone",
+      "intro": "Google is connected, and your history is already coming in.",
+      "waiting": "Waiting for your phone…",
+      "arrived": "The first data from your phone is in."
+    },
+    "done": {
+      "title": "You are all set",
+      "intro": "You can close this page.",
+      "introComing": "You can close this page. Your history keeps coming in, newest days first.",
+      "nothingTitle": "You can connect later",
+      "nothingIntro": "Everything is in Settings.",
+      "coming": "Your history is coming in · {{percent}}%",
+      "notYet": "Not connected yet",
+      "dashboard": "Go to the dashboard"
     },
     "callback": {
       "badState": "That link to Google expired or was already used. Connect Google again.",
       "wrongPerson": "Google sent back a consent that someone else in this household started. Sign in as yourself and connect Google again.",
-      "noSession": "You were not signed in at {{baseUrl}}, the address Google sends you back to. Open haelan at {{baseUrl}}, sign in there, and connect Google again.",
-      "failedTitle": "Connecting Google did not work",
-      "backToSettings": "Back to Settings"
-    },
-    "google": {
-      "title": "Connect Google",
-      "intro": "This is the one step nobody can automate. Google exposes no API for creating an OAuth client, so you create one once, in the console, and paste it back here.",
-      "step1Before": "Open",
-      "step1After": "and create a project, or pick an existing one.",
-      "step2": "Under APIs and services, enable the Google Health API.",
-      "step3": "Configure the OAuth consent screen and declare the {{count}} scopes listed below, even the data types you do not want today: declaring is once, granting is per person, and a scope you skip now means a second visit later. The console sorts them into sensitive and restricted groups by itself, which is expected.",
-      "allScopesLabel": "All of them",
-      "publishingIntro": "Set publishing status to",
-      "inProduction": "In production",
-      "publishingWarning": "Leaving it in Testing gives every refresh token a seven day life, and the household's sync stops a week after setup with no obvious cause.",
-      "step5": "Create an OAuth client of type Web application, and register every redirect URI below in one pass. An unused URI costs nothing. A missing one costs a return trip.",
-      "step6": "Copy the client ID and secret into the fields underneath.",
-      "cannotBeRegistered": "cannot be registered.",
-      "unverifiedNote": "Your client is unverified, and it will stay that way. Every person granting consent sees an unverified app warning, which is expected here and is not a sign anything is wrong: verification exists to lift a hundred user cap that a household instance never reaches.",
-      "clientIdLabel": "Client ID",
-      "clientSecretLabel": "Client secret",
-      "saving": "Saving",
-      "submit": "Save and grant consent",
-      "withoutGoogle": "Continue without Google",
-      "withoutGoogleNote": "No Google Cloud project, no console steps, and no unverified app warning. The Android app reads Health Connect and sends readings here.",
-      "choiceTitle": "How will you connect?",
-      "companionTitle": "With the Android app",
-      "withoutGoogleCostsIntro": "This path is smaller. It cannot do these:",
-      "withoutGoogleCost1": "Android only. A member on an iPhone still needs a Google client.",
-      "withoutGoogleCost2": "No ECG and no irregular rhythm notifications. Health Connect has neither.",
-      "withoutGoogleCost3": "No daily summaries. Sleep temperature, zone minutes and the day's respiratory rate are computed on Google's servers. The night's respiratory rate still comes from the phone.",
-      "withoutGoogleCost4": "About 30 days of history, reaching back to before you install the app. Nothing further back than that.",
-      "withoutGoogleCost5": "Only what other apps have written to Health Connect.",
-      "withoutGoogleCost6": "Sync depends on the phone. Doze and battery saving cause gaps, and the gaps are silent."
-    },
-    "backfill": {
-      "title": "Filling in your history",
-      "intro": "haelan is walking backwards from today, most recent first, so the days you are most likely to look at arrive first. You can leave this page. It resumes where it stopped if the instance restarts, and the trailing week is fetched every run regardless.",
-      "runningNote": "Running. {{finished}} of {{total}} data types have reached their horizon.",
-      "idleNote": "Idle. {{finished}} of {{total}} data types have reached their horizon.",
-      "daysBack": "{{days}} days back",
-      "complete": "complete",
-      "notStarted": "not started",
-      "horizonQuestion": "How far back should haelan go?",
-      "horizonNote": "Minute level detail is kept for the last {{intradayDays}} days whichever you pick, because it is most of the size. This chooses how far back the daily history goes. Changing it later re-aims the walk and never deletes anything already fetched.",
-      "horizon": {
-        "oneYear": "1 year",
-        "twoYears": "2 years",
-        "fiveYears": "5 years"
-      }
-    },
-    "companionHistory": {
-      "title": "Your history starts here",
-      "intro": "There is nothing to fill in: on this path haelan reads nothing back. Your history starts with the first readings the phone sends. Open the companion app and press Sync.",
-      "startedOn": "Phone history since {{date}}.",
-      "toDashboard": "Go to the dashboard"
-    },
-    "dataTypes": {
-      "title": "What to sync",
-      "intro": "All of it, unless you say otherwise. You can change this later in Settings.",
-      "continue": "Continue",
-      "allOff": "Nothing will sync. Turn at least one back on to fetch anything."
-    },
-    "app": {
-      "steps": {
-        "account": "Account",
-        "address": "Address",
-        "google": "Google",
-        "consent": "Consent"
-      },
-      "loadingProgress": "Loading progress"
+      "noSession": "You were not signed in at {{baseUrl}}, the address Google sends you back to. Open haelan at {{baseUrl}}, sign in there, and connect Google again."
     }
   },
   "horizon": {
@@ -2839,8 +2838,14 @@
       "rhr": "Resting heart rate",
       "hrv": "HRV",
       "hrvRun": {
-        "days": { "below": "HRV {{days}} measured days below your usual", "above": "HRV {{days}} measured days above your usual" },
-        "capped": { "below": "HRV more than {{lookback}} days below your usual", "above": "HRV more than {{lookback}} days above your usual" }
+        "days": {
+          "below": "HRV {{days}} measured days below your usual",
+          "above": "HRV {{days}} measured days above your usual"
+        },
+        "capped": {
+          "below": "HRV more than {{lookback}} days below your usual",
+          "above": "HRV more than {{lookback}} days above your usual"
+        }
       },
       "respiratory": "Breathing rate {{value}}, above your usual",
       "unscored": "Not enough readings to score yet.",

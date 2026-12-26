@@ -12,10 +12,9 @@ interface RouteBasemapBody { enabled?: unknown }
 
 // Post-setup routes: reachable once the wizard finishes and answered with setup_incomplete
 // before that, unlike /api/setup/*, which the gate closes the moment setup is done. The
-// backfill horizon belongs here rather than under /api/setup/ because SetupApp shows this
-// control on the /setup/backfill screen, which is itself the step after setup is 'done',
-// putting the route under the gate that gets closed at exactly that step would make it
-// unreachable in production.
+// backfill horizon belongs here rather than under /api/setup/ because the last
+// page of setup shows it, and by then setup is 'done': the gate that closes at exactly that step
+// would make it unreachable.
 export function registerSettings(app: FastifyInstance): void {
   const stores = () => app.haelan.stores
 
@@ -57,8 +56,8 @@ export function registerSettings(app: FastifyInstance): void {
     return reply.send({ backfillHorizonDays: days })
   })
 
-  // POST /api/setup/instance-url writes this value once and then 409s forever, which left moving
-  // an instance - the homelab this was written for - with no supported route at all. Ongoing sync
+  // Setup writes this value and its routes close once it is finished, which left moving a server
+  // with no supported route at all. Ongoing sync
   // survives a stale value (the refresh grant in packages/core/src/api/tokens.ts sends no
   // redirect_uri), so nothing appears to be wrong; what breaks is every later consent, because
   // those build their redirect from this. A household finds that out the day they add a member.

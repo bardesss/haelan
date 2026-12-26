@@ -56,9 +56,12 @@ export interface Session {
 // The person is the session's, never the URL's. An account owns exactly one person
 // (accounts.person_id is unique and not null), so there is nothing to choose and nothing a
 // crafted URL could change.
-export function useSession() {
+//
+// `enabled` is for the setup pages: the server answers nothing here until setup is finished.
+export function useSession(enabled = true) {
   return useQuery({
     queryKey: queryKeys.session(),
+    enabled,
     queryFn: async () => withZoneDefaults(await apiGet<Partial<Session> & Omit<Session, ZoneFields>>('/api/auth/me')),
     retry: false,
   })

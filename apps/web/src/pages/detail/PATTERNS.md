@@ -198,6 +198,16 @@ A workout reads as its category does (core's `exerciseCategory`, the one map cor
 - A row can stand for several of the same thing, as one device does for its sources on `/settings/sources`. Its value starts with how many, what is set inside holds for all of them, and they are listed inside: the five latest first, the rest behind "Toon alle" / "Show all", each with its own way out of the group. A row joined to it by hand is one line there, last, also when it has more sources. Every picker on the other pages offers these rows, one per device (`sourceOption`), and a figure then comes per day from the highest source that has it.
 - Two rows that read the same answer say the same thing as every other place that reads it: Google and Android phone take theirs from `/api/status`, as the status panel does.
 
+## Setup and other pages before the dashboard
+
+- They stand in `EntryPage`: one column, the mark, a title and at most one card. It moves the focus to the title when the title changes, so one `EntryPage` stays in place around a run of screens.
+- One question per screen. Above the title is the step: "Stap 3 van 4" / "Step 3 of 4", without the total while that still depends on an answer.
+- The way on is the first button and the only primary one. "Terug" / "Back" and "Doe dit later" / "Do this later" stand beside it.
+- A choice is a `.source-card`: the whole card is the label of its checkbox, and the checkbox is described by the facts under the name.
+- Steps done elsewhere are `SettingRow`s with a number in `lead`, one open at a time, and a check once done.
+- A screen that cannot work here says what does (`OtherAddress`), not only that it fails.
+- An address wraps (`CopyField wrap`), because somebody has to be able to read all of it. Only a long list to paste is cut off.
+
 ## Terms (nl / en)
 
 Tijd in slaap / Time asleep · Tijd in slaap, gemiddeld per nacht / Time asleep, average per night (an overview's hero) · Naar bed / Bedtime · Wakker geworden / Wake time · Efficiëntie / Efficiency · Stappen / Steps · Actieve minuten / Active minutes · Trainingen / Workouts · Rusthartslag / Resting heart rate · gebruikelijk / usual · Uitsluiten of een notitie toevoegen / Exclude or add a note (`common.annotate`) · Gebruikelijk voor een maand / Usual for a month · Nachten / Nights · Toon alle / Show all · Doordeweeks / Weekdays · Weekend / Weekend.

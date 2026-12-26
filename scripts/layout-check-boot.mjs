@@ -17,19 +17,17 @@
 //
 // Two instances, because the screens need opposite states of the same instance:
 //
-//   1. An empty directory answers `setup_incomplete`, which is the wizard at its first step. The
-//      account, address and Google steps are walked here, each one measured before the request
-//      that advances past it.
-//   2. A seeded directory (scripts/seed-demo.mjs) has setup already finished, which is the only
-//      state in which the sign-in screen and the backfill screen exist at all: sign-in is what a
-//      finished instance shows somebody with no session, and the backfill screen is the step
-//      after setup is done.
+//   1. An empty directory answers `setup_incomplete`, which is the wizard at its first step. It is
+//      walked here up to the way to Google, each screen measured before the request or the press
+//      that leads past it.
+//   2. A seeded directory (scripts/seed-demo.mjs) has setup already finished, which is where the
+//      sign-in screen, the phone page and the end of setup are.
 //
 // On the account this creates: it is a throwaway local account inside a temporary directory this
 // script made and deletes again, which is what apps/server/test/harness.ts's completeSetup
 // already does for the test suite and what scripts/seed-demo.mjs does for the demo. Both of those
 // reach into the stores directly because they have no server in front of them; this one has a
-// server, so it walks the wizard's own API - the same three requests the screens themselves
+// server, so it walks the wizard's own API - the same requests the screens themselves
 // issue - rather than opening the database behind its back. seed-demo.mjs's header explains why a
 // fourth hand-rolled bypass must not be invented, and this is not one: the instance below is
 // finished by the wizard, through the wizard's routes, or by seed-demo.mjs itself.
@@ -48,37 +46,14 @@ const SERVER_ENTRY = resolve('apps/server/src/index.ts')
 const SEED_SCRIPT = resolve('scripts/seed-demo.mjs')
 
 // Every screen this harness measures, declared in a file rather than only in the code below, so
-// apps/web/test/layout-routes.test.ts can hold it against the wizard's own step table. Two entries
-// share a URL: /setup/backfill renders the data-type picker first and BackfillStep after, on
-// SetupApp's own local state rather than on the path, so they are two screens at one address.
-// The run fails if what it actually measured is not exactly this set - that is what keeps the file
-// load bearing instead of decorative.
+// apps/web/test/layout-routes.test.ts can hold it against the wizard's own step table. Some share a
+// URL: which one is there follows from what the server says, from the steps ticked off in this tab,
+// or from a press. The run fails if what it measured is not exactly this set, and `visit()` below
+// opens the declared URL and then asserts the page settled on it: SetupApp redirects when the
+// server says a different step is due, so a wrong address can still land on the right screen.
 //
-// BackfillStep is one screen carrying two halves, the per-type progress list and the horizon
-// chooser, and it is declared here as "the backfill step". This comment used to call it "the
-// progress screen", which read as though the horizon buttons were somewhere else: they are not -
-// they are the controls this sweep is chiefly there for on that screen (three of them, 62-68x32
-// before M7c gave them a min-height), and `.setup-horizon` is the marker the run waits for.
-//
-// What is measured is that screen in one state, and it happens to be the widest one. A freshly
-// seeded instance renders 39 progress rows, every one of them "not started" ("nog niet gestart",
-// the longest of the three state strings in either catalogue) under the running note. A row that
-// has walked part of its horizon shows a percentage and a finished one shows "complete"; neither
-// has been measured at 375px, and neither is reachable here without letting a real backfill run
-// against Google. No control lives in those rows, so nothing in the 44px sweep turns on them -
-// but this file should not be read as a claim that the list has been seen in every state it takes.
-//
-// The wizard step that genuinely is not measured is consent, which shares /setup/google with the
-// console step: reaching it means completing a real OAuth redirect. The walk below stops at the
-// console step and says so in place, and layout-routes.test.ts names consent rather than letting
-// the shared URL dissolve it.
-//
-// Both columns are load bearing, and the `url` one only became so in this fix: the run used to
-// match a measured screen against this file on its name alone, so the address beside the name was
-// a claim nothing held to anything. `visit()` below now navigates to the declared URL rather than
-// to one written a second time in the code, and then asserts the page settled on that same path -
-// SetupApp redirects when the server says a different step is due, so opening the wrong address
-// can still land on the right screen, and the marker alone would call that a pass.
+// What comes after the way to Google is a real redirect to Google and cannot be walked by anything
+// in this repository. The end of setup is measured with a seeded connection instead.
 const SCREENS = JSON.parse(await readFile(resolve('scripts/layout-check-boot-screens.json'), 'utf8'))
 
 // The wizard needs a timezone the server will accept (isKnownTimezone in routes/setup.ts) and a
@@ -101,6 +76,14 @@ const SEEDED_ACCOUNT = { username: 'demo', password: 'demodemo' }
 // do and report, which is what proves the seed worked at all.
 const SEED_DAYS = 3
 
+// An address Google refuses, for the screen that says so. The browser sends this name to the server
+// on this computer, so nothing has to listen on more than 127.0.0.1 and nothing is looked up.
+const REFUSED_HOST = 'haelan.test'
+// Beside a phone, only for scrolling sideways: the 44px rule is a finger's.
+const WIDE = { width: 1280, height: 900 }
+// The steps at Google that are ticked off, as consolePages.ts keeps them in the tab.
+const GOOGLE_STEPS_KEY = 'haelan.setup.googleSteps'
+
 const failures = []
 function check(condition, label) {
   if (!condition) failures.push(label)
@@ -118,11 +101,11 @@ const measured = new Set()
 // size, on any wizard screen - would have left the sweep with nothing said about it. Printed
 // beside the inventory below and pinned to the count that exists today.
 const exempted = []
-// Two, both links inside a sentence (WCAG 2.5.8's own allowance): the Google step's to the console
-// and the one that ends the sign-in page's line on a forgotten password. A third one turning up
-// here is either a genuine new link in running prose, in which case this number moves deliberately
-// and with a note, or the exemption widening past the cases it was written for.
-const EXPECTED_EXEMPTIONS = 2
+// Links inside a sentence (WCAG 2.5.8's own allowance): the one that ends the sign-in page's line on
+// a forgotten password. Another one turning up here is either a genuine new link in running prose,
+// in which case this number moves deliberately and with a note, or the exemption widening past the
+// cases it was written for.
+const EXPECTED_EXEMPTIONS = 1
 
 if (!existsSync(join(WEB_DIST, 'index.html'))) {
   console.error('No web build found. Run: pnpm build')
@@ -248,7 +231,7 @@ async function shutdown(instance) {
 let crashError = null
 let browser = null
 try {
-  browser = await chromium.launch()
+  browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${REFUSED_HOST} 127.0.0.1`] })
   // The locale is pinned rather than inherited. i18n/index.tsx picks the catalogue off
   // navigator.language, so an unpinned run measures English on a CI runner and Dutch on a Dutch
   // developer's machine - two different sets of strings, and so two different widths, from the
@@ -289,37 +272,24 @@ try {
    * failed to advance the wizard shows up here as a selector that never appears rather than as a
    * second, cleaner measurement of the screen before it.
    *
-   * What a marker has to be, and what M7c shipped it as on one screen: it must be part of the
-   * content this sweep is here to measure, not a wrapper that renders on the way to it. The Google
-   * step waited for `.setup-instructions`, which GoogleStep.tsx renders immediately, while its four
-   * copy buttons and three redirect-URI blocks do not exist until `getRedirectUris` and `getScopes`
-   * resolve. Measured: with a 2s stall on those two requests the old marker swept 4 controls
-   * instead of 8, printed "0 control(s) below 44px" and passed - half the screen's controls
-   * unmeasured, on nothing but this machine being fast enough to hide it.
+   * A marker has to be part of what this sweep is here to measure, not a wrapper that renders on
+   * the way to it: with a slow answer the sweep would otherwise measure half a screen and pass. A
+   * list where a screen has more than one read behind it.
    *
-   * The data-type step had the same shape and not the same defect, which is worth writing down
-   * because the thing that saved it is an accident: `.data-type-picker` is DataTypePicker's own
-   * outer div and does render with an empty `items`, but an empty one has no box, and
-   * `waitForSelector` defaults to `state: 'visible'` - so the wait skipped it and went on waiting
-   * anyway. Stalled by 8s it still measured all 41 rows. `.setup-instructions` is a populated
-   * `<ol>` of static text, which is exactly why that one had a box to satisfy the wait with. Both
-   * markers now name a control the fetch has to have answered for, rather than resting on whether
-   * a wrapper happens to be empty enough to be invisible.
+   * `press` is for a screen that only a press leads to: what it opens stays at the same address.
    *
-   * A list rather than one selector where a screen has more than one fetch behind it: waiting for
-   * whichever of two arrives first is the same bug one step smaller.
-   *
-   * `domcontentloaded` rather than `networkidle`: the backfill screen opens an EventSource for
+   * `domcontentloaded` rather than `networkidle`: the end of setup opens an EventSource for
    * live progress and keeps it open, so the network never goes idle on it. That is also why the
    * markers here have to carry the weight `networkidle` carries for the other harness.
    */
-  async function visit(instance, screen, marker) {
+  async function visit(base, screen, marker, press = null) {
     const entry = SCREENS.find((row) => row.screen === screen)
     if (entry === undefined) {
       throw new Error(`${screen} is measured here but not declared in layout-check-boot-screens.json`)
     }
     measured.add(screen)
-    await page.goto(`${instance.base}${entry.url}`, { waitUntil: 'domcontentloaded' })
+    await page.goto(`${base}${entry.url}`, { waitUntil: 'domcontentloaded' })
+    if (press !== null) await press()
     for (const selector of Array.isArray(marker) ? marker : [marker]) {
       await page.waitForSelector(selector, { timeout: 20_000 })
     }
@@ -346,65 +316,64 @@ try {
       small.length === 0,
       `${screen}: ${small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(small)}`,
     )
+    await page.setViewportSize(WIDE)
+    await page.waitForTimeout(SETTLE_MS)
+    const wide = await measure()
+    check(wide.scrollWidth <= wide.clientWidth, `${screen} is ${wide.scrollWidth}px wide in a ${wide.clientWidth}px viewport`)
+    await page.setViewportSize(PHONE)
   }
 
   // ---- The wizard, against an empty directory -------------------------------------------------
 
-  const fresh = await boot()
+  const [fresh, seeded] = await Promise.all([boot(), boot({ seed: true })])
+  const elsewhere = (instance) => `http://${REFUSED_HOST}:${instance.port}`
 
   // AccountStep renders its whole form from constants, so the password field is there the moment
   // React mounts and there is nothing later for it to hide.
-  await visit(fresh, 'the account step', 'input[autocomplete="new-password"]')
+  await visit(fresh.base, 'the account step', 'input[autocomplete="new-password"]')
   await post('/api/setup/account', WIZARD_ACCOUNT)
 
-  // Same: InstanceUrlStep's three `.choice` radios come from its own PATHS constant, not a fetch.
-  await visit(fresh, 'the address step', '.choice')
-  // The instance's own origin, which is what InstanceUrlStep itself proposes (it defaults the
-  // field to window.location.origin) and what candidateFor accepts: 127.0.0.1 is loopback, so it
-  // is registrable without https.
-  await post('/api/setup/instance-url', { baseUrl: fresh.base, consentPath: 'localhost' })
+  await visit(fresh.base, 'the choice of sources', '.source-card input')
 
-  // Three markers, not `.setup-instructions`: this screen has two independent fetches behind it
-  // and the instructions belong to neither. A `.setup-uris` block is what `getRedirectUris`
-  // renders, a `.setup-scopes` row is what `getScopes` renders (SCOPES in routes/setup.ts is a
-  // constant, so that list is never legitimately empty), and `.copy-field button` is the control
-  // the sweep is actually here for. All three, in order, because either fetch finishing alone
-  // satisfies a marker the other has not answered yet.
-  await visit(fresh, 'the Google step', ['.setup-uris > div', '.setup-scopes li', '.copy-field button'])
+  // The same server at an address Google refuses. The session belongs to the other name, so this
+  // one signs in for itself; the choice is not stored, so the walk below is where it was.
+  await page.goto(`${elsewhere(fresh)}/setup/sources`, { waitUntil: 'domcontentloaded' })
+  await post('/api/auth/login', { username: WIZARD_ACCOUNT.username, password: WIZARD_ACCOUNT.password })
+  await visit(elsewhere(fresh), 'another address', ['.setup-ways .copy-field button', '.setup-ways a'], async () => {
+    await page.locator('.source-card input').first().check()
+    await page.locator('form .button-primary').click()
+  })
 
-  // The wizard stops here. The step after this one is consent, which is a real redirect to Google
-  // and cannot be walked by anything in this repository; the two screens past it are measured
-  // against the seeded instance below, where setup is already finished.
+  await page.goto(`${fresh.base}/setup/sources`, { waitUntil: 'domcontentloaded' })
+  await post('/api/setup/sources', { google: true, phone: true, baseUrl: fresh.base })
+  const ticked = (steps) => page.evaluate(([key, value]) => sessionStorage.setItem(key, value), [GOOGLE_STEPS_KEY, JSON.stringify(steps)])
+  await ticked(['project', 'api', 'describe'])
+  await visit(fresh.base, 'the Google steps, the fourth open', '.setting-row-body .copy-field button')
+  // A step without a value has its name spread over both lines, which once put it on the wrong side.
+  const starts = await page.evaluate(() => [...new Set([...document.querySelectorAll('.setting-row-name')].map((name) => Math.round(name.getBoundingClientRect().left)))])
+  check(starts.length === 1, `the names of the Google steps start at ${starts.join(', ')}px, not all at one place`)
+  await ticked(['project', 'api', 'describe', 'access', 'publish'])
+  await visit(fresh.base, 'the Google steps, the sixth open', ['.setting-row-body .copy-field button', '.setting-row-body input[type="password"]'])
 
-  // ---- Sign-in and the steps after setup, against a seeded directory ---------------------------
+  // Made up, and never sent anywhere: nothing here presses the button that goes to Google.
+  await post('/api/setup/google-client', { clientId: 'layout-check.apps.googleusercontent.com', clientSecret: 'made-up' })
+  await visit(fresh.base, 'the Google sign-in', 'a[href="/oauth/start?from=setup"]')
 
-  const seeded = await boot({ seed: true })
+  // ---- Sign-in and what comes after setup, against a seeded directory ---------------------------
 
   // No session on this instance yet, so every path renders the sign-in screen. Measured at '/',
   // which is where somebody opening a finished instance actually lands - there is no /signin
   // route, because sign-in is the state the shell is in rather than a page it routes to.
-  // SignIn renders its whole form from constants the moment the session query answers 401, so
-  // there is no later content for this marker to arrive ahead of.
-  await visit(seeded, 'sign in', 'input[autocomplete="current-password"]')
+  await visit(seeded.base, 'sign in', 'input[autocomplete="current-password"]')
   await post('/api/auth/login', SEEDED_ACCOUNT)
 
-  // SetupApp keeps "the data-type screen has been shown" in sessionStorage rather than on the
-  // server, because setupStep has no value for it. Clearing and setting that key is how each of
-  // the two screens at /setup/backfill is reached; it is the same key SetupApp itself writes.
-  const DATA_TYPES_DONE_KEY = 'haelan.setup.dataTypesDone'
-  await page.evaluate((key) => sessionStorage.removeItem(key), DATA_TYPES_DONE_KEY)
-  // A row, not `.data-type-picker`: the picker's outer div renders with an empty `items` while
-  // useDataTypes is still in flight, and every checkbox and its label - the controls this sweep
-  // exists to measure, and the ones M7b's checkbox-to-label substitution applies to - arrive with
-  // the query. Not a bug that was firing (see visit()'s own note: an empty picker has no box, so
-  // the visibility wait skipped past it), but a marker that only worked because of that.
-  await visit(seeded, 'the data type step', '.data-type-row input')
+  // The link to the dashboard, and the row on how far back to go, which has a read of its own.
+  await visit(seeded.base, 'the end', ['.form-actions a[href="/"]', '.setting-row button'])
 
-  await page.evaluate((key) => sessionStorage.setItem(key, 'true'), DATA_TYPES_DONE_KEY)
-  // `.setup-horizon` is already a content marker rather than a wrapper: SetupApp renders
-  // BackfillStep only once `getSyncStatus` has answered, and shows a `.empty` placeholder until
-  // then, so nothing in this subtree exists before the fetch does.
-  await visit(seeded, 'the backfill step', '.setup-horizon')
+  // By another name, because a phone cannot use localhost: only here is there an address to copy.
+  await page.goto(`${elsewhere(seeded)}/`, { waitUntil: 'domcontentloaded' })
+  await post('/api/auth/login', SEEDED_ACCOUNT)
+  await visit(elsewhere(seeded), 'the phone', ['.setup-waiting', '.phone-steps .copy-field button'])
 
   for (const entry of SCREENS) {
     check(measured.has(entry.screen), `${entry.screen} is declared in layout-check-boot-screens.json but was never measured`)
@@ -463,6 +432,6 @@ if (failures.length > 0) {
   process.exit(1)
 }
 console.log(
-  `layout:check:boot passed: ${SCREENS.length} screens at ${PHONE.width}px - the wizard walked `
-  + 'against an empty data directory, and sign-in and the steps after setup against a seeded one.',
+  `layout:check:boot passed: ${SCREENS.length} screens at ${PHONE.width}px and ${WIDE.width}px - the wizard `
+  + 'walked against an empty data directory, and sign-in and the end of setup against a seeded one.',
 )

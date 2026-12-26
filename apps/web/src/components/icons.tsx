@@ -72,6 +72,14 @@ const PATHS: Record<string, React.ReactNode> = {
   // what it opens is whether the data is still arriving. The sync arrows above stay, on the
   // panel's own Sync button, where they mean the action rather than the state.
   status: <path d="M3 12h4.2l2.3-5.5 5 11 2.3-5.5H21" />,
+  cloud: <path d="M7 18.5h10a4 4 0 0 0 .6-8 5.8 5.8 0 0 0-11.1-1.2A4.7 4.7 0 0 0 7 18.5Z" />,
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2.2" />
+      <path d="M11 17.8h2" />
+    </>
+  ),
+  check: <path d="M5 12.8 10 17.5 19.5 7" />,
   chevronLeft: <path d="M14.5 5.5 8 12l6.5 6.5" />,
   chevronRight: <path d="M9.5 5.5 16 12l-6.5 6.5" />,
   chevronDown: <path d="M5.5 9.5 12 16l6.5-6.5" />,

@@ -90,9 +90,8 @@ is no recovery but a higher version.
 
 ## Pairing a phone to a person
 
-On the instance side, the setup wizard either closes without a Google client (Continue
-without Google) or the person joins through an invite: either way the choice of path is
-per person. On the phone side, install the APK, grant the Health Connect read permissions
+On the instance side, the setup wizard asks the admin where their data comes from: Google, the
+app or both. Everybody else joins through an invite and chooses for themselves. On the phone side, install the APK, grant the Health Connect read permissions
 it asks for, then type the instance address and sign in with username and password.
 
 ## Traffic

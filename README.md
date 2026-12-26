@@ -102,8 +102,8 @@ curl -O https://raw.githubusercontent.com/bardesss/haelan/master/compose.yaml
 docker compose up -d
 ```
 
-Open `http://localhost:4235`. The setup wizard asks for an admin account and the address you reach
-haelan at, and then how your data gets in. You can use both ways, and each person in the household
+Open haelan on that machine at `http://localhost:4235`. The setup wizard makes an admin account and
+then asks where your data comes from: Google, the Android app or both. Each person in the household
 picks their own.
 
 | | Google Health API | Android app |
@@ -117,26 +117,26 @@ Plan for about 2 GB of disk for one person after two years, most of it backups.
 
 ### Connect Google
 
-Google has no API for creating an OAuth client, so somebody does this once by hand. The wizard shows
-every value to paste.
+Google has no API for creating an OAuth client, so somebody does this once by hand. The wizard takes
+you through it one step at a time, with a link to each page and every value to copy.
 
-1. Open [console.cloud.google.com](https://console.cloud.google.com) and create a project, or pick
-   an existing one.
-2. Under **APIs and services**, enable the **Google Health API**.
-3. Configure the OAuth consent screen and declare the eight read-only scopes the wizard lists, also
-   for data you do not want today. A scope you skip now means a second visit later.
-4. Set publishing status to **In production**. In Testing, every sign-in ends after seven days and
-   the sync stops.
-5. Create an OAuth client of type **Web application** and register every redirect URI the wizard
-   shows.
-6. Copy the client ID and secret into the wizard.
+1. Make a project, or pick an existing one.
+2. Switch on the **Google Health API**.
+3. Describe the app, for people outside your organisation.
+4. Add the eight read-only permissions the wizard lists, also for data you do not want today. One you
+   skip now means a second visit later.
+5. Publish the app. While it is in testing, Google ends every sign-in after seven days and the sync
+   stops.
+6. Make a key of type **Web application**, with the one redirect address the wizard shows, and paste
+   the client ID and the secret into the wizard.
 
-Everyone who connects sees a warning that the app is unverified. That is expected: the client is your
-own, and verification only matters above 100 users.
+Then you sign in to Google. Everyone who connects sees a warning that the app is not verified. That
+is expected: the app is your own, and verification only matters above 100 users. You can also do the
+Google part later.
 
-**Connecting needs `localhost` or an HTTPS address.** Google refuses a plain IP address. On the
-machine haelan runs on, `localhost` works. From another device you need
-[Tailscale](https://tailscale.com) or a reverse proxy with a certificate.
+**Signing in to Google needs `localhost` or an HTTPS address.** Google refuses a plain IP address. On
+the machine haelan runs on, `localhost` works. From another device you need
+[Tailscale](https://tailscale.com) or a reverse proxy with a certificate. The app has no such rule.
 
 ### Proxmox
 

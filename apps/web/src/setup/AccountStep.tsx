@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from '../i18n/index.js'
 import { createAccount } from './api.js'
+import { useSetupWrite } from './useSetupWrite.js'
 
 const LOCAL_ZONE = () => {
   try {
@@ -21,41 +22,28 @@ const ZONES = (): string[] => {
   }
 }
 
-export function AccountStep({ onDone }: { onDone: () => void }) {
+export function AccountStep() {
   const { t } = useTranslation()
+  const { busy, refusal, run } = useSetupWrite()
   const [displayName, setDisplayName] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [timezone, setTimezone] = useState(LOCAL_ZONE())
-  const [failure, setFailure] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
 
   return (
-    <section className="setup-step">
-      <h1>{t('setup.account.title')}</h1>
+    <>
       <p>{t('setup.account.intro')}</p>
-
-      {failure && <p className="form-error" role="alert">{failure}</p>}
-
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          setBusy(true)
-          setFailure(null)
-          createAccount({ username, password, displayName, timezone })
-            .then(onDone)
-            .catch((cause: unknown) => {
-              setFailure(cause instanceof Error ? cause.message : t('setup.genericError'))
-            })
-            // Cleared on success too: onDone may leave the wizard on this very step.
-            .finally(() => setBusy(false))
+          // SetupApp goes on by itself: the server then names the next step.
+          run(async () => { await createAccount({ username, password, displayName, timezone }) })
         }}
       >
         <label className="field">
           <span className="label">{t('setup.account.nameLabel')}</span>
           <input className="input" value={displayName} autoComplete="name"
             onChange={(e) => setDisplayName(e.target.value)} />
-          <span className="field-hint">{t('setup.account.nameHint')}</span>
         </label>
 
         <label className="field">
@@ -81,12 +69,11 @@ export function AccountStep({ onDone }: { onDone: () => void }) {
           <span className="field-hint">{t('setup.account.timezoneHint')}</span>
         </label>
 
+        {refusal !== null && <p className="form-error" role="alert">{refusal}</p>}
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {busy ? t('setup.account.submitting') : t('setup.account.submit')}
-          </button>
+          <button type="submit" className="button button-primary" aria-disabled={busy || undefined}>{t('setup.continue')}</button>
         </div>
       </form>
-    </section>
+    </>
   )
 }

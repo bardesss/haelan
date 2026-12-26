@@ -15,8 +15,8 @@ async function readyForConsent(h: Harness): Promise<string> {
   })
   const cookie = created.cookies.find((c) => c.name === 'haelan_session')!.value
   await h.app.inject({
-    method: 'POST', url: '/api/setup/instance-url', headers, cookies: { haelan_session: cookie },
-    payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' },
+    method: 'POST', url: '/api/setup/sources', headers, cookies: { haelan_session: cookie },
+    payload: { google: true, phone: false, baseUrl: 'http://localhost:4235' },
   })
   await h.app.inject({
     method: 'POST', url: '/api/setup/google-client', headers, cookies: { haelan_session: cookie },

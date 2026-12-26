@@ -78,12 +78,12 @@ describe('empty volume to syncing instance', () => {
     expect(cookie).toContain('haelan_session=')
     const authed = { ...headers, cookie }
 
-    // 3. Instance URL.
-    const urlStep = await fetch(`${base}/api/setup/instance-url`, {
+    // 3. Where the data comes from, with the address this server was opened at.
+    const sourcesStep = await fetch(`${base}/api/setup/sources`, {
       method: 'POST', headers: authed,
-      body: JSON.stringify({ baseUrl: base, consentPath: 'localhost' }),
+      body: JSON.stringify({ google: true, phone: false, baseUrl: base }),
     })
-    expect(await urlStep.json()).toMatchObject({ redirectUri: `${base}/oauth/callback` })
+    expect(await sourcesStep.json()).toEqual({ step: 'google-client' })
 
     // 4. The pasted client.
     const clientStep = await fetch(`${base}/api/setup/google-client`, {

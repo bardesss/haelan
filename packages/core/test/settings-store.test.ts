@@ -38,12 +38,12 @@ describe('setupStep', () => {
     expect(setupStep({ accounts, settings, credentials, people })).toBe('account')
   })
 
-  it('asks for the instance URL once an account exists', async () => {
+  it('asks where the data comes from once an account exists', async () => {
     await addAccount()
-    expect(setupStep({ accounts, settings, credentials, people })).toBe('instance-url')
+    expect(setupStep({ accounts, settings, credentials, people })).toBe('sources')
   })
 
-  it('asks for the Google client once the URL is known', async () => {
+  it('asks for the Google client once that is known', async () => {
     await addAccount()
     settings.put({ baseUrl: 'http://localhost:4235', consentPath: 'localhost', nowMs: 1 })
     expect(setupStep({ accounts, settings, credentials, people })).toBe('google-client')

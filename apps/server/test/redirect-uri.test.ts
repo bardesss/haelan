@@ -1,19 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { loopbackCandidates, addressFor, candidateFor, consentPathFor, redirectUriFor } from '../src/oauth/redirectUri.ts'
+import { addressFor, candidateFor, consentPathFor, redirectUriFor } from '../src/oauth/redirectUri.ts'
 
 describe('redirect URI candidates', () => {
-  it('offers both loopback forms, complete and carrying the running port', () => {
-    expect(loopbackCandidates(4235).map((c) => c.uri)).toEqual([
-      'http://localhost:4235/oauth/callback',
-      'http://127.0.0.1:4235/oauth/callback',
-    ])
-    expect(loopbackCandidates(4235).every((c) => c.registrable)).toBe(true)
-  })
-
-  it('uses the port it was given rather than a hard coded 4235', () => {
-    expect(loopbackCandidates(9999)[0]?.uri).toBe('http://localhost:9999/oauth/callback')
-  })
-
   it('accepts a Tailscale name and assumes https for a bare hostname', () => {
     expect(candidateFor('box.tail1234.ts.net')).toMatchObject({
       uri: 'https://box.tail1234.ts.net/oauth/callback', registrable: true,

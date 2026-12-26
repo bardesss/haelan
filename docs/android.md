@@ -7,8 +7,8 @@ writes to Health Connect. How to install it is in
 
 ## Without Google
 
-A household can use only the app, with no Google Cloud project. In the setup wizard that is
-**Continue without Google**. It is a smaller path:
+A household can use only the app, with no Google Cloud project. In the setup wizard, tick
+**Android app** and leave **Google** off. It is a smaller path:
 
 - Android only. Somebody with an iPhone still needs a Google client.
 - No ECG and no irregular rhythm alerts. Health Connect has neither.

@@ -71,13 +71,16 @@ export interface SettingRowProps {
   children?: () => ReactNode
   /** Open without being asked, until the reader closes it. */
   startOpen?: boolean
+  /** Together with onOpenChange, for rows of which only one is open at a time. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   /** Throw away what is inside on closing, for a password. Otherwise it is kept, out of view. A row
    *  closed before the server answered keeps it once more: a refusal has to be there on opening. */
   forget?: boolean
 }
 
 export function SettingRow({
-  id, name, value, tone, lead, badge, muted = false, failed, level = 3, to, check, children, startOpen = false, forget = false,
+  id, name, value, tone, lead, badge, muted = false, failed, level = 3, to, check, children, startOpen = false, open: held, onOpenChange, forget = false,
 }: SettingRowProps) {
   const { t } = useTranslation()
   const ids = useId()
@@ -91,7 +94,7 @@ export function SettingRow({
 
   const loading = value === undefined && failed === undefined
   const opens = to === undefined && (children !== undefined || failed !== undefined)
-  const open = opens && (chosen ?? startOpen)
+  const open = opens && (held ?? chosen ?? startOpen)
   if (open && !seen) setSeen(true)
 
   const focus = useCallback(() => {
@@ -101,7 +104,8 @@ export function SettingRow({
   const shut = useCallback(() => {
     setKept(!forget || waiting.current)
     setChosen(false)
-  }, [forget])
+    onOpenChange?.(false)
+  }, [forget, onOpenChange])
   const close = useCallback(() => {
     shut()
     button.current?.focus()
@@ -142,7 +146,7 @@ export function SettingRow({
         <>
           <Heading>
             <button type="button" className="setting-row-head" ref={button} aria-labelledby={labelled}
-              aria-expanded={open} aria-controls={`${ids}body`} onClick={() => { if (open) shut(); else setChosen(true) }}>
+              aria-expanded={open} aria-controls={`${ids}body`} onClick={() => { if (open) shut(); else { setChosen(true); onOpenChange?.(true) } }}>
               {line}<span className="setting-row-sign"><Icon name="chevronDown" /></span>
             </button>
           </Heading>

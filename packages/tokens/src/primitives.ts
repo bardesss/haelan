@@ -4,7 +4,7 @@ export const primitives = {
     50: '#E8F0FE',
     100: '#B3E4FA',
     200: '#BFD5F9',
-    // 44% accent over surface-page, the .choice/.setup-horizon chosen border. Composited exactly
+    // 44% accent over surface-page, the chosen border. Composited exactly
     // like the 350 and 500 dark neighbours below: color-mix(in srgb, blue.500 <pct>%, transparent)
     // over the surface the rule actually paints on (see semantic.ts border-chosen).
     350: '#ACC9F9',

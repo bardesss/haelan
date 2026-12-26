@@ -152,8 +152,6 @@ export function registerOauth(app: FastifyInstance): void {
       app.haelan.runner.tryStart('setup')
       // Somebody in the wizard goes on in it: to the phone when they picked that too, otherwise to
       // the end. The first consent of a server is always the wizard, whatever the state says.
-      // Until the wizard has these two pages it sends any path it does not know to the step that
-      // is due (refresh() in SetupApp.tsx), which on a finished server is its last screen.
       if (!alreadySetUp || payload.from === 'setup') {
         const usesPhone = stores().people.get(payload.personId)?.companionPath === true
         return reply.redirect(usesPhone ? '/setup/phone' : '/setup/done', 302)

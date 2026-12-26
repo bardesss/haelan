@@ -141,8 +141,8 @@ describe('the setup gate', () => {
     harness = await withServer()
     await harness.connectPerson()
     const response = await harness.app.inject({
-      method: 'POST', url: '/api/setup/instance-url',
-      payload: { baseUrl: 'http://elsewhere.invalid', consentPath: 'elsewhere.invalid' },
+      method: 'POST', url: '/api/setup/sources',
+      payload: { google: false, phone: true, baseUrl: 'http://elsewhere.invalid' },
     })
     expect(response.statusCode).toBe(409)
     expect(response.json()).toEqual({

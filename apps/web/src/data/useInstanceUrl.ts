@@ -11,9 +11,8 @@ import type { Session } from '../auth/session.js'
  * MemberRow is (useMembers.ts): this constant lives in the server app, which the browser bundle
  * cannot reach even in principle.
  *
- * Copied rather than asked for, because there is nothing left to ask. The wizard reads its
- * candidates from GET /api/setup/redirect-uris, and the setup gate closes every /api/setup route
- * the moment setup is done, which is the only moment this panel exists in.
+ * Copied rather than asked for, because this panel shows the address
+ * somebody is typing, and asking the server about every letter would be a request per key.
  */
 const CALLBACK_PATH = '/oauth/callback'
 

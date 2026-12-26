@@ -20,9 +20,8 @@ function oldPredicate({ isAnchor, inlineDisplay, siblingText }: { isAnchor: bool
 }
 
 describe('isExemptInlineLink', () => {
-  it('exempts a real sentence, the shape GoogleStep.tsx actually has', () => {
-    // GoogleStep.tsx's <li>: step1Before ("Open") + the link + step1After ("and create a
-    // project, or pick an existing one."), joined the way the sweep joins sibling text nodes.
+  it('exempts a real sentence', () => {
+    // The text before the link and after it, joined the way the sweep joins sibling text nodes.
     const facts = { isAnchor: true, inlineDisplay: true, siblingText: 'Open  and create a project, or pick an existing one.' }
     expect(isExemptInlineLink(facts)).toBe(true)
   })

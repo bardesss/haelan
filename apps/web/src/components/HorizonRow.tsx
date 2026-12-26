@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useBackfillHorizon, useSaveBackfillHorizon } from '../data/useBackfillHorizon.js'
 import type { BackfillHorizon } from '../data/useBackfillHorizon.js'
 import { useTranslation } from '../i18n/index.js'
@@ -7,11 +8,11 @@ import { RowForm, SettingRow, failedRead } from './SettingRow.js'
 const years = (days: number): number => Math.round(days / 365)
 
 /** How many years of history haelan asks Google for. For an admin: it counts for everyone here. */
-export function HorizonRow({ level }: { level?: 2 | 3 }) {
+export function HorizonRow({ level, lead }: { level?: 2 | 3, lead?: ReactNode }) {
   const { t } = useTranslation()
   const query = useBackfillHorizon()
   return (
-    <SettingRow id="how-far-back" name={t('horizon.name')} level={level} failed={failedRead(query)}
+    <SettingRow id="how-far-back" name={t('horizon.name')} level={level} lead={lead} failed={failedRead(query)}
       value={query.data && t('horizon.years', { count: years(query.data.days) })}>
       {() => <HorizonForm stored={query.data!} />}
     </SettingRow>

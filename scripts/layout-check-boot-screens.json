@@ -1,8 +1,11 @@
 [
   { "screen": "the account step", "url": "/setup/account" },
-  { "screen": "the address step", "url": "/setup/instance-url" },
-  { "screen": "the Google step", "url": "/setup/google" },
-  { "screen": "the data type step", "url": "/setup/backfill" },
-  { "screen": "the backfill step", "url": "/setup/backfill" },
+  { "screen": "the choice of sources", "url": "/setup/sources" },
+  { "screen": "another address", "url": "/setup/sources" },
+  { "screen": "the Google steps, the fourth open", "url": "/setup/google" },
+  { "screen": "the Google steps, the sixth open", "url": "/setup/google" },
+  { "screen": "the Google sign-in", "url": "/setup/google" },
+  { "screen": "the phone", "url": "/setup/phone" },
+  { "screen": "the end", "url": "/setup/done" },
   { "screen": "sign in", "url": "/" }
 ]

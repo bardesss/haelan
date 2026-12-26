@@ -36,14 +36,17 @@ sends the browser there from any other address, except an invite link. The serve
 is due, derived from what is actually in the database, so the browser asks rather than remembers
 and a reload mid wizard resumes correctly.
 
-Its one rule, and the reason `CopyField` exists as its own component: **nothing copyable ever
-contains a placeholder.** Every redirect URI shown is complete and concrete, built from the
-running port and the hostname the owner typed. A value Google's rules reject is rendered as
-rejected, with the rule quoted, and is given no copy control at all, because offering it would
-cost the reader a console trip to find that out.
+`SetupApp.tsx` picks the screen from the address and the step, and holds the one `EntryPage` they all
+sit in, so the focus moves to the title of each next screen. What somebody can open for themselves
+once the server is set up is in `PERSON_PATHS`.
 
-Forms use the shared vocabulary in `app.css` (`.field`, `.input`, `.choice`, `.form-actions`). Add
-to that layer rather than defining inputs a second time beside a screen.
+Its one rule, and the reason `CopyField` exists as its own component: **nothing copyable ever
+contains a placeholder.** The redirect address is the one haelan is open at, complete. Whether Google
+accepts it is asked of the server (`GET /api/setup/address`), which holds the only copy of that
+rule. Where it does not, the wizard says which address would work instead of going on.
+
+Forms use the shared vocabulary in `app.css` (`.field`, `.input`, `.form-actions`). Add to that layer
+rather than defining inputs a second time beside a screen.
 
 ## Pages
 
