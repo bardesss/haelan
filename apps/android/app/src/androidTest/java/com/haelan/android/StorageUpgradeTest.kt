@@ -9,7 +9,6 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedFile
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.haelan.android.glance.SealedFileStorage
 import org.junit.After
@@ -30,8 +29,14 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 
 /** The update from the old storage, on a real Keystore and over files the real old library wrote. */
-@RunWith(AndroidJUnit4::class)
-class StorageUpgradeTest {
+@RunWith(org.junit.runners.Parameterized::class)
+class StorageUpgradeTest(@Suppress("unused") private val round: Int) {
+    companion object {
+        @JvmStatic
+        @org.junit.runners.Parameterized.Parameters
+        fun rounds(): List<Array<Any>> = (1..15).map { arrayOf<Any>(it) }
+    }
+
 
     @get:Rule
     val failures = FailurePicture()
