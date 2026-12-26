@@ -118,9 +118,28 @@ class SleepTest : ReadTexts() {
 
     @Test
     fun theLastNightIsNotYesterdaysWhenTheAppStillThinksItIs() {
-        sleep(server("glance" to """{"today":"$TODAY"}""", "night/$TODAY" to night), today = "2026-08-19")
+        sleep(server("glance" to """{"today":"$TODAY"}""", "night/$TODAY" to night), today = YESTERDAY)
         await("last night") { find("Last night") }
         await("its figures") { find("7h\u00A050m") }
+    }
+
+    @Test
+    fun aNightOpenedByItsDateStaysThatNight() {
+        val before = night.replaceFirst(TODAY, YESTERDAY)
+        val pages = server("glance" to """{"today":"$TODAY"}""", "night/$YESTERDAY" to before, "night/$TODAY" to night)
+        sleep(pages, AppRoute.Day(AppTab.SLEEP, Span.DAY, YESTERDAY), today = YESTERDAY)
+        // By its date once the glance has said that the night is not the last one.
+        await("the night that was opened") { find("Wed, Aug 19") }
+        assertNull(find("Last night"))
+    }
+
+    @Test
+    fun theNightStaysWhenOnlyTheGlanceIsNotFound() {
+        sleep({ path -> if (path == "glance") refused("not_found") else full(path) })
+        await("last night") { find("Last night") }
+        await("the glance") { "glance".takeIf { it in asked } }
+        instrumentation.waitForIdleSync()
+        assertNotNull("the page is still there", find("Last night"))
     }
 
     @Test
@@ -237,6 +256,7 @@ class SleepTest : ReadTexts() {
 
     private companion object {
         const val TODAY = "2026-08-20"
+        const val YESTERDAY = "2026-08-19"
 
         /** 1.3 screens of 892 dp, in dp. */
         const val LONGEST = 1.3f * 892

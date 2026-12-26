@@ -105,7 +105,8 @@ fun SleepScreen(route: AppRoute, context: PageContext) {
     // answer there is none, so the page asks too. The later of the two is the person's today.
     var named by remember { mutableStateOf<String?>(null) }
     val today = listOfNotNull(context.today, named).maxOrNull()
-    context.Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, leave) { state ->
+    // Once there is a day, only the night's own answer says whether the server is too old.
+    context.Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, if (today == null) leave else ({})) { state ->
         LaunchedEffect(state.value) { state.value?.let { named = it } }
         if (today == null) {
             PageFrame(
@@ -122,8 +123,9 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
     val words = rememberSleepWords()
     // A night opened from elsewhere takes the place of the tab's page, so it has no way back either.
     var span by rememberSaveable { mutableStateOf(opened?.span ?: Span.DAY) }
-    // The last day on screen, or null for today, whichever day that has become since.
-    var chosen by rememberSaveable { mutableStateOf(opened?.anchor?.takeIf { it < today }) }
+    // The last day on screen, or null for today, whichever day that has become since. A day that was
+    // opened by its date stays that day, also when it only looked like today.
+    var chosen by rememberSaveable { mutableStateOf(opened?.anchor) }
     val anchor = chosen ?: today
     fun show(day: String) {
         chosen = day.takeIf { it < today }
