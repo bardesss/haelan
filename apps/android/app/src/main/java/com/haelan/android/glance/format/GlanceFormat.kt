@@ -154,6 +154,9 @@ object GlanceFormat {
     fun monthTitle(month: String, locale: Locale): String =
         render("LLLL y", YearMonth.parse(month).atDay(1), names(locale))
 
+    /** The month a chart of a year starts or ends in: "Sep 2026", "sep 2026". */
+    fun monthYear(localDate: String, locale: Locale): String = date(localDate, "MMM y", locale)
+
     /**
      * The calendar's column heads, Monday first: the short weekday's first two letters ("Mo",
      * "ma") as the web slices them, and the full name a screen reader hears.

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The website's own words, held to it by shared-words/chart.json. A {{name}} is filled by Strings.fill. -->
+    <string name="charts_units_milligrams_per_decilitre">mg/dL</string>
+    <string name="charts_units_grams">g</string>
+    <string name="charts_units_milligrams">mg</string>
+    <string name="charts_units_micrograms">µg</string>
+    <string name="charts_units_litres">L</string>
+    <string name="activity_units_ms">ms</string>
+    <string name="activity_units_cm">cm</string>
+    <string name="activity_units_kmh">km/u</string>
+    <string name="activity_units_per_min">/min</string>
+    <string name="activity_units_per100m_suffix">/100 m</string>
+    <string name="chart_loading">Laden</string>
+    <string name="chart_average">Gemiddelde</string>
+    <string name="chart_longest">Langste</string>
+    <string name="chart_open_night">Open deze nacht</string>
+    <string name="chart_open_day">Open deze dag</string>
+    <string name="chart_usual_within">binnen je gebruikelijke bereik</string>
+    <string name="chart_usual_above">boven je gebruikelijke bereik</string>
+    <string name="chart_usual_below">onder je gebruikelijke bereik</string>
+    <string name="chart_usual_clock_above">later dan je gebruikelijke tijd</string>
+    <string name="chart_usual_clock_below">eerder dan je gebruikelijke tijd</string>
+    <string name="chart_usual_pace_above">langzamer dan je gebruikelijke tempo</string>
+    <string name="chart_usual_pace_below">sneller dan je gebruikelijke tempo</string>
+
+    <!-- Only the app says these. -->
+    <string name="chart_shortest">Kortste</string>
+    <string name="chart_highest">Hoogste</string>
+    <string name="chart_lowest">Laagste</string>
+    <string name="chart_earliest">Vroegste</string>
+    <string name="chart_latest">Laatste</string>
+    <string name="chart_spoken">{{title}}, {{from}} tot en met {{to}}</string>
+    <string name="chart_spoken_between">laagste {{low}}, hoogste {{high}}</string>
+    <string name="chart_span_7_days">7 dagen</string>
+    <string name="chart_span_30_days">30 dagen</string>
+    <string name="chart_span_90_days">90 dagen</string>
+    <string name="chart_span_12_months">12 maanden</string>
+    <string name="page_all_figures">Alle cijfers</string>
+    <string name="page_nothing">Hier is nog niets</string>
+    <string name="page_needs_connection">Deze pagina heeft de eerste keer een verbinding nodig.</string>
+    <string name="page_server_old">Deze pagina heeft een nieuwere versie van je server nodig.</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The website's own words, held to it by shared-words/chart.json. A {{name}} is filled by Strings.fill. -->
+    <string name="charts_units_milligrams_per_decilitre">mg/dL</string>
+    <string name="charts_units_grams">g</string>
+    <string name="charts_units_milligrams">mg</string>
+    <string name="charts_units_micrograms">µg</string>
+    <string name="charts_units_litres">L</string>
+    <string name="activity_units_ms">ms</string>
+    <string name="activity_units_cm">cm</string>
+    <string name="activity_units_kmh">km/h</string>
+    <string name="activity_units_per_min">/min</string>
+    <string name="activity_units_per100m_suffix">/100 m</string>
+    <string name="chart_loading">Loading</string>
+    <string name="chart_average">Average</string>
+    <string name="chart_longest">Longest</string>
+    <string name="chart_open_night">Open this night</string>
+    <string name="chart_open_day">Open this day</string>
+    <string name="chart_usual_within">within your usual</string>
+    <string name="chart_usual_above">above your usual</string>
+    <string name="chart_usual_below">below your usual</string>
+    <string name="chart_usual_clock_above">later than your usual</string>
+    <string name="chart_usual_clock_below">earlier than your usual</string>
+    <string name="chart_usual_pace_above">slower than your usual</string>
+    <string name="chart_usual_pace_below">faster than your usual</string>
+
+    <!-- Only the app says these. -->
+    <string name="chart_shortest">Shortest</string>
+    <string name="chart_highest">Highest</string>
+    <string name="chart_lowest">Lowest</string>
+    <string name="chart_earliest">Earliest</string>
+    <string name="chart_latest">Latest</string>
+    <string name="chart_spoken">{{title}}, {{from}} to {{to}}</string>
+    <string name="chart_spoken_between">lowest {{low}}, highest {{high}}</string>
+    <string name="chart_span_7_days">7 days</string>
+    <string name="chart_span_30_days">30 days</string>
+    <string name="chart_span_90_days">90 days</string>
+    <string name="chart_span_12_months">12 months</string>
+    <string name="page_all_figures">All figures</string>
+    <string name="page_nothing">Nothing here yet</string>
+    <string name="page_needs_connection">This page needs a connection the first time you open it.</string>
+    <string name="page_server_old">This page needs a newer version of your server.</string>
+</resources>

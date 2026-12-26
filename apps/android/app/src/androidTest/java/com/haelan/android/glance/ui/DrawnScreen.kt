@@ -46,12 +46,14 @@ abstract class DrawnScreen {
     }
 
     /** The phone's own dark theme, on or off. */
-    protected fun dark(on: Boolean) = shell("cmd uimode night ${if (on) "yes" else "no"}")
+    protected fun dark(on: Boolean) {
+        shell("cmd uimode night ${if (on) "yes" else "no"}")
+    }
 
-    private fun shell(command: String) {
+    /** What [command] prints, once it is done. */
+    protected fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
-        // Read to its end, which is when the command is done.
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }.decodeToString().trim()
     }
 
     private var changed = false
@@ -64,16 +66,28 @@ abstract class DrawnScreen {
     protected fun phoneSettings(language: String?, fontScale: Float) {
         changed = true
         val app = instrumentation.targetContext.applicationContext
-        app.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(language.orEmpty())
+        val locales = app.getSystemService(LocaleManager::class.java)
+        fun now() = app.resources.configuration
+        fun settled(within: Long, done: () -> Boolean): Boolean {
+            val until = System.currentTimeMillis() + within
+            while (!done()) {
+                if (System.currentTimeMillis() > until) return false
+                Thread.sleep(50)
+            }
+            return true
+        }
+
+        // One after the other: changed at the same moment, the language is at times lost.
         shell("settings put system font_scale $fontScale")
-        val until = System.currentTimeMillis() + 10_000
-        fun settled() = app.resources.configuration.let {
-            it.fontScale == fontScale && (language == null || it.locales[0].language == language)
+        check(settled(10_000) { now().fontScale == fontScale }) { "the phone stays at ${now()}" }
+        val spoken = (1..4).any {
+            locales.applicationLocales = LocaleList.forLanguageTags(language.orEmpty())
+            settled(5_000) { language == null || now().locales[0].language == language }.also { heard ->
+                // Asking for what it thinks it has does nothing, so it has to forget that first.
+                if (!heard) locales.applicationLocales = LocaleList.getEmptyLocaleList()
+            }
         }
-        while (!settled()) {
-            check(System.currentTimeMillis() < until) { "the phone stays at ${app.resources.configuration}" }
-            Thread.sleep(50)
-        }
+        check(spoken && now().fontScale == fontScale) { "the phone stays at ${now()}" }
     }
 
     /** [content] on screen in [language], at [fontScale]. The rationale screen is only a window to draw in. */
