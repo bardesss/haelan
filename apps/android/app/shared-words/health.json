@@ -18,5 +18,6 @@
   "health_result_result_classification_unspecified": "health.events.result.RESULT_CLASSIFICATION_UNSPECIFIED",
   "health_result_not_recognised": "health.events.notRecognised",
   "health_not_assessed": "health.events.foot",
-  "health_nothing_period": "health.period.emptyTitle"
+  "health_nothing_period": "health.period.emptyTitle",
+  "health_breathing_asleep": "sleep.night.morning.breathing"
 }

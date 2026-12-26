@@ -8,6 +8,7 @@
     <string name="health_resting_heart_rate">Rusthartslag</string>
     <string name="health_hrv">HRV</string>
     <string name="health_skin_temperature">Huidtemperatuur</string>
+    <string name="health_breathing_asleep">Ademhaling in slaap</string>
     <string name="health_glucose">Bloedglucose</string>
     <string name="health_body_temperature">Lichaams­temperatuur</string>
     <string name="health_result_normal_sinus_rhythm">Normaal sinusritme</string>

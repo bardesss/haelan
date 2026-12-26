@@ -59,7 +59,6 @@ import com.haelan.android.ui.FigureRow
 import com.haelan.android.ui.FigureRows
 import com.haelan.android.ui.PageBody
 import com.haelan.android.ui.PageFrame
-import com.haelan.android.ui.RangeValues
 import com.haelan.android.ui.Sentence
 import com.haelan.android.ui.SpanPicker
 import com.haelan.android.ui.Tile
@@ -68,6 +67,7 @@ import com.haelan.android.ui.WindowPager
 import com.haelan.android.ui.chart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
+import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.points
 import com.haelan.android.ui.rememberPartText
 import kotlinx.coroutines.launch
@@ -144,7 +144,8 @@ private fun DayFigures(day: HealthDay, today: String, words: HealthWords, contex
         if (day.date != today) {
             Text(words.date(day.date), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
         }
-        day.noCount?.let { Sentence(words.noCount(it)) }
+        // An ECG of last week does not say that today has nothing yet.
+        if (day.vitals.isEmpty()) Sentence(words.nothing(day.date, today)) else day.noCount?.let { Sentence(words.noCount(it)) }
     }
     if (day.vitals.isNotEmpty()) FigureRows {
         val chart = chartSpan(Span.DAY)
@@ -187,7 +188,7 @@ private fun Vital(
 ) = FigureRow(
     words.name(metric),
     words.vital(metric, value, unit, precision, skinDifference),
-    usual?.let { RangeValues(value, it.low, it.high, judged, words.verdict(standing, unit).orEmpty()) },
+    words.range(value, usual, standing, judged, unit),
     onOpen,
 )
 
@@ -282,7 +283,10 @@ private fun PeriodFigures(period: HealthPeriod, page: PageKey, span: Span, today
             }) else null,
         )
     } else {
-        period.noCount?.let { Sentence(words.noCount(it)) }
+        if (period.header.to != today) {
+            Text(words.dates(period.header), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
+        }
+        if (period.vitals.isEmpty()) Sentence(words.nothingInPeriod) else period.noCount?.let { Sentence(words.noCount(it)) }
     }
     if (period.vitals.isNotEmpty()) FigureRows {
         period.vitals.forEach { vital ->
@@ -303,10 +307,10 @@ private fun PeriodFigures(period: HealthPeriod, page: PageKey, span: Span, today
 fun HealthChart(route: AppRoute.Chart, context: PageContext) {
     var span by rememberSaveable { mutableStateOf(route.span) }
     val page = healthKey(span, route.source.path.substringAfter("anchor="))
-    val title = rememberHealthWords().name(route.metric)
+    val words = rememberHealthWords()
     context.Figures(page, HealthPeriod::parse) { state ->
-        val figure = state.value?.figure(route.metric)?.takeIf { of -> of.points().any { it.value != null } }
-        val data = remember(figure, title) { figure?.chart(title, zeroBased = route.metric == OUTSIDE) }
+        val data = remember(state.value, words) { state.value?.let { chartOf(it, route.metric, words) } }
+        val title = data?.title ?: words.name(route.metric)
         ChartScreen(
             title,
             // An answer without this figure has nothing to draw, which is not a page still to come.
@@ -317,12 +321,28 @@ fun HealthChart(route: AppRoute.Chart, context: PageContext) {
             onBack = context.back,
             // What is measured asleep says "Open this night", so that is what opens.
             onOpenDay = { day ->
-                context.nav(if (data?.metric?.startsWith("sleep_") == true) AppRoute.Day(AppTab.SLEEP, Span.DAY, day) else AppRoute.HealthDay(day))
+                context.nav(
+                    when {
+                        data?.metric?.startsWith("sleep_") == true -> AppRoute.Day(AppTab.SLEEP, Span.DAY, day)
+                        // Today as today, so the page goes along past midnight.
+                        day == context.today -> AppRoute.Health
+                        else -> AppRoute.HealthDay(day)
+                    },
+                )
             },
             zone = context.zone,
             modifier = Modifier.statusBarsPadding(),
         )
     }
+}
+
+/** [metric] of a period as a chart, or null when the person has none of it. */
+internal fun chartOf(period: HealthPeriod, metric: String, words: HealthWords): ChartData? {
+    val figure = period.figure(metric)?.takeIf { of -> of.points().any { it.value != null } } ?: return null
+    // Named by what the period shows, which can be the other rate of breathing than the day that opened it.
+    val chart = figure.chart(words.name(figure.metric), zeroBased = figure.metric == OUTSIDE)
+    // The average is of one rate of breathing, so it does not belong under days that count the other.
+    return if (period.mixedBreathing && figure.metric in BREATHING) chart.copy(average = null) else chart
 }
 
 @Composable

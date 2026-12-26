@@ -8,6 +8,7 @@
     <string name="health_resting_heart_rate">Resting heart rate</string>
     <string name="health_hrv">HRV</string>
     <string name="health_skin_temperature">Skin temperature</string>
+    <string name="health_breathing_asleep">Breathing in sleep</string>
     <string name="health_glucose">Blood glucose</string>
     <string name="health_body_temperature">Body temperature</string>
     <string name="health_result_normal_sinus_rhythm">Normal sinus rhythm</string>

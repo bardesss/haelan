@@ -107,6 +107,8 @@ data class HealthPeriod(
     val vitals: List<PeriodFigure>,
     val skinDifference: Double?,
     val latest: Latest,
+    /** Whether a day reads as another rate of breathing than its row's average is of. */
+    val mixedBreathing: Boolean = false,
 ) {
     val isNothing: Boolean get() = vitals.isEmpty() && latest.isNothing
 
@@ -142,13 +144,14 @@ data class HealthPeriod(
                     glucose = latest("blood_glucose"),
                     bodyTemperature = latest("core_body_temperature"),
                 ),
+                mixedBreathing = counted.isNotEmpty(),
             )
         }
     }
 }
 
 /** The daily rate of breathing and the one asleep: a day counts one of them. */
-private val BREATHING = setOf("respiratory_rate", "sleep_respiratory_rate")
+internal val BREATHING = setOf("respiratory_rate", "sleep_respiratory_rate")
 
 /** The same figure with the rate each of [days] counts in place of its row's, so a day never reads as another than its count is of. */
 private fun PeriodFigure.asCounted(days: Map<String, JSONObject?>): PeriodFigure = copy(

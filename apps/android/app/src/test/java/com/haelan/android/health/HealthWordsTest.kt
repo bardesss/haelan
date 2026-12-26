@@ -1,13 +1,16 @@
 package com.haelan.android.health
 
+import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.pages.DayFigure
+import com.haelan.android.ui.RangeValues
 import com.haelan.android.ui.format.DUTCH
 import com.haelan.android.ui.format.DUTCH_LOCALE
 import com.haelan.android.ui.format.ENGLISH
 import com.haelan.android.ui.format.FigureText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -40,7 +43,30 @@ class HealthWordsTest {
             listOf("Zuurstof", "Huidtemperatuur", "Rusthartslag", "HRV", "Ademhaling"),
             day.vitals.map { dutch.name(it.metric) },
         )
-        assertEquals("Breathing", english.name("sleep_respiratory_rate"))
+        assertEquals("Breathing in sleep", english.name("sleep_respiratory_rate"))
+        assertEquals("a vital of a later server is still named", "a_later_vital", english.name("a_later_vital"))
+    }
+
+    @Test
+    fun `a vital has a range to lie in only with the server's verdict`() {
+        val oxygen = day.vitals.first()
+        assertEquals(RangeValues(94.1, 95.5, 96.5, GlanceJudgement.WORSE, "Below your usual"), english.range(94.1, oxygen.usual, oxygen.standing, oxygen.judged, oxygen.unit))
+        // Too few days for a verdict leaves the usual in the answer.
+        assertNull(english.range(94.1, oxygen.usual, null, null, oxygen.unit))
+        assertNull(english.range(94.1, null, oxygen.standing, null, oxygen.unit))
+    }
+
+    @Test
+    fun `a chart is of what the period shows, and without an average where days count another rate`() {
+        val week = HealthPeriod.parse(answer("asleep-7days"))
+        val mixed = checkNotNull(chartOf(week, "sleep_respiratory_rate", english))
+        assertEquals("Breathing", mixed.title)
+        assertEquals(17.0, mixed.points.last().value!!, 0.0)
+        assertNull(mixed.average)
+        assertEquals(47.0, chartOf(week, "resting_heart_rate", english)!!.average!!, 0.0)
+        assertEquals(13.8, chartOf(month, "respiratory_rate", english)!!.average!!, 0.0)
+        assertTrue("a count starts at nothing", chartOf(month, "vitals_outside", english)!!.zeroBased)
+        assertNull("none of it was measured", chartOf(week, "sleep_temperature", english))
     }
 
     @Test

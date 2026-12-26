@@ -1,11 +1,14 @@
 package com.haelan.android.health
 
 import com.haelan.android.R
+import com.haelan.android.glance.GlanceBaseline
+import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.format.GlanceFormat
 import com.haelan.android.glance.format.Strings
 import com.haelan.android.pages.PeriodFigure
 import com.haelan.android.pages.PeriodHeader
+import com.haelan.android.ui.RangeValues
 import com.haelan.android.ui.format.ChartWords
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.format.differenceText
@@ -26,6 +29,7 @@ internal val HEALTH_STRING_IDS: Map<String, Int> = mapOf(
     "health_resting_heart_rate" to R.string.health_resting_heart_rate,
     "health_hrv" to R.string.health_hrv,
     "health_breathing" to R.string.health_breathing,
+    "health_breathing_asleep" to R.string.health_breathing_asleep,
     "health_oxygen" to R.string.health_oxygen,
     "health_skin_temperature" to R.string.health_skin_temperature,
     "health_glucose" to R.string.health_glucose,
@@ -53,7 +57,7 @@ private val NAMES = mapOf(
     "resting_heart_rate" to "health_resting_heart_rate",
     "daily_hrv" to "health_hrv",
     "respiratory_rate" to "health_breathing",
-    "sleep_respiratory_rate" to "health_breathing",
+    "sleep_respiratory_rate" to "health_breathing_asleep",
     "daily_spo2" to "health_oxygen",
     "sleep_temperature" to "health_skin_temperature",
     "blood_glucose" to "health_glucose",
@@ -72,8 +76,8 @@ class HealthWords(private val strings: Strings, private val units: Strings, priv
 
     private fun t(key: String, vararg args: Pair<String, String>) = strings.get(key, args.toMap())
 
-    /** What the figure the server calls [metric] is called here. */
-    fun name(metric: String): String = NAMES[metric]?.let { t(it) }.orEmpty()
+    /** What the figure the server calls [metric] is called here; one of a later server keeps the server's word, as on the website. */
+    fun name(metric: String): String = NAMES[metric]?.let { t(it) } ?: metric
 
     fun date(localDate: String): String = GlanceFormat.headerDate(localDate, locale, short = true)
 
@@ -82,10 +86,11 @@ class HealthWords(private val strings: Strings, private val units: Strings, priv
         if (date == today) t("health_outside") else date(date) + SEPARATOR + t("health_outside")
 
     /** The name over a period's count, with the period's own dates unless it ends today. */
-    fun label(header: PeriodHeader, today: String): String {
-        if (header.to == today) return t("health_outside")
-        return chart.axis(listOf(header.from to header.to)).joinToString(" – ") + SEPARATOR + t("health_outside")
-    }
+    fun label(header: PeriodHeader, today: String): String =
+        if (header.to == today) t("health_outside") else dates(header) + SEPARATOR + t("health_outside")
+
+    /** "Aug 8 – Sep 6". */
+    fun dates(header: PeriodHeader): String = chart.ends(header.from, header.to).joinToString(" – ")
 
     /** "2 of 5". */
     fun count(count: Outside): FigureText = FigureText("${count.outside}", t("health_of", "of" to "${count.of}"))
@@ -126,8 +131,11 @@ class HealthWords(private val strings: Strings, private val units: Strings, priv
         if (metric == SKIN && skinDifference != null) differenceText(metric, skinDifference, unit, precision, units, locale)
         else figure(metric, value, unit, precision)
 
-    /** The server's verdict in words, or null when it gave none. */
-    fun verdict(standing: GlanceStanding?, unit: String): String? = chart.verdict(ChartPoint("", "", null, standing = standing), unit)
+    /** Where a vital lies in its usual range. Null when the server did not say on which side: a mark beside the range would. */
+    fun range(value: Double, usual: GlanceBaseline?, standing: GlanceStanding?, judged: GlanceJudgement?, unit: String): RangeValues? {
+        val verdict = chart.verdict(ChartPoint("", "", null, standing = standing), unit) ?: return null
+        return usual?.let { RangeValues(value, it.low, it.high, judged, verdict) }
+    }
 
     /** What the device recorded, in the website's words. Nothing here says what it means. */
     fun event(event: HealthEvent): EventLine {

@@ -185,6 +185,28 @@ class HealthTest : ReadTexts() {
     }
 
     @Test
+    fun anOldEcgAloneSaysThatTodayHasNothingYet() {
+        val latest = answer("day").substringAfter("\"latest\":").trim().removeSuffix("}")
+        val body = answer("nothing-day").substringBefore("\"latest\":") + "\"latest\":$latest}"
+        page { path -> if (path.startsWith("health/day/")) body else null }
+        await("the ECG") { find("Inconclusive") }
+        assertNotNull(find("No health readings yet today"))
+    }
+
+    @Test
+    fun aPastPeriodWithoutACountSaysWhichItIs() {
+        page(AppRoute.HealthDay(saturday), server = ::thin)
+        await("the day") { find("Sat, Sep 5") }
+        // The last period ended today, so this one is seen from a day later.
+        gone()
+        page(AppRoute.HealthDay(today), day = "2026-09-07", server = ::thin)
+        await("the day") { find("Sun, Sep 6") }
+        press("12 months")
+        await("its months") { find("Sep 2025 – Sep 2026") }
+        assertNotNull(find("Too few days so far for a verdict"))
+    }
+
+    @Test
     fun aServerFromBeforeThisPageGetsTheWebsitesPage() {
         page { null }
         await("the website's page") { find("The website's page") }
@@ -204,7 +226,8 @@ class HealthTest : ReadTexts() {
         await("the rate asleep") { find("17.0\u00a0/min") }
         assertNotNull(find("Breathing"))
         press("Open this day")
-        assertEquals(AppRoute.HealthDay(today), went())
+        assertEquals(AppRoute.Health, went())
+        assertNull("no average over two rates", find("Average"))
         gone()
         page(AppRoute.Chart(healthKey(Span.DAYS_7, today), "sleep_temperature", Span.DAYS_7))
         await("the skin temperature") { find("34.6\u00a0°C") }
@@ -216,10 +239,10 @@ class HealthTest : ReadTexts() {
     fun aPageIsAboutOneScreen() {
         page()
         await("today") { find("Outside your usual") }
-        for (span in listOf(null, "7 days", "30 days", "12 months")) {
+        for ((span, average) in listOf(null to null, "7 days" to "1.6", "30 days" to "1.3", "12 months" to "1.5")) {
             if (span != null) {
                 press(span)
-                await("the averages of $span") { nodes().firstOrNull { it.text?.startsWith("On average") == true } }
+                await("the averages of $span") { nodes().firstOrNull { it.text?.startsWith("On average $average") == true } }
             }
             await("the end of $span") { button("All figures") ?: null.also { scrollOn() } }
             // 1.3 times a screen of 892 dp.
