@@ -1777,6 +1777,24 @@
       "loadingProgress": "Loading progress"
     }
   },
+  "horizon": {
+    "name": "How far back",
+    "years_one": "{{count}} year",
+    "years_other": "{{count}} years",
+    "detail": "The last year comes in minute by minute, older days as one figure a day. Five years takes hardly more space than one."
+  },
+  "phoneSteps": {
+    "getApp": "Get the app",
+    "qrAlt": "QR code to the Android app",
+    "scan": "Scan this with your phone, or open one of these there:",
+    "obtainium": "Get it with Obtainium",
+    "file": "Download the app file",
+    "obtainiumHint": "Obtainium keeps the app up to date. It is not in the Play Store.",
+    "allow": "Open it and allow what it asks for.",
+    "address": "Enter this address:",
+    "findAddress": "Enter the address of this server. Not localhost: on your phone that means the phone itself. It looks like http://192.168.1.10:4235.",
+    "signIn": "Sign in as {{username}}, with the password you use here."
+  },
   "annotate": {
     "title": "{{metric}} on {{date}}",
     "sessionTitle": "This workout, {{date}}",
@@ -2175,12 +2193,7 @@
       "title": "Android phone",
       "none": "Not used",
       "lastSent": "Last sent {{when}}",
-      "intro": "The companion app reads Health Connect on your phone and sends readings here, alongside anything you already sync. Android only: Health Connect does not exist on iPhone.",
-      "step1": "Install the app.",
-      "step1Link": "Installation and updates",
-      "step2": "Open it and grant the Health Connect permissions it asks for.",
-      "step3": "Enter this address:",
-      "step4": "Sign in with the username and password you use here."
+      "intro": "The companion app reads Health Connect on your phone and sends readings here, alongside anything you already sync. Android only: Health Connect does not exist on iPhone."
     },
     "adminLine": "{{name}} · admin",
     "household": {

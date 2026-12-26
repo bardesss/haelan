@@ -24,7 +24,7 @@ describe('the settings page', () => {
     expect(page.container.querySelector('.dash-date')!.textContent).toBe('Alex · admin')
     expect(page.cards()).toEqual(['You', 'Your data', 'Household', 'This server'])
     expect(page.names('data')).toEqual(['Google', 'Android phone', 'What to sync', 'Sources', 'Corrections', 'AI access'])
-    expect(page.names('server')).toEqual(['Address', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
+    expect(page.names('server')).toEqual(['Address', 'How far back', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
     expect((await openSettings({ lng: 'nl' })).cards()).toEqual(['Jij', 'Je gegevens', 'Huishouden', 'Deze server'])
   })
 
@@ -48,7 +48,7 @@ describe('the settings page', () => {
     for (const call of Object.keys(server)) server[call] = held().answer
     const page = await openSettings({ server, settle: false })
     expect(page.cards()).toEqual(['You', 'Your data', 'Household', 'This server'])
-    expect(page.names('server')).toHaveLength(6)
+    expect(page.names('server')).toEqual(['Address', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
     expect(page.value('Backups')).toBe('\u00a0')
   })
 })

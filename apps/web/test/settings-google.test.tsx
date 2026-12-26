@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act } from 'react'
 import { navigate } from '../src/router.js'
 import type { StatusConnection, StatusPanel } from '../src/data/useStatusPanel.js'
@@ -230,7 +230,24 @@ describe('the row Android phone', () => {
       await page.open('Android phone')
       expect(page.body('Android phone').querySelectorAll('ol > li')).toHaveLength(4)
       expect(page.body('Android phone').querySelector('code')!.textContent).toBe('https://haelan.example.com')
-      expect(page.body('Android phone').querySelector('a')!.href).toContain('#the-android-companion-app')
+      expect(page.body('Android phone').querySelector('a')!.textContent).toBe('Get it with Obtainium')
+      expect(page.body('Android phone').textContent).toContain('Sign in as alex, with the password you use here.')
     }
+  })
+
+  it('gives the address haelan is open at when localhost is stored', async () => {
+    const page = await openSettings({ session: { baseUrl: 'http://localhost:4235' }, server: server() })
+    const bar = vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, origin: 'http://192.168.1.20:4235' })
+    onTestFinished(() => { bar.mockRestore() })
+    await page.open('Android phone')
+    expect(page.body('Android phone').querySelector('code')!.textContent).toBe('http://192.168.1.20:4235')
+  })
+
+  it('never sends a phone to localhost', async () => {
+    const page = await openSettings({ session: { baseUrl: 'http://localhost:4235' }, server: server() })
+    await page.open('Android phone')
+    // This page is itself open at localhost, so there is no address to give.
+    expect(page.body('Android phone').querySelector('code')).toBeNull()
+    expect(page.body('Android phone').textContent).toContain('Enter the address of this server. Not localhost')
   })
 })

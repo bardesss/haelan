@@ -1777,6 +1777,24 @@
       "loadingProgress": "Voortgang wordt geladen"
     }
   },
+  "horizon": {
+    "name": "Hoe ver terug",
+    "years_one": "{{count}} jaar",
+    "years_other": "{{count}} jaar",
+    "detail": "Het laatste jaar komt per minuut binnen, oudere dagen als één cijfer per dag. Vijf jaar kost nauwelijks meer ruimte dan één."
+  },
+  "phoneSteps": {
+    "getApp": "Haal de app op",
+    "qrAlt": "QR-code naar de Android-app",
+    "scan": "Scan dit met je telefoon, of open daar een van deze:",
+    "obtainium": "Ophalen met Obtainium",
+    "file": "App-bestand downloaden",
+    "obtainiumHint": "Obtainium houdt de app bij. Hij staat niet in de Play Store.",
+    "allow": "Open de app en sta toe wat hij vraagt.",
+    "address": "Vul dit adres in:",
+    "findAddress": "Vul het adres van deze server in. Niet localhost: op je telefoon is dat de telefoon zelf. Het ziet eruit als http://192.168.1.10:4235.",
+    "signIn": "Log in als {{username}}, met het wachtwoord dat je hier gebruikt."
+  },
   "annotate": {
     "title": "{{metric}} op {{date}}",
     "sessionTitle": "Deze training, {{date}}",
@@ -2175,12 +2193,7 @@
       "title": "Android-telefoon",
       "none": "Niet in gebruik",
       "lastSent": "Stuurde {{when}}",
-      "intro": "De companion-app leest Health Connect op je telefoon en stuurt metingen hierheen, naast alles wat je al synchroniseert. Alleen Android: Health Connect bestaat niet op de iPhone.",
-      "step1": "Installeer de app.",
-      "step1Link": "Installeren en bijwerken",
-      "step2": "Open de app en geef de Health Connect-rechten die hij vraagt.",
-      "step3": "Vul dit adres in:",
-      "step4": "Log in met de gebruikersnaam en het wachtwoord die je hier gebruikt."
+      "intro": "De companion-app leest Health Connect op je telefoon en stuurt metingen hierheen, naast alles wat je al synchroniseert. Alleen Android: Health Connect bestaat niet op de iPhone."
     },
     "adminLine": "{{name}} · beheerder",
     "household": {

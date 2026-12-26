@@ -5,6 +5,7 @@ import type { ApiError } from '../../api/client.js'
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
 import type { Translate } from '../../format.js'
+import { HorizonRow } from '../../components/HorizonRow.js'
 import { RebuildNotice } from '../../components/RebuildNotice.js'
 import { RowForm, SettingRow, SettingRows, failedRead } from '../../components/SettingRow.js'
 import type { SettingRowProps } from '../../components/SettingRow.js'
@@ -17,15 +18,19 @@ import type { RebuildHealthStatus, RebuildPersonState } from '../../data/useRebu
 import { useRouteBasemapStatus, useSetRouteBasemap } from '../../data/useRouteBasemap.js'
 import { useSetUpdateCheck, useUpdateStatus } from '../../data/useUpdateCheck.js'
 import { CopyField } from '../../setup/CopyField.js'
+import { useSetupState } from '../../setup/useSetupState.js'
 import { APP_VERSION, CHANGELOG_LINK, updateState } from './project.js'
 import { megabytes, namedDay } from './settingText.js'
 
 /** What the whole household shares. For an admin only: the server refuses the writes, and most of
  *  these reads, to anyone else. */
 export function ThisServer() {
+  const setup = useSetupState()
   return (
     <SettingRows>
       <AddressRow />
+      {/* Only Google has a history to ask for: without its key this would change nothing. */}
+      {setup.data?.googleClientConfigured === true && <HorizonRow />}
       <BackupsRow />
       <StorageRow />
       <UpdatesRow />

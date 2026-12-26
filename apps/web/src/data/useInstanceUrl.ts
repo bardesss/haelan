@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { apiGet, apiSend } from '../api/client.js'
 import type { ApiError } from '../api/client.js'
+import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
+import type { Session } from '../auth/session.js'
 
 /**
  * Mirrors CALLBACK_PATH in apps/server/src/oauth/redirectUri.ts, declared by value the same way
@@ -70,6 +72,10 @@ export function useSaveInstanceUrl(): UseMutationResult<InstanceUrl, ApiError, {
   return useMutation({
     mutationFn: (input) => apiSend<InstanceUrl>('PUT', '/api/settings/instance-url', input),
     // The answer is what the GET would say, so the old address never comes back for a moment.
-    onSuccess: (answer) => { queryClient.setQueryData(instanceUrlKey(), answer) },
+    // The session carries the address too, for the phone steps and the Google sign-in.
+    onSuccess: (answer) => {
+      queryClient.setQueryData(instanceUrlKey(), answer)
+      queryClient.setQueryData<Session>(queryKeys.session(), (known) => known && { ...known, baseUrl: answer.baseUrl })
+    },
   })
 }

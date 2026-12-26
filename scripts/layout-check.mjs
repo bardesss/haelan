@@ -1421,6 +1421,13 @@ try {
         }))
         check(size.scrollWidth <= size.clientWidth, `${where}: the page is ${size.scrollWidth}px wide`)
         check(spilled.length === 0, `${where}: ${spilled.length} box(es) narrower than their words: ${spilled.join(', ')}`)
+        // The demo is not at the root of its site, so a path that ignores that shows no picture.
+        if (settingsRoute === '/settings' && width !== PHONE.width) {
+          const drawn = await settingsPage.locator('.phone-app-code').evaluate((img) => img.naturalWidth)
+          check(drawn > 0, `${where}: the QR code did not load`)
+          const address = await settingsPage.locator('.phone-steps .copy-value').allTextContents()
+          check(address.join() === 'https://haelan.example.com', `${where}: the phone steps give "${address.join()}", not the made-up address of the demo`)
+        }
         if (width !== PHONE.width) continue
         const targets = await smallTargets(settingsPage, 'main')
         check(targets.small.length === 0, `${where}: ${targets.small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(targets.small)}`)
@@ -1430,7 +1437,7 @@ try {
       await context.close()
     }
   })))
-  check(settingRowsOpened === 32, `${settingRowsOpened} of 32 settings rows were opened`)
+  check(settingRowsOpened === 34, `${settingRowsOpened} of 34 settings rows were opened`)
   check(sourceRowsOpened === 3 * LOCALES.length, `${sourceRowsOpened} of ${3 * LOCALES.length} rows on /settings/sources were opened`)
   check(sourceListsOpened === LOCALES.length, `${sourceListsOpened} of ${LOCALES.length} lists of sources were shown in full`)
   check(joinFormsOpened === 3 * LOCALES.length, `${joinFormsOpened} of ${3 * LOCALES.length} forms to join a source were opened`)
