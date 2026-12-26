@@ -71,8 +71,6 @@ export function registerStatus(app: FastifyInstance): void {
         grant, failures, syncedTypes: stores.syncState.dueJobs([personId], nowMs).map((job) => job.dataType),
       })
     const failing = syncFailures.length
-    // Read once for both maps: the default names depend on the whole list (two Health Connect
-    // rows are told apart by date), so the two maps must come from the same read.
     const named = instance.sourceAliases.listNamed(personId, person?.timezone)
     return composeStatus({
       today,
@@ -90,7 +88,8 @@ export function registerStatus(app: FastifyInstance): void {
       names: new Map(named.map((s) => [s.id, s.name])),
       // Null beside an alias: a panel row carries no alias to check first, so it must not be
       // handed a default that would outrank the name the person chose.
-      defaultNames: new Map(named.map((s) => [s.id, s.alias === null ? s.defaultName : null])),
+      groups: instance.sourceGroups.list(personId, named)
+        .map((group) => ({ ...group, defaultName: group.alias === null ? group.defaultName : null })),
       choices: instance.sourceVisibility.list(personId),
       syncFailures,
       missingPermission: missing,

@@ -33,6 +33,9 @@ import { applyToSamples, excludedMetrics } from '../derive/overrides.ts'
 import type { OverrideLike } from '../derive/overrides.ts'
 import { selectHourWinners } from '../derive/merge.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
+import { DEFAULT_LIST } from '../derive/priority.ts'
+import { deviceSourceId } from '../api/sourceGroups.ts'
+import { rowMembersOf } from '../store/groupDecisions.ts'
 import { readExcludedNightSessions, readSleepNights } from './sleepNights.ts'
 import type { Night } from './sleepNights.ts'
 import { readSessions, readSession } from './sessions.ts'
@@ -84,6 +87,8 @@ import { readHealthEvents } from './healthEvents.ts'
 import type { HealthEvent } from './healthEvents.ts'
 import { periodBounds, PERIOD_RANGES } from './periodBounds.ts'
 import type { PeriodRange } from './periodBounds.ts'
+import { ofHighest, ofHighestCounted, ofSource } from './sourceFilter.ts'
+import type { SourceFilter } from './sourceFilter.ts'
 
 export interface DailyPoint {
   localDate: string
@@ -223,7 +228,7 @@ export class PersonQuery {
     // fell to whichever arrival was written last, while every other day of the series said merged.
     // Narrowed to a source there is nothing to choose, which is why this branches on `source` too.
     const pointsFrom = (metric: string, agg: string): DailyPoint[] => {
-      const rows = this.#rowsOf(metric, agg, input.from, input.to, source)
+      const rows = this.#rowsOf(metric, agg, input.from, input.to, this.#filterOf(source, input.metric))
       return source === undefined ? preferMerged(rows) : rows
     }
 
@@ -269,14 +274,18 @@ export class PersonQuery {
   zoneFormulaDays(input: { from: string, to: string, source?: string }): string[] {
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, DERIVED_SOURCES)
-    return this.#db.selectDistinct({ localDate: daily.localDate }).from(daily).where(and(
+    const filter = this.#filterOf(input.source, HEART_RATE_ZONE_METRICS[0])
+    const rows = this.#db.selectDistinct({ localDate: daily.localDate, source: daily.source, basis: daily.basis }).from(daily).where(and(
       eq(daily.personId, this.#personId),
       inArray(daily.metric, HEART_RATE_ZONE_METRICS),
-      eq(daily.source, input.source ?? MERGED_SOURCE),
-      eq(daily.basis, ZONE_FORMULA_BASIS),
+      ofSource(daily.source, filter ?? MERGED_SOURCE),
+      // A device needs the other rows as well, to know which of its sources a day is from.
+      typeof filter === 'object' ? undefined : eq(daily.basis, ZONE_FORMULA_BASIS),
       gte(daily.localDate, input.from),
       lte(daily.localDate, input.to),
-    )).orderBy(asc(daily.localDate)).all().map((row) => row.localDate)
+    )).orderBy(asc(daily.localDate)).all()
+    const read = typeof filter === 'object' ? ofHighest(rows, filter, (row) => row.source, (row) => row.localDate) : rows
+    return [...new Set(read.filter((row) => row.basis === ZONE_FORMULA_BASIS).map((row) => row.localDate))]
   }
 
   /**
@@ -450,7 +459,7 @@ export class PersonQuery {
   foodsOn(input: { localDate: string, source?: string }): LoggedFood[] {
     requireDate('localDate', input.localDate)
     requireSource(this.#db, this.#personId, input.source, [])
-    return readFoodsOn(this.#db, { personId: this.#personId, ...input })
+    return readFoodsOn(this.#db, { personId: this.#personId, localDate: input.localDate, source: this.#filterOf(input.source, 'nutrition') })
   }
 
   /** The drinks of one day that count towards it, in the order they were drunk; those thrown out by themselves are marked. */
@@ -458,7 +467,7 @@ export class PersonQuery {
     requireDate('localDate', input.localDate)
     requireSource(this.#db, this.#personId, input.source, [])
     const { localDate, source } = input
-    return readDrinks(this.#db, { personId: this.#personId, from: localDate, to: localDate, source }).get(localDate) ?? []
+    return readDrinks(this.#db, { personId: this.#personId, from: localDate, to: localDate, source: this.#filterOf(source, 'hydration') }).get(localDate) ?? []
   }
 
   /** The days whose every drink was thrown out by itself, oldest first. */
@@ -466,7 +475,7 @@ export class PersonQuery {
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, [])
     if (!hasDrinksOut(this.#db, this.#personId)) return []
-    return [...readDrinks(this.#db, { personId: this.#personId, ...input })]
+    return [...readDrinks(this.#db, { personId: this.#personId, ...input, source: this.#filterOf(input.source, 'hydration') })]
       .filter(([, drinks]) => drinks.every((drink) => drink.excludedBy !== null)).map(([localDate]) => localDate)
   }
 
@@ -474,14 +483,14 @@ export class PersonQuery {
   foodCounts(input: { from: string, to: string, source?: string }): Map<string, number> {
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, [])
-    return readFoodCounts(this.#db, { personId: this.#personId, ...input })
+    return readFoodCounts(this.#db, { personId: this.#personId, ...input, source: this.#filterOf(input.source, 'nutrition') })
   }
 
   /** The last day up to `to` with a food or a drink on it, from any source unless one is asked for. */
   lastIntakeDate(input: { to: string, source?: string }): string | null {
     requireDate('to', input.to)
     requireSource(this.#db, this.#personId, input.source, [])
-    return readLastIntakeDate(this.#db, { personId: this.#personId, ...input })
+    return readLastIntakeDate(this.#db, { personId: this.#personId, ...input, source: this.#filterOf(input.source) })
   }
 
   /** Whether any food and any drink is stored, and whether the phone app sent some of it. */
@@ -504,10 +513,10 @@ export class PersonQuery {
     const keys = new SampleKeys(this.#db)
     const personRef = keys.personRefIfKnown(this.#personId)
     const metricRef = keys.metricRefIfKnown(input.metric)
-    const sourceRef = keys.sourceRefIfKnown(input.source)
-    if (personRef === undefined || metricRef === undefined || sourceRef === undefined) return new Set()
+    const sourceRefs = [this.#filterOf(input.source)!].flat().flatMap((id) => keys.sourceRefIfKnown(id) ?? [])
+    if (personRef === undefined || metricRef === undefined || sourceRefs.length === 0) return new Set()
     const rows = this.#db.select().from(samples).where(and(
-      eq(samples.personRef, personRef), eq(samples.sourceRef, sourceRef), eq(samples.metricRef, metricRef), isNotNull(samples.value),
+      eq(samples.personRef, personRef), inArray(samples.sourceRef, sourceRefs), eq(samples.metricRef, metricRef), isNotNull(samples.value),
       gte(samples.utcMs, widenedUtcWindow(asked[0]!).start), lte(samples.utcMs, widenedUtcWindow(asked.at(-1)!).end),
     )).all().map((row) => keys.sampleText(row))
     const sampled = new Set(applyToSamples(rows, this.#sampleOverrides()).map((row) => localDateOf(row.utcMs, row.tzOffsetMinutes)))
@@ -691,13 +700,13 @@ export class PersonQuery {
     requireDate('localDate', input.localDate)
     if (input.points !== 'all') requireOptionalPositiveInteger('points', input.points)
     requireSource(this.#db, this.#personId, input.sourceId, [])
-    return readIntraday(this.#db, {
+    return this.#ofFirstWithReadings(input, (sourceId) => readIntraday(this.#db, {
       personId: this.#personId,
       metric: input.metric,
       localDate: input.localDate,
       points: input.points,
-      sourceId: input.sourceId,
-    })
+      sourceId,
+    }))
   }
 
   /**
@@ -736,14 +745,42 @@ export class PersonQuery {
     }
     if (input.points !== 'all') requireOptionalPositiveInteger('points', input.points)
     requireSource(this.#db, this.#personId, input.sourceId, [])
-    return readIntradayWindow(this.#db, {
+    return this.#ofFirstWithReadings(input, (sourceId) => readIntradayWindow(this.#db, {
       personId: this.#personId,
       metric: input.metric,
       startMs: input.startMs,
       endMs: input.endMs,
       points: input.points,
-      sourceId: input.sourceId,
-    })
+      sourceId,
+    }))
+  }
+
+  /** A device's readings are those of its highest source that has any in the span. */
+  #ofFirstWithReadings(
+    input: { metric: string, sourceId?: string }, read: (sourceId: string | undefined) => IntradayResult,
+  ): IntradayResult {
+    const filter = this.#filterOf(input.sourceId, input.metric)
+    if (typeof filter !== 'object') return read(filter)
+    let last: IntradayResult | undefined
+    for (const sourceId of filter) {
+      last = read(sourceId)
+      if (last.points.length > 0) return last
+    }
+    return last!
+  }
+
+  /**
+   * What a validated `source` narrows a read to. A device becomes its sources, highest first in the
+   * order that holds for `metric`: a figure then takes each day from the first one that has it. A
+   * device of one source is that source.
+   */
+  #filterOf(source: string | undefined, metric = DEFAULT_LIST): SourceFilter {
+    const device = source === undefined ? null : deviceSourceId(source)
+    if (device === null) return source
+    const { all } = rowMembersOf(this.#db, this.#personId, device)
+    if (all.length === 1) return all[0]
+    const priority = loadPriority(this.#db, this.#personId)
+    return all.sort((a, b) => priority.rank(metric, a) - priority.rank(metric, b))
   }
 
   /**
@@ -893,7 +930,7 @@ export class PersonQuery {
   excludedNightSessions(input: { localDate: string, sourceId?: string }): string[] {
     requireDate('localDate', input.localDate)
     requireSource(this.#db, this.#personId, input.sourceId, [])
-    return readExcludedNightSessions(this.#db, { personId: this.#personId, ...input })
+    return readExcludedNightSessions(this.#db, { personId: this.#personId, localDate: input.localDate, sourceId: this.#filterOf(input.sourceId) })
   }
 
   /** The person's sleep nights in a local date range. See `readSleepNights` for the grouping. */
@@ -904,12 +941,14 @@ export class PersonQuery {
   }): Night[] {
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.sourceId, [])
-    return readSleepNights(this.#db, {
+    const filter = this.#filterOf(input.sourceId)
+    const nights = readSleepNights(this.#db, {
       personId: this.#personId,
       from: input.from,
       to: input.to,
-      sourceId: input.sourceId,
+      sourceId: filter,
     })
+    return typeof filter === 'object' ? ofHighest(nights, filter, (night) => night.sourceId, (night) => night.localDate) : nights
   }
 
   /**
@@ -951,7 +990,9 @@ export class PersonQuery {
     // Exercise with no source named is the one read that merges: one workout per event, whichever
     // sources recorded it (mergedWorkouts.ts). Naming a source is asking for that device's own
     // rows, so it keeps the raw answer it always had, and sleep keeps its own nightly merge.
-    if (input.kind === 'exercise' && input.sourceId === undefined) {
+    // A device merges over its own sources, and then lists those of the source each day is counted from.
+    const filter = this.#filterOf(input.sourceId, input.kind === 'exercise' ? 'exercise' : DEFAULT_LIST)
+    if (input.kind === 'exercise' && typeof filter !== 'string') {
       return readMergedWorkouts(this.#db, {
         personId: this.#personId,
         from: input.from,
@@ -959,6 +1000,7 @@ export class PersonQuery {
         type: input.type,
         last: input.last,
         rule: mergeRuleFor(this.#db, this.#personId),
+        sourceId: filter,
         fill: input.fill ?? false,
         nowMs: input.nowMs,
       })
@@ -968,10 +1010,14 @@ export class PersonQuery {
       kind: input.kind,
       from: input.from,
       to: input.to,
-      sourceId: input.sourceId,
+      sourceId: filter,
       type: input.type,
-      last: input.last,
+      last: typeof filter === 'object' ? undefined : input.last,
     })
+    if (typeof filter === 'object') {
+      const nights = ofHighestCounted(raw, filter, (one) => one.sourceId, (one) => one.localDate, (one) => !one.excluded)
+      return input.last === undefined ? nights : nights.slice(-input.last)
+    }
     return input.fill === true ? this.fillWorkouts(raw, { nowMs: input.nowMs, sourceId: input.sourceId }) : raw
   }
 
@@ -1194,7 +1240,7 @@ export class PersonQuery {
   }): HealthEvent[] {
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, [])
-    return readHealthEvents(this.#db, { personId: this.#personId, from: input.from, to: input.to, sourceId: input.source })
+    return readHealthEvents(this.#db, { personId: this.#personId, from: input.from, to: input.to, sourceId: this.#filterOf(input.source) })
   }
 
   /** The zone the person's days are read in now: the phone's while it is followed, else home. */
@@ -1281,7 +1327,7 @@ export class PersonQuery {
    * `session` overrides (exclude and correct) were applied when the day was derived, so they are
    * not re-applied here.
    */
-  #rowsOf(metric: string, agg: string, from: string, to: string, source: string | undefined): DailyPoint[] {
+  #rowsOf(metric: string, agg: string, from: string, to: string, source: SourceFilter): DailyPoint[] {
     const rows = this.#db.select({
       localDate: daily.localDate,
       value: daily.value,
@@ -1296,7 +1342,7 @@ export class PersonQuery {
       eq(daily.agg, agg),
       source === undefined
         ? inArray(daily.source, [MERGED_SOURCE, PROVIDER_SOURCE])
-        : eq(daily.source, source),
+        : ofSource(daily.source, source),
       gte(daily.localDate, from),
       lte(daily.localDate, to),
       isNotNull(daily.value),
@@ -1304,7 +1350,8 @@ export class PersonQuery {
     )).orderBy(asc(daily.localDate)).all() as Omit<DailyPoint, 'filled'>[]
     // Every row read here is the requested name's own: merged, provider, or a specific device,
     // never DEVICE_ROLLED_EQUIVALENT's stand-in. Only withFilledDays marks a row filled.
-    return rows.map((row) => ({ ...row, filled: false }))
+    const read = typeof source === 'object' ? ofHighest(rows, source, (row) => row.source, (row) => row.localDate) : rows
+    return read.map((row) => ({ ...row, filled: false }))
   }
 }
 
@@ -1484,7 +1531,8 @@ function requireSource(
   const registered = db.select({ id: sources.id }).from(sources)
     .where(eq(sources.personId, personId)).orderBy(asc(sources.id)).all().map((row) => row.id)
   const known = [...registered, ...alsoAllowed]
-  if (known.includes(source)) return
+  const device = deviceSourceId(source)
+  if (device === null ? known.includes(source) : registered.includes(device)) return
   throw new ConfigError(known.length === 0
     ? `no source named '${source}', and this person has no sources at all`
     : `no source named '${source}', only ${known.join(', ')}`)

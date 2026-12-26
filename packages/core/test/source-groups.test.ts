@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { groupKeyOf, groupSources } from '../src/api/sourceGroups.ts'
-import type { GroupableSource } from '../src/api/sourceGroups.ts'
+import { groupKeyOf, groupSources, NO_DECISIONS } from '../src/api/sourceGroups.ts'
+import type { GroupableSource, GroupDecisions } from '../src/api/sourceGroups.ts'
 
 // Synthetic sources only: the package names are the real ones the rule is keyed on, the codes, ids
 // and dates are made up.
@@ -30,7 +30,8 @@ const SAME: Record<string, Shape[]> = {
 
 const src = (id: string, displayName: string, over: Partial<GroupableSource> = {}): GroupableSource =>
   ({ id, displayName, kind: 'device', alias: null, firstSeenDate: '2026-09-04', ...over })
-const none = new Set<string>()
+const none = NO_DECISIONS
+const out = (...ids: string[]): GroupDecisions => ({ ...none, takenOut: new Set(ids) })
 
 describe('groupKeyOf', () => {
   const keys = Object.entries(SAME).map(([what, shapes]) =>
@@ -108,7 +109,7 @@ describe('groupSources', () => {
   it('gives a source taken out a row of its own that knows where it came from', () => {
     const groups = groupSources([
       src('a', 'Pixel Watch 4', { alias: 'My watch' }), src('b', 'Google Pixel Watch 4'), src('c', 'Pixel Watch 4 (45mm)'),
-    ], ['a', 'b', 'c'], new Set(['b']))
+    ], ['a', 'b', 'c'], out('b'))
     expect(groups.map((g) => g.sourceIds)).toEqual([['a', 'c'], ['b']])
     expect(groups[0]!.returnsTo).toBeNull()
     expect(groups[1]).toMatchObject({ name: 'Google Pixel Watch 4', returnsTo: { name: 'My watch', alias: 'My watch' } })
@@ -116,7 +117,7 @@ describe('groupSources', () => {
   })
 
   it('offers no way back when the rest of its group is taken out too', () => {
-    const groups = groupSources([src('a', 'Pixel Watch 4'), src('b', 'Google Pixel Watch 4')], [], new Set(['a', 'b']))
+    const groups = groupSources([src('a', 'Pixel Watch 4'), src('b', 'Google Pixel Watch 4')], [], out('a', 'b'))
     expect(groups.map((g) => g.returnsTo)).toEqual([null, null])
   })
 
@@ -124,5 +125,45 @@ describe('groupSources', () => {
     const all = Object.values(SAME).flat().map(([kind, displayName], at) => src(`s${at}`, displayName, { kind }))
     const ids = groupSources(all, [], none).flatMap((g) => g.sourceIds)
     expect([...ids].sort()).toEqual(all.map((s) => s.id).sort())
+  })
+})
+
+describe('groupSources with what a person decided', () => {
+  const watch = src('w1', 'Pixel Watch 4'), copy = src('w2', 'Google Pixel Watch 4'), other = src('o', 'Clock of mine')
+  const key = (source: GroupableSource) => groupKeyOf(source)
+  const joined = (...pairs: [from: GroupableSource, into: GroupableSource][]): GroupDecisions =>
+    ({ ...none, joins: new Map(pairs.map(([from, into]) => [key(from), key(into)])) })
+
+  it('calls a group by the name given to it, over the name of any source', () => {
+    const [group] = groupSources([{ ...watch, alias: 'Old name' }, copy], ['w1', 'w2'],
+      { ...none, names: new Map([[key(watch), 'My watch']]) })
+    expect(group).toMatchObject({ name: 'My watch', alias: 'My watch' })
+  })
+
+  it('is one row for two groups joined by hand, with the name of the one they were joined into', () => {
+    const groups = groupSources([watch, copy, { ...other, alias: 'Clock' }], ['w1', 'o', 'w2'], joined([other, watch]))
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ key: key(watch), name: 'Pixel Watch 4', alias: null, sourceIds: ['w1', 'o', 'w2'], ownIds: ['w1', 'w2'] })
+    expect(groups[0]!.joined).toEqual([expect.objectContaining({ name: 'Clock', alias: 'Clock', sourceIds: ['o'] })])
+  })
+
+  it('keeps the joined ones together when the device they were joined into has no source left', () => {
+    const third = src('t', 'Third')
+    const groups = groupSources([other, third], ['t', 'o'], joined([other, watch], [third, watch]))
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ name: 'Third', ownIds: ['t'], sourceIds: ['t', 'o'] })
+  })
+
+  it('offers a source that was taken out the way back to the row its group is in now', () => {
+    const groups = groupSources([watch, copy, other], ['o', 'w1', 'w2'], { ...joined([watch, other]), takenOut: new Set(['w2']) })
+    expect(groups.map((g) => g.sourceIds)).toEqual([['o', 'w1'], ['w2']])
+    expect(groups[1]!.returnsTo).toMatchObject({ name: 'Clock of mine' })
+  })
+
+  it('lets a source that was taken out be joined into another row', () => {
+    const groups = groupSources([watch, copy, other], ['w1', 'o', 'w2'],
+      { ...none, takenOut: new Set(['w2']), joins: new Map([['source:w2', key(other)]]) })
+    expect(groups.map((g) => g.sourceIds)).toEqual([['w1'], ['o', 'w2']])
+    expect(groups[1]!.returnsTo).toBeNull()
   })
 })

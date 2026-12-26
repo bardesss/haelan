@@ -38,9 +38,9 @@ export function NightDetail() {
   const { t } = useTranslation()
   const route = useRoute()
   const localDate = routeParams(NIGHT_ROUTE, route)?.localDate
-  const { sources } = useSourceNames()
+  const { groups } = useSourceNames()
   const named = readQuery(route.split('?')[1] ?? '').get('source') ?? ALL_SOURCES
-  const source = resolveSource(named, [ALL_SOURCES, ...sources.map((s) => s.id)])
+  const source = resolveSource(named, groups)
   const query = useNightPage(localDate)
   const openNight = useOpenNight()
   // null, not ALL_SOURCES: useSourceTrace's own chosenSource takes "the reader named no source" as

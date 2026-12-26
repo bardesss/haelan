@@ -16,6 +16,8 @@ import { MERGED_SOURCE, PROVIDER_SOURCE } from '../derive/rollup.ts'
 import { COMPANION_SOURCE, RawArchive } from '../store/rawArchive.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
 import { dayMetricNotExcluded } from './dayExclusion.ts'
+import { ofHighestCounted, ofSource } from './sourceFilter.ts'
+import type { SourceFilter } from './sourceFilter.ts'
 
 /**
  * The SQL behind the Nutrition reads: which foods and drinks are stored, not what they add up to.
@@ -33,10 +35,10 @@ import { dayMetricNotExcluded } from './dayExclusion.ts'
  */
 
 /** One person's foods, those thrown out by themselves included. */
-const foodsOf = (personId: string, source: string | undefined) => and(
+const foodsOf = (personId: string, source: SourceFilter) => and(
   eq(sessions.personId, personId),
   eq(sessions.kind, 'food'),
-  source === undefined ? undefined : eq(sessions.sourceId, source),
+  ofSource(sessions.sourceId, source),
 )
 
 /** Whether a food was not thrown out by itself. Derivation does not count one that was either. */
@@ -49,11 +51,15 @@ const isKept = (personId: string): SQL =>
 
 /** The foods that count, 0 on a day whose every food was thrown out. Counted in SQL: a year holds thousands of entries, and only the day read needs what is in them. */
 export function readFoodCounts(
-  db: DbOrTx, input: { personId: string, from: string, to: string, source?: string },
+  db: DbOrTx, input: { personId: string, from: string, to: string, source?: SourceFilter },
 ): Map<string, number> {
   const rows = db.select({ localDate: sessions.localDate, sourceId: sessions.sourceId, entries: count(sql`CASE WHEN ${isKept(input.personId)} THEN 1 END`) }).from(sessions)
     .where(and(foodsOf(input.personId, input.source), gte(sessions.localDate, input.from), lte(sessions.localDate, input.to)))
     .groupBy(sessions.localDate, sessions.sourceId).orderBy(asc(sessions.localDate)).all()
+  if (typeof input.source === 'object') {
+    return new Map(ofHighestCounted(rows, input.source, (row) => row.sourceId, (row) => row.localDate, (row) => row.entries > 0)
+      .map((row) => [row.localDate, row.entries]))
+  }
   const byDate = new Map<string, Map<string, number>>()
   for (const { localDate, sourceId, entries } of rows) {
     const day = byDate.get(localDate)
@@ -74,14 +80,17 @@ export interface LoggedFood extends FoodAttrs {
   excludedBy: string | null
 }
 
-export function readFoodsOn(db: DbOrTx, input: { personId: string, localDate: string, source?: string }): LoggedFood[] {
+export function readFoodsOn(db: DbOrTx, input: { personId: string, localDate: string, source?: SourceFilter }): LoggedFood[] {
   // The id settles foods logged at the same moment, as it does in readSessions.
   const rows = db.select({ id: sessions.id, externalId: sessions.externalId, sourceId: sessions.sourceId, attrs: sessions.attrs }).from(sessions)
     .where(and(foodsOf(input.personId, input.source), eq(sessions.localDate, input.localDate)))
     .orderBy(asc(sessions.startMs), asc(sessions.id)).all()
-  const picked = pickFoodSource(rows.map((row) => row.sourceId), loadPriority(db, input.personId))
   const thrownOut = new Map(exclusionsBy(db, input.personId, 'session').map((row) => [parseSessionTarget(row.targetKey), row.id]))
-  return rows.filter((row) => row.sourceId === picked).map((row) => ({
+  const picked = pickFoodSource(rows.map((row) => row.sourceId), loadPriority(db, input.personId))
+  const listed = typeof input.source === 'object'
+    ? ofHighestCounted(rows, input.source, (row) => row.sourceId, () => input.localDate, (row) => !thrownOut.has(row.id))
+    : rows.filter((row) => row.sourceId === picked)
+  return listed.map((row) => ({
     ...foodAttrsFrom(row.attrs), id: isUnnamedFood(row.externalId) ? null : row.id, excludedBy: thrownOut.get(row.id) ?? null,
   }))
 }
@@ -99,7 +108,7 @@ export interface LoggedDrink {
  * The drinks of each day in the order they were drunk: one source's, or those of the source each hour
  * is counted from, chosen with the ones thrown out still in it, as derivation does.
  */
-export function readDrinks(db: DbOrTx, input: { personId: string, from: string, to: string, source?: string }): Map<string, LoggedDrink[]> {
+export function readDrinks(db: DbOrTx, input: { personId: string, from: string, to: string, source?: SourceFilter }): Map<string, LoggedDrink[]> {
   const byDate = new Map<string, LoggedDrink[]>()
   const keys = new SampleKeys(db)
   const personRef = keys.personRefIfKnown(input.personId)
@@ -113,9 +122,15 @@ export function readDrinks(db: DbOrTx, input: { personId: string, from: string, 
     .where(and(eq(overrides.personId, input.personId), eq(overrides.scope, 'sample'), eq(overrides.action, 'correct'))).all()
   // Its own source beside the one selectHourWinners renames to merged.
   const rows = applyToSamples(stored, corrections).map((row) => ({ ...row, from: row.sourceId }))
-  const listed = input.source === undefined ? selectHourWinners(rows, loadPriority(db, input.personId)).winning
-    : rows.filter((row) => row.from === input.source)
   const thrownOut = new Map(exclusionsBy(db, input.personId, 'sample').map((row) => [sampleTarget(parseSampleTarget(row.targetKey)), row.id]))
+  const ofDevice = (all: typeof rows, ranked: readonly string[]) => ofHighestCounted(
+    all.filter((row) => row.value !== null && ranked.includes(row.from)), ranked,
+    (row) => row.from, (row) => localDateOf(row.utcMs, row.tzOffsetMinutes),
+    (row) => !thrownOut.has(sampleTarget({ source: row.from, metric: row.metric, utcMs: row.utcMs })),
+  )
+  const listed = input.source === undefined ? selectHourWinners(rows, loadPriority(db, input.personId)).winning
+    : typeof input.source === 'string' ? rows.filter((row) => row.from === input.source)
+      : ofDevice(rows, input.source)
   for (const { from, metric, utcMs, tzOffsetMinutes, value } of listed.sort((a, b) => a.utcMs - b.utcMs)) {
     const localDate = localDateOf(utcMs, tzOffsetMinutes)
     if (value === null || localDate < input.from || localDate > input.to) continue
@@ -133,13 +148,13 @@ export const hasDrinksOut = (db: DbOrTx, personId: string): boolean => db.select
   sql`json_extract(${overrides.targetKey}, '$.metric') = 'hydration'`,
 )).limit(1).get() !== undefined
 
-export function readLastIntakeDate(db: DbOrTx, input: { personId: string, to: string, source?: string }): string | null {
+export function readLastIntakeDate(db: DbOrTx, input: { personId: string, to: string, source?: SourceFilter }): string | null {
   const food = db.select({ localDate: sessions.localDate }).from(sessions)
     .where(and(foodsOf(input.personId, input.source), isKept(input.personId), lte(sessions.localDate, input.to)))
     .orderBy(desc(sessions.localDate)).limit(1).get()
   const drink = db.select({ localDate: daily.localDate }).from(daily).where(and(
     eq(daily.personId, input.personId), eq(daily.metric, 'hydration'), lte(daily.localDate, input.to), isNotNull(daily.value),
-    input.source === undefined ? inArray(daily.source, [MERGED_SOURCE, PROVIDER_SOURCE]) : eq(daily.source, input.source),
+    input.source === undefined ? inArray(daily.source, [MERGED_SOURCE, PROVIDER_SOURCE]) : ofSource(daily.source, input.source),
     dayMetricNotExcluded(),
   )).orderBy(desc(daily.localDate)).limit(1).get()
   const dates = [food, drink].flatMap((row) => (row === undefined ? [] : [row.localDate]))

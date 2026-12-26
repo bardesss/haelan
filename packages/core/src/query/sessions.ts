@@ -5,6 +5,8 @@ import { parseSessionTarget } from '../derive/targetKey.ts'
 import { averageSpeedOf, durationSecondsOrNull, numberOrNull, paceOf, swimPaceOf, workoutSummary } from '../api/workoutSummary.ts'
 import { exerciseCategory, isIndoor, RATE_FIGURES, rateOf } from '../api/exerciseCategory.ts'
 import type { RateKey, SessionRate } from '../api/exerciseCategory.ts'
+import { ofSource } from './sourceFilter.ts'
+import type { SourceFilter } from './sourceFilter.ts'
 
 // Named WorkoutSession rather than a generic SessionRow: the reader also serves readSleepNights'
 // underlying rows for kind 'sleep', but a workout list is its most interesting caller.
@@ -122,7 +124,7 @@ export function readSessions(db: DbOrTx, input: {
   kind: 'sleep' | 'exercise'
   from: string
   to: string
-  sourceId?: string
+  sourceId?: SourceFilter
   /**
    * A provider exercise type, from EXERCISE_TYPES. Applied after the blob is decoded rather than
    * as a json_extract predicate: `attrs` field names belong to workoutSummary, and a SQL
@@ -141,7 +143,7 @@ export function readSessions(db: DbOrTx, input: {
     eq(sessions.kind, input.kind),
     gte(sessions.localDate, input.from),
     lte(sessions.localDate, input.to),
-    input.sourceId === undefined ? undefined : eq(sessions.sourceId, input.sourceId),
+    ofSource(sessions.sourceId, input.sourceId),
   // id breaks a tie between two devices reporting a session at the same startMs, which startMs
   // alone leaves to sqlite's own unspecified order and flaps a snapshot or an ETag over rows that
   // did not actually change.

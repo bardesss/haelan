@@ -2421,7 +2421,14 @@
       "takeOutLabel": "Losmaken: {{source}}",
       "tookOut": "{{source}} heeft nu een eigen rij",
       "putBack": "Terugzetten bij {{name}}",
-      "wasPutBack": "{{source}} staat weer bij {{name}}"
+      "wasPutBack": "{{source}} staat weer bij {{name}}",
+      "join": "Samenvoegen",
+      "joinWith": "Samenvoegen met…",
+      "joinWithLabel": "Samenvoegen met een andere rij: {{name}}",
+      "joinHint": "Is dit hetzelfde apparaat als een andere rij? Kies welke. Naam en plaats van deze rij blijven.",
+      "joinPick": "Kies een rij",
+      "joinedByHand": "Zelf samengevoegd",
+      "wasJoined": "{{source}} hoort nu bij {{name}}"
     },
     "sourceOrder": {
       "intro": "Als twee van je bronnen op dezelfde dag hetzelfde melden, gelooft haelan de bovenste. Dit wijzigen berekent de dagen opnieuw waarop je bronnen van elkaar afweken, op de achtergrond.",

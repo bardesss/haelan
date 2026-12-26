@@ -607,8 +607,8 @@ describe('the groups of the sources', () => {
   const CAPTURED = {
     items: [item('w1', 'Pixel Watch 4'), item('w2', 'Google Pixel Watch 4'), item('s1', 'Scale')],
     groups: [
-      { key: 'watch', name: 'Pixel Watch 4', alias: null, defaultName: null, sourceIds: ['w1', 'w2'], returnsTo: null, nameSourceId: 'w2', ...activity },
-      { key: 'scale', name: 'Scale', alias: null, defaultName: null, sourceIds: ['s1'], returnsTo: null, nameSourceId: 's1', ...activity },
+      { key: 'watch', name: 'Pixel Watch 4', alias: null, defaultName: null, sourceIds: ['w1', 'w2'], ownIds: ['w1', 'w2'], joined: [], returnsTo: null, ...activity },
+      { key: 'scale', name: 'Scale', alias: null, defaultName: null, sourceIds: ['s1'], ownIds: ['s1'], joined: [], returnsTo: null, ...activity },
     ],
   }
   type Group = Omit<(typeof CAPTURED)['groups'][number], 'returnsTo' | 'alias' | 'panelChoice'>
@@ -628,7 +628,7 @@ describe('the groups of the sources', () => {
     expect(read(overlay).map((g) => [g.name, g.sourceIds, g.returnsTo?.name])).toEqual([
       ['Pixel Watch 4', ['w1'], undefined], ['Google Pixel Watch 4', ['w2'], 'Pixel Watch 4'], ['Scale', ['s1'], undefined],
     ])
-    expect(read(overlay)[1]).toMatchObject({ nameSourceId: 'w2', reportingDates: 5, reportingNow: true })
+    expect(read(overlay)[1]).toMatchObject({ reportingDates: 5, reportingNow: true })
     expect(write(overlay, 'DELETE', 'w2/ungrouped')).toEqual({ ungrouped: false })
     expect(read(overlay).map((g) => g.sourceIds)).toEqual([['w1', 'w2'], ['s1']])
   })
@@ -651,9 +651,41 @@ describe('the groups of the sources', () => {
   it('carry a name given in this visit, and lose it again', () => {
     const overlay = createOverlay()
     write(overlay, 'PUT', 'w2/alias', { alias: 'My watch' })
-    expect(read(overlay)[0]).toMatchObject({ name: 'My watch', alias: 'My watch', nameSourceId: 'w2' })
+    expect(read(overlay)[0]).toMatchObject({ name: 'My watch', alias: 'My watch' })
     write(overlay, 'DELETE', 'w2/alias')
     expect(read(overlay)[0]).toMatchObject({ name: 'Pixel Watch 4', alias: null })
+  })
+
+  it('join two rows into the one asked for, which keeps its place, and part them again', () => {
+    const overlay = createOverlay()
+    read(overlay)
+    expect(write(overlay, 'PUT', 's1/joined', { with: 'w2' })).toEqual({ joined: true })
+    expect(read(overlay)).toEqual([expect.objectContaining({
+      name: 'Scale', sourceIds: ['s1', 'w1', 'w2'], ownIds: ['s1'],
+      joined: [expect.objectContaining({ name: 'Pixel Watch 4', sourceIds: ['w1', 'w2'], reportingDates: 5 })],
+    })])
+    expect(write(overlay, 'DELETE', 'w1/joined')).toEqual({ joined: false })
+    expect(read(overlay).map((g) => g.sourceIds)).toEqual([['s1'], ['w1', 'w2']])
+  })
+
+  it('are one line in the status panel once joined, under the connection with the last day', () => {
+    const overlay = createOverlay()
+    read(overlay)
+    // No read of the list after it: the page asks for both at once.
+    write(overlay, 'PUT', 's1/joined', { with: 'w1' })
+    const line = (sourceId: string, lastReportedDate: string, stale: boolean) =>
+      ({ sourceId, name: sourceId, lastReportedDate, stale, choice: null, metrics: stale ? ['steps'] : [] })
+    const status = () => applyOverlay('/api/status', {
+      connections: [
+        { kind: 'google', problem: null, devices: [line('w1', '2026-09-01', true)] },
+        { kind: 'phone', problem: null, devices: [line('s1', '2026-09-20', false)] },
+      ],
+      problems: 1, hiddenDevices: 0,
+    }, overlay) as { problems: number, hiddenDevices: number, connections: { devices: object[] }[] }
+    expect(status().connections.map((c) => c.devices)).toEqual([[], [expect.objectContaining({ sourceId: 's1', name: 'Scale', stale: false })]])
+    expect(status().problems).toBe(0)
+    write(overlay, 'PUT', 's1/group-panel', { visible: false })
+    expect(status()).toMatchObject({ hiddenDevices: 1, connections: [{ devices: [] }, { devices: [] }] })
   })
 })
 

@@ -10,6 +10,7 @@ import { useTranslation } from '../i18n/index.js'
 import { formatShortDate } from '../format.js'
 import type { Translate } from '../format.js'
 import { localToday } from '../controls/range.js'
+import { deviceSourceId } from '@haelan/core/source-groups'
 
 // Mirrors NamedSource in packages/core/src/store/sourceAliases.ts, which the route sends whole,
 // the same choice useSyncStatus.ts makes for its own response type and for the same reason: the
@@ -29,6 +30,8 @@ export interface NamedSource {
    * on this side only: the demo's captured responses predate the field until they are next regenerated, and absent reads as null.
    */
   defaultName?: DefaultName | null
+  /** The name of the device it is, while `alias` is that one and not its own. */
+  deviceName?: string | null
 }
 
 /**
@@ -150,14 +153,19 @@ export interface SourceGroup extends SourceLabelFields {
   key: string
   /** Highest first. */
   sourceIds: string[]
+  /** Those of them that are not there because of a join. */
+  ownIds: string[]
+  /** The rows the person joined into this one. */
+  joined: (SourceLabelFields & { sourceIds: string[] })[]
   /** The group this source was taken out of, while that still has another one. */
   returnsTo: SourceLabelFields | null
 }
 
 /** The activity of a group is that of all its sources together; a day two of them reported on is one. */
-export type SourceGroupWithActivity = SourceGroup
-  & Pick<SourceActivityFields, 'lastReportedDate' | 'reportingDates' | 'status' | 'reportingNow' | 'panelChoice'>
-  & { nameSourceId: string }
+export type SourceGroupWithActivity = Omit<SourceGroup, 'joined'> & Standing
+  & Pick<SourceActivityFields, 'panelChoice'> & { joined: (SourceGroup['joined'][number] & Standing)[] }
+
+type Standing = Pick<SourceActivityFields, 'lastReportedDate' | 'reportingDates' | 'status' | 'reportingNow'>
 
 // A demo captured before there were groups has none.
 interface SourcesResponse { items: NamedSource[], groups?: SourceGroup[] }
@@ -169,16 +177,17 @@ export function sourceNamesKey(personId: string): readonly unknown[] {
 
 export interface SourceNames {
   /**
-   * The label for a source id, or the id itself when nothing better is known.
+   * The label for a source id, or the id itself when nothing better is known. For a whole device
+   * (`device:<id>`), and for the only source of one, that of the device.
    *
    * The fallback is what makes this safe to call from anywhere: before the query answers, and
    * after it fails, every picker reads exactly as it did before this milestone rather than going
    * blank. Nothing on any page waits on names.
    */
-  nameOf: (sourceId: string) => string
+  nameOf: (source: string) => string
   sources: NamedSource[]
-  /** The same sources as devices and apps, highest first. */
-  groups: SourceGroup[]
+  /** The same sources as devices and apps, highest first: what a page offers to choose from. */
+  groups: (SourceLabelFields & Pick<SourceGroup, 'sourceIds'>)[]
   isPending: boolean
   isError: boolean
   // Read only by ErrorState's own not_found branch (see its comment) - SourceNames.tsx has to
@@ -228,10 +237,18 @@ export function useSourceNames(): SourceNames {
     // that asks nameOf says a known app's default in the reader's words. `t` changes identity
     // only when the language does, so the memo holds for the reason the comment above gives.
     const byId = new Map(sources.map((s) => [s.id, sourceLabel(s, t, language, today)]))
+    const byDevice = new Map((groups ?? []).flatMap((group) => {
+      const label = sourceLabel(group, t, language, today)
+      if (group.sourceIds.length === 1) byId.set(group.sourceIds[0]!, label)
+      return group.sourceIds.map((id): [string, string] => [id, label])
+    }))
     return {
-      nameOf: (sourceId: string) => byId.get(sourceId) ?? sourceId,
+      nameOf: (source: string) => {
+        const sourceId = deviceSourceId(source)
+        return (sourceId === null ? undefined : byDevice.get(sourceId)) ?? byId.get(sourceId ?? source) ?? source
+      },
       sources,
-      groups: groups ?? [],
+      groups: groups ?? sources.map((source) => ({ ...source, sourceIds: [source.id] })),
       isPending: query.isPending,
       isError: query.isError,
       error: query.error,
@@ -276,21 +293,21 @@ export function useSourcesWithActivity(): {
 /**
  * Puts what a write changed into both listings at once, and then asks for them again. Without the
  * first half a row goes back to its old answer until the second one lands, or for good if it fails.
- * A name goes to one source and to the group that shows it, a panel choice (`wholeGroup`) to every
- * source of the group.
+ * What it changed is of the whole row, and so of its sources, but for one with a name of its own.
  */
 export function refreshSource(
   queryClient: QueryClient, personId: string, sourceId: string,
-  change: Partial<Pick<NamedSourceWithActivity, 'name' | 'alias' | 'panelChoice'>>, wholeGroup = false,
+  change: Partial<Pick<NamedSourceWithActivity, 'name' | 'alias' | 'panelChoice'>>,
 ): void {
   const queryKey = sourceNamesKey(personId)
   queryClient.setQueriesData<SourcesResponse>({ queryKey }, (known) => {
     if (known === undefined) return known
     const group = known.groups?.find((one) => one.sourceIds.includes(sourceId))
-    const ids = wholeGroup ? group?.sourceIds ?? [sourceId] : [sourceId]
+    const changes = (source: NamedSource): boolean => (group === undefined ? source.id === sourceId
+      : (group.ownIds ?? group.sourceIds).includes(source.id) && (change.name === undefined || source.alias === group.alias))
     return {
       ...known,
-      items: known.items.map((source) => (ids.includes(source.id) ? { ...source, ...change } : source)),
+      items: known.items.map((source) => (changes(source) ? { ...source, ...change } : source)),
       ...(known.groups === undefined ? {} : {
         groups: known.groups.map((one) => (one === group ? { ...one, ...change } : one)),
       }),
@@ -333,23 +350,27 @@ export function useClearSourceName(): UseMutationResult<{ name: string }, ApiErr
   })
 }
 
+/** What a person can say about a group: `join` makes the row of `with` part of the row of `sourceId`. */
+export type Regroup = { sourceId: string } & ({ how: 'takeOut' | 'putBack' | 'unjoin' } | { how: 'join', with: string })
+
 /**
- * Takes a source out of its group, or puts it back. Settled only once the list was read again, so
- * that the row the focus goes to is there. The order does not change by it, nor any figure.
+ * Settled only once the list was read again, so that the row the focus goes to is there. Everything
+ * of the person is: a chart of the device is of other sources now, and a join can change the order.
  */
-export function useUngroupSource(): UseMutationResult<{ ungrouped: boolean }, ApiError, { sourceId: string, ungrouped: boolean }> {
+export function useRegroupSource(): UseMutationResult<unknown, ApiError, Regroup> {
   const session = useSession()
   const personId = session.data?.personId
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => {
       const id = requirePersonId(personId)
-      return apiSend<{ ungrouped: boolean }>(
-        input.ungrouped ? 'PUT' : 'DELETE', `/api/v1/p/${id}/sources/${input.sourceId}/ungrouped`,
-      )
+      const path = `/api/v1/p/${id}/sources/${input.sourceId}/`
+      if (input.how === 'join') return apiSend('PUT', `${path}joined`, { with: input.with })
+      if (input.how === 'unjoin') return apiSend('DELETE', `${path}joined`)
+      return apiSend(input.how === 'takeOut' ? 'PUT' : 'DELETE', `${path}ungrouped`)
     },
     onSuccess: async () => {
-      if (personId !== undefined) await queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })
+      if (personId !== undefined) await queryClient.invalidateQueries({ queryKey: queryKeys.person(personId) })
     },
   })
 }

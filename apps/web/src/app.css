@@ -1739,6 +1739,10 @@ button.week-bar-slot { cursor: pointer; }
 .sources > .form-actions { margin-top: var(--space-4); }
 .sources .field-error { margin: var(--space-2) 0 0; }
 .sources .source-name-detail { margin: var(--space-4) 0 0; }
+/* SourceNames.tsx: joining another row to this one. */
+.source-join { margin-top: var(--space-6); }
+.source-join > .field-hint { margin: var(--space-1) 0 var(--space-2); }
+.source-join > select { width: 100%; text-overflow: ellipsis; }
 /* SourceMembers.tsx: the sources of one device or app, under a hairline each. */
 .source-members { margin-top: var(--space-6); }
 .source-members > .field-hint { margin: var(--space-1) 0 0; }

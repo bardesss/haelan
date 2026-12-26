@@ -134,7 +134,7 @@ describe('the Settings source list', () => {
     client.setQueryData(queryKeys.session(), PERSON)
     client.setQueryData(sourceActivityKey(PERSON.personId), {
       items: SOURCES,
-      groups: SOURCES.map((s) => ({ ...s, key: s.id, sourceIds: [s.id], returnsTo: null, nameSourceId: s.id })),
+      groups: SOURCES.map((s) => ({ ...s, key: s.id, sourceIds: [s.id], ownIds: [s.id], joined: [], returnsTo: null })),
     })
     client.setQueryData(sourcePriorityKey(PERSON.personId), {
       configured: false, order: SOURCES.map((s) => ({ sourceId: s.id, configured: false })),

@@ -65,12 +65,11 @@ describe('readable default source names', () => {
     const after = (await harness.app.inject({ method: 'GET', url: '/api/v1/p/p1/sources', headers: auth }))
       .json().items as { id: string, name: string }[]
     const named = Object.fromEntries(after.map((s) => [s.id, s.name]))
-    expect(named['hcB']).toBe('Old phone')
-    // Alone under the default now, so it loses its date.
-    expect(named['hcA']).toBe('Health Connect (phone)')
+    // Two codes of one phone, so the name is of both.
+    expect([named['hcA'], named['hcB']]).toEqual(['Old phone', 'Old phone'])
   })
 
-  it('GET /api/status names the panel rows the same way, with no default beside an alias', async () => {
+  it('GET /api/status names the panel rows as the groups, with no default beside an alias', async () => {
     harness = await withServer({ google: 'ok' })
     await harness.connectPerson()
     const token = await harness.signIn()
@@ -81,8 +80,11 @@ describe('readable default source names', () => {
     expect(response.statusCode).toBe(200)
     const body = response.json() as { connections: { devices: { sourceId: string, name: string, defaultName: unknown }[] }[] }
     const devices = body.connections.flatMap((c) => c.devices)
+    // Two codes of one phone are one row, which needs no date to tell it from another.
+    const { hcB: _, ...rows } = EXPECTED
     expect(Object.fromEntries(devices.map((d) => [d.sourceId, [d.name, d.defaultName]]))).toEqual({
-      ...EXPECTED,
+      ...rows,
+      hcA: ['Health Connect (phone)', { key: 'healthConnectPhone', since: null, tag: null }],
       // A panel row has no alias field to check first, so it is sent no default to outrank it.
       haelan: ['My phone', null],
     })
@@ -114,6 +116,7 @@ describe('readable default source names', () => {
     const status = (await harness.app.inject({ method: 'GET', url: '/api/status', headers: auth }))
       .json() as { connections: { devices: { sourceId: string, name: string, defaultName: unknown }[] }[] }
     expect(Object.fromEntries(status.connections.flatMap((c) => c.devices).map((d) => [d.sourceId, [d.name, d.defaultName]])))
-      .toEqual(expected)
+      // A row is called by the group's rules, which write a name in capitals as a word.
+      .toEqual({ app: ['Fitbit', null], hand: ['Fitbit, entered by hand', { ...expected.hand[1] as object, plain: 'Fitbit' }] })
   })
 })

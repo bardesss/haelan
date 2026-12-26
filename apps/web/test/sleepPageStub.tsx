@@ -30,6 +30,8 @@ export function withQuery(node: ReactNode): { client: QueryClient, tree: ReactNo
 }
 
 export interface SleepStub {
+  /** What /sources answers; one watch without it. */
+  sources?: unknown
   /** The /sleep/period answer; a function of the request's URL where a test needs it per range. */
   period: SleepPeriodData | ((url: string) => SleepPeriodData)
   /** The /sleep/nights items (useNights), for the schedule's naps. */
@@ -57,7 +59,7 @@ export function stubSleep(urls: string[], stub: SleepStub): () => void {
     }
     if (url.includes('/series') && stub.series !== undefined) return json(stub.series(url))
     if (url.includes('/sleep/nights')) return json({ items: stub.nights ?? [], cursor: null })
-    if (url.includes('/sources')) return json({ items: [WATCH] })
+    if (url.includes('/sources')) return json(stub.sources ?? { items: [WATCH] })
     if (url.includes('/overrides')) return json({ items: stub.overrides ?? [] })
     if (url.includes('/notes') || url.includes('/events')) return json({ items: [] })
     if (url.includes('/api/sync/status')) return json({ running: false, lastFinishedAtMs: null, rebuild: NO_REBUILD_NEWS })

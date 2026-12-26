@@ -1,3 +1,5 @@
+import { deviceSource, deviceSourceId } from '@haelan/core/source-groups'
+
 /**
  * The selector's default. It is deliberately not 'merged': merged is a real source that rows
  * carry, and two metrics in this schema have none at all. floors and total_calories arrive from
@@ -27,12 +29,21 @@ export function sourceParam(source: string): string | undefined {
  * always the sentinel, so a test that only reads the mounted select back cannot tell that
  * fallback apart from having none at all. This is what a direct test can.
  *
- * `options` grows as the enumeration query answers. Before it does, the only known option is
- * ALL_SOURCES, so an unrecognised source resolves to it and the page omits the source parameter;
- * when the enumeration confirms the device exists, the source resolves to itself and the queries
- * follow. Never the other way round, so no request is ever sent under a source nothing has
- * confirmed.
+ * `groups` grows as the enumeration query answers. Before it does there are none, so an
+ * unrecognised source resolves to ALL_SOURCES and the page omits the source parameter; when the
+ * enumeration confirms the device exists, the source resolves to its option and the queries follow.
+ * Never the other way round, so no request is ever sent under a source nothing has confirmed.
+ *
+ * A page offers whole devices, so a link to one source of a device reads as that device. The other
+ * way round, a device named by a source that is no longer its highest is still found.
  */
-export function resolveSource(source: string, options: readonly string[]): string {
-  return options.includes(source) ? source : ALL_SOURCES
+export function resolveSource(source: string, groups: readonly { sourceIds: readonly string[] }[]): string {
+  const sourceId = deviceSourceId(source) ?? source
+  const group = groups.find((one) => one.sourceIds.includes(sourceId))
+  return group === undefined ? ALL_SOURCES : sourceOption(group)
+}
+
+/** What a picker sends for a device or app. One with a single source is that source. */
+export function sourceOption({ sourceIds }: { sourceIds: readonly string[] }): string {
+  return sourceIds.length === 1 ? sourceIds[0]! : deviceSource(sourceIds[0]!)
 }

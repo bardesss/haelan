@@ -76,7 +76,14 @@ export function createDemoTransport(loadJson: LoadJson): DemoTransport {
     return manifest
   }
 
-  async function readCaptured<T>(path: string): Promise<T> {
+  /**
+   * Two rows joined in this visit are one device in every picker, and nothing was recorded for the
+   * two together. The device is named by its highest source, whose own pages are the nearest answer.
+   */
+  const ofHighestSource = (path: string): string => path.replace(/([?&]source=)device(?::|%3A)/i, '$1')
+
+  async function readCaptured<T>(asked: string): Promise<T> {
+    const path = ofHighestSource(asked)
     const files = await loadManifest()
     const key = canonicalUrl(path)
     const file = files[key]

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
@@ -7,9 +7,9 @@ import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { RowForm, SettingRow, SettingRows } from '../../components/SettingRow.js'
 import {
-  sourceActivityKey, sourceLabel, useClearSourceName, useRenameSource, useSourcesWithActivity, useUngroupSource,
+  sourceActivityKey, sourceLabel, useClearSourceName, useRegroupSource, useRenameSource, useSourcesWithActivity,
 } from '../../data/useSourceNames.js'
-import type { SourceGroupWithActivity } from '../../data/useSourceNames.js'
+import type { Regroup, SourceGroupWithActivity } from '../../data/useSourceNames.js'
 import { useSetSourcePriority, useSourcePriority } from '../../data/useSourcePriority.js'
 import { useSetPanelChoice } from '../../data/useStatusPanel.js'
 import { localToday } from '../../controls/range.js'
@@ -45,13 +45,13 @@ export function SourceNames() {
   const { sources, groups, isPending, isError, error } = useSourcesWithActivity()
   const priority = useSourcePriority()
   const setPriority = useSetSourcePriority()
-  const ungroup = useUngroupSource()
+  const regrouping = useRegroupSource()
   // Said rather than shown: a row changing places tells a screen reader nothing by itself.
   const [announcement, setAnnouncement] = useState('')
-  // Whose move, or which source's way out or back, was refused, so the reason stands beside the button that was pressed.
+  // Whose move, or which source's way out, back or in, was refused, so the reason stands beside the button that was pressed.
   const [refused, setRefused] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
-  // The row to go to once the groups say the source left, or came back: its button is gone by then.
+  // The row to go to once the groups say the source left `among`, or has company: its button is gone by then.
   const [arriving, setArriving] = useState<{ sourceId: string, among: string | null } | null>(null)
   const byId = new Map(sources.map((source) => [source.id, source]))
   // The whole order as the server gave it, also what a move sends: a source left out of it would
@@ -104,12 +104,12 @@ export function SourceNames() {
   const move = (key: string, name: string, at: number, by: -1 | 1): void => {
     send(orderAfterMove(placed, order, at, by), key, t('settings.sourceOrder.moved', { name, position: at + by + 1, total: placed.length }))
   }
-  const regroup = (sourceId: string, among: string | null, said: string): void => {
-    if (ungroup.isPending) return
+  const regroup = (change: Regroup, among: string | null, said: string, done?: () => void): void => {
+    if (regrouping.isPending) return
     setRefused(null)
-    ungroup.mutate({ sourceId, ungrouped: among !== null }, {
-      onSuccess: () => { setAnnouncement(said); setArriving({ sourceId, among }) },
-      onError: () => { setAnnouncement(''); setRefused(sourceId) },
+    regrouping.mutate(change, {
+      onSuccess: () => { setAnnouncement(said); setArriving({ sourceId: change.sourceId, among }); done?.() },
+      onError: () => { setAnnouncement(''); setRefused(change.how === 'join' ? joining(change.sourceId) : change.sourceId) },
     })
   }
 
@@ -121,12 +121,13 @@ export function SourceNames() {
       <SettingRows>
         {rows.map((group, index) => {
           const name = sourceLabel(group, t, i18n.language, today)
-          const members = group.sourceIds.flatMap((id) => byId.get(id) ?? [])
+          const members = group.ownIds.flatMap((id) => byId.get(id) ?? [])
+          const count = group.sourceIds.length
           const at = index < placed.length ? index : null
           const stands = howItStands(group, t, i18n.language, today)
           return (
             <SettingRow key={group.key} level={2} name={name} muted={!group.reportingNow} lead={at === null ? undefined : at + 1}
-              value={members.length > 1 ? `${t('settings.sourceNames.count', { count: members.length })} · ${stands}` : stands}>
+              value={count > 1 ? `${t('settings.sourceNames.count', { count })} · ${stands}` : stands}>
               {() => (
                 <>
                   <GroupLabel group={group} name={name} today={today} />
@@ -150,15 +151,20 @@ export function SourceNames() {
                       {refused === group.key && <p className="field-error" role="alert">{t('settings.sourceOrder.saveFailed')}</p>}
                     </>
                   )}
-                  {members.length > 1 ? (
-                    <SourceMembers members={members} today={today} busy={ungroup.isPending} refused={refused}
-                      onTakeOut={(source, sourceName) => regroup(source.id, group.sourceIds.find((id) => id !== source.id)!,
-                        t('settings.sourceNames.tookOut', { source: sourceName }))} />
+                  <JoinRow name={name} busy={regrouping.isPending} refused={refused === joining(group.sourceIds[0]!)}
+                    others={rows.filter((other) => other !== group).map((other) => (
+                      { sourceId: other.sourceIds[0]!, name: sourceLabel(other, t, i18n.language, today) }))}
+                    onJoin={(other, done) => regroup({ how: 'join', sourceId: group.sourceIds[0]!, with: other.sourceId }, null,
+                      t('settings.sourceNames.wasJoined', { source: other.name, name }), done)} />
+                  {count > 1 ? (
+                    <SourceMembers alias={group.alias} members={members} joined={group.joined} today={today} busy={regrouping.isPending} refused={refused}
+                      onLetGo={(sourceId, sourceName, how) => regroup({ how, sourceId },
+                        group.ownIds.find((id) => id !== sourceId)!, t('settings.sourceNames.tookOut', { source: sourceName }))} />
                   ) : members.map((source) => (
                     <div key={source.id}>
                       {group.returnsTo !== null && (
-                        <PutBack to={sourceLabel(group.returnsTo, t, i18n.language, today)} busy={ungroup.isPending}
-                          refused={refused === source.id} onPutBack={(home) => regroup(source.id, null,
+                        <PutBack to={sourceLabel(group.returnsTo, t, i18n.language, today)} busy={regrouping.isPending}
+                          refused={refused === source.id} onPutBack={(home) => regroup({ how: 'putBack', sourceId: source.id }, null,
                             t('settings.sourceNames.wasPutBack', { source: name, name: home }))} />
                       )}
                       <SourceDetail source={source} />
@@ -192,6 +198,63 @@ export function SourceNames() {
 
 /** In place of a source's id, for the button under the list. */
 const RESET = ''
+/** In place of a source's id, for the form that joins a row to this source's. */
+const joining = (sourceId: string): string => `join ${sourceId}`
+
+/** Makes another row part of this one, for a device that reports under two names nobody could match. */
+function JoinRow({ name, others, busy, refused, onJoin }: {
+  name: string
+  others: readonly { sourceId: string, name: string }[]
+  busy: boolean
+  refused: boolean
+  onJoin: (other: { sourceId: string, name: string }, done: () => void) => void
+}) {
+  const { t } = useTranslation()
+  const ids = useId()
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState('')
+  const button = useRef<HTMLButtonElement>(null)
+  const cancelled = useRef(false)
+  useEffect(() => {
+    if (!open && cancelled.current) button.current?.focus()
+    cancelled.current = false
+  }, [open])
+  if (others.length === 0) return null
+  if (!open) {
+    return (
+      <div className="form-actions">
+        <button type="button" className="button" ref={button} aria-label={t('settings.sourceNames.joinWithLabel', { name })}
+          onClick={() => { setPicked(''); setOpen(true) }}>
+          {t('settings.sourceNames.joinWith')}
+        </button>
+      </div>
+    )
+  }
+  const other = others.find((one) => one.sourceId === picked)
+  return (
+    <form className="source-join" onSubmit={(event) => {
+      event.preventDefault()
+      if (other !== undefined && !busy) onJoin(other, () => setOpen(false))
+    }}>
+      <label className="label" htmlFor={`${ids}row`}>{t('settings.sourceNames.join')}</label>
+      <p className="field-hint" id={`${ids}hint`}>{t('settings.sourceNames.joinHint')}</p>
+      <select className="input" id={`${ids}row`} aria-describedby={`${ids}hint`} autoFocus value={other === undefined ? '' : picked}
+        onChange={(event) => setPicked(event.currentTarget.value)}>
+        <option value="">{t('settings.sourceNames.joinPick')}</option>
+        {others.map((one) => <option key={one.sourceId} value={one.sourceId}>{one.name}</option>)}
+      </select>
+      {refused && !busy && <p className="field-error" role="alert">{t('settings.sourceNames.saveFailed')}</p>}
+      <div className="form-actions">
+        <button type="submit" className="button button-primary" aria-disabled={other === undefined || busy || undefined}>
+          {t('settings.sourceNames.join')}
+        </button>
+        <button type="button" className="button" onClick={() => { cancelled.current = true; setOpen(false) }}>
+          {t('settings.row.cancel')}
+        </button>
+      </div>
+    </form>
+  )
+}
 
 /** The way back for a source that was taken out of its group. */
 function PutBack({ to, busy, refused, onPutBack }: { to: string, busy: boolean, refused: boolean, onPutBack: (to: string) => void }) {
@@ -208,14 +271,14 @@ function PutBack({ to, busy, refused, onPutBack }: { to: string, busy: boolean, 
   )
 }
 
-/** The name of a group is that of one of its sources; the server says which one takes it. */
+/** The name is that of the device or app, so any of its sources can stand for it. */
 function GroupLabel({ group, name, today }: { group: SourceGroupWithActivity, name: string, today: string }) {
   const { t, i18n } = useTranslation()
   const rename = useRenameSource()
   const clear = useClearSourceName()
   const [draft, setDraft] = useState<string | null>(null)
   const alias = group.alias ?? ''
-  const sourceId = group.nameSourceId
+  const sourceId = group.sourceIds[0]!
   const reset = (): void => { rename.reset(); clear.reset() }
 
   const save = (): void => {

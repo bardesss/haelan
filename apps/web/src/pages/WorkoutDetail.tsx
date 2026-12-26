@@ -61,7 +61,7 @@ export function WorkoutDetail() {
   const sessionId = routeParams(WORKOUT_ROUTE, route)?.sessionId
   const query = useWorkoutSession(sessionId)
   const pageQuery = useWorkoutPage(sessionId)
-  const { sources } = useSourceNames()
+  const { groups } = useSourceNames()
   const [annotating, setAnnotating] = useState(false)
   const openWorkout = useOpenWorkout()
 
@@ -116,7 +116,7 @@ export function WorkoutDetail() {
   const chosenSourceParam = readQuery(route.split('?')[1] ?? '').get('source')
   const resolvedSource = chosenSourceParam === null
     ? ALL_SOURCES
-    : resolveSource(chosenSourceParam, [ALL_SOURCES, ...sources.map((s) => s.id)])
+    : resolveSource(chosenSourceParam, groups)
   const chosenSource = resolvedSource === ALL_SOURCES ? null : resolvedSource
   const page = pageQuery.data
   // Before and after share a row, half each, when both are drawn; either alone takes the whole

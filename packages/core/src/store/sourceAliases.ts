@@ -5,6 +5,7 @@ import { ConfigError } from '../errors.ts'
 import { localDateOf } from '../sync/localDate.ts'
 import { defaultNamesOf, englishDefaultName } from '../api/sourceNames.ts'
 import type { DefaultName } from '../api/sourceNames.ts'
+import { readDeviceNames } from './groupDecisions.ts'
 import { getSource } from './sources.ts'
 
 /**
@@ -17,8 +18,10 @@ export interface NamedSource {
   id: string
   externalId: string
   displayName: string
-  /** What this person called it, or null if they never did. */
+  /** What this person called it, or the device or app it is (SourceGroupStore.setName). Null if they never did. */
   alias: string | null
+  /** Set when `alias` is the name of the whole device, and not one this source has by itself. */
+  deviceName: string | null
   /**
    * What every surface shows. Resolved here so no client reimplements the chain. With no
    * alias, a known app or a source that shares its name with another has its English default here
@@ -35,6 +38,16 @@ export interface NamedSource {
    * reader checks `alias` first, the order nameFor itself follows.
    */
   defaultName: DefaultName | null
+}
+
+/** A name as it is stored, or the refusal of one that is empty or too long. */
+export function checkedName(typed: string): string {
+  const name = typed.trim()
+  if (name === '') throw new ConfigError('alias must not be empty; remove it instead')
+  if (name.length > MAX_ALIAS_LENGTH) {
+    throw new ConfigError(`alias must be ${MAX_ALIAS_LENGTH} characters or fewer, got ${name.length}`)
+  }
+  return name
 }
 
 /**
@@ -89,6 +102,7 @@ export function namedSourcesOf(db: DbOrTx, personId: string, timezone?: string):
     .orderBy(asc(sources.createdAtMs), asc(sources.id))
     .all()
   if (rows.length === 0) return []
+  const deviceNames = readDeviceNames(db, personId, rows)
 
   // Most names carry no date, so the zone is read the first time one does. UTC for a person row
   // that is somehow missing: the sources exist, so their names must still resolve, and a date one
@@ -103,12 +117,15 @@ export function namedSourcesOf(db: DbOrTx, personId: string, timezone?: string):
 
   return rows.map((row) => {
     const defaultName = defaults.get(row.id) ?? null
+    const deviceName = row.alias === null ? deviceNames.get(row.id) ?? null : null
+    const alias = row.alias ?? deviceName
     return {
       id: row.id,
       externalId: row.externalId,
       displayName: row.displayName,
-      alias: row.alias,
-      name: nameFor({ id: row.id, displayName: row.displayName, alias: row.alias, defaultName }),
+      alias,
+      deviceName,
+      name: nameFor({ id: row.id, displayName: row.displayName, alias, defaultName }),
       kind: row.kind,
       createdAtMs: row.createdAtMs,
       defaultName,
@@ -117,7 +134,8 @@ export function namedSourcesOf(db: DbOrTx, personId: string, timezone?: string):
 }
 
 /**
- * The names a person gave their sources.
+ * The names a person gave their sources, one by one. The Sources page names a whole device now
+ * (SourceGroupStore.setName), so these are the names from before that, and what they are read by.
  *
  * No DeriveQueue, unlike SourcePriorityStore: a ranking changes which source wins a merge and so
  * marks every day dirty, where a name changes nothing anyone derived. This store never enqueues.
@@ -136,11 +154,7 @@ export class SourceAliasStore {
   }
 
   put(input: { personId: string, sourceId: string, alias: string, nowMs: number }): void {
-    const alias = input.alias.trim()
-    if (alias === '') throw new ConfigError('alias must not be empty; remove it instead')
-    if (alias.length > MAX_ALIAS_LENGTH) {
-      throw new ConfigError(`alias must be ${MAX_ALIAS_LENGTH} characters or fewer, got ${alias.length}`)
-    }
+    const alias = checkedName(input.alias)
 
     // The same rule SourcePriorityStore's #assertOwned enforces and for the same reason: the
     // foreign key is on sources.id alone, so the database would happily file another household

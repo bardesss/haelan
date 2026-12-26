@@ -119,8 +119,8 @@ describe('GET /sources', () => {
     const response = await list()
     expect(response.statusCode).toBe(200)
     expect(response.json().items).toEqual([
-      { id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null, name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null },
-      { id: 'app', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', alias: null, name: 'com.example.steps', kind: 'app', createdAtMs: 20, defaultName: null },
+      { id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null, name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null, deviceName: null },
+      { id: 'app', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', alias: null, name: 'com.example.steps', kind: 'app', createdAtMs: 20, defaultName: null, deviceName: null },
     ])
   })
 
@@ -391,11 +391,11 @@ describe('GET /sources, the groups', () => {
     expect(body.items.map((item: { id: string }) => item.id)).toEqual(['watch', 'app', 'watch2', 'hc1', 'hc2'])
     expect(body.items[0]).toEqual({
       id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null,
-      name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null,
+      name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null, deviceName: null,
     })
     expect(await groupWith('watch', false)).toEqual({
       key: expect.any(String), name: 'Pixel Watch 4', alias: null, defaultName: null,
-      sourceIds: expect.arrayContaining(['watch', 'watch2']), returnsTo: null,
+      sourceIds: expect.arrayContaining(['watch', 'watch2']), ownIds: expect.arrayContaining(['watch', 'watch2']), joined: [], returnsTo: null,
     })
     expect(body.groups).toHaveLength(3)
   })
@@ -445,14 +445,34 @@ describe('GET /sources, the groups', () => {
     expect((await groupWith('watch'))['panelChoice']).toBe(false)
   })
 
-  it('writes a new name to the source that has one, or else to the one that reported last', async () => {
-    rankAs(['hc1', 'hc2', 'watch', 'watch2', 'app'])
-    expect((await groupWith('hc1'))['nameSourceId']).toBe('hc1')
-    seedDates('hc1', '2026-01-01', 3)
-    seedDates('hc2', '2026-01-03', 3)
-    expect((await groupWith('hc1'))['nameSourceId']).toBe('hc2')
-    await rename('hc1', 'My phone')
-    expect(await groupWith('hc1')).toMatchObject({ nameSourceId: 'hc1', alias: 'My phone', name: 'My phone' })
+  it('names the whole group, whichever source is named, and takes the name away again', async () => {
+    expect((await rename('hc1', 'My phone')).statusCode).toBe(200)
+    expect(await groupWith('hc2')).toMatchObject({ alias: 'My phone', name: 'My phone' })
+    expect((await list()).json().items.filter((item: { alias: string }) => item.alias === 'My phone')).toHaveLength(2)
+    await send('DELETE', 'hc2/alias')
+    expect((await groupWith('hc1'))['alias']).toBeNull()
+  })
+
+  it('joins two rows into the one asked for, and undoes it', async () => {
+    rankAs(['app', 'watch', 'watch2', 'hc1', 'hc2'])
+    seedDates('watch', '2026-01-01', 3)
+    seedDates('hc1', '2026-01-03', 3)
+    const put = await send('PUT', 'watch/joined', { with: 'hc2' })
+    expect([put.statusCode, put.json()]).toEqual([200, { joined: true }])
+    expect(await groupWith('hc1')).toMatchObject({
+      name: 'Pixel Watch 4', sourceIds: ['watch', 'watch2', 'hc1', 'hc2'], ownIds: ['watch', 'watch2'],
+      reportingDates: 5, joined: [{ sourceIds: ['hc1', 'hc2'], reportingDates: 3, lastReportedDate: '2026-01-05' }],
+    })
+    const undone = await send('DELETE', 'hc1/joined')
+    expect([undone.statusCode, undone.json()]).toEqual([200, { joined: false }])
+    expect((await groupWith('hc1'))['sourceIds']).toEqual(['hc1', 'hc2'])
+  })
+
+  it('refuses a join with nothing, with itself and with a source that is not there', async () => {
+    const statuses = [await send('PUT', 'watch/joined', {}), await send('PUT', 'watch/joined', { with: 'watch2' }),
+      await send('PUT', 'watch/joined', { with: 'nobody' }), await send('PUT', 'nobody/joined', { with: 'watch' }),
+      await send('DELETE', 'nobody/joined')].map((reply) => reply.statusCode)
+    expect(statuses).toEqual([400, 400, 404, 404, 404])
   })
 
   it('takes a source out and puts it back, and the order stays as it was', async () => {
@@ -492,7 +512,7 @@ describe('GET /sources, the groups', () => {
   })
 
   it('leaves the activity fields out unless they are asked for', async () => {
-    for (const field of ['reportingDates', 'lastReportedDate', 'status', 'reportingNow', 'panelChoice', 'nameSourceId']) {
+    for (const field of ['reportingDates', 'lastReportedDate', 'status', 'reportingNow', 'panelChoice']) {
       expect(await groupWith('hc1', false)).not.toHaveProperty(field)
     }
   })

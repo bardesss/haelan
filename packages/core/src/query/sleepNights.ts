@@ -8,6 +8,8 @@ import { applyToSessions } from '../derive/overrides.ts'
 import type { OverrideLike } from '../derive/overrides.ts'
 import { SettingsStore } from '../store/settings.ts'
 import { offsetChangeAt, personZones } from './offsetChange.ts'
+import { ofSource } from './sourceFilter.ts'
+import type { SourceFilter } from './sourceFilter.ts'
 
 export interface NightSegment {
   stage: string
@@ -105,14 +107,14 @@ export function readSleepNights(db: DbOrTx, input: {
   personId: string
   from: string
   to: string
-  sourceId?: string
+  sourceId?: SourceFilter
 }): Night[] {
   const sessionRows = db.select().from(sessions).where(and(
     eq(sessions.personId, input.personId),
     eq(sessions.kind, 'sleep'),
     gte(sessions.localDate, shiftLocalDate(input.from, -1)),
     lte(sessions.localDate, shiftLocalDate(input.to, 1)),
-    input.sourceId === undefined ? undefined : eq(sessions.sourceId, input.sourceId),
+    ofSource(sessions.sourceId, input.sourceId),
   // The same (startMs, id) key assembleNights sorts on below, id breaking a tie between two
   // sessions sharing a startMs that startMs alone leaves to sqlite's own unspecified order. That
   // sort, not this clause, is now what gives sessionIds and naps their total order; ordering here
@@ -275,14 +277,14 @@ export function readSleepNights(db: DbOrTx, input: {
 export function readExcludedNightSessions(db: DbOrTx, input: {
   personId: string
   localDate: string
-  sourceId?: string
+  sourceId?: SourceFilter
 }): string[] {
   const loaded = db.select().from(sessions).where(and(
     eq(sessions.personId, input.personId),
     eq(sessions.kind, 'sleep'),
     gte(sessions.localDate, shiftLocalDate(input.localDate, -1)),
     lte(sessions.localDate, shiftLocalDate(input.localDate, 1)),
-    input.sourceId === undefined ? undefined : eq(sessions.sourceId, input.sourceId),
+    ofSource(sessions.sourceId, input.sourceId),
   )).orderBy(asc(sessions.startMs), asc(sessions.id)).all()
   if (loaded.length === 0) return []
 

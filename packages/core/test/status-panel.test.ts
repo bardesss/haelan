@@ -174,3 +174,44 @@ describe('composeStatus', () => {
     expect(failures.map((f) => f.dataType)).toEqual(['steps', 'sleep'])
   })
 })
+
+describe('composeStatus, one line per device', () => {
+  const group = (name: string, sourceIds: string[], ownIds = sourceIds) => ({ name, defaultName: null, sourceIds, ownIds })
+  const both = (over: Partial<StatusInput>) => composeStatus(input({
+    phone: { lastUploadAtMs: 9_000_000, sourceIds: new Set(['hc']) },
+    groups: [group('Watch', ['g', 'hc'])], ...over,
+  }))
+  const lines = (panel: ReturnType<typeof composeStatus>) =>
+    panel.connections.map((c) => [c.kind, c.devices.map((d) => [d.sourceId, d.name, d.lastReportedDate])])
+
+  it('puts a device under the connection that brought its last day in', () => {
+    expect(lines(both({ activity: [seen('g', '2026-09-20'), seen('hc', '2026-09-23')] })))
+      .toEqual([['google', []], ['phone', [['hc', 'Watch', '2026-09-23']]]])
+    expect(lines(both({ activity: [seen('g', '2026-09-24'), seen('hc', '2026-09-23')] })))
+      .toEqual([['google', [['g', 'Watch', '2026-09-24']]], ['phone', []]])
+    // On one day the source highest in the order, which is the first of the group.
+    expect(lines(both({ activity: [seen('hc', '2026-09-23'), seen('g', '2026-09-23')] }))[0]![1]).toHaveLength(1)
+  })
+
+  it('is quiet only when none of its sources reports', () => {
+    const half = both({ activity: [seen('g', '2026-09-23', 'stale', false, ['steps']), seen('hc', '2026-09-20')] })
+    expect([half.problems, half.connections[0]!.devices[0]!.stale, half.connections[0]!.devices[0]!.metrics]).toEqual([0, false, []])
+    const whole = both({ activity: [seen('g', '2026-09-10', 'stale', false, ['steps']), seen('hc', '2026-09-01', 'stale', false, ['weight'])] })
+    expect([whole.problems, whole.connections[0]!.devices[0]!.metrics]).toEqual([1, ['steps']])
+  })
+
+  it('counts a hidden device once, and goes by the choice of the row it is on', () => {
+    const activity = [seen('g', '2026-09-23'), seen('hc', '2026-09-23')]
+    expect(both({ activity, choices: new Map([['g', false], ['hc', false]]) }).hiddenDevices).toBe(1)
+    const joined = [group('Watch', ['g', 'hc'], ['g'])]
+    expect(both({ activity, groups: joined, choices: new Map([['hc', false]]) }).hiddenDevices).toBe(0)
+    expect(both({ activity, groups: joined, choices: new Map([['g', false]]) }).hiddenDevices).toBe(1)
+    expect(both({ activity: [seen('g', '2025-01-01')] }).hiddenDevices).toBe(1)
+  })
+
+  it('leaves out the source of a connection that is gone', () => {
+    const panel = both({ google: { state: 'none' }, activity: [seen('g', '2026-09-24'), seen('hc', '2026-09-23')] })
+    expect(lines(panel)).toEqual([['phone', [['hc', 'Watch', '2026-09-23']]]])
+    expect(both({ google: { state: 'none' }, activity: [seen('g', '2026-09-24')] }).hiddenDevices).toBe(0)
+  })
+})
