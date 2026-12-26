@@ -115,7 +115,13 @@ class LargeLettersTest : DrawnScreen() {
     /** Every gesture of the log panel, going nowhere. */
     private val noActions = Proxy.newProxyInstance(
         LogSheetActions::class.java.classLoader, arrayOf(LogSheetActions::class.java),
-    ) { _, _, _ -> null } as LogSheetActions
+    ) { proxy, method, args ->
+        when (method.name) {
+            "equals" -> proxy === args[0]
+            "hashCode" -> 0
+            else -> null
+        }
+    } as LogSheetActions
 
     @Composable
     private fun Page(glance: Glance, calendar: CalendarUiState? = null, log: LogSheetState? = null) = GlanceScreen(
@@ -175,7 +181,9 @@ class LargeLettersTest : DrawnScreen() {
                 val hyphens = layout.layoutInput.style.hyphens == Hyphens.Auto
                 if (broken && !hyphens) add("\"${drawn.text}\" breaks before \"${drawn.text.substring(start)}\"")
             }
-            if (layout.hasVisualOverflow || (0 until layout.lineCount).any(layout::isLineEllipsized)) add("\"${drawn.text}\" is cut off")
+            // Not hasVisualOverflow, which also counts the part of a pixel a width is rounded by.
+            val short = layout.multiParagraph.height > layout.size.height + 1
+            if (short || (0 until layout.lineCount).any { layout.isLineEllipsized(it) || layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }) add("\"${drawn.text}\" is cut off")
             if (!drawn.scrolls && drawn.lines.any { it.bottom > height }) add("\"${drawn.text}\" is off the screen, with nothing to scroll")
         }
         for (i in texts.indices) for (j in i + 1 until texts.size) {
@@ -243,7 +251,7 @@ class LargeLettersTest : DrawnScreen() {
             try {
                 read(name, language, fontScale, content)
             } catch (e: Throwable) {
-                wrong += "$name $fontScale $language cannot be read: ${e.stackTraceToString().lines().take(12).joinToString("\n")}"
+                wrong += "$name $fontScale $language cannot be read: ${e.stackTraceToString().lines().take(6).joinToString("\n")}"
             }
             instrumentation.runOnMainSync { activity?.finish() }
             instrumentation.waitForIdleSync()
