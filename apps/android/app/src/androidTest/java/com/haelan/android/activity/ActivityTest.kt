@@ -1,0 +1,237 @@
+package com.haelan.android.activity
+
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import androidx.compose.material3.Text
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.haelan.android.InstanceClient
+import com.haelan.android.KeystoreWrap
+import com.haelan.android.app.AppFrame
+import com.haelan.android.app.AppNav
+import com.haelan.android.app.AppRoute
+import com.haelan.android.app.AppTab
+import com.haelan.android.app.PageContext
+import com.haelan.android.app.Span
+import com.haelan.android.app.pageFor
+import com.haelan.android.glance.GlanceClient
+import com.haelan.android.glance.ui.ReadTexts
+import com.haelan.android.pages.Owner
+import com.haelan.android.pages.PageClient
+import com.haelan.android.pages.PageKey
+import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.IOException
+import java.time.ZoneId
+import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** The Activity page over the server's own answers, as the JVM tests read them. */
+@RunWith(AndroidJUnit4::class)
+class ActivityTest : ReadTexts() {
+
+    private val folder = File(instrumentation.targetContext.cacheDir, "activity-pages")
+    private val loaders = mutableListOf<PageLoader>()
+    private val opened = CopyOnWriteArrayList<AppRoute>()
+
+    private val today = "2026-09-06"
+    private val saturday = "2026-09-05"
+
+    @After
+    fun clean() {
+        loaders.forEach { it.close() }
+        folder.deleteRecursively()
+    }
+
+    private fun answer(name: String) = instrumentation.context.assets.open("activity/$name.json").bufferedReader().use { it.readText() }
+
+    /** Somebody with years of days: every past day is the same Saturday under its own date. */
+    private fun full(path: String): String? = when {
+        path == "glance" -> answer("glance-today")
+        path.startsWith("glance?day=") -> answer("glance-saturday").replace("\"today\":\"$saturday\"", "\"today\":\"${path.substringAfter('=')}\"")
+        path == "activity/day/$today" -> answer("day-today")
+        path.startsWith("activity/day/") -> answer("day-saturday")
+        path.startsWith("activity/period?") -> answer(path.substringAfter("range=").substringBefore('&'))
+        else -> null
+    }
+
+    /** Somebody who started yesterday. */
+    private fun thin(path: String): String? = when {
+        path == "glance" -> answer("two-days-glance")
+        path == "glance?day=$saturday" -> answer("two-days-yesterday")
+        path.startsWith("activity/day/") -> answer("two-days-day")
+        path.startsWith("activity/period?range=12months") -> answer("two-days-12months")
+        path.startsWith("activity/period?") -> answer("two-days-30days")
+        else -> null
+    }
+
+    private fun page(
+        route: AppRoute,
+        language: String = "en",
+        letters: Float = 1f,
+        refusal: String = """{"error":{"code":"not_found"}}""",
+        server: (String) -> String? = ::full,
+    ) {
+        val owner = Owner("http://127.0.0.1:9", "p1")
+        val client = PageClient(owner, "cookie-1", GlanceClient.Transport { _, path, _, _ ->
+            try {
+                val body = server(path.substringAfter("/p1/"))
+                if (body != null) InstanceClient.Outcome.Ok(InstanceClient.Reply(200, body, emptyMap()))
+                else InstanceClient.Outcome.Failed(InstanceClient.InstanceHttpException(404, refusal))
+            } catch (e: IOException) {
+                InstanceClient.Outcome.Failed(e)
+            }
+        })
+        folder.deleteRecursively()
+        val loader = PageLoader(client, PageStore(folder, KeystoreWrap, System::currentTimeMillis), owner, System::currentTimeMillis)
+        loaders += loader
+        opened.clear()
+        val context = PageContext(
+            loader = loader, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+        )
+        val screen = checkNotNull(pageFor(route)) { "no page for $route" }
+        show(language, letters) {
+            AppFrame(AppNav(AppTab.ACTIVITY, emptyMap()), emptyMap(), null, {}) { screen.content(route, context) }
+        }
+    }
+
+    private fun day(date: String?) = AppRoute.Day(AppTab.ACTIVITY, Span.DAY, date)
+    private fun period(span: Span) = AppRoute.Day(AppTab.ACTIVITY, span, null)
+
+    private fun button(text: String): AccessibilityNodeInfo? =
+        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.text?.toString() == text } }
+
+    /** Presses what holds [text], further down the page if it has to. */
+    private fun press(text: String) {
+        val node = await("\"$text\"") { button(text) ?: null.also { scrollOn() } }
+        assertTrue("\"$text\" can be pressed", node.performAction(AccessibilityAction.ACTION_CLICK.id))
+    }
+
+    private fun went(): AppRoute = await("another page") { opened.firstOrNull() }.also { opened.clear() }
+
+    @Test
+    fun aDayHasItsStepsZonesAndActivities() {
+        page(day(saturday))
+        await("the steps") { find("Sat, Sep 5 · Steps") }
+        for (text in listOf("10,320", "Above your usual", "7.4\u00a0km", "412\u00a0kcal", "47\u00a0min")) await(text) { find(text) }
+        for (text in listOf("Active Zone Minutes", "Fat burn", "20\u00a0min")) await(text) { find(text) }
+        press("Distance")
+        assertEquals(AppRoute.Chart(PageKey("activity/period?range=7days&anchor=$saturday"), "distance", Span.DAYS_7), went())
+        press("Walking")
+        assertEquals(AppRoute.Workout("walk-1"), went())
+        press("All figures")
+        assertEquals(AppRoute.Web("/activity?range=week&on=$saturday", "Activity"), went())
+    }
+
+    @Test
+    fun aDayWithoutZonesLeavesThatCardOut() {
+        page(AppRoute.Tab(AppTab.ACTIVITY))
+        await("today") { find("Today · Steps") }
+        await("the pace") { find("On your usual pace") }
+        await("the second answer") { find("1.4\u00a0km") }
+        assertNull(find("Active Zone Minutes"))
+        assertNull(find("Above your usual"))
+        press("All figures")
+        assertEquals(AppRoute.Web("/activity", "Activity"), went())
+    }
+
+    @Test
+    fun theBusiestDayOpensThatDay() {
+        page(period(Span.DAYS_30))
+        await("the month") { find("Steps a day") }
+        press("Busiest day")
+        await("that day") { find("Fri, Aug 21 · Steps") }
+        assertTrue("the page stays where it is", opened.isEmpty())
+    }
+
+    @Test
+    fun aSportOpensTheWebsitesActivityPage() {
+        page(period(Span.DAYS_30))
+        await("the month") { find("Steps a day") }
+        await("VO2 max") { find("Steady") }
+        press("Walking")
+        assertEquals(AppRoute.Web("/activity?range=month", "Activity"), went())
+    }
+
+    @Test
+    fun aServerThatIgnoresTheDayGetsTheWebsitesPage() {
+        page(day(saturday)) { path -> if (path.startsWith("glance")) answer("glance-today") else full(path) }
+        await("the website's page") { find("The website's page") }
+        assertNull("the page's own title is gone too", button("Day"))
+    }
+
+    @Test
+    fun aDayWithNothingSaysSo() {
+        page(day("2026-09-01"), refusal = """{"nearest":"$saturday"}""") { null }
+        await("nothing") { find("Nothing was recorded on this day.") }
+        assertNotNull("another span can still be chosen", button("30 days"))
+    }
+
+    @Test
+    fun withoutAConnectionThePageSaysWhatItNeeds() {
+        page(day(saturday)) { throw IOException("no route") }
+        await("the sentence") { find("This page needs a connection the first time you open it.") }
+    }
+
+    @Test
+    fun theLargeChartIsThisPagesOwnFigure() {
+        page(AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$today"), "distance", Span.DAYS_30))
+        await("the last day") { find("Sat, Sep 5") }
+        press("Open this day")
+        assertEquals(day(saturday), went())
+    }
+
+    @Test
+    fun aPageIsAboutOneScreen() {
+        for (route in listOf(day(saturday), period(Span.DAYS_30), period(Span.MONTHS_12))) {
+            page(route)
+            await("the end of $route") { button("All figures") ?: null.also { scrollOn() } }
+            val long = dp(pageHeight())
+            // A screen of 412 by 892 dp, less the title, the choice of span and the two bars.
+            assertTrue("$route is $long dp long", long <= 892 * 1.3f - 216)
+            instrumentation.runOnMainSync { activity?.finish() }
+        }
+    }
+
+    @Test
+    fun everyPageIsReadableAtEverySizeInBothLanguages() {
+        val pages = listOf<Triple<String, AppRoute, (String) -> String?>>(
+            Triple("day", day(saturday), ::full),
+            Triple("today", AppRoute.Tab(AppTab.ACTIVITY), ::full),
+            Triple("7days", period(Span.DAYS_7), ::full),
+            Triple("30days", period(Span.DAYS_30), ::full),
+            Triple("12months", period(Span.MONTHS_12), ::full),
+            Triple("chart", AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$today"), "active_minutes", Span.DAYS_30), ::full),
+            Triple("thin-day", day(saturday), ::thin),
+            Triple("thin-12months", period(Span.MONTHS_12), ::thin),
+        )
+        val wrong = mutableListOf<String>()
+        for ((language, letters) in listOf("en" to 1f, "nl" to 2f)) {
+            phoneSettings(language, letters)
+            for (theme in listOf("light", "dark")) {
+                dark(theme == "dark")
+                for ((name, route, server) in pages) {
+                    page(route, language, letters, server = server)
+                    val figure = Regex("[\\d.,]+(\u00a0\\S+)?")
+                    await("the figures of $name") { nodes().firstOrNull { it.text?.toString()?.let(figure::matches) == true } }
+                    val picture = "activity-$name-$theme-$language-${letters.toInt()}"
+                    wrong += faultsOnScreen().map { "$picture: $it" }
+                    picture(picture)
+                    var part = 2
+                    while (scrollOn()) picture("$picture-${part++}")
+                    instrumentation.runOnMainSync { activity?.finish() }
+                    instrumentation.waitForIdleSync()
+                }
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+}
