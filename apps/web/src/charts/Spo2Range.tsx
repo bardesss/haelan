@@ -132,13 +132,13 @@ export function Spo2Range({ days, annotations, excluded, label, through, onPoint
       },
       yAxis: { type: 'value' as const, scale: true, splitLine: base.splitLine, axisLabel: base.axisLabel },
       series: [
-        { name: 'min', type: 'line' as const, data: days.map((d) => d.min), showSymbol: false, connectNulls: false,
+        { name: 'min', type: 'line' as const, data: days.map((d) => d.min), symbol: 'none' as const, connectNulls: false,
           lineStyle: { opacity: 0 }, stack: 'range', areaStyle: { opacity: 0 } },
         { name: 'range', type: 'line' as const, data: days.map((d) => (d.max !== null && d.min !== null ? d.max - d.min : null)),
-          showSymbol: false, connectNulls: false, lineStyle: { opacity: 0 }, stack: 'range',
+          symbol: 'none' as const, connectNulls: false, lineStyle: { opacity: 0 }, stack: 'range',
           areaStyle: { color: tokens.stageLight, opacity: OPACITY.rangeBand } },
         { name: 'mean', type: 'line' as const, data: days.map((d) => d.mean), showSymbol: false, connectNulls: false,
-          lineStyle: { width: STROKE.series, color: tokens.series },
+          itemStyle: { color: tokens.series }, lineStyle: { width: STROKE.series, color: tokens.series },
           markPoint: { symbolSize: SYMBOL.excluded, itemStyle: { color: tokens.excluded },
             // markPoint's explicit coordinates skip axis extent calculation, so a placeholder y lands off the fitted range.
             // Anchor each marker at the day's actual mean instead. dayMarks has already moved an excluded day whose mean

@@ -412,9 +412,11 @@ export function IntradayHeartRate({
               const mark = series.length < 2 ? '' : type === 'solid'
                 ? tip`<span class="detail-legend-key" aria-hidden="true" style="display:inline-block;margin-right:6px;border-radius:50%;background:${color}"></span>`
                 : tip`<span aria-hidden="true" style="display:inline-block;margin-right:6px;width:16px;vertical-align:middle;border-top:2px ${type} ${color}"></span>`
-              return mark + tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
-                + tip`<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}`
-                + tip`<br/>${t('charts.hrTooltip.range', { min, max, unit })}`
+              const head = mark + tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
+              // One line for several sources, so the tooltip of five still fits on a phone.
+              if (min !== max && series.length > 1) return head + tip`<br/>${t('charts.hrTooltip.meanAndRange', { value: mean, min, max, unit })}`
+              return head + tip`<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}`
+                + (min === max ? '' : tip`<br/>${t('charts.hrTooltip.range', { min, max, unit })}`)
             })
             .filter((line) => line !== '')
           return lines.join('<br/><br/>')
@@ -486,11 +488,11 @@ export function IntradayHeartRate({
         return [
           { name: `${label} min`, type: 'line' as const,
             data: ownPoints.map((p) => [x(p.utcMs), p.min]),
-            showSymbol: false, connectNulls: false, lineStyle: { opacity: 0 },
+            symbol: 'none' as const, connectNulls: false, lineStyle: { opacity: 0 },
             stack: `range-${sourceId}`, areaStyle: { opacity: 0 } },
           { name: `${label} range`, type: 'line' as const,
             data: ownPoints.map((p) => [x(p.utcMs), p.max !== null && p.min !== null ? p.max - p.min : null]),
-            showSymbol: false, connectNulls: false, lineStyle: { opacity: 0 },
+            symbol: 'none' as const, connectNulls: false, lineStyle: { opacity: 0 },
             // Compact draws the line alone: the band stays in the series (the lookups above count
             // three per source) but paints nothing, and its min and max stay in the table.
             stack: `range-${sourceId}`, areaStyle: { color: tokens.stageLight, opacity: compact ? 0 : OPACITY.rangeBand } },

@@ -76,7 +76,7 @@ const MONTH = {
     {"localDate":"2026-12-02","weight":85300,"bodyFat":29.7,"excludedBy":null,"bodyFatExcludedBy":null},
     {"localDate":"2026-12-01","weight":85400,"bodyFat":29.6,"excludedBy":null,"bodyFatExcludedBy":null},
   ],
-  method: {"smoothingDays":10,"gapDays":30,"swingDays":90,"minSurprises":8},
+  method: {"smoothingDays":10,"gapDays":30,"swingDays":90,"minSurprises":8,"minMonthReadings":3},
 } satisfies WeightPeriodData
 
 /** The parts as they are with a scale app that sends its own masses: lean mass takes the place of the rest. */

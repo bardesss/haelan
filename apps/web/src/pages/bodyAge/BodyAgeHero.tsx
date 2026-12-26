@@ -29,7 +29,10 @@ export function heroLines(read: BodyAgeRead, current: BodyAgeAvailable, language
   const absent = t('common.absent')
   const lines: Emphasised[] = []
   if (read.pace !== null) {
-    lines.push(emphasise(t, 'bodyAge.hero.pace', { pace: formatNumber(read.pace, 2, language, absent) }, ['pace']))
+    // Judged on the figure as printed, so a pace that prints as 0.00 is neither older nor younger.
+    const pace = formatNumber(Math.abs(read.pace), 2, language, absent)
+    const way = pace === formatNumber(0, 2, language, absent) ? 'same' : read.pace < 0 ? 'younger' : 'older'
+    lines.push(emphasise(t, `bodyAge.hero.pace.${way}`, { pace }, ['pace']))
   }
   if (read.previous !== null) {
     // Between the two ages as printed, so the line adds up with the figures beside it.

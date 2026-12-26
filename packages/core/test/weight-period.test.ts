@@ -98,7 +98,7 @@ describe('weightPeriod', () => {
     expect(page.usual).toMatchObject({ periods: 12, window: { unit: 'month', count: 12, from: '2025-08-01', to: '2026-07-31' } })
     expect(page.usual!.standing).not.toBeNull()
     expect(page.usualReason).toBeNull()
-    expect(page.method).toEqual({ smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8 })
+    expect(page.method).toEqual({ smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8, minMonthReadings: 3 })
   })
 
   it('compares a running month with the same number of days of earlier months', () => {

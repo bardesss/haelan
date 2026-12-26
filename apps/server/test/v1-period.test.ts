@@ -858,7 +858,7 @@ function weightPeriod(over: Partial<WeightPeriod> = {}): WeightPeriod {
     period: { range: 'month', from: '2026-08-01', to: '2026-08-31', today: '2026-09-10', periodDays: 31, daysSoFar: 31, partial: false },
     measured: true, weight: null, usual: null, usualReason: null, yearAgo: { line: null, change: null, points: [] }, last: null,
     parts: [], months: [], highest: null, lowest: null, readings: [],
-    method: { smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8 },
+    method: { smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8, minMonthReadings: 3 },
     ...over,
   }
 }
