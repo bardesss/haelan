@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.0](https://github.com/bardesss/haelan/compare/android-v0.16.0...android-v0.17.0) (2026-12-26)
+
+
+### Features
+
+* **android:** one encrypted store and one loader for every page ([#752](https://github.com/bardesss/haelan/issues/752)) ([3639c1b](https://github.com/bardesss/haelan/commit/3639c1b781c9e7de39fa0301108e45e04125b834))
+* **android:** sizes and map colours from the tokens ([#751](https://github.com/bardesss/haelan/issues/751)) ([713778e](https://github.com/bardesss/haelan/commit/713778eba96456e3dad1db26c1f8a66786b2597d))
+* **server:** the answers a compact app needs ([#757](https://github.com/bardesss/haelan/issues/757)) ([80df069](https://github.com/bardesss/haelan/commit/80df069eab36f4b53aca5f84dfdf9e2dc40967ac))
+
 ## [0.16.0](https://github.com/bardesss/haelan/compare/android-v0.15.0...android-v0.16.0) (2026-12-26)
 
 
