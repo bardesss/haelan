@@ -101,6 +101,11 @@ class LogSheetModel(
         }
     }
 
+    /** Opens the sheet on any [day], from what is kept or by reading it; [today] is the person's. */
+    fun openOn(day: String, today: String) {
+        synchronized(lock) { show(day, today) }
+    }
+
     /**
      * A glance arrived for [day]: the kept sheet for it is let go once the glance has caught up,
      * so the next opening draws the glance's newer counts and mood. Never the sheet on screen.

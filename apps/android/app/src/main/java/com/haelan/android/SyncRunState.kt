@@ -91,8 +91,8 @@ class SyncRunState {
     }
 
     /**
-     * The screen drawing this state, which is at most one: an activity attaches in onCreate and
-     * detaches in onDestroy. [paint] is level-triggered and is the whole of the drawing contract;
+     * A screen drawing this state, for as long as it is there. Two can be: the one in front, and the
+     * one it was opened from. [paint] is level-triggered and is the whole of the drawing contract;
      * the other two are one-shot answers, because a screen that arrives late cannot act on a
      * session that expired while it was gone.
      */
@@ -106,7 +106,7 @@ class SyncRunState {
         fun runFailed(error: Throwable)
     }
 
-    private var screen: Screen? = null
+    private val screens = mutableListOf<Screen>()
     private var status = Status()
 
     /** What a screen attaching now would paint. */
@@ -118,13 +118,13 @@ class SyncRunState {
      * whose button looks idle and whose rows look untouched.
      */
     fun attach(screen: Screen) {
-        this.screen = screen
+        screens += screen
         screen.paint(status)
     }
 
     /** The screen going away, which is not the run going away: nothing here cancels anything. */
     fun detach(screen: Screen) {
-        if (this.screen === screen) this.screen = null
+        screens -= screen
     }
 
     /**
@@ -149,12 +149,12 @@ class SyncRunState {
 
     /** The session is over. A screen that is up is told; one that is gone is not invented. */
     fun expired() {
-        screen?.sessionExpired()
+        screens.toList().forEach { it.sessionExpired() }
     }
 
     /** The run threw. Told once, to whoever is up. */
     fun failed(error: Throwable) {
-        screen?.runFailed(error)
+        screens.toList().forEach { it.runFailed(error) }
     }
 
     /**
@@ -171,6 +171,6 @@ class SyncRunState {
     }
 
     private fun publish() {
-        screen?.paint(status)
+        screens.toList().forEach { it.paint(status) }
     }
 }

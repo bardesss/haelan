@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -207,6 +208,13 @@ class GlanceViewModel(app: Application, session: SessionStore.Session) : Android
         }
         val glance = ui.glance ?: return
         logSheetModel.open(glance.today, glance.log ?: return)
+    }
+
+    /** The log sheet for a page other than the dashboard: on [day], or on the person's today. */
+    fun openLogOn(day: String?) {
+        // A stored dashboard may be yesterday's: its today counts once the server has said so.
+        val today = state.value.let { ui -> ui.today.takeIf { ui.confirmed } } ?: LocalDate.now(zone.value).toString()
+        logSheetModel.openOn(day ?: today, today)
     }
 
     /** Opens [localDate], as a payload named it; [DayRequest.of] decides which read that is. */

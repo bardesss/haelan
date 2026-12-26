@@ -1,6 +1,5 @@
 package com.haelan.android.glance.ui
 
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import com.haelan.android.R
 import com.haelan.android.glance.VerdictTone
@@ -56,51 +55,5 @@ class GlanceColorsTest {
         assertEquals(colors.positive, colors.of(VerdictTone.BETTER))
         assertEquals(colors.negative, colors.of(VerdictTone.WORSE))
         assertEquals(colors.negative, colors.of(VerdictTone.OUTSIDE))
-    }
-
-    /**
-     * A dynamic scheme brings its own page tint; the glance keeps the page the sync screen has.
-     * The base stands in for a dynamic scheme: its primary and background are colours no token
-     * lookup here can produce, so a role that fell through to the base is told apart.
-     */
-    @Test
-    fun `the page is the token page and the chrome stays the base scheme`() {
-        val chrome = Color(1)
-        val wallpaperPage = Color(2)
-        val base = lightColorScheme(primary = chrome, background = wallpaperPage, surface = wallpaperPage)
-
-        val scheme = withTokenPage(base, byId)
-
-        assertEquals(Color(R.color.surface_page), scheme.background)
-        assertEquals(Color(R.color.text_primary), scheme.onBackground)
-        assertEquals(chrome, scheme.primary)
-        assertEquals(wallpaperPage, scheme.surface)
-    }
-
-    /**
-     * The glance and the sync screen take one answer, Material's. When it says no (below Android
-     * 12, or a 12 phone off its allowlist) the chrome is the token scheme the sync screen's XML
-     * theme gives, and the dynamic builder never runs: it does not exist below Android 12.
-     */
-    @Test
-    fun `a phone Material turns down gets the token chrome, and the dynamic builder is not called`() {
-        val tokens = lightColorScheme(primary = Color(1))
-        val scheme = chromeScheme(
-            dynamicAvailable = false,
-            dynamic = { throw AssertionError("the dynamic builder ran on a phone that said no") },
-            tokens = { tokens },
-        )
-        assertEquals(tokens, scheme)
-    }
-
-    @Test
-    fun `a phone Material allows gets the wallpaper chrome`() {
-        val wallpaper = lightColorScheme(primary = Color(2))
-        val scheme = chromeScheme(
-            dynamicAvailable = true,
-            dynamic = { wallpaper },
-            tokens = { throw AssertionError("the token chrome replaced the wallpaper's") },
-        )
-        assertEquals(wallpaper, scheme)
     }
 }

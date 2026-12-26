@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The colours the app opens with: a light mark on the accent, and in the dark the accent on the page. -->
+    <color name="opening">@color/accent</color>
+    <color name="on_opening">@color/surface_page</color>
+</resources>

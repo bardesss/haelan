@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark the app opens with, before its first frame. Android 12 and later show a drawable of
+     288dp there and cut it to the circle in its middle, so the mark is drawn small enough for that:
+     112dp for the 24 box, which is the size OpeningScreen goes on with. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:scaleX="4.6667"
+        android:scaleY="4.6667"
+        android:translateX="88"
+        android:translateY="88">
+        <path
+            android:pathData="M5 4v16M19 4v16"
+            android:strokeColor="@color/on_opening"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M5 12h3.9l.9 1.5 1.4-6.2 1.8 8.6 1-3.9H19"
+            android:strokeColor="@color/on_opening"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

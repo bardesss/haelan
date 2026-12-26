@@ -1,0 +1,113 @@
+package com.haelan.android.app
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.haelan.android.R
+import com.haelan.android.pages.PageKey
+import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
+import java.time.ZoneId
+import java.util.Locale
+import kotlin.reflect.KClass
+
+/**
+ * A native page. The five tabs share their routes, so a page for one of those says which [tab] it
+ * is; every other page is its [route] alone.
+ */
+class Page(
+    val route: KClass<out AppRoute>,
+    val tab: AppTab? = null,
+    val content: @Composable (AppRoute, PageContext) -> Unit,
+)
+
+/** What a page is given besides its route. */
+class PageContext(
+    /** Where a page gets its figures; [Figures] asks it. */
+    val loader: PageLoader,
+    /** Opens another page. */
+    val nav: (AppRoute) -> Unit,
+    /** The person's own today, as the server last named it; null until it has. */
+    val today: String?,
+    /** The person's zone, for a clock time. */
+    val zone: ZoneId,
+    /** The language the words are in, for a number or a date among them. */
+    val locale: Locale,
+    /** Whether the person has quick logging on: without it a page has no +. */
+    val logAllowed: Boolean,
+    /** Opens the log sheet for a day, or for today. */
+    val log: (String?) -> Unit,
+    /** The website's page for the same route. */
+    val website: @Composable () -> Unit,
+    /** The server let the session go: the person signs in again. */
+    val signedOut: () -> Unit,
+)
+
+/**
+ * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
+ * ones first and asked for again whenever the app comes back to the front. A server that does not
+ * have the page yet gets the website's page instead, which it does have.
+ */
+@Composable
+fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Composable (PageState<T>) -> Unit) {
+    key(loader, page) {
+        // Remembered, since the loader itself does not hold on to it.
+        val figures = remember { loader.open(page, parse) }
+        val state by figures.collectAsStateWithLifecycle()
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(Unit) {
+            // Opening the page has asked already.
+            var asked = true
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (!asked) loader.refresh(page)
+                asked = false
+            }
+        }
+        if (state.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { signedOut() }
+        if (state.problem == PageState.Problem.ServerTooOld) website() else content(state)
+    }
+}
+
+/** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
+val PAGES: List<Page> = emptyList()
+
+fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
+    pages.firstOrNull { it.route.isInstance(route) && (it.tab == null || it.tab == tabOf(route)) }
+
+private fun tabOf(route: AppRoute): AppTab? = when (route) {
+    is AppRoute.Tab -> route.tab
+    is AppRoute.Day -> route.tab
+    else -> null
+}
+
+/** The title above [route]'s page; null for a page that brings its own. */
+@StringRes
+internal fun titleOf(route: AppRoute): Int? = when (route) {
+    is AppRoute.Tab -> tabName(route.tab)
+    is AppRoute.Day -> tabName(route.tab)
+    is AppRoute.Workout -> R.string.frame_tab_activity
+    is AppRoute.Web, is AppRoute.Chart -> null
+    AppRoute.Health -> R.string.more_health
+    AppRoute.Weight -> R.string.more_weight
+    AppRoute.BodyAge -> R.string.more_body_age
+    AppRoute.Nutrition -> R.string.more_nutrition
+    AppRoute.Logbook -> R.string.more_logbook
+    AppRoute.Records -> R.string.more_records
+    AppRoute.PhoneSync, AppRoute.WhatToSync -> R.string.more_phone_sync
+}
+
+@StringRes
+internal fun tabName(tab: AppTab): Int = when (tab) {
+    AppTab.DASHBOARD -> R.string.frame_tab_dashboard
+    AppTab.SLEEP -> R.string.frame_tab_sleep
+    AppTab.RECOVERY -> R.string.frame_tab_recovery
+    AppTab.ACTIVITY -> R.string.frame_tab_activity
+    AppTab.MORE -> R.string.frame_tab_more
+}

@@ -147,6 +147,8 @@ android {
     // res/, without the palette being source. A plain path, because AGP 9 refuses a provider
     // here; checkTokensGenerated is what guards that it has been filled.
     sourceSets.getByName("main").res.directories.add(tokensRes.get().asFile.path)
+    // The emulator tests read the same made-up answers of a server as the JVM tests.
+    sourceSets.getByName("androidTest").assets.directories.add("src/test/resources")
 
     // Kotlin's jvmTarget follows targetCompatibility, so 17 is said once.
     compileOptions {

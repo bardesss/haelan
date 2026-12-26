@@ -2,9 +2,7 @@
 <!-- The sync screen in the glance's clothes: the same top bar as the in-app web page (a screen below
      the glance, so the back arrow and the title rather than the brand), the page in surface_page,
      the cards as the glance's DashCard draws them (the token card surface, 12dp corners, no border,
-     16dp inside), 12dp between cards and 16dp at the sides, and Material 3's own buttons and type.
-     The bar's colour is the theme's surface, which MainActivity turns into the wallpaper's on
-     Android 12 and later exactly as GlanceTheme does for the glance; nothing else here reads it. -->
+     16dp inside), 12dp between cards and 16dp at the sides, and Material 3's own buttons and type. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"

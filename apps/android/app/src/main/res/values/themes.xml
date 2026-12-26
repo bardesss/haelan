@@ -17,4 +17,9 @@
         <item name="colorOnSurfaceVariant">@color/text_secondary</item>
         <item name="colorError">@color/negative</item>
     </style>
+
+    <!-- What AppActivity opens with. It takes Theme.Haelan as soon as it runs. -->
+    <style name="Theme.Haelan.Opening">
+        <item name="android:windowBackground">@drawable/opening_window</item>
+    </style>
 </resources>

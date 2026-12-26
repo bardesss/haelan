@@ -45,28 +45,32 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:networkSecurityConfig="@xml/network_security_config">
+        <!-- The app itself. Its theme is only what Android opens it with. -->
         <activity
+            android:name=".app.AppActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Haelan.Opening" />
+
+        <!-- What the home screen's icon opens. A home screen keeps an icon by this exact name, so it
+             stays what it was when the app opened on its sign-in screen: under another name, an
+             update would leave a dead icon behind. -->
+        <activity-alias
             android:name=".LoginActivity"
-            android:exported="true">
+            android:exported="true"
+            android:targetActivity=".app.AppActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
-        <!-- The screen after sign-in. The sync screen below is reached from its top bar. -->
         <activity
-            android:name=".GlanceActivity"
+            android:name=".SignInActivity"
             android:exported="false" />
 
+        <!-- The phone's sync, opened from More and from the dashboard's top bar. -->
         <activity
             android:name=".MainActivity"
-            android:exported="false" />
-
-        <!-- The web page behind a card, signed in with the app's session. Not exported: the
-             session and the path come only from the glance. -->
-        <activity
-            android:name=".WebPageActivity"
             android:exported="false" />
 
         <!-- Required by Health Connect 1.1: without an activity answering the rationale

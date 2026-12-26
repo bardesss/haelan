@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The frame around every page: the five tabs. What the website says too is held to its text
+         by shared-words/frame.json. -->
+    <string name="frame_tab_dashboard">Dashboard</string>
+    <string name="frame_tab_sleep">Sleep</string>
+    <string name="frame_tab_recovery">Recovery</string>
+    <string name="frame_tab_activity">Activity</string>
+    <string name="frame_tab_more">More</string>
+    <string name="frame_more_with_state">More, {{state}}</string>
+</resources>

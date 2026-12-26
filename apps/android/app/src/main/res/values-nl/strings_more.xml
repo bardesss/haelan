@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Meer: zes pagina’s met hun laatste getal, en wat bij de app en de persoon hoort. Wat de
+         website ook zegt, blijft gelijk aan de tekst daar, door shared-words/more.json. -->
+    <string name="more_body_age">Lichaamsleeftijd</string>
+    <string name="more_health">Gezondheid</string>
+    <string name="more_weight">Gewicht</string>
+    <string name="more_nutrition">Voeding</string>
+    <string name="more_logbook">Logboek</string>
+    <string name="more_records">Records</string>
+    <string name="more_settings">Instellingen</string>
+    <string name="more_status">Status</string>
+    <string name="more_status_ok">alle bronnen zijn bijgewerkt</string>
+    <string name="more_status_syncing">bezig met synchroniseren</string>
+    <string name="more_status_problems_one">{{count}} probleem</string>
+    <string name="more_status_problems_other">{{count}} problemen</string>
+    <string name="more_status_none">nog niets gekoppeld</string>
+    <string name="more_sign_out">Uitloggen</string>
+    <string name="more_phone_sync">Telefoon synchroniseren</string>
+    <string name="more_health_figure">{{outside}} van {{of}}</string>
+    <string name="more_logged_today">{{count}} vandaag</string>
+</resources>

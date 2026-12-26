@@ -1,0 +1,16 @@
+{
+  "more_body_age": "sidebar.items.bodyAge",
+  "more_health": "sidebar.items.health",
+  "more_weight": "sidebar.items.weight",
+  "more_nutrition": "sidebar.items.nutrition",
+  "more_logbook": "sidebar.items.logbook",
+  "more_records": "sidebar.items.records",
+  "more_settings": "sidebar.items.settings",
+  "more_status": "status.title",
+  "more_status_ok": "status.state.ok",
+  "more_status_syncing": "status.state.syncing",
+  "more_status_problems_one": "status.state.problems_one",
+  "more_status_problems_other": "status.state.problems_other",
+  "more_status_none": "status.state.none",
+  "more_sign_out": "shell.signOut"
+}

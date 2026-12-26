@@ -37,9 +37,8 @@ import androidx.compose.ui.unit.sp
 data class CardLink(val text: String, val path: String, val pageTitle: String)
 
 /**
- * A glance card. The card is painted with the token card surface rather than the Material one:
- * the data drawn on it (a strip dot's rim, a gauge marker's ring) is ringed in that colour, and on a
- * wallpaper-tinted card the rings would show.
+ * A glance card, on the card surface the data drawn on it is ringed in (a strip dot's rim, a gauge
+ * marker's ring).
  */
 @Composable
 internal fun DashCard(

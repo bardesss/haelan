@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android draws the opening itself from these. No word fits there: the name comes with the
+         app's first frame. -->
+    <style name="Theme.Haelan.Opening">
+        <item name="android:windowSplashScreenBackground">@color/opening</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_opening</item>
+    </style>
+</resources>
