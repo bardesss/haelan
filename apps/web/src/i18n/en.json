@@ -7,6 +7,7 @@
     "working": "Signing in",
     "failed": "That username and password do not match. After 10 wrong tries, wait 15 minutes.",
     "unreachable": "haelan did not answer. Check that the server is on, then try again.",
+    "broken": "Something went wrong on the server. Try again in a moment.",
     "forgot": "Forgot your password? Whoever runs this server can set a new one.",
     "forgotLink": "Is that you?"
   },

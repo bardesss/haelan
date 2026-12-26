@@ -97,12 +97,12 @@ they are working documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2466 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2467 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a `resources`
 map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language comes from the browser's
 `navigator.language`; there is no in-app switch.
 
-Adding one is three steps: copy `en.json`, translate its 2466 keys, then import and register it beside
+Adding one is three steps: copy `en.json`, translate its 2467 keys, then import and register it beside
 `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a half-finished
 locale shows one screen carrying two languages at once.
 

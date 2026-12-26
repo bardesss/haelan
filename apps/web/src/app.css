@@ -1438,6 +1438,9 @@ button.week-bar-slot { cursor: pointer; }
 .setup-step h2 { font-size: var(--font-size-md); margin: var(--space-5) 0 var(--space-2); letter-spacing: -.01em; }
 .setup-step h2:first-of-type { margin-top: 0; }
 .setup-step > p { font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-relaxed); margin: 0 0 var(--space-4); }
+/* A line of text sits close under its title. A form or a card does not: the same room as below a
+   note. Under EntryPage's own class, so today's wizard stays as it is. */
+.entry-page > h1 + :not(p) { margin-top: var(--space-4); }
 /* EntryPage's own two lines: the step above the title and the closing line under the buttons. */
 .setup-step > .entry-step { font-size: var(--font-size-xs); color: var(--text-muted); margin: 0 0 var(--space-2); }
 .setup-step > .entry-foot { margin: var(--space-5) 0 0; }
