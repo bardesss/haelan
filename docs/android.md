@@ -30,6 +30,11 @@ opens the page behind it inside the app, already signed in. Sync, permissions an
 behind the account icon. **Sync Health API** there asks the instance to fetch your Google data now,
 for a household that connects Google as well.
 
+On a day when something stands out, a card above the others names it: a reading far from your usual, a
+new record or a change in your weight. [What each page shows](pages.md#dashboard) says when. Each row
+opens the page behind it. This needs the app 0.15.0 or later and an instance of 2.30.0 or later;
+without both, there is no such card.
+
 The overview needs an instance of 2.13.0 or later, and says so on an older one.
 
 ## One workout, whichever device sent it

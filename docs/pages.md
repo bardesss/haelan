@@ -33,6 +33,16 @@ Last night, recovery, today so far and the week, each against your usual, with a
 to step back to an earlier day. An optional **Log** button (off until you switch it on under
 **Settings -> You**) records how the day felt, what happened and a note.
 
+**Worth noting** is a line above the cards on a day when something stands out, and is absent on an
+ordinary day. It names:
+
+- a blood oxygen reading well below your usual, or a skin temperature well above or below it: more than
+  twice as far as your days usually vary
+- a clear new record, when the one it beats had stood for 30 days
+- a weigh-in that turned your weight up or down, or the first one in a week or more
+
+Each item opens the page that says more. The line says what stands out, not whether it is good or bad.
+
 ## Sleep, and a night
 
 Sleep shows time asleep, the stages and their shares, naps, the schedule with weekdays against
@@ -110,6 +120,20 @@ estimated from a phone's own readings.
 How a day felt, what happened (illness, travel, alcohol, caffeine or a kind you name yourself) and a
 note, for today or any earlier day. It draws the last 4 weeks as one picture and lists every logged
 day, with a search and a way to change it.
+
+## Sources
+
+**Settings -> Sources** has one row per device or app. haelan puts sources together when they are the
+same device under slightly different names, which happens when a watch reports through both Google and
+the phone, or when Health Connect gives a phone a new code. A row says how many days it reported and
+when last. Its name, its place in the order and whether it shows in the status panel hold for everything
+in it.
+
+The order decides which one counts when two report the same thing on the same day. Moving a row
+recalculates the days where they disagreed. Open a row to see the sources in it, and take one out when
+it does not belong there; you can put it back. Nothing of this changes what was fetched.
+
+An app, and what you typed into it by hand, stay two rows, so you can rank them apart.
 
 ## Corrections
 

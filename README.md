@@ -37,7 +37,8 @@ package, the image and the command are all `haelan`.
 ### Ten pages
 
 Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Logbook. The
-dashboard says how you slept, how recovered you are and how today is going. Every night and every
+dashboard says how you slept, how recovered you are and how today is going, and names what is worth
+noting about the day: a new record, or a skin temperature far from your usual. Every night and every
 workout has a page of its own, with its heart rate and, for a workout the phone sent, its route.
 [What each page shows](docs/pages.md) goes through them one by one.
 
@@ -52,6 +53,12 @@ that too. It describes your data and gives no medical advice.
 Everything haelan fetches is stored as it arrived, in one SQLite file, and stays there when Google
 no longer serves it. A new instance fetches the last year minute by minute and up to five years of
 daily figures, and keeps every day from then on.
+
+### One row per device
+
+A watch that reports through Google and through the phone, or a phone that got a new code from Health
+Connect, is one device in your list, not several. You put your devices in order, and when two report
+the same thing, the highest one counts.
 
 ### Corrections that change nothing underneath
 
