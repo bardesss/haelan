@@ -974,6 +974,10 @@ describe('the versioned surface, beyond the per-route table', () => {
     'DELETE /api/v1/p/:personId/sources/:sourceId/alias',
     'PUT /api/v1/p/:personId/sources/:sourceId/panel',
     'DELETE /api/v1/p/:personId/sources/:sourceId/panel',
+    'PUT /api/v1/p/:personId/sources/:sourceId/ungrouped',
+    'DELETE /api/v1/p/:personId/sources/:sourceId/ungrouped',
+    'PUT /api/v1/p/:personId/sources/:sourceId/group-panel',
+    'DELETE /api/v1/p/:personId/sources/:sourceId/group-panel',
     'PUT /api/v1/p/:personId/data-types',
     'PUT /api/v1/p/:personId/source-priority',
     'POST /api/v1/p/:personId/ingest/:dataTypeId',
@@ -1576,6 +1580,46 @@ describe('the versioned surface, beyond the per-route table', () => {
       expect(removed.statusCode).toBe(404)
       expect(removed.json()).toMatchObject({ error: { kind: 'not_found', code: 'no_such_source' } })
       expect(visibility.list('p2').get('theirs')).toBe(false)
+    })
+  })
+
+  // The four writes of a group, in one table: they answer the same way and differ in what they store.
+  describe('source group writes', () => {
+    const WRITES = [
+      ['PUT', 'ungrouped', undefined], ['DELETE', 'ungrouped', undefined],
+      ['PUT', 'group-panel', { visible: true }], ['DELETE', 'group-panel', undefined],
+    ] as const
+
+    it.each(WRITES)('%s %s stays with the session\'s own person', async (method, what, payload) => {
+      harness = await withServer()
+      const token = await harness.signIn()
+      await harness.addPerson({ id: 'p2', displayName: 'Someone else', username: 'other' })
+      seedSource(harness, 'p1', 'mine')
+      seedSource(harness, 'p2', 'theirs')
+      const { sourceGroups, sourceVisibility } = harness.app.haelan.instance
+      sourceGroups.takeOut({ personId: 'p2', sourceId: 'theirs', nowMs: 1 })
+      sourceVisibility.put({ personId: 'p2', sourceId: 'theirs', visible: false, nowMs: 1 })
+      const stored = () => [
+        [...sourceGroups.takenOut('p1')], [...sourceVisibility.list('p1')],
+        [...sourceGroups.takenOut('p2')], [...sourceVisibility.list('p2')],
+      ]
+      const before = stored()
+      const { app } = harness
+      const send = async (path: string, signedIn = true) => {
+        const response = await app.inject({
+          method, url: `/api/v1/p/${path}/${what}`,
+          headers: signedIn ? { authorization: `Bearer ${token}`, ...ORIGIN } : {},
+          ...(payload === undefined ? {} : { payload }),
+        })
+        return [response.statusCode, response.json().error?.code]
+      }
+
+      expect(await send('p1/sources/mine', false)).toEqual([401, 'no_session'])
+      expect(await send('p2/sources/theirs')).toEqual([403, 'not_your_person'])
+      expect(await send('p1/sources/theirs')).toEqual([404, 'no_such_source'])
+      expect(await send('p1/sources/nowhere')).toEqual([404, 'no_such_source'])
+      expect(stored()).toEqual(before)
+      expect(await send('p1/sources/mine')).toEqual([200, undefined])
     })
   })
 

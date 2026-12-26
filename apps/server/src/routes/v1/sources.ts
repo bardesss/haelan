@@ -1,5 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
-import { getSource, readSourceActivity, localDateInZone, effectiveTimezone, ConfigError, DEFAULT_LIST, fallbackOrder } from '@haelan/core'
+import {
+  ConfigError, DEFAULT_LIST, effectiveTimezone, fallbackOrder, getSource, groupSources, localDateInZone,
+  readReportingDates, readSourceActivity, shownByDefault,
+} from '@haelan/core'
+import type { NamedSource, SourceActivity, SourceGroup } from '@haelan/core'
 import { errorBody, statusFor } from '../../api/envelope.ts'
 import { sendHashed } from './shared.ts'
 
@@ -21,29 +25,38 @@ export function registerSourceRoutes(app: FastifyInstance): void {
 
   app.get<{ Params: PersonParams, Querystring: { activity?: string } }>('/p/:personId/sources', async (request, reply) => {
     const { personId } = request.params
+    const person = app.haelan.stores.people.get(personId)
+    const named = aliases().listNamed(personId, person?.timezone)
+    const groups = groupSources(
+      named.map((source) => ({
+        ...source, firstSeenDate: localDateInZone(source.createdAtMs, person?.timezone ?? 'UTC'),
+      })),
+      priorityBodyFor(app, personId, named).order.map((entry) => entry.sourceId),
+      app.haelan.instance.sourceGroups.takenOut(personId),
+    )
     // Opt in, because this listing is not only the settings card's. useSourceNames backs
     // ControlRow and IntradayHeartRate too, so every page in the app hits this route for the
     // names alone - and computing staleness measured 19-60ms against a real archive, growing
     // with the daily row count and the number of people. One caller shows it; one caller asks.
     if (request.query.activity !== '1') {
-      return sendHashed(reply, request, { items: aliases().listNamed(personId) })
+      return sendHashed(reply, request, { items: named, groups })
     }
     // Composed here rather than inside the store: a name is stored state and an activity is
     // computed from `daily`, and NamedSource is shared with M4's tools, which want neither.
     //
     // Today is the person's own civil date, not the server's: a source is judged against the
     // household's day, which is the same reason every derived row is keyed by a local date.
-    const person = app.haelan.stores.people.get(personId)
     // The effective zone (the phone's when it leads), as the glance reads today.
     const today = localDateInZone(app.haelan.now(), person === null ? 'UTC' : effectiveTimezone(person))
+    const dates = readReportingDates(app.haelan.instance.db, personId)
     const activity = new Map(
-      readSourceActivity(app.haelan.instance.db, personId, { today }).map((a) => [a.sourceId, a]),
+      readSourceActivity(app.haelan.instance.db, personId, { today, dates }).map((a) => [a.sourceId, a]),
     )
     // Read once per request, like activity above: the status panel's own choice per source,
     // folded into this same listing so the settings card can show the panel's current state
     // without a second round trip.
     const choices = app.haelan.instance.sourceVisibility.list(personId)
-    const items = aliases().listNamed(personId, person?.timezone).map((source) => {
+    const items = named.map((source) => {
       // A source with no daily row at all is not left out and not crashed on: it is reported as
       // having never reported, which is a real state - the archive measured had a source row
       // with no rows behind it.
@@ -62,7 +75,10 @@ export function registerSourceRoutes(app: FastifyInstance): void {
         panelChoice: choices.get(source.id) ?? null,
       }
     })
-    return sendHashed(reply, request, { items })
+    return sendHashed(reply, request, {
+      items,
+      groups: groups.map((group) => withActivity(group, { named, dates, activity, choices, today })),
+    })
   })
 
   app.put<{ Params: SourceParams, Body: AliasBody }>('/p/:personId/sources/:sourceId/alias', async (request, reply) => {
@@ -111,6 +127,42 @@ export function registerSourceRoutes(app: FastifyInstance): void {
     const { personId, sourceId } = request.params
     if (!getSource(app.haelan.instance.db, personId, sourceId)) return notThere(reply, sourceId)
     app.haelan.instance.sourceVisibility.clear({ personId, sourceId })
+    return reply.send({ visible: null })
+  })
+
+  /**
+   * What a person says about a group: this source is not one of it, and one panel choice for all of
+   * it. A group is named by any of its sources, because its own key is built from a device's name.
+   */
+  app.put<{ Params: SourceParams }>('/p/:personId/sources/:sourceId/ungrouped', async (request, reply) => {
+    const { personId, sourceId } = request.params
+    if (!getSource(app.haelan.instance.db, personId, sourceId)) return notThere(reply, sourceId)
+    app.haelan.instance.sourceGroups.takeOut({ personId, sourceId, nowMs: app.haelan.now() })
+    return reply.send({ ungrouped: true })
+  })
+
+  app.delete<{ Params: SourceParams }>('/p/:personId/sources/:sourceId/ungrouped', async (request, reply) => {
+    const { personId, sourceId } = request.params
+    if (!getSource(app.haelan.instance.db, personId, sourceId)) return notThere(reply, sourceId)
+    app.haelan.instance.sourceGroups.putBack({ personId, sourceId })
+    return reply.send({ ungrouped: false })
+  })
+
+  app.put<{ Params: SourceParams, Body: PanelBody }>('/p/:personId/sources/:sourceId/group-panel', async (request, reply) => {
+    const { personId, sourceId } = request.params
+    const { visible } = request.body ?? {}
+    if (typeof visible !== 'boolean') {
+      return reply.code(statusFor('config')).send(errorBody('config', 'config', 'visible must be true or false'))
+    }
+    if (!getSource(app.haelan.instance.db, personId, sourceId)) return notThere(reply, sourceId)
+    app.haelan.instance.sourceGroups.setPanel({ personId, sourceId, visible, nowMs: app.haelan.now() })
+    return reply.send({ visible })
+  })
+
+  app.delete<{ Params: SourceParams }>('/p/:personId/sources/:sourceId/group-panel', async (request, reply) => {
+    const { personId, sourceId } = request.params
+    if (!getSource(app.haelan.instance.db, personId, sourceId)) return notThere(reply, sourceId)
+    app.haelan.instance.sourceGroups.setPanel({ personId, sourceId, visible: null, nowMs: app.haelan.now() })
     return reply.send({ visible: null })
   })
 
@@ -177,14 +229,16 @@ export function registerSourceRoutes(app: FastifyInstance): void {
  * `aliases()`, for the same reason `currentName` is written that way: nothing about assembling
  * this body needs registerSourceRoutes's local scope.
  */
-function priorityBodyFor(app: FastifyInstance, personId: string) {
+function priorityBodyFor(
+  app: FastifyInstance, personId: string,
+  named: readonly NamedSource[] = app.haelan.instance.sourceAliases.listNamed(personId),
+) {
   const stored = app.haelan.instance.sourcePriority.lists(personId)
     .find((list) => list.metric === DEFAULT_LIST)
   const configuredIds = stored?.sourceIds ?? []
   // fallbackOrder wants only id and kind; listNamed's rows carry both plus the display fields the
-  // alias routes above already need, so this reuses that call instead of opening a second,
-  // narrower query onto the sources table.
-  const rest = fallbackOrder(app.haelan.instance.sourceAliases.listNamed(personId))
+  // listing already needs, so a caller that has them hands them over instead of reading them again.
+  const rest = fallbackOrder(named)
     .filter((id) => !configuredIds.includes(id))
   return {
     configured: stored !== undefined,
@@ -192,6 +246,35 @@ function priorityBodyFor(app: FastifyInstance, personId: string) {
       ...configuredIds.map((sourceId) => ({ sourceId, configured: true })),
       ...rest.map((sourceId) => ({ sourceId, configured: false })),
     ],
+  }
+}
+
+/**
+ * How a group stands: over all its sources, as if they were one. A day two of them reported on is
+ * one day. Once none is live, the verdict is that of the source that reported last.
+ */
+function withActivity(group: SourceGroup, known: {
+  named: readonly NamedSource[]
+  dates: ReadonlyMap<string, readonly string[]>
+  activity: ReadonlyMap<string, SourceActivity>
+  choices: ReadonlyMap<string, boolean>
+  today: string
+}) {
+  const { sourceIds } = group
+  const lastOf = (id: string): string => known.activity.get(id)?.lastReportedDate ?? ''
+  // The highest on a tie, and when none ever reported.
+  const latest = sourceIds.reduce((best, id) => (lastOf(id) > lastOf(best) ? id : best))
+  const aliased = sourceIds.find((id) => known.named.some((source) => source.id === id && source.alias !== null))
+  const shows = (id: string): boolean => known.choices.get(id) ?? shownByDefault(lastOf(id) || null, known.today)
+  return {
+    ...group,
+    reportingDates: new Set(sourceIds.flatMap((id) => known.dates.get(id) ?? [])).size,
+    lastReportedDate: lastOf(latest) || null,
+    status: known.activity.get(latest)?.status ?? 'unjudged',
+    reportingNow: sourceIds.some((id) => known.activity.get(id)?.reportingNow === true),
+    panelChoice: sourceIds.some((id) => known.choices.has(id)) ? sourceIds.some(shows) : null,
+    // Where a new name is written: over the one that is shown, or on the source in use.
+    nameSourceId: aliased ?? latest,
   }
 }
 

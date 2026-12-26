@@ -75,9 +75,8 @@ export interface SourceActivity extends SourceCadence {
   routineMetrics: string[]
 }
 
-export function readSourceActivity(
-  db: DbOrTx, personId: string, input: { today: string },
-): SourceActivity[] {
+/** The local dates each source reported on, oldest first. A source with no daily row is not in it. */
+export function readReportingDates(db: DbOrTx, personId: string): Map<string, string[]> {
   // 'merged' and 'provider' are written by derivation itself rather than by a device, so they
   // cannot go stale and reporting them as sources would be a category error.
   const rows = db.all<{ source: string, localDate: string }>(sql`
@@ -91,6 +90,14 @@ export function readSourceActivity(
     if (dates) dates.push(row.localDate)
     else bySource.set(row.source, [row.localDate])
   }
+  return bySource
+}
+
+/** `dates` is for a caller that needs them as well, so the read behind them is done once. */
+export function readSourceActivity(
+  db: DbOrTx, personId: string, input: { today: string, dates?: ReadonlyMap<string, readonly string[]> },
+): SourceActivity[] {
+  const bySource = input.dates ?? readReportingDates(db, personId)
 
   const activities: SourceActivity[] = [...bySource].map(([sourceId, dates]) => ({
     sourceId, ...cadenceOf(dates, input.today), continuedElsewhere: false, routineMetrics: [],
