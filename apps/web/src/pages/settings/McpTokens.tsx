@@ -5,6 +5,7 @@ import { useSession } from '../../auth/session.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { RowActions } from '../../components/SettingRow.js'
+import { CopyField } from '../../setup/CopyField.js'
 import { mcpTokenWorks, useMcpCalls, useMcpTokens, useCreateMcpToken, useRevokeMcpToken } from '../../data/useMcpTokens.js'
 import type { McpCallRow, McpTokenRow, MintedToken } from '../../data/useMcpTokens.js'
 
@@ -149,24 +150,8 @@ export function McpTokens() {
               a member who copies only the secret and skips the address has nowhere to send it. */}
           {endpoint === ''
             ? <p className="field-hint">{t('settings.mcp.endpointUnset')}</p>
-            : (
-              <div className="copy-field">
-                <span className="label">{t('settings.mcp.endpoint')}</span>
-                <code className="copy-value">{endpoint}</code>
-                <button type="button" className="button"
-                  onClick={() => { void navigator.clipboard.writeText(endpoint) }}>
-                  {t('setup.copyField.copy')}
-                </button>
-              </div>
-            )}
-          <div className="copy-field">
-            <span className="label">{t('settings.mcp.secretTitle')}</span>
-            <code className="copy-value">{justMinted.secret}</code>
-            <button type="button" className="button"
-              onClick={() => { void navigator.clipboard.writeText(justMinted.secret) }}>
-              {t('setup.copyField.copy')}
-            </button>
-          </div>
+            : <CopyField label={t('settings.mcp.endpoint')} value={endpoint} />}
+          <CopyField label={t('settings.mcp.secretTitle')} value={justMinted.secret} />
           <p className="field-hint">{t('settings.mcp.secretHint')}</p>
           <div className="form-actions">
             <button type="button" className="button"
