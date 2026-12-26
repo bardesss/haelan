@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.style.Hyphens
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.glance.CalendarDay
 import com.haelan.android.glance.CalendarMonth
@@ -178,8 +177,7 @@ class LargeLettersTest : DrawnScreen() {
             for (line in 1 until layout.lineCount) {
                 val start = layout.getLineStart(line)
                 val broken = drawn.text.getOrNull(start - 1)?.isLetterOrDigit() == true && drawn.text.getOrNull(start)?.isLetterOrDigit() == true
-                val hyphens = layout.layoutInput.style.hyphens == Hyphens.Auto
-                if (broken && !hyphens) add("\"${drawn.text}\" breaks before \"${drawn.text.substring(start)}\"")
+                if (broken) add("\"${drawn.text}\" breaks before \"${drawn.text.substring(start)}\"")
             }
             // Not hasVisualOverflow, which also counts the part of a pixel a width is rounded by.
             val short = layout.multiParagraph.height > layout.size.height + 1

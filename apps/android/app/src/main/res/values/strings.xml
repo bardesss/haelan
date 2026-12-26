@@ -199,6 +199,8 @@
     <string name="glance_recovery_title">Recovery</string>
     <string name="glance_recovery_index">Recovery index</string>
     <string name="glance_recovery_rhr">Resting HR</string>
+    <!-- The same words with soft hyphens, for letters too large for a whole word under the gauge. -->
+    <string name="glance_recovery_rhr_syllables">Rest\u00ADing HR</string>
     <string name="glance_recovery_hrv">HRV</string>
     <string name="glance_recovery_respiratory">Breathing rate {{value}}, above your usual</string>
     <string name="glance_recovery_unscored">Not enough readings to score yet.</string>

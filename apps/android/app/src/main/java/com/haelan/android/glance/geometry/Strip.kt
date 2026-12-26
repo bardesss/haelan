@@ -103,6 +103,18 @@ fun stripLayout(days: List<GlanceStripDay>, baseline: GlanceBaseline?, width: Fl
     return StripLayout(dots, lines, bands, labels)
 }
 
+/**
+ * The heights of a strip's two labels ([lowY] under [highY], y down) moved apart until they are
+ * [apart], and no further out than keeps both within [top] and [bottom]: a usual narrower than two
+ * lines of large letters would write its edges over each other.
+ */
+fun labelsApart(lowY: Float, highY: Float, apart: Float, top: Float, bottom: Float): Pair<Float, Float> {
+    val short = apart - (lowY - highY)
+    if (short <= 0) return lowY to highY
+    val high = (highY - short / 2).coerceIn(top, maxOf(top, bottom - apart))
+    return high + apart to high
+}
+
 /** Whether a strip is drawn at all: two days with a value make a shape, one dot does not. The cards leave it out otherwise, caption and all. */
 fun showsStrip(days: List<GlanceStripDay>): Boolean = days.count { it.value != null } >= 2
 

@@ -12,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -20,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.glance.GlanceDay
@@ -139,6 +142,53 @@ private fun TodayLineText(line: TodayLine) {
 }
 
 /**
+ * A workout's type, its duration and, last, its figures at the far end, on one line. A long type or
+ * large letters can leave the last ones no room for a whole word: then each takes a line of its own
+ * as it no longer fits beside the one before it.
+ */
+@Composable
+private fun WorkoutHead(content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gap = 8.dp.roundToPx()
+        val wide = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val figures = measurables.getOrNull(2)
+        val room = width - wide[0] - gap - wide[1] - gap
+        val oneLine = when {
+            figures == null -> room + gap >= 0
+            room < figures.minIntrinsicWidth(Constraints.Infinity) -> false
+            // Larger letters: nor down the row in a narrow column, when a line of their own is shorter.
+            fontScale > 1f -> figures.minIntrinsicHeight(room) <= measurables[0].minIntrinsicHeight(width) + figures.minIntrinsicHeight(width)
+            else -> true
+        }
+        val placed = mutableListOf<Triple<Placeable, Int, Int>>()
+        val height: Int
+        if (oneLine) {
+            val parts = measurables.mapIndexed { i, part -> part.measure(Constraints(maxWidth = if (i < 2) width else room)) }
+            height = parts.maxOf { it.height }
+            val starts = listOf(0, parts[0].width + gap, width - parts.last().width)
+            parts.forEachIndexed { i, part -> placed += Triple(part, starts[i], Alignment.CenterVertically.align(part.height, height)) }
+        } else {
+            var x = 0
+            var top = 0
+            var bottom = 0
+            measurables.forEachIndexed { i, measurable ->
+                val part = measurable.measure(Constraints(maxWidth = width))
+                if (x > 0 && x + wide[i] > width) {
+                    x = 0
+                    top = bottom
+                }
+                placed += Triple(part, x, top)
+                x += part.width + gap
+                bottom = maxOf(bottom, top + part.height)
+            }
+            height = bottom
+        }
+        layout(width, height) { placed.forEach { (part, x, y) -> part.placeRelative(x, y) } }
+    }
+}
+
+/**
  * One workout, the Activity list's row: type and duration, calories and heart rate, then distance,
  * pace and climb, each only when recorded. The whole row opens the workout's page; an excluded one
  * stays listed, struck through, with why.
@@ -153,7 +203,7 @@ private fun WorkoutRow(session: WorkoutSession, text: CardText, onOpenPage: (pat
             .clickable(role = Role.Button) { onOpenPage("/activity/${Uri.encode(session.id)}", line.type) }
             .padding(vertical = 6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WorkoutHead {
             Text(
                 line.type,
                 style = MaterialTheme.typography.bodyMedium,
@@ -166,7 +216,6 @@ private fun WorkoutRow(session: WorkoutSession, text: CardText, onOpenPage: (pat
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMuted,
-                    modifier = Modifier.weight(1f),
                     textAlign = TextAlign.End,
                 )
             }

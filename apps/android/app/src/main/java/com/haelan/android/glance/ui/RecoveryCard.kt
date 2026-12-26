@@ -10,8 +10,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.glance.GlanceRecovery
@@ -52,12 +58,14 @@ internal fun RecoveryCard(
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val sizes = dialSizes(maxWidth.value)
+            val gaugeRoom = maxWidth * sizes.gaugeShare
+            val ringRoom = maxWidth * sizes.ringShare
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                GaugeDial(GaugeKind.RESTING_HEART_RATE, recovery, today, finished, text, sizes.gauge, Modifier.weight(sizes.gaugeShare))
-                Dial(stringResource(R.string.glance_recovery_score), null, Modifier.weight(sizes.ringShare)) {
+                GaugeDial(GaugeKind.RESTING_HEART_RATE, recovery, today, finished, text, sizes.gauge, gaugeRoom, Modifier.weight(sizes.gaugeShare))
+                Dial(stringResource(R.string.glance_recovery_score), null, ringRoom, Modifier.weight(sizes.ringShare)) {
                     ScoreRing(index.value, stringResource(R.string.glance_recovery_not_scored), words.ringDescription(recovery), size = sizes.ring.dp)
                 }
-                GaugeDial(GaugeKind.HRV, recovery, today, finished, text, sizes.gauge, Modifier.weight(sizes.gaugeShare))
+                GaugeDial(GaugeKind.HRV, recovery, today, finished, text, sizes.gauge, gaugeRoom, Modifier.weight(sizes.gaugeShare))
             }
         }
         if (wide && showsStrip(index.strip)) {
@@ -87,12 +95,29 @@ internal fun RecoveryCard(
     }
 }
 
-/** A dial and its label under it, with the as-of line when there is one. */
+/**
+ * A dial and its label under it, with the as-of line when there is one. A label with a word wider
+ * than the [room] a dial has, as large letters make it, is drawn as [syllables]: the same word with
+ * soft hyphens in it, since not every Android knows where a Dutch word may be broken.
+ */
 @Composable
-private fun Dial(label: String, extra: String?, modifier: Modifier, content: @Composable () -> Unit) {
+private fun Dial(
+    label: String,
+    extra: String?,
+    room: Dp,
+    modifier: Modifier,
+    syllables: String = label,
+    content: @Composable () -> Unit,
+) {
+    val longestWord = rememberTextMeasurer().measure(label.uppercase(), cardLabelStyle()).multiParagraph.intrinsics.minIntrinsicWidth
+    val broken = longestWord > with(LocalDensity.current) { room.toPx() }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         content()
-        CardLabel(label, textAlign = TextAlign.Center)
+        if (broken) {
+            CardLabel(syllables, Modifier.semantics { contentDescription = label }, TextAlign.Center, Hyphens.Auto)
+        } else {
+            CardLabel(label, textAlign = TextAlign.Center)
+        }
         if (extra != null) {
             Text(extra, style = MaterialTheme.typography.labelSmall, color = LocalGlanceColors.current.textFaint, textAlign = TextAlign.Center)
         }
@@ -108,12 +133,14 @@ private fun GaugeDial(
     finished: Boolean,
     text: CardText,
     size: Float,
+    room: Dp,
     modifier: Modifier,
 ) {
     val dial = text.words.gaugeDial(kind, recovery, today, finished)
+    val syllables = stringResource(if (kind == GaugeKind.HRV) R.string.glance_recovery_hrv else R.string.glance_recovery_rhr_syllables)
     if (dial == null) {
         val name = stringResource(if (kind == GaugeKind.HRV) R.string.glance_recovery_hrv else R.string.glance_recovery_rhr)
-        Dial(name, null, modifier) {
+        Dial(name, null, room, modifier, syllables) {
             Text(
                 stringResource(if (finished) R.string.glance_no_reading_finished else R.string.glance_no_reading),
                 style = MaterialTheme.typography.bodySmall,
@@ -123,7 +150,7 @@ private fun GaugeDial(
         }
         return
     }
-    Dial(dial.name, dial.asOf, modifier) {
+    Dial(dial.name, dial.asOf, room, modifier, syllables) {
         Gauge(dial.value, dial.baseline, dial.standing, dial.unit, dial.description, size = size.dp)
     }
 }

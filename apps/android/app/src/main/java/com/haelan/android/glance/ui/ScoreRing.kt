@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haelan.android.glance.geometry.ringSweep
@@ -30,7 +32,7 @@ internal fun ScoreRing(value: Double?, emptyText: String, description: String, m
     val colors = LocalGlanceColors.current
     val measurer = rememberTextMeasurer()
     val valueStyle = MaterialTheme.typography.headlineSmall.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold)
-    val emptyStyle = MaterialTheme.typography.labelSmall.copy(color = colors.textMuted, fontWeight = FontWeight.Medium)
+    val emptyStyle = MaterialTheme.typography.labelSmall.copy(color = colors.textMuted, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     val sweep = ringSweep(value)
     Canvas(modifier.size(size).clearAndSetSemantics { contentDescription = description }) {
         val w = this.size.width
@@ -45,7 +47,9 @@ internal fun ScoreRing(value: Double?, emptyText: String, description: String, m
                 style = Stroke(stroke, cap = StrokeCap.Round),
             )
         }
-        val label = if (value == null) measurer.measure(emptyText, emptyStyle) else measurer.measure(value.roundToLong().toString(), valueStyle)
+        // Inside the ring, over two lines when large letters need them.
+        val room = Constraints(maxWidth = ((r - stroke / 2) * 1.7f).toInt())
+        val label = if (value == null) measurer.measure(emptyText, emptyStyle, constraints = room) else measurer.measure(value.roundToLong().toString(), valueStyle)
         drawText(label, topLeft = Offset(center.x - label.size.width / 2f, center.y - label.size.height / 2f))
     }
 }

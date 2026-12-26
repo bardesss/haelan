@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haelan.android.R
 import com.haelan.android.glance.CalendarUiState
 import com.haelan.android.glance.format.GlanceFormat
@@ -95,7 +100,8 @@ fun CalendarSheet(
     val title = stringResource(R.string.glance_day_nav_calendar)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            // With large letters a month and its legend are taller than a phone.
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -304,12 +310,14 @@ private fun LegendRow(litFirst: Boolean, name: String, keys: List<Pair<DotLook, 
             name,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(LEGEND_NAME_WIDTH.dp),
+            modifier = Modifier.width(with(LocalDensity.current) { LEGEND_NAME_WIDTH.sp.toDp() }),
         )
-        keys.forEach { (look, word) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Dot(look, size = 9)
-                Text(word, style = MaterialTheme.typography.labelSmall, color = muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            keys.forEach { (look, word) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Dot(look, size = 9)
+                    Text(word, style = MaterialTheme.typography.labelSmall, color = muted)
+                }
             }
         }
     }
@@ -324,5 +332,5 @@ private const val BELOW_ALPHA = 0.35f
 /** The web's `color-mix(surface-page 45%, accent)` for an unjudged dot on the chosen day. */
 private const val UNJUDGED_ON_ACCENT = 0.45f
 
-/** The legend's names in one column, so the two rows' keys line up as the web's subgrid has them. */
+/** The legend's names in one column, so the two rows' keys line up as the web's subgrid has them; in sp, to grow with them. */
 private const val LEGEND_NAME_WIDTH = 56
