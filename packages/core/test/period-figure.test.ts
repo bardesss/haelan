@@ -203,6 +203,39 @@ describe('periodFigureOf', () => {
     expect(first.band!.center).toBeCloseTo(monday.reduce((s, d) => s + ramp(d), 0) / monday.length)
     expect(first.band!.thin).toBe(false)
   })
+  it('judges the oldest rolling week, a short one, against the twelve weeks before the seven days that end on its last day', () => {
+    const ramp = (d: string) => 1000 + (Date.parse(`${d}T00:00:00Z`) - Date.parse('2025-01-01T00:00:00Z')) / 86_400_000
+    const values = fill('2025-01-01', '2026-09-06', ramp)
+    const f = periodFigureOf({ ...base, range: '90days', anchor: '2026-09-06', lastDay: '2026-09-06', values, dailyBands: new Map() })
+    expect(f.weekly).toHaveLength(13)
+    const first = f.weekly![0]!
+    expect([first.from, first.to, first.days]).toEqual(['2026-06-09', '2026-06-14', 6])
+    const before = datesIn({ from: '2026-03-16', to: '2026-06-07' })
+    expect(before).toHaveLength(84)
+    expect(first.band!.center).toBeCloseTo(before.reduce((s, d) => s + ramp(d), 0) / 84)
+    expect(first.band!.thin).toBe(false)
+  })
+  it('averages the thirty days back from the anchor, where the month has six of them', () => {
+    const values = fill('2025-08-01', '2026-09-06', (d) => (d >= '2026-08-08' ? 1000 : 500))
+    const rolling = { ...base, range: '30days' as const, anchor: '2026-09-06', values, dailyBands: new Map() }
+    const f = periodFigureOf({ ...rolling, lastDay: '2026-09-06' })
+    expect(f).toMatchObject({ value: 1000, days: 30, total: 30_000, standing: 'above', judged: 'better', weekly: null })
+    expect(f.usual).toMatchObject({ center: 500, periods: 12, window: { unit: '30days', count: 12, from: '2025-08-13', to: '2026-08-07' } })
+    expect(periodFigureOf({ ...rolling, range: 'month', lastDay: '2026-09-06' }).days).toBe(6)
+    expect(periodFigureOf({ ...rolling, lastDay: '2026-09-05' }).days).toBe(29)
+  })
+  it('does not judge a rolling window on fewer than three days, finished or not', () => {
+    const values = new Map([['2026-09-05', 9000], ['2026-09-06', 9500]])
+    for (const lastDay of ['2026-09-06', '2026-10-01']) {
+      const f = periodFigureOf({ ...base, range: '12months', anchor: '2026-09-06', lastDay, values, dailyBands: new Map() })
+      expect(f).toMatchObject({ days: 2, usual: null, standing: null, judged: null, totalStanding: null, reason: 'too-few-days' })
+    }
+    // Also with a usual to judge it by, which a finished calendar month is judged on.
+    const sparse = new Map([...history, ['2026-09-05', 20_000], ['2026-09-06', 20_000]])
+    const f = periodFigureOf({ ...base, range: '7days', anchor: '2026-09-07', lastDay: '2026-09-07', values: sparse, dailyBands: new Map() })
+    expect(f.usual!.thin).toBe(false)
+    expect(f).toMatchObject({ days: 2, standing: null, reason: 'too-few-days' })
+  })
   it('per period scales value and usual to the whole period, a running one included, but not the total', () => {
     // One a fortnight: the 1st and the 15th of every month.
     const values = fill('2025-01-01', '2026-09-30', (d) => (d.endsWith('-01') || d.endsWith('-15') ? 1 : 0))

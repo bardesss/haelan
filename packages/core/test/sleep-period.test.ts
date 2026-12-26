@@ -191,10 +191,10 @@ describe('readSleepPeriod', () => {
   })
 
   it('sends a week without a night as null, not as a balanced week', () => {
-    expect(balanceWeeks(['2026-08-01', '2026-08-02', '2026-08-03'], [null, null, 5])).toEqual([
+    expect(balanceWeeks(['2026-08-01', '2026-08-02', '2026-08-03'], [null, null, 5], '3months')).toEqual([
       { from: '2026-08-01', to: '2026-08-02', value: null }, { from: '2026-08-03', to: '2026-08-03', value: 5 },
     ])
-    expect(balanceWeeks([], [])).toEqual([])
+    expect(balanceWeeks([], [], '3months')).toEqual([])
   })
 
   it('summarises the nights a month at a time, newest first', () => {

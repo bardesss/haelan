@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { highOf, macroSharesOf } from '@haelan/core'
+import { drawnByWeeks, highOf, macroSharesOf } from '@haelan/core'
 import type { NutritionDay, NutritionPeriod, PeriodFigure, PeriodRange } from '@haelan/core'
 import { periodQuery, roundChange, roundedOrNull, roundPeriodFigure, sourceOf, trimFigures } from './period.ts'
 import type { PeriodQuery } from './period.ts'
@@ -60,10 +60,10 @@ export function roundNutritionPeriod(p: NutritionPeriod): NutritionPeriod {
 
 /**
  * Drops the strips the page never draws, as trimForWire does for its siblings: a nutrient is a line
- * of text on every range, and on three months and a year all but the calories are drawn by week.
+ * of text on every range, and on the ranges drawn by weeks all but the calories are drawn by week.
  */
 export function trimNutritionPeriod(p: NutritionPeriod, range: PeriodRange): NutritionPeriod {
-  const byWeek = range === '3months' || range === 'year'
+  const byWeek = drawnByWeeks(range)
   const withoutDays = <V>(section: V): V => (byWeek ? trimFigures(section, (f: PeriodFigure) => ({ ...f, daily: [] })) as V : section)
   return {
     ...p,

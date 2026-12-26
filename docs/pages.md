@@ -27,6 +27,24 @@ period's average, or its total where a sum means something, set against its usua
 words: how many days were usual, lower or higher, the longest night or busiest day, and the change
 against the period before. On three months and a year the charts draw one point per week.
 
+The website's periods are calendar ones. The same server routes (`/api/v1/p/<person>/<page>/period`, for
+these pages, Weight and Nutrition) also answer periods that count back from a day, for a client that asks:
+
+| `range` | Days | Compared with |
+|---|---|---|
+| `week` | Monday to Sunday around `anchor` | the 12 weeks before |
+| `month` | the month of `anchor` | the 12 months before |
+| `3months` | the month of `anchor` and the two before it | the 4 quarters before |
+| `year` | the year of `anchor` | the previous year's 4 quarters |
+| `7days`, `30days` | that many days, `anchor` the last | the 12 windows of that length before |
+| `90days` | 90 days, `anchor` the last | the 4 windows of 90 days before |
+| `12months` | 12 months, `anchor` the last day | the 4 windows of 90 days before |
+
+A window with fewer than three days of data gets no verdict, except on Weight, which has its own rule for
+too few weigh-ins. Weeks in `90days` and `12months` are counted
+back from the last day that counts, so the oldest can be short. Weight gives no usual for `year` and
+`12months`.
+
 ## Dashboard
 
 Last night, recovery, today so far and the week, each against your usual, with arrows and a calendar

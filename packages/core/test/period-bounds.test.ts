@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { periodBounds, stepPeriod, earlierBlocks, weeksIn, yearEarlierDate, daysIn, datesIn } from '../src/query/periodBounds.ts'
+import {
+  PERIOD_RANGES, periodBounds, stepPeriod, earlierBlocks, weeksIn, yearEarlierDate, daysIn, datesIn, drawnByWeeks, isRolling,
+} from '../src/query/periodBounds.ts'
+import { shiftLocalDate } from '../src/derive/localDay.ts'
 
 describe('periodBounds', () => {
   it('week runs Monday to Sunday, a Sunday belonging to the week before it', () => {
@@ -64,12 +67,76 @@ describe('earlierBlocks', () => {
 
 describe('weeksIn', () => {
   it('clips the first and last week to the span', () => {
-    expect(weeksIn({ from: '2026-09-01', to: '2026-09-09' })).toEqual([
+    expect(weeksIn({ from: '2026-09-01', to: '2026-09-09' }, 'month')).toEqual([
       { from: '2026-09-01', to: '2026-09-06' }, { from: '2026-09-07', to: '2026-09-09' },
     ])
   })
   it('a span of one whole week is one block', () => {
-    expect(weeksIn({ from: '2026-09-28', to: '2026-10-04' })).toEqual([{ from: '2026-09-28', to: '2026-10-04' }])
+    expect(weeksIn({ from: '2026-09-28', to: '2026-10-04' }, 'week')).toEqual([{ from: '2026-09-28', to: '2026-10-04' }])
+  })
+})
+
+describe('rolling ranges', () => {
+  it.each([
+    ['7days', '2026-09-06', '2026-08-31', '2026-09-06'],
+    ['30days', '2026-09-06', '2026-08-08', '2026-09-06'],
+    ['90days', '2026-09-06', '2026-06-09', '2026-09-06'],
+    ['12months', '2026-09-06', '2025-09-07', '2026-09-06'],
+    ['12months', '2028-02-29', '2027-03-01', '2028-02-29'],
+  ] as const)('%s ending %s', (range, anchor, from, to) => {
+    expect(periodBounds(range, anchor)).toEqual({ from, to })
+  })
+  it('steps back one whole window, so no day is shown twice or skipped', () => {
+    for (const range of ['7days', '30days', '90days', '12months'] as const) {
+      for (const anchor of ['2026-09-06', '2028-02-29', '2029-02-28']) {
+        const now = periodBounds(range, anchor)
+        expect(periodBounds(range, stepPeriod(range, anchor, -1)).to, `${range} ${anchor}`).toBe(shiftLocalDate(now.from, -1))
+      }
+    }
+    expect(stepPeriod('12months', '2026-09-06', -1)).toBe('2025-09-06')
+  })
+  it('steps forward as far as it steps back', () => {
+    for (const range of ['7days', '30days', '90days', '12months'] as const) {
+      expect(stepPeriod(range, stepPeriod(range, '2026-09-06', -1), 1), range).toBe('2026-09-06')
+    }
+  })
+  it('judges 30 days against the twelve windows before it, back to back', () => {
+    const { unit, blocks } = earlierBlocks('30days', periodBounds('30days', '2026-09-06'))
+    expect(unit).toBe('30days')
+    expect(blocks).toHaveLength(12)
+    expect(blocks.at(-1)).toEqual({ from: '2026-07-09', to: '2026-08-07' })
+    blocks.slice(1).forEach((b, i) => expect(b.from).toBe(shiftLocalDate(blocks[i]!.to, 1)))
+    expect(blocks.map(daysIn)).toEqual(Array(12).fill(30))
+  })
+  it('judges 7 days against the twelve windows before it', () => {
+    const { unit, blocks } = earlierBlocks('7days', periodBounds('7days', '2026-09-06'))
+    expect([unit, blocks.length]).toEqual(['7days', 12])
+    expect(blocks[0]).toEqual({ from: '2026-06-08', to: '2026-06-14' })
+    expect(blocks.at(-1)).toEqual({ from: '2026-08-24', to: '2026-08-30' })
+  })
+  it('judges 90 days and 12 months against four earlier windows of 90 days', () => {
+    for (const range of ['90days', '12months'] as const) {
+      const bounds = periodBounds(range, '2026-09-06')
+      const { unit, blocks } = earlierBlocks(range, bounds)
+      expect(unit).toBe('90days')
+      expect(blocks).toHaveLength(4)
+      expect(blocks.map(daysIn)).toEqual([90, 90, 90, 90])
+      expect(blocks.at(-1)!.to).toBe(shiftLocalDate(bounds.from, -1))
+    }
+  })
+  it('cuts weeks back from the last day', () => {
+    const weeks = weeksIn(periodBounds('90days', '2026-09-06'), '90days')
+    expect(weeks.at(-1)).toEqual({ from: '2026-08-31', to: '2026-09-06' })
+    expect(weeks[0]!).toEqual({ from: '2026-06-09', to: '2026-06-14' })
+    expect(weeks).toHaveLength(13)
+  })
+  it('has no weeks in a span that ends before it begins', () => {
+    expect(weeksIn({ from: '2026-09-06', to: '2026-09-05' }, '90days')).toEqual([])
+  })
+  it('names which ranges roll and which are drawn by weeks', () => {
+    expect(PERIOD_RANGES).toEqual(['week', 'month', '3months', 'year', '7days', '30days', '90days', '12months'])
+    expect(PERIOD_RANGES.filter(isRolling)).toEqual(['7days', '30days', '90days', '12months'])
+    expect(PERIOD_RANGES.filter(drawnByWeeks)).toEqual(['3months', 'year', '90days', '12months'])
   })
 })
 

@@ -1,6 +1,6 @@
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { minDate, weeksIn } from './periodBounds.ts'
-import type { DateSpan } from './periodBounds.ts'
+import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import { medianOf } from './workoutThrough.ts'
 
 /**
@@ -44,13 +44,13 @@ export function mealValues(
   return new Map([...counted].filter((date) => anyMeal.has(date)).map((date) => [date, meal.get(date) ?? 0]))
 }
 
-/** The mean per Monday-start week of `bounds` up to `lastDay`; too few days with a value is a gap. */
+/** The mean per week of `bounds` up to `lastDay`, cut as weeksIn cuts `range`; too few days with a value is a gap. */
 export function weekBars(
-  values: ReadonlyMap<string, number>, bounds: DateSpan, lastDay: string,
+  values: ReadonlyMap<string, number>, bounds: DateSpan, lastDay: string, range: PeriodRange,
 ): { from: string, to: string, value: number | null, days: number }[] {
   const to = minDate(bounds.to, lastDay)
   if (to < bounds.from) return []
-  return weeksIn({ from: bounds.from, to }).map((week) => {
+  return weeksIn({ from: bounds.from, to }, range).map((week) => {
     const logged = [...values].filter(([date]) => date >= week.from && date <= week.to).map(([, value]) => value)
     const value = logged.length < LOGGED_DAYS.weekMinDays ? null : logged.reduce((sum, v) => sum + v, 0) / logged.length
     return { ...week, value, days: logged.length }

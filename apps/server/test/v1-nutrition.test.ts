@@ -178,8 +178,10 @@ describe('trimNutritionPeriod', () => {
   })
 
   it('keeps the calorie days on every range and drops every nutrient strip', () => {
-    expect(lengths(trimNutritionPeriod(full(), 'month'))).toEqual({ calories: 2, macros: 2, meals: 2, drinks: 2, nutrients: 0 })
-    for (const range of ['3months', 'year'] as const) {
+    for (const range of ['month', '30days'] as const) {
+      expect(lengths(trimNutritionPeriod(full(), range))).toEqual({ calories: 2, macros: 2, meals: 2, drinks: 2, nutrients: 0 })
+    }
+    for (const range of ['3months', 'year', '90days', '12months'] as const) {
       const trimmed = trimNutritionPeriod(full(), range)
       expect(lengths(trimmed)).toEqual({ calories: 2, macros: 0, meals: 0, drinks: 0, nutrients: 0 })
       expect(trimmed.macros!.fat.weekly).toHaveLength(1)

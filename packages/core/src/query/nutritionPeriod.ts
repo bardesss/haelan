@@ -15,7 +15,7 @@ import { shiftLocalDate } from '../derive/localDay.ts'
 import { foodStateOf, readFoodDays, readFoodValues } from './foodDays.ts'
 import type { FoodDays, FoodDayState } from './foodDays.ts'
 import { countedValues, LOGGED_DAYS, mealValues, sharesOf, weekBars } from './loggedDays.ts'
-import { minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
+import { drawnByWeeks, isRolling, minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import { blockMinDays, highOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh } from './periodFigure.ts'
@@ -42,13 +42,13 @@ export interface NutritionPeriod {
     partly: { localDate: string, value: number }[]
     /** The days the average rests on. */
     loggedDays: number
-    /** One bar a week on three months and a year, null on the shorter ranges. */
+    /** One bar a week on the ranges drawn by weeks, null on the shorter ones. */
     weeks: WeekBar[] | null
     high: PeriodHigh | null
     /** Calories burned a day over the same days, null when too few of them have it. */
     burned: number | null
     yearEarlier: PeriodChange
-    /** Last year's days on this year's dates, or its weeks by their first day on three months and a year. */
+    /** Last year's days on this year's dates, or its weeks by their first day where `weeks` has them. */
     lastYear: { localDate: string, value: number }[]
   } | null
   /** Over the days carrying all three, so the shares fit together. */
@@ -105,7 +105,7 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
   // Today is still being logged, so it is listed and never averaged.
   const lastDay = minDate(shiftLocalDate(today, -1), bounds.to)
   const span = { from: readSpan(range, bounds).from, to: soFar.to }
-  const byWeek = range === '3months' || range === 'year'
+  const byWeek = drawnByWeeks(range)
 
   const days = readFoodDays(q, { span, today, source })
   const log = logOf(q.foodCounts({ ...soFar, source }), days)
@@ -120,7 +120,7 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
       ...(o?.strip === false && { dailyBands: new Map(), weekly: false }),
     })
   }
-  const weeksOf = (values: Values) => (byWeek ? weekBars(values, bounds, lastDay) : null)
+  const weeksOf = (values: Values) => (byWeek ? weekBars(values, bounds, lastDay, range) : null)
 
   const kcal = countedValues(days.kcal, days.partly, today)
   const inPeriod = within(days.kcal, soFar)
@@ -135,7 +135,7 @@ export function readNutritionPeriod(q: PersonQuery, input: NutritionPeriodInput)
       high: highOf(figure.daily),
       burned: burnedOver(q, within(kcal, bounds), soFar, source),
       yearEarlier: periodChanges(kcal, range, anchor, bounds, figure.value, lastDay).yearEarlier,
-      lastYear: lastYearOf(kcal, bounds, byWeek),
+      lastYear: lastYearOf(kcal, bounds, lastDay, range),
     }
   }
 
@@ -185,14 +185,18 @@ function burnedOver(q: PersonQuery, eaten: Values, span: DateSpan, source?: stri
   return burned.length / eaten.size < LOGGED_DAYS.burnedShare ? null : meanOf(burned)
 }
 
-/** The whole period a year earlier, so a running one still shows what last year's remaining days were. */
-function lastYearOf(values: Values, bounds: DateSpan, byWeek: boolean): { localDate: string, value: number }[] {
+/**
+ * The whole period a year earlier, so a running one still shows what last year's remaining days were.
+ * A rolling range's weeks are cut back from its last finished day, so there last year's stop at it too
+ * and stand under the same dates as this year's.
+ */
+function lastYearOf(values: Values, bounds: DateSpan, lastDay: string, range: PeriodRange): { localDate: string, value: number }[] {
   // This year has no date for a 29 February of last year.
   const earlier = [...within(values, { from: yearEarlierDate(bounds.from), to: yearEarlierDate(bounds.to) })]
     .filter(([date]) => !date.endsWith('-02-29'))
   const shifted = within(new Map(earlier.map(([date, value]) => [nextYearDate(date), value])), bounds)
-  if (!byWeek) return [...shifted].map(([localDate, value]) => ({ localDate, value }))
-  return weekBars(shifted, bounds, bounds.to).flatMap(({ from, value }) => (value === null ? [] : [{ localDate: from, value }]))
+  if (!drawnByWeeks(range)) return [...shifted].map(([localDate, value]) => ({ localDate, value }))
+  return weekBars(shifted, bounds, isRolling(range) ? lastDay : bounds.to, range).flatMap(({ from, value }) => (value === null ? [] : [{ localDate: from, value }]))
 }
 
 /** The shares, or three zeros for grams that are all zero: a measured nothing has no parts. */

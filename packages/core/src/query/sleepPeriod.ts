@@ -27,7 +27,7 @@ export interface SleepListRow {
   /** Filed under a Saturday or Sunday morning (isWeekendMorning). */
   weekend: boolean
 }
-/** A Monday-to-Sunday week of the balance (clipped to the period): its nights' signed minutes added up, null with none. */
+/** A week of the balance (weeksIn, clipped to the period): its nights' signed minutes added up, null with none. */
 export interface BalanceWeek { from: string, to: string, value: number | null }
 /** A calendar month of the period's nights: how many have a time asleep, and their mean. */
 export interface NightMonth { month: string, nights: number, asleepMinutes: number | null }
@@ -39,7 +39,7 @@ export interface SleepPeriod {
   hero: PeriodFigure
   /** The longest night. */
   high: PeriodHigh | null
-  /** The calendar period before. */
+  /** The period before. */
   previous: PeriodChange
   /** The same period a year earlier. */
   yearEarlier: PeriodChange
@@ -50,7 +50,7 @@ export interface SleepPeriod {
     shares: { deep: number, light: number, rem: number, awake: number } | null
   }
   schedule: { bedtime: PeriodFigure | null, waketime: PeriodFigure | null, variability: PeriodFigure | null, sides: ScheduleSides }
-  /** `values` a night each, as hero.daily; `weekly` a week each, drawn on 3 months and a year. */
+  /** `values` a night each, as hero.daily; `weekly` a week each, drawn on the ranges drawn by weeks. */
   balance: { zeroLine: ZeroLine, values: (number | null)[], total: number, weekly: BalanceWeek[] } | null
   /** Recovery index, resting heart rate, HRV, breathing, SpO2, skin temperature, those with days. */
   mornings: PeriodFigure[]
@@ -81,10 +81,10 @@ export function isWeekendMorning(localDate: string): boolean {
 }
 
 /** Each week's nights added up, from a night's signed balance per date (hero.daily's dates, balanceOf's values). */
-export function balanceWeeks(dates: readonly string[], values: readonly (number | null)[]): BalanceWeek[] {
+export function balanceWeeks(dates: readonly string[], values: readonly (number | null)[], range: PeriodRange): BalanceWeek[] {
   if (dates.length === 0) return []
   const by = new Map(dates.map((date, i) => [date, values[i] ?? null]))
-  return weeksIn({ from: dates[0]!, to: dates[dates.length - 1]! }).map((week) => {
+  return weeksIn({ from: dates[0]!, to: dates[dates.length - 1]! }, range).map((week) => {
     let value: number | null = null
     for (const [date, v] of by) if (date >= week.from && date <= week.to && v !== null) value = (value ?? 0) + v
     return { ...week, value }
@@ -199,7 +199,7 @@ export function readSleepPeriod(q: PersonQuery, input: SleepPeriodInput): SleepP
       sides: sidesOf(bedtime.daily, waketime.daily),
     },
     balance: hero.days === 0 ? null : {
-      zeroLine, values: balanced.values, total: balanced.total, weekly: balanceWeeks(hero.daily.map((d) => d.from), balanced.values),
+      zeroLine, values: balanced.values, total: balanced.total, weekly: balanceWeeks(hero.daily.map((d) => d.from), balanced.values, range),
     },
     mornings: [
       recovery,

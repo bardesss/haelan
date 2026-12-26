@@ -7,7 +7,7 @@ import { coverageIsMeaningful } from './coverageSignal.ts'
 import { INSIGHT_MIN_COVERAGE } from './insights.ts'
 import { FIGURE_METRIC_ALIAS } from './glance.ts'
 import type { FigureDirection } from './glance.ts'
-import { datesIn, daysIn, earlierBlocks, minDate, periodBounds, stepPeriod, yearEarlierDate } from './periodBounds.ts'
+import { datesIn, daysIn, earlierBlocks, isRolling, minDate, periodBounds, stepPeriod, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import { changeOf, periodFigureOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader } from './periodFigure.ts'
@@ -31,7 +31,10 @@ export interface PeriodSeries {
  * bands), and the same period a year earlier (the year-on-year change). To the period's end.
  */
 export function readSpan(range: PeriodRange, bounds: DateSpan): DateSpan {
-  const firstWeek = periodBounds('week', shiftLocalDate(bounds.from, -7 * 12)).from
+  // A rolling range's oldest week can end on its first day, so the full week it is judged as begins six days earlier.
+  const firstWeek = isRolling(range)
+    ? shiftLocalDate(bounds.from, -6 - 7 * 12)
+    : periodBounds('week', shiftLocalDate(bounds.from, -7 * 12)).from
   return {
     from: [
       earlierBlocks(range, bounds).blocks[0]!.from,
@@ -116,7 +119,7 @@ export function periodHeader(range: PeriodRange, bounds: DateSpan, today: string
   }
 }
 
-/** The hero against the calendar period before and the same period a year earlier, from values already read. */
+/** The hero against the period before and the same period a year earlier, from values already read. */
 export function periodChanges(
   values: ReadonlyMap<string, number>, range: PeriodRange, anchor: string, bounds: DateSpan, current: number | null, lastDay: string,
 ): { previous: PeriodChange, yearEarlier: PeriodChange } {

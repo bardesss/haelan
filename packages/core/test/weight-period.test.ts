@@ -227,6 +227,18 @@ describe('weightPeriod', () => {
     expect(points('year')).toEqual([])
   })
 
+  it('answers a window that counts back from a day as the calendar range nearest its length', () => {
+    seed('weight', losing)
+    const points = (range: PeriodRange) => read(range, AUGUST).yearAgo.points.map((p) => p.localDate)
+    expect(points('7days')).toEqual(datesIn({ from: '2025-08-09', to: '2025-08-15' }))
+    expect(points('30days')).toEqual(datesIn({ from: '2025-07-17', to: '2025-08-15' }))
+    expect(points('90days')).toEqual([])
+    expect(points('12months')).toEqual([])
+    expect(read('30days', AUGUST).usual).toMatchObject({ periods: 12, window: { unit: '30days', count: 12, to: '2026-07-16' } })
+    expect(read('90days', AUGUST).usual).toMatchObject({ periods: 4, window: { unit: '90days', count: 4, to: '2026-05-17' } })
+    expect(read('12months', AUGUST)).toMatchObject({ usual: null, usualReason: 'year' })
+  })
+
   it('compares 29 February with 28 February', () => {
     const values = seed('weight', losing, { from: '2027-01-01', to: '2028-02-29' })
     const { yearAgo } = read('month', '2028-02-10', { today: '2028-02-29' })

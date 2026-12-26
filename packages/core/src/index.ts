@@ -333,8 +333,8 @@ export type {
 export { missingPermission } from './api/missingPermission.ts'
 
 // M10b: the overview pages' period reads: the payload types, and what the route and the parity test use.
-export type { PeriodRange } from './query/periodBounds.ts'
-export { PERIOD_RANGES, periodBounds, stepPeriod } from './query/periodBounds.ts'
+export type { CalendarRange, PeriodRange, RollingRange } from './query/periodBounds.ts'
+export { drawnByWeeks, isRolling, PERIOD_RANGES, periodBounds, stepPeriod } from './query/periodBounds.ts'
 export type {
   PeriodWindow, PeriodUsual, DayCounts, PeriodStripPoint, PeriodReason, PeriodFigure, PeriodHigh, PeriodChange, PeriodHeader,
 } from './query/periodFigure.ts'

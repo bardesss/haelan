@@ -2,13 +2,29 @@ import { shiftLocalDate } from '../derive/localDay.ts'
 
 /**
  * The period the overview pages read: which days a range covers for an anchor, how to step it,
- * and the earlier same-length blocks it is judged against. `periodBounds` and `stepPeriod` are the
- * server's copy of `datesFor` and `stepAnchor` in apps/web/src/controls/range.ts; the parity test
- * in apps/web/test/period-bounds-parity.test.ts keeps the two in step, so the page never prints a
- * verdict about days it is not showing. All arithmetic is on YYYY-MM-DD strings, in UTC.
+ * and the earlier same-length blocks it is judged against. All arithmetic is on YYYY-MM-DD strings,
+ * in UTC.
+ *
+ * The website reads calendar ranges: the week, month, three months or year an anchor falls in. For
+ * those, `periodBounds` and `stepPeriod` are the server's copy of `datesFor` and `stepAnchor` in
+ * apps/web/src/controls/range.ts; the parity test in apps/web/test/period-bounds-parity.test.ts
+ * keeps the two in step, so the page never prints a verdict about days it is not showing. The
+ * Android app reads rolling ranges: the days up to and including the anchor.
  */
-export type PeriodRange = 'week' | 'month' | '3months' | 'year'
-export const PERIOD_RANGES: readonly PeriodRange[] = ['week', 'month', '3months', 'year']
+export type CalendarRange = 'week' | 'month' | '3months' | 'year'
+export type RollingRange = '7days' | '30days' | '90days' | '12months'
+export type PeriodRange = CalendarRange | RollingRange
+export const PERIOD_RANGES: readonly PeriodRange[] = ['week', 'month', '3months', 'year', '7days', '30days', '90days', '12months']
+
+/** Whether a range counts back from its anchor, rather than being the calendar period around it. */
+export function isRolling(range: PeriodRange): range is RollingRange {
+  return range === '7days' || range === '30days' || range === '90days' || range === '12months'
+}
+
+/** Whether a range is too long to draw by the day, so its strips are a point a week. */
+export function drawnByWeeks(range: PeriodRange): boolean {
+  return range === '3months' || range === 'year' || range === '90days' || range === '12months'
+}
 
 export interface DateSpan { from: string, to: string }
 
@@ -45,6 +61,16 @@ function mondayOf(date: string): string {
   return shiftLocalDate(date, -(weekday === 0 ? 6 : weekday - 1))
 }
 
+/** The `days` days ending on `to`. */
+function daysUpTo(to: string, days: number): DateSpan {
+  return { from: shiftLocalDate(to, 1 - days), to }
+}
+
+/** The `count` spans of `days` days before `from`, back to back and oldest first. */
+function spansBefore(from: string, count: number, days: number): DateSpan[] {
+  return Array.from({ length: count }, (_, i) => daysUpTo(shiftLocalDate(from, -1 - days * (count - 1 - i)), days))
+}
+
 export function periodBounds(range: PeriodRange, anchor: string): DateSpan {
   const { year, month } = partsOf(anchor)
   switch (range) {
@@ -58,6 +84,14 @@ export function periodBounds(range: PeriodRange, anchor: string): DateSpan {
       return monthSpan(addMonths(toDate(year, month, 1), -2), 3)
     case 'year':
       return { from: toDate(year, 1, 1), to: toDate(year, 12, 31) }
+    case '7days':
+      return daysUpTo(anchor, 7)
+    case '30days':
+      return daysUpTo(anchor, 30)
+    case '90days':
+      return daysUpTo(anchor, 90)
+    case '12months':
+      return { from: shiftLocalDate(addMonths(anchor, -12), 1), to: anchor }
   }
 }
 
@@ -67,13 +101,17 @@ export function stepPeriod(range: PeriodRange, anchor: string, direction: -1 | 1
     case 'month': return addMonths(anchor, direction)
     case '3months': return addMonths(anchor, 3 * direction)
     case 'year': return addMonths(anchor, 12 * direction)
+    case '7days': return shiftLocalDate(anchor, 7 * direction)
+    case '30days': return shiftLocalDate(anchor, 30 * direction)
+    case '90days': return shiftLocalDate(anchor, 90 * direction)
+    case '12months': return addMonths(anchor, 12 * direction)
   }
 }
 
 /** The earlier same-length blocks a period is judged against, oldest first. */
 export function earlierBlocks(
   range: PeriodRange, bounds: DateSpan,
-): { unit: 'week' | 'month' | 'quarter' | 'year', blocks: DateSpan[] } {
+): { unit: 'week' | 'month' | 'quarter' | 'year' | '7days' | '30days' | '90days', blocks: DateSpan[] } {
   const { from } = bounds
   switch (range) {
     case 'week': {
@@ -92,12 +130,30 @@ export function earlierBlocks(
       const { year } = partsOf(from)
       return { unit: 'year', blocks: Array.from({ length: 4 }, (_, i) => monthSpan(toDate(year - 1, 1 + 3 * i, 1), 3)) }
     }
+    case '7days':
+      return { unit: '7days', blocks: spansBefore(from, 12, 7) }
+    case '30days':
+      return { unit: '30days', blocks: spansBefore(from, 12, 30) }
+    case '90days':
+    case '12months':
+      // Twelve months have no spread of their own either, so they too are judged against 90 days at a time.
+      return { unit: '90days', blocks: spansBefore(from, 4, 90) }
   }
 }
 
-/** Monday-start weeks covering `span`, each clipped to it. */
-export function weeksIn(span: DateSpan): DateSpan[] {
+/**
+ * The weeks covering `span`, oldest first, each clipped to it: Monday to Sunday for a calendar range,
+ * seven days at a time back from the span's last day for a rolling one, whose oldest may be short.
+ */
+export function weeksIn(span: DateSpan, range: PeriodRange): DateSpan[] {
   const weeks: DateSpan[] = []
+  if (isRolling(range)) {
+    for (let to = span.to; to >= span.from; to = shiftLocalDate(to, -7)) {
+      const { from } = daysUpTo(to, 7)
+      weeks.push({ from: from < span.from ? span.from : from, to })
+    }
+    return weeks.reverse()
+  }
   for (let monday = mondayOf(span.from); monday <= span.to; monday = shiftLocalDate(monday, 7)) {
     const sunday = shiftLocalDate(monday, 6)
     weeks.push({ from: monday < span.from ? span.from : monday, to: sunday > span.to ? span.to : sunday })

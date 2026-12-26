@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { balanceOf, balanceWeeks, carriedByOf, countsOf, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
+import { balanceOf, balanceWeeks, carriedByOf, countsOf, drawnByWeeks, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
 import type {
   ActivityPeriod, BodyFigure, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
   WeightPeriod,
@@ -96,7 +96,7 @@ export function roundSleepPeriod(p: SleepPeriod): SleepPeriod {
     const balanced = balanceOf(hero.daily.map((d) => d.value), zeroMinutes)
     balance = {
       zeroLine: { ...p.balance.zeroLine, minutes: zeroMinutes }, values: balanced.values, total: balanced.total,
-      weekly: balanceWeeks(hero.daily.map((d) => d.from), balanced.values),
+      weekly: balanceWeeks(hero.daily.map((d) => d.from), balanced.values, p.period.range),
     }
   }
   return {
@@ -334,7 +334,7 @@ export function trimFigures(value: unknown, trim: (f: PeriodFigure) => PeriodFig
  * Drops the strips the page never draws, after rounding and recounting, so the body stays near
  * 150 kB at a month and 250 kB at a year rather than the megabyte a year of daily points in every
  * figure came to on the demo (M10b Task 6). A `more` figure is drawn as a bar and its counts, on
- * every range, so it sends no strip at all. On three months and a year every other figure is drawn
+ * every range, so it sends no strip at all. On the ranges drawn by weeks every other figure is drawn
  * by its weeks, so it keeps `weekly` and sends no days. The hero keeps its days on every range:
  * the balance, the steps heatmap and the tap panel all read them. `counts` were taken from the
  * rounded days before this runs, so they still describe the days a figure no longer sends.
@@ -345,7 +345,7 @@ export function trimFigures(value: unknown, trim: (f: PeriodFigure) => PeriodFig
  * overview's `days` go the same way, and its `high` was taken from them first too.
  */
 export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPeriod | HealthPeriod>(payload: P, range: PeriodRange): P {
-  const byWeek = range === '3months' || range === 'year'
+  const byWeek = drawnByWeeks(range)
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(payload)) {
     // The Recovery overview's own sections hold no PeriodFigure, so they are named here rather
@@ -377,8 +377,9 @@ export function periodQuery(query: PeriodQuery): { range: PeriodRange, anchor: s
 }
 
 /**
- * The overview reads: a week, month, three months or year of Sleep, Activity, Recovery, Health or
- * Weight. Hashed rather than stamped, as the detail pages are: a Sleep or Activity body mixes
+ * The overview reads of Sleep, Activity, Recovery, Health and Weight. `range` is one of core's
+ * PERIOD_RANGES: `week`, `month`, `3months` or `year`, the calendar period `anchor` falls in, or
+ * `7days`, `30days`, `90days` or `12months`, the days up to and including `anchor`. Hashed rather than stamped, as the detail pages are: a Sleep or Activity body mixes
  * sessions and daily rows, and the others keep to the same rule.
  */
 export function registerPeriodRoutes(app: FastifyInstance): void {

@@ -238,12 +238,20 @@ describe('readRecoveryPeriod stretch', () => {
     expect(readRecoveryPeriod(q(), input({ range: 'month', anchor: '2026-08-15' })).stretch!.weeks).toBeNull()
     const page = readRecoveryPeriod(q(), input({ range: '3months', anchor: '2026-08-15' }))
     const weeks = page.stretch!.weeks!
-    expect(weeks.map((w) => [w.from, w.to])).toEqual(weeksIn({ from: '2026-06-01', to: '2026-08-31' }).map((w) => [w.from, w.to]))
+    expect(weeks.map((w) => [w.from, w.to])).toEqual(weeksIn({ from: '2026-06-01', to: '2026-08-31' }, '3months').map((w) => [w.from, w.to]))
     for (const week of weeks) {
       const last = page.stretch!.days.filter((d) => d.measured && d.localDate >= week.from && d.localDate <= week.to).at(-1)
       expect(week.point).toEqual(last)
       expect(week.point!.localDate).toBe(week.to)
     }
+  })
+
+  it('counts its weeks back from the last day on 90 days, and has none on 30', () => {
+    seedMornings()
+    expect(readRecoveryPeriod(q(), input({ range: '30days', anchor: '2026-08-15' })).stretch!.weeks).toBeNull()
+    const weeks = readRecoveryPeriod(q(), input({ range: '90days', anchor: '2026-08-15' })).stretch!.weeks!
+    expect(weeks).toHaveLength(13)
+    expect([weeks[0]!.from, weeks.at(-1)!.from, weeks.at(-1)!.to]).toEqual(['2026-05-18', '2026-08-09', '2026-08-15'])
   })
 })
 
