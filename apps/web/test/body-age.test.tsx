@@ -255,6 +255,21 @@ describe('the body age page', () => {
       .toBe('Meeste ruimte: variatie in bedtijd. Op het referentieniveau zou het ongeveer 0,6 jaar minder tellen.')
   })
 
+  it.each([
+    ['en', 'What moves it', '1 general workout is not counted.', '2 general workouts are not counted.', 'vigorous minutes count double'],
+    ['nl', 'Wat het beweegt', '1 algemene training telt niet mee.', '2 algemene trainingen tellen niet mee.', 'zware minuten tellen dubbel'],
+  ] as const)('in %s, says which workouts strength training leaves out, and how activity counts', async (lng, label, one, two, double) => {
+    const notes = (row: number) => [...[...cardFor(label)!.querySelectorAll('.body-age-factor')][row]!.querySelectorAll('.body-age-factor-note')]
+      .map((note) => note.textContent ?? '')
+    await render(FULL, lng)
+    expect(notes(4)).toHaveLength(1)
+    expect(notes(2)[0]).toContain(double)
+    await render(read({ generalWorkouts: 1 }), lng)
+    expect(notes(4)[1]).toContain(one)
+    await render(read({ generalWorkouts: 2 }), lng)
+    expect(notes(4)[1]).toContain(two)
+  })
+
   it('says why a factor does not count', async () => {
     await render(current({
       factors: CURRENT.factors.map((factor) => factor.key === 'restingHeartRate'

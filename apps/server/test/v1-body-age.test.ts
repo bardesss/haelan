@@ -75,7 +75,7 @@ describe('roundBodyAge', () => {
   it('rounds the pace to hundredths and the months to tenths, and leaves the method alone', () => {
     const month = { month: '2026-01', endDate: '2026-01-25', bodyAge: 33.456, calendarAge: 36.04, gap: -2.584 }
     const method = { windowDays: 30 } as BodyAgeRead['method']
-    const rounded = roundBodyAge({ current: null, previous: null, months: [month], pace: 0.98765, youngest: month, method })
+    const rounded = roundBodyAge({ current: null, previous: null, months: [month], pace: 0.98765, youngest: month, method, generalWorkouts: 0 })
     expect(rounded.pace).toBe(0.99)
     expect(rounded.months[0]).toMatchObject({ bodyAge: 33.5, calendarAge: 36, gap: -2.6 })
     expect(rounded.youngest).toEqual(rounded.months[0])
@@ -84,7 +84,7 @@ describe('roundBodyAge', () => {
 
   it('never sends a negative zero', () => {
     const month = { month: '2026-01', endDate: '2026-01-25', bodyAge: 36, calendarAge: 36, gap: -0.04 }
-    const rounded = roundBodyAge({ current: null, previous: null, months: [month], pace: null, youngest: month, method: {} as BodyAgeRead['method'] })
+    const rounded = roundBodyAge({ current: null, previous: null, months: [month], pace: null, youngest: month, method: {} as BodyAgeRead['method'], generalWorkouts: 0 })
     expect(Object.is(rounded.months[0]!.gap, 0)).toBe(true)
   })
 })

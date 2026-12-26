@@ -52,7 +52,7 @@ interface WriteResult {
   applied: boolean
 }
 
-const SCOPES: readonly OverrideScope[] = ['sample', 'session', 'day_metric']
+const SCOPES: readonly OverrideScope[] = ['sample', 'session', 'session_strength', 'day_metric']
 const ACTIONS = ['exclude', 'correct', 'confirm'] as const
 
 /**

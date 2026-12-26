@@ -3,6 +3,9 @@ import { eq } from 'drizzle-orm'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, people, sessions, sources } from '../src/db/schema/index.ts'
+import { DeriveQueue } from '../src/store/deriveQueue.ts'
+import { OverrideStore } from '../src/store/overrides.ts'
+import { sessionTarget } from '../src/derive/targetKey.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
@@ -40,11 +43,11 @@ function seed(metric: string, agg: 'last' | 'sum', value: (date: string, i: numb
   test.db.insert(daily).values(rows).run()
 }
 
-function seedWorkout(localDate: string, exerciseType: string) {
+function seedWorkout(localDate: string, exerciseType: string, sourceId = 'watch') {
   const id = `${exerciseType}-${localDate}`
   const startMs = Date.parse(`${localDate}T07:00:00Z`) - OFFSET * 60_000
   test.db.insert(sessions).values({
-    id, personId: 'p1', sourceId: 'watch', kind: 'exercise', externalId: id,
+    id, personId: 'p1', sourceId, kind: 'exercise', externalId: id,
     startMs, startOffsetMinutes: OFFSET, endMs: startMs + 40 * 60_000, endOffsetMinutes: OFFSET, localDate, rawPayloadId: null,
     attrs: JSON.stringify({ exerciseType, activeDuration: '1800s', metricsSummary: null }),
   }).run()
@@ -76,8 +79,9 @@ describe('readBodyAge', () => {
     }, TODAY)
 
     const read = readBodyAge(test.db, 'p1', { today: TODAY })
-    const { method, ...history } = read
+    const { method, generalWorkouts, ...history } = read
     expect(method).toBeDefined()
+    expect(generalWorkouts).toBe(0)
     expect(history).toEqual(byHand)
     expect(read.current?.enough).toBe(true)
   })
@@ -150,6 +154,56 @@ describe('readBodyAge', () => {
     seedWorkout(shiftLocalDate(TODAY, -3), 'WEIGHTLIFTING')
     const { input } = readBodyAgeInput(test.db, 'p1', { today: TODAY })
     expect(input.strengthSessionDates).toEqual([shiftLocalDate(TODAY, -3)])
+  })
+
+  describe('workouts whose type does not say strength', () => {
+    const day = shiftLocalDate(TODAY, -3)
+    const overrides = () => new OverrideStore(test.db, new DeriveQueue(test.db))
+    const write = (scope: 'session' | 'session_strength', sessionId: string) => overrides().put({
+      personId: 'p1', scope, targetKey: sessionTarget(sessionId), action: scope === 'session' ? 'exclude' : 'confirm', reason: 'r', nowMs: 1,
+    })
+    const strengthDates = () => readBodyAgeInput(test.db, 'p1', { today: TODAY }).input.strengthSessionDates
+
+    it('counts a workout marked as strength, until the mark is removed', () => {
+      seedEverything()
+      seedWorkout(day, 'WORKOUT')
+      expect(strengthDates()).toEqual([])
+      const id = write('session_strength', `WORKOUT-${day}`)
+      expect(strengthDates()).toEqual([day])
+      overrides().remove({ personId: 'p1', id, nowMs: 2 })
+      expect(strengthDates()).toEqual([])
+    })
+
+    it('counts one session when the mark names either copy of a merged workout', () => {
+      test.db.insert(sources).values({ id: 'phone', personId: 'p1', externalId: 'phone', displayName: 'phone', kind: 'app', createdAtMs: 0 }).run()
+      seedEverything()
+      seedWorkout(day, 'WORKOUT')
+      seedWorkout(day, 'CARDIO_WORKOUT', 'phone')
+      write('session_strength', `WORKOUT-${day}`)
+      expect(strengthDates()).toEqual([day])
+      write('session_strength', `CARDIO_WORKOUT-${day}`)
+      expect(strengthDates()).toEqual([day])
+    })
+
+    it('leaves out an excluded session, strength by its type or by a mark', () => {
+      seedEverything()
+      seedWorkout(day, 'WEIGHTLIFTING')
+      seedWorkout(shiftLocalDate(day, -1), 'WORKOUT')
+      write('session_strength', `WORKOUT-${shiftLocalDate(day, -1)}`)
+      write('session', `WEIGHTLIFTING-${day}`)
+      write('session', `WORKOUT-${shiftLocalDate(day, -1)}`)
+      expect(strengthDates()).toEqual([])
+    })
+
+    it("counts the window's kept workouts of a general type that carry no mark", () => {
+      seedEverything()
+      for (const back of [1, 2, 3, 40]) seedWorkout(shiftLocalDate(TODAY, -back), 'WORKOUT')
+      seedWorkout(shiftLocalDate(TODAY, -5), 'CARDIO_WORKOUT')
+      seedWorkout(shiftLocalDate(TODAY, -4), 'RUNNING')
+      write('session_strength', `WORKOUT-${shiftLocalDate(TODAY, -1)}`)
+      write('session', `WORKOUT-${shiftLocalDate(TODAY, -2)}`)
+      expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(2)
+    })
   })
 
   it('withholds the body age of a person with no birth date', () => {

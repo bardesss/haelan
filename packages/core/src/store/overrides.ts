@@ -34,6 +34,9 @@ export interface PutOverrideInput {
 /** The one metric a day can be confirmed for: food is logged by hand, so its day can be unfinished. */
 const CONFIRMABLE = 'nutrition'
 
+/** The two scopes whose key is a session id. */
+const namesSession = (scope: OverrideScope) => scope === 'session' || scope === 'session_strength'
+
 export type StoredOverride = OverrideLike & { id: string, reason: string }
 
 /** What a session override names, for a list that has to say which workout, night or food it was. */
@@ -47,7 +50,7 @@ export interface OverriddenSession {
   exerciseType?: string | null
 }
 
-/** `session` is there only on a session override whose session is stored for this person. */
+/** `session` is there only on an override that names a session whose session is stored for this person. */
 export type ListedOverride = StoredOverride & { session?: OverriddenSession }
 
 /**
@@ -143,7 +146,7 @@ export class OverrideStore {
   /** listFor with each session named. Apart from it, because the derivation reads listFor and needs none of this. */
   listNamed(personId: string): ListedOverride[] {
     return this.listFor(personId).map((item) => {
-      if (item.scope !== 'session') return item
+      if (!namesSession(item.scope)) return item
       try {
         const session = this.#sessionOf(personId, item.targetKey)
         return session === undefined ? item : { ...item, session }
@@ -198,6 +201,8 @@ export class OverrideStore {
   }
 
   #affectedDates(tx: DbOrTx, personId: string, scope: OverrideScope, targetKey: string): string[] {
+    // Read by the body age alone, which is worked out on read: nothing stored changes with it.
+    if (scope === 'session_strength') return []
     const localDate = this.#localDateOf(tx, personId, scope, targetKey)
     if (localDate === null) return []
     const dates = new Set<string>([localDate])
@@ -224,7 +229,7 @@ export class OverrideStore {
   #localDateOf(tx: DbOrTx, personId: string, scope: OverrideScope, targetKey: string): string | null {
     if (scope === 'day_metric') return parseDayMetricTarget(targetKey).localDate
 
-    if (scope === 'session') {
+    if (namesSession(scope)) {
       const target = parseSessionTarget(targetKey)
       const row = tx.select({ localDate: sessions.localDate }).from(sessions)
         .where(and(eq(sessions.id, target), eq(sessions.personId, personId))).get()
@@ -272,7 +277,7 @@ function toStored(row: typeof overrides.$inferSelect): StoredOverride {
 /** A key as the builders in targetKey.ts write it, however it was spelled. */
 function canonicalKey(scope: OverrideScope, key: string): string {
   if (scope === 'sample') return sampleTarget(parseSampleTarget(key))
-  return scope === 'session' ? sessionTarget(parseSessionTarget(key)) : dayMetricTarget(parseDayMetricTarget(key))
+  return namesSession(scope) ? sessionTarget(parseSessionTarget(key)) : dayMetricTarget(parseDayMetricTarget(key))
 }
 
 function validate(input: PutOverrideInput): void {
@@ -280,12 +285,15 @@ function validate(input: PutOverrideInput): void {
   // its scope promises, which is how a key built by hand fails at write time rather than at
   // derivation time, where it would look like a day with no override at all.
   if (input.scope === 'sample') parseSampleTarget(input.targetKey)
-  else if (input.scope === 'session') parseSessionTarget(input.targetKey)
+  else if (namesSession(input.scope)) parseSessionTarget(input.targetKey)
   else parseDayMetricTarget(input.targetKey)
 
+  if (input.scope === 'session_strength' && input.action !== 'confirm') {
+    throw new ConfigError('a session_strength override can only confirm that the session was strength training')
+  }
   if (input.action === 'confirm') {
-    if (input.scope !== 'day_metric' || parseDayMetricTarget(input.targetKey).metric !== CONFIRMABLE) {
-      throw new ConfigError(`a confirming override can only name a day of ${CONFIRMABLE}`)
+    if (input.scope !== 'session_strength' && (input.scope !== 'day_metric' || parseDayMetricTarget(input.targetKey).metric !== CONFIRMABLE)) {
+      throw new ConfigError(`a confirming override can only name a day of ${CONFIRMABLE} or a session_strength`)
     }
     if (input.correctedValue !== undefined) {
       throw new ConfigError('a confirming override cannot carry a corrected value')

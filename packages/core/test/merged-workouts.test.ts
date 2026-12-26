@@ -437,3 +437,25 @@ describe('mergeWorkouts, sessions that are not a workout', () => {
     expect((out[1]!.attrs as { metricsSummary: unknown }).metricsSummary).toBeNull()
   })
 })
+
+describe('mergeWorkouts, a copy that names the activity', () => {
+  const typeOf = (w: WorkoutSession) => (w.attrs as { exerciseType: string | null }).exerciseType
+  const copy = (id: string, sourceId: string, exerciseType: string, o: Partial<WorkoutSession> = {}) =>
+    session({ id, sourceId, attrs: attrsOf({ exerciseType }), ...o })
+
+  it("takes the other copy's type when the primary says only that it was a workout", () => {
+    const [out, ...rest] = merge([copy('g', 'google', 'WORKOUT'), copy('p', 'phone', 'WEIGHTLIFTING')])
+    expect(rest).toEqual([])
+    expect([out!.id, typeOf(out!)]).toEqual(['g', 'WEIGHTLIFTING'])
+  })
+
+  it("keeps the primary's type when it names one, and when no copy does", () => {
+    expect(typeOf(merge([copy('g', 'google', 'RUNNING'), copy('p', 'phone', 'WEIGHTLIFTING')])[0]!)).toBe('RUNNING')
+    expect(typeOf(merge([copy('g', 'google', 'WORKOUT'), copy('p', 'phone', 'OTHER')])[0]!)).toBe('WORKOUT')
+  })
+
+  it('takes no name from an excluded copy while another is kept', () => {
+    const out = merge([copy('g', 'google', 'WORKOUT'), copy('p', 'phone', 'WEIGHTLIFTING', { excluded: true })])
+    expect(typeOf(out[0]!)).toBe('WORKOUT')
+  })
+})

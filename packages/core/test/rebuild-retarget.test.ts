@@ -136,12 +136,12 @@ describe('retargetOverrides', () => {
     expect(outcome.orphaned[0]!.reason).toBe('no sample at that instant')
   })
 
-  test('a session override follows its external id', () => {
+  test.each([['session', 'exclude'], ['session_strength', 'confirm']] as const)('a %s override follows its external id', (scope, action) => {
     const db = freshDb()
     seedPerson(db, 'p1')
     seedSession(db, { id: 'new-session', personId: 'p1', kind: 'sleep', externalId: 'night-1' })
     const id = seedOverride(db, {
-      personId: 'p1', scope: 'session', targetKey: sessionTarget('old-session'),
+      personId: 'p1', scope, action, targetKey: sessionTarget('old-session'),
     })
 
     const outcome = retargetOverrides(db, {

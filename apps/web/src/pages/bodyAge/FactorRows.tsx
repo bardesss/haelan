@@ -63,6 +63,7 @@ function compareLine(factor: BodyAgeFactor, current: BodyAgeAvailable, method: B
   if (key === 'vo2Max' && current.fitnessAge !== null) {
     parts.push(t('bodyAge.factors.fitnessAge', { age: formatNumber(current.fitnessAge, 1, language, absent) }))
   }
+  if (key === 'activity') parts.push(t('bodyAge.factors.vigorousDouble'))
   if (factor.capped) {
     const cap = method.factors.find((spec) => spec.key === key)?.cap
     if (cap !== undefined) parts.push(t('bodyAge.factors.capped', { cap: formatNumber(cap, Number.isInteger(cap) ? 0 : 1, language, absent) }))
@@ -70,7 +71,9 @@ function compareLine(factor: BodyAgeFactor, current: BodyAgeAvailable, method: B
   return parts.join(SEPARATOR)
 }
 
-function FactorRow({ factor, current, method }: { factor: BodyAgeFactor, current: BodyAgeAvailable, method: BodyAgeMethod }) {
+function FactorRow({ factor, current, method, generalWorkouts }: {
+  factor: BodyAgeFactor, current: BodyAgeAvailable, method: BodyAgeMethod, generalWorkouts: number
+}) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
   const { key } = factor
@@ -108,6 +111,9 @@ function FactorRow({ factor, current, method }: { factor: BodyAgeFactor, current
           {key === 'sleepRegularity' ? `±${number}` : number}{NBSP}<span className="figure-row-unit">{t(`bodyAge.factors.units.${key}`)}</span>
         </span>
         <span className="body-age-factor-note">{compareLine(factor, current, method, language, t)}</span>
+        {key === 'strength' && generalWorkouts > 0 && (
+          <span className="body-age-factor-note">{t('bodyAge.factors.generalWorkouts', { count: generalWorkouts })}</span>
+        )}
       </div>
       <DivergingBar value={factor.years} cap={cap} tone={tone} />
       <span className={tone === null ? 'body-age-factor-years' : `body-age-factor-years ${tone}`}>{yearsText(factor.years, language, t)}</span>
@@ -121,13 +127,13 @@ function FactorRow({ factor, current, method }: { factor: BodyAgeFactor, current
  * cap, and the years in their tone), a factor that does not count saying why, then the one factor
  * with the most room when the server names one. A caption under the rows says what a bar is.
  */
-export function FactorRows({ current, method }: { current: BodyAgeAvailable, method: BodyAgeMethod }) {
+export function FactorRows({ current, method, generalWorkouts }: { current: BodyAgeAvailable, method: BodyAgeMethod, generalWorkouts: number }) {
   const { t, i18n } = useTranslation()
   const room = current.mostRoom
   return (
     <Card span={12} label={t('bodyAge.factors.label')}>
       <div className="body-age-factors">
-        {current.factors.map((factor) => <FactorRow key={factor.key} factor={factor} current={current} method={method} />)}
+        {current.factors.map((factor) => <FactorRow key={factor.key} factor={factor} current={current} method={method} generalWorkouts={generalWorkouts} />)}
       </div>
       {room !== null && (
         <p className="body-age-room"><EmphasisedText line={emphasise(t, 'bodyAge.factors.room', {

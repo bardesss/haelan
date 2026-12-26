@@ -178,6 +178,14 @@ export function namesNoActivity(type: string | null): boolean {
   return type === null || UNNAMED.has(type)
 }
 
+/**
+ * Whether the type leaves open what the workout was, so it may have been strength training: one that
+ * names no activity, or the watch's own catch-all, CARDIO_WORKOUT, which reads as cardio all the same.
+ */
+export function isGeneralWorkout(type: string | null): boolean {
+  return namesNoActivity(type) || type === 'CARDIO_WORKOUT'
+}
+
 const NOT_FOR_RECORDS: ReadonlySet<string> = new Set([
   'TREADMILL', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELECTRIC_BIKE', 'TREADMILL_WALK',
   'SOULCYCLE', 'LES_MILLS_THE_TRIP', 'AQUA_CYCLING',

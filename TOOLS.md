@@ -620,6 +620,7 @@ A body age: the calendar age whose mortality risk matches this person's resting 
   - **key** ('vo2Max' | 'restingHeartRate' | 'hrv' | 'activity' | 'sleepRegularity' | 'strength')
   - **years** (number)
 - **fitnessAge** (number, nullable)
+- **generalWorkouts** (number) — Workouts in the window recorded under a general type (WORKOUT, CARDIO_WORKOUT), not marked as strength by the person. The strength factor does not count them, though any may have been strength training.
 - **factors** (array of object) — Empty when `enough` is false.
   - **key** ('vo2Max' | 'restingHeartRate' | 'hrv' | 'activity' | 'sleepRegularity' | 'strength')
   - **value** (number, nullable) — The person's own figure in the factor's unit. Null when `missing` is set.

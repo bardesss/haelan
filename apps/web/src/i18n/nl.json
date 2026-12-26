@@ -1204,6 +1204,13 @@
           "merged": "Opgenomen door {{source}}, samengevoegd met {{others}}",
           "named": "genaamd “{{name}}”",
           "excluded": "uitgesloten",
+          "strength": {
+            "marked": "telt als krachttraining",
+            "mark": "Tel als krachttraining",
+            "unmark": "Niet meer als krachttraining tellen",
+            "reason": "Gemarkeerd als krachttraining",
+            "failed": "Dat is niet opgeslagen. Probeer het opnieuw."
+          },
           "pending": "de cijfers van je horloge komen met de volgende synchronisatie",
           "action": "uitsluiten of een notitie toevoegen",
           "details": "Details"
@@ -2220,7 +2227,8 @@
       "scope": {
         "day_metric": "Dag en meetgrootheid",
         "sample": "Meting",
-        "session": "Sessie"
+        "session": "Sessie",
+        "session_strength": "Sessie"
       },
       "target": {
         "sample": "{{metric}} van {{source}}",
@@ -2240,7 +2248,8 @@
       "action": {
         "exclude": "Uitsluiten",
         "correct": "Corrigeren",
-        "confirm": "Als compleet gemarkeerd"
+        "confirm": "Als compleet gemarkeerd",
+        "strength": "Telt als krachttraining"
       },
       "correctedTo": "Corrigeren naar {{value}}",
       "remove": "Verwijderen",
@@ -2983,6 +2992,9 @@
           "at": "geen in de afgelopen {{days}} dagen"
         }
       },
+      "vigorousDouble": "zware minuten tellen dubbel",
+      "generalWorkouts_one": "{{count}} algemene training telt niet mee. Was het krachttraining? Markeer die op de eigen pagina, onder Over deze training.",
+      "generalWorkouts_other": "{{count}} algemene trainingen tellen niet mee. Was er een krachttraining? Markeer die op de eigen pagina, onder Over deze training.",
       "fitnessAge": "fitheidsleeftijd {{age}}",
       "capped": "op de grens van {{cap}} jaar",
       "years": "{{years}} jaar",

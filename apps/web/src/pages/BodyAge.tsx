@@ -61,7 +61,7 @@ export function BodyAge() {
   return page(
     <>
       <BodyAgeHero read={data} current={current} />
-      <FactorRows current={current} method={data.method} />
+      <FactorRows current={current} method={data.method} generalWorkouts={data.generalWorkouts ?? 0} />
       <HowItsWorkedOut method={data.method} />
     </>,
   )

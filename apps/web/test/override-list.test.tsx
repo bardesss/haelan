@@ -496,3 +496,14 @@ describe('the query states', () => {
     expect(container!.querySelector('table')).toBeNull()
   })
 })
+
+describe('a workout marked as strength training', () => {
+  it('names the workout and what the mark does', async () => {
+    stubFetch([{
+      id: 's1', scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm', correctedValue: null, reason: 'kettlebells',
+      session: { kind: 'exercise', startMs: Date.parse('2026-12-01T07:00:00Z'), startOffsetMinutes: 60, localDate: '2026-12-01', exerciseType: 'WORKOUT' },
+    }])
+    await flush(mount(<OverrideList />), html)
+    expect(cells(rows()[0]!).slice(0, 4)).toEqual(['Session', 'Workout', 'Counts as strength training', 'kettlebells'])
+  })
+})

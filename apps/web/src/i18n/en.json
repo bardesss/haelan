@@ -1204,6 +1204,13 @@
           "merged": "Recorded by {{source}}, merged with {{others}}",
           "named": "named “{{name}}”",
           "excluded": "excluded",
+          "strength": {
+            "marked": "counts as strength training",
+            "mark": "Count as strength training",
+            "unmark": "Stop counting as strength training",
+            "reason": "Marked as strength training",
+            "failed": "That did not save. Try again."
+          },
           "pending": "your watch’s figures arrive with the next sync",
           "action": "exclude or add a note",
           "details": "Details"
@@ -2220,7 +2227,8 @@
       "scope": {
         "day_metric": "Day and metric",
         "sample": "Sample",
-        "session": "Session"
+        "session": "Session",
+        "session_strength": "Session"
       },
       "target": {
         "sample": "{{metric}} from {{source}}",
@@ -2240,7 +2248,8 @@
       "action": {
         "exclude": "Exclude",
         "correct": "Correct",
-        "confirm": "Marked as complete"
+        "confirm": "Marked as complete",
+        "strength": "Counts as strength training"
       },
       "correctedTo": "Correct to {{value}}",
       "remove": "Remove",
@@ -2983,6 +2992,9 @@
           "at": "none in the last {{days}} days"
         }
       },
+      "vigorousDouble": "vigorous minutes count double",
+      "generalWorkouts_one": "{{count}} general workout is not counted. Was it strength training? Mark it on its own page, under About this workout.",
+      "generalWorkouts_other": "{{count}} general workouts are not counted. Was one strength training? Mark it on its own page, under About this workout.",
       "fitnessAge": "fitness age {{age}}",
       "capped": "at its limit of {{cap}} years",
       "years": "{{years}} years",
