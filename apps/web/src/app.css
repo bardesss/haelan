@@ -2331,7 +2331,7 @@ button.week-bar-slot { cursor: pointer; }
 
   /* The status sheet's own "Choose sources…" link measured 90x16 - .status-foot's micro font size
      and text-only content give it no box of its own beyond its text. layout:check caught it, the
-     way it caught the source order buttons above: a control that opens the account page from a
+     way it catches the rest: a control that opens a page from a
      modal a finger only ever taps into deserves the same 44px it gets everywhere else. */
   .status-foot a { min-height: 44px; display: flex; align-items: center; }
   /* The same for a failure's "Details" toggle, which is micro text too. Kept a list item rather than

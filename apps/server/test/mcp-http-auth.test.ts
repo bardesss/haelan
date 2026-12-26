@@ -423,7 +423,7 @@ describe('the 401 says what kind of credential it wants', () => {
     const revoked = await toolsCall(secret, 'list_metrics')
 
     expect(missing.headers['www-authenticate']).toBe('Bearer realm="haelan", error="invalid_token", '
-      + 'error_description="mint a token under Settings, Agent access"')
+      + 'error_description="mint a token under Settings, AI access"')
     expect(unknown.headers['www-authenticate']).toBe(missing.headers['www-authenticate'])
     expect(revoked.headers['www-authenticate']).toBe(missing.headers['www-authenticate'])
   })

@@ -7,7 +7,7 @@ import type { ApiError } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
 import { requirePersonId } from './useAnnotations.js'
-import { sourceNamesKey } from './useSourceNames.js'
+import { refreshSource } from './useSourceNames.js'
 
 // The response type is core's own, imported through the browser-safe @haelan/core/status-panel
 // subpath rather than mirrored here the way useSyncStatus.ts mirrors RunnerStatus. That mirror
@@ -241,11 +241,10 @@ export function useSetPanelChoice(): UseMutationResult<{ visible: boolean | null
         ? apiSend<{ visible: boolean | null }>('DELETE', path)
         : apiSend<{ visible: boolean | null }>('PUT', path, { visible: input.visible })
     },
-    onSuccess: () => {
-      if (personId === undefined) return undefined
+    onSuccess: (_answer, { sourceId, visible }) => {
+      if (personId === undefined) return
       void queryClient.invalidateQueries({ queryKey: statusKey(personId) })
-      // Returned, so the switch on the Sources page does not flash back to the old answer.
-      return queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })
+      refreshSource(queryClient, personId, sourceId, { panelChoice: visible })
     },
   })
 }

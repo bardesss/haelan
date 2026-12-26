@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { UseMutationResult } from '@tanstack/react-query'
+import type { QueryClient, UseMutationResult } from '@tanstack/react-query'
 import { apiGet, apiSend } from '../api/client.js'
 import type { ApiError } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
@@ -92,7 +92,7 @@ export function sourceLabel(
 }
 
 /**
- * What the listing adds when it is asked for `?activity=1`, which only the settings card does.
+ * What the listing adds when it is asked for `?activity=1`, which only the Sources page does.
  *
  * A separate type rather than optional fields on NamedSource: every other caller of this route
  * wants names and nothing else, and computing these measured 19-60ms against a real archive on a
@@ -211,7 +211,7 @@ export function useSourceNames(): SourceNames {
 }
 
 /**
- * The listing with each source's activity, for the settings card and nothing else.
+ * The listing with each source's activity, for the Sources page and nothing else.
  *
  * A second hook rather than a flag on useSourceNames, because the two answer different questions
  * at different prices. useSourceNames backs ControlRow and IntradayHeartRate, so it runs on every
@@ -242,6 +242,20 @@ export function useSourcesWithActivity(): {
   }
 }
 
+/**
+ * Puts what a write changed into both listings at once, and then asks for them again. Without the
+ * first half a row goes back to its old answer until the second one lands, or for good if it fails.
+ */
+export function refreshSource(
+  queryClient: QueryClient, personId: string, sourceId: string, change: Partial<NamedSourceWithActivity>,
+): void {
+  const queryKey = sourceNamesKey(personId)
+  queryClient.setQueriesData<{ items: NamedSource[] }>({ queryKey }, (known) => known && {
+    ...known, items: known.items.map((source) => (source.id === sourceId ? { ...source, ...change } : source)),
+  })
+  void queryClient.invalidateQueries({ queryKey })
+}
+
 export function useRenameSource(): UseMutationResult<{ name: string }, ApiError, { sourceId: string, alias: string }> {
   const session = useSession()
   const personId = session.data?.personId
@@ -253,10 +267,9 @@ export function useRenameSource(): UseMutationResult<{ name: string }, ApiError,
         'PUT', `/api/v1/p/${id}/sources/${input.sourceId}/alias`, { alias: input.alias },
       )
     },
-    // Returned, so the new name is on screen before the field lets go of what was typed.
-    onSuccess: () => (personId === undefined
-      ? undefined
-      : queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })),
+    onSuccess: ({ name }, { sourceId, alias }) => {
+      if (personId !== undefined) refreshSource(queryClient, personId, sourceId, { name, alias })
+    },
   })
 }
 
@@ -271,8 +284,8 @@ export function useClearSourceName(): UseMutationResult<{ name: string }, ApiErr
         'DELETE', `/api/v1/p/${id}/sources/${input.sourceId}/alias`,
       )
     },
-    onSuccess: () => (personId === undefined
-      ? undefined
-      : queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })),
+    onSuccess: ({ name }, { sourceId }) => {
+      if (personId !== undefined) refreshSource(queryClient, personId, sourceId, { name, alias: null })
+    },
   })
 }

@@ -73,6 +73,8 @@ export function useCreateMcpToken(): UseMutationResult<MintedToken, ApiError, { 
   const personId = useSession().data?.personId
   return useMutation({
     mutationFn: (input) => apiSend<MintedToken>('POST', '/api/profile/mcp-tokens', input),
+    // The mutation cache holds the answer too, and by default for five minutes after it was let go.
+    gcTime: 0,
     onSuccess: () => {
       if (personId !== undefined) void queryClient.invalidateQueries({ queryKey: mcpTokensKey(personId) })
     },
@@ -84,9 +86,14 @@ export function useRevokeMcpToken(): UseMutationResult<void, ApiError, { id: str
   const personId = useSession().data?.personId
   return useMutation({
     mutationFn: (input) => apiSend<void>('DELETE', `/api/profile/mcp-tokens/${input.id}`),
-    // Returned, so the token has left the list by the time the caller hears it is done.
-    onSuccess: () => (personId === undefined
-      ? undefined
-      : queryClient.invalidateQueries({ queryKey: mcpTokensKey(personId) })),
+    // Written at once: a list that cannot be read again must not go on calling this token a working one.
+    onSuccess: (_answer, { id }) => {
+      if (personId === undefined) return
+      queryClient.setQueryData<{ tokens: McpTokenRow[] }>(mcpTokensKey(personId), (known) => known && {
+        ...known,
+        tokens: known.tokens.map((row) => (row.id === id ? { ...row, revokedAtMs: Date.now(), revokedReason: 'manual' as const } : row)),
+      })
+      void queryClient.invalidateQueries({ queryKey: mcpTokensKey(personId) })
+    },
   })
 }

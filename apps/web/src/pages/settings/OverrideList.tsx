@@ -172,8 +172,8 @@ export function OverrideList() {
 
   return (
     <>
-      {query.isError ? <ErrorState onRetry={() => void query.refetch()} error={query.error} />
-        : query.isPending ? <Loading />
+      {query.data === undefined
+        ? query.isError ? <ErrorState onRetry={() => void query.refetch()} error={query.error} /> : <Loading />
         : items.length === 0 ? (
           <EmptyState title={t('settings.overrides.empty.title')} detail={t('settings.overrides.empty.detail')} />
         ) : (

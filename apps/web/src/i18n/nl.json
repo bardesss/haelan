@@ -2054,7 +2054,7 @@
     "stepTick": "Elke toestemming aan te vinken, ook die je al eerder gaf. Daarna stuurt Google je hierheen terug.",
     "give": "Toestemming geven",
     "skip": "Niet synchroniseren",
-    "skipHint": "Je kunt ze weer aanzetten onder Wat wordt gesynchroniseerd.",
+    "skipHint": "Je kunt ze weer aanzetten onder Wat synchroniseren.",
     "askAdmin": "Staat een van deze toestemmingen niet bij Google, vraag dan degene die haelan heeft ingesteld om die eerst toe te voegen in de Google-console.",
     "consoleTitle": "Staan deze toestemmingen niet bij Google?",
     "consoleOpen": "Open de pagina Data Access van het project dat haelan gebruikt:",

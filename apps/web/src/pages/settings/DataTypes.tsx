@@ -12,18 +12,18 @@ import { dataTypesKey, useDataTypes, useSetDataTypes } from '../../data/useDataT
  * Task 7's wizard step needs the identical checkbox list before a person has a Settings page to
  * mount it from, so nothing query- or mutation-shaped can live in the component it reuses.
  *
- * Rendered for every person, not gated on isAdmin the way Members below it is: what a person
+ * Rendered for every person, not gated on isAdmin: what a person
  * fetches for themselves is their own choice, not a household-wide setting an admin arbitrates.
  */
 export function DataTypes() {
   const { t } = useTranslation()
   const session = useSession()
   const queryClient = useQueryClient()
-  const { items, isPending, isError, error } = useDataTypes()
+  const { answer, isError, error } = useDataTypes()
   const setDataTypes = useSetDataTypes()
 
-  if (isPending) return <Loading />
-  if (isError) {
+  if (answer === undefined) {
+    if (!isError) return <Loading />
     return (
       <ErrorState onRetry={() => {
         const personId = session.data?.personId
@@ -32,19 +32,19 @@ export function DataTypes() {
     )
   }
 
-  const excluded = items.filter((item) => item.excluded).map((item) => item.id)
+  const excluded = answer.filter((item) => item.excluded).map((item) => item.id)
 
   return (
     <div className="data-types">
       <p className="field-hint">{t('settings.dataTypes.detail')}</p>
       <DataTypePicker
-        items={items}
+        items={answer}
         excluded={excluded}
         disabled={setDataTypes.isPending}
         onChange={(next) => setDataTypes.mutate({ excluded: next })}
         allOffKey="settings.dataTypes.allOff"
       />
-      {setDataTypes.isError && <p className="field-error">{t('settings.dataTypes.failed')}</p>}
+      {setDataTypes.isError && <p className="field-error" role="alert">{t('settings.dataTypes.failed')}</p>}
     </div>
   )
 }

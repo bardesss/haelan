@@ -225,6 +225,15 @@ describe('an address that moved', () => {
     expect(container.querySelector('.rail [aria-current="page"]')?.textContent).toBe('Settings')
   })
 
+  it('sends it on too when only the # changes on /account', () => {
+    open('/account')
+    act(() => {
+      window.history.pushState(null, '', '/account#sources')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(address()).toBe('/settings/sources')
+  })
+
   it('leaves /account and /account#google where they are', () => {
     open('/account#google')
     expect(address() + window.location.hash).toBe('/account#google')

@@ -170,3 +170,24 @@ describe('the data types section', () => {
   // DataTypeStep alone, which fires no mutation at all until Continue -- setup-data-types.test.tsx
   // covers it there.
 })
+
+describe('one change after another', () => {
+  it('sends the first change along with the second, also before the list was read again', async () => {
+    const items = [choice('steps', false), choice('floors', false)]
+    const api = mockDataTypesApi(items)
+    const answering = globalThis.fetch
+    // The list is never read again; only the PUT answers.
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      ((init?.method ?? 'GET') === 'GET' ? new Response('{}', { status: 500 }) : answering(input, init))) as typeof fetch
+    const client = mountSection(items)
+    toggle(STEPS_LABEL)
+    await flush(client, () => container!.innerHTML)
+    // A failed refetch leaves the boxes on screen.
+    expect(checkedState()).toEqual([false, true])
+    toggle('Floors climbed')
+    await flush(client, () => container!.innerHTML)
+    api.restore()
+    expect(lastPutBody(api.requests)).toEqual({ excluded: ['steps', 'floors'] })
+    expect(checkedState()).toEqual([false, false])
+  })
+})

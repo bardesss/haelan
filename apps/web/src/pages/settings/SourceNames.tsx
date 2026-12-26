@@ -46,7 +46,13 @@ export function SourceNames() {
   const [refused, setRefused] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
 
-  if (isPending) return <Loading />
+  // Once listed the rows stay, also while an order that failed is asked for again: they may hold a
+  // name somebody is typing. And one failure is enough to show them without waiting for the retries.
+  const [listed, setListed] = useState(false)
+  const waiting = isPending || (!listed && priority.isPending && priority.failureCount === 0)
+  if (!waiting && !listed) setListed(true)
+
+  if (waiting) return <Loading />
   if (sources.length === 0) {
     if (isError) {
       return (
@@ -58,8 +64,6 @@ export function SourceNames() {
     }
     return <EmptyState title={t('settings.sourceNames.empty.title')} detail={t('settings.sourceNames.empty.detail')} />
   }
-  // One list, so it waits for the order rather than changing it under the reader a moment later.
-  if (priority.isPending) return <Loading />
 
   const today = localToday(session.data?.effectiveTimezone)
   // The whole order as the server gave it, also what a move sends: a source left out of it would
@@ -80,6 +84,7 @@ export function SourceNames() {
       onError: () => { setAnnouncement(''); setRefused(pressed) },
     })
   }
+  const focusFirst = (): void => { list.current?.querySelector('button')?.focus() }
   const move = (id: string, name: string, at: number, by: -1 | 1): void => {
     const next = moved(order, at, by)
     send(next, id, t('settings.sourceOrder.moved', { name, position: at + by + 1, total: next.length }))
@@ -126,12 +131,17 @@ export function SourceNames() {
           )
         })}
       </SettingRows>
-      {priority.data === undefined && <ErrorState onRetry={() => { void priority.refetch() }} error={priority.error} />}
+      {priority.data === undefined && (
+        <ErrorState error={priority.error} onRetry={() => {
+          // The button goes once the order is there, and the focus with it.
+          void priority.refetch().then(({ data }) => { if (data !== undefined) focusFirst() })
+        }} />
+      )}
       {priority.data?.configured === true && (
         <div className="form-actions">
           <button type="button" className="button" aria-disabled={setPriority.isPending || undefined}
             // The button goes once there is no order of one's own, so the focus goes to the first row.
-            onClick={() => send([], RESET, t('settings.sourceOrder.resetAnnounced'), () => list.current?.querySelector('button')?.focus())}>
+            onClick={() => send([], RESET, t('settings.sourceOrder.resetAnnounced'), focusFirst)}>
             {t('settings.sourceOrder.reset')}
           </button>
         </div>
@@ -185,7 +195,8 @@ function SourceName({ source, name, today }: { source: NamedSourceWithActivity, 
   const save = (): void => {
     const next = (draft ?? '').trim()
     reset()
-    const done = { onSuccess: () => setDraft(null) }
+    // Unless more was typed meanwhile.
+    const done = { onSuccess: () => setDraft((now) => (now === draft ? null : now)) }
     // An empty field is how a name is taken away again.
     if (next === '') clear.mutate({ sourceId: source.id }, done)
     else rename.mutate({ sourceId: source.id, alias: next }, done)

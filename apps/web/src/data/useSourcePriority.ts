@@ -57,5 +57,12 @@ export function useSetSourcePriority(): UseMutationResult<PriorityBody, ApiError
       queryClient.setQueryData(sourcePriorityKey(personId), order)
       void queryClient.invalidateQueries({ queryKey: queryKeys.person(personId) })
     },
+    // Refused, most likely because a source arrived since the order was read: the server takes only a
+    // complete list. Read again, or every next try would send the same incomplete one.
+    onError: () => {
+      if (personId === undefined) return
+      void queryClient.invalidateQueries({ queryKey: sourcePriorityKey(personId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resource(personId, 'sources') })
+    },
   })
 }

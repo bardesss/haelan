@@ -52,6 +52,8 @@ interface Sent { method: string, path: string, body: unknown }
 /** Answers the way the server does, so what a write's own refetch brings back is the new state. */
 function mount(items: NamedSourceWithActivity[], options: {
   order?: PriorityBody | 'fails', refuse?: { status: number, message: string }, hold?: boolean, lng?: string,
+  /** Every read after the first answer fails. */
+  readsFail?: boolean,
 } = {}): Sent[] {
   let sources = items
   let priority = options.order === 'fails' ? null : options.order ?? orderOf(items.map((s) => s.id))
@@ -62,6 +64,7 @@ function mount(items: NamedSourceWithActivity[], options: {
     const path = String(input)
     const method = init?.method ?? 'GET'
     if (method === 'GET') {
+      if (options.readsFail) return json(500, {})
       if (path.includes('/source-priority')) return priority === null ? json(500, {}) : json(200, priority)
       return json(200, path.includes('/sources') ? { items: sources } : {})
     }
@@ -179,6 +182,44 @@ describe('the list of sources', () => {
   })
 })
 
+describe('what stays on screen', () => {
+  it('keeps an open row and what was typed in it while the order is asked for again', async () => {
+    mount([src('Watch'), src('Phone')], { order: 'fails' })
+    await settle()
+    const opened = open('Phone')
+    type(field(opened), 'Typed')
+    const failing = globalThis.fetch
+    let answer: () => void = () => {}
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes('/source-priority')) return failing(input, init)
+      await new Promise<void>((resolve) => { answer = resolve })
+      return new Response(JSON.stringify(orderOf(['Phone', 'Watch'])), { status: 200, headers: { 'content-type': 'application/json' } })
+    })
+    press(container, 'Try again')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    expect(field(opened).isConnected).toBe(true)
+    answer()
+    await settle()
+    expect(names()).toEqual(['Phone', 'Watch'])
+    expect(places()).toEqual(['1', '2'])
+    expect(field(opened).value).toBe('Typed')
+    expect(container.querySelector('.setting-rows')!.contains(document.activeElement)).toBe(true)
+  })
+
+  it('shows a saved name and choice also when the list cannot be read again', async () => {
+    mount([src('Watch')], { readsFail: true })
+    const opened = open('Watch')
+    type(field(opened), 'My watch')
+    press(opened, 'Save')
+    await settle()
+    act(() => { box(opened).click() })
+    await settle()
+    expect(names()).toEqual(['My watch'])
+    expect(field(opened).value).toBe('My watch')
+    expect(box(opened).checked).toBe(false)
+  })
+})
+
 describe('changing the order', () => {
   const four = ['A', 'B', 'C', 'D'].map((id) => src(id))
 
@@ -226,6 +267,25 @@ describe('changing the order', () => {
     expect(opened.querySelector('[role="alert"]')!.textContent).toBe('That did not save. Try again.')
     expect(document.activeElement).toBe(pressed)
     expect(said()).toBe('')
+  })
+
+  it('reads the order again after a refusal, so the next try sends the source that was missing', async () => {
+    mount([src('A'), src('B')], { refuse: { status: 400, message: 'incomplete' } })
+    const refusing = globalThis.fetch
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') bodies.push(JSON.parse(String(init.body)))
+      else if (String(input).includes('/source-priority')) {
+        return new Response(JSON.stringify(orderOf(['A', 'B', 'C'])), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return refusing(input, init)
+    })
+    const opened = open('B')
+    press(opened, 'Move up')
+    await settle()
+    press(opened, 'Move up')
+    await settle()
+    expect(bodies).toEqual([{ sourceIds: ['B', 'A'] }, { sourceIds: ['B', 'A', 'C'] }])
   })
 
   it('offers the default order only once an order was chosen, and moves the focus to the list', async () => {

@@ -80,6 +80,7 @@ export function McpTokens() {
     create.mutate({ label, days }, {
       onSuccess: (minted) => {
         focusNext.current = 'secret'
+        setRevoked(null)
         setJustMinted(minted)
         setCreating(false)
         setLabel('')
@@ -88,12 +89,19 @@ export function McpTokens() {
     })
   }
 
+  const dismissSecret = (): void => {
+    focusNext.current = 'button'
+    setJustMinted(null)
+    create.reset()
+  }
+
   const revokeToken = async (row: McpTokenRow): Promise<void> => {
+    setRevoked(null)
     await revoke.mutateAsync({ id: row.id })
     setRevoked(row.label)
     // The row and its buttons have left the list, so the focus goes to what is under it.
-    const next = createButton.current ?? labelField.current ?? secretPanel.current
-    next?.focus()
+    if (justMinted?.token.id === row.id) dismissSecret()
+    else (createButton.current ?? labelField.current ?? secretPanel.current)?.focus()
   }
 
   if (tokens.isPending) return <Loading />
@@ -162,7 +170,7 @@ export function McpTokens() {
           <p className="field-hint">{t('settings.mcp.secretHint')}</p>
           <div className="form-actions">
             <button type="button" className="button"
-              onClick={() => { focusNext.current = 'button'; setJustMinted(null) }}>
+              onClick={dismissSecret}>
               {t('settings.mcp.secretDone')}
             </button>
           </div>
@@ -239,8 +247,9 @@ const formatWhen = (ms: number, language: string): string =>
 function CallsList() {
   const { t, i18n } = useTranslation()
   const calls = useMcpCalls()
-  if (calls.isPending) return <Loading />
-  if (calls.isError) return <ErrorState onRetry={() => { void calls.refetch() }} error={calls.error} />
+  if (calls.data === undefined) {
+    return calls.isError ? <ErrorState onRetry={() => { void calls.refetch() }} error={calls.error} /> : <Loading />
+  }
   if (calls.data.calls.length === 0) return <p className="field-hint">{t('settings.mcp.callsEmpty')}</p>
   return (
     <ul className="mcp-call-list">

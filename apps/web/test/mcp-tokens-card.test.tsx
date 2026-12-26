@@ -159,8 +159,10 @@ describe('the tokens on /settings/ai', () => {
     expect(buttonSaying('Create token')).toBeUndefined()
 
     await act(async () => { buttonSaying('I have copied it')!.click() })
-    // Gone from the DOM, and gone from anywhere it could come back from: the mutation result is
-    // held in component state and the query cache was never written with it.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    // Gone from the DOM, and from both of the client's caches.
+    expect(JSON.stringify(client.getMutationCache().getAll().map((m) => m.state))).not.toContain(secret)
+    expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state))).not.toContain(secret)
     expect(text()).not.toContain(secret)
     expect(JSON.stringify(container!.innerHTML)).not.toContain(secret)
   })
@@ -265,6 +267,48 @@ describe('the tokens on /settings/ai', () => {
     expect(request!.url).toContain('/api/profile/mcp-tokens/t1')
     expect(container!.querySelector('[role="status"]')!.textContent).toBe('the laptop no longer works.')
     expect(document.activeElement).toBe(buttonSaying('Create token'))
+  })
+
+  it('takes a revoked token off the list also when the list cannot be read again', async () => {
+    globalThis.fetch = vi.fn(async (_input, init) => (init?.method === 'DELETE'
+      ? new Response(null, { status: 204 }) : new Response('{}', { status: 500 }))) as unknown as typeof globalThis.fetch
+    const client = mount([TOKEN])
+    press('Revoke')
+    press('Revoke')
+    await flush(client, () => container!.innerHTML)
+    expect(buttonSaying('Revoke')).toBeUndefined()
+    expect(text()).toContain('None of your tokens work any more')
+  })
+
+  it('puts the secret away when the token it belongs to is revoked, and forgets that once a new one is made', async () => {
+    let made = 0
+    let rows: McpTokenRow[] = []
+    globalThis.fetch = vi.fn(async (_input, init) => {
+      if (init?.method === 'DELETE') { rows = []; return new Response(null, { status: 204 }) }
+      if (init?.method === 'POST') {
+        made += 1
+        rows = [{ ...TOKEN, id: `n${made}` }]
+        return new Response(JSON.stringify({ token: rows[0], secret: `hmcp_secret-${made}` }), { status: 201, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ tokens: rows }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    const client = mount([])
+    const make = async (): Promise<void> => {
+      press('Create token')
+      await act(async () => { type(container!.querySelector('input')!, 'the laptop') })
+      act(() => { container!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+      await flush(client, () => container!.innerHTML)
+    }
+    await make()
+    expect(text()).toContain('hmcp_secret-1')
+    press('Revoke')
+    press('Revoke')
+    await flush(client, () => container!.innerHTML)
+    expect(text()).not.toContain('hmcp_secret-1')
+    expect(document.activeElement).toBe(buttonSaying('Create token'))
+    expect(text()).toContain('the laptop no longer works.')
+    await make()
+    expect(text()).not.toContain('no longer works')
   })
 
   it('sends nothing on Cancel, and puts the focus back on Revoke', () => {
