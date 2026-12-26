@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { USER_HORIZON_CHOICES } from '@haelan/core'
+import { backfillHorizonKey } from '../src/data/useBackfillHorizon.js'
 import { answers, held, openSettings } from './settingsPage.js'
 
 const HORIZON = 'GET /api/settings/backfill-horizon'
@@ -89,5 +90,24 @@ describe('How far back', () => {
     await page.beat()
     expect(page.value('How far back')).toBe('5 years')
     expect(picked(page)).toEqual(['1 year'])
+  })
+
+  it('keeps what was saved when an older read answers after it', async () => {
+    const { answer, give } = held()
+    const old = { days: 730, choices: [...USER_HORIZON_CHOICES] }
+    let reads = 0
+    const page = await openSettings({
+      server: { ...answers(), [HORIZON]: () => (reads++ === 0 ? old : answer()), [SAVE]: { backfillHorizonDays: FIVE } }, settle: false,
+    })
+    await page.open('How far back')
+    void page.client.invalidateQueries({ queryKey: backfillHorizonKey() })
+    await page.beat()
+    expect(reads).toBe(2)
+    await page.press(radios(page).at(-1)!)
+    await page.press(page.button('Save', page.body('How far back')))
+    expect(page.value('How far back')).toBe('5 years')
+    give(old)
+    await page.beat()
+    expect(page.value('How far back')).toBe('5 years')
   })
 })

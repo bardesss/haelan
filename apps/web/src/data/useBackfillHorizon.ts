@@ -30,8 +30,10 @@ export function useSaveBackfillHorizon(): UseMutationResult<{ backfillHorizonDay
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<{ backfillHorizonDays: number }>('PUT', '/api/settings/backfill-horizon', input),
-    // Put in the cache at once, so the old value never comes back for a moment.
-    onSuccess: ({ backfillHorizonDays }) => {
+    // Put in the cache at once, so the old value never comes back for a moment. A read that was
+    // already under way may still hold it, so that one is dropped first.
+    onSuccess: async ({ backfillHorizonDays }) => {
+      await queryClient.cancelQueries({ queryKey: backfillHorizonKey() })
       queryClient.setQueryData<BackfillHorizon>(backfillHorizonKey(), (now) => now && { ...now, days: backfillHorizonDays })
     },
   })
