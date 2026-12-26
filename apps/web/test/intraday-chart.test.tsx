@@ -338,6 +338,13 @@ describe('source names in the intraday heart rate chart', () => {
     expect(container!.querySelector('table')!.textContent).toContain('My phone (Health Connect, since Aug 7, 2020)')
   })
 
+  // echarts keeps a tooltip on one line, and on a phone the end of such a name is what tells the two apart.
+  it('wraps a name that is wider than the screen', () => {
+    const { extraCssText } = optionForPoints([point('a1'), point('b2')], phones).tooltip as { extraCssText: string }
+    expect(extraCssText).toContain('white-space: normal')
+    expect(extraCssText).toContain('max-width: 100vw')
+  })
+
   it('keeps the plain name of the device when one of its sources is drawn', () => {
     expect(lines(optionForPoints([point('a1'), point('src-hex-id')], [...phones, namedSource()]))).toEqual(['My phone', 'My watch'])
   })
