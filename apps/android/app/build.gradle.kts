@@ -260,6 +260,12 @@ afterEvaluate {
 // Temporary: the same tests on seven fresh emulators, one after another.
 afterEvaluate {
     val runs = listOf("emulator") + (2..7).map { "emulator$it" }
+    val saved = layout.buildDirectory.dir("outputs/managed_device_android_test_additional_output").get().asFile
+    runs.forEach { run ->
+        tasks.named("${run}DebugAndroidTest") {
+            doLast { saved.walk().filter { it.name.startsWith("gap") }.forEach { println("MEASURED ${it.parentFile.name} ${it.name}") } }
+        }
+    }
     runs.zipWithNext { a, b ->
         tasks.named("${a}DebugAndroidTest") { finalizedBy("${b}DebugAndroidTest") }
         tasks.named("${b}DebugAndroidTest") { mustRunAfter("${a}DebugAndroidTest") }
