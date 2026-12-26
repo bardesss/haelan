@@ -657,6 +657,32 @@ describe('the groups of the sources', () => {
   })
 })
 
+describe('the order of the sources', () => {
+  const URL = `/api/v1/p/${PERSON}/source-priority`
+  const body = (configured: boolean, ...ids: string[]) => ({ configured, order: ids.map((sourceId) => ({ sourceId, configured })) })
+  const CAPTURED = body(false, 'a', 'b', 'c')
+
+  it('is the captured one until something moves', () => {
+    expect(applyOverlay(URL, CAPTURED, createOverlay())).toBe(CAPTURED)
+  })
+
+  it('answers a move with the new order, and every read after it', () => {
+    const overlay = createOverlay()
+    applyOverlay(URL, CAPTURED, overlay)
+    expect(writeThrough('PUT', URL, { sourceIds: ['b', 'a', 'c'] }, overlay)).toEqual(body(true, 'b', 'a', 'c'))
+    expect(applyOverlay(URL, CAPTURED, overlay)).toEqual(body(true, 'b', 'a', 'c'))
+  })
+
+  it('goes back to the default order', () => {
+    const overlay = createOverlay()
+    applyOverlay(URL, CAPTURED, overlay)
+    writeThrough('PUT', URL, { sourceIds: ['c', 'b', 'a'] }, overlay)
+    applyOverlay(URL, CAPTURED, overlay)
+    expect(writeThrough('PUT', URL, { sourceIds: [] }, overlay)).toEqual(CAPTURED)
+    expect(applyOverlay(URL, CAPTURED, overlay)).toEqual(CAPTURED)
+  })
+})
+
 // Every fixture below this line is copied verbatim (trimmed of provider-attribute noise that
 // carries no signal for these tests) from a real file under demo/capture/out/, not hand built:
 // the review that approved this task found every composer's shape tolerance untested against the
