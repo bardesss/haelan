@@ -41,3 +41,24 @@ export function TodayFigures({ day, finished }: { day: ActivityDay | undefined, 
     </div>
   )
 }
+
+// Six figure spaces, about as wide as a value.
+const BLANK = '\u2007'.repeat(6)
+
+/**
+ * The row's place while its figures load: the names and blank values, unseen, so it wraps over as
+ * many lines as the figures will (one on a wide card, two on a phone). A verdict can still add one.
+ */
+export function TodayFiguresWaiting() {
+  const name = useActivityName()
+  return (
+    <div className="dash-minis dash-today-waiting" aria-hidden="true">
+      {['distance', 'active_energy', 'active_zone_minutes'].map((metric) => (
+        <span key={metric} className="dash-mini">
+          <span className="dash-mini-label">{name(metric)}</span>{' '}
+          <b className="dash-mini-value">{BLANK}</b>
+        </span>
+      ))}
+    </div>
+  )
+}

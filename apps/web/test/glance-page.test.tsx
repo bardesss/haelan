@@ -142,8 +142,9 @@ describe('the day\'s distance, energy and zone minutes', () => {
     } finally { restore() }
   })
 
-  it('are asked for the day the dashboard shows', async () => {
-    window.history.replaceState(null, '', '/?day=2026-09-22')
+  // The address and the cards differ while a step loads; the row belongs to the cards.
+  it('are asked for the day the dashboard shows, not the one in the address', async () => {
+    window.history.replaceState(null, '', '/?day=2026-09-20')
     const { seen, restore } = await mountPage({ ...glanceBody(), today: '2026-09-22', finished: true }, { activity: activityDayBody({ localDate: '2026-09-22' }) })
     try {
       expect(seen.filter((url) => url.includes('/activity/day/'))).toEqual(['/api/v1/p/p1/activity/day/2026-09-22'])

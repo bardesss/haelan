@@ -489,12 +489,14 @@ describe('note and event writes outside the Log panel', () => {
     ['useRemoveEvent', () => <RemoveEventButton />],
   ]
   for (const [name, button] of cases) {
-    it(`${name} refreshes the glance and the day log`, async () => {
+    it(`${name} refreshes the glance, the day's activity beside it and the day log`, async () => {
       const { client, tree } = withSession(button())
       const glance = glanceKey('p1', '2026-08-15')
+      const activity = activityDayKey('p1', '2026-08-15', '2026-08-15')
       const dayLog = dayLogKey('p1', '2026-08-15')
       const otherGlance = glanceKey('p2', '2026-08-15')
       client.setQueryData(glance, {})
+      client.setQueryData(activity, {})
       client.setQueryData(dayLog, glanceLog())
       client.setQueryData(otherGlance, {})
 
@@ -507,6 +509,7 @@ describe('note and event writes outside the Log panel', () => {
       globalThis.fetch = original
 
       expect(client.getQueryState(glance)?.isInvalidated).toBe(true)
+      expect(client.getQueryState(activity)?.isInvalidated).toBe(true)
       expect(client.getQueryState(dayLog)?.isInvalidated).toBe(true)
       expect(client.getQueryState(otherGlance)?.isInvalidated).toBe(false)
     })

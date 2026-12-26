@@ -38,14 +38,15 @@ export interface SaveNoteInput {
 
 /**
  * The resources a quick-log write can change. `'glance'` is here because the dashboard's own
- * `log` rides on it (M9c); `'notes'` and `'events'` because a day's list of events, its note and the charts' marks read them;
+ * `log` rides on it (M9c), and `'activity-day'` because the today card draws both: refreshed apart,
+ * its steps would move on without its distance; `'notes'` and `'events'` because a day's list of events, its note and the charts' marks read them;
  * `'logbook'` and `'logbook-overview'` are the Logbook page's own two reads;
  * `'quick-log-day'` and `'quick-log-presets'` are this file's own reads.
  * Named by value rather than derived from the query keys below, the same choice useAnnotations.ts
  * makes for its own invalidateResource: five call sites naming a resource each would be five
  * chances for one to drift, so every mutation here calls the one function instead.
  */
-const LOG_RESOURCES = new Set(['glance', 'quick-log-day', 'quick-log-presets', 'notes', 'events', 'logbook', 'logbook-overview'])
+const LOG_RESOURCES = new Set(['glance', 'activity-day', 'quick-log-day', 'quick-log-presets', 'notes', 'events', 'logbook', 'logbook-overview'])
 
 /** Invalidates every cached read a quick-log write can change, for this person alone. Its own
  *  function rather than useAnnotations.ts's private invalidateResource, which matches one resource

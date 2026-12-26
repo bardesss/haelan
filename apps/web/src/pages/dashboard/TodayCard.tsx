@@ -9,7 +9,7 @@ import type { GlanceDay } from '../../data/useGlance.js'
 import { DashCard, Described, stripBands, useOpensDay } from './cardShared.js'
 import { dayClockMidnightMs, formatFigure, formatLongDate, formatTimeOfDay, nextDayOf, paceKey, paceUsual, recordedDayClock, usualLine } from './glanceText.js'
 import type { DayClock } from './glanceText.js'
-import { TodayFigures } from './TodayFigures.js'
+import { TodayFigures, TodayFiguresWaiting } from './TodayFigures.js'
 import { TodayWorkouts } from './TodayWorkouts.js'
 
 /**
@@ -34,7 +34,7 @@ import { TodayWorkouts } from './TodayWorkouts.js'
  *
  * Under those two, distance, active energy and zone minutes (TodayFigures), which the glance does not
  * carry: the card asks for them itself, for the day it shows. While they load the row keeps its
- * height, so the strip below does not move, and a failed request only leaves the row out.
+ * place (TodayFiguresWaiting), and a failed request only leaves the row out.
  *
  * The line printed under the steps, whichever it is, is also the strip's description, by id, so a
  * screen reader hears it once, where it is printed, rather than a second hidden sentence. With none
@@ -134,7 +134,7 @@ export function TodayCard({ day, span, today, timezone, homeTimezone, finished =
           </div>
         </div>
         {activity.isPending
-          ? <div className="dash-minis" aria-hidden="true"><b className="dash-mini-value">{'\u00a0'}</b></div>
+          ? <TodayFiguresWaiting />
           : <TodayFigures day={activity.day} finished={finished} />}
       </div>
       {values.filter((v) => v !== null).length > 1 && (

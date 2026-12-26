@@ -674,6 +674,14 @@ describe('TodayCard', () => {
 })
 
 describe('TodayFigures', () => {
+  // renderToStaticMarkup runs no effect, so the card's own read never settles here.
+  it('holds its place while it loads, with the names alone and out of a screen reader\'s way', () => {
+    const waiting = /<div class="dash-minis dash-today-waiting" aria-hidden="true">(.*?)<\/div>/.exec(renderToday())?.[1]
+    expect(waiting?.match(/class="dash-mini"/g)).toHaveLength(3)
+    expect(waiting).toContain('Active energy')
+    expect(waiting?.replace(/<[^>]+>/g, '')).not.toMatch(/\d/)
+  })
+
   const figures = (day: Parameters<typeof TodayFigures>[0]['day'], finished = false, lng = 'en'): string => renderToStaticMarkup(
     <I18nProvider lng={lng}><TodayFigures day={day} finished={finished} /></I18nProvider>)
   const texts = (html: string) => [...html.matchAll(/<span class="dash-mini">(.*?)<\/span>(?=<span class="dash-mini">|<\/div>)/g)]
