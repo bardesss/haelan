@@ -123,7 +123,7 @@ class HealthTest : ReadTexts() {
     fun todayHasItsCountItsVitalsAndWhatWasRecorded() {
         page()
         await("the count") { find("Outside your usual") }
-        for (text in listOf("2\u00a0of 5", "Oxygen", "94.1\u00a0%", "Skin temperature", "+0.2\u00a0°C", "46\u00a0bpm", "55\u00a0ms", "13.6\u00a0/min")) await(text) { find(text) }
+        for (text in listOf("2\u00a0of 5", "Oxygen", "94.1\u00a0%", "Skin temperature", "+0.2\u00a0°C", "46\u00a0bpm", "55\u00a0ms", "13.6\u00a0breaths/min")) await(text) { find(text) }
         assertNotNull("the bar says where oxygen is", nodes().firstOrNull { it.contentDescription?.toString() == "Below your usual" })
         for (text in listOf("ECG", "Inconclusive", "Irregular rhythm", "Notification", "This is what your device recorded. Hælan does not assess it.")) {
             await(text) { find(text) ?: null.also { scrollOn() } }
@@ -223,7 +223,7 @@ class HealthTest : ReadTexts() {
     fun theLargeChartReadsWhatTheDayCounts() {
         val asleep = { path: String -> if (path.startsWith("health/period?")) answer("asleep-7days") else null }
         page(AppRoute.Chart(healthKey(Span.DAYS_7, today), "sleep_respiratory_rate", Span.DAYS_7), server = asleep)
-        await("the rate asleep") { find("17.0\u00a0/min") }
+        await("the rate asleep") { find("17.0\u00a0breaths/min") }
         assertNotNull(find("Breathing"))
         press("Open this day")
         assertEquals(AppRoute.Health, went())

@@ -36,7 +36,7 @@ class HealthPageTest {
         assertEquals(listOf("daily_spo2", "sleep_temperature", "resting_heart_rate", "daily_hrv", "respiratory_rate"), day.vitals.map { it.metric })
         val oxygen = day.vitals.first()
         assertEquals(94.1, oxygen.value!!, 0.0)
-        assertEquals(95.5 to 96.5, oxygen.usual!!.low to oxygen.usual!!.high)
+        assertEquals(95.5 to 96.5, oxygen.usual!!.low to oxygen.usual.high)
         assertEquals(GlanceStanding.BELOW to GlanceJudgement.WORSE, oxygen.standing to oxygen.judged)
         assertEquals(0.2, day.skinDifference!!, 0.0)
         assertFalse(day.isNothing)

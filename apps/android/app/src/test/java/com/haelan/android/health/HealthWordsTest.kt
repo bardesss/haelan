@@ -36,7 +36,7 @@ class HealthWordsTest {
     @Test
     fun `every vital has its name and its unit`() {
         assertEquals(
-            listOf("Oxygen 94.1 %", "Skin temperature +0.2 °C", "Resting heart rate 46 bpm", "HRV 55 ms", "Breathing 13.6 /min"),
+            listOf("Oxygen 94.1 %", "Skin temperature +0.2 °C", "Resting heart rate 46 bpm", "HRV 55 ms", "Breathing 13.6 breaths/min"),
             day.vitals.map { "${english.name(it.metric)} ${english.row(it, day)}" },
         )
         assertEquals(
