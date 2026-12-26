@@ -7,6 +7,8 @@ import { AccountStore } from '../src/store/accounts.ts'
 import { InviteStore, INVITE_TTL_MS } from '../src/store/invites.ts'
 import { InvitedPeopleStore, REDEMPTION_GRACE_MS } from '../src/store/invitedPeople.ts'
 import { PeopleStore } from '../src/store/people.ts'
+import { RebuildStateStore } from '../src/store/rebuildState.ts'
+import { SyncStateStore } from '../src/store/syncState.ts'
 
 const NOW = 1_770_000_000_000
 const LATER = NOW + INVITE_TTL_MS + 1
@@ -100,6 +102,51 @@ describe('remove', () => {
     }
     // Nothing left behind by the loop above is what had been refusing.
     expect(store.remove('bob', LATER)).toBe('removed')
+  })
+
+  // The instance writes both of these for everybody in the household, account or not: a rebuild at
+  // startup the first, raising the backfill horizon the second.
+  describe('with the empty records the instance keeps for everybody', () => {
+    const rebuilt = (personId: string, figures: { rowsWritten?: number, payloadsWithData?: number, droppedPages?: number } = {}) =>
+      new RebuildStateStore(test.db).recordSuccess({
+        personId, nowMs: NOW, droppedPages: 0, rowsWritten: 0, payloadsWithData: 0, drops: [], ...figures,
+      })
+    const count = (table: string, personId: string) =>
+      test.db.$client.prepare(`select count(*) as n from ${table} where person_id = ?`).get(personId)
+
+    beforeEach(() => {
+      for (const id of ['bob', 'carol']) {
+        rebuilt(id)
+        new SyncStateStore(test.db).clearBackfillComplete(id, 'steps')
+      }
+    })
+
+    it('removes the person and their empty records, and nobody else\'s', () => {
+      expect(store.remove('bob', LATER)).toBe('removed')
+      for (const table of ['rebuild_state', 'sync_state']) {
+        expect(count(table, 'bob')).toEqual({ n: 0 })
+        expect(count(table, 'carol')).toEqual({ n: 1 })
+      }
+    })
+
+    it.each([
+      ['rebuilt rows', () => rebuilt('bob', { rowsWritten: 1 })],
+      ['payloads with data', () => rebuilt('bob', { payloadsWithData: 1 })],
+      ['dropped pages', () => rebuilt('bob', { droppedPages: 1 })],
+      ['a failed rebuild', () => new RebuildStateStore(test.db).recordFailure({ personId: 'bob', nowMs: NOW, error: 'x' })],
+      ...['high_water_ms', 'backfill_cursor_ms', 'backfill_complete_at_ms', 'last_success_at_ms', 'last_error_at_ms',
+        'last_error', 'consecutive_failures'].map((column): [string, () => void] => [
+        `a sync ${column}`,
+        () => { test.db.$client.prepare(`update sync_state set ${column} = 1 where person_id = 'bob'`).run() },
+      ]),
+    ])('still refuses with %s, and deletes nothing', (_name, record) => {
+      record()
+      expect(store.remove('bob', LATER)).toBe('has_data')
+      expect(people.get('bob')).not.toBeNull()
+      expect(inviteCount('bob')).toBe(1)
+      expect(count('rebuild_state', 'bob')).toEqual({ n: 1 })
+      expect(count('sync_state', 'bob')).toEqual({ n: 1 })
+    })
   })
 
   it('refuses while an invite is live, and up to its last millisecond', () => {

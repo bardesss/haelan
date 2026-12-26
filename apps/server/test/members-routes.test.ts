@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { INVITE_TTL_MS } from '@haelan/core'
+import { INVITE_TTL_MS, USER_HORIZON_CHOICES } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -330,6 +330,19 @@ describe('a person whose invite is no longer live', () => {
       expect((await peek(again.token)).statusCode).toBe(200)
 
       await revoke(adminToken, again.inviteId)
+      expect((await removePerson(adminToken, bob.personId)).statusCode).toBe(204)
+    })
+
+    // Through the real route, because the rows it leaves behind for an invited person are the point.
+    it('still removes somebody after the backfill horizon was raised', async () => {
+      const raised = await h.app.inject({
+        method: 'PUT', url: '/api/settings/backfill-horizon', headers: authHeader(adminToken),
+        payload: { days: Math.max(...USER_HORIZON_CHOICES) },
+      })
+      expect(raised.statusCode).toBe(200)
+      const rows = h.app.haelan.instance.db.$client
+        .prepare('select count(*) as n from sync_state where person_id = ?').get(bob.personId) as { n: number }
+      expect(rows.n).toBeGreaterThan(0)
       expect((await removePerson(adminToken, bob.personId)).statusCode).toBe(204)
     })
 
