@@ -45,7 +45,7 @@ class NutritionPageTest {
         assertEquals(5, week.drinks!!.days)
         assertEquals(500.0, week.drinksToday!!, 0.0)
         assertEquals(480.0, week.today!!, 0.0)
-        assertEquals("2026-09-06", week.lastLogged)
+        assertTrue(week.everLogged)
         assertFalse(week.isNothing)
     }
 
@@ -76,7 +76,7 @@ class NutritionPageTest {
 
     @Test
     fun `an excluded today has no bar`() {
-        val excluded = NutritionAnswers.period("7days") { getJSONArray("log").getJSONObject(0).put("state", "excluded").put("kcal", JSONObject.NULL) }
+        val excluded = NutritionAnswers.period("7days") { getJSONArray("log").getJSONObject(0).put("state", "excluded") }
         assertNull(excluded.bars.last().first.value)
         assertEquals(FoodDay.EXCLUDED, excluded.log["2026-09-06"])
     }
@@ -153,8 +153,21 @@ class NutritionPageTest {
     fun `somebody who never logged has nothing`() {
         val nothing = NutritionAnswers.period("nothing-7days")
         assertTrue(nothing.isNothing)
-        assertNull(nothing.lastLogged)
+        assertFalse(nothing.everLogged)
         assertTrue(NutritionAnswers.day("nothing-saturday").isNothing)
+    }
+
+    @Test
+    fun `excluded drinks are no figure, but somebody did log them`() {
+        val excluded = NutritionAnswers.period("drinks-7days") {
+            getJSONObject("drinks").getJSONObject("figure").put("value", JSONObject.NULL)
+            put("drinksToday", JSONObject.NULL).put("lastLogged", JSONObject.NULL)
+        }
+        assertTrue(excluded.isNothing)
+        assertTrue(excluded.everLogged)
+        val today = NutritionAnswers.period("nothing-7days") { put("drinksToday", JSONObject("""{"milliliters":null}""")) }
+        assertNull(today.drinksToday)
+        assertTrue(today.everLogged)
     }
 
     @Test

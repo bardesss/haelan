@@ -143,12 +143,13 @@ private fun <T> PageState<T>.orNothing(isNothing: (T) -> Boolean): PageState<T> 
 private fun DayFigures(day: NutritionDay, today: String, words: NutritionWords, context: PageContext) {
     val total = day.kcal
     when {
-        total != null -> Tile(words.dayLabel(day.localDate, today), words.kcal(total), detail = words.dayDetail(day), large = true)
+        // Asked first: the total can still be there for a moment after the food is excluded.
         day.state == FoodDay.EXCLUDED -> PartCard { Said(words.dayLabel(day.localDate, today), words.dayExcluded) }
+        total != null -> Tile(words.dayLabel(day.localDate, today), words.kcal(total), detail = words.dayDetail(day), large = true)
         // The calories carry the date; without them it stands alone.
-        else -> Text(words.day(day.localDate, today), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
+        else -> Dated(words.dayAlone(day.localDate, today))
     }
-    day.macros?.let { MacroCard(it, words) }
+    day.macros?.let { MacroCard(it, words, logged = null) }
     if (day.meals.isNotEmpty()) FigureRows {
         day.meals.forEach { meal -> LoggedRow(words.meal(meal), words.foods(meal), meal.kcal?.let(words::kcal)) }
     }
@@ -156,9 +157,13 @@ private fun DayFigures(day: NutritionDay, today: String, words: NutritionWords, 
         FigureRows { LoggedRow(stringResource(R.string.nutrition_drinks), words.entries(day.drinks), words.drunk(drunk)) }
     }
     val title = stringResource(R.string.more_nutrition)
-    // The website has no page for one day: the week that ends on it is the nearest.
+    // The website has no page for one day: the week that holds it is the nearest.
     AllFigures({ context.nav(AppRoute.Web(websiteOf(Span.DAYS_7, day.localDate.takeIf { it != today }), title)) })
 }
+
+/** The date of a page whose first figure does not have it. */
+@Composable
+private fun Dated(dates: String) = Text(dates, style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
 
 /** A name with a sentence under it, where a figure would have been. */
 @Composable
@@ -169,9 +174,7 @@ private fun Said(label: String, sentence: String) {
 
 /** The three as one bar in the website's tints, and what each is under it. */
 @Composable
-private fun MacroCard(macros: Macros, words: NutritionWords, onDays: String? = null) {
-    // Three measured zeros have no shares, and so no bar.
-    if (macros.proteinShare + macros.carbsShare + macros.fatShare == 0) return
+private fun MacroCard(macros: Macros, words: NutritionWords, logged: Int?) {
     val series = colorResource(R.color.chart_series)
     val card = colorResource(R.color.surface_card)
     PartCard {
@@ -188,7 +191,7 @@ private fun MacroCard(macros: Macros, words: NutritionWords, onDays: String? = n
                 ),
             ),
         )
-        if (onDays != null) Caption(onDays)
+        Caption(words.macros(macros, logged))
     }
 }
 
@@ -231,7 +234,7 @@ private fun PageContext.Period(span: Span, end: String, tooOld: @Composable () -
     val words = rememberNutritionWords()
     Figures(page, NutritionPeriod::parse, tooOld) { state ->
         fun nothing(period: NutritionPeriod) = period.isNothing && words.instead(period) == null
-        val everLogged = state.value?.let { it.lastLogged != null } ?: true
+        val everLogged = state.value?.everLogged ?: true
         PageBody(state.orNothing(::nothing), refresh(page), zone, nothing = words.nothing(everLogged)) {
             state.value?.takeUnless(::nothing)?.let { PeriodFigures(it, page, span, words, this@Period) }
         }
@@ -243,10 +246,7 @@ private fun PeriodFigures(period: NutritionPeriod, page: PageKey, span: Span, wo
     val open = { metric: String -> context.nav(AppRoute.Chart(page, metric, span)) }
     val title = stringResource(R.string.more_nutrition)
     Calories(period, words) { open("nutrition") }
-    period.macros?.let { macros ->
-        val logged = period.calories?.days
-        MacroCard(macros, words, macros.days?.let { days -> logged?.let { words.onDays(days, it) } })
-    }
+    period.macros?.let { MacroCard(it, words, period.calories?.days) }
     val drinks = period.drinks
     val drunk = drinks?.figure?.value
     val drunkToday = period.drinksToday
@@ -262,8 +262,9 @@ private fun PeriodFigures(period: NutritionPeriod, page: PageKey, span: Span, wo
                 onOpen = if (chart != null) ({ open("hydration") }) else null,
                 picture = if (alone && chart != null) ({ DrinkBars(chart) }) else null,
             )
+        // Next to an average today's drinks are left to the day itself, to keep the page short.
         } else if (drunkToday != null) Tile(stringResource(R.string.nutrition_drinks), words.drunk(drunkToday), detail = words.soFar)
-        if (burned != null) Tile(stringResource(R.string.nutrition_burned), words.kcal(burned), detail = stringResource(R.string.nutrition_burned_same_days))
+        if (burned != null) Tile(stringResource(R.string.nutrition_burned), words.kcal(burned), detail = period.calories?.let { words.burned(it.days) })
     }
     AllFigures({ context.nav(AppRoute.Web(websiteOf(span, period.header.to.takeIf { it != period.header.today }), title)) })
 }
@@ -278,6 +279,7 @@ private fun DrinkBars(chart: ChartData) {
 @Composable
 private fun Calories(period: NutritionPeriod, words: NutritionWords, onOpen: () -> Unit) {
     val label = words.periodLabel(period.header)
+    val dates = words.dates(period.header)
     val instead = words.instead(period)
     val calories = period.calories
     val average = calories?.figure?.value
@@ -285,7 +287,7 @@ private fun Calories(period: NutritionPeriod, words: NutritionWords, onOpen: () 
     val chart = calories?.chart(stringResource(R.string.nutrition_calories))
     val picture: (@Composable () -> Unit)? = if (bars.none { it.first.value != null }) null else ({
         val counted = bars.filter { it.second == BarKind.COUNTED }.map { it.first }
-        val spoken = chart?.let { rememberPartText().chart.spoken(it.copy(points = counted)) } ?: label
+        val spoken = chart?.let { rememberPartText().chart.spoken(it.copy(points = counted)) } ?: words.spoken(period.header)
         CalorieBars(bars, spoken, 150.dp)
         ChartDates(bars.map { (point, _) -> point.from to point.to })
         words.caption(bars)?.let { Caption(it) }
@@ -297,7 +299,7 @@ private fun Calories(period: NutritionPeriod, words: NutritionWords, onOpen: () 
         picture?.let {
             Column(Modifier.padding(top = dimensionResource(R.dimen.space_4))) { it() }
         }
-    }
+    } else if (dates != null) Dated(dates)
 }
 
 /** The calories or the drinks over time, large. */

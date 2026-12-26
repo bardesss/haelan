@@ -29,11 +29,11 @@ import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.ui.geometry.zoneParts
 
-/** One zone of a [ZoneBar]: how much of the bar is its, what it is called, and its time in words. */
+/** One part of a [ZoneBar], a heart rate zone or a macro: how much of the bar is its, what it is called, and its amount in words. */
 data class ZonePart(val name: String, val amount: Double, val text: String, val color: Color)
 
 /**
- * The time in each heart rate zone as one bar, and what each part is under it. A zone without time
+ * The time in each heart rate zone, or each macro, as one bar, and what each part is under it. A part without an amount
  * is named and has no part. The names go on to a next line when the letters leave no room.
  */
 @Composable

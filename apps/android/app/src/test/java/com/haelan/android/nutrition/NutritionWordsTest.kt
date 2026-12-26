@@ -54,13 +54,16 @@ class NutritionWordsTest {
         val before = week.header.copy(from = "2026-08-24", to = "2026-08-30")
         assertEquals("Aug 24 – Aug 30 · Calories a day", english.periodLabel(before))
         assertEquals("24 aug – 30 aug · Calorieën per dag", dutch.periodLabel(before))
+        assertEquals("Aug 24 – Aug 30", english.dates(before))
+        assertNull(english.dates(week.header))
+        assertEquals("Calories, Aug 24 to Aug 30", english.spoken(before))
     }
 
     @Test
     fun `the caption names only the bars there are`() {
-        assertEquals("Striped: partly logged, not counted\nOutlined: today so far", english.caption(week.bars))
-        assertEquals("Gestreept: deels gelogd, telt niet mee\nOmlijnd: vandaag tot nu toe", dutch.caption(week.bars))
-        assertEquals("Outlined: today so far", english.caption(NutritionAnswers.period("two-days-7days").bars))
+        assertEquals("Striped: partly logged, not counted\nOutlined: today so far, 480 kcal", english.caption(week.bars)!!.plain())
+        assertEquals("Gestreept: deels gelogd, telt niet mee\nOmlijnd: vandaag tot nu toe, 480 kcal", dutch.caption(week.bars)!!.plain())
+        assertEquals("Outlined: today so far, 480 kcal", english.caption(NutritionAnswers.period("two-days-7days").bars)!!.plain())
         assertNull(english.caption(NutritionAnswers.period("12months").bars))
     }
 
@@ -89,7 +92,30 @@ class NutritionWordsTest {
     }
 
     @Test
+    fun `drinks that are all excluded say so`() {
+        val excluded = NutritionAnswers.period("drinks-7days") { getJSONObject("drinks").getJSONObject("figure").put("value", JSONObject.NULL) }
+        assertEquals("Every drink you logged is excluded, so there is no average", english.instead(excluded))
+        assertEquals("Al het drinken dat je logde is uitgesloten, dus er is geen gemiddelde", dutch.instead(excluded))
+    }
+
+    @Test
+    fun `the macros say what their numbers are, and on how many days they rest`() {
+        val macros = week.macros!!
+        assertEquals("Grams a day, and share of the calories", english.macros(macros, 5))
+        assertEquals("Grams a day, and share of the calories · on 5 of 6 days", english.macros(macros, 6))
+        assertEquals("Gram, en aandeel in de calorieën", dutch.macros(saturday.macros!!, null))
+    }
+
+    @Test
+    fun `what was burned is of the same day or days`() {
+        assertEquals("on that same day", english.burned(1))
+        assertEquals("per dag, op dezelfde dagen", dutch.burned(5))
+    }
+
+    @Test
     fun `today says so far`() {
+        assertEquals("Today · so far", english.dayAlone(today, today))
+        assertEquals("za 5 sep", dutch.dayAlone("2026-09-05", today))
         val running = NutritionAnswers.day("day-today")
         assertEquals("Today · Calories", english.dayLabel(running.localDate, today))
         assertEquals("So far", english.dayDetail(running))
@@ -125,7 +151,7 @@ class NutritionWordsTest {
 
     @Test
     fun `an empty page tells somebody new from an empty period`() {
-        assertEquals("Nothing was logged.", english.nothing(everLogged = true))
+        assertEquals("Nothing logged that counts.", english.nothing(everLogged = true))
         assertEquals("No food or drinks yet", english.nothing(everLogged = false))
     }
 }

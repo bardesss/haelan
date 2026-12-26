@@ -10,6 +10,7 @@ import com.haelan.android.pages.objects
 import com.haelan.android.pages.part
 import com.haelan.android.pages.periodFigure
 import com.haelan.android.pages.periodHeader
+import com.haelan.android.pages.standing
 import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.geometry.ChartPoint
 import com.haelan.android.ui.geometry.weeksOrDays
@@ -76,14 +77,14 @@ data class NutritionPeriod(
     val burned: Double?,
     val macros: Macros?,
     val drinks: Intake?,
-    /** Today's drinks so far, which no average has. */
+    /** Today's drinks so far, which no average has. Null as well when all of them are excluded. */
     val drinksToday: Double?,
     /** Every day with food, today and those left out among them. */
     val log: Map<String, FoodDay?>,
-    /** What was logged today so far; null when that is not in this period or does not count at all. */
+    /** What was logged today so far; null when that is not in this period, is excluded, or has no calories. */
     val today: Double?,
-    /** Null for somebody who never logged anything. */
-    val lastLogged: String?,
+    /** Whether there was ever food or a drink, as far as this answer tells. */
+    val everLogged: Boolean,
 ) {
     /** Whether there is no figure at all. The page may still have a reason to give for that. */
     val isNothing get() = calories == null && macros == null && drinks?.figure?.value == null && drinksToday == null
@@ -124,8 +125,9 @@ data class NutritionPeriod(
                 },
                 drinksToday = root.part("drinksToday")?.number("milliliters"),
                 log = log.associate { it.getString("localDate") to foodDay(it) },
-                today = log.firstOrNull { it.getString("localDate") == header.today }?.number("kcal"),
-                lastLogged = if (root.isNull("lastLogged")) null else root.getString("lastLogged"),
+                today = log.firstOrNull { it.getString("localDate") == header.today }?.takeIf { foodDay(it) != FoodDay.EXCLUDED }?.number("kcal"),
+                // The last date does not count what is excluded, which the other parts do name.
+                everLogged = log.isNotEmpty() || listOf("lastLogged", "drinks", "drinksToday").any { !root.isNull(it) },
             )
         }
 
@@ -151,7 +153,7 @@ data class NutritionDay(
     val kcal: Double?,
     val standing: GlanceStanding?,
     val macros: Macros?,
-    /** In the website's order. Food the person excluded is not in here, as it is in no figure either. */
+    /** In the website's order. Food that is excluded by itself is not in here, as it is in no figure either. */
     val meals: List<Meal>,
     val drinksMilliliters: Double?,
     val drinks: Int,
@@ -167,12 +169,7 @@ data class NutritionDay(
                 localDate = root.getString("localDate"),
                 state = foodDay(root),
                 kcal = root.number("kcal"),
-                standing = when (if (root.isNull("standing")) null else root.getString("standing")) {
-                    "within" -> GlanceStanding.WITHIN
-                    "above" -> GlanceStanding.ABOVE
-                    "below" -> GlanceStanding.BELOW
-                    else -> null
-                },
+                standing = standing(root),
                 macros = root.part("macros")?.let { macros(it.getDouble("protein"), it.getDouble("carbs"), it.getDouble("fat"), it.getJSONObject("shares")) },
                 meals = root.getJSONArray("meals").objects().mapNotNull { meal ->
                     val foods = meal.getJSONArray("foods").objects().filter(::counted)

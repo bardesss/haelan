@@ -8,6 +8,7 @@
   "nutrition_none_counted": "nutrition.period.noneCounted",
   "nutrition_all_excluded_one": "nutrition.period.allExcluded_one",
   "nutrition_all_excluded_other": "nutrition.period.allExcluded_other",
+  "nutrition_all_drinks_excluded": "nutrition.period.drinks.allExcluded",
   "nutrition_empty": "nutrition.empty.title",
   "nutrition_protein": "nutrition.period.macros.protein",
   "nutrition_carbs": "nutrition.period.macros.carbs",

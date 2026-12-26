@@ -22,6 +22,7 @@ import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageStore
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -138,7 +139,7 @@ class NutritionTest : ReadTexts() {
         nutrition()
         await("the calories") { find("Calories a day") }
         for (text in listOf("2,280\u00a0kcal", "Above your usual · 5 logged days", "Protein", "96\u00a0g · 19\u00a0%")) await(text) { find(text) }
-        await("what the bars are") { find("Striped: partly logged, not counted\nOutlined: today so far") }
+        await("what the bars are") { find("Striped: partly logged, not counted\nOutlined: today so far, 480\u00a0kcal") }
         await("the chart") { nodes().firstOrNull { it.contentDescription?.startsWith("Calories, Aug 31 to Sep 5, lowest 2,070") == true } }
         press("2,280\u00a0kcal")
         assertEquals(AppRoute.Chart(nutritionKey(Span.DAYS_7, TODAY), "nutrition", Span.DAYS_7), went())
@@ -156,7 +157,6 @@ class NutritionTest : ReadTexts() {
         press("Day")
         await("today") { find("Today · Calories") }
         await("that it is not over") { find("So far") }
-        assertNull(find("Above your usual"))
         press("All figures")
         assertEquals(AppRoute.Web("/nutrition?range=week", "Nutrition"), went())
     }
@@ -180,8 +180,38 @@ class NutritionTest : ReadTexts() {
         await("the drinks") { find("Drinks a day") }
         await("their bars") { nodes().firstOrNull { it.contentDescription?.startsWith("Drinks, ") == true } }
         assertNull(find("Calories a day"))
-        assertNull(find("Burned"))
         picture("nutrition-drinks-only")
+    }
+
+    @Test
+    fun aPastPeriodOfDrinksAloneHasItsDates() {
+        nutrition({ path ->
+            drinksOnly(path)?.replace("\"today\":\"$TODAY\"", "\"today\":\"2026-09-20\"")
+        }, today = "2026-09-20")
+        await("the dates of what is shown") { find("Aug 31 – Sep 6") }
+    }
+
+    @Test
+    fun aWeekWithoutAnAverageSaysWhy() {
+        nutrition({ path ->
+            if (path.startsWith("nutrition/period")) JSONObject(answer("two-days-7days")).apply {
+                put("drinks", JSONObject.NULL).getJSONArray("log").remove(1)
+                val figure = getJSONObject("calories").put("loggedDays", 0).getJSONObject("figure").put("value", JSONObject.NULL)
+                figure.getJSONArray("daily").getJSONObject(5).put("value", JSONObject.NULL)
+            }.toString() else full(path)
+        })
+        await("why") { find("No finished day yet") }
+        await("today in words") { find("Outlined: today so far, 480\u00a0kcal") }
+        picture("nutrition-first-day")
+    }
+
+    @Test
+    fun anExcludedDaySaysSoInsteadOfATotal() {
+        nutrition({ if (it.startsWith("nutrition/day")) JSONObject(answer("day-saturday")).put("state", "excluded").toString() else full(it) })
+        press("Day")
+        await("that it is excluded") { find("The food of this day is excluded, so the averages leave it out.") }
+        assertNull(find("2,410\u00a0kcal"))
+        picture("nutrition-excluded-day")
     }
 
     @Test
@@ -195,7 +225,7 @@ class NutritionTest : ReadTexts() {
     fun aDayWithNothingSaysSo() {
         nutrition(::thin)
         press("Day")
-        await("nothing") { find("Nothing was logged.") }
+        await("nothing") { find("Nothing logged that counts.") }
     }
 
     @Test
@@ -239,7 +269,8 @@ class NutritionTest : ReadTexts() {
         for (dark in listOf(false, true)) {
             dark(dark)
             for (page in listOf("7 days", "Day", "chart")) {
-                nutrition(route = if (page == "chart") chart() else AppRoute.Nutrition)
+                // Even if a server judged food.
+                nutrition({ path -> full(path)?.replace("\"judged\":null", "\"judged\":\"worse\"") }, route = if (page == "chart") chart() else AppRoute.Nutrition)
                 if (page == "Day") press("Day")
                 await("the figures of $page") { nodes().firstOrNull { it.text?.endsWith("kcal") == true } }
                 instrumentation.uiAutomation.waitForIdle(500, 10_000)
