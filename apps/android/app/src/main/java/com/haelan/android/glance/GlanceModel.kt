@@ -11,6 +11,12 @@ package com.haelan.android.glance
 /** Where a value sits against its usual; null on the figure wherever the server could not judge it. */
 enum class GlanceStanding { WITHIN, ABOVE, BELOW }
 
+/**
+ * What a value outside its usual means for the person. Null when it is inside, when the figure is
+ * judged neither way (a bedtime), and in an answer from before the server sent it.
+ */
+enum class GlanceJudgement { BETTER, WORSE }
+
 /** The recovery index's band, the five words `recoveryIndex.band.*` names. */
 enum class RecoveryBand { LOW, BELOW, USUAL, ABOVE, HIGH }
 
@@ -48,6 +54,7 @@ data class GlanceStripDay(
     val value: Double?,
     val band: GlanceBaseline?,
     val standing: GlanceStanding?,
+    val judged: GlanceJudgement? = null,
 )
 
 /** One figure: its value, its usual, the day it is for, and the seven days ending on that day. */
@@ -63,6 +70,7 @@ data class GlanceFigure(
     val staleSources: List<GlanceStaleSource>,
     val strip: List<GlanceStripDay>,
     val standing: GlanceStanding?,
+    val judged: GlanceJudgement? = null,
 )
 
 /**

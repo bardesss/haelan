@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import com.google.android.material.color.DynamicColors
 import com.haelan.android.R
+import com.haelan.android.glance.VerdictTone
 
 /**
  * The colours the glance draws data with: sleep stages, the band behind a chart, the series on it,
@@ -46,7 +47,12 @@ data class GlanceColors(
     val textPrimary: Color,
     /** The empty track under a gauge's arc and the score ring. */
     val surfaceInset: Color,
-)
+) {
+    fun of(tone: VerdictTone): Color = when (tone) {
+        VerdictTone.BETTER -> positive
+        VerdictTone.WORSE, VerdictTone.OUTSIDE -> negative
+    }
+}
 
 /**
  * Which token each data role reads. Pure, so a JVM test can hand it a lookup and read back which

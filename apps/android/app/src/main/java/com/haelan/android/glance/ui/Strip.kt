@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.haelan.android.glance.GlanceBaseline
 import com.haelan.android.glance.GlanceStripDay
-import com.haelan.android.glance.geometry.DotRole
 import com.haelan.android.glance.geometry.labelsApart
 import com.haelan.android.glance.geometry.stripLayout
 import com.haelan.android.glance.geometry.stripUsual
@@ -42,7 +41,7 @@ private const val BAND_ALPHA = 0.5f
 /**
  * A figure's seven-day strip, drawn from [stripLayout]: each day's usual as a step behind its dot,
  * the line broken at a silent day, a dot per day with a value, the latest one larger, a day outside
- * its usual in the warning colour, and the figure's own usual labelled at its two edges.
+ * its usual in its verdict's colour, and the figure's own usual labelled at its two edges.
  *
  * The labels sit in a gutter left of the plot, at the heights the layout gives them: the web draws
  * them left of the first day in the same way, and a Canvas has no room outside itself to spill into.
@@ -126,11 +125,7 @@ internal fun Strip(
                 drawPath(path, colors.series, style = Stroke(width = 1.5.dp.toPx()))
             }
             strip.dots.forEach { dot ->
-                val fill = when (dot.role) {
-                    DotRole.OUTSIDE -> colors.negative
-                    DotRole.LATEST -> colors.textPrimary
-                    DotRole.NORMAL -> colors.series
-                }
+                val fill = dot.tone?.let(colors::of) ?: if (dot.large) colors.textPrimary else colors.series
                 val center = Offset(dot.x, dot.y)
                 if (dot.large) {
                     drawCircle(colors.surfaceCard, radius = large + rim, center = center)

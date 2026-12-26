@@ -21,6 +21,7 @@ import com.haelan.android.glance.DayLog
 import com.haelan.android.glance.EditProblem
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceNav
+import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.GlanceUiState
 import com.haelan.android.glance.LogSheetActions
@@ -48,11 +49,14 @@ class LargeLettersTest : DrawnScreen() {
     private val zone = ZoneId.of("Europe/Amsterdam")
     private val now = ZonedDateTime.of(2026, 8, 20, 11, 45, 0, 0, zone).toInstant().toEpochMilli()
 
-    /** Today with everything on it: the strip's four kinds, a reading from another day, workouts with long names. */
+    /** Today with everything on it: the strip's four kinds, a night outside its usual, a reading from another day, workouts with long names. */
     private val today: Glance = previewGlance.let { glance ->
         val run = glance.day.workouts.single()
         glance.copy(
             worthNoting = previewNotingAll,
+            sleep = glance.sleep?.let {
+                it.copy(asleep = it.asleep.copy(value = 500.0, standing = GlanceStanding.ABOVE, judged = GlanceJudgement.BETTER))
+            },
             recovery = glance.recovery.copy(
                 restingHeartRate = glance.recovery.restingHeartRate.copy(value = 104.0, standing = GlanceStanding.ABOVE),
                 hrv = glance.recovery.hrv.copy(asOfDate = "2026-08-19"),

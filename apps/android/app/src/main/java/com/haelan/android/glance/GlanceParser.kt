@@ -62,6 +62,7 @@ object GlanceParser {
     private val STANDINGS = mapOf(
         "within" to GlanceStanding.WITHIN, "above" to GlanceStanding.ABOVE, "below" to GlanceStanding.BELOW,
     )
+    private val JUDGEMENTS = mapOf("better" to GlanceJudgement.BETTER, "worse" to GlanceJudgement.WORSE)
     private val RECOVERY_BANDS = mapOf(
         "low" to RecoveryBand.LOW, "below" to RecoveryBand.BELOW, "usual" to RecoveryBand.USUAL,
         "above" to RecoveryBand.ABOVE, "high" to RecoveryBand.HIGH,
@@ -207,10 +208,15 @@ object GlanceParser {
                 value = day.nullableDouble("value"),
                 band = day.nullableObj("band")?.let(::baseline),
                 standing = day.nullableEnum("standing", STANDINGS),
+                judged = judged(day),
             )
         },
         standing = node.nullableEnum("standing", STANDINGS),
+        judged = judged(node),
     )
+
+    /** Absent from a server, or a stored glance, that predates it: judged neither way. */
+    private fun judged(node: Node) = if (node.has("judged")) node.nullableEnum("judged", JUDGEMENTS) else null
 
     private fun baseline(node: Node) = GlanceBaseline(
         center = node.double("center"),

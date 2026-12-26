@@ -68,13 +68,19 @@ class GlanceParserTest {
                 value = 440.0,
                 band = GlanceBaseline(center = 430.0, low = 422.0, high = 438.0, thin = false),
                 standing = GlanceStanding.ABOVE,
+                judged = GlanceJudgement.BETTER,
             ),
             asleep.strip[1],
         )
+        assertEquals(GlanceJudgement.WORSE, asleep.judged)
+        assertNull(asleep.strip[2].judged)
         assertEquals(GlanceStanding.WITHIN, asleep.strip[2].standing)
         val sleep = checkNotNull(today.sleep)
         assertEquals("sleep_efficiency", sleep.efficiency.metric)
         assertEquals("sleep_bedtime_minutes", sleep.bedtime.metric)
+        // Outside its usual, and judged neither way.
+        assertEquals(GlanceStanding.BELOW, sleep.bedtime.standing)
+        assertNull(sleep.bedtime.judged)
         assertEquals("sleep_waketime_minutes", sleep.waketime.metric)
     }
 
@@ -262,6 +268,20 @@ class GlanceParserTest {
         assertTrue(failure.message, failure.message!!.contains("finished"))
     }
 
+    /** An older server, or a glance stored before the app read it. */
+    @Test
+    fun `an answer without a judgement still lands, judged neither way`() {
+        val json = edited("today.json") {
+            val asleep = it.getJSONObject("sleep").getJSONObject("asleep")
+            asleep.remove("judged")
+            asleep.getJSONArray("strip").getJSONObject(1).remove("judged")
+        }
+        val asleep = checkNotNull(GlanceParser.parse(json).sleep).asleep
+        assertNull(asleep.judged)
+        assertNull(asleep.strip[1].judged)
+        assertEquals(GlanceStanding.ABOVE, asleep.strip[1].standing)
+    }
+
     /**
      * A verdict word a newer server adds is not guessed at, and does not freeze the app on a stale
      * glance either: it reads as not judged, and the rest of the payload lands.
@@ -269,12 +289,13 @@ class GlanceParserTest {
     @Test
     fun `a verdict word the app does not know reads as not judged`() {
         val json = edited("today.json") {
-            it.getJSONObject("sleep").getJSONObject("asleep").put("standing", "sideways")
+            it.getJSONObject("sleep").getJSONObject("asleep").put("standing", "sideways").put("judged", "splendid")
             it.getJSONObject("recovery").put("band", "stellar")
             it.getJSONObject("day").getJSONObject("stepsPace").put("standing", "sprinting")
         }
         val glance = GlanceParser.parse(json)
         assertNull(checkNotNull(glance.sleep).asleep.standing)
+        assertNull(checkNotNull(glance.sleep).asleep.judged)
         assertNull(glance.recovery.band)
         assertNull(checkNotNull(glance.day.stepsPace).standing)
         assertEquals(420.0, checkNotNull(glance.sleep).asleep.value)
