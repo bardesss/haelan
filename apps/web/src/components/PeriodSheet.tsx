@@ -9,10 +9,10 @@ import { useSourceNames } from '../data/useSourceNames.js'
 /**
  * Everything the control row used to spread across five rows on a phone, inside one sheet.
  *
- * A <dialog> for the same three reasons RailDrawer gives: focus containment, Escape, and making
+ * A <dialog> for three reasons: focus containment, Escape, and making
  * the page behind inert are browser behaviour here and thirty lines of our own everywhere else.
- * The close button and the backdrop handler are what that element does not give a finger, which is
- * the same pair the drawer carries, written the same way.
+ * The close button and the backdrop handler are what that element does not give a finger, which
+ * every sheet here carries, written the same way.
  *
  * What is deliberately NOT in here is the stepper. Moving a month back is the most frequent thing
  * a reader does to this control, and putting it behind a sheet would make the common case cost two

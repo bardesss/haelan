@@ -131,7 +131,7 @@ export function BottomBar({ active, person, onSignOut, signOutError, hiddenPages
                     <span className="more-state" data-problem={status.problems > 0 ? 'true' : undefined}>{status.state}</span>
                   )}
                 </button>
-                <div className="more-row more-person">
+                <div className="more-row" data-testid="more-person">
                   <span className="avatar" aria-hidden="true">{person.slice(0, 1)}</span>
                   <span className="more-name">{person}</span>
                   <button type="button" className="more-sign-out" data-testid="more-sign-out" onClick={onSignOut}>

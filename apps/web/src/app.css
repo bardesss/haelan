@@ -91,30 +91,24 @@ body {
   background: none; border: 0; border-radius: 7px; cursor: pointer;
 }
 .rail-person:hover { background: var(--surface-selected); color: var(--text-primary); }
-/* The menu is the reason this is positioned: it is absolute against this wrapper, so it opens
-   over the page rather than growing the sticky foot and pushing the rail's nav upward. */
 .rail-person-menu { position: relative; }
-/* Above the name, not below: the foot is pinned to the bottom of the viewport, so a menu opening
-   downward would open off screen. */
+/* Portalled to the body and fixed, not absolute inside the rail, for the reason .status-popover is.
+   The rail is a scroll container, and on a collapsed rail the menu opened to the right of the 60px
+   strip - entirely outside the box that clips - so none of it was painted. Sidebar.tsx places it
+   inline from the name's rectangle (placementFor in ui/placement.ts, which places the popover too):
+   above the name when expanded, past the strip's right edge when collapsed, which is the only
+   direction with room there. The name row's width comes across inline too, when there is one to
+   match. */
 .rail-menu {
-  position: absolute; bottom: calc(100% + var(--space-1)); left: 0; min-width: max(100%, 10rem);
+  position: fixed; min-width: 10rem;
   display: flex; flex-direction: column; padding: var(--space-1);
   /* A border and the card surface, and no shadow: the one box-shadow in this stylesheet is the log
      popover's, which opens over the dashboard's cards, and this menu opens over the rail, where
      the surface change against it is what separates it. */
   background: var(--surface-card); border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  z-index: 2;
+  z-index: 30;
 }
-/* The desktop rail's menu: portalled to the body and fixed, not absolute inside the rail, for the
-   reason .status-popover is. The rail is a scroll container, and on a collapsed rail the menu
-   opened to the right of the 60px strip - entirely outside the box that clips - so none of it was
-   painted. Sidebar.tsx places it inline from the name's rectangle (placementFor in
-   ui/placement.ts, which places the popover too): above the name when expanded, past the strip's right edge when collapsed, which is
-   the only direction with room there. min-width drops the 100% .rail-menu has, because fixed makes
-   that the viewport; the name row's width comes across inline instead when there is one to match.
-   The phone drawer keeps .rail-menu as it is, inside its modal dialog. */
-.rail-menu-floating { position: fixed; min-width: 10rem; z-index: 30; }
 .rail-menu-item {
   display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left;
   padding: 8px var(--space-2); border-radius: 5px;
@@ -125,41 +119,91 @@ body {
 .rail-menu-item svg { width: 17px; height: 17px; flex: none; opacity: .7; }
 .rail-foot .button { justify-content: center; }
 
-/* The drawer, below PHONE_MAX_WIDTH. The dialog is the container; the rail inside it keeps every
-   rule it already has except the ones that made it a column in a flex row. */
-.top-bar {
-  display: flex; align-items: center; gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-rail); border-bottom: 1px solid var(--border-subtle);
-  position: sticky; top: 0; z-index: 10;
+/* The phone's navigation, below PHONE_MAX_WIDTH: BottomBar.tsx. --bottom-bar is what it takes from
+   the bottom of the screen, 0px wherever it is not drawn (a desktop, inside the Android app, the
+   setup and sign-in screens). Anything fixed to the bottom of a phone, or that has to end above the
+   fold there, reads it. */
+:root { --bottom-bar: 0px; scroll-padding-bottom: var(--bottom-bar); }
+:root:has(.bottom-bar) { --bottom-bar: calc(60px + env(safe-area-inset-bottom, 0px)); }
+.bottom-bar, .bottom-tabs {
+  display: flex; flex: none; box-sizing: border-box; height: var(--bottom-bar);
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background: var(--surface-rail); border-top: 1px solid var(--border-subtle);
 }
-.rail-dialog {
-  margin: 0; padding: 0; border: 0; max-width: none; max-height: none;
-  height: 100dvh; width: min(280px, 85vw);
-  background: var(--surface-rail);
+.bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; }
+.bottom-tab {
+  position: relative; flex: 1 1 0; min-width: 0; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  appearance: none; background: none; border: 0; cursor: pointer; text-decoration: none;
+  font-family: inherit; font-size: var(--font-size-micro); line-height: 1.2; color: var(--text-secondary);
 }
-.rail-dialog::backdrop { background: color-mix(in srgb, var(--surface-page) 80%, transparent); }
-.rail-dialog .rail { width: 100%; height: 100%; position: static; }
-/* The drawer's own dismissal control, in the corner the rail leaves empty: inside the drawer the
-   sidebar renders with collapsible={false}, so the slot .rail-toggle occupies in the rail proper
-   has nothing in it. Positioned rather than placed in the flow because .rail already fills the
-   dialog's whole box, and a sibling above it would take height the nav is using; that also keeps
-   the control still while the rail scrolls under it, which is what a control a reader reaches for
-   to get out has to do. */
-.rail-dialog { position: relative; }
-.rail-close { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1; }
-/* <dialog> makes the page behind inert for focus and for pointer targeting, and says nothing at
-   all about scrolling: a wheel or a drag over the backdrop still scrolls the document underneath.
-   The drawer is 280px of a 375px screen, so the strip beside it is a live scroll surface under an
-   open modal. Locked from the element's own open state rather than from a class React has to
-   remember to remove, so a dialog closed by Escape - which never tells React anything - unlocks
-   the page by the same declaration that locked it. */
-html:has(dialog.rail-dialog[open]) { overflow: hidden; }
+.bottom-tab svg { width: 21px; height: 21px; display: block; }
+.bottom-tab-icon { position: relative; }
+.bottom-tab-icon .status-dot { top: -2px; right: -5px; }
+/* While More is open it is the one marked, and the page it was opened on is marked in the sheet. */
+.bottom-bar .bottom-tab[aria-current], .bottom-tabs .bottom-tab[aria-expanded] { color: var(--accent-soft); font-weight: var(--weight-medium); }
+.bottom-bar .bottom-tab[aria-current] svg, .bottom-tabs .bottom-tab[aria-expanded] svg { color: var(--accent); }
+.bottom-bar .bottom-tab[aria-current]::before, .bottom-tabs .bottom-tab[aria-expanded]::before {
+  content: ''; position: absolute; top: -1px; left: calc(50% - 16px); width: 32px; height: 2px; border-radius: 1px; background: var(--accent);
+}
+/* Offset inwards: the bar runs to the edges of the screen, where an outline outside it is cut off. */
+.bottom-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; border-radius: var(--radius-md); }
+/* Narrower than any phone sold, but a reader's own zoom gets there: five words no longer fit. */
+@media (max-width: 299px) {
+  .bottom-tab-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; margin: -1px;
+  }
+}
+
+/* More: the whole screen, dimmed, with the sheet and the bar again at its bottom. The dimming is the
+   dialog's own background rather than ::backdrop, so the press beside the sheet lands on the dialog. */
+.more-dialog {
+  box-sizing: border-box; margin: 0; padding: 0; border: 0;
+  width: 100%; height: 100dvh; max-width: none; max-height: none; overflow: hidden;
+  background: color-mix(in srgb, var(--surface-page) 80%, transparent); color: var(--text-primary);
+}
+.more-dialog::backdrop { background: transparent; }
+.more-dialog[open] { display: flex; flex-direction: column; justify-content: flex-end; }
+.more-nav { display: flex; flex-direction: column; min-height: 0; }
+.more-sheet {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  max-height: calc(100dvh - var(--bottom-bar) - var(--space-6));
+  padding: var(--space-3) calc(var(--space-3) + env(safe-area-inset-right, 0px)) var(--space-2) calc(var(--space-3) + env(safe-area-inset-left, 0px));
+  background: var(--surface-card); border-top: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+.more-heading {
+  margin: 0; padding: var(--space-2) 0; font-size: var(--font-size-micro); font-weight: var(--weight-medium);
+  letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted);
+}
+.more-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-2); }
+.more-tile, .more-row {
+  box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); min-height: 48px; width: 100%;
+  font-family: inherit; font-size: var(--font-size-sm); text-align: left; text-decoration: none; color: var(--text-primary);
+}
+.more-tile { padding: var(--space-1) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.more-tile span { min-width: 0; overflow-wrap: break-word; }
+.more-tile svg, .more-row svg { width: 19px; height: 19px; flex: none; color: var(--text-secondary); }
+.more-tile[aria-current], .more-row[aria-current] { color: var(--accent-soft); font-weight: var(--weight-medium); }
+.more-tile[aria-current] { background: var(--surface-selected); border-color: transparent; }
+.more-tile[aria-current] svg, .more-row[aria-current] svg { color: var(--accent); }
+.more-rows { margin-top: var(--space-3); }
+.more-row { padding: 0; background: none; border: 0; border-top: 1px solid var(--border-subtle); }
+a.more-row, button.more-row { cursor: pointer; }
+.more-state { margin-left: auto; text-align: right; font-size: var(--font-size-xs); color: var(--text-muted); }
+.more-state[data-problem] { color: var(--negative); }
+.more-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-sign-out {
+  flex: none; min-height: 48px; min-width: 48px; padding: 0 0 0 var(--space-3);
+  background: none; border: 0; cursor: pointer; font-family: inherit; font-size: var(--font-size-xs); color: var(--text-secondary);
+}
+.more-tile:focus-visible, .more-row:focus-visible, .more-sign-out:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 /* The rail is out of the flow below the breakpoint, so the flex row that held it and .main side
-   by side has one child left and would stretch the top bar next to the content. */
+   by side has one child left. */
 .layout-phone { display: block; }
-.layout-phone .main { padding: var(--space-3); }
+.layout-phone .main { padding: var(--space-3) var(--space-3) calc(var(--space-3) + var(--bottom-bar)); }
 .avatar {
   width: 19px; height: 19px; flex: none; border-radius: 50%;
   display: grid; place-items: center; text-transform: uppercase;
@@ -321,10 +365,9 @@ html:has(dialog.rail-dialog[open]) { overflow: hidden; }
 /* <dialog> makes the page behind inert for focus and for pointer targeting and says nothing about
    scrolling, so the strip above an open sheet is still a live scroll surface. Locked from the
    element's own open state rather than a class, so a sheet closed by Escape - which never tells
-   React anything - unlocks the page by the same declaration that locked it. The rail drawer takes
-   this exact measure for the same reason. */
+   React anything - unlocks the page by the same declaration that locked it. */
 html:has(dialog.period-sheet[open]), html:has(dialog.status-sheet[open]), html:has(dialog.cal-sheet[open]),
-html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overflow: hidden; }
+html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]), html:has(dialog.more-dialog[open]) { overflow: hidden; }
 
 .button, .icon-button { appearance: none; font: inherit; cursor: pointer; color: var(--text-secondary); border-radius: var(--radius-md); }
 .button { display: inline-flex; align-items: center; gap: 7px; font-size: var(--font-size-xs); padding: 6px 11px; background: var(--surface-card); border: 1px solid var(--border-subtle); }
@@ -478,7 +521,6 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overfl
 .status-foot a:hover { text-decoration: underline; }
 /* Pushed to the end of the top bar so the hamburger and the wordmark keep the positions a reader
    already knows. */
-.top-bar-end { margin-left: auto; display: flex; align-items: center; }
 
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -491,7 +533,7 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overfl
 .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--space-3); }
 .card { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); min-width: 0; }
 /* An id-carrying card is a jump target (the status panel's "Choose sources…" link lands on
-   #sources); without this, the phone's sticky .top-bar covers the card's own top edge on arrival. */
+   #sources), so it arrives with some room above it. */
 .card[id] { scroll-margin-top: 56px; }
 
 /* The same measure on paragraphs inside a full-row card: Recovery's "How the index works" keeps
@@ -737,10 +779,10 @@ button.day-foods-line:focus-visible { outline: 2px solid var(--focus); outline-o
    tooltip of the tap that opened it stays behind it. */
 @media (max-width: 620px) {
   .period-hero-hint { display: none; }
-  .period-hero-panel { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: auto; min-width: 0; margin: 0; z-index: 40; }
+  .period-hero-panel { position: fixed; top: auto; right: 0; bottom: var(--bottom-bar); left: 0; width: auto; min-width: 0; margin: 0; z-index: 40; }
   .period-hero-strip:has(> .period-hero-panel) > .chart-figure { isolation: isolate; }
   .period-hero-panel .point-panel {
-    max-height: 85dvh; overflow-y: auto; padding: var(--space-4);
+    max-height: calc(85dvh - var(--bottom-bar)); overflow-y: auto; padding: var(--space-4);
     border-width: 1px 0 0; border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
   /* The foods give way, not the actions under them, down to one meal with one food. */
@@ -2293,17 +2335,9 @@ button.week-bar-slot { cursor: pointer; }
      min-width or the box would grow tall while staying just as narrow to tap. The checkbox in
      DataTypePicker keeps its small, familiar size - inflating it to 44px square would look like a
      mistake - and gets its hit area from the label wrapping it instead, since the label is what a
-     reader actually taps; layout-check measures the label for that control for the same reason.
-
-     .rail-item is in this list for the most-tapped control set on the phone, and it was the last
-     one added because it was also the hardest to see: on a phone the rail lives inside a closed
-     `dialog.rail-dialog`, so every one of these twelve links had a zero rect and layout-check's
-     own zero-rect filter dropped all twelve before measuring them, on all eleven routes. They
-     measured 256x37 with the drawer open - seven short, stacked edge to edge with no gap between
-     them, so a mis-tap did not miss, it navigated to the neighbour. The check now sweeps the
-     drawer open as well as closed, which is what turned this from an argument into a failure. */
+     reader actually taps; layout-check measures the label for that control for the same reason. */
   .button, .icon-button, .chart-table-toggle, .chart-annotate, .card-link,
-  .session-row-link, .night-row-link, .date-picker, .input, .rail-item, .rail-person,
+  .session-row-link, .night-row-link, .date-picker, .input,
   .log-face, .log-chip, .log-edit-item {
     min-height: 44px;
   }
@@ -2653,6 +2687,14 @@ button.setting-row-head, a.setting-row-head, label.setting-row-head { cursor: po
 .settings-about a, .settings-about b { color: var(--accent-soft); }
 .settings-about a { text-decoration: none; }
 .settings-about a:hover { text-decoration: underline; }
+/* After every rule that sets one of these: nothing stands over the top of a phone's page. */
+@media (max-width: 620px) { .card[id], .setting-row, .settings-about { scroll-margin-top: var(--space-3); } }
+/* A phone whose own bar or corners take a strip of the screen (index.html's viewport-fit=cover):
+   the sheets keep their last row above it, and the page its sides. .bottom-bar has its own. */
+body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+@media (max-width: 620px) {
+  .period-sheet, .status-sheet, .cal-sheet, .log-sheet:not(.log-window) { padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
 @media (max-width: 620px) {
   .setting-switch, .setting-link, .settings-about a, .settings-about span, .settings-about b { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 }

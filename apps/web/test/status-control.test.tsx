@@ -239,7 +239,7 @@ describe('the popover, on a desktop', () => {
     expect(statusGets).toBeGreaterThan(0)
   })
 
-  // preventDefault for the reason the person menu gives: inside the phone drawer a layer on top of
+  // preventDefault for the reason the person menu gives: a layer on top of
   // a <dialog> must not let one Escape close both.
   it('closes on Escape, claims the key, and hands focus back to the icon', () => {
     mount(panel())

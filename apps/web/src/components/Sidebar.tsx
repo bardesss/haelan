@@ -103,7 +103,7 @@ export function railGroupsFor(hidden: ReadonlySet<string>): readonly RailGroup[]
     .filter((group) => group.items.length > 0)
 }
 
-export function Sidebar({ active, person, onSignOut, signOutError, collapsible = true, hiddenPages, status }: {
+export function Sidebar({ active, person, onSignOut, signOutError, hiddenPages, status }: {
   active: string
   person: string
   onSignOut: () => void
@@ -114,13 +114,9 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
   // builds the element, where a client is guaranteed; every other caller leaves it out and gets
   // the rail it always had.
   status?: ReactNode
-  // False inside the drawer, where the rail is already as wide as the drawer and the icon strip
-  // has nothing to save. The stored preference is still read and still never written here, so a
-  // reader who crosses back above the breakpoint finds the rail as they left it.
-  collapsible?: boolean
   // The paths of pages this person has nothing to see on (pagesWithoutData above), left out here.
-  // A prop rather than a query of its own: this component is rendered by the shell, inside the
-  // drawer and by several tests, and a hook here would put a request behind every one of them.
+  // A prop rather than a query of its own: this component is rendered by the shell and by several
+  // tests, and a hook here would put a request behind every one of them.
   // A caller that leaves it out gets what pagesWithoutData says without an answer.
   hiddenPages?: ReadonlySet<string>
 }) {
@@ -128,8 +124,7 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
   const hidden = hiddenPages ?? pagesWithoutData(undefined)
   // Read once at mount rather than on every render: the value only ever changes through the
   // toggle below, which already knows the next value without asking storage for it back.
-  const [stored, setStored] = useState(() => readCollapsed())
-  const collapsed = collapsible && stored
+  const [collapsed, setCollapsed] = useState(() => readCollapsed())
 
   // The person menu at the foot, closed on mount.
   const [menuOpen, setMenuOpen] = useState(false)
@@ -137,19 +132,13 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
   const personButton = useRef<HTMLButtonElement>(null)
   const menuPanel = useRef<HTMLDivElement>(null)
 
-  // Whether the menu floats: portalled to document.body and placed with position: fixed, for the
+  // The menu floats: portalled to document.body and placed with position: fixed, for the
   // reason StatusControl's popover is. The rail is a scroll container (overflow-y: auto, which
   // makes overflow-x compute to auto as well), and an absolutely positioned menu inside it is cut
   // at the rail's own edge. Expanded, the menu happened to be no wider than the foot it opens
   // from, so nothing showed it; collapsed, it opens to the right of the 60px strip, which is
   // entirely outside the clipping box, and layout:check's paintableAt probe measured nothing of it
   // painted at all - the reader pressed their name and got no menu.
-  //
-  // Keyed on `collapsible` because that prop is exactly "this is the desktop rail and not the
-  // phone drawer". The drawer must keep the menu where it is: it is a modal <dialog>, everything
-  // outside a modal dialog is inert, and a menu portalled to the body from in there would draw and
-  // then refuse every press. The drawer is also as wide as the screen, so nothing clips it.
-  const floating = collapsible
   const [placement, setPlacement] = useState<(Placement & { anchorWidth: number | null }) | null>(null)
 
   // Navigating closes it. The rail is not unmounted by a route change and `Link` accepts no
@@ -170,21 +159,16 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
   // control closes this menu AND reaches that control in the same gesture.
   useEffect(() => {
     if (!menuOpen) return
-    // preventDefault, because inside the phone drawer this menu is a layer on top of a <dialog>
-    // and Escape is that dialog's own way out. RailDrawer leans on the browser's native
-    // Escape-to-close (it only listens for the resulting `close` event to sync React), so without
-    // this one press dismissed both: the menu AND the whole drawer, measured in Chromium at 375px.
-    // Escape should close the innermost thing that is open, and nothing else. preventDefault on the
-    // keydown suppresses the dialog's close as that key's default action; stopPropagation as well,
-    // so nothing else on the way up treats this press as its own.
+    // Claimed, so nothing else on the way up treats this press as its own: Escape closes the
+    // innermost thing that is open.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()
       setMenuOpen(false)
-      // Back to the name, for the floating menu, since the effect below moved focus into it and
-      // closing would otherwise drop focus on the body. The drawer's inline menu never took focus.
-      if (floating) personButton.current?.focus({ preventScroll: true })
+      // Back to the name, since the effect below moved focus into the menu and closing would
+      // otherwise drop focus on the body.
+      personButton.current?.focus({ preventScroll: true })
     }
     // The portalled menu counts as inside as well: it is no longer a descendant of the wrapper,
     // and without this a press on Sign out would close the menu under itself exactly as the
@@ -201,7 +185,7 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onDown)
     }
-  }, [menuOpen, floating])
+  }, [menuOpen])
 
   // Where the floating menu goes, from the name's own rectangle: above it on an expanded rail, its
   // left edge on the wrapper's so it lines up with the name the way `left: 0` used to, and past the
@@ -211,7 +195,7 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
   // again on resize, since a fixed box does not follow the rail. Dropped on close, so the next
   // open never paints at a stale position first.
   useLayoutEffect(() => {
-    if (!menuOpen || !floating) { setPlacement(null); return }
+    if (!menuOpen) { setPlacement(null); return }
     const place = () => {
       const button = personButton.current
       const wrapper = menuRef.current
@@ -239,7 +223,7 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [menuOpen, floating, collapsed])
+  }, [menuOpen, collapsed])
 
   // Focus into the floating menu once it is placed. Portalled to the end of the body, the menu is
   // no longer next to the name in tab order, and a keyboard reader who opened it would otherwise
@@ -247,12 +231,12 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
   // the menu is visibility: hidden and a browser will not focus anything inside a hidden box.
   const placed = placement !== null
   useEffect(() => {
-    if (!menuOpen || !floating || !placed) return
+    if (!menuOpen || !placed) return
     menuPanel.current?.querySelector<HTMLElement>('.rail-menu-item')?.focus({ preventScroll: true })
-  }, [menuOpen, floating, placed])
+  }, [menuOpen, placed])
 
   function toggle() {
-    setStored((current) => {
+    setCollapsed((current) => {
       const next = !current
       writeCollapsed(next)
       return next
@@ -281,13 +265,12 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
     </Link>
   )
 
-  // Built once and placed by the caller below: inline for the drawer, portalled for the desktop
-  // rail. Hidden until placed when floating, so the one frame before the layout effect measures
+  // Hidden until placed, so the one frame before the layout effect measures
   // never shows it at the viewport's corner; layout effects run before paint, so in practice it
   // never shows at all.
   const menu = (
-    <div ref={menuPanel} className={floating ? 'rail-menu rail-menu-floating' : 'rail-menu'} role="menu"
-      style={!floating ? undefined : placement === null ? { visibility: 'hidden' } : {
+    <div ref={menuPanel} className="rail-menu" role="menu"
+      style={placement === null ? { visibility: 'hidden' } : {
         left: `${placement.left}px`,
         bottom: `${placement.bottom}px`,
         minWidth: placement.anchorWidth === null ? undefined : `max(${placement.anchorWidth}px, 10rem)`,
@@ -308,12 +291,10 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
             spelling only — the package, the image, the command and every instruction in the
             catalogue stay "haelan", because those are the ones a reader has to type. */}
         <div className="brand"><BrandMark />{label('Hælan')}</div>
-        {collapsible && (
-          <button type="button" className="icon-button rail-toggle" onClick={toggle}
-            aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}>
-            <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} />
-          </button>
-        )}
+        <button type="button" className="icon-button rail-toggle" onClick={toggle}
+          aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}>
+          <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} />
+        </button>
       </div>
       {railGroupsFor(hidden).map((group) => (
         <div key={group.labelKey ?? 'daily'}>
@@ -337,7 +318,7 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
               onClick={() => setMenuOpen((open) => !open)}>
               <span className="avatar" aria-hidden="true">{person.slice(0, 1)}</span>{label(person)}
             </button>
-            {menuOpen && (floating ? createPortal(menu, document.body) : menu)}
+            {menuOpen && createPortal(menu, document.body)}
           </div>
           {status}
         </div>

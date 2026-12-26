@@ -27,11 +27,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function render(onSignOut: () => void = () => {}, active = '/sleep', collapsible = true): void {
+function render(onSignOut: () => void = () => {}, active = '/sleep'): void {
   act(() => {
     root!.render(
       <I18nProvider lng="en">
-        <Sidebar person="Robin" active={active} onSignOut={onSignOut} collapsible={collapsible} />
+        <Sidebar person="Robin" active={active} onSignOut={onSignOut} />
       </I18nProvider>,
     )
   })
@@ -113,12 +113,8 @@ describe('the person menu in the rail foot', () => {
     expect(menu()).toBeNull()
   })
 
-  // Inside the phone drawer this menu is a layer on top of a <dialog>, and Escape is that dialog's
-  // own native way out - so an open menu has to claim the key or one press dismisses both. What
-  // this can assert is that the press is claimed; that the drawer actually survives it is
-  // layout:check's, because happy-dom has no native dialog and RailDrawer's own tests stub
-  // showModal and close outright.
-  it('claims the Escape press, so the dialog underneath it does not also close', () => {
+  // Escape closes the innermost thing that is open and nothing else, so the press is claimed.
+  it('claims the Escape press that closes it', () => {
     render()
     press(trigger())
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
@@ -126,8 +122,6 @@ describe('the person menu in the rail foot', () => {
     expect(event.defaultPrevented).toBe(true)
   })
 
-  // The other half of it: with no menu open there is no listener, so Escape is the drawer's again.
-  // A handler that swallowed the key unconditionally would leave a phone reader with no way out.
   it('leaves Escape alone when it is closed', () => {
     render()
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
@@ -180,17 +174,6 @@ describe('the person menu in the rail foot', () => {
     expect(document.activeElement).toBe(items()[0])
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
     expect(document.activeElement).toBe(trigger())
-  })
-
-  // The phone drawer is the other way round. It is a modal <dialog>, and everything outside a
-  // modal dialog is inert, so a menu portalled to the body from in there would draw and then
-  // refuse every press. It is also as wide as the screen, so there is nothing to clip it: the
-  // menu stays where it was, inside the dialog, which is also where layout:check looks for it.
-  it('stays inside the rail in the phone drawer, where the rest of the page is inert', () => {
-    render(() => {}, '/sleep', false)
-    press(trigger())
-    expect(menu()).not.toBeNull()
-    expect(menu()!.closest('.rail')).not.toBeNull()
   })
 
   it('never marks the name as the current page: Settings in the rail is', () => {

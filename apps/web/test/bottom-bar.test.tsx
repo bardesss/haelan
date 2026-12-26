@@ -189,7 +189,7 @@ describe('signing out from more', () => {
     const onSignOut = vi.fn()
     render({ onSignOut })
     openMore()
-    expect(inSheet('.more-person').textContent).toContain('Wilma')
+    expect(inSheet('[data-testid="more-person"]').textContent).toContain('Wilma')
     press(inSheet('[data-testid="more-sign-out"]'))
     expect(onSignOut).toHaveBeenCalledTimes(1)
   })
