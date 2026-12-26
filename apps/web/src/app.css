@@ -184,6 +184,8 @@ body {
 }
 .more-tile { padding: var(--space-1) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .more-tile span { min-width: 0; overflow-wrap: break-word; }
+/* The narrowest phones: "Lichaamsleeftijd" stays one word. */
+@media (max-width: 350px) { .more-tile { padding: 0 var(--space-2); font-size: var(--font-size-xs); } }
 .more-tile svg, .more-row svg { width: 19px; height: 19px; flex: none; color: var(--text-secondary); }
 .more-tile[aria-current], .more-row[aria-current] { color: var(--accent-soft); font-weight: var(--weight-medium); }
 .more-tile[aria-current] { background: var(--surface-selected); border-color: transparent; }
