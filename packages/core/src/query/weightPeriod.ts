@@ -60,7 +60,7 @@ export interface WeightPeriod {
   lowest: WeightMonth | null
   /** Newest first. A day whose weight is excluded stays listed, without figures, for a chosen source only when it was weighed on then. */
   readings: WeightReading[]
-  method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
+  method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number, minMonthReadings: number }
 }
 
 type Values = ReadonlyMap<string, number>
@@ -117,6 +117,7 @@ export function readWeightPeriod(q: PersonQuery, input: WeightPeriodInput): Weig
     method: {
       smoothingDays: BODY_LINE.smoothingDays, gapDays: BODY_LINE.gapDays,
       swingDays: BODY_LINE.swingDays, minSurprises: BODY_LINE.minSurprises,
+      minMonthReadings: MIN_MONTH_READINGS,
     },
   }
 }

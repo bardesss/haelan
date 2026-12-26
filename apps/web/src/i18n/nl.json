@@ -492,6 +492,7 @@
         "swings": "Eten, drinken en het tijdstip laten de weegschaal van dag tot dag schommelen. De lijn door je wegingen vlakt die schommelingen af, en het grote cijfer is waar de lijn eindigt.",
         "line": "De lijn volgt je wegingen over ongeveer {{smoothing}} dagen en loopt dus achter bij een snelle verandering. Een weging telt zwaarder naarmate de vorige langer geleden is. Na meer dan {{gap}} dagen zonder weging begint de lijn opnieuw.",
         "steady": "Stabiel betekent dat de verandering niet groter is dan je eigen dagelijkse schommelingen kunnen verklaren, gemeten over de afgelopen {{swing}} dagen. Voor een richting zijn in die dagen minstens {{min}} wegingen nodig, elk met een eerdere om mee te vergelijken.",
+        "months": "De hoogste en laagste maand komen uit hele maanden met minstens {{min}} wegingen.",
         "yourself": "Deze pagina vergelijkt je alleen met jezelf, in je eigen eerdere periodes. Geen enkele verandering heet hier goed of slecht."
       }
     }

@@ -11,6 +11,7 @@ export function HowWeightWorks({ method }: { method: WeightPeriodData['method'] 
         <p>{t('weight.period.how.swings')}</p>
         <p>{t('weight.period.how.line', { smoothing: method.smoothingDays, gap: method.gapDays })}</p>
         <p>{t('weight.period.how.steady', { swing: method.swingDays, min: method.minSurprises })}</p>
+        {method.minMonthReadings !== undefined && <p>{t('weight.period.how.months', { min: method.minMonthReadings })}</p>}
         <p>{t('weight.period.how.yourself')}</p>
       </div>
     </Card>

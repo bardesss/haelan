@@ -937,13 +937,25 @@ describe('the states', () => {
   })
 
   it('takes every number of how it works from the method', async () => {
-    const method = { smoothingDays: 11, gapDays: 32, swingDays: 93, minSurprises: 14 }
+    const method = { smoothingDays: 11, gapDays: 32, swingDays: 93, minSurprises: 14, minMonthReadings: 5 }
     for (const lng of ['en', 'nl']) {
       await page({ period: weightPeriod({ method }) }, URL_OF.month, lng)
       const prose = [...container.querySelectorAll('.prose-measured p')].map((paragraph) => paragraph.textContent ?? '')
-      expect(prose).toHaveLength(4)
-      expect([...new Set(prose.join(' ').match(/\d+/g))].sort()).toEqual(['11', '14', '32', '93'])
+      expect(prose).toHaveLength(5)
+      expect([...new Set(prose.join(' ').match(/\d+/g))].sort()).toEqual(['11', '14', '32', '5', '93'])
     }
+  })
+
+  it.each([
+    ['en', 'The highest and lowest month are picked from finished months with at least 5 weigh-ins.'],
+    ['nl', 'De hoogste en laagste maand komen uit hele maanden met minstens 5 wegingen.'],
+  ])('says which months count for highest and lowest, and nothing on an answer without the number (%s)', async (lng, sentence) => {
+    const { minMonthReadings: _, ...older } = MONTH.method
+    await page({ period: weightPeriod({ method: { ...older, minMonthReadings: 5 } }) }, URL_OF.month, lng)
+    expect(container.querySelector('.prose-measured')!.textContent).toContain(sentence)
+    await page({ period: weightPeriod({ method: older }) }, URL_OF.month, lng)
+    expect(container.querySelectorAll('.prose-measured p')).toHaveLength(4)
+    expect(container.querySelector('.prose-measured')!.textContent).not.toContain('{{')
   })
 
   it('hands the chart the same arrays when a panel opens', async () => {

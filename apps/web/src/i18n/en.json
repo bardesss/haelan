@@ -492,6 +492,7 @@
         "swings": "Food, water and the time of day move the scale from day to day. The line through your weigh-ins smooths those swings, and the large figure is where the line ends.",
         "line": "The line follows your weigh-ins over about {{smoothing}} days, so it trails a quick change. A weigh-in counts for more the longer ago the one before it was. After more than {{gap}} days without one, the line starts again.",
         "steady": "Steady means the change is no bigger than your own daily swings can explain, measured over the last {{swing}} days. A direction needs at least {{min}} weigh-ins in those days, each with an earlier one to compare with.",
+        "months": "The highest and lowest month are picked from finished months with at least {{min}} weigh-ins.",
         "yourself": "This page compares you only with yourself, in your own earlier periods. It calls no change good or bad."
       }
     }

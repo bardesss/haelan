@@ -349,7 +349,8 @@ export interface WeightPeriodData {
   lowest: WeightMonth | null
   /** Newest first. A day whose weight is excluded stays listed, without figures, for a chosen source only when it was weighed on then. */
   readings: WeightReading[]
-  method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number }
+  /** `minMonthReadings` is missing from an answer cached before the server sent it. */
+  method: { smoothingDays: number, gapDays: number, swingDays: number, minSurprises: number, minMonthReadings?: number }
 }
 
 export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
