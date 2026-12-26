@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm'
-import { readsEfforts, sessionForRecords } from '../api/sessionRecords.ts'
+import { readsEfforts, sessionForRecords, sessionMarksOf } from '../api/sessionRecords.ts'
 import type { SessionForRecords } from '../api/sessionRecords.ts'
 import type { RecordMark } from '../api/recordHistory.ts'
 import { countsAsWorkout, countsForDistanceRecords, exerciseCategory } from '../api/exerciseCategory.ts'
 import { workoutSummary } from '../api/workoutSummary.ts'
 import type { DbOrTx } from '../db/open.ts'
+import type { NewestRecord } from './allTime.ts'
 import { dayMetricNotExcluded } from './dayExclusion.ts'
 import { mergeRuleFor, mergeWorkouts } from './mergedWorkouts.ts'
 import { readSessions } from './sessions.ts'
@@ -122,4 +123,22 @@ export function sessionsForRecords(db: DbOrTx, workouts: readonly WorkoutSession
     const summary = summaries.get(session.sessionId)
     return summary === undefined ? session : { ...session, efforts: summary.efforts }
   })
+}
+
+/** Every value that competes for one record, by the record's name. */
+export interface RecordMarks { name: NewestRecord, lower: boolean, marks: RecordMark[] }
+
+/**
+ * The values up to and with the day `to`, for every record the Records page keeps, in its order: the
+ * days' first, then the workouts', which are read only when asked for.
+ */
+export function recordMarksUpTo(db: DbOrTx, personId: string, { to, workouts }: { to: string, workouts: boolean }): RecordMarks[] {
+  const upTo = <M extends { localDate: string }>(marks: readonly M[]): M[] => marks.filter((mark) => mark.localDate <= to)
+  const ofDays = RECORD_METRICS.map((metric): RecordMarks => ({
+    name: { of: 'day', metric }, lower: false, marks: upTo(dayMarksOf(metric, dayRowsOf(db, personId, metric)?.rows ?? [])),
+  }))
+  if (!workouts) return ofDays
+  const ofWorkouts = sessionMarksOf(sessionsForRecords(db, upTo(keptWorkouts(db, personId))))
+    .map(({ category, kind, lower, marks }): RecordMarks => ({ name: { of: 'session', category, kind }, lower, marks }))
+  return [...ofDays, ...ofWorkouts]
 }
