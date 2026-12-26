@@ -9,6 +9,20 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.29.0](https://github.com/bardesss/haelan/compare/v2.28.0...v2.29.0) (2026-12-26)
+
+
+### Features
+
+* **server:** send the logbook and its last 4 weeks ([#678](https://github.com/bardesss/haelan/issues/678)) ([a036b28](https://github.com/bardesss/haelan/commit/a036b281890d0bc83eb622b40cd479bf15f8c6b1))
+* **web:** the Logbook page replaces Notes ([#683](https://github.com/bardesss/haelan/issues/683)) ([a4ab956](https://github.com/bardesss/haelan/commit/a4ab9564208e59c2f7c758a5eae8e06ce164d297))
+
+
+### Bug Fixes
+
+* refuse a note, mood or correction with a mistyped year ([#682](https://github.com/bardesss/haelan/issues/682)) ([3c4e327](https://github.com/bardesss/haelan/commit/3c4e327934a9824177a248b557e1debc5298f502))
+* refuse an event with a mistyped year ([#681](https://github.com/bardesss/haelan/issues/681)) ([db08af7](https://github.com/bardesss/haelan/commit/db08af7df38382976cd7b711fbc9c787b95fa95d))
+
 ## [2.28.0](https://github.com/bardesss/haelan/compare/v2.27.0...v2.28.0) (2026-12-25)
 
 
