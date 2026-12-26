@@ -2,12 +2,17 @@ import { apiSend, ApiError } from '../api/client.js'
 
 export type SignInResult = { ok: true } | { ok: false, messageKey: 'signIn.failed' | 'signIn.unreachable' }
 
+// Everything above 500 (502 to 504, and Cloudflare's own 52x) is a proxy saying that haelan behind it
+// did not answer, which is what a server that is off looks like through one. No refusal is among
+// them: those are 401 and 423.
+const isGateway = (status: number | null): boolean => status !== null && status > 500
+
 export async function submitSignIn(input: { username: string, password: string }): Promise<SignInResult> {
   try {
     await apiSend('POST', '/api/auth/login', input)
     return { ok: true }
   } catch (error) {
-    if (error instanceof ApiError && error.kind === 'unreachable') {
+    if (error instanceof ApiError && (error.kind === 'unreachable' || isGateway(error.status))) {
       return { ok: false, messageKey: 'signIn.unreachable' }
     }
     // Every other answer is "these credentials did not work", said the same way whichever half was

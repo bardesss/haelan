@@ -7,8 +7,9 @@ import { ConfigError } from '../errors.ts'
 // OWASP's second recommended argon2id configuration: 19 MiB, two passes, one lane.
 const ARGON2 = { memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const
 
-const MAX_ATTEMPTS = 10
-const LOCK_MS = 15 * 60_000
+// The sign-in page names both numbers in its texts; sign-in.test.tsx in apps/web holds them together.
+export const MAX_ATTEMPTS = 10
+export const LOCK_MS = 15 * 60_000
 
 // The two columns that together are "this account is being guessed at". Named once because three
 // callers now write them as a pair, and a fourth that cleared only one of them would hand back an
