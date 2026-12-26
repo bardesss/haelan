@@ -636,6 +636,17 @@ class GlanceRepositoryTest {
         for ((name, edit) in cases) assertFalse(name, holdsNoValue(emptyWith(edit)))
     }
 
+    @Test
+    fun `something worth noting alone is still the first run`() {
+        // The web's rule: the strip is an extra over the cards, so with no card to fill it is not shown.
+        val items = """[{"kind":"weight","value":84100,"direction":null,"gapDays":9}]"""
+        val noted = JSONObject(emptyJson).put("worthNoting", JSONArray(items)).toString()
+        assertEquals(1, GlanceParser.parse(noted).worthNoting.size)
+        reads.todayAnswers += GlanceRead.Fresh(noted, "\"v2\"")
+        repository.open()
+        assertEquals(Problem.FirstRun, state.problem)
+    }
+
     /** A workout as the server sends one, from the fixture that has any. */
     private fun firstWorkout(): JSONObject {
         for (name in listOf("today.json", "past-day.json", "today-quick-log.json")) {
