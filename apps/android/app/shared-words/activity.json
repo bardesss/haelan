@@ -5,6 +5,7 @@
   "activity_zones_cardio": "activity.activeZoneMinutes.cardio",
   "activity_zones_peak": "activity.activeZoneMinutes.peak",
   "activity_vo2max": "activity.workout.page.figures.vo2max",
+  "activity_per_day": "period.per.day",
   "activity_per_week": "period.per.week",
   "activity_times": "activity.period.types.times"
 }
