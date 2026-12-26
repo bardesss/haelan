@@ -47,8 +47,8 @@ class SignInActivity : ComponentActivity(), SyncScreen {
     private var controller: SyncController? = null
 
     private val permissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        model.step = stepAfterAsking(granted)
-        model.connectProblem = if (model.step == StartStep.CONNECT) R.string.start_connect_refused else null
+        val next = stepAfterAsking(granted)
+        if (next == StartStep.CONNECT) model.notConnected(R.string.start_connect_refused) else model.step = next
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,7 +93,7 @@ class SignInActivity : ComponentActivity(), SyncScreen {
                 refusals = model.refusals,
                 onSubmit = model::submit,
             )
-            StartStep.CONNECT -> ConnectScreen(problem = model.connectProblem, onAllow = ::askHealthConnect, onLater = ::startMain)
+            StartStep.CONNECT -> ConnectScreen(problem = model.connectProblem, answers = model.connectAnswers, onAllow = ::askHealthConnect, onLater = ::startMain)
             StartStep.FIRST_SYNC -> FirstSync()
             StartStep.DASHBOARD -> LaunchedEffect(Unit) { startMain() }
         }
@@ -113,7 +113,7 @@ class SignInActivity : ComponentActivity(), SyncScreen {
         ?: SessionStore.loadSession(SessionStore.prefs(this))?.let { SyncController(this, it, this) }.also { controller = it }
 
     private fun askHealthConnect() {
-        if (PermissionState(this).client() == null) model.connectProblem = R.string.perm_unavailable
+        if (PermissionState(this).client() == null) model.notConnected(R.string.perm_unavailable)
         else permissions.launch(PermissionState.ASKED)
     }
 

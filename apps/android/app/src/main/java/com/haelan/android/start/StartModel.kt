@@ -2,6 +2,7 @@ package com.haelan.android.start
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,17 @@ class StartModel(app: Application) : AndroidViewModel(app) {
 
     /** Health Connect gave nothing, or is not there. */
     var connectProblem by mutableStateOf<Int?>(null)
+        private set
+
+    /** Counts those answers: the same one twice is shown again. */
+    var connectAnswers by mutableIntStateOf(0)
+        private set
+
+    fun notConnected(@StringRes why: Int) {
+        step = StartStep.CONNECT
+        connectProblem = why
+        connectAnswers++
+    }
 
     /** The first sync was started from here. */
     var syncStarted by mutableStateOf(false)

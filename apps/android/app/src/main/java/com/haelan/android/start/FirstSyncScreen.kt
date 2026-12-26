@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,10 +66,11 @@ private fun Group(progress: GroupProgress) {
         Arrangement.spacedBy(dimensionResource(R.dimen.space_2)),
     ) {
         val done = progress.state == GroupProgress.State.DONE
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(dimensionResource(R.dimen.space_3)), Alignment.CenterVertically) {
-            Text(stringResource(nameOf(progress.group)), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
+        // With large letters the state goes under the name, which would otherwise break inside a word.
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Text(stringResource(nameOf(progress.group)), Modifier.padding(end = dimensionResource(R.dimen.space_3)), style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
             if (done) {
-                Icon(painterResource(R.drawable.ic_check), stringResource(R.string.start_sync_done), Modifier.size(22.dp), tint = colorResource(R.color.positive))
+                Icon(painterResource(R.drawable.ic_check), stringResource(R.string.start_sync_done), Modifier.size(22.dp).align(Alignment.CenterVertically), tint = colorResource(R.color.positive))
             } else {
                 Text(
                     when (progress.state) {
@@ -77,6 +78,7 @@ private fun Group(progress: GroupProgress) {
                         GroupProgress.State.NOT_ALL -> stringResource(R.string.start_sync_not_all)
                         else -> "${(progress.part * 100).toInt()}\u00A0${stringResource(R.string.charts_units_percent)}"
                     },
+                    Modifier.align(Alignment.CenterVertically),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorResource(R.color.text_muted),
                 )

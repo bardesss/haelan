@@ -31,8 +31,8 @@ class StartTest : ReadTexts() {
         "sign-in" -> SignIn()
         "sign-in-expired" -> SignIn(expired = true)
         "sign-in-failed" -> SignIn(error = R.string.start_failed)
-        "connect" -> ConnectScreen(null, {}, {})
-        "connect-refused" -> ConnectScreen(R.string.start_connect_refused, {}, {})
+        "connect" -> ConnectScreen(null, 0, {}, {})
+        "connect-refused" -> ConnectScreen(R.string.start_connect_refused, 1, {}, {})
         "first-sync" -> FirstSyncScreen(drawn(halfway()), null) {}
         "first-sync-not-all" -> FirstSyncScreen(drawn(ended(SyncTypes.HEART_KEYS.first())), null) {}
         "rationale" -> RationaleScreen {}
@@ -61,9 +61,11 @@ class StartTest : ReadTexts() {
         var opened = false
         show("en") { FirstSyncScreen(drawn(halfway()), null, onDashboard = { opened = true }) }
         await("the title") { find("Getting your data") }
-        for ((name, state) in listOf("Activity" to "done", "Body" to "70\u00A0%", "Heart and breathing" to "waiting")) {
-            // The last that holds both is the row itself; the page around it holds every name and state.
-            val row = await(name) { nodes().lastOrNull { name in it.texts() && it.within().any { part -> state == "${part.text}" || state == "${part.contentDescription}" } } }
+        val groups = listOf("Activity" to "done", "Body" to "70\u00A0%", "Heart and breathing" to "waiting")
+        for ((name, state) in groups) {
+            // A row holds its own name only; the page around it holds every name and state.
+            val others = groups.map { it.first } - name
+            val row = await(name) { nodes().lastOrNull { name in it.texts() && it.texts().none(others::contains) && it.within().any { part -> state == "${part.text}" || state == "${part.contentDescription}" } } }
             assertTrue(row.isVisibleToUser)
         }
         val button = await("the way on") { nodes().firstOrNull { it.isClickable && "Go to the dashboard" in it.texts() } }

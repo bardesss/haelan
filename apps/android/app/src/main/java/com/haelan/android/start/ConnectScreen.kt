@@ -34,12 +34,15 @@ import com.haelan.android.ui.HeartbeatStyle
 import com.haelan.android.ui.PartCard
 import com.haelan.android.ui.WideButton
 
-/** What the app reads from the phone, before Android asks about it in its own screen. */
+/**
+ * What the app reads from the phone, before Android asks about it in its own screen. [answers] counts
+ * how often that led to a [problem], which is scrolled to each time.
+ */
 @Composable
-fun ConnectScreen(@StringRes problem: Int?, onAllow: () -> Unit, onLater: () -> Unit) {
+fun ConnectScreen(@StringRes problem: Int?, answers: Int, onAllow: () -> Unit, onLater: () -> Unit) {
     val gutter = Modifier.padding(horizontal = dimensionResource(R.dimen.space_4))
     val scroll = rememberScrollState()
-    LaunchedEffect(problem) {
+    LaunchedEffect(problem, answers) {
         if (problem == null) return@LaunchedEffect
         // The next frame knows how long the page became.
         withFrameNanos {}
