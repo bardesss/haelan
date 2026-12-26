@@ -31,7 +31,7 @@ export function Shell() {
   const queryClient = useQueryClient()
   // Looked up under the new address straight away, so the dashboard never flashes in between; the
   // address itself follows in the effect below.
-  const hash = useSyncExternalStore(subscribeToRoute, () => window.location.hash)
+  const hash = useSyncExternalStore(subscribeToRoute, () => window.location.hash, () => '')
   const moved = movedTo(route, hash)
   const active = ROUTES.find((r) => matchRoute(r.path, moved ?? route)) ?? ROUTES[0]!
 

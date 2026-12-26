@@ -31,12 +31,10 @@ function pageNames() {
 
   return [...table![1].matchAll(/\{\s*path:\s*(?:'([^']*)'|(\w+)),\s*element:\s*<(\w+)/g)]
     // A parameterised path is a detail page reached from a list, not a page in the rail, and
-    // neither Settings nor Account - the two halves of what used to be one settings page - is one
-    // of the eight either document counts.
-    .filter(([, literal, constant]) => constant === undefined && !literal!.includes(':'))
+    // neither Settings, the pages behind its rows, nor Account is one either document counts.
+    .filter(([, literal, constant]) => constant === undefined && !literal!.includes(':') && !/^\/(settings|account)\b/.test(literal!))
     // A two-word component (BodyAge) is a page the prose writes as "Body age".
     .map(([, , , component]) => component!.replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`))
-    .filter((component) => component !== 'Settings' && component !== 'Account')
 }
 
 /**
