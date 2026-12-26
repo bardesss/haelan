@@ -600,6 +600,63 @@ describe('the status panel', () => {
   })
 })
 
+describe('the groups of the sources', () => {
+  const activity = { lastReportedDate: '2026-09-20', reportingDates: 5, status: 'reporting', reportingNow: true, panelChoice: null }
+  const item = (id: string, displayName: string) =>
+    ({ id, externalId: id, displayName, alias: null, name: displayName, kind: 'device', createdAtMs: 0, defaultName: null, ...activity })
+  const CAPTURED = {
+    items: [item('w1', 'Pixel Watch 4'), item('w2', 'Google Pixel Watch 4'), item('s1', 'Scale')],
+    groups: [
+      { key: 'watch', name: 'Pixel Watch 4', alias: null, defaultName: null, sourceIds: ['w1', 'w2'], returnsTo: null, nameSourceId: 'w2', ...activity },
+      { key: 'scale', name: 'Scale', alias: null, defaultName: null, sourceIds: ['s1'], returnsTo: null, nameSourceId: 's1', ...activity },
+    ],
+  }
+  type Group = Omit<(typeof CAPTURED)['groups'][number], 'returnsTo' | 'alias' | 'panelChoice'>
+    & { returnsTo: { name: string } | null, alias: string | null, panelChoice: boolean | null }
+  const write = (overlay: ReturnType<typeof createOverlay>, method: string, path: string, body?: unknown) =>
+    writeThrough(method, `/api/v1/p/${PERSON}/sources/${path}`, body, overlay)
+  const read = (overlay: ReturnType<typeof createOverlay>): Group[] =>
+    (applyOverlay(`/api/v1/p/${PERSON}/sources?activity=1`, CAPTURED, overlay) as { groups: Group[] }).groups
+
+  it('are the captured ones until something is written', () => {
+    expect(applyOverlay(`/api/v1/p/${PERSON}/sources`, CAPTURED, createOverlay())).toBe(CAPTURED)
+  })
+
+  it('let go of a source and take it back', () => {
+    const overlay = createOverlay()
+    expect(write(overlay, 'PUT', 'w2/ungrouped')).toEqual({ ungrouped: true })
+    expect(read(overlay).map((g) => [g.name, g.sourceIds, g.returnsTo?.name])).toEqual([
+      ['Pixel Watch 4', ['w1'], undefined], ['Google Pixel Watch 4', ['w2'], 'Pixel Watch 4'], ['Scale', ['s1'], undefined],
+    ])
+    expect(read(overlay)[1]).toMatchObject({ nameSourceId: 'w2', reportingDates: 5, reportingNow: true })
+    expect(write(overlay, 'DELETE', 'w2/ungrouped')).toEqual({ ungrouped: false })
+    expect(read(overlay).map((g) => g.sourceIds)).toEqual([['w1', 'w2'], ['s1']])
+  })
+
+  it('take one choice for every source, which the status panel follows', () => {
+    const overlay = createOverlay()
+    // The page has read the list before it can write to it.
+    read(overlay)
+    expect(write(overlay, 'PUT', 'w1/group-panel', { visible: false })).toEqual({ visible: false })
+    expect(read(overlay).map((g) => g.panelChoice)).toEqual([false, null])
+    const status = applyOverlay('/api/status', {
+      connections: [{ kind: 'google', problem: null, devices: ['w1', 'w2', 's1'].map((sourceId) => ({ sourceId, choice: null, stale: false })) }],
+      problems: 0, hiddenDevices: 0,
+    }, overlay) as { connections: { devices: { sourceId: string }[] }[] }
+    expect(status.connections[0]!.devices.map((d) => d.sourceId)).toEqual(['s1'])
+    expect(write(overlay, 'DELETE', 'w2/group-panel')).toEqual({ visible: null })
+    expect(read(overlay).map((g) => g.panelChoice)).toEqual([null, null])
+  })
+
+  it('carry a name given in this visit, and lose it again', () => {
+    const overlay = createOverlay()
+    write(overlay, 'PUT', 'w2/alias', { alias: 'My watch' })
+    expect(read(overlay)[0]).toMatchObject({ name: 'My watch', alias: 'My watch', nameSourceId: 'w2' })
+    write(overlay, 'DELETE', 'w2/alias')
+    expect(read(overlay)[0]).toMatchObject({ name: 'Pixel Watch 4', alias: null })
+  })
+})
+
 // Every fixture below this line is copied verbatim (trimmed of provider-attribute noise that
 // carries no signal for these tests) from a real file under demo/capture/out/, not hand built:
 // the review that approved this task found every composer's shape tolerance untested against the

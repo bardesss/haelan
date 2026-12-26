@@ -135,7 +135,32 @@ export interface SourceActivityFields {
 
 export type NamedSourceWithActivity = NamedSource & SourceActivityFields
 
-interface SourcesResponse { items: NamedSource[] }
+/** What sourceLabel reads, of a source or of a group. */
+export interface SourceLabelFields {
+  name: string
+  alias: string | null
+  defaultName?: DefaultName | null
+}
+
+/**
+ * Sources that are one device or app. Mirrors SourceGroup in packages/core/src/api/sourceGroups.ts,
+ * where the rule is; nothing in the browser decides what belongs together.
+ */
+export interface SourceGroup extends SourceLabelFields {
+  key: string
+  /** Highest first. */
+  sourceIds: string[]
+  /** The group this source was taken out of, while that still has another one. */
+  returnsTo: SourceLabelFields | null
+}
+
+/** The activity of a group is that of all its sources together; a day two of them reported on is one. */
+export type SourceGroupWithActivity = SourceGroup
+  & Pick<SourceActivityFields, 'lastReportedDate' | 'reportingDates' | 'status' | 'reportingNow' | 'panelChoice'>
+  & { nameSourceId: string }
+
+// A demo captured before there were groups has none.
+interface SourcesResponse { items: NamedSource[], groups?: SourceGroup[] }
 
 /** Shared by the query, both mutations' invalidation and the tests, so all four agree. */
 export function sourceNamesKey(personId: string): readonly unknown[] {
@@ -152,6 +177,8 @@ export interface SourceNames {
    */
   nameOf: (sourceId: string) => string
   sources: NamedSource[]
+  /** The same sources as devices and apps, highest first. */
+  groups: SourceGroup[]
   isPending: boolean
   isError: boolean
   // Read only by ErrorState's own not_found branch (see its comment) - SourceNames.tsx has to
@@ -182,6 +209,7 @@ export function useSourceNames(): SourceNames {
   })
 
   const items = query.data?.items
+  const groups = query.data?.groups
   const { t, i18n } = useTranslation()
   const language = i18n.language
   // The person's today, for the year rule in sourceLabel: read in their zone the way the status
@@ -203,11 +231,12 @@ export function useSourceNames(): SourceNames {
     return {
       nameOf: (sourceId: string) => byId.get(sourceId) ?? sourceId,
       sources,
+      groups: groups ?? [],
       isPending: query.isPending,
       isError: query.isError,
       error: query.error,
     }
-  }, [items, t, language, today, query.isPending, query.isError, query.error])
+  }, [items, groups, t, language, today, query.isPending, query.isError, query.error])
 }
 
 /**
@@ -221,6 +250,7 @@ export function useSourceNames(): SourceNames {
  */
 export function useSourcesWithActivity(): {
   sources: NamedSourceWithActivity[]
+  groups: SourceGroupWithActivity[]
   isPending: boolean
   isError: boolean
   error: unknown
@@ -230,12 +260,13 @@ export function useSourcesWithActivity(): {
   const query = useQuery({
     queryKey: sourceActivityKey(personId ?? ''),
     enabled: personId !== undefined,
-    queryFn: () => apiGet<{ items: NamedSourceWithActivity[] }>(
+    queryFn: () => apiGet<{ items: NamedSourceWithActivity[], groups?: SourceGroupWithActivity[] }>(
       `/api/v1/p/${personId!}/sources?activity=1`,
     ),
   })
   return {
     sources: query.data?.items ?? [],
+    groups: query.data?.groups ?? [],
     isPending: query.isPending,
     isError: query.isError,
     error: query.error,
@@ -245,13 +276,25 @@ export function useSourcesWithActivity(): {
 /**
  * Puts what a write changed into both listings at once, and then asks for them again. Without the
  * first half a row goes back to its old answer until the second one lands, or for good if it fails.
+ * A name goes to one source and to the group that shows it, a panel choice (`wholeGroup`) to every
+ * source of the group.
  */
 export function refreshSource(
-  queryClient: QueryClient, personId: string, sourceId: string, change: Partial<NamedSourceWithActivity>,
+  queryClient: QueryClient, personId: string, sourceId: string,
+  change: Partial<Pick<NamedSourceWithActivity, 'name' | 'alias' | 'panelChoice'>>, wholeGroup = false,
 ): void {
   const queryKey = sourceNamesKey(personId)
-  queryClient.setQueriesData<{ items: NamedSource[] }>({ queryKey }, (known) => known && {
-    ...known, items: known.items.map((source) => (source.id === sourceId ? { ...source, ...change } : source)),
+  queryClient.setQueriesData<SourcesResponse>({ queryKey }, (known) => {
+    if (known === undefined) return known
+    const group = known.groups?.find((one) => one.sourceIds.includes(sourceId))
+    const ids = wholeGroup ? group?.sourceIds ?? [sourceId] : [sourceId]
+    return {
+      ...known,
+      items: known.items.map((source) => (ids.includes(source.id) ? { ...source, ...change } : source)),
+      ...(known.groups === undefined ? {} : {
+        groups: known.groups.map((one) => (one === group ? { ...one, ...change } : one)),
+      }),
+    }
   })
   void queryClient.invalidateQueries({ queryKey })
 }
@@ -286,6 +329,27 @@ export function useClearSourceName(): UseMutationResult<{ name: string }, ApiErr
     },
     onSuccess: ({ name }, { sourceId }) => {
       if (personId !== undefined) refreshSource(queryClient, personId, sourceId, { name, alias: null })
+    },
+  })
+}
+
+/**
+ * Takes a source out of its group, or puts it back. Settled only once the list was read again, so
+ * that the row the focus goes to is there. The order does not change by it, nor any figure.
+ */
+export function useUngroupSource(): UseMutationResult<{ ungrouped: boolean }, ApiError, { sourceId: string, ungrouped: boolean }> {
+  const session = useSession()
+  const personId = session.data?.personId
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input) => {
+      const id = requirePersonId(personId)
+      return apiSend<{ ungrouped: boolean }>(
+        input.ungrouped ? 'PUT' : 'DELETE', `/api/v1/p/${id}/sources/${input.sourceId}/ungrouped`,
+      )
+    },
+    onSuccess: async () => {
+      if (personId !== undefined) await queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })
     },
   })
 }

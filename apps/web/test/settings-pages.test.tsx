@@ -57,7 +57,10 @@ const source = (id: string) => ({
   lastReportedDate: '2026-01-31', reportingDates: 40, medianGapDays: 1, status: 'reporting', reportingNow: true,
   continuedElsewhere: false, panelChoice: null,
 })
-const sources = (...ids: string[]) => ({ items: ids.map(source) })
+const sources = (...ids: string[]) => ({
+  items: ids.map(source),
+  groups: ids.map((id) => ({ ...source(id), key: id, sourceIds: [id], returnsTo: null, nameSourceId: id })),
+})
 const order = (...ids: string[]) => ({ configured: false, order: ids.map((sourceId) => ({ sourceId, configured: false })) })
 const corrections = (count: number) => ({
   items: Array.from({ length: count }, (_, i) => ({
@@ -97,13 +100,13 @@ const values = (): [string | null, string | null][] => JSON.parse(container.quer
 describe('what the rows and the pages behind them say', () => {
   it.each([
     ['en', { types: types(35, 2), sources: sources('Watch', 'Phone'), order: order('Watch', 'Phone'), corrections: corrections(4), tokens: { tokens: [token({ lastUsedAtMs: NOW - DAY })] } },
-      [['35 of 37 kinds', '35 of 37 kinds'], ['2 · Watch goes first', '2 sources · Watch goes first'], ['4', '4 corrections'], ['1 token · used yesterday', '1 token · used yesterday']]],
+      [['35 of 37 kinds', '35 of 37 kinds'], ['2 · Watch goes first', '2 devices and apps · Watch goes first'], ['4', '4 corrections'], ['1 token · used yesterday', '1 token · used yesterday']]],
     ['nl', { types: types(35, 2), sources: sources('Horloge', 'Telefoon'), order: order('Horloge', 'Telefoon'), corrections: corrections(4), tokens: { tokens: [token({ lastUsedAtMs: NOW - DAY })] } },
-      [['35 van 37 soorten', '35 van 37 soorten'], ['2 · Horloge gaat voor', '2 bronnen · Horloge gaat voor'], ['4', '4 correcties'], ['1 token · gisteren gebruikt', '1 token · gisteren gebruikt']]],
+      [['35 van 37 soorten', '35 van 37 soorten'], ['2 · Horloge gaat voor', '2 apparaten en apps · Horloge gaat voor'], ['4', '4 correcties'], ['1 token · gisteren gebruikt', '1 token · gisteren gebruikt']]],
     ['en', { types: types(37, 0), sources: sources('Watch'), order: order('Watch'), corrections: corrections(1), tokens: { tokens: [token(), token({ id: 't2' })] } },
-      [['All 37 kinds', 'All 37 kinds'], ['1', '1 source'], ['1', '1 correction'], ['2 tokens · never used', '2 tokens · never used']]],
+      [['All 37 kinds', 'All 37 kinds'], ['1', '1 device or app'], ['1', '1 correction'], ['2 tokens · never used', '2 tokens · never used']]],
     ['nl', { types: types(37, 0), sources: sources('Horloge'), order: order('Horloge'), corrections: corrections(1), tokens: { tokens: [token()] } },
-      [['Alle 37 soorten', 'Alle 37 soorten'], ['1', '1 bron'], ['1', '1 correctie'], ['1 token · nooit gebruikt', '1 token · nooit gebruikt']]],
+      [['Alle 37 soorten', 'Alle 37 soorten'], ['1', '1 apparaat of app'], ['1', '1 correctie'], ['1 token · nooit gebruikt', '1 token · nooit gebruikt']]],
     ['en', { types: types(0, 37), sources: sources(), order: order(), corrections: corrections(0), tokens: { tokens: [] } },
       [['Nothing', 'Nothing'], ['None yet', 'None yet'], ['None', 'None'], ['Off', 'Off']]],
     ['nl', { types: types(0, 37), sources: sources(), order: order(), corrections: corrections(0), tokens: { tokens: [] } },
@@ -125,11 +128,22 @@ describe('what the rows and the pages behind them say', () => {
     expect(values()[3]![0]).toBe('1 token · never used')
   })
 
-  it('says how many sources there are when the order cannot be read, and leaves the other values alone', async () => {
+  it('counts devices and apps, and names the one that holds the first source', () => {
+    const listed = sources('Watch', 'Watch 2', 'Phone')
+    const [watch, , phone] = listed.groups
+    const groups = [{ ...watch!, name: 'Pixel Watch 4', sourceIds: ['Watch', 'Watch 2'] }, phone!]
+    mount(<Values />, {
+      types: types(1, 0), sources: { ...listed, groups }, order: order('Watch 2', 'Phone', 'Watch'),
+      corrections: corrections(0), tokens: { tokens: [] },
+    })
+    expect(values()[1]).toEqual(['2 · Pixel Watch 4 goes first', '2 devices and apps · Pixel Watch 4 goes first'])
+  })
+
+  it('says how many there are when the order cannot be read, and leaves the other values alone', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
     const client = mount(<Values />, { sources: sources('Watch', 'Phone'), corrections: corrections(4) })
     await flush(client, () => container.innerHTML)
-    expect(values()).toEqual([[null, null], ['2', '2 sources'], ['4', '4 corrections'], [null, null]])
+    expect(values()).toEqual([[null, null], ['2', '2 devices and apps'], ['4', '4 corrections'], [null, null]])
   })
 })
 
@@ -140,11 +154,11 @@ describe('the pages behind a row', () => {
   }
   it.each([
     ['en', <SyncPage />, 'What to sync', '35 of 37 kinds', 'Settings'],
-    ['en', <SourcesPage />, 'Sources', '2 sources · Watch goes first', 'Settings'],
+    ['en', <SourcesPage />, 'Sources', '2 devices and apps · Watch goes first', 'Settings'],
     ['en', <CorrectionsPage />, 'Corrections', '1 correction', 'Settings'],
     ['en', <AiPage />, 'AI access', '1 token · never used', 'Settings'],
     ['nl', <SyncPage />, 'Wat synchroniseren', '35 van 37 soorten', 'Instellingen'],
-    ['nl', <SourcesPage />, 'Bronnen', '2 bronnen · Watch gaat voor', 'Instellingen'],
+    ['nl', <SourcesPage />, 'Bronnen', '2 apparaten en apps · Watch gaat voor', 'Instellingen'],
     ['nl', <CorrectionsPage />, 'Correcties', '1 correctie', 'Instellingen'],
     ['nl', <AiPage />, 'AI-toegang', '1 token · nooit gebruikt', 'Instellingen'],
   ])('%s, case %#: its name, its line and the way back', (lng, page, title, line, back) => {

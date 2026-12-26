@@ -236,7 +236,7 @@ export function useSetPanelChoice(): UseMutationResult<{ visible: boolean | null
   return useMutation({
     mutationFn: (input) => {
       const id = requirePersonId(personId)
-      const path = `/api/v1/p/${id}/sources/${input.sourceId}/panel`
+      const path = `/api/v1/p/${id}/sources/${input.sourceId}/group-panel`
       return input.visible === null
         ? apiSend<{ visible: boolean | null }>('DELETE', path)
         : apiSend<{ visible: boolean | null }>('PUT', path, { visible: input.visible })
@@ -244,7 +244,7 @@ export function useSetPanelChoice(): UseMutationResult<{ visible: boolean | null
     onSuccess: (_answer, { sourceId, visible }) => {
       if (personId === undefined) return
       void queryClient.invalidateQueries({ queryKey: statusKey(personId) })
-      refreshSource(queryClient, personId, sourceId, { panelChoice: visible })
+      refreshSource(queryClient, personId, sourceId, { panelChoice: visible }, true)
     },
   })
 }

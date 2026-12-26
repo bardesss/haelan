@@ -132,7 +132,10 @@ describe('the Settings source list', () => {
   function mount(lng: string): void {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     client.setQueryData(queryKeys.session(), PERSON)
-    client.setQueryData(sourceActivityKey(PERSON.personId), { items: SOURCES })
+    client.setQueryData(sourceActivityKey(PERSON.personId), {
+      items: SOURCES,
+      groups: SOURCES.map((s) => ({ ...s, key: s.id, sourceIds: [s.id], returnsTo: null, nameSourceId: s.id })),
+    })
     client.setQueryData(sourcePriorityKey(PERSON.personId), {
       configured: false, order: SOURCES.map((s) => ({ sourceId: s.id, configured: false })),
     })
