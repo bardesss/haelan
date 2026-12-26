@@ -2,7 +2,7 @@
 // figures it is made from, and the HRV stretch. Computed on read from existing rows, as Sleep's.
 import type { PersonQuery } from './personQuery.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
-import { bandOf, RECOVERY_USUAL_BAND, RECOVERY_WEIGHTS } from '../api/recoveryIndex.ts'
+import { bandOf, RECOVERY_USUAL_BAND, RECOVERY_WEIGHTS, sleepWeekSeries } from '../api/recoveryIndex.ts'
 import type { RecoveryBand, RecoveryIndexAvailable, RecoveryInput, RecoveryInputKey } from '../api/recoveryIndex.ts'
 import { BASELINE_WINDOW_DAYS } from './baseline.ts'
 import type { GlanceStanding } from './glance.ts'
@@ -16,7 +16,7 @@ import { drawnByWeeks, minDate, periodBounds, weeksIn } from './periodBounds.ts'
 import type { PeriodRange } from './periodBounds.ts'
 import { highOf, lowOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh } from './periodFigure.ts'
-import { breathingRead, catalogueRead, periodChanges, periodHeader, readSpan, shown } from './periodRead.ts'
+import { breathingRead, catalogueRead, orNull, periodChanges, periodHeader, readSpan, shown, valuesFigure } from './periodRead.ts'
 
 export interface RecoveryPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
 /** One scored day, for the tap panel: its score, its band, and what each input added. */
@@ -58,6 +58,11 @@ export interface RecoveryPeriod {
   carriedBy: RecoveryInputKey | null
   /** Resting heart rate, HRV, breathing rate, those with days. */
   figures: PeriodFigure[]
+  /**
+   * The sleep half of the index: each day the mean time asleep of the seven nights up to it, as the
+   * index takes it, and from merged rows as the index is. Null without enough nights.
+   */
+  sleep: PeriodFigure | null
   /** Null when no day of the period is measured. */
   stretch: RecoveryStretch | null
   /** Every scored day, oldest first. */
@@ -132,12 +137,17 @@ export function readRecoveryPeriod(q: PersonQuery, input: RecoveryPeriodInput): 
 
   // The index is scored from merged rows, whatever source the page is narrowed to. Its days are
   // judged against the usual band; the period and its weeks against periods of their own length.
-  const { figure: hero, scores } = recoveryIndexFigure(q, { range, anchor, bounds, span, lastDay })
+  const { figure: hero, scores, asleepMinutes } = recoveryIndexFigure(q, { range, anchor, bounds, span, lastDay })
   const days: RecoveryDay[] = [...scores]
     .filter(([date]) => date >= bounds.from && date <= lastDay)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([localDate, day]: [string, RecoveryIndexAvailable]) => ({ localDate, score: day.score, band: bandOf(day.score), inputs: [...day.inputs] }))
   const values = new Map([...scores].map(([date, day]) => [date, day.score] as const))
+  const sleepWeeks = sleepWeekSeries(asleepMinutes, [], { from: span.from, to: lastDay }).duration
+  const sleep = valuesFigure({
+    metric: 'sleep_week_minutes', unit: 'minutes', precision: 0, direction: 'up', range, anchor, bounds, lastDay,
+    values: new Map(sleepWeeks.map((day) => [day.localDate, day.value] as const)), additive: false,
+  })
 
   return {
     period: periodHeader(range, bounds, input.today, lastDay),
@@ -147,6 +157,7 @@ export function readRecoveryPeriod(q: PersonQuery, input: RecoveryPeriodInput): 
     ...periodChanges(values, range, anchor, bounds, hero.value, lastDay),
     carriedBy: carriedByOf(days, hero.value, hero.standing),
     figures: [figure('resting_heart_rate'), figure('daily_hrv'), breathingRead(q, base).figure].filter(shown),
+    sleep: orNull(sleep),
     stretch: stretchOf(q, range, bounds.from, lastDay),
     days,
     method: {

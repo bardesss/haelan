@@ -193,7 +193,7 @@ describe('trimNutritionPeriod', () => {
 describe('roundNutritionDay', () => {
   it("sends foods and meals to 1 kcal, the day to the log row's 10 and drinks to 100 ml", () => {
     const day: NutritionDay = {
-      localDate: WEEK, state: 'logged', kcal: 1234.6, overrideId: null, drinksMilliliters: 1249,
+      localDate: WEEK, state: 'logged', kcal: 1234.6, overrideId: null, drinksMilliliters: 1249, usual: null, standing: null, macros: null,
       meals: [{ meal: 'lunch', kcal: 1234.6, foods: [
         { id: 's1', name: 'Soup', kcal: 1234.4, excludedBy: 'o1' }, { id: null, name: null, kcal: null, excludedBy: null },
       ] }, { meal: null, kcal: null, foods: [] }],
@@ -207,6 +207,12 @@ describe('roundNutritionDay', () => {
       drinks: [{ sourceId: 'a', utcMs: 1, tzOffsetMinutes: 0, milliliters: 237, excludedBy: null }],
     })
     expect(roundNutritionDay({ ...day, kcal: null, drinksMilliliters: null })).toMatchObject({ kcal: null, drinksMilliliters: null })
+
+    // Above by a hair before rounding, level with the edge after it: the verdict follows what is printed.
+    const judged = { ...day, kcal: 2496, usual: band(2000, 1900, 2495.6), standing: 'above' as const }
+    expect(roundNutritionDay(judged)).toMatchObject({ kcal: 2500, usual: band(2000, 1900, 2500), standing: 'within' })
+    // A partly logged day is not judged, and rounding does not start to.
+    expect(roundNutritionDay({ ...judged, standing: null }).standing).toBeNull()
   })
 })
 
@@ -342,6 +348,7 @@ describe('GET /nutrition/day/:date', () => {
     }
     expect((await get(h, token, `/nutrition/day/${TODAY}`)).json()).toEqual({
       localDate: TODAY, state: null, kcal: null, overrideId: null, meals: [], drinksMilliliters: null, drinks: [],
+      macros: null, standing: null, usual: null,
     })
   })
 })

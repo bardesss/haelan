@@ -3,12 +3,15 @@ import { drawnByWeeks, highOf, macroSharesOf } from '@haelan/core'
 import type { NutritionDay, NutritionPeriod, PeriodFigure, PeriodRange } from '@haelan/core'
 import { periodQuery, roundChange, roundedOrNull, roundPeriodFigure, sourceOf, trimFigures } from './period.ts'
 import type { PeriodQuery } from './period.ts'
-import { personAndToday, personIdOf, personQueryOf, roundTo, roundToStep, sendHashed } from './shared.ts'
+import {
+  personAndToday, personIdOf, personQueryOf, roundBandBy, roundMetricValue, roundTo, roundToStep, sendHashed, standingAfterRounding,
+} from './shared.ts'
 
 interface PersonParams { personId: string }
 
 /** A food log is an estimate, so its calories go out in tens and its drinks in tenths of a litre. */
-const kcal = (value: number): number => roundToStep(10, value)
+export const roundKcal = (value: number): number => roundToStep(10, value)
+const kcal = roundKcal
 const milliliters = (value: number): number => roundToStep(100, value)
 
 /**
@@ -74,12 +77,24 @@ export function trimNutritionPeriod(p: NutritionPeriod, range: PeriodRange): Nut
   }
 }
 
-/** One day at the wire's precision. Its total goes to 10 kcal like its row in the log; a food or a drink is a single number and keeps its last digit. */
+function roundMacros(macros: NonNullable<NutritionDay['macros']>): NonNullable<NutritionDay['macros']> {
+  const protein = roundMetricValue('protein', macros.protein)
+  const carbs = roundMetricValue('carbohydrates', macros.carbs)
+  const fat = roundMetricValue('total_fat', macros.fat)
+  return { protein, carbs, fat, shares: macroSharesOf(protein, carbs, fat) }
+}
+
+/** One day at the wire's precision. Its total goes to 10 kcal like its row in the log; a food or a drink is a single number and keeps its last digit. The verdict and the shares are taken again from the rounded numbers, as the period's are. */
 export function roundNutritionDay(day: NutritionDay): NutritionDay {
   const whole = <V extends { kcal: number | null }>(row: V): V => ({ ...row, kcal: roundedOrNull((v) => roundTo(0, v), row.kcal) })
+  const total = roundedOrNull(kcal, day.kcal)
+  const usual = roundBandBy(kcal, day.usual)
   return {
     ...day,
-    kcal: roundedOrNull(kcal, day.kcal),
+    kcal: total,
+    usual,
+    standing: standingAfterRounding(day.standing, total, usual),
+    macros: day.macros === null ? null : roundMacros(day.macros),
     meals: day.meals.map((meal) => ({ ...whole(meal), foods: meal.foods.map(whole) })),
     drinksMilliliters: roundedOrNull(milliliters, day.drinksMilliliters),
     drinks: day.drinks.map((drink) => ({ ...drink, milliliters: roundTo(0, drink.milliliters) })),

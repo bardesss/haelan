@@ -27,7 +27,8 @@
     "./status-panel": "./src/api/statusPanel.ts",
     "./source-groups": "./src/api/sourceGroups.ts",
     "./fastest-efforts": "./src/api/fastestEfforts.ts",
-    "./exercise-category": "./src/api/exerciseCategory.ts"
+    "./exercise-category": "./src/api/exerciseCategory.ts",
+    "./intake": "./src/api/intake.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate"

@@ -25,20 +25,10 @@ export interface DataTypeChoice {
 
 interface DataTypesResponse { items: DataTypeChoice[] }
 
-/** The two types the Nutrition page is made of, and the only two that say whether they have data. */
-export const INTAKE_DATA_TYPES: readonly string[] = ['nutrition-log', 'hydration-log']
-
-/**
- * Whether this person ever logged any food or drink: null when that is not known.
- *
- * Takes DataTypes.answer, so a request that is still open or has failed reads as null and not as
- * "never". `false` is a claim about both types, so it needs an answer about both.
- */
-export function everLoggedIntake(answer: readonly DataTypeChoice[] | undefined): boolean | null {
-  const stored = INTAKE_DATA_TYPES.map((id) => answer?.find((item) => item.id === id)?.hasData)
-  if (stored.includes(true)) return true
-  return stored.every((hasData) => hasData === false) ? false : null
-}
+// The rule itself is core's, shared with the server's /more; still exported from here, where the pages
+// have always found it. Given DataTypes.answer, so a request that is still open or has failed reads
+// as null and not as "never".
+export { everLoggedIntake, INTAKE_DATA_TYPES } from '@haelan/core/intake'
 
 /** Shared by the query and the mutation's invalidation below, so both agree on what changed. */
 export function dataTypesKey(personId: string): readonly unknown[] {

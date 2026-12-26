@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { and, eq } from 'drizzle-orm'
 import { createTestDatabase, seedPerson, insertSample } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, sources, sessions } from '../src/db/schema/index.ts'
@@ -320,6 +321,29 @@ describe('readRecovery', () => {
     // The strip is the index's week, still ending on today, where today is a gap.
     expect(recovery.index.strip.at(-1)).toEqual({ localDate: TODAY, value: null, band: null, standing: null, judged: null })
     expect(recovery.index.strip.at(-2)!.value).toBe(recovery.index.value)
+  })
+
+  it('judges the index against the usual band, as the Recovery page judges that day', () => {
+    seedBaselines()
+    for (const date of [TODAY, '2026-08-19']) {
+      const recovery = readRecovery(contextFor(new PersonQuery(test.db, 'p1'), { today: date, nowMs: NOW, nameOf: (id) => id, finished: true }))
+      const { hero } = new PersonQuery(test.db, 'p1').recoveryPeriod({ range: 'week', anchor: date, today: date })
+      expect(recovery.indexStanding).not.toBeNull()
+      expect(recovery.indexStanding).toBe(hero.daily.at(-1)!.standing)
+      expect(recovery.indexJudged).toBe(hero.daily.at(-1)!.judged)
+    }
+  })
+
+  it('judges a low index as worse, and yesterday\'s while today has none', () => {
+    seedBaselines({ today: false })
+    test.db.update(daily).set({ value: 25 }).where(and(eq(daily.metric, 'daily_hrv'), eq(daily.localDate, '2026-08-19'))).run()
+    const recovery = readRecovery(ctx())
+    expect(recovery.index.asOfDate).toBe('2026-08-19')
+    expect(recovery).toMatchObject({ indexStanding: 'below', indexJudged: 'worse', index: { standing: null } })
+  })
+
+  it('has no verdict on the index without a score', () => {
+    expect(readRecovery(ctx())).toMatchObject({ indexStanding: null, indexJudged: null })
   })
 
   it('leaves respiratory rate out on an ordinary day', () => {

@@ -5,22 +5,22 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The palette is a target of @haelan/tokens and reaches this module as generated resources: no
-// colour in res/ is written by hand, and the two files are an output like any other, which is why
-// they belong under build/ rather than in the source tree.
+// The palette and the sizes are a target of @haelan/tokens and reach this module as generated
+// resources: no colour in res/ is written by hand, and the three files are an output
+// like any other, which is why they belong under build/ rather than in the source tree.
 val tokensRes = layout.buildDirectory.dir("haelan-tokens/res")
-val tokensColorFiles = listOf("values/colors.xml", "values-night/colors.xml")
+val tokensFiles = listOf("values/colors.xml", "values-night/colors.xml", "values/dimens.xml")
 
 // An Android build does not run a Node toolchain, so this fails instead of generating, and it fails
 // with the command that fixes it rather than with aapt's opinion about a missing resource.
 val checkTokensGenerated = tasks.register("checkTokensGenerated") {
     val res = tokensRes
-    val required = tokensColorFiles
+    val required = tokensFiles
     doLast {
         val missing = required.filterNot { res.get().file(it).asFile.isFile }
         if (missing.isNotEmpty()) {
             throw GradleException(
-                "the token palette has not been generated (${missing.joinToString(", ")} missing). " +
+                "the token resources have not been generated (${missing.joinToString(", ")} missing). " +
                     "From the repository root, run: pnpm --filter @haelan/tokens build:android",
             )
         }
