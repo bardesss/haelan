@@ -163,10 +163,16 @@ class SyncControllerTest {
 
         SyncStatus.finished(prefs, "steps", now + 1, empty = false)
         controller.resumed()
-        assertNull(controller.state.value.run.stopped)
+        assertTrue("one kind does not make good the rest", controller.state.value.run.stopped != null)
         assertEquals(setOf("sleep"), controller.state.value.run.reasons.keys)
         assertNull(controller.state.value.rows.first { it.key == "steps" }.problem)
         assertTrue(controller.state.value.run.hasFailed("sleep"))
+
+        for (key in SyncTypes.KEYS - "vo2") SyncStatus.finished(prefs, key, now + 2, empty = true)
+        SyncStatus.skipped(prefs, "vo2", SyncEngine.Skip.NO_PERMISSION, now + 2)
+        controller.resumed()
+        assertNull(controller.state.value.run.stopped)
+        assertTrue(controller.state.value.run.reasons.isEmpty())
     }
 
     @Test

@@ -83,12 +83,13 @@ class SyncRunState {
 
         /**
          * This without the failures a later sync has made good. The background sync writes only the
-         * stored times, so those tell: [lastSyncMs] of one type, and [lastRunMs] of them all.
+         * stored times, so those tell: [lastSyncMs] of one type, and [allSinceMs], since when every
+         * type that is on has gone or was left out for a reason of its own.
          */
-        fun without(lastRunMs: Long, lastSyncMs: (String) -> Long): Status {
+        fun without(allSinceMs: Long, lastSyncMs: (String) -> Long): Status {
             if (running) return this
             val over = marks.filter { (key, mark) -> mark == Mark.FAILED && lastSyncMs(key) > endedMs }.keys
-            return copy(marks = marks - over, reasons = reasons - over, stopped = stopped.takeIf { lastRunMs <= endedMs })
+            return copy(marks = marks - over, reasons = reasons - over, stopped = stopped.takeIf { allSinceMs <= endedMs })
         }
 
         /**

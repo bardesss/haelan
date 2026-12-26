@@ -310,8 +310,12 @@ class SyncController internal constructor(
     }
 
     /** What of [run] still holds, now that the background may have synced since. */
-    private fun stillTrue(run: SyncRunState.Status): SyncRunState.Status =
-        run.without(lastRunMs()) { prefs.getLong(SyncStatus.lastKey(it), 0L) }
+    private fun stillTrue(run: SyncRunState.Status): SyncRunState.Status {
+        fun lastMs(key: String) = prefs.getLong(SyncStatus.lastKey(key), 0L)
+        // The oldest, unlike lastRunMs(): one type that came through does not make good the rest.
+        val allSinceMs = sending().minOfOrNull { maxOf(lastMs(it), SyncStatus.skipOf(prefs, it)?.atMs ?: 0L) }
+        return run.without(allSinceMs ?: Long.MAX_VALUE, ::lastMs)
+    }
 
     private fun rows(run: SyncRunState.Status): List<SyncRow> = SyncGroupName.entries.flatMap { group ->
         group.keys.map { key ->
