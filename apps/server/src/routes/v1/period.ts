@@ -1,15 +1,16 @@
 import type { FastifyInstance } from 'fastify'
 import { balanceOf, balanceWeeks, carriedByOf, countsOf, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
 import type {
-  ActivityPeriod, BodyFigure, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
+  ActivityDay, ActivityPeriod, BodyFigure, HealthDay, HealthEvent, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
   WeightPeriod,
 } from '@haelan/core'
 import {
-  personAndToday, personIdOf, personQueryOf, requireString, roundBandBy, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull,
+  personAndToday, personIdOf, personQueryOf, requireString, roundBandBy, roundBandTo, roundHrvDeviationDay, roundMetricValue, roundMetricValueOrNull, roundPageFigure,
   roundTo, roundToOrNull, roundToStep, sendHashed, standingAfterRounding,
 } from './shared.ts'
 
 interface PersonParams { personId: string }
+interface DayParams extends PersonParams { localDate: string }
 export interface PeriodQuery { range?: string, anchor?: string, source?: string }
 
 export type Round = (value: number) => number
@@ -222,6 +223,7 @@ export function roundRecoveryPeriod(p: RecoveryPeriod): RecoveryPeriod {
     yearEarlier: roundChange(p.yearEarlier, hero),
     carriedBy: carriedByOf(p.days, hero.value, hero.standing),
     figures: p.figures.map((f) => roundPeriodFigure(f)),
+    sleep: roundOrNull(p.sleep),
     stretch: p.stretch === null ? null : {
       ...p.stretch,
       days: p.stretch.days.map(roundHrvDeviationDay),
@@ -255,7 +257,41 @@ export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
     yearEarlier: roundChange(p.yearEarlier, hero),
     vitals,
     other: p.other.map((o) => ({ ...o, latest: { ...o.latest, value: roundMetricValue(o.metric, o.latest.value) } })),
-    events: p.events.map((e) => ({ ...e, heartRateBpm: roundMetricValueOrNull('ecg_heart_rate', e.heartRateBpm) })),
+    events: p.events.map(roundEvent),
+  }
+}
+
+const roundEvent = (e: HealthEvent): HealthEvent => ({ ...e, heartRateBpm: roundMetricValueOrNull('ecg_heart_rate', e.heartRateBpm) })
+
+/**
+ * One day of Health at the wire's precision. Core judged, counted and ordered the vitals on rounded
+ * numbers already, so they are left as they are; only the newest readings and an ECG's rate are not.
+ */
+export function roundHealthDay(day: HealthDay): HealthDay {
+  const { ecg, rhythm, bloodGlucose, bodyTemperature } = day.latest
+  const reading = <R extends { value: number, precision: number }>(r: R | null): R | null =>
+    (r === null ? null : { ...r, value: roundTo(r.precision, r.value) })
+  return {
+    ...day,
+    latest: {
+      ecg: ecg === null ? null : roundEvent(ecg), rhythm: rhythm === null ? null : roundEvent(rhythm),
+      bloodGlucose: reading(bloodGlucose), bodyTemperature: reading(bodyTemperature),
+    },
+  }
+}
+
+/** One day of Activity at the wire's precision, each figure judged again on its rounded numbers. */
+export function roundActivityDay(day: ActivityDay): ActivityDay {
+  const { zoneMinutes: zones } = day
+  return {
+    ...day,
+    distance: roundPageFigure(day.distance),
+    activeEnergy: roundPageFigure(day.activeEnergy),
+    zoneMinutes: zones === null ? null : {
+      fatBurn: roundMetricValue('active_zone_minutes_fat_burn', zones.fatBurn),
+      cardio: roundMetricValue('active_zone_minutes_cardio', zones.cardio),
+      peak: roundMetricValue('active_zone_minutes_peak', zones.peak),
+    },
   }
 }
 
@@ -380,6 +416,9 @@ export function periodQuery(query: PeriodQuery): { range: PeriodRange, anchor: s
  * The overview reads: a week, month, three months or year of Sleep, Activity, Recovery, Health or
  * Weight. Hashed rather than stamped, as the detail pages are: a Sleep or Activity body mixes
  * sessions and daily rows, and the others keep to the same rule.
+ *
+ * `health/day` and `activity/day` are one day of those two pages, today included. A malformed day or
+ * one after today is a 400 from core; a day without data answers with nothing in it.
  */
 export function registerPeriodRoutes(app: FastifyInstance): void {
   app.get<{ Params: PersonParams, Querystring: PeriodQuery }>('/p/:personId/sleep/period', async (request, reply) => {
@@ -411,6 +450,16 @@ export function registerPeriodRoutes(app: FastifyInstance): void {
     const { range, anchor, source } = periodQuery(request.query)
     const period = personQueryOf(request).healthPeriod({ range, anchor, today, source })
     return sendHashed(reply, request, trimForWire(roundHealthPeriod(period), range))
+  })
+
+  app.get<{ Params: DayParams }>('/p/:personId/health/day/:localDate', async (request, reply) => {
+    const { today } = personAndToday(app, personIdOf(request))
+    return sendHashed(reply, request, roundHealthDay(personQueryOf(request).healthDay({ localDate: request.params.localDate, today })))
+  })
+
+  app.get<{ Params: DayParams }>('/p/:personId/activity/day/:localDate', async (request, reply) => {
+    const { today } = personAndToday(app, personIdOf(request))
+    return sendHashed(reply, request, roundActivityDay(personQueryOf(request).activityDay({ localDate: request.params.localDate, today })))
   })
 
   // Not trimmed: a Weight body has no PeriodFigure, and the page draws every point it carries.

@@ -486,6 +486,8 @@
       "standing": null,
       "judged": null
     },
+    "indexStanding": "within",
+    "indexJudged": null,
     "band": "usual",
     "missing": null,
     "restingHeartRate": {

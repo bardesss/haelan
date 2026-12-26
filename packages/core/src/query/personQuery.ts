@@ -74,6 +74,12 @@ import { readRecoveryPeriod } from './recoveryPeriod.ts'
 import type { RecoveryPeriod, RecoveryPeriodInput } from './recoveryPeriod.ts'
 import { readHealthPeriod } from './healthPeriod.ts'
 import type { HealthPeriod, HealthPeriodInput } from './healthPeriod.ts'
+import { readHealthDay } from './healthDay.ts'
+import type { HealthDay, HealthDayInput } from './healthDay.ts'
+import { readActivityDay } from './activityDay.ts'
+import type { ActivityDay, ActivityDayInput } from './activityDay.ts'
+import { readMoreOverview } from './moreOverview.ts'
+import type { MoreOverview, MoreOverviewInput } from './moreOverview.ts'
 import { readWeightPeriod } from './weightPeriod.ts'
 import type { WeightPeriod, WeightPeriodInput } from './weightPeriod.ts'
 import { readNutritionPeriod } from './nutritionPeriod.ts'
@@ -413,6 +419,28 @@ export class PersonQuery {
   healthPeriod(input: HealthPeriodInput): HealthPeriod {
     this.#requirePeriod(input)
     return readHealthPeriod(this, input)
+  }
+
+  /** One day of the Health page: its vitals and their count, and the newest events and hand readings up to it. */
+  healthDay(input: HealthDayInput): HealthDay {
+    requireDate('localDate', input.localDate)
+    requireDate('today', input.today)
+    if (input.localDate > input.today) throw new ConfigError(`localDate '${input.localDate}' is after today '${input.today}'`)
+    return readHealthDay(this, input)
+  }
+
+  /** One day's distance, active energy and zone minutes, today included, which `activityPeriod` leaves out. */
+  activityDay(input: ActivityDayInput): ActivityDay {
+    requireDate('localDate', input.localDate)
+    requireDate('today', input.today)
+    if (input.localDate > input.today) throw new ConfigError(`localDate '${input.localDate}' is after today '${input.today}'`)
+    return readActivityDay(this, input)
+  }
+
+  /** One number for each page behind the app's More page, each as that page itself shows it. */
+  moreOverview(input: MoreOverviewInput): MoreOverview {
+    requireDate('today', input.today)
+    return readMoreOverview(this, input)
   }
 
   /**

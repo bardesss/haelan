@@ -832,6 +832,77 @@ const ROUTES: readonly RouteCase[] = [
     },
   },
   {
+    name: 'health/day',
+    template: '/api/v1/p/:personId/health/day/:localDate',
+    path: (p) => `/api/v1/p/${p}/health/day/2026-02-02`,
+    seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: '2026-02-02', metric: 'resting_heart_rate', agg: 'last', value: 4242 }),
+    // Vitals, a hand reading and events the owner has none of, so a leak into any part shows. Their
+    // resting heart rate stops the day before, so it would give the owner's a usual to be judged by.
+    seedOther: (h, personId) => {
+      for (let day = 0; day < 70; day += 1) {
+        const localDate = new Date(Date.UTC(2026, 1, 2) - day * 86_400_000).toISOString().slice(0, 10)
+        for (const metric of ['daily_hrv', 'daily_spo2', 'blood_glucose']) seedDaily(h, { personId, localDate, metric, agg: 'last', value: 999_999 })
+        if (day > 0) seedDaily(h, { personId, localDate, metric: 'resting_heart_rate', agg: 'last', value: 999_999 })
+      }
+      seedEcgAndAlert(h, personId)
+    },
+    ownNeedle: '4242',
+    otherNeedle: '999999',
+    extraOwnAssertions: (body) => {
+      expect(body).toMatchObject({
+        summary: { outside: 0, of: 0 }, vitals: [{ metric: 'resting_heart_rate', value: 4242, baseline: null }],
+        latest: { ecg: null, rhythm: null, bloodGlucose: null, bodyTemperature: null },
+      })
+    },
+  },
+  {
+    name: 'activity/day',
+    template: '/api/v1/p/:personId/activity/day/:localDate',
+    path: (p) => `/api/v1/p/${p}/activity/day/2026-02-02`,
+    seedOwn: (h) => seedDaily(h, { personId: 'p1', localDate: '2026-02-02', metric: 'distance', value: 4242 }),
+    // Energy and zones the owner has none of, and earlier distances that would give the owner a usual.
+    seedOther: (h, personId) => {
+      for (let day = 0; day < 70; day += 1) {
+        const localDate = new Date(Date.UTC(2026, 1, 2) - day * 86_400_000).toISOString().slice(0, 10)
+        for (const metric of ['active_energy', 'active_zone_minutes_cardio']) seedDaily(h, { personId, localDate, metric, value: 999_999 })
+        if (day > 0) seedDaily(h, { personId, localDate, metric: 'distance', value: 999_999 })
+      }
+    },
+    ownNeedle: '4242',
+    otherNeedle: '999999',
+    extraOwnAssertions: (body) => {
+      expect(body).toMatchObject({ distance: { value: 4242, baseline: null }, activeEnergy: { value: null, baseline: null }, zoneMinutes: null })
+    },
+  },
+  {
+    name: 'more',
+    template: '/api/v1/p/:personId/more',
+    path: (p) => `/api/v1/p/${p}/more`,
+    seedOwn: (h) => {
+      seedSource(h, 'p1', 'own-source-ok')
+      seedDaily(h, { personId: 'p1', localDate: '2026-02-01', metric: 'weight', agg: 'last', value: 4200 })
+    },
+    // Something behind every other number of the page, and a later weigh-in than the owner's.
+    seedOther: (h, personId) => {
+      seedBodyAgePerson(h, personId, 45)
+      seedOtherNutrition(h, personId)
+      seedDaily(h, { personId, localDate: '2026-02-02', metric: 'weight', agg: 'last', value: 999_900 })
+      for (let day = 0; day < 70; day += 1) {
+        const localDate = new Date(Date.UTC(2026, 1, 2) - day * 86_400_000).toISOString().slice(0, 10)
+        for (const metric of ['daily_hrv', 'daily_spo2', 'sleep_temperature']) seedDaily(h, { personId, localDate, metric, agg: 'last', value: 50 + (day % 2) })
+        seedDaily(h, { personId, localDate, metric: 'steps', value: day === 10 ? 999_999 : 8000 + day })
+      }
+      h.app.haelan.instance.moods.put({ personId, localDate: '2026-02-02', score: 4, nowMs: h.clock.nowMs })
+    },
+    ownNeedle: '4200',
+    otherNeedle: '9999',
+    extraOwnAssertions: (body) => {
+      expect(body).toEqual({
+        bodyAge: null, health: null, weight: { grams: 4200, localDate: '2026-02-01' }, nutrition: null, logbook: { today: 0 }, records: null,
+      })
+    },
+  },
+  {
     name: 'nutrition/day',
     template: '/api/v1/p/:personId/nutrition/day/:date',
     path: (p) => `/api/v1/p/${p}/nutrition/day/2026-02-01`,
@@ -842,6 +913,7 @@ const ROUTES: readonly RouteCase[] = [
     extraOwnAssertions: (body) => {
       expect(body).toEqual({
         localDate: '2026-02-01', state: 'logged', kcal: 4240, overrideId: null, drinksMilliliters: null, drinks: [],
+        macros: null, standing: null, usual: null,
         meals: [{ meal: 'lunch', kcal: 4240, foods: [{ id: 'p1-food-2026-02-01', name: 'own-food-ok', kcal: 4240, excludedBy: null }] }],
       })
     },

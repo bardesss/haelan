@@ -349,6 +349,9 @@ export type {
 export { carriedByOf } from './query/recoveryPeriod.ts'
 export type { HealthPeriod, HealthPeriodInput, OtherReading } from './query/healthPeriod.ts'
 export type { HealthEvent } from './query/healthEvents.ts'
+export type { HealthDay, HealthDayInput, LatestReading } from './query/healthDay.ts'
+export type { ActivityDay, ActivityDayInput } from './query/activityDay.ts'
+export type { MoreOverview, MoreOverviewInput } from './query/moreOverview.ts'
 export type { BodyChange, BodyDirection, BodyReason, LinePoint } from './query/bodyLine.ts'
 export type {
   BodyFigure, BodyMetric, ChangeStanding, ChangeUsual, WeightMonth, WeightPeriod, WeightPeriodInput, WeightReading,

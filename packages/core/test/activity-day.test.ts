@@ -1,0 +1,74 @@
+import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
+import type { TestDatabase } from '../src/testing/fixtures.ts'
+import { daily } from '../src/db/schema/index.ts'
+import { shiftLocalDate } from '../src/derive/localDay.ts'
+import { DERIVATION_VERSION } from '../src/derive/version.ts'
+import { ConfigError } from '../src/errors.ts'
+import { datesIn } from '../src/query/periodBounds.ts'
+import { PersonQuery } from '../src/query/personQuery.ts'
+
+// Synthetic days only, daily rows as the derive step stores them.
+const TODAY = '2026-09-06'
+const YESTERDAY = '2026-09-05'
+
+let test: TestDatabase
+beforeEach(() => {
+  test = createTestDatabase()
+  seedPerson(test.db, 'p1')
+})
+afterEach(() => test.cleanup())
+
+const q = () => new PersonQuery(test.db, 'p1')
+const readDay = (localDate = TODAY) => q().activityDay({ localDate, today: TODAY })
+
+function seed(metric: string, value: (date: string) => number | null, to = TODAY): void {
+  const rows = datesIn({ from: shiftLocalDate(TODAY, -200), to }).flatMap((localDate) => {
+    const v = value(localDate)
+    return v === null ? [] : [{
+      personId: 'p1', localDate, metric, agg: 'sum', source: 'merged', value: v, coverage: 1,
+      sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
+    }]
+  })
+  test.db.insert(daily).values(rows).run()
+}
+const jitter = (date: string) => (Number(date.slice(8, 10)) % 2 === 0 ? 1 : -1)
+
+describe('activityDay', () => {
+  it('gives today its distance, energy and zones without judging a day still running', () => {
+    seed('distance', (d) => (d === TODAY ? 4_200_000 : 7_000_000 + jitter(d) * 100_000))
+    seed('active_energy', (d) => (d === TODAY ? 210 : 500 + jitter(d) * 10))
+    seed('active_zone_minutes_fat_burn', () => 12)
+    seed('active_zone_minutes_cardio', () => 5)
+    seed('active_zone_minutes_peak', () => 1)
+    const day = readDay()
+    expect(day).toMatchObject({
+      localDate: TODAY, today: TODAY,
+      distance: { metric: 'distance', value: 4_200_000, unit: 'millimeters', standing: null, judged: null },
+      activeEnergy: { metric: 'active_energy', value: 210, standing: null, judged: null },
+      zoneMinutes: { fatBurn: 12, cardio: 5, peak: 1 },
+    })
+    expect(day.distance.baseline).toMatchObject({ thin: false })
+  })
+
+  it('agrees with the period on a finished day', () => {
+    seed('distance', (d) => (d === '2026-09-03' ? 4_200_000 : 7_000_000 + jitter(d) * 100_000))
+    seed('active_energy', (d) => 500 + jitter(d) * 10)
+    const { figures } = q().activityPeriod({ range: 'week', anchor: '2026-09-03', today: TODAY })
+    const point = figures.find((f) => f.metric === 'distance')!.daily.find((p) => p.from === '2026-09-03')!
+    expect(point.standing).toBe('below')
+    expect(readDay('2026-09-03').distance).toMatchObject({ value: point.value, standing: point.standing, judged: point.judged, baseline: point.band })
+  })
+
+  it('counts a zone without minutes as none beside one with, and has no zones without any', () => {
+    seed('active_zone_minutes_cardio', (d) => (d === YESTERDAY ? null : 5))
+    expect(readDay().zoneMinutes).toEqual({ fatBurn: 0, cardio: 5, peak: 0 })
+    expect(readDay(YESTERDAY).zoneMinutes).toBeNull()
+    expect(readDay().distance).toMatchObject({ value: null, standing: null })
+  })
+
+  it('refuses a malformed date and one after today', () => {
+    expect(() => readDay('2026-02-30')).toThrow(ConfigError)
+    expect(() => readDay('2026-09-07')).toThrow(ConfigError)
+  })
+})

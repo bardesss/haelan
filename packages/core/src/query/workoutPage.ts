@@ -75,6 +75,8 @@ export interface WorkoutPage {
    */
   zoneFormula: boolean
   hero: WorkoutFigureKey
+  /** At most four figures for a small screen to show beside the hero, in order, each on the page (LEAD_ORDER). */
+  lead: WorkoutFigureKey[]
   nav: { previous: string | null, next: string | null }
   figures: Partial<Record<WorkoutFigureKey, WorkoutFigure>>
   comparison: WorkoutComparison
@@ -524,6 +526,16 @@ function heroOf(category: ExerciseCategory, exerciseType: string | null, figures
   return figures.movingTime !== undefined ? 'movingTime' : 'elapsed'
 }
 
+/** What says most about a workout, first to last. */
+const LEAD_ORDER: readonly WorkoutFigureKey[] = [
+  'distance', 'movingTime', 'averageHeartRate', 'cardioLoad', 'elapsed', 'calories', 'steps', 'highestHeartRate',
+]
+const LEAD_FIGURES = 4
+
+function leadOf(hero: WorkoutFigureKey, figures: WorkoutPage['figures']): WorkoutFigureKey[] {
+  return LEAD_ORDER.filter((key) => key !== hero && figures[key] !== undefined && figures[key].value !== null).slice(0, LEAD_FIGURES)
+}
+
 const RATES: ReadonlySet<WorkoutFigureKey> = new Set(['pace', 'speed', 'swimPace'])
 
 /**
@@ -772,6 +784,7 @@ export function readWorkoutPage(q: PersonQuery, input: WorkoutPageInput): Workou
     filled,
     zoneFormula: counts && isRecord(session.attrs) && session.attrs.zoneBasis === 'zoneFormula',
     hero,
+    lead: leadOf(hero, figures),
     nav: navOf(q, session, input.today),
     figures,
     comparison,
