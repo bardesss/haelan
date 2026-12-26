@@ -36,11 +36,11 @@ afterEach(() => test.cleanup())
 const q = () => new PersonQuery(test.db, 'p1')
 const input = (o: Partial<RecoveryPeriodInput> & { range: PeriodRange, anchor: string }): RecoveryPeriodInput => ({ today: TODAY, ...o })
 
-function seed(metric: string, value: (date: string, i: number) => number | null, o: { from?: string, to?: string, source?: string } = {}) {
+function seed(metric: string, value: (date: string, i: number) => number | null, o: { from?: string, to?: string, source?: string, agg?: string } = {}) {
   const rows = datesIn({ from: o.from ?? FIRST, to: o.to ?? TODAY }).flatMap((localDate, i) => {
     const v = value(localDate, i)
     return v === null ? [] : [{
-      personId: 'p1', localDate, metric, agg: 'last', source: o.source ?? 'merged', value: v, coverage: 1,
+      personId: 'p1', localDate, metric, agg: o.agg ?? 'last', source: o.source ?? 'merged', value: v, coverage: 1,
       sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
     }]
   })
@@ -60,6 +60,26 @@ function seedMornings(o: { hrv?: (date: string, i: number) => number | null, rhr
 const usualDayBand = { center: (RECOVERY_USUAL_BAND.low + RECOVERY_USUAL_BAND.high) / 2, low: RECOVERY_USUAL_BAND.low, high: RECOVERY_USUAL_BAND.high, thin: false }
 
 describe('readRecoveryPeriod', () => {
+  it('carries the sleep behind the index as the mean of the last seven nights', () => {
+    seedMornings()
+    seed('sleep_asleep_minutes', (_, i) => 420 + (i % 7) * 10, { agg: 'sum' })
+    const { sleep } = readRecoveryPeriod(q(), input({ range: 'week', anchor: '2026-08-12' }))
+    expect(sleep).toMatchObject({ metric: 'sleep_week_minutes', unit: 'minutes', precision: 0, direction: 'up', days: 7, total: null })
+    // Any seven nights in a row hold each of the seven lengths once.
+    expect(sleep!.daily.map((point) => point.value)).toEqual(Array(7).fill(450))
+    expect(sleep!.usual).not.toBeNull()
+  })
+
+  it('takes the sleep from merged rows whatever source is asked for, and has none without nights', () => {
+    seedMornings()
+    const ask = input({ range: 'month', anchor: '2026-08-12' })
+    expect(readRecoveryPeriod(q(), ask).sleep).toBeNull()
+    seed('sleep_asleep_minutes', (_, i) => 420 + swing(i, 20), { agg: 'sum' })
+    const { sleep } = readRecoveryPeriod(q(), ask)
+    expect(sleep).not.toBeNull()
+    expect(readRecoveryPeriod(q(), { ...ask, source: 'a' }).sleep).toEqual(sleep)
+  })
+
   it('returns a header and the index as its hero for every range', () => {
     seedMornings()
     for (const [range, from, to] of [

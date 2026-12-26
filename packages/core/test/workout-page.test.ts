@@ -421,6 +421,19 @@ describe('readWorkoutPage', () => {
     expect(readWorkoutPage(q(), input('plain'))!.hero).toBe('elapsed')
   })
 
+  it('names the four figures worth showing beside the hero, only those it has', () => {
+    const metrics = {
+      averageHeartRateBeatsPerMinute: '151', caloriesKcal: 410, steps: '5200',
+      heartRateZoneDurations: { lightTime: '600s', moderateTime: '300s', vigorousTime: '240s', peakTime: '60s' },
+    }
+    seedRun('run', SUBJECT_DATE, { pace: 300, distance: 5200, moving: 1560, metrics })
+    seedWorkout('lift', '2026-09-05', 'STRENGTH_TRAINING', { moving: 2400, metrics: { averageHeartRateBeatsPerMinute: '110', caloriesKcal: 210 } })
+    seedWorkout('plain', '2026-09-06', 'STRENGTH_TRAINING', {})
+    expect(readWorkoutPage(q(), input('run'))!.lead).toEqual(['distance', 'movingTime', 'averageHeartRate', 'cardioLoad'])
+    expect(readWorkoutPage(q(), input('lift'))!).toMatchObject({ hero: 'movingTime', lead: ['averageHeartRate', 'elapsed', 'calories'] })
+    expect(readWorkoutPage(q(), input('plain'))!).toMatchObject({ hero: 'elapsed', lead: [] })
+  })
+
   it('leads with pace on a walk and a hike, and with speed on any cycling type', () => {
     const speed = { averageSpeedMillimetersPerSecond: 5000 }
     seedWorkout('walk', SUBJECT_DATE, 'WALKING', { pace: 600, metrics: speed })

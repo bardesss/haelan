@@ -9,7 +9,7 @@ import { Link } from '../router.js'
 import { readCollapsed, writeCollapsed } from '../ui/railState.js'
 import { placementFor } from '../ui/placement.js'
 import type { Placement } from '../ui/placement.js'
-import { INTAKE_DATA_TYPES, everLoggedIntake } from '../data/useDataTypes.js'
+import { showsNutrition } from '@haelan/core/intake'
 import type { DataTypeChoice } from '../data/useDataTypes.js'
 
 export interface RailItem { path: string, nameKey: string }
@@ -64,18 +64,14 @@ export function railIconName(path: string): string {
 /**
  * The pages this person has nothing to see on, by path, from DataTypes.answer.
  *
- * Only Nutrition can be one. It is listed when any food or drink is stored, unless both are switched
- * off: a switch stops the fetching from Google, so it takes the page away only when none of it came
- * from the phone, which keeps sending. Without an answer it is left out as well, since for somebody
- * who never logs the reverse would flash on every load.
+ * Only Nutrition can be one, by the rule the server's /more shares (@haelan/core/intake). Without an
+ * answer it is left out as well.
  *
  * Every other page always stays, and Settings in particular: that is where a type is switched back on,
  * and a menu that could hide it would be a one-way door.
  */
 export function pagesWithoutData(answer: readonly DataTypeChoice[] | undefined): ReadonlySet<string> {
-  const intake = (answer ?? []).filter((item) => INTAKE_DATA_TYPES.includes(item.id))
-  const switchedOff = intake.every((item) => item.excluded) && !intake.some((item) => item.fromPhone === true)
-  return everLoggedIntake(answer) === true && !switchedOff ? NOTHING_HIDDEN : NUTRITION_HIDDEN
+  return showsNutrition(answer) ? NOTHING_HIDDEN : NUTRITION_HIDDEN
 }
 
 const NOTHING_HIDDEN: ReadonlySet<string> = new Set()

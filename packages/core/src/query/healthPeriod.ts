@@ -79,7 +79,8 @@ export function readHealthPeriod(q: PersonQuery, input: HealthPeriodInput): Heal
   }
 }
 
-function otherReading(q: PersonQuery, metric: OtherReading['metric'], span: DateSpan, source?: string): OtherReading[] {
+/** The latest reading in the span, in a list that is empty without one. */
+export function otherReading(q: PersonQuery, metric: OtherReading['metric'], span: DateSpan, source?: string): OtherReading[] {
   const { points } = q.series({ metric, agg: 'last', ...span, source })
   const latest = points.at(-1)
   if (latest === undefined) return []

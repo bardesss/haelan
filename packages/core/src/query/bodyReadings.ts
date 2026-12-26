@@ -1,7 +1,7 @@
 import type { PersonQuery } from './personQuery.ts'
 
 /** Before any archive, so a line never depends on the range it is asked for. */
-const ARCHIVE_START = '0001-01-01'
+export const ARCHIVE_START = '0001-01-01'
 
 /**
  * The readings behind the smoothed line of weight, or of a figure the scale gives with it, by day:
