@@ -38,7 +38,7 @@ const usable = async (secret: string): Promise<boolean> => {
   return response.statusCode === 200
 }
 
-describe('the Profile card routes', () => {
+describe('the routes behind AI access', () => {
   it('mints a token, returns the secret once, and never returns it again', async () => {
     const created = await mint(session, { label: 'the laptop', days: 30 })
     expect(created.statusCode).toBe(201)
@@ -115,7 +115,7 @@ describe('the Profile card routes', () => {
 
 // Important 5 of the M4 review: a token minted from a session used to outlive every one of the
 // three ways this app can change what proves an account's identity. Nothing here is about the
-// Profile card - it is about the credential still working, or not, afterwards.
+// page that lists them - it is about the credential still working, or not, afterwards.
 describe('a password change ends every MCP token the account holds', () => {
   it('own password change: a previously working token is refused at POST /mcp afterwards', async () => {
     const { secret, id } = h.mintMcpToken()

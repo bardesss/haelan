@@ -43,8 +43,9 @@ describe('the row Google', () => {
   })
 
   it.each([
-    ['nothing', undefined, 'Nothing appears here until you connect.'],
-    ['a withdrawn access', google({ problem: 'revoked' }), 'Nothing appears here until you connect.'],
+    ['nothing', undefined, 'haelan cannot read your health data from Google until you connect.'],
+    ['only a phone', phone(), 'haelan cannot read your health data from Google until you connect.'],
+    ['a withdrawn access', google({ problem: 'revoked' }), 'haelan cannot read your health data from Google until you connect.'],
     ['a sign-in that cannot be read', google({ problem: 'credentials_unreadable' }), 'Connect again to fix it.'],
   ])('offers to connect with %s', async (_name, connection, text) => {
     const page = await openSettings({ session: HERE, server: server(...(connection === undefined ? [] : [connection])) })

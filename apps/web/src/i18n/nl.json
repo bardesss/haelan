@@ -1645,7 +1645,9 @@
     "genericError": "dat lukte niet",
     "copyField": {
       "copy": "Kopiëren",
-      "copied": "Gekopieerd"
+      "copied": "Gekopieerd",
+      "failed": "Kopiëren lukt niet",
+      "byHand": "De tekst is geselecteerd, dus je kunt hem zelf kopiëren."
     },
     "account": {
       "title": "Account aanmaken",
@@ -2062,7 +2064,7 @@
     "consoleSave": "Sla op, kom hier terug en geef toestemming."
   },
   "connect": {
-    "detail": "haelan leest je gezondheidsgegevens uit Google. Hier verschijnt niets totdat je verbinding maakt.",
+    "detail": "haelan kan je gezondheidsgegevens niet uit Google lezen totdat je verbinding maakt.",
     "restoreDetail": "Je gezondheidsgegevens zijn veilig en nog steeds aanwezig. Deze server kan alleen de opgeslagen Google-gegevens niet lezen - dat gebeurt wanneer een database wordt hersteld zonder het instance.key-bestand waarmee ze versleuteld waren. Daarbij is ook het clientgeheim van het huishouden verloren gegaan, en heeft deze server zelf al een nieuw instance.key-bestand aangemaakt. Maak opnieuw verbinding om dit op te lossen.",
     "action": "Verbinden",
     "wrongAddress": "Google stuurt je na het geven van toestemming terug naar {{baseUrl}}, en dat is niet het adres dat je nu gebruikt, waardoor het geven van toestemming mislukt. Open haelan op {{baseUrl}}, of vraag degene die dit heeft ingesteld om een Tailscale- of proxyadres."

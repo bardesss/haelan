@@ -22,7 +22,7 @@ import { fetchThroughServer } from './fetchThroughServer.js'
  * The quick-log panel against the real server (M9c): the one test that fails when the web's mirror
  * of the glance's `log` (GlanceLog in useGlance.ts) and the server's shape part ways, since every
  * other panel test reads a fixture. The switch is set in the store before sign-in, the way the
- * Profile card's PUT would leave it.
+ * row Log button on Settings would leave it.
  */
 
 let container: HTMLDivElement | null = null

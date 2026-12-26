@@ -1645,7 +1645,9 @@
     "genericError": "that did not work",
     "copyField": {
       "copy": "Copy",
-      "copied": "Copied"
+      "copied": "Copied",
+      "failed": "Could not copy",
+      "byHand": "The text is selected, so you can copy it yourself."
     },
     "account": {
       "title": "Create your account",
@@ -2062,7 +2064,7 @@
     "consoleSave": "Save, then come back and give permission."
   },
   "connect": {
-    "detail": "haelan reads your health data from Google. Nothing appears here until you connect.",
+    "detail": "haelan cannot read your health data from Google until you connect.",
     "restoreDetail": "Your health data is safe and still here. This instance just can't read the Google credentials it has on file - that's what happens when a database is restored without the instance.key file that encrypted them. It also cost the household's Google client secret, and the instance has already written itself a new instance.key. Connect again to fix it.",
     "action": "Connect",
     "wrongAddress": "Google will send you back to {{baseUrl}}, which is not the address you are using. Consent will fail. Open haelan at {{baseUrl}}, or ask whoever set this up for a Tailscale or proxy address."

@@ -97,7 +97,7 @@ describe('the runner reports a person\'s rebuild status', () => {
    * The silent stop this whole unit exists to end, and the one no rebuild attempt precedes.
    *
    * PeopleStore.setTimezone nulls builtDerivationVersion in the same statement as the zone,
-   * deliberately, and it is reachable from the Profile form. From the next tick both the sync
+   * deliberately, and it is reachable from Settings. From the next tick both the sync
    * runner and the derive drainer skip that person, because peopleNeedingRebuild returns them -
    * and the rebuild only runs at boot, so nothing un-skips them until the container restarts.
    * rebuild_state meanwhile holds whatever their last actual rebuild wrote, which is a clean
