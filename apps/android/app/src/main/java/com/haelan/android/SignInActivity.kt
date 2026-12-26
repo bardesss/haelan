@@ -2,165 +2,166 @@ package com.haelan.android
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.widget.TextView
 import androidx.activity.ComponentActivity
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.textfield.TextInputEditText
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haelan.android.app.AppActivity
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import com.haelan.android.start.ConnectScreen
+import com.haelan.android.start.FirstSyncScreen
+import com.haelan.android.start.SignInScreen
+import com.haelan.android.start.StartModel
+import com.haelan.android.start.StartStep
+import com.haelan.android.start.firstSyncOf
+import com.haelan.android.start.startFirstSync
+import com.haelan.android.start.stepAfterAsking
+import com.haelan.android.sync.PermissionState
+import com.haelan.android.sync.SyncController
+import com.haelan.android.sync.SyncScreen
+import com.haelan.android.ui.HaelanTheme
 
 /**
- * Sign-in screen, mirroring the web SignIn copy and behaviour: the same two
- * failure messages (wrong credentials vs instance unreachable), and the same
- * session-expired notice when landing here after a 401 elsewhere.
+ * Everything before the dashboard: signing in and, the first time, connecting the phone and its
+ * first sync. Somebody who already has a session is sent straight on.
  */
-class SignInActivity : ComponentActivity() {
+class SignInActivity : ComponentActivity(), SyncScreen {
 
     companion object {
         const val EXTRA_EXPIRED = "expired"
+        private const val STATE_STEP = "step"
+        private const val STATE_SERVER = "server"
+        private const val STATE_USERNAME = "username"
+        private const val STATE_SYNC_STARTED = "sync_started"
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var model: StartModel
 
-    /**
-     * Signed in, by hand or from the saved session: on to the app, which reads the session from the
-     * store. CLEAR_TOP with SINGLE_TOP keeps one app per task: one already in it is brought back
-     * (and anything above it closed) instead of a second one stacking up with its own reads.
-     */
-    private fun startMain() {
-        // The sync screen may never be opened, so the background sync is scheduled here, where both
-        // sign-in paths pass.
-        SyncSchedule.enqueue(this)
-        startActivity(Intent(this, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        finish()
+    /** Only while the first sync is on screen. */
+    private var controller: SyncController? = null
+
+    private val permissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+        model.step = stepAfterAsking(granted)
+        model.connectProblem = if (model.step == StartStep.CONNECT) R.string.start_connect_refused else null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val stored = SessionStore.prefs(this)
-        // The app lives on the phone: if a saved session exists, it signs in on its own.
-        if (SessionStore.loadSession(stored) != null) {
-            startMain()
-            return
+        val signedIn = SessionStore.loadSession(stored) != null
+        val fresh = ViewModelProvider(this)[StartModel::class.java].let {
+            model = it
+            it.server.isEmpty() && it.username.isEmpty() && it.step == StartStep.SIGN_IN
         }
-
-        setContentView(R.layout.activity_login)
-        findViewById<android.view.View>(R.id.loginRoot).padForSystemBars()
-        val serverField = findViewById<TextInputEditText>(R.id.serverUrl)
-        val usernameField = findViewById<TextInputEditText>(R.id.username)
-        val passwordField = findViewById<TextInputEditText>(R.id.password)
-        val error = findViewById<TextView>(R.id.loginError)
-        val expired = findViewById<TextView>(R.id.loginExpired)
-        val button = findViewById<MaterialButton>(R.id.buttonSignIn)
-
-        val (savedServer, savedUsername) = SessionStore.serverAndUsername(stored)
-        serverField.setText(savedServer)
-        usernameField.setText(savedUsername)
-        if (intent.getBooleanExtra(EXTRA_EXPIRED, false)) expired.visibility = View.VISIBLE
-        if (SessionStore.insecureFallback) {
-            error.setText(R.string.login_insecure)
-            error.visibility = View.VISIBLE
+        if (fresh) {
+            val (server, username) = SessionStore.serverAndUsername(stored)
+            model.server = savedInstanceState?.getString(STATE_SERVER) ?: server
+            model.username = savedInstanceState?.getString(STATE_USERNAME) ?: username
+            model.syncStarted = savedInstanceState?.getBoolean(STATE_SYNC_STARTED) ?: false
+            // Between two steps when Android ended the app, or opened by somebody with a session.
+            if (signedIn) model.step = savedInstanceState?.getString(STATE_STEP)?.let(StartStep::valueOf)?.takeIf { it != StartStep.SIGN_IN } ?: StartStep.DASHBOARD
+        } else if (!signedIn && !model.working) {
+            model.step = StartStep.SIGN_IN
         }
+        if (model.step == StartStep.DASHBOARD) return startMain()
 
-        button.setOnClickListener {
-            // The address is repaired here and only here, before it is saved: every request the
-            // app makes afterwards is built from the stored form.
-            val server = InstanceAddress.normalize(serverField.text.toString())
-            val username = usernameField.text.toString().trim()
-            val password = passwordField.text.toString()
-            if (server == null) {
-                error.setText(R.string.login_server_invalid)
-                error.visibility = View.VISIBLE
-                return@setOnClickListener
-            }
-            if (username.isEmpty() || password.isEmpty()) {
-                error.setText(R.string.login_failed)
-                error.visibility = View.VISIBLE
-                return@setOnClickListener
-            }
-            error.visibility = View.GONE
-            button.isEnabled = false
-            button.setText(R.string.login_working)
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    tryLogin(server, username, password).also {
-                        // An answer for a screen that is gone signs nobody in, so it clears nothing either.
-                        ensureActive()
-                        // Somebody else than last time: the stored pages were theirs. Here rather than
-                        // after, so they are gone before the button can be pressed again or a session is saved.
-                        if (it is LoginResult.Ok && WebData.changesHands(SessionStore.loadWebOwner(stored), server, it.personId)) {
-                            SignOut.forgetPages(applicationContext)
-                        }
-                    }
-                }
-                button.isEnabled = true
-                button.setText(R.string.login_submit)
-                when (result) {
-                    is LoginResult.Ok -> {
-                        // The web page's cookies, storage and cache were theirs too, and go before
-                        // this person's first card is opened.
-                        if (WebData.changesHands(SessionStore.loadWebOwner(stored), server, result.personId)) {
-                            WebData.clear(this@SignInActivity)
-                        }
-                        SessionStore.saveWebOwner(stored, WebData.owner(server, result.personId))
-                        SessionStore.saveSession(stored, server, username, result.personId, result.cookie)
-                        startMain()
-                    }
-                    is LoginResult.Failed -> {
-                        error.text = if (result.status != null) getString(result.messageRes, result.status)
-                        else getString(result.messageRes)
-                        error.visibility = View.VISIBLE
-                    }
-                }
-            }
+        enableEdgeToEdge()
+        setContent { HaelanTheme { Start() } }
+    }
+
+    @Composable
+    private fun Start() {
+        when (model.step) {
+            StartStep.SIGN_IN -> SignInScreen(
+                server = model.server,
+                username = model.username,
+                password = model.password,
+                onServer = { model.server = it },
+                onUsername = { model.username = it },
+                onPassword = { model.password = it },
+                working = model.working,
+                expired = intent.getBooleanExtra(EXTRA_EXPIRED, false) && !model.tried,
+                unencrypted = SessionStore.insecureFallback,
+                error = model.error,
+                refusals = model.refusals,
+                onSubmit = model::submit,
+            )
+            StartStep.CONNECT -> ConnectScreen(problem = model.connectProblem, onAllow = ::askHealthConnect, onLater = ::startMain)
+            StartStep.FIRST_SYNC -> FirstSync()
+            StartStep.DASHBOARD -> LaunchedEffect(Unit) { startMain() }
         }
+    }
+
+    @Composable
+    private fun FirstSync() {
+        val sync = remember { controller() } ?: return LaunchedEffect(Unit) { sessionOver() }
+        val state by sync.state.collectAsStateWithLifecycle()
+        LaunchedEffect(sync) { startFirstSync(sync, model.syncStarted) { model.syncStarted = true } }
+        // What stood there before this screen's own run is not this person's first sync.
+        val run = if (model.syncStarted) state.run else SyncRunState.Status(running = true)
+        FirstSyncScreen(firstSyncOf(run, stopped = model.syncProblem != null), model.syncProblem, onDashboard = ::startMain)
+    }
+
+    private fun controller(): SyncController? = controller
+        ?: SessionStore.loadSession(SessionStore.prefs(this))?.let { SyncController(this, it, this) }.also { controller = it }
+
+    private fun askHealthConnect() {
+        if (PermissionState(this).client() == null) model.connectProblem = R.string.perm_unavailable
+        else permissions.launch(PermissionState.ASKED)
+    }
+
+    /**
+     * On to the app, which reads the session from the store. CLEAR_TOP with SINGLE_TOP keeps one app
+     * per task: one already in it is brought back (and anything above it closed) instead of a second
+     * one stacking up with its own reads. A sync that is going goes on.
+     */
+    private fun startMain() {
+        startActivity(Intent(this, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Met while another app was in front, where no screen may be opened.
+        if (controller?.sessionEnded == true) sessionOver()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_STEP, model.step.name)
+        outState.putString(STATE_SERVER, model.server)
+        outState.putString(STATE_USERNAME, model.username)
+        outState.putBoolean(STATE_SYNC_STARTED, model.syncStarted)
     }
 
     override fun onDestroy() {
-        scope.cancel()
+        controller?.close()
         super.onDestroy()
     }
 
-    private sealed interface LoginResult {
-        data class Ok(val personId: String, val cookie: String) : LoginResult
-        // status rides along only so error_instance can name the answer: strings without a
-        // placeholder ignore the extra argument, so every other sentence prints unchanged.
-        data class Failed(val messageRes: Int, val status: Int? = null) : LoginResult
+    // ---- What the sync asks of this screen (SyncScreen) ----
+
+    override val inFront: Boolean get() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+    override fun say(text: Int, long: Boolean) {
+        model.syncProblem = getString(text)
     }
 
-    private fun tryLogin(server: String, username: String, password: String): LoginResult {
-        val body = JSONObject().put("username", username).put("password", password).toString()
-        // Both things this screen needs come out of one reply, which is why the client hands the
-        // whole answer to the parser instead of a body: the person id is in the JSON and the
-        // cookie is in a header, and a caller that got only one of them would have to ask twice.
-        val loggedIn = InstanceClient.post(server, "/api/auth/login", body) { reply ->
-            val personId = JSONObject(reply.body).optString("personId").takeIf { it.isNotEmpty() }
-            // The cookie's name is spelled once, in the client, so this screen and the server
-            // cannot disagree about which cookie is the session.
-            val cookie = reply.cookie(InstanceClient.SESSION_COOKIE)
-            if (personId == null || cookie == null) null else personId to cookie
-        }
-        // Every non-200 is "these credentials did not work" here only for 401, whichever
-        // half was wrong, the same sentence the web client uses. Any other answer keeps the
-        // instance's own reason, with its status so the sentence can name it. The sync reads
-        // the same statuses as its own cases.
-        return when (loggedIn) {
-            is InstanceClient.Outcome.Ok -> loggedIn.value
-                ?.let { (personId, cookie) -> LoginResult.Ok(personId, cookie) }
-                ?: LoginResult.Failed(R.string.login_failed)
-            is InstanceClient.Outcome.Failed -> {
-                val status = (loggedIn.error as? InstanceClient.InstanceHttpException)?.status
-                LoginResult.Failed(InstanceError.forLogin(loggedIn.error), status)
-            }
-        }
+    override fun failed(error: Throwable) {
+        // A run of somebody before, which this one waits for, is not what the screen is about.
+        if (model.syncStarted) model.syncProblem = SyncRun.reasonFor(this, error)
     }
+
+    override fun sessionOver() = openLogin(this, expired = true)
+
+    // The routes of workouts are asked for one by one, on Phone sync.
+    override fun runEndedOk() = Unit
+
+    override fun askForRoute(id: String) = Unit
 }
