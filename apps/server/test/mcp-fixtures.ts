@@ -94,19 +94,23 @@ export const BART_TEXT_FINGERPRINTS = [
  * happened -- it turned CI red on Node 26 while 22 and 24 passed the very same commit, which is
  * the signature of a coincidence and not of a defect.
  *
- * Anchoring to non-alphanumeric boundaries cannot match inside a UUID, whose groups are 8, 4, 4,
- * 4 and 12 characters long and so never equal a bare '176', while a real leak still matches in
- * every JSON position a number can occupy: `:176`, `,176`, `[176`, `"176"` and `176.0`.
+ * So the number has to stand on its own, which a real leak does in every JSON position a number can
+ * occupy: `:176`, `,176`, `[176`, `"176"` and `176.0`. That is not enough for '8800': a UUID has
+ * groups of four between hyphens, and one of them was exactly that. numberLeak therefore takes the
+ * generated ids out before it looks.
  */
 export const BART_NUMBER_FINGERPRINTS = ['8800', '176']
+
+const GENERATED_ID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
 
 /**
  * Where one of bart's numbers leaked, with enough of the answer around it to see what leaked, or
  * null. Returning the context rather than a boolean is what keeps a real failure readable.
  */
 export function numberLeak(json: string, fingerprint: string): string | null {
-  const match = new RegExp(`(?<![0-9A-Za-z])${fingerprint}(?![0-9A-Za-z])`).exec(json)
-  return match === null ? null : json.slice(Math.max(0, match.index - 40), match.index + 40)
+  const withoutIds = json.replace(GENERATED_ID, '<id>')
+  const match = new RegExp(`(?<![0-9A-Za-z])${fingerprint}(?![0-9A-Za-z])`).exec(withoutIds)
+  return match === null ? null : withoutIds.slice(Math.max(0, match.index - 40), match.index + 40)
 }
 
 /**
