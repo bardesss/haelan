@@ -151,6 +151,8 @@ class WeightTest : ReadTexts() {
         assertNotNull(find("84.1\u00A0kg"))
         assertEquals("the longest period has them", listOf(path(Span.DAYS_30), path(Span.MONTHS_12)), asked.toList())
         picture("weight-all")
+        press("Lean mass")
+        assertEquals(AppRoute.Chart(weightKey(Span.MONTHS_12, TODAY), "lean_mass", Span.MONTHS_12), await("the chart") { opened.firstOrNull() })
         press("12 months")
         await("the year") { find("Going down: 2.5\u00A0kg since Feb 3") }
         picture("weight-12-months")
@@ -186,7 +188,14 @@ class WeightTest : ReadTexts() {
         instrumentation.runOnMainSync { day = TODAY }
         instrumentation.waitForIdleSync()
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
-        assertNotNull("still the year", find("Going down: 2.5\u00A0kg since Feb 3"))
+        await("still the year") { find("Going down: 2.5\u00A0kg since Feb 3") }
+    }
+
+    @Test
+    fun aChartLeftOpenOvernightAsksForToday() {
+        weight(route = AppRoute.Chart(weightKey(Span.DAYS_30, "2026-08-19"), "weight", Span.DAYS_30))
+        await("the last weigh-in") { find("Thu, Aug 20") }
+        assertEquals(listOf(path(Span.DAYS_30)), asked.toList())
     }
 
     @Test

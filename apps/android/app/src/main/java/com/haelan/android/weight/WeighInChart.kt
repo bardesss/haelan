@@ -29,7 +29,7 @@ import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.geometry.ChartPoint
 import com.haelan.android.ui.rememberPartText
 
-/** The first and the last date under a [WeighInChart], which says them itself. A single day stands in the middle, as its circle does. */
+/** The first and the last date under a [WeighInChart], which says them itself. A single day stands in the middle. */
 @Composable
 fun WeighInDates(chart: WeightChart, modifier: Modifier = Modifier) {
     val dates = rememberPartText().chart.ends(chart.from, chart.to, chart.months)
