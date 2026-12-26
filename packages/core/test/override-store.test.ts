@@ -411,4 +411,31 @@ describe('OverrideStore', () => {
     expect(store.listFor('p1')).toHaveLength(1)
     expect(queue.size()).toBe(0)
   })
+
+  describe('a workout marked as strength', () => {
+    const put = (scope: 'session' | 'session_strength', action: 'exclude' | 'correct' | 'confirm', correctedValue?: number) => store.put({
+      personId: 'p1', scope, targetKey: sessionTarget('s1'), action, correctedValue, reason: 'r', nowMs: 1,
+    })
+
+    it('sits beside an exclusion of the same session, and marks no day, since no stored figure reads it', () => {
+      test.db.insert(sessions).values({
+        id: 's1', personId: 'p1', sourceId: 'watch', kind: 'exercise', externalId: 'e1', startMs: NINE_AM, startOffsetMinutes: OFFSET,
+        endMs: NINE_AM + 1, endOffsetMinutes: OFFSET, localDate: LOCAL_DATE, attrs: '{"exerciseType":"WORKOUT"}', rawPayloadId: null,
+      }).run()
+      put('session_strength', 'confirm')
+      expect(queue.size()).toBe(0)
+      put('session', 'exclude')
+      expect(store.listNamed('p1').map((o) => [o.scope, o.session?.exerciseType]).sort()).toEqual([
+        ['session', 'WORKOUT'], ['session_strength', 'WORKOUT'],
+      ])
+    })
+
+    it('can only be confirmed, and only once', () => {
+      expect(() => put('session_strength', 'exclude')).toThrow(ConfigError)
+      expect(() => put('session_strength', 'correct', 1)).toThrow(ConfigError)
+      expect(() => put('session_strength', 'confirm', 1)).toThrow(ConfigError)
+      put('session_strength', 'confirm')
+      expect(() => put('session_strength', 'confirm')).toThrow(OverrideChangedError)
+    })
+  })
 })

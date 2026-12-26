@@ -9,7 +9,11 @@ import { ConfigError } from '../errors.ts'
  * on (person, scope, target_key) a real constraint rather than an approximate one.
  */
 
-export type OverrideScope = 'sample' | 'session' | 'day_metric'
+/**
+ * `session_strength` names a session as `session` does, and says it was strength training. A scope
+ * of its own, so that mark and an exclusion of the same session are stored side by side.
+ */
+export type OverrideScope = 'sample' | 'session' | 'session_strength' | 'day_metric'
 
 export interface SampleTarget {
   source: string

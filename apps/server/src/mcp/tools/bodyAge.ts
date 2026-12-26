@@ -67,6 +67,10 @@ export const bodyAgeTool = defineTool({
       + 'its own years, or less when the total cap binds. Null when no factor would give any back.',
     ),
     fitnessAge: z.number().nullable(),
+    generalWorkouts: z.number().describe(
+      'Workouts in the window recorded under a general type (WORKOUT, CARDIO_WORKOUT), not marked as strength by '
+      + 'the person. The strength factor does not count them, though any may have been strength training.',
+    ),
     factors: z.array(FACTOR).describe('Empty when `enough` is false.'),
   },
   run: (q, args) => {
@@ -75,13 +79,13 @@ export const bodyAgeTool = defineTool({
     if (current === null) {
       return {
         enough: false, missing: null, asOf: null, calendarAge: null, bodyAge: null, gap: null, pace: null,
-        changeAgainstPrevious: null, carriedBy: null, mostRoom: null, fitnessAge: null, factors: [],
+        changeAgainstPrevious: null, carriedBy: null, mostRoom: null, fitnessAge: null, generalWorkouts: 0, factors: [],
       }
     }
     if (!current.enough) {
       return {
         enough: false, missing: current.missing, asOf: current.endDate, calendarAge: null, bodyAge: null, gap: null,
-        pace: null, changeAgainstPrevious: null, carriedBy: null, mostRoom: null, fitnessAge: null, factors: [],
+        pace: null, changeAgainstPrevious: null, carriedBy: null, mostRoom: null, fitnessAge: null, generalWorkouts: 0, factors: [],
       }
     }
     return {
@@ -97,6 +101,7 @@ export const bodyAgeTool = defineTool({
       carriedBy: current.carriedBy,
       mostRoom: current.mostRoom,
       fitnessAge: current.fitnessAge,
+      generalWorkouts: read.generalWorkouts,
       factors: current.factors.map((f) => ({
         key: f.key, value: f.value, reference: f.reference, years: f.years, capped: f.capped, missing: f.missing,
       })),

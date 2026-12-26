@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import type { QueryClient, UseMutationResult, UseQueryResult } from '@tanstack/react-query'
-import { parseDayMetricTarget } from '@haelan/core/target-key'
+import { parseDayMetricTarget, parseSessionTarget } from '@haelan/core/target-key'
 import type { OverrideScope } from '@haelan/core/target-key'
 import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { apiGet, apiSend, ApiError } from '../api/client.js'
@@ -325,6 +325,29 @@ export function requirePersonId(personId: string | undefined): string {
 /** A write refused because something else is stored by now than its `replaces` says. */
 export const isOverrideChanged = (error: unknown): boolean => error instanceof ApiError && error.kind === 'conflict'
 
+/**
+ * The ids of the overrides marking any copy of one workout as strength training: none is unmarked,
+ * and more than one is two copies marked before they were merged. Undefined until the list is in.
+ */
+export function useStrengthMarks(sessionIds: readonly string[]): string[] | undefined {
+  const session = useSession()
+  const personId = session.data?.personId
+  const query = useQuery({
+    // useAnnotations' own key for the same list.
+    queryKey: queryKeys.resource(personId ?? '', 'overrides'),
+    enabled: personId !== undefined,
+    queryFn: () => apiGet<{ items: StoredOverride[] }>(overridesPath(personId!)),
+  })
+  return query.data?.items?.filter((row) => {
+    if (row.scope !== 'session_strength') return false
+    try {
+      return sessionIds.includes(parseSessionTarget(row.targetKey))
+    } catch {
+      return false // Not a key this build can read, as in storedOn.
+    }
+  }).map((row) => row.id)
+}
+
 /** What is stored on one day of a metric, or undefined. */
 export function storedOn(overrides: readonly StoredOverride[] | undefined, metric: string, localDate: string): StoredOverride | undefined {
   return overrides?.find((row) => {
@@ -384,6 +407,8 @@ export function useWriteOverride(when: When = atOnce): UseMutationResult<Overrid
       // never match it; without this line the management list would never learn a write happened,
       // applied true or false alike.
       invalidateResource(queryClient, personId, 'overrides')
+      // Worked out on read, with no range in its key, and a strength mark changes it with no day affected.
+      invalidateResource(queryClient, personId, 'body-age')
       invalidateAffected(queryClient, personId, result)
       // A session-scope write is invisible to invalidateAffected above, and not by accident:
       // overlapsAffected matches a cached query by finding a string `from` and a string `to` in its
@@ -430,6 +455,7 @@ export function useRemoveOverride(): UseMutationResult<OverrideWriteResult, ApiE
       // applyOverride runs, regardless of what the drain then does, so the list has to learn about
       // a removal unconditionally too.
       invalidateResource(queryClient, personId, 'overrides')
+      invalidateResource(queryClient, personId, 'body-age')
       invalidateAffected(queryClient, personId, result)
       // Unlike useWriteOverride, RemoveOverrideInput carries only an overrideId - the scope the
       // removed row was written at is not something this mutation's input or its

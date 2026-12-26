@@ -578,7 +578,7 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overfl
    one action (open the annotate panel at session scope), right-aligned rather than centered or
    left-aligned the way ControlRow's own buttons sit, since there is only the one and nothing else
    on this line to align it against. */
-.workout-actions { display: flex; justify-content: flex-end; }
+.workout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
 
 /* --- The workout detail page (M10a-3), WorkoutDetail.tsx and its sections under
    pages/activity/workout/: only what the workout draws that no other page does. The shell, the

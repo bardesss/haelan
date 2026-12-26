@@ -361,10 +361,10 @@ function dropReplaced(targetKey: string, overlay: Overlay): void {
   }
 }
 
-/** The confirm rule of OverrideStore's `validate`: only a day of nutrition can be marked complete, and no value goes with it. */
+/** The confirm rule of OverrideStore's `validate`: only a day of nutrition can be marked complete, only a session as strength, and no value goes with either. */
 function refuseConfirm(body: { scope: string, targetKey: string, correctedValue?: number }): void {
-  if (body.scope !== 'day_metric' || parseDayMetricTarget(body.targetKey).metric !== 'nutrition') {
-    throw new ApiError('config', 400, 'a confirming override can only name a day of nutrition')
+  if (body.scope !== 'session_strength' && (body.scope !== 'day_metric' || parseDayMetricTarget(body.targetKey).metric !== 'nutrition')) {
+    throw new ApiError('config', 400, 'a confirming override can only name a day of nutrition or a session_strength')
   }
   if (body.correctedValue !== undefined) {
     throw new ApiError('config', 400, 'a confirming override cannot carry a corrected value')
@@ -402,7 +402,7 @@ function removeOverride(overrideId: string, overlay: Overlay): { id: string, aff
 
 /** The row with its session beside it, as OverrideStore.listNamed sends it. */
 function named(item: OverlayOverride, overlay: Overlay): OverlayOverride & { session?: OverriddenSession } {
-  if (item.scope !== 'session') return item
+  if (item.scope !== 'session' && item.scope !== 'session_strength') return item
   const session = overlay.sessions.get(parseSessionTarget(item.targetKey))
   if (session !== undefined) return { ...item, session }
   const food = [...overlay.nutritionDays].find(([, day]) => entryKeysOf(day).has(item.targetKey))

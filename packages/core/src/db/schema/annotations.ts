@@ -26,7 +26,7 @@ export const events = sqliteTable('events', {
 export const overrides = sqliteTable('overrides', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => people.id),
-  scope: text('scope', { enum: ['sample', 'session', 'day_metric'] }).notNull(),
+  scope: text('scope', { enum: ['sample', 'session', 'session_strength', 'day_metric'] }).notNull(),
   targetKey: text('target_key').notNull(),
   action: text('action', { enum: ['exclude', 'correct', 'confirm'] }).notNull(),
   correctedValue: real('corrected_value'),

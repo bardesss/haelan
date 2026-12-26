@@ -7,6 +7,9 @@ import { useSourceNames } from '../../../data/useSourceNames.js'
 import { exerciseTypeLabel } from '../../../data/exerciseTypeLabel.js'
 import { syncButtonState, syncRefusal, useRunSync, useStatusSnapshot } from '../../../data/useStatusPanel.js'
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
+import { useRemoveOverride, useStrengthMarks, useWriteOverride } from '../../../data/useAnnotations.js'
+import { countsAsWorkout, exerciseCategory } from '@haelan/core/exercise-category'
+import { sessionTarget } from '@haelan/core/target-key'
 import { gpsSentenceKey, wordsFor } from './workoutText.js'
 
 /**
@@ -41,6 +44,8 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
 }): ReactNode {
   const { t, i18n } = useTranslation()
   const { nameOf } = useSourceNames()
+  const marks = useStrengthMarks([session.id, ...(session.alternateIds ?? [])])
+  const isMarked = marks !== undefined && marks.length > 0
   // The other sources, filtered on the primary's id rather than sliced off the front, so a
   // response that lists the primary anywhere still reads right (the old header's own rule).
   const others = (session.sources ?? []).filter((id) => id !== session.sourceId)
@@ -62,6 +67,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
     ...(pending ? [<PendingSync key="pending" />] : []),
     ...(name === null ? [] : [t('activity.workout.page.about.named', { name })]),
     ...(session.excluded ? [t('activity.workout.page.about.excluded')] : []),
+    ...(isMarked ? [t('activity.workout.page.about.strength.marked')] : []),
     t('activity.workout.page.about.action'),
   ]
 
@@ -86,10 +92,44 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
           {gpsKey !== null && <p className="workout-gps basis">{t(gpsKey, wordsFor(exerciseType))}</p>}
           <div className="workout-actions">
             <button type="button" className="button" onClick={onAnnotate}>{t('common.annotate')}</button>
+            {marks !== undefined && (isMarked || canBeStrength(exerciseType)) && <StrengthMark sessionId={session.id} marks={marks} />}
           </div>
         </div>
       </details>
     </Card>
+  )
+}
+
+/** A workout whose type leaves room for it: a run or a swim does not, and one typed as strength already counts. */
+function canBeStrength(exerciseType: string | null): boolean {
+  return countsAsWorkout(exerciseType) && ['cardio', 'other'].includes(exerciseCategory(exerciseType))
+}
+
+/**
+ * Marks this workout as strength training for the body age, or takes the mark away. The type it was
+ * recorded with stays as it is, on this page and everywhere else.
+ */
+function StrengthMark({ sessionId, marks }: { sessionId: string, marks: readonly string[] }): ReactNode {
+  const { t } = useTranslation()
+  const write = useWriteOverride()
+  const remove = useRemoveOverride()
+  const isMarked = marks.length > 0
+  const toggle = () => {
+    if (isMarked) for (const overrideId of marks) remove.mutate({ overrideId })
+    else {
+      write.mutate({
+        scope: 'session_strength', targetKey: sessionTarget(sessionId), action: 'confirm',
+        reason: t('activity.workout.page.about.strength.reason'),
+      })
+    }
+  }
+  return (
+    <>
+      <button type="button" className="button" disabled={write.isPending || remove.isPending} onClick={toggle}>
+        {t(`activity.workout.page.about.strength.${isMarked ? 'unmark' : 'mark'}`)}
+      </button>
+      {(write.isError || remove.isError) && <p className="form-error" role="alert">{t('activity.workout.page.about.strength.failed')}</p>}
+    </>
   )
 }
 

@@ -88,6 +88,8 @@ export interface BodyAgeRead {
   /** The month with the largest gap below calendar age. */
   youngest: BodyAgeMonth | null
   method: BodyAgeMethod
+  /** Kept workouts in the window recorded under a general type, unmarked. Optional: a demo capture or cached answer older than it has none. */
+  generalWorkouts?: number
 }
 
 export function bodyAgeKey(personId: string): readonly unknown[] {

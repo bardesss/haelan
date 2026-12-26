@@ -953,3 +953,15 @@ describe('quick logging', () => {
     expect(applyOverlay(`/api/v1/p/${PERSON}/quick-log/presets`, { kinds: ['illness'] }, overlay)).toEqual({ kinds: ['caffeine', 'sauna'] })
   })
 })
+
+describe('a workout marked as strength training in the demo', () => {
+  it('is stored and listed, where confirming a session any other way is refused', () => {
+    const overlay = createOverlay()
+    const post = (scope: string) => writeThrough('POST', `/api/v1/p/${PERSON}/overrides`, {
+      scope, targetKey: JSON.stringify({ session: 'w1' }), action: 'confirm', reason: 'r',
+    }, overlay)
+    expect(() => post('session')).toThrow()
+    post('session_strength')
+    expect([...overlay.overrides.values()].map((row) => row.scope)).toEqual(['session_strength'])
+  })
+})

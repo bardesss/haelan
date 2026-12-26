@@ -1,7 +1,7 @@
 import type { DbOrTx } from '../db/open.ts'
 import { groupSessions, DEFAULT_OVERLAP_RATIO } from '../derive/sessionOverlap.ts'
 import { splitWorkouts } from '../derive/workoutSessions.ts'
-import { countsAsWorkout } from '../api/exerciseCategory.ts'
+import { countsAsWorkout, namesNoActivity } from '../api/exerciseCategory.ts'
 import type { Priority } from '../derive/priority.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
@@ -99,6 +99,9 @@ function mergeGroup(members: readonly WorkoutSession[]): WorkoutSession {
   const merged = enrichAttrs(members.map((m) => m.attrs))
   // An excluded sauna names nothing for a copy that was kept: derivation drops it before it splits.
   const named = members.find((m) => !countsAsWorkout(typeOf(m)) && (!m.excluded || primary.excluded))
+    // A watch files a gym session as a bare WORKOUT where another app names it, and the bare word is
+    // no more an answer than a null: the best ranked copy that names the activity does.
+    ?? (namesNoActivity(typeOf(primary)) ? members.find((m) => !namesNoActivity(typeOf(m)) && (!m.excluded || primary.excluded)) : undefined)
   const attrs = named !== undefined && isRecord(merged) ? { ...merged, exerciseType: typeOf(named) } : merged
   return {
     ...primary,

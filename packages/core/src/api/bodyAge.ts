@@ -19,8 +19,9 @@
  * that feeds a number says what it honours"):
  *
  * - **Session kinds: none read here.** The strength factor takes a sessions-per-week count from its
- *   caller. That caller must count only exercise sessions whose category is strength, never sleep
- *   or any other session kind, or a night's sleep would make someone younger.
+ *   caller. That caller must count only exercise sessions whose category is strength or that the
+ *   person marked as strength, less the excluded, never sleep or any other session kind, or a
+ *   night's sleep would make someone younger.
  * - **Override actions: none read here.** Values arrive already derived. Whoever reads them must
  *   take `exclude` and `correct` from the merged daily rows, where both are already applied.
  * - **Thinned: never.** No input to these functions may come from a series fetched with `points`.

@@ -6,11 +6,14 @@ import {
 } from '../api/bodyAge.ts'
 import type { BodyAgeFactorKey, BodyAgeHistory, BodyAgeInput, CapBasis } from '../api/bodyAge.ts'
 import type { DbOrTx } from '../db/open.ts'
-import { daily, people } from '../db/schema/index.ts'
+import { daily, overrides, people } from '../db/schema/index.ts'
+import { isGeneralWorkout } from '../api/exerciseCategory.ts'
+import { parseSessionTarget } from '../derive/targetKey.ts'
 import { VO2_METRICS } from './activityPeriod.ts'
 import { PersonQuery } from './personQuery.ts'
 import type { SeriesResult } from './personQuery.ts'
-import { categoryOf } from './workoutDerived.ts'
+import type { WorkoutSession } from './sessions.ts'
+import { categoryOf, exerciseTypeOf } from './workoutDerived.ts'
 
 /**
  * Gathers a person's archive into body age: `bodyAgeHistory` over every day they have, to `today`.
@@ -38,6 +41,11 @@ export interface BodyAgeMethod {
 
 export interface BodyAgeRead extends BodyAgeHistory {
   method: BodyAgeMethod
+  /**
+   * Kept workouts in the current window recorded under a general type (isGeneralWorkout) and that
+   * nobody marked as strength: any of them may be a gym session the strength factor cannot see.
+   */
+  generalWorkouts: number
 }
 
 const FIXED_METRICS = ['resting_heart_rate', 'daily_hrv', 'sleep_bedtime_minutes', 'active_minutes_light', 'active_minutes_moderate', 'active_minutes_vigorous']
@@ -58,7 +66,7 @@ const BODY_AGE_METHOD: BodyAgeMethod = {
  * exactly what production reads. A person with no daily rows at all gets `from` = `today` and
  * empty series, which scores to an empty history rather than an error.
  */
-export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: string }): { input: BodyAgeInput, from: string } {
+export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: string }): { input: BodyAgeInput, from: string, generalWorkoutDates: string[] } {
   const person = db.select().from(people).where(eq(people.id, personId)).get()
   const earliest = db.select({ first: min(daily.localDate) }).from(daily)
     .where(and(eq(daily.personId, personId), inArray(daily.metric, [...VO2_METRICS, ...FIXED_METRICS])))
@@ -91,12 +99,17 @@ export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: s
     .map(([localDate, value]) => ({ localDate, value }))
     .sort((a, b) => a.localDate.localeCompare(b.localDate))
 
-  const strengthSessionDates = q.sessions({ kind: 'exercise', from, to: input.today })
-    .filter((s) => categoryOf(s) === 'strength')
-    .map((s) => s.localDate)
+  // An excluded workout did not happen as far as any figure here is concerned.
+  const kept = q.sessions({ kind: 'exercise', from, to: input.today }).filter((s) => !s.excluded)
+  const marked = markedStrengthIds(db, personId)
+  // A mark names one recording, which may be any copy of the merged workout.
+  const isStrength = (s: WorkoutSession) => categoryOf(s) === 'strength' || [s.id, ...s.alternateIds].some((id) => marked.has(id))
+  const strengthSessionDates = kept.filter(isStrength).map((s) => s.localDate)
+  const generalWorkoutDates = kept.filter((s) => !isStrength(s) && isGeneralWorkout(exerciseTypeOf(s))).map((s) => s.localDate)
 
   return {
     from,
+    generalWorkoutDates,
     input: {
       birthDate: person?.birthDate ?? null,
       sex: person?.sex ?? null,
@@ -112,5 +125,15 @@ export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: s
 
 export function readBodyAge(db: DbOrTx, personId: string, input: { today: string }): BodyAgeRead {
   const read = readBodyAgeInput(db, personId, input)
-  return { ...bodyAgeHistory(read.input, input.today), method: BODY_AGE_METHOD }
+  const history = bodyAgeHistory(read.input, input.today)
+  const window = history.current?.enough ? history.current.window : null
+  const generalWorkouts = window === null ? 0 : read.generalWorkoutDates.filter((d) => d >= window.from && d <= window.to).length
+  return { ...history, method: BODY_AGE_METHOD, generalWorkouts }
+}
+
+/** The sessions this person marked as strength training, whatever type they were recorded with. */
+function markedStrengthIds(db: DbOrTx, personId: string): Set<string> {
+  return new Set(db.select({ targetKey: overrides.targetKey }).from(overrides)
+    .where(and(eq(overrides.personId, personId), eq(overrides.scope, 'session_strength'))).all()
+    .map((row) => parseSessionTarget(row.targetKey)))
 }

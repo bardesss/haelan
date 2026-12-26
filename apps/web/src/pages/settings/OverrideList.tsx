@@ -172,6 +172,7 @@ function actionText(t: Translate, language: string, item: StoredOverride, metric
       : formatNumber(item.correctedValue, UNREADABLE_METRIC_PRECISION, language, '')
     return t('settings.overrides.correctedTo', { value })
   }
+  if (item.scope === 'session_strength') return t('settings.overrides.action.strength')
   return t(`settings.overrides.action.${item.action}`)
 }
 
