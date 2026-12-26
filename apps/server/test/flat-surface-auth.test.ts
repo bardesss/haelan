@@ -173,6 +173,8 @@ const FLAT_ROUTES: readonly FlatRoute[] = [
   { route: 'POST /api/members/:accountId/enable', auth: 'admin' },
   { route: 'POST /api/members/:accountId/password', auth: 'admin' },
   { route: 'DELETE /api/members/invites/:id', auth: 'admin' },
+  { route: 'POST /api/members/people/:personId/invite', auth: 'admin' },
+  { route: 'DELETE /api/members/people/:personId', auth: 'admin' },
 
   {
     route: 'PUT /api/profile',

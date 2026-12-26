@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { PendingInvite } from '@haelan/core'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { PendingInvite, RemoveInvitedPersonResult } from '@haelan/core'
 import { errorBody, sendCoreError, statusFor } from '../api/envelope.ts'
 
 interface CreateMemberBody { displayName?: unknown }
 interface ResetPasswordBody { password?: unknown }
 interface AccountParams { accountId: string }
 interface InviteParams { id: string }
+interface PersonParams { personId: string }
 
 // Not exported: apps/web declares its own copy of both (useMembers.ts's own comment says why),
 // and nothing in this app imports these from here.
@@ -77,9 +78,9 @@ export function registerMemberRoutes(app: FastifyInstance): void {
         isAdmin: false,
         // No account and no pending invite is a revoked or expired invite nobody redeemed. The
         // person row still exists, so it stays listed rather than vanishing into a state nothing
-        // explains - it just gets its own honest label instead of the still-pending one. Ruling:
-        // re-issuing against this row and deleting it are both new surface the spec does not
-        // scope here; this state exists to name what the row is, not to offer a way out of it.
+        // explains - it just gets its own honest label instead of the still-pending one. The two
+        // /api/members/people/:personId routes below are the ways out of it: invite them again,
+        // or remove them.
         state: invite ? 'invited' : 'expired',
         inviteId: invite?.id ?? null,
         lastLoginAtMs: null,
@@ -212,6 +213,60 @@ export function registerMemberRoutes(app: FastifyInstance): void {
     app.haelan.instance.invites.revoke(id, now)
     return reply.code(204).send()
   })
+
+  // Both name the person rather than an account or an invite, because whoever they are for has no
+  // account and may have no invite left either. The core store does the checking and the writing in
+  // one transaction, so nothing is looked up here first.
+  app.post<{ Params: PersonParams }>('/api/members/people/:personId/invite', { preHandler: guard }, async (request, reply) => {
+    const { personId } = request.params
+    if (personId === callerPersonId(request)) return refuseSelf(reply, 'invite')
+    try {
+      const result = app.haelan.instance.invitedPeople.inviteAgain({
+        id: randomUUID(), personId, createdByAccountId: callerAccountId(request), nowMs: app.haelan.now(),
+      })
+      if (typeof result === 'string') return refusePerson(reply, result, personId)
+      const { invite, token } = result
+      return reply.send({ personId, inviteId: invite.id, token, expiresAtMs: invite.expiresAtMs })
+    } catch (error) {
+      // A busy database is the throw to expect here, and the same catch the password route has.
+      return sendCoreError(reply, error)
+    }
+  })
+
+  app.delete<{ Params: PersonParams }>('/api/members/people/:personId', { preHandler: guard }, async (request, reply) => {
+    const { personId } = request.params
+    if (personId === callerPersonId(request)) return refuseSelf(reply, 'remove')
+    try {
+      const result = app.haelan.instance.invitedPeople.remove(personId, app.haelan.now())
+      if (result !== 'removed') return refusePerson(reply, result, personId)
+      return reply.code(204).send()
+    } catch (error) {
+      return sendCoreError(reply, error)
+    }
+  })
+
+  function callerPersonId(request: FastifyRequest): string | undefined {
+    return stores().accounts.getById(callerAccountId(request))?.personId
+  }
+}
+
+function refuseSelf(reply: FastifyReply, action: 'invite' | 'remove'): FastifyReply {
+  return reply.code(statusFor('config')).send(errorBody('config', 'config', `an admin cannot ${action} themselves`))
+}
+
+function refusePerson(
+  reply: FastifyReply, reason: Exclude<RemoveInvitedPersonResult, 'removed'>, personId: string,
+): FastifyReply {
+  const conflict = (code: string, message: string) =>
+    reply.code(statusFor('conflict')).send(errorBody('conflict', code, message))
+  switch (reason) {
+    case 'unknown_person':
+      return reply.code(statusFor('not_found')).send(errorBody('not_found', 'no_such_person', `no person '${personId}'`))
+    case 'has_account': return conflict('has_account', 'this person has an account')
+    case 'invite_redeemed': return conflict('invite_redeemed', 'this invite has been used')
+    case 'invite_live': return conflict('invite_live', 'this person still has a working invite, so withdraw it first')
+    case 'has_data': return conflict('person_has_data', 'data is stored for this person, so they cannot be removed')
+  }
 }
 
 /**

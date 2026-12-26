@@ -175,6 +175,8 @@ export { ObservationStore } from './store/observations.ts'
 export type { ObservationRow } from './store/observations.ts'
 export { InviteStore, INVITE_TTL_MS } from './store/invites.ts'
 export type { PendingInvite } from './store/invites.ts'
+export { InvitedPeopleStore } from './store/invitedPeople.ts'
+export type { InvitedPersonRefusal, RemoveInvitedPersonResult } from './store/invitedPeople.ts'
 export {
   McpTokenStore, mcpTokenUsable, MCP_TOKEN_PREFIX, MCP_TOKEN_DAYS, DEFAULT_MCP_TOKEN_DAYS,
 } from './store/mcpTokens.ts'
