@@ -121,13 +121,22 @@ class WorthNotingCardTest : DrawnScreen() {
         var glance by mutableStateOf(previewGlance)
         show("nl") { Page(glance) }
         await("OPVALLEND") { find("OPVALLEND") }
-
+        fun old(): Int {
+            val night = await("Afgelopen nacht") { nodes().firstOrNull { it.text?.startsWith("Afgelopen nacht") == true } }
+            val dayLine = await("the day line") { nodes().firstOrNull { it.text?.contains("20 augustus") == true } }
+            return dp(night.bounds().top - dayLine.bounds().bottom).toInt()
+        }
+        val withStrip = old()
         instrumentation.runOnMainSync { glance = previewGlance.copy(worthNoting = emptyList()) }
         await("a page without the strip") { nodes().takeIf { it.isNotEmpty() && find("OPVALLEND") == null } }
         // The strip leaves the tree before the cards under it are read at their new place, so this
         // waits for that place. The space between two things on the page, the card's own padding, and
         // its title centred beside a 48dp link; a card left empty would add at least another 24dp.
-        await("the first card's title right under the day line") { gapUnderDayLine()?.takeIf { it < 60 } }
+        val firstRead = old()
+        val began = System.currentTimeMillis()
+        val then = await("the first card's title right under the day line") { gapUnderDayLine()?.takeIf { it < 60 } }
+        val note = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        com.haelan.android.savePicture(note, "gap-with-strip-$withStrip-first-read-$firstRead-then-${then.toInt()}-after-${System.currentTimeMillis() - began}ms")
         assertNull(find("ruim boven je gebruikelijke bereik"))
     }
 
