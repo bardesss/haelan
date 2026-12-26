@@ -211,7 +211,8 @@ export type { HrvDeviationDay, HrvDeviationRun, HrvReading, HrvSide } from './qu
 export { readSourceActivity } from './query/sourceActivity.ts'
 export { readBodyAge, readBodyAgeInput } from './query/bodyAgeRead.ts'
 export type { BodyAgeMethod, BodyAgeRead } from './query/bodyAgeRead.ts'
-export { readAllTime, RECORD_METRICS } from './query/allTime.ts'
+export { readAllTime } from './query/allTime.ts'
+export { RECORD_METRICS } from './query/recordMarks.ts'
 export type {
   AllTime, AllTimeSpan, MetricRecord, Milestone, NewestRecord, PeriodTotal, SessionRecordStory,
 } from './query/allTime.ts'
