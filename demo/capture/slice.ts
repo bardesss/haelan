@@ -181,6 +181,21 @@ export function unreachableWorkouts(recorded: ReadonlyMap<string, unknown>): str
 }
 
 /**
+ * Every day a captured glance shows whose distance, energy and zone minutes are not recorded, by the
+ * url of the missing read (useActivityDay): the dashboard asks for them beside each glance.
+ */
+export function unreachableActivityDays(recorded: ReadonlyMap<string, unknown>): string[] {
+  const missing: string[] = []
+  for (const [url, body] of recorded) {
+    const [path = ''] = url.split('?')
+    if (!GLANCE.test(path)) continue
+    const read = `${path.slice(0, -'/glance'.length)}/activity/day/${(body as Glance).today}`
+    if (!recorded.has(read)) missing.push(read)
+  }
+  return missing.sort()
+}
+
+/**
  * The page behind every item a captured glance finds worth noting whose read is not recorded, each
  * once: a vital opens Health on that week, a weigh-in Weight on that month (worthNotingText.ts). A
  * record opens Records, one page the sweep always mounts. A record's best day (islandGlance) can lie

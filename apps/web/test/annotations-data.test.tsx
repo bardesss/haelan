@@ -15,6 +15,7 @@ import type { Session } from '../src/auth/session.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
 import { useBaseline } from '../src/data/useBaseline.js'
 import { glanceKey } from '../src/data/useGlance.js'
+import { activityDayKey } from '../src/data/useActivityDay.js'
 import { dayLogKey } from '../src/data/useQuickLog.js'
 import { glanceLog } from './glanceFixture.js'
 import { glanceCalendarKey } from '../src/data/useGlanceCalendar.js'
@@ -286,12 +287,14 @@ describe('useWriteOverride, applied true', () => {
   // The dashboard's day and its calendar month carry no from/to, so overlapsAffected never
   // matched them, and a finished month is cached with staleTime Infinity: an excluded day's dot
   // kept its old verdict until a reload.
-  it("invalidates the dashboard's glance and calendar month, which carry no range to overlap", async () => {
+  it("invalidates the dashboard's glance, calendar month and day's activity, which carry no range to overlap", async () => {
     const { client, tree } = withSession(<WriteOverrideButton input={INPUT} />)
     const day = glanceKey('p1', '2026-08-15')
     const month = glanceCalendarKey('p1', '2026-08')
+    const activity = activityDayKey('p1', '2026-08-15', '2026-08-16')
     const otherPerson = glanceCalendarKey('p2', '2026-08')
     client.setQueryData(day, {})
+    client.setQueryData(activity, {})
     client.setQueryData(month, { month: '2026-08', firstDay: null, days: [] })
     client.setQueryData(otherPerson, { month: '2026-08', firstDay: null, days: [] })
 
@@ -307,6 +310,7 @@ describe('useWriteOverride, applied true', () => {
 
     expect(client.getQueryState(day)?.isInvalidated).toBe(true)
     expect(client.getQueryState(month)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(activity)?.isInvalidated).toBe(true)
     expect(client.getQueryState(otherPerson)?.isInvalidated).toBe(false)
   })
 
@@ -485,12 +489,14 @@ describe('note and event writes outside the Log panel', () => {
     ['useRemoveEvent', () => <RemoveEventButton />],
   ]
   for (const [name, button] of cases) {
-    it(`${name} refreshes the glance and the day log`, async () => {
+    it(`${name} refreshes the glance, the day's activity beside it and the day log`, async () => {
       const { client, tree } = withSession(button())
       const glance = glanceKey('p1', '2026-08-15')
+      const activity = activityDayKey('p1', '2026-08-15', '2026-08-15')
       const dayLog = dayLogKey('p1', '2026-08-15')
       const otherGlance = glanceKey('p2', '2026-08-15')
       client.setQueryData(glance, {})
+      client.setQueryData(activity, {})
       client.setQueryData(dayLog, glanceLog())
       client.setQueryData(otherGlance, {})
 
@@ -503,6 +509,7 @@ describe('note and event writes outside the Log panel', () => {
       globalThis.fetch = original
 
       expect(client.getQueryState(glance)?.isInvalidated).toBe(true)
+      expect(client.getQueryState(activity)?.isInvalidated).toBe(true)
       expect(client.getQueryState(dayLog)?.isInvalidated).toBe(true)
       expect(client.getQueryState(otherGlance)?.isInvalidated).toBe(false)
     })

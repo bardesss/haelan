@@ -11,6 +11,7 @@ import { CHART_VARS } from '../src/charts/tokens.js'
 import type { Session } from '../src/auth/session.js'
 import type { Glance } from '../src/data/useGlance.js'
 import { glanceBody } from './glanceFixture.js'
+import { activityDayBody } from './activityDayFixture.js'
 import { expectFocusRoundTrip, pressDot } from './noteDialog.js'
 import { flush } from './flush.js'
 
@@ -75,6 +76,7 @@ async function mountWith(body: Glance): Promise<void> {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
     const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.includes('/activity/day/')) return json(activityDayBody())
     if (url.includes('/glance/calendar')) return json({ month: '2026-09', firstDay: '2026-09-01', days: [] })
     if (url.includes('/glance')) return json(body)
     if (url.includes('/sources')) return json({ items: [] })

@@ -291,7 +291,7 @@ function invalidateAffected(queryClient: QueryClient, personId: string, result: 
   // is keyed by its day, the calendar by its `month`. A finished month is cached forever
   // (useGlanceCalendar.ts), so without these two an excluded day's dot kept its old verdict until
   // a reload, and a past day's cards kept the old figure until the glance aged out.
-  invalidateResource(queryClient, personId, 'glance')
+  invalidateGlance(queryClient, personId)
   invalidateResource(queryClient, personId, 'glance-calendar')
   // The period reads, the night page and Nutrition's open day are keyed by a range name, an anchor
   // or a date, never a from/to pair, so overlapsAffected cannot see them either: without these an excluded night kept
@@ -300,6 +300,13 @@ function invalidateAffected(queryClient: QueryClient, personId: string, result: 
   for (const kind of PERIOD_KINDS) invalidateResource(queryClient, personId, `${kind}-period`)
   invalidateResource(queryClient, personId, 'night')
   invalidateResource(queryClient, personId, 'nutrition-day')
+}
+
+/** The glance and the today card's own read beside it (useActivityDay): one card draws both, so they
+ *  are refreshed together or its figures would come from two moments. */
+function invalidateGlance(queryClient: QueryClient, personId: string): void {
+  invalidateResource(queryClient, personId, 'glance')
+  invalidateResource(queryClient, personId, 'activity-day')
 }
 
 /** notes and events carry no drain and no applied field: a write to either takes effect the
@@ -428,7 +435,7 @@ export function useWriteOverride(when: When = atOnce): UseMutationResult<Overrid
       if (input.scope === 'session') {
         invalidateResource(queryClient, personId, 'session')
         invalidateResource(queryClient, personId, 'intraday-window')
-        invalidateResource(queryClient, personId, 'glance')
+        invalidateGlance(queryClient, personId)
       }
     }),
     // Changed elsewhere, so anything read of this person may be from before that.
@@ -470,7 +477,7 @@ export function useRemoveOverride(): UseMutationResult<OverrideWriteResult, ApiE
       invalidateResource(queryClient, personId, 'intraday-window')
       // And the glance, for the reason useWriteOverride gives: un-excluding a workout has to reach
       // the dashboard's list of today's workouts as well.
-      invalidateResource(queryClient, personId, 'glance')
+      invalidateGlance(queryClient, personId)
     },
   })
 }

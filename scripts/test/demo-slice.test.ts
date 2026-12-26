@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from '../../demo/capture/slice.ts'
+import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableActivityDays, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -342,6 +342,18 @@ describe('unreachableRecordPeriodWorkouts', () => {
     const recorded = new Map<string, unknown>([[`${P}/all-time`, { totals: [{ range: 'week', top: [{ from: '2026-08-10' }] }] }]])
     expect(unreachableRecordPeriodWorkouts(recorded)).toEqual([])
     expect(unreachableRecordPeriods(recorded)).toEqual(['/activity?range=week&on=2026-08-10'])
+  })
+})
+
+describe('unreachableActivityDays', () => {
+  it('names the activity read of every glance that has none, by the day the glance shows', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/glance`, glance('2026-09-06')],
+      [`${P}/glance?day=2026-09-05`, glance('2026-09-05')],
+      [`${P}/glance/calendar?month=2026-09`, { month: '2026-09', firstDay: null, days: [] }],
+      [`${P}/activity/day/2026-09-05`, {}],
+    ])
+    expect(unreachableActivityDays(recorded)).toEqual([`${P}/activity/day/2026-09-06`])
   })
 })
 

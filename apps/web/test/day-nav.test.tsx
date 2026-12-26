@@ -15,6 +15,7 @@ import { CHART_VARS } from '../src/charts/tokens.js'
 import type { Session } from '../src/auth/session.js'
 import type { Glance } from '../src/data/useGlance.js'
 import { glanceBody, glanceLog } from './glanceFixture.js'
+import { activityDayBody } from './activityDayFixture.js'
 import { flush, pumpUntil } from './flush.js'
 import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
 
@@ -69,6 +70,7 @@ function stubFetch(bodies: Record<string, Body>, seen: string[]): () => void {
     seen.push(url)
     const json = (value: unknown, code = 200) =>
       new Response(JSON.stringify(value), { status: code, headers: { 'content-type': 'application/json' } })
+    if (url.includes('/activity/day/')) return json(activityDayBody())
     if (url.includes('/glance/calendar')) {
       // Every day of September to today has data; enough for the page tests to open the calendar.
       const days = Array.from({ length: 23 }, (_, i) => ({ localDate: `2026-09-${String(i + 1).padStart(2, '0')}`, sleep: 'within', steps: 'reached' }))

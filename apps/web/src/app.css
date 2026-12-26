@@ -1306,6 +1306,8 @@ h2.label { margin: 0; }
 .dash-pace { margin: var(--space-1) 0 0; font-size: var(--font-size-xs); color: var(--text-muted); }
 .dash-pace-word { font-weight: var(--weight-medium); }
 .dash-pace.is-ahead .dash-pace-word { color: var(--positive); }
+/* The row of distance, energy and zone minutes while it loads (TodayFigures): its place, unseen. */
+.dash-today-waiting { visibility: hidden; }
 /* A finished day's verdict line, in the tone of its judgement (TodayCard). */
 .dash-pace.better { color: var(--positive); }
 .dash-pace.worse, .dash-pace.is-out { color: var(--negative); }

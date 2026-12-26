@@ -4,10 +4,12 @@ import { IntradayHeartRate } from '../../charts/IntradayHeartRate.js'
 import { Sparkline } from '../../charts/Sparkline.js'
 import { verdictTone } from '../../charts/base.js'
 import { BasisContext } from '../../components/basis.js'
+import { useActivityDay } from '../../data/useActivityDay.js'
 import type { GlanceDay } from '../../data/useGlance.js'
 import { DashCard, Described, stripBands, useOpensDay } from './cardShared.js'
 import { dayClockMidnightMs, formatFigure, formatLongDate, formatTimeOfDay, nextDayOf, paceKey, paceUsual, recordedDayClock, usualLine } from './glanceText.js'
 import type { DayClock } from './glanceText.js'
+import { TodayFigures, TodayFiguresWaiting } from './TodayFigures.js'
 import { TodayWorkouts } from './TodayWorkouts.js'
 
 /**
@@ -30,6 +32,10 @@ import { TodayWorkouts } from './TodayWorkouts.js'
  * (verdictTone: more steps green, fewer red), and the heart rate trace across the whole day, 00:00
  * to the next midnight, rather than to its last reading.
  *
+ * Under those two, distance, active energy and zone minutes (TodayFigures), which the glance does not
+ * carry: the card asks for them itself, for the day it shows. While they load the row keeps its
+ * place (TodayFiguresWaiting), and a failed request only leaves the row out.
+ *
  * The line printed under the steps, whichever it is, is also the strip's description, by id, so a
  * screen reader hears it once, where it is printed, rather than a second hidden sentence. With none
  * printed, the within sentence stays out of sight as the description, as the night card's does.
@@ -47,6 +53,7 @@ export function TodayCard({ day, span, today, timezone, homeTimezone, finished =
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
+  const activity = useActivityDay(today)
   const lineId = useId()
   const captionId = useId()
   const { values, labels, standings, judged, bands } = useMemo(() => ({
@@ -126,6 +133,9 @@ export function TodayCard({ day, span, today, timezone, homeTimezone, finished =
             </div>
           </div>
         </div>
+        {activity.isPending
+          ? <TodayFiguresWaiting />
+          : <TodayFigures day={activity.day} finished={finished} />}
       </div>
       {values.filter((v) => v !== null).length > 1 && (
         <div>
