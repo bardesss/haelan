@@ -329,7 +329,7 @@ class RecoveryTest : ReadTexts() {
         press("Log")
         assertEquals(TODAY, await("the day to log on") { logged.firstOrNull() })
         press("Pick a date")
-        await("the calendar") { find("Pick a date") }
+        await("the row its Today is on") { find("Grey: no data") }
         assertNull("no way to a today that is over", find("Today"))
     }
 

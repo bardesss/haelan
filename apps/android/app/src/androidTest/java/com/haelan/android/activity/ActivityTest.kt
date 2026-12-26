@@ -154,6 +154,8 @@ class ActivityTest : ReadTexts() {
     fun todaysStepsNeverStandBesideAnEarlierDaysDistance() {
         page(day(saturday))
         await("yesterday's distance") { find("7.4\u00a0km") }
+        val store = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
+        await("it on disk") { store.load(Owner("http://127.0.0.1:9", "p1"), PageKey("activity/day/$saturday")) }
         instrumentation.runOnMainSync { activity?.finish() }
         instrumentation.waitForIdleSync()
         page(AppRoute.Tab(AppTab.ACTIVITY), stored = true) { path ->
