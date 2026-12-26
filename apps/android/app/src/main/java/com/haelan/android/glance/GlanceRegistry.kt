@@ -1,14 +1,14 @@
 package com.haelan.android.glance
 
 /**
- * Every glance repository that is open in the process, so a sign-out can close them all before it
- * deletes the stored glance. A list rather than one slot: two glance screens can exist for a moment
+ * Every glance repository and page loader that is open in the process, so a sign-out can close them
+ * all before it deletes what they stored. A list rather than one slot: two glance screens can exist for a moment
  * (a relaunch before the old one is destroyed), and a slot overwritten by the second and cleared by
  * whichever is destroyed first would leave the other running, its read in flight free to write the
  * glance back after the delete.
  *
  * Plain Kotlin, no Android: whatever owns a repository registers it when it builds one and closes
- * it through [close]; today that is GlanceActivity, and a ViewModel's onCleared would do the same.
+ * it through [close]: GlanceViewModel for a repository, PageLoader.of for a loader.
  * Synchronised, since the sign-out closes from the IO thread while screens open on the main one.
  */
 class GlanceRegistry {
@@ -43,13 +43,18 @@ class GlanceRegistry {
 }
 
 /**
- * **The sign-out's glance step: close every repository, then delete the stored glance.** A blocking
- * today read cannot be interrupted, so one in flight at sign-out can still answer 200 afterwards;
- * a closed repository never writes that answer (GlanceRepository's KDoc), and its close takes the
- * lock its disk write holds, so once [GlanceRegistry.closeAll] returns no write is still under way.
+ * **Forgets everything read from the server: close every repository and page loader, then delete the
+ * stored pages and the stored glance.** Signing out does it, and so does somebody else signing in.
+ * A blocking read cannot be interrupted, so one in flight can still answer 200 afterwards; a closed
+ * repository or loader never writes that answer (GlanceRepository's and PageLoader's KDoc), and its
+ * close waits for a write that is under way, so once [GlanceRegistry.closeAll] returns there is none.
  * Deleting after it is what makes the delete final. Runs off the main thread: the delete is disk.
  */
-fun forgetGlances(registry: GlanceRegistry, deleteStore: () -> Unit) {
+fun forgetGlances(registry: GlanceRegistry, clearPages: () -> Unit, deleteStore: () -> Unit) {
     registry.closeAll()
-    deleteStore()
+    try {
+        clearPages()
+    } finally {
+        deleteStore()
+    }
 }
