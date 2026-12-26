@@ -27,7 +27,7 @@ const DAYS_PER_MONTH = 30
  * when that is not today (a sync that lags leaves today unscored). Every state keeps that header;
  * one without a read yet keeps the line's place empty, as every page's does.
  *
- * A body age the server withholds says why in one card: a birth date or sex to add in Settings
+ * A body age the server withholds says why in one card: a birth date or sex to add under Account
  * (linked), or no VO2 max reading recent enough. With no scored day at all there is nothing to
  * say why about, and the page says so with the shared EmptyState.
  */
@@ -73,7 +73,7 @@ function Unavailable({ current, vo2LookbackDays }: { current: BodyAgeUnavailable
   const profile = current.missing.includes('birthDate') || current.missing.includes('sex')
   return (
     <>
-      {profile && <p className="body-age-reason"><Link to="/settings">{t('bodyAge.unavailable.settings')}</Link></p>}
+      {profile && <p className="body-age-reason"><Link to="/account">{t('bodyAge.unavailable.settings')}</Link></p>}
       {current.missing.includes('vo2Max') && (
         <p className="body-age-reason">{t('bodyAge.unavailable.vo2Max', { months: Math.round(vo2LookbackDays / DAYS_PER_MONTH) })}</p>
       )}

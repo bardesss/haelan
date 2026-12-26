@@ -2119,7 +2119,7 @@
     "profile": {
       "title": "Your account",
       "displayName": "Name",
-      "displayNameHint": "Shown on your own pages. Nobody else sees it.",
+      "displayNameHint": "Shown on your own pages. Whoever runs this server sees it too.",
       "username": "Username",
       "usernameHint": "What you sign in with. Capitals are folded to lower case, so ROBIN and robin are the same account.",
       "timezone": "Time zone",
@@ -2133,7 +2133,7 @@
       "sexUnset": "Not set",
       "sexMale": "Male",
       "sexFemale": "Female",
-      "cardioLoadHelp": "Used only to compute your cardio load. Nothing else reads them, and you can clear them at any time.",
+      "cardioLoadHelp": "Used for your body age and cardio load. You can clear them at any time.",
       "sleepTarget": "Sleep target",
       "sleepTargetHint": "The nightly figure the sleep balance card measures a night against. In minutes. While the switch below is enabled, your sixty-day average takes over once you have enough history.",
       "sleepTargetReadback": "Reads as {{duration}}.",
@@ -3002,7 +3002,7 @@
       "estimate": "An estimate from published associations, not a measurement of your cells."
     },
     "unavailable": {
-      "settings": "Add your birth date and sex in Settings to see your body age",
+      "settings": "Add your birth date and sex under Account to see your body age",
       "vo2Max": "No VO₂max reading in the last {{months}} months"
     },
     "empty": {

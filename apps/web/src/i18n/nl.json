@@ -2119,7 +2119,7 @@
     "profile": {
       "title": "Je account",
       "displayName": "Naam",
-      "displayNameHint": "Verschijnt op je eigen pagina's. Verder ziet niemand dit.",
+      "displayNameHint": "Staat op je eigen pagina's. Wie deze server beheert ziet hem ook.",
       "username": "Gebruikersnaam",
       "usernameHint": "Waarmee je inlogt. Hoofdletters worden omgezet naar kleine letters, dus ROBIN en robin zijn hetzelfde account.",
       "timezone": "Tijdzone",
@@ -2133,7 +2133,7 @@
       "sexUnset": "Niet ingesteld",
       "sexMale": "Man",
       "sexFemale": "Vrouw",
-      "cardioLoadHelp": "Alleen gebruikt om je cardiobelasting te berekenen. Niets anders leest ze, en je kunt ze altijd wissen.",
+      "cardioLoadHelp": "Gebruikt voor je lichaamsleeftijd en cardiobelasting. Je kunt ze altijd wissen.",
       "sleepTarget": "Slaapdoel",
       "sleepTargetHint": "Het aantal minuten per nacht waartegen de slaapbalanskaart een nacht afzet. In minuten. Als de schakelaar hieronder is ingeschakeld, neemt je gemiddelde over zestig dagen het over zodra je genoeg geschiedenis hebt.",
       "sleepTargetReadback": "Dat is {{duration}}.",
@@ -3002,7 +3002,7 @@
       "estimate": "Een schatting uit gepubliceerde verbanden, geen meting van je cellen."
     },
     "unavailable": {
-      "settings": "Vul je geboortedatum en geslacht in bij Instellingen om je lichaamsleeftijd te zien",
+      "settings": "Vul je geboortedatum en geslacht in bij Account om je lichaamsleeftijd te zien",
       "vo2Max": "Geen VO₂max-meting in de afgelopen {{months}} maanden"
     },
     "empty": {
