@@ -49,8 +49,10 @@ import com.haelan.android.app.PageTop
 /** What More shows. A figure or a state nobody has given yet is null, and its place stays empty. */
 data class MoreUi(
     val page: MorePage?,
-    /** The person's own today, or null until the server has named it. */
-    val today: String?,
+    /** The day [page] is from: without a connection it can be an earlier one than [today]. */
+    val pageDay: String?,
+    /** The day it is for the person now. */
+    val today: String,
     val sources: SourceState?,
     /** The phone's last sync in words. */
     val lastSync: String,
@@ -81,7 +83,7 @@ fun MoreScreen(ui: MoreUi, words: MoreWords, onOpen: (AppRoute) -> Unit, onSignO
         Tile(AppRoute.Weight, R.drawable.ic_page_weight, R.string.more_weight, page?.let(words::weight), words.day(page?.weightDay, ui.today)),
         Tile(AppRoute.Nutrition, R.drawable.ic_page_nutrition, R.string.more_nutrition, page?.let(words::nutrition), words.day(page?.kcalDay, ui.today))
             .takeIf { page?.hasNutrition != false },
-        Tile(AppRoute.Logbook, R.drawable.ic_page_logbook, R.string.more_logbook, page?.let(words::logbook)),
+        Tile(AppRoute.Logbook, R.drawable.ic_page_logbook, R.string.more_logbook, page?.takeIf { ui.pageDay == ui.today }?.let(words::logbook)),
         Tile(AppRoute.Records, R.drawable.ic_page_records, R.string.more_records, page?.let(words::record)),
     )
     val status = stringResource(R.string.more_status)

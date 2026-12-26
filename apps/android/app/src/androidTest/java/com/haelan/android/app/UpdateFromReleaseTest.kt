@@ -127,7 +127,7 @@ class UpdateFromReleaseTest : DrawnScreen() {
             else FakeInstance.Answer("200 OK", "<p>A page</p>", type = "text/html")
         }.use {
             press("Try again")
-            await("the page in place of the message") { "gone".takeIf { find("This instance did not answer.") == null } }
+            await("the page in place of the message") { said("A page") }
         }
 
         press("Dashboard")
@@ -142,6 +142,6 @@ class UpdateFromReleaseTest : DrawnScreen() {
     }
 
     private companion object {
-        const val PORT = 47_235
+        const val PORT = 27_235
     }
 }

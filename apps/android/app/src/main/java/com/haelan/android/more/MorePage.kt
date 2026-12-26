@@ -115,7 +115,7 @@ class MoreWords(private val strings: Strings, private val locale: Locale) {
         strings.get("more_logged_today", mapOf("count" to "${page.loggedToday}"))
 
     /** The day a number is from, or null when that is [today] and needs no saying. */
-    fun day(localDate: String?, today: String?): String? =
+    fun day(localDate: String?, today: String): String? =
         localDate?.takeIf { it != today }?.let { GlanceFormat.headerDate(it, locale, short = true) }
 
     /** Null as well for a record this version has no words for. */

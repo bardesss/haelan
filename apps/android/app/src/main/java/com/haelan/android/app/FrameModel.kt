@@ -15,6 +15,7 @@ import com.haelan.android.more.SourceState
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.sync.SyncController
 import com.haelan.android.sync.SyncUi
 import kotlinx.coroutines.Dispatchers
@@ -86,41 +87,41 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     /** One for each session, since a loader keeps the cookie it was made with. */
     val loader: StateFlow<PageLoader> = mutableLoader.asStateFlow()
 
-    private val mutableMore = MutableStateFlow<MorePage?>(null)
+    private val mutableMore = MutableStateFlow<PageState<MorePage>?>(null)
 
-    /** Null until there are any, and with a server from before this page. */
-    val more: StateFlow<MorePage?> = mutableMore.asStateFlow()
+    /** Without a value until there is one, and with a server from before this page. */
+    val more: StateFlow<PageState<MorePage>?> = mutableMore.asStateFlow()
 
     private var showingMore: Job? = null
 
     init {
         // Before anybody has opened More, so its numbers are there when they do, without a connection too.
         openMore()
-        // A run that ends may have cured a problem the server knew of, or met one.
+        // A run that ends brought new readings, and may have cured a problem the server knew of, or met one.
         viewModelScope.launch {
-            sync.map { it.run.running }.distinctUntilChanged().drop(1).filter { !it }.collect { read() }
+            sync.map { it.run.running }.distinctUntilChanged().drop(1).filter { !it }.collect { refresh() }
         }
     }
 
     /** The app came to the front. */
     fun resumed() {
         controller.resumed()
-        read()
-        // Opening it has asked already.
-        if (seen) refreshMore()
+        // Opening it has asked for More's numbers already.
+        if (seen) refresh() else read()
         seen = true
     }
 
     private var seen = false
 
-    /** Asks for More's numbers again: something may have been logged since. */
-    fun refreshMore() {
+    /** Asks for all of it again: More is opened, or come back to from a page that may have changed something. */
+    fun refresh() {
+        read()
         viewModelScope.launch { mutableLoader.value.refresh(MORE) }
     }
 
     private fun openMore() {
         val page = mutableLoader.value.open(MORE, MorePage::parse)
-        showingMore = viewModelScope.launch { page.collect { mutableMore.value = it.value } }
+        showingMore = viewModelScope.launch { page.collect { mutableMore.value = it } }
     }
 
     private fun newLoader() = PageLoader.of(getApplication(), Owner(session.server, session.personId), cookie)

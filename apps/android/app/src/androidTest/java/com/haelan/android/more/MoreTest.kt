@@ -34,11 +34,11 @@ class MoreTest : ReadTexts() {
     private val opened = CopyOnWriteArrayList<AppRoute>()
 
     @Composable
-    private fun More(page: MorePage? = this.page, sources: SourceState = SourceState.Ok) {
+    private fun More(page: MorePage? = this.page, sources: SourceState = SourceState.Ok, today: String = "2026-09-06") {
         val text = rememberCardText(ZoneId.of("Europe/Amsterdam"))
         AppFrame(AppNav.start().press(AppTab.MORE), emptyMap(), null, {}) {
             MoreScreen(
-                MoreUi(page, today = "2026-09-06", sources, lastSync = "10:42", syncProblem = false, person = "Demo", version = "1.0.0"),
+                MoreUi(page, pageDay = "2026-09-06", today, sources, lastSync = "10:42", syncProblem = false, person = "Demo", version = "1.0.0"),
                 MoreWords(ResourceStrings(LocalResources.current), text.locale),
                 onOpen = { opened += it },
                 onSignOut = {},
@@ -72,6 +72,13 @@ class MoreTest : ReadTexts() {
         await("Records") { find("Records") }
         assertNull(find("Nutrition"))
         picture("more-without-nutrition")
+    }
+
+    @Test
+    fun yesterdaysNumbersDoNotPassForTodays() {
+        show("en") { More(today = "2026-09-07") }
+        await("the day of the weight") { find("Sun, Sep 6") }
+        assertNull(find("1 today"))
     }
 
     @Test

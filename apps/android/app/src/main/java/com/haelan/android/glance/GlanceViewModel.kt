@@ -212,7 +212,8 @@ class GlanceViewModel(app: Application, session: SessionStore.Session) : Android
 
     /** The log sheet for a page other than the dashboard: on [day], or on the person's today. */
     fun openLogOn(day: String?) {
-        val today = state.value.today ?: LocalDate.now(zone.value).toString()
+        // A stored dashboard may be yesterday's: its today counts once the server has said so.
+        val today = state.value.let { ui -> ui.today.takeIf { ui.confirmed } } ?: LocalDate.now(zone.value).toString()
         logSheetModel.openOn(day ?: today, today)
     }
 

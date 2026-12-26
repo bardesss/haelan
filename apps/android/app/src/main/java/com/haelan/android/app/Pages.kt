@@ -34,8 +34,8 @@ class PageContext(
     val loader: PageLoader,
     /** Opens another page. */
     val nav: (AppRoute) -> Unit,
-    /** The person's own today, as the server last named it. */
-    val today: String,
+    /** The person's own today, as the server last named it; null until it has. */
+    val today: String?,
     /** The person's zone, for a clock time. */
     val zone: ZoneId,
     /** The language the words are in, for a number or a date among them. */

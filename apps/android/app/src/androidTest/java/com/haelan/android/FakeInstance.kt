@@ -18,7 +18,8 @@ class FakeInstance(port: Int = 0, private val answer: (path: String) -> Answer) 
         thread(isDaemon = true) {
             while (true) {
                 val asked = runCatching { listening.accept() }.getOrNull() ?: break
-                runCatching { asked.use(::reply) }
+                // Each on its own: a browser opens connections it may never use, and one may be made to wait.
+                thread(isDaemon = true) { runCatching { asked.use(::reply) } }
             }
         }
     }

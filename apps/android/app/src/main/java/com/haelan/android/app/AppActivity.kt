@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,10 +40,12 @@ import com.haelan.android.more.MoreUi
 import com.haelan.android.more.MoreWords
 import com.haelan.android.more.hasProblem
 import com.haelan.android.openLogin
+import com.haelan.android.pages.PageState
 import com.haelan.android.signOut
 import com.haelan.android.ui.HaelanTheme
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.ZoneId
 
 /**
  * The app: the five tabs and every page under them, in one screen. Without a stored session there
@@ -187,7 +190,7 @@ class AppActivity : ComponentActivity() {
             if (tab == AppTab.DASHBOARD) glance.showToday()
         }
         nav = nav.press(tab)
-        if (tab == AppTab.MORE) frame.refreshMore()
+        refreshMore()
     }
 
     private fun open(route: AppRoute) {
@@ -202,6 +205,11 @@ class AppActivity : ComponentActivity() {
 
     private fun back() {
         nav = nav.back() ?: return
+        refreshMore()
+    }
+
+    private fun refreshMore() {
+        if (nav.current == AppRoute.Tab(AppTab.MORE)) frame.refresh()
     }
 
     @Composable
@@ -215,6 +223,7 @@ class AppActivity : ComponentActivity() {
         val person by frame.person.collectAsStateWithLifecycle()
         val loader by frame.loader.collectAsStateWithLifecycle()
         val more by frame.more.collectAsStateWithLifecycle()
+        if (more?.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { sessionExpired() }
         // Read so a midnight tick recomposes: the +, the greeting and today go with the day.
         val tick by glance.now.collectAsStateWithLifecycle()
         val nowMs = maxOf(tick, System.currentTimeMillis())
@@ -234,8 +243,9 @@ class AppActivity : ComponentActivity() {
                     AppRoute.Tab(AppTab.DASHBOARD) -> Dashboard(state, text, nowMs)
                     AppRoute.Tab(AppTab.MORE) -> MoreScreen(
                         MoreUi(
-                            page = more,
-                            today = state.today,
+                            page = more?.value,
+                            pageDay = more?.fetchedAtMs?.let { dayOf(it, zone) },
+                            today = dayOf(nowMs, zone),
                             sources = sources,
                             lastSync = moreWords.lastSync(sync, nowMs, zone),
                             syncProblem = sync.hasProblem(),
@@ -254,8 +264,7 @@ class AppActivity : ComponentActivity() {
                                 PageContext(
                                     loader = loader,
                                     nav = ::open,
-                                    // The server's word; the phone's own clock only until it has said.
-                                    today = state.today ?: Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString(),
+                                    today = state.today,
                                     zone = zone,
                                     locale = text.locale,
                                     logAllowed = person.quickLog,
@@ -310,6 +319,8 @@ class AppActivity : ComponentActivity() {
         )
     }
 }
+
+private fun dayOf(atMs: Long, zone: ZoneId): String = Instant.ofEpochMilli(atMs).atZone(zone).toLocalDate().toString()
 
 /** Whether the first thing the app would show is a dashboard it has nothing for yet. */
 internal fun isOpening(nav: AppNav, state: GlanceUiState): Boolean =

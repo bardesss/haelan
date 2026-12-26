@@ -5,12 +5,15 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcel
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -29,10 +32,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +61,7 @@ import com.haelan.android.SessionStore
 import com.haelan.android.WebData
 import com.haelan.android.WebPagePolicy
 import com.haelan.android.appVersion
+import kotlinx.coroutines.delay
 import java.io.ByteArrayInputStream
 
 /**
@@ -101,11 +107,20 @@ private class WebPlace(private var kept: Bundle?) {
     /** Whether Try again is still trying. */
     var retrying by mutableStateOf(false)
 
-    /** Whether the load going on now has met an error. */
-    var loadFailed = false
+    /** Whether there is still nothing to show of the load going on now. */
+    var waiting by mutableStateOf(true)
 
-    /** Whether the page has been made anew since it last loaded well, after its process died. */
-    private var remade = false
+    /** Counts the loads that start from nothing: the first one, and each Try again. */
+    var attempt by mutableIntStateOf(0)
+
+    /** Whether the load going on now has begun: until then, an end that is reported is the last one's. */
+    private var started = false
+
+    /** Whether the load going on now has met an error. */
+    private var loadFailed = false
+
+    /** When the page's process last died, on the clock that never jumps. */
+    private var diedAtMs: Long? = null
 
     /** Loads the page as it was, else [first], its own address. */
     fun loadInto(view: WebView, server: String, first: String?) {
@@ -127,33 +142,52 @@ private class WebPlace(private var kept: Bundle?) {
         return kept
     }
 
+    fun started() {
+        started = true
+    }
+
+    /** Something of the page is on screen, or all of it is there. */
     fun loaded() {
+        if (!started) return
+        waiting = false
         retrying = false
-        if (loadFailed) return
-        failed = false
-        remade = false
+        if (!loadFailed) failed = false
     }
 
     fun loadFailed() {
         loadFailed = true
         failed = true
+        waiting = false
         retrying = false
     }
 
-    fun retry() {
+    private fun startOver() {
+        started = false
         loadFailed = false
+        waiting = true
+        attempt++
+    }
+
+    fun retry() {
+        startOver()
+        diedAtMs = null
         retrying = true
         val view = view
         if (view == null) generation++ else view.reload()
     }
 
-    /** The view's process died. A new view takes over, unless that one died before it showed anything. */
+    /**
+     * The view's process died. A new view takes over, but not again and again: a page too heavy for
+     * the phone would kill that one as well.
+     */
     fun died() {
         view = null
         canGoBack = false
-        if (remade) return loadFailed()
-        remade = true
-        loadFailed = false
+        val now = SystemClock.elapsedRealtime()
+        val again = diedAtMs?.let { now - it < DIES_AGAIN_MS } == true
+        diedAtMs = now
+        if (again) return loadFailed()
+        startOver()
         generation++
     }
 
@@ -170,6 +204,7 @@ private class WebPlace(private var kept: Bundle?) {
     companion object {
         private const val ADDRESS = "address"
         private const val MOST_BYTES = 50_000
+        private const val DIES_AGAIN_MS = 60_000L
 
         val SAVER = Saver<WebPlace, Bundle>(save = { it.keep() }, restore = { WebPlace(it) })
     }
@@ -196,6 +231,14 @@ private fun WebPage(
             release(view)
         }
     }
+    // Away from home, nobody refuses a home address either: the view would wait for minutes.
+    LaunchedEffect(view, place.attempt) {
+        delay(LONGEST_WAIT_MS)
+        if (place.waiting) {
+            view.stopLoading()
+            place.loadFailed()
+        }
+    }
     BackHandler(enabled = place.canGoBack && !place.failed) { place.view?.goBack() }
     val background = MaterialTheme.colorScheme.background.toArgb()
     Box(modifier) {
@@ -207,8 +250,12 @@ private fun WebPage(
             modifier = Modifier.fillMaxSize().imePadding(),
         )
         if (place.failed) Unreachable(place.retrying, place::retry)
+        if (place.waiting) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
     }
 }
+
+/** How long a page may take to show anything before the app says the instance does not answer. */
+private const val LONGEST_WAIT_MS = 15_000L
 
 @Composable
 private fun Unreachable(retrying: Boolean, onRetry: () -> Unit) {
@@ -278,9 +325,11 @@ private fun webView(
     // restart with this page open still opens signed in.
     val cookies = CookieManager.getInstance()
     cookies.setAcceptCookie(true)
-    cookies.setCookie(session.server, WebPagePolicy.sessionCookie(session.server, session.cookie)) {
+    cookies.setCookie(session.server, WebPagePolicy.sessionCookie(session.server, session.cookie)) { kept ->
         cookies.flush()
         if (place.view === view) {
+            // Without its cookie the page would ask as nobody, and be told the session is over.
+            if (!kept) return@setCookie place.loadFailed()
             place.loadInto(view, session.server, WebPagePolicy.pageUrl(session.server, path))
             place.canGoBack = view.canGoBack()
         }
@@ -323,7 +372,19 @@ private class PageClient(
     }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        place.started()
         place.canGoBack = view.canGoBack()
+    }
+
+    override fun onPageCommitVisible(view: WebView, url: String?) {
+        place.loaded()
+    }
+
+    /** A certificate the phone does not trust is refused, as a browser does, and said to be a failure. */
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        handler.cancel()
+        // One for something inside the page leaves the page itself as it is.
+        if (place.waiting) place.loadFailed()
     }
 
     /** The page itself did not load; something inside it that did not is the page's to show. */
