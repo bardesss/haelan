@@ -32,9 +32,12 @@ describe('orderAfterMove', () => {
   })
 
   // One that arrived between the read of the groups and the read of the order.
-  it('keeps a source the groups do not know yet, at the end', () => {
+  it('keeps a source the groups do not know yet, right after the one it follows', () => {
     const order = ['a1', 'x', 'b1']
     const { placed } = arrange([group('a1'), group('b1')], order)
     expect(orderAfterMove(placed, order, 1, -1)).toEqual(['b1', 'a1', 'x'])
+    expect(orderAfterMove(placed, order, 0, 1)).toEqual(['b1', 'a1', 'x'])
+    expect(orderAfterMove(arrange([group('a1'), group('b1')], ['x', 'a1', 'b1']).placed, ['x', 'a1', 'b1'], 1, -1)).toEqual(['x', 'b1', 'a1'])
+    expect(orderAfterMove(arrange([group('a1'), group('b1'), group('c1')], ['a1', 'x', 'b1', 'c1']).placed, ['a1', 'x', 'b1', 'c1'], 2, -1)).toEqual(['a1', 'x', 'c1', 'b1'])
   })
 })

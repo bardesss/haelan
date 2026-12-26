@@ -34,6 +34,10 @@ export function orderAfterMove(placed: readonly Grouped[], order: readonly strin
   const [moved] = next.splice(at, 1)
   next.splice(at + by, 0, moved!)
   const ids = next.flatMap((group) => group.sourceIds)
-  // Left out it would lose to every other source, and the server refuses a list without it.
-  return [...ids, ...order.filter((id) => !ids.includes(id))]
+  // One that arrived since the groups were read stays behind the source it follows, where the server
+  // put it: right after the rest of its device. The server refuses a list without it.
+  order.forEach((id, place) => {
+    if (!ids.includes(id)) ids.splice(place === 0 ? 0 : ids.indexOf(order[place - 1]!) + 1, 0, id)
+  })
+  return ids
 }

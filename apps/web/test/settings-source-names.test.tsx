@@ -311,7 +311,7 @@ describe('changing the order', () => {
     await settle()
     press(opened, 'Move up')
     await settle()
-    expect(bodies).toEqual([{ sourceIds: ['B', 'A'] }, { sourceIds: ['B', 'A', 'C'] }])
+    expect(bodies).toEqual([{ sourceIds: ['B', 'A'] }, { sourceIds: ['B', 'C', 'A'] }])
   })
 
   it('offers the default order only once an order was chosen, and moves the focus to the list', async () => {
@@ -526,6 +526,16 @@ describe('a device of several sources', () => {
     expect(lineNames(row('Pixel Watch 4'))).not.toContain('W2')
     expect(document.activeElement).toBe(row('Pixel Watch 4').querySelector('.setting-row-head'))
     expect(said()).toBe('W2 now has a row of its own')
+  })
+
+  it('leaves the focus where somebody went on in the meantime', async () => {
+    grouped()
+    const scale = open('Scale')
+    press(lines(open('Pixel Watch 4'))[1]!, 'Take out')
+    field(scale).focus()
+    await settle()
+    expect(names()).toContain('W2')
+    expect(document.activeElement).toBe(field(scale))
   })
 
   it('takes it back from its own row, and puts the focus on the row it went to', async () => {

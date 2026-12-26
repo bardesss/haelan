@@ -23,8 +23,9 @@ export function groupMembersOf(db: DbOrTx, personId: string, sourceId: string): 
  * - Its place is right after the group's last source, in every stored list that holds one. Written
  *   here and not through SourcePriorityStore.put, which reads the whole history for the days a
  *   change of order touches: this source has no rows yet, so it touches none.
- * - Its panel choice is the group's when every other source has the same one. One old source that
- *   was hidden says nothing about the phone in use, so that is not enough.
+ * - It is hidden from the status panel when every other source is. One old source that was hidden
+ *   says nothing about the phone in use, so that is not enough. That the others are shown is not
+ *   taken over: a source in use is shown anyway, and would stay after it stopped.
  */
 export function joinSourceGroup(tx: DbOrTx, input: { personId: string, sourceId: string, nowMs: number }): void {
   const { personId, sourceId, nowMs } = input
@@ -44,8 +45,7 @@ export function joinSourceGroup(tx: DbOrTx, input: { personId: string, sourceId:
 
   const choices = tx.select({ visible: sourcePanelVisibility.visible }).from(sourcePanelVisibility)
     .where(and(eq(sourcePanelVisibility.personId, personId), inArray(sourcePanelVisibility.sourceId, others))).all()
-  const visible = choices[0]?.visible
-  if (visible !== undefined && choices.length === others.length && choices.every((choice) => choice.visible === visible)) {
-    tx.insert(sourcePanelVisibility).values({ personId, sourceId, visible, updatedAtMs: nowMs }).run()
+  if (choices.length === others.length && choices.every((choice) => !choice.visible)) {
+    tx.insert(sourcePanelVisibility).values({ personId, sourceId, visible: false, updatedAtMs: nowMs }).run()
   }
 }

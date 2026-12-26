@@ -64,8 +64,11 @@ export function SourceNames() {
     const at = rows.findIndex((group) => (arriving.among === null
       ? group.sourceIds.includes(arriving.sourceId) && group.sourceIds.length > 1
       : group.sourceIds.includes(arriving.among) && !group.sourceIds.includes(arriving.sourceId)))
-    if (at === -1) return
-    list.current?.querySelectorAll<HTMLButtonElement>('.setting-row-head')[at]?.focus()
+    // Once: the lists were read again before this was set, and a later read must not move the focus.
+    // The pressed button has gone by now, so a focus that is somewhere is where somebody put it.
+    if (at !== -1 && (document.activeElement === null || document.activeElement === document.body)) {
+      list.current?.querySelectorAll<HTMLButtonElement>('.setting-row-head')[at]?.focus()
+    }
     setArriving(null)
   })
 

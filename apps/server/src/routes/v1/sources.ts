@@ -46,8 +46,7 @@ export function registerSourceRoutes(app: FastifyInstance): void {
     //
     // Today is the person's own civil date, not the server's: a source is judged against the
     // household's day, which is the same reason every derived row is keyed by a local date.
-    // The effective zone (the phone's when it leads), as the glance reads today.
-    const today = localDateInZone(app.haelan.now(), person === null ? 'UTC' : effectiveTimezone(person))
+    const today = todayOf(app, personId)
     const dates = readReportingDates(app.haelan.instance.db, personId)
     const activity = new Map(
       readSourceActivity(app.haelan.instance.db, personId, { today, dates }).map((a) => [a.sourceId, a]),
@@ -155,14 +154,14 @@ export function registerSourceRoutes(app: FastifyInstance): void {
       return reply.code(statusFor('config')).send(errorBody('config', 'config', 'visible must be true or false'))
     }
     if (!getSource(app.haelan.instance.db, personId, sourceId)) return notThere(reply, sourceId)
-    app.haelan.instance.sourceGroups.setPanel({ personId, sourceId, visible, nowMs: app.haelan.now() })
+    app.haelan.instance.sourceGroups.setPanel({ personId, sourceId, visible, nowMs: app.haelan.now(), today: todayOf(app, personId) })
     return reply.send({ visible })
   })
 
   app.delete<{ Params: SourceParams }>('/p/:personId/sources/:sourceId/group-panel', async (request, reply) => {
     const { personId, sourceId } = request.params
     if (!getSource(app.haelan.instance.db, personId, sourceId)) return notThere(reply, sourceId)
-    app.haelan.instance.sourceGroups.setPanel({ personId, sourceId, visible: null, nowMs: app.haelan.now() })
+    app.haelan.instance.sourceGroups.setPanel({ personId, sourceId, visible: null, nowMs: app.haelan.now(), today: todayOf(app, personId) })
     return reply.send({ visible: null })
   })
 
@@ -247,6 +246,12 @@ function priorityBodyFor(
       ...rest.map((sourceId) => ({ sourceId, configured: false })),
     ],
   }
+}
+
+/** Today for this person: in the effective zone (the phone's when it leads), as the glance reads it. */
+function todayOf(app: FastifyInstance, personId: string): string {
+  const person = app.haelan.stores.people.get(personId)
+  return localDateInZone(app.haelan.now(), person === null ? 'UTC' : effectiveTimezone(person))
 }
 
 /**

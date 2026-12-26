@@ -1,6 +1,7 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { shownByDefault } from '../api/statusPanel.ts'
 import type { DbOrTx } from '../db/open.ts'
-import { sourcePanelVisibility, sourceUngrouped } from '../db/schema/index.ts'
+import { daily, sourcePanelVisibility, sourceUngrouped } from '../db/schema/index.ts'
 import { ConfigError } from '../errors.ts'
 import { groupMembersOf } from './joinSourceGroup.ts'
 import { getSource } from './sources.ts'
@@ -36,9 +37,15 @@ export class SourceGroupStore {
     )).run()
   }
 
-  /** One status panel choice for every source of the group this one is in; null forgets them all. */
-  setPanel(input: { personId: string, sourceId: string, visible: boolean | null, nowMs: number }): void {
-    const { personId, sourceId, visible, nowMs } = input
+  /**
+   * One status panel choice for the group this source is in; null forgets every one it had.
+   *
+   * Hiding is written to each source. Showing is not: the panel has a line per source, so that would
+   * bring back every code the phone ever had, long quiet. A group the panel shows by itself goes back
+   * to that, and of one that has gone quiet only the source that reported last is shown.
+   */
+  setPanel(input: { personId: string, sourceId: string, visible: boolean | null, nowMs: number, today: string }): void {
+    const { personId, sourceId, visible, nowMs, today } = input
     this.#assertOwned(input)
     this.#db.transaction((tx) => {
       const members = groupMembersOf(tx, personId, sourceId)
@@ -47,8 +54,17 @@ export class SourceGroupStore {
         inArray(sourcePanelVisibility.sourceId, members),
       )).run()
       if (visible === null) return
+      let chosen = members
+      if (visible && members.length > 1) {
+        const date = sql<string>`max(${daily.localDate})`
+        const latest = tx.select({ id: daily.source, date }).from(daily)
+          .where(and(eq(daily.personId, personId), inArray(daily.source, members)))
+          .groupBy(daily.source).orderBy(desc(date)).limit(1).get()
+        if (latest !== undefined && shownByDefault(latest.date, today)) return
+        chosen = [latest?.id ?? sourceId]
+      }
       tx.insert(sourcePanelVisibility)
-        .values(members.map((id) => ({ personId, sourceId: id, visible, updatedAtMs: nowMs }))).run()
+        .values(chosen.map((id) => ({ personId, sourceId: id, visible, updatedAtMs: nowMs }))).run()
     })
   }
 

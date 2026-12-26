@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
-import { deriveQueue, sourcePriority, sources } from '../src/db/schema/index.ts'
+import { daily, deriveQueue, sourcePriority, sources } from '../src/db/schema/index.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { SourceAliasStore } from '../src/store/sourceAliases.ts'
 import { SourceGroupStore } from '../src/store/sourceGroups.ts'
@@ -141,15 +141,55 @@ describe('SourceGroupStore', () => {
   it('writes one panel choice to the whole group, and not to one taken out', () => {
     arrive(HC3)
     groups.takeOut({ personId: 'p1', sourceId: id(HC2), nowMs: 1 })
-    groups.setPanel({ personId: 'p1', sourceId: id(HC3), visible: false, nowMs: 2 })
+    groups.setPanel({ personId: 'p1', sourceId: id(HC3), visible: false, nowMs: 2, today: '2026-06-30' })
     expect(panel.list('p1')).toEqual(new Map([[id(HC1), false], [id(HC3), false]]))
-    groups.setPanel({ personId: 'p1', sourceId: id(HC1), visible: null, nowMs: 3 })
+    groups.setPanel({ personId: 'p1', sourceId: id(HC1), visible: null, nowMs: 3, today: '2026-06-30' })
     expect(panel.list('p1')).toEqual(new Map())
+  })
+
+  // The status panel still has a line per source, so a true on every one would bring back every code
+  // the phone ever had.
+  describe('shown again', () => {
+    const TODAY = '2026-06-30'
+    const reported = (dataSource: unknown, localDate: string) => test.db.insert(daily).values({
+      personId: 'p1', localDate, metric: 'steps', source: id(dataSource), agg: 'sum', value: 1, derivationVersion: 1,
+    } as typeof daily.$inferInsert).run()
+    const set = (dataSource: unknown, visible: boolean) =>
+      groups.setPanel({ personId: 'p1', sourceId: id(dataSource), visible, nowMs: 2, today: TODAY })
+
+    it('goes back to the default when that shows the one in use', () => {
+      reported(HC1, '2026-01-10')
+      reported(HC2, '2026-06-29')
+      set(HC1, false)
+      expect(panel.list('p1')).toEqual(new Map([[id(HC1), false], [id(HC2), false]]))
+      set(HC1, true)
+      expect(panel.list('p1')).toEqual(new Map())
+    })
+
+    it('shows only the latest of a group that has gone quiet', () => {
+      reported(HC1, '2026-01-10')
+      reported(HC2, '2026-02-10')
+      set(HC1, true)
+      expect(panel.list('p1')).toEqual(new Map([[id(HC2), true]]))
+    })
+
+    it('keeps a source alone shown, also when it stops', () => {
+      reported(SCALE, '2026-06-29')
+      set(SCALE, true)
+      expect(panel.list('p1')).toEqual(new Map([[id(SCALE), true]]))
+    })
+
+    it('is not taken over by a source that is new', () => {
+      show(WATCH, true)
+      const other = device('Google Pixel Watch 4')
+      arrive(other)
+      expect(panel.list('p1')).toEqual(new Map([[id(WATCH), true]]))
+    })
   })
 
   it('writes the choice of one taken out to itself alone', () => {
     groups.takeOut({ personId: 'p1', sourceId: id(HC2), nowMs: 1 })
-    groups.setPanel({ personId: 'p1', sourceId: id(HC2), visible: true, nowMs: 2 })
+    groups.setPanel({ personId: 'p1', sourceId: id(HC2), visible: true, nowMs: 2, today: '2026-06-30' })
     expect(panel.list('p1')).toEqual(new Map([[id(HC2), true]]))
   })
 
@@ -175,7 +215,7 @@ describe('SourceGroupStore', () => {
 
   it('refuses a source of somebody else', () => {
     expect(() => groups.takeOut({ personId: 'p1', sourceId: 'theirs', nowMs: 1 })).toThrow(/does not belong/)
-    expect(() => groups.setPanel({ personId: 'p1', sourceId: 'theirs', visible: true, nowMs: 1 })).toThrow(/does not belong/)
+    expect(() => groups.setPanel({ personId: 'p1', sourceId: 'theirs', visible: true, nowMs: 1, today: '2026-06-30' })).toThrow(/does not belong/)
     expect(panel.list('p2').size).toBe(0)
   })
 })
