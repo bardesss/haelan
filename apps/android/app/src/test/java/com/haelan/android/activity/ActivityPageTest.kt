@@ -101,6 +101,18 @@ class ActivityPageTest {
     }
 
     @Test
+    fun `a period with nothing to draw is nothing`() {
+        val thin = ActivityPeriod.parse(answer("two-days-30days"))
+        val empty = thin.copy(steps = thin.steps.copy(value = null), busiest = null)
+        assertEquals(4_600_000.0, empty.figure("distance")!!.value!!, 0.0)
+        assertTrue("a distance is not on this page", empty.isNothing)
+        assertTrue(empty.copy(zoneMinutes = 0.0).isNothing)
+        assertFalse(empty.copy(zoneMinutes = 12.0).isNothing)
+        assertFalse(empty.copy(sports = listOf(Sport("YOGA", 1, 1800.0, null))).isNothing)
+        assertFalse(empty.copy(vo2Max = Vo2Max("daily_vo2_max", 44.0, null)).isNothing)
+    }
+
+    @Test
     fun `what this app does not know is left out and breaks nothing`() {
         val newer = JSONObject(answer("30days")).put("somethingNew", JSONObject().put("a", 1))
         newer.getJSONObject("vo2max").put("trend", "sideways")

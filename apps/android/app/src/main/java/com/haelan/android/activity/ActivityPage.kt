@@ -79,7 +79,10 @@ data class ActivityPeriod(
     /** The figure the server calls [metric]. */
     fun figure(metric: String): PeriodFigure? = (listOf(steps) + figures).firstOrNull { it.metric == metric }
 
-    val isNothing get() = steps.value == null && figures.all { it.value == null } && sports.isEmpty() && vo2Max == null
+    /** Whether the page has nothing to draw. Distance and energy alone are not on it over a period. */
+    val isNothing
+        get() = steps.value == null && figure("active_minutes")?.value == null && sports.isEmpty() && vo2Max == null &&
+            busiest == null && (zoneMinutes ?: 0.0) == 0.0
 
     companion object {
         /** Throws [JSONException] on an answer that is not this one. */

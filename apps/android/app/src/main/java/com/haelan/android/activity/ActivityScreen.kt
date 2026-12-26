@@ -43,11 +43,11 @@ import com.haelan.android.app.Span
 import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceParser
-import com.haelan.android.glance.GlanceStripDay
 import com.haelan.android.glance.WorkoutSession
 import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
 import com.haelan.android.glance.ui.glanceLocale
+import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
@@ -72,7 +72,7 @@ import com.haelan.android.ui.chart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
-import com.haelan.android.ui.geometry.ChartPoint
+import com.haelan.android.ui.week
 import kotlinx.coroutines.launch
 
 private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
@@ -81,7 +81,7 @@ private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
 private const val MOST_SPORTS = 4
 
 /** From this letter size on, an activity's distance stands under its name. */
-private const val VALUE_UNDER_FROM = 1.5f
+private const val VALUE_UNDER_FROM = 1.3f
 
 /** The Activity tab: the steps, activities and zones of a day, or of 7 days, 30 days or 12 months. */
 @Composable
@@ -199,8 +199,9 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
             detail = verdict?.text, judged = verdict?.judged, large = true,
             onOpen = { open(steps.metric) },
             aside = {
-                val strip = steps.strip.chart(stringResource(R.string.glance_today_steps), steps.unit)
-                Bars(strip, strip.points.lastIndex, 64.dp, Modifier.width(104.dp))
+                val week = DayFigure(steps.metric, taken, steps.unit, precision = 0, usual = null, standing = null, judged = null, steps.strip)
+                    .week(stringResource(R.string.glance_today_steps))
+                Bars(week, week.points.lastIndex, 64.dp, Modifier.width(104.dp))
             },
         )
     } else {
@@ -227,13 +228,6 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
 }
 
 private class Small(val label: Int, val figure: FigureText, val metric: String)
-
-/** The seven days beside a day's steps. */
-private fun List<GlanceStripDay>.chart(title: String, unit: String) = ChartData(
-    title, "steps", unit, precision = 0,
-    points = map { ChartPoint(it.localDate, it.localDate, it.value, judged = it.judged, standing = it.standing) },
-    average = null, zeroBased = true,
-)
 
 @Composable
 private fun Zones(zones: ZoneMinutes, words: ActivityWords) {

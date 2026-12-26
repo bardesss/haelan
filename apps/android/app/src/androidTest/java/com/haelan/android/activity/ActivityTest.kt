@@ -165,7 +165,7 @@ class ActivityTest : ReadTexts() {
     fun aServerThatIgnoresTheDayGetsTheWebsitesPage() {
         page(day(saturday)) { path -> if (path.startsWith("glance")) answer("glance-today") else full(path) }
         await("the website's page") { find("The website's page") }
-        assertNull("the page's own title is gone too", button("Day"))
+        assertNull("the page's own title is gone too", find("30 days"))
     }
 
     @Test
@@ -173,6 +173,17 @@ class ActivityTest : ReadTexts() {
         page(day("2026-09-01"), refusal = """{"nearest":"$saturday"}""") { null }
         await("nothing") { find("Nothing was recorded on this day.") }
         assertNotNull("another span can still be chosen", button("30 days"))
+    }
+
+    @Test
+    fun aPeriodWithNothingSaysSo() {
+        val empty = Regex("\"hero\":\\{[^}]*?\"value\":6400")
+        page(period(Span.DAYS_30)) {
+            val body = answer("two-days-30days")
+            checkNotNull(empty.find(body)) { "the fixture changed" }
+            body.replace(empty) { match -> match.value.removeSuffix("6400") + "null" }.replace(Regex("\"high\":\\{[^}]*\\}"), "\"high\":null")
+        }
+        await("nothing") { find("Nothing was recorded in this period.") }
     }
 
     @Test
@@ -185,6 +196,8 @@ class ActivityTest : ReadTexts() {
     fun theLargeChartIsThisPagesOwnFigure() {
         page(AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$today"), "distance", Span.DAYS_30))
         await("the last day") { find("Sat, Sep 5") }
+        await("its distance") { find("7.4\u00a0km") }
+        assertNotNull(find("Distance"))
         press("Open this day")
         assertEquals(day(saturday), went())
     }
@@ -193,6 +206,7 @@ class ActivityTest : ReadTexts() {
     fun aPageIsAboutOneScreen() {
         for (route in listOf(day(saturday), period(Span.DAYS_30), period(Span.MONTHS_12))) {
             page(route)
+            if (route == day(saturday)) await("the second answer") { find("Active Zone Minutes") }
             await("the end of $route") { button("All figures") ?: null.also { scrollOn() } }
             // 1.3 times a screen of 892 dp.
             assertTrue("$route is ${wholeHeight()} dp tall", wholeHeight() <= 892 * 1.3f)
