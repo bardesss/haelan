@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -101,13 +102,23 @@ class LoginActivity : ComponentActivity() {
             button.isEnabled = false
             button.setText(R.string.login_working)
             scope.launch {
-                val result = withContext(Dispatchers.IO) { tryLogin(server, username, password) }
+                val result = withContext(Dispatchers.IO) {
+                    tryLogin(server, username, password).also {
+                        // An answer for a screen that is gone signs nobody in, so it clears nothing either.
+                        ensureActive()
+                        // Somebody else than last time: the stored pages were theirs. Here rather than
+                        // after, so they are gone before the button can be pressed again or a session is saved.
+                        if (it is LoginResult.Ok && WebData.changesHands(SessionStore.loadWebOwner(stored), server, it.personId)) {
+                            SignOut.forgetPages(applicationContext)
+                        }
+                    }
+                }
                 button.isEnabled = true
                 button.setText(R.string.login_submit)
                 when (result) {
                     is LoginResult.Ok -> {
-                        // Somebody else than last time: the web page's cookies, storage and cache
-                        // were theirs, and go before this person's first card is opened.
+                        // The web page's cookies, storage and cache were theirs too, and go before
+                        // this person's first card is opened.
                         if (WebData.changesHands(SessionStore.loadWebOwner(stored), server, result.personId)) {
                             WebData.clear(this@LoginActivity)
                         }

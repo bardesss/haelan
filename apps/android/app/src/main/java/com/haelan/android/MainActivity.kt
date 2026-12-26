@@ -26,9 +26,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.haelan.android.glance.GlanceRegistry
-import com.haelan.android.glance.GlanceStore
-import com.haelan.android.glance.forgetGlances
 import com.haelan.android.glance.ui.DynamicChrome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -771,10 +768,10 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             signOutInOrder(
                 io = Dispatchers.IO,
-                // The last glance is health data on the device; it leaves with the session. Every
-                // open glance is closed first (forgetGlances), so a read still in flight on the
-                // glance screen underneath cannot write the glance back after the delete.
-                forgetGlances = { forgetGlances(GlanceRegistry.app) { GlanceStore.encrypted(app).delete() } },
+                // The stored pages are health data on the device; they leave with the session.
+                // Every open one is closed first, so a read still in flight on the glance screen
+                // underneath cannot write its page back after the delete.
+                forgetGlances = { SignOut.forgetPages(app) },
                 clearSession = { SessionStore.clearSession(session) },
                 // The in-app web page (WebPageActivity) keeps the session as a cookie of its own, the
                 // web app's storage beside it and the view's cache; all of it leaves with the session.
