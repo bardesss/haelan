@@ -356,6 +356,7 @@
         "day": "{{outside}} buiten je gebruikelijke bereik",
         "week": "gemiddeld {{value}} per dag buiten je gebruikelijke bereik",
         "openDay": "Bekijk dag",
+        "excludeAsleep": "Ademhaling in slaap uitsluiten",
         "annotate": "Notitie of gebeurtenis toevoegen"
       },
       "other": "Ook gemeten",

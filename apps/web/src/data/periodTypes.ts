@@ -278,6 +278,11 @@ export interface HealthEvent {
   heartRateBpm: number | null
 }
 
+export interface HealthPeriodDay extends VitalsDay {
+  /** Only on a day whose breathing rate is not its row's: the one it counts, or null when it counts none though the row has a point. */
+  breathing?: { metric: 'sleep_respiratory_rate', value: number, standing: GlanceStanding | null, judged: Judged } | null
+}
+
 export interface HealthPeriodData {
   period: PeriodHeader
   summary: VitalsSummary
@@ -290,7 +295,7 @@ export interface HealthPeriodData {
   /** Resting heart rate, HRV, breathing rate, SpO2, skin temperature, those with days; `daily` is `[]` on 3 months and a year. */
   vitals: PeriodFigure[]
   /** Every counted day, oldest first; `[]` on 3 months and a year. */
-  days: VitalsDay[]
+  days: HealthPeriodDay[]
   other: OtherReading[]
   /** Newest local day first, on every range; no count or verdict above includes them. */
   events: HealthEvent[]

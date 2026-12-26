@@ -7,9 +7,11 @@ import { BASELINE_WINDOW_DAYS } from './baseline.ts'
 import { datesIn, minDate, periodBounds } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import type { HealthEvent } from './healthEvents.ts'
+import { figureDirection, judge } from './glance.ts'
+import type { GlanceStanding, Judged } from './glance.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader } from './periodFigure.ts'
 import { breathingRead, catalogueRead, periodChanges, periodHeader, readPoints, readSpan, shown, valuesFigure } from './periodRead.ts'
-import { mostOutside, VITALS_MIN_JUDGED, vitalsDaysOf, vitalsSummaryOf } from './vitalsCount.ts'
+import { mostOutside, vitalReadingOn, VITALS_MIN_JUDGED, vitalsDaysOf, vitalsSummaryOf } from './vitalsCount.ts'
 import type { VitalSeries, VitalsDay, VitalsHigh, VitalsSummary } from './vitalsCount.ts'
 
 export interface HealthPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
@@ -17,6 +19,15 @@ export interface HealthPeriodInput { range: PeriodRange, anchor: string, today: 
 export interface OtherReading {
   metric: 'blood_glucose' | 'core_body_temperature', unit: string, precision: number
   latest: { localDate: string, value: number }, days: number
+}
+/** The rate asleep on a day that counts it where the row shows the daily one, rounded and judged as it was counted. */
+export interface DayBreathing { metric: 'sleep_respiratory_rate', value: number, standing: GlanceStanding | null, judged: Judged }
+export interface HealthPeriodDay extends VitalsDay {
+  /**
+   * Only on a day whose breathing rate is not the one its row shows: the rate it counts, or null when
+   * it counts none, its daily rate thrown out, though the row has a point there.
+   */
+  breathing?: DayBreathing | null
 }
 export interface HealthPeriod {
   period: PeriodHeader
@@ -30,7 +41,7 @@ export interface HealthPeriod {
   /** Resting heart rate, HRV, breathing rate, SpO2, skin temperature, those with days. */
   vitals: PeriodFigure[]
   /** Every counted day, oldest first. */
-  days: VitalsDay[]
+  days: HealthPeriodDay[]
   other: OtherReading[]
   /** ECG results and rhythm alerts, newest local day first. Listed only: no count or verdict above includes them. */
   events: HealthEvent[]
@@ -49,9 +60,8 @@ export function readHealthPeriod(q: PersonQuery, input: HealthPeriodInput): Heal
   const base = { range, anchor, bounds, span, lastDay, source }
   const read = (metric: string) => catalogueRead(q, { ...base, metric, agg: 'last' })
 
-  // The row shows one of the two breathing rates, and a day is counted by its own: the daily rate, or
-  // the one asleep when it has no daily one, as readDayVitals counts it. A day whose daily rate was
-  // thrown out has neither.
+  // The row shows one of the two breathing rates, and a day is counted by its own (takenOf), as
+  // readDayVitals counts it.
   const breathing = breathingRead(q, base)
   const asleep = new Map(breathing.asleep?.values
     ?? readPoints(q, { metric: 'sleep_respiratory_rate', agg: 'last', span: { from: span.from, to: lastDay }, source }).map((p) => [p.localDate, p.value] as const))
@@ -64,12 +74,18 @@ export function readHealthPeriod(q: PersonQuery, input: HealthPeriodInput): Heal
 
   // Counted from the very values and precision the rows are drawn with, so the two part only on a day
   // whose breathing rate is not the row's.
-  const allDays = vitalsDaysOf(
-    reads.map((r) => ({ precision: r.figure.precision, values: r.series.values, otherwise: r.otherwise })),
-    datesIn({ from: counted.from, to: lastDay }),
-  )
+  const seriesOf = (r: typeof reads[number]): VitalSeries => ({ precision: r.figure.precision, values: r.series.values, otherwise: r.otherwise })
+  const allDays = vitalsDaysOf(reads.map(seriesOf), datesIn({ from: counted.from, to: lastDay }))
   const values = new Map(allDays.map((d) => [d.localDate, d.outside] as const))
-  const days = allDays.filter((d) => d.localDate >= bounds.from)
+  const breathingRow = reads.find((r) => r.otherwise !== undefined)
+  const days = allDays.filter((d) => d.localDate >= bounds.from).map((day): HealthPeriodDay => {
+    if (breathingRow === undefined) return day
+    const reading = vitalReadingOn(seriesOf(breathingRow), day.localDate)
+    if (breathing.asleep !== null) return reading === null && asleep.has(day.localDate) ? { ...day, breathing: null } : day
+    if (reading === null || !reading.other) return day
+    const { value, standing } = reading
+    return { ...day, breathing: { metric: 'sleep_respiratory_rate', value, standing, judged: judge(standing, figureDirection('sleep_respiratory_rate')) } }
+  })
   const hero = valuesFigure({
     metric: 'vitals_outside', unit: 'count', precision: 1, direction: 'neutral', range, anchor, bounds, lastDay, values, additive: false,
   })

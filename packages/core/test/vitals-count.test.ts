@@ -32,6 +32,17 @@ describe('vitalsDaysOf', () => {
     expect(on([...others, { ...series(14, 0.2, 1, { [DAY]: null }), otherwise: { values: second.values, notOn: new Map() } }])).toEqual({ localDate: DAY, outside: 1, of: 3 })
     expect(on([...others, { ...series(14, 0.2, 1), otherwise: { values: second.values, notOn: new Map() } }])).toEqual({ localDate: DAY, outside: 0, of: 3 })
   })
+  it('takes the second series on a day the first cannot be judged, unless the first was thrown out', () => {
+    const late = series(14, 0.2, 1)
+    for (const d of DATES) if (d < '2026-08-10') late.values.delete(d)
+    const second = series(20, 0.2, 1, { [DAY]: 25 })
+    const all = (notOn: ReadonlyMap<string, unknown>, values: ReadonlyMap<string, number> = second.values) =>
+      [series(55, 1, 0), series(45, 3, 0), series(96, 0.5, 1), { ...late, otherwise: { values, notOn } }]
+    expect(on(all(new Map()))).toEqual({ localDate: DAY, outside: 1, of: 4 })
+    expect(on(all(new Map([[DAY, 'o1']])))).toEqual({ localDate: DAY, outside: 0, of: 3 })
+    // A second that cannot be judged either adds nothing.
+    expect(on(all(new Map(), new Map([[DAY, 25]])))).toEqual({ localDate: DAY, outside: 0, of: 3 })
+  })
   it('never counts a flat vital as outside', () => {
     expect(on([series(34.1, 0, 1), series(55, 1, 0), series(45, 3, 0)])).toEqual({ localDate: DAY, outside: 0, of: 3 })
   })

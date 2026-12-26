@@ -18,8 +18,8 @@ export const VITALS_MIN_JUDGED = 3
 export interface VitalSeries {
   precision: number, values: ReadonlyMap<string, number>
   /**
-   * The same vital measured another way, counted on the days `values` has nothing for, against its own
-   * usual. Not on the days `notOn` has: there the first was thrown out, and the count leaves the day alone.
+   * The same vital measured another way, against its own usual: `takenOf` says on which days it is the
+   * one counted. `notOn` holds the days the first was thrown out on.
    */
   otherwise?: { values: ReadonlyMap<string, number>, notOn: ReadonlyMap<string, unknown> }
 }
@@ -27,32 +27,49 @@ export interface VitalsDay { localDate: string, outside: number, of: number }
 export interface VitalsSummary { outside: number, of: number, reason: PeriodReason }
 export type VitalsHigh = PeriodHigh & { of: number }
 
+/** One vital on one day: rounded to its precision, and judged against that day's own daily usual. */
+export interface VitalReading {
+  value: number, standing: GlanceStanding | null
+  /** Taken from `otherwise`. */
+  other: boolean
+}
+
+/**
+ * Which of a vital's two measurements a day counts: the first when it can be judged, else the second
+ * when that one can. With neither judged the day keeps the value it has, the first before the second,
+ * without a verdict. A first that was thrown out is replaced by nothing.
+ */
+export function takenOf<T extends { standing: GlanceStanding | null }>(first: T | null, second: () => T | null, thrownOut: boolean): T | null {
+  if (thrownOut || (first !== null && first.standing !== null)) return first
+  const other = second()
+  return first === null || (other !== null && other.standing !== null) ? other : first
+}
+
+/** The reading a day counts for a vital, null when it has none. In memory, from the series alone. */
+export function vitalReadingOn({ precision, values, otherwise }: VitalSeries, localDate: string): VitalReading | null {
+  const round = (x: number) => Number(x.toFixed(precision))
+  const from = (series: ReadonlyMap<string, number>, other: boolean): VitalReading | null => {
+    const raw = series.get(localDate)
+    if (raw === undefined) return null
+    const value = round(raw)
+    const band = toGlanceBaseline(baselinesOver(series, [localDate]).get(localDate) ?? null)
+    return { value, standing: band === null ? null : standingOf(value, { ...band, low: round(band.low), high: round(band.high) }, false), other }
+  }
+  const first = from(values, false)
+  return otherwise === undefined ? first : takenOf(first, () => from(otherwise.values, true), otherwise.notOn.has(localDate))
+}
+
 /**
  * The count for each of `dates` that has one, each vital judged against that day's own daily usual.
  * Value and band are rounded to the vital's precision first, so a day's count equals the number of
- * row dots drawn outside their band, but for a day counted by `otherwise`, which has no dot.
+ * row dots drawn outside their band, but for a day whose reading is not the one its row draws
+ * (HealthPeriodDay.breathing).
  */
 export function vitalsDaysOf(series: readonly VitalSeries[], dates: readonly string[]): VitalsDay[] {
-  const judged = series.flatMap(({ precision, values, otherwise }) => {
-    const main = { precision, values, bands: baselinesOver(values, dates) }
-    if (otherwise === undefined) return [main]
-    // Banded on its own days only, so a day with both is counted once.
-    const own = dates.filter((date) => !values.has(date) && !otherwise.notOn.has(date))
-    return [main, { precision, values: otherwise.values, bands: baselinesOver(otherwise.values, own) }]
-  })
   return dates.flatMap((localDate) => {
-    let outside = 0
-    let of = 0
-    for (const { precision, values, bands } of judged) {
-      const round = (x: number) => Number(x.toFixed(precision))
-      const value = values.get(localDate)
-      const band = toGlanceBaseline(bands.get(localDate) ?? null)
-      if (value === undefined || band === null) continue
-      const standing = standingOf(round(value), { ...band, low: round(band.low), high: round(band.high) }, false)
-      if (standing === null) continue
-      of += 1
-      if (standing !== 'within') outside += 1
-    }
+    const judged = series.flatMap((vital) => vitalReadingOn(vital, localDate)?.standing ?? [])
+    const of = judged.length
+    const outside = judged.filter((standing) => standing !== 'within').length
     return of < VITALS_MIN_JUDGED ? [] : [{ localDate, outside, of }]
   })
 }

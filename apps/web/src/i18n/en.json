@@ -356,6 +356,7 @@
         "day": "{{outside}} outside your usual",
         "week": "on average {{value}} a day outside your usual",
         "openDay": "View day",
+        "excludeAsleep": "Exclude breathing in sleep",
         "annotate": "Add a note or an event"
       },
       "other": "Also measured",
