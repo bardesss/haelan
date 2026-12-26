@@ -116,6 +116,7 @@ let calendarsOpened = 0
 let logPanelsOpened = 0
 let settingRowsOpened = 0
 let sourceRowsOpened = 0
+let sourceListsOpened = 0
 // The corrections list, measured with rows once per language.
 let correctionsListsSeen = 0
 // Every table on every route, opened and measured at each of TABLE_WIDTHS, both languages together.
@@ -521,6 +522,44 @@ capturedMembers.items.push(
   layoutMember('Sam', { state: 'expired', accountId: null, username: null, inviteId: null, lastLoginAtMs: null, sync: null }),
 )
 const INJECTED_MEMBERS = JSON.stringify(capturedMembers)
+
+// The demo has two sources, each a device or app of its own, so its Sources page has no group to
+// measure. This is one of seven, one of two and one taken out of its group. Every name is made up.
+const SOURCES_FILE = manifest['/api/v1/p/demo/sources?activity=1'] ?? null
+const SOURCE_ORDER_FILE = manifest['/api/v1/p/demo/source-priority'] ?? null
+if (SOURCES_FILE === null || SOURCE_ORDER_FILE === null) {
+  console.error('layout:check found no /sources?activity=1 or /source-priority in the capture manifest; the Sources page needs both')
+  process.exit(1)
+}
+const sourceActivity = {
+  lastReportedDate: '2026-09-20', reportingDates: 412, status: 'reporting', reportingNow: true, panelChoice: null,
+}
+const madeUpSource = (id, displayName, kind = 'device') => ({
+  id: id.padEnd(32, '0'), externalId: displayName, displayName, alias: null, name: displayName, kind, createdAtMs: 0,
+  defaultName: null, medianGapDays: 1, continuedElsewhere: false, ...sourceActivity,
+})
+const madeUpSources = [
+  ...['1b2c3d', '2c3d4e', '3d4e5f', '4e5f60', '5f6071', '607182'].map((code) => madeUpSource(code, `com.android.healthconnect.phone.${code}`, 'app')),
+  madeUpSource('0a1b2c', LONG_SOURCE_NAME, 'app'),
+  madeUpSource('a1', 'Pixel Watch 4'), madeUpSource('a2', 'Google Pixel Watch 4 (45mm)'), madeUpSource('a3', 'Pixel Watch 4 (41mm)'),
+]
+const madeUpGroup = (name, members, returnsTo = null) => ({
+  key: members[0].id, name, alias: null, defaultName: null, sourceIds: members.map((one) => one.id), returnsTo,
+  nameSourceId: members[0].id, ...sourceActivity, panelChoice: true,
+})
+const watch = { name: 'Pixel Watch 4', alias: null, defaultName: null }
+const INJECTED_SOURCES = JSON.stringify({
+  items: madeUpSources,
+  groups: [
+    madeUpGroup('Health Connect (phone)', madeUpSources.slice(0, 7)),
+    madeUpGroup('Pixel Watch 4', madeUpSources.slice(7, 9)),
+    madeUpGroup('Pixel Watch 4 (41mm)', madeUpSources.slice(9), watch),
+  ],
+})
+// Spread out, so that the line that says so is measured as well.
+const INJECTED_SOURCE_ORDER = JSON.stringify({
+  configured: true, order: [7, 0, 1, 2, 3, 4, 5, 6, 8, 9].map((at) => ({ sourceId: madeUpSources[at].id, configured: true })),
+})
 // The phone, the first width with the rail, and the narrowest two columns.
 const SETTINGS_WIDTHS = [PHONE.width, BAND.width, 901]
 
@@ -1262,11 +1301,19 @@ try {
       // With a permission missing, so that the row Google opens on its longest form.
       await settingsPage.route(`**${DEMO_PREFIX}/demo-api/${STATUS_FILE}`, (route) =>
         route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_STATUS }))
+      await settingsPage.route(`**${DEMO_PREFIX}/demo-api/${SOURCES_FILE}`, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_SOURCES }))
+      await settingsPage.route(`**${DEMO_PREFIX}/demo-api/${SOURCE_ORDER_FILE}`, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_SOURCE_ORDER }))
       await settingsPage.goto(routeUrl(settingsRoute), { waitUntil: 'networkidle' })
       const heads = settingsPage.locator('button.setting-row-head')
       await heads.first().waitFor({ state: 'visible', timeout: 10_000 })
       for (const head of await heads.all()) {
         if (await head.getAttribute('aria-expanded') === 'false') await head.click()
+      }
+      for (const showAll of await settingsPage.locator('.source-members > .button').all()) {
+        await showAll.click()
+        sourceListsOpened += 1
       }
       const open = await settingsPage.locator('.setting-row-body').count()
       if (settingsRoute === '/settings') settingRowsOpened += open
@@ -1278,7 +1325,7 @@ try {
         await settingsPage.waitForTimeout(SETTLE_MS)
         const { page: size, spilled } = await settingsPage.evaluate(() => ({
           page: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
-          spilled: [...document.querySelectorAll('.setting-row-head, .setting-row-head span, .setting-row-body, .setting-under, .settings-about')]
+          spilled: [...document.querySelectorAll('.setting-row-head, .setting-row-head span, .setting-row-body, .setting-under, .settings-about, .source-member > div')]
             .filter((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1).map((node) => `"${node.textContent}"`),
         }))
         check(size.scrollWidth <= size.clientWidth, `${where}: the page is ${size.scrollWidth}px wide`)
@@ -1293,7 +1340,8 @@ try {
     }
   })))
   check(settingRowsOpened === 32, `${settingRowsOpened} of 32 settings rows were opened`)
-  check(sourceRowsOpened > 0, 'no row on /settings/sources was opened')
+  check(sourceRowsOpened === 3 * LOCALES.length, `${sourceRowsOpened} of ${3 * LOCALES.length} rows on /settings/sources were opened`)
+  check(sourceListsOpened === LOCALES.length, `${sourceListsOpened} of ${LOCALES.length} lists of sources were shown in full`)
 
   // The rail foot, at the size that reproduced the defect. Above the breakpoint, so this is the
   // rail rather than the drawer.
