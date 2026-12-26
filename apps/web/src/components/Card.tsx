@@ -14,8 +14,7 @@ export function Card({ span, label, labelIcon, basis, id, children }: {
   labelIcon?: React.ReactNode
   basis?: string
   /**
-   * An anchor for a link that lands on this card, like the status panel's "Reconnect",
-   * which opens /account#google. On the section itself rather than a wrapper around the card: a
+   * An anchor for a link that lands on this card, like /settings#household. On the section itself rather than a wrapper around the card: a
    * wrapper div would become the grid item, and the card's own span would then size it inside a
    * one-column box.
    */

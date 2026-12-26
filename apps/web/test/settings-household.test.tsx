@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest'
+import { act } from 'react'
 import type { MemberRow } from '../src/data/useMembers.js'
 import { DAY, HOUR, answers, held, member, openSettings } from './settingsPage.js'
 
@@ -364,6 +365,31 @@ describe('Household', () => {
     await page.press(page.button('Withdraw invite'))
     expect(card.querySelector('.copy-value')).toBeNull()
     expect(document.activeElement).toBe(page.head('Noor'))
+  })
+
+  it('shows a refusal that comes after somebody else already changed how the person stands', async () => {
+    const answer = held()
+    let robin = member({ displayName: 'Robin' })
+    const page = await openSettings({
+      server: {
+        ...answers(),
+        'GET /api/members': () => ({ items: [member({ displayName: 'Alex', isAdmin: true }), robin] }),
+        'POST /api/members/a-robin/disable': answer.answer,
+      },
+      settle: false,
+    })
+    await page.open('Robin')
+    await page.press(page.button('Suspend', page.body('Robin')))
+    await page.press(page.button('Suspend Robin'))
+    robin = member({ displayName: 'Robin', state: 'disabled' })
+    await act(() => page.client.invalidateQueries({ queryKey: ['members'] }))
+    await page.beat()
+    expect(page.value('Robin')).toBe('Suspended')
+    expect(page.body('Robin').textContent).not.toContain('Suspend Robin')
+    answer.give({ refuse: 'already suspended' })
+    await page.beat()
+    expect(page.body('Robin').querySelector('[role=alert]')!.textContent).toBe('That did not work: already suspended')
+    expect(page.buttons('Robin')).toEqual(['Restore', 'Reset password'])
   })
 
   it('keeps a refusal for a row that was closed before the answer', async () => {

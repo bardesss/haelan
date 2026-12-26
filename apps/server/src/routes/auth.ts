@@ -108,7 +108,7 @@ export function registerAuth(app: FastifyInstance): void {
       // person follows it and it is set, else the home zone (core's effectiveTimezone).
       effectiveTimezone: person ? effectiveTimezone(person) : 'UTC',
       // The zone the phone last synced from, null until one has, and whether today follows it.
-      // Both for the Profile card: its switch, and the line naming the zone being followed.
+      // Both for the row Time zone on Settings: its switch, and the line naming the zone being followed.
       currentTimezone: person?.currentTimezone ?? null,
       followPhoneZone: person?.followPhoneZone ?? true,
       // The two inputs the cardio load model needs and nothing else in the app reads. Both are

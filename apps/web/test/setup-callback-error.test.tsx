@@ -131,7 +131,7 @@ describe('a finished instance after a failed consent', () => {
     mount()
     await pumpUntil(() => container!.textContent!.includes('redirect_uri_mismatch'), 'the failure text')
     expect(window.location.pathname).toBe('/setup/google')
-    expect(container!.querySelector('a[href="/account"]')).not.toBeNull()
+    expect(container!.querySelector('a[href="/settings#google"]')!.textContent).toBe('Back to Settings')
     expect(asked.filter((u) => u.includes('/redirect-uris') || u.includes('/scopes'))).toEqual([])
   })
 

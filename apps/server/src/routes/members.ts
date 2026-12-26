@@ -101,7 +101,7 @@ export function registerMemberRoutes(app: FastifyInstance): void {
    * admin guessed a household member's day boundary on their behalf, the member saw the guess and
    * could not touch it, and nothing anywhere could correct it afterwards. The inviting admin's own
    * zone is the better guess by a distance - a household mostly shares one - and it is now only a
-   * starting value, since the member changes it in their own Profile card the moment they are in.
+   * starting value, since the member changes it on Settings the moment they are in.
    */
   app.post<{ Body: CreateMemberBody }>('/api/members', { preHandler: guard }, async (request, reply) => {
     const { displayName } = request.body ?? {}
@@ -113,7 +113,7 @@ export function registerMemberRoutes(app: FastifyInstance): void {
     }
     // The caller is an admin with a live session, so both of these resolve; the fallback is for
     // the type rather than for a state this route can be reached in. Read rather than validated:
-    // it was validated when it was written, by the wizard or by the owner's own Profile card,
+    // it was validated when it was written, by the wizard or by the owner on Settings,
     // which is the only surface that can put a value in this column.
     const inviter = stores().accounts.getById(callerAccountId(request))
     const timezone = (inviter ? stores().people.get(inviter.personId)?.timezone : null) ?? 'UTC'

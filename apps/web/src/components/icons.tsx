@@ -87,14 +87,7 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M3.5 10h17M8 3v4M16 3v4" />
     </>
   ),
-  // A person, for the reader's own account. Before settings in this file because that is where
-  // the rail puts it: every entry here is in rail order rather than alphabetical.
-  account: (
-    <>
-      <circle cx="12" cy="7.8" r="3.6" />
-      <path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0" />
-    </>
-  ),
+  // Every entry here is in rail order rather than alphabetical.
   settings: (
     <>
       <circle cx="12" cy="12" r="3.2" />

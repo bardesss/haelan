@@ -11,7 +11,6 @@ import { Weight } from './pages/Weight.js'
 import { Nutrition } from './pages/Nutrition.js'
 import { Logbook } from './pages/Logbook.js'
 import { Settings } from './pages/Settings.js'
-import { Account } from './pages/Account.js'
 import { SyncPage } from './pages/settings/SyncPage.js'
 import { SourcesPage } from './pages/settings/SourcesPage.js'
 import { CorrectionsPage } from './pages/settings/CorrectionsPage.js'
@@ -48,7 +47,6 @@ export const ROUTES: readonly Route[] = [
   { path: '/weight', element: <Weight /> },
   { path: '/nutrition', element: <Nutrition /> },
   { path: '/logbook', element: <Logbook /> },
-  { path: '/account', element: <Account /> },
   { path: '/settings', element: <Settings /> },
   { path: '/settings/sync', element: <SyncPage />, rail: '/settings' },
   { path: '/settings/sources', element: <SourcesPage />, rail: '/settings' },
@@ -62,8 +60,16 @@ export const ROUTES: readonly Route[] = [
  *  ROUTES, because every unparameterised path there has to be in the rail and in the layout check. */
 export const MOVED: Readonly<Record<string, string>> = { '/notes': '/logbook' }
 
-/** The new address of an old one, or null. The hash is asked for apart, since a route leaves it out. */
+/**
+ * The new address of an old one, or null. The hash is asked for apart, since a route leaves it out.
+ * /account keeps what stands after its ? and #: Google sends people back to it with both when the
+ * server is older than the page, and they name the row to open and what to say in it.
+ */
 export function movedTo(route: string, hash: string): string | null {
-  if (hash === '#sources' && matchRoute('/account', route)) return '/settings/sources'
+  if (matchRoute('/account', route)) {
+    if (hash === '#sources') return '/settings/sources'
+    const query = route.split('?')[1]
+    return `/settings${query === undefined ? '' : `?${query}`}${hash}`
+  }
   return Object.entries(MOVED).find(([from]) => matchRoute(from, route))?.[1] ?? null
 }

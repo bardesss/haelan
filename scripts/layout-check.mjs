@@ -128,13 +128,13 @@ let logbooksSeen = 0
 // silence - the caveat in the pull request body promises this number stays visible, and a
 // printed line plus the pin below is what makes that true rather than aspirational.
 const exempted = []
-// One: the Google console link on /account's permission card (GooglePermissions.tsx), which sits
-// inside a sentence of its steps and is drawn here because INJECTED_STATUS carries a missing
-// permission. It is the same link in the same kind of sentence as the wizard's Google step, which
+// Two, once per language: the Google console link in the row Google on /settings
+// (GooglePermissions.tsx), which sits inside a sentence of its steps and is drawn here because
+// INJECTED_STATUS carries a missing permission. It is the same link in the same kind of sentence as the wizard's Google step, which
 // this harness cannot reach (the boot harness pins that one at 1). Every other control the demo
-// carries is a discrete target, so a second one is either another genuine inline link in running
+// carries is a discrete target, so another one is either another genuine inline link in running
 // prose - in which case say so here - or the exemption widening past what it was written for.
-const EXPECTED_EXEMPTIONS = 1
+const EXPECTED_EXEMPTIONS = 2
 
 if (!existsSync(join(DIST, 'index.html'))) {
   console.error('No demo build found. Run: pnpm demo:build')
@@ -248,8 +248,8 @@ googleConnection.devices.unshift({
 if (googleConnection.problem === null) capturedStatus.problems += 1
 googleConnection.problem = 'sync_failed'
 googleConnection.failures = [{ dataType: 'steps', lastError: LONG_FAILURE, lastErrorAtMs: googleConnection.lastDeliveryAtMs }]
-// Beside the failure rather than instead of it: the panel shows both, and the Account page's
-// permission card, which no capture has a reason to hold, is drawn from the same field.
+// Beside the failure rather than instead of it: the panel shows both, and the row Google on
+// Settings, whose permission steps no capture has a reason to hold, is drawn from the same field.
 googleConnection.missingPermission = {
   dataTypes: ['electrocardiogram', 'irregular-rhythm-notification'],
   scopes: ['ecg', 'irn'].map((name) => `https://www.googleapis.com/auth/googlehealth.${name}.readonly`),
@@ -927,18 +927,16 @@ try {
     // total. Without the routes that have no rail link of their own: a workout, a night and the
     // pages behind a row of Settings (routes.tsx's own `rail` field points those at another item), so
     // the drawer was never going to carry a literal `/activity/:sessionId` href to find.
-    const hrefsNow = () => page.locator('dialog.rail-dialog a').evaluateAll(
+    const navHrefs = await page.locator('dialog.rail-dialog a').evaluateAll(
       (nodes) => nodes.map((node) => node.getAttribute('href')),
     )
-    const navHrefs = await hrefsNow()
+    for (const route of RAW_ROUTES.filter((r) => !r.includes(':') && !r.startsWith('/settings/'))) {
+      check(navHrefs.includes(`${DEMO_PREFIX}${route}`), `the drawer has no link to ${route}`)
+    }
 
-    // The reader's own page is not among them, and that is deliberate: /account left the nav for
-    // the menu behind the reader's own name, so the drawer reaches it in two taps and a sweep of
-    // the drawer as it opens cannot see it. Driving the menu is the only honest way to ask whether
-    // every page is still reachable from a phone - and it is also the only place anything
-    // exercises that menu in a real browser at phone width, where it is a layer inside a modal
-    // dialog, opens upward because the foot is pinned to the bottom, and has to stay inside a
-    // 280px drawer on a 375px screen.
+    // The menu behind the reader's own name, which holds Sign out. The only place anything exercises
+    // it in a real browser at phone width, where it is a layer inside a modal dialog, opens upward
+    // because the foot is pinned to the bottom, and has to stay inside a 280px drawer on a 375px screen.
     const person = page.locator('dialog.rail-dialog .rail-person')
     check(await person.isVisible().catch(() => false), 'no person control in the drawer')
     await person.click()
@@ -946,14 +944,7 @@ try {
     const menu = page.locator('dialog.rail-dialog .rail-menu')
     check(await menu.isVisible().catch(() => false), 'the person menu did not open in the drawer')
 
-    const hrefs = await hrefsNow()
-    // Without this the loop below would pass on a menu that opened empty, or did not open at all,
-    // as long as the nav already carried every route - which is exactly the state this check was
-    // added for, read the other way round.
-    check(hrefs.length > navHrefs.length, 'the person menu added no destination to the drawer')
-    for (const route of RAW_ROUTES.filter((r) => !r.includes(':') && !r.startsWith('/settings/'))) {
-      check(hrefs.includes(`${DEMO_PREFIX}${route}`), `the drawer has no link to ${route}`)
-    }
+    check(await menu.getByRole('menuitem').count() === 1, 'the person menu holds something else than Sign out')
 
     // A popover inside a 280px drawer is a new way to push something off screen, and the
     // page-level scrollWidth sweep above cannot see it: the dialog clips, so a menu hanging out of
@@ -1268,6 +1259,9 @@ try {
       const settingsPage = await context.newPage()
       await settingsPage.route(`**${DEMO_PREFIX}/demo-api/${MEMBERS_FILE}`, (route) =>
         route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_MEMBERS }))
+      // With a permission missing, so that the row Google opens on its longest form.
+      await settingsPage.route(`**${DEMO_PREFIX}/demo-api/${STATUS_FILE}`, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_STATUS }))
       await settingsPage.goto(routeUrl(settingsRoute), { waitUntil: 'networkidle' })
       const heads = settingsPage.locator('button.setting-row-head')
       await heads.first().waitFor({ state: 'visible', timeout: 10_000 })
@@ -1298,7 +1292,7 @@ try {
       await context.close()
     }
   })))
-  check(settingRowsOpened === 18, `${settingRowsOpened} of 18 settings rows were opened`)
+  check(settingRowsOpened === 32, `${settingRowsOpened} of 32 settings rows were opened`)
   check(sourceRowsOpened > 0, 'no row on /settings/sources was opened')
 
   // The rail foot, at the size that reproduced the defect. Above the breakpoint, so this is the

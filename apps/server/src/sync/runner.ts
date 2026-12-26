@@ -106,7 +106,7 @@ export interface BackfillSummary {
  * precedes. It comes off `peopleNeedingRebuild`, the same predicate #eligible below already
  * skips people by, so this field cannot disagree with the decision it is reporting. Its cause
  * is usually nothing going wrong at all: PeopleStore.setTimezone nulls builtDerivationVersion
- * in the same statement as the zone, which the Profile form reaches, and from the next tick the
+ * in the same statement as the zone, which Settings reaches, and from the next tick the
  * runner and the derive drainer both skip that person until a boot rebuilds them. rebuild_state
  * still holds their last actual outcome - a clean success, or no row - so `quarantined` alone
  * reported them as fine while they had in fact stopped, for as long as nobody restarted the

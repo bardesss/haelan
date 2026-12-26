@@ -130,7 +130,7 @@ function QuietMetrics({ metrics }: { metrics: readonly string[] }) {
 
 /**
  * One line for every type Google withholds, because one consent answers for all of them. The steps
- * live on the Account page (GooglePermissions), where there is room to say what Google will show.
+ * live in the row Google on Settings (GooglePermissions), where there is room to say what Google will show.
  */
 function PermissionNotice({ missing }: { missing: MissingPermission }) {
   const { t, i18n } = useTranslation()
@@ -140,7 +140,7 @@ function PermissionNotice({ missing }: { missing: MissingPermission }) {
     <div className="status-permission">
       <p className="status-problem">{t('status.permission.heading', { count: missing.dataTypes.length })}</p>
       <p className="status-permission-types">{names}</p>
-      <Link to="/account#google" className="button">{t('status.permission.fix')}</Link>
+      <Link to="/settings#google" className="button">{t('status.permission.fix')}</Link>
     </div>
   )
 }

@@ -55,10 +55,11 @@ export function yourData(personId: string): Record<string, Answer> {
     [`GET /api/v1/p/${personId}/source-priority`]: { configured: false, order: [] },
     [`GET /api/v1/p/${personId}/overrides`]: { items: [] },
     'GET /api/profile/mcp-tokens': { tokens: [] },
+    'GET /api/status': { connections: [], sync: null, problems: 0, hiddenDevices: 0 },
   }
 }
 
-export interface Refusal { refuse: string, status?: number }
+export interface Refusal { refuse: string, status?: number, kind?: string }
 type Answer = unknown | ((body: Record<string, unknown> | undefined) => unknown)
 
 /** What the server answers, by "GET /api/members". A function can change another answer. */
@@ -105,7 +106,7 @@ export async function openSettings({ session = {}, server = answers(), lng = 'en
     const answer = typeof given === 'function' ? await (given as (body: unknown) => unknown)(body) : given
     const refusal = answer as Refusal | undefined
     return refusal?.refuse !== undefined
-      ? new Response(JSON.stringify({ error: { kind: 'config', code: 'config', message: refusal.refuse } }), { status: refusal.status ?? 400 })
+      ? new Response(JSON.stringify({ error: { kind: refusal.kind ?? 'config', code: 'config', message: refusal.refuse } }), { status: refusal.status ?? 400 })
       : new Response(answer === undefined ? null : JSON.stringify(answer), { status: answer === undefined ? 204 : 200 })
   }) as typeof fetch
   window.history.replaceState(null, '', at)

@@ -22,7 +22,6 @@ import { Logbook } from '../src/pages/Logbook.js'
 import { dayLogOf, overviewOf, pageOf } from '@haelan/core/logbook'
 import type { LogbookSource } from '@haelan/core/logbook'
 import { Settings } from '../src/pages/Settings.js'
-import { Account } from '../src/pages/Account.js'
 import { AiPage } from '../src/pages/settings/AiPage.js'
 import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
 import { SourcesPage } from '../src/pages/settings/SourcesPage.js'
@@ -255,10 +254,8 @@ const LOGGED: LogbookSource = {
     endedAtMs: null, endedAtOffsetMinutes: null, value: null, note: null,
   }],
 }
-// No range or anchor query params: neither page calls usePageControls, so these are real paths
-// for window.history.replaceState to carry and nothing in either reads a range back.
+// No range or anchor query params: the page does not call usePageControls.
 const SETTINGS_ROUTE = '/settings'
-const ACCOUNT_ROUTE = '/account'
 
 /**
  * Mounts one page for real, waits for every query to settle, and returns the settled markup.
@@ -294,7 +291,6 @@ const settledWeight = (lng: string) => settledPage(Weight, WEIGHT_ROUTE, lng)
 const settledNutrition = (lng: string) => settledPage(Nutrition, NUTRITION_ROUTE, lng)
 const settledLogbook = (lng: string) => settledPage(Logbook, LOGBOOK_ROUTE, lng)
 const settledSettings = (lng: string) => settledPage(Settings, SETTINGS_ROUTE, lng)
-const settledAccount = (lng: string) => settledPage(Account, ACCOUNT_ROUTE, lng)
 
 const restore = stubFetch()
 // Sleep used to leave this harness once it went off fixtures (M3d2): a review round afterwards
@@ -321,7 +317,6 @@ const pages = {
   Settings: await settledSettings('en'),
   // What moved off Settings, on the pages it moved to: left out of this battery, the split would
   // quietly drop five cards' worth of coverage.
-  Account: await settledAccount('en'),
   SettingsSync: await settledPage(SyncPage, '/settings/sync', 'en'),
   SettingsSources: await settledPage(SourcesPage, '/settings/sources', 'en'),
   SettingsCorrections: await settledPage(CorrectionsPage, '/settings/corrections', 'en'),
@@ -383,7 +378,7 @@ restore()
 // day and say "nothing logged" (daily-bar-chart.test.tsx).
 const HAS_ABSENCE_CHART: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: false, Health: true, Weight: false,
-  Nutrition: false, Logbook: false, Settings: false, Account: false,
+  Nutrition: false, Logbook: false, Settings: false,
   SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false,
 }
 
@@ -395,7 +390,7 @@ const HAS_ABSENCE_CHART: Record<string, boolean> = {
 // unlisted page must run the assertion, not skip it by omission.
 const IS_CHART_PAGE: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: true, Health: true, Weight: true,
-  Nutrition: true, Logbook: true, Settings: false, Account: false,
+  Nutrition: true, Logbook: true, Settings: false,
   SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false,
 }
 
@@ -441,7 +436,7 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
   // Cards do not nest in this markup, so a non-greedy match up to the next closing section stays inside one card's own
   // subtree.
   it('draws at most one basis line per card', () => {
-    const cards = [...html.matchAll(/<section class="card"[^>]*>[\s\S]*?<\/section>/g)].map((m) => m[0])
+    const cards = [...html.matchAll(/<section [^>]*class="card"[^>]*>[\s\S]*?<\/section>/g)].map((m) => m[0])
     expect(cards.length).toBeGreaterThan(0)
     for (const card of cards) {
       const basisLines = [...card.matchAll(/<p class="basis"/g)].length
@@ -545,7 +540,7 @@ describe('Dashboard (the glance)', () => {
   // (R3) is that the usual range is drawn behind the strips, not written under every figure; the
   // sentence stays for screen readers (sr-only descriptions, aria-labels), which are stripped first.
   it('writes the usual sentence at most once per card, and no two labels alike in one card', () => {
-    const cards = [...glance.matchAll(/<section class="card"[^>]*>[\s\S]*?<\/section>/g)].map((m) => m[0])
+    const cards = [...glance.matchAll(/<section [^>]*class="card"[^>]*>[\s\S]*?<\/section>/g)].map((m) => m[0])
     expect(cards).toHaveLength(4)
     for (const card of cards) {
       const visible = card

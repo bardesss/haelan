@@ -91,8 +91,8 @@
     "lastDay": "{{day}}",
     "stale": "gone quiet since {{day}}",
     "problem": {
-      "revoked": "Google access was withdrawn. Connect again under Account.",
-      "credentials_unreadable": "The Google connection cannot be read on this server. Connect again under Account.",
+      "revoked": "Google access was withdrawn. Connect again under Settings.",
+      "credentials_unreadable": "The Google connection cannot be read on this server. Connect again under Settings.",
       "sync_failed": "Part of the last sync failed.",
       "phone_quiet": "The phone has not uploaded for over a day."
     },
@@ -106,12 +106,12 @@
       "heading_other": "{{count}} data types failed in the last sync:",
       "details": "Details",
       "reason": {
-        "auth": "Google did not accept this server's access. If it keeps failing, connect again under Account.",
+        "auth": "Google did not accept this server's access. If it keeps failing, connect again under Settings.",
         "transient": "A temporary error. The next sync tries again.",
         "schema_drift": "Google did not accept the request, or sent an answer Haelan cannot read.",
         "data_quality": "The data Google sent did not pass Haelan's checks.",
         "config": "A setup problem on this server.",
-        "missing_scope": "Google permission for this data is missing. Give it under Account."
+        "missing_scope": "Google permission for this data is missing. Give it under Settings."
       }
     },
     "sync": {
@@ -157,7 +157,6 @@
       "weight": "Weight",
       "nutrition": "Nutrition",
       "logbook": "Logbook",
-      "account": "Account",
       "settings": "Settings",
       "records": "Records",
       "bodyAge": "Body age"
@@ -1693,7 +1692,7 @@
       "wrongPerson": "Google sent back a consent that someone else in this household started. Sign in as yourself and connect Google again.",
       "noSession": "You were not signed in at {{baseUrl}}, the address Google sends you back to. Open haelan at {{baseUrl}}, sign in there, and connect Google again.",
       "failedTitle": "Connecting Google did not work",
-      "backToAccount": "Back to your account"
+      "backToSettings": "Back to Settings"
     },
     "google": {
       "title": "Connect Google",
@@ -2044,7 +2043,6 @@
     }
   },
   "googlePermissions": {
-    "title": "Google permission",
     "allGranted": "Google is connected, with permission for everything you sync.",
     "stillMissing": "Google is connected, but some permissions were not given.",
     "detail": "haelan has no permission from Google to read the data below. Everything else keeps syncing.",
@@ -2064,7 +2062,6 @@
     "consoleSave": "Save, then come back and give permission."
   },
   "connect": {
-    "title": "Connect your Google account",
     "detail": "haelan reads your health data from Google. Nothing appears here until you connect.",
     "restoreDetail": "Your health data is safe and still here. This instance just can't read the Google credentials it has on file - that's what happens when a database is restored without the instance.key file that encrypted them. It also cost the household's Google client secret, and the instance has already written itself a new instance.key. Connect again to fix it.",
     "action": "Connect",
@@ -2112,9 +2109,6 @@
     "irregular-rhythm-notification": "Irregular rhythm notification",
     "electrocardiogram": "ECG"
   },
-  "account": {
-    "title": "Account"
-  },
   "settings": {
     "title": "Settings",
     "row": {
@@ -2131,6 +2125,48 @@
       "data": "Your data",
       "household": "Household",
       "server": "This server"
+    },
+    "you": {
+      "profile": "Name and sign-in",
+      "password": "Password",
+      "change": "Change it",
+      "tokensStop": "Your AI tokens stop working when you change it.",
+      "birthday": "Birthday and sex",
+      "birthdayNone": "Not set · needed for body age",
+      "male": "male",
+      "female": "female",
+      "timezone": "Time zone",
+      "followsPhone": "{{zone}} · follows your phone",
+      "phoneZone": "Now {{zone}}, from your phone",
+      "afterRestart": "{{zone}} · after a restart",
+      "sleep": "Sleep target",
+      "sleepAverage": "Your own average, or {{duration}}",
+      "log": "Log button",
+      "logOn": "On the dashboard"
+    },
+    "google": {
+      "title": "Google",
+      "none": "Not connected",
+      "revoked": "Access withdrawn",
+      "unreadable": "Cannot read the saved sign-in",
+      "missing_one": "Permission missing for {{count}} kind",
+      "missing_other": "Permission missing for {{count}} kinds",
+      "failing": "Sync fails",
+      "connected": "Connected",
+      "synced": "Connected · synced {{when}}",
+      "connectedDetail": "Google is connected. The status panel beside your name says how syncing goes.",
+      "failingDetail": "Part of the last sync failed. The status panel beside your name says which data, and why."
+    },
+    "phone": {
+      "title": "Android phone",
+      "none": "Not used",
+      "lastSent": "Last sent {{when}}",
+      "intro": "The companion app reads Health Connect on your phone and sends readings here, alongside anything you already sync. Android only: Health Connect does not exist on iPhone.",
+      "step1": "Install the app.",
+      "step1Link": "Installation and updates",
+      "step2": "Open it and grant the Health Connect permissions it asks for.",
+      "step3": "Enter this address:",
+      "step4": "Sign in with the username and password you use here."
     },
     "adminLine": "{{name}} · admin",
     "household": {
@@ -2216,7 +2252,6 @@
       "neverUsed": "never used"
     },
     "profile": {
-      "title": "Your account",
       "displayName": "Name",
       "displayNameHint": "Shown on your own pages. Whoever runs this server sees it too.",
       "username": "Username",
@@ -2226,7 +2261,6 @@
       "timezoneWarning": "Changing this moves every one of your day boundaries. Your whole history is re-derived from the archive the next time haelan starts, which takes several minutes, and until that finishes this account does not sync. Nothing is lost either way.",
       "followPhoneZone": "Follow my phone's time zone",
       "followPhoneZoneHint": "When the Android app syncs from another time zone, today follows the phone. Your home time zone below stays as it is.",
-      "followingPhoneZone": "Now following {{zone}} from your phone.",
       "birthDate": "Birthday",
       "sex": "Sex",
       "sexUnset": "Not set",
@@ -2239,33 +2273,16 @@
       "sleepTargetUnreadable": "Enter a whole number of minutes.",
       "sleepUseBaseline": "Follow my baseline",
       "sleepUseBaselineHint": "When enabled, each night is measured against your average sleep over the previous sixty days. Until you have enough history for an average, the target above is used. When disabled, the target above is always used.",
-      "quickLog": "Quick logging",
-      "quickLogHint": "A Log button on the dashboard for how the day felt and what happened.",
-      "save": "Save",
-      "saving": "Saving…",
-      "saved": "Saved.",
       "savedRebuild": "Saved. Your history is re-derived from the archive the next time haelan starts, and your days will be wrong until it is.",
-      "failed": "That was not saved: {{reason}}",
       "password": {
-        "title": "Change your password",
         "current": "Current password",
         "currentHint": "Asked for even though you are signed in, so a session left open on an unlocked laptop cannot be turned into the account itself.",
         "new": "New password",
         "newHint": "At least 8 characters. There is no reset link: this instance sends no email.",
         "submit": "Change password",
-        "submitting": "Changing",
         "changed": "Password changed. You are still signed in.",
         "wrong": "That is not your current password.",
         "failed": "The password was not changed: {{reason}}"
-      },
-      "phone": {
-        "title": "Send from an Android phone",
-        "intro": "The companion app reads Health Connect on your phone and sends readings here, alongside anything you already sync. Android only: Health Connect does not exist on iPhone.",
-        "step1": "Install the app.",
-        "step1Link": "Installation and updates",
-        "step2": "Open it and grant the Health Connect permissions it asks for.",
-        "step3": "Enter this address:",
-        "step4": "Sign in with the username and password you use here."
       }
     },
     "mcp": {
@@ -3059,7 +3076,7 @@
       "estimate": "An estimate from published associations, not a measurement of your cells."
     },
     "unavailable": {
-      "settings": "Add your birth date and sex under Account to see your body age",
+      "settings": "Add your birth date and sex in Settings to see your body age",
       "vo2Max": "No VO₂max reading in the last {{months}} months"
     },
     "empty": {

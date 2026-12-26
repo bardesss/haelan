@@ -72,9 +72,9 @@ const DEMO_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam
 
 // The routes whose ControlRow offers a real source picker (Activity.tsx through Nutrition.tsx all
 // read theirs through usePeriodSource and pass them down). Notes has a ControlRow but no sources
-// (its own comment: a note is not read off a device); Settings and Account have no
+// (its own comment: a note is not read off a device); Settings has no
 // ControlRow at all - routes.tsx's own table names every unparameterised path, and this is that
-// table minus those three. The Dashboard is not here either since M9b: it is the glance now, which
+// table minus those two. The Dashboard is not here either since M9b: it is the glance now, which
 // has no source picker, so sweeping it by source would only remount one page for nothing.
 /**
  * How many days the dashboard steps back through in the demo, the demo day included: five weeks. The
@@ -97,9 +97,8 @@ function monthsBetween(from: string, to: string): string[] {
 
 const SOURCE_ROUTES = new Set(['/activity', '/sleep', '/recovery', '/health', '/weight', '/nutrition'])
 
-/** Whether `path` reads range/anchor from the url at all. Settings, the pages behind its rows and Account are the first
- *  routes in ROUTES that do not (mount()'s own guard comment on Settings, which Account was split
- *  out of and inherits). */
+/** Whether `path` reads range/anchor from the url at all. Settings and the pages behind its rows are the first
+ *  routes in ROUTES that do not (mount()'s own guard comment on Settings). */
 function usesPageControls(path: string): boolean {
   // /records (M6c) is the third, and the only one rangeless by design rather than by subject:
   // every figure on it is an all-time figure, so it has no ControlRow at all and its query key
@@ -108,7 +107,7 @@ function usesPageControls(path: string): boolean {
   // for today and never the range, so only its first mount lands anything new. Body age (this
   // feature) is the fifth: one read at the last scored day, no ControlRow, so likewise. The Logbook
   // is the sixth: always the last 4 weeks and every day logged.
-  return path !== '/' && !path.startsWith('/settings') && path !== '/account'
+  return path !== '/' && !path.startsWith('/settings')
     && path !== '/records' && path !== '/body-age' && path !== '/logbook'
 }
 

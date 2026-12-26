@@ -1,15 +1,19 @@
 import { useTranslation } from '../../i18n/index.js'
 import { Card } from '../../components/Card.js'
 import { SettingRow, SettingRows } from '../../components/SettingRow.js'
+import { GoogleRow } from './GoogleRow.js'
+import { PhoneRow } from './PhoneRow.js'
 import { useAiValue, useCorrectionsValue, useSourcesValue, useSyncValue } from './dataValues.js'
 import type { SettingsValue } from './dataValues.js'
 
-/** The card on Settings with a row for each page about the reader's own data. */
+/** The card on Settings about the reader's own data: where it comes from, and a row for each page about it. */
 export function YourData() {
   const { t } = useTranslation()
   return (
-    <Card span={12} label={t('settings.cards.data')}>
+    <Card span={12} id="data" label={t('settings.cards.data')}>
       <SettingRows>
+        <GoogleRow />
+        <PhoneRow />
         <DataRow name={t('settings.dataTypes.title')} to="/settings/sync" value={useSyncValue()} />
         <DataRow name={t('settings.sourceNames.title')} to="/settings/sources" value={useSourcesValue()} />
         <DataRow name={t('settings.overrides.page')} to="/settings/corrections" value={useCorrectionsValue()} />

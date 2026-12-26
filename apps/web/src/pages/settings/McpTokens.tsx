@@ -178,7 +178,7 @@ export function McpTokens() {
           </label>
           {/* The server's own sentence, not one of this panel's: a refused life names the three that
               are allowed, and replacing that with "that did not work" throws away the only part that
-              tells the reader what to pick instead. Same choice Profile.tsx makes. */}
+              tells the reader what to pick instead. Same choice You.tsx makes. */}
           {create.isError && (
             <p className="field-error" role="alert">{t('settings.mcp.failed', { reason: create.error.message })}</p>
           )}

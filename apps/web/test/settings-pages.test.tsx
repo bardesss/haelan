@@ -11,6 +11,7 @@ import type { Session } from '../src/auth/session.js'
 import { dataTypesKey } from '../src/data/useDataTypes.js'
 import { mcpCallsKey, mcpTokensKey } from '../src/data/useMcpTokens.js'
 import { sourceActivityKey, sourceNamesKey } from '../src/data/useSourceNames.js'
+import { statusKey } from '../src/data/useStatusPanel.js'
 import { sourcePriorityKey } from '../src/data/useSourcePriority.js'
 import { AiPage } from '../src/pages/settings/AiPage.js'
 import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
@@ -80,6 +81,7 @@ function mount(node: ReactNode, reads: Reads, lng = 'en'): QueryClient {
   seed(queryKeys.resource('p1', 'overrides'), reads.corrections)
   seed(mcpTokensKey('p1'), reads.tokens)
   seed(mcpCallsKey('p1'), { calls: [] })
+  seed(statusKey('p1'), { connections: [], sync: null, problems: 0, hiddenDevices: 0 })
   act(() => {
     root.render(<QueryClientProvider client={client}><I18nProvider lng={lng}>{node}</I18nProvider></QueryClientProvider>)
   })
@@ -166,7 +168,8 @@ describe('the pages behind a row', () => {
 })
 
 describe('the card Your data', () => {
-  const rows = () => [...container.querySelectorAll('.setting-row')].map((row) => [
+  // The first two open in place: settings-google.test.tsx.
+  const rows = () => [...container.querySelectorAll('.setting-row')].slice(2).map((row) => [
     row.querySelector('.setting-row-name')!.textContent, row.querySelector('.setting-row-value')!.textContent!.trim(),
     row.querySelector('a')!.getAttribute('href'),
   ])
@@ -191,7 +194,7 @@ describe('the card Your data', () => {
 
   it('is red only for syncing nothing, which loses data', () => {
     mount(<YourData />, { types: types(0, 37), sources: sources(), order: order(), corrections: corrections(0), tokens: { tokens: [] } })
-    expect([...container.querySelectorAll('.setting-row-value')].map((v) => v.getAttribute('data-tone'))).toEqual(['problem', null, null, null])
+    expect([...container.querySelectorAll('.setting-row-value')].slice(2).map((v) => v.getAttribute('data-tone'))).toEqual(['problem', null, null, null])
   })
 
   it('keeps every row and its page when one read fails', async () => {

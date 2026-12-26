@@ -271,6 +271,44 @@ describe('the buttons in a row', () => {
     expect(container.querySelector('[role=alert]')!.textContent).toBe('That did not work: admin only')
     expect(button('Suspend Robin')).toBeDefined()
   })
+
+  // The same person, suspended or removed by somebody else while this row was open.
+  describe('when what can be done changes meanwhile', () => {
+    const now = (state: 'active' | 'disabled', suspend: () => Promise<unknown>): ReactNode => (
+      <SettingRow name="Robin" value={state}>
+        {() => <RowActions actions={state === 'active'
+          ? [{ label: 'Suspend', run: suspend, ask: { title: 'Suspend Robin?', detail: 'What it does.', confirm: 'Suspend Robin' } }]
+          : [{ label: 'Restore', run: () => {} }]} />}
+      </SettingRow>
+    )
+
+    it('still show why the one under way was refused', async () => {
+      let refuse!: (reason: Error) => void
+      const run = () => new Promise((_done, no) => { refuse = no })
+      show(now('active', run))
+      press(head())
+      press(button('Suspend'))
+      press(button('Suspend Robin'))
+      show(now('disabled', run))
+      expect(button('Suspend Robin')).toBeUndefined()
+      refuse(new Error('admin only'))
+      await settle()
+      expect(container.querySelector('[role=alert]')!.textContent).toBe('That did not work: admin only')
+      expect(button('Restore')!.getAttribute('aria-disabled')).toBeNull()
+    })
+
+    it('drop the question, also when it changes back', () => {
+      const run = vi.fn(() => Promise.resolve())
+      show(now('active', run))
+      press(head())
+      press(button('Suspend'))
+      show(now('disabled', run))
+      expect(body().textContent).not.toContain('Suspend Robin?')
+      show(now('active', run))
+      expect(body().textContent).not.toContain('Suspend Robin?')
+      expect(run).not.toHaveBeenCalled()
+    })
+  })
 })
 
 describe('arriving at a row', () => {

@@ -198,8 +198,7 @@ function PersonActions({ member, onInvited, onWithdrawn, onRemoved }: { member: 
       {/* Only for somebody with an account: an invited person has no password to set. */}
       {resetting && accountId !== null
         ? <ResetPassword accountId={accountId} name={name} />
-        // Keyed: a question belongs to how the person stood when it was asked.
-        : <div ref={place}><RowActions key={member.state} actions={actions} /></div>}
+        : <div ref={place}><RowActions actions={actions} /></div>}
     </>
   )
 }

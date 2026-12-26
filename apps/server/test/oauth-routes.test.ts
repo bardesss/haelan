@@ -88,7 +88,7 @@ describe('the consent handoff', () => {
   // Continue buttons call an admin only route. Setup is already 'done' by the time a second
   // person ever reaches /oauth/start (the admin finished it first), which is what this member's
   // redirect has to key off instead.
-  it('sends an invited member to the dashboard, not the wizard, once setup is already done', async () => {
+  it('sends an invited member back to the row they connected from, not the wizard, once setup is already done', async () => {
     harness = await withServer({ google: 'ok' })
     await harness.connectPerson()
     const { personId } = await harness.addPerson({ id: 'p2', displayName: 'Member', username: 'member' })
@@ -109,13 +109,13 @@ describe('the consent handoff', () => {
       method: 'GET', url: `/oauth/callback?code=good&state=${encodeURIComponent(state)}`, headers, cookies: { haelan_session: cookie },
     })
     expect(callback.statusCode).toBe(302)
-    expect(callback.headers.location).toBe('/')
+    expect(callback.headers.location).toBe('/settings?google=connected#google')
     expect(harness.app.haelan.stores.credentials.listConnectedPeople()).toContain(personId)
   })
 
-  // Somebody who was connected already came from the Account page to add a permission, so that is
+  // Somebody who was connected already came from Settings to add a permission, so that is
   // where the answer to "did it work" belongs.
-  it('sends a person who reconnects back to the Google card on their account', async () => {
+  it('sends a person who reconnects back to the row Google on Settings', async () => {
     harness = await withServer({ google: 'ok' })
     await harness.connectPerson()
     const login = await harness.app.inject({
@@ -130,7 +130,7 @@ describe('the consent handoff', () => {
     const callback = await harness.app.inject({
       method: 'GET', url: `/oauth/callback?code=good&state=${encodeURIComponent(state)}`, headers, cookies: { haelan_session: cookie },
     })
-    expect(callback.headers.location).toBe('/account?google=connected#google')
+    expect(callback.headers.location).toBe('/settings?google=connected#google')
   })
 
   it('refuses to start consent without a session', async () => {
@@ -319,7 +319,7 @@ describe('the consent handoff', () => {
     expect(harness.app.haelan.stores.credentials.listConnectedPeople()).not.toContain('p2')
 
     const finished = await harness.app.inject({ method: 'GET', url, headers, cookies: { haelan_session: member } })
-    expect(finished.headers.location).toBe('/')
+    expect(finished.headers.location).toBe('/settings?google=connected#google')
     expect(harness.app.haelan.stores.credentials.listConnectedPeople()).toContain('p2')
   })
 
@@ -328,7 +328,7 @@ describe('the consent handoff', () => {
     const { member, state } = await memberConsent(harness)
     const url = `/oauth/callback?code=good&state=${encodeURIComponent(state)}`
     const first = await harness.app.inject({ method: 'GET', url, headers, cookies: { haelan_session: member } })
-    expect(first.headers.location).toBe('/')
+    expect(first.headers.location).toBe('/settings?google=connected#google')
     const second = await harness.app.inject({ method: 'GET', url, headers, cookies: { haelan_session: member } })
     expect(second.headers.location).toBe('/setup/google?error=bad_state')
   })
