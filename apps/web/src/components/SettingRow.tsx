@@ -290,7 +290,9 @@ export function RowActions({ actions }: { actions: readonly RowAction[] }) {
         <p className="setting-row-question" id={`${ids}detail`}><b id={`${ids}title`}>{asked.ask.title}</b> {asked.ask.detail}</p>
         {refused}
         <div className="form-actions">
-          <button type="button" className="button button-danger" aria-disabled={running || undefined} onClick={() => run(asked)}>
+          {/* fullLabel holds the words of `label`, so it only names a button that shows the same ones. */}
+          <button type="button" className="button button-danger" aria-label={asked.ask.confirm === asked.label ? asked.fullLabel : undefined}
+            aria-disabled={running || undefined} onClick={() => run(asked)}>
             {asked.ask.confirm}
           </button>
           <button type="button" className="button" autoFocus aria-describedby={`${ids}detail`} onClick={() => {

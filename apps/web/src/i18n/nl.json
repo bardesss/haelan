@@ -2054,7 +2054,7 @@
     "stepTick": "Elke toestemming aan te vinken, ook die je al eerder gaf. Daarna stuurt Google je hierheen terug.",
     "give": "Toestemming geven",
     "skip": "Niet synchroniseren",
-    "skipHint": "Je kunt ze weer aanzetten onder Wat wordt gesynchroniseerd.",
+    "skipHint": "Je kunt ze weer aanzetten onder Wat synchroniseren.",
     "askAdmin": "Staat een van deze toestemmingen niet bij Google, vraag dan degene die haelan heeft ingesteld om die eerst toe te voegen in de Google-console.",
     "consoleTitle": "Staan deze toestemmingen niet bij Google?",
     "consoleOpen": "Open de pagina Data Access van het project dat haelan gebruikt:",
@@ -2128,6 +2128,7 @@
     },
     "cards": {
       "you": "Jij",
+      "data": "Je gegevens",
       "household": "Huishouden",
       "server": "Deze server"
     },
@@ -2190,6 +2191,23 @@
       "waiting": "Wacht op een herstart",
       "rebuilding": "Wordt nu herbouwd"
     },
+    "values": {
+      "syncAll": "Alle {{total}} soorten",
+      "syncSome": "{{on}} van {{total}} soorten",
+      "syncNothing": "Niets",
+      "sourcesNone": "Nog geen",
+      "sources_one": "{{count}} bron",
+      "sources_other": "{{count}} bronnen",
+      "goesFirst": "{{name}} gaat voor",
+      "correctionsNone": "Geen",
+      "corrections_one": "{{count}} correctie",
+      "corrections_other": "{{count}} correcties",
+      "aiOff": "Uit",
+      "tokens_one": "{{count}} token",
+      "tokens_other": "{{count}} tokens",
+      "used": "{{when}} gebruikt",
+      "neverUsed": "nooit gebruikt"
+    },
     "profile": {
       "title": "Je account",
       "displayName": "Naam",
@@ -2244,7 +2262,7 @@
       }
     },
     "mcp": {
-      "title": "Agent-toegang",
+      "title": "AI-toegang",
       "intro": "Een token laat een AI-agent op een andere machine de gezondheidsgegevens van dit account lezen via haelans tool-oppervlak. Het leest en schrijft nooit, het antwoordt alleen voor dit account, en het verloopt vanzelf. Alles wat een agent leest, verlaat het huis naar welke modelaanbieder er ook aan de andere kant van het gesprek zit.",
       "empty": "Nog geen tokens. Tot er een bestaat, reageert het agent-oppervlak alsof het er helemaal niet is.",
       "label": "Waar is dit voor",
@@ -2268,16 +2286,21 @@
       "lastUsed": "Laatst gebruikt {{when}}",
       "neverUsed": "Nooit gebruikt",
       "revoke": "Intrekken",
-      "revoking": "Bezig met intrekken…",
-      "revokeFailed": "Dit token is niet ingetrokken: {{reason}}",
       "callsTitle": "Recente aanroepen",
       "callsEmpty": "Nog geen aanroepen.",
       "callsHint": "Wat er is gevraagd en wanneer. De argumenten worden niet vastgelegd: daar is geen kolom voor, dus een zoekopdracht in je eigen notities kan hier niet worden teruggelezen.",
       "outcomeOk": "ok",
       "outcomeError": "geweigerd door de tool",
-      "outcomeRefused": "geweigerd"
+      "outcomeRefused": "geweigerd",
+      "noneWorking": "Geen van je tokens werkt nog, dus het agent-oppervlak reageert alsof het er helemaal niet is.",
+      "revokeLabel": "{{label}} intrekken",
+      "revokeQuestion": "Dit token intrekken?",
+      "revokeConsequence": "Wat het gebruikt, stopt meteen.",
+      "revokedNow": "{{label}} werkt niet meer.",
+      "showEnded": "Toon beëindigde tokens"
     },
     "overrides": {
+      "page": "Correcties",
       "title": "Correcties en uitsluitingen",
       "empty": {
         "title": "Nog geen correcties",
@@ -2341,32 +2364,27 @@
       "issues": "Probleem melden"
     },
     "sourceNames": {
-      "title": "Bronnamen",
+      "title": "Bronnen",
+      "name": "Naam",
       "nameLabel": "Naam voor {{source}}",
       "empty": {
         "title": "Nog geen bronnen",
         "detail": "Er is nog geen data binnengekomen. Bronnen verschijnen hier na de eerste synchronisatie."
       },
-      "kind": {
-        "device": "Apparaat",
-        "app": "App",
-        "manual": "Handmatig ingevoerd"
-      },
       "saveFailed": "Dat is niet opgeslagen. Probeer het opnieuw.",
-      "dormantHeading": "Rapporteert niet meer",
       "neverReported": "Heeft nooit gerapporteerd",
-      "stopped": "Rapporteert niet meer — laatst op {{date}}",
-      "notLogged": "Niets meer gelogd sinds {{date}}",
-      "unjudged": "Te weinig historie om te beoordelen — laatst op {{date}}",
-      "volume_one": "{{count}} dag gerapporteerd",
-      "volume_other": "{{count}} dagen gerapporteerd",
+      "stopped": "rapporteert niet meer, laatst op {{date}}",
+      "notLogged": "niets meer gelogd sinds {{date}}",
+      "unjudged": "te weinig historie om te beoordelen, laatst op {{date}}",
+      "volume_one": "{{count}} dag",
+      "volume_other": "{{count}} dagen",
+      "last": "laatst {{when}}",
       "showInPanel": "Tonen in statuspaneel",
       "panelDefault": "Weer automatisch",
       "showInPanelLabel": "Tonen in statuspaneel: {{source}}",
       "panelDefaultLabel": "Weer automatisch: {{source}}"
     },
     "sourceOrder": {
-      "title": "Welke bron wint",
       "intro": "Als twee van je bronnen op dezelfde dag hetzelfde melden, gelooft haelan de bovenste. Dit wijzigen berekent de dagen opnieuw waarop je bronnen van elkaar afweken, op de achtergrond.",
       "moveUp": "{{name}} omhoog",
       "moveDown": "{{name}} omlaag",
@@ -2378,7 +2396,7 @@
       "saveFailed": "Dat is niet opgeslagen. Probeer het opnieuw."
     },
     "dataTypes": {
-      "title": "Wat wordt gesynchroniseerd",
+      "title": "Wat synchroniseren",
       "detail": "Iets uitzetten stopt het ophalen ervan. Wat al is opgehaald, wordt niet verwijderd.",
       "allOff": "Er wordt niets gesynchroniseerd. Zet er minstens één weer aan om hier iets te zien.",
       "failed": "Dat is niet opgeslagen. Probeer het opnieuw."

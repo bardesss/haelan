@@ -51,8 +51,18 @@ export function useSetSourcePriority(): UseMutationResult<PriorityBody, ApiError
     // resolves, not only the priority list itself. Invalidating the whole person is what
     // queryKeys.person is for; this key alone would leave every chart on the page showing the
     // old merge until something else happened to refetch it.
-    onSuccess: () => {
-      if (personId !== undefined) void queryClient.invalidateQueries({ queryKey: queryKeys.person(personId) })
+    // The answer is the new order, so the list moves at once rather than after that refetch.
+    onSuccess: (order) => {
+      if (personId === undefined) return
+      queryClient.setQueryData(sourcePriorityKey(personId), order)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.person(personId) })
+    },
+    // Refused, most likely because a source arrived since the order was read: the server takes only a
+    // complete list. Read again, or every next try would send the same incomplete one.
+    onError: () => {
+      if (personId === undefined) return
+      void queryClient.invalidateQueries({ queryKey: sourcePriorityKey(personId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resource(personId, 'sources') })
     },
   })
 }

@@ -526,21 +526,20 @@ describe('the panel content', () => {
     const foot = popover()!.querySelector('.status-foot')!
     expect(foot.textContent).toContain('3 sources hidden')
     const link = foot.querySelector('a')!
-    expect(link.getAttribute('href')).toBe('/account#sources')
+    expect(link.getAttribute('href')).toBe('/settings/sources')
     expect(link.textContent).toBe('Choose sources…')
   })
 
-  // The link changes no route when the reader is already on /account (useRoute leaves the
-  // fragment out), so the route effect cannot be what closes the panel after it; the click is.
+  // The link changes no route when the reader is already on that page, so the route effect cannot be what closes the panel after it; the click is.
   it('closes when its link is followed, even with the route unchanged', () => {
     const before = window.location.pathname + window.location.search + window.location.hash
-    window.history.replaceState(null, '', '/account')
+    window.history.replaceState(null, '', '/settings/sources')
     try {
       mount(panel())
       press(icon())
       press(popover()!.querySelector<HTMLAnchorElement>('.status-foot a')!)
       expect(popover()).toBeNull()
-      expect(window.location.pathname + window.location.hash).toBe('/account#sources')
+      expect(window.location.pathname + window.location.hash).toBe('/settings/sources')
     } finally {
       window.history.replaceState(null, '', before)
     }

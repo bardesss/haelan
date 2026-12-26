@@ -1706,51 +1706,12 @@ button.week-bar-slot { cursor: pointer; }
    widening the page. layout-check.mjs holds each of them to fitting on a phone all the same. */
 .table-scroll { overflow-x: auto; }
 
-/* SourceNames.tsx: not .override-table, because each row is a field a reader edits rather than a
-   fact a table cell states, and a table cell holding an <input> reads oddly next to plain text
-   cells either side of it. The field stays a fixed width and the provider name, id and kind wrap
-   onto their own line on a narrow viewport rather than squeezing the input down with them. */
-.source-name-list { list-style: none; margin: 0; padding: 0; }
-.source-name-row {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4);
-  padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm);
-}
-.source-name-row:last-child { border-bottom: 0; }
-/* Grows into whatever the row has spare instead of a fixed 220px. The placeholder is the
-   provider's own name, which for a Health Connect row is a package plus a hash, and at 220px it
-   was clipped mid-word - so the field a reader is meant to type into read as broken text. */
-/* No width fits this placeholder. It is the provider's own name, which for a Health Connect row is
-   a package and a hash - 66 characters - so the field grows into whatever the row has spare and
-   then truncates rather than pretending a wider field would solve it. `text-overflow: ellipsis`
-   applies to placeholder text too, and the difference matters: cut at the glyph the field reads as
-   broken, cut at an ellipsis it reads as "there is more of this", which is true, and the whole
-   string is on the identifier line below. */
-.source-name-row .input {
-  flex: 1 1 16rem; min-width: 0; max-width: 26rem; text-overflow: ellipsis;
-}
-/* Its own full-width line, below the name, kind and volume rather than between them. Micro and
-   faint because it is reference material: a reader scanning for which source to rename wants the
-   first line, and only somebody chasing a deep link wants this one. break-all because a 32
-   character hash has no break opportunity in it and would otherwise push the row wider than the
-   card. */
-.source-name-detail {
-  flex-basis: 100%; min-width: 0; word-break: break-all;
-  font-size: var(--font-size-micro); color: var(--text-faint);
-}
-.source-name-kind {
-  font-size: var(--font-size-micro); letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
-}
-/* Tabular figures because this is the column a reader compares down: telling six identically named
-   sources apart means reading 236 against 3, and equal-width digits are what make that scannable
-   rather than a line-by-line parse. */
-.source-name-volume { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Said only about a source the card is making a claim about - one still reporting carries no such
-   line - so this is a statement rather than a column, and it sits in the same muted register as
-   .source-name-detail beside it rather than shouting. A dead source is a fact to notice on the
-   settings page, not an alarm to raise over the whole app. */
-.source-name-stale { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-/* The status panel switch beside the name field (SourceNames.tsx): the same small checkbox inside
-   its own label that the update switch on the Info tab uses, with the label as the hit area. */
+/* SourceNames.tsx: the provider's own name and id, for somebody chasing a deep link. break-all
+   because a 32 character hash has no break opportunity in it. */
+.source-name-detail { word-break: break-all; font-size: var(--font-size-xs); color: var(--text-muted); }
+.source-panel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-4); }
+/* The status panel switch (SourceNames.tsx): the same small checkbox inside its own label that the
+   update switch on the Info tab uses, with the label as the hit area. */
 .source-panel-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); color: var(--text-secondary); }
 /* Undoing a choice, shown only once one has been made. A bare text button in the register of
    .chart-table-toggle rather than a .button: it is the quiet way back, not an action the row
@@ -1760,8 +1721,12 @@ button.week-bar-slot { cursor: pointer; }
   color: var(--accent-soft); cursor: pointer;
 }
 .source-panel-default:hover { text-decoration: underline; }
+.sources > .field-hint { margin: 0 0 var(--space-2); }
+.sources > .form-actions { margin-top: var(--space-4); }
+.sources .field-error { margin: var(--space-2) 0 0; }
+.sources .source-name-detail { margin: var(--space-4) 0 0; }
 /* ControlRow.tsx: said under the controls rather than over the charts, because it explains the
-   charts rather than replacing them. Muted for the same reason .source-name-stale is: a device
+   charts rather than replacing them. Muted: a device
    that stopped is a fact to notice, not an alarm. */
 /* The Records page's tiles (RecordTile): as many across as `data-columns` says, the lines of a row's
    tiles shared, so that one with a pace or a type does not push its own chart below its neighbours'.
@@ -1902,27 +1867,6 @@ button.week-bar-slot { cursor: pointer; }
 /* The year-over-year comparison: the toggle in the control row, pressed like a range button when on. */
 .compare-toggle { font-size: var(--font-size-xs); color: var(--text-secondary); }
 .compare-toggle[aria-pressed='true'] { background: var(--surface-inset); color: var(--text-primary); border-color: var(--accent); }
-/* The group, not a hiding place: these rows are rendered in full, with their inputs, because a
-   household may still want to rename or prioritise a source that has stopped. */
-.source-names-dormant-heading {
-  margin: var(--space-5) 0 0; font-size: var(--font-size-xs); font-weight: var(--weight-medium);
-  letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
-}
-.source-names-dormant .source-name-row { opacity: .75; }
-
-/* SourceNames.tsx's own ranking section, below the name rows rather than beside them: a household
-   renames a source and reorders it as two separate questions, and stacking keeps the card
-   answering one at a time. Buttons rather than drag, per the plan's own constraint - the list is
-   long, and this project's only layout coverage is a browser harness blind to drag. */
-.source-order { margin-top: var(--space-5); }
-.source-order-list { list-style: none; margin: 0; padding: 0; }
-.source-order-list li {
-  display: flex; align-items: baseline; gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm);
-}
-.source-order-list li:last-child { border-bottom: 0; }
-.source-order-list h4 { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: var(--weight-medium); }
-
 
 /* DataTypePicker.tsx: the same row shape .member-row uses, but the field itself is the row's own
    checkbox and label rather than a name column beside a separate action, since checking a box
@@ -1936,8 +1880,9 @@ button.week-bar-slot { cursor: pointer; }
 .data-type-row:last-child { border-bottom: 0; }
 .data-type-row label { display: flex; align-items: center; gap: var(--space-2); flex: 1; }
 .data-type-label { color: var(--text-primary); }
-.data-type-tier {
-  font-size: var(--font-size-micro); letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
+/* 37 rows are one long column; on What to sync they stand in two, read across, so both ends level. */
+@media (min-width: 900px) {
+  .detail-page .data-type-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); }
 }
 
 
@@ -2203,6 +2148,22 @@ button.week-bar-slot { cursor: pointer; }
   padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm);
 }
 .mcp-token:last-child { border-bottom: 0; }
+.mcp-token-facts { flex: 1 1 16rem; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.mcp-token-name { flex-basis: 100%; color: var(--text-primary); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+/* The question takes a line of its own in the token's row, under the facts it is about. */
+.mcp-token .form-actions { margin-top: 0; }
+.mcp-token > [role="group"] { flex-basis: 100%; }
+.mcp-token > [role="group"] .form-actions { margin-top: var(--space-3); }
+.mcp-create { margin-top: var(--space-4); max-width: 34rem; }
+.data-types > .field-hint, .mcp-tokens > .field-hint { margin: 0 0 var(--space-3); }
+.mcp-tokens > .field-hint:empty { margin: 0; }
+/* Both values are there to be copied, and are read in full before they are. */
+.mcp-tokens .copy-value { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .mcp-tokens .copy-field .label { width: 100%; }
+}
+.mcp-ended { margin-top: var(--space-4); }
+.mcp-tokens > .profile-subhead { margin-top: var(--space-6); }
 /* The calls list: plain rows of muted text rather than .mcp-token's flex line, since a call has no
    action to align to the right the way a live token's Revoke button does. */
 .mcp-call-list {
@@ -2316,7 +2277,7 @@ button.week-bar-slot { cursor: pointer; }
      drawer open as well as closed, which is what turned this from an argument into a failure. */
   .button, .icon-button, .chart-table-toggle, .chart-annotate, .card-link,
   .session-row-link, .night-row-link, .date-picker, .input, .rail-item, .rail-person,
-  .source-order-list button, .log-face, .log-chip, .log-edit-item {
+  .log-face, .log-chip, .log-edit-item {
     min-height: 44px;
   }
   /* The log panel's Undo is a bare word in its row, so it takes the height the row would otherwise
@@ -2348,13 +2309,6 @@ button.week-bar-slot { cursor: pointer; }
      wrapping beside them (Dashboard.tsx already prints the short date here). */
   .dash-header { gap: var(--space-2); }
   .dash-title { font-size: var(--font-size-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* The ranking list's two movers are bare buttons carrying a word rather than .button or
-     .icon-button, so they inherited none of this and measured 33x21 and 50x21. Both dimensions are
-     under the rule, not just the height, which is why they need the min-width .icon-button gets as
-     well: a 50x44 target still fails on its smaller side. Worth stating plainly, because these are
-     the controls chosen over drag specifically so a screen reader and a finger could both drive
-     them, and at 21px tall a finger could not. layout:check caught it. */
-  .source-order-list button { min-width: 44px; justify-content: center; align-items: center; }
   .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .night-row-link { display: flex; align-items: center; }
   /* The source picker's real control: a bare <select> inside a label.button, so it inherits the
      label's box for everything except height, which the label never constrained in the first
@@ -2377,7 +2331,7 @@ button.week-bar-slot { cursor: pointer; }
 
   /* The status sheet's own "Choose sources…" link measured 90x16 - .status-foot's micro font size
      and text-only content give it no box of its own beyond its text. layout:check caught it, the
-     way it caught the source order buttons above: a control that opens the account page from a
+     way it catches the rest: a control that opens a page from a
      modal a finger only ever taps into deserves the same 44px it gets everywhere else. */
   .status-foot a { min-height: 44px; display: flex; align-items: center; }
   /* The same for a failure's "Details" toggle, which is micro text too. Kept a list item rather than
@@ -2447,7 +2401,7 @@ button.week-bar-slot { cursor: pointer; }
   .demo-banner { text-align: left; padding: var(--space-2) 2.75rem var(--space-2) var(--space-3); }
   /* min-height and min-width together, not min-height alone: layout:check measures a control's
      smaller dimension, and "More"/"Meer" at its own text width measured 31x20 - short on both
-     sides, the same shape .source-order-list button's own comment describes. inline-flex with both
+     sides. inline-flex with both
      axes centred is what keeps the enlarged hit area from just adding blank space to one side. */
   .demo-banner-toggle {
     display: inline-flex; align-items: center; justify-content: center;

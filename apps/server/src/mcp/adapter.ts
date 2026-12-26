@@ -170,7 +170,7 @@ export interface McpCallObserver {
  *
  * `sql_query` is the case where that number reads most like a promise it is not: it declares both
  * `columns` and `rows`, so a 3-column, 12-row answer sums to 15, and that sum - not 12 - is what
- * Settings → Agent access shows for the call.
+ * Settings → AI access shows for the call.
  */
 export function countRows(outputSchema: z.ZodRawShape, result: unknown): number {
   if (!isRecord(result)) return 0

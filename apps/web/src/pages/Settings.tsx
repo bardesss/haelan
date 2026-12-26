@@ -14,6 +14,7 @@ import { PageSettled, useHashArrival } from '../ui/hashArrival.js'
 import { APP_VERSION, PROJECT_LINKS, updateState } from './settings/project.js'
 import { Household } from './settings/Household.js'
 import { ThisServer } from './settings/ThisServer.js'
+import { YourData } from './settings/YourData.js'
 
 /** Every setting on one page, as cards of rows. The admin's cards are left out for a member, who
  *  then sends none of their requests either. */
@@ -22,7 +23,7 @@ export function Settings() {
   const isAdmin = session.data?.isAdmin
   useOldTabs(isAdmin)
   if (session.data === undefined) return null
-  return isAdmin === true ? <AdminSettings /> : <Page right={null} />
+  return isAdmin === true ? <AdminSettings /> : <Page left={null} right={<YourData />} />
 }
 
 function AdminSettings() {
@@ -31,7 +32,7 @@ function AdminSettings() {
   const history = useRebuildHealth()
   return (
     <PageSettled.Provider value={!members.isPending && !history.isPending}>
-      <Page right={<AdminCards />} />
+      <Page left={<YourData />} right={<AdminCards />} />
     </PageSettled.Provider>
   )
 }
@@ -48,7 +49,8 @@ function AdminCards() {
   )
 }
 
-function Page({ right }: { right: ReactNode }) {
+/** The card You, with `left` under it and `right` beside it. */
+function Page({ left, right }: { left: ReactNode, right: ReactNode }) {
   const { t } = useTranslation()
   const session = useSession()
   const { displayName: name, username, isAdmin } = session.data!
@@ -57,11 +59,14 @@ function Page({ right }: { right: ReactNode }) {
       <PageHeader title={t('settings.title')} line={isAdmin ? t('settings.adminLine', { name }) : name} />
       <SettingsColumns
         left={(
-          <Card span={12} label={t('settings.cards.you')}>
-            <SettingRows>
-              <SettingRow name={t('account.title')} value={`${name} · ${username}`} to="/account" />
-            </SettingRows>
-          </Card>
+          <>
+            <Card span={12} label={t('settings.cards.you')}>
+              <SettingRows>
+                <SettingRow name={t('account.title')} value={`${name} · ${username}`} to="/account" />
+              </SettingRows>
+            </Card>
+            {left}
+          </>
         )}
         right={right}
       />

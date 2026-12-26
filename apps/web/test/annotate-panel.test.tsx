@@ -1035,8 +1035,8 @@ describe('what an exclusion says it takes the place of', () => {
   it.each([
     ['en', nutrition(null), 'That did not save: this day was already changed, here or on another device. Close this to see what is stored now.'],
     ['nl', nutrition(null), 'Dat is niet opgeslagen: deze dag was al gewijzigd, hier of op een ander apparaat. Sluit dit venster om te zien wat er nu staat.'],
-    ['en', TARGET, 'That did not save: there is already a correction or exclusion here. Remove it first on the Account page, under “Corrections and exclusions”.'],
-    ['nl', TARGET, 'Dat is niet opgeslagen: hier staat al een correctie of uitsluiting. Verwijder die eerst op de pagina Account, onder “Correcties en uitsluitingen”.'],
+    ['en', TARGET, 'That did not save: there is already a correction or exclusion here. Remove it first on the Settings page, under “Corrections”.'],
+    ['nl', TARGET, 'Dat is niet opgeslagen: hier staat al een correctie of uitsluiting. Verwijder die eerst op de pagina Instellingen, onder “Correcties”.'],
   ])('says on a 409 what to do next, keeps the words and sends nothing more (%s, %o)', async (lng, target, message) => {
     const { client, posted, submit, closed } = open(target, ['conflict'], lng)
     await submit('a feast')

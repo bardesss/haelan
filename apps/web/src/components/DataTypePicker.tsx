@@ -31,7 +31,7 @@ import { dataTypeName } from '../data/dataTypeName.js'
  * its own namespace.
  */
 export function DataTypePicker({ items, excluded, onChange, disabled, allOffKey }: {
-  items: DataTypeChoice[]
+  items: readonly DataTypeChoice[]
   excluded: string[]
   onChange: (excluded: string[]) => void
   disabled: boolean
@@ -42,6 +42,7 @@ export function DataTypePicker({ items, excluded, onChange, disabled, allOffKey 
   const allOff = items.length > 0 && items.every((item) => excludedSet.has(item.id))
 
   const toggle = (id: string, checked: boolean): void => {
+    if (disabled) return
     const next = checked ? excluded.filter((existing) => existing !== id) : [...excluded, id]
     onChange(next)
   }
@@ -56,12 +57,12 @@ export function DataTypePicker({ items, excluded, onChange, disabled, allOffKey 
               <input
                 type="checkbox"
                 checked={!excludedSet.has(item.id)}
-                disabled={disabled}
+                // Not `disabled`, which would take the focus from the box that was just pressed.
+                aria-disabled={disabled || undefined}
                 onChange={(e) => toggle(item.id, e.currentTarget.checked)}
               />
               <span className="data-type-label">{dataTypeName(t, item.id)}</span>
             </label>
-            <span className="data-type-tier">{item.tier}</span>
           </li>
         ))}
       </ul>

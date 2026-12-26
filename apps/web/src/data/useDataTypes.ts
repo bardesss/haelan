@@ -115,8 +115,14 @@ export function useSetDataTypes(): UseMutationResult<{ excluded: string[] }, Api
       const id = requirePersonId(personId)
       return apiSend<{ excluded: string[] }>('PUT', `/api/v1/p/${id}/data-types`, input)
     },
-    onSuccess: () => {
+    onSuccess: ({ excluded }) => {
       if (personId === undefined) return
+      // Written at once: the next press sends the whole list again, made from what is in here, and
+      // from the old answer it would turn this change back.
+      const off = new Set(excluded)
+      queryClient.setQueryData<{ items: DataTypeChoice[] }>(dataTypesKey(personId), (known) => known && {
+        ...known, items: known.items.map((item) => ({ ...item, excluded: off.has(item.id) })),
+      })
       void queryClient.invalidateQueries({ queryKey: dataTypesKey(personId) })
       // A type turned off leaves the status panel's failures and missing permissions too.
       void queryClient.invalidateQueries({ queryKey: statusKey(personId) })

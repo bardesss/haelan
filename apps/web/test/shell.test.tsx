@@ -25,6 +25,10 @@ import { Weight } from '../src/pages/Weight.js'
 import { Nutrition } from '../src/pages/Nutrition.js'
 import { Logbook } from '../src/pages/Logbook.js'
 import { Settings } from '../src/pages/Settings.js'
+import { SyncPage } from '../src/pages/settings/SyncPage.js'
+import { SourcesPage } from '../src/pages/settings/SourcesPage.js'
+import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
+import { AiPage } from '../src/pages/settings/AiPage.js'
 import { Account } from '../src/pages/Account.js'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { NightDetail } from '../src/pages/NightDetail.js'
@@ -69,7 +73,7 @@ describe('the navigation rail', () => {
 describe('the route table', () => {
   // A parameterised route is by construction not a rail destination: the rail cannot link to
   // /activity/:sessionId without inventing a session id. So the comparison is against the routes
-  // with no `:` segment, which is a rule rather than an exception list that would need editing
+  // without a `rail` of their own, which is a rule rather than an exception list that would need editing
   // again the next time a detail page lands.
   // Both lists, because the rail now reaches its destinations two ways. /account left the nav for
   // the menu under the reader's own name (Sidebar.tsx's PERSON_MENU_PATHS says why), and the
@@ -77,7 +81,7 @@ describe('the route table', () => {
   // at all - not whether it is reachable as a nav item specifically, which is what RAIL_PATHS
   // alone would now be asking.
   it('agrees with the rail on exactly which unparameterised paths exist', () => {
-    const railable = ROUTES.map((r) => r.path).filter((path) => !path.includes(':'))
+    const railable = ROUTES.filter((r) => r.rail === undefined).map((r) => r.path)
     expect(new Set([...RAIL_PATHS, ...PERSON_MENU_PATHS])).toEqual(new Set(railable))
   })
 
@@ -92,8 +96,8 @@ describe('the route table', () => {
 
   // And the parameterised ones still mark a rail item, rather than leaving a reader on a page with
   // nothing in the rail highlighted: each names the rail path it belongs under.
-  it('gives every parameterised route a rail path that the rail actually has', () => {
-    for (const route of ROUTES.filter((r) => r.path.includes(':'))) {
+  it('gives every route the rail cannot list a rail path that the rail actually has', () => {
+    for (const route of ROUTES.filter((r) => r.path.includes(':') || r.rail !== undefined)) {
       expect(RAIL_PATHS, route.path).toContain(route.rail)
     }
   })
@@ -101,7 +105,8 @@ describe('the route table', () => {
   it('has an entry for every page the design names', () => {
     expect(ROUTES.map((r) => r.path).sort()).toEqual(
       ['/', '/account', '/activity', '/activity/:sessionId', '/health', '/logbook', '/nutrition',
-        '/records', '/recovery', '/body-age', '/settings', '/sleep', NIGHT_ROUTE, '/weight'].sort(),
+        '/records', '/recovery', '/body-age', '/settings', '/settings/sync', '/settings/sources', '/settings/corrections', '/settings/ai',
+        '/sleep', NIGHT_ROUTE, '/weight'].sort(),
     )
   })
 
@@ -139,6 +144,10 @@ describe('the route table', () => {
       '/logbook': Logbook,
       '/account': Account,
       '/settings': Settings,
+      '/settings/sync': SyncPage,
+      '/settings/sources': SourcesPage,
+      '/settings/corrections': CorrectionsPage,
+      '/settings/ai': AiPage,
       '/activity/:sessionId': WorkoutDetail,
       [NIGHT_ROUTE]: NightDetail,
     }
@@ -203,6 +212,31 @@ describe('an address that moved', () => {
     setBaseForTest('/haelan/demo/')
     open('/haelan/demo/notes')
     expect(address()).toBe('/haelan/demo/logbook')
+  })
+
+  it('sends /account#sources on to /settings/sources, and Back does not return to it', () => {
+    window.history.replaceState(null, '', '/account#sources')
+    const before = window.history.length
+    open('/account#sources')
+    expect(address()).toBe('/settings/sources')
+    expect(window.location.hash).toBe('')
+    expect(window.history.length).toBe(before)
+    expect(container.querySelector('h1')?.textContent).toBe('Sources')
+    expect(container.querySelector('.rail [aria-current="page"]')?.textContent).toBe('Settings')
+  })
+
+  it('sends it on too when only the # changes on /account', () => {
+    open('/account')
+    act(() => {
+      window.history.pushState(null, '', '/account#sources')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(address()).toBe('/settings/sources')
+  })
+
+  it('leaves /account and /account#google where they are', () => {
+    open('/account#google')
+    expect(address() + window.location.hash).toBe('/account#google')
   })
 
   it('marks Logbook in the rail and draws its icon', () => {

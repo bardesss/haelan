@@ -249,6 +249,19 @@ describe('the buttons in a row', () => {
     expect(document.activeElement).toBe(head())
   })
 
+  it('name the second press in full too, unless it says more than the first by itself', () => {
+    const ask = { title: 'Sure?', detail: 'What it does.' }
+    show(<RowActions actions={[
+      { label: 'Withdraw', fullLabel: 'Withdraw: Robin', run: () => {}, ask: { ...ask, confirm: 'Withdraw' } },
+      { label: 'Suspend', fullLabel: 'Suspend: Robin', run: () => {}, ask: { ...ask, confirm: 'Suspend Robin' } },
+    ]} />)
+    press(button('Withdraw'))
+    expect(button('Withdraw')!.getAttribute('aria-label')).toBe('Withdraw: Robin')
+    press(button('Cancel'))
+    press(button('Suspend'))
+    expect(button('Suspend Robin')!.getAttribute('aria-label')).toBeNull()
+  })
+
   it('show why it was refused and keep the question', async () => {
     show(rows(() => Promise.reject(new Error('admin only'))))
     press(head())

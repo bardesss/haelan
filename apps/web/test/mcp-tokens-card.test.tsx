@@ -77,7 +77,8 @@ function mount(tokens: McpTokenRow[], calls: McpCallRow[] = [], session: Session
 
 const text = (): string => container!.textContent ?? ''
 const buttonSaying = (label: string): HTMLButtonElement | undefined =>
-  [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes(label))
+  [...container!.querySelectorAll('button')].find((b) => b.textContent === label)
+const press = (label: string): void => { act(() => { buttonSaying(label)!.click() }) }
 
 // Same device control-row.test.tsx's and annotate-panel.test.tsx's own copies of this helper use:
 // assigning .value directly goes through React's own tracked setter and leaves onChange never
@@ -89,7 +90,7 @@ function type(input: HTMLInputElement, value: string): void {
   act(() => { input.dispatchEvent(new Event('input', { bubbles: true })) })
 }
 
-describe('the Agent access card', () => {
+describe('the tokens on /settings/ai', () => {
   it('does not show the previous person\'s tokens to the person now signed in', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     client.setQueryData(queryKeys.session(), SESSION)
@@ -116,6 +117,8 @@ describe('the Agent access card', () => {
 
   it('offers exactly the three lives the server accepts, defaulting to ninety days', () => {
     mount([])
+    expect(container!.querySelector('form')).toBeNull()
+    press('Create token')
     const select = container!.querySelector('select')!
     expect([...select.options].map((o) => o.value)).toEqual(['30', '90', '365'])
     expect(select.value).toBe('90')
@@ -139,6 +142,7 @@ describe('the Agent access card', () => {
     }) as unknown as typeof globalThis.fetch
 
     const client = mount([])
+    press('Create token')
     const input = container!.querySelector('input')!
     await act(async () => { type(input, 'the laptop') })
     // A plain, synchronous act() here: it flushes only the click's own re-render and leaves the
@@ -151,9 +155,14 @@ describe('the Agent access card', () => {
     await flush(client, () => container!.innerHTML)
     expect(text()).toContain(secret)
 
+    // It takes the button's place, so a second token cannot push the first away before it was copied.
+    expect(buttonSaying('Create token')).toBeUndefined()
+
     await act(async () => { buttonSaying('I have copied it')!.click() })
-    // Gone from the DOM, and gone from anywhere it could come back from: the mutation result is
-    // held in component state and the query cache was never written with it.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    // Gone from the DOM, and from both of the client's caches.
+    expect(JSON.stringify(client.getMutationCache().getAll().map((m) => m.state))).not.toContain(secret)
+    expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state))).not.toContain(secret)
     expect(text()).not.toContain(secret)
     expect(JSON.stringify(container!.innerHTML)).not.toContain(secret)
   })
@@ -172,6 +181,7 @@ describe('the Agent access card', () => {
     }) as unknown as typeof globalThis.fetch
 
     const client = mount([])
+    press('Create token')
     const input = container!.querySelector('input')!
     await act(async () => { type(input, 'the laptop') })
     act(() => {
@@ -188,6 +198,10 @@ describe('the Agent access card', () => {
 
   it('shows a revoked token as revoked, with no revoke button', () => {
     mount([{ ...TOKEN, revokedAtMs: NOW + 1000 }])
+    expect(text()).toContain('None of your tokens work any more')
+    expect(text()).not.toContain('the laptop')
+    press('Show ended tokens')
+    expect(text()).toContain('the laptop')
     expect(text()).toContain('Revoked')
     expect(buttonSaying('Revoke')).toBeUndefined()
   })
@@ -204,6 +218,7 @@ describe('the Agent access card', () => {
     ['password_reset', /^Revoked .+, when your password was reset$/],
   ] as const)('says why a token was revoked: %s', (reason, expected) => {
     mount([{ ...TOKEN, revokedAtMs: NOW + 1000, revokedReason: reason }])
+    press('Show ended tokens')
     const hints = [...container!.querySelectorAll('.field-hint')].map((el) => el.textContent ?? '')
     const revoked = hints.filter((hint) => hint.startsWith('Revoked'))
     expect(revoked).toHaveLength(1)
@@ -229,10 +244,16 @@ describe('the Agent access card', () => {
     const client = mount([TOKEN])
     expect(text()).toContain('Expires')
     expect(text()).not.toContain('Expired')
-    const revokeButton = buttonSaying('Revoke')
-    expect(revokeButton).toBeDefined()
+    expect(buttonSaying('Revoke')!.getAttribute('aria-label')).toBe('Revoke the laptop')
 
-    act(() => { revokeButton!.click() })
+    press('Revoke')
+    // The question alone: nothing goes out before the second press, and Enter lands on Cancel.
+    expect(text()).toContain('Revoke this token?')
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(buttonSaying('Cancel'))
+    expect(buttonSaying('Revoke')!.getAttribute('aria-label')).toBe('Revoke the laptop')
+
+    press('Revoke')
     // The assertions below read a plain object captured inside the fetch stub, not rendered text,
     // so they do not themselves need the mutation to have settled. flush() still earns its place
     // here: revoke, like mint, invalidates mcpTokensKey and fires a GET this stub also answers, and
@@ -245,6 +266,86 @@ describe('the Agent access card', () => {
     expect(request).not.toBeNull()
     expect(request!.method).toBe('DELETE')
     expect(request!.url).toContain('/api/profile/mcp-tokens/t1')
+    expect(container!.querySelector('[role="status"]')!.textContent).toBe('the laptop no longer works.')
+    expect(document.activeElement).toBe(buttonSaying('Create token'))
+  })
+
+  it('takes a revoked token off the list also when the list cannot be read again', async () => {
+    globalThis.fetch = vi.fn(async (_input, init) => (init?.method === 'DELETE'
+      ? new Response(null, { status: 204 }) : new Response('{}', { status: 500 }))) as unknown as typeof globalThis.fetch
+    const client = mount([TOKEN])
+    press('Revoke')
+    press('Revoke')
+    await flush(client, () => container!.innerHTML)
+    expect(buttonSaying('Revoke')).toBeUndefined()
+    expect(text()).toContain('None of your tokens work any more')
+  })
+
+  it('puts the secret away when the token it belongs to is revoked, and forgets that once a new one is made', async () => {
+    let made = 0
+    let rows: McpTokenRow[] = []
+    globalThis.fetch = vi.fn(async (_input, init) => {
+      if (init?.method === 'DELETE') { rows = []; return new Response(null, { status: 204 }) }
+      if (init?.method === 'POST') {
+        made += 1
+        rows = [{ ...TOKEN, id: `n${made}` }]
+        return new Response(JSON.stringify({ token: rows[0], secret: `hmcp_secret-${made}` }), { status: 201, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ tokens: rows }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    const client = mount([])
+    const make = async (): Promise<void> => {
+      press('Create token')
+      await act(async () => { type(container!.querySelector('input')!, 'the laptop') })
+      act(() => { container!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+      await flush(client, () => container!.innerHTML)
+    }
+    await make()
+    expect(text()).toContain('hmcp_secret-1')
+    press('Revoke')
+    press('Revoke')
+    await flush(client, () => container!.innerHTML)
+    expect(text()).not.toContain('hmcp_secret-1')
+    expect(document.activeElement).toBe(buttonSaying('Create token'))
+    expect(text()).toContain('the laptop no longer works.')
+    await make()
+    expect(text()).not.toContain('no longer works')
+  })
+
+  it('sends nothing on Cancel, and puts the focus back on Revoke', () => {
+    globalThis.fetch = vi.fn() as unknown as typeof globalThis.fetch
+    mount([TOKEN])
+    press('Revoke')
+    press('Cancel')
+    expect(text()).not.toContain('Revoke this token?')
+    expect(document.activeElement).toBe(buttonSaying('Revoke'))
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('says in the row itself why a token was not revoked, and leaves the question open', async () => {
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ error: { kind: 'internal', code: 'internal', message: 'the disk is full' } }),
+      { status: 500, headers: { 'content-type': 'application/json' } },
+    )) as unknown as typeof globalThis.fetch
+    const client = mount([TOKEN, { ...TOKEN, id: 't2', label: 'the phone' }])
+    press('Revoke')
+    press('Revoke')
+    await flush(client, () => container!.innerHTML)
+    const rows = [...container!.querySelectorAll('.mcp-token')]
+    expect(rows[0]!.querySelector('[role="alert"]')!.textContent).toContain('the disk is full')
+    expect(rows[1]!.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('takes the focus into the form and back, and Cancel throws away what was typed', () => {
+    mount([])
+    press('Create token')
+    const input = container!.querySelector('input')!
+    expect(document.activeElement).toBe(input)
+    type(input, 'the laptop')
+    press('Cancel')
+    expect(document.activeElement).toBe(buttonSaying('Create token'))
+    press('Create token')
+    expect(container!.querySelector('input')!.value).toBe('')
   })
 
   it('always says the arguments are not recorded, even with no calls', () => {
@@ -260,6 +361,7 @@ describe('the Agent access card', () => {
     )) as unknown as typeof globalThis.fetch
 
     const client = mount([])
+    press('Create token')
     const input = container!.querySelector('input')!
     await act(async () => { type(input, 'x') })
     // A plain, synchronous act(): see the comment on the mint-and-dismiss test above for why this

@@ -126,7 +126,7 @@ export function render() {
     'Accept: application/json, text/event-stream',
     '```',
     '',
-    'Mint a token in **Settings → Agent access**, in your own account. It is shown once. Tokens '
+    'Mint a token in **Settings → AI access**. It is shown once. Tokens '
       + 'read and never write, answer for the one account that minted them, and expire after 30, '
       + '90 or 365 days - there is no permanent one, and no way for an admin to mint one on '
       + 'somebody else\'s behalf.',
@@ -150,7 +150,7 @@ export function render() {
     '',
     '**A token ends when its account\'s password changes**, whether its owner changed it or an '
       + 'admin reset it, as well as when it expires or is revoked by hand. The 401 is the same in '
-      + 'every case, so it does not tell a caller which tokens once existed; the Agent access card '
+      + 'every case, so it does not tell a caller which tokens once existed; the AI access page '
       + 'says which one it was, and a fresh token is minted there.',
     '',
     'Every call is recorded: when, which token, which tool, how many rows came back, how long it '

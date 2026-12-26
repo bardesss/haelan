@@ -23,6 +23,10 @@ import { dayLogOf, overviewOf, pageOf } from '@haelan/core/logbook'
 import type { LogbookSource } from '@haelan/core/logbook'
 import { Settings } from '../src/pages/Settings.js'
 import { Account } from '../src/pages/Account.js'
+import { AiPage } from '../src/pages/settings/AiPage.js'
+import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
+import { SourcesPage } from '../src/pages/settings/SourcesPage.js'
+import { SyncPage } from '../src/pages/settings/SyncPage.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
@@ -137,6 +141,12 @@ function stubFetch(overrides: readonly unknown[] = []): () => void {
       })
     }
     if (url.includes('/overrides')) return json({ items: overrides })
+    if (url.includes('/mcp-tokens')) {
+      return json({ tokens: [{
+        id: 't1', label: 'the laptop', createdAtMs: 1, expiresAtMs: Date.now() + 86_400_000, lastUsedAtMs: null, revokedAtMs: null, revokedReason: null,
+      }] })
+    }
+    if (url.includes('/mcp-calls')) return json({ calls: [] })
     // The Logbook's reads: one good day and one event, so its overview has something to draw.
     if (url.includes('/logbook/overview')) return json(overviewOf(LOGGED, '2026-08-13'))
     if (url.includes('/logbook')) return json(pageOf(LOGGED, { before: null, query: '', kinds: [] }, () => true))
@@ -309,11 +319,13 @@ const pages = {
   Nutrition: await settledNutrition('en'),
   Logbook: await settledLogbook('en'),
   Settings: await settledSettings('en'),
-  // The sections that used to make up most of Settings, on the page they moved to. Listed here
-  // for the same reason Settings is: this battery is where a page's own markup is held to the
-  // app's rules, and a split that left the account sections out of it would quietly drop five
-  // cards' worth of coverage.
+  // What moved off Settings, on the pages it moved to: left out of this battery, the split would
+  // quietly drop five cards' worth of coverage.
   Account: await settledAccount('en'),
+  SettingsSync: await settledPage(SyncPage, '/settings/sync', 'en'),
+  SettingsSources: await settledPage(SourcesPage, '/settings/sources', 'en'),
+  SettingsCorrections: await settledPage(CorrectionsPage, '/settings/corrections', 'en'),
+  SettingsAi: await settledPage(AiPage, '/settings/ai', 'en'),
 }
 // Recovery rather than the Dashboard this used to settle in Dutch: it carries the heart rate range
 // chart whose table states absence (it moved there from the Dashboard).
@@ -372,6 +384,7 @@ restore()
 const HAS_ABSENCE_CHART: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: false, Health: true, Weight: false,
   Nutrition: false, Logbook: false, Settings: false, Account: false,
+  SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false,
 }
 
 // Whether a page carries any chart at all. Settings has none: it is a table, not a metric page, so
@@ -383,6 +396,7 @@ const HAS_ABSENCE_CHART: Record<string, boolean> = {
 const IS_CHART_PAGE: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: true, Health: true, Weight: true,
   Nutrition: true, Logbook: true, Settings: false, Account: false,
+  SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false,
 }
 
 // Everything inside the accessible tables, which is where a chart's own numbers and absence words
@@ -477,7 +491,8 @@ describe.each(Object.entries(pages))('%s', (_name, html) => {
   // joined the sweep without them: Activity carries eleven labelled cards and Sleep thirteen, all
   // of them outside a rule about labels being distinguishable and a rule about a delta stating the
   // window it compared.
-  it('does not label two different cards with the same name', () => {
+  // The pages behind a settings row are one card without a title.
+  it.skipIf(/^Settings./.test(_name))('does not label two different cards with the same name', () => {
     // A card's label is its heading (Card.tsx); a tile's and a figure's stay spans.
     const labels = [...html.matchAll(/<(?:span|h2) class="label">([^<]+)<\/(?:span|h2)>/g)].map((m) => m[1])
     expect(labels.length).toBeGreaterThan(0)

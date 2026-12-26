@@ -47,6 +47,17 @@ export function rebuilt(displayName: string, over: Partial<RebuildPersonState> =
   }
 }
 
+/** What the rows of the card Your data read, for one person. */
+export function yourData(personId: string): Record<string, Answer> {
+  return {
+    [`GET /api/v1/p/${personId}/data-types`]: { items: [{ id: 'steps', tier: 'daily', excluded: false }] },
+    [`GET /api/v1/p/${personId}/sources`]: { items: [] },
+    [`GET /api/v1/p/${personId}/source-priority`]: { configured: false, order: [] },
+    [`GET /api/v1/p/${personId}/overrides`]: { items: [] },
+    'GET /api/profile/mcp-tokens': { tokens: [] },
+  }
+}
+
 export interface Refusal { refuse: string, status?: number }
 type Answer = unknown | ((body: Record<string, unknown> | undefined) => unknown)
 
@@ -59,6 +70,7 @@ export function answers(): Record<string, Answer> {
     'GET /api/settings/update': { enabled: false, latest: null, checkedAtMs: null, reachable: true },
     'GET /api/settings/route-basemap': { enabled: false },
     'GET /api/settings/rebuild': { people: [rebuilt('Alex')], rebuildInFlight: false },
+    ...yourData('p-alex'),
   }
 }
 

@@ -2128,6 +2128,7 @@
     },
     "cards": {
       "you": "You",
+      "data": "Your data",
       "household": "Household",
       "server": "This server"
     },
@@ -2190,6 +2191,23 @@
       "waiting": "Waiting for a restart",
       "rebuilding": "Rebuilding now"
     },
+    "values": {
+      "syncAll": "All {{total}} kinds",
+      "syncSome": "{{on}} of {{total}} kinds",
+      "syncNothing": "Nothing",
+      "sourcesNone": "None yet",
+      "sources_one": "{{count}} source",
+      "sources_other": "{{count}} sources",
+      "goesFirst": "{{name}} goes first",
+      "correctionsNone": "None",
+      "corrections_one": "{{count}} correction",
+      "corrections_other": "{{count}} corrections",
+      "aiOff": "Off",
+      "tokens_one": "{{count}} token",
+      "tokens_other": "{{count}} tokens",
+      "used": "used {{when}}",
+      "neverUsed": "never used"
+    },
     "profile": {
       "title": "Your account",
       "displayName": "Name",
@@ -2244,7 +2262,7 @@
       }
     },
     "mcp": {
-      "title": "Agent access",
+      "title": "AI access",
       "intro": "A token lets an AI agent on another machine read this account's health data through haelan's tool surface. It reads and never writes, it answers for this account only, and it expires on its own. Anything an agent reads leaves the house for whichever model provider is on the other end of the conversation.",
       "empty": "No tokens yet. Until one exists, the agent surface answers as though it were not there at all.",
       "label": "What is this for",
@@ -2268,16 +2286,21 @@
       "lastUsed": "Last used {{when}}",
       "neverUsed": "Never used",
       "revoke": "Revoke",
-      "revoking": "Revoking…",
-      "revokeFailed": "That token was not revoked: {{reason}}",
       "callsTitle": "Recent calls",
       "callsEmpty": "No calls yet.",
       "callsHint": "What was asked and when. The arguments are not recorded: there is no column for them, so a search of your own notes cannot be read back here.",
       "outcomeOk": "ok",
       "outcomeError": "refused by the tool",
-      "outcomeRefused": "refused"
+      "outcomeRefused": "refused",
+      "noneWorking": "None of your tokens work any more, so the agent surface answers as though it were not there at all.",
+      "revokeLabel": "Revoke {{label}}",
+      "revokeQuestion": "Revoke this token?",
+      "revokeConsequence": "Whatever uses it stops at once.",
+      "revokedNow": "{{label}} no longer works.",
+      "showEnded": "Show ended tokens"
     },
     "overrides": {
+      "page": "Corrections",
       "title": "Corrections and exclusions",
       "empty": {
         "title": "No corrections yet",
@@ -2341,37 +2364,32 @@
       "issues": "Report a problem"
     },
     "sourceNames": {
-      "title": "Source names",
+      "title": "Sources",
+      "name": "Name",
       "nameLabel": "Name for {{source}}",
       "empty": {
         "title": "No sources yet",
         "detail": "Nothing has reported data yet. Sources appear here after the first sync."
       },
-      "kind": {
-        "device": "Device",
-        "app": "App",
-        "manual": "Entered by hand"
-      },
       "saveFailed": "That did not save. Try again.",
-      "dormantHeading": "No longer reporting",
       "neverReported": "Has never reported",
-      "stopped": "Stopped reporting — last was {{date}}",
-      "notLogged": "Nothing logged since {{date}}",
-      "unjudged": "Too little history to judge — last was {{date}}",
-      "volume_one": "{{count}} day reported",
-      "volume_other": "{{count}} days reported",
+      "stopped": "stopped reporting, last on {{date}}",
+      "notLogged": "nothing logged since {{date}}",
+      "unjudged": "too little history to judge, last on {{date}}",
+      "volume_one": "{{count}} day",
+      "volume_other": "{{count}} days",
+      "last": "last {{when}}",
       "showInPanel": "Show in status panel",
       "panelDefault": "Back to automatic",
       "showInPanelLabel": "Show in status panel: {{source}}",
       "panelDefaultLabel": "Back to automatic: {{source}}"
     },
     "sourceOrder": {
-      "title": "Which source wins",
       "intro": "When two of your sources report the same thing on the same day, the one nearest the top is the one haelan believes. Changing this recomputes the days where your sources disagreed, which happens in the background.",
-      "moveUp": "Move {{name}} up",
-      "moveDown": "Move {{name}} down",
-      "up": "Up",
-      "down": "Down",
+      "moveUp": "Move up: {{name}}",
+      "moveDown": "Move down: {{name}}",
+      "up": "Move up",
+      "down": "Move down",
       "reset": "Use the default order",
       "moved": "{{name}} moved to position {{position}} of {{total}}",
       "resetAnnounced": "Order reset to the default",

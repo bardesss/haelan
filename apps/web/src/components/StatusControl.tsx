@@ -286,7 +286,7 @@ export function StatusControl() {
       outcome={outcome} onSync={startSync} />
   )
 
-  // A press on a link inside the panel ("Choose sources…"), caught as it bubbles past - router.tsx's
+  // A press on a link inside the panel ("Reconnect" to /account#google), caught as it bubbles past - router.tsx's
   // Link forwards no onClick of its own. Link has already navigated by the time this runs. Closing
   // here rather than leaving it to the route effect above, because a reader already on /account
   // changes no route at all (useRoute leaves the fragment out), and the panel would stay open over

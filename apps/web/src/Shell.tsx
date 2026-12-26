@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Sidebar, pagesWithoutData } from './components/Sidebar.js'
 import { RailDrawer } from './components/RailDrawer.js'
@@ -9,13 +9,13 @@ import { SignIn } from './auth/SignIn.js'
 import { RedeemInvite } from './auth/RedeemInvite.js'
 import { useSession } from './auth/session.js'
 import { isInAndroidApp } from './auth/inAndroidApp.js'
-import { useRoute, matchRoute, routeParams, navigate } from './router.js'
+import { useRoute, matchRoute, routeParams, navigate, subscribeToRoute } from './router.js'
 import { useTranslation } from './i18n/index.js'
 import { ApiError } from './api/client.js'
 import { useDataTypes, useRefreshDataTypesOnPageChange } from './data/useDataTypes.js'
 import { signOutAndResetSession } from './auth/signOutRequest.js'
 import { queryKeys } from './api/queryKeys.js'
-import { MOVED, ROUTES } from './routes.js'
+import { ROUTES, movedTo } from './routes.js'
 import { ErrorBoundary } from './components/ErrorBoundary.js'
 import { Shortcuts } from './components/Shortcuts.js'
 
@@ -31,7 +31,8 @@ export function Shell() {
   const queryClient = useQueryClient()
   // Looked up under the new address straight away, so the dashboard never flashes in between; the
   // address itself follows in the effect below.
-  const moved = Object.entries(MOVED).find(([from]) => matchRoute(from, route))?.[1] ?? null
+  const hash = useSyncExternalStore(subscribeToRoute, () => window.location.hash, () => '')
+  const moved = movedTo(route, hash)
   const active = ROUTES.find((r) => matchRoute(r.path, moved ?? route)) ?? ROUTES[0]!
 
   // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the

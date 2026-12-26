@@ -35,7 +35,7 @@ declare module 'fastify' {
  * How often `touch` actually writes, once a token is already known to have been used inside this
  * window.
  *
- * The stamp exists so a leaked token is visible in Settings -> Agent access - "was this used, and
+ * The stamp exists so a leaked token is visible in Settings -> AI access - "was this used, and
  * when" - rather than only theoretical; it does not exist to time an agent's calls to the
  * millisecond. A minute of slack answers that question exactly as well as a write on every single
  * request, and skipping the common case is what keeps a read-only surface from taking a write
@@ -141,7 +141,7 @@ export function registerRequireMcpToken(app: FastifyInstance): void {
  * apart when the body deliberately does not.
  */
 const WWW_AUTHENTICATE = 'Bearer realm="haelan", error="invalid_token", '
-  + 'error_description="mint a token under Settings, Agent access"'
+  + 'error_description="mint a token under Settings, AI access"'
 
 /**
  * One answer for every way a presented token can fail: unknown, expired, revoked, and belonging to
