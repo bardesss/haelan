@@ -38,6 +38,7 @@ object GlanceParser {
             // then (routes/v1/glance.ts), so a `log` present as null is a shape it never sends,
             // and obj() fails the parse on it.
             log = if (root.has("log")) dayLog(root.obj("log")) else null,
+            worthNoting = worthNoting(root),
         )
     }
 
@@ -68,6 +69,11 @@ object GlanceParser {
     private val PACE_STANDINGS = mapOf(
         "ahead" to PaceStanding.AHEAD, "on" to PaceStanding.ON, "behind" to PaceStanding.BEHIND,
     )
+    /** Whether a vital worth noting is above its usual. */
+    private val SIDES = mapOf("above" to true, "below" to false)
+
+    /** Whether a weight worth noting is going up. */
+    private val DIRECTIONS = mapOf("up" to true, "down" to false)
     private val CALENDAR_SLEEP = mapOf("within" to CalendarSleep.WITHIN, "outside" to CalendarSleep.OUTSIDE)
     private val CALENDAR_STEPS = mapOf("reached" to CalendarSteps.REACHED, "below" to CalendarSteps.BELOW)
 
@@ -241,6 +247,39 @@ object GlanceParser {
     }
 
     /**
+     * Looser than the rest of this parser on purpose: the strip is an extra, and an extra must never
+     * cost the glance. An item with a word the app does not know, or without a field it needs, is
+     * left out and the others stay. No field at all is a server, or a stored glance, from before it.
+     */
+    private fun worthNoting(root: Node): List<WorthNoting> =
+        root.objectsOrNone("worthNoting").mapNotNull { item ->
+            try {
+                worthNotingItem(item)
+            } catch (e: GlanceParseException) {
+                null
+            }
+        }
+
+    private fun worthNotingItem(node: Node): WorthNoting? = when (node.string("kind")) {
+        "vital" -> node.nullableEnum("standing", SIDES)?.let { above ->
+            WorthNoting.Vital(node.string("metric"), node.double("value"), above)
+        }
+        "record" -> when (node.string("of")) {
+            "day" -> WorthNoting.DayRecord(node.string("metric"), node.double("value"), node.int("more"))
+            "session" ->
+                WorthNoting.SessionRecord(node.string("category"), node.string("record"), node.double("value"), node.int("more"))
+            else -> null
+        }
+        "weight" -> {
+            val direction = node.nullableString("direction")
+            // Null is the server saying nothing of a direction; a word the app does not know is not.
+            if (direction != null && direction !in DIRECTIONS) null
+            else WorthNoting.WeighIn(node.double("value"), direction?.let(DIRECTIONS::getValue), node.nullableInt("gapDays"))
+        }
+        else -> null
+    }
+
+    /**
      * One JSON object and where it sits in the payload, so every failure can name its field by path
      * ("day.steps.strip[2].standing") rather than by a bare key that appears in forty places.
      */
@@ -331,6 +370,12 @@ object GlanceParser {
                 val item = list.get(i) as? JSONObject ?: throw GlanceParseException("${at(key)}[$i] is not an object")
                 Node(item, "${at(key)}[$i]")
             }
+        }
+
+        /** The objects in the list under [key], anything else in it skipped; none when there is no such list. */
+        fun objectsOrNone(key: String): List<Node> {
+            val list = (if (json.has(key)) json.get(key) else null) as? JSONArray ?: return emptyList()
+            return (0 until list.length()).mapNotNull { i -> (list.get(i) as? JSONObject)?.let { Node(it, "${at(key)}[$i]") } }
         }
 
         fun nullableStrings(key: String): List<String>? {

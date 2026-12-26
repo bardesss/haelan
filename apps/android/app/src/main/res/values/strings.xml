@@ -715,9 +715,54 @@
     <string name="annotate_event_kinds_screen_free">No screens in the evening</string>
     <string name="annotate_event_kinds_stretching">Stretching</string>
     <string name="control_row_close">Close</string>
+    <string name="glance_worth_noting_label">Worth noting</string>
+    <string name="glance_worth_noting_oxygen">Oxygen</string>
+    <string name="glance_worth_noting_skin_temperature">Skin temperature</string>
+    <string name="glance_worth_noting_record">New record</string>
+    <string name="glance_worth_noting_weight">Weight</string>
+    <string name="glance_worth_noting_well_above">well above your usual</string>
+    <string name="glance_worth_noting_well_below">well below your usual</string>
+    <string name="glance_worth_noting_best_day">best day</string>
+    <string name="glance_worth_noting_more_one">{{note}}, and {{count}} more record</string>
+    <string name="glance_worth_noting_more_other">{{note}}, and {{count}} more records</string>
+    <string name="glance_worth_noting_up">up over the last 30 days</string>
+    <string name="glance_worth_noting_down">down over the last 30 days</string>
+    <string name="glance_worth_noting_first_in">first weigh-in in {{days}} days</string>
+    <string name="records_title">Records</string>
+    <string name="health_title">Health</string>
+    <string name="weight_title">Weight</string>
+    <string name="records_titled">{{record}}, {{sport}}</string>
+    <string name="records_titled_day">{{metric}}, best day</string>
+    <string name="records_steps_one">{{value}} step</string>
+    <string name="records_steps_other">{{value}} steps</string>
+    <string name="records_metric_distance">Distance</string>
+    <string name="records_metric_floors">Floors</string>
+    <string name="records_metric_active_energy">Active energy</string>
+    <string name="records_metric_total_calories">Total calories</string>
+    <string name="records_categories_run">Running</string>
+    <string name="records_categories_ride">Cycling</string>
+    <string name="records_categories_walk">Walking</string>
+    <string name="records_categories_swim">Swimming</string>
+    <string name="records_categories_strength">Strength</string>
+    <string name="records_categories_cardio">Cardio</string>
+    <string name="records_categories_other">Other</string>
+    <string name="records_sessions_longest">Longest</string>
+    <string name="records_sessions_furthest">Furthest</string>
+    <string name="records_sessions_most_climb">Most climb</string>
+    <string name="records_sessions_fastest_1k">Fastest kilometre</string>
+    <string name="records_sessions_fastest_mile">Fastest mile</string>
+    <string name="records_sessions_fastest_5k">Fastest 5 km</string>
+    <string name="records_sessions_fastest_10k">Fastest 10 km</string>
+    <string name="records_sessions_fastest_half">Fastest half marathon</string>
+    <string name="records_sessions_fastest_marathon">Fastest marathon</string>
+    <string name="records_sessions_fastest_20k">Fastest 20 km</string>
+    <string name="records_sessions_fastest_40k">Fastest 40 km</string>
+    <string name="records_sessions_fastest_100k">Fastest 100 km</string>
+    <string name="charts_units_celsius">°C</string>
+    <string name="activity_units_meters">m</string>
     <string name="log_panel_edit_move_earlier">Move {{kind}} earlier</string>
     <string name="log_panel_edit_move_later">Move {{kind}} later</string>
     <!-- The phone's own: the top bar's way to the sync screen, which also holds sign-out. The web
-         has no such button, its account being a page in the rail. -->
+         has no such button, its account being on Settings. -->
     <string name="glance_account_open">Sync &amp; account</string>
 </resources>

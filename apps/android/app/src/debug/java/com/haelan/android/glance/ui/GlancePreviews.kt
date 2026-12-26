@@ -22,6 +22,7 @@ import com.haelan.android.glance.PaceStanding
 import com.haelan.android.glance.RecoveryBand
 import com.haelan.android.glance.WorkoutSession
 import com.haelan.android.glance.WorkoutSummary
+import com.haelan.android.glance.WorthNoting
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -56,7 +57,8 @@ private fun figure(
     metric, value, "", GlanceBaseline((low + high) / 2, low, high, thin = false), DAY, at(11, 40), partial, emptyList(), strip, standing,
 )
 
-private val previewGlance = Glance(
+// Internal for the emulator's test of the strip (WorthNotingCardTest), which draws this glance.
+internal val previewGlance = Glance(
     today = DAY,
     sleep = GlanceSleep(
         localDate = DAY, sourceId = "watch", startMs = at(23, 30, "2026-08-19"), endMs = at(7, 0),
@@ -106,6 +108,18 @@ private val previewGlance = Glance(
     finished = false,
     nav = GlanceNav(previous = "2026-08-19", next = null),
     log = null,
+    worthNoting = listOf(
+        WorthNoting.Vital("sleep_temperature", 34.6, above = true),
+        WorthNoting.SessionRecord("run", "most-climb", 309.0, more = 0),
+    ),
+)
+
+/** One of each, in the server's order, with the longest line the strip can print. */
+internal val previewNotingAll = listOf(
+    WorthNoting.Vital("daily_spo2", 91.2, above = false),
+    WorthNoting.Vital("sleep_temperature", 34.6, above = true),
+    WorthNoting.SessionRecord("run", "most-climb", 309.0, more = 3),
+    WorthNoting.WeighIn(85100.0, up = false, gapDays = 9),
 )
 
 private fun state(glance: Glance?, problem: GlanceUiState.Problem? = null) =
@@ -125,6 +139,17 @@ private fun PastDayPreview() {
     val past = previewGlance.copy(sleep = null, finished = true, day = previewGlance.day.copy(stepsPace = null))
     GlanceTheme {
         GlanceScreen(state(past).copy(shownDay = DAY), rememberCardText(zone), at(11, 45), onOpenSync = {}, onOpenDay = {}, onOpenPage = { _, _ -> })
+    }
+}
+
+@Preview(name = "Four things worth noting", heightDp = 800, locale = "nl")
+@Composable
+private fun WorthNotingPreview() {
+    GlanceTheme {
+        GlanceScreen(
+            state(previewGlance.copy(worthNoting = previewNotingAll)), rememberCardText(zone), at(11, 45),
+            onOpenSync = {}, onOpenDay = {}, onOpenPage = { _, _ -> },
+        )
     }
 }
 
