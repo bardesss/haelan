@@ -366,13 +366,29 @@ export function trimFigures(value: unknown, trim: (f: PeriodFigure) => PeriodFig
   return value
 }
 
+/** The longest stretch of days sent beside weeks without a value: a month, drawn by its days anyway. */
+const FIRST_DAYS = 31
+
+/**
+ * A figure on a range drawn by weeks: its weeks alone. In somebody's first days no week has enough
+ * of them for a value and the weeks draw nothing, so those days go along, from the first with a
+ * value to the last. A figure that is only now and then recorded all year does not get its days.
+ */
+function byItsWeeks(f: PeriodFigure): PeriodFigure {
+  const has = (point: PeriodFigure['daily'][number]) => point.value !== null
+  if (f.weekly === null || f.weekly.some(has)) return { ...f, daily: [] }
+  const recorded = f.daily.filter(has)
+  const days = f.daily.filter((day) => recorded.length > 0 && day.from >= recorded[0]!.from && day.from <= recorded.at(-1)!.from)
+  return { ...f, daily: days.length > FIRST_DAYS ? [] : days }
+}
+
 /**
  * Drops the strips the page never draws, after rounding and recounting, so the body stays near
  * 150 kB at a month and 250 kB at a year rather than the megabyte a year of daily points in every
  * figure came to on the demo (M10b Task 6). A `more` figure is drawn as a bar and its counts, on
  * every range, so it sends no strip at all. On the ranges drawn by weeks every other figure is drawn
- * by its weeks, so it keeps `weekly` and sends no days. The hero keeps its days on every range:
- * the balance, the steps heatmap and the tap panel all read them. `counts` were taken from the
+ * by its weeks, so it keeps `weekly` and sends no days but somebody's first (byItsWeeks). The hero
+ * keeps its days on every range: the balance, the steps heatmap and the tap panel all read them. `counts` were taken from the
  * rounded days before this runs, so they still describe the days a figure no longer sends.
  *
  * The Recovery overview's stretch is drawn by its weeks there too, so it sends `stretch.days: []`
@@ -390,7 +406,7 @@ export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPer
     else if (key === 'days') out[key] = byWeek ? [] : value
     else if (key === 'stretch') out[key] = byWeek && value !== null ? { ...(value as RecoveryPeriod['stretch']), days: [] } : value
     else if (key === 'more') out[key] = trimFigures(value, (f) => ({ ...f, daily: [], weekly: null }))
-    else out[key] = byWeek ? trimFigures(value, (f) => ({ ...f, daily: [] })) : value
+    else out[key] = byWeek ? trimFigures(value, byItsWeeks) : value
   }
   return out as P
 }

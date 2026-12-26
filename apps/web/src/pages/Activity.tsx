@@ -85,7 +85,7 @@ export function Activity() {
   // A day's panel: its steps, active minutes and distance from the figures' own daily points, each
   // with that day's verdict, the way to the day on the dashboard, and the day-metric exclude and
   // annotate on steps, which closes the panel as the AnnotatePanel opens. A week's: that week's
-  // steps alone, and nowhere to go (the other figures carry only their weeks on these ranges).
+  // steps alone, and nowhere to go (the other figures are drawn by their weeks on these ranges).
   const panel = (point: PeriodStripPoint, close: () => void) => {
     const steps = rowOf(hero, point)
     if (weekly) {

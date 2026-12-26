@@ -292,7 +292,7 @@ export interface HealthPeriodData {
   high: VitalsHigh | null
   previous: PeriodChange
   yearEarlier: PeriodChange
-  /** Resting heart rate, HRV, breathing rate, SpO2, skin temperature, those with days; `daily` is `[]` on 3 months and a year. */
+  /** Resting heart rate, HRV, breathing rate, SpO2, skin temperature, those with days. On 3 months and a year `daily` is `[]`, unless no week has a value yet. */
   vitals: PeriodFigure[]
   /** Every counted day, oldest first; `[]` on 3 months and a year. */
   days: HealthPeriodDay[]

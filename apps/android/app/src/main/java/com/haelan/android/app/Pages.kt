@@ -11,6 +11,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.haelan.android.R
+import com.haelan.android.activity.ActivityChart
+import com.haelan.android.activity.ActivityScreen
+import com.haelan.android.activity.PERIOD
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
@@ -91,6 +94,9 @@ fun <T> PageContext.Figures(
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
 val PAGES: List<Page> = listOf(
+    Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
 )
 
