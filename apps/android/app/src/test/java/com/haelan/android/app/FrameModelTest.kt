@@ -1,6 +1,7 @@
 package com.haelan.android.app
 
 import com.haelan.android.glance.GlanceUiState
+import com.haelan.android.pages.PageState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,5 +28,17 @@ class FrameModelTest {
         assertFalse(isOpening(AppNav.start(), waiting.copy(loading = false)))
         // Back from the system on another page: that page is what opens.
         assertFalse(isOpening(AppNav.start().press(AppTab.MORE), waiting))
+    }
+
+    @Test
+    fun `a new session keeps what is on screen until it has something to draw`() {
+        val shown = PageState("yesterday", 1L, reachable = false, loading = false, problem = PageState.Problem.SignedOut)
+        val starting = PageState<String>(null, null, reachable = true, loading = true, problem = null)
+        assertEquals(PageState("yesterday", 1L, reachable = false, loading = true, problem = null), starting.orStill(shown))
+
+        val read = PageState("today", 2L, reachable = true, loading = false, problem = null)
+        assertEquals(read, read.orStill(shown))
+        // Read, and there is nothing: what was there is gone too.
+        assertEquals(starting.copy(loading = false), starting.copy(loading = false).orStill(shown))
     }
 }

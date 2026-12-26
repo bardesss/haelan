@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.haelan.android.InstanceClient
 import com.haelan.android.SessionStore
+import com.haelan.android.glance.Glance
+import com.haelan.android.glance.GlanceParser
 import com.haelan.android.glance.GlanceRegistry
 import com.haelan.android.glance.PersonZone
 import com.haelan.android.more.MorePage
@@ -92,11 +94,19 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     /** Without a value until there is one, and with a server from before this page. */
     val more: StateFlow<PageState<MorePage>?> = mutableMore.asStateFlow()
 
-    private var showingMore: Job? = null
+    private val mutableGlance = MutableStateFlow(WAITING)
+
+    /**
+     * Today's dashboard, open for as long as the app is: it tells the loader, and with it every
+     * page, which day today is.
+     */
+    val glance: StateFlow<PageState<Glance>> = mutableGlance.asStateFlow()
+
+    private var showing: Job? = null
 
     init {
         // Before anybody has opened More, so its numbers are there when they do, without a connection too.
-        openMore()
+        show()
         // A run that ends brought new readings, and may have cured a problem the server knew of, or met one.
         viewModelScope.launch {
             sync.map { it.run.running }.distinctUntilChanged().drop(1).filter { !it }.collect { refresh() }
@@ -116,12 +126,17 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     /** Asks for all of it again: More is opened, or come back to from a page that may have changed something. */
     fun refresh() {
         read()
+        viewModelScope.launch { mutableLoader.value.refresh(PageKey.GLANCE) }
         viewModelScope.launch { mutableLoader.value.refresh(MORE) }
     }
 
-    private fun openMore() {
-        val page = mutableLoader.value.open(MORE, MorePage::parse)
-        showingMore = viewModelScope.launch { page.collect { mutableMore.value = it } }
+    private fun show() {
+        val glance = mutableLoader.value.open(PageKey.GLANCE, GlanceParser::parse)
+        val more = mutableLoader.value.open(MORE, MorePage::parse)
+        showing = viewModelScope.launch {
+            launch { glance.collect { mutableGlance.value = it.orStill(mutableGlance.value) } }
+            launch { more.collect { mutableMore.value = it } }
+        }
     }
 
     private fun newLoader() = PageLoader.of(getApplication(), Owner(session.server, session.personId), cookie)
@@ -131,9 +146,9 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         if (newCookie == cookie) return
         cookie = newCookie
         val ended = mutableLoader.value
-        showingMore?.cancel()
+        showing?.cancel()
         mutableLoader.value = newLoader()
-        openMore()
+        show()
         GlanceRegistry.app.close(ended)
         read()
     }
@@ -156,3 +171,13 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         GlanceRegistry.app.close(mutableLoader.value)
     }
 }
+
+/** Before the store has answered. */
+private val WAITING = PageState<Glance>(null, null, reachable = true, loading = true, problem = null)
+
+/**
+ * This state, or [shown] for as long as this one has nothing to draw and is still being read: a new
+ * session starts on a loader of its own, and the page on screen should not go away for that.
+ */
+internal fun <T> PageState<T>.orStill(shown: PageState<T>): PageState<T> =
+    if (value == null && loading && shown.value != null) shown.copy(loading = true, problem = null) else this
