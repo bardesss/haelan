@@ -19,6 +19,8 @@ import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
+import com.haelan.android.weight.WeightChartScreen
+import com.haelan.android.weight.WeightScreen
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -98,6 +100,11 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
+    Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
+    Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =

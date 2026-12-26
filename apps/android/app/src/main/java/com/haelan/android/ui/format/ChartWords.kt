@@ -22,19 +22,26 @@ class ChartWords(private val words: Strings, private val locale: Locale) {
         else "${GlanceFormat.shortDate(point.from, locale)} – ${GlanceFormat.shortDate(point.to, locale)}"
 
     /**
-     * What goes under the columns: a letter for each of up to seven days, otherwise the first and the
+     * What goes under the columns: a letter for each day within one week, otherwise the first and the
      * last date. Over most of a year those two are nearly the same day, so they name the year instead.
      */
     fun axis(points: List<Pair<String, String>>): List<String> {
         if (points.isEmpty()) return emptyList()
-        if (points.size <= 7 && points.all { (from, to) -> from == to }) {
+        val first = points.first().first
+        val last = points.last().second
+        val days = ChronoUnit.DAYS.between(LocalDate.parse(first), LocalDate.parse(last))
+        if (days < 7 && points.all { (from, to) -> from == to }) {
             val names = GlanceFormat.weekdays(locale)
             return points.map { (day, _) -> names[LocalDate.parse(day).dayOfWeek.value - 1].second.take(1).uppercase(locale) }
         }
-        val first = points.first().first
-        val last = points.last().second
-        val long = ChronoUnit.DAYS.between(LocalDate.parse(first), LocalDate.parse(last)) > 300
-        return listOf(first, last).map { if (long) GlanceFormat.monthYear(it, locale) else GlanceFormat.shortDate(it, locale) }.distinct()
+        return ends(first, last)
+    }
+
+    /** The first and the last date of a chart, once when they read the same. Over most of a year, or with [months], they are months. */
+    fun ends(first: String, last: String, months: Boolean = false): List<String> {
+        val long = months || ChronoUnit.DAYS.between(LocalDate.parse(first), LocalDate.parse(last)) > 300
+        fun name(date: String) = if (long) GlanceFormat.monthYear(date, locale) else GlanceFormat.shortDate(date, locale)
+        return listOf(name(first), name(last)).distinct()
     }
 
     /** The server's verdict on a reading, with a capital: "Below your usual". Null when it gave none. */
@@ -65,9 +72,9 @@ class ChartWords(private val words: Strings, private val locale: Locale) {
     /** The button under a reading of one day. */
     fun open(data: ChartData): String = t(if (data.metric.startsWith("sleep_")) "chart_open_night" else "chart_open_day")
 
-    /** A chart as a screen reader hears it: "Steps, Aug 8 to Sep 6, lowest 5,120, highest 13,415". */
-    fun spoken(data: ChartData): String {
-        val dates = spokenDates(data.title, data.points.map { it.from to it.to })
+    /** A chart as a screen reader hears it: "Steps, Aug 8 to Sep 6, lowest 5,120, highest 13,415". With [months] its points are months. */
+    fun spoken(data: ChartData, months: Boolean = false): String {
+        val dates = spokenDates(data.title, data.points.map { it.from to it.to }, months)
         val values = data.points.mapNotNull { it.value }
         if (values.isEmpty()) return dates
         val (low, high) = values.min() to values.max()
@@ -75,10 +82,9 @@ class ChartWords(private val words: Strings, private val locale: Locale) {
     }
 
     /** "Sleep stages, Aug 8 to Sep 6", or [title] alone over nothing. */
-    fun spokenDates(title: String, points: List<Pair<String, String>>): String {
+    fun spokenDates(title: String, points: List<Pair<String, String>>, months: Boolean = false): String {
         if (points.isEmpty()) return title
-        val from = GlanceFormat.shortDate(points.first().first, locale)
-        val to = GlanceFormat.shortDate(points.last().second, locale)
-        return if (from == to) "$title, $from" else t("chart_spoken", "title" to title, "from" to from, "to" to to)
+        val ends = ends(points.first().first, points.last().second, months)
+        return if (ends.size == 1) "$title, ${ends[0]}" else t("chart_spoken", "title" to title, "from" to ends[0], "to" to ends[1])
     }
 }
