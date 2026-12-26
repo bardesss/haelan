@@ -349,6 +349,9 @@ try {
   const ticked = (steps) => page.evaluate(([key, value]) => sessionStorage.setItem(key, value), [GOOGLE_STEPS_KEY, JSON.stringify(steps)])
   await ticked(['project', 'api', 'describe'])
   await visit(fresh.base, 'the Google steps, the fourth open', '.setting-row-body .copy-field button')
+  // A step without a value has its name spread over both lines, which once put it on the wrong side.
+  const starts = await page.evaluate(() => [...new Set([...document.querySelectorAll('.setting-row-name')].map((name) => Math.round(name.getBoundingClientRect().left)))])
+  check(starts.length === 1, `the names of the Google steps start at ${starts.join(', ')}px, not all at one place`)
   await ticked(['project', 'api', 'describe', 'access', 'publish'])
   await visit(fresh.base, 'the Google steps, the sixth open', ['.setting-row-body .copy-field button', '.setting-row-body input[type="password"]'])
 

@@ -1497,10 +1497,11 @@ button.week-bar-slot { cursor: pointer; }
 .setup-ways dt { color: var(--text-primary); font-weight: var(--weight-medium); }
 .setup-ways dd { margin: 0 0 var(--space-3); }
 .setup-ways dd:last-child { margin-bottom: 0; }
-.setup-ways a { color: var(--accent-soft); }
+.setup-ways a { display: flex; width: fit-content; color: var(--accent-soft); }
 /* A step that is not done has no value, so its name stands beside its number instead of above nothing. */
-.setup-card .setting-row[data-lead] .setting-row-head:has(.setting-row-value:empty) .setting-row-name { grid-row: 1 / 3; align-self: center; }
+.setup-card .setting-row[data-lead] .setting-row-head:has(.setting-row-value:empty) .setting-row-name { grid-row: 1 / 3; grid-column: 2; align-self: center; }
 .setup-card .setting-row-body { max-width: none; }
+.setup-card .setting-row-body form { margin-top: var(--space-4); }
 .setup-bar { display: block; height: 6px; margin: var(--space-2) 0; border-radius: 3px; background: var(--surface-inset); overflow: hidden; }
 .setup-bar > span { display: block; height: 100%; background: var(--accent); }
 @media (forced-colors: active) {
@@ -2372,7 +2373,8 @@ button.week-bar-slot { cursor: pointer; }
 .data-type-row, .data-type-row label, .source-panel-toggle, .source-panel-default { min-height: 44px; }
 .data-type-row input[type='checkbox'], .source-panel-toggle input[type='checkbox'] { width: 20px; height: 20px; flex: none; }
 
-  .setup-quiet, .setup-ways a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .setup-quiet { display: inline-flex; }
+  .setup-quiet, .setup-ways a { align-items: center; min-height: 44px; min-width: 44px; }
 
   /* The status sheet's own "Choose sources…" link measured 90x16 - .status-foot's micro font size
      and text-only content give it no box of its own beyond its text. layout:check caught it, the
