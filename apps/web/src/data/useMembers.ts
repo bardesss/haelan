@@ -86,7 +86,7 @@ export function useMembers(): UseQueryResult<MembersResponse> {
 /**
  * One field. The invite used to carry a timezone too, which the admin guessed on the member's
  * behalf and the acceptance screen could only read back; the person row now takes the inviting
- * admin's own zone, and the member changes it in their own Profile card (useProfile.ts).
+ * admin's own zone, and the member changes it on Settings (You.tsx).
  */
 export function useInviteMember(): UseMutationResult<InviteResult, ApiError, { displayName: string }> {
   const queryClient = useQueryClient()

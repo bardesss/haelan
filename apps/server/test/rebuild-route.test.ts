@@ -115,7 +115,7 @@ describe('GET /api/settings/rebuild', () => {
    * The admin's half of the silent stop. Before this the card read a clean success row off a
    * person the sync runner had already stopped syncing and printed "every person's history
    * rebuilt cleanly" - the surfacing unit asserting, in so many words, the opposite of what was
-   * true. setTimezone is the reachable trigger: the Profile form nulls builtDerivationVersion in
+   * true. setTimezone is the reachable trigger: the row Time zone on Settings nulls builtDerivationVersion in
    * the same statement as the zone.
    */
   it('reports a person whose stamp went stale with no attempt as awaiting a rebuild', async () => {

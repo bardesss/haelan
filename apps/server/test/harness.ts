@@ -154,7 +154,7 @@ export interface Harness {
     Promise<{ personId: string, accountId: string }>
   /**
    * A usable MCP token for an account, minted straight through the store rather than through the
-   * Profile card's route: the guard's tests are about the credential, not about the screen that
+   * route behind AI access: the guard's tests are about the credential, not about the screen that
    * hands one out, and going through the route would make every one of them depend on it.
    */
   mintMcpToken: (options?: { accountId?: string, label?: string, days?: number }) =>

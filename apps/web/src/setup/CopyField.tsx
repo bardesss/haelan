@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from '../i18n/index.js'
+import { copyText } from '../ui/copyText.js'
 
 /**
  * `value` is always a complete URI. There is no template, no interpolation at render time and
@@ -8,21 +9,23 @@ import { useTranslation } from '../i18n/index.js'
  */
 export function CopyField({ value, label }: { value: string, label: string }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const shown = useRef<HTMLElement>(null)
+  const [copied, setCopied] = useState<boolean | null>(null)
   return (
-    <div className="copy-field">
-      <span className="label">{label}</span>
-      <code className="copy-value">{value}</code>
-      <button
-        type="button"
-        className="button"
-        data-copy-for={value}
-        onClick={() => {
-          void navigator.clipboard.writeText(value).then(() => setCopied(true))
-        }}
-      >
-        {copied ? t('setup.copyField.copied') : t('setup.copyField.copy')}
-      </button>
-    </div>
+    <>
+      <div className="copy-field">
+        <span className="label">{label}</span>
+        <code className="copy-value" ref={shown}>{value}</code>
+        <button
+          type="button"
+          className="button"
+          data-copy-for={value}
+          onClick={() => { void copyText(value, shown.current!).then(setCopied) }}
+        >
+          {copied === null ? t('setup.copyField.copy') : copied ? t('setup.copyField.copied') : t('setup.copyField.failed')}
+        </button>
+      </div>
+      {copied === false && <p className="field-hint" role="status">{t('setup.copyField.byHand')}</p>}
+    </>
   )
 }
