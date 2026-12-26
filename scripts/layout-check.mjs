@@ -518,6 +518,7 @@ capturedMembers.items.push(
     state: 'invited', accountId: null, username: null, inviteId: 'layout-invite',
     inviteExpiresAtMs: capturedMembers.items[0].lastLoginAtMs + 6 * 86_400_000, lastLoginAtMs: null, sync: null,
   }),
+  layoutMember('Sam', { state: 'expired', accountId: null, username: null, inviteId: null, lastLoginAtMs: null, sync: null }),
 )
 const INJECTED_MEMBERS = JSON.stringify(capturedMembers)
 // The phone, the first width with the rail, and the narrowest two columns.
@@ -1297,7 +1298,7 @@ try {
       await context.close()
     }
   })))
-  check(settingRowsOpened === 16, `${settingRowsOpened} of 16 settings rows were opened`)
+  check(settingRowsOpened === 18, `${settingRowsOpened} of 18 settings rows were opened`)
   check(sourceRowsOpened > 0, 'no row on /settings/sources was opened')
 
   // The rail foot, at the size that reproduced the defect. Above the breakpoint, so this is the
