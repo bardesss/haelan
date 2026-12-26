@@ -7,5 +7,6 @@
     <!-- Only the app says these. -->
     <string name="recovery_average">Gemiddeld per dag</string>
     <string name="recovery_sleep_week">Slaap deze week</string>
+    <string name="recovery_sleep_nights">Slaap over 7 nachten</string>
     <string name="recovery_breathing">Ademhaling</string>
 </resources>

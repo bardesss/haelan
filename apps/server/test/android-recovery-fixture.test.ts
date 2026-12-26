@@ -36,8 +36,8 @@ function dateBefore(days: number): string {
 interface Morning { hrv: number, restingHeartRate: number, asleep: number, breathing: number }
 
 /**
- * Readings that swing from day to day over a slower tide, so one month differs from another and the
- * latest is a poor one. The same on every run.
+ * Readings that swing from day to day over a slower tide, so one month differs from another. The
+ * same on every run.
  */
 function morning(daysAgo: number): Morning {
   const swing = (step: number) => Math.sin(daysAgo * step)

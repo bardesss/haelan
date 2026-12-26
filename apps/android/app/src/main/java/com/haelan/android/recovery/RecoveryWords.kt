@@ -32,6 +32,7 @@ internal val RECOVERY_STRING_IDS: Map<String, Int> = mapOf(
     "recovery_index_band_usual" to R.string.recovery_index_band_usual,
     "recovery_period_empty" to R.string.recovery_period_empty,
     "recovery_resting_heart_rate" to R.string.recovery_resting_heart_rate,
+    "recovery_sleep_nights" to R.string.recovery_sleep_nights,
     "recovery_sleep_week" to R.string.recovery_sleep_week,
 )
 
@@ -42,11 +43,11 @@ class RecoveryWords(private val strings: Strings, private val locale: Locale) {
 
     private fun capital(key: String) = t(key).replaceFirstChar { it.titlecase(locale) }
 
-    /** What the score is of: "Today", "Yesterday", or its date. */
-    fun day(day: RecoveryDay, today: String): String = when (day.shownDay) {
+    /** The day the figures are of: "Today", "Yesterday", or its date. */
+    fun day(shown: String, today: String): String = when (shown) {
         today -> t("glance_day_nav_today")
         LocalDate.parse(today).minusDays(1).toString() -> capital("glance_as_of_yesterday")
-        else -> date(day.shownDay)
+        else -> date(shown)
     }
 
     /** The verdict beside the ring, or why there is no score; null for a score without a verdict. */
@@ -90,12 +91,22 @@ class RecoveryWords(private val strings: Strings, private val locale: Locale) {
     /** A day among others: "Sat, Sep 5". */
     fun date(localDate: String): String = GlanceFormat.headerDate(localDate, locale, short = true)
 
-    /** A figure's name. On a [oneDay] page sleep is the week's up to it, which is what the score uses. */
-    fun name(figure: RecoveryFigure, oneDay: Boolean): String = t(
+    /** A figure's name on one day, where sleep is that of the seven nights up to it: what the score uses. */
+    fun nameOnDay(figure: RecoveryFigure, isToday: Boolean): String = when {
+        figure != RecoveryFigure.SLEEP -> name(figure)
+        isToday -> t("recovery_sleep_week")
+        else -> t("recovery_sleep_nights")
+    }
+
+    /** A figure's name over a chart, whose every point is one day. */
+    fun nameOnChart(figure: RecoveryFigure): String = nameOnDay(figure, isToday = false)
+
+    /** A figure's name over a period. */
+    fun name(figure: RecoveryFigure): String = t(
         when (figure) {
             RecoveryFigure.HRV -> "glance_recovery_hrv"
             RecoveryFigure.RESTING_HEART_RATE -> "recovery_resting_heart_rate"
-            RecoveryFigure.SLEEP -> if (oneDay) "recovery_sleep_week" else "frame_tab_sleep"
+            RecoveryFigure.SLEEP -> "frame_tab_sleep"
             RecoveryFigure.BREATHING -> "recovery_breathing"
         },
     )

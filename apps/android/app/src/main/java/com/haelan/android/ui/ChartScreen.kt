@@ -27,7 +27,8 @@ fun chartSpan(span: Span): Span = if (span == Span.DAY) Span.DAYS_7 else span
  * One chart, large. A finger on it reads each day; under it the average and the highest and lowest
  * reading, and a button to the day that is read. [state] is the page's own `period` answer over
  * [span]; [onSpan] asks for another. [onOpenDay] gets the date of a reading of one day: a week has
- * no page to open. A page with other spans than [CHART_SPANS] gives its own [spans].
+ * no page to open. The button says "night" for a figure of sleep, unless the page it opens calls it
+ * otherwise: [open]. A page with other spans than [CHART_SPANS] gives its own [spans].
  */
 @Composable
 fun ChartScreen(
@@ -41,18 +42,19 @@ fun ChartScreen(
     zone: ZoneId,
     modifier: Modifier = Modifier,
     spans: List<Span> = CHART_SPANS,
+    open: String? = null,
 ) {
     PageScaffold(
         title, tab = false, state, onRefresh, onBack, onLog = null, zone, modifier,
         above = { SpanPicker(spans, first = "", span, onSpan) },
     ) {
-        state.value?.let { ChartReading(it, onOpenDay) }
+        state.value?.let { ChartReading(it, onOpenDay, open) }
     }
 }
 
 /** What stands under the title of a [ChartScreen]. */
 @Composable
-fun ChartReading(data: ChartData, onOpenDay: ((String) -> Unit)?) {
+fun ChartReading(data: ChartData, onOpenDay: ((String) -> Unit)?, open: String? = null) {
     val words = rememberPartText().chart
     val last = data.points.indexOfLast { it.value != null }
     // Another period, or another figure, starts on its own last reading.
@@ -74,5 +76,5 @@ fun ChartReading(data: ChartData, onOpenDay: ((String) -> Unit)?) {
         Tile(highest, words.figure(data, values.max()), small = true)
         Tile(lowest, words.figure(data, values.min()), small = true)
     }
-    if (onOpenDay != null && point.from == point.to) WideButton(words.open(data)) { onOpenDay(point.from) }
+    if (onOpenDay != null && point.from == point.to) WideButton(open ?: words.open(data)) { onOpenDay(point.from) }
 }

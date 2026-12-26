@@ -20,6 +20,7 @@ class RecoveryWordsTest {
             ENGLISH_TEXT + mapOf(
                 "recovery_average" to "Average a day",
                 "recovery_resting_heart_rate" to "Resting heart rate",
+                "recovery_sleep_nights" to "Sleep over 7 nights",
                 "recovery_sleep_week" to "Sleep this week",
                 "recovery_breathing" to "Breathing",
                 "frame_tab_sleep" to "Sleep",
@@ -35,11 +36,11 @@ class RecoveryWordsTest {
 
     @Test
     fun `yesterday's reading says it is yesterday's`() {
-        assertEquals("Yesterday", english.day(day("yesterday"), today))
-        assertEquals("Gisteren", dutch.day(day("yesterday"), today))
-        assertEquals("Today", english.day(day("today"), today))
-        assertEquals("Vandaag", dutch.day(day("two-days"), today))
-        assertEquals("Thu, Sep 3", english.day(day("past-day"), today))
+        assertEquals("Yesterday", english.day(day("yesterday").shownDay, today))
+        assertEquals("Gisteren", dutch.day(day("yesterday").shownDay, today))
+        assertEquals("Today", english.day(day("today").shownDay, today))
+        assertEquals("Vandaag", dutch.day(day("two-days").shownDay, today))
+        assertEquals("Thu, Sep 3", english.day(day("past-day").shownDay, today))
     }
 
     @Test
@@ -86,11 +87,13 @@ class RecoveryWordsTest {
     }
 
     @Test
-    fun `the figures have their names, and sleep is a week's on one day`() {
+    fun `the figures have their names, and sleep is seven nights' on one day`() {
         assertEquals(
             listOf("HRV", "Resting heart rate", "Sleep this week", "Breathing"),
-            RecoveryFigure.entries.map { english.name(it, oneDay = true) },
+            RecoveryFigure.entries.map { english.nameOnDay(it, isToday = true) },
         )
-        assertEquals("Sleep", english.name(RecoveryFigure.SLEEP, oneDay = false))
+        assertEquals("Sleep over 7 nights", english.nameOnDay(RecoveryFigure.SLEEP, isToday = false))
+        assertEquals("Sleep over 7 nights", english.nameOnChart(RecoveryFigure.SLEEP))
+        assertEquals("Sleep", english.name(RecoveryFigure.SLEEP))
     }
 }

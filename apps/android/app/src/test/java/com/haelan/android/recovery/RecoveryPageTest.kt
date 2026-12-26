@@ -110,6 +110,8 @@ class RecoveryPageTest {
             assertNull(period.highest)
             assertNull(period.lowest)
         }
+        // The second day has a usual of one day, which is none.
+        assertNull(RecoveryPeriod.parse(recoveryFixture("two-days-7days")).figures.first().on("2026-09-06")!!.usual)
     }
 
     private val week by lazy { RecoveryPeriod.parse(recoveryFixture("7days")) }
@@ -132,19 +134,26 @@ class RecoveryPageTest {
     fun `a score that could not be read is left out, and not called missing`() {
         val page = oneDay("2026-09-06", read(week), read(null, reachable = false, at = null))
         assertEquals(RecoveryOneDay(week, null), page.value)
+        // Asked again, the page stays while the answer is on its way.
+        assertEquals(page.value, oneDay("2026-09-06", read(week), read(null, loading = true, reachable = false)).value)
     }
 
     @Test
     fun `a day without anything is a day without a score`() {
-        val page = oneDay("2026-09-03", read(week), read(null, problem = PageState.Problem.Nearest("2026-09-05")))
-        assertEquals(RecoveryDay.empty("2026-09-03"), page.value!!.day)
-        assertNull(page.problem)
+        // Between two days with data, and before the first one, where the server refuses.
+        for (problem in listOf(PageState.Problem.Nearest("2026-09-05"), PageState.Problem.Refused("before the first day"))) {
+            val page = oneDay("2026-09-03", read(week), read(null, problem = problem))
+            assertEquals(RecoveryDay.empty("2026-09-03"), page.value!!.day)
+            assertNull(page.problem)
+        }
     }
 
     @Test
     fun `yesterday's stored dashboard is not today's score`() {
         val stored = RecoveryDay.parse(recoveryFixture("today"))
-        assertNull(oneDay("2026-09-07", read(week), read(stored)).value!!.day)
+        val page = oneDay("2026-09-07", read(week, at = 5), read(stored, at = 3))
+        assertNull(page.value!!.day)
+        assertEquals("what is not shown does not date the page", 5L, page.fetchedAtMs)
         assertNull(oneDay("2026-09-07", read(week), read(stored, loading = true)).value)
     }
 

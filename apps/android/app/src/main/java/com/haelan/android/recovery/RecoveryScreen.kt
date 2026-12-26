@@ -64,7 +64,6 @@ import com.haelan.android.ui.judgedColor
 import com.haelan.android.ui.points
 import com.haelan.android.ui.rememberPartText
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
 
@@ -79,12 +78,11 @@ fun RecoveryScreen(route: AppRoute, context: PageContext) {
     if (tooOld) return context.website()
     val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
 
-    val today = context.today
-    if (today != null) return Recovery(route, context, today, leave)
-    // Opened before the app has learned which day it is, so the page asks.
-    context.Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, leave) { state ->
-        val named = state.value
-        if (named != null) Recovery(route, context, named, leave)
+    context.Figures(PageKey.GLANCE, { RecoveryDay.parse(it) }, leave) { state ->
+        // The app's own today moves on only when the dashboard is read for today, and a stored copy
+        // can be an old one: the later of the two is the person's today.
+        val today = listOfNotNull(context.today, state.value?.localDate).maxOrNull()
+        if (today != null) Recovery(route, context, today, state, leave)
         else PageFrame(
             stringResource(R.string.frame_tab_recovery), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
         ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
@@ -92,7 +90,7 @@ fun RecoveryScreen(route: AppRoute, context: PageContext) {
 }
 
 @Composable
-private fun Recovery(route: AppRoute, context: PageContext, today: String, tooOld: @Composable () -> Unit) {
+private fun Recovery(route: AppRoute, context: PageContext, today: String, now: PageState<RecoveryDay>, tooOld: @Composable () -> Unit) {
     val opened = route as? AppRoute.Day
     val words = rememberRecoveryWords()
     var span by rememberSaveable { mutableStateOf(opened?.span ?: Span.DAY) }
@@ -119,16 +117,16 @@ private fun Recovery(route: AppRoute, context: PageContext, today: String, tooOl
             fun website() = context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, end.takeIf { it < today })), title))
             context.Figures(key, RecoveryPeriod::parse, tooOld) { period ->
                 if (span == Span.DAY) {
-                    val dayKey = if (end == today) PageKey.GLANCE else PageKey("glance?day=$end")
-                    // The dashboard's own answer can be of a day later than this page knows of: no reason to call the server old.
-                    val asked = end.takeIf { it != today }
-                    context.Figures(dayKey, { RecoveryDay.parse(it, asked) }, tooOld) { day ->
+                    val draw: @Composable (PageKey, PageState<RecoveryDay>) -> Unit = { dayKey, day ->
                         val state = oneDay(end, period, day)
                         PageBody(state, refreshOf(context, key, dayKey), context.zone) {
                             state.value?.let { OneDay(it, end, today, words, ::chart) }
                             AllFigures(::website)
                         }
                     }
+                    val past = PageKey("glance?day=$end")
+                    if (end == today) draw(PageKey.GLANCE, now)
+                    else context.Figures(past, { RecoveryDay.parse(it, asked = end) }, tooOld) { draw(past, it) }
                 } else {
                     PageBody(period, refreshOf(context, key), context.zone) {
                         period.value?.let { value ->
@@ -148,7 +146,7 @@ fun RecoveryChart(route: AppRoute.Chart, context: PageContext) {
     val words = rememberRecoveryWords()
     var span by rememberSaveable { mutableStateOf(route.span) }
     val key = recoveryKey(span, anchorOf(route.source))
-    val name = RecoveryFigure.entries.firstOrNull { route.metric in it.metrics }?.let { words.name(it, oneDay = false) } ?: words.index
+    val name = RecoveryFigure.entries.firstOrNull { route.metric in it.metrics }?.let(words::nameOnChart) ?: words.index
     context.Figures(key, RecoveryPeriod::parse) { state ->
         val chart = state.value?.let { period -> (period.figures + period.score).firstOrNull { it.metric == route.metric } }?.chart(name)
         ChartScreen(
@@ -157,7 +155,7 @@ fun RecoveryChart(route: AppRoute.Chart, context: PageContext) {
             PageState(chart, state.fetchedAtMs, state.reachable, state.loading, if (state.value != null && chart == null) PageState.Problem.Nothing else state.problem),
             span, { span = it }, refreshOf(context, key), context.back,
             onOpenDay = { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) },
-            context.zone, Modifier.statusBarsPadding(),
+            context.zone, Modifier.statusBarsPadding(), open = stringResource(R.string.chart_open_day),
         )
     }
 }
@@ -185,27 +183,33 @@ private fun rememberRecoveryWords(): RecoveryWords {
 private fun OneDay(page: RecoveryOneDay, end: String, today: String, words: RecoveryWords, onChart: (String) -> Unit) {
     val (week, day) = page
     val text = rememberPartText()
-    // Without a score to show there is nothing to say about it either: it was not read.
-    if (day != null) Score(day, today, words)
     val shown = day?.shownDay ?: end
+    // A score that was not read is not one that is missing: then only the day is named.
+    if (day != null) Score(day, today, words)
+    else Label(words.day(shown, today), Modifier.padding(horizontal = dimensionResource(R.dimen.space_4)))
     val rows = week.figures.mapNotNull { figure -> figure.on(shown)?.let { figure to it } }
     if (rows.isNotEmpty()) FigureRows {
         rows.forEach { (figure, point) ->
             FigureRow(
-                RecoveryFigure.of(figure)?.let { words.name(it, oneDay = true) }.orEmpty(),
+                RecoveryFigure.of(figure)?.let { words.nameOnDay(it, isToday = end == today) }.orEmpty(),
                 text.figure(figure.metric, point.value ?: return@forEach, figure.unit, figure.precision),
                 text.range(point.value, point.usual, point.standing, point.judged, figure.unit),
             ) { onChart(figure.metric) }
         }
     }
     if (week.score.daily.any { it.value != null }) PartCard(Modifier.semantics(mergeDescendants = true) {}, onOpen = { onChart(week.score.metric) }) {
-        Text(words.lastDays(end, today), style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
+        Label(words.lastDays(end, today))
         Column(Modifier.padding(top = dimensionResource(R.dimen.space_3))) {
             LineChart(week.score.chart(words.index), null, 120.dp)
             ChartDates(week.score.points().map { it.from to it.to })
         }
     }
 }
+
+/** What stands small above a figure or a chart. */
+@Composable
+private fun Label(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
 
 /** From this letter size on, the verdict stands under the ring: beside it, its longest word would break. */
 private const val STACK_FROM = 1.3f
@@ -218,7 +222,7 @@ private fun Score(day: RecoveryDay, today: String, words: RecoveryWords) {
         val parts: @Composable () -> Unit = {
             ScoreRing(day.score, day.judged, words.notScored, words.ring(day))
             Column {
-                Text(words.day(day, today), style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
+                Label(words.day(day.shownDay, today))
                 words.verdict(day)?.let { verdict ->
                     if (day.score == null) Text(verdict, style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
                     else Text(verdict, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = judgedColor(day.judged))
@@ -237,7 +241,10 @@ private fun Period(period: RecoveryPeriod, span: Span, words: RecoveryWords, onC
     val average = score.value
     val title = words.average(period.header, span)
     if (average == null) {
-        PartCard { Text(words.noScores, style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary)) }
+        PartCard {
+            Label(title)
+            Text(words.noScores, style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
+        }
     } else {
         val chart = score.chart(words.index, zeroBased = true)
         Tile(
@@ -252,7 +259,7 @@ private fun Period(period: RecoveryPeriod, span: Span, words: RecoveryWords, onC
     if (period.figures.any { it.value != null }) FigureRows {
         period.figures.forEach { figure ->
             FigureRow(
-                RecoveryFigure.of(figure)?.let { words.name(it, oneDay = false) }.orEmpty(),
+                RecoveryFigure.of(figure)?.let(words::name).orEmpty(),
                 text.figure(figure.metric, figure.value ?: return@forEach, figure.unit, figure.precision),
                 text.range(figure.value, figure.usual, figure.standing, figure.judged, figure.unit),
                 openOf(figure, onChart),

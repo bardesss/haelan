@@ -22,7 +22,6 @@ import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageStore
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,7 +113,15 @@ class RecoveryTest : ReadTexts() {
         await("the ring") { spoken("Recovery index 84") }
         assertShown("Today", "Well above your usual", "HRV", "52\u00A0ms", "Resting heart rate", "47\u00A0bpm", "Sleep this week", "Breathing", "Last 7 days")
         // Lower than usual, and good: the row says the first and is coloured by the server.
-        assertNotNull(spoken("Below your usual"))
+        val row = nodes().first { it.isClickable && "Resting heart rate" in it.texts() }
+        assertTrue("its range says so", row.within().any { it.says("Below your usual") })
+    }
+
+    @Test
+    fun aNewDayTheAppHasNotHeardOfIsTheOneShown() {
+        recovery(full, today = "2026-09-05")
+        await("the ring") { spoken("Recovery index 84") }
+        assertShown("Today")
     }
 
     @Test
@@ -134,14 +141,14 @@ class RecoveryTest : ReadTexts() {
 
     @Test
     fun aPastDayIsAskedByItsDate() {
-        recovery(server("glance?day=2026-09-03" to "past-day", period(Span.DAYS_7, "2026-09-03") to "7days"), AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-09-03"))
+        recovery(server("glance" to "today", "glance?day=2026-09-03" to "past-day", period(Span.DAYS_7, "2026-09-03") to "7days"), AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-09-03"))
         await("the ring") { spoken("Recovery index 22") }
-        assertShown("Thu, Sep 3", "Below your usual", "35\u00A0ms", "The 7 days up to that day")
+        assertShown("Thu, Sep 3", "Below your usual", "35\u00A0ms", "Sleep over 7 nights", "The 7 days up to that day")
     }
 
     @Test
     fun aServerThatAnswersAPastDayWithTodayIsAnOldOne() {
-        recovery(server("glance?day=2026-09-03" to "today", period(Span.DAYS_7, "2026-09-03") to "7days"), AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-09-03"))
+        recovery(server("glance" to "today", "glance?day=2026-09-03" to "today", period(Span.DAYS_7, "2026-09-03") to "7days"), AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-09-03"))
         await("the website's page") { find("The website's page") }
         assertNull("without a second title", find("30 days"))
         assertNull(spoken("Recovery index 84"))
@@ -149,13 +156,18 @@ class RecoveryTest : ReadTexts() {
 
     @Test
     fun aDayWithoutAnythingIsNotScored() {
-        val week = server(period(Span.DAYS_7, "2026-09-03") to "two-days-7days")
-        recovery(
-            { if (it.startsWith("glance")) refused(404, """{"nearest":"2026-09-05"}""") else week(it) },
-            AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-09-03"),
-        )
-        await("the sentence") { find("Not enough readings to score.") }
-        assertShown("Thu, Sep 3", "All figures")
+        val known = server("glance" to "two-days", period(Span.DAYS_7, "2026-09-03") to "two-days-7days")
+        // Between two days with data, and before the first one, which the server words in English.
+        for (answer in listOf(
+            refused(404, """{"nearest":"2026-09-05"}"""),
+            refused(400, """{"error":{"code":"bad_request","message":"day is before the first day with data"}}"""),
+        )) {
+            recovery({ if (it.startsWith("glance?")) answer else known(it) }, AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-09-03"))
+            await("the sentence") { find("Not enough readings to score.") }
+            assertShown("Thu, Sep 3", "All figures")
+            assertTrue("nothing of the server's own", nodes().none { it.text?.contains("first day") == true })
+            gone()
+        }
     }
 
     @Test
@@ -170,7 +182,7 @@ class RecoveryTest : ReadTexts() {
     }
 
     @Test
-    fun theHighestDayOpens() {
+    fun theLowestDayOpens() {
         recovery(full, AppRoute.Day(AppTab.RECOVERY, Span.DAYS_30, null))
         press("Lowest")
         assertEquals(AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-08-12"), openedFirst())
@@ -187,10 +199,18 @@ class RecoveryTest : ReadTexts() {
     fun theChartHasItsNameAndOpensADay() {
         recovery(full, AppRoute.Chart(PageKey(period(Span.DAYS_30)), "resting_heart_rate", Span.DAYS_30))
         await("the title") { find("Resting heart rate") }
-        await("the reading") { find("47\u00A0bpm") }
+        await("the reading") { find("Sun, Sep 6") }
+        assertShown("47\u00A0bpm")
         picture("recovery-chart")
         press("Open this day")
         assertEquals(AppRoute.Day(AppTab.RECOVERY, Span.DAY, TODAY), openedFirst())
+    }
+
+    @Test
+    fun sleepOnItsChartIsOfSevenNightsAndOpensADay() {
+        recovery(full, AppRoute.Chart(PageKey(period(Span.DAYS_7)), "sleep_week_minutes", Span.DAYS_7))
+        await("the title") { find("Sleep over 7 nights") }
+        await("the button") { find("Open this day") }
     }
 
     @Test

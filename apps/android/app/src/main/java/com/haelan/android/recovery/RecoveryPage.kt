@@ -123,15 +123,20 @@ data class RecoveryOneDay(val week: RecoveryPeriod, val day: RecoveryDay?)
 
 /**
  * The two answers a day is drawn from, as one page's. The page appears at once and whole: not before
- * the score is there too, or is known not to come. [day] can also be about another day than [end],
- * a copy of the dashboard stored before today; that one is no score of [end]'s.
+ * the score is there too, or a first read has failed. [day] can also be about another day than
+ * [end], a copy of the dashboard stored before today; that one is no score of [end]'s. A day before
+ * the first one with data is refused, and is as empty as a day between two others.
  */
 fun oneDay(end: String, week: PageState<RecoveryPeriod>, day: PageState<RecoveryDay>): PageState<RecoveryOneDay> {
-    val nothingThere = day.problem is PageState.Problem.Nearest || day.problem == PageState.Problem.Nothing
-    val score = day.value?.takeIf { it.localDate == end } ?: if (nothingThere) RecoveryDay.empty(end) else null
+    val nothingThere = when (day.problem) {
+        is PageState.Problem.Nearest, is PageState.Problem.Refused, PageState.Problem.Nothing -> true
+        PageState.Problem.ServerTooOld, PageState.Problem.SignedOut, null -> false
+    }
+    val read = day.value?.takeIf { it.localDate == end }
+    val score = read ?: if (nothingThere) RecoveryDay.empty(end) else null
     return PageState(
-        value = week.value?.takeIf { score != null || !day.loading }?.let { RecoveryOneDay(it, score) },
-        fetchedAtMs = listOfNotNull(week.fetchedAtMs, day.fetchedAtMs).minOrNull(),
+        value = week.value?.takeIf { score != null || !day.loading || !day.reachable }?.let { RecoveryOneDay(it, score) },
+        fetchedAtMs = listOfNotNull(week.fetchedAtMs, day.fetchedAtMs.takeIf { read != null }).minOrNull(),
         reachable = week.reachable && day.reachable,
         loading = week.loading || day.loading,
         problem = week.problem ?: day.problem.takeUnless { nothingThere },
