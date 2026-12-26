@@ -39,8 +39,13 @@ export function GooglePermissions({ missing, returned }: { missing: MissingPermi
       <ul className="permission-types">
         {missing.dataTypes.map((id) => <li key={id}>{dataTypeName(t, id)}</li>)}
       </ul>
-      <p className="connect-detail">{t('googlePermissions.stepsIntro')}</p>
-      <GoogleSignInSteps last={t('googlePermissions.stepTick')} />
+      {/* In the app the page it names has the steps and the console part, which end back on that page. */}
+      {!inApp && (
+        <>
+          <p className="connect-detail">{t('googlePermissions.stepsIntro')}</p>
+          <GoogleSignInSteps last={t('googlePermissions.stepTick')} />
+        </>
+      )}
       {inApp ? <GoogleInBrowser baseUrl={baseUrl} page="/settings#google" />
         : addressMismatch(baseUrl) && <p className="connect-warning">{t('connect.wrongAddress', { baseUrl })}</p>}
       <div className="permission-actions">
@@ -56,7 +61,7 @@ export function GooglePermissions({ missing, returned }: { missing: MissingPermi
       <p className="field-hint">{t('googlePermissions.skipHint')}</p>
       {setDataTypes.isError && <p className="field-error" role="alert">{t('settings.dataTypes.failed')}</p>}
       {isAdmin
-        ? (
+        ? !inApp && (
           <details className="permission-console">
             <summary>{t('googlePermissions.consoleTitle')}</summary>
             <ol className="permission-steps">

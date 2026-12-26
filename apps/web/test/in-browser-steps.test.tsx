@@ -28,7 +28,7 @@ const line = (within: Element) => {
   return found && [found.querySelector('.label')!.textContent, found.querySelector('.copy-value')!.textContent]
 }
 const DEAD = 'a[href^="/oauth"], a[href^="/api"], a[download]'
-const GOOGLE = 'You go to Google in a browser, at this address:'
+const GOOGLE = 'Open this page in a browser to go to Google:'
 
 describe('the row Google in Settings', () => {
   const missing = { dataTypes: ['electrocardiogram'], scopes: ['https://www.googleapis.com/auth/googlehealth.ecg.readonly'] }
@@ -51,13 +51,14 @@ describe('the row Google in Settings', () => {
     const page = await openSettings({ server: without })
     await page.open('Google')
     expect(page.buttons('Google')).toContain('Don\'t sync these')
+    expect(page.body('Google').textContent).not.toMatch(/sends you back here|come back and give permission/)
   })
 
   it('says it in Dutch', async () => {
     as(APP)
     const page = await openSettings({ session: { baseUrl: DOMAIN }, server: status(), lng: 'nl' })
     await page.open('Google')
-    expect(line(page.body('Google'))![0]).toBe('Naar Google ga je in een browser, op dit adres:')
+    expect(line(page.body('Google'))![0]).toBe('Open deze pagina in een browser om naar Google te gaan:')
   })
 
   it('says where an address of the computer itself opens', async () => {
@@ -87,12 +88,16 @@ describe('signing in with Google at setup', () => {
     ['after it', finished({ stored: DOMAIN }), '/setup/google', DOMAIN, `${DOMAIN}/setup/google`],
     ['after Google said no', server('consent', { stored: DOMAIN }), '/setup/google?error=access_denied', DOMAIN, `${DOMAIN}/setup/google?from=setup`],
     ['at another address than the stored one', finished({ stored: DOMAIN }), '/setup/google', LAN, `${DOMAIN}/setup/google`],
+    ['at another address that Google accepts too', finished({ stored: DOMAIN }), '/setup/google', HERE, `${DOMAIN}/setup/google`],
   ])('names the page %s', async (_when, at, path, origin, address) => {
     as(APP)
     const page = await openSetup(at, path, { origin })
     expect(line(page.container)).toEqual([GOOGLE, address])
     expect(page.container.querySelector(DEAD)).toBeNull()
     expect(page.container.querySelector('a[href^="http"]')).toBeNull()
+    // It would read as the address above it, and it saves the one the app is on.
+    expect(page.controls()).not.toContain('Use this address instead')
+    expect(page.text()).not.toContain('sends you back here')
     expect(page.container.querySelector('.connect-warning')).toBeNull()
   })
 
@@ -115,8 +120,8 @@ describe('signing in with Google at setup', () => {
 
 describe('the last backup', () => {
   it.each([
-    ['en', 'Backups', 'You download a backup in a browser, at this address:'],
-    ['nl', 'Back-ups', 'Een back-up download je in een browser, op dit adres:'],
+    ['en', 'Backups', 'Open this page in a browser to download a backup:'],
+    ['nl', 'Back-ups', 'Open deze pagina in een browser om een back-up te downloaden:'],
   ])('names the row in Settings, %s', async (lng, row, text) => {
     as(APP)
     const page = await openSettings({ lng })
@@ -171,7 +176,7 @@ describe('the daily totals', () => {
   it.each([['on a phone', true], ['on a wide screen', false]])('names this page and its period, %s', (_where, phone) => {
     as(APP)
     const page = open({ phone, at: '/activity?range=week&on=2026-08-15&compare=year' })
-    expect(line(page)).toEqual(['You download daily totals in a browser, at this address:',
+    expect(line(page)).toEqual(['Open this page in a browser to download daily totals:',
       `${window.location.origin}/activity?range=week&on=2026-08-15&compare=year&source=all`])
     expect(page.querySelector(DEAD)).toBeNull()
   })
@@ -186,7 +191,7 @@ describe('the daily totals', () => {
 
   it('says it in Dutch', () => {
     as(APP)
-    expect(line(open({ phone: true, at: '/activity', lng: 'nl' }))![0]).toBe('Dagtotalen download je in een browser, op dit adres:')
+    expect(line(open({ phone: true, at: '/activity', lng: 'nl' }))![0]).toBe('Open deze pagina in een browser om dagtotalen te downloaden:')
   })
 
   it.each([['on a phone', true], ['on a wide screen', false]])('has its link in a browser, %s', (_where, phone) => {

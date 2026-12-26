@@ -2133,9 +2133,9 @@
     "wrongAddress": "Google stuurt je na het geven van toestemming terug naar {{baseUrl}}, en dat is niet het adres dat je nu gebruikt, waardoor het geven van toestemming mislukt. Open haelan op {{baseUrl}}, of vraag degene die dit heeft ingesteld om een Tailscale- of proxyadres."
   },
   "inBrowser": {
-    "google": "Naar Google ga je in een browser, op dit adres:",
-    "backup": "Een back-up download je in een browser, op dit adres:",
-    "export": "Dagtotalen download je in een browser, op dit adres:"
+    "google": "Open deze pagina in een browser om naar Google te gaan:",
+    "backup": "Open deze pagina in een browser om een back-up te downloaden:",
+    "export": "Open deze pagina in een browser om dagtotalen te downloaden:"
   },
   "dataTypes": {
     "steps": "Stappen",

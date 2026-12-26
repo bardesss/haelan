@@ -32,6 +32,7 @@ export function GoogleSignIn({ address, storedAccepted, finished, wizard, failed
   const stored = address.stored ?? ''
   const elsewhere = addressMismatch(stored)
   // The app leaves for a browser either way, so it names the stored address whenever that one works.
+  // The page there has the steps, and "this address" on the button below would read as the one named.
   const inBrowser = isInAndroidApp() && (!elsewhere || storedAccepted)
 
   const later = () => run(async () => {
@@ -46,8 +47,12 @@ export function GoogleSignIn({ address, storedAccepted, finished, wizard, failed
 
   return (
     <>
-      <p>{t('setup.signIn.asks')}</p>
-      <div className="card setup-card"><GoogleSignInSteps last={t('setup.signIn.tick')} /></div>
+      {!inBrowser && (
+        <>
+          <p>{t('setup.signIn.asks')}</p>
+          <div className="card setup-card"><GoogleSignInSteps last={t('setup.signIn.tick')} /></div>
+        </>
+      )}
       {elsewhere && !inBrowser && (
         <p className="connect-warning">{storedAccepted ? t('connect.wrongAddress', { baseUrl: stored }) : t('setup.signIn.refused', { stored })}</p>
       )}
@@ -58,7 +63,7 @@ export function GoogleSignIn({ address, storedAccepted, finished, wizard, failed
         {!inBrowser && (!elsewhere
           ? <a className="button button-primary" href={`/oauth/start${query}`}>{t(failed ? 'setup.signIn.again' : 'setup.signIn.go')}</a>
           : storedAccepted && <a className="button button-primary setup-address" href={`${new URL(stored).origin}/setup/google${query}`}>{stored}</a>)}
-        {elsewhere && address.isAdmin && address.registrable && (
+        {elsewhere && !inBrowser && address.isAdmin && address.registrable && (
           <button type="button" className="button" aria-disabled={busy || undefined}
             onClick={() => run(async () => { await saveAddress(window.location.origin, finished); setMoved(true) })}>
             {t('setup.signIn.useAddress')}
