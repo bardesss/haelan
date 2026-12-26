@@ -251,6 +251,7 @@ describe('the tokens on /settings/ai', () => {
     expect(text()).toContain('Revoke this token?')
     expect(globalThis.fetch).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(buttonSaying('Cancel'))
+    expect(buttonSaying('Revoke')!.getAttribute('aria-label')).toBe('Revoke the laptop')
 
     press('Revoke')
     // The assertions below read a plain object captured inside the fetch stub, not rendered text,
