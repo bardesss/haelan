@@ -9,6 +9,14 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.32.0](https://github.com/bardesss/haelan/compare/v2.31.0...v2.32.0) (2026-12-26)
+
+
+### Features
+
+* **android:** sizes and map colours from the tokens ([#751](https://github.com/bardesss/haelan/issues/751)) ([713778e](https://github.com/bardesss/haelan/commit/713778eba96456e3dad1db26c1f8a66786b2597d))
+* **server:** the answers a compact app needs ([#757](https://github.com/bardesss/haelan/issues/757)) ([80df069](https://github.com/bardesss/haelan/commit/80df069eab36f4b53aca5f84dfdf9e2dc40967ac))
+
 ## [2.31.0](https://github.com/bardesss/haelan/compare/v2.30.0...v2.31.0) (2026-12-26)
 
 
