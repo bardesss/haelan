@@ -86,7 +86,6 @@ import com.haelan.android.ui.points
 import com.haelan.android.ui.rememberPartText
 import com.haelan.android.ui.week
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
 
@@ -101,20 +100,13 @@ fun SleepScreen(route: AppRoute, context: PageContext) {
     if (tooOld) return context.website()
     val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
 
-    // The app's own today stands still while the dashboard is on a past day, and before the first
-    // answer there is none, so the page asks too. The later of the two is the person's today.
-    var named by remember { mutableStateOf<String?>(null) }
-    val today = listOfNotNull(context.today, named).maxOrNull()
-    // Once there is a day, only the night's own answer says whether the server is too old.
-    context.Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, if (today == null) leave else ({})) { state ->
-        LaunchedEffect(state.value) { state.value?.let { named = it } }
-        if (today == null) {
-            PageFrame(
-                stringResource(R.string.frame_tab_sleep), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
-            ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
-        }
-    }
-    if (today != null) Sleep(route, context, today, leave)
+    val today = context.today
+    if (today != null) return Sleep(route, context, today, leave)
+    // Before the server has ever said which day it is there is no last night to ask for.
+    if (context.glance.problem == PageState.Problem.ServerTooOld) return leave()
+    PageFrame(
+        stringResource(R.string.frame_tab_sleep), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
+    ) { PageBody(context.glance, refreshOf(context, PageKey.GLANCE), context.zone) {} }
 }
 
 @Composable

@@ -4,6 +4,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
@@ -14,12 +17,14 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,6 +51,9 @@ class SleepTest : ReadTexts() {
     /** What the page asked for, and what it opened. */
     private val asked = CopyOnWriteArrayList<String>()
     private val opened = CopyOnWriteArrayList<AppRoute>()
+
+    /** The day the app was last told is today, which may change under an open page. */
+    private var today by mutableStateOf<String?>(null)
 
     @After
     fun clean() {
@@ -76,6 +84,7 @@ class SleepTest : ReadTexts() {
         language: String = "en",
         fontScale: Float = 1f,
         today: String? = TODAY,
+        glance: PageState<Glance> = PageState(null, null, reachable = true, loading = true, problem = null),
     ) {
         loader?.close()
         asked.clear()
@@ -85,11 +94,13 @@ class SleepTest : ReadTexts() {
         })
         val reads = PageLoader(client, store, owner, System::currentTimeMillis)
         loader = reads
-        val context = PageContext(
+        this.today = today
+        fun context(today: String?, glance: PageState<Glance>) = PageContext(
             loader = reads, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            glance = glance,
         )
-        show(language, fontScale) { Framed(route, context) }
+        show(language, fontScale) { Framed(route, context(this.today, glance)) }
     }
 
     @Composable
@@ -110,36 +121,30 @@ class SleepTest : ReadTexts() {
     private fun press(text: String) = assertTrue(reach(text) { button(text) }.performAction(AccessibilityAction.ACTION_CLICK.id))
 
     @Test
-    fun theLastNightIsAskedByTheGlancesDate() {
-        sleep(server("glance" to """{"today":"$TODAY"}""", "night/$TODAY" to night), today = null)
+    fun theLastNightIsAskedByTheServersDate() {
+        sleep(full, today = null)
+        await("the page without a day") { find("Sleep") }
+        today = TODAY
         await("last night") { find("Last night") }
         assertEquals(listOf("night/$TODAY"), asked.filter { it.startsWith("night/") })
     }
 
     @Test
-    fun theLastNightIsNotYesterdaysWhenTheAppStillThinksItIs() {
-        sleep(server("glance" to """{"today":"$TODAY"}""", "night/$TODAY" to night), today = YESTERDAY)
+    fun aPageLeftOpenGoesOnToTheNewNight() {
+        sleep(full, today = YESTERDAY)
+        await("a night nobody slept") { find("No night recorded") }
+        today = TODAY
         await("last night") { find("Last night") }
-        await("its figures") { find("7h\u00A050m") }
+        assertNotNull(find("7h\u00A050m"))
     }
 
     @Test
     fun aNightOpenedByItsDateStaysThatNight() {
-        val before = night.replaceFirst(TODAY, YESTERDAY)
-        val pages = server("glance" to """{"today":"$TODAY"}""", "night/$YESTERDAY" to before, "night/$TODAY" to night)
+        val pages = server("night/$YESTERDAY" to night.replaceFirst(TODAY, YESTERDAY), "night/$TODAY" to night)
         sleep(pages, AppRoute.Day(AppTab.SLEEP, Span.DAY, YESTERDAY), today = YESTERDAY)
-        // By its date once the glance has said that the night is not the last one.
-        await("the night that was opened") { find("Wed, Aug 19") }
-        assertNull(find("Last night"))
-    }
-
-    @Test
-    fun theNightStaysWhenOnlyTheGlanceIsNotFound() {
-        sleep({ path -> if (path == "glance") refused("not_found") else full(path) })
-        await("last night") { find("Last night") }
-        await("the glance") { "glance".takeIf { it in asked } }
-        instrumentation.waitForIdleSync()
-        assertNotNull("the page is still there", find("Last night"))
+        await("the night") { find("Last night") }
+        today = TODAY
+        await("the same night, by its date") { find("Wed, Aug 19") }
     }
 
     @Test
@@ -230,6 +235,10 @@ class SleepTest : ReadTexts() {
         sleep({ refused("not_found") })
         await("the website's page") { find("The website's page") }
         assertNull("without a second title", find("30 days"))
+        gone()
+
+        sleep(full, today = null, glance = PageState(null, null, reachable = true, loading = false, problem = PageState.Problem.ServerTooOld))
+        await("the website's page without a day") { find("The website's page") }
     }
 
     @Test
