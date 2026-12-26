@@ -74,10 +74,13 @@ class LargeLettersTest : DrawnScreen() {
         )
     }
 
-    /** A finished day without a night: recovery has the page's width and its strip, no score, and no resting heart rate. */
+    /** A finished day above its usual, without a night: recovery has the page's width and its strip, no score, and no resting heart rate. */
     private val past: Glance = previewGlance.copy(
         sleep = null,
         finished = true,
+        day = previewGlance.day.copy(
+            steps = previewGlance.day.steps.copy(value = 12345.0, partial = false, standing = GlanceStanding.ABOVE, judged = GlanceJudgement.BETTER),
+        ),
         recovery = previewGlance.recovery.copy(
             index = previewGlance.recovery.index.copy(value = null, strip = previewGlance.day.steps.strip.map { it.copy(value = it.value?.div(200)) }),
             band = null,

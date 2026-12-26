@@ -57,6 +57,7 @@ internal fun TodayCard(
     val colors = LocalGlanceColors.current
     val noReading = stringResource(if (finished) R.string.glance_no_reading_finished else R.string.glance_no_reading)
     val title = stringResource(if (finished) R.string.glance_today_that_day else R.string.glance_today_title)
+    val line = words.todayLine(day, finished)
     DashCard(
         title = title,
         subtitle = if (finished) GlanceFormat.longDate(today, text.locale) else stringResource(R.string.glance_today_subtitle),
@@ -84,7 +85,7 @@ internal fun TodayCard(
                     )
                 }
             }
-            words.todayLine(day, finished)?.let { line -> TodayLineText(line) }
+            line?.let { TodayLineText(it) }
         }
         if (showsStrip(day.steps.strip)) {
             val strip = words.stripText(StripKind.STEPS, day.steps, finished)
@@ -96,7 +97,8 @@ internal fun TodayCard(
                     current = today,
                     formatValue = { words.value(it, day.steps.metric) },
                     label = strip.label,
-                    description = strip.description,
+                    // Printed above already, so a screen reader is not read the same sentence twice.
+                    description = if (line is TodayLine.Usual) strip.caption else strip.description,
                     openLabel = { Strings.fill(openNamed, mapOf("date" to GlanceFormat.longDate(it, text.locale))) },
                     onOpenDay = onOpenDay,
                 )
@@ -119,24 +121,21 @@ internal fun TodayCard(
     }
 }
 
-/** The line under the two figures: a finished day's word in its verdict's colour, or the pace's, green when ahead, then its usual. */
+/** The line under the two figures: the pace's word, green when ahead, then its usual; or the usual line, a verdict in its colour. */
 @Composable
 private fun TodayLineText(line: TodayLine) {
     val colors = LocalGlanceColors.current
-    val (word, rest, tone) = when (line) {
-        is TodayLine.Verdict -> Triple(line.word, line.range, line.tone)
-        is TodayLine.Pace -> Triple(line.word, line.usualBy, VerdictTone.BETTER.takeIf { line.standing == PaceStanding.AHEAD })
-        is TodayLine.Usual -> Triple(null, line.text, null)
-    }
     Text(
         buildAnnotatedString {
-            if (word != null) {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = tone?.let(colors::of) ?: colors.textPrimary)) {
-                    append(word)
+            when (line) {
+                is TodayLine.Pace -> {
+                    val word = if (line.standing == PaceStanding.AHEAD) colors.of(VerdictTone.BETTER) else colors.textPrimary
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = word)) { append(line.word) }
+                    append(" · ")
+                    withStyle(SpanStyle(color = colors.textMuted)) { append(line.usualBy) }
                 }
-                append(" · ")
+                is TodayLine.Usual -> withStyle(SpanStyle(color = line.tone?.let(colors::of) ?: colors.textMuted)) { append(line.text) }
             }
-            withStyle(SpanStyle(color = colors.textMuted)) { append(rest) }
         },
         style = MaterialTheme.typography.bodyMedium,
     )
