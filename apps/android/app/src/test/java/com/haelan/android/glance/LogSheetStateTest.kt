@@ -89,6 +89,15 @@ class LogSheetStateTest {
         assertEquals("Slept badly.", again.noteText)
     }
 
+    @Test
+    fun `a save that failed is not mentioned once a later one has the note`() {
+        val (first, one) = sheet.noteTyped("A").commitNote()
+        val (second, two) = first.noteTyped("B").commitNote()
+        assertNull(second.noteSettled().noteFailed(one!!, problem("x")).noteProblem)
+        assertEquals("more typed since", problem("x"), second.noteTyped("C").noteFailed(one, problem("x")).noteProblem)
+        assertEquals("the later one fails too", problem("y"), second.noteFailed(one, problem("x")).noteFailed(two!!, problem("y")).noteProblem)
+    }
+
     // Chips.
 
     @Test

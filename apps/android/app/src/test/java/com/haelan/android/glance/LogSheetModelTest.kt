@@ -103,6 +103,76 @@ class LogSheetModelTest {
     }
 
     @Test
+    fun `a glance that is not from just now is drawn, and read again`() {
+        val queue = QueueDispatcher()
+        val held = model(queue)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "From the website"))
+        held.open(today, glanceLog, fresh = false)
+        assertEquals("Slept badly.", held.state.value?.noteText)
+        assertEquals(false, held.state.value?.confirmed)
+        queue.runFirst()
+        assertEquals("From the website", held.state.value?.noteText)
+    }
+
+    @Test
+    fun `today opened without an answer of the glance is read, also when an old glance let the kept day go`() {
+        model.open(today, glanceLog)
+        model.dismiss()
+        model.glanceArrived(today, glanceLog)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "From the website"))
+        model.openOn(today, today)
+        assertEquals("From the website", sheet?.noteText)
+    }
+
+    @Test
+    fun `only the newest read of a day counts`() {
+        val queue = QueueDispatcher()
+        val held = model(queue)
+        held.open(today, glanceLog, fresh = false)
+        held.dismiss()
+        held.open(today, glanceLog, fresh = false)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "Older"))
+        queue.runFirst()
+        assertEquals("the first read says nothing any more", false, held.state.value?.confirmed)
+        assertEquals("Slept badly.", held.state.value?.noteText)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "Newer"))
+        queue.runFirst()
+        assertEquals("Newer", held.state.value?.noteText)
+        assertEquals(true, held.state.value?.confirmed)
+    }
+
+    @Test
+    fun `a slow read says nothing over a glance answered after it`() {
+        val queue = QueueDispatcher()
+        val held = model(queue)
+        held.open(today, glanceLog, fresh = false)
+        held.dismiss()
+        held.glanceArrived(today, glanceLog)
+        val newer = glanceLog.copy(note = "Newer")
+        held.open(today, newer)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "Older"))
+        while (queue.tasks.isNotEmpty()) queue.runFirst()
+        assertEquals(newer, held.state.value?.log)
+    }
+
+    @Test
+    fun `a read waits for the chips saved on another day`() {
+        val queue = QueueDispatcher()
+        val held = model(queue)
+        held.open(today, glanceLog)
+        held.step("2026-09-26")
+        queue.runFirst()
+        held.startEdit()
+        held.addSuggestion("caffeine")
+        held.saveEdit()
+        held.step(today)
+        queue.runLast()
+        assertEquals("today is not asked for yet", listOf("day 2026-09-26"), calls.sent)
+        while (queue.tasks.isNotEmpty()) queue.runFirst()
+        assertEquals(listOf("day 2026-09-26", "presets travel,caffeine", "day 2026-09-27"), calls.sent)
+    }
+
+    @Test
     fun `a day that could not be read again says why, and its note waits for the retry`() {
         model.open(today, glanceLog)
         model.dismiss()
@@ -115,6 +185,7 @@ class LogSheetModelTest {
         assertEquals(listOf("day 2026-09-27"), calls.sent)
         model.open(today, glanceLog)
         calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "From the website"))
+        calls.onDay = { assertNull("no reason, and no second retry, while it is asked", sheet?.loadProblem) }
         model.retryLoad()
         assertNull(sheet?.loadProblem)
         assertEquals("From the website", sheet?.noteText)
@@ -197,7 +268,7 @@ class LogSheetModelTest {
     }
 
     @Test
-    fun `a note save failing after the sheet closed puts the old note back for the next opening`() {
+    fun `a note save failing after the sheet closed is there again at the next opening, with its reason`() {
         val queue = QueueDispatcher()
         val held = model(queue)
         calls.noteAnswer = Answer.Unreachable(RuntimeException("down"))
@@ -209,7 +280,15 @@ class LogSheetModelTest {
         held.dismiss()
         queue.runFirst()
         held.open(today, glanceLog)
-        assertEquals("Slept badly.", held.state.value?.noteText)
+        assertEquals("Birthday", held.state.value?.noteText)
+        assertEquals("Slept badly.", held.state.value?.noteSaved)
+        assertEquals(SheetProblem.Unreachable, held.state.value?.noteProblem)
+        // A glance that says the same as the last read is no reason to let this one go.
+        held.dismiss()
+        while (queue.tasks.isNotEmpty()) queue.runFirst()
+        held.glanceArrived(today, glanceLog.copy(note = null))
+        held.open(today, glanceLog.copy(note = null))
+        assertEquals("Birthday", held.state.value?.noteText)
         assertEquals(0, refreshed)
     }
 
@@ -250,6 +329,7 @@ class LogSheetModelTest {
         model.step("2026-09-26")
         // The refresh after the save arrives while the sheet is on the day before.
         model.glanceArrived(today, glanceLog.copy(note = "Birthday"))
+        calls.dayAnswer = Answer.Unreachable(RuntimeException("down"))
         model.step(today)
         assertEquals("Birthday", sheet?.noteText)
         assertEquals("Birthday", sheet?.log?.note)
@@ -310,6 +390,7 @@ class LogSheetModelTest {
         model.startEdit()
         model.addSuggestion("caffeine")
         model.saveEdit()
+        calls.dayAnswer = Answer.Unreachable(RuntimeException("down"))
         model.step(today)
         assertEquals(listOf("travel", "caffeine"), sheet?.log?.presets)
     }

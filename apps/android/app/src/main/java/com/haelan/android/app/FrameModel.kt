@@ -69,6 +69,9 @@ private val MORE = PageKey("more")
 /** How long a sync, which finishes one kind of data after another, is let settle before asking again. */
 private const val SYNC_SETTLE_MS = 2_000L
 
+/** How old the dashboard's answer may be for the log sheet to take its note as the one of now. */
+private const val JUST_NOW_MS = 60_000L
+
 /** How long past midnight the new day is asked for: a server's clock may be a little behind the phone's. */
 private const val MIDNIGHT_MARGIN_MS = 5_000L
 
@@ -227,10 +230,14 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
 
     /** Opens the log sheet for [day], or for today. */
     fun openLog(day: String?) {
-        val answered = answeredToday(glance.value, System.currentTimeMillis(), zone.value)
+        val now = System.currentTimeMillis()
+        val state = glance.value
+        val answered = answeredToday(state, now, zone.value)
         val today = answered?.today ?: LocalDate.now(zone.value).toString()
         val known = answered?.log
-        if (known != null && (day == null || day == today)) log.open(today, known) else log.openOn(day ?: today, today)
+        if (known != null && (day == null || day == today)) {
+            log.open(today, known, fresh = state.fetchedAtMs?.let { now - it in 0..JUST_NOW_MS } == true)
+        } else log.openOn(day ?: today, today)
     }
 
     private fun arrived(state: PageState<Glance>) {

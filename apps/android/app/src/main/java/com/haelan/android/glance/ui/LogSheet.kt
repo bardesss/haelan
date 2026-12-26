@@ -200,9 +200,11 @@ private fun LogBody(state: LogSheetState, words: LogWords, actions: LogSheetActi
 
     SectionLabel(stringResource(R.string.log_panel_note_label))
     NoteField(state, actions)
-    state.noteProblem?.let { ProblemLine(words.problem(it)) }
-    if (!state.confirmed) state.loadProblem?.let {
-        ProblemLine(words.problem(it))
+    val unread = state.loadProblem.takeUnless { state.confirmed }
+    // One line when both failed for the same reason.
+    state.noteProblem?.takeIf { it != unread }?.let { ProblemLine(words.problem(it)) }
+    if (unread != null) {
+        ProblemLine(words.problem(unread))
         TextButton(onClick = actions::retryLoad) { Text(stringResource(R.string.shell_error_retry)) }
     }
 }

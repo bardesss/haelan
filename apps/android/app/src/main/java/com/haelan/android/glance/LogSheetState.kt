@@ -158,9 +158,14 @@ data class LogSheetState(
      */
     fun caughtUpWith(glanceLog: DayLog): Boolean = inFlight == 0 && log?.note == glanceLog.note
 
-    /** Reopened on a day it was on before: the log and anything in flight stay, the rest starts over. */
-    fun reopened(): LogSheetState =
-        copy(loadProblem = null, moodProblem = null, undo = null, chipsProblem = null, noteText = noteSaved, noteProblem = null, edit = null)
+    /**
+     * Reopened on a day it was on before: the log and anything in flight stay, the rest starts over.
+     * A note that could not be saved stays too, with its reason: it is nowhere else.
+     */
+    fun reopened(): LogSheetState = copy(
+        loadProblem = null, moodProblem = null, undo = null, chipsProblem = null, edit = null,
+        noteText = if (noteProblem == null) noteSaved else noteText,
+    )
 
     // Loading a stepped day.
 
@@ -258,14 +263,15 @@ data class LogSheetState(
 
     /**
      * A save refused: the note it replaced goes back, in the log and as the saved text, unless a
-     * later save has moved on since, whose own answer is still to come.
+     * later save has moved on since. That one has its own answer, so nothing is said of this one then.
      */
     fun noteFailed(save: NoteSave, problem: SheetProblem): LogSheetState {
         val current = noteSaved == save.body
+        val held = if (current) save.previous else noteSaved
         return copy(
-            noteSaved = if (current) save.previous else noteSaved,
+            noteSaved = held,
             log = if (current) log?.copy(note = noteOf(save.previous)) else log,
-            noteProblem = problem,
+            noteProblem = if (unchanged(noteText, held)) noteProblem else problem,
             inFlight = inFlight - 1,
         )
     }
