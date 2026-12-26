@@ -1,7 +1,9 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
-import { SourceAliasStore, nameFor, MAX_ALIAS_LENGTH } from '../src/store/sourceAliases.ts'
+import { SourceAliasStore, nameFor, listedNamesOf, MAX_ALIAS_LENGTH } from '../src/store/sourceAliases.ts'
+import { SourceGroupStore } from '../src/store/sourceGroups.ts'
+import { PersonQuery } from '../src/query/personQuery.ts'
 import { getSource } from '../src/store/sources.ts'
 import { ConfigError } from '../src/errors.ts'
 import { sources } from '../src/db/schema/index.ts'
@@ -51,6 +53,49 @@ describe('listNamed', () => {
 
   it('does not leak another person\'s sources', () => {
     expect(store.listNamed('p1').map((s) => s.id)).not.toContain('theirs')
+  })
+})
+
+describe('listedNamesOf', () => {
+  const phone = (code: string, createdAtMs: number) => ({
+    id: `hc-${code}`, personId: 'p1', externalId: `HEALTH_CONNECT:com.android.healthconnect.phone.${code}`,
+    displayName: `com.android.healthconnect.phone.${code}`, kind: 'app' as const, createdAtMs,
+  })
+  const day = 86_400_000
+  const named = () => {
+    test.db.insert(sources).values([phone('0a1b', 5 * day), phone('1b2c', 9 * day), phone('2c3d', 9 * day)]).run()
+    new SourceGroupStore(test.db).setName({ personId: 'p1', sourceId: 'hc-0a1b', name: 'My phone', nowMs: 1 })
+    return store.listNamed('p1')
+  }
+
+  it('says of each source that would read the same which one it is, and nothing of the others', () => {
+    const names = listedNamesOf(named())
+    expect(['hc-0a1b', 'hc-1b2c', 'hc-2c3d', 'watch'].map((id) => names.get(id))).toEqual([
+      'My phone (Health Connect, since 6 Jan 1970)',
+      'My phone (Health Connect, since 10 Jan 1970, hc-1)',
+      'My phone (Health Connect, since 10 Jan 1970, hc-2)',
+      'Pixel Watch 4',
+    ])
+  })
+
+  it('leaves a source the plain name of its device when no other is listed with it', () => {
+    expect([...listedNamesOf(named().filter((source) => ['hc-0a1b', 'watch'].includes(source.id))).values()]).toEqual(['Pixel Watch 4', 'My phone'])
+  })
+
+  it('puts no brackets inside the brackets', () => {
+    test.db.insert(sources).values([
+      { id: 'big', personId: 'p1', externalId: 'HEALTH_CONNECT:Pixel Watch 4 (45mm)', displayName: 'Pixel Watch 4 (45mm)', kind: 'device', createdAtMs: 40 },
+    ]).run()
+    new SourceGroupStore(test.db).setName({ personId: 'p1', sourceId: 'big', name: 'My watch', nowMs: 1 })
+    const names = listedNamesOf(store.listNamed('p1'))
+    expect([names.get('watch'), names.get('big')]).toEqual(['My watch (Pixel Watch 4)', 'My watch (Pixel Watch 4, 45mm)'])
+  })
+
+  it('is what an agent is told', () => {
+    named()
+    const { sources: told } = new PersonQuery(test.db, 'p1').describe()
+    expect(new Set(told.map((source) => source.name)).size).toBe(told.length)
+    expect(told.find((source) => source.id === 'hc-0a1b')!.name).toBe('My phone (Health Connect, since 6 Jan 1970)')
   })
 })
 

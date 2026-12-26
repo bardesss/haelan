@@ -51,6 +51,16 @@ function recordedStart({ startMs, startOffsetMinutes = 0, localDate }: Overridde
     .toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 }
 
+/** The source of a row about one reading. One whose key cannot be read is said to be so in its own row. */
+function sampleSource(item: StoredOverride): string[] {
+  if (item.scope !== 'sample') return []
+  try {
+    return [parseSampleTarget(item.targetKey).source]
+  } catch {
+    return []
+  }
+}
+
 /**
  * The one place all three scopes are read back, whether a page of this app wrote the row or another
  * caller of `POST /overrides` did. The branch on `item.scope` below is not optional: a day_metric
@@ -63,7 +73,7 @@ function recordedStart({ startMs, startOffsetMinutes = 0, localDate }: Overridde
  * locally and turned into an honest "could not be read" cell, not a blank row and not the raw
  * JSON the key is actually stored as.
  */
-function targetInfo(t: Translate, language: string, item: StoredOverride, names: SourceNames): TargetInfo {
+function targetInfo(t: Translate, language: string, item: StoredOverride, names: Pick<SourceNames, 'isPending' | 'nameOf'>): TargetInfo {
   try {
     if (item.scope === 'day_metric') {
       const { localDate, metric } = parseDayMetricTarget(item.targetKey)
@@ -168,6 +178,7 @@ export function OverrideList() {
   const names = useSourceNames()
   const removeOverride = useRemoveOverride()
   const items = query.data?.items ?? []
+  const listed = { isPending: names.isPending, nameOf: names.namesOf(items.flatMap(sampleSource)) }
   const removedNotApplied = removeOverride.data?.applied === false
 
   return (
@@ -194,7 +205,7 @@ export function OverrideList() {
             </thead>
             <tbody role="rowgroup">
               {items.map((item) => {
-                const info = targetInfo(t, i18n.language, item, names)
+                const info = targetInfo(t, i18n.language, item, listed)
                 const date = dateText(t, info)
                 const scope = t(`settings.overrides.scope.${item.scope}`)
                 const removing = removeOverride.isPending && removeOverride.variables?.overrideId === item.id

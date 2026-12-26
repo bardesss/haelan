@@ -72,12 +72,14 @@ export class SourceGroupStore {
     const rows = this.list(personId, named)
     const row = rows.find((one) => one.sourceIds.includes(sourceId))!
     const carriers = named.filter((source) => ownAlias(source) === name).map((source) => source.id)
-    if (rows.some((one) => one !== row && (one.alias === name || one.sourceIds.some((id) => carriers.includes(id))))) {
+    // Not those of the rows joined into another: a name is never refused for a row nobody can see.
+    if (rows.some((one) => one !== row && (one.alias === name || one.ownIds.some((id) => carriers.includes(id))))) {
       throw new ConfigError(`'${name}' is already the name of another source`)
     }
     const replaced = this.decisions(personId).names.has(row.key) ? undefined : carrierOf(row, named)
     this.#db.transaction((tx) => {
-      clearAliases(tx, personId, replaced === undefined ? carriers : [...carriers, replaced])
+      const inRow = carriers.filter((id) => row.sourceIds.includes(id))
+      clearAliases(tx, personId, replaced === undefined ? inRow : [...inRow, replaced])
       writeName(tx, personId, row.key, name, nowMs)
     })
   }
@@ -134,6 +136,7 @@ export class SourceGroupStore {
       }
       tx.insert(sourceUngrouped).values({ personId, sourceId, updatedAtMs: nowMs }).onConflictDoNothing().run()
     })
+    this.#giveUpTakenName(personId, sourceId)
   }
 
   /** Back into the group its name puts it in, with the rows that were joined into it since. */
@@ -150,6 +153,7 @@ export class SourceGroupStore {
       dropJoins(tx, personId, root === alone ? [alone, home] : [alone])
       moveJoins(tx, personId, alone, root === alone ? home : root)
     })
+    this.#giveUpTakenName(personId, sourceId)
   }
 
   /**
@@ -187,7 +191,23 @@ export class SourceGroupStore {
   /** Undoes the join that brought this source where it is, for every source that came with it. */
   unjoin(input: { personId: string, sourceId: string }): void {
     const source = getSource(this.#db, input.personId, input.sourceId)
-    if (source) dropJoins(this.#db, input.personId, [homeKeyOf(source, this.takenOut(input.personId))])
+    if (!source) return
+    dropJoins(this.#db, input.personId, [homeKeyOf(source, this.takenOut(input.personId))])
+    this.#giveUpTakenName(input.personId, input.sourceId)
+  }
+
+  /**
+   * The row this source came to can have a name from before, which another row was given while nobody
+   * saw it (`setName` compares with the rows on the page). The other row keeps it.
+   */
+  #giveUpTakenName(personId: string, sourceId: string): void {
+    for (;;) {
+      const rows = this.list(personId)
+      const row = rows.find((one) => one.sourceIds.includes(sourceId))
+      if (!row || row.alias === null || !rows.some((one) => one !== row && one.alias === row.alias)) return
+      // More than once: under the name of the row there can be an older one, of one of its sources.
+      this.clearName({ personId, sourceId })
+    }
   }
 
   /**

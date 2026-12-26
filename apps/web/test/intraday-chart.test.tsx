@@ -321,6 +321,27 @@ describe('source names in the intraday heart rate chart', () => {
     expect(series.map((s) => s.stack)).toEqual(['range-src-hex-id', 'range-src-hex-id', undefined])
   })
 
+  // Two sources of one phone, which has one name. The rest of the household's sources do not count.
+  const phone = (id: string, since: string): NamedSource => ({
+    ...namedSource(), id, displayName: `com.android.healthconnect.phone.${id}`, kind: 'app', alias: 'My phone', name: 'My phone',
+    deviceName: 'My phone', defaultName: { key: 'healthConnectPhone', since, tag: null },
+  })
+  const point = (sourceId: string, utcMs = 0) => ({ utcMs, sourceId, min: 50, mean: 60, max: 70, n: 1, excluded: false })
+  const phones = [phone('a1', '2020-08-07'), phone('b2', '2021-05-12')]
+  const lines = (option: EChartsOption) => (option.series as { name: string }[]).map((s) => s.name).filter((name) => !/ (min|range)$/.test(name))
+
+  it('says which source of one device a line is, when two are drawn', () => {
+    const option = optionForPoints([point('a1'), point('b2')], phones)
+    expect(lines(option)).toEqual(['My phone (Health Connect, since Aug 7, 2020)', 'My phone (Health Connect, since May 12, 2021)'])
+    const formatter = (option.tooltip as { formatter: (p: unknown) => string }).formatter
+    expect(formatter([{ seriesIndex: 5, dataIndex: 0 }])).toContain('My phone (Health Connect, since May 12, 2021)')
+    expect(container!.querySelector('table')!.textContent).toContain('My phone (Health Connect, since Aug 7, 2020)')
+  })
+
+  it('keeps the plain name of the device when one of its sources is drawn', () => {
+    expect(lines(optionForPoints([point('a1'), point('src-hex-id')], [...phones, namedSource()]))).toEqual(['My phone', 'My watch'])
+  })
+
   it('falls back to the id when no names are loaded', () => {
     const option = optionForPoints(
       [{ utcMs: 0, sourceId: 'src-hex-id', min: 50, mean: 60, max: 70, n: 1, excluded: false }],

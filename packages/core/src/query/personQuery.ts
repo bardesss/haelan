@@ -12,7 +12,7 @@ import { EXERCISE_TYPES } from '../api/enums.ts'
 import { MERGED_SOURCE, PROVIDER_SOURCE, ZONE_FORMULA_BASIS } from '../derive/rollup.ts'
 import type { SampleLike } from '../derive/rollup.ts'
 import { metricSpec } from '../derive/metrics.ts'
-import { namedSourcesOf } from '../store/sourceAliases.ts'
+import { listedNamesOf, namedSourcesOf } from '../store/sourceAliases.ts'
 import { effectiveTimezone } from '../store/people.ts'
 import { ConfigError } from '../errors.ts'
 import { baselinesOver, baselineWindow, BASELINE_WINDOW_DAYS } from './baseline.ts'
@@ -1275,6 +1275,8 @@ export class PersonQuery {
     // on the person's other sources and a second copy of that rule here would drift from it.
     const rows = namedSourcesOf(this.#db, this.#personId, person.timezone)
 
+    const names = listedNamesOf(rows)
+
     // Only when asked. The staleness read scans this person's daily rows, and describe() is the
     // cheap "who am I bound to" call every agent session opens with.
     const activity = input.today === undefined
@@ -1288,7 +1290,7 @@ export class PersonQuery {
       timezone: person.timezone,
       sources: rows.map((row) => ({
         id: row.id,
-        name: row.name,
+        name: names.get(row.id)!,
         kind: row.kind,
         // null for a source with no daily rows as well as for a call that asked for none: an
         // agent is told "not known" rather than handed a guess either way.

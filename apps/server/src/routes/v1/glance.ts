@@ -6,7 +6,7 @@ import {
 import type {
   Glance, GlanceCalendar, GlanceStepsPace, GlanceWeekFigure, RawCalendarDay, WorthNoting,
 } from '@haelan/core'
-import { personQueryOf, roundBand, roundFigure, roundMetricValue, roundMetricValueOrNull, ROUNDED_AS, sendHashed } from './shared.ts'
+import { personQueryOf, roundBand, roundFigure, roundMetricValue, roundMetricValueOrNull, ROUNDED_AS, sendHashed, sourceNamer } from './shared.ts'
 
 interface PersonParams { personId: string }
 
@@ -136,8 +136,7 @@ export function registerGlanceRoutes(app: FastifyInstance): void {
     // a default name's first-seen date is a fact about the archive, not about where they are now.
     const tz = person === null ? 'UTC' : effectiveTimezone(person)
     const today = localDateInZone(nowMs, tz)
-    const names = new Map(app.haelan.instance.sourceAliases.listNamed(personId, person?.timezone).map((s) => [s.id, s.name]))
-    const nameOf = (id: string) => names.get(id) ?? id
+    const nameOf = sourceNamer(app, personId, person?.timezone)
     const q = personQueryOf(request)
 
     const dayParam = request.query.day

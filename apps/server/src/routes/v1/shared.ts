@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
-  ConfigError, effectiveTimezone, FIGURE_METRIC_ALIAS, figureDirection, judge, localDateInZone, MAX_RANGE_DAYS,
+  ConfigError, effectiveTimezone, FIGURE_METRIC_ALIAS, figureDirection, judge, listedNamesOf, localDateInZone, MAX_RANGE_DAYS,
   PersonQuery, requireBoundedSpan, roundMetricValue, requireDate, standingOf,
 } from '@haelan/core'
 import type { GlanceBaseline, GlanceFigure, GlanceStanding, PageFigure, SeriesResult, WorkoutFigure } from '@haelan/core'
@@ -338,8 +338,14 @@ export function personAndToday(app: FastifyInstance, personId: string) {
   if (person === null) throw new ConfigError(`no person '${personId}'`)
   const nowMs = app.haelan.now()
   const today = localDateInZone(nowMs, effectiveTimezone(person))
-  const names = new Map(app.haelan.instance.sourceAliases.listNamed(personId, person.timezone).map((s) => [s.id, s.name]))
-  return { person, nowMs, today, nameOf: (id: string) => names.get(id) ?? id }
+  return { person, nowMs, today, nameOf: sourceNamer(app, personId, person.timezone) }
+}
+
+/** What a payload calls a source: its name, or with `among` the one it has in that list (listedNamesOf). */
+export function sourceNamer(app: FastifyInstance, personId: string, timezone?: string) {
+  const named = app.haelan.instance.sourceAliases.listNamed(personId, timezone)
+  return (id: string, among: readonly string[] = [id]): string =>
+    listedNamesOf(named.filter((source) => among.includes(source.id))).get(id) ?? id
 }
 
 // Moved to core beside hrvDeviationSeries, so the MCP tool rounds a stretch day the way the routes do.

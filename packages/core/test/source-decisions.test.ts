@@ -111,6 +111,56 @@ describe('the name of a device', () => {
   })
 })
 
+describe('a name that a hidden row has too', () => {
+  it('can be given, and is not that of the row that comes loose', () => {
+    name(CLOCK, 'Mine')
+    join(CLOCK, SCALE)
+    name(SCALE, 'Mine')
+    undo(CLOCK)
+    expect([row(SCALE).name, row(CLOCK).name]).toEqual(['Mine', 'Clock'])
+    // For good: it does not come back when the other row is called something else.
+    name(SCALE, 'Yours')
+    expect(row(CLOCK).name).toBe('Clock')
+  })
+
+  it('can be given when the hidden one is from before a name was the device\'s', () => {
+    oldName(CLOCK, 'Mine')
+    join(CLOCK, SCALE)
+    name(WATCH, 'Mine')
+    expect(row(WATCH).name).toBe('Mine')
+    undo(CLOCK)
+    expect([row(WATCH).name, row(CLOCK).name, row(SCALE).name]).toEqual(['Mine', 'Clock', 'Scale'])
+  })
+
+  it('comes back with the row as long as no other row shows it', () => {
+    name(CLOCK, 'Mine')
+    join(CLOCK, SCALE)
+    name(SCALE, 'Mine')
+    name(SCALE, 'Yours')
+    undo(CLOCK)
+    expect([row(SCALE).name, row(CLOCK).name]).toEqual(['Yours', 'Mine'])
+  })
+
+  it('is not that of a source either that is taken out a second time', () => {
+    takeOut(COPY)
+    name(COPY, 'Mine')
+    putBack(COPY)
+    name(CLOCK, 'Mine')
+    takeOut(COPY)
+    expect(row(CLOCK).name).toBe('Mine')
+    expect(row(COPY)).toMatchObject({ alias: null, sourceIds: [id(COPY)] })
+  })
+
+  it('nor that of a device that a source is put back into after all were taken out', () => {
+    name(WATCH, 'Mine')
+    takeOut(WATCH)
+    takeOut(COPY)
+    name(CLOCK, 'Mine')
+    putBack(WATCH)
+    expect([row(CLOCK).name, row(WATCH).name]).toEqual(['Mine', 'Pixel Watch 4'])
+  })
+})
+
 describe('joining two rows', () => {
   it('keeps the name and the place of the row it is done in, and undoing it brings the other back', () => {
     name(CLOCK, 'My clock')

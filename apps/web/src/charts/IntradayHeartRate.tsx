@@ -291,7 +291,7 @@ export function IntradayHeartRate({
 }: Props) {
   const { t, i18n } = useTranslation()
   const session = useSession()
-  const { nameOf } = useSourceNames()
+  const { namesOf } = useSourceNames()
   // UTC while /api/auth/me is still pending (this component's first render, always, since the
   // session query starts unresolved) or has failed, rather than throwing: every point already has
   // a real instant regardless of whether the reader's own zone is known yet, and UTC is a real,
@@ -328,6 +328,7 @@ export function IntradayHeartRate({
   const unit = unitKey ? t(unitKey) : ''
 
   const series = useMemo(() => seriesBySource(points), [points])
+  const nameOf = useMemo(() => namesOf(series.map((s) => s.sourceId)), [namesOf, series])
 
   /**
    * Keyed by the series index of each source's mean line, not by its name.

@@ -2,7 +2,7 @@ import BetterSqlite3 from 'better-sqlite3'
 import { existsSync, rmSync } from 'node:fs'
 import type { DbOrTx } from '../db/open.ts'
 import { ConfigError } from '../errors.ts'
-import { namedSourcesOf } from '../store/sourceAliases.ts'
+import { listedNamesOf, namedSourcesOf } from '../store/sourceAliases.ts'
 
 /**
  * The tables an agent's SQL can see, and the only ones.
@@ -127,10 +127,11 @@ export function writeProjection(db: DbOrTx, personId: string, destPath: string):
           AND json_extract(o.target_key, '$.localDate') = d.local_date
           AND json_extract(o.target_key, '$.metric') = d.metric))`).run(personId)
       const named = namedSourcesOf(db, personId)
+      const names = listedNamesOf(named)
       const insertSource = out.prepare('INSERT INTO sources VALUES (?, ?, ?, ?)')
       for (const source of named) {
         const isShared = named.some((other) => other.id !== source.id && other.displayName === source.displayName)
-        insertSource.run(source.id, isShared ? source.name : source.displayName, source.kind, source.createdAtMs)
+        insertSource.run(source.id, isShared ? names.get(source.id) : source.displayName, source.kind, source.createdAtMs)
       }
       // Joined to this file's own `sources`, which holds this person's rows only, rather than to
       // the live table: `sessions.source_id` is a foreign key into `sources.id`, which is a global

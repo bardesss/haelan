@@ -10,7 +10,7 @@ import { useTranslation } from '../i18n/index.js'
 import { formatShortDate } from '../format.js'
 import type { Translate } from '../format.js'
 import { localToday } from '../controls/range.js'
-import { deviceSourceId } from '@haelan/core/source-groups'
+import { deviceSourceId, namesApart } from '@haelan/core/source-groups'
 
 // Mirrors NamedSource in packages/core/src/store/sourceAliases.ts, which the route sends whole,
 // the same choice useSyncStatus.ts makes for its own response type and for the same reason: the
@@ -185,6 +185,11 @@ export interface SourceNames {
    * blank. Nothing on any page waits on names.
    */
   nameOf: (source: string) => string
+  /**
+   * `nameOf` for sources that are listed together: two of one device say which each is. Given the
+   * sources of that list, since next to nothing of its own device a source needs only that name.
+   */
+  namesOf: (sourceIds: readonly string[]) => (sourceId: string) => string
   sources: NamedSource[]
   /** The same sources as devices and apps, highest first: what a page offers to choose from. */
   groups: (SourceLabelFields & Pick<SourceGroup, 'sourceIds'>)[]
@@ -242,10 +247,23 @@ export function useSourceNames(): SourceNames {
       if (group.sourceIds.length === 1) byId.set(group.sourceIds[0]!, label)
       return group.sourceIds.map((id): [string, string] => [id, label])
     }))
+    const nameOf = (source: string): string => {
+      const sourceId = deviceSourceId(source)
+      return (sourceId === null ? undefined : byDevice.get(sourceId)) ?? byId.get(sourceId ?? source) ?? source
+    }
+    const listed = (id: string) => {
+      const source = sources.find((one) => one.id === id)
+      const own = source === undefined || source.alias === null ? null : {
+        name: sourceLabel({ ...source, alias: null, name: source.displayName || source.id }, t, language, today),
+        isKnownApp: (source.defaultName?.key ?? null) !== null,
+      }
+      return { id, name: nameOf(id), own }
+    }
     return {
-      nameOf: (source: string) => {
-        const sourceId = deviceSourceId(source)
-        return (sourceId === null ? undefined : byDevice.get(sourceId)) ?? byId.get(sourceId ?? source) ?? source
+      nameOf,
+      namesOf: (sourceIds) => {
+        const names = namesApart([...new Set(sourceIds)].map(listed))
+        return (sourceId) => names.get(sourceId) ?? nameOf(sourceId)
       },
       sources,
       groups: groups ?? sources.map((source) => ({ ...source, sourceIds: [source.id] })),
