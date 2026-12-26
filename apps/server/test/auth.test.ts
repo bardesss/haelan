@@ -89,6 +89,17 @@ describe('auth', () => {
     expect((await harness.app.inject({ method: 'GET', url: '/api/auth/me' })).statusCode).toBe(401)
   })
 
+  it('leaves the cookie alone in a refusal, which can arrive after somebody has signed in', async () => {
+    harness = await withServer()
+    await harness.connectPerson()
+    const without = await harness.app.inject({ method: 'GET', url: '/api/auth/me' })
+    const ended = await harness.app.inject({ method: 'GET', url: '/api/auth/me', cookies: { haelan_session: 'ended' } })
+    for (const refused of [without, ended]) {
+      expect(refused.statusCode).toBe(401)
+      expect(refused.headers['set-cookie']).toBeUndefined()
+    }
+  })
+
   it('answers /api/auth/me with the person the session belongs to', async () => {
     harness = await withServer()
     await harness.connectPerson()
