@@ -150,9 +150,8 @@
     "collapse": "Navigatie inklappen",
     "expand": "Navigatie uitklappen",
     "groups": {
-      "overview": "Overzicht",
-      "tracking": "Registratie",
-      "settings": "Instellingen"
+      "body": "Lichaam",
+      "lookingBack": "Terugkijken"
     },
     "items": {
       "dashboard": "Dashboard",

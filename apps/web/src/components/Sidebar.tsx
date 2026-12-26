@@ -12,48 +12,54 @@ import type { Placement } from '../ui/placement.js'
 import { INTAKE_DATA_TYPES, everLoggedIntake } from '../data/useDataTypes.js'
 import type { DataTypeChoice } from '../data/useDataTypes.js'
 
-const GROUPS = [
+export interface RailItem { path: string, nameKey: string }
+export interface RailGroup { labelKey: string | null, items: readonly RailItem[] }
+
+// The first group is the pages looked at every day. It carries no heading, and it is what the
+// phone's bar holds.
+const GROUPS: readonly RailGroup[] = [
   {
-    labelKey: 'sidebar.groups.overview',
+    labelKey: null,
     items: [
       { path: '/', nameKey: 'sidebar.items.dashboard' },
+      { path: '/sleep', nameKey: 'sidebar.items.sleep' },
+      { path: '/recovery', nameKey: 'sidebar.items.recovery' },
+      { path: '/activity', nameKey: 'sidebar.items.activity' },
+    ],
+  },
+  {
+    labelKey: 'sidebar.groups.body',
+    items: [
+      { path: '/health', nameKey: 'sidebar.items.health' },
+      { path: '/body-age', nameKey: 'sidebar.items.bodyAge' },
+      { path: '/weight', nameKey: 'sidebar.items.weight' },
+      { path: '/nutrition', nameKey: 'sidebar.items.nutrition' },
+    ],
+  },
+  {
+    labelKey: 'sidebar.groups.lookingBack',
+    items: [
+      { path: '/logbook', nameKey: 'sidebar.items.logbook' },
       { path: '/records', nameKey: 'sidebar.items.records' },
     ],
   },
-  {
-    labelKey: 'sidebar.groups.tracking',
-    items: [
-      { path: '/activity', nameKey: 'sidebar.items.activity' },
-      { path: '/sleep', nameKey: 'sidebar.items.sleep' },
-      { path: '/recovery', nameKey: 'sidebar.items.recovery' },
-      { path: '/body-age', nameKey: 'sidebar.items.bodyAge' },
-      { path: '/health', nameKey: 'sidebar.items.health' },
-      { path: '/weight', nameKey: 'sidebar.items.weight' },
-      { path: '/nutrition', nameKey: 'sidebar.items.nutrition' },
-      { path: '/logbook', nameKey: 'sidebar.items.logbook' },
-    ],
-  },
-  {
-    labelKey: 'sidebar.groups.settings',
-    items: [
-      { path: '/settings', nameKey: 'sidebar.items.settings' },
-    ],
-  },
-] as const
+]
 
-// A hand-written literal, not derived from ROUTES: the two happen to list the same paths, and
+/** Settings stands apart from the groups, at the foot of the rail. */
+export const SETTINGS_ITEM: RailItem = { path: '/settings', nameKey: 'sidebar.items.settings' }
+
+const ALL_ITEMS: readonly RailItem[] = [...GROUPS.flatMap((group) => group.items), SETTINGS_ITEM]
+
+// A hand-written list, not derived from ROUTES: the two happen to list the same paths, and
 // nothing but the shell test comparing this against ROUTES keeps them that way. Exported so that
 // test can see what the rail actually links to. Collapsing the rail hides label text, never a
 // path, so this derivation stays untouched by that feature.
-export const RAIL_PATHS: readonly string[] = GROUPS.flatMap((g) => g.items.map((item) => item.path))
+export const RAIL_PATHS: readonly string[] = ALL_ITEMS.map((item) => item.path)
 
-export interface RailItem { path: string, nameKey: string }
-
-// Widened deliberately. GROUPS is `as const` so every path is its own literal type, which is what
-// keeps RAIL_PATHS honest - and it makes a flatMap across groups a union of literal shapes that
-// nothing downstream can filter without complaint. The names are still checked against GROUPS by
-// construction; only the type is loosened here.
-const ALL_ITEMS: readonly RailItem[] = GROUPS.flatMap((group) => group.items as readonly RailItem[])
+/** The name of a page's icon in icons.tsx. */
+export function railIconName(path: string): string {
+  return path === '/' ? 'dashboard' : path.slice(1)
+}
 
 /**
  * The pages this person has nothing to see on, by path, from DataTypes.answer.
@@ -63,7 +69,7 @@ const ALL_ITEMS: readonly RailItem[] = GROUPS.flatMap((group) => group.items as 
  * from the phone, which keeps sending. Without an answer it is left out as well, since for somebody
  * who never logs the reverse would flash on every load.
  *
- * Every other page always stays, and Account in particular: that is where a type is switched back on,
+ * Every other page always stays, and Settings in particular: that is where a type is switched back on,
  * and a menu that could hide it would be a one-way door.
  */
 export function pagesWithoutData(answer: readonly DataTypeChoice[] | undefined): ReadonlySet<string> {
@@ -85,6 +91,16 @@ const NUTRITION_HIDDEN: ReadonlySet<string> = new Set(['/nutrition'])
  */
 export function railItemsFor(hidden: ReadonlySet<string>): readonly RailItem[] {
   return ALL_ITEMS.filter((item) => !hidden.has(item.path))
+}
+
+/**
+ * The groups with the hidden pages left out, Settings not among them. A group whose every page is
+ * hidden goes with its heading, rather than leaving a label over nothing.
+ */
+export function railGroupsFor(hidden: ReadonlySet<string>): readonly RailGroup[] {
+  return GROUPS
+    .map((group) => ({ ...group, items: group.items.filter((item) => !hidden.has(item.path)) }))
+    .filter((group) => group.items.length > 0)
 }
 
 export function Sidebar({ active, person, onSignOut, signOutError, collapsible = true, hiddenPages, status }: {
@@ -257,6 +273,14 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
   // tooltip repeating it would only sit in the way of it.
   const hoverName = (text: string) => (collapsed ? text : undefined)
 
+  const item = ({ path, nameKey }: RailItem) => (
+    <Link key={path} to={path} className="rail-item"
+          title={hoverName(t(nameKey))}
+          aria-current={active === path ? 'page' : undefined}>
+      <Icon name={railIconName(path)} />{label(t(nameKey))}
+    </Link>
+  )
+
   // Built once and placed by the caller below: inline for the drawer, portalled for the desktop
   // rail. Hidden until placed when floating, so the one frame before the layout effect measures
   // never shows it at the viewport's corner; layout effects run before paint, so in practice it
@@ -291,32 +315,20 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
           </button>
         )}
       </div>
-      {GROUPS.map((g) => ({
-        labelKey: g.labelKey,
-        items: (g.items as readonly RailItem[]).filter((item) => !hidden.has(item.path)),
-      }))
-        // A group whose every page is hidden takes its heading with it, rather than leaving a
-        // label over nothing.
-        .filter((g) => g.items.length > 0)
-        .map((g) => (
-        <div key={g.labelKey}>
-          <div className="rail-group">{label(t(g.labelKey))}</div>
-          {g.items.map((item) => (
-            <Link key={item.path} to={item.path} className="rail-item"
-                  title={hoverName(t(item.nameKey))}
-                  aria-current={active === item.path ? 'page' : undefined}>
-              <Icon name={item.path === '/' ? 'dashboard' : item.path.slice(1)} />{label(t(item.nameKey))}
-            </Link>
-          ))}
+      {railGroupsFor(hidden).map((group) => (
+        <div key={group.labelKey ?? 'daily'}>
+          {group.labelKey !== null && <div className="rail-group">{label(t(group.labelKey))}</div>}
+          {group.items.map(item)}
         </div>
       ))}
       <div className="rail-foot">
+        {item(SETTINGS_ITEM)}
         {/* The name and the status icon share one row. The sync control used to sit above the
             name as a row of its own, a button and two freshness fragments; the status icon that
             replaced it is a single glyph, and beside the name it costs the foot no height at all.
             Absent entirely when no node is passed, which is every caller but the shell. */}
         <div className="rail-foot-row">
-          {/* Their settings are in the rail, under Settings, so all that is behind the name is
+          {/* Their settings are in the row above, so all that is behind the name is
               signing out: a full button for something done once a session had no room here. */}
           <div className="rail-person-menu" ref={menuRef}>
             <button ref={personButton} type="button" className="rail-person"

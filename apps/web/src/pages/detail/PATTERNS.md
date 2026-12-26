@@ -204,6 +204,20 @@ The heart-rate zones: Licht / Light · Matig / Moderate · Intensief / Vigorous 
 
 A term holds everywhere it appears: a table's column ("Naar bed", "Wakker geworden"), a chart's marker ("Bedtime 00:08"), a sentence ("Naar bed varieerde …"). i18n-parity.test.ts pins bed and wake.
 
+## Navigation
+
+`Sidebar.tsx` holds the one list of pages. The menu, the "/" dialog and the shell test all read it.
+
+| Group | Heading (nl / en) | Pages |
+|---|---|---|
+| Every day | none | Dashboard, Sleep, Recovery, Activity |
+| Body | Lichaam / Body | Health, Body age, Weight, Nutrition |
+| Looking back | Terugkijken / Looking back | Logbook, Records |
+
+- Settings stands apart from the groups, at the foot of the rail above the name.
+- Nutrition is listed only for somebody with food or drinks to show (`pagesWithoutData`).
+- A new page joins the group that answers its question. The first group stays at four.
+
 ## Breakpoints
 
 - 900px: every card spans the full row, figure rows go two across, side cards stack.
