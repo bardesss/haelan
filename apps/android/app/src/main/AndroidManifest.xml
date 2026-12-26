@@ -66,7 +66,8 @@
 
         <activity
             android:name=".SignInActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- The phone's sync, opened from More and from the dashboard's top bar. -->
         <activity

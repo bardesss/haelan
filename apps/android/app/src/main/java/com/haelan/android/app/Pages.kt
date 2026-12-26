@@ -11,12 +11,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.haelan.android.R
+import com.haelan.android.activity.ActivityChart
+import com.haelan.android.activity.ActivityScreen
+import com.haelan.android.activity.PERIOD
+import com.haelan.android.dashboard.DashboardPage
+import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
 import com.haelan.android.recovery.RECOVERY_PERIOD
 import com.haelan.android.recovery.RecoveryChart
 import com.haelan.android.recovery.RecoveryScreen
+import com.haelan.android.weight.WeightChartScreen
+import com.haelan.android.weight.WeightScreen
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -55,6 +62,8 @@ class PageContext(
     val website: @Composable () -> Unit,
     /** The server let the session go: the person signs in again. */
     val signedOut: () -> Unit,
+    /** Today's dashboard, which the frame keeps open for every page. */
+    val glance: PageState<Glance> = WAITING,
 )
 
 /**
@@ -93,6 +102,12 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
     Page(AppRoute.Chart::class, source = RECOVERY_PERIOD) { route, context -> RecoveryChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
+    Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
+    Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =

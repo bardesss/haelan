@@ -297,7 +297,7 @@ private fun Period(period: RecoveryPeriod, span: Span, words: RecoveryWords, onC
     }
 }
 
-/** A year is sent by weeks, and without one that has enough days there is no chart to open. */
+/** No chart to open where a server sends a year by weeks alone and none of them has enough days. */
 private fun openOf(figure: PeriodFigure, onChart: (String) -> Unit): (() -> Unit)? =
     if (figure.points().any { it.value != null }) ({ onChart(figure.metric) }) else null
 

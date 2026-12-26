@@ -57,15 +57,16 @@ fun ChartScreen(
 fun ChartReading(data: ChartData, onOpenDay: ((String) -> Unit)?, open: String? = null) {
     val words = rememberPartText().chart
     val last = data.points.indexOfLast { it.value != null }
-    // Another period, or another figure, starts on its own last reading.
-    var chosen by rememberSaveable(data.metric, data.points.firstOrNull()?.from, data.points.size) { mutableStateOf<Int?>(null) }
-    val selected = chosen?.takeIf { data.points.getOrNull(it)?.value != null } ?: last
+    // Another period, or another figure, starts on its own last reading. It is the date that is kept:
+    // the app may come back a day later, when every reading has moved one place.
+    var chosen by rememberSaveable(data.metric, data.points.firstOrNull()?.from, data.points.size) { mutableStateOf<String?>(null) }
+    val selected = data.points.indexOfFirst { it.from == chosen && it.value != null }.takeIf { it >= 0 } ?: last
     val point = data.points.getOrNull(selected)
     val value = point?.value ?: return Sentence(stringResource(R.string.page_nothing))
     PartCard {
         Figure(words.date(point), words.figure(data, value), detail = words.verdict(point, data.unit), judged = point.judged, large = true)
         Column(Modifier.padding(top = dimensionResource(R.dimen.space_5))) {
-            LineChart(data, selected, 230.dp) { chosen = it }
+            LineChart(data, selected, 230.dp) { chosen = data.points[it].from }
             ChartDates(data.points.map { it.from to it.to })
         }
     }

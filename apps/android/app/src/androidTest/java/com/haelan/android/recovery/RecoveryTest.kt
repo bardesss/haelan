@@ -108,9 +108,12 @@ class RecoveryTest : ReadTexts() {
 
     private fun AccessibilityNodeInfo.says(text: String) = this.text?.toString() == text || contentDescription?.toString() == text
 
-    private fun press(text: String) = assertTrue(
-        await(text) { nodes().firstOrNull { node -> node.isClickable && node.within().any { it.says(text) } } }.performAction(AccessibilityAction.ACTION_CLICK.id),
-    )
+    /** The button or row that says [text], scrolled to when it is below the screen. */
+    private fun button(text: String) = await(text) {
+        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.says(text) } } ?: null.also { scrollOn() }
+    }
+
+    private fun press(text: String) = assertTrue(button(text).performAction(AccessibilityAction.ACTION_CLICK.id))
 
     private fun spoken(start: String) = nodes().firstOrNull { it.contentDescription?.startsWith(start) == true }
 
@@ -271,7 +274,7 @@ class RecoveryTest : ReadTexts() {
     fun sleepOnItsChartIsOfSevenNightsAndOpensADay() {
         recovery(full, AppRoute.Chart(PageKey(period(Span.DAYS_7)), "sleep_week_minutes", Span.DAYS_7))
         await("the title") { find("Sleep over 7 nights") }
-        await("the button") { find("Open this day") }
+        button("Open this day")
     }
 
     @Test
@@ -290,9 +293,10 @@ class RecoveryTest : ReadTexts() {
         await("the sentence") { find("No recovery index for this period") }
         assertShown("45\u00A0ms")
         assertNull(find("Highest"))
-        assertNull("no chart behind a figure without points", nodes().firstOrNull { it.isClickable && "HRV" in it.texts() })
         assertNoVerdict()
         picture("recovery-thin-12-months")
+        press("HRV")
+        assertEquals(AppRoute.Chart(PageKey(period(Span.MONTHS_12)), "daily_hrv", Span.MONTHS_12), openedFirst())
     }
 
     private fun assertNoVerdict() =

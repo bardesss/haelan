@@ -27,6 +27,13 @@ class WebDataTest {
     }
 
     @Test
+    fun `somebody whose server moved is still the same person`() {
+        assertTrue(WebData.isOf(WebData.owner("http://nas:4235", "p1"), "p1"))
+        assertFalse(WebData.isOf(WebData.owner("http://nas:4235", "p12"), "p1"))
+        assertFalse(WebData.isOf(null, "p1"))
+    }
+
+    @Test
     fun `with nobody on record the web data is cleared rather than trusted`() {
         assertTrue(WebData.changesHands(null, "http://nas:4235", "p1"))
     }
