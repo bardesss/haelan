@@ -20,11 +20,13 @@ import kotlin.reflect.KClass
 
 /**
  * A native page. The five tabs share their routes, so a page for one of those says which [tab] it
- * is; every other page is its [route] alone.
+ * is, and every large chart shares [AppRoute.Chart], so a page for that says the [source] its
+ * figures come from: the page's path before the `?`. Every other page is its [route] alone.
  */
 class Page(
     val route: KClass<out AppRoute>,
     val tab: AppTab? = null,
+    val source: String? = null,
     val content: @Composable (AppRoute, PageContext) -> Unit,
 )
 
@@ -34,6 +36,8 @@ class PageContext(
     val loader: PageLoader,
     /** Opens another page. */
     val nav: (AppRoute) -> Unit,
+    /** Back to the page this one was opened from. */
+    val back: () -> Unit,
     /** The person's own today, as the server last named it; null until it has. */
     val today: String?,
     /** The person's zone, for a clock time. */
@@ -53,10 +57,16 @@ class PageContext(
 /**
  * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
  * ones first and asked for again whenever the app comes back to the front. A server that does not
- * have the page yet gets the website's page instead, which it does have.
+ * have the page yet gets the website's page instead, which it does have. A page that draws its own
+ * title around this gives [tooOld], to make way for that page as a whole.
  */
 @Composable
-fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Composable (PageState<T>) -> Unit) {
+fun <T> PageContext.Figures(
+    page: PageKey,
+    parse: (String) -> T,
+    tooOld: @Composable () -> Unit = website,
+    content: @Composable (PageState<T>) -> Unit,
+) {
     key(loader, page) {
         // Remembered, since the loader itself does not hold on to it.
         val figures = remember { loader.open(page, parse) }
@@ -71,7 +81,7 @@ fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Compo
             }
         }
         if (state.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { signedOut() }
-        if (state.problem == PageState.Problem.ServerTooOld) website() else content(state)
+        if (state.problem == PageState.Problem.ServerTooOld) tooOld() else content(state)
     }
 }
 
@@ -79,7 +89,11 @@ fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Compo
 val PAGES: List<Page> = emptyList()
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
-    pages.firstOrNull { it.route.isInstance(route) && (it.tab == null || it.tab == tabOf(route)) }
+    pages.firstOrNull {
+        it.route.isInstance(route) && (it.tab == null || it.tab == tabOf(route)) && (it.source == null || it.source == sourceOf(route))
+    }
+
+private fun sourceOf(route: AppRoute): String? = (route as? AppRoute.Chart)?.source?.path?.substringBefore('?')
 
 private fun tabOf(route: AppRoute): AppTab? = when (route) {
     is AppRoute.Tab -> route.tab

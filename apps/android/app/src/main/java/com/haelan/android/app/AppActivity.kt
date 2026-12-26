@@ -264,6 +264,7 @@ class AppActivity : ComponentActivity() {
                                 PageContext(
                                     loader = loader,
                                     nav = ::open,
+                                    back = ::back,
                                     today = state.today,
                                     zone = zone,
                                     locale = text.locale,
