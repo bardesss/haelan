@@ -95,7 +95,7 @@ describe('the go-to box', () => {
     expect(dialog?.getAttribute('aria-label')).toBe('Go to a page')
     expect(document.activeElement?.className).toContain('goto-input')
     expect(options()).toEqual([
-      'Dashboard', 'Records', 'Activity', 'Sleep', 'Recovery', 'Body age', 'Health', 'Weight', 'Nutrition', 'Logbook', 'Settings',
+      'Dashboard', 'Sleep', 'Recovery', 'Activity', 'Health', 'Body age', 'Weight', 'Nutrition', 'Logbook', 'Records', 'Settings',
     ])
   })
 
@@ -115,10 +115,10 @@ describe('the go-to box', () => {
     press('/')
     const input = document.activeElement as HTMLInputElement
     type(input, 're')
-    expect(options()).toEqual(['Records', 'Recovery'])
+    expect(options()).toEqual(['Recovery', 'Records'])
     press('ArrowDown', input)
     press('Enter', input)
-    expect(window.location.pathname).toBe('/recovery')
+    expect(window.location.pathname).toBe('/records')
   })
 
   it('matches the page names in the reader\'s own language', () => {

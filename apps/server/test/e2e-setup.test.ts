@@ -63,7 +63,7 @@ describe('empty volume to syncing instance', () => {
     const headers = { 'content-type': 'application/json', origin: base }
 
     // 1. Empty volume: the wizard is what the browser gets.
-    expect(await (await fetch(`${base}/api/setup/state`)).json()).toEqual({ step: 'account', companionMode: false, googleClientConfigured: false })
+    expect(await (await fetch(`${base}/api/setup/state`)).json()).toEqual({ step: 'account', companionMode: false, googleClientConfigured: false, googleClientReplaceable: true })
 
     // 2. First account.
     const created = await fetch(`${base}/api/setup/account`, {
@@ -100,8 +100,8 @@ describe('empty volume to syncing instance', () => {
       `${base}/oauth/callback?code=good&state=${encodeURIComponent(state!)}`,
       { headers: { cookie }, redirect: 'manual' },
     )
-    expect(callback.headers.get('location')).toBe('/setup/backfill')
-    expect(await (await fetch(`${base}/api/setup/state`)).json()).toEqual({ step: 'done', companionMode: false, googleClientConfigured: true })
+    expect(callback.headers.get('location')).toBe('/setup/done')
+    expect(await (await fetch(`${base}/api/setup/state`)).json()).toEqual({ step: 'done', companionMode: false, googleClientConfigured: true, googleClientReplaceable: false })
 
     // The refresh token is on disk and it is not readable as plaintext.
     const stored = instance.db.$client
@@ -157,13 +157,10 @@ describe('empty volume to syncing instance', () => {
     expect(after.n).toBe(samples.n)
   }, 60_000)
 
-  // An instance that skipped Google connects it later through the same consent
-  // flow, spending the client pasted before the skip. The stub stands in for Google
-  // here; the grant against a real Cloud project is the maintainer's and counts as done.
-  it('connects Google after a companion skip, with the client pasted before it', async () => {
-    const { base, instance } = await listeningServer()
+  // The account and a way to post as it, which both walks below start from. The stub stands in for
+  // Google: a grant against a real Cloud project is checked by hand.
+  async function firstAccount(base: string) {
     const headers = { 'content-type': 'application/json', origin: base }
-
     const created = await fetch(`${base}/api/setup/account`, {
       method: 'POST', headers,
       body: JSON.stringify({
@@ -173,128 +170,71 @@ describe('empty volume to syncing instance', () => {
     })
     expect(created.status).toBe(201)
     const cookie = (created.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
-    const personId = ((await created.json()) as { personId: string }).personId
-    const authed = { ...headers, cookie }
+    const { personId } = (await created.json()) as { personId: string }
+    const post = async (path: string, body: Record<string, unknown>) => {
+      const response = await fetch(`${base}${path}`, {
+        method: 'POST', headers: { ...headers, cookie }, body: JSON.stringify(body),
+      })
+      expect(response.status, path).toBe(200)
+      return response.json()
+    }
+    // Consent, following the redirect by hand the way a browser would.
+    const consent = async (query: string): Promise<string | null> => {
+      const start = await fetch(`${base}/oauth/start${query}`, { headers: { cookie }, redirect: 'manual' })
+      expect(start.status).toBe(302)
+      const location = new URL(start.headers.get('location') ?? '')
+      expect(location.searchParams.get('client_id')).toBe('id.apps.googleusercontent.com')
+      expect(location.searchParams.get('redirect_uri')).toBe(`${base}/oauth/callback`)
+      const callback = await fetch(
+        `${base}/oauth/callback?code=good&state=${encodeURIComponent(location.searchParams.get('state')!)}`,
+        { headers: { cookie }, redirect: 'manual' },
+      )
+      return callback.headers.get('location')
+    }
+    return { personId, post, consent }
+  }
 
-    const urlStep = await fetch(`${base}/api/setup/instance-url`, {
-      method: 'POST', headers: authed,
-      body: JSON.stringify({ baseUrl: base, consentPath: 'localhost' }),
-    })
-    expect(urlStep.status).toBe(200)
+  // One person, still on the phone, connected to Google, with readings in tier 2.
+  async function expectBothSources(app: FastifyInstance, instance: ReturnType<typeof openHaelan>, personId: string) {
+    const people = instance.db.$client
+      .prepare('select id, companion_path as companionPath from people').all()
+    expect(people).toEqual([{ id: personId, companionPath: 1 }])
+    const connected = instance.db.$client.prepare('select person_id as personId from credentials').all()
+    expect(connected).toEqual([{ personId }])
+    await app.haelan.runner.settle()
+    const samples = instance.db.$client.prepare('select count(*) as n from samples').get() as { n: number }
+    expect(samples.n).toBeGreaterThan(0)
+  }
 
-    const clientStep = await fetch(`${base}/api/setup/google-client`, {
-      method: 'POST', headers: authed,
-      body: JSON.stringify({ clientId: 'id.apps.googleusercontent.com', clientSecret: 'secret' }),
-    })
-    expect(clientStep.status).toBe(200)
+  const CLIENT = { clientId: 'id.apps.googleusercontent.com', clientSecret: 'secret' }
 
-    // The skip finishes the wizard without Google, and the pasted client stays stored.
-    const skipped = await fetch(`${base}/api/setup/companion`, {
-      method: 'POST', headers: authed, body: JSON.stringify({}),
-    })
-    expect(await skipped.json()).toEqual({ step: 'done' })
+  it('starts with only the phone on a home network, and adds Google later from Settings', async () => {
+    const { app, base, instance } = await listeningServer()
+    const { personId, post, consent } = await firstAccount(base)
+
+    expect(await post('/api/setup/sources', { google: false, phone: true, baseUrl: 'http://192.168.1.20:4235' }))
+      .toEqual({ step: 'done' })
     expect(await (await fetch(`${base}/api/setup/state`)).json())
-      .toEqual({ step: 'done', companionMode: true, googleClientConfigured: true })
-    const storedClient = instance.db.$client
-      .prepare('select client_id as clientId from oauth_client').get() as { clientId: string }
-    expect(storedClient.clientId).toBe('id.apps.googleusercontent.com')
+      .toEqual({ step: 'done', companionMode: true, googleClientConfigured: false, googleClientReplaceable: true })
 
-    // The same consent flow opens after the skip instead of a 409, spending that client.
-    const start = await fetch(`${base}/oauth/start`, { headers: { cookie }, redirect: 'manual' })
-    expect(start.status).toBe(302)
-    const location = start.headers.get('location') ?? ''
-    expect(location).toContain('/auth')
-    expect(location).toContain('client_id=id.apps.googleusercontent.com')
-    const state = new URL(location).searchParams.get('state')
-    expect(state).toBeTruthy()
-
-    // The stub grants: the refresh token lands on the same person, and nothing was
-    // reinstalled to get there - one person, one account, the companion choice kept.
-    const callback = await fetch(
-      `${base}/oauth/callback?code=good&state=${encodeURIComponent(state!)}`,
-      { headers: { cookie }, redirect: 'manual' },
-    )
-    expect(callback.headers.get('location')).toBe('/settings?google=connected#google')
-    const people = instance.db.$client.prepare('select count(*) as n from people').get() as { n: number }
-    expect(people.n).toBe(1)
-    const creds = instance.db.$client
-      .prepare('select person_id as personId from credentials').all() as Array<{ personId: string }>
-    expect(creds.map((row) => row.personId)).toEqual([personId])
-    const kept = instance.db.$client
-      .prepare('select companion_path as companionPath from people').get() as { companionPath: number }
-    expect(kept.companionPath).toBe(1)
+    // The key arrives with the address it was made for, because Google refuses the stored one.
+    expect(await post('/api/setup/google-client', { ...CLIENT, baseUrl: base })).toEqual({ step: 'done' })
+    expect(await consent('')).toBe('/settings?google=connected#google')
+    expect(await (await fetch(`${base}/api/setup/state`)).json())
+      .toEqual({ step: 'done', companionMode: true, googleClientConfigured: true, googleClientReplaceable: false })
+    await expectBothSources(app, instance, personId)
   }, 60_000)
 
-  // The mirror image of the case above, and the one the gate used to refuse: the skip comes first
-  // with no client anywhere on the instance, and the client is pasted afterwards. That paste was a
-  // 409 setup_complete - POST /api/setup/google-client is the only writer of a client, and at
-  // 'done' the gate shut it - so choosing the phone closed the Google door for good. The rest of
-  // the flow is the one above, unchanged: consent, callback, one person, the phone choice kept.
-  it('connects Google after a companion skip that never saw a client', async () => {
-    const { base, instance } = await listeningServer()
-    const headers = { 'content-type': 'application/json', origin: base }
+  it('picks Google and the phone at once, and goes from Google to the phone', async () => {
+    const { app, base, instance } = await listeningServer()
+    const { personId, post, consent } = await firstAccount(base)
 
-    const created = await fetch(`${base}/api/setup/account`, {
-      method: 'POST', headers,
-      body: JSON.stringify({
-        username: 'robin', password: 'a good long password',
-        displayName: 'Robin', timezone: 'Europe/Amsterdam',
-      }),
-    })
-    expect(created.status).toBe(201)
-    const cookie = (created.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
-    const personId = ((await created.json()) as { personId: string }).personId
-    const authed = { ...headers, cookie }
-
-    const urlStep = await fetch(`${base}/api/setup/instance-url`, {
-      method: 'POST', headers: authed,
-      body: JSON.stringify({ baseUrl: base, consentPath: 'localhost' }),
-    })
-    expect(urlStep.status).toBe(200)
-
-    // The phone path, with nothing pasted before it: no client row anywhere on this instance.
-    const skipped = await fetch(`${base}/api/setup/companion`, {
-      method: 'POST', headers: authed, body: JSON.stringify({}),
-    })
-    expect(await skipped.json()).toEqual({ step: 'done' })
+    expect(await post('/api/setup/sources', { google: true, phone: true, baseUrl: base })).toEqual({ step: 'google-client' })
+    expect(await post('/api/setup/google-client', { ...CLIENT, baseUrl: base })).toEqual({ step: 'consent' })
+    expect(await consent('?from=setup')).toBe('/setup/phone')
     expect(await (await fetch(`${base}/api/setup/state`)).json())
-      .toEqual({ step: 'done', companionMode: true, googleClientConfigured: false })
-    expect(instance.credentials.getClient()).toBeNull()
-
-    // The door: the wizard route that writes the client answers instead of 409ing, and the step
-    // it reports stays 'done' - pasting a client is not walking the wizard again.
-    const pasted = await fetch(`${base}/api/setup/google-client`, {
-      method: 'POST', headers: authed,
-      body: JSON.stringify({ clientId: 'id.apps.googleusercontent.com', clientSecret: 'secret' }),
-    })
-    expect(pasted.status).toBe(200)
-    expect(await pasted.json()).toEqual({ step: 'done' })
-    // And the state flips with it: the connect control enables itself on this.
-    expect(await (await fetch(`${base}/api/setup/state`)).json())
-      .toEqual({ step: 'done', companionMode: true, googleClientConfigured: true })
-
-    // The same consent flow opens after it, spending the client that arrived late.
-    const start = await fetch(`${base}/oauth/start`, { headers: { cookie }, redirect: 'manual' })
-    expect(start.status).toBe(302)
-    const location = start.headers.get('location') ?? ''
-    expect(location).toContain('/auth')
-    expect(location).toContain('client_id=id.apps.googleusercontent.com')
-    const state = new URL(location).searchParams.get('state')
-    expect(state).toBeTruthy()
-
-    const callback = await fetch(
-      `${base}/oauth/callback?code=good&state=${encodeURIComponent(state!)}`,
-      { headers: { cookie }, redirect: 'manual' },
-    )
-    expect(callback.headers.get('location')).toBe('/settings?google=connected#google')
-    const people = instance.db.$client.prepare('select count(*) as n from people').get() as { n: number }
-    expect(people.n).toBe(1)
-    const creds = instance.db.$client
-      .prepare('select person_id as personId from credentials').all() as Array<{ personId: string }>
-    expect(creds.map((row) => row.personId)).toEqual([personId])
-    const kept = instance.db.$client
-      .prepare('select companion_path as companionPath from people').get() as { companionPath: number }
-    expect(kept.companionPath).toBe(1)
+      .toEqual({ step: 'done', companionMode: false, googleClientConfigured: true, googleClientReplaceable: false })
+    await expectBothSources(app, instance, personId)
   }, 60_000)
 
   it('serves the SPA shell for an unknown path so a refresh mid wizard works', async () => {

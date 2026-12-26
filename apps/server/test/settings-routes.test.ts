@@ -262,3 +262,58 @@ describe('the instance URL', () => {
     expect(after.setupCompletedAtMs).toBe(before.setupCompletedAtMs)
   })
 })
+
+describe('the instance URL on a server without Google', () => {
+  const LAN = 'http://192.168.1.20:4235'
+
+  async function phoneOnly(h: Harness): Promise<string> {
+    const created = await h.app.inject({
+      method: 'POST', url: '/api/setup/account', headers,
+      payload: { username: 'robin', password: 'a good long password', displayName: 'Robin', timezone: 'Europe/Amsterdam' },
+    })
+    const cookie = created.cookies.find((c) => c.name === 'haelan_session')!.value
+    await h.app.inject({
+      method: 'POST', url: '/api/setup/sources', headers, cookies: { haelan_session: cookie },
+      payload: { google: false, phone: true, baseUrl: 'http://192.168.1.10:4235' },
+    })
+    return cookie
+  }
+  const put = (h: Harness, cookie: string, baseUrl: string) => h.app.inject({
+    method: 'PUT', url: '/api/settings/instance-url', headers, cookies: { haelan_session: cookie }, payload: { baseUrl },
+  })
+  const stored = (h: Harness) => h.app.haelan.stores.settings.get()?.baseUrl
+
+  it('takes an address on the home network, and still no nonsense', async () => {
+    harness = await withServer()
+    const cookie = await phoneOnly(harness)
+    const response = await put(harness, cookie, LAN)
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ baseUrl: LAN, redirectUri: `${LAN}/oauth/callback` })
+    for (const nonsense of ['not a url at all', 'ftp://haelan.example.com', '']) {
+      expect((await put(harness, cookie, nonsense)).statusCode, nonsense).toBe(400)
+    }
+    expect(stored(harness)).toBe(LAN)
+  })
+
+  it('goes back to the rule of Google once there is a key', async () => {
+    harness = await withServer()
+    const cookie = await phoneOnly(harness)
+    harness.app.haelan.instance.credentials.putClient({
+      clientId: 'id.apps.googleusercontent.com', clientSecret: 'secret', nowMs: harness.clock.nowMs,
+    })
+    expect((await put(harness, cookie, LAN)).statusCode).toBe(400)
+    expect((await put(harness, cookie, 'not a url at all')).statusCode).toBe(400)
+    expect(stored(harness)).toBe('http://192.168.1.10:4235')
+  })
+
+  it('goes back to the rule of Google once somebody has connected, even with the key gone', async () => {
+    harness = await withServer()
+    const cookie = await phoneOnly(harness)
+    const personId = harness.app.haelan.stores.people.list()[0]!.id
+    harness.app.haelan.instance.credentials.putRefreshToken({
+      personId, refreshToken: 'stub-refresh-token', scopes: [], nowMs: harness.clock.nowMs,
+    })
+    expect((await put(harness, cookie, LAN)).statusCode).toBe(400)
+    expect(stored(harness)).toBe('http://192.168.1.10:4235')
+  })
+})

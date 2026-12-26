@@ -71,7 +71,7 @@ export { PeopleStore, quickLogPresetsOf, effectiveTimezone, isKnownTimezone } fr
 export { DEFAULT_SLEEP_TARGET_MINUTES, SLEEP_TARGET_MINUTES_RANGE } from './derive/metrics.ts'
 export { declaredColumnDefaults } from './db/schema/index.ts'
 export type { PersonRow } from './store/people.ts'
-export { AccountStore } from './store/accounts.ts'
+export { AccountStore, MAX_ATTEMPTS as MAX_SIGN_IN_ATTEMPTS, LOCK_MS as SIGN_IN_LOCK_MS } from './store/accounts.ts'
 export type {
   AccountRow, AccountListRow, CreateAccountInput, LoginInput, LoginResult,
 } from './store/accounts.ts'
