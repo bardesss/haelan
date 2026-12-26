@@ -220,10 +220,15 @@ A term holds everywhere it appears: a table's column ("Naar bed", "Wakker geword
 - Nutrition is listed only for somebody with food or drinks to show (`pagesWithoutData`).
 - A new page joins the group that answers its question. The first group stays at four.
 
+On a phone (620px and below) the first group is a bar along the bottom, with More as its fifth tab: the other pages, Settings, the status and sign out (`PhoneNav.tsx`). The page being read is marked in the bar, or More when it is behind it.
+
+- `--bottom-bar` is the height the bar takes, 0px wherever there is none. Anything new fixed to the bottom of a phone starts above it.
+- Inside the Android app there is no bar: the app has its own.
+
 ## Breakpoints
 
 - 900px: every card spans the full row, figure rows go two across, side cards stack.
-- 620px: the phone header, 44px targets.
+- 620px: the bar along the bottom, 44px targets.
 
 ## Type scale
 

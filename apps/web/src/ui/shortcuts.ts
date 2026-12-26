@@ -6,8 +6,8 @@ import { useEffect, useRef } from 'react'
  * Three cases, and each is a way a single-key shortcut would take a keystroke that was meant for
  * something else. A field, a select or anything contenteditable is where the reader is typing,
  * and "t" there is a letter, not "go to today". A modifier means the browser or the system owns
- * the combination (Ctrl+1 switches tabs). An open dialog - the phone's period sheet, the rail
- * drawer, the annotate panel, a shortcut dialog - has its own keys, and a period stepping behind it
+ * the combination (Ctrl+1 switches tabs). An open dialog - the phone's period sheet, More,
+ * the annotate panel, a shortcut dialog - has its own keys, and a period stepping behind it
  * would change the page under a sheet the reader is still looking at. The popovers (log
  * popover, status popover, calendar, point panel) count too: each is a role="dialog" element rendered
  * only while it is open, so its presence in the document means it is open.

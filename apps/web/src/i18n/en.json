@@ -7,6 +7,7 @@
     "working": "Signing in",
     "failed": "That username and password do not match. After 10 wrong tries, wait 15 minutes.",
     "unreachable": "haelan did not answer. Check that the server is on, then try again.",
+    "broken": "Something went wrong on the server. Try again in a moment.",
     "forgot": "Forgot your password? Whoever runs this server can set a new one.",
     "forgotLink": "Is that you?"
   },
@@ -150,8 +151,8 @@
   },
   "sidebar": {
     "sectionsLabel": "Sections",
-    "openMenu": "Open menu",
-    "closeMenu": "Close menu",
+    "more": "More",
+    "moreWithState": "More, {{state}}",
     "collapse": "Collapse navigation",
     "expand": "Expand navigation",
     "groups": {
@@ -2185,8 +2186,8 @@
       "failing": "Sync fails",
       "connected": "Connected",
       "synced": "Connected · synced {{when}}",
-      "connectedDetail": "Google is connected. The status panel beside your name says how syncing goes.",
-      "failingDetail": "Part of the last sync failed. The status panel beside your name says which data, and why."
+      "connectedDetail": "Google is connected. Status in the menu says how syncing goes.",
+      "failingDetail": "Part of the last sync failed. Status in the menu says which data, and why."
     },
     "phone": {
       "title": "Android phone",

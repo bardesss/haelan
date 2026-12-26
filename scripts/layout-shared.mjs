@@ -93,15 +93,11 @@ export function isExemptInlineLink({ isAnchor, inlineDisplay, siblingText }) {
  *
  * The zero-rect filter below is load bearing and stays: a control that is display:none, or that
  * lives in a closed <dialog>, has no box to measure and reporting it as "0x0, below 44px" would
- * be a lie about a control nobody can reach. What it also did, silently, was exclude the whole of
- * the phone's navigation - the rail lives inside a closed `dialog.rail-dialog` on a phone, so all
- * 12 `.rail-item` links and sign-out had a zero rect on every route and were dropped before
- * measurement. Thirteen controls, none of them measured, while the check reported every route
- * clean. The answer is not to drop the filter - it would then flag every genuinely hidden control
- * in the app - but for the caller to run the sweep a second time with the drawer actually open,
- * which is the only state in which those thirteen have a box at all.
+ * be a lie about a control nobody can reach. What sits in a closed dialog is therefore not measured
+ * at all, which once hid the whole of the phone's menu from this check: the caller opens it and runs
+ * the sweep a second time.
  *
- * `root` is what scopes that second pass to the drawer: the page behind it is still laid out and
+ * `root` is what scopes that second pass to the dialog: the page behind it is still laid out and
  * still measurable, and re-reporting it would double every failure the first pass already names.
  *
  * The DOM read (inside `page.evaluate`, which Playwright serialises to run in the browser and so

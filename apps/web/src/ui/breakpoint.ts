@@ -34,7 +34,7 @@ function phoneNow(): boolean {
 }
 
 /**
- * Whether the viewport is narrow enough that the rail becomes a drawer.
+ * Whether the viewport is narrow enough that the bar along the bottom takes the rail's place.
  *
  * Subscribed rather than read once, because the answer changes while the page is open: a rotated
  * phone and a resized window both cross the boundary without a reload.

@@ -7,6 +7,7 @@
     "working": "Bezig met inloggen",
     "failed": "Deze gebruikersnaam en dit wachtwoord horen niet bij elkaar. Wacht na 10 verkeerde pogingen 15 minuten.",
     "unreachable": "haelan gaf geen antwoord. Kijk of de server aan staat en probeer het opnieuw.",
+    "broken": "Er ging iets mis op de server. Probeer het zo opnieuw.",
     "forgot": "Wachtwoord vergeten? Wie deze server beheert kan een nieuw instellen.",
     "forgotLink": "Ben jij dat zelf?"
   },
@@ -150,8 +151,8 @@
   },
   "sidebar": {
     "sectionsLabel": "Secties",
-    "openMenu": "Menu openen",
-    "closeMenu": "Menu sluiten",
+    "more": "Meer",
+    "moreWithState": "Meer, {{state}}",
     "collapse": "Navigatie inklappen",
     "expand": "Navigatie uitklappen",
     "groups": {
@@ -2185,8 +2186,8 @@
       "failing": "Synchroniseren mislukt",
       "connected": "Verbonden",
       "synced": "Verbonden · {{when}} gesynchroniseerd",
-      "connectedDetail": "Google is verbonden. Het statuspaneel naast je naam vertelt hoe het synchroniseren gaat.",
-      "failingDetail": "Een deel van de laatste synchronisatie is mislukt. Het statuspaneel naast je naam vertelt bij welke gegevens, en waarom."
+      "connectedDetail": "Google is verbonden. Bij Status in het menu zie je hoe het synchroniseren gaat.",
+      "failingDetail": "Een deel van de laatste synchronisatie is mislukt. Bij Status in het menu zie je bij welke gegevens, en waarom."
     },
     "phone": {
       "title": "Android-telefoon",

@@ -1,28 +1,27 @@
 import { apiSend, ApiError } from '../api/client.js'
 
-export type SignInResult = { ok: true } | { ok: false, messageKey: 'signIn.failed' | 'signIn.unreachable' }
-
-// Everything above 500 (502 to 504, and Cloudflare's own 52x) is a proxy saying that haelan behind it
-// did not answer, which is what a server that is off looks like through one. No refusal is among
-// them: those are 401 and 423.
-const isGateway = (status: number | null): boolean => status !== null && status > 500
+export type SignInResult =
+  | { ok: true }
+  | { ok: false, messageKey: 'signIn.failed' | 'signIn.unreachable' | 'signIn.broken' }
 
 export async function submitSignIn(input: { username: string, password: string }): Promise<SignInResult> {
   try {
     await apiSend('POST', '/api/auth/login', input)
     return { ok: true }
   } catch (error) {
-    if (error instanceof ApiError && (error.kind === 'unreachable' || isGateway(error.status))) {
-      return { ok: false, messageKey: 'signIn.unreachable' }
-    }
-    // Every other answer is "these credentials did not work", said the same way whichever half was
-    // wrong: naming the half tells an attacker which usernames exist. A locked account lands here
-    // too, and deliberately: the server answers 423 with kind 'unauthorized', so it arrives
-    // indistinguishable from a wrong password and reaches this same branch rather than one of its
-    // own. **Do not give it a branch of its own.** A distinct "this account is locked" message
-    // would confirm the username exists, which is exactly what a rejected login must not do - and
-    // the kind is no longer what stands between here and that mistake, since M5e-1 made every
-    // route declare one. Only the absence of a branch does.
-    return { ok: false, messageKey: 'signIn.failed' }
+    return { ok: false, messageKey: messageFor(error instanceof ApiError ? error.status : null) }
   }
+}
+
+function messageFor(status: number | null): 'signIn.failed' | 'signIn.unreachable' | 'signIn.broken' {
+  // The two refusals, said the same way whichever half was wrong: naming the half tells an attacker
+  // which usernames exist. 423 is a locked account, and it shares this line deliberately. **Do not
+  // give it one of its own.** A distinct "this account is locked" message would confirm that the
+  // username exists, which is exactly what a rejected login must not do.
+  if (status === 401 || status === 423) return 'signIn.failed'
+  // No answer at all, or a proxy saying that haelan behind it gave none: everything above 500 (502
+  // to 504, Cloudflare's own 52x), and 404, since haelan always has this route.
+  if (status === null || status === 404 || status > 500) return 'signIn.unreachable'
+  // What is left has not looked at the password: haelan's own 500, or a proxy's 403 or 429.
+  return 'signIn.broken'
 }

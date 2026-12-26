@@ -16,47 +16,18 @@ import { AuthError, ConfigError, DataQualityError, MissingScopeError, SchemaDrif
 import { navigate } from '../src/router.js'
 import { statusKey } from '../src/data/useStatusPanel.js'
 import type { StatusPanel, StatusConnection } from '../src/data/useStatusPanel.js'
-import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
 import { atRest } from './flush.js'
 
 /**
- * The status icon beside the reader's name, and the panel it opens: a popover in the rail's foot
- * on a desktop, a bottom sheet on a phone. It replaced SyncControl, whose sync button now lives
+ * The status icon beside the reader's name in the rail, and the popover it opens. A phone has the
+ * same panel in a sheet: status-sheet.test.tsx. It replaced SyncControl, whose sync button now lives
  * inside the panel, beside the Google connection it acts on.
  */
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
-// Captured so afterEach can put them back, for the reason rail-drawer.test.tsx gives: these are
-// prototype methods on a global every other file in the worker shares.
-const realShowModal = HTMLDialogElement.prototype.showModal
-const realClose = HTMLDialogElement.prototype.close
-const realMatchMedia = window.matchMedia
-let phone = false
-let mediaListeners = new Set<() => void>()
-
-function crossBreakpoint(toPhone: boolean): void {
-  phone = toPhone
-  act(() => { for (const listener of mediaListeners) listener() })
-}
 
 beforeEach(() => {
-  // happy-dom has no dialog implementation; these move the open attribute the way a browser does.
-  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
-  HTMLDialogElement.prototype.close = function () {
-    this.removeAttribute('open')
-    this.dispatchEvent(new Event('close'))
-  }
-  phone = false
-  mediaListeners = new Set()
-  // matches is a getter and the change listeners are kept, so a test can cross the phone
-  // breakpoint mid-test the way a resized window does: flip `phone`, then crossBreakpoint().
-  window.matchMedia = ((query: string) => ({
-    get matches() { return phone && query === PHONE_MEDIA_QUERY },
-    media: query,
-    addEventListener: (_type: string, listener: () => void) => { mediaListeners.add(listener) },
-    removeEventListener: (_type: string, listener: () => void) => { mediaListeners.delete(listener) },
-  })) as unknown as typeof window.matchMedia
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -67,9 +38,6 @@ afterEach(() => {
   container?.remove()
   container = null
   root = null
-  HTMLDialogElement.prototype.showModal = realShowModal
-  HTMLDialogElement.prototype.close = realClose
-  window.matchMedia = realMatchMedia
 })
 
 const PERSON: Session = {
@@ -185,7 +153,6 @@ async function pollAnswers(status: StatusPanel): Promise<void> {
 const icon = (): HTMLButtonElement => container!.querySelector<HTMLButtonElement>('.status-button')!
 // The document, not the container: the popover is portalled to document.body.
 const popover = (): HTMLElement | null => document.querySelector('.status-popover')
-const sheet = (): HTMLDialogElement | null => container!.querySelector('dialog.status-sheet')
 const syncButton = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('.status-sync')
 
 // One act() per event, for the reason rail-menu.test.tsx's press() gives: a single act() batches
@@ -272,7 +239,7 @@ describe('the popover, on a desktop', () => {
     expect(statusGets).toBeGreaterThan(0)
   })
 
-  // preventDefault for the reason the person menu gives: inside the phone drawer a layer on top of
+  // preventDefault for the reason the person menu gives: a layer on top of
   // a <dialog> must not let one Escape close both.
   it('closes on Escape, claims the key, and hands focus back to the icon', () => {
     mount(panel())
@@ -370,28 +337,6 @@ describe('the popover, on a desktop', () => {
     press(icon())
     act(() => { popover()!.querySelector('.status-device')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
     expect(popover()).not.toBeNull()
-  })
-})
-
-describe('the sheet, on a phone', () => {
-  it('opens a modal dialog rather than the popover', () => {
-    phone = true
-    mount(panel())
-    expect(icon().getAttribute('aria-haspopup')).toBe('dialog')
-    expect(sheet()!.hasAttribute('open')).toBe(false)
-    press(icon())
-    expect(sheet()!.hasAttribute('open')).toBe(true)
-    expect(popover()).toBeNull()
-    expect(sheet()!.querySelectorAll('.status-connection')).toHaveLength(2)
-  })
-
-  it('closes from its own close button and gives focus back to the icon', () => {
-    phone = true
-    mount(panel())
-    press(icon())
-    press(container!.querySelector<HTMLButtonElement>('[data-testid="status-sheet-close"]')!)
-    expect(sheet()!.hasAttribute('open')).toBe(false)
-    expect(document.activeElement).toBe(icon())
   })
 })
 
@@ -836,35 +781,6 @@ describe('closing', () => {
     } finally {
       window.history.replaceState(null, '', before)
     }
-  })
-
-  // The sheet's focus-return effect ran whenever isPhone changed, and on a phone with the panel
-  // closed it read as "the sheet just closed": narrowing a window into phone width moved focus
-  // off whatever the reader was typing in and onto this icon. Only a close hands focus back.
-  it('leaves focus alone when the window narrows into phone width with the panel closed', () => {
-    mount(panel())
-    const elsewhere = document.createElement('input')
-    document.body.appendChild(elsewhere)
-    try {
-      elsewhere.focus()
-      crossBreakpoint(true)
-      expect(document.activeElement).toBe(elsewhere)
-      crossBreakpoint(false)
-      expect(document.activeElement).toBe(elsewhere)
-    } finally {
-      elsewhere.remove()
-    }
-  })
-
-  it('returns focus to the icon when the sheet is closed by the browser', () => {
-    phone = true
-    mount(panel())
-    press(icon())
-    // What Escape or an Android back gesture does: the dialog closes itself and says so with a
-    // close event, without React having asked.
-    act(() => { sheet()!.close() })
-    expect(sheet()!.hasAttribute('open')).toBe(false)
-    expect(document.activeElement).toBe(icon())
   })
 
   // An outcome belongs to the moment it was reported. Left in place, "A sync is already running."

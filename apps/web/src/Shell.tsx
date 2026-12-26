@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Sidebar, pagesWithoutData } from './components/Sidebar.js'
-import { RailDrawer } from './components/RailDrawer.js'
+import { PhoneNav } from './components/PhoneNav.js'
 import { StatusControl } from './components/StatusControl.js'
 import { useIsPhone } from './ui/breakpoint.js'
 import { SetupApp } from './setup/SetupApp.js'
@@ -25,9 +25,6 @@ export function Shell() {
   const { t } = useTranslation()
   const route = useRoute()
   const isPhone = useIsPhone()
-  // Both components take the same props, so this is a swap rather than a branch: the sign-out
-  // closure below and the rail's own error boundary are written once and serve either.
-  const Rail = isPhone ? RailDrawer : Sidebar
   const inAndroidApp = isInAndroidApp()
   const session = useSession()
   const queryClient = useQueryClient()
@@ -55,8 +52,8 @@ export function Shell() {
 
   // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the
   // rule, also for an answer still loading or failed). Read here rather than inside Sidebar because
-  // the rail is rendered by two components and by several tests, and a hook in there would put a
-  // request behind every one of them.
+  // the rail is rendered by several tests, and a hook in there would put a request behind every one
+  // of them.
   const dataTypes = useDataTypes()
   const hiddenPages = pagesWithoutData(dataTypes.answer)
   useRefreshDataTypesOnPageChange(page)
@@ -145,6 +142,25 @@ export function Shell() {
 
   if (session.data === undefined) return null
 
+  // What the rail and the phone's bar both need, written once.
+  const nav = {
+    active: active?.rail ?? active?.path ?? '',
+    person: session.data.displayName,
+    hiddenPages,
+    signOutError,
+    onSignOut: () => {
+      setSignOutError(null)
+      // See signOutRequest.ts for why this resets rather than clears the cache: clearing
+      // silently leaves the mounted useSession observer reporting the old session forever.
+      void signOutAndResetSession(queryClient).then((result) => {
+        // A request that never reached the server (an unreachable instance, a dropped
+        // connection) should leave the signed-in state exactly as it was rather than
+        // silently doing nothing: the reader needs to know the click did not work.
+        if (!result.ok) setSignOutError(t('shell.signOutFailed'))
+      })
+    },
+  }
+
   return (
     <div className={isPhone ? 'layout layout-phone' : 'layout'}>
       {/* The rail's own boundary, kept apart from the page's below. A throw here costs the reader
@@ -152,32 +168,16 @@ export function Shell() {
           neither failure takes both.
 
           Left out entirely inside the Android app. There the page sits under the app's own bar,
-          which already carries the brand, the title and the way back to the glance, so the phone
-          header's hamburger, wordmark and status icon would be a second header over the same
-          page. Navigating elsewhere and syncing are the app's jobs, not this page's. */}
+          which already carries the title and the way back to the glance. Navigating elsewhere and
+          syncing are the app's jobs, not this page's. */}
       {!inAndroidApp && <ErrorBoundary>
-        <Rail
-          active={active?.rail ?? active?.path ?? ''}
-          person={session.data.displayName}
-          hiddenPages={hiddenPages}
-          signOutError={signOutError}
-          // Built here rather than inside the rail, because StatusControl reads queries and both
-          // rail components are mounted by tests that provide no client. Here a client is
-          // guaranteed, and the control renders once for the whole app instead of once per page,
-          // which is also what makes it the one place a finished sync refreshes the page from.
-          status={<StatusControl />}
-          onSignOut={() => {
-            setSignOutError(null)
-            // See signOutRequest.ts for why this resets rather than clears the cache: clearing
-            // silently leaves the mounted useSession observer reporting the old session forever.
-            void signOutAndResetSession(queryClient).then((result) => {
-              // A request that never reached the server (an unreachable instance, a dropped
-              // connection) should leave the signed-in state exactly as it was rather than
-              // silently doing nothing: the reader needs to know the click did not work.
-              if (!result.ok) setSignOutError(t('shell.signOutFailed'))
-            })
-          }}
-        />
+        {isPhone
+          ? <PhoneNav {...nav} onMoreClosed={() => setSignOutError(null)} />
+          // Built here rather than inside the rail, because StatusControl reads queries and the
+          // rail is mounted by tests that provide no client. Here a client is guaranteed, and the
+          // control renders once for the whole app instead of once per page, which is also what
+          // makes it the one place a finished sync refreshes the page from.
+          : <Sidebar {...nav} status={<StatusControl />} />}
       </ErrorBoundary>}
       {/* A backstop for what a card's own boundary cannot catch within a page: the page's own
           layout, its control row, anything above its cards. A reader hitting this one has lost

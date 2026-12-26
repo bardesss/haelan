@@ -100,12 +100,17 @@ describe('every tool, bound to one person, proved against a second', () => {
   // Guards the matcher rather than the tools, the way the fingerprints themselves guard the
   // binding: a matcher relaxed back to includes() would resume reporting leaks that never
   // happened, and a matcher too strict to see a real one would report nothing ever again. The
-  // first case below is the exact answer that failed CI, on a commit that leaked nothing.
+  // first two cases below are answers that failed CI, on commits that leaked nothing.
   it('reads a leaked number without reading the digits inside a generated id', () => {
     const innocent = '{"notes":[{"id":"1162ccd1-58d0-453f-9599-17671dc0c77c",'
       + '"body":{"untrustedText":"alice-note-sentinel"}}]}'
     expect(innocent).toContain('176')
     expect(numberLeak(innocent, '176')).toBeNull()
+    // The second one that did: a whole group of the id, so boundaries alone let it through. Written
+    // as it was, inside a JSON string of its own.
+    const group = JSON.stringify({ text: '{"events":[{"id":"79f00e13-8800-4943-b53a-346bdc8df43a","value":null}]}' })
+    expect(numberLeak(group, '8800')).toBeNull()
+    expect(numberLeak(group.replace('null', '8800'), '8800')).not.toBeNull()
 
     // Every JSON position a leaked number can occupy still reads as the leak it is.
     expect(numberLeak('{"heightCm":176}', '176')).not.toBeNull()
