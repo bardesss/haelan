@@ -274,6 +274,18 @@ class SyncRunStateTest {
         assertEquals("no reason at all", null, state.status().reasonOver("steps", 0L, null) { it.name })
     }
 
+    @Test
+    fun `what ended a run is kept until the next one begins`() {
+        val state = SyncRunState()
+        val error = IllegalStateException("no")
+        state.begin(setOf("weight"))
+        state.failed(error)
+        state.finish()
+        assertEquals(error, state.status().stopped)
+        state.begin(setOf("weight"))
+        assertEquals(null, state.status().stopped)
+    }
+
     /** What a card's bar counts as done: an answer, and not a type the run is still carrying. */
     @Test
     fun `only an answer counts as done`() {

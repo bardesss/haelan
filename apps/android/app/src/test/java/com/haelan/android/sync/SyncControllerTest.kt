@@ -110,6 +110,15 @@ class SyncControllerTest {
     }
 
     @Test
+    fun `pressing Sync now twice starts one run`() = runBlocking {
+        val controller = controller()
+        controller.syncNow()
+        controller.syncNow()
+        assertEquals(1, phone.started.size)
+        assertTrue(screen.said.isEmpty())
+    }
+
+    @Test
     fun `without Health Connect a tap says so`() = runBlocking {
         phone.healthConnect = false
         controller().syncNow()
@@ -204,8 +213,10 @@ class SyncControllerTest {
         phone.held = PermissionState.ASKED - steps
         assertEquals(setOf(steps), controller.checkPermissions())
         assertEquals(setOf(steps), controller.state.value.missingPermissions)
+        assertTrue(controller.state.value.healthConnect)
         phone.held = null
         assertNull(controller.checkPermissions())
+        assertFalse(controller.state.value.healthConnect)
     }
 
     @Test

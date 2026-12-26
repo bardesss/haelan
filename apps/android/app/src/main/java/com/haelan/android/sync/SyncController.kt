@@ -55,6 +55,8 @@ data class SyncUi(
     val routesWaiting: Int,
     /** Whether the phone lets the app run in the background. */
     val inBackground: Boolean,
+    /** Whether there is a usable Health Connect. True until it has been looked for as well. */
+    val healthConnect: Boolean = true,
 )
 
 /** What the sync asks of the screen in front of it, always on the main thread. */
@@ -236,7 +238,9 @@ class SyncController internal constructor(
      * the next one asks again. What is still missing, or null without Health Connect.
      */
     suspend fun checkPermissions(): Set<String>? {
-        val granted = phone.granted() ?: return null
+        val granted = phone.granted()
+        mutableState.value = state.value.copy(healthConnect = granted != null)
+        if (granted == null) return null
         val missing = missing(granted)
         if (!runThrew && !sessionEnded) sendNewlyAllowed(granted)
         return missing

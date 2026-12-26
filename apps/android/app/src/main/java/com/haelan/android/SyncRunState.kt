@@ -49,6 +49,8 @@ class SyncRunState {
          * had went to a log line instead of to the person it concerned.
          */
         val reasons: Map<String, String> = emptyMap(),
+        /** What ended the run before its types were through, as when the server is not reachable. */
+        val stopped: Throwable? = null,
     ) {
         fun hasFailed(key: String): Boolean = marks[key] == Mark.FAILED
 
@@ -152,8 +154,9 @@ class SyncRunState {
         screens.toList().forEach { it.sessionExpired() }
     }
 
-    /** The run threw. Told once, to whoever is up. */
+    /** The run threw. Told once, to whoever is up, and kept in the state until the next run begins. */
     fun failed(error: Throwable) {
+        status = status.copy(stopped = error)
         screens.toList().forEach { it.runFailed(error) }
     }
 
