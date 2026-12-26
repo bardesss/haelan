@@ -1,7 +1,10 @@
 package com.haelan.android.recovery
 
+import com.haelan.android.app.Span
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.RecoveryBand
+import com.haelan.android.pages.PageKey
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PeriodFigure
 import com.haelan.android.pages.PeriodHeader
 import com.haelan.android.pages.PeriodPoint
@@ -10,10 +13,22 @@ import com.haelan.android.pages.objects
 import com.haelan.android.pages.part
 import com.haelan.android.pages.periodFigure
 import com.haelan.android.pages.periodHeader
+import com.haelan.android.ui.chartSpan
 import org.json.JSONException
 import org.json.JSONObject
 
-/** One day's score, as the server's `glance` answer gives it. */
+/** Where the figures over a period come from: the page's path before the `?`. */
+const val RECOVERY_PERIOD = "recovery/period"
+
+/** The [span] that ends on [end]; for a day, the seven days up to it. The date is the server's, never the phone's. */
+internal fun recoveryKey(span: Span, end: String) = PageKey("$RECOVERY_PERIOD?range=${chartSpan(span).range}&anchor=$end")
+
+/** The last day of the period [source] asks for. */
+internal fun anchorOf(source: PageKey): String = source.path.substringAfter("anchor=").substringBefore('&')
+
+/**
+ * One day's score, as the server's `glance` answer gives it.
+ */
 data class RecoveryDay(
     val localDate: String,
     /** True when [localDate] is already over. */
@@ -29,6 +44,9 @@ data class RecoveryDay(
     val shownDay: String get() = scoreDay ?: localDate
 
     companion object {
+        /** A day the server has nothing of. */
+        fun empty(localDate: String) = RecoveryDay(localDate, finished = true, score = null, scoreDay = null, judged = null, band = null)
+
         /**
          * Throws [JSONException] on an answer that is not this one, and on one for another day than
          * [asked]: a server from before `?day=` ignores it and answers with today.
@@ -98,6 +116,26 @@ enum class RecoveryFigure(vararg names: String) {
     companion object {
         fun of(figure: PeriodFigure): RecoveryFigure? = entries.firstOrNull { figure.metric in it.metrics }
     }
+}
+
+/** What the page of one day draws from: the seven days up to it, and its score unless that could not be read. */
+data class RecoveryOneDay(val week: RecoveryPeriod, val day: RecoveryDay?)
+
+/**
+ * The two answers a day is drawn from, as one page's. The page appears at once and whole: not before
+ * the score is there too, or is known not to come. [day] can also be about another day than [end],
+ * a copy of the dashboard stored before today; that one is no score of [end]'s.
+ */
+fun oneDay(end: String, week: PageState<RecoveryPeriod>, day: PageState<RecoveryDay>): PageState<RecoveryOneDay> {
+    val nothingThere = day.problem is PageState.Problem.Nearest || day.problem == PageState.Problem.Nothing
+    val score = day.value?.takeIf { it.localDate == end } ?: if (nothingThere) RecoveryDay.empty(end) else null
+    return PageState(
+        value = week.value?.takeIf { score != null || !day.loading }?.let { RecoveryOneDay(it, score) },
+        fetchedAtMs = listOfNotNull(week.fetchedAtMs, day.fetchedAtMs).minOrNull(),
+        reachable = week.reachable && day.reachable,
+        loading = week.loading || day.loading,
+        problem = week.problem ?: day.problem.takeUnless { nothingThere },
+    )
 }
 
 /** This figure on one day, or null when it has no reading there. */

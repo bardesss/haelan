@@ -14,6 +14,9 @@ import com.haelan.android.R
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
+import com.haelan.android.recovery.RECOVERY_PERIOD
+import com.haelan.android.recovery.RecoveryChart
+import com.haelan.android.recovery.RecoveryScreen
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -86,7 +89,11 @@ fun <T> PageContext.Figures(
 }
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
-val PAGES: List<Page> = emptyList()
+val PAGES: List<Page> = listOf(
+    Page(AppRoute.Tab::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
+    Page(AppRoute.Chart::class, source = RECOVERY_PERIOD) { route, context -> RecoveryChart(route as AppRoute.Chart, context) },
+)
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
     pages.firstOrNull {

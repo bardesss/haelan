@@ -1,5 +1,6 @@
 package com.haelan.android.recovery
 
+import com.haelan.android.app.Span
 import com.haelan.android.glance.RecoveryBand
 import com.haelan.android.glance.format.DUTCH_TEXT
 import com.haelan.android.glance.format.ENGLISH_TEXT
@@ -52,12 +53,13 @@ class RecoveryWordsTest {
     }
 
     @Test
-    fun `a score has its verdict, and the ring says both`() {
+    fun `a score has its verdict, and the ring its number`() {
         assertEquals("Well above your usual", english.verdict(day("today")))
         assertEquals("Boven gebruikelijk", dutch.verdict(day("yesterday")))
         assertEquals("Onder gebruikelijk", dutch.verdict(day("past-day")))
-        assertEquals("Recovery index 84, Well above your usual", english.ring(day("today")))
-        assertEquals("Herstelindex 66, Zoals gebruikelijk", dutch.ring(day("yesterday").copy(band = RecoveryBand.USUAL)))
+        assertEquals("Recovery index 84", english.ring(day("today")))
+        assertEquals("Zoals gebruikelijk", dutch.verdict(day("yesterday").copy(band = RecoveryBand.USUAL)))
+        assertEquals("Herstelindex 66", dutch.ring(day("yesterday")))
     }
 
     @Test
@@ -76,9 +78,11 @@ class RecoveryWordsTest {
     @Test
     fun `an average names its dates once they are past`() {
         val now = PeriodHeader("2026-08-08", today, today, daysSoFar = 30, partial = false)
-        assertEquals("Average a day", english.average(now))
-        assertEquals("Average a day · Jul 9 – Aug 7", english.average(now.copy(from = "2026-07-09", to = "2026-08-07")))
-        assertEquals("Gemiddeld per dag · 9 jul – 7 aug", dutch.average(now.copy(from = "2026-07-09", to = "2026-08-07")))
+        assertEquals("Average a day", english.average(now, Span.DAYS_30))
+        val past = now.copy(from = "2026-07-09", to = "2026-08-07")
+        assertEquals("Jul 9 – Aug 7 · Average a day", english.average(past, Span.DAYS_30))
+        assertEquals("9 jul – 7 aug · Gemiddeld per dag", dutch.average(past, Span.DAYS_30))
+        assertEquals("Sep 2024 – Sep 2025 · Average a day", english.average(now.copy(from = "2024-09-07", to = "2025-09-06"), Span.MONTHS_12))
     }
 
     @Test

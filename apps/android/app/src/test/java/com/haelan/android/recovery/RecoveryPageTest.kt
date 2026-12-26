@@ -1,8 +1,10 @@
 package com.haelan.android.recovery
 
+import com.haelan.android.app.Span
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.RecoveryBand
+import com.haelan.android.pages.PageState
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -108,6 +110,49 @@ class RecoveryPageTest {
             assertNull(period.highest)
             assertNull(period.lowest)
         }
+    }
+
+    private val week by lazy { RecoveryPeriod.parse(recoveryFixture("7days")) }
+
+    private fun <T> read(value: T?, loading: Boolean = false, reachable: Boolean = true, at: Long? = 1, problem: PageState.Problem? = null) =
+        PageState(value, at, reachable, loading, problem)
+
+    @Test
+    fun `a day appears once both its answers are there`() {
+        val today = RecoveryDay.parse(recoveryFixture("today"))
+        assertNull(oneDay("2026-09-06", read(week), read(null, loading = true)).value)
+        assertNull(oneDay("2026-09-06", read(null, loading = true), read(today)).value)
+        val both = oneDay("2026-09-06", read(week, at = 5), read(today, at = 3, reachable = false))
+        assertEquals(RecoveryOneDay(week, today), both.value)
+        assertEquals("as old as the oldest", 3L, both.fetchedAtMs)
+        assertEquals("one of the two is not confirmed", false, both.reachable)
+    }
+
+    @Test
+    fun `a score that could not be read is left out, and not called missing`() {
+        val page = oneDay("2026-09-06", read(week), read(null, reachable = false, at = null))
+        assertEquals(RecoveryOneDay(week, null), page.value)
+    }
+
+    @Test
+    fun `a day without anything is a day without a score`() {
+        val page = oneDay("2026-09-03", read(week), read(null, problem = PageState.Problem.Nearest("2026-09-05")))
+        assertEquals(RecoveryDay.empty("2026-09-03"), page.value!!.day)
+        assertNull(page.problem)
+    }
+
+    @Test
+    fun `yesterday's stored dashboard is not today's score`() {
+        val stored = RecoveryDay.parse(recoveryFixture("today"))
+        assertNull(oneDay("2026-09-07", read(week), read(stored)).value!!.day)
+        assertNull(oneDay("2026-09-07", read(week), read(stored, loading = true)).value)
+    }
+
+    @Test
+    fun `a day is asked with the seven days up to it, and a chart keeps its last day`() {
+        assertEquals("recovery/period?range=7days&anchor=2026-09-03", recoveryKey(Span.DAY, "2026-09-03").path)
+        assertEquals("recovery/period?range=12months&anchor=2026-09-03", recoveryKey(Span.MONTHS_12, "2026-09-03").path)
+        assertEquals("2026-09-03", anchorOf(recoveryKey(Span.DAYS_30, "2026-09-03")))
     }
 
     @Test

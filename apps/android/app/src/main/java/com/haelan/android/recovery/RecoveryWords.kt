@@ -1,11 +1,39 @@
 package com.haelan.android.recovery
 
+import com.haelan.android.R
+import com.haelan.android.app.Span
 import com.haelan.android.glance.format.GlanceFormat
 import com.haelan.android.glance.format.Strings
 import com.haelan.android.pages.PeriodHeader
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToLong
+
+/** Every key [RecoveryWords] asks for, and its resource. A map for the reason GLANCE_STRING_IDS is one. */
+internal val RECOVERY_STRING_IDS: Map<String, Int> = mapOf(
+    "frame_tab_sleep" to R.string.frame_tab_sleep,
+    "glance_as_of_yesterday" to R.string.glance_as_of_yesterday,
+    "glance_day_nav_label" to R.string.glance_day_nav_label,
+    "glance_day_nav_today" to R.string.glance_day_nav_today,
+    "glance_recovery_caption" to R.string.glance_recovery_caption,
+    "glance_recovery_caption_finished" to R.string.glance_recovery_caption_finished,
+    "glance_recovery_hrv" to R.string.glance_recovery_hrv,
+    "glance_recovery_index" to R.string.glance_recovery_index,
+    "glance_recovery_not_scored" to R.string.glance_recovery_not_scored,
+    "glance_recovery_score_unscored" to R.string.glance_recovery_score_unscored,
+    "glance_recovery_unscored" to R.string.glance_recovery_unscored,
+    "glance_recovery_unscored_finished" to R.string.glance_recovery_unscored_finished,
+    "recovery_average" to R.string.recovery_average,
+    "recovery_breathing" to R.string.recovery_breathing,
+    "recovery_index_band_above" to R.string.recovery_index_band_above,
+    "recovery_index_band_below" to R.string.recovery_index_band_below,
+    "recovery_index_band_high" to R.string.recovery_index_band_high,
+    "recovery_index_band_low" to R.string.recovery_index_band_low,
+    "recovery_index_band_usual" to R.string.recovery_index_band_usual,
+    "recovery_period_empty" to R.string.recovery_period_empty,
+    "recovery_resting_heart_rate" to R.string.recovery_resting_heart_rate,
+    "recovery_sleep_week" to R.string.recovery_sleep_week,
+)
 
 /** Recovery's figures in words. [strings] finds a text by its resource name. */
 class RecoveryWords(private val strings: Strings, private val locale: Locale) {
@@ -18,7 +46,7 @@ class RecoveryWords(private val strings: Strings, private val locale: Locale) {
     fun day(day: RecoveryDay, today: String): String = when (day.shownDay) {
         today -> t("glance_day_nav_today")
         LocalDate.parse(today).minusDays(1).toString() -> capital("glance_as_of_yesterday")
-        else -> GlanceFormat.headerDate(day.shownDay, locale, short = true)
+        else -> date(day.shownDay)
     }
 
     /** The verdict beside the ring, or why there is no score; null for a score without a verdict. */
@@ -30,22 +58,37 @@ class RecoveryWords(private val strings: Strings, private val locale: Locale) {
     /** What the empty ring says. */
     val notScored: String get() = t("glance_recovery_not_scored")
 
-    /** The ring as a screen reader hears it: "Recovery index 64, Around your usual". */
+    /** The ring as a screen reader hears it: "Recovery index 64". The verdict stands beside it. */
     fun ring(day: RecoveryDay): String {
         val score = day.score ?: return t("glance_recovery_score_unscored")
-        return listOfNotNull("${t("glance_recovery_index")} ${score.roundToLong()}", verdict(day)).joinToString(", ")
+        return "$index ${score.roundToLong()}"
     }
+
+    /** What the score is called on its own chart. */
+    val index: String get() = t("glance_recovery_index")
+
+    /** The choice of one day beside the periods. */
+    val spanDay: String get() = t("glance_day_nav_label")
+
+    /** Instead of an average. */
+    val noScores: String get() = t("recovery_period_empty")
 
     /** Over the seven days that end on the day the page is open at. */
     fun lastDays(localDate: String, today: String): String =
         capital(if (localDate == today) "glance_recovery_caption" else "glance_recovery_caption_finished")
 
-    /** Over a period's average, with its dates once it is not the one that ends today. */
-    fun average(period: PeriodHeader): String {
+    /** What the average is of. A period that ends before today has its dates in front, a year its months. */
+    fun average(period: PeriodHeader, span: Span): String {
         val average = t("recovery_average")
-        if (period.to == period.today) return average
-        return "$average · ${GlanceFormat.shortDate(period.from, locale)} – ${GlanceFormat.shortDate(period.to, locale)}"
+        if (period.to >= period.today) return average
+        val dates = listOf(period.from, period.to).joinToString(" – ") {
+            if (span == Span.MONTHS_12) GlanceFormat.monthYear(it, locale) else GlanceFormat.shortDate(it, locale)
+        }
+        return "$dates · $average"
     }
+
+    /** A day among others: "Sat, Sep 5". */
+    fun date(localDate: String): String = GlanceFormat.headerDate(localDate, locale, short = true)
 
     /** A figure's name. On a [oneDay] page sleep is the week's up to it, which is what the score uses. */
     fun name(figure: RecoveryFigure, oneDay: Boolean): String = t(
