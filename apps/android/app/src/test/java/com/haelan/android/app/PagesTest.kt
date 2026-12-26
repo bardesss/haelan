@@ -86,4 +86,16 @@ class PagesTest {
         assertNull(pageFor(Tab(AppTab.RECOVERY), pages))
         assertNull(pageFor(AppRoute.Health, pages))
     }
+
+    @Test
+    fun `a large chart belongs to the page its figures come from`() {
+        fun chart(path: String) = AppRoute.Chart(PageKey(path), "sleep_asleep_minutes", Span.DAYS_30)
+        val sleep = Page(AppRoute.Chart::class, source = "sleep/period") { _, _ -> }
+        val weight = Page(AppRoute.Chart::class, source = "weight/period") { _, _ -> }
+        val pages = listOf(sleep, weight)
+        assertSame(sleep, pageFor(chart("sleep/period?range=30days&anchor=2026-09-06"), pages))
+        assertSame(weight, pageFor(chart("weight/period?range=30days"), pages))
+        assertNull(pageFor(chart("recovery/period?range=30days"), pages))
+        assertNull(pageFor(Tab(AppTab.SLEEP), pages))
+    }
 }
