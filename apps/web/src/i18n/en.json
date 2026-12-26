@@ -2117,6 +2117,15 @@
   },
   "settings": {
     "title": "Settings",
+    "row": {
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "cancel": "Cancel",
+      "notSaved": "Not saved",
+      "couldNotLoad": "Could not load",
+      "failed": "That did not work: {{reason}}"
+    },
     "tabs": {
       "label": "Settings sections",
       "members": "Members",

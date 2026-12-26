@@ -2117,6 +2117,15 @@
   },
   "settings": {
     "title": "Instellingen",
+    "row": {
+      "save": "Opslaan",
+      "saving": "Opslaan…",
+      "saved": "Opgeslagen.",
+      "cancel": "Annuleren",
+      "notSaved": "Niet opgeslagen",
+      "couldNotLoad": "Kon niet laden",
+      "failed": "Dat is niet gelukt: {{reason}}"
+    },
     "tabs": {
       "label": "Onderdelen van instellingen",
       "members": "Leden",

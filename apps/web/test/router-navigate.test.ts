@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach } from 'vitest'
-import { navigate, subscribeForTest } from '../src/router.js'
+import { navigate, subscribeToRoute } from '../src/router.js'
 
 beforeEach(() => { window.history.replaceState(null, '', '/dashboard') })
 
@@ -22,7 +22,7 @@ describe('navigate', () => {
 
   it('notifies subscribers either way, since neither pushState nor replaceState fires popstate', () => {
     let notified = 0
-    const unsubscribe = subscribeForTest(() => { notified += 1 })
+    const unsubscribe = subscribeToRoute(() => { notified += 1 })
     navigate('/dashboard?range=day')
     navigate('/dashboard?range=year', { replace: true })
     unsubscribe()
