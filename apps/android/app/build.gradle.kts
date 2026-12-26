@@ -170,13 +170,6 @@ android {
                     apiLevel = 33
                     systemImageSource = "aosp"
                 }
-                (2..12).forEach { n ->
-                    create("emulator$n") {
-                        device = "Pixel 2"
-                        apiLevel = 33
-                        systemImageSource = "aosp"
-                    }
-                }
             }
         }
     }
@@ -254,36 +247,5 @@ afterEvaluate {
                 if (releaseSigningVars.any { it.second.isNullOrEmpty() }) releaseSigningError()
             }
         }
-    }
-}
-
-// Temporary: the same tests on seven fresh emulators, one after another.
-afterEvaluate {
-    val runs = listOf("emulator") + (2..12).map { "emulator$it" }
-    val results = layout.buildDirectory.dir("outputs/androidTest-results").get().asFile
-    val say = tasks.register("sayWhatEachRunSaw") {
-        doLast {
-            val all = results.walk().filter { it.isFile }.sortedBy { it.path }.toList()
-            all.groupBy { it.parentFile.path }.forEach { (d, f) -> println("SAW ${d.removePrefix(results.path)} ${f.size} files") }
-            all.filter { it.name.startsWith("TEST-") }.forEach { f ->
-                val text = f.readText()
-                println("SAW ${f.parentFile.name} ${Regex("<testcase ").findAll(text).count()} tests")
-                Regex("<testcase name=\"([^\"]+)\"[^>]*>\\s*<failure[^>]*>([^<]{0,1500})").findAll(text).forEach { m ->
-                    println("SAW ${f.parentFile.name} FAILURE ${m.groupValues[1]}: ${m.groupValues[2].replace("\n", " | ")}")
-                }
-            }
-            all.filter { it.name.startsWith("logcat") }.forEach { f ->
-                f.readLines().filter { "HaelanGap" in it }.forEach { println("SAW ${f.parentFile.name} $it") }
-            }
-        }
-    }
-    runs.forEach { run ->
-        tasks.named("${run}DebugAndroidTest") { finalizedBy(say) }
-        say.configure { mustRunAfter("${run}DebugAndroidTest") }
-    }
-    runs.zipWithNext { a, b ->
-        tasks.named("${a}DebugAndroidTest") { finalizedBy("${b}DebugAndroidTest") }
-        tasks.named("${b}DebugAndroidTest") { mustRunAfter("${a}DebugAndroidTest") }
-        tasks.named("${b}Setup") { mustRunAfter("${a}DebugAndroidTest") }
     }
 }
