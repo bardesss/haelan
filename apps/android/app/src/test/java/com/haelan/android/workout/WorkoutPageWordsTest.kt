@@ -77,6 +77,22 @@ class WorkoutPageWordsTest {
     }
 
     @Test
+    fun `the time with its pauses is called something else than the time in motion`() {
+        val paused = changed("walk") {
+            put("lead", JSONArray(listOf("movingTime", "elapsed")))
+            getJSONObject("figures").getJSONObject("elapsed").put("value", 2400)
+        }
+        assertEquals(listOf("Time 36:00", "Elapsed 40:00"), english.leads(paused))
+        assertEquals(listOf("Tijd 36:00", "Verstreken 40:00"), dutch.leads(paused))
+    }
+
+    @Test
+    fun `zones the watch did not give say so`() {
+        assertNull(english.zonesNote(walk))
+        assertEquals("Zones estimated from your age and resting heart rate", english.zonesNote(changed("walk") { put("zoneFormula", true) }))
+    }
+
+    @Test
     fun `a workout still being worked out says so`() {
         assertNull(english.note(walk))
         val pending = changed("walk") { put("pending", true).put("filled", JSONArray(listOf("pace"))) }

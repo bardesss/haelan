@@ -45,6 +45,8 @@ data class WorkoutPage(
     val lead: List<WorkoutFigure>,
     val highestHeartRate: DayFigure?,
     val zoneBounds: ZoneBounds?,
+    /** The zones follow from the person's age and resting heart rate; the watch did not give any. */
+    val zonesEstimated: Boolean,
     /** This and what follows are empty from a server before them. */
     val times: WorkoutTimes?,
     val route: List<RoutePoint>,
@@ -72,6 +74,7 @@ data class WorkoutPage(
                 zoneBounds = page.part("zoneBounds")?.let {
                     ZoneBounds(it.getDouble("moderateMin"), it.getDouble("vigorousMin"), it.getDouble("peakMin"))
                 },
+                zonesEstimated = page.optBoolean("zoneFormula"),
                 times = drawing?.let {
                     WorkoutTimes(it.getLong("startMs"), it.getLong("endMs"), it.getInt("startOffsetMinutes"), it.getInt("endOffsetMinutes"))
                 },

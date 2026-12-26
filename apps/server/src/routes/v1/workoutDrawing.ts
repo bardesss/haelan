@@ -52,6 +52,12 @@ export function thinned<T>(all: readonly T[], most: number): T[] {
   return Array.from({ length: most }, (_, i) => all[Math.round((i * (all.length - 1)) / (most - 1))]!)
 }
 
+// A device that logs once every few minutes has no gap between each two of its readings.
+function usualMinutesApart(readings: readonly { utcMs: number }[]): number {
+  const apart = readings.slice(1).map((r, i) => r.utcMs - readings[i]!.utcMs).sort((a, b) => a - b)
+  return Math.ceil((apart[Math.floor((apart.length - 1) / 2)] ?? 0) / MINUTE_MS)
+}
+
 // From the session's own source, else from any: the rule highestHeartRate and useSourceTrace follow.
 function heartRateOf(q: PersonQuery, sourceId: string, startMs: number, endMs: number): WorkoutDrawing['heartRate'] {
   if (endMs - startMs > LONGEST_MS) return null
@@ -60,7 +66,7 @@ function heartRateOf(q: PersonQuery, sourceId: string, startMs: number, endMs: n
   const own = read(sourceId)
   const readings = own.length > 0 ? own : read()
   if (readings.length === 0) return null
-  const everyMs = Math.max(1, Math.ceil((endMs - startMs) / MINUTE_MS / MOST_MINUTES)) * MINUTE_MS
+  const everyMs = Math.max(1, Math.ceil((endMs - startMs) / MINUTE_MS / MOST_MINUTES), usualMinutesApart(readings)) * MINUTE_MS
   const steps = new Map<number, number[]>()
   for (const { utcMs, bpm } of readings) {
     const step = Math.floor(utcMs / everyMs)

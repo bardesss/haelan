@@ -5,7 +5,8 @@
     <string name="workout_speed">Snelheid</string>
     <string name="workout_swim_pace">Zwemtempo</string>
     <string name="workout_moving_time">Tijd in beweging</string>
-    <string name="workout_elapsed">Duur</string>
+    <string name="workout_elapsed">Verstreken</string>
+    <string name="workout_duration">Duur</string>
     <string name="workout_distance">Afstand</string>
     <string name="workout_calories">Calorieën</string>
     <string name="workout_steps">Stappen</string>
@@ -15,6 +16,7 @@
     <string name="workout_zone_moderate">Matig</string>
     <string name="workout_zone_vigorous">Intensief</string>
     <string name="workout_zone_peak">Piek</string>
+    <string name="workout_zones_estimated">zones geschat uit je leeftijd en rusthartslag</string>
     <string name="workout_route">De route getekend als lijn</string>
     <string name="workout_pending">de cijfers van je horloge komen met de volgende synchronisatie</string>
     <string name="workout_filled">uit je metingen</string>

@@ -148,6 +148,9 @@ private fun HeartRateCard(page: WorkoutPage, words: WorkoutPageWords) {
         }
         if (page.zones.isNotEmpty()) {
             ZoneBar(page.zones.map { (zone, minutes) -> ZonePart(words.zoneName(zone), minutes, words.minutes(minutes), zoneColor(zone)) }, Modifier.padding(top = gap))
+            words.zonesNote(page)?.let {
+                Text(it, Modifier.padding(top = gap), style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
+            }
         }
     }
 }
@@ -159,6 +162,8 @@ private val WORKOUT_STRING_IDS: Map<String, Int> = mapOf(
     "workout_swim_pace" to R.string.workout_swim_pace,
     "workout_moving_time" to R.string.workout_moving_time,
     "workout_elapsed" to R.string.workout_elapsed,
+    "workout_duration" to R.string.workout_duration,
+    "workout_zones_estimated" to R.string.workout_zones_estimated,
     "workout_distance" to R.string.workout_distance,
     "workout_calories" to R.string.workout_calories,
     "workout_steps" to R.string.workout_steps,

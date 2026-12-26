@@ -98,6 +98,8 @@ class WorkoutTest : ReadTexts() {
         page("walk")
         await("the title") { find("Walking") }
         assertNotNull(drawn(ROUTE))
+        assertNotNull("the bars", nodes().firstOrNull { it.contentDescription?.startsWith("Pace, ") == true })
+        assertNotNull("the distance on its range", drawn("Below your usual"))
         for (text in listOf("Slower than your usual", "3.02\u00a0km", "114\u00a0bpm", "highest 121\u00a0bpm", "36:00", "Light", "21\u00a0min")) {
             await(text) { find(text) ?: null.also { scrollOn() } }
         }
@@ -116,6 +118,20 @@ class WorkoutTest : ReadTexts() {
         assertNull("no heart rate, no card", find("Heart rate"))
         assertNull("nothing before it, no bars", nodes().firstOrNull { it.contentDescription?.startsWith("Pace") == true })
         assertNotNull(button("All figures"))
+    }
+
+    /** Without a line there is still the time in each zone, and without that there is no card. */
+    @Test
+    fun aWalkWithoutReadingsKeepsItsZones() {
+        fun without(vararg parts: String) = JSONObject(answer("walk")).apply { parts.forEach { getJSONObject("drawing").put(it, JSONObject.NULL) } }.toString()
+        page("walk") { without("heartRate") }
+        await("the zones") { find("Light") ?: null.also { scrollOn() } }
+        assertNull("no line, so nothing under its end", find("0:00"))
+        instrumentation.runOnMainSync { activity?.finish() }
+        page("walk") { without("heartRate", "zones") }
+        await("the end") { button("All figures") ?: null.also { scrollOn() } }
+        assertNull(find("Light"))
+        assertNull(find("highest 121\u00a0bpm"))
     }
 
     @Test

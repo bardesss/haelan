@@ -65,6 +65,10 @@ class WorkoutPageWords(private val words: Strings, private val locale: Locale) {
 
     fun zoneName(zone: Zone): String = t("workout_zone_${zone.name.lowercase(Locale.ROOT)}")
 
+    /** Said under the zones when the watch did not give them. */
+    fun zonesNote(page: WorkoutPage): String? =
+        if (page.zonesEstimated) t("workout_zones_estimated").replaceFirstChar { it.titlecase(locale) } else null
+
     fun minutes(minutes: Double): String = figureText("active_zone_minutes", minutes, "minutes", 0, words, locale).toString()
 
     /** What stands under the two ends of the heart rate's line. */
@@ -86,7 +90,7 @@ class WorkoutPageWords(private val words: Strings, private val locale: Locale) {
             "speed" to "workout_speed",
             "swimPace" to "workout_swim_pace",
             "movingTime" to "workout_moving_time",
-            "elapsed" to "workout_elapsed",
+            "elapsed" to "workout_duration",
         )
 
         /** Four of these stand beside each other, so they are short. */
@@ -95,6 +99,7 @@ class WorkoutPageWords(private val words: Strings, private val locale: Locale) {
             "movingTime" to "workout_time",
             "averageHeartRate" to "workout_heart_rate",
             "cardioLoad" to "workout_load",
+            // Beside the time in motion, pauses and all.
             "elapsed" to "workout_elapsed",
             "calories" to "workout_calories",
             "steps" to "workout_steps",

@@ -706,6 +706,36 @@ describe('GET /workout/:sessionId', () => {
     expect(heartRate.everySeconds).toBe(180)
     expect(heartRate.points).toHaveLength(200)
     expect(heartRate.points[1]).toEqual({ elapsedSeconds: 180, value: 103 })
+
+    // Past what one window may read there is no line, and the page still answers.
+    db.update(schema.sessions).set({ endMs: startMs + 49 * 3_600_000 }).run()
+    const longer = await get(harness, token, '/workout/hike')
+    expect(longer.statusCode).toBe(200)
+    expect(longer.json().drawing.heartRate).toBeNull()
+  })
+
+  // Started half a minute into a step of three: the steps stay on the clock, the first one counts from
+  // the start. A reading every three minutes is a line, and only the one that is missing is a gap.
+  it('sends the heart rate of a device that logs every few minutes in steps that long', async () => {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    seedSource(harness, 'watch')
+    seedRun(harness, { id: 'run', sourceId: 'watch', localDate: '2026-09-04', pace: 300 })
+    const db = harness.app.haelan.instance.db
+    const startMs = at('2026-09-04', '07:00')
+    db.update(schema.sessions).set({ startMs: startMs + 30_000 }).run()
+    for (const [minute, value] of [[1, 100], [4, 110], [7, 120], [13, 130], [16, 125]] as const) {
+      insertSample(db, { personId: 'p1', sourceId: 'watch', metric: 'heart_rate', utcMs: startMs + minute * 60_000, tzOffsetMinutes: OFFSET, agg: 'mean', value })
+    }
+    const { heartRate } = (await get(harness, token, '/workout/run')).json().drawing
+    expect(heartRate).toEqual({
+      everySeconds: 180,
+      points: [
+        { elapsedSeconds: 0, value: 100 }, { elapsedSeconds: 150, value: 110 }, { elapsedSeconds: 330, value: 120 },
+        { elapsedSeconds: 690, value: 130 }, { elapsedSeconds: 870, value: 125 },
+      ],
+    })
   })
 })
 

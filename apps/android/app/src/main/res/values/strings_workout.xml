@@ -5,7 +5,8 @@
     <string name="workout_speed">Speed</string>
     <string name="workout_swim_pace">Swim pace</string>
     <string name="workout_moving_time">Moving time</string>
-    <string name="workout_elapsed">Duration</string>
+    <string name="workout_elapsed">Elapsed</string>
+    <string name="workout_duration">Duration</string>
     <string name="workout_distance">Distance</string>
     <string name="workout_calories">Calories</string>
     <string name="workout_steps">Steps</string>
@@ -15,6 +16,7 @@
     <string name="workout_zone_moderate">Moderate</string>
     <string name="workout_zone_vigorous">Vigorous</string>
     <string name="workout_zone_peak">Peak</string>
+    <string name="workout_zones_estimated">zones estimated from your age and resting heart rate</string>
     <string name="workout_route">The route drawn as a line</string>
     <string name="workout_pending">your watch’s figures arrive with the next sync</string>
     <string name="workout_filled">from your readings</string>
