@@ -150,8 +150,8 @@
   },
   "sidebar": {
     "sectionsLabel": "Secties",
-    "openMenu": "Menu openen",
-    "closeMenu": "Menu sluiten",
+    "more": "Meer",
+    "moreWithState": "Meer, {{state}}",
     "collapse": "Navigatie inklappen",
     "expand": "Navigatie uitklappen",
     "groups": {

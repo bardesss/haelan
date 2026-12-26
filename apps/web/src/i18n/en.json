@@ -150,8 +150,8 @@
   },
   "sidebar": {
     "sectionsLabel": "Sections",
-    "openMenu": "Open menu",
-    "closeMenu": "Close menu",
+    "more": "More",
+    "moreWithState": "More, {{state}}",
     "collapse": "Collapse navigation",
     "expand": "Expand navigation",
     "groups": {

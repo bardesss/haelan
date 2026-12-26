@@ -133,7 +133,13 @@ const PATHS: Record<string, React.ReactNode> = {
     <path d="M12 20.3S4.8 15.6 4.8 10.8A3.9 3.9 0 0 1 12 8.6a3.9 3.9 0 0 1 7.2 2.2c0 4.8-7.2 9.5-7.2 9.5Z" />
   ),
   sessionOther: <path d="M4 19v-6M9.3 19V6M14.7 19v-9M20 19v-4" />,
-  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
+    </>
+  ),
   close: <path d="M6 6l12 12M18 6 6 18" />,
 }
 
