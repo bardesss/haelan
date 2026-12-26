@@ -110,6 +110,9 @@ class ActivityPageTest {
         assertFalse(empty.copy(zoneMinutes = 12.0).isNothing)
         assertFalse(empty.copy(sports = listOf(Sport("YOGA", 1, 1800.0, null))).isNothing)
         assertFalse(empty.copy(vo2Max = Vo2Max("daily_vo2_max", 44.0, null)).isNothing)
+        assertFalse(empty.copy(busiest = thin.busiest).isNothing)
+        val active = ActivityPeriod.parse(answer("30days")).figure("active_minutes")!!
+        assertFalse(empty.copy(figures = listOf(active)).isNothing)
     }
 
     @Test

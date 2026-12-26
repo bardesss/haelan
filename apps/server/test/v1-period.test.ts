@@ -178,6 +178,19 @@ function sections(body: Record<string, unknown>) {
 }
 
 describe('the wire trims the strips the page never draws', () => {
+  it("recovery and health send somebody's first days too", async () => {
+    const { h, token } = await started()
+    for (const d of ['2025-03-04', '2025-03-06']) {
+      for (const metric of ['resting_heart_rate', 'daily_hrv']) seedDailyAgg(h, d, metric, 'last', 60)
+    }
+    for (const path of ['/recovery/period', '/health/period']) {
+      const { others } = sections((await get(h, token, `${path}?range=year&anchor=2025-03-05`)).json())
+      const recorded = others.filter((f) => Object.values(f.counts).some((n) => n > 0))
+      expect(recorded.length, path).toBeGreaterThan(0)
+      for (const f of recorded) expect((f.daily as PeriodStripPoint[]).map((day) => day.from)).toEqual(['2025-03-04', '2025-03-05', '2025-03-06'])
+    }
+  })
+
   // Ten days in 2025, so every section shows; the year and quarter asked for are finished ones.
   function seedYear(h: Harness, days = Array.from({ length: 10 }, (_, i) => i)): void {
     for (const i of days) {
@@ -222,12 +235,14 @@ describe('the wire trims the strips the page never draws', () => {
       }
     })
 
-    it(`${path} year: a figure recorded now and then all year sends no days`, async () => {
-      const { h, token } = await started()
-      seedYear(h, [3, 40, 80])
-      const { others } = sections((await get(h, token, `${path}?range=year&anchor=2025-03-05`)).json())
-      expect(others.length).toBeGreaterThan(1)
-      for (const f of others) expect(f.daily).toHaveLength(0)
+    it(`${path} year: days over more than a month are not sent, so one recorded now and then has none`, async () => {
+      for (const [last, sent] of [[33, 31], [34, 0]] as const) {
+        const { h, token } = await started()
+        seedYear(h, [3, last])
+        const { others } = sections((await get(h, token, `${path}?range=year&anchor=2025-03-05`)).json())
+        expect(others.length).toBeGreaterThan(1)
+        for (const f of others) expect(f.daily).toHaveLength(sent)
+      }
     })
 
     it(`${path} month: the other figures keep their days, more still keeps none`, async () => {

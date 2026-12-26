@@ -87,8 +87,8 @@ export function Sleep() {
   // A day's panel, the approved mockup's: the night's bed and wake under its date, then its time
   // asleep, efficiency, deep sleep and bedtime, each with that night's verdict, the way to its page,
   // and the day-metric exclude and annotate, which closes the panel as the AnnotatePanel opens. A
-  // week's: that week's time asleep alone, and nowhere to go (the other figures carry only their
-  // weeks on these ranges).
+  // week's: that week's time asleep alone, and nowhere to go (the other figures are drawn by
+  // their weeks on these ranges).
   const panel = (point: PeriodStripPoint, close: () => void) => {
     const asleep = { ...rowOf(hero, point), label: t('sleep.night.hero.label') }
     if (weekly) {
