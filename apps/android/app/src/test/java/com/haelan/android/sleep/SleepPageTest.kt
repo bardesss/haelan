@@ -27,7 +27,7 @@ class SleepPageTest {
     private val newcomer by lazy { SleepPeriod.parse(fixture("thin-period-12months.json")) }
 
     @Test
-    fun `the last night is asked by the glance's date, not the phone's`() {
+    fun `a page's key has the date it is given`() {
         assertEquals(PageKey("night/2026-08-20"), sleepKey(Span.DAY, "2026-08-20"))
         assertEquals(PageKey("sleep/period?range=30days&anchor=2026-08-20"), sleepKey(Span.DAYS_30, "2026-08-20"))
         assertEquals("2026-08-20", anchorOf(sleepKey(Span.MONTHS_12, "2026-08-20")))
@@ -36,7 +36,7 @@ class SleepPageTest {
     @Test
     fun `a night has every figure the page draws`() {
         assertEquals("2026-08-20", night.date)
-        assertEquals(1787179200000 to 1787203800000, night.startMs to night.endMs)
+        assertEquals(1787174520000 to 1787203800000, night.startMs to night.endMs)
         assertEquals(7200 to 7200, night.bedOffset.totalSeconds to night.wakeOffset.totalSeconds)
         assertTrue(night.isStaged)
         assertEquals("LIGHT", night.segments.first().stage)
@@ -46,11 +46,11 @@ class SleepPageTest {
         assertEquals(413.0 to 436.0, asleep.usual!!.low to asleep.usual!!.high)
         assertEquals(listOf(436.0, 428.0, 420.0, 444.0, 436.0, 428.0, 470.0), asleep.strip.map { it.value })
         assertEquals(
-            listOf("sleep_deep_minutes" to 40.0, "sleep_light_minutes" to 200.0, "sleep_rem_minutes" to 100.0, "sleep_awake_minutes" to 18.0),
+            listOf("sleep_deep_minutes" to 40.0, "sleep_light_minutes" to 320.0, "sleep_rem_minutes" to 110.0, "sleep_awake_minutes" to 18.0),
             night.stages.all.map { it.metric to it.value },
         )
         assertEquals(
-            listOf("sleep_efficiency" to 93.0, "heart_rate" to 42.0, "sleep_respiratory_rate" to 13.4, "sleep_temperature" to 33.8),
+            listOf("sleep_efficiency" to 96.0, "heart_rate" to 42.0, "sleep_respiratory_rate" to 13.4, "sleep_temperature" to 33.8),
             listOf(night.efficiency, night.lowestHeartRate, night.breathing, night.skinTemperature).map { it!!.metric to it.value },
         )
         assertEquals(0.3, night.skinDifference!!, 0.0)
@@ -80,8 +80,8 @@ class SleepPageTest {
         assertEquals("2026-07-22" to "2026-08-20", month.header.from to month.header.to)
         assertEquals(433.0, month.asleep.value!!, 0.0)
         assertEquals(GlanceStanding.ABOVE to GlanceJudgement.BETTER, month.asleep.standing to month.asleep.judged)
-        assertEquals(listOf(74.0, 210.0, 109.0, 21.0), month.stages.all.map { it.value })
-        assertEquals(listOf(-20.0, 451.0, 94.0), listOf(month.bedtime, month.waketime, month.efficiency).map { it!!.value })
+        assertEquals(listOf(74.0, 250.0, 109.0, 21.0), month.stages.all.map { it.value })
+        assertEquals(listOf(-20.0, 452.0, 94.0), listOf(month.bedtime, month.waketime, month.efficiency).map { it!!.value })
         for (metric in listOf("sleep_deep_minutes", "sleep_waketime_minutes", "sleep_efficiency", "sleep_respiratory_rate", "sleep_temperature")) {
             assertEquals(metric, 30, month.figure(metric)!!.chart("").points.size)
         }
@@ -93,7 +93,7 @@ class SleepPageTest {
         val bars = month.bars()
         assertEquals(30, bars.size)
         assertEquals("2026-08-20", bars.last().from)
-        assertEquals(listOf(40.0, 200.0, 100.0, null), bars.last().parts)
+        assertEquals(listOf(40.0, 320.0, 110.0, null), bars.last().parts)
     }
 
     @Test

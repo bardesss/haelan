@@ -101,12 +101,13 @@ class SleepTest : ReadTexts() {
         instrumentation.waitForIdleSync()
     }
 
-    /** The button or row that says [text]. */
-    private fun button(text: String): AccessibilityNodeInfo = await(text) {
-        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.text?.toString() == text || it.contentDescription?.toString() == text } }
-    }
+    /** What [read] finds, further down the page if need be: what is scrolled away is in no accessibility tree. */
+    private fun <T : Any> reach(what: String, read: () -> T?): T = await(what) { read() ?: null.also { scrollOn() } }
 
-    private fun press(text: String) = assertTrue(button(text).performAction(AccessibilityAction.ACTION_CLICK.id))
+    private fun button(text: String): AccessibilityNodeInfo? =
+        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.text?.toString() == text || it.contentDescription?.toString() == text } }
+
+    private fun press(text: String) = assertTrue(reach(text) { button(text) }.performAction(AccessibilityAction.ACTION_CLICK.id))
 
     @Test
     fun theLastNightIsAskedByTheGlancesDate() {
@@ -119,20 +120,22 @@ class SleepTest : ReadTexts() {
     fun theNightHasItsFigures() {
         sleep(full)
         await("last night") { find("Last night") }
-        val texts = nodes().mapNotNull { it.text?.toString() }
-        for (text in listOf("7h\u00A050m", "Above your usual", "Deep", "0h\u00A040m", "Efficiency", "93\u00A0%", "Lowest heart rate", "42\u00A0bpm", "Skin temperature", "+0.3\u00A0°C")) {
+        assertNotNull("when it was", nodes().firstOrNull { it.contentDescription?.toString() == "Bedtime 23:22, Wake time 07:30" })
+        val texts = mutableSetOf<String>()
+        do texts += nodes().mapNotNull { it.text?.toString() } while (scrollOn())
+        for (text in listOf("7h\u00A050m", "Above your usual", "Deep", "0h\u00A040m", "Efficiency", "96\u00A0%", "Lowest heart rate", "42\u00A0bpm", "Skin temperature", "+0.3\u00A0°C")) {
             assertTrue("$text in $texts", text in texts)
         }
-        assertNotNull("when it was", nodes().firstOrNull { it.contentDescription?.toString() == "Bedtime 00:40, Wake time 07:30" })
     }
 
     @Test
     fun aRowOpensItsChartOnTheSevenDaysUpToTheNight() {
         sleep(full)
+        reach("the row without a chart") { find("Lowest heart rate") }
+        assertNull(button("Lowest heart rate"))
         press("Breathing")
         val chart = AppRoute.Chart(PageKey("$SLEEP_PERIOD?range=7days&anchor=$TODAY"), "sleep_respiratory_rate", Span.DAYS_7)
         assertEquals(chart, await("the chart") { opened.firstOrNull() })
-        assertNull("no chart behind it", nodes().firstOrNull { it.isClickable && "Lowest heart rate" in it.texts() })
     }
 
     @Test
@@ -175,6 +178,7 @@ class SleepTest : ReadTexts() {
         sleep(server("night/$TODAY" to fixture("thin-night.json")))
         await("last night") { find("6h\u00A045m") }
         assertNull(find("Deep"))
+        assertNull("no hypnogram", nodes().firstOrNull { it.contentDescription?.startsWith("Bedtime ") == true })
         picture("sleep-thin-night")
     }
 

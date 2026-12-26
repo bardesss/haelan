@@ -101,13 +101,13 @@ fun SleepScreen(route: AppRoute, context: PageContext) {
     if (tooOld) return context.website()
     val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
 
-    val today = context.today
+    // Until the app has learned which day it is, the page asks for itself.
+    var named by remember { mutableStateOf<String?>(null) }
+    val today = context.today ?: named
     if (today != null) return Sleep(route, context, today, leave)
-    // Opened before the app has learned which day it is, so the page asks.
     context.Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, leave) { state ->
-        val named = state.value
-        if (named != null) Sleep(route, context, named, leave)
-        else PageFrame(
+        LaunchedEffect(state.value) { named = state.value }
+        PageFrame(
             stringResource(R.string.frame_tab_sleep), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
         ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
     }
@@ -154,8 +154,7 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
                 context.Figures(key, SleepPeriod::parse, tooOld) { state ->
                     PageBody(state, refresh, context.zone, nothing = words.noNights) {
                         val period = state.value ?: return@PageBody
-                        if (period.asleep.value == null) return@PageBody Sentence(words.noNights)
-                        Nights(period, span, words, ::chart)
+                        if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, words, ::chart)
                         AllFigures(::website)
                     }
                 }

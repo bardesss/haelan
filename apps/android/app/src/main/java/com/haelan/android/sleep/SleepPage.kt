@@ -30,7 +30,7 @@ fun sleepKey(span: Span, end: String): PageKey =
 fun anchorOf(source: PageKey): String = source.path.substringAfter("anchor=").substringBefore('&')
 
 /** The time in each stage, each null when it was not measured. */
-data class Stages<T>(val deep: T?, val light: T?, val rem: T?, val awake: T?) {
+data class Stages<T : Any>(val deep: T?, val light: T?, val rem: T?, val awake: T?) {
     val all: List<T> get() = listOfNotNull(deep, light, rem, awake)
 }
 
@@ -123,7 +123,7 @@ data class SleepPeriod(
             val times = Stages(stages.figure("deep"), stages.figure("light"), stages.figure("rem"), stages.figure("awake"))
             val bedtime = schedule.figure("bedtime")
             val waketime = schedule.figure("waketime")
-            // In this order: of a year, `more` repeats a figure without its days.
+            // In this order: `more` repeats figures without their days.
             val all = listOf(asleep) + times.all + listOfNotNull(bedtime, waketime) + list("figures") + list("mornings") + list("more")
             return SleepPeriod(
                 header = periodHeader(body.getJSONObject("period")),
