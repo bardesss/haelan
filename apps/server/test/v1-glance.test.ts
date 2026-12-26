@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { DERIVATION_VERSION, insertSample, schema } from '@haelan/core'
 import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
+import { sourceNamer } from '../src/routes/v1/shared.ts'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -566,5 +567,18 @@ describe('the night strip on the wire', () => {
       const mapped = day.standing === null ? null : day.standing === 'within' ? 'within' : 'outside'
       expect({ date: day.localDate, calendar: mapped }).toEqual({ date: day.localDate, calendar: calendar.get(day.localDate) })
     }
+  })
+
+  it('says which source of one device it names, when two are listed together', async () => {
+    harness = await withServer()
+    await harness.signIn()
+    const { db, sourceGroups } = harness.app.haelan.instance
+    for (const [id, displayName] of [['w1', 'Pixel Watch 4'], ['w2', 'Pixel Watch 4 (45mm)']] as const) {
+      db.insert(schema.sources).values({ id, personId: 'p1', externalId: id, displayName, kind: 'device', createdAtMs: 0 }).run()
+    }
+    sourceGroups.setName({ personId: 'p1', sourceId: 'w1', name: 'My watch', nowMs: 0 })
+    const nameOf = sourceNamer(harness.app, 'p1')
+    expect([nameOf('w1'), nameOf('w1', ['w1', 'w2']), nameOf('w2', ['w1', 'w2'])])
+      .toEqual(['My watch', 'My watch (Pixel Watch 4)', 'My watch (Pixel Watch 4, 45mm)'])
   })
 })

@@ -1076,6 +1076,11 @@ function joinSources(sourceId: string, joinedId: string, overlay: Overlay): { jo
 }
 
 function unjoinSource(sourceId: string, overlay: Overlay): { joined: boolean } {
+  // As on the server: the row that comes loose loses a name that another one was given meanwhile.
+  const part = overlay.sourceGroups.flatMap((group) => group.joined).find((one) => one.sourceIds.includes(sourceId))
+  if (part !== undefined && part.alias !== null && overlay.sourceGroups.some((group) => group.alias === part.alias)) {
+    for (const id of part.sourceIds) overlay.aliases.set(id, null)
+  }
   overlay.joins.delete(overlay.homes.get(sourceId) ?? '')
   return { joined: false }
 }

@@ -2,7 +2,6 @@ import { useCallback, useMemo } from 'react'
 import type { ECElementEvent, EChartsOption } from 'echarts'
 import { useChart } from './useChart.js'
 import { chartBase, OPACITY, STROKE, SYMBOL, tip } from './base.js'
-import { scaleStops } from './tokens.js'
 import type { ChartTokens } from './tokens.js'
 import { ChartFigure } from './ChartFigure.js'
 import { useTranslation } from '../i18n/index.js'
@@ -284,6 +283,8 @@ const COMPACT_HEIGHT = 84
 // A source's only reading, drawn as a dot this wide: a line through one point paints nothing.
 const LONE_DOT = 6
 
+const LINE_TYPES = ['solid', 'dashed', 'dotted'] as const
+
 export function IntradayHeartRate({
   points, label, metric = 'heart_rate', onPointClick, eventMarks = NO_EVENT_MARKS,
   compact = false, startMs, endMs, spans = NO_SPANS, offsetMinutes = null, offsetChange = null, timeZone,
@@ -291,7 +292,7 @@ export function IntradayHeartRate({
 }: Props) {
   const { t, i18n } = useTranslation()
   const session = useSession()
-  const { nameOf } = useSourceNames()
+  const { namesOf } = useSourceNames()
   // UTC while /api/auth/me is still pending (this component's first render, always, since the
   // session query starts unresolved) or has failed, rather than throwing: every point already has
   // a real instant regardless of whether the reader's own zone is known yet, and UTC is a real,
@@ -328,6 +329,7 @@ export function IntradayHeartRate({
   const unit = unitKey ? t(unitKey) : ''
 
   const series = useMemo(() => seriesBySource(points), [points])
+  const nameOf = useMemo(() => namesOf(series.map((s) => s.sourceId)), [namesOf, series])
 
   /**
    * Keyed by the series index of each source's mean line, not by its name.
@@ -377,10 +379,13 @@ export function IntradayHeartRate({
     const base = chartBase(tokens)
     const elapsedSpan = elapsedFrom === null || lastMs === null ? null : lastMs - elapsedFrom
     const interval = elapsedSpan === null ? null : elapsedInterval(elapsedSpan)
-    // series and seriesAlt first, since one or two sources is the ordinary case this chart was
-    // written for; the sequential scale behind them is a fallback for a third device or more,
-    // not a colour scheme chosen for its own sake.
-    const colors = [tokens.series, tokens.seriesAlt, ...scaleStops(tokens)]
+    // Three colours that stand out from the card and from each other however the reader sees colour
+    // (accessibility.test.ts measures them). There is no fourth, so further sources get a dash.
+    const colors = [tokens.series, tokens.seriesAlt, tokens.balanceUnder]
+    const styleOf = (index: number) => ({
+      color: colors[index % colors.length]!,
+      type: LINE_TYPES[Math.floor(index / colors.length) % LINE_TYPES.length]!,
+    })
     return {
       // Without its time labels a stacked chart keeps no room for them, so the row under it sits
       // close, as the approved mockup stacks them.
@@ -402,7 +407,12 @@ export function IntradayHeartRate({
               const mean = formatMetricValue(point.mean, metric, i18n.language, '')
               const min = formatMetricValue(point.min, metric, i18n.language, '')
               const max = formatMetricValue(point.max, metric, i18n.language, '')
-              return tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
+              // The key of a legend (.detail-legend-key), round for a line, or a piece of a dashed one.
+              const { color, type } = styleOf((p.seriesIndex - 2) / 3)
+              const mark = series.length < 2 ? '' : type === 'solid'
+                ? tip`<span class="detail-legend-key" aria-hidden="true" style="display:inline-block;margin-right:6px;border-radius:50%;background:${color}"></span>`
+                : tip`<span aria-hidden="true" style="display:inline-block;margin-right:6px;width:16px;vertical-align:middle;border-top:2px ${type} ${color}"></span>`
+              return mark + tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
                 + tip`<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}`
                 + tip`<br/>${t('charts.hrTooltip.range', { min, max, unit })}`
             })
@@ -468,7 +478,7 @@ export function IntradayHeartRate({
         ...(zoned !== null && { min: zoned.min, max: zoned.max }),
       },
       series: [...series.flatMap(({ sourceId, points: ownPoints }, index) => {
-        const color = colors[index % colors.length]!
+        const { color, type } = styleOf(index)
         const label = nameOf(sourceId)
         const lone = ownPoints.filter((p) => p.mean !== null).length === 1
         // The stack key stays the id. It is not a label: it is what keeps two sources' bands from
@@ -487,8 +497,9 @@ export function IntradayHeartRate({
           { name: label, type: 'line' as const,
             data: ownPoints.map((p) => [x(p.utcMs), p.mean]),
             showSymbol: lone, connectNulls: false,
-            ...(lone && { symbol: 'circle', symbolSize: LONE_DOT, itemStyle: { color } }),
-            lineStyle: { width: compact ? STROKE.sparkline : STROKE.series, color },
+            ...(lone && { symbol: 'circle', symbolSize: LONE_DOT }),
+            itemStyle: { color },
+            lineStyle: { width: compact ? STROKE.sparkline : STROKE.series, color, type },
             // Same marker Sparkline and HeartRateRange draw over an excluded value (SYMBOL.excluded,
             // tokens.excluded): unlike their day scoped exclusion, a sample scoped one does not
             // remove the point from readIntraday's own aggregation (readIntraday's own comment on

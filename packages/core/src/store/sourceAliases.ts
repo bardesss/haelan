@@ -3,7 +3,7 @@ import type { DbOrTx } from '../db/open.ts'
 import { people, sourceAliases, sources } from '../db/schema/index.ts'
 import { ConfigError } from '../errors.ts'
 import { localDateOf } from '../sync/localDate.ts'
-import { defaultNamesOf, englishDefaultName } from '../api/sourceNames.ts'
+import { defaultNamesOf, englishDefaultName, namesApart } from '../api/sourceNames.ts'
 import type { DefaultName } from '../api/sourceNames.ts'
 import { readDeviceNames } from './groupDecisions.ts'
 import { getSource } from './sources.ts'
@@ -131,6 +131,16 @@ export function namedSourcesOf(db: DbOrTx, personId: string, timezone?: string):
       defaultName,
     }
   })
+}
+
+/** What to call sources that are listed one by one, by id: two of one device do not read the same. */
+export function listedNamesOf(named: readonly NamedSource[]): Map<string, string> {
+  return namesApart(named.map((source) => ({
+    id: source.id,
+    name: source.name,
+    own: source.alias === null ? null
+      : { name: nameFor({ ...source, alias: null }), isKnownApp: (source.defaultName?.key ?? null) !== null },
+  })))
 }
 
 /**

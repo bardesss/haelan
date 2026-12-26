@@ -668,6 +668,18 @@ describe('the groups of the sources', () => {
     expect(read(overlay).map((g) => g.sourceIds)).toEqual([['s1'], ['w1', 'w2']])
   })
 
+  it('part without a name that the other row was given meanwhile', () => {
+    const overlay = createOverlay()
+    read(overlay)
+    write(overlay, 'PUT', 's1/alias', { alias: 'Mine' })
+    write(overlay, 'PUT', 'w1/joined', { with: 's1' })
+    read(overlay)
+    write(overlay, 'PUT', 'w1/alias', { alias: 'Mine' })
+    read(overlay)
+    write(overlay, 'DELETE', 's1/joined')
+    expect(read(overlay).map((g) => g.name)).toEqual(['Mine', 'Scale'])
+  })
+
   it('are one line in the status panel once joined, under the connection with the last day', () => {
     const overlay = createOverlay()
     read(overlay)

@@ -141,7 +141,8 @@ export interface GlanceContext {
   nowMs: number
   /** Stale sources by id, from sourceActivity, judged against `today`. */
   stale: ReadonlyMap<string, { lastReportedDate: string, medianGapDays: number | null }>
-  nameOf: (sourceId: string) => string
+  /** `among` are the sources it is listed with, so that two of one device do not read the same (namesApart). */
+  nameOf: (sourceId: string, among?: readonly string[]) => string
   /**
    * True when `today` names a day already over, built as if `nowMs` were its last millisecond
    * (M9c: day navigation). Every "today so far" figure reads this rather than comparing `today`
@@ -182,12 +183,11 @@ function sourcesOf(point: DailyPoint): string[] {
 }
 
 export function staleFeeding(ctx: GlanceContext, sourceIds: Iterable<string>): GlanceStaleSource[] {
-  const out: GlanceStaleSource[] = []
-  for (const sourceId of new Set(sourceIds)) {
-    const stale = ctx.stale.get(sourceId)
-    if (stale === undefined) continue
-    out.push({ sourceId, name: ctx.nameOf(sourceId), lastReportedDate: stale.lastReportedDate, medianGapDays: stale.medianGapDays })
-  }
+  const listed = [...new Set(sourceIds)].filter((sourceId) => ctx.stale.has(sourceId))
+  const out = listed.map((sourceId): GlanceStaleSource => {
+    const { lastReportedDate, medianGapDays } = ctx.stale.get(sourceId)!
+    return { sourceId, name: ctx.nameOf(sourceId, listed), lastReportedDate, medianGapDays }
+  })
   // Sorted by the name a person reads, so the list is stable across requests rather than in
   // whatever order the rows happened to name the sources, which would also move the ETag.
   return out.sort((a, b) => a.name.localeCompare(b.name))

@@ -4,7 +4,7 @@ import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, sources, sessions } from '../src/db/schema/index.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
-import { contextFor, dailyFigure, readDay, readGlance, readLastNight, readRecovery, standingOf, weekOf, weekOfFinished } from '../src/query/glance.ts'
+import { staleFeeding, contextFor, dailyFigure, readDay, readGlance, readLastNight, readRecovery, standingOf, weekOf, weekOfFinished } from '../src/query/glance.ts'
 
 const TODAY = '2026-08-20'
 const NOW = Date.parse('2026-08-20T10:00:00Z')
@@ -107,6 +107,14 @@ describe('staleness', () => {
     for (const date of datesEnding('2026-07-31', 30)) {
       insert({ metric: 'spo2', agg: 'mean', localDate: date, value: 1, source: 'watch', sourceMix: null })
     }
+  })
+
+  it('names a stale source among the ones it is listed with, and not the one still reporting', () => {
+    const since = { lastReportedDate: '2026-07-31', medianGapDays: 1 }
+    const listed = staleFeeding({
+      ...ctx(), stale: new Map([['a', since], ['b', since]]), nameOf: (id, among) => `${id} of ${among?.join('+')}`,
+    }, ['b', 'fresh', 'a', 'b'])
+    expect(listed.map((one) => one.name)).toEqual(['a of b+a', 'b of b+a'])
   })
 
   it('names a stale source that fed the figure before it went quiet, and not one that is still reporting', () => {

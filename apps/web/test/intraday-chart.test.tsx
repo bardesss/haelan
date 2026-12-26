@@ -321,6 +321,71 @@ describe('source names in the intraday heart rate chart', () => {
     expect(series.map((s) => s.stack)).toEqual(['range-src-hex-id', 'range-src-hex-id', undefined])
   })
 
+  // Two sources of one phone, which has one name. The rest of the household's sources do not count.
+  const phone = (id: string, since: string): NamedSource => ({
+    ...namedSource(), id, displayName: `com.android.healthconnect.phone.${id}`, kind: 'app', alias: 'My phone', name: 'My phone',
+    deviceName: 'My phone', defaultName: { key: 'healthConnectPhone', since, tag: null },
+  })
+  const point = (sourceId: string, utcMs = 0) => ({ utcMs, sourceId, min: 50, mean: 60, max: 70, n: 1, excluded: false })
+  const phones = [phone('a1', '2020-08-07'), phone('b2', '2021-05-12')]
+  const lines = (option: EChartsOption) => (option.series as { name: string }[]).map((s) => s.name).filter((name) => !/ (min|range)$/.test(name))
+
+  it('says which source of one device a line is, when two are drawn', () => {
+    const option = optionForPoints([point('a1'), point('b2')], phones)
+    expect(lines(option)).toEqual(['My phone (Health Connect, since Aug 7, 2020)', 'My phone (Health Connect, since May 12, 2021)'])
+    const formatter = (option.tooltip as { formatter: (p: unknown) => string }).formatter
+    expect(formatter([{ seriesIndex: 5, dataIndex: 0 }])).toContain('My phone (Health Connect, since May 12, 2021)')
+    expect(container!.querySelector('table')!.textContent).toContain('My phone (Health Connect, since Aug 7, 2020)')
+  })
+
+  it('gives a line, its dot and its mark in the tooltip one colour, and no mark to a line alone', () => {
+    const restore = overrideVars({ '--chart-series': '#111111', '--chart-series-alt': '#222222' })
+    try {
+      const two = optionForPoints(['a1', 'b2'].flatMap((id) => [point(id), point(id, 300_000)]), phones)
+      const colours = (two.series as { lineStyle: { color?: string }, itemStyle?: { color: string } }[])
+        .flatMap((s) => (s.lineStyle.color === undefined ? [] : [[s.lineStyle.color, s.itemStyle?.color]]))
+      expect(colours).toEqual([['#111111', '#111111'], ['#222222', '#222222']])
+      const text = (option: EChartsOption, seriesIndex: number) =>
+        (option.tooltip as { formatter: (p: unknown) => string }).formatter([{ seriesIndex, dataIndex: 0 }])
+      expect(text(two, 5)).toMatch(/^<span [^>]*aria-hidden="true"[^>]*background:#222222[^>]*><\/span>/)
+      expect(text(optionForPoints([point('a1')], phones), 2)).not.toContain('<span')
+    } finally { restore() }
+  })
+
+  it('draws a fourth source in the colour of the first with another line, and shows that line in the tooltip', () => {
+    const restore = overrideVars({ '--chart-series': '#111111', '--chart-series-alt': '#222222', '--chart-balance-under': '#333333' })
+    try {
+      const option = optionForPoints(Array.from({ length: 10 }, (_, i) => point(`s${i}`)), [])
+      const drawn = (option.series as { lineStyle: { color?: string, type?: string } }[])
+        .flatMap(({ lineStyle }) => (lineStyle.color === undefined ? [] : [`${lineStyle.color} ${lineStyle.type}`]))
+      expect(drawn.slice(0, 4)).toEqual(['#111111 solid', '#222222 solid', '#333333 solid', '#111111 dashed'])
+      expect(drawn[6]).toBe('#111111 dotted')
+      expect(new Set(drawn.slice(0, 9)).size).toBe(9)
+      const text = (option.tooltip as { formatter: (p: unknown) => string }).formatter([{ seriesIndex: 11, dataIndex: 0 }])
+      expect(text).toMatch(/^<span [^>]*border-top:2px dashed #111111/)
+    } finally { restore() }
+  })
+
+  it('prints a name with markup in it as text, beside the mark', () => {
+    const option = optionForPoints([point('src-hex-id'), point('a1')], [{ ...namedSource(), alias: '<b>x</b>', name: '<b>x</b>' }])
+    const text = (option.tooltip as { formatter: (p: unknown) => string }).formatter([{ seriesIndex: 2, dataIndex: 0 }])
+    const shown = document.createElement('div')
+    shown.innerHTML = text
+    expect(shown.querySelector('b')).toBeNull()
+    expect(shown.textContent).toContain('<b>x</b>')
+  })
+
+  // echarts keeps a tooltip on one line, and on a phone the end of such a name is what tells the two apart.
+  it('wraps a name that is wider than the screen', () => {
+    const { extraCssText } = optionForPoints([point('a1'), point('b2')], phones).tooltip as { extraCssText: string }
+    expect(extraCssText).toContain('white-space: normal')
+    expect(extraCssText).toContain('max-width: 100vw')
+  })
+
+  it('keeps the plain name of the device when one of its sources is drawn', () => {
+    expect(lines(optionForPoints([point('a1'), point('src-hex-id')], [...phones, namedSource()]))).toEqual(['My phone', 'My watch'])
+  })
+
   it('falls back to the id when no names are loaded', () => {
     const option = optionForPoints(
       [{ utcMs: 0, sourceId: 'src-hex-id', min: 50, mean: 60, max: 70, n: 1, excluded: false }],

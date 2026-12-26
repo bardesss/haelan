@@ -43,12 +43,13 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   onAnnotate: () => void
 }): ReactNode {
   const { t, i18n } = useTranslation()
-  const { nameOf } = useSourceNames()
+  const { namesOf } = useSourceNames()
   const marks = useStrengthMarks([session.id, ...(session.alternateIds ?? [])])
   const isMarked = marks !== undefined && marks.length > 0
   // The other sources, filtered on the primary's id rather than sliced off the front, so a
   // response that lists the primary anywhere still reads right (the old header's own rule).
   const others = (session.sources ?? []).filter((id) => id !== session.sourceId)
+  const nameOf = namesOf([session.sourceId, ...others])
   const othersList = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(others.map(nameOf))
   // Possibly undefined on an older cached response (WorkoutRoute.tsx's own comment on its prop).
   const gpsKey = gpsSentenceKey(detail, (session.route ?? []).length)

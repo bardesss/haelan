@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { afterAll, afterEach, describe, expect, test } from 'vitest'
 import * as fc from 'fast-check'
 import { eq } from 'drizzle-orm'
-import { runRebuild } from '../src/rebuild/runRebuild.ts'
+import { dropUnreferencedSources, runRebuild } from '../src/rebuild/runRebuild.ts'
 import { sourceAliases, sourcePriority, sources } from '../src/db/schema/index.ts'
+import { SampleKeys } from '../src/db/keys.ts'
 import { SourceAliasStore } from '../src/store/sourceAliases.ts'
 import { SourceVisibilityStore } from '../src/store/sourceVisibility.ts'
 import { SourceGroupStore } from '../src/store/sourceGroups.ts'
@@ -357,6 +358,33 @@ describe('a source a rebuild drops takes its name with it', () => {
     expect([...names.values()]).toEqual(['My phone'])
     expect(joins.size).toBe(0)
   })
+
+  // Two rows joined into a third that then goes: as when the joins are undone, a name that is on the
+  // page stays where it is. A device keeps its joins, and is then called what is left in it is.
+  test.each([['', 'on a row of its own'], ['Tablet', 'of a device']])(
+    'gives no name twice when the source that goes is %j, %s', (displayName) => {
+      h = seedRebuildable()
+      const { personId } = h
+      h.db.insert(sources).values([
+        { id: 'gone', personId, externalId: 'OLD:g', displayName, kind: 'device', createdAtMs: 0 },
+        ...['Clock', 'Scale', 'Ring'].map((name) =>
+          ({ id: name, personId, externalId: `OLD:${name}`, displayName: name, kind: 'device' as const, createdAtMs: 0 })),
+      ]).run()
+      const groups = new SourceGroupStore(h.db)
+      const name = (sourceId: string, to: string) => groups.setName({ personId, sourceId, name: to, nowMs: 0 })
+      name('Clock', 'Mine')
+      groups.join({ personId, sourceId: 'gone', joinedId: 'Clock', nowMs: 0 })
+      name('Ring', 'Other')
+      groups.join({ personId, sourceId: 'gone', joinedId: 'Ring', nowMs: 0 })
+      name('Scale', 'Mine')
+
+      h.db.transaction((tx) => dropUnreferencedSources(tx, personId, new SampleKeys(tx), new Set(['Clock', 'Scale', 'Ring'])))
+
+      const named = (sourceId: string) => groups.list(personId).find((row) => row.sourceIds.includes(sourceId))!.alias
+      expect(named('Scale')).toBe('Mine')
+      expect(named('Clock')).not.toBe('Mine')
+      if (displayName === '') expect([named('Clock'), named('Ring')]).toEqual([null, 'Other'])
+    })
 
   // K into T, T into R, and then T is gone.
   test('leaves nothing of the middle one of a chain of joins, and no name on the wrong row', () => {

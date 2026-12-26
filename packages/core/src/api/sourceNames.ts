@@ -235,3 +235,28 @@ export function defaultNamesOf(rows: readonly NameableSource[]): Map<string, Def
   }
   return out
 }
+
+/** One of several sources that are listed side by side: what it is called, and what it is called by itself. */
+export interface ListedSource {
+  id: string
+  name: string
+  /** Null when `name` is that already. */
+  own: { name: string, isKnownApp: boolean } | null
+}
+
+/**
+ * What to call sources that are listed together. The sources of one device share its name, so one
+ * that would read the same as another says which it is: "My phone (Health Connect, since 7 Aug)".
+ * Every other keeps its name as it is, so only the sources of that one list are to be given.
+ */
+export function namesApart(listed: readonly ListedSource[]): Map<string, string> {
+  const count = new Map<string, number>()
+  for (const { name } of listed) count.set(name, (count.get(name) ?? 0) + 1)
+  return new Map(listed.map(({ id, name, own }) =>
+    [id, own === null || count.get(name)! < 2 ? name : `${name} (${withoutBrackets(own)})`]))
+}
+
+/** An own name can have brackets, and goes into a pair. "(phone)" after a known app says nothing beside its device. */
+function withoutBrackets({ name, isKnownApp }: { name: string, isKnownApp: boolean }): string {
+  return (isKnownApp ? name.replace(/^([^,(]+) \([^()]*\)/, '$1') : name).replace(/ \(([^()]*)\)/g, ', $1')
+}

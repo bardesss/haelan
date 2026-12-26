@@ -72,6 +72,9 @@ export function groupKeyOf(source: { displayName: string, kind: Kind }): string 
 /** The key of a source on a row of its own. */
 export const aloneKey = (id: string): string => `source:${id}`
 
+// What to call sources that are listed one by one, for the web, which reads this file and not that one.
+export { namesApart } from './sourceNames.ts'
+
 const DEVICE = 'device:'
 
 /**

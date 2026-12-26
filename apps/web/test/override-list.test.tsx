@@ -304,6 +304,17 @@ describe('every scope renders a complete row', () => {
       expect(label).toContain(`${remove} ${metric} ${from} My watch`)
     })
 
+  it('says which source of one device a row is about, when there are rows about two', async () => {
+    const other = { ...SAMPLE, id: 'other', targetKey: SAMPLE.targetKey.replace('watch', 'copy') }
+    const source = (id: string, displayName: string) => ({ id, externalId: id, displayName, alias: 'My watch', name: 'My watch' })
+    const answer = (items: unknown[]) => mockFetch((url) => respond(200, {
+      items: url.includes('/sources') ? [source('watch', 'Pixel'), source('copy', 'Google Pixel')] : items,
+    }))
+    answer([SAMPLE, other])
+    await flush(mount(<OverrideList />), html)
+    expect(rows().map((row) => cells(row)[1])).toEqual(['Heart rate from My watch (Pixel)', 'Heart rate from My watch (Google Pixel)'])
+  })
+
   it('falls back to the id of the source when the names cannot be read', async () => {
     mockFetch((url) => url.includes('/sources') ? respond(500, {}) : respond(200, { items: [SAMPLE] }))
     mount(<OverrideList />)

@@ -128,14 +128,14 @@ function stub(sessions: Record<string, WorkoutSession>): () => void {
 
 /** `stub`, with the person's sources answered by name rather than as an empty list. */
 function stubWithSources(
-  sessions: Record<string, WorkoutSession>, named: { id: string, name: string }[],
+  sessions: Record<string, WorkoutSession>, named: { id: string, name: string, alias?: string }[],
 ): () => void {
   const restoreInner = stub(sessions)
   const inner = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).includes('/sources')) return inner(input, init)
-    const items = named.map(({ id, name }) => ({
-      id, externalId: id, displayName: name, alias: null, name, kind: 'device', createdAtMs: 0,
+    const items = named.map(({ id, name, alias = null }) => ({
+      id, externalId: id, displayName: name, alias, name: alias ?? name, kind: 'device', createdAtMs: 0,
     }))
     return new Response(JSON.stringify({ items }), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
@@ -243,6 +243,20 @@ describe('the workout page', () => {
       await settled(client, html)
       await pumpUntil(() => html().includes('Pixel phone'), 'the source names to arrive')
       expect(container!.querySelector('.workout-also')!.textContent).toBe('Also recorded by Pixel phone')
+    } finally { restore() }
+  })
+
+  it('says which source is which when they are one device', async () => {
+    const merged: WorkoutSession = { ...RUN, sources: ['watch', 'phone'], alternateIds: ['phone-run'] }
+    const restore = stubWithSources({ run1: merged }, [
+      { id: 'watch', name: 'Pixel Watch', alias: 'My watch' }, { id: 'phone', name: 'Pixel Watch (45mm)', alias: 'My watch' },
+    ])
+    try {
+      const { client, html } = mount(<WorkoutDetail />)
+      await settled(client, html)
+      await pumpUntil(() => html().includes('My watch'), 'the source names to arrive')
+      expect(container!.textContent).toContain('My watch (Pixel Watch)')
+      expect(container!.textContent).toContain('My watch (Pixel Watch, 45mm)')
     } finally { restore() }
   })
 

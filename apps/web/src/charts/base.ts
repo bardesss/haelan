@@ -394,7 +394,9 @@ export function chartBase(t: ChartTokens) {
     splitLine: { lineStyle: { color: t.grid } },
     axisLine: { lineStyle: { color: t.grid } },
     hiddenAxis: { axisLine: { show: false }, axisTick: { show: false } },
-    tooltip: { backgroundColor: t.tooltipBg, borderColor: t.grid, textStyle: { color: t.muted }, position: tooltipPosition },
+    tooltip: { backgroundColor: t.tooltipBg, borderColor: t.grid, textStyle: { color: t.muted }, position: tooltipPosition,
+      // As wide as its longest line, and on a phone no wider than the screen: then that line wraps.
+      extraCssText: 'box-sizing: border-box; width: max-content; max-width: 100vw; white-space: normal; overflow-wrap: anywhere' },
     grid: (inset: Inset = {}) => ({ left: 34, right: 12, top: 12, bottom: 24, ...inset }),
     labelledAxis: { axisLabel, axisLine: { lineStyle: { color: t.grid } } },
   }
