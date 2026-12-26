@@ -85,15 +85,17 @@ class BodyAgeTest : ReadTexts() {
     fun theAgeItsYearAndWhatMovesIt() {
         bodyAge()
         await("the age") { find("40.6") }
-        val texts = nodes().mapNotNull { it.text?.toString() }
-        for (text in listOf("Last 30 days", "1.8 years younger", "What moves it", "44.2\u00a0ml/kg/min", "-2.4", "\u00b173\u00a0min", "+1.5")) {
-            assertTrue("$text in $texts", text in texts)
-        }
         await("the year") {
             nodes().firstOrNull { it.contentDescription?.toString() == "Body age, Aug 2025 to Aug 2026, lowest 38.9, highest 42.1, Calendar age 42.4" }
         }
         assertNotNull("the years with their unit", nodes().firstOrNull { it.contentDescription?.toString() == "-2.4 years" })
         assertNull("nothing to log here", nodes().firstOrNull { it.contentDescription?.toString() == "Log" })
+        // Only what is on the screen is read, and the last factors are further down.
+        val texts = mutableSetOf<String>()
+        do texts += nodes().mapNotNull { it.text?.toString() } while (scrollOn())
+        for (text in listOf("Last 30 days", "1.8 years younger", "What moves it", "44.2\u00a0ml/kg/min", "-2.4", "\u00b173\u00a0min", "+1.5")) {
+            assertTrue("$text in $texts", text in texts)
+        }
     }
 
     @Test

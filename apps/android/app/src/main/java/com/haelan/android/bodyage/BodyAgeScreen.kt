@@ -1,6 +1,7 @@
 package com.haelan.android.bodyage
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,7 +90,7 @@ private fun Without(page: BodyAgePage, words: BodyAgeWords, nav: (AppRoute) -> U
     reasons.forEach { Sentence(it) }
     if (lacksProfile(page)) {
         val settings = stringResource(R.string.more_settings)
-        WideButton(settings) { nav(AppRoute.Web(PROFILE_PATH, settings)) }
+        WideButton(settings, Modifier.padding(top = dimensionResource(R.dimen.space_3))) { nav(AppRoute.Web(PROFILE_PATH, settings)) }
     }
 }
 
