@@ -2304,6 +2304,9 @@ button.week-bar-slot { cursor: pointer; }
      wrapping beside them (Dashboard.tsx already prints the short date here). */
   .dash-header { gap: var(--space-2); }
   .dash-title { font-size: var(--font-size-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The workout's line, whose times no card repeats (PageHeader's wrapsOnPhone). Two lines' height
+     even when it fits on one or is still empty, so the first card stays where it is. */
+  .dash-date-wraps { white-space: normal; line-height: var(--leading-normal); min-height: calc(2em * var(--leading-normal)); }
   .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .night-row-link { display: flex; align-items: center; }
   /* The source picker's real control: a bare <select> inside a label.button, so it inherits the
      label's box for everything except height, which the label never constrained in the first

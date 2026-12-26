@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -19,6 +20,8 @@ import type { WorkoutSessionDetail } from '../src/data/useSessions.js'
 import * as echarts from 'echarts'
 import { CHART_VARS, readChartTokens } from '../src/charts/tokens.js'
 import { SESSION_ZONE_KEYS, ZONE_TOKENS } from '../src/charts/ZoneBar.js'
+import { PageHeader } from '../src/components/PageHeader.js'
+import { PHONE_MEDIA_QUERY } from '../src/ui/breakpoint.js'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { navigate } from '../src/router.js'
 import { expectFocusRoundTrip } from './noteDialog.js'
@@ -171,6 +174,19 @@ describe('the workout page\'s top', () => {
     expect(text(host, '.detail-page > .dash-header h1.dash-title')).toBe('Running')
     expect(text(host, '.dash-header .dash-date')).toBe('Friday, September 4, 18:00–18:34 · watch')
     expect(host.querySelector('.dash-header')!.textContent).not.toContain('Easy start')
+  })
+
+  // No card repeats the times, and a phone has no pointer to read a tooltip with, so there the line
+  // takes the short date and wraps (app.css's .dash-date-wraps) instead of ending in an ellipsis.
+  it('wraps its line on a phone, under the short date, and keeps that height while it loads', async () => {
+    const realMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: query === PHONE_MEDIA_QUERY, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    try {
+      const line = (await mount(workoutPageFixture())).querySelector('.dash-header .dash-date')!
+      expect(line.textContent).toBe('Fri, Sep 4, 18:00–\u206018:34 · watch')
+      expect(line.classList).toContain('dash-date-wraps')
+      expect(renderToStaticMarkup(<PageHeader title="Workout" wrapsOnPhone />)).toContain('class="dash-date dash-date-wraps" aria-hidden="true"')
+    } finally { window.matchMedia = realMatchMedia }
   })
 
   it('quotes the workout\'s note in the day block, beside the day\'s own words', async () => {

@@ -452,6 +452,8 @@ describe('the glance Dashboard', () => {
     try {
       // 09:38 UTC is 11:38 in Amsterdam; the steps' own 09:32 must not be the one it reads.
       expect(dateLine()).toBe('Wednesday, September 23 · last night, and today until 11:38')
+      // The line ends in an ellipsis where it runs out, so the whole of it is in the tooltip.
+      expect(container!.querySelector('.dash-date')?.getAttribute('title')).toBe(dateLine())
     } finally { restore() }
   })
 
