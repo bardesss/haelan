@@ -122,6 +122,7 @@ class LargeLettersTest : DrawnScreen() {
         GlanceUiState(
             shownDay = if (glance.finished) glance.today else null,
             glance = glance, fetchedAtMs = now, reachable = true, loading = false, problem = null,
+            today = "2026-08-20", confirmed = true,
         ),
         rememberCardText(zone),
         nowMs = now,
@@ -194,15 +195,20 @@ class LargeLettersTest : DrawnScreen() {
         fun SemanticsNode.scrollable(): SemanticsNode? =
             takeIf { SemanticsProperties.VerticalScrollAxisRange in it.config && SemanticsActions.ScrollBy in it.config }
                 ?: children.firstNotNullOfOrNull { it.scrollable() }
-        val more = onMain {
-            val node = windows().last().scrollable() ?: return@onMain false
-            val range = node.config[SemanticsProperties.VerticalScrollAxisRange]
-            if (range.value() >= range.maxValue()) return@onMain false
+        fun at() = onMain { windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() to it.maxValue() } }
+        val (start, end) = at() ?: return false
+        if (start >= end) return false
+        onMain {
+            val node = checkNotNull(windows().last().scrollable())
             node.config[SemanticsActions.ScrollBy].action?.invoke(0f, node.size.height * 0.85f)
-            true
         }
-        if (more) instrumentation.uiAutomation.waitForIdle(500, 10_000)
-        return more
+        // The scroll is animated: it has landed once it has moved and stands still.
+        var last = start
+        await("the next page") {
+            val here = at()?.first ?: start
+            (here != start && here == last).also { last = here }.takeIf { it }
+        }
+        return true
     }
 
     /** [lines] in black on white. */
