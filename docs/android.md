@@ -1,0 +1,59 @@
+# The Android app
+
+The app reads Health Connect on your phone and sends the readings to your haelan instance. It never
+writes to Health Connect. How to install it is in
+[the README](../README.md#the-android-companion-app); how to build it is in
+[`apps/android/README.md`](../apps/android/README.md).
+
+## Without Google
+
+A household can use only the app, with no Google Cloud project. In the setup wizard that is
+**Continue without Google**. It is a smaller path:
+
+- Android only. Somebody with an iPhone still needs a Google client.
+- No ECG and no irregular rhythm alerts. Health Connect has neither.
+- No daily summaries. Sleep temperature, zone minutes and the day's breathing rate are worked out on
+  Google's servers. The night's breathing rate still comes from the phone.
+- About 30 days of history at the start, and nothing further back.
+- Only what other apps have written to Health Connect.
+- Syncing depends on the phone. Battery saving can cause gaps, and nothing announces them.
+
+## The overview on the phone
+
+The app opens on the same overview as the web dashboard, drawn natively: last night, recovery, today
+and the week, with day arrows and a calendar. It opens at once on the last one it saw, kept encrypted
+on the phone, and refreshes when you pull, come back to it, finish a sync or pass midnight. When the
+instance cannot be reached, it says since when it is showing what it shows.
+
+The `+` opens the same log panel as on the web, when logging is switched on for you. Tapping a card
+opens the page behind it inside the app, already signed in. Sync, permissions and signing out sit
+behind the account icon. **Sync Health API** there asks the instance to fetch your Google data now,
+for a household that connects Google as well.
+
+The overview needs an instance of 2.13.0 or later, and says so on an older one.
+
+## One workout, whichever device sent it
+
+A watch that syncs to both Google and Health Connect sends every workout twice. haelan shows the two
+as one workout: the copy from the source you ranked first, with any figure it lacks taken from the
+other.
+
+When only the phone has sent a workout so far, its figures are filled from the phone's own readings:
+steps, distance, energy, average heart rate, the heart rate zones, and a pace or speed over the
+elapsed time, since the phone's copy carries no pauses. Each filled figure says so. Google's figures
+take over as soon as its copy arrives, and a filled distance never sets a record.
+
+## Workout routes
+
+Google's API can say that a route was recorded, but returns none of its points. Only the phone sends
+the route itself. Health Connect asks for permission for routes separately, and a route you did not
+allow does not arrive.
+
+A route is the most identifying thing haelan stores. The workout page draws it as a plain line, with
+no map library and no request leaving your network, and no AI tool returns one.
+
+If you want streets under the line, an admin can turn on **Settings -> This server -> Map under
+routes**. The page then fetches map tiles from [OpenFreeMap](https://openfreemap.org), whose map data
+comes from OpenStreetMap. OpenFreeMap sees the coordinates of every route it draws, including where
+each one starts and ends, which is usually home. It is off by default, and switching it back off stops
+it, also in a tab that is still open.

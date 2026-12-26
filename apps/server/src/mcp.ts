@@ -3,7 +3,7 @@
  * standard input and output.
  *
  *   node --experimental-strip-types apps/server/src/mcp.ts --person robin
- *   docker exec -i haelan node --experimental-strip-types apps/server/src/mcp.ts --person robin
+ *   docker compose exec -T haelan node --experimental-strip-types apps/server/src/mcp.ts --person robin
  *
  * It lives beside the server for the same reason `admin.ts` does: the Dockerfile copies
  * `packages/core/src` and `apps/server/src` into the runtime image and nothing else, so a tool

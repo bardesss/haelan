@@ -4,8 +4,8 @@ Where haelan has got to, and why it got there in that order.
 
 Lifted out of the README before the first release: thirty rows of milestone letters are this
 project's own bookkeeping rather than something a reader needs in the first two screens. The
-reasoning below the table is a different matter. Specs and plans live under `docs/`, which is not
-tracked, so this file is the only place any of it exists.
+reasoning below the table is a different matter. Specs and plans live in folders under `docs/`, which
+are not tracked, so this file is the only place any of it exists.
 
 ## The milestones
 

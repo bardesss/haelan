@@ -12,7 +12,7 @@
   "repository": "https://github.com/bardesss/haelan",
   "platforms": ["pve"],
   "logo": "https://cdn.jsdelivr.net/gh/bardesss/haelan@master/assets/brand/mark.svg",
-  "description": "Haelan mirrors your household's Google Health data into a SQLite database you own and gives you eight pages of dashboards over it: sleep, heart rate, activity, weight and the rest. Multi-user, no telemetry, no cloud component.",
+  "description": "Haelan mirrors your household's Google Health data into a SQLite database you own and gives you a dashboard over it: sleep, heart rate, activity, weight and the rest. Multi-user, no telemetry, no cloud component.",
   "install_methods": [
     {
       "type": "default",
