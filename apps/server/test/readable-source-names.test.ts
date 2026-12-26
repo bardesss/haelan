@@ -27,9 +27,9 @@ function seed(h: Harness): void {
     { id: 'scale', personId: 'p1', externalId: 'HEALTH_CONNECT:health.openscale.sync.oss', displayName: 'health.openscale.sync.oss', kind: 'app', createdAtMs: JAN_4 },
     { id: 'hcA', personId: 'p1', externalId: `HEALTH_CONNECT:${HC_A}`, displayName: HC_A, kind: 'app', createdAtMs: JAN_4 },
     { id: 'hcB', personId: 'p1', externalId: `HEALTH_CONNECT:${HC_B}`, displayName: HC_B, kind: 'app', createdAtMs: JAN_20 },
-    { id: 'lyfta', personId: 'p1', externalId: 'HEALTH_CONNECT:com.lyfta', displayName: 'com.lyfta', kind: 'app', createdAtMs: JAN_4 },
+    { id: 'steps', personId: 'p1', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', kind: 'app', createdAtMs: JAN_4 },
   ]).run()
-  for (const source of ['haelan', 'scale', 'hcA', 'hcB', 'lyfta']) {
+  for (const source of ['haelan', 'scale', 'hcA', 'hcB', 'steps']) {
     db.insert(schema.daily).values({
       personId: 'p1', localDate: TODAY, metric: 'steps', agg: 'sum', source, value: 1000, coverage: 0.9,
       sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
@@ -42,7 +42,7 @@ const EXPECTED: Record<string, [string, unknown]> = {
   scale: ['openScale', { key: 'openScale', since: null, tag: null }],
   hcA: ['Health Connect (phone), since 4 Jan 2026', { key: 'healthConnectPhone', since: '2026-01-04', tag: null }],
   hcB: ['Health Connect (phone), since 20 Jan 2026', { key: 'healthConnectPhone', since: '2026-01-20', tag: null }],
-  lyfta: ['com.lyfta', null],
+  steps: ['com.example.steps', null],
 }
 
 describe('readable default source names', () => {

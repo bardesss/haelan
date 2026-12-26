@@ -13,7 +13,7 @@ beforeEach(() => {
   seedPerson(test.db, 'p2')
   test.db.insert(sources).values([
     { id: 'watch', personId: 'p1', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', kind: 'device', createdAtMs: 10 },
-    { id: 'phone', personId: 'p1', externalId: 'HEALTH_CONNECT:com.lyfta', displayName: 'com.lyfta', kind: 'app', createdAtMs: 20 },
+    { id: 'phone', personId: 'p1', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', kind: 'app', createdAtMs: 20 },
     { id: 'theirs', personId: 'p2', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', kind: 'device', createdAtMs: 10 },
   ]).run()
   instance = { sourceVisibility: new SourceVisibilityStore(test.db) }

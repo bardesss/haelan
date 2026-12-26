@@ -133,6 +133,10 @@
     "haelanPhone": "Haelan (phone)",
     "openScale": "openScale",
     "healthConnectPhone": "Health Connect (phone)",
+    "hevy": "Hevy",
+    "lyfta": "Lyfta",
+    "googleFit": "Google Fit",
+    "unknown": "Unknown",
     "byHand": "{{name}}, entered by hand",
     "since": "{{name}}, since {{date}}",
     "tagged": "{{name}} ({{tag}})"

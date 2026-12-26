@@ -12,7 +12,7 @@ beforeEach(async () => {
   token = await h.signIn()
   h.app.haelan.instance.db.insert(schema.sources).values([
     { id: 'watch', personId: 'p1', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', kind: 'device', createdAtMs: 10 },
-    { id: 'app', personId: 'p1', externalId: 'HEALTH_CONNECT:com.lyfta', displayName: 'com.lyfta', kind: 'app', createdAtMs: 20 },
+    { id: 'app', personId: 'p1', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', kind: 'app', createdAtMs: 20 },
   ]).run()
 })
 afterEach(() => h.cleanup())
@@ -120,7 +120,7 @@ describe('GET /sources', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json().items).toEqual([
       { id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null, name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null },
-      { id: 'app', externalId: 'HEALTH_CONNECT:com.lyfta', displayName: 'com.lyfta', alias: null, name: 'com.lyfta', kind: 'app', createdAtMs: 20, defaultName: null },
+      { id: 'app', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', alias: null, name: 'com.example.steps', kind: 'app', createdAtMs: 20, defaultName: null },
     ])
   })
 

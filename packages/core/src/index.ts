@@ -146,6 +146,8 @@ export { SourceAliasStore, nameFor, namedSourcesOf, MAX_ALIAS_LENGTH } from './s
 export type { NamedSource } from './store/sourceAliases.ts'
 export { knownAppOf, defaultNamesOf, englishDefaultName } from './api/sourceNames.ts'
 export type { DefaultName, KnownAppKey } from './api/sourceNames.ts'
+export { groupKeyOf, groupSources } from './api/sourceGroups.ts'
+export type { GroupableSource, GroupName, SourceGroup } from './api/sourceGroups.ts'
 export { SourceVisibilityStore } from './store/sourceVisibility.ts'
 export { ExcludedDataTypeStore } from './store/excludedDataTypes.ts'
 export { getSource } from './store/sources.ts'

@@ -30,7 +30,8 @@
  */
 
 /** The catalogue key the web app localises under `sourceDefaults.<key>`. */
-export type KnownAppKey = 'haelanPhone' | 'openScale' | 'healthConnectPhone'
+export type KnownAppKey =
+  | 'haelanPhone' | 'openScale' | 'healthConnectPhone' | 'hevy' | 'lyfta' | 'googleFit' | 'unknown'
 
 /**
  * What a surface needs to say a default name in the reader's language. Null for a source that is
@@ -74,8 +75,8 @@ interface KnownApp {
  * The known packages, and why each is here.
  *
  * `com.haelan.android` is this project's own companion app, which records through Health Connect
- * under its own package. `health.openscale.sync.oss` is the package openScale's Health Connect sync
- * add-on writes a scale's weighings under. `com.android.healthconnect.phone` is the
+ * under its own package. openScale's Health Connect sync add-on writes a scale's weighings under two
+ * packages, `health.openscale.sync.oss` and `com.health.openscale.sync.oss`. `com.android.healthconnect.phone` is the
  * phone's own Health Connect recording - the platform suffixes it with a hash per install, so it
  * matches as a prefix; the bare name matches too, since nothing promises the suffix is always there.
  *
@@ -83,19 +84,35 @@ interface KnownApp {
  * rename field, a search, an agent's prompt), and brand-mark.test.tsx pins the rule that copy never
  * carries a character most keyboards cannot produce. The web catalogue says it the same way.
  *
- * Deliberately not here: Google Fit (`com.google.android.apps.fitness`), which appears in this
- * repository only as a synthetic fixture in sources.test.ts, and the companion app's debug build,
- * which only a developer ever runs. Add a package when the data shows it, not before.
+ * Hevy, Lyfta and Google Fit are here because real data carried them. `unknown` is no package: it is
+ * what describe() calls a payload that names no device, no app and no platform.
+ *
+ * Deliberately not here: the companion app's debug build, which only a developer ever runs. Add a
+ * package when the data shows it, not before.
  */
 const KNOWN_APPS: readonly KnownApp[] = [
   { key: 'haelanPhone', english: 'Haelan (phone)', matches: (p) => p === 'com.haelan.android' },
-  { key: 'openScale', english: 'openScale', matches: (p) => p === 'health.openscale.sync.oss' },
+  { key: 'openScale', english: 'openScale', matches: (p) => p === 'health.openscale.sync.oss' || p === 'com.health.openscale.sync.oss' },
   {
     key: 'healthConnectPhone',
     english: 'Health Connect (phone)',
-    matches: (p) => p === 'com.android.healthconnect.phone' || p.startsWith('com.android.healthconnect.phone.'),
+    matches: isHealthConnectPhone,
   },
+  { key: 'hevy', english: 'Hevy', matches: (p) => p === 'com.hevy' },
+  { key: 'lyfta', english: 'Lyfta', matches: (p) => p === 'com.lyfta' },
+  { key: 'googleFit', english: 'Google Fit', matches: (p) => p === 'com.google.android.apps.fitness' },
+  { key: 'unknown', english: 'Unknown', matches: (p) => p === 'unknown' },
 ]
+
+/** The phone's own Health Connect recorder, with or without the code of one install. */
+export function isHealthConnectPhone(packageName: string): boolean {
+  return packageName === 'com.android.healthconnect.phone' || packageName.startsWith('com.android.healthconnect.phone.')
+}
+
+/** Fitbit's app, or one of the two platforms Google sends its readings under without an app. */
+export function isFitbitApp(name: string): boolean {
+  return name === 'FITBIT' || name === 'FITBIT_WEB_API' || name === 'com.fitbit.FitbitMobile'
+}
 
 /** The known app a source's display name is the package of, or null. See the module comment. */
 export function knownAppOf(source: { kind: 'device' | 'app' | 'manual', displayName: string }): KnownApp | null {
