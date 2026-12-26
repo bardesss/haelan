@@ -1,6 +1,8 @@
 // One day of the Health page: its five vitals, each against its own usual, how many are outside it,
 // and the newest events and readings taken by hand. Computed on read from existing rows, by the rules
-// of the Health overview (healthPeriod.ts), so a day here counts what that day counts there.
+// of the Health overview (healthPeriod.ts), so a day here counts what that day counts there. One
+// difference is left: which breathing rate is read is chosen over 30 days here and over the period
+// there, so the two can part around the day somebody's watch changes from the one to the other.
 //
 // - Session kinds: none. The events come from observations, as healthEvents lists them.
 // - Override actions: those the daily rows and healthEvents already honour.
@@ -40,7 +42,7 @@ export interface HealthDay {
   latest: { ecg: HealthEvent | null, rhythm: HealthEvent | null, bloodGlucose: LatestReading | null, bodyTemperature: LatestReading | null }
 }
 
-/** How far back `latest` looks, the day itself included. */
+/** How far back `latest` and the choice of breathing rate look, the day itself included. */
 export const HEALTH_LATEST_DAYS = 30
 
 export interface DayVitals { summary: VitalsSummary, vitals: PageFigure[] }
@@ -71,8 +73,7 @@ export function readDayVitals(q: PersonQuery, localDate: string): DayVitals {
   const read = (metric: string) => vitalOn(q, metric, localDate)
   const found = [
     read('resting_heart_rate'), read('daily_hrv'),
-    // The day's own rate, else the rate during sleep, as breathingRead picks them for a period.
-    read('respiratory_rate') ?? read('sleep_respiratory_rate'),
+    read(breathingMetric(q, localDate)),
     read('daily_spo2'), read('sleep_temperature'),
   ].filter((figure) => figure !== null)
   const outside = found.filter((f) => f.standing === 'above' || f.standing === 'below')
@@ -83,6 +84,16 @@ export function readDayVitals(q: PersonQuery, localDate: string): DayVitals {
       : { outside: outside.length, of: judged, reason: null },
     vitals: [...outside, ...found.filter((f) => !outside.includes(f))],
   }
+}
+
+/**
+ * The daily rate when the 30 days up to the day have one, else the rate during sleep: breathingRead's
+ * rule over 30 days. Chosen per day instead, a day that only misses its daily rate would count a
+ * vital the overview leaves out of that day.
+ */
+function breathingMetric(q: PersonQuery, localDate: string): string {
+  const span = { from: shiftLocalDate(localDate, 1 - HEALTH_LATEST_DAYS), to: localDate }
+  return readPoints(q, { metric: 'respiratory_rate', agg: 'last', span }).length > 0 ? 'respiratory_rate' : 'sleep_respiratory_rate'
 }
 
 function vitalOn(q: PersonQuery, metric: string, localDate: string): PageFigure | null {

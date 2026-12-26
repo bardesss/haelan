@@ -29,7 +29,10 @@ export interface MoreOverview {
    * falls back in the morning; `localDate` says which. Null when neither day has a count.
    */
   health: { outside: number, of: number, localDate: string } | null
-  /** The smoothed weight the Weight page leads with, and the day of the reading it ends on. */
+  /**
+   * What the Weight page says over the 30 days up to today: the smoothed weight, or the last weigh-in
+   * as it was read when it is older than that. `localDate` is the day of that weigh-in.
+   */
   weight: { grams: number, localDate: string } | null
   /** The last day with calories; both null for somebody with drinks only. Null hides the page. */
   nutrition: { kcal: number | null, localDate: string | null } | null
@@ -42,11 +45,10 @@ export interface MoreOverview {
 export function readMoreOverview(q: PersonQuery, input: MoreOverviewInput): MoreOverview {
   const { today } = input
   const { current } = q.bodyAge({ today })
-  const weighed = bodyLineOf(bodyReadingsOf(q, { metric: 'weight', agg: 'last', to: today })).points.at(-1)
   return {
     bodyAge: current !== null && current.enough ? { years: current.bodyAge } : null,
     health: healthOf(q, today),
-    weight: weighed === undefined ? null : { grams: weighed.line, localDate: weighed.localDate },
+    weight: weightOf(q, today),
     nutrition: nutritionOf(q, today, new Set(input.excludedDataTypes)),
     logbook: { today: loggedOn(input.logbook, today) },
     records: recordOf(q.allTime({ today })),
@@ -59,6 +61,15 @@ function healthOf(q: PersonQuery, today: string): MoreOverview['health'] {
     if (of > 0) return { outside, of, localDate }
   }
   return null
+}
+
+const WEIGHT_DAYS = 30
+
+function weightOf(q: PersonQuery, today: string): MoreOverview['weight'] {
+  const last = bodyLineOf(bodyReadingsOf(q, { metric: 'weight', agg: 'last', to: today })).points.at(-1)
+  if (last === undefined) return null
+  const recent = last.localDate >= shiftLocalDate(today, 1 - WEIGHT_DAYS)
+  return { grams: recent ? last.line : last.reading, localDate: last.localDate }
 }
 
 function nutritionOf(q: PersonQuery, today: string, excluded: ReadonlySet<string>): MoreOverview['nutrition'] {

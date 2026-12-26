@@ -94,6 +94,13 @@ describe('moreOverview', () => {
     expect(read().weight).toEqual({ grams: weight!.value, localDate: weight!.lastDate })
   })
 
+  it('gives the last weigh-in as read once the thirty days up to today have none, as the page does', () => {
+    seed('weight', 'last', (_, i) => 84_000 + i * 100, { to: '2026-08-08' })
+    const reading = q().weightPeriod({ range: 'month', anchor: TODAY, today: TODAY }).last!
+    expect(read().weight!.grams).toBeLessThan(reading.value)
+    expect(read({ today: shiftLocalDate(TODAY, 1) }).weight).toEqual({ grams: reading.value, localDate: '2026-08-08' })
+  })
+
   it('names the last day with calories, and hides Nutrition for somebody who never logged', () => {
     expect(read().nutrition).toBeNull()
     eat('2026-09-01', 1800)

@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily } from '../src/db/schema/index.ts'
@@ -58,6 +59,14 @@ describe('activityDay', () => {
     const point = figures.find((f) => f.metric === 'distance')!.daily.find((p) => p.from === '2026-09-03')!
     expect(point.standing).toBe('below')
     expect(readDay('2026-09-03').distance).toMatchObject({ value: point.value, standing: point.standing, judged: point.judged, baseline: point.band })
+  })
+
+  it('shows a barely worn day without a verdict, since its usual leaves such days out', () => {
+    seed('distance', (d) => (d === '2026-09-03' ? 900_000 : 7_000_000 + jitter(d) * 100_000))
+    test.db.update(daily).set({ coverage: 0.1 }).where(eq(daily.localDate, '2026-09-03')).run()
+    const { figures } = q().activityPeriod({ range: 'week', anchor: '2026-09-03', today: TODAY })
+    expect(figures.find((f) => f.metric === 'distance')!.daily.find((p) => p.from === '2026-09-03')).toMatchObject({ value: null, standing: null })
+    expect(readDay('2026-09-03').distance).toMatchObject({ value: 900_000, standing: null, judged: null })
   })
 
   it('counts a zone without minutes as none beside one with, and has no zones without any', () => {

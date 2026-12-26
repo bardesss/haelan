@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { and, eq } from 'drizzle-orm'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, sources } from '../src/db/schema/index.ts'
@@ -96,12 +97,30 @@ describe('healthDay', () => {
     expect(readDay().summary).toEqual({ outside: 0, of: 0, reason: 'thin-usual' })
   })
 
-  it('lists only what the day has, breathing by day before breathing asleep', () => {
+  it('lists only what the day has', () => {
     seed('resting_heart_rate', around(55, 1, { [TODAY]: null }))
+    seed('daily_hrv', around(45, 3))
+    expect(readDay().vitals.map((f) => f.metric)).toEqual(['daily_hrv'])
+  })
+
+  it('does not swap in the rate asleep on a day that only misses the daily one, as the period does not', () => {
+    seed('resting_heart_rate', around(55, 1, { [TODAY]: 55 }))
+    seed('daily_hrv', around(45, 3, { [TODAY]: 45 }))
+    seed('daily_spo2', around(96, 0.5, { [TODAY]: 96 }))
     seed('respiratory_rate', around(14, 0.2), { to: '2026-09-05' })
+    seed('sleep_respiratory_rate', around(15, 0.2, { [TODAY]: 19 }))
+    const { days } = q().healthPeriod({ range: 'week', anchor: TODAY, today: TODAY })
+    expect(days.at(-1)).toEqual({ localDate: TODAY, outside: 0, of: 3 })
+    expect(readDay().summary).toEqual({ outside: 0, of: 3, reason: null })
+  })
+
+  it('reads breathing asleep once the thirty days up to the day have no daily rate', () => {
+    seed('respiratory_rate', around(14, 0.2), { to: '2026-08-08' })
     seed('sleep_respiratory_rate', around(15, 0.2))
+    expect(readDay().vitals).toEqual([])
+    expect(readDay('2026-08-08').vitals.map((f) => f.metric)).toEqual(['respiratory_rate'])
+    test.db.delete(daily).where(and(eq(daily.metric, 'respiratory_rate'), eq(daily.localDate, '2026-08-08'))).run()
     expect(readDay().vitals.map((f) => f.metric)).toEqual(['sleep_respiratory_rate'])
-    expect(readDay('2026-09-05').vitals.map((f) => f.metric)).toEqual(['resting_heart_rate', 'respiratory_rate'])
   })
 
   it('finds the newest event and reading by hand in the thirty days up to the day', () => {
