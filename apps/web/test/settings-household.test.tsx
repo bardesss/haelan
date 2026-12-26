@@ -208,6 +208,25 @@ describe('Household', () => {
     expect(document.activeElement).toBe(page.head('Sam'))
   })
 
+  it('leaves a name being typed alone when a link comes for somebody else', async () => {
+    const answer = held()
+    const page = await openSettings({
+      server: { ...withPeople(member({ displayName: 'Noor', state: 'expired' })), 'POST /api/members/people/p-noor/invite': answer.answer }, settle: false,
+    })
+    await page.open('Noor')
+    await page.press(page.button('Invite again'))
+    await page.press(page.button('Invite someone'))
+    const field = page.container.querySelector<HTMLInputElement>('#household input')!
+    await page.type(field, 'Kim')
+    expect(document.activeElement).toBe(field)
+    answer.give({ personId: 'p-noor', inviteId: 'i', token: 'late', expiresAtMs: now + 7 * DAY })
+    await page.beat()
+    expect(page.container.querySelector('#household [role=group]')!.getAttribute('aria-label')).toBe('Invite link for Noor')
+    expect(page.container.querySelector('#household input')).toBe(field)
+    expect(field.value).toBe('Kim')
+    expect(document.activeElement).toBe(field)
+  })
+
   it('leaves the focus in a field the reader went to before the new link came', async () => {
     const answer = held()
     const page = await openSettings({

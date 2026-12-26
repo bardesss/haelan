@@ -225,7 +225,8 @@ function ResetPassword({ accountId, name }: { accountId: string, name: string })
 }
 
 /** The button under the list, then the form, then the link. The link is readable this one time: the
- *  server keeps only a hash of it, so it stays until the reader says it is copied. */
+ *  server keeps only a hash of it, so it stays until the reader says it is copied. One asked for in a
+ *  row can come while the form is open, and then stands above it. */
 function Invite({ alone, made, add, forget, under }: {
   alone: boolean
   made: readonly Made[]
@@ -247,8 +248,8 @@ function Invite({ alone, made, add, forget, under }: {
     if (newest === undefined || seen.current.has(newest.token)) return
     seen.current.add(newest.token)
     const at = document.activeElement
-    if (at !== null && at !== document.body && under.current?.contains(at) !== true && newest.from?.contains(at) !== true) return
-    under.current?.querySelector<HTMLElement>('[data-made]:last-child button')?.focus()
+    if (at !== null && at !== document.body && at.closest('[data-made]') === null && newest.from?.contains(at) !== true) return
+    under.current?.querySelector<HTMLElement>(`[data-made="${newest.token}"] button`)?.focus()
   }, [newest, under])
   useEffect(() => {
     if (asking || !back.current) return
@@ -256,18 +257,12 @@ function Invite({ alone, made, add, forget, under }: {
     under.current?.querySelector('button')?.focus()
   }, [asking, made, under])
 
-  if (made.length > 0) {
-    return (
-      <div ref={under}>
-        {made.map((one) => (
-          <MadeLink key={one.token} made={one} onCopied={() => { back.current = true; forget(one.personId) }} />
-        ))}
-      </div>
-    )
-  }
-  if (asking) {
-    return (
-      <div className="setting-under" ref={under}>
+  return (
+    <div ref={under}>
+      {made.map((one) => (
+        <MadeLink key={one.token} made={one} onCopied={() => { back.current = true; forget(one.personId) }} />
+      ))}
+      {asking ? <div className="setting-under">
         <RowForm changed={name.trim() !== ''} saving={invite.isPending} saved={false}
           saveLabel={t('settings.members.create')}
           refusal={invite.error?.message}
@@ -281,13 +276,10 @@ function Invite({ alone, made, add, forget, under }: {
             <span className="field-hint">{t('settings.members.timezoneInherited')}</span>
           </label>
         </RowForm>
-      </div>
-    )
-  }
-  return (
-    <div className="setting-under" ref={under}>
-      {alone && <p className="field-hint">{t('settings.household.alone')}</p>}
-      <button type="button" className="button" onClick={() => setAsking(true)}>{t('settings.members.invite')}</button>
+      </div> : made.length === 0 && <div className="setting-under">
+        {alone && <p className="field-hint">{t('settings.household.alone')}</p>}
+        <button type="button" className="button" onClick={() => setAsking(true)}>{t('settings.members.invite')}</button>
+      </div>}
     </div>
   )
 }
@@ -296,9 +288,10 @@ function MadeLink({ made, onCopied }: { made: Made, onCopied: () => void }) {
   const { t, i18n } = useTranslation()
   const session = useSession()
   const copied = t('settings.household.copied')
+  const label = t('settings.members.linkTitle', { name: made.name })
   return (
-    <div className="setting-under" data-made="">
-      <CopyField label={t('settings.members.linkTitle', { name: made.name })} value={`${window.location.origin}/invite/${made.token}`} />
+    <div className="setting-under" data-made={made.token} role="group" aria-label={label}>
+      <CopyField label={label} value={`${window.location.origin}/invite/${made.token}`} />
       <p className="field-hint">{t('settings.members.linkOnce')}</p>
       <p className="field-hint">
         {t('settings.members.expiresOn', {
