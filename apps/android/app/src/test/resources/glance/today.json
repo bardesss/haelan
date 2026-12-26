@@ -1157,5 +1157,19 @@
   "nav": {
     "previous": "2026-08-19",
     "next": null
-  }
+  },
+  "worthNoting": [
+    {
+      "kind": "vital",
+      "metric": "sleep_temperature",
+      "value": 34.6,
+      "standing": "above"
+    },
+    {
+      "kind": "weight",
+      "value": 84100,
+      "direction": null,
+      "gapDays": 9
+    }
+  ]
 }

@@ -4,7 +4,7 @@ import {
   judgeCalendarDay, readGlanceCalendarRaw,
 } from '@haelan/core'
 import type {
-  Glance, GlanceCalendar, GlanceStepsPace, GlanceWeekFigure, RawCalendarDay,
+  Glance, GlanceCalendar, GlanceStepsPace, GlanceWeekFigure, RawCalendarDay, WorthNoting,
 } from '@haelan/core'
 import { personQueryOf, roundBand, roundFigure, roundMetricValue, roundMetricValueOrNull, ROUNDED_AS, sendHashed } from './shared.ts'
 
@@ -36,6 +36,12 @@ function roundWeekFigure(metric: string, figure: GlanceWeekFigure | null): Glanc
   return figure === null ? null : {
     ...figure, perDay: roundMetricValue(metric, figure.perDay), total: roundMetricValue(metric, figure.total),
   }
+}
+
+/** A vital and a weight to their metric's catalogue precision; a record already comes in the whole unit it is printed in. */
+function roundWorthNoting(item: WorthNoting): WorthNoting {
+  if (item.kind === 'record') return item
+  return { ...item, value: roundMetricValue(item.kind === 'vital' ? item.metric : 'weight', item.value) }
 }
 
 /**
@@ -84,6 +90,7 @@ function roundGlance(glance: Glance): Glance {
       activeMinutes: roundWeekFigure(ROUNDED_AS.active_minutes!, week.activeMinutes),
       asleep: roundWeekFigure('sleep_asleep_minutes', week.asleep),
     },
+    worthNoting: glance.worthNoting.map(roundWorthNoting),
   }
 }
 

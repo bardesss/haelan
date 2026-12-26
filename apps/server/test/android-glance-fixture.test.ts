@@ -85,6 +85,9 @@ function seed(h: Harness): void {
     daily('daily_hrv', 'last', localDate, 40 + (i % 5))
     // Today's respiratory rate rises above its usual, so the glance carries the figure at all.
     daily('respiratory_rate', 'last', localDate, i === 0 ? 17 : 14 + (i % 3) * 0.2)
+    // Worth noting today: a warm night, and the first weigh-in in 9 days. Three days ago: the steps record.
+    daily('sleep_temperature', 'last', localDate, i === 0 ? 34.6 : 33.5 + (i % 3) * 0.1)
+    if (i === 9 || i === 0) daily('weight', 'last', localDate, i === 0 ? 84_100 : 84_000)
     const steps = i === 0 ? 4000 : i === 3 ? 20000 : 8000 + (i % 5) * 500
     daily('steps', 'sum', localDate, steps)
     daily('active_minutes_light', 'sum', localDate, i === 0 ? 25 : 40 + (i % 4) * 5)
@@ -138,13 +141,14 @@ function seed(h: Harness): void {
 }
 
 describe('the Android glance fixtures', () => {
-  it('today.json, past-day.json and calendar.json are what the routes send a seeded person', async () => {
+  it('today.json, past-day.json, record-day.json and calendar.json are what the routes send a seeded person', async () => {
     harness = await withServer()
     harness.clock.nowMs = NOW
     const token = await harness.signIn()
     seed(harness)
     matchesFixture('today.json', await get(harness, token, '/glance'))
     matchesFixture('past-day.json', await get(harness, token, `/glance?day=${dateBefore(2)}`))
+    matchesFixture('record-day.json', await get(harness, token, `/glance?day=${dateBefore(3)}`))
     matchesFixture('calendar.json', await get(harness, token, '/glance/calendar?month=2026-08'))
   })
 

@@ -73,6 +73,34 @@ describe('GET /api/v1/p/:personId/glance', () => {
     expect(again.statusCode).toBe(304)
   })
 
+  it('sends what is worth noting, rounded as its metric prints, and nothing for a person without data', async () => {
+    harness = await withServer()
+    harness.clock.nowMs = Date.parse('2026-08-20T08:00:00Z')
+    const token = await harness.signIn()
+    expect((await get(harness, token, '/glance')).json().worthNoting).toEqual([])
+
+    const db = harness.app.haelan.instance.db
+    const daily = (metric: string, daysAgo: number, value: number) => db.insert(schema.daily).values({
+      personId: 'p1', localDate: new Date(Date.parse('2026-08-20T00:00:00Z') - daysAgo * 86_400_000).toISOString().slice(0, 10),
+      metric, agg: 'last', source: 'merged', value, coverage: 1, sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
+    }).run()
+    for (let i = 1; i <= 60; i += 1) daily('sleep_temperature', i, 33.5)
+    daily('sleep_temperature', 0, 34.5678)
+    daily('weight', 9, 84_000)
+    daily('weight', 0, 84_049.96)
+
+    const reply = await get(harness, token, '/glance')
+    expect(reply.json().worthNoting).toEqual([
+      { kind: 'vital', metric: 'sleep_temperature', value: 34.6, standing: 'above' },
+      { kind: 'weight', value: 84_050, direction: null, gapDays: 9 },
+    ])
+    const again = await harness.app.inject({
+      method: 'GET', url: '/api/v1/p/p1/glance',
+      headers: { authorization: `Bearer ${token}`, 'if-none-match': reply.headers.etag as string },
+    })
+    expect(again.statusCode).toBe(304)
+  })
+
   it('rounds every figure to its metric\'s catalogue precision, as /series and /intraday do', async () => {
     harness = await withServer()
     harness.clock.nowMs = Date.parse('2026-08-20T08:00:00Z')
