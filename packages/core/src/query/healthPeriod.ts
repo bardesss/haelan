@@ -8,9 +8,9 @@ import { datesIn, minDate, periodBounds } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import type { HealthEvent } from './healthEvents.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader } from './periodFigure.ts'
-import { breathingRead, catalogueRead, periodChanges, periodHeader, readSpan, shown, valuesFigure } from './periodRead.ts'
+import { breathingRead, catalogueRead, periodChanges, periodHeader, readPoints, readSpan, shown, valuesFigure } from './periodRead.ts'
 import { mostOutside, VITALS_MIN_JUDGED, vitalsDaysOf, vitalsSummaryOf } from './vitalsCount.ts'
-import type { VitalsDay, VitalsHigh, VitalsSummary } from './vitalsCount.ts'
+import type { VitalSeries, VitalsDay, VitalsHigh, VitalsSummary } from './vitalsCount.ts'
 
 export interface HealthPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
 /** A reading taken by hand now and then: its latest in the period and how many days have one. Never judged. */
@@ -49,14 +49,23 @@ export function readHealthPeriod(q: PersonQuery, input: HealthPeriodInput): Heal
   const base = { range, anchor, bounds, span, lastDay, source }
   const read = (metric: string) => catalogueRead(q, { ...base, metric, agg: 'last' })
 
-  const reads = [
-    read('resting_heart_rate'), read('daily_hrv'), breathingRead(q, base), read('daily_spo2'), read('sleep_temperature'),
+  // The row shows one of the two breathing rates, and a day is counted by its own: the daily rate, or
+  // the one asleep when it has no daily one, as readDayVitals counts it. A day whose daily rate was
+  // thrown out has neither.
+  const breathing = breathingRead(q, base)
+  const asleep = new Map(breathing.asleep?.values
+    ?? readPoints(q, { metric: 'sleep_respiratory_rate', agg: 'last', span: { from: span.from, to: lastDay }, source }).map((p) => [p.localDate, p.value] as const))
+  const reads: { figure: PeriodFigure, series: Pick<VitalSeries, 'values'>, otherwise?: VitalSeries['otherwise'] }[] = [
+    read('resting_heart_rate'), read('daily_hrv'),
+    { figure: breathing.figure, series: breathing.daily, otherwise: { values: asleep, notOn: q.exclusionsOf('respiratory_rate') } },
+    read('daily_spo2'), read('sleep_temperature'),
   ].filter((r) => shown(r.figure))
   const vitals = reads.map((r) => r.figure)
 
-  // Counted from the very values and precision the rows are drawn with, so the two cannot part.
+  // Counted from the very values and precision the rows are drawn with, so the two part only on a day
+  // whose breathing rate is not the row's.
   const allDays = vitalsDaysOf(
-    reads.map((r) => ({ precision: r.figure.precision, values: r.series.values })),
+    reads.map((r) => ({ precision: r.figure.precision, values: r.series.values, otherwise: r.otherwise })),
     datesIn({ from: counted.from, to: lastDay }),
   )
   const values = new Map(allDays.map((d) => [d.localDate, d.outside] as const))

@@ -15,7 +15,14 @@ import type { PeriodFigure, PeriodHigh, PeriodReason } from './periodFigure.ts'
 /** Fewer judged vitals than this and a day has no count: a gap, not a zero. */
 export const VITALS_MIN_JUDGED = 3
 
-export interface VitalSeries { precision: number, values: ReadonlyMap<string, number> }
+export interface VitalSeries {
+  precision: number, values: ReadonlyMap<string, number>
+  /**
+   * The same vital measured another way, counted on the days `values` has nothing for, against its own
+   * usual. Not on the days `notOn` has: there the first was thrown out, and the count leaves the day alone.
+   */
+  otherwise?: { values: ReadonlyMap<string, number>, notOn: ReadonlyMap<string, unknown> }
+}
 export interface VitalsDay { localDate: string, outside: number, of: number }
 export interface VitalsSummary { outside: number, of: number, reason: PeriodReason }
 export type VitalsHigh = PeriodHigh & { of: number }
@@ -23,10 +30,16 @@ export type VitalsHigh = PeriodHigh & { of: number }
 /**
  * The count for each of `dates` that has one, each vital judged against that day's own daily usual.
  * Value and band are rounded to the vital's precision first, so a day's count equals the number of
- * row dots drawn outside their band.
+ * row dots drawn outside their band, but for a day counted by `otherwise`, which has no dot.
  */
 export function vitalsDaysOf(series: readonly VitalSeries[], dates: readonly string[]): VitalsDay[] {
-  const judged = series.map((s) => ({ ...s, bands: baselinesOver(s.values, dates) }))
+  const judged = series.flatMap(({ precision, values, otherwise }) => {
+    const main = { precision, values, bands: baselinesOver(values, dates) }
+    if (otherwise === undefined) return [main]
+    // Banded on its own days only, so a day with both is counted once.
+    const own = dates.filter((date) => !values.has(date) && !otherwise.notOn.has(date))
+    return [main, { precision, values: otherwise.values, bands: baselinesOver(otherwise.values, own) }]
+  })
   return dates.flatMap((localDate) => {
     let outside = 0
     let of = 0

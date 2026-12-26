@@ -124,6 +124,32 @@ describe('readHealthPeriod', () => {
     expect(page.summary.of).toBe(5)
   })
 
+  it('shows one breathing rate for a period with both, the daily one, and counts each day by its own', () => {
+    seedVitals({ over: { respiratory_rate: (d, i) => (d > '2026-08-12' ? null : LEVELS.respiratory_rate(d, i)) } })
+    seed('sleep_respiratory_rate', around(15, 0.2))
+    const month = readHealthPeriod(q(), input({ range: 'month', anchor: '2026-08-15' }))
+    expect(month.vitals.map((f) => f.metric)).toEqual(['resting_heart_rate', 'daily_hrv', 'respiratory_rate', 'daily_spo2', 'sleep_temperature'])
+    expect(month.vitals[2]!.days).toBe(12)
+    expect(month.days.map((d) => d.of)).toEqual(Array(31).fill(5))
+    const after = readHealthPeriod(q(), input({ range: 'week', anchor: '2026-08-20' }))
+    expect(after.vitals.map((f) => f.metric)).toContain('sleep_respiratory_rate')
+    expect(after.days.map((d) => d.of)).toEqual(Array(7).fill(5))
+  })
+
+  it('reads each metric once, however long the period', () => {
+    seedVitals()
+    seed('sleep_respiratory_rate', around(15, 0.2))
+    for (const range of ['week', '12months'] as const) {
+      const query = q()
+      const calls = new Map<string, number>()
+      const series = query.series.bind(query)
+      query.series = (o) => { calls.set(o.metric, (calls.get(o.metric) ?? 0) + 1); return series(o) }
+      readHealthPeriod(query, input({ range, anchor: '2026-08-15' }))
+      for (const [metric, n] of calls) expect([range, metric, n]).toEqual([range, metric, 1])
+      expect(calls.has('respiratory_rate') && calls.has('sleep_respiratory_rate')).toBe(true)
+    }
+  })
+
   it('keeps the period verdict for a source with two vitals and counts no day', () => {
     seed('resting_heart_rate', LEVELS.resting_heart_rate, { source: 'a' })
     seed('daily_hrv', LEVELS.daily_hrv, { source: 'a' })
