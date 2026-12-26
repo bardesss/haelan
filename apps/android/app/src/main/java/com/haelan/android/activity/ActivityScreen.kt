@@ -365,7 +365,7 @@ fun ActivityChart(route: AppRoute.Chart, context: PageContext) {
 /** [metric] of a period as a chart, or null when the person has none of it. */
 internal fun chartOf(period: ActivityPeriod, metric: String, title: String): ChartData? {
     val figure = period.figure(metric)?.takeIf { it.value != null } ?: return null
-    val chart = figure.chart(title, zeroBased = true)
+    val chart = figure.chart(title)
     // The average of a week does not belong over a chart of days.
     val days = chart.points.all { it.from == it.to }
     return if (days && metric in period.perWeek) chart.copy(average = null) else chart

@@ -43,6 +43,11 @@ class ActivityChartTest {
     }
 
     @Test
+    fun `the large chart is a line, scaled to its values`() {
+        assertEquals(false, chartOf(period("30days"), "active_minutes", "Active minutes")!!.zeroBased)
+    }
+
+    @Test
     fun `a figure the person has none of is no chart`() {
         assertNull(chartOf(period("two-days-30days"), "active_minutes", "Active minutes"))
         assertNull(chartOf(period("30days"), "floors", "Floors"))
