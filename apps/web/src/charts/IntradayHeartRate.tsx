@@ -412,9 +412,11 @@ export function IntradayHeartRate({
               const mark = series.length < 2 ? '' : type === 'solid'
                 ? tip`<span class="detail-legend-key" aria-hidden="true" style="display:inline-block;margin-right:6px;border-radius:50%;background:${color}"></span>`
                 : tip`<span aria-hidden="true" style="display:inline-block;margin-right:6px;width:16px;vertical-align:middle;border-top:2px ${type} ${color}"></span>`
-              return mark + tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
-                + tip`<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}`
-                + tip`<br/>${t('charts.hrTooltip.range', { min, max, unit })}`
+              const head = mark + tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
+              // One line for several sources, so the tooltip of five still fits on a phone.
+              if (min !== max && series.length > 1) return head + tip`<br/>${t('charts.hrTooltip.meanAndRange', { value: mean, min, max, unit })}`
+              return head + tip`<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}`
+                + (min === max ? '' : tip`<br/>${t('charts.hrTooltip.range', { min, max, unit })}`)
             })
             .filter((line) => line !== '')
           return lines.join('<br/><br/>')

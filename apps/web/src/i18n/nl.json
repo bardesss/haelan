@@ -464,8 +464,8 @@
       "allYears": {
         "label": "Alle jaren",
         "caption": "elk punt: het gemiddelde van een maand",
-        "highest": "Hoogste: {{weight}} in {{month}}",
-        "lowest": "Laagste: {{weight}} in {{month}}",
+        "highest": "Hoogste afgeronde maand: {{weight}} in {{month}}",
+        "lowest": "Laagste afgeronde maand: {{weight}} in {{month}}",
         "columns": {
           "month": "Maand",
           "average": "Gemiddelde",
@@ -1354,7 +1354,8 @@
     },
     "hrTooltip": {
       "mean": "gemiddeld {{value}} {{unit}}",
-      "range": "bereik {{min}} tot {{max}} {{unit}}"
+      "range": "bereik {{min}} tot {{max}} {{unit}}",
+      "meanAndRange": "gemiddeld {{value}} {{unit}} · bereik {{min}} tot {{max}}"
     },
     "units": {
       "bpm": "bpm",
@@ -3036,7 +3037,11 @@
       "younger": "{{years}} jaar jonger dan je kalenderleeftijd van {{age}}",
       "older": "{{years}} jaar ouder dan je kalenderleeftijd van {{age}}",
       "same": "gelijk aan je kalenderleeftijd van {{age}}",
-      "pace": "je wordt {{pace}} jaar ouder per jaar, over de afgelopen 12 maanden",
+      "pace": {
+        "older": "je wordt {{pace}} jaar ouder per jaar, over de afgelopen 12 maanden",
+        "younger": "je wordt {{pace}} jaar jonger per jaar, over de afgelopen 12 maanden",
+        "same": "je lichaamsleeftijd bleef gelijk over de afgelopen 12 maanden"
+      },
       "previous": "{{delta}} tegenover de {{days}} dagen ervoor",
       "youngest": "jongst: {{years}} jaar jonger, in {{month}}",
       "carriedBy": "vooral door je {{factor}}",

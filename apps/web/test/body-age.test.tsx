@@ -159,6 +159,21 @@ describe('the body age page', () => {
     expect(strip.bandLabels).toBeUndefined()
   })
 
+  it('words the pace by the figure it prints: older, younger, or the same', async () => {
+    const said = async (pace: number, lng: string) => {
+      await render(read({ pace }), lng)
+      return container!.querySelector('.workout-hero-line')!.textContent
+    }
+    expect(await said(0.72, 'en')).toBe('ageing 0.72 years per year over the last 12 months')
+    expect(await said(-1.8, 'en')).toBe('getting 1.80 years younger per year over the last 12 months')
+    expect(await said(-1.8, 'nl')).toBe('je wordt 1,80 jaar jonger per jaar, over de afgelopen 12 maanden')
+    expect(await said(-0.01, 'en')).toBe('getting 0.01 years younger per year over the last 12 months')
+    for (const pace of [0, -0, 0.004, -0.004]) {
+      expect(await said(pace, 'en')).toBe('your body age stayed the same over the last 12 months')
+    }
+    expect(await said(0, 'nl')).toBe('je lichaamsleeftijd bleef gelijk over de afgelopen 12 maanden')
+  })
+
   it('words each factor, its comparison, its toned years, and the most room', async () => {
     await render(FULL)
     const card = cardFor('What moves it')!

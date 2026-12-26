@@ -846,10 +846,10 @@ describe('all years', () => {
     const card = cardFor(ALL_YEARS)!
     expect(card.querySelector('.dash-caption')?.textContent).toBe('each point: a month\'s average')
     expect([...card.querySelectorAll('.workout-hero-line')].map((line) => seen(line.textContent)))
-      .toEqual(['Highest: 85.6 kg in Nov 2026', 'Lowest: 84.2 kg in Mar 2025'])
+      .toEqual(['Highest finished month: 85.6 kg in Nov 2026', 'Lowest finished month: 84.2 kg in Mar 2025'])
     await page({ period: weightPeriod({ lowest: null }) }, URL_OF.month, 'nl')
     expect([...cardFor('Alle jaren')!.querySelectorAll('.workout-hero-line')].map((line) => seen(line.textContent)))
-      .toEqual(['Hoogste: 85,6 kg in nov 2026'])
+      .toEqual(['Hoogste afgeronde maand: 85,6 kg in nov 2026'])
   })
 
   it('hides all years under 3 months with readings', async () => {

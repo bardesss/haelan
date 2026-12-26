@@ -464,8 +464,8 @@
       "allYears": {
         "label": "All years",
         "caption": "each point: a month's average",
-        "highest": "Highest: {{weight}} in {{month}}",
-        "lowest": "Lowest: {{weight}} in {{month}}",
+        "highest": "Highest finished month: {{weight}} in {{month}}",
+        "lowest": "Lowest finished month: {{weight}} in {{month}}",
         "columns": {
           "month": "Month",
           "average": "Average",
@@ -1354,7 +1354,8 @@
     },
     "hrTooltip": {
       "mean": "mean {{value}} {{unit}}",
-      "range": "range {{min}} to {{max}} {{unit}}"
+      "range": "range {{min}} to {{max}} {{unit}}",
+      "meanAndRange": "mean {{value}} {{unit}} · range {{min}} to {{max}}"
     },
     "units": {
       "bpm": "bpm",
@@ -3036,7 +3037,11 @@
       "younger": "{{years}} years younger than your calendar age of {{age}}",
       "older": "{{years}} years older than your calendar age of {{age}}",
       "same": "the same as your calendar age of {{age}}",
-      "pace": "ageing {{pace}} years per year over the last 12 months",
+      "pace": {
+        "older": "ageing {{pace}} years per year over the last 12 months",
+        "younger": "getting {{pace}} years younger per year over the last 12 months",
+        "same": "your body age stayed the same over the last 12 months"
+      },
       "previous": "{{delta}} against the {{days}} days before",
       "youngest": "youngest: {{years}} years younger, in {{month}}",
       "carriedBy": "mostly down to your {{factor}}",

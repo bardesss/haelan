@@ -338,6 +338,18 @@ describe('source names in the intraday heart rate chart', () => {
     expect(container!.querySelector('table')!.textContent).toContain('My phone (Health Connect, since Aug 7, 2020)')
   })
 
+  it('puts the mean and the range of each of several sources on one line, and leaves out a range that is one figure', () => {
+    const flat = (sourceId: string) => ({ ...point(sourceId), min: 59.8, max: 60.2 })
+    const said = (points: IntradayPoint[]) => {
+      const { formatter } = optionForPoints(points, []).tooltip as { formatter: (p: unknown) => string }
+      return formatter([{ seriesIndex: 2, dataIndex: 0 }]).replace(/^(<span[^>]*><\/span>)?[^<]*<br\/>/, '')
+    }
+    expect(said([point('a1'), point('b2')])).toBe('mean 60 bpm · range 50 to 70')
+    expect(said([flat('a1'), point('b2')])).toBe('mean 60 bpm')
+    expect(said([point('a1')])).toBe('mean 60 bpm<br/>range 50 to 70 bpm')
+    expect(said([flat('a1')])).toBe('mean 60 bpm')
+  })
+
   it('gives a line, its dot and its mark in the tooltip one colour, and no mark to a line alone', () => {
     const restore = overrideVars({ '--chart-series': '#111111', '--chart-series-alt': '#222222' })
     try {
