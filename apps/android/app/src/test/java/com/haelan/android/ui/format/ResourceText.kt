@@ -8,8 +8,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /** The words as the app ships them, read from the resource files of one language. */
 internal class ResourceText(folder: String) : Strings {
-    private val texts: Map<String, String> = listOf("strings.xml", "strings_chart.xml").flatMap { name ->
-        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "$folder/$name")).getElementsByTagName("string")
+    private val texts: Map<String, String> = File(res, folder).listFiles { file -> file.name.startsWith("strings") }.orEmpty().toList().flatMap { file ->
+        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
         (0 until nodes.length).map { nodes.item(it) as Element }.map { it.getAttribute("name") to it.textContent.replace("\\'", "'") }
     }.toMap()
 
