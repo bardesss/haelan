@@ -24,6 +24,7 @@ import com.haelan.android.pages.PageState
 import com.haelan.android.recovery.RECOVERY_PERIOD
 import com.haelan.android.recovery.RecoveryChart
 import com.haelan.android.recovery.RecoveryScreen
+import com.haelan.android.records.RecordsScreen
 import com.haelan.android.sleep.SLEEP_PERIOD
 import com.haelan.android.sleep.SleepChart
 import com.haelan.android.sleep.SleepScreen
@@ -135,6 +136,7 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.BodyAge::class) { _, context -> BodyAgeScreen(context) },
     Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
     Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
+    Page(AppRoute.Records::class) { _, context -> RecordsScreen(context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
