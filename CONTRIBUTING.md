@@ -110,8 +110,10 @@ locale shows one screen carrying two languages at once.
 
 `scripts/screenshots.mjs` lists every screenshot, for the README and the landing page alike. They show
 the data `scripts/seed-demo.mjs` generates from a fixed seed, so the same day draws the same picture.
-The current ones were taken on the week ending 2026-09-06, where that data ends, except Activity, which
-shows August 2026. The day and the range are in the URL: `?range=week&on=2026-09-06`. The phone picture
+The current ones were taken from the built demo (`pnpm demo:all`), in English at 1440x900, with its notice
+closed. Its clock stands at midday on 2026-09-06. The dashboard shows `/?day=2026-09-02`, the newest day
+with something worth noting, Activity and Health show August (`?range=month&on=2026-08-06`), and Recovery
+its three months (`?range=3months`). The demo holds a past period only under the 6th. The phone picture
 is the Android app on an emulator against the same seed, at midday on 2026-09-06.
 
 ## Conventions
