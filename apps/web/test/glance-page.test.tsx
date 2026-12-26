@@ -11,10 +11,11 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Dashboard } from '../src/pages/Dashboard.js'
 import { I18nProvider } from '../src/i18n/index.js'
+import { navigate } from '../src/router.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import type { Session } from '../src/auth/session.js'
-import type { Glance, GlanceFigure } from '../src/data/useGlance.js'
+import type { Glance, GlanceFigure, WorthNoting } from '../src/data/useGlance.js'
 import type { WorkoutSession } from '../src/data/useSessions.js'
 import { glanceBody, glanceFigure, glanceLog } from './glanceFixture.js'
 import { flush } from './flush.js'
@@ -106,6 +107,26 @@ const titles = (): string[] => [...container!.querySelectorAll('.dash-card-title
 const cardTitled = (title: string): Element | undefined =>
   cards().find((card) => card.querySelector('.dash-card-title strong')?.textContent === title)
 const dateLine = (): string | null | undefined => container!.querySelector('.dash-date')?.textContent
+
+/** A glance that holds no value at all: the page's empty state. */
+function nothingBody(): Glance {
+  const body = glanceBody()
+  const empty = (f: GlanceFigure): GlanceFigure => ({ ...f, value: null, asOfDate: null, asOfMs: null, strip: [] })
+  return {
+    ...body,
+    sleep: null,
+    recovery: {
+      ...body.recovery, band: null, missing: ['resting_heart_rate'],
+      index: empty(body.recovery.index), restingHeartRate: empty(body.recovery.restingHeartRate), hrv: empty(body.recovery.hrv),
+      respiratoryRate: null,
+    },
+    day: {
+      steps: empty(body.day.steps), stepsPace: null, activeMinutes: empty(body.day.activeMinutes),
+      heartRate: { points: [], asOfMs: null, staleSources: [] },
+      workouts: [],
+    },
+  }
+}
 
 describe('the glance Dashboard', () => {
   it('greets, then draws last night beside recovery and today beside the week', async () => {
@@ -261,23 +282,7 @@ describe('the glance Dashboard', () => {
   })
 
   it('says it has nothing yet, once, when the glance holds no value at all', async () => {
-    const body = glanceBody()
-    const empty = (f: GlanceFigure): GlanceFigure => ({ ...f, value: null, asOfDate: null, asOfMs: null, strip: [] })
-    const nothing: Glance = {
-      ...body,
-      sleep: null,
-      recovery: {
-        ...body.recovery, band: null, missing: ['resting_heart_rate'],
-        index: empty(body.recovery.index), restingHeartRate: empty(body.recovery.restingHeartRate), hrv: empty(body.recovery.hrv),
-        respiratoryRate: null,
-      },
-      day: {
-        steps: empty(body.day.steps), stepsPace: null, activeMinutes: empty(body.day.activeMinutes),
-        heartRate: { points: [], asOfMs: null, staleSources: [] },
-        workouts: [],
-      },
-    }
-    const { restore } = await mountPage(nothing)
+    const { restore } = await mountPage(nothingBody())
     try {
       // Said once, in one full-width card under the header, the night page's shape for every state.
       expect(container!.querySelectorAll('.dashboard > .grid > .card[data-span="12"] .empty')).toHaveLength(1)
@@ -572,6 +577,61 @@ describe('the glance Dashboard', () => {
       await flush(client, () => container!.innerHTML)
       expect(seen.filter((u) => u.includes('/glance'))).toHaveLength(2)
     } finally { restore() }
+  })
+
+  describe('what is worth noting', () => {
+    const warm: WorthNoting = { kind: 'vital', metric: 'sleep_temperature', value: 34.6, standing: 'above' }
+    const steps: WorthNoting = { kind: 'record', of: 'day', metric: 'steps', value: 21_304, more: 0 }
+    const unknown = { kind: 'mood', value: 3 } as unknown as WorthNoting
+    const spoken = () => [...container!.querySelectorAll('.worth-noting a')].map((a) => a.textContent!.replaceAll('\u00a0', ' '))
+
+    it.each<[string, WorthNoting[] | undefined]>([
+      ['no field, from an older server', undefined], ['nothing in it', []], ['only an item this page does not know', [unknown]],
+    ])('draws no strip with %s', async (_, worthNoting) => {
+      const { restore } = await mountPage({ ...glanceBody(), worthNoting })
+      try {
+        expect(cards().map((card) => card.getAttribute('data-span'))).toEqual(['8', '4', '8', '4'])
+        expect(container!.textContent).not.toContain('Worth noting')
+      } finally { restore() }
+    })
+
+    it('leads the cards with one full-width card of links', async () => {
+      const { restore } = await mountPage({ ...glanceBody(), worthNoting: [warm, steps] })
+      try {
+        expect(cards().map((card) => card.getAttribute('data-span'))).toEqual(['12', '8', '4', '8', '4'])
+        expect(cards()[0]!.querySelector('h2')?.textContent).toBe('Worth noting')
+        expect(spoken()).toEqual(['Skin temperature 34.6 °C well above your usual', 'New record 21,304 steps best day'])
+        expect([...container!.querySelectorAll('.worth-noting a')].map((a) => a.getAttribute('href')))
+          .toEqual([`/health?range=week&on=${TODAY}`, '/records'])
+      } finally { restore() }
+    })
+
+    it('dims with the cards while another day loads, and goes when that day is an ordinary one', async () => {
+      const { client, restore } = await mountPage({ ...glanceBody(), worthNoting: [warm] })
+      let answer = (): void => {}
+      const loaded = globalThis.fetch
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        if (!String(input).includes('/glance?day=')) return loaded(input)
+        await new Promise<void>((resolve) => { answer = resolve })
+        return new Response(JSON.stringify({ ...glanceBody(), today: '2026-09-22', finished: true, worthNoting: [] }), { headers: { 'content-type': 'application/json' } })
+      }) as typeof fetch
+      try {
+        await act(async () => { navigate('/?day=2026-09-22') })
+        expect(container!.querySelector('.dashboard-grid-stale .worth-noting')).not.toBeNull()
+        await act(async () => { answer() })
+        await flush(client, () => container!.innerHTML)
+        expect(container!.querySelector('.dashboard-grid-stale')).toBeNull()
+        expect(container!.querySelector('.worth-noting')).toBeNull()
+      } finally { restore() }
+    })
+
+    it('draws no strip over a day with nothing to show', async () => {
+      const { restore } = await mountPage({ ...nothingBody(), worthNoting: [steps] })
+      try {
+        expect(container!.querySelectorAll('.card')).toHaveLength(1)
+        expect(container!.querySelector('.worth-noting')).toBeNull()
+      } finally { restore() }
+    })
   })
 
   // Carried over from the old dashboard-cards.test.tsx with the same intent: the page and its night

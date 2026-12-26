@@ -16,6 +16,12 @@ export type ComparedRecord = { of: 'day', record: MetricRecord } | { of: 'sessio
 /** One of those, or a best week or month: one tile, one panel, one set of words. */
 export type AnyRecord = ComparedRecord | { of: 'period', record: PeriodTotal }
 
+/** As much of a record as its name and its value need, which is all the dashboard has of one. */
+export type NamedRecord =
+  | { of: 'day', record: Pick<MetricRecord, 'metric'> }
+  | { of: 'session', record: Pick<SessionRecordStory, 'category' | 'kind'> }
+  | { of: 'period', record: Pick<PeriodTotal, 'metric' | 'range'> }
+
 /** `today` is the person's own day, which decides what is said with its year and how long ago it was. */
 export interface TextContext { t: Translate, language: string, today: string }
 
@@ -30,14 +36,14 @@ export function recordKey(of: AnyRecord): string {
 }
 
 /** A record's name inside its own card, where the card says the sport or that it is a day. */
-export function recordName(of: AnyRecord, t: Translate): string {
+export function recordName(of: NamedRecord, t: Translate): string {
   if (of.of === 'session') return t(`records.sessions.${of.record.kind}`)
   const metric = t(`records.metric.${of.record.metric}`)
   return of.of === 'day' ? metric : t(of.record.range === 'week' ? 'records.titledWeek' : 'records.titledMonth', { metric })
 }
 
 /** Its name where nothing around it says more: "Most climb, running", "Steps, best day". */
-export function recordTitle(of: AnyRecord, { t, language }: TextContext): string {
+export function recordTitle(of: NamedRecord, { t, language }: TextContext): string {
   const name = recordName(of, t)
   if (of.of === 'day') return t('records.titledDay', { metric: name })
   if (of.of === 'period') return name
@@ -59,7 +65,7 @@ export function stepsText(steps: number, { t, language }: Pick<TextContext, 't' 
 }
 
 /** `value` as this record prints one, its own or another day's or workout's. */
-export function recordValueText(of: AnyRecord, value: number, c: TextContext): string {
+export function recordValueText(of: NamedRecord, value: number, c: TextContext): string {
   const { t, language } = c
   if (of.of === 'period') return of.record.metric === 'steps' ? stepsText(value, c) : distanceText(null, value / 1000, language, t)
   if (of.of === 'day') {

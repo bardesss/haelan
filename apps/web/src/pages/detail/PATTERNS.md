@@ -169,6 +169,14 @@ A workout reads as its category does (core's `exerciseCategory`, the one map cor
 - Opening a record, there or among the best days, opens `RecordPanel` at the tile (a sheet on a phone): its history as steps, then the 3 best, each with a link to its workout, day, week or month, then the near miss and the best of this year, each where there is one. A tile's accessible name says its extra line too, and a small tile on a phone leaves it to the panel. ✦ stands at the best alone. The server decides which record is newest, which gains count (`clear`) and which record is new; the page words them (`recordsText.ts`) and draws them (`RecordSteps`, `MiniSteps`, `DayBars`, `PeriodBars`). The one coloured card is the newest record.
 - Under the best days stand the best week and month of steps and distance, in the same tiles: the week's days or the month's name, what it comes to a day, and every week or month as a bar. One that is still running says "tot nu toe". They never lead the page and say no gain, and the card is "Beste dagen" without them. Two across on a phone, without their bars and the average, as the small day tiles are; a running one keeps its line there.
 
+## Worth noting: `WorthNotingStrip`
+
+- "Opvallend" / "Worth noting" is the dashboard's first card, over the full width, and only on a day with something in it: on an ordinary day nothing is drawn, no card and no gap. It dims with the cards while stepping to another day.
+- The server decides which items there are and their order (`worthNoting` on the glance); the page only words, links and draws them, and leaves out one it has no words for.
+- An item is one link: a name, the value in bold, then why it is there ("Huidtemperatuur **34,6 °C** ruim boven je gebruikelijke bereik"). Above 620px the items stand on one line, wrapping if they must; at 620px and below each is a row of at least 44px, with the why on its own line, a chevron and a thin line between rows.
+- No verdict colour: it says what stands out, not whether that is good. A vital here is well above or well below the usual (2 spreads), where a card already says above or below at 1.
+- A record reads as on the Records page (`recordTitle`, `recordValueText`), its name in lower case after the value.
+
 ## Logging a day (Logbook)
 
 - The log form is `LogBody` wherever a day is logged: how it felt, the event chips, the day's events each with its own remove button, and the note. A day still to come shows its events and note only. It saves as it goes, so nothing has a Save button.
