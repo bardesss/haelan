@@ -40,7 +40,7 @@
         <p class="actions-note">
           Generated data, no account, nothing to install. The
           <a href="https://github.com/bardesss/haelan#try-it-without-a-google-account">README</a>
-          runs the same thing against your own history.
+          says how to run the same thing on your own machine.
         </p>
       </div>
 
@@ -51,7 +51,7 @@
            second source. -->
       <div class="hero-shot">
         <a class="shot-link" href="#shot-dashboard">
-          <img src="screenshots/dashboard.png" alt="The Hælan dashboard, a Log button beside the day arrows in its header: last night's time asleep and sleep stages, the seven-night strip against your usual, beside a recovery score between resting heart rate and HRV gauges; today's steps with their pace against your usual, active minutes, heart rate and workouts, beside the week's totals and averages." width="1440" height="900" loading="eager" />
+          <img src="screenshots/dashboard.png" alt="The Hælan dashboard on a past day, Wednesday 2 September: a line of what is worth noting, a skin temperature well above the usual; the night's time asleep, its sleep stages and the seven nights up to it against your usual, beside a recovery score between resting heart rate and HRV gauges; the day's steps, active minutes and heart rate, beside the week's totals and averages." width="1440" height="900" loading="eager" />
         </a>
       </div>
     </header>
@@ -83,8 +83,8 @@
         <h2>Ten pages that answer something</h2>
         <p>
           Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Logbook:
-          sleep with stages, workouts with per-split heart rate, all-time bests over the whole
-          archive, and any reading you know is wrong marked as wrong.
+          every figure set against your own usual, a page for each night and each workout, all-time
+          bests, and a way to leave out any reading you know is wrong.
         </p>
       </div>
       <div class="card">
@@ -112,8 +112,8 @@
           the people who own its OAuth client never meets that cap.
         </p>
         <p class="why-cost">
-          The cost is that every household brings its own Google Cloud project. The benefit is that
-          no ceiling exists.
+          The cost is that every household brings its own Google Cloud project, or uses the Android
+          app, which needs none. The benefit is that no ceiling exists.
         </p>
       </div>
     </section>
@@ -124,10 +124,10 @@
         <p class="eyebrow">Run it</p>
         <h2>One compose file</h2>
         <p>
-          Then open the instance and follow the setup wizard, which walks through the Google Cloud
-          project and the OAuth client it needs. The
+          Then open the instance and follow the setup wizard, which walks you through connecting
+          Google, or lets you go on with the Android app alone. The
           <a href="https://github.com/bardesss/haelan#readme">README</a> is the full account,
-          including a configuration reference for people who disagree with the defaults.
+          including upgrading, backups and how to restore one.
         </p>
       </div>
       <pre><code>services:
@@ -147,7 +147,7 @@ volumes:
       <!-- Filled from scripts/screenshots.mjs, the same list the README's screenshot block is
            written from. A shot added there appears here and in the README, or in neither. -->
       <div class="gallery-grid">{{gallery}}</div>
-      <p class="gallery-note">Click any screenshot to see it full size. All generated demo data, not anybody's real health history.</p>
+      <p class="gallery-note">Click any screenshot to see it full size. All generated data, not anybody's real health history.</p>
     </section>
 
     <footer>
@@ -160,7 +160,8 @@ volumes:
       </p>
       <p class="footer-meta">
         AGPL-3.0-only. No telemetry: this page loads nothing from anyone but the host serving it,
-        and the app sends nothing anywhere except to the Google Health API you point it at.
+        and the app talks to Google alone, unless you turn on its update check, the map under routes or
+        access for an AI agent.
       </p>
     </footer>
 

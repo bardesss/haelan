@@ -9,8 +9,10 @@ Every tool that returns a series answers at most a few hundred points: 200 by de
 ## Running it
 
 ```
-docker exec -i haelan node --experimental-strip-types apps/server/src/mcp.ts --person <name>
+docker compose exec -T haelan node --experimental-strip-types apps/server/src/mcp.ts --person <name>
 ```
+
+Run it from the folder that holds `compose.yaml`, or name that file with `docker compose -f`.
 
 `--person` is a binding, not a permission check. It says which person in the household this process answers for; it does not gate who is allowed to run the command. A process that can `docker exec` into the container can already read the whole database file underneath it, `--person` or no `--person` — so the ability to reach the container is the real security boundary, and this flag is not a second one. Do not treat it as access control.
 

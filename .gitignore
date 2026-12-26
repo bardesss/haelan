@@ -9,7 +9,10 @@ site/dist/
 *.sqlite-shm
 .env
 .superpowers/
-docs/
+# Specs, plans and private notes live in folders under docs/. A file directly in docs/ is
+# documentation for people who run haelan, and is tracked.
+docs/*
+!docs/*.md
 probe/samples/
 probe/.tokens.json
 probe/findings/token-log.jsonl

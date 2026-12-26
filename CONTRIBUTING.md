@@ -28,10 +28,94 @@ the commit message rule below. Nothing in CI is unavailable to you locally.
 **A change touching derivation or mapping needs a version bump.** Rows built under the old rules
 sitting beside rows built under the new ones is exactly what `DERIVATION_VERSION` and
 `MAPPING_VERSION` exist to prevent. Moving either one rebuilds every derived row from the archive
-on the next boot, which is not free: see [Upgrading](README.md#upgrading) for what the largest one
-so far actually cost. Bumping when you did not need to wastes a user's eleven minutes. Not bumping
+on the next boot, which is not free: see [Upgrading](docs/upgrading.md) for what one actually cost,
+and add the release to its table. Bumping when you did not need to wastes a user's eleven minutes. Not bumping
 when you should have leaves them with two generations of rows in one table and no error to tell
 them.
+
+## Development
+
+```
+pnpm install
+pnpm test
+pnpm typecheck
+git config core.hooksPath .githooks
+```
+
+That last line is once per clone. It enables `.githooks/commit-msg`, which refuses a commit message
+carrying a Claude Code session link. CI checks the same rule on every push and pull request.
+
+Node 22.14 or later. The suite runs against temporary SQLite databases and needs no credentials: every
+payload it reads is synthetic, and the one test that speaks HTTP speaks it to a stub on localhost.
+
+Two processes in development, in separate terminals. Vite serves the app and proxies `/api` and
+`/oauth` to Fastify, so the browser sees one origin and the session cookie behaves as it does in
+production behind one port.
+
+```
+pnpm dev:server      Fastify on 4235
+pnpm dev             Vite, proxying to it
+```
+
+For the single port arrangement production uses, build the bundle first and run the server alone: it
+serves `apps/web/dist` when that directory exists.
+
+```
+pnpm build
+HAELAN_DATA_DIR=./.local-data pnpm start
+```
+
+`pnpm start` runs from the repository root, so a relative `HAELAN_DATA_DIR` is relative to the root
+too. The server prints the resolved absolute path at boot.
+
+## Where things are
+
+```
+packages/core     the only package that issues SQL or talks to Google
+packages/tokens   design tokens, emitted to CSS custom properties
+apps/server       Fastify: routes, cookies, the scheduler, the setup wizard's API, the MCP server
+apps/web          React and Vite: the dashboard and the setup wizard
+apps/android      the Android app
+demo              what records the public demo's answers
+docs              documentation for people who run haelan
+proxmox           the Proxmox installer
+scripts           the demo seed, the enum drift check, the image boot check and the site build
+site              the landing page
+assets            the brand and the screenshots, listed once in scripts/screenshots.mjs
+probe             the scripts that measured Google's API first, and what they found
+```
+
+`probe/findings/` stays because the wizard's console copy and the redirect URI rules cite it. The
+scripts beside it are throwaway and go when something needs the space.
+
+`packages/core/README.md` documents the store and the API client, `apps/server/README.md` the HTTP
+surface, `apps/web/README.md` the dashboard and the wizard, `apps/android/README.md` the app, and
+[`TOOLS.md`](TOOLS.md) the MCP tools and how to connect over HTTP.
+
+**A file directly in `docs/` is tracked; a folder in it is not.** Specs and plans live in such folders:
+they are working documents for whoever is building, not part of what ships.
+
+## Translations
+
+The app ships English and Dutch, both complete at 2464 keys. Locales are plain JSON
+(`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a `resources`
+map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language comes from the browser's
+`navigator.language`; there is no in-app switch.
+
+Adding one is three steps: copy `en.json`, translate its 2464 keys, then import and register it beside
+`en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a half-finished
+locale shows one screen carrying two languages at once.
+
+## Screenshots
+
+`scripts/screenshots.mjs` lists every screenshot, for the README and the landing page alike. They show
+the data `scripts/seed-demo.mjs` generates from a fixed seed, so the same day draws the same picture.
+The current ones were taken from the built demo (`pnpm demo:all`), in English at 1440x900, with its notice
+closed. Its clock stands at midday on 2026-09-06. The dashboard shows `/?day=2026-09-02`, the newest day
+with something worth noting, Activity and Health show August (`?range=month&on=2026-08-06`), and Recovery
+its three months (`?range=3months`). The demo holds a past period only under the 6th. The phone picture
+is two shots of the Android app on an emulator, side by side: the glance as it opens and scrolled to its
+end. The app drew the demo's saved glance for 2026-09-06, with its clock at midday too.
 
 ## Conventions
 
@@ -90,7 +174,9 @@ be the one that catches this class.
 and nothing else: the package, the container image, the command, the repository and every
 instruction in the tool catalogue stay `haelan`, because those are the strings a reader has to
 reproduce. The name is not translated copy either, so it stays Hælan in every language rather than
-going through i18n.
+going through i18n. It is Old English **hǣlan**, "to heal, to make whole", from **hāl**, "whole", which
+also gave English *health*: a complete history shows more than one reading does. It stays clear of the
+API it reads on purpose, since calling this "Google Health something" would borrow a trademark.
 
 **Colour, spacing and type have one definition, in `packages/tokens`.** They live there as
 TypeScript and are emitted, today as CSS through `scripts/build-css.ts`, with light and dark
@@ -106,8 +192,8 @@ that. A hard coded colour there is the regression that would quietly need a seco
 **Voice: only what is shipped, and polished rather than salesy.** Documentation describes what works
 today, and anything unbuilt stays in the roadmap, labelled as such. A public repository listing
 unbuilt features as features spends trust it cannot get back. Where a smooth sentence and an
-unflattering accurate one disagree, the accurate one ships: the storage section names a realistic 2 GB,
-and the README says the one manual Google Cloud step cannot be made to disappear. If a draft needs a
+unflattering accurate one disagree, the accurate one ships: the README names a realistic 2 GB,
+and says that somebody has to do the Google Cloud step by hand. If a draft needs a
 disclaimer to be true, rewrite the claim rather than adding the disclaimer.
 
 ## Pull request titles, and the release they cut
@@ -179,7 +265,7 @@ that *looked* finished:
   breaks and the cell reads `412.0`. Assert the cell.
 
 - **A number in a commit message or a pull request came from running something.** Not from what
-  running it was expected to produce. A timing claim in this README was once fourteen times out
+  running it was expected to produce. A timing claim in the README was once fourteen times out
   because it was reasoned about instead of measured.
 
 - **Read the whole diff, not each change in isolation.** Reviewing a change against the

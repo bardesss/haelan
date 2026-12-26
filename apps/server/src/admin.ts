@@ -5,7 +5,7 @@
  * Physical access to the machine running the container is that proof, and this is what it buys.
  *
  *   node --experimental-strip-types apps/server/src/admin.ts list
- *   docker exec -it haelan node --experimental-strip-types apps/server/src/admin.ts passwd robin
+ *   docker compose exec haelan node --experimental-strip-types apps/server/src/admin.ts passwd robin
  *
  * It lives beside the server rather than in `scripts/` because of what the Dockerfile copies:
  * `packages/core/src` and `apps/server/src` reach the runtime image and `scripts/` does not. A
