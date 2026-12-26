@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from '../../demo/capture/slice.ts'
+import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -150,6 +150,32 @@ describe('unreachableWorkouts', () => {
       [`${P}/sessions/ccc`, { id: 'ccc' }],
     ])
     expect(unreachableWorkouts(recorded)).toEqual([])
+  })
+})
+
+describe('unreachableWorthNoting', () => {
+  const noting = (on: string, ...kinds: string[]) => ({ ...glance(on), worthNoting: kinds.map((kind) => ({ kind })) })
+
+  it('names the Health week and the Weight month an item opens, each once, until their read is recorded', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/glance`, noting('2026-08-22', 'weight')],
+      [`${P}/glance?day=2026-08-05`, noting('2026-08-05', 'vital', 'vital')],
+      // Read, but for another range and for one source.
+      [`${P}/health/period?anchor=2026-08-05&range=month`, {}],
+      [`${P}/health/period?anchor=2026-08-05&range=week&source=abc`, {}],
+    ])
+    expect(unreachableWorthNoting(recorded)).toEqual(['/health?range=week&on=2026-08-05', '/weight?range=month&on=2026-08-22'])
+    recorded.set(`${P}/health/period?anchor=2026-08-05&range=week`, {})
+    recorded.set(`${P}/weight/period?anchor=2026-08-22&range=month`, {})
+    expect(unreachableWorthNoting(recorded)).toEqual([])
+  })
+
+  it('names nothing for a record, whose page every demo has, or a day without items', () => {
+    const recorded = new Map<string, unknown>([
+      [`${P}/glance?day=2026-08-05`, noting('2026-08-05', 'record')],
+      [`${P}/glance?day=2026-08-06`, noting('2026-08-06')],
+    ])
+    expect(unreachableWorthNoting(recorded)).toEqual([])
   })
 })
 

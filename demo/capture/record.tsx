@@ -33,7 +33,7 @@ import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { answerLogbook, answersLogbook, logLists } from '../../apps/web/src/demo/logbook.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -445,6 +445,9 @@ describe('the capture sweep', () => {
       for (const { id } of missing) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
     }
 
+    // And what a day finds worth noting links to its week on Health or its month on Weight.
+    for (const path of unreachableWorthNoting(server.recorded)) await mount(path)
+
     // The demo's archive begins on its first captured day (slice.ts's own comment says why the
     // captured JSON is trimmed rather than the server bounded).
     sliceToFirstDay(server.recorded, firstDay)
@@ -470,6 +473,7 @@ describe('the capture sweep', () => {
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])
     expect(unreachableRecordPeriods(server.recorded), 'weeks and months a record links to that the demo cannot open').toEqual([])
     expect(unreachableRecordPeriodWorkouts(server.recorded), 'workouts a best week or month lists that the demo cannot open').toEqual([])
+    expect(unreachableWorthNoting(server.recorded), 'pages a worth noting item opens that the demo cannot answer').toEqual([])
     expect(unreachableNutritionDays(server.recorded), 'days Nutrition opens that the demo cannot answer').toEqual([])
     expect(unreachableNutritionWeeks(server.recorded), 'weeks Nutrition links to that the demo cannot open').toEqual([])
     // Without a week to link to, the line above would pass over nothing.
