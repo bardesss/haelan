@@ -9,6 +9,8 @@ afterEach(async () => { await harness?.cleanup(); harness = null })
 
 const headers = { origin: 'http://localhost:4235', host: 'localhost:4235' }
 
+const ONLY_PHONE = { google: false, phone: true, baseUrl: 'http://localhost:4235' }
+
 const createAccount = (h: Harness, overrides: Record<string, unknown> = {}) => h.app.inject({
   method: 'POST', url: '/api/setup/account', headers,
   payload: {
@@ -78,43 +80,6 @@ describe('setup routes', () => {
     expect(harness.app.haelan.stores.accounts.count()).toBe(0)
   })
 
-  it('stores the instance URL and hands back the exact redirect URI', async () => {
-    harness = await withServer()
-    const cookie = await accountCookie(harness)
-    const response = await harness.app.inject({
-      method: 'POST', url: '/api/setup/instance-url', headers, cookies: { haelan_session: cookie },
-      payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' },
-    })
-    expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({
-      step: 'google-client', redirectUri: 'http://localhost:4235/oauth/callback',
-    })
-  })
-
-  it('refuses an instance URL that could never be registered', async () => {
-    harness = await withServer()
-    const cookie = await accountCookie(harness)
-    const response = await harness.app.inject({
-      method: 'POST', url: '/api/setup/instance-url', headers, cookies: { haelan_session: cookie },
-      payload: { baseUrl: 'http://192.168.178.82:4235', consentPath: 'proxy' },
-    })
-    expect(response.statusCode).toBe(400)
-    expect(response.json().error.kind).toBe('config')
-    expect(response.json().error.message).toContain('raw IP addresses')
-  })
-
-  it('lists concrete candidates and never a placeholder', async () => {
-    harness = await withServer()
-    const cookie = await accountCookie(harness)
-    const response = await harness.app.inject({
-      method: 'GET', url: '/api/setup/redirect-uris?host=box.tail1234.ts.net', headers,
-      cookies: { haelan_session: cookie },
-    })
-    const body = response.json() as { candidates: Array<{ uri: string }> }
-    expect(body.candidates.map((c) => c.uri)).toContain('https://box.tail1234.ts.net/oauth/callback')
-    for (const candidate of body.candidates) expect(candidate.uri).not.toMatch(/[<>]/)
-  })
-
   it('serves the scopes the consent screen has to declare, complete and copyable', async () => {
     harness = await withServer()
     const cookie = await accountCookie(harness)
@@ -150,11 +115,12 @@ describe('setup routes', () => {
     harness = await withServer()
     await createAccount(harness)
     const unauthenticated = [
-      { method: 'POST' as const, url: '/api/setup/instance-url', payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' } },
-      { method: 'GET' as const, url: '/api/setup/redirect-uris?host=box.tail1234.ts.net' },
+      { method: 'POST' as const, url: '/api/setup/sources', payload: ONLY_PHONE },
+      { method: 'GET' as const, url: '/api/setup/address?origin=http://localhost:4235' },
+      { method: 'POST' as const, url: '/api/setup/address', payload: { baseUrl: 'http://localhost:4235' } },
       { method: 'GET' as const, url: '/api/setup/scopes' },
       { method: 'GET' as const, url: '/api/setup/last-error' },
-      { method: 'POST' as const, url: '/api/setup/companion', payload: {} },
+      { method: 'POST' as const, url: '/api/setup/finish', payload: {} },
     ]
     for (const request of unauthenticated) {
       const response = await harness.app.inject({ ...request, headers })
@@ -174,24 +140,9 @@ describe('setup routes', () => {
     })
   })
 
-  it('finishes the wizard without a Google client through the companion route', async () => {
+  it('finishes the wizard without a Google client', async () => {
     harness = await withServer()
-    const created = await createAccount(harness)
-    const cookie = created.cookies.find((c) => c.name === 'haelan_session')!.value
-    const personId = (created.json() as { personId: string }).personId
-    const cookies = { haelan_session: cookie }
-
-    const addressed = await harness.app.inject({
-      method: 'POST', url: '/api/setup/instance-url', headers, cookies,
-      payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' },
-    })
-    expect(addressed.statusCode).toBe(200)
-
-    const finished = await harness.app.inject({
-      method: 'POST', url: '/api/setup/companion', headers, cookies, payload: {},
-    })
-    expect(finished.statusCode).toBe(200)
-    expect(finished.json()).toEqual({ step: 'done' })
+    const { cookies, personId } = await phoneOnlyServer(harness)
     expect(harness.app.haelan.stores.settings.get()?.companionMode).toBe(true)
     // Closing without Google is this person's phone choice, recorded next to the flag.
     expect(harness.app.haelan.stores.people.get(personId)?.companionPath).toBe(true)
@@ -207,52 +158,28 @@ describe('setup routes', () => {
     expect(sources.statusCode).toBe(200)
   })
 
-  it('refuses the companion route before the address step and after setup is done', async () => {
+  it('refuses another choice once setup is finished', async () => {
     harness = await withServer()
-    const cookie = await accountCookie(harness)
-    const cookies = { haelan_session: cookie }
-
-    // At the sources step: there is no settings row yet to complete.
-    const early = await harness.app.inject({
-      method: 'POST', url: '/api/setup/companion', headers, cookies, payload: {},
-    })
-    expect(early.statusCode).toBe(409)
-    expect(early.json()).toMatchObject({ error: { kind: 'setup_incomplete', code: 'wrong_step' } })
-    expect(harness.app.haelan.stores.settings.get()).toBeNull()
-
-    await harness.app.inject({
-      method: 'POST', url: '/api/setup/instance-url', headers, cookies,
-      payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' },
-    })
-    const finished = await harness.app.inject({
-      method: 'POST', url: '/api/setup/companion', headers, cookies, payload: {},
-    })
-    expect(finished.statusCode).toBe(200)
-
-    // Finished means finished: the gate shuts the setup routes, this one included.
+    const { cookies } = await phoneOnlyServer(harness)
     const again = await harness.app.inject({
-      method: 'POST', url: '/api/setup/companion', headers, cookies, payload: {},
+      method: 'POST', url: '/api/setup/sources', headers, cookies, payload: ONLY_PHONE,
     })
     expect(again.statusCode).toBe(409)
     expect(again.json()).toMatchObject({ error: { kind: 'setup_incomplete', code: 'setup_complete' } })
   })
 
-  // The phone path was a one-way door: POST /api/setup/companion finishes the wizard with no
+  // The phone path was a one-way door: choosing only the phone finishes the wizard with no
   // client, and at 'done' the gate shut POST /api/setup/google-client - the only writer of one
   // (oauth.ts) - while /oauth/start needs a readable client. So whoever chose the phone could
   // never add Google afterwards. The three cases below are the door, the refusal that has to
   // survive beside it, and the read the failed-consent screen depends on.
-  async function companionInstance(h: Harness): Promise<{ cookies: { haelan_session: string }, personId: string }> {
+  async function phoneOnlyServer(h: Harness): Promise<{ cookies: { haelan_session: string }, personId: string }> {
     const created = await createAccount(h)
     const cookie = created.cookies.find((c) => c.name === 'haelan_session')!.value
     const personId = (created.json() as { personId: string }).personId
     const cookies = { haelan_session: cookie }
-    await h.app.inject({
-      method: 'POST', url: '/api/setup/instance-url', headers, cookies,
-      payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' },
-    })
     const skipped = await h.app.inject({
-      method: 'POST', url: '/api/setup/companion', headers, cookies, payload: {},
+      method: 'POST', url: '/api/setup/sources', headers, cookies, payload: ONLY_PHONE,
     })
     expect(skipped.json()).toEqual({ step: 'done' })
     return { cookies, personId }
@@ -277,14 +204,15 @@ describe('setup routes', () => {
     harness = await withServer()
     const admin = { haelan_session: await accountCookie(harness) }
     await harness.app.inject({
-      method: 'POST', url: '/api/setup/instance-url', headers, cookies: admin,
-      payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' },
+      method: 'POST', url: '/api/setup/sources', headers, cookies: admin,
+      payload: { google: true, phone: false, baseUrl: 'http://localhost:4235' },
     })
     const cookies = await memberCookies(harness)
     const writes = [
-      { url: '/api/setup/instance-url', payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' } },
+      { url: '/api/setup/sources', payload: ONLY_PHONE },
+      { url: '/api/setup/address', payload: { baseUrl: 'http://localhost:4235' } },
       { url: '/api/setup/google-client', payload: { clientId: 'id.apps.googleusercontent.com', clientSecret: 'secret' } },
-      { url: '/api/setup/companion', payload: {} },
+      { url: '/api/setup/finish', payload: {} },
     ]
     for (const { url, payload } of writes) {
       const response = await harness.app.inject({ method: 'POST', url, headers, cookies, payload })
@@ -297,7 +225,7 @@ describe('setup routes', () => {
 
   it('refuses a member the late client paste on a companion instance, on every spelling', async () => {
     harness = await withServer()
-    await companionInstance(harness)
+    await phoneOnlyServer(harness)
     const cookies = await memberCookies(harness)
     for (const url of ['/api/setup/google-client', '/api/%73etup/google-client', '/%61pi/setup/google-client']) {
       const response = await harness.app.inject({
@@ -312,18 +240,14 @@ describe('setup routes', () => {
 
   it('lets a phone-only instance paste a client later, and keeps every other wizard route shut', async () => {
     harness = await withServer()
-    const { cookies } = await companionInstance(harness)
+    const { cookies } = await phoneOnlyServer(harness)
     expect(harness.app.haelan.stores.credentials.getClient()).toBeNull()
 
-    // The paste form's own reads ride the same exemption: without candidates and scopes
-    // the open writer below would still be unreachable from any screen.
+    // The form's own read rides the same exemption: without the permissions it lists, the open
+    // writer below would still be unreachable from any screen.
     const scopes = await harness.app.inject({ method: 'GET', url: '/api/setup/scopes', headers, cookies })
     expect(scopes.statusCode).toBe(200)
     expect((scopes.json() as { scopes: string[] }).scopes.length).toBeGreaterThan(0)
-    const uris = await harness.app.inject({
-      method: 'GET', url: '/api/setup/redirect-uris?host=localhost', headers, cookies,
-    })
-    expect(uris.statusCode).toBe(200)
 
     const pasted = await harness.app.inject({
       method: 'POST', url: '/api/setup/google-client', headers, cookies,
@@ -343,7 +267,7 @@ describe('setup routes', () => {
     // The exemption is those two paths, not the wizard reopening: the route that closed this
     // instance is still shut, which is what stops one being re-run from the phone alone.
     const again = await harness.app.inject({
-      method: 'POST', url: '/api/setup/companion', headers, cookies, payload: {},
+      method: 'POST', url: '/api/setup/finish', headers, cookies, payload: {},
     })
     expect(again.statusCode).toBe(409)
     expect(again.json()).toMatchObject({ error: { kind: 'setup_incomplete', code: 'setup_complete' } })
@@ -351,7 +275,7 @@ describe('setup routes', () => {
 
   it('keeps the client route shut on a companion instance that has since connected Google', async () => {
     harness = await withServer()
-    const { cookies, personId } = await companionInstance(harness)
+    const { cookies, personId } = await phoneOnlyServer(harness)
     // The member's own consent is how a companion instance ends up mixed. Written straight to the
     // store: this case is about the gate, not about the consent flow e2e-setup.test.ts walks.
     harness.app.haelan.instance.credentials.putClient({
@@ -369,18 +293,14 @@ describe('setup routes', () => {
     expect(pasted.json()).toMatchObject({ error: { kind: 'setup_incomplete', code: 'setup_complete' } })
     // Nothing was written: the refusal is the point, not a redirect to a form.
     expect(harness.app.haelan.stores.credentials.getClient()?.clientId).toBe('first.apps.googleusercontent.com')
-    // The helpers shut with the writer: on a mixed instance there is no late paste form.
+    // The list shuts with the writer: on a mixed instance there is no late paste form.
     const scopes = await harness.app.inject({ method: 'GET', url: '/api/setup/scopes', headers, cookies })
     expect(scopes.statusCode).toBe(409)
-    const uris = await harness.app.inject({
-      method: 'GET', url: '/api/setup/redirect-uris?host=localhost', headers, cookies,
-    })
-    expect(uris.statusCode).toBe(409)
   })
 
   it('answers the failed-consent screen on a completed companion instance', async () => {
     harness = await withServer()
-    const { cookies, personId } = await companionInstance(harness)
+    const { cookies, personId } = await phoneOnlyServer(harness)
 
     const before = await harness.app.inject({ method: 'GET', url: '/api/setup/last-error', headers, cookies })
     expect(before.statusCode).toBe(200)

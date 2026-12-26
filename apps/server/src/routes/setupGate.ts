@@ -8,12 +8,10 @@ import { errorBody } from '../api/envelope.ts'
 const ALWAYS_OPEN = new Set(['/api/health', '/api/setup/state'])
 
 export function registerSetupGate(app: FastifyInstance): void {
-  // The wizard's backfill step does not apply to a phone path, so the state names
-  // the mode next to the step: one fetch tells SetupApp whether to offer a horizon to
-  // walk or a history start that is a fact rather than a choice. The client flag beside
-  // them tells the connect control whether its button can work yet: pressing it with no
-  // household client saved answers wrong_step, which reads as broken rather than as
-  // "not yet", so the screen disables itself instead. The last one says whether
+  // The browser asks this on every load, before anybody is signed in, so it holds what every screen
+  // needs to pick what to show. googleClientConfigured says whether signing in to Google can work
+  // yet: with no household client saved it answers wrong_step, which reads as broken rather than as
+  // "not yet". googleClientReplaceable says whether
   // the gate below lets POST /api/setup/google-client through right now, which on an unfinished
   // server it always does, so that no screen offers to replace a key and is then refused.
   app.get('/api/setup/state', async () => {
@@ -110,11 +108,9 @@ export function hasReadableClient(app: FastifyInstance): boolean {
   return !credentials.isClientUnreadable() && credentials.getClient() !== null
 }
 
-// The key itself, and the two reads its form is built from. Those answer nothing about this
-// server: the scope list is this build's own and the candidates come from the request.
-const GOOGLE_CLIENT_ROUTES = new Set([
-  '/api/setup/google-client', '/api/setup/scopes', '/api/setup/redirect-uris',
-])
+// The key itself, and the list of permissions its form shows. That answers nothing about this
+// server: the list is this build's own.
+const GOOGLE_CLIENT_ROUTES = new Set(['/api/setup/google-client', '/api/setup/scopes'])
 
 /**
  * Whether a finished server still takes a Google key. POST /api/setup/google-client is the only

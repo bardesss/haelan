@@ -87,7 +87,7 @@ export function isExemptInlineLink({ isAnchor, inlineDisplay, siblingText }) {
  *
  * `where` is the nearest class-carrying ancestor, self included, and it is there because `cls`
  * alone is frequently empty: the controls this sweep catches tend to be bare elements styled
- * through a descendant selector (`.setup-horizon li button`, `.choice input`), so a report that
+ * through a descendant selector (`.setup-ways a`, `.source-card input`), so a report that
  * named only the tag and its own class said `input. 13x13` and left whoever has to fix it
  * guessing which input.
  *

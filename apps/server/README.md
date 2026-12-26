@@ -41,13 +41,10 @@ The routes for setup, signing in, sync and the instance's settings. "Admin" is a
 | `POST /api/setup/account` | none | Creates the first person and account together, and logs the owner in. |
 | `POST /api/setup/sources` | admin | Stores the choice of Google, the phone or both, and the address. Without Google it finishes setup, and any http(s) address will do. |
 | `POST /api/setup/finish` | admin | Finishes setup before anybody signed in to Google. The client and the phone choice stay. |
-| `GET /api/setup/address?origin=` | session | The stored address, and whether Google accepts the given one, with its redirect URI. |
+| `GET /api/setup/address?origin=` | session | The stored address, and whether Google accepts the given one, with its redirect URI, and whether the caller is an admin. |
 | `POST /api/setup/address` | admin | Moves the address during setup, to one Google accepts. |
-| `POST /api/setup/instance-url` | admin | Stores the base URL and returns the exact redirect URI to register. |
-| `GET /api/setup/redirect-uris` | session | Concrete, complete candidates. Never a placeholder. |
 | `GET /api/setup/scopes` | session | The scopes the consent screen declares (`SCOPES` in `packages/core/src/api/oauth.ts`), for the wizard to list. |
 | `POST /api/setup/google-client` | admin | Stores the pasted OAuth client, encrypted, and with `baseUrl` the address it was made for. |
-| `POST /api/setup/companion` | admin | Finishes setup without a Google client, for the companion app. |
 | `GET /api/setup/last-error` | session | The message from the caller's own last failed callback. |
 | `GET /oauth/start` | session | Redirects to Google with a signed state. `?from=setup` brings the person back to the wizard. |
 | `GET /oauth/callback` | the person's own session | Exchanges the code, probes access, stores the token, marks setup complete and starts a sync. Anyone else is sent back with an error code. |
@@ -76,7 +73,7 @@ While setup is unfinished, every API route that is not a setup route answers `40
 setup_incomplete` and names the step that is due. Signing in stays open, because a reload or a
 restored database can land on an unfinished wizard without a session. Once setup is finished, the setup routes
 themselves answer `409 setup_complete`: after the wizard there is nothing left to paste and no
-client left to configure. The client writer and its two read-only helpers are the exception: they
+client left to configure. The client writer and the list of scopes beside it are the exception: they
 stay open while nobody has a Google connection this server can read, or while there is no client
 it can read, so that Google can be added later (`takesGoogleClient` in `setupGate.ts`). Reading the last error and
 the address stays open on every instance, for a member who signs in to Google themselves.
@@ -143,7 +140,7 @@ The types in the first row are capped because they are most of the size. The cap
 disk space, not a limit of Google's. Floors and total calories have no backfill: Google only answers
 them as totals, and their first sync asks for the whole chosen period at once.
 
-Each person picks which data types to fetch, in the wizard and under Settings, What to sync. All of
+Each person picks which data types to fetch, under Settings, What to sync. All of
 them are on until somebody turns one off.
 
 ## Testing

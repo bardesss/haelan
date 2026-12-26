@@ -2372,7 +2372,7 @@ button.week-bar-slot { cursor: pointer; }
 .data-type-row, .data-type-row label, .source-panel-toggle, .source-panel-default { min-height: 44px; }
 .data-type-row input[type='checkbox'], .source-panel-toggle input[type='checkbox'] { width: 20px; height: 20px; flex: none; }
 
-  .setup-quiet { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .setup-quiet, .setup-ways a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 
   /* The status sheet's own "Choose sources…" link measured 90x16 - .status-foot's micro font size
      and text-only content give it no box of its own beyond its text. layout:check caught it, the

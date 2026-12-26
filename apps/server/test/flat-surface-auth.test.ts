@@ -76,16 +76,10 @@ const FLAT_ROUTES: readonly FlatRoute[] = [
     auth: 'open',
     why: 'it mints the first session, so there is none to require; it 409s the moment an account exists',
   },
-  { route: 'POST /api/setup/instance-url', auth: 'admin' },
-  {
-    route: 'GET /api/setup/redirect-uris',
-    auth: 'session',
-    why: 'the same wizard window: a session from the account step, and closed by the gate afterwards, a completed companion instance that has never connected Google being the one exception',
-  },
   {
     route: 'GET /api/setup/scopes',
     auth: 'session',
-    why: 'the same wizard window; it returns this build\'s scope list, which is not instance state, and it stays open beside the client writer on the same companion exception',
+    why: 'the wizard window: a session from the account step, and closed by the gate afterwards; it returns this build\'s scope list, which is not instance state, and it stays open beside the client writer on the same companion exception',
   },
   { route: 'POST /api/setup/google-client', auth: 'admin' },
   {
@@ -93,7 +87,6 @@ const FLAT_ROUTES: readonly FlatRoute[] = [
     auth: 'session',
     why: 'the same wizard window; it reports the last consent failure to whoever is walking the wizard, and the gate lets it through on any finished instance for the member whose consent just failed',
   },
-  { route: 'POST /api/setup/companion', auth: 'admin' },
   { route: 'POST /api/setup/sources', auth: 'admin' },
   { route: 'POST /api/setup/finish', auth: 'admin' },
   { route: 'POST /api/setup/address', auth: 'admin' },
@@ -359,9 +352,9 @@ describe('the flat surface outside /api/v1 is guarded', () => {
     })
     const adminCookie = created.cookies.find((c) => c.name === 'haelan_session')!.value
     await midWizard.app.inject({
-      method: 'POST', url: '/api/setup/instance-url', headers: origin,
+      method: 'POST', url: '/api/setup/sources', headers: origin,
       cookies: { haelan_session: adminCookie },
-      payload: { baseUrl: 'http://localhost:4235', consentPath: 'localhost' },
+      payload: { google: true, phone: false, baseUrl: 'http://localhost:4235' },
     })
     midWizard.app.haelan.stores.people.create({
       id: 'p2', displayName: 'Wilma', timezone: 'Europe/Amsterdam', nowMs: midWizard.clock.nowMs,

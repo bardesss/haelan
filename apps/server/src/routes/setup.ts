@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
-import { setupStep, CONSENT_PATHS, SCOPES, isKnownTimezone } from '@haelan/core'
-import type { ConsentPath } from '@haelan/core'
+import { setupStep, SCOPES, isKnownTimezone } from '@haelan/core'
 import { setSessionCookie } from '../auth/cookie.ts'
-import { addressFor, candidateFor, consentPathFor, loopbackCandidates, redirectUriFor } from '../oauth/redirectUri.ts'
+import { addressFor, consentPathFor } from '../oauth/redirectUri.ts'
 import { errorBody } from '../api/envelope.ts'
 
 interface AccountBody { username?: unknown, password?: unknown, displayName?: unknown, timezone?: unknown }
-interface InstanceUrlBody { baseUrl?: unknown, consentPath?: unknown }
 interface SourcesBody { google?: unknown, phone?: unknown, baseUrl?: unknown }
 interface AddressBody { baseUrl?: unknown }
 
@@ -58,61 +56,10 @@ export function registerSetup(app: FastifyInstance): void {
     }
   })
 
-  app.post<{ Body: InstanceUrlBody }>('/api/setup/instance-url', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
-    if (step() !== 'sources') {
-      const current = step()
-      return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${current} step`))
-    }
-    const { baseUrl, consentPath } = request.body ?? {}
-    if (typeof baseUrl !== 'string' || typeof consentPath !== 'string'
-      || !(CONSENT_PATHS as readonly string[]).includes(consentPath)) {
-      return reply.code(400).send(errorBody('config', 'config', 'baseUrl and a known consentPath are required'))
-    }
-    const candidate = candidateFor(baseUrl)
-    if (!candidate.registrable) {
-      return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
-    }
-    // The validated origin rather than the trimmed input, for the reason the settings route's
-    // twin gives: a bare host is accepted as https and must be stored that way, or every consent
-    // built from this row carries a redirect with no scheme.
-    const normalized = candidate.origin
-    stores().settings.put({ baseUrl: normalized, consentPath: consentPath as ConsentPath, nowMs: app.haelan.now() })
-    return reply.send({ step: step(), redirectUri: redirectUriFor(normalized) })
-  })
-
-  app.get<{ Querystring: { host?: string } }>('/api/setup/redirect-uris', { preHandler: [app.requireSession] }, async (request, reply) => {
-    const candidates = [...loopbackCandidates(portOf(request.headers.host))]
-    const host = request.query.host
-    if (typeof host === 'string' && host.trim() !== '') candidates.push(candidateFor(host))
-    return reply.send({ candidates })
-  })
-
   // Served rather than restated in the browser bundle, so the list the wizard shows and the
   // list buildConsentUrl requests are the same array. A wizard that told somebody to declare
   // five scopes and then asked for six would fail at consent, having been the reason.
   app.get('/api/setup/scopes', { preHandler: [app.requireSession] }, async (_request, reply) => reply.send({ scopes: [...SCOPES] }))
-
-  // The companion app's way past the wizard: no Google Cloud project, no OAuth client, no
-  // consent. Only past the address step, which is what makes google-client and consent the
-  // two states this accepts: before it there is no settings row to complete, and once setup
-  // is done the gate shuts every setup route before this handler runs, this one included. A
-  // client pasted earlier stays stored and unused, and one pasted afterwards is accepted too:
-  // setupGate.ts keeps that route open while no Google connection could break, so that this
-  // choice always has a way back to Google. Either way nothing stored here contradicts the mode.
-  // Closing without Google is also this person's choice of the phone path, so it is
-  // recorded on their person row next to the instance flag. The flag alone could never say
-  // which member walks which path on a mixed instance; the consent exit needs no twin write
-  // because putRefreshToken already records that person's Google choice the same way.
-  app.post('/api/setup/companion', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
-    const current = step()
-    if (current !== 'google-client' && current !== 'consent') {
-      return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${current} step`))
-    }
-    const account = request.accountId ? stores().accounts.getById(request.accountId) : null
-    if (account) stores().people.setCompanionPath(account.personId, true)
-    stores().settings.completeCompanionSetup(app.haelan.now())
-    return reply.send({ step: step() })
-  })
 
   const storeAddress = (origin: string): void => {
     stores().settings.put({ baseUrl: origin, consentPath: consentPathFor(origin), nowMs: app.haelan.now() })
@@ -122,6 +69,11 @@ export function registerSetup(app: FastifyInstance): void {
   // for as long as setup is unfinished, so somebody can change their mind. Only Google has a rule
   // about addresses, so only a choice with Google in it is held to that rule: a phone reaches
   // http://192.168.1.20:4235 perfectly well. Everything is checked before the first write.
+  //
+  // Without Google this ends setup. A key pasted earlier stays stored, and one pasted afterwards is
+  // taken for as long as no Google connection could break (setupGate.ts), so there is always a way
+  // back to Google. The phone is written on the person as well as on the server: the server's flag
+  // cannot say which member uses which.
   app.post<{ Body: SourcesBody }>('/api/setup/sources', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
     const current = step()
     if (current !== 'sources' && current !== 'google-client' && current !== 'consent') {
@@ -189,11 +141,6 @@ export function registerSetup(app: FastifyInstance): void {
     storeAddress(candidate.origin)
     return reply.send({ stored: candidate.origin, redirectUri: candidate.uri })
   })
-}
-
-function portOf(hostHeader: string | undefined): number {
-  const parsed = Number(hostHeader?.split(':')[1])
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 4235
 }
 
 // Core's, so the wizard, Profile and the phone's zone header all refuse the same zones.
