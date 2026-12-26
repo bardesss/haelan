@@ -167,9 +167,10 @@ export function Profile() {
           <p className="profile-warning" role="alert">{t('settings.profile.timezoneWarning')}</p>
         )}
 
-        {/* No rebuild warning on either control below, unlike the timezone one above: both are
-            read only by the cardio load calculation, computed at read time, so nothing derived
-            goes stale when either changes. Both are clearable back to an empty value - an
+        {/* No rebuild warning on either control below, unlike the timezone one above: body
+            age and cardio load are computed at read time, and a moved birthday, which the stored
+            workout heart rate zones come from, has the server derive the workout days again by
+            itself (routes/profile.ts). Both are clearable back to an empty value - an
             explicit `null` in the draft, not the absent field the other three controls send. */}
         <label className="field">
           <span className="label">{t('settings.profile.birthDate')}</span>

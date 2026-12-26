@@ -199,6 +199,15 @@ describe('the members section', () => {
     ])
   })
 
+  it('shows no password form for somebody without an account', () => {
+    mountSection([
+      member({ displayName: 'Bob', state: 'invited' }),
+      member({ displayName: 'Dee', state: 'expired', accountId: null, inviteId: null }),
+    ])
+    expect(rowNames()).toEqual(['Bob', 'Dee'])
+    expect(container!.querySelector('.member-reset')).toBeNull()
+  })
+
   it('offers no reset on the viewer\'s own row', () => {
     mountSection([
       member({ displayName: 'Admin', personId: ADMIN.personId, username: 'admin', state: 'active', isAdmin: true }),

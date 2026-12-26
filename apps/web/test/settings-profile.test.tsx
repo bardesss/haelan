@@ -113,6 +113,7 @@ const FIELDS = {
 
 const fields = (): HTMLInputElement[] => [...container!.querySelectorAll('input')] as HTMLInputElement[]
 const sexSelect = (): HTMLSelectElement => container!.querySelector('select') as HTMLSelectElement
+const hints = (): (string | null)[] => [...container!.querySelectorAll('.field-hint')].map((n) => n.textContent)
 const saveButton = (): HTMLButtonElement => container!.querySelector('form button[type="submit"]') as HTMLButtonElement
 const passwordForm = (): Element => container!.querySelectorAll('form')[1]!
 const passwordFields = (): HTMLInputElement[] =>
@@ -163,9 +164,20 @@ describe('the profile section', () => {
 
   // The sentence that justifies asking for either field in the first place - not decoration, the
   // deliverable this task exists for.
-  it('says what the two fields are for', () => {
-    mountSection()
-    expect(container!.textContent).toContain('Used only to compute your cardio load. Nothing else reads them, and you can clear them at any time.')
+  it.each([
+    ['en', 'Used for your body age and cardio load. You can clear them at any time.'],
+    ['nl', 'Gebruikt voor je lichaamsleeftijd en cardiobelasting. Je kunt ze altijd wissen.'],
+  ] as const)('says in %s what the two fields are for', (lng, sentence) => {
+    mountSection({}, lng)
+    expect(hints()).toContain(sentence)
+  })
+
+  it.each([
+    ['en', 'Shown on your own pages. Whoever runs this server sees it too.'],
+    ['nl', "Staat op je eigen pagina's. Wie deze server beheert ziet hem ook."],
+  ] as const)('says in %s who sees the name', (lng, sentence) => {
+    mountSection({}, lng)
+    expect(hints()).toContain(sentence)
   })
 
   it('tells the browser the first birthday it takes', () => {
@@ -173,7 +185,7 @@ describe('the profile section', () => {
     expect(fields()[FIELDS.birthDate]!.min).toBe('1900-01-01')
   })
 
-  // Unlike the timezone control directly above them: nothing derived reads either field, so no
+  // Unlike the timezone control directly above them: neither field costs a rebuild, so no
   // warning is owed regardless of what either control holds.
   it('carries no rebuild warning for either the birthday or the sex control', () => {
     mountSection()

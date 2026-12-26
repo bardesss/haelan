@@ -297,10 +297,10 @@ describe('the body age page, unavailable', () => {
   const reason = () => [...container!.querySelectorAll('section.card p')].map((p) => p.textContent)
 
   it.each([
-    ['en', ['birthDate'], 'Add your birth date and sex in Settings to see your body age'],
-    ['en', ['sex'], 'Add your birth date and sex in Settings to see your body age'],
+    ['en', ['birthDate'], 'Add your birth date and sex under Account to see your body age'],
+    ['en', ['sex'], 'Add your birth date and sex under Account to see your body age'],
     ['en', ['vo2Max'], 'No VO₂max reading in the last 6 months'],
-    ['nl', ['birthDate', 'sex'], 'Vul je geboortedatum en geslacht in bij Instellingen om je lichaamsleeftijd te zien'],
+    ['nl', ['birthDate', 'sex'], 'Vul je geboortedatum en geslacht in bij Account om je lichaamsleeftijd te zien'],
     ['nl', ['vo2Max'], 'Geen VO₂max-meting in de afgelopen 6 maanden'],
   ] as const)('in %s, missing %j, says so in one card', async (lng, missing, sentence) => {
     await render(unavailable([...missing]), lng)
@@ -308,10 +308,10 @@ describe('the body age page, unavailable', () => {
     expect(reason()).toEqual([sentence])
   })
 
-  it('links the settings sentence to Settings', async () => {
+  it('links the profile sentence to Account', async () => {
     await render(unavailable(['birthDate', 'vo2Max']))
-    expect(reason()).toEqual(['Add your birth date and sex in Settings to see your body age', 'No VO₂max reading in the last 6 months'])
-    expect(container!.querySelector('section.card a')?.getAttribute('href')).toBe('/settings')
+    expect(reason()).toEqual(['Add your birth date and sex under Account to see your body age', 'No VO₂max reading in the last 6 months'])
+    expect(container!.querySelector('section.card a')?.getAttribute('href')).toBe('/account')
   })
 })
 

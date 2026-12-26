@@ -127,7 +127,7 @@ export function Members() {
               enable={enable}
               revoke={revoke}
               reset={reset}
-              isResetting={resetting === member.accountId}
+              isResetting={resetting !== null && resetting === member.accountId}
               onResetOpen={() => {
                 setResetting(member.accountId)
                 setResetPassword('')
