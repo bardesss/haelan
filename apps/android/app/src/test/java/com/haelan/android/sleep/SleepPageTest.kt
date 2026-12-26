@@ -104,9 +104,8 @@ class SleepPageTest {
         val chart = newcomer.asleep.chart("Time asleep")
         assertEquals(listOf("2026-08-19", "2026-08-20"), chart.points.map { it.from })
         assertTrue(chart.points.all { it.low == null && it.high == null && it.standing == null && it.judged == null })
-        // The server sends the stages of a year by weeks alone, so these bars are of time asleep.
-        assertEquals(60.0, newcomer.stages.deep!!.value!!, 0.0)
-        assertTrue(newcomer.bars().isEmpty())
+        // The first night with its stages, and last night, which nobody staged, whole.
+        assertEquals(listOf(listOf(60.0, 220.0, 100.0, null), listOf(null, null, null, 405.0)), newcomer.bars().map { it.parts })
     }
 
     @Test

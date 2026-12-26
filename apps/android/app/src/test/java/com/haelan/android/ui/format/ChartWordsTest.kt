@@ -45,6 +45,7 @@ class ChartWordsTest {
     fun `a few weeks are not letters, and one day is said once`() {
         assertEquals(listOf("Aug 31", "Sep 13"), en.axis(listOf("2026-08-31" to "2026-09-06", "2026-09-07" to "2026-09-13")))
         assertEquals(listOf("M"), en.axis(days("2026-08-31", 1)))
+        assertEquals("days far apart", listOf("Aug 8", "Sep 6"), en.axis(listOf("2026-08-08" to "2026-08-08", "2026-09-06" to "2026-09-06")))
         assertEquals(emptyList<String>(), en.axis(emptyList()))
     }
 
@@ -80,6 +81,11 @@ class ChartWordsTest {
         assertEquals("Title, 31 aug tot en met 1 sep, laagste 4, hoogste 9", nl.spoken(data("steps", "count", 9.0, 4.0)))
         assertEquals("Title, Aug 31", en.spoken(data("steps", "count", null)))
         assertEquals("Title", en.spoken(data("steps", "count")))
+        val months = listOf("2026-01-15" to "2026-01-15", "2026-08-15" to "2026-08-15")
+        assertEquals(listOf("Jan 2026", "Aug 2026"), en.ends("2026-01-15", "2026-08-15", months = true))
+        assertEquals("one day is a date, not a letter", listOf("Aug 20"), en.ends("2026-08-20", "2026-08-20"))
+        assertEquals("so does a chart of months", "Title, Jan 2026 to Aug 2026", en.spokenDates("Title", months, months = true))
+        assertEquals("a year names its months", "Title, Sep 2025 to Sep 2026", en.spokenDates("Title", listOf("2025-09-07" to "2025-09-13", "2026-08-31" to "2026-09-06")))
     }
 
     @Test

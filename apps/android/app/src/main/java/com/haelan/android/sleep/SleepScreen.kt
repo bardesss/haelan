@@ -256,7 +256,7 @@ private fun Nights(period: SleepPeriod, span: Span, words: SleepWords, onChart: 
         }
         ChartDates(asleep.points().map { it.from to it.to })
     }
-    // A year is sent by weeks, and without one that has enough nights there is no chart to open.
+    // A year of only a few nights here and there has neither weeks nor days to open a chart of.
     fun open(figure: PeriodFigure): (() -> Unit)? = if (figure.points().any { it.value != null }) ({ onChart(figure.metric) }) else null
     val times = period.stages.all.mapNotNull { stage -> words.text(stage)?.let { StageTime(stage.metric, it, null, open(stage)) } }
     if (times.isNotEmpty()) PartCard { StageTimes(times, words) }

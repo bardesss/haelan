@@ -11,6 +11,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.haelan.android.R
+import com.haelan.android.activity.ActivityChart
+import com.haelan.android.activity.ActivityScreen
+import com.haelan.android.activity.PERIOD
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
@@ -19,6 +22,8 @@ import com.haelan.android.pages.PageState
 import com.haelan.android.sleep.SLEEP_PERIOD
 import com.haelan.android.sleep.SleepChart
 import com.haelan.android.sleep.SleepScreen
+import com.haelan.android.weight.WeightChartScreen
+import com.haelan.android.weight.WeightScreen
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -98,6 +103,11 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.SLEEP) { route, context -> SleepScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.SLEEP) { route, context -> SleepScreen(route, context) },
     Page(AppRoute.Chart::class, source = SLEEP_PERIOD) { route, context -> SleepChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
+    Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
