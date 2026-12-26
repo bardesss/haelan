@@ -122,7 +122,11 @@ class LogSheetModel(
             if (day == shown) return
             val kept = days[day]?.takeIf { it.caughtUpWith(log) } ?: return
             // A note that could not be saved is nowhere but here.
-            if (kept.noteProblem == null) days.remove(day) else days[day] = kept.loaded(log)
+            if (kept.noteProblem == null) {
+                days.remove(day)
+            } else {
+                days[day] = kept.loaded(log)
+            }
         }
     }
 
@@ -141,6 +145,20 @@ class LogSheetModel(
         synchronized(lock) {
             for (day in days.keys.toList()) days[day] = days.getValue(day).copy(today = today)
             publish()
+        }
+    }
+
+    /**
+     * The app is in front again with the sheet still open: its day may have been changed elsewhere, so
+     * it is read again before its note can be edited. One being written is left to whoever writes it.
+     */
+    fun resumed() {
+        synchronized(lock) {
+            val current = shown?.let { days[it] } ?: return
+            if (!current.settled) return
+            days[current.day] = current.copy(confirmed = false)
+            publish()
+            read(current.day)
         }
     }
 

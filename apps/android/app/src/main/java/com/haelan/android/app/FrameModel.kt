@@ -188,6 +188,7 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
         // Opening it has asked for More's numbers already.
         if (seen) refresh() else read()
         seen = true
+        log.resumed()
     }
 
     private var seen = false

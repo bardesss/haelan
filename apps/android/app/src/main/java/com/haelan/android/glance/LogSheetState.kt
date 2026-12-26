@@ -94,6 +94,11 @@ data class LogSheetState(
     val noteText: String = "",
     val noteSaved: String = "",
     val noteProblem: SheetProblem? = null,
+    /**
+     * [noteText] could not be saved, and the instance has another note since than the one it was to
+     * replace: it is not sent before the person does something with it.
+     */
+    val noteHeld: Boolean = false,
     val edit: PresetEdit? = null,
     val inFlight: Int = 0,
     val generation: Int = 0,
@@ -158,13 +163,19 @@ data class LogSheetState(
      */
     fun caughtUpWith(glanceLog: DayLog): Boolean = inFlight == 0 && log?.note == glanceLog.note
 
+    /** Whether the instance has all there is here: no write out, and no note typed that it does not hold. */
+    val settled: Boolean get() = inFlight == 0 && unchanged(noteText, noteSaved)
+
+    /** Why [text] is not saved, or null when it is the same as [held]. */
+    private fun problemOf(text: String, held: String): SheetProblem? = noteProblem.takeUnless { unchanged(text, held) }
+
     /**
      * Reopened on a day it was on before: the log and anything in flight stay, the rest starts over.
      * A note that could not be saved stays too, with its reason: it is nowhere else.
      */
     fun reopened(): LogSheetState = copy(
         loadProblem = null, moodProblem = null, undo = null, chipsProblem = null, edit = null,
-        noteText = if (noteProblem == null) noteSaved else noteText,
+        noteText = if (noteProblem == null) noteSaved else noteText, noteProblem = problemOf(noteText, noteSaved),
     )
 
     // Loading a stepped day.
@@ -173,7 +184,12 @@ data class LogSheetState(
         val note = fresh.note ?: ""
         // Text typed while a read was out (a sheet opened from a kept log) is the reader's; keep it.
         val text = if (unchanged(noteText, noteSaved)) note else noteText
-        return copy(today = fresh.today, log = fresh, loadProblem = null, noteText = text, noteSaved = note, generation = generation + 1, confirmed = true)
+        val problem = problemOf(text, note)
+        return copy(
+            today = fresh.today, log = fresh, loadProblem = null, noteText = text, noteSaved = note,
+            noteProblem = problem, noteHeld = problem != null && (noteHeld || !unchanged(note, noteSaved)),
+            generation = generation + 1, confirmed = true,
+        )
     }
 
     /** A failed read shows where there is nothing to show instead, and where the note waits for it. */
@@ -242,14 +258,14 @@ data class LogSheetState(
     // Note.
 
     /** Nothing is typed before the day is [confirmed]: it would be an edit of a note that may be gone. */
-    fun noteTyped(text: String): LogSheetState = if (confirmed) copy(noteText = text) else this
+    fun noteTyped(text: String): LogSheetState = if (confirmed) copy(noteText = text, noteHeld = false) else this
 
     /**
      * The save the field needs, if any, and the state with it already counted as saved. Null when
      * the text is what the instance holds, which is what makes a dismiss after a lost focus free.
      */
     fun commitNote(): Pair<LogSheetState, NoteSave?> {
-        if (unchanged(noteText, noteSaved)) return this to null
+        if (noteHeld || unchanged(noteText, noteSaved)) return this to null
         val save = NoteSave(day, noteText, noteSaved)
         return copy(
             noteSaved = noteText,

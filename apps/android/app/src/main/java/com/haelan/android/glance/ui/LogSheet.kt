@@ -385,6 +385,8 @@ private fun NoteField(state: LogSheetState, actions: LogSheetActions) {
         minLines = 2,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
+            // Pressed on purpose, so it counts as typed: a note that was held back goes out too.
+            actions.typeNote(field.text)
             actions.commitNote()
             focus.clearFocus()
         }),

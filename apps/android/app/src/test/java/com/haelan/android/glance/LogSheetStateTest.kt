@@ -89,6 +89,31 @@ class LogSheetStateTest {
         assertEquals("Slept badly.", again.noteText)
     }
 
+    /** "Birthday" typed over "Slept badly.", and not saved. */
+    private fun unsaved(): LogSheetState {
+        val (sent, save) = sheet.noteTyped("Birthday").commitNote()
+        return sent.noteFailed(save!!, SheetProblem.Unreachable)
+    }
+
+    @Test
+    fun `a note that could not be saved is not sent over one changed since, unless the person types on`() {
+        assertNotNull("still the note it was to replace", unsaved().reopened().loaded(log).commitNote().second)
+        val changed = unsaved().reopened().loaded(log.copy(note = "From the website"))
+        assertEquals("Birthday", changed.noteText)
+        assertEquals(SheetProblem.Unreachable, changed.noteProblem)
+        assertNull(changed.commitNote().second)
+        assertNull("nor after another read", changed.loaded(log.copy(note = "From the website")).commitNote().second)
+        assertEquals("Birthday!", changed.noteTyped("Birthday!").commitNote().second?.body)
+    }
+
+    @Test
+    fun `a note that turns out to be saved has no reason any more`() {
+        val landed = unsaved().loaded(log.copy(note = "Birthday"))
+        assertNull(landed.noteProblem)
+        assertNull(landed.commitNote().second)
+        assertNull("typed back to what is saved", unsaved().noteTyped("Slept badly.").reopened().noteProblem)
+    }
+
     @Test
     fun `a save that failed is not mentioned once a later one has the note`() {
         val (first, one) = sheet.noteTyped("A").commitNote()

@@ -125,6 +125,23 @@ class LogSheetModelTest {
     }
 
     @Test
+    fun `a sheet left open is read again when the app is back, unless a note is being written`() {
+        val queue = QueueDispatcher()
+        val held = model(queue)
+        held.resumed()
+        held.open(today, glanceLog)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "From the website"))
+        held.resumed()
+        assertEquals(false, held.state.value?.confirmed)
+        queue.runFirst()
+        assertEquals("From the website", held.state.value?.noteText)
+        held.typeNote("From the website, and more")
+        held.resumed()
+        assertEquals(true, held.state.value?.confirmed)
+        assertEquals(0, queue.tasks.size)
+    }
+
+    @Test
     fun `only the newest read of a day counts`() {
         val queue = QueueDispatcher()
         val held = model(queue)
@@ -185,8 +202,10 @@ class LogSheetModelTest {
         assertEquals(listOf("day 2026-09-27"), calls.sent)
         model.open(today, glanceLog)
         calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "From the website"))
-        calls.onDay = { assertNull("no reason, and no second retry, while it is asked", sheet?.loadProblem) }
+        var asking: SheetProblem? = SheetProblem.Unreachable
+        calls.onDay = { asking = sheet?.loadProblem }
         model.retryLoad()
+        assertNull("no reason, and no second retry, while it is asked", asking)
         assertNull(sheet?.loadProblem)
         assertEquals("From the website", sheet?.noteText)
         assertEquals(true, sheet?.confirmed)
