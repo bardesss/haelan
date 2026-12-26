@@ -5,6 +5,7 @@ import { ApiError } from '../api/apiError.js'
 import type { OverriddenSession } from '../data/useAnnotations.js'
 import type { Night } from '../data/useNights.js'
 import type { NamedSourceWithActivity, SourceGroupWithActivity } from '../data/useSourceNames.js'
+import type { PriorityBody } from '../data/useSourcePriority.js'
 import type { BodyFigure, LinePoint, NutritionDayData, NutritionPeriodData, PeriodFigure, PeriodHigh, WeightPeriodData } from '../data/periodTypes.js'
 import { DEMO_CLOCK_MS, amsterdamOffsetSeconds } from './instant.js'
 
@@ -76,6 +77,12 @@ export interface Overlay {
   // The groups as last read, each a list of source ids: a panel choice names one source and holds for
   // its whole group, and a write never sees the captured list.
   sourceGroups: string[][]
+  // The order of the sources as this session last moved it, or null while it has not. The figures do
+  // not follow: the capture holds the merge the recorded order made, and no other.
+  sourceOrder: string[] | null
+  // The recorded order, kept by its read, since "Use the default order" has to answer with it. The
+  // demo is recorded without an order of its own, so that is the default one.
+  recordedOrder: PriorityBody | null
   // sessionId -> what the session's own captured read said it was, recorded on every read of a workout
   // or a night regardless of whether that session carries an override: affectedRangeFor needs its date
   // for a session-scope write, and the corrections list names the session by the rest.
@@ -102,6 +109,8 @@ export function createOverlay(): Overlay {
     panelChoices: new Map(),
     ungrouped: new Map(),
     sourceGroups: [],
+    sourceOrder: null,
+    recordedOrder: null,
     sessions: new Map(),
     nutritionDays: new Map(),
     moods: new Map(),
@@ -118,6 +127,7 @@ const OVERRIDE_ITEM = /^\/api\/v1\/p\/[^/]+\/overrides\/([^/]+)$/
 const SOURCES_LIST = /^\/api\/v1\/p\/[^/]+\/sources$/
 const SOURCE_ALIAS = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/alias$/
 const SOURCE_PANEL = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/(?:group-)?panel$/
+const SOURCE_PRIORITY = /^\/api\/v1\/p\/[^/]+\/source-priority$/
 const SOURCE_UNGROUPED = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/ungrouped$/
 // Flat, with no personId segment: apps/server/src/routes/status.ts's own doc comment on
 // /api/status says why - it answers for the caller's own person off the session, the same as
@@ -161,6 +171,7 @@ export function applyOverlay(url: string, body: unknown, overlay: Overlay): unkn
   if (EVENTS_LIST.test(path)) return composeEvents(params, body, overlay)
   if (OVERRIDES_LIST.test(path)) return composeOverrides(body, overlay)
   if (SOURCES_LIST.test(path)) return composeSources(body, overlay)
+  if (SOURCE_PRIORITY.test(path)) return composeOrder(body as PriorityBody, overlay)
   if (STATUS.test(path)) return composeStatusPanel(body, overlay)
   if (SERIES.test(path)) return composeSeries(body, overlay)
   if (WEIGHT_PERIOD.test(path)) return composeWeightPeriod(body, overlay)
@@ -197,6 +208,7 @@ export function writeThrough(method: string, url: string, payload: unknown, over
   if (method === 'DELETE' && (match = path.match(SOURCE_ALIAS))) return clearSourceAlias(match[1]!, overlay)
   if (method === 'PUT' && (match = path.match(SOURCE_PANEL))) return setPanelChoice(match[1]!, payload, overlay)
   if (method === 'DELETE' && (match = path.match(SOURCE_PANEL))) return clearPanelChoice(match[1]!, overlay)
+  if (method === 'PUT' && SOURCE_PRIORITY.test(path)) return setOrder(payload, overlay)
   if (method === 'PUT' && (match = path.match(SOURCE_UNGROUPED))) return setUngrouped(match[1]!, true, overlay)
   if (method === 'DELETE' && (match = path.match(SOURCE_UNGROUPED))) return setUngrouped(match[1]!, false, overlay)
   if (method === 'POST' && QUICK_LOG.test(path)) return quickLog(payload, overlay)
@@ -1021,6 +1033,19 @@ function composeSources(body: unknown, overlay: Overlay): unknown {
   return { items, groups }
 }
 
+function composeOrder(recorded: PriorityBody, overlay: Overlay): PriorityBody {
+  overlay.recordedOrder = recorded
+  return overlay.sourceOrder === null ? recorded
+    : { configured: true, order: overlay.sourceOrder.map((sourceId) => ({ sourceId, configured: true })) }
+}
+
+/** An empty list is the default order again, as on the server. */
+function setOrder(payload: unknown, overlay: Overlay): PriorityBody {
+  const { sourceIds } = payload as { sourceIds: string[] }
+  overlay.sourceOrder = sourceIds.length === 0 ? null : sourceIds
+  return composeOrder(overlay.recordedOrder ?? { configured: false, order: [] }, overlay)
+}
+
 function setUngrouped(sourceId: string, ungrouped: boolean, overlay: Overlay): { ungrouped: boolean } {
   overlay.ungrouped.set(sourceId, ungrouped)
   return { ungrouped }
@@ -1041,7 +1066,7 @@ function regroup(
     else takenOut.delete(sourceId)
   }
   const sources = items.map((item) => ({ ...item, firstSeenDate: new Date(item.createdAtMs).toISOString().slice(0, 10) }))
-  return groupSources(sources, captured.flatMap((group) => group.sourceIds), takenOut).map((group) => {
+  return groupSources(sources, overlay.sourceOrder ?? captured.flatMap((group) => group.sourceIds), takenOut).map((group) => {
     const members = group.sourceIds.map((id) => byId.get(id)!)
     const latest = members.reduce((best, one) => ((one.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? one : best))
     const same = captured.find((one) => [...one.sourceIds].sort().join() === [...group.sourceIds].sort().join())
