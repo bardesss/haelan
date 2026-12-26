@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/bardesss/haelan/compare/android-v0.15.0...android-v0.16.0) (2026-12-26)
+
+
+### Features
+
+* a setup wizard that asks one thing at a time ([#745](https://github.com/bardesss/haelan/issues/745)) ([8bee548](https://github.com/bardesss/haelan/commit/8bee548b4c0dcc4694792e66ea2454798ac4a1dc))
+
 ## [0.15.0](https://github.com/bardesss/haelan/compare/android-v0.14.0...android-v0.15.0) (2026-12-26)
 
 
