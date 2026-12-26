@@ -19,6 +19,7 @@
   "weight_water": "weight.period.madeOf.water",
   "weight_bone": "weight.period.madeOf.bone",
   "weight_weigh_ins": "weight.period.weighIns.label",
+  "weight_all_years": "weight.period.allYears.caption",
   "weight_empty_title": "weight.period.emptyTitle",
   "weight_empty_detail": "weight.period.emptyDetail"
 }

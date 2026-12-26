@@ -31,6 +31,7 @@ internal val WEIGHT_STRING_IDS: Map<String, Int> = mapOf(
     "weight_water" to R.string.weight_water,
     "weight_bone" to R.string.weight_bone,
     "weight_weigh_ins" to R.string.weight_weigh_ins,
+    "weight_all_years" to R.string.weight_all_years,
     "weight_empty_title" to R.string.weight_empty_title,
     "weight_empty_detail" to R.string.weight_empty_detail,
     "weight_span_all" to R.string.weight_span_all,
@@ -67,6 +68,8 @@ class WeightWords(private val strings: Strings, private val units: Strings, priv
     private fun t(key: String, vararg args: Pair<String, String>) = strings.get(key, args.toMap())
 
     val all: String get() = t("weight_span_all")
+    /** What the chart of all years draws. */
+    val monthly: String get() = t("weight_all_years").replaceFirstChar { it.titlecase(locale) }
     val weighIns: String get() = t("weight_weigh_ins")
     val emptyTitle: String get() = t("weight_empty_title")
     val emptyDetail: String get() = t("weight_empty_detail")

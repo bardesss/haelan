@@ -62,6 +62,10 @@ class WeightGeometryTest {
         assertEquals(emptyList<DayValue>(), chart.circles)
         assertEquals(listOf("2025-11-15", "2026-08-15"), chart.lines.map { it.last().date })
         assertEquals(DayValue("2024-08-15", 92_600.0), chart.lines.first().first())
+        assertTrue(chart.months)
+        assertFalse(weightChart(month, all = false)!!.months)
+        val before = weightChart(month.copy(weight = null, months = listOf(WeightMonth("2025-01", 80_000.0))), all = true)!!
+        assertEquals("a single month from before the period", listOf(DayValue("2025-01-15", 80_000.0)), before.dots)
         val alone = month.copy(months = listOf("2025-01", "2025-03", "2025-04").map { WeightMonth(it, 80_000.0) })
         assertEquals("a month between two others missing is a dot", listOf("2025-01-15"), weightChart(alone, all = true)!!.dots.map { it.date })
     }

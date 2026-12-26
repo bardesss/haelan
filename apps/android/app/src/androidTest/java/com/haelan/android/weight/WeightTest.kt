@@ -5,6 +5,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
@@ -22,6 +25,8 @@ import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageStore
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -43,6 +48,9 @@ class WeightTest : ReadTexts() {
     private val owner = Owner("http://127.0.0.1:9", "p1")
     private val store = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
     private var loader: PageLoader? = null
+
+    /** The day the app knows, which it can learn while the page is open. */
+    private var day by mutableStateOf<String?>(null)
 
     /** What the page asked for, and what it opened. */
     private val asked = CopyOnWriteArrayList<String>()
@@ -87,11 +95,12 @@ class WeightTest : ReadTexts() {
         })
         val reads = PageLoader(client, store, owner, System::currentTimeMillis)
         loader = reads
-        val context = PageContext(
-            loader = reads, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
+        day = today
+        fun context() = PageContext(
+            loader = reads, nav = { opened += it }, back = {}, today = day, zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
         )
-        show(language, fontScale) { Framed(route, context) }
+        show(language, fontScale) { Framed(route, context()) }
     }
 
     @Composable
@@ -131,19 +140,53 @@ class WeightTest : ReadTexts() {
     }
 
     @Test
-    fun allYearsAreAnotherLookAtTheSameAnswer() {
+    fun allYearsHaveNoDirection() {
         weight()
         await("the weight") { find("Going down: 0.3\u00A0kg in 30 days") }
         press("All")
+        await("what a point is") { find("Each point: a month's average") }
         chart("Weight, Aug 2024 to Aug 2026, lowest 84.1")
         assertNull("no direction", find("Going down: 0.3\u00A0kg in 30 days"))
         assertNull("nor of a part", find("Steady"))
         assertNotNull(find("84.1\u00A0kg"))
-        assertEquals("nothing more was asked", listOf(path(Span.DAYS_30)), asked.toList())
+        assertEquals("the longest period has them", listOf(path(Span.DAYS_30), path(Span.MONTHS_12)), asked.toList())
         picture("weight-all")
         press("12 months")
         await("the year") { find("Going down: 2.5\u00A0kg since Feb 3") }
         picture("weight-12-months")
+    }
+
+    @Test
+    fun aFewMonthsAreNamedAsMonths() {
+        val body = JSONObject(year)
+        body.put("months", JSONArray(List(8) { JSONObject().put("month", "2026-0${it + 1}").put("mean", 84_000 + it * 100).put("readings", 3) }))
+        weight(server(path(Span.DAYS_30) to month, path(Span.MONTHS_12) to body.toString()))
+        press("All")
+        chart("Weight, Jan 2026 to Aug 2026")
+        assertNotNull(find("Each point: a month's average"))
+        picture("weight-all-8-months")
+    }
+
+    @Test
+    fun aFirstWeighInHasItsDate() {
+        val body = JSONObject(fixture("two-days-12months.json"))
+        val figure = body.getJSONObject("weight")
+        figure.put("points", JSONArray().put(figure.getJSONArray("points").getJSONObject(1)))
+        weight(server(path(Span.DAYS_30) to body.toString()))
+        chart("Weight, Aug 20, lowest")
+        picture("weight-first")
+    }
+
+    @Test
+    fun learningTheDayKeepsTheChosenSpan() {
+        weight(server("glance" to """{"today":"$TODAY"}""", path(Span.DAYS_30) to month, path(Span.MONTHS_12) to year), today = null)
+        await("the weight") { find("Smoothed weight") }
+        press("12 months")
+        await("the year") { find("Going down: 2.5\u00A0kg since Feb 3") }
+        instrumentation.runOnMainSync { day = TODAY }
+        instrumentation.waitForIdleSync()
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNotNull("still the year", find("Going down: 2.5\u00A0kg since Feb 3"))
     }
 
     @Test

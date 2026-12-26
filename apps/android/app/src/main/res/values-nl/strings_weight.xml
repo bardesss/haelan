@@ -20,6 +20,7 @@
     <string name="weight_water">Lichaamswater</string>
     <string name="weight_bone">Botmassa</string>
     <string name="weight_weigh_ins">Wegingen</string>
+    <string name="weight_all_years">elk punt: het gemiddelde van een maand</string>
     <string name="weight_empty_title">Nog geen gewicht</string>
     <string name="weight_empty_detail">Deze pagina vult zich zodra een weegschaal, Google Health of de telefoon-app je gewicht of vetpercentage doorgeeft.</string>
 

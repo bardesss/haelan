@@ -53,6 +53,8 @@ class WeightWordsTest {
         assertEquals("84.1\u00A0kg", lead.figure.toString())
         assertNull(lead.detail)
         assertEquals(listOf(null, null, null, null), en.parts(month, null).map { it.detail })
+        assertEquals("Each point: a month's average", en.monthly)
+        assertEquals("Elk punt: het gemiddelde van een maand", nl.monthly)
         assertNull("nor without a weigh-in in the period", en.lead(month.copy(weight = null), null)!!.detail)
     }
 

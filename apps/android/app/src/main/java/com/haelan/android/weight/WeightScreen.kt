@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,7 +29,6 @@ import com.haelan.android.app.webRangeOf
 import com.haelan.android.glance.format.Strings
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
-import com.haelan.android.ui.ChartDates
 import com.haelan.android.ui.ChartScreen
 import com.haelan.android.ui.ChoicePicker
 import com.haelan.android.ui.FigureRow
@@ -54,12 +54,14 @@ fun WeightScreen(context: PageContext) {
     if (tooOld) return context.website()
     val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
 
+    // Null is All. Held here, so learning which day it is does not undo a choice.
+    val chosen = rememberSaveable { mutableStateOf<Span?>(Span.DAYS_30) }
     val today = context.today
-    if (today != null) return Weight(context, today, leave)
+    if (today != null) return Weight(context, today, chosen, leave)
     // Opened before the app has learned which day it is, so the page asks.
     context.Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, leave) { state ->
         val named = state.value
-        if (named != null) Weight(context, named, leave)
+        if (named != null) Weight(context, named, chosen, leave)
         else PageFrame(
             stringResource(R.string.more_weight), tab = false, context.back, onLog = null, Modifier.statusBarsPadding(),
         ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
@@ -67,32 +69,30 @@ fun WeightScreen(context: PageContext) {
 }
 
 @Composable
-private fun Weight(context: PageContext, today: String, tooOld: @Composable () -> Unit) {
+private fun Weight(context: PageContext, today: String, chosen: MutableState<Span?>, tooOld: @Composable () -> Unit) {
     val words = rememberWeightWords()
-    var span by rememberSaveable { mutableStateOf(Span.DAYS_30) }
-    // Every answer has the months of all years, so All is another look at the last one.
-    var all by rememberSaveable { mutableStateOf(false) }
+    var span by chosen
+    // Every answer has the months of all years. All takes them from the longest one, so the figures
+    // beside them do not depend on what was looked at before.
+    val asked = span ?: Span.MONTHS_12
     val title = stringResource(R.string.more_weight)
     PageFrame(
         title, tab = false, context.back, onLog = null, Modifier.statusBarsPadding(),
         above = {
-            ChoicePicker(SPANS + null, { it?.let { spanName(it, first = "") } ?: words.all }, span.takeUnless { all }, { choice ->
-                all = choice == null
-                if (choice != null) span = choice
-            })
+            ChoicePicker(SPANS + null, { it?.let { spanName(it, first = "") } ?: words.all }, span, { span = it })
         },
     ) {
-        val key = weightKey(span, today)
+        val key = weightKey(asked, today)
         context.Figures(key, WeightPage::parse, tooOld) { state ->
             PageBody(state, refreshOf(context, key), context.zone, nothing = words.emptyTitle) {
                 val page = state.value ?: return@PageBody
                 if (!page.measured) return@PageBody Empty(words)
                 val path = webPathOf(AppRoute.Weight)
                 WeightFigures(
-                    page, span.takeUnless { all }, words,
-                    onChart = { context.nav(AppRoute.Chart(key, it, span)) },
+                    page, span, words,
+                    onChart = { context.nav(AppRoute.Chart(key, it, asked)) },
                     onWeighIns = { context.nav(AppRoute.Web(path, title)) },
-                    onAll = { context.nav(AppRoute.Web(if (all) path else "$path?range=${webRangeOf(span)}", title)) },
+                    onAll = { context.nav(AppRoute.Web(span?.let { "$path?range=${webRangeOf(it)}" } ?: path, title)) },
                 )
             }
         }
@@ -114,16 +114,16 @@ private fun WeightFigures(
         val title = stringResource(R.string.more_weight)
         val chart = remember(page, span) { weightChart(page, all = span == null) }
         Tile(
-            lead.label, lead.figure, detail = lead.detail, large = true,
+            lead.label, lead.figure, detail = lead.detail ?: if (chart?.months == true) words.monthly else null, large = true,
             onOpen = if (page.weight == null) null else ({ onChart(page.weight.metric) }),
             picture = if (chart == null) null else ({
                 WeighInChart(chart, title)
-                ChartDates(listOf(chart.from to chart.to))
+                WeighInDates(chart)
             }),
         )
     }
     val parts = words.parts(page, span)
-    if (lead == null && parts.isEmpty()) Sentence(words.none(span ?: Span.MONTHS_12))
+    if (lead == null && parts.isEmpty()) Sentence(span?.let(words::none) ?: words.emptyTitle)
     parts.chunked(2).forEach { pair ->
         Tiles {
             pair.forEach { part -> Tile(part.label, part.figure, detail = part.detail, onOpen = { onChart(part.metric) }) }
@@ -151,7 +151,7 @@ private fun Empty(words: WeightWords) {
 fun WeightChartScreen(route: AppRoute.Chart, context: PageContext) {
     val title = rememberWeightWords().part(route.metric) ?: stringResource(R.string.more_weight)
     var span by rememberSaveable { mutableStateOf(route.span) }
-    val key = weightKey(span, todayOf(route.source))
+    val key = weightKey(span, context.today ?: todayOf(route.source))
     context.Figures(key, WeightPage::parse) { state ->
         val chart = remember(state.value, title) { state.value?.figure(route.metric)?.let { chartOf(it, title) } }
         ChartScreen(

@@ -1,9 +1,13 @@
 package com.haelan.android.weight
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -13,6 +17,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
@@ -23,6 +28,18 @@ import com.haelan.android.glance.format.GlanceFormat
 import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.geometry.ChartPoint
 import com.haelan.android.ui.rememberPartText
+
+/** The first and the last date under a [WeighInChart], which says them itself. A single day stands in the middle, as its circle does. */
+@Composable
+fun WeighInDates(chart: WeightChart, modifier: Modifier = Modifier) {
+    val dates = rememberPartText().chart.ends(chart.from, chart.to, chart.months)
+    Row(
+        modifier.fillMaxWidth().padding(top = dimensionResource(R.dimen.space_1)).clearAndSetSemantics {},
+        if (dates.size == 1) Arrangement.Center else Arrangement.SpaceBetween,
+    ) {
+        dates.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colorResource(R.color.text_faint)) }
+    }
+}
 
 /** From this many weigh-ins on they are closer together than a circle is wide. */
 private const val MANY_CIRCLES = 40
@@ -45,7 +62,7 @@ fun WeighInChart(chart: WeightChart, title: String, modifier: Modifier = Modifie
     val series = colorResource(R.color.chart_series)
     val spoken = remember(chart, title, text) {
         val points = chart.circles.ifEmpty { chart.values }.map { ChartPoint(it.date, it.date, it.value) }.sortedBy { it.from }
-        text.chart.spoken(ChartData(title, "weight", "grams", 1, points, average = null, zeroBased = false))
+        text.chart.spoken(ChartData(title, "weight", "grams", 1, points, average = null, zeroBased = false), chart.months)
     }
 
     Canvas(modifier.fillMaxWidth().height(170.dp).clearAndSetSemantics { contentDescription = spoken }) {

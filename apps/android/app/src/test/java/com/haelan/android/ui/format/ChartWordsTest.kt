@@ -81,6 +81,8 @@ class ChartWordsTest {
         assertEquals("Title, 31 aug tot en met 1 sep, laagste 4, hoogste 9", nl.spoken(data("steps", "count", 9.0, 4.0)))
         assertEquals("Title, Aug 31", en.spoken(data("steps", "count", null)))
         assertEquals("Title", en.spoken(data("steps", "count")))
+        val months = listOf("2026-01-15" to "2026-01-15", "2026-08-15" to "2026-08-15")
+        assertEquals("so does a chart of months", "Title, Jan 2026 to Aug 2026", en.spokenDates("Title", months, months = true))
         assertEquals("a year names its months", "Title, Sep 2025 to Sep 2026", en.spokenDates("Title", listOf("2025-09-07" to "2025-09-13", "2026-08-31" to "2026-09-06")))
     }
 

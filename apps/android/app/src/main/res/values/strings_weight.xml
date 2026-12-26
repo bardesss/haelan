@@ -21,6 +21,7 @@
     <string name="weight_water">Body water</string>
     <string name="weight_bone">Bone mass</string>
     <string name="weight_weigh_ins">Weigh-ins</string>
+    <string name="weight_all_years">each point: a month\'s average</string>
     <string name="weight_empty_title">No weight yet</string>
     <string name="weight_empty_detail">This page fills in once a scale, Google Health or the phone app sends your weight or body fat.</string>
 

@@ -19,14 +19,19 @@ data class WeightChart(
     val circles: List<DayValue>,
     val lines: List<List<DayValue>>,
     val dots: List<DayValue> = emptyList(),
+    /** Whether each value is a month's average, on its 15th, and not a day's. */
+    val months: Boolean = false,
 ) {
     val values: List<DayValue> get() = circles + dots + lines.flatten()
 }
 
 /** The chart over a period, or over every month of [page] with [all]. Null without anything to draw. */
 fun weightChart(page: WeightPage, all: Boolean): WeightChart? =
-    // Everything somebody weighed within one month is a chart of days: one month alone is only a dot.
-    if (all && page.months.size > 1) monthChart(page.months) else weighInChart(page)
+    when {
+        // Everything somebody weighed within one month is a chart of days: one month alone is only a dot.
+        all && page.months.size > 1 -> monthChart(page.months)
+        else -> weighInChart(page) ?: if (all && page.months.isNotEmpty()) monthChart(page.months) else null
+    }
 
 private fun weighInChart(page: WeightPage): WeightChart? {
     val points = page.weight?.points.orEmpty()
@@ -46,7 +51,7 @@ private fun monthChart(months: List<WeightMonth>): WeightChart {
         .map { run -> run.map { DayValue("${it.month}-15", it.mean) } }
     return WeightChart(
         from = "${months.first().month}-15", to = "${months.last().month}-15",
-        circles = emptyList(), lines = runs.filter { it.size > 1 }, dots = runs.filter { it.size == 1 }.flatten(),
+        circles = emptyList(), lines = runs.filter { it.size > 1 }, dots = runs.filter { it.size == 1 }.flatten(), months = true,
     )
 }
 
