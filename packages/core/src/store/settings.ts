@@ -29,13 +29,13 @@ function assertKeep(keep: number): void {
   // Zero is not an oversight: it is how a household that backs the volume up by other means turns
   // this off, so the floor is zero rather than the one the interval below has.
   if (!Number.isInteger(keep) || keep < 0 || keep > MAX_BACKUP_KEEP) {
-    throw new ConfigError(`backups to keep must be a whole number from 0 to ${MAX_BACKUP_KEEP}, got ${keep}`)
+    throw new ConfigError(`backups to keep must be a whole number from 0 to ${MAX_BACKUP_KEEP}, got ${keep}`, { code: 'backups_to_keep' })
   }
 }
 
 function assertIntervalHours(hours: number): void {
   if (!Number.isInteger(hours) || hours < 1 || hours > MAX_BACKUP_INTERVAL_HOURS) {
-    throw new ConfigError(`hours between backups must be a whole number from 1 to ${MAX_BACKUP_INTERVAL_HOURS}, got ${hours}`)
+    throw new ConfigError(`hours between backups must be a whole number from 1 to ${MAX_BACKUP_INTERVAL_HOURS}, got ${hours}`, { code: 'backup_interval' })
   }
 }
 

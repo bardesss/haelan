@@ -70,7 +70,7 @@ describe('PUT /api/profile', () => {
 
     const response = await saveProfile(adminToken, { username: 'BOB' })
     expect(response.statusCode).toBe(400)
-    expect(response.json().error.kind).toBe('config')
+    expect(response.json().error).toMatchObject({ kind: 'config', code: 'username_taken' })
     expect(response.json().error.message).toContain('already taken')
 
     // Not merely "the response said no": the admin still answers to their old name, and bob's
@@ -173,6 +173,11 @@ describe('PUT /api/profile birthday and sex', () => {
     const response = await saveProfile(adminToken, { birthDate: '4 March 1985' })
     expect(response.statusCode).toBe(400)
     expect(response.json().error.kind).toBe('config')
+  })
+
+  it('says in one word that a birthday is in the future', async () => {
+    const response = await saveProfile(adminToken, { birthDate: '2999-01-01' })
+    expect(response.json().error).toMatchObject({ kind: 'config', code: 'birthday_in_future' })
   })
 
   it('refuses a sex outside the two the coefficient table has', async () => {

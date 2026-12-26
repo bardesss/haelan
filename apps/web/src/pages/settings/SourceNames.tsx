@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
+import { useRefusal } from '../../refusal.js'
 import { EmptyState } from '../../components/EmptyState.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
@@ -274,6 +275,7 @@ function PutBack({ to, busy, refused, onPutBack }: { to: string, busy: boolean, 
 /** The name is that of the device or app, so any of its sources can stand for it. */
 function GroupLabel({ group, name, today }: { group: SourceGroupWithActivity, name: string, today: string }) {
   const { t, i18n } = useTranslation()
+  const say = useRefusal()
   const rename = useRenameSource()
   const clear = useClearSourceName()
   const [draft, setDraft] = useState<string | null>(null)
@@ -294,8 +296,8 @@ function GroupLabel({ group, name, today }: { group: SourceGroupWithActivity, na
   return (
     <RowForm changed={draft !== null && draft.trim() !== alias} saving={rename.isPending || clear.isPending}
       saved={rename.isSuccess || clear.isSuccess}
-      // The server's own words for a name that is taken; it says nothing useful about the rest.
-      refusal={rename.error?.kind === 'config' ? rename.error.message
+      // Only a refused name is worth more than "try again".
+      refusal={rename.error?.kind === 'config' ? say(rename.error)
         : rename.isError || clear.isError ? t('settings.sourceNames.saveFailed') : undefined}
       onSave={save} onCancel={() => { setDraft(null); reset() }}>
       <label className="field">

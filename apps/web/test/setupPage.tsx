@@ -61,7 +61,7 @@ function answer(at: Server, method: string, url: string, body: Record<string, un
   if (call === 'GET /api/invite/made-up') return { displayName: 'Robin', timezone: 'Europe/Amsterdam' }
   if (call === 'POST /api/invite/made-up') { at.signedIn = true; return { personId: 'p-alex', username: body.username } }
   if (!at.signedIn) return { refuse: 'sign in required', status: 401, kind: 'unauthorized' }
-  const shut = at.state.step === 'done' ? { refuse: 'setup is already finished', status: 409, kind: 'setup_incomplete' } : null
+  const shut = at.state.step === 'done' ? { refuse: 'setup is already finished', status: 409, kind: 'setup_incomplete', code: 'setup_complete' } : null
   switch (call) {
     case 'GET /api/setup/address': {
       const origin = new URLSearchParams(query).get('origin') ?? ''
@@ -90,7 +90,7 @@ function answer(at: Server, method: string, url: string, body: Record<string, un
     default:
   }
   // The rest of the API is shut until setup is finished.
-  if (at.state.step !== 'done') return { refuse: 'setup is not finished', status: 409, kind: 'setup_incomplete' }
+  if (at.state.step !== 'done') return { refuse: 'setup is not finished', status: 409, kind: 'setup_incomplete', code: 'setup_incomplete' }
   switch (call) {
     case 'GET /api/auth/me': return {
       personId: 'p-alex', displayName: 'Alex', username: 'alex', isAdmin: at.isAdmin, timezone: 'Europe/Amsterdam', birthDate: null, sex: null,

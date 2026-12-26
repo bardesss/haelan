@@ -74,7 +74,7 @@ export class SourceGroupStore {
     const carriers = named.filter((source) => ownAlias(source) === name).map((source) => source.id)
     // Not those of the rows joined into another: a name is never refused for a row nobody can see.
     if (rows.some((one) => one !== row && (one.alias === name || one.ownIds.some((id) => carriers.includes(id))))) {
-      throw new ConfigError(`'${name}' is already the name of another source`)
+      throw new ConfigError(`'${name}' is already the name of another source`, { code: 'source_name_taken' })
     }
     const replaced = this.decisions(personId).names.has(row.key) ? undefined : carrierOf(row, named)
     this.#db.transaction((tx) => {

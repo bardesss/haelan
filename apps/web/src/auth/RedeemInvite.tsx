@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/apiError.js'
 import { apiGet, apiSend } from '../api/client.js'
 import { useTranslation } from '../i18n/index.js'
+import { useRefusal } from '../refusal.js'
 import { Link } from '../router.js'
 import { DidNotLoad } from '../setup/DidNotLoad.js'
 import { EntryPage } from './EntryPage.js'
@@ -27,6 +28,7 @@ function closedBy(error: unknown): 'gone' | 'notReady' | null {
  */
 export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () => void }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const url = `/api/invite/${encodeURIComponent(token)}`
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -68,8 +70,7 @@ export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () 
     } catch (error) {
       const closed = closedBy(error)
       if (closed !== null) queryClient.setQueryData(['invite', token], closed)
-      // The two other rules, a username and a long enough password, were checked before sending.
-      else setRefusal(t(error instanceof ApiError && error.status === 400 ? 'invite.taken' : 'signIn.unreachable'))
+      else setRefusal(error instanceof ApiError && error.code !== null ? say(error)! : t('signIn.unreachable'))
       under.current = false
       setBusy(false)
     }

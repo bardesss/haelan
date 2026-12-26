@@ -116,7 +116,9 @@ describe('POST /api/invite/:token', () => {
   })
 
   it('refuses a username somebody already has', async () => {
-    expect((await redeem(token, 'robin', 'correct horse battery')).statusCode).toBe(400)
+    const response = await redeem(token, 'robin', 'correct horse battery')
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error).toMatchObject({ kind: 'config', code: 'username_taken' })
   })
 
   it('refuses a password under eight characters, and leaves the invite usable', async () => {

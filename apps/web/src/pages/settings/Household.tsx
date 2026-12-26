@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
+import { useRefusal } from '../../refusal.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
 import { RowActions, RowForm, SettingRow, SettingRows, failedRead } from '../../components/SettingRow.js'
@@ -205,12 +206,13 @@ function PersonActions({ member, onInvited, onWithdrawn, onRemoved }: { member: 
 
 function ResetPassword({ accountId, name }: { accountId: string, name: string }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const reset = useResetMemberPassword()
   const [password, setPassword] = useState('')
   return (
     <RowForm changed={password !== ''} saving={reset.isPending} saved={reset.isSuccess}
       saveLabel={t('settings.members.resetSubmit')} savedText={t('settings.members.resetDone', { name })}
-      refusal={reset.error?.message}
+      refusal={say(reset.error)}
       onSave={() => reset.mutate({ accountId, password }, { onSuccess: () => setPassword((now) => now === password ? '' : now) })}
       onCancel={() => setPassword('')}>
       <label className="field">
@@ -234,6 +236,7 @@ function Invite({ alone, made, add, forget, under }: {
   under: RefObject<HTMLDivElement | null>
 }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const invite = useInviteMember()
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
@@ -264,7 +267,7 @@ function Invite({ alone, made, add, forget, under }: {
       {asking ? <div className="setting-under">
         <RowForm changed={name.trim() !== ''} saving={invite.isPending} saved={false}
           saveLabel={t('settings.members.create')}
-          refusal={invite.error?.message}
+          refusal={say(invite.error)}
           onSave={() => invite.mutate({ displayName: name }, {
             onSuccess: (result) => { add({ ...result, name: name.trim(), from: null }); setAsking(false); setName('') },
           })}

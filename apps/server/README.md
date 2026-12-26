@@ -45,7 +45,7 @@ The routes for setup, signing in, sync and the instance's settings. "Admin" is a
 | `POST /api/setup/address` | admin | Moves the address during setup, to one Google accepts. |
 | `GET /api/setup/scopes` | session | The scopes the consent screen declares (`SCOPES` in `packages/core/src/api/oauth.ts`), for the wizard to list. |
 | `POST /api/setup/google-client` | admin | Stores the pasted OAuth client, encrypted, and with `baseUrl` the address it was made for. |
-| `GET /api/setup/last-error` | session | The message from the caller's own last failed callback. |
+| `GET /api/setup/last-error` | session | The message from the caller's own last failed callback, with a `reason` in one word where there is one. |
 | `GET /oauth/start` | session | Redirects to Google with a signed state. `?from=setup` brings the person back to the wizard. |
 | `GET /oauth/callback` | the person's own session | Exchanges the code, probes access, stores the token, marks setup complete and starts a sync. Anyone else is sent back with an error code. |
 | `POST /api/auth/login` | none | Session cookie, or 401, or 423 once locked. |

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from '../../i18n/index.js'
+import { useRefusal } from '../../refusal.js'
 import { useSession } from '../../auth/session.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
@@ -34,6 +35,7 @@ export function McpTokens() {
   const { t } = useTranslation()
   const session = useSession()
   const tokens = useMcpTokens()
+  const say = useRefusal()
   const create = useCreateMcpToken()
   const revoke = useRevokeMcpToken()
 
@@ -176,11 +178,10 @@ export function McpTokens() {
               ))}
             </select>
           </label>
-          {/* The server's own sentence, not one of this panel's: a refused life names the three that
-              are allowed, and replacing that with "that did not work" throws away the only part that
-              tells the reader what to pick instead. Same choice You.tsx makes. */}
+          {/* The server's own words where this app has none: a refused life names the three that are
+              allowed, which is the only part that tells the reader what to pick instead. */}
           {create.isError && (
-            <p className="field-error" role="alert">{t('settings.mcp.failed', { reason: create.error.message })}</p>
+            <p className="field-error" role="alert">{say(create.error, 'settings.mcp.failed')}</p>
           )}
           <div className="form-actions">
             <button type="submit" className="button button-primary" aria-disabled={create.isPending}>

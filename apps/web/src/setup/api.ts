@@ -1,6 +1,7 @@
 import { apiGet, apiSend } from '../api/client.js'
 
-export interface SetupError { code: string, message: string }
+/** `reason` is a RefusalCode, where the server has one for it. */
+export interface SetupError { code: string, message: string, reason?: string }
 
 export interface BackfillSummary {
   dataType: string

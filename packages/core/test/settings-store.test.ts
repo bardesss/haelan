@@ -276,6 +276,7 @@ describe('the backup policy', () => {
     expect(() => settings.putBackupPolicy({ keep: 366, intervalHours: 24 }, 2)).toThrow(ConfigError)
     // Zero hours would make every tick due forever; the count has a floor of zero and this does not.
     expect(() => settings.putBackupPolicy({ keep: 7, intervalHours: 0 }, 2)).toThrow(ConfigError)
+    expect(() => settings.putBackupPolicy({ keep: 7, intervalHours: 9000 }, 2)).toThrow(expect.objectContaining({ code: 'backup_interval' }))
     expect(() => settings.putBackupPolicy({ keep: 7, intervalHours: 8761 }, 2)).toThrow(ConfigError)
   })
 })

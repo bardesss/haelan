@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { USER_HORIZON_CHOICES } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
@@ -147,6 +147,21 @@ describe('settings routes', () => {
 // started answering 409 to everything. Nothing here is about sync, which survives a stale value
 // untouched; it is about what the next consent would be sent.
 describe('the instance URL', () => {
+  it('says that the server is busy while a rebuild holds the database', async () => {
+    harness = await withServer({ google: 'ok' })
+    await harness.connectPerson()
+    const cookie = await harness.signIn()
+    vi.spyOn(harness.app.haelan.stores.settings, 'putBaseUrl').mockImplementation(() => {
+      throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' })
+    })
+    const response = await harness.app.inject({
+      method: 'PUT', url: '/api/settings/instance-url', headers, cookies: { haelan_session: cookie },
+      payload: { baseUrl: 'https://haelan.example.com' },
+    })
+    expect(response.statusCode).toBe(503)
+    expect(response.json().error).toMatchObject({ kind: 'transient', code: 'database_busy' })
+  })
+
   it('reports the stored address and the redirect built from it', async () => {
     harness = await withServer({ google: 'ok' })
     await harness.connectPerson()
@@ -188,7 +203,7 @@ describe('the instance URL', () => {
     })
     expect(response.statusCode).toBe(400)
     expect(response.json()).toEqual({
-      error: { kind: 'config', code: 'config', message: expect.stringContaining('Hosts cannot be raw IP addresses') },
+      error: { kind: 'config', code: 'address_is_ip', message: expect.stringContaining('Hosts cannot be raw IP addresses') },
     })
     expect(harness.app.haelan.stores.settings.get()?.baseUrl).toBe('http://localhost:4235')
   })

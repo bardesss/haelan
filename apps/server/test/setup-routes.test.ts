@@ -68,6 +68,20 @@ describe('setup routes', () => {
     expect((await createAccount(harness, { password: 'short' })).statusCode).toBe(400)
   })
 
+  it.each([
+    [{ displayName: ' ' }, 'name_required'],
+    [{ username: ' ' }, 'username_required'],
+    [{ password: 'short' }, 'password_too_short'],
+    [{ timezone: 'Mars/Olympus' }, 'unknown_timezone'],
+  ])('says in one word what is wrong with %o, and stores nothing', async (typed, code) => {
+    harness = await withServer()
+    const response = await createAccount(harness, typed)
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error).toMatchObject({ kind: 'config', code })
+    expect(response.json().error.message).not.toContain('[config]')
+    expect(harness.app.haelan.stores.people.count()).toBe(0)
+  })
+
   it('leaves no orphan person row when account creation fails', async () => {
     harness = await withServer()
     // A blank username passes the route's type check and the password and timezone checks, so
@@ -373,7 +387,7 @@ describe('choosing the sources', () => {
     const who = await owner(harness)
     const response = await choose(harness, who, { google: true, phone: true, baseUrl: LAN })
     expect(response.statusCode).toBe(400)
-    expect(response.json().error.message).toContain('raw IP addresses')
+    expect(response.json().error).toMatchObject({ code: 'address_is_ip', message: expect.stringContaining('raw IP addresses') })
     expect(settingsOf(harness)).toBeNull()
     expect(usesPhone(harness, who)).toBe(false)
   })

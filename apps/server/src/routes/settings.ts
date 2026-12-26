@@ -89,7 +89,7 @@ export function registerSettings(app: FastifyInstance): void {
     // an address Google takes together with the key (POST /api/setup/google-client).
     const usesGoogle = hasReadableClient(app) || stores().credentials.listTokenPeople().length > 0
     if (candidate.origin === '' || (usesGoogle && !candidate.registrable)) {
-      return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
+      return reply.code(400).send(errorBody('config', candidate.code ?? 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
     }
     // candidate.origin, not the trimmed input: candidateFor reads a bare host as https and
     // accepts it, so storing what was typed would keep `homelab.example.com` and send Google a

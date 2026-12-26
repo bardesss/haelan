@@ -1,4 +1,5 @@
 import type { ConsentPath } from '@haelan/core'
+import type { RefusalCode } from '@haelan/core/errors'
 
 export const CALLBACK_PATH = '/oauth/callback'
 
@@ -15,6 +16,8 @@ export interface RedirectCandidate {
   registrable: boolean
   /** Google's rule, quoted, when the value cannot be registered. */
   reason?: string
+  /** The same reason in one word. */
+  code?: RefusalCode
 }
 
 // Quoted from developers.google.com/identity/protocols/oauth2/web-server and confirmed against
@@ -32,13 +35,13 @@ const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
 
 export function candidateFor(hostOrUrl: string): RedirectCandidate {
   const trimmed = hostOrUrl.trim()
-  if (trimmed === '') return { uri: '', origin: '', registrable: false, reason: 'Enter a hostname.' }
+  if (trimmed === '') return { uri: '', origin: '', registrable: false, reason: 'Enter a hostname.', code: 'address_unusable' }
 
   // A bare hostname is read as https, because https is the only thing Google will register for
   // a non loopback host. Guessing http would produce a value the console refuses.
   const hasScheme = /^https?:\/\//i.test(trimmed)
   const parsed = safeUrl(hasScheme ? trimmed : `https://${trimmed}`)
-  if (!parsed) return { uri: '', origin: '', registrable: false, reason: 'That is not a hostname a URL can be built from.' }
+  if (!parsed) return { uri: '', origin: '', registrable: false, reason: 'That is not a hostname a URL can be built from.', code: 'address_unusable' }
 
   const host = parsed.hostname
   const isLoopback = LOOPBACK.has(host)
@@ -46,13 +49,13 @@ export function candidateFor(hostOrUrl: string): RedirectCandidate {
   const uri = `${origin}${CALLBACK_PATH}`
 
   if (isLoopback) return { uri, origin, registrable: true }
-  if (IPV4.test(host)) return { uri, origin, registrable: false, reason: RULE_IP }
-  if (parsed.protocol !== 'https:') return { uri, origin, registrable: false, reason: RULE_SCHEME }
+  if (IPV4.test(host)) return { uri, origin, registrable: false, reason: RULE_IP, code: 'address_is_ip' }
+  if (parsed.protocol !== 'https:') return { uri, origin, registrable: false, reason: RULE_SCHEME, code: 'address_needs_https' }
   // The real public suffix list is not shipped here, so this is a shape check and Google stays
   // the authority. It exists to catch .local and bare labels before consent, not to reproduce
   // the list.
   if (host.endsWith('.local') || !/\.[a-z]{2,}$/i.test(host)) {
-    return { uri, origin, registrable: false, reason: RULE_TLD }
+    return { uri, origin, registrable: false, reason: RULE_TLD, code: 'address_not_public' }
   }
   return { uri, origin, registrable: true }
 }
@@ -66,8 +69,8 @@ export function candidateFor(hostOrUrl: string): RedirectCandidate {
  */
 export function addressFor(input: string): RedirectCandidate {
   const trimmed = input.trim()
-  if (OTHER_SCHEME.test(trimmed)) return { ...candidateFor(''), reason: 'The address has to start with http:// or https://.' }
-  if (USERINFO.test(trimmed)) return { ...candidateFor(''), reason: 'The address cannot hold a name or password.' }
+  if (OTHER_SCHEME.test(trimmed)) return { ...candidateFor(''), reason: 'The address has to start with http:// or https://.', code: 'address_scheme' }
+  if (USERINFO.test(trimmed)) return { ...candidateFor(''), reason: 'The address cannot hold a name or password.', code: 'address_has_login' }
   return candidateFor(input)
 }
 

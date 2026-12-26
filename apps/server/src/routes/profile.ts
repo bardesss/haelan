@@ -62,7 +62,7 @@ export function registerProfile(app: FastifyInstance): void {
         }
       }
       if (typeof timezone === 'string' && !isKnownTimezone(timezone)) {
-        return reply.code(statusFor('config')).send(errorBody('config', 'config', `unknown timezone ${timezone}`))
+        return reply.code(statusFor('config')).send(errorBody('config', 'unknown_timezone', `unknown timezone ${timezone}`))
       }
       // Three answers rather than two, unlike the three fields above. A name and a timezone cannot
       // be cleared, so there `null` is a client mistake; these two can be, so `null` is a real

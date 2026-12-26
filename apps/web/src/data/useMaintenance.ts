@@ -137,7 +137,7 @@ export function useReclaimSpace(): UseMutationResult<VacuumOutcome, ApiError, vo
  *
  * Rejects rather than resolves on a value out of range - unlike the two mutations above, whose
  * declines are ordinary 200s. A number the store refused is not an outcome to report, it is a
- * field to correct, and `save.error.message` carries the bound that was missed.
+ * field to correct, and `save.error.code` says which.
  */
 export function useSaveBackupPolicy(): UseMutationResult<BackupPolicy, ApiError, BackupPolicy> {
   const queryClient = useQueryClient()
