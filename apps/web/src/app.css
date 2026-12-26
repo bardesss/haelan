@@ -1458,6 +1458,7 @@ button.week-bar-slot { cursor: pointer; }
 .copy-field { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .copy-field .label { flex: none; width: 148px; }
 .copy-value { font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--text-primary); background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 6px var(--space-2); flex: 1; overflow-x: auto; white-space: nowrap; }
+.copy-field[data-wrap] .copy-value { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .setup-rejected { font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-relaxed); border-left: 2px solid var(--negative); padding: var(--space-1) 0 var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .setup-rejected code { font-family: var(--font-mono); color: var(--text-faint); text-decoration: line-through; }
 
@@ -2123,19 +2124,27 @@ button.week-bar-slot { cursor: pointer; }
   font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-secondary);
   margin: 0 0 var(--space-2);
 }
-/* PhoneRow.tsx: numbers inside the text column's edge, so the four read as a sequence. */
+/* PhoneSteps.tsx: numbers inside the text column's edge, so the four read as a sequence. */
 .phone-steps {
-  font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal);
-  margin: var(--space-3) 0 0; padding-left: var(--space-4);
+  font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-relaxed);
+  margin: var(--space-3) 0 0; padding-left: var(--space-5);
 }
-.phone-steps li { margin-bottom: var(--space-2); }
-.phone-steps li:last-child { margin-bottom: 0; }
-.phone-steps a, .permission-steps a { color: var(--accent-soft); }
-/* Its own line and a full 44px, rather than an inline link excused from the touch target rule.
-   layout-check.mjs counts those excusals. */
-.phone-steps-link {
-  display: flex; align-items: center; width: fit-content;
-  min-height: 44px; margin-top: var(--space-1);
+.phone-steps > li { min-width: 0; margin-bottom: var(--space-3); }
+.phone-steps > li:last-child { margin-bottom: 0; }
+.phone-steps b { color: var(--text-primary); font-weight: var(--weight-medium); }
+.phone-app { display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-2); }
+.phone-app > div { min-width: 0; }
+/* Three pixels to a module of the code (41 across, its white edge included), so its lines stay sharp. */
+.phone-app-code { flex: none; width: 123px; height: 123px; border-radius: var(--radius-sm); }
+.phone-app-scan { margin: 0 0 var(--space-2); }
+.phone-app-links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+.phone-app-links a { text-decoration: none; }
+/* The step's own sentence, over its value. */
+.phone-steps .copy-field { flex-wrap: wrap; padding: 0; }
+.phone-steps .copy-field .label { flex: 0 0 100%; width: auto; font: inherit; color: inherit; letter-spacing: normal; text-transform: none; }
+@media (max-width: 620px) {
+  /* On the phone itself there is nothing to scan. */
+  .phone-app-code, .phone-app-scan { display: none; }
 }
 /* McpTokens.tsx: the same row shape .member-row uses, one row per token rather than a table, since
    a token carries the same kind of mixed name/state/action line a member does. min-width: 0 for

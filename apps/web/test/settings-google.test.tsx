@@ -230,7 +230,16 @@ describe('the row Android phone', () => {
       await page.open('Android phone')
       expect(page.body('Android phone').querySelectorAll('ol > li')).toHaveLength(4)
       expect(page.body('Android phone').querySelector('code')!.textContent).toBe('https://haelan.example.com')
-      expect(page.body('Android phone').querySelector('a')!.href).toContain('#the-android-companion-app')
+      expect(page.body('Android phone').querySelector('a')!.textContent).toBe('Get it with Obtainium')
+      expect(page.body('Android phone').textContent).toContain('Sign in as alex, with the password you use here.')
     }
+  })
+
+  it('never sends a phone to localhost', async () => {
+    const page = await openSettings({ session: { baseUrl: 'http://localhost:4235' }, server: server() })
+    await page.open('Android phone')
+    // This page is itself open at localhost, so there is no address to give.
+    expect(page.body('Android phone').querySelector('code')).toBeNull()
+    expect(page.body('Android phone').textContent).toContain('Enter the address of this server. Not localhost')
   })
 })
