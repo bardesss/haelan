@@ -6,6 +6,8 @@ Every redesigned page is built from the pieces below. A section that looks like 
 
 - Root: `<div className="detail-page">` on a detail page, `<div className="dashboard">` on the dashboard.
 - Every state (loading, a failed read, nothing to show, a missing record) keeps the header and draws its message in `<div className="grid"><Card span={12}>…</Card></div>`. A missing record is an `EmptyState`, not a retry.
+- An address no route answers to is `NotFound`, never the dashboard.
+- Another page opens at its top (`useStartAtTop`). Another night, workout or period of the same page keeps the place, and so do Back and Forward.
 
 ## Header: `PageHeader`, with `DetailNav` or `DayNav`
 

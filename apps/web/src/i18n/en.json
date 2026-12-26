@@ -141,6 +141,11 @@
     "since": "{{name}}, since {{date}}",
     "tagged": "{{name}} ({{tag}})"
   },
+  "notFound": {
+    "title": "This page does not exist",
+    "detail": "The address is wrong, or the page has moved.",
+    "toDashboard": "Go to the dashboard"
+  },
   "sidebar": {
     "sectionsLabel": "Sections",
     "openMenu": "Open menu",

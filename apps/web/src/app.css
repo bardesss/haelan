@@ -936,6 +936,7 @@ button.day-foods-line:focus-visible { outline: 2px solid var(--focus); outline-o
 h2.label { margin: 0; }
 .value { font-size: var(--font-size-xl); font-weight: var(--weight-bold); letter-spacing: -.02em; margin-top: var(--space-1); }
 .basis { font-size: var(--font-size-xs); color: var(--text-muted); margin-top: var(--space-1); line-height: var(--leading-tight); }
+.not-found-detail { margin: 0; }
 .empty { color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--leading-normal); padding: var(--space-4) 0 var(--space-1); }
 .empty small { color: var(--text-faint); }
 

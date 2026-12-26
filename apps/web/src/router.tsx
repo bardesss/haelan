@@ -86,6 +86,15 @@ export function withQuery(path: string, patch: Record<string, string | null>): s
 
 const listeners = new Set<() => void>()
 
+let ours = false
+// At load, so it runs before the listeners React adds and they read the new answer.
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { ours = false })
+
+/** Whether the app made the last move itself, rather than the reader with Back or Forward. */
+export function lastMoveWasOurs(): boolean {
+  return ours
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   window.addEventListener('popstate', listener)
@@ -101,6 +110,7 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
   const target = withBase(to)
   if (options.replace === true) window.history.replaceState(null, '', target)
   else window.history.pushState(null, '', target)
+  ours = true
   for (const listener of listeners) listener()
 }
 
