@@ -244,7 +244,7 @@ export function useSetPanelChoice(): UseMutationResult<{ visible: boolean | null
     onSuccess: (_answer, { sourceId, visible }) => {
       if (personId === undefined) return
       void queryClient.invalidateQueries({ queryKey: statusKey(personId) })
-      refreshSource(queryClient, personId, sourceId, { panelChoice: visible }, true)
+      refreshSource(queryClient, personId, sourceId, { panelChoice: visible })
     },
   })
 }

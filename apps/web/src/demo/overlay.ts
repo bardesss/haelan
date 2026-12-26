@@ -1,4 +1,4 @@
-import { groupSources } from '@haelan/core/source-groups'
+import { groupSources, homeKeyOf } from '@haelan/core/source-groups'
 import { shownByDefault } from '@haelan/core/status-panel'
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { ApiError } from '../api/apiError.js'
@@ -74,9 +74,15 @@ export interface Overlay {
   // sourceId -> taken out of its group (true) or put back (false) in this session, over what the
   // capture already says about it.
   ungrouped: Map<string, boolean>
-  // The groups as last read, each a list of source ids: a panel choice names one source and holds for
-  // its whole group, and a write never sees the captured list.
-  sourceGroups: string[][]
+  // The rows this session joined, from one group's key to the other's, and the key of the group each
+  // source was in by itself when the list was last read.
+  joins: Map<string, string>
+  homes: Map<string, string>
+  // The groups as last read: a write names one source and holds for its whole group, and never sees
+  // the captured list.
+  sourceGroups: SourceGroupWithActivity[]
+  // The captured list itself, to put the groups together again for a reader that comes before the list does.
+  recordedSources: unknown
   // The order of the sources as this session last moved it, or null while it has not. The figures do
   // not follow: the capture holds the merge the recorded order made, and no other.
   sourceOrder: string[] | null
@@ -108,7 +114,10 @@ export function createOverlay(): Overlay {
     aliases: new Map(),
     panelChoices: new Map(),
     ungrouped: new Map(),
+    joins: new Map(),
+    homes: new Map(),
     sourceGroups: [],
+    recordedSources: null,
     sourceOrder: null,
     recordedOrder: null,
     sessions: new Map(),
@@ -128,6 +137,7 @@ const SOURCES_LIST = /^\/api\/v1\/p\/[^/]+\/sources$/
 const SOURCE_ALIAS = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/alias$/
 const SOURCE_PANEL = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/(?:group-)?panel$/
 const SOURCE_PRIORITY = /^\/api\/v1\/p\/[^/]+\/source-priority$/
+const SOURCE_JOINED = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/joined$/
 const SOURCE_UNGROUPED = /^\/api\/v1\/p\/[^/]+\/sources\/([^/]+)\/ungrouped$/
 // Flat, with no personId segment: apps/server/src/routes/status.ts's own doc comment on
 // /api/status says why - it answers for the caller's own person off the session, the same as
@@ -209,6 +219,8 @@ export function writeThrough(method: string, url: string, payload: unknown, over
   if (method === 'PUT' && (match = path.match(SOURCE_PANEL))) return setPanelChoice(match[1]!, payload, overlay)
   if (method === 'DELETE' && (match = path.match(SOURCE_PANEL))) return clearPanelChoice(match[1]!, overlay)
   if (method === 'PUT' && SOURCE_PRIORITY.test(path)) return setOrder(payload, overlay)
+  if (method === 'PUT' && (match = path.match(SOURCE_JOINED))) return joinSources(match[1]!, (payload as { with: string }).with, overlay)
+  if (method === 'DELETE' && (match = path.match(SOURCE_JOINED))) return unjoinSource(match[1]!, overlay)
   if (method === 'PUT' && (match = path.match(SOURCE_UNGROUPED))) return setUngrouped(match[1]!, true, overlay)
   if (method === 'DELETE' && (match = path.match(SOURCE_UNGROUPED))) return setUngrouped(match[1]!, false, overlay)
   if (method === 'POST' && QUICK_LOG.test(path)) return quickLog(payload, overlay)
@@ -1003,8 +1015,6 @@ function clearSourceAlias(sourceId: string, overlay: Overlay): { name: string } 
 
 function composeSources(body: unknown, overlay: Overlay): unknown {
   const captured = (body as { groups?: SourceGroupWithActivity[] }).groups
-  if (overlay.sourceGroups.length === 0) overlay.sourceGroups = (captured ?? []).map((group) => group.sourceIds)
-  if (overlay.aliases.size === 0 && overlay.panelChoices.size === 0 && overlay.ungrouped.size === 0) return body
   const items = (body as { items: Record<string, unknown>[] }).items.map((item) => {
     // The real wire field is `id` (useSourceNames.ts's NamedSource); read `sourceId` too, the
     // name this task's own fixture uses for the same row, for the reason removeSeriesPoints
@@ -1028,9 +1038,12 @@ function composeSources(body: unknown, overlay: Overlay): unknown {
     return result
   })
   if (captured === undefined) return { items }
+  overlay.recordedSources = body
   const groups = regroup(items as unknown as NamedSourceWithActivity[], captured, overlay)
-  overlay.sourceGroups = groups.map((group) => group.sourceIds)
-  return { items, groups }
+  overlay.sourceGroups = groups
+  // Nothing was written, so this is what was recorded; the groups are only remembered for the writes.
+  const untouched = overlay.aliases.size + overlay.panelChoices.size + overlay.ungrouped.size + overlay.joins.size === 0 && overlay.sourceOrder === null
+  return untouched ? body : { items, groups }
 }
 
 function composeOrder(recorded: PriorityBody, overlay: Overlay): PriorityBody {
@@ -1044,6 +1057,27 @@ function setOrder(payload: unknown, overlay: Overlay): PriorityBody {
   const { sourceIds } = payload as { sourceIds: string[] }
   overlay.sourceOrder = sourceIds.length === 0 ? null : sourceIds
   return composeOrder(overlay.recordedOrder ?? { configured: false, order: [] }, overlay)
+}
+
+/** The server's join, over the rows as last read: also here the row that takes the other in keeps its place. */
+function joinSources(sourceId: string, joinedId: string, overlay: Overlay): { joined: boolean } {
+  const row = overlay.sourceGroups.find((group) => group.sourceIds.includes(sourceId))
+  const other = overlay.sourceGroups.find((group) => group.sourceIds.includes(joinedId))
+  if (row === undefined || other === undefined || row === other) return { joined: false }
+  const order = overlay.sourceOrder ?? overlay.sourceGroups.flatMap((group) => group.sourceIds)
+  if (order.indexOf(other.sourceIds[0]!) < order.indexOf(row.sourceIds[0]!)) {
+    const next = order.filter((id) => !other.sourceIds.includes(id))
+    next.splice(next.indexOf(row.sourceIds.at(-1)!) + 1, 0, ...other.sourceIds)
+    overlay.sourceOrder = next
+  }
+  for (const [key, into] of overlay.joins) if (into === other.key) overlay.joins.set(key, row.key)
+  overlay.joins.set(other.key, row.key)
+  return { joined: true }
+}
+
+function unjoinSource(sourceId: string, overlay: Overlay): { joined: boolean } {
+  overlay.joins.delete(overlay.homes.get(sourceId) ?? '')
+  return { joined: false }
 }
 
 function setUngrouped(sourceId: string, ungrouped: boolean, overlay: Overlay): { ungrouped: boolean } {
@@ -1065,21 +1099,30 @@ function regroup(
     if (out) takenOut.add(sourceId)
     else takenOut.delete(sourceId)
   }
+  overlay.homes = new Map(items.map((item) => [item.id, homeKeyOf(item, takenOut)]))
   const sources = items.map((item) => ({ ...item, firstSeenDate: new Date(item.createdAtMs).toISOString().slice(0, 10) }))
-  return groupSources(sources, overlay.sourceOrder ?? captured.flatMap((group) => group.sourceIds), takenOut).map((group) => {
-    const members = group.sourceIds.map((id) => byId.get(id)!)
-    const latest = members.reduce((best, one) => ((one.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? one : best))
-    const same = captured.find((one) => [...one.sourceIds].sort().join() === [...group.sourceIds].sort().join())
+  return groupSources(sources, overlay.sourceOrder ?? captured.flatMap((group) => group.sourceIds), {
+    takenOut, joins: overlay.joins, names: new Map(),
+  }).map((group) => {
+    const standing = (sourceIds: readonly string[]) => {
+      const members = sourceIds.map((id) => byId.get(id)!)
+      const latest = members.reduce((best, one) => ((one.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? one : best))
+      const same = captured.find((one) => [...one.sourceIds].sort().join() === [...sourceIds].sort().join())
+      return {
+        lastReportedDate: latest.lastReportedDate,
+        status: latest.status,
+        reportingNow: members.some((one) => one.reportingNow),
+        reportingDates: same?.reportingDates ?? Math.max(...members.map((one) => one.reportingDates)),
+      }
+    }
+    const members = group.ownIds.map((id) => byId.get(id)!)
     const today = new Date(DEMO_CLOCK_MS).toISOString().slice(0, 10)
     return {
       ...group,
-      lastReportedDate: latest.lastReportedDate,
-      status: latest.status,
-      reportingNow: members.some((one) => one.reportingNow),
-      reportingDates: same?.reportingDates ?? Math.max(...members.map((one) => one.reportingDates)),
+      ...standing(group.sourceIds),
+      joined: group.joined.map((part) => ({ ...part, ...standing(part.sourceIds) })),
       panelChoice: members.every((one) => (one.panelChoice ?? null) === null) ? null
         : members.some((one) => one.panelChoice ?? shownByDefault(one.lastReportedDate, today)),
-      nameSourceId: members.find((one) => one.alias !== null)?.id ?? latest.id,
     }
   })
 }
@@ -1101,10 +1144,10 @@ function clearPanelChoice(sourceId: string, overlay: Overlay): { visible: null }
 
 /** The sources a choice for this one holds for, by the list as it was last read. */
 function groupOf(sourceId: string, overlay: Overlay): string[] {
-  return overlay.sourceGroups.find((ids) => ids.includes(sourceId)) ?? [sourceId]
+  return overlay.sourceGroups.find((group) => group.sourceIds.includes(sourceId))?.ownIds ?? [sourceId]
 }
 
-interface OverlayStatusDevice { sourceId: string, choice: boolean | null, stale?: boolean, [key: string]: unknown }
+interface OverlayStatusDevice { sourceId: string, choice: boolean | null, stale?: boolean, lastReportedDate?: string | null, [key: string]: unknown }
 interface OverlayStatusConnection { problem: string | null, devices: OverlayStatusDevice[], [key: string]: unknown }
 interface OverlayStatusPanel {
   connections: OverlayStatusConnection[]
@@ -1136,17 +1179,35 @@ interface OverlayStatusPanel {
  * itself carried, so a choice reversed later (hide, then show again) needs nothing undone here -
  * the next read starts over from the same source of truth every other read does.
  *
+ * Two devices this session joined are one line, as on the server: under the connection that brought
+ * the last day in, called what the row is called, and quiet only when both are.
+ *
  * Every device field this does not rewrite is carried as captured, which is how a stale device's
  * `metrics` (what it stopped sending, listed under its row in the panel) reaches the demo: the
  * capture records the real server's answer, and the clone keeps it.
  */
 function composeStatusPanel(body: unknown, overlay: Overlay): unknown {
-  if (overlay.panelChoices.size === 0) return body
+  if (overlay.panelChoices.size === 0 && overlay.joins.size === 0) return body
+  // After a join the panel and the list are asked for together, and the panel can be the first.
+  if (overlay.recordedSources !== null) composeSources(overlay.recordedSources, overlay)
   const clone = structuredClone(body) as OverlayStatusPanel
+  for (const group of overlay.sourceGroups.filter((one) => one.joined.length > 0)) {
+    const lines = clone.connections.flatMap((connection) => connection.devices)
+      .filter((device) => group.sourceIds.includes(device.sourceId))
+    if (lines.length === 0) continue
+    const latest = lines.reduce((best, one) => ((one.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? one : best))
+    for (const connection of clone.connections) {
+      connection.devices = connection.devices.filter((device) => device === latest || !lines.includes(device))
+    }
+    latest.name = group.name
+    latest.defaultName = group.alias === null ? group.defaultName : null
+    latest.stale = lines.every((line) => line.stale === true)
+    if (!latest.stale) latest.metrics = []
+  }
   let hiddenDelta = 0
   for (const connection of clone.connections) {
     connection.devices = connection.devices.filter((device) => {
-      const choice = overlay.panelChoices.get(device.sourceId)
+      const choice = overlay.panelChoices.get(groupOf(device.sourceId, overlay)[0]!)
       if (choice === undefined) return true
       device.choice = choice
       if (choice === false) { hiddenDelta += 1; return false }

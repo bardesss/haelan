@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, daysBehindTrend, INSIGHT_MIN_COVERAGE, readHrvDeviation, requireDate } from '@haelan/core'
+import { BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, daysBehindTrend, deviceSourceId, INSIGHT_MIN_COVERAGE, readHrvDeviation, requireDate } from '@haelan/core'
 import type { DailyPoint, SeriesResult } from '@haelan/core'
 import { notModified, stampEtag } from '../../api/etag.ts'
 import type { Stamp } from '../../api/etag.ts'
@@ -94,7 +94,10 @@ function baselineContributingPoints(points: readonly DailyPoint[], metric: strin
  * Takes every window the answer drew on rather than one folded stamp: see stampEtag for why the
  * folding cannot be a sum.
  */
-function sendStamped(reply: FastifyReply, request: FastifyRequest, body: unknown, windows: readonly Stamp[]) {
+function sendStamped(reply: FastifyReply, request: FastifyRequest, body: unknown, windows: readonly Stamp[], source?: string) {
+  // Which of a device's sources a day comes from follows the order and the joins, and neither
+  // touches a row, so no stamp would move with them.
+  if (source !== undefined && deviceSourceId(source) !== null) return sendHashed(reply, request, body)
   const etag = stampEtag(windows)
   reply.header('etag', etag)
   if (notModified(request, etag)) return reply.code(304).send()
@@ -137,7 +140,7 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     // R2's keying means the ETag has to account for every metric asked for, not just the first:
     // a client that added a metric to the same range must not be handed the stale ETag. Each
     // metric folds in as its own pair, so one metric's loss cannot cancel another's gain.
-    return sendStamped(reply, request, body, stamps)
+    return sendStamped(reply, request, body, stamps, source)
   })
 
   // Wrapped, for the reason R2 keys /series by metric even for one: a response whose top level
@@ -175,7 +178,7 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     const { from, to } = baselineWindow(on, windowDays)
     const { points } = personQuery.series({ metric, agg, from, to, source })
     const contributing = baselineContributingPoints(points, metric)
-    return sendStamped(reply, request, { baseline, filledDays: filledCountOf(contributing) }, [stampOf(points)])
+    return sendStamped(reply, request, { baseline, filledDays: filledCountOf(contributing) }, [stampOf(points)], source)
   })
 
   // HRV deviation (spec 2026-10-08): the rolling week against its own band for each day in the
@@ -238,7 +241,7 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
       currentFilledDays: filledCountOf(currentWindow.points),
       previousFilledDays: filledCountOf(previousWindow.points),
     }
-    return sendStamped(reply, request, body, [stampOf(currentWindow.points), stampOf(previousWindow.points)])
+    return sendStamped(reply, request, body, [stampOf(currentWindow.points), stampOf(previousWindow.points)], source)
   })
 
   // Weight and body fat answer the Weight page's line: smoothed by the days between readings (10), from

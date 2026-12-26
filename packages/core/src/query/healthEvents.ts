@@ -3,6 +3,8 @@ import type { DbOrTx } from '../db/open.ts'
 import { metricDictionary, observations, overrides, people, SAMPLE_AGG_REFS, samples, sources } from '../db/schema/index.ts'
 import { applyToSamples } from '../derive/overrides.ts'
 import type { SampleLike } from '../derive/rollup.ts'
+import { ofHighest, ofSource } from './sourceFilter.ts'
+import type { SourceFilter } from './sourceFilter.ts'
 
 /**
  * What the Health overview may list from `observations`: ECG results and irregular rhythm alerts.
@@ -40,7 +42,7 @@ export interface HealthEvent {
  * together. The day comes before the instant because a list shows and groups by it: after travel
  * west a later event can fall on an earlier local day, which would split a month in two.
  */
-export function readHealthEvents(db: DbOrTx, input: { personId: string, from: string, to: string, sourceId?: string }): HealthEvent[] {
+export function readHealthEvents(db: DbOrTx, input: { personId: string, from: string, to: string, sourceId?: SourceFilter }): HealthEvent[] {
   const rows = db.select({
     id: observations.id,
     kind: observations.kind,
@@ -69,15 +71,18 @@ export function readHealthEvents(db: DbOrTx, input: { personId: string, from: st
       inArray(observations.kind, Object.keys(KINDS)),
       gte(observations.localDate, input.from),
       lte(observations.localDate, input.to),
-      input.sourceId === undefined ? undefined : eq(observations.sourceId, input.sourceId),
+      ofSource(observations.sourceId, input.sourceId),
     ))
     .orderBy(desc(observations.localDate), desc(observations.startedAtMs), asc(observations.id))
     .all()
   if (rows.length === 0) return []
+  // A device two routes report has its events twice.
+  const listed = typeof input.sourceId === 'object'
+    ? ofHighest(rows, input.sourceId, (row) => row.sourceId, (row) => `${row.localDate} ${row.kind}`) : rows
 
   const corrections = db.select().from(overrides)
     .where(and(eq(overrides.personId, input.personId), eq(overrides.scope, 'sample'))).all()
-  return rows.map(({ kind, sourceId, rate, ...event }) => {
+  return listed.map(({ kind, sourceId, rate, ...event }) => {
     const sample: SampleLike = {
       sourceId, metric: ECG_RATE, utcMs: event.startedAtMs, tzOffsetMinutes: event.startedAtOffsetMinutes, agg: 'raw', value: rate, n: 1,
     }

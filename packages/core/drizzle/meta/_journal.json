@@ -281,6 +281,13 @@
       "when": 1798277669179,
       "tag": "0039_illegal_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798280101284,
+      "tag": "0040_remarkable_dazzler",
+      "breakpoints": true
     }
   ]
 }

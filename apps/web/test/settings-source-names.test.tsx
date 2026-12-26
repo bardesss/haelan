@@ -54,9 +54,10 @@ const groupOf = (members: NamedSourceWithActivity[], over: Partial<SourceGroupWi
   const chosen = members.filter((s) => s.panelChoice !== null)
   return {
     key: `group ${members[0]!.id}`, name: named?.alias ?? members[0]!.name, alias: named?.alias ?? null,
-    defaultName: members[0]!.defaultName ?? null, sourceIds: members.map((s) => s.id), returnsTo: null,
+    defaultName: members[0]!.defaultName ?? null, sourceIds: members.map((s) => s.id), ownIds: members.map((s) => s.id),
+    joined: [], returnsTo: null,
     reportingDates: latest.reportingDates, lastReportedDate: latest.lastReportedDate, status: latest.status,
-    reportingNow: members.some((s) => s.reportingNow), nameSourceId: (named ?? latest).id,
+    reportingNow: members.some((s) => s.reportingNow),
     panelChoice: chosen.length === 0 ? null : chosen.some((s) => s.panelChoice), ...over,
   }
 }
@@ -75,7 +76,18 @@ function mount(items: NamedSourceWithActivity[], options: {
 } = {}): Sent[] {
   let sources = items
   let takenOut: string[] = []
-  const listing = () => ({ items: sources, groups: (options.groups ?? alone)(sources, takenOut) })
+  let joined: { into: string, from: string } | null = null
+  const listing = () => {
+    const groups = (options.groups ?? alone)(sources, takenOut)
+    if (joined === null) return { items: sources, groups }
+    const into = groups.find((one) => one.sourceIds.includes(joined!.into))!
+    const from = groups.find((one) => one.sourceIds.includes(joined!.from))!
+    return {
+      items: sources,
+      groups: groups.filter((one) => one !== from).map((one) => (one === into
+        ? { ...into, sourceIds: [...into.sourceIds, ...from.sourceIds], joined: [from] } : one)),
+    }
+  }
   let priority = options.order === 'fails' ? null : options.order ?? orderOf(items.map((s) => s.id))
   const sent: Sent[] = []
   const json = (status: number, payload: unknown) =>
@@ -98,15 +110,22 @@ function mount(items: NamedSourceWithActivity[], options: {
       return json(200, priority)
     }
     const id = /\/sources\/([^/]+)\//.exec(path)![1]
+    if (path.endsWith('/joined')) {
+      joined = method === 'DELETE' ? null : { into: id!, from: body!['with'] as string }
+      return json(200, { joined: method === 'PUT' })
+    }
     if (path.endsWith('/ungrouped')) {
       takenOut = method === 'DELETE' ? takenOut.filter((one) => one !== id) : [...takenOut, id!]
       return json(200, { ungrouped: method === 'PUT' })
     }
+    // A name is of the row: written to its first source here, and cleared from the one that has it.
+    const row = listing().groups.find((group) => group.sourceIds.includes(id!))!
+    const carrier = row.ownIds.find((one) => sources.find((s) => s.id === one)!.alias !== null) ?? id
     const change = path.endsWith('/group-panel')
       ? { panelChoice: method === 'DELETE' ? null : body!['visible'] as boolean }
       : { alias: method === 'DELETE' ? null : body!['alias'] as string }
     const changed = path.endsWith('/group-panel')
-      ? listing().groups.find((group) => group.sourceIds.includes(id!))!.sourceIds : [id]
+      ? row.ownIds : [carrier]
     sources = sources.map((s) => (changed.includes(s.id) ? { ...s, ...change } : s))
     return json(200, {})
   })
@@ -575,7 +594,7 @@ describe('a device of several sources', () => {
     expect(open('W1').textContent).not.toContain('Put back')
   })
 
-  it('writes its name to the source the server says, and shows the other name once that is cleared', async () => {
+  it('shows the other name once the one it had is cleared', async () => {
     const named = all.map((s) => (s.id === 'W2' ? { ...s, alias: 'My watch', name: 'My watch' }
       : s.id === 'W3' ? { ...s, alias: 'Old watch', name: 'Old watch' } : s))
     const sent = grouped({}, named)
@@ -583,7 +602,7 @@ describe('a device of several sources', () => {
     type(field(opened), '')
     press(opened, 'Save')
     await settle()
-    expect(sent).toEqual([{ method: 'DELETE', path: '/api/v1/p/p1/sources/W2/alias', body: undefined }])
+    expect(sent).toEqual([{ method: 'DELETE', path: '/api/v1/p/p1/sources/W1/alias', body: undefined }])
     expect(names()).toEqual(['Phone', 'Old watch', 'Scale'])
   })
 
@@ -603,5 +622,96 @@ describe('a device of several sources', () => {
     expect(names()).toEqual(['Phone', 'Pixel Watch 4', 'Scale'])
     expect(places()).toEqual([undefined, undefined, undefined])
     expect(container.textContent).not.toContain(NOTICE)
+  })
+})
+
+describe('joining two rows', () => {
+  const picker = (scope: HTMLElement) => scope.querySelector<HTMLSelectElement>('.source-join select')
+  const pick = (scope: HTMLElement, label: string): void => {
+    const select = picker(scope)!
+    const option = [...select.options].find((one) => one.textContent === label)!
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!.call(select, option.value)
+    act(() => { select.dispatchEvent(new Event('change', { bubbles: true })) })
+  }
+  const lines = (scope: HTMLElement) => [...scope.querySelectorAll<HTMLElement>('.source-member')]
+  const three = () => [src('Phone'), src('Watch'), src('Scale')]
+
+  it('offers every other row, by its name, and sends nothing before one is picked', async () => {
+    const sent = mount(three())
+    const opened = open('Watch')
+    const start = press(opened, 'Merge with…')
+    expect(start.getAttribute('aria-label')).toBe('Merge with another row: Watch')
+    expect([...picker(opened)!.options].map((one) => one.textContent)).toEqual(['Pick a row', 'Phone', 'Scale'])
+    expect(document.activeElement).toBe(picker(opened))
+    expect(button(opened, 'Merge')!.getAttribute('aria-disabled')).toBe('true')
+    press(opened, 'Merge')
+    await settle()
+    expect(sent).toEqual([])
+  })
+
+  it('puts the focus back on its button on Cancel', () => {
+    mount(three())
+    const opened = open('Watch')
+    press(opened, 'Merge with…')
+    press(opened.querySelector<HTMLElement>('.source-join')!, 'Cancel')
+    expect(picker(opened)).toBeNull()
+    expect(document.activeElement).toBe(button(opened, 'Merge with…'))
+  })
+
+  it('keeps the name of the row it was opened in, says so, and puts the focus on it', async () => {
+    const sent = mount(three())
+    const opened = open('Watch')
+    press(opened, 'Merge with…')
+    pick(opened, 'Phone')
+    press(opened, 'Merge')
+    await settle()
+    expect(sent).toEqual([{ method: 'PUT', path: '/api/v1/p/p1/sources/Watch/joined', body: { with: 'Phone' } }])
+    expect(names()).toEqual(['Watch', 'Scale'])
+    expect(said()).toBe('Phone is now part of Watch')
+    expect(document.activeElement).toBe(row('Watch').querySelector('.setting-row-head'))
+    expect(picker(row('Watch'))).toBeNull()
+  })
+
+  it('shows what was joined as one line with a way back, and none for a source that has nothing to leave', async () => {
+    const sent = mount(three())
+    const opened = open('Watch')
+    press(opened, 'Merge with…')
+    pick(opened, 'Phone')
+    press(opened, 'Merge')
+    await settle()
+    expect(lines(row('Watch')).map((line) => [line.querySelector('.source-member-name')!.textContent, button(line, 'Take out') !== undefined]))
+      .toEqual([['Watch', false], ['Phone', true]])
+    expect(lines(row('Watch'))[1]!.textContent).toContain('Merged by hand')
+    press(lines(row('Watch'))[1]!, 'Take out')
+    await settle()
+    expect(sent.at(-1)).toEqual({ method: 'DELETE', path: '/api/v1/p/p1/sources/Phone/joined', body: undefined })
+    expect(names()).toEqual(['Phone', 'Watch', 'Scale'])
+    expect(document.activeElement).toBe(row('Watch').querySelector('.setting-row-head'))
+  })
+
+  it('keeps the form and what was picked when it was not saved', async () => {
+    mount(three(), { refuse: { status: 500, message: 'no' } })
+    const opened = open('Watch')
+    press(opened, 'Merge with…')
+    pick(opened, 'Phone')
+    press(opened, 'Merge')
+    await settle()
+    expect(errors()).toEqual(['That did not save. Try again.'])
+    expect(picker(opened)!.selectedOptions[0]!.textContent).toBe('Phone')
+  })
+
+  it('is not offered to somebody with one row', () => {
+    mount([src('Watch')])
+    expect(button(open('Watch'), 'Merge with…')).toBeUndefined()
+  })
+
+  it.each([
+    ['given to the device', { alias: 'My watch', name: 'My watch', deviceName: 'My watch' }],
+    // From before a name was the device's: one source still has it.
+    ['given to one of them', { alias: 'My watch', name: 'My watch' }],
+  ])('calls the sources of a named device by their own names, %s', (_, named) => {
+    const items = [src('W1', named), src('W2', 'deviceName' in named ? named : { name: 'Provider W2' })]
+    mount(items, { groups: (all) => [groupOf(all, { name: 'My watch', alias: 'My watch' })] })
+    expect(lines(open('My watch')).map((line) => line.querySelector('.source-member-name')!.textContent)).toEqual(['Provider W1', 'Provider W2'])
   })
 })

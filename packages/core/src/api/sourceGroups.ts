@@ -10,7 +10,7 @@ import type { DefaultName } from './sourceNames.ts'
  *
  * Pure and free of the database, so the server and the public demo share the one rule. That seven
  * names are one watch is a guess from the names alone; the remedy for a wrong one is taking the
- * source out (store/sourceGroups.ts), which is what `takenOut` is.
+ * source out, and for two rows that are one device joining them (store/sourceGroups.ts).
  */
 
 type Kind = 'device' | 'app' | 'manual'
@@ -59,9 +59,49 @@ function identityOf(source: { displayName: string, kind: Kind }): Identity {
   return device(displayName)
 }
 
-/** Opaque: equal for two sources that are one device or app, and nothing to read out of. */
+/**
+ * Opaque: equal for two sources that are one device or app, and nothing to read out of.
+ *
+ * Stored with the names and the joins a person made, so a rule that gives a device another key also
+ * has to move those.
+ */
 export function groupKeyOf(source: { displayName: string, kind: Kind }): string {
   return identityOf(source).key
+}
+
+/** The key of a source on a row of its own. */
+export const aloneKey = (id: string): string => `source:${id}`
+
+const DEVICE = 'device:'
+
+/**
+ * The `source` of a request for a whole device or app, named by any of its sources. A figure then
+ * comes per day from the highest one that has it. A bare source id still asks for that source alone.
+ */
+export const deviceSource = (sourceId: string): string => `${DEVICE}${sourceId}`
+
+/** The source that names the device in `source`, or null when it asks for no device. */
+export const deviceSourceId = (source: string): string | null => (source.startsWith(DEVICE) ? source.slice(DEVICE.length) : null)
+
+/** What a person decided about their groups, as stored. Joins go from one group key to another that is not itself joined. */
+export interface GroupDecisions {
+  takenOut: ReadonlySet<string>
+  joins: ReadonlyMap<string, string>
+  names: ReadonlyMap<string, string>
+}
+
+export const NO_DECISIONS: GroupDecisions = { takenOut: new Set(), joins: new Map(), names: new Map() }
+
+/** The group a source is in before any join. */
+export function homeKeyOf(source: { id: string, displayName: string, kind: Kind }, takenOut: ReadonlySet<string>): string {
+  // A source without a name says nothing about what it is, so it is like no other.
+  return takenOut.has(source.id) || source.displayName === '' ? aloneKey(source.id) : groupKeyOf(source)
+}
+
+/** The group a source is shown in. */
+export function rowKeyOf(source: { id: string, displayName: string, kind: Kind }, decisions: GroupDecisions): string {
+  const home = homeKeyOf(source, decisions.takenOut)
+  return decisions.joins.get(home) ?? home
 }
 
 export interface GroupableSource {
@@ -84,55 +124,78 @@ export interface SourceGroup extends GroupName {
   key: string
   /** Highest first. */
   sourceIds: string[]
+  /** Those of them that are not here because of a join: the row's own. */
+  ownIds: string[]
+  /** The rows joined into this one by hand, highest first, each as it is by itself. */
+  joined: (GroupName & { sourceIds: string[] })[]
   /** Set for a source that was taken out while its group still has another one. */
   returnsTo: GroupName | null
 }
 
-interface Gathered { key: string, members: GroupableSource[], standIn: GroupableSource, home: string | null }
+interface Part { members: GroupableSource[], standIn: GroupableSource }
 
 /**
  * One person's sources in groups, each at the place of its highest source.
  *
- * A group is called by the name given to its highest source that has one. Without one it is named by
- * the rules a source is (defaultNamesOf), over one stand-in per group: that is what tells the typed-in
- * readings of a phone from its measured ones, and two devices of one name by when they were first seen.
+ * A group is called by the name given to it, else by the name given to its highest source that has
+ * one. Without either it is named by the rules a source is (defaultNamesOf), over one stand-in per
+ * group: that is what tells the typed-in readings of a phone from its measured ones, and two devices
+ * of one name by when they were first seen. One that another was joined into keeps its own name.
  */
 export function groupSources(
-  sources: readonly GroupableSource[], order: readonly string[], takenOut: ReadonlySet<string>,
+  sources: readonly GroupableSource[], order: readonly string[], decisions: GroupDecisions,
 ): SourceGroup[] {
   const place = new Map(order.map((id, at) => [id, at]))
   const placeOf = (source: GroupableSource): number => place.get(source.id) ?? order.length
   // Stable, so sources the order does not name keep the order they came in.
   const sorted = [...sources].sort((a, b) => placeOf(a) - placeOf(b))
 
-  const byKey = new Map<string, GroupableSource[]>()
+  const byHome = new Map<string, GroupableSource[]>()
   for (const source of sorted) {
-    // A source without a name says nothing about what it is, so it is like no other.
-    const home = source.displayName === '' ? `source:${source.id}` : groupKeyOf(source)
-    const key = takenOut.has(source.id) ? `source:${source.id}` : home
-    byKey.set(key, [...byKey.get(key) ?? [], source])
+    const home = homeKeyOf(source, decisions.takenOut)
+    byHome.set(home, [...byHome.get(home) ?? [], source])
+  }
+  const parts = new Map([...byHome].map(([home, members]): [string, Part] =>
+    [home, { members, standIn: standInFor(members, decisions.takenOut.has(members[0]!.id)) }]))
+  const defaults = defaultNamesOf([...parts.values()].map((part) => part.standIn))
+  const nameOf = (home: string, given = decisions.names.get(home)): GroupName => {
+    const { standIn } = parts.get(home)!
+    const alias = given ?? standIn.alias
+    const defaultName = defaults.get(standIn.id) ?? null
+    return {
+      name: alias ?? (defaultName !== null ? englishDefaultName(defaultName) : standIn.displayName || standIn.id),
+      alias,
+      defaultName,
+    }
   }
 
-  const gathered = [...byKey].map(([key, members]): Gathered => {
-    const first = members[0]!
-    const out = takenOut.has(first.id)
-    return { key, members, standIn: standInFor(members, out), home: out ? groupKeyOf(first) : null }
+  // In the order of each row's highest source, since `parts` is.
+  const rows = new Map<string, string[]>()
+  for (const home of parts.keys()) {
+    const key = decisions.joins.get(home) ?? home
+    rows.set(key, [...rows.get(key) ?? [], home])
+  }
+  const own = new Map([...rows].map(([key, homes]) => {
+    // A device whose last source is gone can still have others joined into it: the highest stands in.
+    const home = homes.includes(key) ? key : homes[0]!
+    return [key, { home, name: nameOf(home, decisions.names.get(key) ?? decisions.names.get(home)) }]
+  }))
+  return [...rows].map(([key, homes]) => {
+    const { home, name } = own.get(key)!
+    const ids = (of: string): string[] => parts.get(of)!.members.map((source) => source.id)
+    const all = new Set(homes.flatMap(ids))
+    const [first] = parts.get(home)!.members
+    const natural = decisions.takenOut.has(first!.id) && first!.displayName !== '' ? groupKeyOf(first!) : null
+    const back = natural === null || homes.length > 1 ? null : decisions.joins.get(natural) ?? natural
+    return {
+      key,
+      ...name,
+      sourceIds: sorted.filter((source) => all.has(source.id)).map((source) => source.id),
+      ownIds: ids(home),
+      joined: homes.filter((one) => one !== home).map((one) => ({ ...nameOf(one), sourceIds: ids(one) })),
+      returnsTo: back === null || back === key ? null : own.get(back)?.name ?? null,
+    }
   })
-  const defaults = defaultNamesOf(gathered.map((group) => group.standIn))
-  const named = new Map(gathered.map(({ key, standIn }): [string, GroupName] => {
-    const defaultName = defaults.get(standIn.id) ?? null
-    return [key, {
-      name: standIn.alias ?? (defaultName !== null ? englishDefaultName(defaultName) : standIn.displayName || standIn.id),
-      alias: standIn.alias,
-      defaultName,
-    }]
-  }))
-  return gathered.map(({ key, members, home }) => ({
-    key,
-    ...named.get(key)!,
-    sourceIds: members.map((source) => source.id),
-    returnsTo: home === null ? null : named.get(home) ?? null,
-  }))
 }
 
 function standInFor(members: readonly GroupableSource[], takenOut: boolean): GroupableSource {

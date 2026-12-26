@@ -166,3 +166,23 @@ export const sourceUngrouped = sqliteTable('source_ungrouped', {
   sourceId: text('source_id').notNull().references(() => sources.id),
   updatedAtMs: integer('updated_at_ms').notNull(),
 }, (t) => [primaryKey({ columns: [t.personId, t.sourceId] })])
+
+// Per person, the groups they joined into another one, by group key (api/sourceGroups.ts). A key and
+// not a source, so that the next code of a phone is in the same row as the last. `into_key` is always
+// a group that is itself not joined into another: a chain is never written.
+export const sourceGroupJoins = sqliteTable('source_group_joins', {
+  personId: text('person_id').notNull().references(() => people.id),
+  key: text('key').notNull(),
+  intoKey: text('into_key').notNull(),
+  updatedAtMs: integer('updated_at_ms').notNull(),
+}, (t) => [primaryKey({ columns: [t.personId, t.key] })])
+
+// Per person, the name of a device or app, by group key, so that it does not leave with one source.
+// No unique index: the name of a row that is joined into another stays, for when that is undone.
+// SourceGroupStore.setName refuses a name that another row shows.
+export const sourceGroupNames = sqliteTable('source_group_names', {
+  personId: text('person_id').notNull().references(() => people.id),
+  key: text('key').notNull(),
+  name: text('name').notNull(),
+  updatedAtMs: integer('updated_at_ms').notNull(),
+}, (t) => [primaryKey({ columns: [t.personId, t.key] })])

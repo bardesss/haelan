@@ -50,14 +50,14 @@ const CONTROLS: PageControlsState = {
   setTab: () => {}, setAnchor: () => {}, step: () => {}, setSource: () => {},
 }
 
-function mount(node: ReactNode, sources: NamedSource[]): void {
+function mount(node: ReactNode, sources: NamedSource[], groups?: unknown[]): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   client.setQueryData(syncStatusKey(PERSON.personId), {
     running: false, lastFinishedAtMs: null,
     rebuild: { quarantined: false, droppedPages: 0, lastError: null, drops: [] },
   })
-  client.setQueryData(sourceNamesKey(PERSON.personId), { items: sources })
+  client.setQueryData(sourceNamesKey(PERSON.personId), { items: sources, groups })
   act(() => {
     root?.render(
       <QueryClientProvider client={client}>
@@ -96,6 +96,13 @@ describe('the source picker', () => {
       [],
     )
     expect(optionLabels()).toEqual(['All sources', '12e34bba19af18604590e870380d9c6e'])
+  })
+
+  it('calls a whole device by the name of the device, and one of its sources by its own', () => {
+    const sources = [named('a', 'Pixel Watch 4', null), named('b', 'Google Pixel Watch 4', null)]
+    const group = { key: 'k', name: 'My watch', alias: 'My watch', defaultName: null, sourceIds: ['a', 'b'] }
+    mount(<ControlRow controls={CONTROLS} sources={['device:a', 'b']} />, sources, [group])
+    expect([...container!.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['All sources', 'My watch', 'Google Pixel Watch 4'])
   })
 
   it('keeps the option value as the id, so the query is unchanged', () => {

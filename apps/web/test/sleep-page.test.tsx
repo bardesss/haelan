@@ -126,6 +126,20 @@ describe('the Sleep page: header and requests', () => {
     expect(urls.some((url) => url.includes('/sleep/period') && url.includes('source=watch'))).toBe(true)
   })
 
+  // The watch reports under two names, and a link from before that names one of them.
+  it('offers a device once, and reads a link to one of its sources as the whole device', async () => {
+    const source = (id: string) => ({ id, externalId: id, displayName: id, alias: null, name: id, kind: 'device', createdAtMs: 0 })
+    const urls = await renderAt(`${MONTH_URL}&source=watch2`, { period: SLEEP_PERIOD_MONTH, sources: {
+      items: [source('watch'), source('watch2'), source('ring')],
+      groups: [{ key: 'w', name: 'My watch', alias: 'My watch', sourceIds: ['watch', 'watch2'] }, { key: 'r', name: 'Ring', alias: null, sourceIds: ['ring'] }],
+    } })
+    expect(container!.querySelector('.dash-date')?.textContent).toBe('Aug 1 – 31, 2026 · My watch')
+    expect([...container!.querySelectorAll('.controls-end option')].map((option) => option.textContent)).toEqual(['All sources', 'My watch', 'Ring'])
+    const asked = urls.filter((url) => url.includes('source='))
+    expect(asked.length).toBeGreaterThan(1)
+    for (const url of asked) expect(new URLSearchParams(url.split('?')[1]).get('source')).toBe('device:watch')
+  })
+
   it('resolves an unknown source to all sources before asking, for the period and its nights', async () => {
     const urls = await renderAt(`${MONTH_URL}&source=phantom-device`, { period: SLEEP_PERIOD_MONTH })
     const asked = urls.filter((url) => url.includes('/sleep/period') || url.includes('/sleep/nights'))

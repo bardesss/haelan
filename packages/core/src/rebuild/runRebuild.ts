@@ -1,9 +1,11 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql, or } from 'drizzle-orm'
 import type { Database, DbOrTx } from '../db/open.ts'
 import { checkpointTruncate } from '../db/open.ts'
 import {
   companionRecordSamples, daily, samples, sessions, sources, sourceAliases, sourcePriority, sourcePanelVisibility, sourceUngrouped,
+  sourceGroupJoins, sourceGroupNames,
 } from '../db/schema/index.ts'
+import { aloneKey } from '../api/sourceGroups.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { MAPPING_VERSION } from '../api/version.ts'
 import { DERIVATION_VERSION } from '../derive/version.ts'
@@ -504,6 +506,15 @@ export function dropUnreferencedSources(
   tx.delete(sourceUngrouped).where(and(
     eq(sourceUngrouped.personId, personId),
     inArray(sourceUngrouped.sourceId, stale),
+  )).run()
+
+  // The name and the joins of a source on a row of its own go with it. Those of a device stay, also
+  // when its last source goes: they are for whatever it reports under next.
+  const alone = stale.map(aloneKey)
+  tx.delete(sourceGroupNames).where(and(eq(sourceGroupNames.personId, personId), inArray(sourceGroupNames.key, alone))).run()
+  tx.delete(sourceGroupJoins).where(and(
+    eq(sourceGroupJoins.personId, personId),
+    or(inArray(sourceGroupJoins.key, alone), inArray(sourceGroupJoins.intoKey, alone)),
   )).run()
 
   // A link must not outlive the source it names, rows or no rows. The source's ref is a rowid that

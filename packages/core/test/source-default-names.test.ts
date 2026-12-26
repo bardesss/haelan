@@ -316,7 +316,7 @@ describe('namedSourcesOf', () => {
     for (const id of ['haelan', 'scale', 'hcA', 'hcB']) test.db.delete(sources).where(eq(sources.id, id)).run()
     selects.mockClear()
     namedSourcesOf(test.db, 'p1')
-    expect(selects).toHaveBeenCalledTimes(1)
+    expect(selects).toHaveBeenCalledTimes(2)
     selects.mockRestore()
   })
 
@@ -328,7 +328,7 @@ describe('namedSourcesOf', () => {
     ]).run()
     const selects = vi.spyOn(test.db, 'select')
     expect(names()).toEqual({ app: 'FITBIT', hand: 'FITBIT, entered by hand' })
-    expect(selects).toHaveBeenCalledTimes(1)
+    expect(selects).toHaveBeenCalledTimes(2)
     selects.mockRestore()
     // Read, not written: a rebuild makes these rows again from the archive.
     expect(test.db.select().from(sources).all().map((s) => s.displayName)).toEqual(['FITBIT', 'FITBIT'])
@@ -343,7 +343,7 @@ describe('namedSourcesOf', () => {
     const read = namedSourcesOf(test.db, 'p1')
     const selects = vi.spyOn(test.db, 'select')
     expect(namedSourcesOf(test.db, 'p1', 'Europe/Amsterdam')).toEqual(read)
-    expect(selects).toHaveBeenCalledTimes(1)
+    expect(selects).toHaveBeenCalledTimes(2)
     selects.mockRestore()
   })
 

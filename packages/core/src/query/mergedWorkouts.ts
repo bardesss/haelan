@@ -10,6 +10,8 @@ import { workoutSummary } from '../api/workoutSummary.ts'
 import { readSessions, sessionRateOf } from './sessions.ts'
 import { samplesFiller } from './fillFromSamples.ts'
 import type { WorkoutSession } from './sessions.ts'
+import { ofHighestCounted } from './sourceFilter.ts'
+import type { SourceFilter } from './sourceFilter.ts'
 
 /**
  * One workout per event, however many sources recorded it.
@@ -190,6 +192,8 @@ export function readMergedWorkouts(db: DbOrTx, input: {
   type?: string
   last?: number
   rule: MergeRule
+  /** The sources of one device; every source without it. */
+  sourceId?: SourceFilter
   /** Fill a workout still waiting for Google's copy from its samples; only for rows a read displays. */
   fill?: boolean
   /** The reading clock a filled row's promise of Google's figures is measured against (fillFromSamples.ts). */
@@ -200,8 +204,15 @@ export function readMergedWorkouts(db: DbOrTx, input: {
     kind: 'exercise',
     from: shiftLocalDateClamped(input.from, -1),
     to: shiftLocalDateClamped(input.to, 1),
+    sourceId: input.sourceId,
   })
-  const inRange = mergeWorkouts(raw, input.rule)
+  const merged = mergeWorkouts(raw, input.rule)
+  // A device's day is one source's, as its figures are. What is no workout is counted by none of
+  // them, so it is looked at apart and hides no workout.
+  const ofDay = typeof input.sourceId === 'object'
+    ? ofHighestCounted(merged, input.sourceId, (w) => w.sourceId, (w) => `${w.localDate} ${countsAsWorkout(typeOf(w))}`, (w) => !w.excluded)
+    : merged
+  const inRange = ofDay
     .filter((w) => w.localDate >= input.from && w.localDate <= input.to)
   const matched = input.type === undefined
     ? inRange

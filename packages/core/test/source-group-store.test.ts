@@ -193,12 +193,13 @@ describe('SourceGroupStore', () => {
     expect(panel.list('p1')).toEqual(new Map([[id(HC2), true]]))
   })
 
-  it('takes a source out and puts it back without touching order, choice or name', () => {
+  it('takes a source out and puts it back without touching order or choice, and its name stays with the group', () => {
     rank('*', HC1, WATCH, HC2, SCALE)
     show(HC2, false)
     const aliases = new SourceAliasStore(test.db)
     aliases.put({ personId: 'p1', sourceId: id(HC2), alias: 'Old phone', nowMs: 1 })
-    const state = () => ({ order: listOf('*'), panel: panel.list('p1'), names: aliases.listNamed('p1').map((s) => s.name) })
+    const state = () => ({ order: listOf('*'), panel: panel.list('p1') })
+    const nameOf = (dataSource: unknown) => aliases.listNamed('p1').find((s) => s.id === id(dataSource))?.alias
     const before = state()
 
     groups.takeOut({ personId: 'p1', sourceId: id(HC2), nowMs: 2 })
@@ -206,16 +207,34 @@ describe('SourceGroupStore', () => {
     expect(groups.takenOut('p1')).toEqual(new Set([id(HC2)]))
     expect(groups.takenOut('p2')).toEqual(new Set())
     expect(state()).toEqual(before)
+    expect([nameOf(HC1), nameOf(HC2)]).toEqual(['Old phone', null])
 
     groups.putBack({ personId: 'p1', sourceId: id(HC2) })
     groups.putBack({ personId: 'p1', sourceId: id(HC2) })
     expect(groups.takenOut('p1')).toEqual(new Set())
     expect(state()).toEqual(before)
+    expect([nameOf(HC1), nameOf(HC2)]).toEqual(['Old phone', 'Old phone'])
   })
 
   it('refuses a source of somebody else', () => {
     expect(() => groups.takeOut({ personId: 'p1', sourceId: 'theirs', nowMs: 1 })).toThrow(/does not belong/)
     expect(() => groups.setPanel({ personId: 'p1', sourceId: 'theirs', visible: true, nowMs: 1, today: '2026-06-30' })).toThrow(/does not belong/)
     expect(panel.list('p2').size).toBe(0)
+  })
+
+  it('calls a row whose own last source is gone what is left in it, and lets that name go', () => {
+    const [watch, scale] = [id(WATCH), id(SCALE)]
+    groups.setName({ personId: 'p1', sourceId: scale, name: 'Bathroom', nowMs: 1 })
+    groups.join({ personId: 'p1', sourceId: watch, joinedId: scale, nowMs: 2 })
+    // As a rebuild leaves it: the join is the device's, and stays.
+    test.db.delete(sourcePriority).run()
+    test.db.delete(sources).where(eq(sources.id, watch)).run()
+    const names = () => [
+      groups.list('p1').find((row) => row.sourceIds.includes(scale))!.alias,
+      new SourceAliasStore(test.db).listNamed('p1').find((source) => source.id === scale)!.name,
+    ]
+    expect(names()).toEqual(['Bathroom', 'Bathroom'])
+    groups.clearName({ personId: 'p1', sourceId: scale })
+    expect(names()).toEqual([null, 'Scale'])
   })
 })

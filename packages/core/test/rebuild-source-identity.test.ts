@@ -335,4 +335,56 @@ describe('a source a rebuild drops takes its name with it', () => {
     expect(h.db.select().from(sourcePriority).all().filter((r) => r.personId === h.personId))
       .toEqual([{ personId: h.personId, metric: '*', sourceId: survivingId, rank: 0 }])
   })
+
+  test('drops the name and the joins of a source on its own row with it, and keeps those of a device', () => {
+    h = seedRebuildable()
+    const { personId } = h
+    const survivingId = idFor(personId, 'FITBIT')
+    h.db.insert(sources).values([
+      { id: 'stale', personId, externalId: 'OLD:x', displayName: '', kind: 'app', createdAtMs: 0 },
+      { id: 'phone', personId, externalId: 'OLD:phone', displayName: 'Phone', kind: 'device', createdAtMs: 0 },
+      { id: survivingId, personId, externalId: 'FITBIT', displayName: 'FITBIT', kind: 'app', createdAtMs: 0 },
+    ]).run()
+    const groups = new SourceGroupStore(h.db)
+    groups.setName({ personId, sourceId: 'stale', name: 'Gone', nowMs: 0 })
+    groups.setName({ personId, sourceId: 'phone', name: 'My phone', nowMs: 0 })
+    groups.join({ personId, sourceId: 'stale', joinedId: survivingId, nowMs: 0 })
+
+    runRebuild({ ...h.deps, nowMs: 1, force: true })
+
+    const { names, joins } = groups.decisions(personId)
+    // The phone reports under a new code next time, and is called what it was.
+    expect([...names.values()]).toEqual(['My phone'])
+    expect(joins.size).toBe(0)
+  })
+
+  // K into T, T into R, and then T is gone.
+  test('leaves nothing of the middle one of a chain of joins, and no name on the wrong row', () => {
+    h = seedRebuildable()
+    const { personId } = h
+    const rest = idFor(personId, 'FITBIT')
+    h.db.insert(sources).values([
+      { id: 'kept', personId, externalId: 'OLD:k', displayName: 'Phone', kind: 'device', createdAtMs: 0 },
+      { id: 'middle', personId, externalId: 'OLD:t', displayName: '', kind: 'app', createdAtMs: 0 },
+      { id: rest, personId, externalId: 'FITBIT', displayName: 'FITBIT', kind: 'app', createdAtMs: 0 },
+    ]).run()
+    const groups = new SourceGroupStore(h.db)
+    const name = (sourceId: string, to: string) => groups.setName({ personId, sourceId, name: to, nowMs: 0 })
+    name('kept', 'My phone')
+    name('middle', 'Gone')
+    groups.join({ personId, sourceId: 'middle', joinedId: 'kept', nowMs: 0 })
+    groups.join({ personId, sourceId: rest, joinedId: 'middle', nowMs: 0 })
+
+    runRebuild({ ...h.deps, nowMs: 1, force: true })
+
+    const { names, joins } = groups.decisions(personId)
+    expect([...names.values()]).toEqual(['My phone'])
+    expect([...joins.keys(), ...joins.values()].filter((key) => key.includes('middle'))).toEqual([])
+    expect(groups.list(personId).map((row) => [row.sourceIds, row.alias])).toEqual([[[rest], null]])
+    // The phone comes back under a new code: still where it was put, and by its own name once let go.
+    h.db.insert(sources).values({ id: 'again', personId, externalId: 'NEW:k', displayName: 'Phone', kind: 'device', createdAtMs: 0 }).run()
+    expect(groups.list(personId).map((row) => row.sourceIds.length)).toEqual([2])
+    groups.unjoin({ personId, sourceId: 'again' })
+    expect(groups.list(personId).map((row) => [row.sourceIds, row.alias]).sort()).toEqual([[[rest], null], [['again'], 'My phone']].sort())
+  })
 })

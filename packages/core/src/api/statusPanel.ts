@@ -106,6 +106,18 @@ export interface StatusPanel {
   hiddenDevices: number
 }
 
+/**
+ * One device or app: its sources, highest first, and which of them are there without a join. A
+ * SourceGroup, restated for the reason StatusDefaultName is. `defaultName` is null beside a name
+ * the person gave.
+ */
+export interface StatusGroup {
+  name: string
+  defaultName: StatusDefaultName | null
+  sourceIds: readonly string[]
+  ownIds: readonly string[]
+}
+
 export interface StatusInput {
   today: string                     // person's local date, YYYY-MM-DD
   nowMs: number
@@ -120,6 +132,8 @@ export interface StatusInput {
   /** Known-app defaults by source id, from NamedSource.defaultName. Absent means none. */
   defaultNames?: ReadonlyMap<string, StatusDefaultName | null>
   choices: ReadonlyMap<string, boolean>
+  /** The rows of the Sources page. Without them every source is a line of its own. */
+  groups?: readonly StatusGroup[]
   /** This person's failing data types (SyncStateStore.failuresFor), in any order. */
   syncFailures: ReadonlyArray<StatusFailure>
   /** From missingPermission(), whose types are not in `syncFailures` as well. */
@@ -138,46 +152,68 @@ export function shownByDefault(lastReportedDate: string | null, today: string): 
 }
 
 /**
+ * The panel choice of a whole row: whether any of its own sources shows, once one has a choice.
+ * Null without one. The Sources page and the panel both ask this, so they cannot say two things.
+ */
+export function rowChoice(
+  ownIds: readonly string[], choices: ReadonlyMap<string, boolean>,
+  lastOf: (sourceId: string) => string | null, today: string,
+): boolean | null {
+  if (!ownIds.some((id) => choices.has(id))) return null
+  return ownIds.some((id) => choices.get(id) ?? shownByDefault(lastOf(id), today))
+}
+
+/**
  * The status panel's answer for one person, composed from facts the server already holds.
  * Pure, so every household shape is a unit test rather than a server fixture.
  *
  * Attribution: nothing in the database records which connection a source's data came through,
  * but a companion upload's archive row names the source it resolved to (requestParams.dataSource),
  * so the phone's sources are exactly that set and every other source came from Google. A device
- * that reached Haelan both ways normally has two source ids (a Fitbit id and a Health Connect id),
- * so it appears once under each; one whose ids collapsed appears under the phone only.
+ * that reaches Haelan both ways has a source for each and one line here, under the connection that
+ * brought its last day in.
  */
 export function composeStatus(input: StatusInput): StatusPanel {
   let hiddenDevices = 0
   const google: StatusDevice[] = []
   const phone: StatusDevice[] = []
 
-  for (const seen of input.activity) {
+  const activity = new Map(input.activity.map((seen) => [seen.sourceId, seen]))
+  const lastOf = (id: string): string | null => activity.get(id)?.lastReportedDate ?? null
+  const groups: readonly StatusGroup[] = input.groups ?? input.activity.map(({ sourceId }) => ({
+    name: input.names.get(sourceId) ?? sourceId, defaultName: input.defaultNames?.get(sourceId) ?? null,
+    sourceIds: [sourceId], ownIds: [sourceId],
+  }))
+
+  for (const group of groups) {
     // A household whose only live connection is the phone can still have old archive rows
-    // attributed to Google (from a connection that was later removed). Those devices belong
+    // attributed to Google (from a connection that was later removed). Those sources belong
     // to a connection this panel no longer shows at all, so they are dropped silently rather
     // than counted hidden — "hidden" means "visible connection, invisible device".
-    if (input.google.state === 'none' && !input.phone.sourceIds.has(seen.sourceId)) continue
+    const members = group.sourceIds.flatMap((id) => activity.get(id) ?? [])
+      .filter((seen) => input.google.state !== 'none' || input.phone.sourceIds.has(seen.sourceId))
+    if (members.length === 0) continue
+    // The highest on a tie, for they come highest first.
+    const latest = members.reduce((best, seen) => ((seen.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? seen : best))
 
-    const choice = input.choices.get(seen.sourceId) ?? null
-    const byDefault = shownByDefault(seen.lastReportedDate, input.today)
-    if (!(choice ?? byDefault)) { hiddenDevices += 1; continue }
+    const choice = rowChoice(group.ownIds, input.choices, lastOf, input.today)
+    if (!(choice ?? shownByDefault(latest.lastReportedDate, input.today))) { hiddenDevices += 1; continue }
     // A source that continued reporting under a new source id (renamed/replaced device) isn't
     // stale from the person's point of view: something is still reporting, just elsewhere.
-    const stale = seen.status === 'stale' && !seen.continuedElsewhere
+    const stale = latest.status === 'stale' && !latest.continuedElsewhere && !members.some((seen) => seen.status === 'reporting')
     const device: StatusDevice = {
-      sourceId: seen.sourceId,
-      name: input.names.get(seen.sourceId) ?? seen.sourceId,
-      defaultName: input.defaultNames?.get(seen.sourceId) ?? null,
-      lastReportedDate: seen.lastReportedDate,
+      sourceId: latest.sourceId,
+      name: group.name,
+      defaultName: group.defaultName,
+      lastReportedDate: latest.lastReportedDate,
       stale,
       choice,
       // Gated on `stale` here rather than trusted from the input: a renamed watch has a routine
       // list too (it is what continuedElsewhere was judged over), and printing it beside a row
       // that is not marked quiet would read as a list of what that device still sends.
-      metrics: stale ? [...seen.routineMetrics] : [],
+      metrics: stale ? [...latest.routineMetrics] : [],
     }
-    ;(input.phone.sourceIds.has(seen.sourceId) ? phone : google).push(device)
+    ;(input.phone.sourceIds.has(latest.sourceId) ? phone : google).push(device)
   }
 
   const newestFirst = (a: StatusDevice, b: StatusDevice) =>

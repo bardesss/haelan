@@ -117,6 +117,7 @@ let logPanelsOpened = 0
 let settingRowsOpened = 0
 let sourceRowsOpened = 0
 let sourceListsOpened = 0
+let joinFormsOpened = 0
 // The corrections list, measured with rows once per language.
 let correctionsListsSeen = 0
 // Every table on every route, opened and measured at each of TABLE_WIDTHS, both languages together.
@@ -545,7 +546,7 @@ capturedMembers.items.push(
 const INJECTED_MEMBERS = JSON.stringify(capturedMembers)
 
 // The demo has two sources, each a device or app of its own, so its Sources page has no group to
-// measure. This is one of seven, one of two and one taken out of its group. Every name is made up.
+// measure. This is one of seven, one of two with a row joined to it, and one taken out of its group. Every name is made up.
 const SOURCES_FILE = manifest['/api/v1/p/demo/sources?activity=1'] ?? null
 const SOURCE_ORDER_FILE = manifest['/api/v1/p/demo/source-priority'] ?? null
 if (SOURCES_FILE === null || SOURCE_ORDER_FILE === null) {
@@ -563,23 +564,26 @@ const madeUpSources = [
   ...['1b2c3d', '2c3d4e', '3d4e5f', '4e5f60', '5f6071', '607182'].map((code) => madeUpSource(code, `com.android.healthconnect.phone.${code}`, 'app')),
   madeUpSource('0a1b2c', LONG_SOURCE_NAME, 'app'),
   madeUpSource('a1', 'Pixel Watch 4'), madeUpSource('a2', 'Google Pixel Watch 4 (45mm)'), madeUpSource('a3', 'Pixel Watch 4 (41mm)'),
+  madeUpSource('a4', 'Watch'),
 ]
-const madeUpGroup = (name, members, returnsTo = null) => ({
-  key: members[0].id, name, alias: null, defaultName: null, sourceIds: members.map((one) => one.id), returnsTo,
-  nameSourceId: members[0].id, ...sourceActivity, panelChoice: true,
+const madeUpGroup = (name, members, returnsTo = null, joined = []) => ({
+  key: members[0].id, name, alias: null, defaultName: null, sourceIds: [...members, ...joined].map((one) => one.id),
+  ownIds: members.map((one) => one.id), returnsTo,
+  joined: joined.map((one) => ({ name: LONG_SOURCE_NAME, alias: null, defaultName: null, sourceIds: [one.id], ...sourceActivity })),
+  ...sourceActivity, panelChoice: true,
 })
 const watch = { name: 'Pixel Watch 4', alias: null, defaultName: null }
 const INJECTED_SOURCES = JSON.stringify({
   items: madeUpSources,
   groups: [
     madeUpGroup('Health Connect (phone)', madeUpSources.slice(0, 7)),
-    madeUpGroup('Pixel Watch 4', madeUpSources.slice(7, 9)),
-    madeUpGroup('Pixel Watch 4 (41mm)', madeUpSources.slice(9), watch),
+    madeUpGroup('Pixel Watch 4', madeUpSources.slice(7, 9), null, madeUpSources.slice(10)),
+    madeUpGroup('Pixel Watch 4 (41mm)', madeUpSources.slice(9, 10), watch),
   ],
 })
 // Spread out, so that the line that says so is measured as well.
 const INJECTED_SOURCE_ORDER = JSON.stringify({
-  configured: true, order: [7, 0, 1, 2, 3, 4, 5, 6, 8, 9].map((at) => ({ sourceId: madeUpSources[at].id, configured: true })),
+  configured: true, order: [7, 0, 1, 2, 3, 4, 5, 6, 8, 10, 9].map((at) => ({ sourceId: madeUpSources[at].id, configured: true })),
 })
 // The phone, the first width with the rail, and the narrowest two columns.
 const SETTINGS_WIDTHS = [PHONE.width, BAND.width, 901]
@@ -1370,6 +1374,13 @@ try {
         await showAll.click()
         sourceListsOpened += 1
       }
+      // By what a screen reader hears, which every row says in full.
+      // Each goes once its form is open, so it is the first that is left every time.
+      const joins = settingsPage.locator('[aria-label^="Merge with"], [aria-label^="Samenvoegen met"]')
+      for (let left = await joins.count(); left > 0; left -= 1) {
+        await joins.first().click()
+        joinFormsOpened += 1
+      }
       const open = await settingsPage.locator('.setting-row-body').count()
       if (settingsRoute === '/settings') settingRowsOpened += open
       else sourceRowsOpened += open
@@ -1380,7 +1391,7 @@ try {
         await settingsPage.waitForTimeout(SETTLE_MS)
         const { page: size, spilled } = await settingsPage.evaluate(() => ({
           page: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
-          spilled: [...document.querySelectorAll('.setting-row-head, .setting-row-head span, .setting-row-body, .setting-under, .settings-about, .source-member > div')]
+          spilled: [...document.querySelectorAll('.setting-row-head, .setting-row-head span, .setting-row-body, .setting-under, .settings-about, .source-member > div, .source-join')]
             .filter((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1).map((node) => `"${node.textContent}"`),
         }))
         check(size.scrollWidth <= size.clientWidth, `${where}: the page is ${size.scrollWidth}px wide`)
@@ -1397,6 +1408,7 @@ try {
   check(settingRowsOpened === 32, `${settingRowsOpened} of 32 settings rows were opened`)
   check(sourceRowsOpened === 3 * LOCALES.length, `${sourceRowsOpened} of ${3 * LOCALES.length} rows on /settings/sources were opened`)
   check(sourceListsOpened === LOCALES.length, `${sourceListsOpened} of ${LOCALES.length} lists of sources were shown in full`)
+  check(joinFormsOpened === 3 * LOCALES.length, `${joinFormsOpened} of ${3 * LOCALES.length} forms to join a source were opened`)
 
   // The rail foot, at the size that reproduced the defect. Above the breakpoint, so this is the
   // rail rather than the drawer.

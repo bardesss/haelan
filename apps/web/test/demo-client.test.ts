@@ -9,10 +9,12 @@ import { event } from './logbookServer.js'
 const MANIFEST = {
   '/api/auth/me': 'me.json',
   '/api/v1/p/demo/series?agg=sum&from=2026-09-01&metric=steps&to=2026-09-07': 'series.json',
+  '/api/v1/p/demo/sleep/period?anchor=2026-09-01&range=month&source=watch': 'watch.json',
 }
 
 const FILES: Record<string, unknown> = {
   'manifest.json': MANIFEST,
+  'watch.json': { from: 'watch' },
   'me.json': { personId: 'demo', displayName: 'Demo' },
   'series.json': { series: { steps: { points: [{ date: '2026-09-01', value: 8123 }] } } },
 }
@@ -37,6 +39,11 @@ describe('the demo transport', () => {
       '/api/v1/p/demo/series?metric=steps&to=2026-09-07&agg=sum&from=2026-09-01',
     )
     expect(Object.keys(body.series)).toEqual(['steps'])
+  })
+
+  it('answers a device joined in this visit with what its highest source recorded', async () => {
+    const query = new URLSearchParams({ range: 'month', anchor: '2026-09-01', source: 'device:watch' })
+    expect(await transport().apiGet(`/api/v1/p/demo/sleep/period?${query}`)).toEqual({ from: 'watch' })
   })
 
   it('throws a not_found ApiError for a url nobody recorded', async () => {

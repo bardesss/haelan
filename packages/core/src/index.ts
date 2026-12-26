@@ -146,8 +146,8 @@ export { SourceAliasStore, nameFor, namedSourcesOf, MAX_ALIAS_LENGTH } from './s
 export type { NamedSource } from './store/sourceAliases.ts'
 export { knownAppOf, defaultNamesOf, englishDefaultName } from './api/sourceNames.ts'
 export type { DefaultName, KnownAppKey } from './api/sourceNames.ts'
-export { groupKeyOf, groupSources } from './api/sourceGroups.ts'
-export type { GroupableSource, GroupName, SourceGroup } from './api/sourceGroups.ts'
+export { deviceSource, deviceSourceId, groupKeyOf, groupSources, NO_DECISIONS } from './api/sourceGroups.ts'
+export type { GroupableSource, GroupDecisions, GroupName, SourceGroup } from './api/sourceGroups.ts'
 export { SourceVisibilityStore } from './store/sourceVisibility.ts'
 export { SourceGroupStore } from './store/sourceGroups.ts'
 export { ExcludedDataTypeStore } from './store/excludedDataTypes.ts'
@@ -326,7 +326,7 @@ export { readGlanceCalendarRaw, judgeCalendarDay } from './query/glanceCalendar.
 // per-source panel choice, from facts the server already holds. Same discipline as the readers
 // above - only the pure composer and its shapes are exported, the server's own route assembles
 // StatusInput from stores this package does not reach.
-export { composeStatus, shownByDefault, PANEL_DEFAULT_WINDOW_DAYS, PHONE_QUIET_MS } from './api/statusPanel.ts'
+export { composeStatus, rowChoice, shownByDefault, PANEL_DEFAULT_WINDOW_DAYS, PHONE_QUIET_MS } from './api/statusPanel.ts'
 export type {
   StatusPanel, StatusInput, StatusConnection, StatusDevice, StatusSync, StatusFailure, ConnectionKind, ConnectionProblem, MissingPermission,
 } from './api/statusPanel.ts'

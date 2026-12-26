@@ -976,6 +976,8 @@ describe('the versioned surface, beyond the per-route table', () => {
     'DELETE /api/v1/p/:personId/sources/:sourceId/panel',
     'PUT /api/v1/p/:personId/sources/:sourceId/ungrouped',
     'DELETE /api/v1/p/:personId/sources/:sourceId/ungrouped',
+    'PUT /api/v1/p/:personId/sources/:sourceId/joined',
+    'DELETE /api/v1/p/:personId/sources/:sourceId/joined',
     'PUT /api/v1/p/:personId/sources/:sourceId/group-panel',
     'DELETE /api/v1/p/:personId/sources/:sourceId/group-panel',
     'PUT /api/v1/p/:personId/data-types',
@@ -1588,6 +1590,7 @@ describe('the versioned surface, beyond the per-route table', () => {
     const WRITES = [
       ['PUT', 'ungrouped', undefined], ['DELETE', 'ungrouped', undefined],
       ['PUT', 'group-panel', { visible: true }], ['DELETE', 'group-panel', undefined],
+      ['PUT', 'joined', { with: 'mine too' }], ['DELETE', 'joined', undefined],
     ] as const
 
     it.each(WRITES)('%s %s stays with the session\'s own person', async (method, what, payload) => {
@@ -1595,21 +1598,25 @@ describe('the versioned surface, beyond the per-route table', () => {
       const token = await harness.signIn()
       await harness.addPerson({ id: 'p2', displayName: 'Someone else', username: 'other' })
       seedSource(harness, 'p1', 'mine')
+      seedSource(harness, 'p1', 'mine too')
       seedSource(harness, 'p2', 'theirs')
+      seedSource(harness, 'p2', 'theirs too')
       const { sourceGroups, sourceVisibility } = harness.app.haelan.instance
       sourceGroups.takeOut({ personId: 'p2', sourceId: 'theirs', nowMs: 1 })
+      sourceGroups.join({ personId: 'p2', sourceId: 'theirs too', joinedId: 'theirs', nowMs: 1 })
       sourceVisibility.put({ personId: 'p2', sourceId: 'theirs', visible: false, nowMs: 1 })
       const stored = () => [
         [...sourceGroups.takenOut('p1')], [...sourceVisibility.list('p1')],
         [...sourceGroups.takenOut('p2')], [...sourceVisibility.list('p2')],
+        [...sourceGroups.decisions('p1').joins], [...sourceGroups.decisions('p2').joins],
       ]
       const before = stored()
       const { app } = harness
-      const send = async (path: string, signedIn = true) => {
+      const send = async (path: string, signedIn = true, body: object | undefined = payload) => {
         const response = await app.inject({
           method, url: `/api/v1/p/${path}/${what}`,
           headers: signedIn ? { authorization: `Bearer ${token}`, ...ORIGIN } : {},
-          ...(payload === undefined ? {} : { payload }),
+          ...(body === undefined ? {} : { payload: body }),
         })
         return [response.statusCode, response.json().error?.code]
       }
@@ -1618,6 +1625,10 @@ describe('the versioned surface, beyond the per-route table', () => {
       expect(await send('p2/sources/theirs')).toEqual([403, 'not_your_person'])
       expect(await send('p1/sources/theirs')).toEqual([404, 'no_such_source'])
       expect(await send('p1/sources/nowhere')).toEqual([404, 'no_such_source'])
+      // A row of your own cannot take in a source of somebody else either.
+      if (method === 'PUT' && what === 'joined') {
+        expect(await send('p1/sources/mine', true, { with: 'theirs' })).toEqual([404, 'no_such_source'])
+      }
       expect(stored()).toEqual(before)
       expect(await send('p1/sources/mine')).toEqual([200, undefined])
     })

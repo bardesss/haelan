@@ -10,7 +10,7 @@ import { ErrorState } from '../../components/ErrorState.js'
 import { ControlRow } from '../../components/ControlRow.js'
 import { PageHeader } from '../../components/PageHeader.js'
 import { usePageControls } from '../../controls/usePageControls.js'
-import { ALL_SOURCES, resolveSource } from '../../controls/source.js'
+import { ALL_SOURCES, resolveSource, sourceOption } from '../../controls/source.js'
 import { useSession } from '../../auth/session.js'
 import type { PeriodFigure, PeriodStripPoint } from '../../data/periodTypes.js'
 import { useSourceNames } from '../../data/useSourceNames.js'
@@ -41,9 +41,9 @@ const dailyDates = (data: object): string[] => (data as { hero: PeriodFigure }).
  */
 export function usePeriodSource(dayHref: (anchor: string) => string) {
   const controls = usePageControls()
-  const { sources: named, nameOf } = useSourceNames()
-  const sources = useMemo(() => named.map((source) => source.id), [named])
-  const source = resolveSource(controls.source, [ALL_SOURCES, ...sources])
+  const { groups, nameOf } = useSourceNames()
+  const sources = useMemo(() => groups.map(sourceOption), [groups])
+  const source = resolveSource(controls.source, groups)
   const isDay = controls.tab === 'day'
   const dayTarget = isDay ? dayHref(controls.anchor) : null
   useEffect(() => {
