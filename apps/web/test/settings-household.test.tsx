@@ -45,18 +45,15 @@ describe('Household', () => {
     })
   }
 
-  const buttons: [MemberRow['state'], string[] | null][] = [
-    ['active', ['Reset password', 'Suspend']], ['disabled', ['Restore', 'Reset password']], ['invited', ['Withdraw invite']], ['expired', null],
+  const buttons: [MemberRow['state'], string[]][] = [
+    ['active', ['Reset password', 'Suspend']], ['disabled', ['Restore', 'Reset password']], ['invited', ['Invite again', 'Withdraw invite']],
+    ['expired', ['Invite again', 'Remove']],
   ]
   for (const [state, expected] of buttons) {
     it(`offers what can be done for somebody ${state}`, async () => {
       const page = await openSettings({ server: withPeople(member({ displayName: 'Robin', state })) })
       // Never a password form by itself, and none at all for somebody without an account.
       expect(page.container.querySelector('input[type=password]')).toBeNull()
-      if (expected === null) {
-        expect(page.row('Robin').querySelector('button')).toBeNull()
-        return
-      }
       await page.open('Robin')
       expect(page.buttons('Robin')).toEqual(expected)
       expect([...page.body('Robin').querySelectorAll('button')].map((one) => one.getAttribute('aria-label')))
@@ -96,7 +93,7 @@ describe('Household', () => {
     expect(page.alert()).toBe('That did not work: admin only')
   })
 
-  it('withdraws an invite after the second press, and moves the focus to Invite someone', async () => {
+  it('withdraws an invite after the second press, and leaves the row open with what is left to do', async () => {
     const server = withPeople(member({ displayName: 'Noor', state: 'invited' }))
     server['DELETE /api/members/invites/i-noor'] = () => {
       server['GET /api/members'] = { items: [ALEX, member({ displayName: 'Noor', state: 'expired' })] }
@@ -109,7 +106,184 @@ describe('Household', () => {
     expect(page.writes()).toEqual([])
     await page.press(page.button('Withdraw invite'))
     expect(page.value('Noor')).toBe('Invite expired')
+    expect(page.buttons('Noor')).toEqual(['Invite again', 'Remove'])
+    expect(document.activeElement).toBe(page.head('Noor'))
+  })
+
+  const link = (page: Awaited<ReturnType<typeof openSettings>>) => page.container.querySelector('#household .copy-value')?.textContent
+  const inviteAgain = (server: ReturnType<typeof answers>, name: string, token: string) => {
+    server[`POST /api/members/people/p-${name.toLowerCase()}/invite`] = () => {
+      server['GET /api/members'] = { items: [ALEX, member({ displayName: name, state: 'invited' })] }
+      return { personId: `p-${name.toLowerCase()}`, inviteId: 'i-new', token, expiresAtMs: now + 7 * DAY }
+    }
+  }
+
+  it('invites somebody again at once when their invite expired, and shows whose link it is', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'expired' }))
+    inviteAgain(server, 'Noor', 'new')
+    const page = await openSettings({ server })
+    await page.open('Noor')
+    await page.press(page.button('Invite again'))
+    expect(page.writes()).toEqual([{ call: 'POST /api/members/people/p-noor/invite', body: undefined }])
+    expect(link(page)).toBe(`${window.location.origin}/invite/new`)
+    expect(page.container.querySelector('#household .copy-field .label')!.textContent).toBe('Invite link for Noor')
+    expect(page.value('Noor')).toBe('Invited')
+    expect(document.activeElement).toBe(page.button('Copy'))
+    await page.press(page.button('I have copied it'))
+    expect(link(page)).toBeUndefined()
     expect(document.activeElement).toBe(page.button('Invite someone'))
+  })
+
+  it('asks before replacing a link that still works, and shows the new one in place of the old', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'invited' }))
+    inviteAgain(server, 'Noor', 'first')
+    const page = await openSettings({ server })
+    await page.open('Noor')
+    await page.press(page.button('Invite again'))
+    expect(page.body('Noor').textContent).toContain('Invite Noor again? You get a new link, and the old one stops working.')
+    expect(page.writes()).toEqual([])
+    await page.press(page.button('Invite again'))
+    expect(link(page)).toBe(`${window.location.origin}/invite/first`)
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } })
+    await page.press(page.button('Copy'))
+    expect(page.button('Copied')).toBeTruthy()
+    inviteAgain(server, 'Noor', 'second')
+    await page.press(page.button('Invite again'))
+    await page.press(page.button('Invite again'))
+    expect(link(page)).toBe(`${window.location.origin}/invite/second`)
+    // Of the link in view, which nobody copied yet.
+    expect(document.activeElement).toBe(page.button('Copy'))
+  })
+
+  it('keeps a link nobody copied yet when somebody else is invited again', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'invited' }), member({ displayName: 'Sam', state: 'expired' }))
+    for (const name of ['noor', 'sam']) {
+      server[`POST /api/members/people/p-${name}/invite`] = { personId: `p-${name}`, inviteId: 'i', token: `for-${name}`, expiresAtMs: now + 7 * DAY }
+    }
+    server['DELETE /api/members/people/p-sam'] = () => {
+      server['GET /api/members'] = { items: [ALEX, member({ displayName: 'Noor', state: 'invited' })] }
+      return undefined
+    }
+    const page = await openSettings({ server })
+    const links = () => [...page.container.querySelectorAll('#household .copy-field')]
+      .map((one) => `${one.querySelector('.label')!.textContent} ${one.querySelector('.copy-value')!.textContent!.split('/').at(-1)}`)
+    await page.open('Sam')
+    await page.press(page.button('Invite again', page.row('Sam')))
+    await page.open('Noor')
+    await page.press(page.button('Invite again', page.row('Noor')))
+    await page.press(page.button('Invite again', page.row('Noor')))
+    expect(links()).toEqual(['Invite link for Sam for-sam', 'Invite link for Noor for-noor'])
+    // On the link that was just made.
+    expect(document.activeElement).toBe(page.container.querySelectorAll('#household .copy-field button')[1])
+
+    // Whoever is removed takes their own link along, and nobody else's.
+    await page.press(page.button('Remove', page.row('Sam')))
+    await page.press(page.button('Remove Sam'))
+    expect(links()).toEqual(['Invite link for Noor for-noor'])
+    expect(document.activeElement).toBe(page.button('Copy'))
+    await page.press(page.button('I have copied it'))
+    expect(links()).toEqual([])
+    expect(document.activeElement).toBe(page.button('Invite someone'))
+  })
+
+  it('goes back to the row of a withdrawn invite while the link of somebody else is in view', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'expired' }), member({ displayName: 'Sam', state: 'invited' }))
+    for (const name of ['noor', 'sam']) {
+      server[`POST /api/members/people/p-${name}/invite`] = { personId: `p-${name}`, inviteId: 'i', token: `for-${name}`, expiresAtMs: now + 7 * DAY }
+    }
+    server['DELETE /api/members/invites/i-sam'] = () => {
+      server['GET /api/members'] = { items: [ALEX, member({ displayName: 'Noor', state: 'invited' }), member({ displayName: 'Sam', state: 'expired' })] }
+      return undefined
+    }
+    const page = await openSettings({ server })
+    await page.open('Noor')
+    await page.press(page.button('Invite again', page.row('Noor')))
+    await page.open('Sam')
+    await page.press(page.button('Invite again', page.row('Sam')))
+    await page.press(page.button('Invite again', page.row('Sam')))
+    await page.press(page.button('Withdraw invite', page.row('Sam')))
+    await page.press(page.button('Withdraw invite', page.row('Sam')))
+    expect(link(page)).toBe(`${window.location.origin}/invite/for-noor`)
+    expect(document.activeElement).toBe(page.head('Sam'))
+  })
+
+  it('leaves a name being typed alone when a link comes for somebody else', async () => {
+    const answer = held()
+    const page = await openSettings({
+      server: { ...withPeople(member({ displayName: 'Noor', state: 'expired' })), 'POST /api/members/people/p-noor/invite': answer.answer }, settle: false,
+    })
+    await page.open('Noor')
+    await page.press(page.button('Invite again'))
+    await page.press(page.button('Invite someone'))
+    const field = page.container.querySelector<HTMLInputElement>('#household input')!
+    await page.type(field, 'Kim')
+    expect(document.activeElement).toBe(field)
+    answer.give({ personId: 'p-noor', inviteId: 'i', token: 'late', expiresAtMs: now + 7 * DAY })
+    await page.beat()
+    expect(page.container.querySelector('#household [role=group]')!.getAttribute('aria-label')).toBe('Invite link for Noor')
+    expect(page.container.querySelector('#household input')).toBe(field)
+    expect(field.value).toBe('Kim')
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('leaves the focus in a field the reader went to before the new link came', async () => {
+    const answer = held()
+    const page = await openSettings({
+      server: { ...withPeople(member({ displayName: 'Noor', state: 'expired' })), 'POST /api/members/people/p-noor/invite': answer.answer }, settle: false,
+    })
+    await page.open('Noor')
+    page.button('Invite again').focus()
+    await page.press(page.button('Invite again'))
+    await page.open('Address')
+    const field = page.body('Address').querySelector('input')!
+    field.focus()
+    answer.give({ personId: 'p-noor', inviteId: 'i', token: 'late', expiresAtMs: now + 7 * DAY })
+    await page.beat()
+    expect(link(page)).toBe(`${window.location.origin}/invite/late`)
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('removes somebody after the second press, and moves the focus to Invite someone', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'expired' }), member({ displayName: 'Robin' }))
+    server['DELETE /api/members/people/p-noor'] = () => {
+      server['GET /api/members'] = { items: [ALEX, member({ displayName: 'Robin' })] }
+      return undefined
+    }
+    const page = await openSettings({ server })
+    await page.open('Noor')
+    await page.press(page.button('Remove'))
+    expect(page.body('Noor').textContent).toContain('Remove Noor from the list? They never signed in, so no data is lost.')
+    expect(page.writes()).toEqual([])
+    await page.press(page.button('Remove Noor'))
+    expect(page.writes().map(({ call }) => call)).toEqual(['DELETE /api/members/people/p-noor'])
+    expect(page.names('household')).toEqual(['Alex', 'Robin'])
+    expect(document.activeElement).toBe(page.button('Invite someone'))
+  })
+
+  it('says in the row why somebody could not be invited again or removed', async () => {
+    const server = withPeople(member({ displayName: 'Noor', state: 'expired' }))
+    server['POST /api/members/people/p-noor/invite'] = { refuse: 'this invite has been used', status: 409 }
+    server['DELETE /api/members/people/p-noor'] = { refuse: 'data is stored for this person', status: 409 }
+    const page = await openSettings({ server })
+    await page.open('Noor')
+    await page.press(page.button('Invite again'))
+    expect(page.body('Noor').querySelector('[role=alert]')!.textContent).toBe('That did not work: this invite has been used')
+    expect(link(page)).toBeUndefined()
+    await page.press(page.button('Remove'))
+    await page.press(page.button('Remove Noor'))
+    expect(page.body('Noor').querySelector('[role=alert]')!.textContent).toBe('That did not work: data is stored for this person')
+    expect(page.names('household')).toEqual(['Alex', 'Noor'])
+  })
+
+  it('asks in Dutch as well', async () => {
+    const page = await openSettings({ server: withPeople(member({ displayName: 'Noor', state: 'invited' }), member({ displayName: 'Sam', state: 'expired' })), lng: 'nl' })
+    await page.open('Noor')
+    await page.press(page.button('Opnieuw uitnodigen'))
+    expect(page.body('Noor').textContent).toContain('Noor opnieuw uitnodigen? Je krijgt een nieuwe link en de oude werkt niet meer.')
+    await page.open('Sam')
+    await page.press(page.button('Verwijderen'))
+    expect(page.body('Sam').textContent).toContain('Sam uit de lijst verwijderen? Sam heeft nooit ingelogd, dus er gaan geen gegevens verloren.')
   })
 
   it('sets a password, keeps a refused one, and forgets it when the row closes', async () => {
@@ -189,7 +363,7 @@ describe('Household', () => {
     await page.press(page.button('Withdraw invite'))
     await page.press(page.button('Withdraw invite'))
     expect(card.querySelector('.copy-value')).toBeNull()
-    expect(document.activeElement).toBe(page.button('Invite someone'))
+    expect(document.activeElement).toBe(page.head('Noor'))
   })
 
   it('keeps a refusal for a row that was closed before the answer', async () => {

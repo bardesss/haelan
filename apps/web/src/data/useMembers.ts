@@ -41,7 +41,7 @@ export interface SyncFreshness {
 interface MembersResponse { items: MemberRow[] }
 
 /**
- * What POST /api/members answers. `token` is the one and only place this value is ever readable:
+ * What POST /api/members answers, and inviting somebody again. `token` is the one and only place this value is ever readable:
  * the route stores a hash of it, never the token itself (apps/server/src/routes/members.ts's own
  * comment), so there is no GET this app could retry to recover it. Household.tsx keeps this in
  * component state alone, never in a query cache entry, so it disappears the moment the panel
@@ -55,7 +55,7 @@ export interface InviteResult {
 }
 
 /**
- * Shared by the query and every mutation's invalidation, so all five agree on one cache entry.
+ * Shared by the query and every mutation's invalidation, so they all agree on one cache entry.
  * Unlike sourceNamesKey and syncStatusKey, this carries no personId: /api/members lists every
  * person in the household regardless of who is asking (app.requireAdmin is what restricts who may
  * ask at all), so keying it to the caller's own person would still be one entry per caller, just
@@ -92,8 +92,27 @@ export function useInviteMember(): UseMutationResult<InviteResult, ApiError, { d
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<InviteResult>('POST', '/api/members', input),
-    // Not waited for, unlike the three below: the answer holds a link that is readable only now.
+    // Not waited for, unlike suspending and the rest below: the answer holds a link that is readable only now.
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: membersKey() }) },
+  })
+}
+
+/** A new link for somebody without an account. An earlier one stops working. */
+export function useInviteAgain(): UseMutationResult<InviteResult, ApiError, { personId: string }> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input) => apiSend<InviteResult>('POST', `/api/members/people/${input.personId}/invite`),
+    // Not waited for, as above.
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: membersKey() }) },
+  })
+}
+
+/** Only for somebody who never had an account; the server refuses anybody else. */
+export function useRemovePerson(): UseMutationResult<void, ApiError, { personId: string }> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input) => apiSend<void>('DELETE', `/api/members/people/${input.personId}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey() }),
   })
 }
 
