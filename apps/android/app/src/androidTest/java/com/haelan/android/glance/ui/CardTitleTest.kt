@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.glance.Glance
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,14 +32,8 @@ import kotlin.math.abs
  * the link stands beside it while there is room and under it when there is not. Each head is also
  * saved as a picture, before anything is judged, so a failing run shows what it is about.
  */
-@RunWith(org.junit.runners.Parameterized::class)
-class CardTitleTest(@Suppress("unused") private val round: Int) : DrawnScreen() {
-    companion object {
-        @JvmStatic
-        @org.junit.runners.Parameterized.Parameters
-        fun rounds(): List<Array<Any>> = (1..12).map { arrayOf<Any>(it) }
-    }
-
+@RunWith(AndroidJUnit4::class)
+class CardTitleTest : DrawnScreen() {
 
     /** A card by the title and link it shows; the week has no link. */
     private class Head(val kind: CardKind, val title: String, val link: String?)

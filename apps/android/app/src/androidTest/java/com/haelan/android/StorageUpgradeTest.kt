@@ -30,7 +30,6 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 
 /** The update from the old storage, on a real Keystore and over files the real old library wrote. */
-@org.junit.Ignore
 @RunWith(AndroidJUnit4::class)
 class StorageUpgradeTest {
 
