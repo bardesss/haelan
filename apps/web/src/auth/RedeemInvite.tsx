@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/apiError.js'
 import { apiGet, apiSend } from '../api/client.js'
 import { useTranslation } from '../i18n/index.js'
@@ -11,9 +11,15 @@ import { EntryPage } from './EntryPage.js'
 /** AccountStore on the server has the last word; this saves somebody the trip. */
 const PASSWORD_MIN = 8
 
-/** Unknown, used, withdrawn or too old: the server gives one answer for all four, so that a link says
- *  nothing about which ones ever existed. By its code, because a proxy has a 404 of its own. */
-const isGone = (error: unknown): boolean => error instanceof ApiError && error.code === 'no_such_invite'
+/**
+ * Why a link cannot be used, null for any other failure. Gone is unknown, used, withdrawn or too old:
+ * the server gives one answer for all four, so that a link says nothing about which ones ever existed.
+ * By its code, because a proxy has a 404 of its own. A server whose setup is not finished takes nobody.
+ */
+function closedBy(error: unknown): 'gone' | 'notReady' | null {
+  if (!(error instanceof ApiError)) return null
+  return error.code === 'no_such_invite' ? 'gone' : error.kind === 'setup_incomplete' ? 'notReady' : null
+}
 
 /**
  * The page a one-time invite link opens: step 1 of the setup of one person. It asks nothing about the
@@ -26,18 +32,29 @@ export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () 
   const [password, setPassword] = useState('')
   const [tooShort, setTooShort] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  const [gone, setGone] = useState(false)
   const [busy, setBusy] = useState(false)
   const under = useRef(false)
   const passwordField = useRef<HTMLInputElement>(null)
 
-  const invite = useQuery({ queryKey: ['invite', token], queryFn: () => apiGet<{ displayName: string }>(url), retry: false })
-  // Remembered, because a read that failed has no error while it is tried again.
-  if (!gone && isGone(invite.error)) setGone(true)
+  const queryClient = useQueryClient()
+  // A closed link is an answer and not a failure, so that it is still known on Back.
+  const invite = useQuery({
+    queryKey: ['invite', token], retry: false,
+    queryFn: async () => {
+      try {
+        return await apiGet<{ displayName: string }>(url)
+      } catch (error) {
+        const closed = closedBy(error)
+        if (closed === null) throw error
+        return closed
+      }
+    },
+  })
 
   const join = async (event: FormEvent) => {
     event.preventDefault()
     if (under.current) return
+    setRefusal(null)
     if (password.length < PASSWORD_MIN) {
       setTooShort(true)
       passwordField.current?.focus()
@@ -45,12 +62,12 @@ export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () 
     }
     under.current = true
     setBusy(true)
-    setRefusal(null)
     try {
       await apiSend('POST', url, { username, password })
       onJoined()
     } catch (error) {
-      if (isGone(error)) setGone(true)
+      const closed = closedBy(error)
+      if (closed !== null) queryClient.setQueryData(['invite', token], closed)
       // The two other rules, a username and a long enough password, were checked before sending.
       else setRefusal(t(error instanceof ApiError && error.status === 400 ? 'invite.taken' : 'signIn.unreachable'))
       under.current = false
@@ -58,10 +75,19 @@ export function RedeemInvite({ token, onJoined }: { token: string, onJoined: () 
     }
   }
 
-  if (gone) {
+  if (invite.data === 'gone') {
     return (
-      <EntryPage title={t('invite.goneTitle')} focusOnOpen={invite.data !== undefined} intro={t('invite.gone')}>
+      <EntryPage title={t('invite.goneTitle')} intro={t('invite.gone')}>
         <div className="form-actions"><Link to="/" className="button">{t('invite.haveAccount')}</Link></div>
+      </EntryPage>
+    )
+  }
+  if (invite.data === 'notReady') {
+    return (
+      <EntryPage title={t('invite.notReadyTitle')} intro={t('invite.notReady')}>
+        <div className="form-actions">
+          <button type="button" className="button" onClick={() => { void invite.refetch() }}>{t('errorState.retry')}</button>
+        </div>
       </EntryPage>
     )
   }

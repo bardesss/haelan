@@ -5,6 +5,7 @@ import { PhoneNav } from './components/PhoneNav.js'
 import { StatusControl } from './components/StatusControl.js'
 import { useIsPhone } from './ui/breakpoint.js'
 import { SetupApp } from './setup/SetupApp.js'
+import { forgetPicks } from './setup/picks.js'
 import { SignIn } from './auth/SignIn.js'
 import { RedeemInvite } from './auth/RedeemInvite.js'
 import { useSession } from './auth/session.js'
@@ -96,7 +97,8 @@ export function Shell() {
       <RedeemInvite
         token={inviteToken}
         onJoined={() => {
-          // Whatever was read so far was read without a session.
+          // Whatever was read or picked in this tab so far was not by this person.
+          forgetPicks()
           queryClient.removeQueries()
           navigate('/setup/sources', { replace: true })
         }}

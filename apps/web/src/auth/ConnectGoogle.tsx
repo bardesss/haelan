@@ -38,7 +38,7 @@ export function ConnectGoogle({ detail }: { detail: string }) {
   return (
     <>
       <p className="connect-detail">{detail}</p>
-      {configured === undefined ? setup.isError && <ErrorState onRetry={() => { void setup.refetch() }} error={setup.error} />
+      {configured === undefined ? setup.errorUpdateCount > 0 && <ErrorState onRetry={() => { void setup.refetch() }} error={setup.error} />
         : configured ? (
           <>
             {addressMismatch(baseUrl) && <p className="connect-warning">{t('connect.wrongAddress', { baseUrl })}</p>}

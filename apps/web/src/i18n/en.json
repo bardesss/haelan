@@ -20,7 +20,9 @@
     "taken": "That username is taken. Pick another one.",
     "goneTitle": "This link no longer works",
     "gone": "It was used already, withdrawn, or too old. Ask whoever runs this server for a new one.",
-    "haveAccount": "I already have an account"
+    "haveAccount": "I already have an account",
+    "notReadyTitle": "This server is not ready yet",
+    "notReady": "Whoever runs it has to finish setting it up first. Your link has not been used."
   },
   "shell": {
     "signOut": "Sign out",
@@ -2092,7 +2094,7 @@
   },
   "connect": {
     "detail": "haelan cannot read your health data from Google until you connect.",
-    "restoreDetail": "Your health data is safe and still here. This instance just can't read the Google credentials it has on file - that's what happens when a database is restored without the instance.key file that encrypted them. It also cost the household's Google client secret, and the instance has already written itself a new instance.key. Connect again to fix it.",
+    "restoreDetail": "Your health data is safe and still here. This server just can't read the Google credentials it has on file - that's what happens when a database is restored without the instance.key file that encrypted them. It also cost the household's Google client secret, and the server has already written itself a new instance.key. Once Google has been set up again, connect again.",
     "action": "Connect",
     "setUp": "Set up Google",
     "adminFirst": "Whoever runs this server has to set up Google first.",

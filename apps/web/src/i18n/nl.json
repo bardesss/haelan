@@ -20,7 +20,9 @@
     "taken": "Die gebruikersnaam is al bezet. Kies een andere.",
     "goneTitle": "Deze link werkt niet meer",
     "gone": "Hij is al gebruikt, ingetrokken of te oud. Vraag wie deze server beheert om een nieuwe.",
-    "haveAccount": "Ik heb al een account"
+    "haveAccount": "Ik heb al een account",
+    "notReadyTitle": "Deze server is nog niet klaar",
+    "notReady": "Wie de server beheert moet het instellen eerst afmaken. Je link is niet gebruikt."
   },
   "shell": {
     "signOut": "Uitloggen",
@@ -2092,7 +2094,7 @@
   },
   "connect": {
     "detail": "haelan kan je gezondheidsgegevens niet uit Google lezen totdat je verbinding maakt.",
-    "restoreDetail": "Je gezondheidsgegevens zijn veilig en nog steeds aanwezig. Deze server kan alleen de opgeslagen Google-gegevens niet lezen - dat gebeurt wanneer een database wordt hersteld zonder het instance.key-bestand waarmee ze versleuteld waren. Daarbij is ook het clientgeheim van het huishouden verloren gegaan, en heeft deze server zelf al een nieuw instance.key-bestand aangemaakt. Maak opnieuw verbinding om dit op te lossen.",
+    "restoreDetail": "Je gezondheidsgegevens zijn veilig en nog steeds aanwezig. Deze server kan alleen de opgeslagen Google-gegevens niet lezen - dat gebeurt wanneer een database wordt hersteld zonder het instance.key-bestand waarmee ze versleuteld waren. Daarbij is ook het clientgeheim van het huishouden verloren gegaan, en heeft deze server zelf al een nieuw instance.key-bestand aangemaakt. Als Google opnieuw is ingesteld, maak dan opnieuw verbinding.",
     "action": "Verbinden",
     "setUp": "Google instellen",
     "adminFirst": "Wie deze server beheert moet Google eerst instellen.",

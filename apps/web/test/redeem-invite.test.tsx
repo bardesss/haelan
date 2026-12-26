@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { savePicks } from '../src/setup/picks.js'
 import { HERE, LAN, openSetup, server } from './setupPage.js'
 
 beforeEach(() => { sessionStorage.clear() })
@@ -19,6 +20,12 @@ const join = async (page: Page, password = 'a good long password') => {
   await page.type(fields(page)[0]!, 'robin')
   await page.type(fields(page)[1]!, password)
   await page.press(page.button('Continue'))
+}
+/** Back in the browser, to the invite. */
+const back = (page: Page) => {
+  window.history.replaceState(null, '', '/invite/made-up')
+  act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+  return page
 }
 const tick = async (page: Page, at: number) => { await page.press(page.container.querySelectorAll<HTMLElement>('input[type=checkbox]')[at]!) }
 
@@ -40,6 +47,22 @@ describe('an invite', () => {
     expect(page.title()).toBe('Where does your data come from?')
     expect(page.step()).toBe('Step 2')
     expect(document.activeElement?.textContent).toBe('Where does your data come from?')
+  })
+
+  it('leaves no way back to the used link', async () => {
+    const page = await opened()
+    const pushed = vi.spyOn(window.history, 'pushState')
+    onTestFinished(() => { pushed.mockRestore() })
+    await join(page)
+    expect(page.where()).toBe('/setup/sources')
+    expect(pushed).not.toHaveBeenCalled()
+  })
+
+  it('does not hand on what somebody else picked in this tab', async () => {
+    savePicks({ google: true, phone: true })
+    const page = await opened()
+    await join(page)
+    expect(fields(page).map((input) => input.checked)).toEqual([false, false])
   })
 
   it('makes one account for two presses', async () => {
@@ -80,6 +103,13 @@ describe('an invite', () => {
     expect(page.where()).toBe('/setup/sources')
   })
 
+  it('says one thing at a time', async () => {
+    const page = await opened(invited({ instead: { [POST]: { refuse: 'username robin is already taken' } } }))
+    await join(page)
+    await join(page, '7 chars')
+    expect([...page.container.querySelectorAll('[role=alert]')].map((one) => one.textContent)).toEqual(['At least 8 characters'])
+  })
+
   it('says that the server is off, and not that the name is taken', async () => {
     const page = await opened(invited({ instead: { [POST]: { refuse: 'bad gateway', status: 502, kind: 'transient' } } }))
     await join(page)
@@ -104,6 +134,34 @@ describe('an invite that cannot be used', () => {
     await join(page)
     expect(page.title()).toBe('This link no longer works')
     expect(document.activeElement?.textContent).toBe('This link no longer works')
+  })
+
+  it.each([
+    ['at first', { [GET]: GONE }],
+    ['while somebody was typing', { [POST]: GONE }],
+  ])('still says so on Back, when it had stopped working %s', async (_when, instead) => {
+    const at = invited({ instead })
+    const page = await opened(at)
+    if (POST in instead) await join(page)
+    await page.press(page.link('I already have an account'))
+    let answer!: (given: unknown) => void
+    at.instead[GET] = () => new Promise((done) => { answer = done })
+    back(page)
+    expect(page.title()).toBe('This link no longer works')
+    answer?.(GONE)
+    await page.rest()
+    expect(page.title()).toBe('This link no longer works')
+  })
+
+  it.each([GET, POST])('says that the server is not set up yet, when %s is refused for that', async (call) => {
+    const at = invited({ instead: { [call]: { refuse: 'setup is at the google-client step', status: 409, kind: 'setup_incomplete', code: 'setup_incomplete' } } })
+    const page = await opened(at)
+    if (call === POST) await join(page)
+    expect(page.title()).toBe('This server is not ready yet')
+    expect(page.text()).toContain('Whoever runs it has to finish setting it up first. Your link has not been used.')
+    delete at.instead[call]
+    await page.press(page.button('Try again'))
+    expect(page.title()).toBe('Welcome, Robin')
   })
 
   it.each([
