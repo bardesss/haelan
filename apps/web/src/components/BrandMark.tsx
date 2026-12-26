@@ -2,7 +2,7 @@
  * The instance's own mark: an H whose crossbar is a pulse.
  *
  * Inline and stroked in currentColor for the same reason icons.tsx is — nothing is fetched at
- * runtime, and one definition serves the rail, the sign-in card and the setup column, each
+ * runtime, and one definition serves the rail, the invite card and the setup column, each
  * painting it from its own theme. The first cut of this shipped two 1024px rasters with the
  * background baked in, which is a thing that can only ever sit on the one surface it was drawn
  * on; this can sit on any of them, and follows the in-app theme toggle that a

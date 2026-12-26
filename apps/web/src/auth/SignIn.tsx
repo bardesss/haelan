@@ -1,34 +1,47 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from '../i18n/index.js'
-import { BrandMark } from '../components/BrandMark.js'
+import { EntryPage } from './EntryPage.js'
 import { submitSignIn } from './signInRequest.js'
+
+const FORGOT_LINK = 'https://github.com/bardesss/haelan#if-you-forget-your-password'
 
 export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void, expired?: boolean }) {
   const { t } = useTranslation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [tried, setTried] = useState(false)
   const [errorKey, setErrorKey] = useState<string | null>(null)
+  const passwordField = useRef<HTMLInputElement>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
+    setTried(true)
     setErrorKey(null)
     const result = await submitSignIn({ username, password })
     setBusy(false)
-    if (result.ok) onSignedIn()
-    else setErrorKey(result.messageKey)
+    if (result.ok) {
+      onSignedIn()
+      return
+    }
+    setErrorKey(result.messageKey)
+    // Only a refusal says anything about what was typed. With the server off the password may well
+    // be right, and trying again should not mean typing it again.
+    if (result.messageKey === 'signIn.failed') {
+      setPassword('')
+      passwordField.current?.focus()
+    }
   }
 
   return (
-    <main className="signin">
-      <form className="card" onSubmit={(e) => void submit(e)}>
-        <BrandMark />
-        <h1>{t('signIn.title')}</h1>
+    <EntryPage title={t('signIn.title')}>
+      {/* A note and not an alert: nothing went wrong. It has done its work at the first attempt. */}
+      {expired && !tried && <p className="setup-note">{t('shell.sessionExpired')}</p>}
+      {errorKey !== null && <p className="form-error" role="alert">{t(errorKey)}</p>}
 
-        {expired && <p className="form-error" role="alert">{t('shell.sessionExpired')}</p>}
-
+      <form onSubmit={(e) => void submit(e)}>
         <label className="field">
           <span className="label">{t('signIn.username')}</span>
           <input className="input" autoComplete="username" value={username}
@@ -37,11 +50,9 @@ export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void
 
         <label className="field">
           <span className="label">{t('signIn.password')}</span>
-          <input className="input" type="password" autoComplete="current-password"
+          <input ref={passwordField} className="input" type="password" autoComplete="current-password"
             value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-
-        {errorKey === null ? null : <p className="form-error" role="alert">{t(errorKey)}</p>}
 
         <div className="form-actions">
           <button type="submit" className="button button-primary" disabled={busy}>
@@ -49,6 +60,11 @@ export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void
           </button>
         </div>
       </form>
-    </main>
+
+      <p className="entry-foot">
+        {t('signIn.forgot')}{' '}
+        <a href={FORGOT_LINK} target="_blank" rel="noreferrer noopener">{t('signIn.forgotLink')}</a>
+      </p>
+    </EntryPage>
   )
 }

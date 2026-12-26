@@ -5,8 +5,10 @@
     "password": "Password",
     "submit": "Sign in",
     "working": "Signing in",
-    "failed": "That username and password do not match an account on this instance.",
-    "unreachable": "The instance did not answer. Check that it is running and try again."
+    "failed": "That username and password do not match. After 10 wrong tries, wait 15 minutes.",
+    "unreachable": "haelan did not answer. Check that the server is on, then try again.",
+    "forgot": "Forgot your password? Whoever runs this server can set a new one.",
+    "forgotLink": "Is that you?"
   },
   "invite": {
     "joinAs": "Join as {{name}}",
@@ -25,7 +27,7 @@
   "shell": {
     "signOut": "Sign out",
     "signOutFailed": "Sign-out did not reach the instance. Try again.",
-    "sessionExpired": "The session ended. Sign in again to continue.",
+    "sessionExpired": "Your session ended. Sign in again to go on where you were.",
     "error": {
       "title": "This instance did not answer.",
       "detail": "It may be restarting or temporarily unreachable. Try again in a moment.",

@@ -68,7 +68,7 @@ describe('the rail wears the mark', () => {
   })
 })
 
-describe('the sign-in card wears the mark', () => {
+describe('the sign-in page wears the mark', () => {
   it('opens with the mark rather than straight into the heading', () => {
     const markup = renderToStaticMarkup(<I18nProvider lng="en"><SignIn onSignedIn={() => {}} /></I18nProvider>)
     expect(markup).toContain('class="brand-mark"')
