@@ -15,7 +15,11 @@ import type { PeriodFigure, PeriodHigh, PeriodReason } from './periodFigure.ts'
 /** Fewer judged vitals than this and a day has no count: a gap, not a zero. */
 export const VITALS_MIN_JUDGED = 3
 
-export interface VitalSeries { precision: number, values: ReadonlyMap<string, number> }
+export interface VitalSeries {
+  precision: number, values: ReadonlyMap<string, number>
+  /** The same vital measured another way, counted on the days `values` has nothing for, against its own usual. */
+  otherwise?: ReadonlyMap<string, number>
+}
 export interface VitalsDay { localDate: string, outside: number, of: number }
 export interface VitalsSummary { outside: number, of: number, reason: PeriodReason }
 export type VitalsHigh = PeriodHigh & { of: number }
@@ -26,7 +30,12 @@ export type VitalsHigh = PeriodHigh & { of: number }
  * row dots drawn outside their band.
  */
 export function vitalsDaysOf(series: readonly VitalSeries[], dates: readonly string[]): VitalsDay[] {
-  const judged = series.map((s) => ({ ...s, bands: baselinesOver(s.values, dates) }))
+  const judged = series.flatMap(({ precision, values, otherwise }) => {
+    const main = { precision, values, bands: baselinesOver(values, dates) }
+    if (otherwise === undefined) return [main]
+    // Banded on its own days only, so a day with both is counted once.
+    return [main, { precision, values: otherwise, bands: baselinesOver(otherwise, dates.filter((date) => !values.has(date))) }]
+  })
   return dates.flatMap((localDate) => {
     let outside = 0
     let of = 0

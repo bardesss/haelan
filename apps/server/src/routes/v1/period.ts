@@ -243,7 +243,7 @@ export function roundRecoveryPeriod(p: RecoveryPeriod): RecoveryPeriod {
  * summary from the vitals' rounded verdicts, so it counts the verdicts the rows show. A reading
  * taken by hand goes to its own metric's precision, and an ECG's rate to a whole number. The days
  * need no rounding: core counted them from rounded values and bands, so each already equals the row
- * dots drawn outside.
+ * dots drawn outside, but for a day counted by the breathing rate its row does not show.
  */
 export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
   const hero = roundPeriodFigure(p.hero)

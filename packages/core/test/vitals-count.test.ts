@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { datesIn } from '../src/query/periodBounds.ts'
 import { periodFigureOf } from '../src/query/periodFigure.ts'
 import { mostOutside, vitalsDaysOf, vitalsSummaryOf } from '../src/query/vitalsCount.ts'
-import type { VitalsDay } from '../src/query/vitalsCount.ts'
+import type { VitalSeries, VitalsDay } from '../src/query/vitalsCount.ts'
 
 const DATES = datesIn({ from: '2026-05-01', to: '2026-08-31' })
 const DAY = '2026-08-20'
@@ -14,7 +14,7 @@ const series = (level: number, by: number, precision: number, over: Record<strin
     return v === null ? [] : [[d, v] as const]
   })),
 })
-const on = (all: ReturnType<typeof series>[]) => vitalsDaysOf(all, [DAY])[0]
+const on = (all: VitalSeries[]) => vitalsDaysOf(all, [DAY])[0]
 
 describe('vitalsDaysOf', () => {
   it('counts a day above and a day below alike, the better side included', () => {
@@ -25,6 +25,12 @@ describe('vitalsDaysOf', () => {
     const two = [series(55, 1, 0), series(45, 3, 0), series(14, 0.2, 1, { [DAY]: null })]
     expect(on(two)).toBeUndefined()
     expect(on([...two, series(96, 0.5, 1)])).toEqual({ localDate: DAY, outside: 0, of: 3 })
+  })
+  it("takes a vital's second series on a day its first has nothing, against that series' own usual", () => {
+    const others = [series(55, 1, 0), series(45, 3, 0)]
+    const second = series(20, 0.2, 1, { [DAY]: 25 })
+    expect(on([...others, { ...series(14, 0.2, 1, { [DAY]: null }), otherwise: second.values }])).toEqual({ localDate: DAY, outside: 1, of: 3 })
+    expect(on([...others, { ...series(14, 0.2, 1), otherwise: second.values }])).toEqual({ localDate: DAY, outside: 0, of: 3 })
   })
   it('never counts a flat vital as outside', () => {
     expect(on([series(34.1, 0, 1), series(55, 1, 0), series(45, 3, 0)])).toEqual({ localDate: DAY, outside: 0, of: 3 })
