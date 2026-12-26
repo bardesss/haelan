@@ -12,7 +12,7 @@
  *
  * Pure, in `api/` beside the other three, so the arithmetic is testable without a database. A
  * reader parses each session through `sessionForRecords` below and drops excluded sessions before
- * calling this; see `query/allTime.ts` and `query/workoutPage.ts`.
+ * calling this; see `query/recordMarks.ts` and `query/workoutPage.ts`.
  */
 import { countsAsWorkout, countsForDistanceRecords, exerciseCategory, isIndoor, RECORD_CATEGORY_ORDER } from './exerciseCategory.ts'
 import type { ExerciseCategory } from './exerciseCategory.ts'

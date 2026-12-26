@@ -2,6 +2,7 @@ import { gainShareOf, storyOf } from '../api/recordHistory.ts'
 import type { SessionRecordKind } from '../api/sessionRecords.ts'
 import type { ExerciseCategory } from '../api/exerciseCategory.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
+import { baselineWindow } from './baseline.ts'
 import { bodyLineOf, changeOver } from './bodyLine.ts'
 import type { BodyDirection, BodyLine } from './bodyLine.ts'
 import { bodyReadingsOf } from './bodyReadings.ts'
@@ -12,7 +13,8 @@ import type { PersonQuery } from './personQuery.ts'
  * a new record, a weigh-in that is news. Empty on an ordinary day, which is most of them.
  *
  * The one place these items, their limits and their order are decided. The web and the phone only word
- * and draw them. Every item is judged as of its own day, so a past day answers as it stood then.
+ * and draw them. Every item is judged as of its own day, so a past day answers as it stood then. The one
+ * exception is a metric's tier (dayRowsOf), picked once over its whole history as on the Records page.
  *
  * Measured on the seeded demo archive (its last 280 days): something on 38 days, two items on 2 of them.
  * At the cards' own one spread a vital alone would show on 116.
@@ -55,9 +57,16 @@ export function readWorthNoting(q: PersonQuery, input: { day: string, hasWorkout
 type Vital = Extract<WorthNoting, { kind: 'vital' }>
 
 function vitalOn(q: PersonQuery, metric: Vital['metric'], day: string, least: number): Vital | null {
-  const value = q.series({ metric, agg: 'last', from: day, to: day }).points.at(-1)?.value
   const usual = q.baseline({ metric, agg: 'last', on: day })
-  if (value === undefined || usual === null || usual.thin) return null
+  if (usual === null || usual.thin) return null
+  const points = q.series({ metric, agg: 'last', from: baselineWindow(day).from, to: day }).points
+  const reading = points.at(-1)
+  if (reading?.localDate !== day) return null
+  // A day without the daily figure holds the phone's own mean (DailyPoint.filled), another kind of
+  // figure: judged only by a usual that is mostly of its own kind.
+  const usualPoints = points.slice(0, -1)
+  if (usualPoints.filter((point) => point.filled === reading.filled).length * 2 <= usualPoints.length) return null
+  const { value } = reading
   const gap = value - usual.center
   if (Math.abs(gap) < least - EPSILON || Math.abs(gap) <= WORTH_NOTING.spreads * usual.spread) return null
   return { kind: 'vital', metric, value, standing: gap > 0 ? 'above' : 'below' }
@@ -71,6 +80,8 @@ function recordOn(q: PersonQuery, { day, hasWorkout }: { day: string, hasWorkout
     const record = story?.history.at(-1)
     // A best younger than that was itself still new: without this, the first weeks of an archive are one record after another.
     if (!story?.clear || record?.localDate !== day || story.before === null || story.before.localDate > stoodSince) return []
+    // Nothing yet is no best to beat, and its gain is endless: one floor would outrank a real record.
+    if (story.before.value === 0) return []
     return [{ name, value: record.value, gain: gainShareOf(record, story.before) }]
   })
   const [first, ...others] = set

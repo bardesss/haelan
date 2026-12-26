@@ -7,7 +7,7 @@
  * Values arrive already in the whole unit they are printed in, so a tie on screen is a tie here and
  * no step reads "0 m more".
  *
- * **No eligibility filter.** An excluded metric's day never reaches a caller (see readAllTime) and a
+ * **No eligibility filter.** An excluded metric's day never reaches a caller (see dayRowsOf) and a
  * correction's value is already in its row, so a filter here would apply a rule twice.
  *
  * **Coverage keeps no day out, not even of the 3 best.** Hours without a watch can only make a total
