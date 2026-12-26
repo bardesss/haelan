@@ -131,7 +131,9 @@ in it.
 
 The order decides which one counts when two report the same thing on the same day. Moving a row
 recalculates the days where they disagreed. Open a row to see the sources in it, and take one out when
-it does not belong there; you can put it back. Nothing of this changes what was fetched.
+it does not belong there; you can put it back. When haelan keeps two rows for one device, open one of
+them, choose **Merge with…** and pick the other; the row you opened keeps its name and its place.
+Nothing of this changes what was fetched.
 
 An app, and what you typed into it by hand, stay two rows, so you can rank them apart.
 

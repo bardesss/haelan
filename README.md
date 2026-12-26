@@ -57,8 +57,8 @@ daily figures, and keeps every day from then on.
 ### One row per device
 
 A watch that reports through Google and through the phone, or a phone that got a new code from Health
-Connect, is one device in your list, not several. You put your devices in order, and when two report
-the same thing, the highest one counts.
+Connect, is one device in your list, not several. A device haelan does not recognise you merge by hand.
+You put your devices in order, and when two report the same thing, the highest one counts.
 
 ### Corrections that change nothing underneath
 
