@@ -1405,7 +1405,7 @@ try {
       await context.close()
     }
   })))
-  check(settingRowsOpened === 32, `${settingRowsOpened} of 32 settings rows were opened`)
+  check(settingRowsOpened === 34, `${settingRowsOpened} of 34 settings rows were opened`)
   check(sourceRowsOpened === 3 * LOCALES.length, `${sourceRowsOpened} of ${3 * LOCALES.length} rows on /settings/sources were opened`)
   check(sourceListsOpened === LOCALES.length, `${sourceListsOpened} of ${LOCALES.length} lists of sources were shown in full`)
   check(joinFormsOpened === 3 * LOCALES.length, `${joinFormsOpened} of ${3 * LOCALES.length} forms to join a source were opened`)

@@ -1771,6 +1771,12 @@
       "loadingProgress": "Loading progress"
     }
   },
+  "horizon": {
+    "name": "How far back",
+    "years_one": "{{count}} year",
+    "years_other": "{{count}} years",
+    "detail": "The last year comes in minute by minute, older days as one figure a day. Five years takes hardly more space than one."
+  },
   "phoneSteps": {
     "getApp": "Get the app",
     "qrAlt": "QR code to the Android app",

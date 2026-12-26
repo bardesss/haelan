@@ -2124,6 +2124,11 @@ button.week-bar-slot { cursor: pointer; }
   font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-secondary);
   margin: 0 0 var(--space-2);
 }
+/* HorizonRow.tsx: a radio that looks like the button beside it. The input is .sr-only. */
+.pick-row { border: 0; margin: 0 0 var(--space-3); padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pick { position: relative; }
+.pick:has(input:checked) { color: var(--accent-soft); background: var(--surface-chosen); border-color: var(--border-chosen); }
+.pick:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* PhoneSteps.tsx: numbers inside the text column's edge, so the four read as a sequence. */
 .phone-steps {
   font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-relaxed);

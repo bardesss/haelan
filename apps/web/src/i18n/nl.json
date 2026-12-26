@@ -1771,6 +1771,12 @@
       "loadingProgress": "Voortgang wordt geladen"
     }
   },
+  "horizon": {
+    "name": "Hoe ver terug",
+    "years_one": "{{count}} jaar",
+    "years_other": "{{count}} jaar",
+    "detail": "Het laatste jaar komt per minuut binnen, oudere dagen als één cijfer per dag. Vijf jaar kost nauwelijks meer ruimte dan één."
+  },
   "phoneSteps": {
     "getApp": "Haal de app op",
     "qrAlt": "QR-code naar de Android-app",

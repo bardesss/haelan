@@ -5,6 +5,7 @@ import type { ApiError } from '../../api/client.js'
 import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
 import type { Translate } from '../../format.js'
+import { HorizonRow } from '../../components/HorizonRow.js'
 import { RebuildNotice } from '../../components/RebuildNotice.js'
 import { RowForm, SettingRow, SettingRows, failedRead } from '../../components/SettingRow.js'
 import type { SettingRowProps } from '../../components/SettingRow.js'
@@ -26,6 +27,7 @@ export function ThisServer() {
   return (
     <SettingRows>
       <AddressRow />
+      <HorizonRow />
       <BackupsRow />
       <StorageRow />
       <UpdatesRow />
