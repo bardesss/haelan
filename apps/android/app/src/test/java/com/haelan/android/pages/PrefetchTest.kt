@@ -62,7 +62,7 @@ class PrefetchTest {
     }
 
     @Test
-    fun `stops when the loader is closed`() {
+    fun `asks for nothing more once the loader is closed`() {
         val loader = loader()
         server.answer("glance", """{"v":1}""")
         server.onAsk = { loader.close() }

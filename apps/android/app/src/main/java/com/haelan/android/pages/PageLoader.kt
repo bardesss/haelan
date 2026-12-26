@@ -55,8 +55,8 @@ data class PageState<T>(
  * answer older than the one already drawn is dropped, so a slow read cannot undo a newer one.
  *
  * **Close it before clearing the store.** A read that blocks cannot be interrupted, so it may still
- * answer after a sign-out or after somebody else has signed in. A closed loader draws and stores
- * nothing, and [close] waits for a save already under way, so clearing afterwards is final.
+ * answer after a sign-out or after somebody else has signed in. A closed loader is blank, draws and
+ * stores nothing, and [close] waits for a save already under way, so clearing afterwards is final.
  * Make one with [of], which has the sign-out close it.
  *
  * Only a kind of failure is ever logged. A key holds a date and an exception's message can hold a
@@ -98,6 +98,9 @@ class PageLoader(
 
         /** The reads on their way, by number. */
         val running = mutableSetOf<Int>()
+
+        /** The reads not finished with the disk either: until then the page is not forgotten, nor is their order. */
+        var unfinished = 0
 
         /** The newest read the server answered. */
         var answered = 0
@@ -180,9 +183,10 @@ class PageLoader(
     override fun close() {
         synchronized(lock) {
             closed = true
+            // Blank, not only still: whoever is on the screen next may be somebody else, and no read
+            // will end the loading any more.
             pages.values.forEach { page ->
-                // No read will end the loading any more.
-                page.views.forEach { view -> view.status?.let { view.show(it.copy(loading = false)) } }
+                page.views.toList().forEach { view -> view.status?.let { view.blank(it.copy(loading = false)) } }
             }
             pages.clear()
         }
@@ -196,13 +200,15 @@ class PageLoader(
         synchronized(lock) {
             if (closed) return null
             pages.values.forEach { page -> page.views.removeAll { !it.alive } }
-            pages.values.removeAll { it.views.isEmpty() && it.running.isEmpty() }
+            pages.values.removeAll { it.views.isEmpty() && it.unfinished == 0 }
 
             val page = pages.getOrPut(key) { Page(key) }
             if (view != null) page.views += view
             val number = ++page.started
             page.running += number
-            page.views.forEach { shown -> shown.status?.let { shown.show(it.copy(loading = true)) } }
+            page.unfinished++
+            // A copy: a collector on the main thread runs at once, and may open something itself.
+            page.views.toList().forEach { shown -> shown.status?.let { shown.show(it.copy(loading = true)) } }
             return page to number
         }
     }
@@ -216,33 +222,37 @@ class PageLoader(
             // Nobody planned for this one; the page must not go on loading because of it.
             log("a page could not be read: ${e.javaClass.simpleName}")
             PageRead.Unreachable(e).also { unreachable(page, number) }
+        } finally {
+            synchronized(lock) { page.unfinished-- }
         }
         return if (closed) null else read
     }
 
     /** Draws the stored copy where nothing is drawn yet. The copy whose ETag may be sent, or null. */
     private fun drawStored(page: Page): PageStore.Kept? {
-        val inMemory = synchronized(lock) { page.kept }
+        val (inMemory, answered) = synchronized(lock) { page.kept to page.answered }
         val stored = inMemory ?: store.load(owner, page.key) ?: return null
-        val drawings = drawingsOf(page, stored.json)
-        if (drawings == null) {
-            // An app update can read less than the one that stored it. Its ETag must not be sent:
-            // the 304 would leave the page with nothing to draw.
-            synchronized(lock) { if (page.kept === inMemory) page.kept = null }
-            synchronized(disk) { if (!closed && page.written == 0) store.delete(owner, page.key) }
-            return null
-        }
         val named = todayIn(page.key, stored.json)
-        return synchronized(lock) {
-            if (closed) return null
-            if (page.kept == null) page.kept = stored
+        var unreadable = false
+        val sent = withDrawings(page, stored.json) { drawings ->
+            // Another read was answered meanwhile, and knows better than the copy.
+            if (closed || page.answered != answered) return@withDrawings page.kept
+            unreadable = nobodyReads(drawings)
+            page.kept = if (unreadable) null else stored
+            if (unreadable) return@withDrawings null
             if (today == null) today = named
             for ((view, drawing) in drawings) {
                 val status = view.status ?: continue
-                if (view.blank) drawing.draw(stored.fetchedAtMs, status.copy(loading = page.loading))
+                if (view.blank) drawing?.draw(stored.fetchedAtMs, status.copy(loading = page.loading))
             }
-            page.kept
+            stored
         }
+        if (unreadable) {
+            // An app update can read less than the one that stored it. Its ETag must not be sent:
+            // the 304 would leave the page with nothing to draw.
+            synchronized(disk) { if (!closed && page.written == 0) store.delete(owner, page.key) }
+        }
+        return sent
     }
 
     private fun settle(page: Page, number: Int, sent: PageStore.Kept?, read: PageRead) = when (read) {
@@ -258,14 +268,27 @@ class PageLoader(
         is PageRead.Unreachable -> unreachable(page, number)
     }
 
-    /** Draws [kept] on every view of [page], then stores it. */
+    /**
+     * Draws [kept] on every view of [page], then stores it. A view that cannot read it keeps what it
+     * had, a read gone wrong; with nothing drawn, it is most likely a server from before a field the
+     * view needs, and calling that unreachable would send the person looking at their network.
+     */
     private fun keep(page: Page, number: Int, kept: PageStore.Kept) {
-        val drawings = drawingsOf(page, kept.json) ?: return unreadable(page, number)
         val named = todayIn(page.key, kept.json)
-        val drawn = answer(page, number) { status ->
-            page.kept = kept
-            if (named != null) today = named
-            drawings.forEach { (_, drawing) -> drawing.draw(kept.fetchedAtMs, status) }
+        val drawn = withDrawings(page, kept.json) { drawings ->
+            val useless = nobodyReads(drawings)
+            val answered = answer(page, number) { status ->
+                if (!useless) {
+                    page.kept = kept
+                    if (named != null) today = named
+                }
+                for ((view, drawing) in drawings) when {
+                    drawing != null -> drawing.draw(kept.fetchedAtMs, status)
+                    view.blank -> view.show(status.copy(problem = Problem.ServerTooOld))
+                    else -> view.show(status.copy(reachable = false))
+                }
+            }
+            answered && !useless
         }
         if (!drawn) return
         write(page, number) {
@@ -284,15 +307,6 @@ class PageLoader(
 
     private fun refused(page: Page, number: Int, problem: Problem) {
         answer(page, number) { status -> page.views.forEach { it.show(status.copy(problem = problem)) } }
-    }
-
-    /**
-     * A body the page cannot read. With a copy kept, a read gone wrong; without one, most likely a
-     * server from before a field the page needs, and calling that unreachable would send the person
-     * looking at their network.
-     */
-    private fun unreadable(page: Page, number: Int) {
-        if (synchronized(lock) { page.kept } != null) unreachable(page, number) else refused(page, number, Problem.ServerTooOld)
     }
 
     /** No answer: the page stays as it is, and an older read still on its way may yet draw. */
@@ -326,11 +340,23 @@ class PageLoader(
         }
     }
 
-    /** [json] as every view of [page] reads it, or null when one of them cannot. Parses outside [lock]. */
-    private fun drawingsOf(page: Page, json: String): List<Pair<View<*>, Drawing>>? {
-        val views = synchronized(lock) { page.views.toList() }
-        return views.map { view -> view to (view.parsed(json) ?: return null) }
+    /**
+     * Runs [draw] under [lock] with [json] as every view of [page] reads it, null for a view that
+     * cannot. The parsing is done outside the lock, so it goes round again for a view opened meanwhile.
+     */
+    private fun <R> withDrawings(page: Page, json: String, draw: (Map<View<*>, Drawing?>) -> R): R {
+        val drawings = mutableMapOf<View<*>, Drawing?>()
+        while (true) {
+            val unread = synchronized(lock) {
+                val unread = page.views.filter { it.alive && it !in drawings }
+                if (unread.isEmpty()) return draw(drawings)
+                unread
+            }
+            unread.forEach { drawings[it] = it.parsed(json) }
+        }
     }
+
+    private fun nobodyReads(drawings: Map<View<*>, Drawing?>) = drawings.isNotEmpty() && drawings.values.all { it == null }
 
     /** The day today's dashboard is for; null for any other page. */
     private fun todayIn(key: PageKey, json: String): String? {

@@ -9,6 +9,7 @@ import com.haelan.android.pages.PageState.Problem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -295,6 +296,119 @@ class PageLoaderTest {
 
         assertEquals("fresh", words.value.value)
         assertEquals(7, number.value.value)
+    }
+
+    @Test
+    fun `a part that cannot read the page takes nothing from the part that can`() {
+        val number = { json: String -> JSONObject(json).getInt("n") }
+        server.answer(night.path, body, "\"v1\"")
+        val words = loader.open(night, ::v)
+
+        server.unreachable(night.path)
+        val offline = loader.open(night, number)
+        assertNull(offline.value.value)
+        assertEquals("fresh", words.value.value)
+        assertEquals(body, store.load(owner, night)?.json)
+
+        server.unchanged(night.path)
+        runBlocking { loader.refresh(night) }
+        assertEquals(Problem.ServerTooOld, offline.value.problem)
+        assertEquals(PageState("fresh", 500L, reachable = true, loading = false, problem = null), words.value)
+        assertEquals("\"v1\"", server.asked.last().etag)
+    }
+
+    @Test
+    fun `a page opened while its answer is being read is drawn too`() {
+        val queue = QueueDispatcher()
+        val loader = loader(queue)
+        var second: StateFlow<PageState<String>>? = null
+        server.answer(night.path, body)
+        server.unreachable(night.path)
+        val first = loader.open(night) { json ->
+            // Opened, and out of reach, before the first one has finished reading.
+            if (second == null) {
+                second = loader.open(night, ::v)
+                queue.runFirst()
+            }
+            v(json)
+        }
+        queue.runFirst()
+
+        assertEquals("fresh", first.value.value)
+        assertEquals("fresh", second?.value?.value)
+        assertEquals(false, second?.value?.loading)
+    }
+
+    @Test
+    fun `a stored copy read slowly does not bring back a night the server no longer has`() {
+        storedEarlier()
+        val queue = QueueDispatcher()
+        val loader = loader(queue)
+        server.refuse(night.path, 404, errorBody("no_such_night"))
+        server.unreachable(night.path)
+        var overtaken = false
+        val page = loader.open(night) { json ->
+            if (!overtaken) {
+                overtaken = true
+                queue.runFirst()
+            }
+            v(json)
+        }
+        CoroutineScope(Dispatchers.Unconfined).launch { loader.refresh(night) }
+        queue.runFirst()
+
+        assertTrue(overtaken)
+        assertNull(page.value.value)
+        assertEquals(Problem.Nothing, page.value.problem)
+        assertNull(store.load(owner, night))
+    }
+
+    @Test
+    fun `a loader closed between drawing and saving saves nothing`() {
+        val queue = QueueDispatcher()
+        val loader = loader(queue)
+        server.answer(night.path, body)
+        val page = loader.open(night, ::v)
+        var drawn = false
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            page.collect {
+                if (it.value == "fresh") {
+                    drawn = true
+                    loader.close()
+                }
+            }
+        }
+        queue.runFirst()
+
+        assertTrue(drawn)
+        assertNull("the page of somebody who signed out is still drawn", page.value.value)
+        assertNull(store.load(owner, night))
+    }
+
+    @Test
+    fun `an older answer that reaches the disk last does not replace the newer one`() {
+        val queue = QueueDispatcher()
+        val loader = loader(queue)
+        server.answer(night.path, """{"v":"older"}""")
+        server.answer(night.path, """{"v":"newer"}""")
+        val page = loader.open(night, ::v)
+        val screen = CoroutineScope(Dispatchers.Unconfined)
+        screen.launch { loader.refresh(night) }
+        var overtaken = false
+        screen.launch {
+            page.collect {
+                // Drawn, not saved yet: the newer read now runs from start to finish.
+                if (it.value == "older" && !overtaken) {
+                    overtaken = true
+                    queue.runFirst()
+                }
+            }
+        }
+        queue.runFirst()
+
+        assertTrue(overtaken)
+        assertEquals("newer", page.value.value)
+        assertEquals("""{"v":"newer"}""", store.load(owner, night)?.json)
     }
 
     @Test
