@@ -36,6 +36,25 @@ class GlanceParserTest {
     }
 
     @Test
+    fun `the recovery index is judged by the server, and by nobody when it is an older one`() {
+        assertEquals(GlanceStanding.BELOW, today.recovery.indexStanding)
+        assertEquals(GlanceJudgement.WORSE, today.recovery.indexJudged)
+
+        val older = GlanceParser.parse(
+            edited("today.json") {
+                it.getJSONObject("recovery").apply {
+                    remove("indexStanding")
+                    remove("indexJudged")
+                }
+            },
+        )
+        assertNull(older.recovery.indexStanding)
+        assertNull(older.recovery.indexJudged)
+        // A word from a newer server is no verdict this app can draw.
+        assertNull(GlanceParser.parse(edited("today.json") { it.getJSONObject("recovery").put("indexJudged", "superb") }).recovery.indexJudged)
+    }
+
+    @Test
     fun `last night lands with its span and its stages, upper case as sent`() {
         val sleep = checkNotNull(today.sleep)
         assertEquals("2026-08-20", sleep.localDate)

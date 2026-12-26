@@ -92,4 +92,14 @@ class ChartGeometryTest {
         assertEquals(listOf(0f..0.2f, null, 0.2f..0.5f), stack(bars[0].parts, 100.0))
         assertEquals(listOf(0f..0.5f, 0.5f..0.75f, 0.75f..1f), stack(bars[1].parts, 100.0))
     }
+
+    @Test
+    fun `somebody with a few days sees those days instead of empty weeks`() {
+        val empty = points(null, null)
+        val days = points(null, null, 4.0, null, 6.0, null)
+        assertEquals(days.subList(2, 5), weeksOrDays(empty, days))
+        assertEquals("one full week is enough to draw weeks", points(null, 5.0), weeksOrDays(points(null, 5.0), days))
+        assertEquals("nothing at all stays empty weeks", empty, weeksOrDays(empty, points(null, null, null)))
+        assertEquals(empty, weeksOrDays(empty, emptyList()))
+    }
 }

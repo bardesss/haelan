@@ -24,20 +24,6 @@ object InstanceError {
         else -> R.string.error_instance
     }
 
-    /**
-     * What the login screen prints for a failed exchange. 401 there is wrong credentials,
-     * never a broken instance: a wrong password, an unknown username, or no account at all
-     * yet on a fresh instance. The sync reads the same status as its own case (the session
-     * is over), so the rule lives on the caller that owns it rather than in forThrowable,
-     * which both screens share. Anything else is the same reason the sync would print.
-     */
-    fun forLogin(error: Throwable): Int {
-        if (error is InstanceClient.InstanceHttpException && error.status == 401) {
-            return R.string.login_failed
-        }
-        return forThrowable(error)
-    }
-
     /** The message for an exchange that threw instead of answering. */
     fun forThrowable(error: Throwable): Int = when (error) {
         // An answer with a status this app cannot use carries its own reason, so it is decided

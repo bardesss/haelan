@@ -41,7 +41,10 @@ abstract class ReadTexts : DrawnScreen() {
                 RectF(at.x + layout.getLineLeft(it), at.y + layout.getLineTop(it), at.x + layout.getLineRight(it), at.y + layout.getLineBottom(it))
             }
             val page = boundsInWindow
-            val shown = if (!inScroll) lines else lines.mapNotNull { line ->
+            // A text field is one node with its label in it, and does not say where in it the typed text
+            // stands: at its corner, as every other text, that would lie over the label.
+            val typed = SemanticsActions.SetText in config
+            val shown = if (typed) emptyList() else if (!inScroll) lines else lines.mapNotNull { line ->
                 RectF(line).takeIf { it.intersect(page.left, page.top, page.right, page.bottom) }
             }
             Drawn(layout, lines, shown, inScroll)

@@ -114,7 +114,7 @@ object SyncRun {
 
             // The one answer that concerns every type: the cookie is dead and every later type
             // would answer 401. The engine already stopped the rest, so this stops the run.
-            override fun sessionExpired() = expire(context)
+            override fun sessionExpired() = expire(context, session)
         }
         // What the instance already holds, so each type reads its delta. A fetch that fails ends
         // the run: guessing "nothing sent" would re-upload the whole history.
@@ -128,7 +128,7 @@ object SyncRun {
         val answer = when (fetched) {
             is SyncCursors.Fetch.Ready -> fetched.answer
             is SyncCursors.Fetch.Expired -> {
-                expire(context)
+                expire(context, session)
                 return
             }
             is SyncCursors.Fetch.Unavailable -> {
@@ -163,9 +163,8 @@ object SyncRun {
      * replays itself through auto-login, which reads as the sync button bouncing between the two
      * screens - and because the screen that started this run may be gone by now.
      */
-    private fun expire(context: Context) {
-        SessionStore.clearSession(SessionStore.prefs(context))
-        state.expired()
+    private fun expire(context: Context, session: SyncEngine.Session) {
+        if (SessionStore.endSession(SessionStore.prefs(context), session.cookie)) state.expired()
     }
 
     /**

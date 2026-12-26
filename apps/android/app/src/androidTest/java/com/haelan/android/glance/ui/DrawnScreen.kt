@@ -67,6 +67,8 @@ abstract class DrawnScreen {
         changed = true
         val app = instrumentation.targetContext.applicationContext
         val locales = app.getSystemService(LocaleManager::class.java)
+        // Without a language of its own the app speaks the phone's.
+        val wanted = language ?: locales.systemLocales[0].language
         fun now() = app.resources.configuration
         fun settled(within: Long, done: () -> Boolean): Boolean {
             val until = System.currentTimeMillis() + within
@@ -82,7 +84,7 @@ abstract class DrawnScreen {
         check(settled(10_000) { now().fontScale == fontScale }) { "the phone stays at ${now()}" }
         val spoken = (1..4).any {
             locales.applicationLocales = LocaleList.forLanguageTags(language.orEmpty())
-            settled(5_000) { language == null || now().locales[0].language == language }.also { heard ->
+            settled(5_000) { now().locales[0].language == wanted }.also { heard ->
                 // Asking for what it thinks it has does nothing, so it has to forget that first.
                 if (!heard) locales.applicationLocales = LocaleList.getEmptyLocaleList()
             }

@@ -5,24 +5,13 @@
          taal en dus niet vertaalbaar. Lint-controle MissingTranslation bewaakt de pariteit, net als
          i18n-parity.test.ts dat voor de webcatalogi doet. Waar de webapp al een woord had (inloggen,
          gebruikersnaam, doorgaan) staat hier hetzelfde woord. -->
-    <string name="login_title">Inloggen</string>
-    <string name="login_server">Adres van de instantie</string>
-    <string name="login_server_hint">http://192.168.x.x:4235</string>
-    <string name="login_username">Gebruikersnaam</string>
-    <string name="login_password">Wachtwoord</string>
-    <string name="login_submit">Inloggen</string>
-    <string name="login_working">Bezig met inloggen</string>
-    <string name="login_failed">Deze gebruikersnaam en dit wachtwoord horen niet bij een account op deze instantie.</string>
-    <string name="login_server_invalid">Dat is geen adres van een instantie. Het ziet eruit als http://192.168.1.10:4235.</string>
-    <string name="login_expired">De sessie is beëindigd. Log opnieuw in om verder te gaan.</string>
-    <string name="login_insecure">Veilige opslag is niet beschikbaar op dit apparaat, dus instellingen worden onversleuteld bewaard.</string>
 
     <string name="error_unknown_host">Dat adres is niet te vinden. Controleer de naam en dat de telefoon op hetzelfde netwerk zit.</string>
-    <string name="error_refused">Niets luistert op dat adres. Controleer dat de instantie draait en dat de poort klopt.</string>
-    <string name="error_timeout">De instantie gaf niet op tijd antwoord.</string>
-    <string name="error_certificate">De telefoon weigerde het certificaat van de instantie, dus er is niets verstuurd. De instantie moet over http op het lokale netwerk worden bereikt, of achter een certificaat dat de telefoon vertrouwt.</string>
-    <string name="error_not_instance">Iets gaf antwoord, en het is geen Hælan-instantie.</string>
-    <string name="error_broken">De verbinding met de instantie brak af voordat deze antwoordde.</string>
+    <string name="error_refused">Niets luistert op dat adres. Controleer dat de server aan staat en dat de poort klopt.</string>
+    <string name="error_timeout">De server gaf niet op tijd antwoord.</string>
+    <string name="error_certificate">De telefoon weigerde het certificaat van de server, dus er is niets verstuurd. De server moet over http op het lokale netwerk worden bereikt, of achter een certificaat dat de telefoon vertrouwt.</string>
+    <string name="error_not_instance">Iets gaf antwoord, en het is geen Hælan-server.</string>
+    <string name="error_broken">De verbinding met de server brak af voordat deze antwoordde.</string>
     <string name="error_permission">Health Connect heeft Hælan geen toestemming gegeven om dit te lezen. Tik hierboven op Toestemmingen vragen.</string>
     <string name="error_not_your_person">Met deze login kunnen geen gegevens voor die persoon worden verstuurd. Log opnieuw in.</string>
     <string name="error_too_large">De instantie weigerde het verzoek vanwege zijn omvang. De sync stuurt een type in blokken, dus dit is een punt dat te groot is om alleen te versturen.</string>

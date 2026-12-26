@@ -168,6 +168,12 @@ jobs:
           results=$(find app/build/outputs/androidTest-results -name 'TEST-*.xml')
           grep -hoE '<testcase name="[^"]+"' $results
 
+      # Gradle's log names no failed test and no reason, only a report that stays on the runner.
+      - name: The tests that failed
+        if: failure()
+        run: |
+          find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -hE -B1 -A20 '<failure' {} + | cut -c1-2000
+
       # What a test saved with takeScreenshot, for whoever reviews a change to a screen.
       - name: Upload the pictures the tests took
         if: always()

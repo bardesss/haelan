@@ -14,6 +14,8 @@ import com.haelan.android.R
 import com.haelan.android.activity.ActivityChart
 import com.haelan.android.activity.ActivityScreen
 import com.haelan.android.activity.PERIOD
+import com.haelan.android.dashboard.DashboardPage
+import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
@@ -55,6 +57,8 @@ class PageContext(
     val website: @Composable () -> Unit,
     /** The server let the session go: the person signs in again. */
     val signedOut: () -> Unit,
+    /** Today's dashboard, which the frame keeps open for every page. */
+    val glance: PageState<Glance> = WAITING,
 )
 
 /**
@@ -93,6 +97,7 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =

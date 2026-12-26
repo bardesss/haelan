@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_tagline">Je gezondheidsgegevens, op je eigen server</string>
+    <string name="start_server">Adres van de server</string>
+    <string name="start_username">Gebruikersnaam</string>
+    <string name="start_password">Wachtwoord</string>
+    <string name="start_submit">Inloggen</string>
+    <string name="start_working">Bezig met inloggen</string>
+    <string name="start_expired">Je sessie is beëindigd. Log opnieuw in om verder te gaan waar je was.</string>
+    <string name="start_failed">Deze gebruikersnaam en dit wachtwoord horen niet bij elkaar. Wacht na 10 verkeerde pogingen 15 minuten.</string>
+    <string name="start_unreachable">haelan gaf geen antwoord. Kijk of de server aan staat en probeer het opnieuw.</string>
+    <string name="start_broken">Er ging iets mis op de server. Probeer het zo opnieuw.</string>
+    <string name="start_forgot">Wachtwoord vergeten? Wie deze server beheert kan een nieuw instellen.</string>
+    <string name="start_forgot_link">Ben jij dat zelf?</string>
+    <string name="start_fill_in">Vul je gebruikersnaam en wachtwoord in.</string>
+    <string name="start_server_invalid">Dat is geen adres van een server. Het ziet eruit als http://192.168.1.10:4235.</string>
+    <string name="start_unencrypted">Veilige opslag is niet beschikbaar op dit apparaat, dus instellingen worden onversleuteld bewaard.</string>
+    <string name="start_connect_title">Verbind je telefoon</string>
+    <string name="start_connect_body">Hælan leest alleen, en stuurt het naar je eigen server.</string>
+    <string name="start_connect_activity">Stappen, trainingen, slaap</string>
+    <string name="start_connect_body_group">Gewicht, lichaamsvet, eten</string>
+    <string name="start_connect_heart">Hartslag, HRV, zuurstof</string>
+    <string name="start_connect_allow">Toestaan in Health Connect</string>
+    <string name="start_connect_later">Later</string>
+    <string name="start_connect_refused">Health Connect staat nog niets toe. Sta het toe in de instellingen van Health Connect, of kies Later.</string>
+    <string name="start_sync_title">Je gegevens ophalen</string>
+    <string name="start_sync_body">De laatste 30 dagen, eenmalig</string>
+    <string name="start_sync_done_title">Je gegevens zijn binnen</string>
+    <string name="start_sync_done_body">Vanaf nu gaat het vanzelf.</string>
+    <string name="start_sync_not_all_title">Niet alles is meegekomen</string>
+    <string name="start_sync_not_all_body">Bij Meer, onder Telefoon synchroniseren, zie je wat er mist.</string>
+    <string name="start_sync_waiting">wacht</string>
+    <string name="start_sync_done">klaar</string>
+    <string name="start_sync_not_all">niet alles</string>
+    <string name="start_dashboard">Naar het dashboard</string>
+</resources>
