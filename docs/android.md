@@ -18,6 +18,14 @@ A household can use only the app, with no Google Cloud project. In the setup wiz
 - Only what other apps have written to Health Connect.
 - Syncing depends on the phone. Battery saving can cause gaps, and nothing announces them.
 
+## Finding your way
+
+The bar at the bottom has the five tabs of the website on a phone: Dashboard, Sleep, Recovery,
+Activity and More. Each tab keeps its place while you look at another, and pressing the open one
+again takes you back to its start. More leads to the other pages, the phone's own sync, the status of
+your sources, the settings and signing out. A dot on it means a source or the phone's sync has a
+problem.
+
 ## The overview on the phone
 
 The app opens on the same overview as the web dashboard, drawn natively: last night, recovery, today
@@ -26,8 +34,8 @@ on the phone, and refreshes when you pull, come back to it, finish a sync or pas
 instance cannot be reached, it says since when it is showing what it shows.
 
 The `+` opens the same log panel as on the web, when logging is switched on for you. Tapping a card
-opens the page behind it inside the app, already signed in. Sync, permissions and signing out sit
-behind the account icon. **Sync Health API** there asks the instance to fetch your Google data now,
+opens the page behind it inside the app, already signed in. Permissions and the choice of what to
+send are under **Phone sync** in More. **Sync Health API** there asks the instance to fetch your Google data now,
 for a household that connects Google as well.
 
 On a day when something stands out, a card above the others names it: a reading far from your usual, a
