@@ -24,8 +24,8 @@ internal fun sentenceFor(why: SyncEngine.Skip): Int = when (why) {
  * that tapped the button, and the system destroys it too when it reclaims memory while somebody
  * checks another app. A run cancelled there is not a pause: what landed has already moved the
  * instance's cursor for that type, and the rest of its window sits behind that cursor, where the
- * next run only reads back to the overlap. So the activity attaches to this ([SyncRunState] holds
- * what a screen paints) instead of owning it, and a screen going away stops nothing.
+ * next run only reads back to the overlap. So a screen attaches to [state], which holds
+ * what it paints, instead of owning it, and a screen going away stops nothing.
  *
  * One run at a time, which is the state's own rule: a second tap during a run is not a second
  * upload of the same window.
@@ -39,11 +39,8 @@ object SyncRun {
     // this coroutine.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val state = SyncRunState()
-
-    fun attach(screen: SyncRunState.Screen) = state.attach(screen)
-
-    fun detach(screen: SyncRunState.Screen) = state.detach(screen)
+    /** The run as it stands, for whoever draws it. */
+    internal val state = SyncRunState()
 
     /**
      * Starts the run for [sending], the types whose toggles are on, unless one is already going.
