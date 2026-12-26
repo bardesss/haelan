@@ -227,6 +227,23 @@ describe('after Google said no', () => {
   })
 })
 
+describe('a wizard whose server says done halfway', () => {
+  // A backup put back without its instance.key: the old sign-ins and the date setup ended are still there.
+  it('stays the wizard after the key is stored', async () => {
+    const at = server('google-client')
+    at.instead['POST /api/setup/google-client'] = () => { at.state = { ...at.state, step: 'done', googleClientConfigured: true }; return { step: 'done' } }
+    savePicks({ google: true, phone: true })
+    const page = await openSetup(at, '/setup/google')
+    for (let i = 0; i < 5; i += 1) await page.press(page.button('Done, next step'))
+    await fill(page)
+    await page.press(page.button('Save'))
+    expect(page.title()).toBe('Sign in with Google')
+    expect(page.step()).toBe('Step 3 of 4')
+    expect(page.link('Go to Google').getAttribute('href')).toBe('/oauth/start?from=setup')
+    expect(page.controls()).not.toContain('Back to Settings')
+  })
+})
+
 describe('another key', () => {
   it.each([
     ['an admin while it can be replaced', { state: { googleClientReplaceable: true } }, HERE, true],

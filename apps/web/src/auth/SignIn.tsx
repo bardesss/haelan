@@ -37,7 +37,7 @@ export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void
   }
 
   return (
-    <EntryPage title={t('signIn.title')}>
+    <EntryPage title={t('signIn.title')} focusOnOpen={expired}>
       {/* A note and not an alert: nothing went wrong. It has done its work at the first attempt. */}
       {expired && !tried && <p className="setup-note">{t('shell.sessionExpired')}</p>}
       {errorKey !== null && <p className="form-error" role="alert">{t(errorKey)}</p>}

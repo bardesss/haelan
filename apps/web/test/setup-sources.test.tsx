@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { onThisComputer } from '../src/setup/OtherAddress.js'
 import { HERE, LAN, openSetup, server } from './setupPage.js'
 
@@ -49,6 +50,23 @@ describe('the choice', () => {
     expect(ticks(page)).toEqual([true, true])
   })
 
+  it('leaves no older choice in the address for the browser\'s Back', async () => {
+    const page = await openSetup(server('sources'), '/setup/sources?google')
+    const replaced = vi.spyOn(window.history, 'replaceState')
+    await page.press(boxes(page)[1]!)
+    await page.press(page.button('Continue'))
+    expect(replaced.mock.calls.map(([, , url]) => url)).toEqual(['/setup/sources'])
+    replaced.mockRestore()
+  })
+
+  it('sends the choice once for two presses', async () => {
+    const page = await openSetup(server('sources'), '/setup/sources?google')
+    const button = page.button('Continue')
+    act(() => { button.click(); button.click() })
+    await page.rest()
+    expect(page.writes()).toHaveLength(1)
+  })
+
   it('says why the server refused', async () => {
     const page = await openSetup(server('sources', { instead: { 'POST /api/setup/sources': { refuse: 'that is not a usable address' } } }), '/setup/sources?phone')
     await page.press(page.button('Continue'))
@@ -62,6 +80,8 @@ describe('the choice', () => {
     at.signedIn = false
     await page.press(page.button('Continue'))
     expect(page.title()).toBe('Sign in')
+    expect(document.activeElement?.textContent).toBe('Sign in')
+    expect(page.text()).toContain('Your session ended')
   })
 })
 
@@ -98,6 +118,7 @@ describe('Google from an address it refuses', () => {
     expect(onThisComputer('http://192.168.1.20:8080', '/a')).toBe('http://localhost:8080/a')
     expect(onThisComputer('http://192.168.1.20', '/a')).toBe('http://localhost/a')
     expect(onThisComputer('https://10.0.0.5', '/a')).toBe('http://localhost:4235/a')
+    expect(onThisComputer('https://nas.local:8443', '/a')).toBe('http://localhost:4235/a')
   })
 })
 

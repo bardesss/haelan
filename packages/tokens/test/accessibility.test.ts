@@ -318,8 +318,8 @@ describe.each(THEMES)('%s palette accessibility', (theme) => {
     expect(deltaE(s['surface-hover'], s['surface-selected']), 'surface-hover vs surface-selected').toBeGreaterThanOrEqual(3)
   })
 
-  // border-chosen paints on surface-page: .choice and .setup-horizon's chosen button sit
-  // directly in the setup wizard column, with no card or inset between them and the page.
+  // border-chosen paints on surface-page: a chosen .source-card sits directly in the setup column,
+  // with no card or inset between it and the page.
   it('draws the chosen border as a border rather than as bare surface', () => {
     expect(deltaE(s['border-chosen'], s['surface-page']), 'border-chosen vs surface-page').toBeGreaterThanOrEqual(5)
   })

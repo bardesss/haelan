@@ -132,7 +132,7 @@ you through it one step at a time, with a link to each page and every value to c
 
 Then you sign in to Google. Everyone who connects sees a warning that the app is not verified. That
 is expected: the app is your own, and verification only matters above 100 users. You can also do the
-Google part later: what you did so far is kept.
+Google part later.
 
 **Signing in to Google needs `localhost` or an HTTPS address.** Google refuses a plain IP address. On
 the machine haelan runs on, `localhost` works. From another device you need

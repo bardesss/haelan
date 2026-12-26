@@ -23,9 +23,10 @@ export function DoneScreen({ status, isAdmin, googleClientConfigured }: { status
   const sync = useBackfillProgress(works)
   const percent = works ? comingIn(sync.data, Date.now()) : null
   const sentAtMs = phoneSentAtMs(status)
+  const quiet = status.connections.find((connection) => connection.kind === 'phone')?.problem === 'phone_quiet'
 
   const googleValue = state === 'none' ? t('setup.done.notYet')
-    : works && sync.isPending ? undefined
+    : works && sync.isPending && sync.errorUpdateCount === 0 ? undefined
       : percent === null ? googleText(t, i18n.language, google)
         : (
           <>
@@ -43,9 +44,9 @@ export function DoneScreen({ status, isAdmin, googleClientConfigured }: { status
         <SettingRows>
           <SettingRow level={2} name={t('settings.google.title')} lead={<Mark on={works} />} value={googleValue}
             tone={googleIsWrong(state) ? 'problem' : undefined} to={works ? undefined : '/settings#google'} />
-          <SettingRow level={2} name={t('settings.phone.title')} lead={<Mark on={sentAtMs !== null} />}
+          <SettingRow level={2} name={t('settings.phone.title')} lead={<Mark on={sentAtMs !== null && !quiet} />} tone={quiet ? 'problem' : undefined}
             value={sentAtMs === null ? t('setup.done.notYet') : t('settings.phone.lastSent', { when: formatSince(sentAtMs, Date.now(), i18n.language) })}
-            to={sentAtMs === null ? '/settings#phone' : undefined} />
+            to={sentAtMs === null || quiet ? '/settings#phone' : undefined} />
           {state !== 'none' && isAdmin && googleClientConfigured && <HorizonRow level={2} lead="" />}
           {state !== 'none' && <SyncRow />}
         </SettingRows>

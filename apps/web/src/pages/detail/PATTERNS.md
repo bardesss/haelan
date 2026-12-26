@@ -202,7 +202,7 @@ A workout reads as its category does (core's `exerciseCategory`, the one map cor
 
 - They stand in `EntryPage`: one column, the mark, a title and at most one card. It moves the focus to the title when the title changes, so one `EntryPage` stays in place around a run of screens.
 - One question per screen. Above the title is the step: "Stap 3 van 4" / "Step 3 of 4", without the total while that still depends on an answer.
-- The way on is the first button and the only primary one. "Terug" / "Back" and "Dit later doen" / "Do this later" stand beside it.
+- The way on is the first button and the only primary one. "Terug" / "Back" and "Doe dit later" / "Do this later" stand beside it.
 - A choice is a `.source-card`: the whole card is the label of its checkbox, and the checkbox is described by the facts under the name.
 - Steps done elsewhere are `SettingRow`s with a number in `lead`, one open at a time, and a check once done.
 - A screen that cannot work here says what does (`OtherAddress`), not only that it fails.

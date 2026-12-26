@@ -27,8 +27,8 @@ export const semantic = {
     'surface-disabled': 'slate.900',
     'border-accent': 'blue.800',
     'text-disabled': 'slate.600',
-    // .choice:has(input:checked) and .setup-horizon's chosen button share these two (review
-    // finding 1): the state is "this option is picked", not a component. Both paint directly on
+    // .source-card and .pick share these two once chosen: the state is "this option is picked",
+    // not a component. A source card paints directly on
     // surface-page (setup-shell/-column/-step set no background of their own), not surface-card.
     // 8% accent over surface-page (0.08 x blue.500 + 0.92 x slate.975) computes to #101829, which
     // sits deltaE 5.92 from the existing blue.950 - under the ramp's 6-point distinctness floor,

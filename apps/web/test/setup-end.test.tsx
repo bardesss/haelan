@@ -85,6 +85,38 @@ describe('the phone', () => {
   })
 })
 
+describe('a status that keeps failing', () => {
+  const down = { refuse: 'down', status: 500, kind: 'internal' }
+  it.each([['/setup/phone', 'Do this later'], ['/setup/done', 'Try again']])('does not take %s away at every new attempt', async (path, stays) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const page = await openSetup(finished({ instead: { 'GET /api/status': down } }), path)
+      expect(page.controls()).toContain(stays)
+      vi.mocked(fetch).mockImplementation(() => new Promise(() => {}))
+      act(() => { vi.advanceTimersByTime(5000) })
+      await act(async () => { await new Promise((done) => { setTimeout(done, 0) }) })
+      expect(page.controls()).toContain(stays)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says how Google stands when the progress cannot be read', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const page = await openSetup(finished({ connections: [google()], instead: { 'GET /api/sync/status': down } }), '/setup/done')
+      const said = rows(page).Google!.says
+      expect(said).toContain('Connected')
+      vi.mocked(fetch).mockImplementation(() => new Promise(() => {}))
+      act(() => { vi.advanceTimersByTime(5000) })
+      await act(async () => { await new Promise((done) => { setTimeout(done, 0) }) })
+      expect(rows(page).Google!.says).toBe(said)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('the end', () => {
   it('counts what is coming in, with one bar', async () => {
     const page = await openSetup(finished({ connections: [google(), phone()], sync: sync(false) }), '/setup/done')
@@ -122,6 +154,11 @@ describe('the end', () => {
     expect(missing['Android phone']).toEqual({ says: 'Not connected yet', tone: null, to: '/settings#phone' })
     expect(rows(await openSetup(finished({ connections: [google({ problem: 'sync_failed' })] }), '/setup/done')).Google)
       .toEqual({ says: 'Sync fails', tone: 'problem', to: '/settings#google' })
+  })
+
+  it('says what Settings says about a phone that went quiet', async () => {
+    const quiet = rows(await openSetup(finished({ connections: [phone({ problem: 'phone_quiet', lastDeliveryAtMs: Date.now() - 9 * DAY })] }), '/setup/done'))
+    expect(quiet['Android phone']).toEqual({ says: 'Last sent 9 days ago', tone: 'problem', to: '/settings#phone' })
   })
 
   it('says that connecting can wait when nothing is connected', async () => {

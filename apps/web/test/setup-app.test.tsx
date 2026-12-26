@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readPicks, savePicks, stepLabel } from '../src/setup/picks.js'
-import { HERE, openSetup, server } from './setupPage.js'
+import { HERE, LAN, openSetup, server } from './setupPage.js'
 
 beforeEach(() => { sessionStorage.clear() })
 
@@ -38,9 +38,11 @@ describe('the step number', () => {
     vi.stubGlobal('sessionStorage', { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } })
     try {
       expect(() => { savePicks({ google: true, phone: true }) }).not.toThrow()
-      expect(readPicks()).toBeNull()
+      // Until a reload, that is.
+      expect(readPicks()).toEqual({ google: true, phone: true })
     } finally {
       vi.unstubAllGlobals()
+      savePicks({ google: true, phone: true })
     }
   })
 })
@@ -130,6 +132,36 @@ describe('the first account', () => {
     expect(page.alert()).toBe('password must be at least 8 characters')
     await page.press(page.button('Continue'))
     expect(page.writes()).toHaveLength(2)
+  })
+})
+
+describe('a server that went on in another tab', () => {
+  it('leaves the first page once there is an account', async () => {
+    const at = server('account')
+    at.instead['POST /api/setup/account'] = () => { at.state = { ...at.state, step: 'sources' }; return { refuse: 'an account already exists', status: 409, kind: 'setup_incomplete' } }
+    const page = await openSetup(at, '/setup/account')
+    for (const input of page.container.querySelectorAll<HTMLInputElement>('input:not([list])')) await page.type(input, 'a made-up value')
+    await page.press(page.button('Continue'))
+    expect(page.title()).toBe('Where does your data come from?')
+  })
+})
+
+describe('a browser that keeps nothing', () => {
+  it('walks the whole wizard, with both picks', async () => {
+    const no = () => { throw new Error('storage is off') }
+    const get = vi.spyOn(sessionStorage, 'getItem').mockImplementation(no)
+    const set = vi.spyOn(sessionStorage, 'setItem').mockImplementation(no)
+    try {
+      const page = await openSetup(server('sources'), '/setup/sources?google&phone', { origin: LAN })
+      await page.press(page.button('Continue'))
+      expect(page.container.querySelector('code')?.textContent).toBe('http://localhost:4235/setup/sources?google&phone')
+      await page.press(page.button('Back'))
+      expect([...page.container.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].map((box) => box.checked)).toEqual([true, true])
+    } finally {
+      get.mockRestore()
+      set.mockRestore()
+      savePicks({ google: false, phone: false })
+    }
   })
 })
 

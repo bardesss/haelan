@@ -2,9 +2,12 @@
 export interface Picks { google: boolean, phone: boolean }
 
 const KEY = 'haelan.setup.picks'
+/** What the browser would not keep, so that it lasts at least until a reload. */
+let unkept: Picks | null = null
 
 /** Kept for this tab only, and only to count the steps and to tick the same cards again on Back. */
 export function readPicks(): Picks | null {
+  if (unkept !== null) return unkept
   try {
     const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Partial<Picks> | null
     if (typeof kept?.google !== 'boolean' || typeof kept.phone !== 'boolean') return null
@@ -17,8 +20,9 @@ export function readPicks(): Picks | null {
 export function savePicks(picks: Picks): void {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(picks))
+    unkept = null
   } catch {
-    // A browser that keeps nothing: only the "of 4" is lost.
+    unkept = picks
   }
 }
 

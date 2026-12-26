@@ -5,11 +5,11 @@ import { useSetupWrite } from './useSetupWrite.js'
 
 const TAILSCALE = 'https://tailscale.com/kb/1312/serve'
 
-/** This page at localhost, for on the computer itself. A proxy says nothing about the port behind
- *  it, so for one the port is haelan's own. */
+/** This page at localhost, for on the computer itself. haelan speaks no https, so an https address is
+ *  a proxy's, and its port says nothing about the one behind it: that is haelan's own then. */
 export function onThisComputer(origin: string, path: string): string {
   const { protocol, port } = new URL(origin)
-  const at = port !== '' ? port : protocol === 'https:' ? '4235' : ''
+  const at = protocol === 'https:' ? '4235' : port
   return `http://localhost${at === '' ? '' : `:${at}`}${path}`
 }
 

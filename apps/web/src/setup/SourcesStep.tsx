@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Icon } from '../components/icons.js'
 import { useTranslation } from '../i18n/index.js'
+import { navigate } from '../router.js'
 import { saveChoice } from './choice.js'
 import { readPicks } from './picks.js'
 import type { Picks } from './picks.js'
@@ -34,7 +35,12 @@ export function SourcesStep({ finished, isAdmin, googleClientConfigured, registr
         event.preventDefault()
         // Nothing is stored: on the address that does work, the choice is made again.
         if (!finished && picks.google && !registrable) onOtherAddress(picks)
-        else run(() => saveChoice(picks, finished))
+        else run(async () => {
+          const next = await saveChoice(picks, finished)
+          // The browser's Back should show this choice, not the one the address began with.
+          if (query.size > 0) navigate('/setup/sources', { replace: true })
+          return next
+        })
       }}>
         <SourceCard icon="cloud" name={t('setup.sources.google')} detail={t('setup.sources.googleFor')}
           facts={[

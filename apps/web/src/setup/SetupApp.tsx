@@ -52,6 +52,10 @@ export function pathFor(step: string, asked: string): SetupPath {
 
 const unauthorized = (query: Pick<UseQueryResult<unknown, Error>, 'error'>): boolean => query.error instanceof ApiError && query.error.status === 401
 
+/** Whether the first answer is still to come. Not `isPending`: a read that failed is pending again at
+ *  every new attempt, and the page would come and go with it. */
+const firstAnswer = (read: UseQueryResult<unknown, Error>): boolean => read.isPending && read.errorUpdateCount === 0
+
 export function SetupApp() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -75,6 +79,11 @@ export function SetupApp() {
     everyMs: (now) => (path === '/setup/phone' && phoneSentAtMs(now) !== null ? false : POLL_MS),
   })
   const configured = state.data?.googleClientConfigured === true
+  // A visit that began before setup was finished stays the wizard until its last page, also when the
+  // server says done halfway: at "Do this later", and as soon as a key is stored on a backup that was
+  // put back without its instance.key.
+  const [began, setBegan] = useState(false)
+  if (!began && step !== undefined && !finished) setBegan(true)
   const stored = address.data?.stored ?? null
   const elsewhere = stored !== null && addressMismatch(stored)
   const storedAddress = useSetupAddress(stored ?? '', path === '/setup/google' && configured && elsewhere)
@@ -85,6 +94,7 @@ export function SetupApp() {
 
   // A page that stands in for the one at this address, until Back.
   const [detour, setDetour] = useState<{ at: SetupPath, to: 'address' | 'key' } | null>(null)
+  if (detour !== null && path !== null && detour.at !== path) setDetour(null)
   const detourTo = detour?.at === path ? detour.to : null
 
   const [signedIn, setSignedIn] = useState(false)
@@ -95,13 +105,13 @@ export function SetupApp() {
   // back without its instance.key. The server leaves /api/auth/login open during setup for this
   // (apps/server/src/routes/setupGate.ts).
   if (unauthorized(address) || (finished && unauthorized(session))) {
-    return <SignIn onSignedIn={() => { setSignedIn(true); setShownTitle(null); void queryClient.resetQueries() }} />
+    return <SignIn expired={address.data !== undefined || session.data !== undefined} onSignedIn={() => { setSignedIn(true); setShownTitle(null); void queryClient.resetQueries() }} />
   }
 
-  const wizard = step !== undefined && inWizard(step, query)
+  const wizard = began || (step !== undefined && inWizard(step, query))
   const screen = ((): { title: string, step?: 'account' | 'sources' | 'google' | 'phone', body: ReactNode } | 'waiting' | { failed: () => void } => {
     const missing = (...reads: UseQueryResult<unknown, Error>[]): 'waiting' | { failed: () => void } => {
-      const failed = reads.filter((read) => read.isError && read.data === undefined)
+      const failed = reads.filter((read) => !firstAnswer(read) && read.data === undefined)
       return failed.length === 0 ? 'waiting' : { failed: () => { for (const read of failed) void read.refetch() } }
     }
     if (state.data === undefined || path === null) return missing(state)
@@ -190,7 +200,7 @@ export function SetupApp() {
       case '/setup/phone': {
         if (session.data === undefined) return missing(session)
         // A status that cannot be read is no reason to hold back the steps.
-        if (status.isPending) return 'waiting'
+        if (firstAnswer(status)) return 'waiting'
         return {
           title: t('setup.phone.title'), step: 'phone',
           body: <PhoneScreen status={status.data} username={session.data.username} stored={stored} />,

@@ -27,7 +27,11 @@ export function useSetupWrite(): { busy: boolean, refusal: string | null, run: (
     }, async (cause: unknown) => {
       // The session ended meanwhile. Reading the address again brings up the sign-in page.
       if (cause instanceof ApiError && cause.status === 401) await queryClient.invalidateQueries({ queryKey: ['setup-address'] })
-      else if (cause instanceof ApiError && cause.kind === 'unreachable') setRefusal(t('signIn.unreachable'))
+      // Another tab went further than this page. Reading the step again leads to the one that is due.
+      else if (cause instanceof ApiError && cause.kind === 'setup_incomplete') {
+        setRefusal(cause.message)
+        await queryClient.invalidateQueries()
+      } else if (cause instanceof ApiError && cause.kind === 'unreachable') setRefusal(t('signIn.unreachable'))
       else setRefusal(cause instanceof Error ? cause.message : t('setup.genericError'))
     }).finally(() => {
       under.current = false
