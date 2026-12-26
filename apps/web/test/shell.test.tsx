@@ -12,7 +12,7 @@ import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import { setBaseForTest } from '../src/router.js'
 import type { Session } from '../src/auth/session.js'
-import { Sidebar, RAIL_PATHS, PERSON_MENU_PATHS } from '../src/components/Sidebar.js'
+import { Sidebar, RAIL_PATHS } from '../src/components/Sidebar.js'
 import { ROUTES, NIGHT_ROUTE } from '../src/routes.js'
 import { Dashboard } from '../src/pages/Dashboard.js'
 import { Records } from '../src/pages/Records.js'
@@ -29,7 +29,6 @@ import { SyncPage } from '../src/pages/settings/SyncPage.js'
 import { SourcesPage } from '../src/pages/settings/SourcesPage.js'
 import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
 import { AiPage } from '../src/pages/settings/AiPage.js'
-import { Account } from '../src/pages/Account.js'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { NightDetail } from '../src/pages/NightDetail.js'
 
@@ -45,23 +44,10 @@ describe('the navigation rail', () => {
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
   })
 
-  // The name in the rail foot was a plain div for as long as there was no account page to send it
-  // to, then a Link for as long as the Settings group also listed Account. It is now the only way
-  // to /account, and a button rather than a link, because what a press does is open a menu.
-  //
-  // Static markup, so the menu is closed and /account is not in the DOM: what this can assert is
-  // the control, which is why it checks for the trigger and its aria-haspopup rather than for an
-  // anchor. The menu's own contents are covered where a click can happen - rail-menu.test.tsx.
-  it('leads from the signed-in person to their own account page', () => {
-    const html = renderToStaticMarkup(<Sidebar person="Robin" active="/sleep" onSignOut={() => {}} />)
-    expect(html).toMatch(/<button [^>]*class="rail-person"/)
-    expect(html).toMatch(/<button [^>]*aria-haspopup="menu"/)
-    // The nav no longer carries it. A second route to the same page is the thing this removed.
-    expect(html).not.toContain('href="/account"')
-  })
-
-  it('marks the account page once when that is where you are, not twice', () => {
-    const html = renderToStaticMarkup(<Sidebar person="Robin" active="/account" onSignOut={() => {}} />)
+  // A button, because what a press does is open a menu; rail-menu.test.tsx has what is in it.
+  it('opens a menu from the name, and leads nowhere itself', () => {
+    const html = renderToStaticMarkup(<Sidebar person="Robin" active="/settings" onSignOut={() => {}} />)
+    expect(html).toMatch(/<button [^>]*class="rail-person"[^>]*aria-haspopup="menu"/)
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
   })
 
@@ -75,23 +61,9 @@ describe('the route table', () => {
   // /activity/:sessionId without inventing a session id. So the comparison is against the routes
   // without a `rail` of their own, which is a rule rather than an exception list that would need editing
   // again the next time a detail page lands.
-  // Both lists, because the rail now reaches its destinations two ways. /account left the nav for
-  // the menu under the reader's own name (Sidebar.tsx's PERSON_MENU_PATHS says why), and the
-  // question here has always been whether every unparameterised route is reachable from the rail
-  // at all - not whether it is reachable as a nav item specifically, which is what RAIL_PATHS
-  // alone would now be asking.
   it('agrees with the rail on exactly which unparameterised paths exist', () => {
     const railable = ROUTES.filter((r) => r.rail === undefined).map((r) => r.path)
-    expect(new Set([...RAIL_PATHS, ...PERSON_MENU_PATHS])).toEqual(new Set(railable))
-  })
-
-  // The two lists are disjoint, which is the whole point of the change: a path in both would be
-  // the duplicate destination this removed, quietly restored, and the check above cannot see it
-  // because a set union swallows it.
-  it('does not reach one path from both the nav and the person menu', () => {
-    for (const path of PERSON_MENU_PATHS) {
-      expect(RAIL_PATHS, `${path} is in the nav AND the person menu`).not.toContain(path)
-    }
+    expect(new Set(RAIL_PATHS)).toEqual(new Set(railable))
   })
 
   // And the parameterised ones still mark a rail item, rather than leaving a reader on a page with
@@ -104,7 +76,7 @@ describe('the route table', () => {
 
   it('has an entry for every page the design names', () => {
     expect(ROUTES.map((r) => r.path).sort()).toEqual(
-      ['/', '/account', '/activity', '/activity/:sessionId', '/health', '/logbook', '/nutrition',
+      ['/', '/activity', '/activity/:sessionId', '/health', '/logbook', '/nutrition',
         '/records', '/recovery', '/body-age', '/settings', '/settings/sync', '/settings/sources', '/settings/corrections', '/settings/ai',
         '/sleep', NIGHT_ROUTE, '/weight'].sort(),
     )
@@ -142,7 +114,6 @@ describe('the route table', () => {
       '/weight': Weight,
       '/nutrition': Nutrition,
       '/logbook': Logbook,
-      '/account': Account,
       '/settings': Settings,
       '/settings/sync': SyncPage,
       '/settings/sources': SourcesPage,
@@ -183,10 +154,10 @@ describe('an address that moved', () => {
     window.history.replaceState(null, '', '/')
   })
 
-  function open(address: string): void {
+  function open(address: string, session: Partial<Session> = {}): void {
     window.history.replaceState(null, '', address)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-    client.setQueryData(queryKeys.session(), PERSON)
+    client.setQueryData(queryKeys.session(), { ...PERSON, ...session })
     act(() => {
       root.render(
         <QueryClientProvider client={client}><I18nProvider lng="en"><Shell /></I18nProvider></QueryClientProvider>,
@@ -234,9 +205,45 @@ describe('an address that moved', () => {
     expect(address()).toBe('/settings/sources')
   })
 
-  it('leaves /account and /account#google where they are', () => {
-    open('/account#google')
-    expect(address() + window.location.hash).toBe('/account#google')
+  it.each([
+    ['/account', '/settings'],
+    ['/account#google', '/settings#google'],
+    ['/account?google=connected#google', '/settings?google=connected#google'],
+    ['/account?google=connected', '/settings?google=connected'],
+    ['/account/#google', '/settings#google'],
+    ['/account?google=connected#sources', '/settings/sources'],
+  ])('sends %s on to %s with what stands after ? and #, for anyone, and Back does not return', (from, to) => {
+    for (const isAdmin of [false, true]) {
+      window.history.replaceState(null, '', from)
+      const before = window.history.length
+      open(from, { isAdmin })
+      expect(address() + window.location.hash).toBe(to)
+      expect(window.history.length).toBe(before)
+      expect(container.querySelector('h1')?.textContent).toBe(to === '/settings/sources' ? 'Sources' : 'Settings')
+      expect(container.querySelector('.rail [aria-current="page"]')?.textContent).toBe('Settings')
+    }
+  })
+
+  it('keeps the # under a base path too', () => {
+    setBaseForTest('/haelan/demo/')
+    open('/haelan/demo/account?google=connected#google')
+    expect(address() + window.location.hash).toBe('/haelan/demo/settings?google=connected#google')
+  })
+
+  // Google sends people back to the old address when the server is older than the page, or from a
+  // consent screen that was open during the update.
+  it.each(['/account?google=connected#google', '/settings?google=connected#google'])('opens the row Google for somebody back from Google at %s', async (from) => {
+    vi.stubGlobal('fetch', vi.fn((input: unknown) => (String(input).endsWith('/api/status')
+      ? Promise.resolve(new Response(JSON.stringify({
+        connections: [{ kind: 'google', lastDeliveryAtMs: null, problem: null, devices: [], failures: [], missingPermission: null }],
+        sync: null, problems: 0, hiddenDevices: 0,
+      })))
+      : new Promise(() => {}))))
+    open(from)
+    await act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((done) => { setTimeout(done, 0) }) })
+    const row = container.querySelector('#google')!
+    expect(row.querySelector('button')!.getAttribute('aria-expanded')).toBe('true')
+    expect(row.querySelector('[role=status]')!.textContent).toBe('Google is connected, with permission for everything you sync.')
   })
 
   it('marks Logbook in the rail and draws its icon', () => {

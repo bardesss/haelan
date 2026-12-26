@@ -111,32 +111,22 @@ export function subscribeToRoute(listener: () => void): () => void {
 }
 
 /**
- * Brings the element the URL's fragment names into view, if there is one.
- *
- * The browser does this itself only for a real page load or a plain anchor click; navigate() is
- * pushState, which moves the URL and never scrolls. So a Link to "/account#google" lands at the
- * top of the account page unless something asks. Called by the page that owns the target when it
- * mounts, and by the status panel after its own link, because with the reader already on /account
- * nothing mounts and useRoute (pathname and search, no fragment) does not change either. And by
- * a target whose own content arrives late (GooglePermissions), with `only` naming it, because a mount
- * time scroll on a cold load lands before the cards above have grown to their loaded height.
+ * Brings the element the URL's fragment names into view, if there is one, for a page whose cards
+ * come late: a mount time scroll would land before they are there. The browser does this itself only
+ * for a real page load or a plain anchor click, and navigate() is pushState. Settings has more to do
+ * on arrival, and uses ui/hashArrival.ts.
  */
-export function scrollToHashTarget(only?: string): void {
+export function scrollToHashTarget(): void {
   if (typeof window === 'undefined') return
   // decodeURIComponent throws URIError on a malformed escape (#%E0), and the fragment is whatever
-  // the address bar holds. The Account page calls this on mount, so a throw would take the page
-  // down for a typo in a URL; a fragment that cannot be decoded names no element anyway.
+  // the address bar holds; one that cannot be decoded names no element anyway.
   let id: string
   try {
     id = decodeURIComponent(window.location.hash.slice(1))
   } catch {
     return
   }
-  if (id === '') return
-  // `only` is for a component asking on behalf of its own target (GooglePermissions, once it is
-  // shown): it must not move the page when the fragment names somewhere else.
-  if (only !== undefined && id !== only) return
-  document.getElementById(id)?.scrollIntoView({ block: 'start' })
+  if (id !== '') document.getElementById(id)?.scrollIntoView({ block: 'start' })
 }
 
 export function useRoute(): string {

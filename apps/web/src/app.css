@@ -79,9 +79,6 @@ body {
   display: flex; flex-direction: column; gap: var(--space-2);
   position: sticky; bottom: 0; background: var(--surface-rail);
 }
-/* A link since the account page exists, so it takes the same text-decoration reset .rail-item
-   does. No hover or current state, also like .rail-item: the rail has never drawn either, and the
-   item for /account directly above this one is what says you are there. */
 /* A button now rather than a Link, so the reset a .button would bring is not wanted here: this
    should still read as the reader's name sitting in the rail, not as a control. width:100% and
    text-align:left because a button does neither by default and the Link it replaces did both. */
@@ -92,7 +89,6 @@ body {
   background: none; border: 0; border-radius: 7px; cursor: pointer;
 }
 .rail-person:hover { background: var(--surface-selected); color: var(--text-primary); }
-.rail-person[aria-current='page'] { background: var(--surface-selected); color: var(--accent-soft); }
 /* The menu is the reason this is positioned: it is absolute against this wrapper, so it opens
    over the page rather than growing the sticky foot and pushing the rail's nav upward. */
 .rail-person-menu { position: relative; }
@@ -1375,9 +1371,7 @@ button.week-bar-slot { cursor: pointer; }
 .input::placeholder { color: var(--text-faint); }
 .field-hint { font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal); }
 /* A checkbox with its caption beside it rather than above it: .field stacks, which is what a
-   text control wants and not what a switch wants. Profile.tsx's own baseline switch is the only
-   caller, and the class lives here rather than beside it because css-classes fails on a class a
-   component renders and the stylesheet does not define. */
+   text control wants and not what a switch wants. You.tsx is where they are. */
 .check-row { display: flex; align-items: center; gap: var(--space-2); }
 .field-error, .form-error {
   font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal);
@@ -2082,45 +2076,21 @@ button.week-bar-slot { cursor: pointer; }
   margin-bottom: var(--space-3);
 }
 
-/* Profile.tsx: two forms in one card, so the second gets a rule and a heading to say where the
-   first ended. The heading alone was not enough - a reader filled in both halves, pressed the one
-   button they had seen, and the password form was never submitted - so the second form carries
-   the same hairline this app separates its rows and panels with, and .profile-subhead drops its
-   own top margin because that gap is now the form's padding.
-   min-width: 0, since the timezone field holds a value
-   long enough to stretch a narrow card.
-
-   The timezone warning takes the same negative toned box .instance-url-warning uses, and earns it
-   for the same reason: it describes a cost that is paid later and out of sight, by somebody whose
-   days quietly stop lining up until a rebuild runs. The result line beside it is the muted inset
-   the maintenance results use, because a save that went through is an uneventful report. */
-.profile { min-width: 0; }
-.profile-password {
-  margin-top: var(--space-4); padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
-}
 .profile-subhead {
   font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-secondary);
   margin: 0 0 var(--space-2);
 }
-/* The phone pairing steps take the same hairline .profile-password does, because they are a third
-   thing in the same card and a reader needs to see where the password form stopped. Numbers stay
-   outside the text column so the four steps read as a sequence to work through rather than as
-   prose that happens to be listed. */
-.profile-phone {
-  margin-top: var(--space-4); padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
-}
-.profile-phone-steps {
+/* PhoneRow.tsx: numbers inside the text column's edge, so the four read as a sequence. */
+.phone-steps {
   font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal);
   margin: var(--space-3) 0 0; padding-left: var(--space-4);
 }
-.profile-phone-steps li { margin-bottom: var(--space-2); }
-.profile-phone-steps li:last-child { margin-bottom: 0; }
+.phone-steps li { margin-bottom: var(--space-2); }
+.phone-steps li:last-child { margin-bottom: 0; }
 /* Its own line and a full 44px, rather than an inline link excused from the touch target rule.
    layout-check.mjs counts those excusals and expects none: every control the app carries is a
    discrete target, and the primary action of this card is not the place to start an exception. */
-.profile-phone-link {
+.phone-steps-link {
   display: flex; align-items: center; width: fit-content;
   min-height: 44px; margin-top: var(--space-1);
 }

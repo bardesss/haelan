@@ -5,7 +5,7 @@ import { Icon } from './icons.js'
 import { StatusPanel } from './StatusPanel.js'
 import type { SyncOutcome } from './StatusPanel.js'
 import { useSession } from '../auth/session.js'
-import { useRoute, scrollToHashTarget } from '../router.js'
+import { useRoute } from '../router.js'
 import { localToday } from '../controls/range.js'
 import { useIsPhone } from '../ui/breakpoint.js'
 import { useStatusPanel, useRunSync, useRefreshOnSyncFinish, syncRefusal } from '../data/useStatusPanel.js'
@@ -103,7 +103,7 @@ export function StatusControl() {
 
   // Navigating closes it, for the reason the person menu gives: the rail is not unmounted by a
   // route change, and the footer's link navigates, so without this the panel would hang open over
-  // the account page its own link just opened.
+  // the page its own link just opened.
   useEffect(() => { setOpen(false) }, [route])
 
   // Escape and a press outside, registered only while the popover is open. The icon's wrapper and
@@ -286,17 +286,14 @@ export function StatusControl() {
       outcome={outcome} onSync={startSync} />
   )
 
-  // A press on a link inside the panel ("Reconnect" to /account#google), caught as it bubbles past - router.tsx's
-  // Link forwards no onClick of its own. Link has already navigated by the time this runs. Closing
-  // here rather than leaving it to the route effect above, because a reader already on /account
+  // A press on a link inside the panel ("Fix this" to /settings#google), caught as it bubbles past - router.tsx's
+  // Link forwards no onClick of its own, and has already navigated by the time this runs. Closing
+  // here rather than leaving it to the route effect above, because a reader already on Settings
   // changes no route at all (useRoute leaves the fragment out), and the panel would stay open over
-  // the card its link was meant to show. For the same reason the scroll is asked for here: nothing
-  // mounts, so the account page's own mount-time scroll never runs. A frame later, so the popover
-  // has gone and the phone sheet's scroll lock has let go of the page before it moves.
+  // the row its link was meant to show. The row opens and comes into view by itself (useHashArrival).
   function onPanelClick(event: React.MouseEvent) {
     if (!(event.target instanceof Element) || event.target.closest('a[href]') === null) return
     setOpen(false)
-    requestAnimationFrame(() => scrollToHashTarget())
   }
 
   return (

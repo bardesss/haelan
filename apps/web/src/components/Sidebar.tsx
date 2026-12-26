@@ -41,24 +41,6 @@ const GROUPS = [
   },
 ] as const
 
-/**
- * The paths the person menu at the foot of the rail leads to, rather than the nav above it.
- *
- * /account lived in the Settings group until this change, and the reader's own name at the foot
- * was a Link to the same page. Two controls, one destination, and no way to tell from either that
- * the other existed: the rail marked /account as the current page while the name beside it,
- * pointing at the same place, deliberately carried no mark so the rail would not claim two current
- * pages. That comment was the design admitting the duplication.
- *
- * Kept separate from RAIL_PATHS rather than folded into it, because the two are different claims
- * and two test files depend on the difference. RAIL_PATHS means "a nav item with an icon, a name
- * that survives collapse, and a hover title" - rail-collapse.test.ts asserts all three per path -
- * and a menu item inside a popover is none of those things. What the shell test actually wants to
- * know is whether every unparameterised route is reachable from the rail at all, so it asks about
- * both lists together.
- */
-export const PERSON_MENU_PATHS: readonly string[] = ['/account']
-
 // A hand-written literal, not derived from ROUTES: the two happen to list the same paths, and
 // nothing but the shell test comparing this against ROUTES keeps them that way. Exported so that
 // test can see what the rail actually links to. Collapsing the rail hides label text, never a
@@ -286,13 +268,6 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
         bottom: `${placement.bottom}px`,
         minWidth: placement.anchorWidth === null ? undefined : `max(${placement.anchorWidth}px, 10rem)`,
       }}>
-      {/* No onClick closing the menu: router.tsx's Link forwards no onClick, and it does
-          not need to. The effect above closes on `active` changing, which is the same
-          event by a more reliable route - it also fires for a navigation that started
-          somewhere else entirely. */}
-      <Link to="/account" className="rail-menu-item" role="menuitem">
-        <Icon name="account" />{t('sidebar.items.account')}
-      </Link>
       {/* Not inside the Android app, whose page shares the app's session (auth/inAndroidApp.ts). */}
       {!isInAndroidApp() && (
         <button type="button" className="rail-menu-item" role="menuitem" onClick={onSignOut}>
@@ -341,22 +316,11 @@ export function Sidebar({ active, person, onSignOut, signOutError, collapsible =
             replaced it is a single glyph, and beside the name it costs the foot no height at all.
             Absent entirely when no node is passed, which is every caller but the shell. */}
         <div className="rail-foot-row">
-          {/* The reader's own name, and now the only way to their own page.
-              It was a Link to /account while the Settings group above also listed Account, which is
-              one destination wearing two controls; the old comment here explained that the name
-              carried no aria-current because the rail item already did, which is the duplication
-              stated as a rule rather than removed. The nav keeps app-wide settings, the name keeps
-              what belongs to the person, and signing out moves in here with them: it was a
-              permanently visible full-width button for an action taken once a session, sitting
-              below the reader's own name in a rail that had already run out of room.
-
-              aria-current moves onto this button, since it is what leads to /account now. A button
-              rather than a Link even though one of its two items navigates: what it does on click is
-              open a menu. */}
+          {/* Their settings are in the rail, under Settings, so all that is behind the name is
+              signing out: a full button for something done once a session had no room here. */}
           <div className="rail-person-menu" ref={menuRef}>
             <button ref={personButton} type="button" className="rail-person"
               aria-haspopup="menu" aria-expanded={menuOpen}
-              aria-current={active === '/account' ? 'page' : undefined}
               title={hoverName(person)}
               onClick={() => setMenuOpen((open) => !open)}>
               <span className="avatar" aria-hidden="true">{person.slice(0, 1)}</span>{label(person)}

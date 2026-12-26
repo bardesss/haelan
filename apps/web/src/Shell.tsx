@@ -33,7 +33,7 @@ export function Shell() {
   // address itself follows in the effect below.
   const hash = useSyncExternalStore(subscribeToRoute, () => window.location.hash, () => '')
   const moved = movedTo(route, hash)
-  const active = ROUTES.find((r) => matchRoute(r.path, moved ?? route)) ?? ROUTES[0]!
+  const active = ROUTES.find((r) => matchRoute(r.path, moved?.split('#')[0] ?? route)) ?? ROUTES[0]!
 
   // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the
   // rule, also for an answer still loading or failed). Read here rather than inside Sidebar because

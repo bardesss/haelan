@@ -23,14 +23,9 @@ describe('the settings page', () => {
     const page = await openSettings()
     expect(page.container.querySelector('.dash-date')!.textContent).toBe('Alex · admin')
     expect(page.cards()).toEqual(['You', 'Your data', 'Household', 'This server'])
+    expect(page.names('data')).toEqual(['Google', 'Android phone', 'What to sync', 'Sources', 'Corrections', 'AI access'])
     expect(page.names('server')).toEqual(['Address', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
     expect((await openSettings({ lng: 'nl' })).cards()).toEqual(['Jij', 'Je gegevens', 'Huishouden', 'Deze server'])
-  })
-
-  it('leads to Account until those settings are here too', async () => {
-    const page = await openSettings()
-    expect(page.value('Account')).toBe('Alex · alex')
-    expect(page.head('Account').getAttribute('href')).toBe('/account')
   })
 
   it('shows a member no admin card, and asks no admin route', async () => {

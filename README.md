@@ -239,8 +239,8 @@ line is drawn by the page itself, from the points, with no map library and no re
 network. No agent tool returns a route, and the demo below carries a synthetic one that closes on
 itself in the open ocean rather than anybody's real track.
 
-If you want streets under the line, **Settings -> Info -> "Show a basemap under a workout's
-route"** turns it on, and only an admin can. Switched on, the page fetches map tiles from
+If you want streets under the line, **Settings -> This server -> Map under routes**
+turns it on, and only an admin can. Switched on, the page fetches map tiles from
 [OpenFreeMap](https://openfreemap.org), whose map data comes from OpenStreetMap, and draws them in
 the dashboard's own colours in both themes. OpenFreeMap then sees the coordinates of every route it
 draws, including where each one starts and ends, which is usually home. It is off by default,
@@ -569,7 +569,7 @@ that property for every instance that upgraded into it.
 Two settings can widen that, and both are off until an admin turns them on: this one, and the route
 basemap described above. Neither is on by default, and nothing turns either on for you.
 
-If you want it, **Settings -> Info -> "Check GitHub for new releases"** turns it on, and only an
+If you want it, **Settings -> This server -> Updates** turns it on, and only an
 admin can. Switched on, the server asks `api.github.com` for this repository's newest release tag
 once every six hours and the page compares it with the version you are running. The request carries
 no credential, no identifier, no version and nothing about your household; GitHub learns that
@@ -645,12 +645,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2408 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2423 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2408 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2423 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

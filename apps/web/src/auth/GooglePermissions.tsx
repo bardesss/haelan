@@ -1,10 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from '../i18n/index.js'
-import { Card } from '../components/Card.js'
+import { useSettingRow } from '../components/SettingRow.js'
 import { dataTypeName } from '../data/dataTypeName.js'
 import { useDataTypes, useSetDataTypes } from '../data/useDataTypes.js'
-import { useStatusSnapshot } from '../data/useStatusPanel.js'
-import { readQuery, scrollToHashTarget, useRoute } from '../router.js'
+import type { MissingPermission } from '../data/useStatusPanel.js'
 import { CopyField } from '../setup/CopyField.js'
 import { addressMismatch } from './ConnectGoogle.js'
 import { useSession } from './session.js'
@@ -15,41 +14,22 @@ const DATA_ACCESS_LABEL = new URL(DATA_ACCESS_URL).host
 
 /**
  * What a connected person does when Google withholds some data types: consent predates the scope,
- * or a box was left unticked. ConnectGoogle beside this covers having no working connection at
- * all, and renders nothing in the one state this renders in.
- *
- * Also where consent returns to (`?google=connected`, routes/oauth.ts), so the reader learns on
- * the same card whether it worked. That is said only while the status agrees the connection is up.
+ * or a box was left unticked. In the row Google on Settings, which is also where consent returns
+ * to (`returned`).
  */
-export function GooglePermissions() {
+export function GooglePermissions({ missing, returned }: { missing: MissingPermission, returned: boolean }) {
   const { t } = useTranslation()
-  const session = useSession()
-  const status = useStatusSnapshot()
+  const { baseUrl, isAdmin } = useSession().data!
   const dataTypes = useDataTypes()
   const setDataTypes = useSetDataTypes()
-  const returned = readQuery(useRoute().split('?')[1] ?? '').get('google') === 'connected'
+  const { focus } = useSettingRow()
+  const skipped = useRef(false)
+  // Once the types are off nothing is missing, and the button that had the focus is gone.
+  useEffect(() => () => { if (skipped.current) focus() }, [focus])
 
-  const google = status.data?.connections.find((connection) => connection.kind === 'google')
-  const missing = google?.missingPermission ?? null
-  const broken = google === undefined || google.problem === 'revoked' || google.problem === 'credentials_unreadable'
-  const shown = session.data !== undefined && !broken && (missing !== null || returned)
-
-  // The status arrives after the page mounted and scrolled, so this asks for its own target.
-  useEffect(() => { if (shown) scrollToHashTarget('google') }, [shown])
-
-  if (!shown || session.data === undefined) return null
-  if (missing === null) {
-    return (
-      <Card span={12} label={t('googlePermissions.title')} id="google">
-        <p className="connect-detail" role="status">{t('googlePermissions.allGranted')}</p>
-      </Card>
-    )
-  }
-
-  const { baseUrl, isAdmin } = session.data
   const excluded = dataTypes.items.filter((item) => item.excluded).map((item) => item.id)
   return (
-    <Card span={12} label={t('googlePermissions.title')} id="google">
+    <>
       {returned && <p className="connect-detail" role="status">{t('googlePermissions.stillMissing')}</p>}
       <p className="connect-detail">{t('googlePermissions.detail')}</p>
       <ul className="permission-types">
@@ -68,7 +48,7 @@ export function GooglePermissions() {
             already chosen would turn those types back on. */}
         <button type="button" className="button"
           disabled={dataTypes.isPending || dataTypes.isError || setDataTypes.isPending}
-          onClick={() => setDataTypes.mutate({ excluded: [...new Set([...excluded, ...missing.dataTypes])] })}>
+          onClick={() => { skipped.current = true; setDataTypes.mutate({ excluded: [...new Set([...excluded, ...missing.dataTypes])] }) }}>
           {t('googlePermissions.skip')}
         </button>
       </div>
@@ -92,6 +72,6 @@ export function GooglePermissions() {
           </details>
         )
         : <p className="field-hint">{t('googlePermissions.askAdmin')}</p>}
-    </Card>
+    </>
   )
 }

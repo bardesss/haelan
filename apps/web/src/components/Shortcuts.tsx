@@ -4,7 +4,7 @@ import { useTranslation } from '../i18n/index.js'
 import { navigate } from '../router.js'
 import { useShortcutKeys } from '../ui/shortcuts.js'
 import { Icon } from './icons.js'
-import { railItemsFor, PERSON_MENU_PATHS } from './Sidebar.js'
+import { railItemsFor } from './Sidebar.js'
 
 /**
  * The app-wide keys: "/" opens a box to go to any page by name, "?" lists every shortcut.
@@ -47,12 +47,9 @@ function GoTo({ open, onClose, hiddenPages }: {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
 
-  // The rail's own list, with the same pages hidden that the rail hides, plus the account page the
-  // person menu leads to: every page a reader could reach by pointing, and no page they could not.
-  const pages = [
-    ...railItemsFor(hiddenPages),
-    ...PERSON_MENU_PATHS.map((path) => ({ path, nameKey: 'sidebar.items.account' })),
-  ].map((item) => ({ path: item.path, name: t(item.nameKey) }))
+  // The rail's own list, with the same pages hidden that the rail hides: every page a reader could
+  // reach by pointing, and no page they could not.
+  const pages = railItemsFor(hiddenPages).map((item) => ({ path: item.path, name: t(item.nameKey) }))
   const matches = pages.filter((page) => fold(page.name).includes(fold(query.trim())))
   const chosen = matches[Math.min(selected, matches.length - 1)]
 

@@ -75,7 +75,6 @@ const EXPECTED_NAMES: Record<string, string> = {
   '/weight': 'Weight',
   '/nutrition': 'Nutrition',
   '/logbook': 'Logbook',
-  '/account': 'Account',
   '/settings': 'Settings',
 }
 

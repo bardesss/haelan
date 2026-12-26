@@ -9,7 +9,7 @@ import { detectDemoLang } from './lang.js'
  * (signing out, a sync run, backup, reclaim, or any write `writeThrough` does not implement).
  *
  * Localised, and never the raw method/path: four settings surfaces interpolate this straight into
- * their own `{{reason}}` copy (settings.profile.failed, settings.mcp.failed,
+ * their own `{{reason}}` copy (settings.row.failed, settings.mcp.failed,
  * settings.row.failed, settings.members.resetFailed - the seeded session carries
  * `isAdmin: true`, so a demo visitor can reach every one of them), the same way the rest of a
  * Dutch reader's page is Dutch, and `PUT /api/v1/p/demo/profile` is not a sentence in either

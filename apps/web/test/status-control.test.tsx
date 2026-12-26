@@ -476,7 +476,7 @@ describe('the panel content', () => {
     mount(panel({ connections: [google({ problem: 'revoked' })], sync: null, problems: 1 }))
     press(icon())
     expect(popover()!.querySelector('.status-problem')!.textContent)
-      .toBe('Google access was withdrawn. Connect again under Account.')
+      .toBe('Google access was withdrawn. Connect again under Settings.')
     expect(syncButton()).toBeNull()
   })
 
@@ -914,7 +914,7 @@ describe('a missing Google permission', () => {
     const block = popover()!.querySelector('.status-permission')!
     expect(block.textContent).toContain('Haelan is missing Google permission for 2 data types:')
     expect(block.textContent).toContain('ECG, Irregular rhythm notification')
-    expect(block.querySelector('a')!.getAttribute('href')).toBe('/account#google')
+    expect(block.querySelector('a')!.getAttribute('href')).toBe('/settings#google')
     expect(popover()!.querySelectorAll('.status-failure')).toHaveLength(0)
   })
 

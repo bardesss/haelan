@@ -91,8 +91,8 @@
     "lastDay": "{{day}}",
     "stale": "stilgevallen sinds {{day}}",
     "problem": {
-      "revoked": "De toegang tot Google is ingetrokken. Maak opnieuw verbinding onder Account.",
-      "credentials_unreadable": "Deze server kan de Google-koppeling niet lezen. Maak opnieuw verbinding onder Account.",
+      "revoked": "De toegang tot Google is ingetrokken. Maak opnieuw verbinding onder Instellingen.",
+      "credentials_unreadable": "Deze server kan de Google-koppeling niet lezen. Maak opnieuw verbinding onder Instellingen.",
       "sync_failed": "Een deel van de laatste synchronisatie is mislukt.",
       "phone_quiet": "De telefoon heeft al meer dan een dag niets geüpload."
     },
@@ -106,12 +106,12 @@
       "heading_other": "Bij de laatste synchronisatie zijn {{count}} gegevenstypen mislukt:",
       "details": "Details",
       "reason": {
-        "auth": "Google accepteert de toegang van deze server niet. Blijft het misgaan, maak dan opnieuw verbinding onder Account.",
+        "auth": "Google accepteert de toegang van deze server niet. Blijft het misgaan, maak dan opnieuw verbinding onder Instellingen.",
         "transient": "Een tijdelijke fout. De volgende synchronisatie probeert het opnieuw.",
         "schema_drift": "Google weigerde het verzoek, of stuurde een antwoord dat Haelan niet kan lezen.",
         "data_quality": "De gegevens van Google kwamen niet door de controles van Haelan.",
         "config": "Een instellingsprobleem op deze server.",
-        "missing_scope": "Er is geen toestemming van Google voor deze gegevens. Geef die onder Account."
+        "missing_scope": "Er is geen toestemming van Google voor deze gegevens. Geef die onder Instellingen."
       }
     },
     "sync": {
@@ -157,7 +157,6 @@
       "weight": "Gewicht",
       "nutrition": "Voeding",
       "logbook": "Logboek",
-      "account": "Account",
       "settings": "Instellingen",
       "records": "Records",
       "bodyAge": "Lichaamsleeftijd"
@@ -1693,7 +1692,7 @@
       "wrongPerson": "Google gaf een toestemming terug die iemand anders in dit huishouden heeft gestart. Log in als jezelf en koppel Google opnieuw.",
       "noSession": "Je was niet ingelogd op {{baseUrl}}, het adres waar Google je naar terugstuurt. Open haelan op {{baseUrl}}, log daar in en koppel Google opnieuw.",
       "failedTitle": "Google koppelen is niet gelukt",
-      "backToAccount": "Terug naar je account"
+      "backToSettings": "Terug naar Instellingen"
     },
     "google": {
       "title": "Google verbinden",
@@ -2044,7 +2043,6 @@
     }
   },
   "googlePermissions": {
-    "title": "Toestemming van Google",
     "allGranted": "Google is verbonden, met toestemming voor alles wat je synchroniseert.",
     "stillMissing": "Google is verbonden, maar niet elke toestemming is gegeven.",
     "detail": "haelan heeft van Google geen toestemming om de gegevens hieronder te lezen. Al het andere blijft gewoon synchroniseren.",
@@ -2064,7 +2062,6 @@
     "consoleSave": "Sla op, kom hier terug en geef toestemming."
   },
   "connect": {
-    "title": "Verbind je Google-account",
     "detail": "haelan leest je gezondheidsgegevens uit Google. Hier verschijnt niets totdat je verbinding maakt.",
     "restoreDetail": "Je gezondheidsgegevens zijn veilig en nog steeds aanwezig. Deze server kan alleen de opgeslagen Google-gegevens niet lezen - dat gebeurt wanneer een database wordt hersteld zonder het instance.key-bestand waarmee ze versleuteld waren. Daarbij is ook het clientgeheim van het huishouden verloren gegaan, en heeft deze server zelf al een nieuw instance.key-bestand aangemaakt. Maak opnieuw verbinding om dit op te lossen.",
     "action": "Verbinden",
@@ -2112,9 +2109,6 @@
     "irregular-rhythm-notification": "Melding onregelmatig ritme",
     "electrocardiogram": "ECG"
   },
-  "account": {
-    "title": "Account"
-  },
   "settings": {
     "title": "Instellingen",
     "row": {
@@ -2131,6 +2125,48 @@
       "data": "Je gegevens",
       "household": "Huishouden",
       "server": "Deze server"
+    },
+    "you": {
+      "profile": "Naam en inloggen",
+      "password": "Wachtwoord",
+      "change": "Wijzigen",
+      "tokensStop": "Je AI-tokens werken niet meer als je het wijzigt.",
+      "birthday": "Geboortedatum en geslacht",
+      "birthdayNone": "Niet ingevuld · nodig voor lichaamsleeftijd",
+      "male": "man",
+      "female": "vrouw",
+      "timezone": "Tijdzone",
+      "followsPhone": "{{zone}} · volgt je telefoon",
+      "phoneZone": "Nu {{zone}}, van je telefoon",
+      "afterRestart": "{{zone}} · na een herstart",
+      "sleep": "Slaapdoel",
+      "sleepAverage": "Je eigen gemiddelde, of {{duration}}",
+      "log": "Knop Loggen",
+      "logOn": "Op het dashboard"
+    },
+    "google": {
+      "title": "Google",
+      "none": "Niet verbonden",
+      "revoked": "Toegang ingetrokken",
+      "unreadable": "Kan de bewaarde aanmelding niet lezen",
+      "missing_one": "Toestemming ontbreekt voor {{count}} soort",
+      "missing_other": "Toestemming ontbreekt voor {{count}} soorten",
+      "failing": "Synchroniseren mislukt",
+      "connected": "Verbonden",
+      "synced": "Verbonden · {{when}} gesynchroniseerd",
+      "connectedDetail": "Google is verbonden. Het statuspaneel naast je naam vertelt hoe het synchroniseren gaat.",
+      "failingDetail": "Een deel van de laatste synchronisatie is mislukt. Het statuspaneel naast je naam vertelt bij welke gegevens, en waarom."
+    },
+    "phone": {
+      "title": "Android-telefoon",
+      "none": "Niet in gebruik",
+      "lastSent": "Stuurde {{when}}",
+      "intro": "De companion-app leest Health Connect op je telefoon en stuurt metingen hierheen, naast alles wat je al synchroniseert. Alleen Android: Health Connect bestaat niet op de iPhone.",
+      "step1": "Installeer de app.",
+      "step1Link": "Installeren en bijwerken",
+      "step2": "Open de app en geef de Health Connect-rechten die hij vraagt.",
+      "step3": "Vul dit adres in:",
+      "step4": "Log in met de gebruikersnaam en het wachtwoord die je hier gebruikt."
     },
     "adminLine": "{{name}} · beheerder",
     "household": {
@@ -2216,7 +2252,6 @@
       "neverUsed": "nooit gebruikt"
     },
     "profile": {
-      "title": "Je account",
       "displayName": "Naam",
       "displayNameHint": "Staat op je eigen pagina's. Wie deze server beheert ziet hem ook.",
       "username": "Gebruikersnaam",
@@ -2226,7 +2261,6 @@
       "timezoneWarning": "Dit wijzigen verschuift al je daggrenzen. Je hele geschiedenis wordt opnieuw afgeleid uit het archief zodra haelan de volgende keer start, wat een paar minuten duurt, en tot dat klaar is synchroniseert dit account niet. Er gaat hoe dan ook niets verloren.",
       "followPhoneZone": "Volg de tijdzone van mijn telefoon",
       "followPhoneZoneHint": "Synchroniseert de Android-app vanuit een andere tijdzone, dan volgt vandaag de telefoon. Je thuistijdzone hieronder blijft zoals hij is.",
-      "followingPhoneZone": "Volgt nu {{zone}} van je telefoon.",
       "birthDate": "Geboortedatum",
       "sex": "Geslacht",
       "sexUnset": "Niet ingesteld",
@@ -2239,33 +2273,16 @@
       "sleepTargetUnreadable": "Vul een heel aantal minuten in.",
       "sleepUseBaseline": "Volg mijn baseline",
       "sleepUseBaselineHint": "Wanneer ingeschakeld, wordt elke nacht afgezet tegen je gemiddelde slaap over de afgelopen zestig dagen. Totdat je genoeg geschiedenis hebt voor een gemiddelde, wordt het doel hierboven gebruikt. Wanneer uitgeschakeld, wordt altijd het doel hierboven gebruikt.",
-      "quickLog": "Snel loggen",
-      "quickLogHint": "Een knop Loggen op het dashboard, voor hoe de dag voelde en wat er speelde.",
-      "save": "Opslaan",
-      "saving": "Opslaan…",
-      "saved": "Opgeslagen.",
       "savedRebuild": "Opgeslagen. Je geschiedenis wordt opnieuw afgeleid uit het archief zodra haelan de volgende keer start, en tot die tijd kloppen je dagen niet.",
-      "failed": "Dit is niet opgeslagen: {{reason}}",
       "password": {
-        "title": "Je wachtwoord wijzigen",
         "current": "Huidig wachtwoord",
         "currentHint": "Hier gevraagd ook al ben je ingelogd, zodat een sessie die openstaat op een onvergrendelde laptop niet het account zelf kan worden.",
         "new": "Nieuw wachtwoord",
         "newHint": "Minimaal 8 tekens. Er is geen resetlink: deze instantie verstuurt geen e-mail.",
         "submit": "Wachtwoord wijzigen",
-        "submitting": "Bezig met wijzigen",
         "changed": "Wachtwoord gewijzigd. Je bent nog steeds ingelogd.",
         "wrong": "Dit is niet je huidige wachtwoord.",
         "failed": "Het wachtwoord is niet gewijzigd: {{reason}}"
-      },
-      "phone": {
-        "title": "Versturen vanaf een Android-telefoon",
-        "intro": "De companion-app leest Health Connect op je telefoon en stuurt metingen hierheen, naast alles wat je al synchroniseert. Alleen Android: Health Connect bestaat niet op de iPhone.",
-        "step1": "Installeer de app.",
-        "step1Link": "Installeren en bijwerken",
-        "step2": "Open de app en geef de Health Connect-rechten die hij vraagt.",
-        "step3": "Vul dit adres in:",
-        "step4": "Log in met de gebruikersnaam en het wachtwoord die je hier gebruikt."
       }
     },
     "mcp": {
@@ -3059,7 +3076,7 @@
       "estimate": "Een schatting uit gepubliceerde verbanden, geen meting van je cellen."
     },
     "unavailable": {
-      "settings": "Vul je geboortedatum en geslacht in bij Account om je lichaamsleeftijd te zien",
+      "settings": "Vul je geboortedatum en geslacht in bij Instellingen om je lichaamsleeftijd te zien",
       "vo2Max": "Geen VO₂max-meting in de afgelopen {{months}} maanden"
     },
     "empty": {

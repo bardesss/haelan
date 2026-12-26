@@ -71,11 +71,10 @@ describe('the person menu in the rail foot', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('holds the account page and sign out, and nothing else', () => {
+  it('holds sign out, and nothing else', () => {
     render()
     press(trigger())
-    expect(items().map((el) => el.textContent?.trim())).toEqual(['Account', 'Sign out'])
-    expect(items()[0]!.getAttribute('href')).toBe('/account')
+    expect(items().map((el) => el.textContent?.trim())).toEqual(['Sign out'])
   })
 
   // The Android app's page shares the app's session: signing out there would sign the app out.
@@ -84,7 +83,7 @@ describe('the person menu in the rail foot', () => {
       'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36 HaelanAndroid/1.4.0')
     render()
     press(trigger())
-    expect(items().map((el) => el.textContent?.trim())).toEqual(['Account'])
+    expect(items().map((el) => el.textContent?.trim())).toEqual([])
     act(() => root!.unmount())
     root = createRoot(container!)
 
@@ -92,7 +91,7 @@ describe('the person menu in the rail foot', () => {
       'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36')
     render()
     press(trigger())
-    expect(items().map((el) => el.textContent?.trim())).toEqual(['Account', 'Sign out'])
+    expect(items().map((el) => el.textContent?.trim())).toEqual(['Sign out'])
   })
 
   // The defect a first version of this shipped with, and the reason the helper above sends a
@@ -103,7 +102,7 @@ describe('the person menu in the rail foot', () => {
     const onSignOut = vi.fn()
     render(onSignOut)
     press(trigger())
-    press(items()[1]!)
+    press(items()[0]!)
     expect(onSignOut).toHaveBeenCalledTimes(1)
   })
 
@@ -148,9 +147,8 @@ describe('the person menu in the rail foot', () => {
     expect(menu()).toBeNull()
   })
 
-  // Link forwards no onClick, so the menu cannot close itself from the item that navigates. The
-  // rail is not unmounted by a route change either, which would leave the menu hanging open over
-  // the page it just opened. `active` changing is the signal.
+  // The rail is not unmounted by a route change, which would leave the menu hanging open over
+  // another page. `active` changing is the signal.
   it('closes when the route changes under it', () => {
     render(() => {}, '/sleep')
     press(trigger())
@@ -195,10 +193,8 @@ describe('the person menu in the rail foot', () => {
     expect(menu()!.closest('.rail')).not.toBeNull()
   })
 
-  it('marks the name as the current page only on the account page', () => {
-    render(() => {}, '/sleep')
+  it('never marks the name as the current page: Settings in the rail is', () => {
+    render(() => {}, '/settings')
     expect(trigger().getAttribute('aria-current')).toBeNull()
-    render(() => {}, '/account')
-    expect(trigger().getAttribute('aria-current')).toBe('page')
   })
 })

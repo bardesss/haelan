@@ -183,7 +183,9 @@ A workout reads as its category does (core's `exerciseCategory`, the one map cor
 - The value says how it stands without opening. A problem is red (`tone="problem"`) and says in words what is wrong; off is a problem only where it can lose data. Until its read answers the value is `undefined` and keeps its place; a failed read is `failed={failedRead(query)}`, "Kon niet laden" / "Could not load" with Try again inside.
 - What is inside is a `RowForm`: one Save that sends only this row's fields and stays off until something changed, and a Cancel that puts them back and closes. After saving the row stays open and says "Opgeslagen." / "Saved."; a refusal shows the server's reason and keeps what was typed. A row closed with changes says "Niet opgeslagen" / "Not saved". A row with a password has `forget`.
 - Buttons that act at once are `RowActions`. One that shuts someone out or cannot be undone has `ask`: the question takes the place of the buttons, the focus on Cancel, and nothing is sent before the second press.
-- `/settings#<id>` opens the row with that `id` and brings it into view (`useHashArrival`), also for a link pressed while already on the page.
+- `/settings#<id>` opens the row with that `id` and brings it into view (`useHashArrival`), also for a link pressed while already on the page. A link to a setting names its row ("Fix this" in the status panel goes to `/settings#google`), not the page.
+- Rows that save parts of one record each send only the fields that differ, and put the answer in the cache at once, so no row shows its old value again (`useProfileRow` in `pages/settings/You.tsx`). What has to stay said after the next save (a restart that is needed) lives in the row, not in its form.
+- Two rows that read the same answer say the same thing as every other place that reads it: Google and Android phone take theirs from `/api/status`, as the status panel does.
 
 ## Terms (nl / en)
 

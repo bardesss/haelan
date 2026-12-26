@@ -4,7 +4,6 @@ import { useTranslation } from '../i18n/index.js'
 import { useSession } from '../auth/session.js'
 import { Card } from '../components/Card.js'
 import { PageHeader } from '../components/PageHeader.js'
-import { SettingRow, SettingRows } from '../components/SettingRow.js'
 import { SettingsColumns } from '../components/SettingsColumns.js'
 import { useMembers } from '../data/useMembers.js'
 import { useRebuildHealth } from '../data/useRebuildHealth.js'
@@ -14,6 +13,7 @@ import { PageSettled, useHashArrival } from '../ui/hashArrival.js'
 import { APP_VERSION, PROJECT_LINKS, updateState } from './settings/project.js'
 import { Household } from './settings/Household.js'
 import { ThisServer } from './settings/ThisServer.js'
+import { You } from './settings/You.js'
 import { YourData } from './settings/YourData.js'
 
 /** Every setting on one page, as cards of rows. The admin's cards are left out for a member, who
@@ -53,17 +53,15 @@ function AdminCards() {
 function Page({ left, right }: { left: ReactNode, right: ReactNode }) {
   const { t } = useTranslation()
   const session = useSession()
-  const { displayName: name, username, isAdmin } = session.data!
+  const { displayName: name, isAdmin } = session.data!
   return (
     <div className="dashboard">
       <PageHeader title={t('settings.title')} line={isAdmin ? t('settings.adminLine', { name }) : name} />
       <SettingsColumns
         left={(
           <>
-            <Card span={12} label={t('settings.cards.you')}>
-              <SettingRows>
-                <SettingRow name={t('account.title')} value={`${name} · ${username}`} to="/account" />
-              </SettingRows>
+            <Card span={12} id="you" label={t('settings.cards.you')}>
+              <You />
             </Card>
             {left}
           </>

@@ -97,9 +97,8 @@ function monthsBetween(from: string, to: string): string[] {
 
 const SOURCE_ROUTES = new Set(['/activity', '/sleep', '/recovery', '/health', '/weight', '/nutrition'])
 
-/** Whether `path` reads range/anchor from the url at all. Settings, the pages behind its rows and Account are the first
- *  routes in ROUTES that do not (mount()'s own guard comment on Settings, which Account was split
- *  out of and inherits). */
+/** Whether `path` reads range/anchor from the url at all. Settings and the pages behind its rows are the first
+ *  routes in ROUTES that do not (mount()'s own guard comment on Settings). */
 function usesPageControls(path: string): boolean {
   // /records (M6c) is the third, and the only one rangeless by design rather than by subject:
   // every figure on it is an all-time figure, so it has no ControlRow at all and its query key
@@ -108,7 +107,7 @@ function usesPageControls(path: string): boolean {
   // for today and never the range, so only its first mount lands anything new. Body age (this
   // feature) is the fifth: one read at the last scored day, no ControlRow, so likewise. The Logbook
   // is the sixth: always the last 4 weeks and every day logged.
-  return path !== '/' && !path.startsWith('/settings') && path !== '/account'
+  return path !== '/' && !path.startsWith('/settings')
     && path !== '/records' && path !== '/body-age' && path !== '/logbook'
 }
 

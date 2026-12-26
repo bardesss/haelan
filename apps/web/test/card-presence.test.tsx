@@ -67,8 +67,8 @@ describe('CardGrid', () => {
     expect(container!.textContent).toContain('emptyState.page.title')
   })
 
-  // A Card outside any CardGrid must keep working: Settings, Account, the detail pages and
-  // ConnectGoogle all render one with no grid above it.
+  // A Card outside any CardGrid must keep working: Settings and the detail pages
+  // render one with no grid above it.
   it('lets a card render with no grid above it', () => {
     mount(<Card span={12}><span>alone</span></Card>)
     expect(container!.textContent).toContain('alone')
