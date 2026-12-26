@@ -43,7 +43,7 @@ class SleepPageTest {
         val asleep = night.asleep!!
         assertEquals(470.0, asleep.value!!, 0.0)
         assertEquals(GlanceStanding.ABOVE to GlanceJudgement.BETTER, asleep.standing to asleep.judged)
-        assertEquals(413.0 to 436.0, asleep.usual!!.low to asleep.usual!!.high)
+        assertEquals(413.0 to 436.0, asleep.usual!!.low to asleep.usual.high)
         assertEquals(listOf(436.0, 428.0, 420.0, 444.0, 436.0, 428.0, 470.0), asleep.strip.map { it.value })
         assertEquals(
             listOf("sleep_deep_minutes" to 40.0, "sleep_light_minutes" to 320.0, "sleep_rem_minutes" to 110.0, "sleep_awake_minutes" to 18.0),
@@ -69,8 +69,8 @@ class SleepPageTest {
     fun `a new person's night has its time asleep, without a verdict and without the rest`() {
         val thin = NightPage.parse(fixture("thin-night.json"))
         assertEquals(405.0, thin.asleep!!.value!!, 0.0)
-        assertNull(thin.asleep!!.usual)
-        assertNull(thin.asleep!!.standing)
+        assertNull(thin.asleep.usual)
+        assertNull(thin.asleep.standing)
         assertEquals(listOf(null, null, null, null), listOf(thin.efficiency, thin.lowestHeartRate, thin.breathing, thin.skinTemperature))
         assertNull(thin.skinDifference)
     }

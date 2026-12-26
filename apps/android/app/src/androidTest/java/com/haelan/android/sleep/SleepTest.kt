@@ -117,6 +117,13 @@ class SleepTest : ReadTexts() {
     }
 
     @Test
+    fun theLastNightIsNotYesterdaysWhenTheAppStillThinksItIs() {
+        sleep(server("glance" to """{"today":"$TODAY"}""", "night/$TODAY" to night), today = "2026-08-19")
+        await("last night") { find("Last night") }
+        await("its figures") { find("7h\u00A050m") }
+    }
+
+    @Test
     fun theNightHasItsFigures() {
         sleep(full)
         await("last night") { find("Last night") }

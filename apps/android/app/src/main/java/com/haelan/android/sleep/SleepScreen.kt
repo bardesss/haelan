@@ -101,16 +101,19 @@ fun SleepScreen(route: AppRoute, context: PageContext) {
     if (tooOld) return context.website()
     val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
 
-    // Until the app has learned which day it is, the page asks for itself.
+    // The app's own today stands still while the dashboard is on a past day, and before the first
+    // answer there is none, so the page asks too. The later of the two is the person's today.
     var named by remember { mutableStateOf<String?>(null) }
-    val today = context.today ?: named
-    if (today != null) return Sleep(route, context, today, leave)
+    val today = listOfNotNull(context.today, named).maxOrNull()
     context.Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, leave) { state ->
-        LaunchedEffect(state.value) { named = state.value }
-        PageFrame(
-            stringResource(R.string.frame_tab_sleep), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
-        ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
+        LaunchedEffect(state.value) { state.value?.let { named = it } }
+        if (today == null) {
+            PageFrame(
+                stringResource(R.string.frame_tab_sleep), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
+            ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
+        }
     }
+    if (today != null) Sleep(route, context, today, leave)
 }
 
 @Composable
@@ -297,7 +300,7 @@ private fun Hypnogram(night: NightPage, words: SleepWords) {
         val blocks = hypnogramLayout(night.segments, night.startMs, size.width).blocks
         val row = size.height / HypnogramLayout.ROWS
         fun middle(stage: HypnoStage) = (stage.row + 0.5f) * row
-        blocks.zipWithNext { before, after ->
+        blocks.zipWithNext().forEach { (before, after) ->
             if (after.left - before.right < 1.dp.toPx()) {
                 drawLine(joint, Offset(after.left, middle(before.stage)), Offset(after.left, middle(after.stage)), 1.dp.toPx())
             }
