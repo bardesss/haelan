@@ -28,7 +28,7 @@ export function EntryPage({ title, step, intro, children }: {
     <main className="setup-shell">
       <div className="setup-column">
         <div className="setup-brand"><BrandMark />Hælan</div>
-        <section className="setup-step">
+        <section className="setup-step entry-page">
           {step !== undefined && <p id={stepId} className="entry-step">{step}</p>}
           <h1 ref={heading} tabIndex={-1} aria-describedby={step === undefined ? undefined : stepId}>{title}</h1>
           {intro !== undefined && <p>{intro}</p>}

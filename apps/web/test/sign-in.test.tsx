@@ -42,10 +42,21 @@ describe('submitSignIn', () => {
 
   // haelan behind a reverse proxy: with the server off it is the proxy that answers, in HTML.
   // Calling that a wrong password sends somebody off to reset one that was right.
-  it.each([502, 503, 504, 522])('takes a proxy answering %i for haelan not answering', async (status) => {
+  // Traefik answers 404 when the container is gone.
+  it.each([404, 502, 503, 504, 522])('takes a proxy answering %i for haelan not answering', async (status) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<h1>Bad gateway</h1>', { status })))
     await expect(submitSignIn({ username: 'robin', password: 'x' }))
       .resolves.toEqual({ ok: false, messageKey: 'signIn.unreachable' })
+  })
+})
+
+// 500 is haelan itself, such as a database held by a rebuild; the others come from a proxy that
+// refuses the request or finds there are too many. None of them has looked at the password.
+describe('an answer that is neither a session nor a refusal', () => {
+  it.each([400, 403, 429, 500])('does not call %i a wrong password', async (status) => {
+    vi.stubGlobal('fetch', vi.fn(async () => respond(status, { statusCode: status, error: 'words', message: 'words' })))
+    await expect(submitSignIn({ username: 'robin', password: 'x' }))
+      .resolves.toEqual({ ok: false, messageKey: 'signIn.broken' })
   })
 })
 
@@ -138,6 +149,14 @@ describe('signing in', () => {
     await attempt()
     expect(alert()).toBe('haelan did not answer. Check that the server is on, then try again.')
     expect(field('username').value).toBe('robin')
+    expect(field('current-password').value).toBe('not the password')
+  })
+
+  it('says so when the server itself went wrong, and keeps what was typed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => respond(500, { statusCode: 500, error: 'Internal Server Error' })))
+    show()
+    await attempt()
+    expect(alert()).toBe('Something went wrong on the server. Try again in a moment.')
     expect(field('current-password').value).toBe('not the password')
   })
 

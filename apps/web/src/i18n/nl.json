@@ -7,6 +7,7 @@
     "working": "Bezig met inloggen",
     "failed": "Deze gebruikersnaam en dit wachtwoord horen niet bij elkaar. Wacht na 10 verkeerde pogingen 15 minuten.",
     "unreachable": "haelan gaf geen antwoord. Kijk of de server aan staat en probeer het opnieuw.",
+    "broken": "Er ging iets mis op de server. Probeer het zo opnieuw.",
     "forgot": "Wachtwoord vergeten? Wie deze server beheert kan een nieuw instellen.",
     "forgotLink": "Ben jij dat zelf?"
   },
