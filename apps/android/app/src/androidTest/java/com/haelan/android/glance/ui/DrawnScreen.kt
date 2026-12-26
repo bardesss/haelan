@@ -1,10 +1,11 @@
 package com.haelan.android.glance.ui
 
 import android.app.Instrumentation
+import android.app.LocaleManager
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
@@ -17,9 +18,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import com.haelan.android.FailurePicture
 import com.haelan.android.RationaleActivity
+import com.haelan.android.savePicture
 import org.junit.After
-import java.io.File
+import org.junit.Rule
 import java.util.Locale
 
 /**
@@ -32,17 +35,45 @@ abstract class DrawnScreen {
     protected var activity: ComponentActivity? = null
         private set
 
+    @get:Rule
+    val failures = FailurePicture()
+
     @After
     fun close() {
         activity?.let { instrumentation.runOnMainSync(it::finish) }
         dark(false)
+        if (changed) phoneSettings(null, 1f)
     }
 
     /** The phone's own dark theme, on or off. */
-    protected fun dark(on: Boolean) {
-        val output = instrumentation.uiAutomation.executeShellCommand("cmd uimode night ${if (on) "yes" else "no"}")
+    protected fun dark(on: Boolean) = shell("cmd uimode night ${if (on) "yes" else "no"}")
+
+    private fun shell(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
         // Read to its end, which is when the command is done.
         ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+    }
+
+    private var changed = false
+
+    /**
+     * The phone's own letter size and the app's own language, as its settings change them. A sheet
+     * is a window of its own and reads these, not what [show] hands its content. Set with nothing of
+     * the app on screen, and followed by a [show] in the same language and size.
+     */
+    protected fun phoneSettings(language: String?, fontScale: Float) {
+        changed = true
+        val app = instrumentation.targetContext.applicationContext
+        app.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(language.orEmpty())
+        shell("settings put system font_scale $fontScale")
+        val until = System.currentTimeMillis() + 10_000
+        fun settled() = app.resources.configuration.let {
+            it.fontScale == fontScale && (language == null || it.locales[0].language == language)
+        }
+        while (!settled()) {
+            check(System.currentTimeMillis() < until) { "the phone stays at ${app.resources.configuration}" }
+            Thread.sleep(50)
+        }
     }
 
     /** [content] on screen in [language], at [fontScale]. The rationale screen is only a window to draw in. */
@@ -67,14 +98,15 @@ abstract class DrawnScreen {
         }
     }
 
-    protected fun nodes(): List<AccessibilityNodeInfo> {
-        fun under(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
-            listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::under)
-        return instrumentation.uiAutomation.rootInActiveWindow?.let(::under).orEmpty()
-    }
+    protected fun nodes(): List<AccessibilityNodeInfo> =
+        instrumentation.uiAutomation.rootInActiveWindow?.within().orEmpty()
 
+    /**
+     * This node and all under it. Android hands out nodes it remembers, at times from before the
+     * last change to the screen, so each is asked of the app anew; one that is gone is left out.
+     */
     protected fun AccessibilityNodeInfo.within(): List<AccessibilityNodeInfo> =
-        listOf(this) + (0 until childCount).mapNotNull(::getChild).flatMap { it.within() }
+        if (!refresh()) emptyList() else listOf(this) + (0 until childCount).mapNotNull(::getChild).flatMap { it.within() }
 
     protected fun AccessibilityNodeInfo.texts(): List<String> = within().mapNotNull { it.text?.toString() }
 
@@ -94,12 +126,18 @@ abstract class DrawnScreen {
 
     protected fun dp(pixels: Int) = pixels / instrumentation.targetContext.resources.displayMetrics.density
 
-    /** The whole screen as it is drawn, in the folder Gradle copies off the emulator; run any other way it saves nothing. */
+    /** The whole screen as it is drawn, saved as [savePicture] does. */
     protected fun picture(name: String) {
-        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
-        val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "no picture of $name" }
-        File(folder).mkdirs()
-        File(folder, "$name.png").outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        fun shot() = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "no picture of $name" }
+        // A sheet can still be sliding into place: wait for two pictures that are the same.
+        var last = shot()
+        repeat(10) {
+            Thread.sleep(150)
+            val next = shot()
+            if (next.sameAs(last)) return savePicture(next, name)
+            last = next
+        }
+        savePicture(last, name)
     }
 }

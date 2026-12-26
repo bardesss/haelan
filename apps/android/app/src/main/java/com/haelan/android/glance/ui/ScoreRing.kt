@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haelan.android.glance.geometry.ringSweep
@@ -45,7 +47,16 @@ internal fun ScoreRing(value: Double?, emptyText: String, description: String, m
                 style = Stroke(stroke, cap = StrokeCap.Round),
             )
         }
-        val label = if (value == null) measurer.measure(emptyText, emptyStyle) else measurer.measure(value.roundToLong().toString(), valueStyle)
+        val label = when {
+            value != null -> measurer.measure(value.roundToLong().toString(), valueStyle)
+            // Larger letters stay inside the ring, over two lines when they need them.
+            fontScale > 1f -> measurer.measure(
+                emptyText,
+                emptyStyle.copy(textAlign = TextAlign.Center),
+                constraints = Constraints(maxWidth = ((r - stroke / 2) * 1.7f).toInt()),
+            )
+            else -> measurer.measure(emptyText, emptyStyle)
+        }
         drawText(label, topLeft = Offset(center.x - label.size.width / 2f, center.y - label.size.height / 2f))
     }
 }

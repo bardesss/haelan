@@ -144,15 +144,22 @@ class GlanceWordsTest {
     @Test
     fun `the pace line in both languages, its time in the person's zone`() {
         assertEquals(
-            TodayLine.Pace(PaceStanding.AHEAD, "Ahead of your usual pace", "usual by 11:40 is 5,900"),
+            TodayLine.Pace(PaceStanding.AHEAD, "Ahead of your usual pace", "usual by 11:40 is between 4,000 and 7,000"),
             english.paceLine(pace(PaceStanding.AHEAD)),
         )
         assertEquals(
-            TodayLine.Pace(PaceStanding.AHEAD, "Vóór op je gebruikelijke tempo", "normaal zit je om 11:40 op 5.900"),
+            TodayLine.Pace(PaceStanding.AHEAD, "Vóór op je gebruikelijke tempo", "gebruikelijk om 11:40: tussen 4.000 en 7.000"),
             dutch.paceLine(pace(PaceStanding.AHEAD)),
         )
         assertEquals("On your usual pace", english.paceLine(pace(PaceStanding.ON))?.word)
         assertEquals("Achter op je gebruikelijke tempo", dutch.paceLine(pace(PaceStanding.BEHIND))?.word)
+    }
+
+    @Test
+    fun `a usual whose two ends read the same is one count`() {
+        val narrow = pace(PaceStanding.ON).copy(center = 5900.0, low = 5899.6, high = 5900.4)
+        assertEquals("usual by 11:40 is 5,900", english.paceLine(narrow)?.usualBy)
+        assertEquals("gebruikelijk om 11:40: 5.900", dutch.paceLine(narrow)?.usualBy)
     }
 
     @Test

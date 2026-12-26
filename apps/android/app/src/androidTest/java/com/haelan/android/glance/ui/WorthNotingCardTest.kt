@@ -108,6 +108,14 @@ class WorthNotingCardTest : DrawnScreen() {
         ),
     )
 
+    /** How far the first card's title is under the day line. */
+    private fun gapUnderDayLine(): Float? {
+        val nodes = nodes()
+        val night = nodes.firstOrNull { it.text?.startsWith("Afgelopen nacht") == true } ?: return null
+        val dayLine = nodes.firstOrNull { it.text?.contains("20 augustus") == true } ?: return null
+        return dp(night.bounds().top - dayLine.bounds().bottom)
+    }
+
     @Test
     fun anOrdinaryDayHasNoStripAndNoGap() {
         var glance by mutableStateOf(previewGlance)
@@ -116,12 +124,10 @@ class WorthNotingCardTest : DrawnScreen() {
 
         instrumentation.runOnMainSync { glance = previewGlance.copy(worthNoting = emptyList()) }
         await("a page without the strip") { nodes().takeIf { it.isNotEmpty() && find("OPVALLEND") == null } }
-        val night = await("Afgelopen nacht") { nodes().firstOrNull { it.text?.startsWith("Afgelopen nacht") == true } }
-        val dayLine = await("the day line") { nodes().firstOrNull { it.text?.contains("20 augustus") == true } }
-        // The space between two things on the page, the card's own padding, and its title centred
-        // beside a 48dp link. A card left empty would add at least another 24dp of padding.
-        val gap = dp(night.bounds().top - dayLine.bounds().bottom)
-        assertTrue("the first card's title is ${gap}dp under the day line", gap < 60)
+        // Waits until the cards have moved up. What is left is the space between two things on the
+        // page, the card's own padding, and its title centred beside a 48dp link; a card left empty
+        // would add at least another 24dp.
+        await("the first card's title right under the day line") { gapUnderDayLine()?.takeIf { it < 60 } }
         assertNull(find("ruim boven je gebruikelijke bereik"))
     }
 

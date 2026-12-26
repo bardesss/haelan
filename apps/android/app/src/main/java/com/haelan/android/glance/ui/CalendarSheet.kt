@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,7 +49,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.glance.CalendarUiState
@@ -95,7 +101,8 @@ fun CalendarSheet(
     val title = stringResource(R.string.glance_day_nav_calendar)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            // With large letters a month and its legend are taller than a phone.
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -268,10 +275,17 @@ private fun Dot(look: DotLook, size: Int = 5) {
 @Composable
 private fun Legend() {
     val colors = LocalGlanceColors.current
+    val sleep = stringResource(R.string.glance_calendar_sleep_legend)
+    val steps = stringResource(R.string.glance_calendar_steps_legend)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val widest = with(LocalDensity.current) { listOf(sleep, steps).maxOf { measurer.measure(it, style).size.width }.toDp() }
+    val nameWidth = maxOf(LEGEND_NAME_WIDTH.dp, widest)
     Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LegendRow(
+            nameWidth,
             litFirst = true,
-            name = stringResource(R.string.glance_calendar_sleep_legend),
+            name = sleep,
             keys = listOf(
                 sleepDot(SleepDot.WITHIN) to stringResource(R.string.glance_calendar_sleep_within),
                 sleepDot(SleepDot.OUTSIDE) to stringResource(R.string.glance_calendar_sleep_outside),
@@ -280,8 +294,9 @@ private fun Legend() {
             unlit = colors.textFaint,
         )
         LegendRow(
+            nameWidth,
             litFirst = false,
-            name = stringResource(R.string.glance_calendar_steps_legend),
+            name = steps,
             keys = listOf(
                 stepsDot(StepsDot.REACHED) to stringResource(R.string.glance_calendar_steps_reached),
                 stepsDot(StepsDot.BELOW) to stringResource(R.string.glance_calendar_steps_below),
@@ -293,7 +308,7 @@ private fun Legend() {
 }
 
 @Composable
-private fun LegendRow(litFirst: Boolean, name: String, keys: List<Pair<DotLook, String>>, lit: Color, unlit: Color) {
+private fun LegendRow(nameWidth: Dp, litFirst: Boolean, name: String, keys: List<Pair<DotLook, String>>, lit: Color, unlit: Color) {
     val muted = LocalGlanceColors.current.textMuted
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -304,12 +319,14 @@ private fun LegendRow(litFirst: Boolean, name: String, keys: List<Pair<DotLook, 
             name,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(LEGEND_NAME_WIDTH.dp),
+            modifier = Modifier.width(nameWidth),
         )
-        keys.forEach { (look, word) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Dot(look, size = 9)
-                Text(word, style = MaterialTheme.typography.labelSmall, color = muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            keys.forEach { (look, word) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Dot(look, size = 9)
+                    Text(word, style = MaterialTheme.typography.labelSmall, color = muted)
+                }
             }
         }
     }
@@ -324,5 +341,5 @@ private const val BELOW_ALPHA = 0.35f
 /** The web's `color-mix(surface-page 45%, accent)` for an unjudged dot on the chosen day. */
 private const val UNJUDGED_ON_ACCENT = 0.45f
 
-/** The legend's names in one column, so the two rows' keys line up as the web's subgrid has them. */
+/** The legend's names in one column, so the two rows' keys line up as the web's subgrid has them; wider when large letters need it. */
 private const val LEGEND_NAME_WIDTH = 56

@@ -108,4 +108,12 @@ class StripTest {
         val flat = checkNotNull(stripLayout(listOf(stripDay("a", 5.0), stripDay("b", 5.0)), null, 20f, 10f))
         assertEquals(5f, flat.dots[0].y)
     }
+
+    @Test
+    fun `a narrow usual's labels move apart and stay inside the strip`() {
+        assertEquals(50f to 10f, labelsApart(50f, 10f, apart = 30f, top = 0f, bottom = 60f))
+        assertEquals(45f to 15f, labelsApart(32f, 28f, apart = 30f, top = 0f, bottom = 60f))
+        assertEquals(30f to 0f, labelsApart(6f, 2f, apart = 30f, top = 0f, bottom = 60f))
+        assertEquals(60f to 30f, labelsApart(58f, 54f, apart = 30f, top = 0f, bottom = 60f))
+    }
 }

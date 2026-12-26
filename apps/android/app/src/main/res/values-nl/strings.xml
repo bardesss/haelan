@@ -153,7 +153,8 @@
     <string name="glance_pace_ahead">Vóór op je gebruikelijke tempo</string>
     <string name="glance_pace_on">Op je gebruikelijke tempo</string>
     <string name="glance_pace_behind">Achter op je gebruikelijke tempo</string>
-    <string name="glance_pace_usual_by">normaal zit je om {{time}} op {{value}}</string>
+    <string name="glance_pace_usual_by">gebruikelijk om {{time}}: {{value}}</string>
+    <string name="glance_pace_usual_between">gebruikelijk om {{time}}: tussen {{low}} en {{high}}</string>
     <string name="glance_sleep_title">Afgelopen nacht</string>
     <string name="glance_sleep_asleep">Slaaptijd</string>
     <string name="glance_sleep_efficiency">Efficiëntie</string>
@@ -174,6 +175,8 @@
     <string name="glance_recovery_title">Herstel</string>
     <string name="glance_recovery_index">Herstelindex</string>
     <string name="glance_recovery_rhr">Rusthartslag</string>
+    <!-- The same words with soft hyphens, for letters too large for a whole word under the gauge. -->
+    <string name="glance_recovery_rhr_syllables">Rust\u00ADhart\u00ADslag</string>
     <string name="glance_recovery_hrv">HRV</string>
     <string name="glance_recovery_respiratory">Ademhaling {{value}}, boven je gebruikelijke waarde</string>
     <string name="glance_recovery_unscored">Nog niet genoeg metingen om te scoren.</string>

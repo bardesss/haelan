@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -353,6 +354,7 @@ private fun AccountButton(onOpenSync: () -> Unit) {
  * The day's title, then ‹, ›, the calendar and, on a past day, Today: the web's header row, its
  * title beside its DayNav, on its own row under the top bar. The title takes what the controls
  * leave and ellipsizes, so at 360dp a long date shortens rather than pushing Today off the edge.
+ * With larger letters that would leave next to nothing of it, so there the controls go under it.
  * The controls are disabled rather than hidden where there is nowhere to go, so the row keeps its
  * shape; Today alone comes and goes, at the far end, as on the web. Touch only: the web's arrow
  * keys and T are a keyboard's, and a phone has none.
@@ -365,20 +367,19 @@ private fun DayRow(
     onToday: () -> Unit,
     onOpenCalendar: (selected: String, today: String) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    HeadRow(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp), oneLine = LocalDensity.current.fontScale > 1f) {
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            modifier = Modifier.semantics { heading() },
         )
-        DayButtons(nav, onOpenDay, onOpenCalendar)
-        if (nav.showToday) {
-            TextButton(onClick = onToday) { Text(stringResource(R.string.glance_day_nav_today), maxLines = 1) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DayButtons(nav, onOpenDay, onOpenCalendar)
+            if (nav.showToday) {
+                TextButton(onClick = onToday) { Text(stringResource(R.string.glance_day_nav_today), maxLines = 1) }
+            }
         }
     }
 }

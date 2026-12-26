@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.haelan.android.glance.GlanceBaseline
 import com.haelan.android.glance.GlanceStripDay
 import com.haelan.android.glance.geometry.DotRole
+import com.haelan.android.glance.geometry.labelsApart
 import com.haelan.android.glance.geometry.stripLayout
 import com.haelan.android.glance.geometry.stripUsual
 import kotlin.math.abs
@@ -140,7 +141,13 @@ internal fun Strip(
             }
         }
         strip.labels?.let { labels ->
-            listOfNotNull(lowText?.let { it to labels.lowY }, highText?.let { it to labels.highY }).forEach { (text, y) ->
+            val line = maxOf(lowText?.size?.height ?: 0, highText?.size?.height ?: 0).toFloat()
+            val (lowY, highY) = if (fontScale > 1f) {
+                labelsApart(labels.lowY, labels.highY, apart = line * 0.8f, top = line / 2 - inset, bottom = size.height - line / 2 - inset)
+            } else {
+                labels.lowY to labels.highY
+            }
+            listOfNotNull(lowText?.let { it to lowY }, highText?.let { it to highY }).forEach { (text, y) ->
                 drawText(text, topLeft = Offset(gutter - gap - text.size.width, inset + y - text.size.height / 2f))
             }
         }

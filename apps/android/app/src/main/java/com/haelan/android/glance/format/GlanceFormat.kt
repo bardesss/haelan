@@ -262,7 +262,7 @@ sealed interface TodayLine {
     /** A finished day against the usual whole day: "Above your usual day" and "usual 6,800 – 10,400". */
     data class Verdict(val standing: GlanceStanding, val word: String, val range: String) : TodayLine
 
-    /** Today against the usual pace: "Ahead of your usual pace" and "usual by 11:40 is 5,900". */
+    /** Today against the usual pace: "Ahead of your usual pace" and "usual by 11:40 is between 4,000 and 7,000". */
     data class Pace(val standing: PaceStanding, val word: String, val usualBy: String) : TodayLine
 
     /** No verdict to word: [usualLine][GlanceWords.usualLine]'s sentence stands in. */
@@ -385,18 +385,19 @@ class GlanceWords(
 
     /**
      * Today's pace in words, or null on no pace or no verdict yet (the band can arrive before the
-     * server will judge, under 5% of the usual day). The usual count is formatted as steps are.
+     * server will judge, under 5% of the usual day). The usual is the range the verdict was given
+     * against, formatted as steps are, or one count when both its ends read the same.
      */
     fun paceLine(pace: GlanceStepsPace?): TodayLine.Pace? {
         val standing = pace?.standing ?: return null
+        val time = "time" to GlanceFormat.clock(pace.atMs, zone)
+        val low = value(pace.low, "steps")
+        val high = value(pace.high, "steps")
         return TodayLine.Pace(
             standing = standing,
             word = t("glance_pace_${standing.name.lowercase()}"),
-            usualBy = t(
-                "glance_pace_usual_by",
-                "time" to GlanceFormat.clock(pace.atMs, zone),
-                "value" to value(pace.center, "steps"),
-            ),
+            usualBy = if (low == high) t("glance_pace_usual_by", time, "value" to low)
+            else t("glance_pace_usual_between", time, "low" to low, "high" to high),
         )
     }
 

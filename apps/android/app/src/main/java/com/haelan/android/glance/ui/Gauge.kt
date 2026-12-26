@@ -9,11 +9,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haelan.android.glance.GlanceBaseline
@@ -31,7 +33,9 @@ import kotlin.math.sin
  * marker takes the warning colour on the server's verdict, never on where it happens to sit.
  *
  * The proportions are the web's: the stroke 9% of [size], the arc's centre one stroke below the
- * middle, and the whole half a size plus three strokes tall.
+ * middle, and the whole half a size plus three strokes tall. The bowl does not grow with the phone's
+ * letters, so what larger ones need more than normal ones do comes under it: the number keeps its
+ * distance to the arc above it, the unit its distance to the number, and the gauge is that much taller.
  */
 @Composable
 internal fun Gauge(
@@ -49,7 +53,14 @@ internal fun Gauge(
     val unitStyle = MaterialTheme.typography.labelSmall.copy(color = colors.textMuted)
     val layout = gaugeLayout(value, baseline, standing)
     val stroke = size * 0.09f
-    Canvas(modifier.size(size, size / 2 + stroke * 3).clearAndSetSemantics { contentDescription = description }) {
+    val density = LocalDensity.current
+    val number = measurer.measure(value.roundToLong().toString(), valueStyle)
+    val unitText = measurer.measure(unit, unitStyle)
+    val normal = Density(density.density, fontScale = 1f)
+    val numberMore = (number.size.height - measurer.measure(number.layoutInput.text, valueStyle, density = normal).size.height).coerceAtLeast(0)
+    val unitMore = (unitText.size.height - measurer.measure(unitText.layoutInput.text, unitStyle, density = normal).size.height).coerceAtLeast(0)
+    val more = with(density) { (numberMore + unitMore).toDp() }
+    Canvas(modifier.size(size, size / 2 + stroke * 3 + more).clearAndSetSemantics { contentDescription = description }) {
         val w = this.size.width
         val s = w * 0.09f
         val cx = w / 2
@@ -65,9 +76,9 @@ internal fun Gauge(
             drawCircle(if (layout.outside) colors.negative else colors.textPrimary, radius = s * 0.75f, center = marker)
             drawCircle(colors.surfaceCard, radius = s * 0.75f, center = marker, style = Stroke(2.5.dp.toPx()))
         }
-        val number = measurer.measure(value.roundToLong().toString(), valueStyle)
-        drawText(number, topLeft = Offset(cx - number.size.width / 2f, cy - s * 0.4f - number.size.height * 0.8f))
-        val unitText = measurer.measure(unit, unitStyle)
-        drawText(unitText, topLeft = Offset(cx - unitText.size.width / 2f, cy + s * 1.4f - unitText.size.height * 0.8f))
+        val numberTop = cy - s * 0.4f - (number.size.height - numberMore) * 0.8f
+        drawText(number, topLeft = Offset(cx - number.size.width / 2f, numberTop))
+        val unitTop = cy + s * 1.4f - (unitText.size.height - unitMore) * 0.8f + numberMore
+        drawText(unitText, topLeft = Offset(cx - unitText.size.width / 2f, unitTop))
     }
 }

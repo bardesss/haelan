@@ -17,8 +17,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
@@ -74,31 +76,32 @@ internal fun DashCard(
     }
 }
 
-/** What a text button keeps free beside its words, Material's own content padding. */
-private val LINK_INSET = 12.dp
+/** What a text or icon button keeps free beside its words or symbol, Material's own. */
+private val BUTTON_INSET = 12.dp
 
 /**
- * [content] is a card's title and, on a card that has one, its link: the link at the far end, both
+ * [content] is a title and, where there is one, its button or buttons: those at the far end, both
  * centred on one line. Large letters can leave the title so little room that a word would break, or
- * that it runs down the card in a narrow column. The link goes under the title when a word does not
- * fit beside it, or when the head is shorter that way, its words starting where the title does.
+ * that it runs down the card in a narrow column. The buttons go under the title when a word does not
+ * fit beside them, or when the head is shorter that way, starting where the title does. A title that
+ * is to stay on [oneLine] has them under it as soon as it does not fit beside them.
  */
 @Composable
-private fun HeadRow(content: @Composable () -> Unit) {
-    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+internal fun HeadRow(modifier: Modifier = Modifier, oneLine: Boolean = false, content: @Composable () -> Unit) {
+    Layout(content, modifier.fillMaxWidth()) { measurables, constraints ->
         val width = constraints.maxWidth
         val title = measurables[0]
         val button = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val beside = (width - (button?.width ?: 0)).coerceAtLeast(0)
         val under = button != null && (
-            title.minIntrinsicWidth(Constraints.Infinity) > beside ||
+            (if (oneLine) title.maxIntrinsicWidth(Constraints.Infinity) else title.minIntrinsicWidth(Constraints.Infinity)) > beside ||
                 title.minIntrinsicHeight(width) + button.height < title.minIntrinsicHeight(beside)
             )
         val words = title.measure(Constraints.fixedWidth(if (under) width else beside))
         if (under) {
             layout(width, words.height + (button?.height ?: 0)) {
                 words.placeRelative(0, 0)
-                button?.placeRelative(-LINK_INSET.roundToPx(), words.height)
+                button?.placeRelative(-BUTTON_INSET.roundToPx(), words.height)
             }
         } else {
             val height = maxOf(words.height, button?.height ?: 0)
@@ -110,12 +113,16 @@ private fun HeadRow(content: @Composable () -> Unit) {
     }
 }
 
+/** How [CardLabel] is set, for whoever has to know its size before it is drawn. */
+@Composable
+internal fun cardLabelStyle(): TextStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp)
+
 /** A small upper-case label over a figure or a chart ("STEPS"), as the web's `.label`. */
 @Composable
-internal fun CardLabel(text: String, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
+internal fun CardLabel(text: String, modifier: Modifier = Modifier, textAlign: TextAlign? = null, hyphens: Hyphens = Hyphens.Unspecified) {
     Text(
         text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+        style = cardLabelStyle().copy(hyphens = hyphens),
         color = LocalGlanceColors.current.textMuted,
         modifier = modifier,
         textAlign = textAlign,

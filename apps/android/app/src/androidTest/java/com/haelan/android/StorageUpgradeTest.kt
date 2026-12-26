@@ -20,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -31,6 +32,9 @@ import java.util.concurrent.Executors
 /** The update from the old storage, on a real Keystore and over files the real old library wrote. */
 @RunWith(AndroidJUnit4::class)
 class StorageUpgradeTest {
+
+    @get:Rule
+    val failures = FailurePicture()
 
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
