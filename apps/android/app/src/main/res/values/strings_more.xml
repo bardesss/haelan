@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- More: six pages with their latest number, and what belongs to the app and the person. What
+         the website says too is held to its text by shared-words/more.json. -->
+    <string name="more_body_age">Body age</string>
+    <string name="more_health">Health</string>
+    <string name="more_weight">Weight</string>
+    <string name="more_nutrition">Nutrition</string>
+    <string name="more_logbook">Logbook</string>
+    <string name="more_records">Records</string>
+    <string name="more_settings">Settings</string>
+    <string name="more_status">Status</string>
+    <string name="more_status_ok">all sources up to date</string>
+    <string name="more_status_syncing">syncing</string>
+    <string name="more_status_problems_one">{{count}} problem</string>
+    <string name="more_status_problems_other">{{count}} problems</string>
+    <string name="more_status_none">nothing connected yet</string>
+    <string name="more_sign_out">Sign out</string>
+    <string name="more_phone_sync">Phone sync</string>
+    <string name="more_health_figure">{{outside}} of {{of}}</string>
+    <string name="more_logged_today">{{count}} today</string>
+</resources>

@@ -1,10 +1,17 @@
 package com.haelan.android
 
+import android.content.Context
+import android.content.Intent
 import android.util.Log
+import com.haelan.android.glance.GlanceRegistry
+import com.haelan.android.glance.GlanceStore
+import com.haelan.android.glance.forgetGlances
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 
@@ -54,4 +61,46 @@ internal object SignOut {
      * client returns a failure rather than throwing it, and the session is already gone either way.
      */
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+}
+
+/**
+ * Signs [session] out in [signOutInOrder]'s order, for whichever screen has the button. Started
+ * undispatched in the screen's [scope], so a back press landing before the main thread gets round to
+ * it cannot cancel it before it has begun; past that, NonCancellable holds.
+ */
+internal fun signOut(context: Context, scope: CoroutineScope, session: SessionStore.Session, goLogin: () -> Unit) {
+    val app = context.applicationContext
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        signOutInOrder(
+            io = Dispatchers.IO,
+            // The last glance is health data on the device; it leaves with the session. Every open
+            // glance is closed first (forgetGlances), so a read still in flight cannot write the
+            // glance back after the delete.
+            forgetGlances = { forgetGlances(GlanceRegistry.app) { GlanceStore.encrypted(app).delete() } },
+            clearSession = { SessionStore.clearSession(SessionStore.prefs(app)) },
+            // The website pages inside the app keep the session as a cookie of their own, their
+            // storage beside it and the view's cache; all of it leaves with the session. On the main
+            // thread, where the web view's pieces want to be called.
+            clearWebData = { WebData.clear(app) },
+            // An instance that is unreachable must not be able to keep somebody signed in, nor hold
+            // the screen: the POST goes on its own, and sign-in opens meanwhile.
+            sendLogout = {
+                SignOut.background.launch { InstanceClient.post(session.server, "/api/auth/logout", "{}", session.cookie) { } }
+            },
+            goLogin = goLogin,
+        )
+    }
+}
+
+/**
+ * To sign-in, taking every open screen with it: back from there must not land on a page of a session
+ * that is gone. Through the application's context, so a sign-out that finishes after its screen was
+ * destroyed still lands there.
+ */
+internal fun openLogin(context: Context, expired: Boolean) {
+    val app = context.applicationContext
+    app.startActivity(Intent(app, LoginActivity::class.java).apply {
+        putExtra(LoginActivity.EXTRA_EXPIRED, expired)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    })
 }

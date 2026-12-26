@@ -45,28 +45,24 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:networkSecurityConfig="@xml/network_security_config">
+        <!-- The app itself. Its theme is only what Android opens it with. -->
         <activity
-            android:name=".LoginActivity"
-            android:exported="true">
+            android:name=".app.AppActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Haelan.Opening">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- The screen after sign-in. The sync screen below is reached from its top bar. -->
         <activity
-            android:name=".GlanceActivity"
+            android:name=".LoginActivity"
             android:exported="false" />
 
+        <!-- The phone's sync, opened from More and from the dashboard's top bar. -->
         <activity
             android:name=".MainActivity"
-            android:exported="false" />
-
-        <!-- The web page behind a card, signed in with the app's session. Not exported: the
-             session and the path come only from the glance. -->
-        <activity
-            android:name=".WebPageActivity"
             android:exported="false" />
 
         <!-- Required by Health Connect 1.1: without an activity answering the rationale

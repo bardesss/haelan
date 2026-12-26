@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
+import com.haelan.android.app.AppActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,32 +25,20 @@ class LoginActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_EXPIRED = "expired"
-        const val EXTRA_SERVER = "server"
-        const val EXTRA_PERSON_ID = "personId"
-        const val EXTRA_COOKIE = "cookie"
-        const val EXTRA_USERNAME = "username"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /**
-     * Signed in, by hand or from the saved session: the glance, with the sync screen behind it.
-     * CLEAR_TOP with SINGLE_TOP keeps one glance per task: a glance already in it is brought back
-     * (and anything above it closed) instead of a second one stacking up with its own repository.
-     * A flag at the one place that starts it, rather than launchMode singleTask, which would also
-     * move the glance by task affinity and apply to every future caller without being visible here.
+     * Signed in, by hand or from the saved session: on to the app, which reads the session from the
+     * store. CLEAR_TOP with SINGLE_TOP keeps one app per task: one already in it is brought back
+     * (and anything above it closed) instead of a second one stacking up with its own reads.
      */
-    private fun startMain(session: SessionStore.Session) {
-        // The glance is where a session lands and the sync screen may never be opened, so the
-        // background sync is scheduled here, where both sign-in paths pass.
+    private fun startMain() {
+        // The sync screen may never be opened, so the background sync is scheduled here, where both
+        // sign-in paths pass.
         SyncSchedule.enqueue(this)
-        startActivity(Intent(this, GlanceActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra(EXTRA_SERVER, session.server)
-            putExtra(EXTRA_PERSON_ID, session.personId)
-            putExtra(EXTRA_COOKIE, session.cookie)
-            putExtra(EXTRA_USERNAME, session.username)
-        })
+        startActivity(Intent(this, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
     }
 
@@ -58,8 +47,8 @@ class LoginActivity : ComponentActivity() {
 
         val stored = SessionStore.prefs(this)
         // The app lives on the phone: if a saved session exists, it signs in on its own.
-        SessionStore.loadSession(stored)?.let {
-            startMain(it)
+        if (SessionStore.loadSession(stored) != null) {
+            startMain()
             return
         }
 
@@ -113,7 +102,7 @@ class LoginActivity : ComponentActivity() {
                         }
                         SessionStore.saveWebOwner(stored, WebData.owner(server, result.personId))
                         SessionStore.saveSession(stored, server, username, result.personId, result.cookie)
-                        startMain(SessionStore.Session(server, result.personId, result.cookie, username))
+                        startMain()
                     }
                     is LoginResult.Failed -> {
                         error.text = if (result.status != null) getString(result.messageRes, result.status)

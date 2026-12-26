@@ -1,0 +1,8 @@
+{
+  "frame_tab_dashboard": "sidebar.items.dashboard",
+  "frame_tab_sleep": "sidebar.items.sleep",
+  "frame_tab_recovery": "sidebar.items.recovery",
+  "frame_tab_activity": "sidebar.items.activity",
+  "frame_tab_more": "sidebar.more",
+  "frame_more_with_state": "sidebar.moreWithState"
+}

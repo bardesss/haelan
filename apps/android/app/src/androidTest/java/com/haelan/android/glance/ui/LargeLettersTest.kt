@@ -1,16 +1,6 @@
 package com.haelan.android.glance.ui
 
-import android.graphics.RectF
-import android.view.View
-import android.view.ViewGroup
-import android.view.inspector.WindowInspector
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.glance.CalendarDay
 import com.haelan.android.glance.CalendarMonth
@@ -44,7 +34,7 @@ import java.time.ZonedDateTime
  * text the screen knows of, so that is for the pictures.
  */
 @RunWith(AndroidJUnit4::class)
-class LargeLettersTest : DrawnScreen() {
+class LargeLettersTest : ReadTexts() {
 
     private val zone = ZoneId.of("Europe/Amsterdam")
     private val now = ZonedDateTime.of(2026, 8, 20, 11, 45, 0, 0, zone).toInstant().toEpochMilli()
@@ -141,84 +131,6 @@ class LargeLettersTest : DrawnScreen() {
         logActions = noActions,
     )
 
-    /** A text as it is laid out: its words, and where each of its lines is in its window. */
-    private class Drawn(val layout: TextLayoutResult, val lines: List<RectF>, val scrolls: Boolean) {
-        val text = layout.layoutInput.text.text
-    }
-
-    /** The windows on screen, the newest (a sheet) last, each as the semantics of what Compose drew in it. */
-    private fun windows(): List<SemanticsNode> {
-        fun View.roots(): List<SemanticsNode> =
-            if (this is ViewRootForTest) listOf(semanticsOwner.unmergedRootSemanticsNode)
-            else (this as? ViewGroup)?.let { group -> (0 until group.childCount).flatMap { group.getChildAt(it).roots() } }.orEmpty()
-        return WindowInspector.getGlobalWindowViews().flatMap { it.roots() }
-    }
-
-    /** Every text under this node, those a card describes in other words to a screen reader included. */
-    private fun SemanticsNode.texts(scrolls: Boolean = false): List<Drawn> {
-        val inScroll = scrolls || SemanticsProperties.VerticalScrollAxisRange in config
-        val results = mutableListOf<TextLayoutResult>()
-        config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-        val own = results.filter { it.layoutInput.text.isNotBlank() }.map { layout ->
-            val at = positionInWindow
-            Drawn(
-                layout,
-                (0 until layout.lineCount).map {
-                    RectF(at.x + layout.getLineLeft(it), at.y + layout.getLineTop(it), at.x + layout.getLineRight(it), at.y + layout.getLineBottom(it))
-                },
-                inScroll,
-            )
-        }
-        return own + children.flatMap { it.texts(inScroll) }
-    }
-
-    /** What is wrong with these texts of one window [height] pixels tall. */
-    private fun faults(texts: List<Drawn>, height: Int): List<String> = buildList {
-        for (drawn in texts) {
-            val layout = drawn.layout
-            for (line in 1 until layout.lineCount) {
-                val start = layout.getLineStart(line)
-                val broken = drawn.text.getOrNull(start - 1)?.isLetterOrDigit() == true && drawn.text.getOrNull(start)?.isLetterOrDigit() == true
-                if (broken) add("\"${drawn.text}\" breaks before \"${drawn.text.substring(start)}\"")
-            }
-            // Not hasVisualOverflow, which also counts the part of a pixel a width is rounded by.
-            val short = layout.multiParagraph.height > layout.size.height + 1
-            if (short || (0 until layout.lineCount).any { layout.isLineEllipsized(it) || layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }) add("\"${drawn.text}\" is cut off")
-            if (!drawn.scrolls && drawn.lines.any { it.bottom > height }) add("\"${drawn.text}\" is off the screen, with nothing to scroll")
-        }
-        for (i in texts.indices) for (j in i + 1 until texts.size) {
-            val over = texts[i].lines.any { a -> texts[j].lines.any { b -> RectF(a).apply { inset(1f, 1f) }.intersect(b) } }
-            if (over) add("\"${texts[i].text}\" and \"${texts[j].text}\" lie over each other")
-        }
-    }
-
-    private fun <T> onMain(read: () -> T): T {
-        var result: Result<T>? = null
-        instrumentation.runOnMainSync { result = runCatching(read) }
-        return checkNotNull(result).getOrThrow()
-    }
-
-    /** Scrolls the newest window down by most of a screen; false when it was at its end. */
-    private fun scrollOn(): Boolean {
-        fun SemanticsNode.scrollable(): SemanticsNode? =
-            takeIf { SemanticsProperties.VerticalScrollAxisRange in it.config && SemanticsActions.ScrollBy in it.config }
-                ?: children.firstNotNullOfOrNull { it.scrollable() }
-        fun at() = onMain { windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() to it.maxValue() } }
-        val (start, end) = at() ?: return false
-        if (start >= end) return false
-        onMain {
-            val node = checkNotNull(windows().last().scrollable())
-            node.config[SemanticsActions.ScrollBy].action?.invoke(0f, node.size.height * 0.85f)
-        }
-        // The scroll is animated: it has landed once it has moved and stands still.
-        var last = start
-        await("the next page") {
-            val here = at()?.first ?: start
-            (here != start && here == last).also { last = here }.takeIf { it }
-        }
-        return true
-    }
-
     @Test
     fun everyTextIsWholeAndClearOfTheOthers() {
         val wrong = mutableListOf<String>()
@@ -226,11 +138,7 @@ class LargeLettersTest : DrawnScreen() {
 
         fun read(name: String, language: String, fontScale: Float, content: @Composable () -> Unit) {
             show(language, fontScale, content)
-            await("something to read") { onMain { windows().flatMap { it.texts() } }.ifEmpty { null } }
-            instrumentation.uiAutomation.waitForIdle(500, 10_000)
-            // Read before anything scrolls: after it, a page's first texts lie under the bar above them.
-            wrong += onMain { faults(windows().last().texts(), instrumentation.targetContext.resources.displayMetrics.heightPixels) }
-                .map { "$name $fontScale $language: $it" }
+            wrong += faultsOnScreen().map { "$name $fontScale $language: $it" }
             var page = 1
             do picture("large-letters-$name-$fontScale-$language-${page++}") while (scrollOn())
         }

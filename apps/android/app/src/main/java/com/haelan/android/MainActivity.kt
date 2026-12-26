@@ -21,10 +21,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.haelan.android.glance.GlanceRegistry
-import com.haelan.android.glance.GlanceStore
-import com.haelan.android.glance.forgetGlances
-import com.haelan.android.glance.ui.DynamicChrome
 import com.haelan.android.sync.BatteryState
 import com.haelan.android.sync.PermissionState
 import com.haelan.android.sync.RouteRelease
@@ -34,7 +30,6 @@ import com.haelan.android.sync.SyncRow
 import com.haelan.android.sync.SyncScreen
 import com.haelan.android.sync.SyncUi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -156,23 +151,9 @@ class MainActivity : ComponentActivity(), SyncScreen {
     private val routeLauncher = registerForActivityResult(ExerciseRouteRequestContract()) { routes.answered(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The chrome follows the phone by the glance's own rule (DynamicChrome): Material You's
-        // wallpaper colours where Material says the phone has them, for the bar, the buttons and
-        // the switches. Only those read the theme; the page, the cards and every word are token
-        // colours named in the layout, so the screen keeps the palette it shares with the glance.
-        DynamicChrome.applyTo(this)
         super.onCreate(savedInstanceState)
 
-        val stored = SessionStore.prefs(this)
-        val signedIn = SessionStore.Session(
-            intent.getStringExtra(LoginActivity.EXTRA_SERVER) ?: "",
-            intent.getStringExtra(LoginActivity.EXTRA_PERSON_ID) ?: "",
-            intent.getStringExtra(LoginActivity.EXTRA_COOKIE) ?: "",
-            intent.getStringExtra(LoginActivity.EXTRA_USERNAME) ?: "",
-        ).takeIf {
-            it.server.isNotEmpty() && it.personId.isNotEmpty()
-                && it.cookie.isNotEmpty() && it.username.isNotEmpty()
-        } ?: SessionStore.loadSession(stored)
+        val signedIn = SessionStore.loadSession(prefs())
         if (signedIn == null) {
             goLogin(expired = false)
             return
@@ -408,52 +389,13 @@ class MainActivity : ComponentActivity(), SyncScreen {
         }
     }
 
-    /**
-     * Through the application's context, with a task of its own, so a sign-out that finishes after
-     * this screen was destroyed (back pressed mid-way) still lands on sign-in.
-     */
     private fun goLogin(expired: Boolean) {
-        applicationContext.startActivity(Intent(applicationContext, LoginActivity::class.java).apply {
-            putExtra(LoginActivity.EXTRA_EXPIRED, expired)
-            // This screen is opened from the glance, which stays underneath it. Signing out or
-            // losing the session has to take the glance with it: otherwise back from sign-in
-            // lands on a glance for a session that is gone.
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        })
+        openLogin(this, expired)
         finish()
     }
 
-    /**
-     * Signs out in [signOutInOrder]'s order: the phone forgets first, the instance is told after,
-     * and nothing waits on it. Started undispatched, so a back press landing before the main thread
-     * gets round to it cannot cancel it before it has begun; past that, NonCancellable holds.
-     */
     private fun signOut() {
-        val app = applicationContext
-        val stored = SessionStore.prefs(app)
-        // Read before the session is cleared: the POST names the session it ends.
-        val instance = session.server
-        val ending = session.cookie
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            signOutInOrder(
-                io = Dispatchers.IO,
-                // The last glance is health data on the device; it leaves with the session. Every
-                // open glance is closed first (forgetGlances), so a read still in flight on the
-                // glance screen underneath cannot write the glance back after the delete.
-                forgetGlances = { forgetGlances(GlanceRegistry.app) { GlanceStore.encrypted(app).delete() } },
-                clearSession = { SessionStore.clearSession(stored) },
-                // The in-app web page (WebPageActivity) keeps the session as a cookie of its own, the
-                // web app's storage beside it and the view's cache; all of it leaves with the session.
-                // On the main thread, where the web view's pieces want to be called.
-                clearWebData = { WebData.clear(app) },
-                // An instance that is unreachable must not be able to keep somebody signed in, nor
-                // hold the screen: the POST goes on its own, and sign-in opens meanwhile.
-                sendLogout = {
-                    SignOut.background.launch { InstanceClient.post(instance, "/api/auth/logout", "{}", ending) { } }
-                },
-                goLogin = { goLogin(expired = false) },
-            )
-        }
+        signOut(this, scope, session) { goLogin(expired = false) }
     }
 
     /**

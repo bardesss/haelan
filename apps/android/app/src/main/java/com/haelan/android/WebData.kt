@@ -7,7 +7,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 
 /**
- * What the in-app web page (WebPageActivity) leaves on the phone: the session cookie it was handed,
+ * What the in-app web page ([com.haelan.android.app.WebScreen]) leaves on the phone: the session cookie it was handed,
  * whatever the web app keeps in its own storage, and the view's HTTP cache. All of it belongs to
  * the person signed in, so it goes when they sign out and when somebody else signs in on this phone,
  * and nobody's web storage survives into another person's session.

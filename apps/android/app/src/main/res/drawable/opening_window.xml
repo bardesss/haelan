@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's window while it opens, on Android 11 and earlier. Later versions draw their own from
+     the same colour and mark (values-v31/themes.xml). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/opening" />
+    <item
+        android:width="288dp"
+        android:height="288dp"
+        android:drawable="@drawable/ic_opening"
+        android:gravity="center" />
+</layer-list>

@@ -629,6 +629,15 @@ internal val GLANCE_STRING_IDS: Map<String, Int> = mapOf(
     "log_panel_edit_move_earlier" to R.string.log_panel_edit_move_earlier,
     "log_panel_edit_move_later" to R.string.log_panel_edit_move_later,
     "glance_account_open" to R.string.glance_account_open,
+    "more_health_figure" to R.string.more_health_figure,
+    "more_logged_today" to R.string.more_logged_today,
+    "more_status_ok" to R.string.more_status_ok,
+    "more_status_syncing" to R.string.more_status_syncing,
+    "more_status_none" to R.string.more_status_none,
+    "more_status_problems_one" to R.string.more_status_problems_one,
+    "more_status_problems_other" to R.string.more_status_problems_other,
+    "sync_working" to R.string.sync_working,
+    "status_never" to R.string.status_never,
 )
 
 /**

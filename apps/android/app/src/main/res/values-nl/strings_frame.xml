@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Het raam om elke pagina: de vijf tabbladen. Wat de website ook zegt, blijft gelijk aan de
+         tekst daar, door shared-words/frame.json. -->
+    <string name="frame_tab_dashboard">Dashboard</string>
+    <string name="frame_tab_sleep">Slaap</string>
+    <string name="frame_tab_recovery">Herstel</string>
+    <string name="frame_tab_activity">Activiteit</string>
+    <string name="frame_tab_more">Meer</string>
+    <string name="frame_more_with_state">Meer, {{state}}</string>
+</resources>

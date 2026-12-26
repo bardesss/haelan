@@ -35,7 +35,7 @@ class WebPagePolicyTest {
         val error = org.json.JSONObject(WebPagePolicy.SIGN_OUT_REFUSAL).getJSONObject("error")
         assertEquals("forbidden", error.getString("kind"))
         assertEquals("forbidden", error.getString("code"))
-        assertEquals("Sign out from the app's sync screen.", error.getString("message"))
+        assertEquals("Sign out under More in the app.", error.getString("message"))
     }
 
     @Test

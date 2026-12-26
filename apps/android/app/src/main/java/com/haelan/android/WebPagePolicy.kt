@@ -89,7 +89,7 @@ object WebPagePolicy {
      * envelope, so the web app shows it as it would any refusal.
      */
     const val SIGN_OUT_REFUSAL =
-        """{"error":{"kind":"forbidden","code":"forbidden","message":"Sign out from the app's sync screen."}}"""
+        """{"error":{"kind":"forbidden","code":"forbidden","message":"Sign out under More in the app."}}"""
 
     /**
      * The view's user agent: the WebView's own with ` HaelanAndroid/<versionName>` after it, which
