@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -322,6 +323,39 @@ class PartsTest : DrawnScreen() {
         await("the week to the fourth") { find("Week to 2026-09-04")?.takeIf { it.isVisibleToUser } }
         drag(await("the fourth") { find("Week to 2026-09-04") }, 0.9f, 0.1f)
         await("today again") { (anchor == TODAY).takeIf { it } }
+    }
+
+    @Test
+    fun aNewDayLeavesTheWindowOnScreenAsItWas() {
+        var today by mutableStateOf(TODAY)
+        anchor = "2026-08-30"
+        show("en") {
+            Column(Modifier.fillMaxSize().systemBarsPadding().background(colorResource(R.color.surface_page))) {
+                Text("Today is $today")
+                WindowPager(anchor, today, Span.DAYS_7, { anchor = it }) { end ->
+                    val scroll = rememberScrollState()
+                    Column(Modifier.fillMaxWidth().height(200.dp).verticalScroll(scroll)) {
+                        Text("Week to $end, at ${scroll.value}", Modifier.fillMaxWidth().padding(vertical = 40.dp).height(600.dp))
+                    }
+                }
+            }
+        }
+        fun week(end: String) = nodes().firstOrNull { it.isVisibleToUser && it.text?.startsWith("Week to $end") == true }
+        val list = await("the page's own list") { nodes().firstOrNull { it.isScrollable && it.within().any { part -> part.text?.startsWith("Week to 2026-08-30") == true } && AccessibilityAction.ACTION_SCROLL_DOWN in it.actionList } }
+        assertTrue(list.performAction(AccessibilityAction.ACTION_SCROLL_DOWN.id))
+        await("scrolled") { week("2026-08-30")?.takeIf { !it.text.endsWith(" at 0") } }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        val before = await("the week") { week("2026-08-30") }.text.toString()
+
+        today = "2026-09-07"
+        await("the new day") { find("Today is 2026-09-07") }
+        assertEquals(before, await("the same week") { week("2026-08-30") }.text.toString())
+
+        // The day that was added can be reached: a whole week, and then the one that ends today.
+        drag(await("the week") { week("2026-08-30") }, 0.9f, 0.1f)
+        await("the week after") { week("2026-09-06") }
+        drag(await("the week after") { week("2026-09-06") }, 0.9f, 0.1f)
+        await("the new day's own week") { week("2026-09-07") }
     }
 
     @Test
