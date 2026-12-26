@@ -571,6 +571,7 @@ describe('the night strip on the wire', () => {
 
   it('says which source of one device it names, when two are listed together', async () => {
     harness = await withServer()
+    await harness.signIn()
     const { db, sourceGroups } = harness.app.haelan.instance
     for (const [id, displayName] of [['w1', 'Pixel Watch 4'], ['w2', 'Pixel Watch 4 (45mm)']] as const) {
       db.insert(schema.sources).values({ id, personId: 'p1', externalId: id, displayName, kind: 'device', createdAtMs: 0 }).run()
