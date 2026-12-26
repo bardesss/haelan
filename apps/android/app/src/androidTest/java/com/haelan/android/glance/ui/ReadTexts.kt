@@ -75,11 +75,18 @@ abstract class ReadTexts : DrawnScreen() {
         return checkNotNull(result).getOrThrow()
     }
 
+    private fun SemanticsNode.scrollable(): SemanticsNode? =
+        takeIf { SemanticsProperties.VerticalScrollAxisRange in it.config && SemanticsActions.ScrollBy in it.config }
+            ?: children.firstNotNullOfOrNull { it.scrollable() }
+
+    /** How tall a screen would be, in dp, that shows all of the newest window without scrolling. */
+    protected fun wholeHeight(): Float = onMain {
+        val hidden = windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f
+        dp(instrumentation.targetContext.resources.displayMetrics.heightPixels + hidden.toInt())
+    }
+
     /** Scrolls the newest window down by most of a screen; false when it was at its end. */
     protected fun scrollOn(): Boolean {
-        fun SemanticsNode.scrollable(): SemanticsNode? =
-            takeIf { SemanticsProperties.VerticalScrollAxisRange in it.config && SemanticsActions.ScrollBy in it.config }
-                ?: children.firstNotNullOfOrNull { it.scrollable() }
         fun at() = onMain { windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() to it.maxValue() } }
         val (start, end) = at() ?: return false
         if (start >= end) return false
