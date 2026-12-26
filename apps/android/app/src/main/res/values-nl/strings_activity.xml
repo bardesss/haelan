@@ -12,6 +12,7 @@
     <string name="activity_vo2max_rising">Stijgend</string>
     <string name="activity_vo2max_steady">Stabiel</string>
     <string name="activity_vo2max_falling">Dalend</string>
+    <string name="activity_per_day">per dag</string>
     <string name="activity_per_week">per week</string>
     <string name="activity_times">{{count}} ×</string>
     <string name="activity_busiest_day">Drukste dag</string>

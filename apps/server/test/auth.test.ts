@@ -89,6 +89,17 @@ describe('auth', () => {
     expect((await harness.app.inject({ method: 'GET', url: '/api/auth/me' })).statusCode).toBe(401)
   })
 
+  it('leaves the cookie alone in a refusal, which can arrive after somebody has signed in', async () => {
+    harness = await withServer()
+    await harness.connectPerson()
+    const without = await harness.app.inject({ method: 'GET', url: '/api/auth/me' })
+    const ended = await harness.app.inject({ method: 'GET', url: '/api/auth/me', cookies: { haelan_session: 'ended' } })
+    for (const refused of [without, ended]) {
+      expect(refused.statusCode).toBe(401)
+      expect(refused.headers['set-cookie']).toBeUndefined()
+    }
+  })
+
   it('answers /api/auth/me with the person the session belongs to', async () => {
     harness = await withServer()
     await harness.connectPerson()
@@ -166,9 +177,11 @@ describe('auth', () => {
     harness = await withServer()
     await harness.connectPerson()
     const cookie = cookieFrom(await login(harness))!
-    await harness.app.inject({
+    const out = await harness.app.inject({
       method: 'POST', url: '/api/auth/logout', headers, cookies: { haelan_session: cookie.value },
     })
+    // The one answer that takes the cookie away; a refusal leaves it.
+    expect(cookieFrom(out)?.value).toBe('')
     const after = await harness.app.inject({
       method: 'GET', url: '/api/auth/me', cookies: { haelan_session: cookie.value },
     })
