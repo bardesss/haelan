@@ -277,10 +277,10 @@ describe('what is worth noting: a weigh-in', () => {
   })
 
   it('looks past weigh-ins without a direction for the one before them', () => {
-    for (let i = 130; i > 90; i -= 1) weighed(i, 84_000 - (131 - i) * 200)
-    // After 40 days without one the line starts over, and its first weigh-ins tell nothing.
-    for (let i = 50; i >= 0; i -= 1) weighed(i, 80_000 + (50 - i) * 200)
-    const later = Array.from({ length: 50 }, (_, i) => before(49 - i)).filter((day) => noting(day).length > 0)
+    for (let i = 240; i > 200; i -= 1) weighed(i, 84_000 - (241 - i) * 200)
+    // After months without one, the first weigh-ins tell nothing, and the first direction told is up.
+    for (let i = 78; i >= 0; i -= 6) weighed(i, 80_000 + (78 - i) * 200)
+    const later = Array.from({ length: 78 }, (_, i) => before(77 - i)).filter((day) => noting(day).length > 0)
     expect(later).toHaveLength(1)
     expect(noting(later[0])).toEqual([expect.objectContaining({ direction: 'up', gapDays: null })])
   })
@@ -290,6 +290,20 @@ describe('what is worth noting: a weigh-in', () => {
     for (let i = 40; i > 10; i -= 1) weighed(i, 84_000 - (41 - i) * 200)
     weighed(0, 77_000)
     expect(noting()).toEqual([{ kind: 'weight', value: 77_000, direction: 'down', gapDays: 11 }])
+  })
+
+  it('reads the direction over 30 days, not over the last two weeks or the last two months', () => {
+    // Up until 45 days ago, down until 25 days ago, level since.
+    const level = (i: number) => (i >= 45 ? 90_000 - (i - 45) * 300 : 90_000 - (45 - Math.max(i, 25)) * 200)
+    for (let i = 80; i >= 8; i -= 1) weighed(i, level(i))
+    weighed(0, level(0))
+    expect(noting()).toEqual([{ kind: 'weight', value: 86_000, direction: 'down', gapDays: 8 }])
+  })
+
+  it('takes a change too small to print for steady', () => {
+    for (let i = 60; i >= 8; i -= 1) weighed(i, i > 20 ? 84_000 : 83_950)
+    weighed(0, 83_950)
+    expect(noting()).toEqual([{ kind: 'weight', value: 83_950, direction: null, gapDays: 8 }])
   })
 
   it('leaves out an excluded weigh-in', () => {
