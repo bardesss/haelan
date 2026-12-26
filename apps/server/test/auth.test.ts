@@ -107,6 +107,7 @@ describe('auth', () => {
       sleepTargetMinutes: 480,
       sleepUseBaseline: true,
       quickLogEnabled: false,
+      usesPhone: false,
       connected: true, credentialsUnreadable: false,
       baseUrl: 'http://localhost:4235',
     })

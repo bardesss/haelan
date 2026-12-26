@@ -131,6 +131,9 @@ export function registerAuth(app: FastifyInstance): void {
       // Not nullable on the row (PeopleStore.create seeds it false), but the same ?? false a
       // pre-migration row would need is kept here anyway, matching sleepUseBaseline's own ?? true.
       quickLogEnabled: person?.quickLogEnabled ?? false,
+      // Whether this person picked the Android app as a source of their data. The choice, not proof
+      // that a phone ever sent something.
+      usesPhone: person?.companionPath ?? false,
       // Whether this person has a *usable* Google connection - a credentials row whose token was
       // never revoked, matching listConnectedPeople's own predicate. A revoked row is not a
       // connection in any sense the UI cares about: it cannot sync, so it must show the same

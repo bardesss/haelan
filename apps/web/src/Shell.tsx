@@ -16,6 +16,8 @@ import { useDataTypes, useRefreshDataTypesOnPageChange } from './data/useDataTyp
 import { signOutAndResetSession } from './auth/signOutRequest.js'
 import { queryKeys } from './api/queryKeys.js'
 import { ROUTES, movedTo } from './routes.js'
+import { NotFound } from './pages/NotFound.js'
+import { useStartAtTop } from './ui/startAtTop.js'
 import { ErrorBoundary } from './components/ErrorBoundary.js'
 import { Shortcuts } from './components/Shortcuts.js'
 
@@ -29,31 +31,7 @@ export function Shell() {
   const inAndroidApp = isInAndroidApp()
   const session = useSession()
   const queryClient = useQueryClient()
-  // Looked up under the new address straight away, so the dashboard never flashes in between; the
-  // address itself follows in the effect below.
   const hash = useSyncExternalStore(subscribeToRoute, () => window.location.hash, () => '')
-  const moved = movedTo(route, hash)
-  const active = ROUTES.find((r) => matchRoute(r.path, moved?.split('#')[0] ?? route)) ?? ROUTES[0]!
-
-  // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the
-  // rule, also for an answer still loading or failed). Read here rather than inside Sidebar because
-  // the rail is rendered by two components and by several tests, and a hook in there would put a
-  // request behind every one of them.
-  const dataTypes = useDataTypes()
-  const hiddenPages = pagesWithoutData(dataTypes.answer)
-  useRefreshDataTypesOnPageChange(active.path)
-
-  // query-core keeps state.data across a failed refetch, so session.data stays defined forever
-  // after one successful load: it is never reliable evidence of being signed in. The error is,
-  // so every branch below reads it first. 401 means no session, which is the sign-in screen's
-  // job even when a stale display name is still sitting in the cache. 409 means an empty volume,
-  // which is the wizard's job. Anything else (unreachable, a 5xx, or a status the client has no
-  // name for) is a real failure and belongs on screen with a retry, rather than becoming a
-  // redirect loop between the two other screens or quietly presenting a login form for an
-  // instance that cannot check a password right now.
-  const errorKind = session.error instanceof ApiError ? session.error.kind : null
-  const setupIncomplete = errorKind === 'setup_incomplete'
-  const [signOutError, setSignOutError] = useState<string | null>(null)
 
   // An invite link is a deliberate destination on its own, not one of ROUTES' pages (routes.tsx's
   // own comment says why the signed-in table can never carry it): a member holding this link has
@@ -67,6 +45,34 @@ export function Shell() {
   // data yet) and a stale display name sitting behind a fresh error both read false, which is
   // exactly what keeps the join screen up through both those states below.
   const signedIn = session.data !== undefined && session.error === null
+
+  // Looked up under the new address straight away, so no other page flashes in between; the
+  // address itself follows in the effect below. An invite in the hands of somebody signed in, which
+  // is where joining leaves them, leads to the dashboard. Undefined for an address no page has.
+  const moved = inviteToken !== null && signedIn ? '/' : movedTo(route, hash)
+  const active = ROUTES.find((r) => matchRoute(r.path, moved?.split('#')[0] ?? route))
+  const page = active?.path ?? 'not-found'
+
+  // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the
+  // rule, also for an answer still loading or failed). Read here rather than inside Sidebar because
+  // the rail is rendered by two components and by several tests, and a hook in there would put a
+  // request behind every one of them.
+  const dataTypes = useDataTypes()
+  const hiddenPages = pagesWithoutData(dataTypes.answer)
+  useRefreshDataTypesOnPageChange(page)
+  useStartAtTop(page)
+
+  // query-core keeps state.data across a failed refetch, so session.data stays defined forever
+  // after one successful load: it is never reliable evidence of being signed in. The error is,
+  // so every branch below reads it first. 401 means no session, which is the sign-in screen's
+  // job even when a stale display name is still sitting in the cache. 409 means an empty volume,
+  // which is the wizard's job. Anything else (unreachable, a 5xx, or a status the client has no
+  // name for) is a real failure and belongs on screen with a retry, rather than becoming a
+  // redirect loop between the two other screens or quietly presenting a login form for an
+  // instance that cannot check a password right now.
+  const errorKind = session.error instanceof ApiError ? session.error.kind : null
+  const setupIncomplete = errorKind === 'setup_incomplete'
+  const [signOutError, setSignOutError] = useState<string | null>(null)
 
   // Not called from the render body: pushState is a side effect, and StrictMode's double-invoked
   // initial render would push the same entry to the history stack twice back to back.
@@ -151,7 +157,7 @@ export function Shell() {
           page. Navigating elsewhere and syncing are the app's jobs, not this page's. */}
       {!inAndroidApp && <ErrorBoundary>
         <Rail
-          active={active.rail ?? active.path}
+          active={active?.rail ?? active?.path ?? ''}
           person={session.data.displayName}
           hiddenPages={hiddenPages}
           signOutError={signOutError}
@@ -179,7 +185,7 @@ export function Shell() {
       {/* Keyed on the matched pattern so that moving to another page remounts the boundary and
           clears a failure from the last one. Keyed on the full route it would also remount on
           every ?range= or ?on= change and throw away a page that is working. */}
-      <main className="main"><ErrorBoundary key={active.path}>{active.element}</ErrorBoundary></main>
+      <main className="main"><ErrorBoundary key={page}>{active?.element ?? <NotFound />}</ErrorBoundary></main>
       {/* "/" to go to a page by name and "?" for the list of keys, on every signed-in page. Given
           the same hidden pages as the rail, so the go-to box offers exactly the pages the rail does. */}
       <Shortcuts hiddenPages={hiddenPages} />

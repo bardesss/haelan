@@ -5,8 +5,10 @@
     "password": "Wachtwoord",
     "submit": "Inloggen",
     "working": "Bezig met inloggen",
-    "failed": "Deze gebruikersnaam en dit wachtwoord horen niet bij een account op deze instantie.",
-    "unreachable": "De instantie gaf geen antwoord. Controleer of deze draait en probeer het opnieuw."
+    "failed": "Deze gebruikersnaam en dit wachtwoord horen niet bij elkaar. Wacht na 10 verkeerde pogingen 15 minuten.",
+    "unreachable": "haelan gaf geen antwoord. Kijk of de server aan staat en probeer het opnieuw.",
+    "forgot": "Wachtwoord vergeten? Wie deze server beheert kan een nieuw instellen.",
+    "forgotLink": "Ben jij dat zelf?"
   },
   "invite": {
     "joinAs": "Word lid als {{name}}",
@@ -25,7 +27,7 @@
   "shell": {
     "signOut": "Uitloggen",
     "signOutFailed": "Uitloggen bereikte de instantie niet. Probeer het opnieuw.",
-    "sessionExpired": "De sessie is beëindigd. Log opnieuw in om verder te gaan.",
+    "sessionExpired": "Je sessie is beëindigd. Log opnieuw in om verder te gaan waar je was.",
     "error": {
       "title": "Deze instantie gaf geen antwoord.",
       "detail": "Mogelijk wordt er opnieuw opgestart of is er tijdelijk geen verbinding. Probeer het straks opnieuw.",
@@ -141,6 +143,11 @@
     "since": "{{name}}, sinds {{date}}",
     "tagged": "{{name}} ({{tag}})"
   },
+  "notFound": {
+    "title": "Deze pagina bestaat niet",
+    "detail": "Het adres klopt niet, of de pagina is verhuisd.",
+    "toDashboard": "Naar het dashboard"
+  },
   "sidebar": {
     "sectionsLabel": "Secties",
     "openMenu": "Menu openen",
@@ -148,9 +155,8 @@
     "collapse": "Navigatie inklappen",
     "expand": "Navigatie uitklappen",
     "groups": {
-      "overview": "Overzicht",
-      "tracking": "Registratie",
-      "settings": "Instellingen"
+      "body": "Lichaam",
+      "lookingBack": "Terugkijken"
     },
     "items": {
       "dashboard": "Dashboard",

@@ -6,6 +6,8 @@ Every redesigned page is built from the pieces below. A section that looks like 
 
 - Root: `<div className="detail-page">` on a detail page, `<div className="dashboard">` on the dashboard.
 - Every state (loading, a failed read, nothing to show, a missing record) keeps the header and draws its message in `<div className="grid"><Card span={12}>…</Card></div>`. A missing record is an `EmptyState`, not a retry.
+- An address no route answers to is `NotFound`, never the dashboard.
+- Another page opens at its top (`useStartAtTop`). Another night, workout or period of the same page keeps the place, and so do Back and Forward.
 
 ## Header: `PageHeader`, with `DetailNav` or `DayNav`
 
@@ -203,6 +205,20 @@ Tijd in slaap / Time asleep · Tijd in slaap, gemiddeld per nacht / Time asleep,
 The heart-rate zones: Licht / Light · Matig / Moderate · Intensief / Vigorous · Piek / Peak; the time in the top two is "intensief of piek" / "vigorous or peak".
 
 A term holds everywhere it appears: a table's column ("Naar bed", "Wakker geworden"), a chart's marker ("Bedtime 00:08"), a sentence ("Naar bed varieerde …"). i18n-parity.test.ts pins bed and wake.
+
+## Navigation
+
+`Sidebar.tsx` holds the one list of pages. The menu, the "/" dialog and the shell test all read it.
+
+| Group | Heading (nl / en) | Pages |
+|---|---|---|
+| Every day | none | Dashboard, Sleep, Recovery, Activity |
+| Body | Lichaam / Body | Health, Body age, Weight, Nutrition |
+| Looking back | Terugkijken / Looking back | Logbook, Records |
+
+- Settings stands apart from the groups, at the foot of the rail above the name.
+- Nutrition is listed only for somebody with food or drinks to show (`pagesWithoutData`).
+- A new page joins the group that answers its question. The first group stays at four.
 
 ## Breakpoints
 

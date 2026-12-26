@@ -39,6 +39,8 @@ const BAND_ROUTE = '/activity'
 // (PATTERNS.md, "Per sport"): two layouts no width above reaches, so each is measured once here.
 const RECORDS_ROUTE = '/records'
 const RECORDS_WIDTHS = [1000, 1280]
+// A desktop width, for the checks that only need one.
+const WIDE = { width: 1280, height: 740 }
 const RECORDS_PAIRED_FROM = 1200
 // The narrowest phone still sold.
 const NARROW_PHONE = 320
@@ -637,6 +639,29 @@ try {
       check(scrollWidth <= clientWidth, `${route} is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
     }
   }
+
+  // An address no page has, which the route list above cannot name.
+  for (const viewport of [PHONE, WIDE]) {
+    await page.setViewportSize(viewport)
+    await open('/bestaat-niet')
+    const { scrollWidth, clientWidth } = await measure()
+    check(scrollWidth <= clientWidth, `an unknown address is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
+    check(await page.locator('main a.button-primary').isVisible().catch(() => false), `an unknown address offers no way on at ${viewport.width}px`)
+    if (viewport !== PHONE) continue
+    const { small } = await smallTargets(page, 'main')
+    check(small.length === 0, `an unknown address: ${small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(small)}`)
+  }
+
+  // Another page opens at its top, also one already seen, whose cards are there in the first frame.
+  await page.setViewportSize(WIDE)
+  await open('/sleep')
+  await page.locator('.rail a[href$="/activity"]').click()
+  await page.waitForTimeout(SETTLE_MS)
+  await page.evaluate(() => window.scrollTo(0, 1000))
+  check(await page.evaluate(() => window.scrollY) > 0, 'the activity page has nothing to scroll, so the check on where a page opens proves nothing')
+  await page.locator('.rail a[href$="/sleep"]').click()
+  await page.waitForTimeout(SETTLE_MS)
+  check(await page.evaluate(() => window.scrollY) === 0, 'a page seen before opens where the last one was scrolled to')
 
   // Opens the phone drawer on the route already loaded, and answers whether it opened. A fresh
   // `open()` closes it again, so nothing needs to close it here.

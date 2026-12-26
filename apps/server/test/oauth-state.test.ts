@@ -48,3 +48,23 @@ describe('the state parameter', () => {
     expect(states.consume(token, 1000, 1000 + STATE_TTL_MS + 5)).toBe(true)
   })
 })
+
+describe('where the person started, inside the state', () => {
+  it('comes back as it was signed', () => {
+    const token = signState(key, { personId: 'p1', issuedAtMs: 1000, from: 'setup' })
+    expect(verifyState(key, token, 2000)).toEqual({ personId: 'p1', issuedAtMs: 1000, from: 'setup' })
+  })
+
+  it('is dropped when it is anything but setup, and the rest still counts', () => {
+    for (const from of ['elsewhere', '//evil.invalid', '', 1, null, ['setup']]) {
+      const token = signState(key, { personId: 'p1', issuedAtMs: 1000, from } as never)
+      expect(verifyState(key, token, 2000), String(from)).toEqual({ personId: 'p1', issuedAtMs: 1000 })
+    }
+  })
+
+  it('cannot be added or changed after signing', () => {
+    const signature = signState(key, { personId: 'p1', issuedAtMs: 1000 }).split('.')[1]
+    const altered = Buffer.from(JSON.stringify({ personId: 'p1', issuedAtMs: 1000, from: 'setup' })).toString('base64url')
+    expect(verifyState(key, `${altered}.${signature}`, 2000)).toBeNull()
+  })
+})

@@ -501,3 +501,38 @@ describe('PUT /api/profile birthday and the derive queue', () => {
     expect(queued()).toBe(false)
   })
 })
+
+describe('PUT /api/profile usesPhone', () => {
+  it('saves the choice, answers it back and changes nothing else', async () => {
+    const before = person('p1')!
+    expect((await me(adminToken)).json().usesPhone).toBe(false)
+    const response = await saveProfile(adminToken, { usesPhone: true })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ usesPhone: true, rebuildPending: false })
+    expect(person('p1')).toEqual({ ...before, companionPath: true })
+    expect((await me(adminToken)).json().usesPhone).toBe(true)
+
+    // Left out means left alone, and it can be taken back.
+    await saveProfile(adminToken, { displayName: 'Robin' })
+    expect(person('p1')!.companionPath).toBe(true)
+    await saveProfile(adminToken, { usesPhone: false })
+    expect(person('p1')!.companionPath).toBe(false)
+  })
+
+  it('refuses anything that is not a boolean, before writing the rest', async () => {
+    for (const value of ['yes', 1, null]) {
+      const response = await saveProfile(adminToken, { displayName: 'Changed', usesPhone: value })
+      expect(response.statusCode, String(value)).toBe(400)
+      expect(response.json().error.message).toContain('usesPhone')
+    }
+    expect(person('p1')).toMatchObject({ displayName: 'Robin', companionPath: false })
+  })
+
+  it('is a member\'s own to set, and only for themselves', async () => {
+    await h.addPerson({ id: 'p2', displayName: 'Wilma', username: 'wilma' })
+    const token = await h.signIn('wilma')
+    expect((await saveProfile(token, { usesPhone: true })).statusCode).toBe(200)
+    expect(person('p2')!.companionPath).toBe(true)
+    expect(person('p1')!.companionPath).toBe(false)
+  })
+})
