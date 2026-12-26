@@ -1,6 +1,8 @@
 package com.haelan.android.glance.geometry
 
+import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
+import com.haelan.android.glance.VerdictTone
 import com.haelan.android.glance.baseline
 import com.haelan.android.glance.stripDay
 import org.junit.Assert.assertEquals
@@ -33,25 +35,37 @@ class StripTest {
     @Test
     fun `a dot per day with a value, on its slot's centre`() {
         assertEquals(listOf(0, 1, 3, 4, 5, 6), layout.dots.map { it.index })
-        assertEquals(StripDot(1, 15f, 50f, DotRole.NORMAL, large = false), layout.dots[1])
-        assertEquals(StripDot(0, 5f, 100f, DotRole.OUTSIDE, large = false), layout.dots[0])
+        assertEquals(StripDot(1, 15f, 50f, null, large = false), layout.dots[1])
+        assertEquals(StripDot(0, 5f, 100f, VerdictTone.OUTSIDE, large = false), layout.dots[0])
     }
 
     @Test
     fun `the latest day is larger, and outside its usual it keeps the warning colour`() {
-        assertEquals(StripDot(6, 65f, 50f, DotRole.LATEST, large = true), layout.dots.last())
+        assertEquals(StripDot(6, 65f, 50f, null, large = true), layout.dots.last())
         val outsideLatest = week.dropLast(1)
         val dots = checkNotNull(stripLayout(outsideLatest, usual, 60f, 100f)).dots
-        assertEquals(StripDot(5, 55f, 0f, DotRole.OUTSIDE, large = true), dots.last())
+        assertEquals(StripDot(5, 55f, 0f, VerdictTone.OUTSIDE, large = true), dots.last())
     }
 
     @Test
-    fun `a dot's role is its day's standing, not where its value sits`() {
+    fun `a dot's tone is its day's verdict, not where its value sits`() {
         // Day 4's 45 is inside 40-60 and day 3's 55 is too; neither is judged here. Mark day 4 above.
         val judged = week.toMutableList().also { it[4] = it[4].copy(standing = GlanceStanding.ABOVE) }
         val dots = checkNotNull(stripLayout(judged, usual, 70f, 100f)).dots
-        assertEquals(DotRole.OUTSIDE, dots.single { it.index == 4 }.role)
-        assertEquals(DotRole.NORMAL, dots.single { it.index == 3 }.role)
+        assertEquals(VerdictTone.OUTSIDE, dots.single { it.index == 4 }.tone)
+        assertNull(dots.single { it.index == 3 }.tone)
+    }
+
+    @Test
+    fun `a better day and a worse day keep their judgement`() {
+        val judged = week.toMutableList().also {
+            it[0] = it[0].copy(judged = GlanceJudgement.WORSE)
+            it[5] = it[5].copy(judged = GlanceJudgement.BETTER)
+        }
+        val tones = checkNotNull(stripLayout(judged, usual, 70f, 100f)).dots.associate { it.index to it.tone }
+        assertEquals(VerdictTone.WORSE, tones[0])
+        assertEquals(VerdictTone.BETTER, tones[5])
+        assertNull(tones[1])
     }
 
     @Test

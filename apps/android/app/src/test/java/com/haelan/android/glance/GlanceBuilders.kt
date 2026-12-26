@@ -12,7 +12,8 @@ internal fun stripDay(
     value: Double?,
     band: GlanceBaseline? = null,
     standing: GlanceStanding? = null,
-) = GlanceStripDay(localDate, value, band, standing)
+    judged: GlanceJudgement? = null,
+) = GlanceStripDay(localDate, value, band, standing, judged)
 
 internal fun figure(
     metric: String,
@@ -23,6 +24,7 @@ internal fun figure(
     asOfDate: String? = null,
     asOfMs: Long? = null,
     strip: List<GlanceStripDay> = emptyList(),
+    judged: GlanceJudgement? = null,
 ) = GlanceFigure(
     metric = metric,
     value = value,
@@ -34,6 +36,7 @@ internal fun figure(
     staleSources = emptyList(),
     strip = strip,
     standing = standing,
+    judged = judged,
 )
 
 internal fun sleep(

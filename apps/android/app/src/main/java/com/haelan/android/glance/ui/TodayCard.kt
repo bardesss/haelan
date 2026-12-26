@@ -27,8 +27,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.glance.GlanceDay
-import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.PaceStanding
+import com.haelan.android.glance.VerdictTone
 import com.haelan.android.glance.WorkoutSession
 import com.haelan.android.glance.format.GlanceFormat
 import com.haelan.android.glance.format.StripKind
@@ -119,19 +119,19 @@ internal fun TodayCard(
     }
 }
 
-/** The line under the two figures: the verdict's word, in the ahead colour above or ahead, then its usual. */
+/** The line under the two figures: a finished day's word in its verdict's colour, or the pace's, green when ahead, then its usual. */
 @Composable
 private fun TodayLineText(line: TodayLine) {
     val colors = LocalGlanceColors.current
-    val (word, rest, ahead) = when (line) {
-        is TodayLine.Verdict -> Triple(line.word, line.range, line.standing == GlanceStanding.ABOVE)
-        is TodayLine.Pace -> Triple(line.word, line.usualBy, line.standing == PaceStanding.AHEAD)
-        is TodayLine.Usual -> Triple(null, line.text, false)
+    val (word, rest, tone) = when (line) {
+        is TodayLine.Verdict -> Triple(line.word, line.range, line.tone)
+        is TodayLine.Pace -> Triple(line.word, line.usualBy, VerdictTone.BETTER.takeIf { line.standing == PaceStanding.AHEAD })
+        is TodayLine.Usual -> Triple(null, line.text, null)
     }
     Text(
         buildAnnotatedString {
             if (word != null) {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = if (ahead) colors.positive else colors.textPrimary)) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = tone?.let(colors::of) ?: colors.textPrimary)) {
                     append(word)
                 }
                 append(" · ")

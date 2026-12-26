@@ -3,6 +3,7 @@ package com.haelan.android.glance.ui
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import com.haelan.android.R
+import com.haelan.android.glance.VerdictTone
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -47,6 +48,14 @@ class GlanceColorsTest {
             val (colour, id) = pair
             assertEquals("$role reads the wrong token", Color(id), colour)
         }
+    }
+
+    @Test
+    fun `better is the positive colour, worse and outside the negative one`() {
+        val colors = glanceColorsFrom(byId)
+        assertEquals(colors.positive, colors.of(VerdictTone.BETTER))
+        assertEquals(colors.negative, colors.of(VerdictTone.WORSE))
+        assertEquals(colors.negative, colors.of(VerdictTone.OUTSIDE))
     }
 
     /**

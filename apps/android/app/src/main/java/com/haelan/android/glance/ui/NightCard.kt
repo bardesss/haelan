@@ -15,19 +15,20 @@ import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.glance.GlanceFigure
 import com.haelan.android.glance.GlanceSleep
-import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.format.GlanceFormat
 import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.format.SleepMini
 import com.haelan.android.glance.format.StripKind
 import com.haelan.android.glance.geometry.showsStrip
+import com.haelan.android.glance.verdictTone
 
 /**
  * Last night, the web's NightCard: the time asleep in display type, efficiency, bed and wake in one
  * row, the seven-night strip with its usual shaded behind it, and the compact hypnogram with its
- * one line of totals. A small figure outside its usual takes the warning colour and says which way
- * in words, so the colour is never the only signal; the plain "within your usual" line is left to
- * the strip's description, as the web leaves it to a screen reader.
+ * one line of totals. A night or a small figure outside its usual says which way in words, in its
+ * verdict's colour, and the number stays plain, so the colour is never the only signal; the plain
+ * "within your usual" line is left to the strip's description, as the web leaves it to a screen
+ * reader.
  *
  * [today] is only the strip's day already shown (the night that ended on it), which a tap does not
  * open: a night is named by the date it ended on, never "today" or "yesterday".
@@ -44,6 +45,8 @@ internal fun NightCard(
     val words = text.words
     val noReading = stringResource(if (finished) R.string.glance_no_reading_finished else R.string.glance_no_reading)
     val openNamed = stringResource(R.string.glance_open_day_named)
+    val colors = LocalGlanceColors.current
+    val verdict = words.outsideLine(sleep.asleep)
     DashCard(
         title = stringResource(if (finished) R.string.glance_sleep_title_finished else R.string.glance_sleep_title),
         subtitle = words.nightRange(sleep),
@@ -56,6 +59,10 @@ internal fun NightCard(
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
             )
+            if (verdict != null) {
+                val tone = verdictTone(sleep.asleep.judged, sleep.asleep.standing)
+                Text(verdict, style = MaterialTheme.typography.bodyMedium, color = tone?.let(colors::of) ?: colors.textMuted)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val percent = stringResource(R.string.charts_units_percent)
                 Mini(stringResource(R.string.glance_sleep_efficiency), sleep.efficiency, SleepMini.EFFICIENCY, noReading, text) { "$it $percent" }
@@ -72,7 +79,8 @@ internal fun NightCard(
                     current = today,
                     formatValue = { words.value(it, sleep.asleep.metric) },
                     label = strip.label,
-                    description = strip.description,
+                    // Printed above already, so a screen reader is not read the same sentence twice.
+                    description = if (verdict != null) strip.caption else strip.description,
                     openLabel = { Strings.fill(openNamed, mapOf("date" to GlanceFormat.longDate(it, text.locale))) },
                     onOpenDay = onOpenDay,
                 )
@@ -83,7 +91,7 @@ internal fun NightCard(
     }
 }
 
-/** One small figure: its label, its value (the warning colour when outside), and the note saying which way. */
+/** One small figure: its label, its value, and outside its usual the note saying which way, in its verdict's colour. */
 @Composable
 private fun Mini(
     label: String,
@@ -94,19 +102,19 @@ private fun Mini(
     withUnit: (String) -> String,
 ) {
     val colors = LocalGlanceColors.current
-    val out = figure.standing == GlanceStanding.ABOVE || figure.standing == GlanceStanding.BELOW
     val value = text.words.figure(figure)?.let(withUnit) ?: noReading
     val note = text.words.miniNote(mini, figure)
     Text(
         buildAnnotatedString {
             withStyle(SpanStyle(color = colors.textFaint)) { append(label) }
             append(" ")
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = if (out) colors.negative else colors.textPrimary)) {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
                 append(value)
             }
             if (note != null) {
                 append(" ")
-                withStyle(SpanStyle(color = colors.negative)) { append(note) }
+                val tone = verdictTone(figure.judged, figure.standing)
+                withStyle(SpanStyle(color = tone?.let(colors::of) ?: colors.textPrimary)) { append(note) }
             }
         },
         style = MaterialTheme.typography.bodyMedium,

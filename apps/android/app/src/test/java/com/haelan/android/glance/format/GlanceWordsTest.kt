@@ -2,11 +2,13 @@ package com.haelan.android.glance.format
 
 import com.haelan.android.glance.geometry.StepsDot
 import com.haelan.android.glance.geometry.SleepDot
+import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.GlanceStepsPace
 import com.haelan.android.glance.GlanceWeek
 import com.haelan.android.glance.GlanceWeekFigure
 import com.haelan.android.glance.PaceStanding
+import com.haelan.android.glance.VerdictTone
 import com.haelan.android.glance.RecoveryBand
 import com.haelan.android.glance.baseline
 import com.haelan.android.glance.day
@@ -20,6 +22,7 @@ import com.haelan.android.glance.stripDay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
@@ -119,15 +122,36 @@ class GlanceWordsTest {
     fun `a finished day's verdict and the range it was judged against`() {
         val f = figure("steps", 12000.0, steps, GlanceStanding.ABOVE)
         assertEquals(
-            TodayLine.Verdict(GlanceStanding.ABOVE, "Above your usual day", "usual 6,800 – 10,400"),
+            TodayLine.Verdict(VerdictTone.BETTER, "Above your usual day", "usual 6,800 – 10,400"),
             english.dayStandingLine(f),
         )
         assertEquals(
-            TodayLine.Verdict(GlanceStanding.ABOVE, "Meer dan op een gewone dag", "normaal 6.800 – 10.400"),
+            TodayLine.Verdict(VerdictTone.BETTER, "Meer dan op een gewone dag", "normaal 6.800 – 10.400"),
             dutch.dayStandingLine(f),
         )
         assertEquals("Minder dan op een gewone dag", dutch.dayStandingLine(f.copy(standing = GlanceStanding.BELOW))?.word)
         assertEquals("Within your usual day", english.dayStandingLine(f.copy(standing = GlanceStanding.WITHIN))?.word)
+    }
+
+    @Test
+    fun `a finished day's verdict takes its judgement's tone`() {
+        fun tone(standing: GlanceStanding, judged: GlanceJudgement?) =
+            checkNotNull(english.dayStandingLine(figure("steps", 9000.0, steps, standing, judged = judged))).tone
+        assertEquals(VerdictTone.BETTER, tone(GlanceStanding.ABOVE, GlanceJudgement.BETTER))
+        assertEquals(VerdictTone.WORSE, tone(GlanceStanding.BELOW, GlanceJudgement.WORSE))
+        assertNull(tone(GlanceStanding.WITHIN, null))
+        // An answer from before the server sent a judgement keeps the colours it had.
+        assertEquals(VerdictTone.BETTER, tone(GlanceStanding.ABOVE, null))
+        assertNull(tone(GlanceStanding.BELOW, null))
+    }
+
+    @Test
+    fun `a night outside its usual says so, and one inside it does not`() {
+        val night = figure("sleep_asleep_minutes", 400.0, baseline(422.0, 438.0), GlanceStanding.BELOW)
+        assertEquals(english.usualLine(night), english.outsideLine(night))
+        assertTrue(checkNotNull(english.outsideLine(night)).contains("below"))
+        assertNull(english.outsideLine(night.copy(standing = GlanceStanding.WITHIN)))
+        assertNull(english.outsideLine(night.copy(standing = null)))
     }
 
     @Test

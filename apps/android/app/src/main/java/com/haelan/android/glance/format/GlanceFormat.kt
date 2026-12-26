@@ -10,6 +10,8 @@ import com.haelan.android.glance.GlanceSleep
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.GlanceStepsPace
 import com.haelan.android.glance.PaceStanding
+import com.haelan.android.glance.VerdictTone
+import com.haelan.android.glance.verdictTone
 import com.haelan.android.glance.RecoveryBand
 import com.haelan.android.glance.geometry.SleepDot
 import com.haelan.android.glance.geometry.StageTotal
@@ -260,7 +262,7 @@ enum class SleepMini(internal val key: String) { EFFICIENCY("efficiency"), BED("
 /** The Today card's line under its two figures: a finished day's verdict, today's pace, or the so-far line. */
 sealed interface TodayLine {
     /** A finished day against the usual whole day: "Above your usual day" and "usual 6,800 – 10,400". */
-    data class Verdict(val standing: GlanceStanding, val word: String, val range: String) : TodayLine
+    data class Verdict(val tone: VerdictTone?, val word: String, val range: String) : TodayLine
 
     /** Today against the usual pace: "Ahead of your usual pace" and "usual by 11:40 is between 4,000 and 7,000". */
     data class Pace(val standing: PaceStanding, val word: String, val usualBy: String) : TodayLine
@@ -364,6 +366,12 @@ class GlanceWords(
         }
     }
 
+    /** [usualLine] for a figure outside its usual, the only side of it a card prints; null inside or unjudged. */
+    fun outsideLine(figure: GlanceFigure): String? = when (figure.standing) {
+        GlanceStanding.ABOVE, GlanceStanding.BELOW -> usualLine(figure)
+        GlanceStanding.WITHIN, null -> null
+    }
+
     /**
      * A finished day's steps against the whole usual day, or null when there is no verdict to word
      * (no value, no baseline, a thin one, or no `standing`): the web's dayStanding.
@@ -373,7 +381,10 @@ class GlanceWords(
         val standing = figure.standing
         if (figure.value == null || baseline == null || baseline.thin || standing == null) return null
         return TodayLine.Verdict(
-            standing = standing,
+            // The server judges steps whenever they are outside, so a missing judgement is an answer
+            // from before it sent one, and keeps its colours: above in green, below plain.
+            tone = if (figure.judged != null) verdictTone(figure.judged, standing)
+            else VerdictTone.BETTER.takeIf { standing == GlanceStanding.ABOVE },
             word = t("glance_today_day_standing_${standing.name.lowercase()}"),
             range = t(
                 "glance_today_usual_range",

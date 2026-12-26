@@ -1,24 +1,23 @@
 package com.haelan.android.glance.geometry
 
 import com.haelan.android.glance.GlanceBaseline
-import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.GlanceStripDay
+import com.haelan.android.glance.VerdictTone
+import com.haelan.android.glance.verdictTone
 
 // A figure's seven-day strip as the web's Sparkline draws it in `dots` mode with its per-day
 // `bands` (apps/web/src/charts/Sparkline.tsx, pages/dashboard/cardShared.tsx's stripBands): a slot
 // per day, a dot on each day with a value, the line broken at a silent day, each day's own usual as
 // a step behind its dot, and the figure's own usual labelled at its two edges.
 
-/** How a strip dot is coloured: outside its day's usual, the latest day, or any other day. */
-enum class DotRole { NORMAL, LATEST, OUTSIDE }
-
 data class StripPoint(val x: Float, val y: Float)
 
 /**
- * One day's dot. [large] is the latest day with a value, drawn larger whatever its [role]: a latest
- * day outside its usual keeps the size and takes the warning colour, as the web draws it.
+ * One day's dot. [large] is the latest day with a value, drawn larger whatever its [tone]: a latest
+ * day outside its usual keeps the size and takes its verdict's colour, as the web draws it. A null
+ * [tone] is the plain dot.
  */
-data class StripDot(val index: Int, val x: Float, val y: Float, val role: DotRole, val large: Boolean)
+data class StripDot(val index: Int, val x: Float, val y: Float, val tone: VerdictTone?, val large: Boolean)
 
 /** One day's usual as a step: its whole slot wide, from its own low ([bottom]) to its own high ([top]). */
 data class StripBand(val index: Int, val left: Float, val right: Float, val top: Float, val bottom: Float)
@@ -42,10 +41,10 @@ data class StripLayout(
  * The strip laid out in a [width] by [height] plot area (y down), or null when fewer than two days
  * have a value: a single dot is not a shape, and the cards leave the strip out then.
  *
- * Each dot's role is its day's `standing`, the server's verdict; no value is compared with a band
- * here. A day's band is drawn only when it has one that is not thin: a thin usual judges nothing, so
- * shading it would claim a usual the verdict does not stand on. The labels are the figure's own
- * [baseline] under the same rule.
+ * Each dot's tone is its day's verdict from the server; no value is compared with a band here. A
+ * day's band is drawn only when it has one that is not thin: a thin usual judges nothing, so shading
+ * it would claim a usual the verdict does not stand on. The labels are the figure's own [baseline]
+ * under the same rule.
  *
  * The vertical extent is fitted to the values, the labelled edges and every drawn step, so no band
  * runs off the plot; the web's echarts axis widens for the labelled band only and lets a step draw
@@ -74,13 +73,7 @@ fun stripLayout(days: List<GlanceStripDay>, baseline: GlanceBaseline?, width: Fl
     val latest = days.indexOfLast { it.value != null }
     val dots = days.mapIndexedNotNull { index, day ->
         val value = day.value ?: return@mapIndexedNotNull null
-        val outside = day.standing == GlanceStanding.ABOVE || day.standing == GlanceStanding.BELOW
-        val role = when {
-            outside -> DotRole.OUTSIDE
-            index == latest -> DotRole.LATEST
-            else -> DotRole.NORMAL
-        }
-        StripDot(index, x(index), y(value), role, large = index == latest)
+        StripDot(index, x(index), y(value), verdictTone(day.judged, day.standing), large = index == latest)
     }
 
     val lines = mutableListOf<List<StripPoint>>()

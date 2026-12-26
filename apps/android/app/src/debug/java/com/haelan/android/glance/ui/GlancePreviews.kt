@@ -7,6 +7,7 @@ import com.haelan.android.glance.GlanceBaseline
 import com.haelan.android.glance.GlanceDay
 import com.haelan.android.glance.GlanceFigure
 import com.haelan.android.glance.GlanceHeartRate
+import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceNav
 import com.haelan.android.glance.GlanceNightSegment
 import com.haelan.android.glance.GlanceRecovery
@@ -42,6 +43,7 @@ private fun strip(values: List<Double?>, low: Double, high: Double, outside: Set
     GlanceStripDay(
         week[i], v, GlanceBaseline((low + high) / 2, low, high, thin = false),
         if (v == null) null else if (i in outside) GlanceStanding.ABOVE else GlanceStanding.WITHIN,
+        if (v != null && i in outside) GlanceJudgement.BETTER else null,
     )
 }
 
