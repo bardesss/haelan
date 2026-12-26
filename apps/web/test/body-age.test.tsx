@@ -346,13 +346,13 @@ describe('the body age page, unavailable', () => {
 })
 
 describe('the rail', () => {
-  it('lists Body age between Recovery and Health', () => {
+  it('lists Body age between Health and Weight', () => {
     const host = document.createElement('div')
     host.innerHTML = renderToStaticMarkup(<I18nProvider lng="en"><Sidebar person="Wilma" active="/" onSignOut={() => {}} /></I18nProvider>)
     const hrefs = [...host.querySelectorAll('.rail-item')].map((item) => item.getAttribute('href'))
     const at = hrefs.indexOf('/body-age')
     expect(at).toBeGreaterThan(0)
-    expect(hrefs.slice(at - 1, at + 2)).toEqual(['/recovery', '/body-age', '/health'])
+    expect(hrefs.slice(at - 1, at + 2)).toEqual(['/health', '/body-age', '/weight'])
   })
 })
 

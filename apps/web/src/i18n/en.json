@@ -151,9 +151,8 @@
     "collapse": "Collapse navigation",
     "expand": "Expand navigation",
     "groups": {
-      "overview": "Overview",
-      "tracking": "Tracking",
-      "settings": "Settings"
+      "body": "Body",
+      "lookingBack": "Looking back"
     },
     "items": {
       "dashboard": "Dashboard",
