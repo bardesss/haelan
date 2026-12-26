@@ -313,6 +313,26 @@ class RecoveryTest : ReadTexts() {
     }
 
     @Test
+    fun aStoredDayThatIsOverIsNotCalledToday() {
+        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
+        store.save(owner, PageKey.GLANCE, PageStore.Kept(fixture("today"), null, yesterday))
+        store.save(owner, PageKey(period(Span.DAYS_7)), PageStore.Kept(fixture("7days"), null, yesterday))
+        recovery({ InstanceClient.Outcome.Failed(IOException("no route")) })
+        await("the ring") { spoken("Recovery index 84") }
+        assertShown("Sun, Sep 6", "Sleep over 7 nights")
+        assertNull(find("Today"))
+    }
+
+    @Test
+    fun todaysScoreNeverStandsOverAnEarlierWeek() {
+        store.save(owner, PageKey.GLANCE, PageStore.Kept(fixture("today"), null, System.currentTimeMillis()))
+        store.save(owner, PageKey(period(Span.DAYS_7, "2026-09-05")), PageStore.Kept(fixture("7days"), null, System.currentTimeMillis()))
+        recovery({ InstanceClient.Outcome.Failed(IOException("no route")) })
+        await("that there is nothing") { find("Try again") }
+        assertNull(find("52\u00A0ms"))
+    }
+
+    @Test
     fun twelveMonthsAreReadable() {
         recovery(full, AppRoute.Day(AppTab.RECOVERY, Span.MONTHS_12, null))
         await("the average") { find("Average a day") }

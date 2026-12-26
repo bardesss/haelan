@@ -123,12 +123,15 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
         chosen = day.takeIf { it < today }
     }
 
+    // What the words may call today: nothing while the app's own today is of a stored copy that is over by now.
+    val named = today.takeIf { context.current }
+
     val title = stringResource(R.string.frame_tab_sleep)
     PageFrame(
         title,
         tab = true,
         onBack = null,
-        onLog = if (context.logAllowed) ({ context.log(chosen.takeIf { span == Span.DAY }) }) else null,
+        onLog = if (context.logAllowed) ({ context.log((chosen ?: today.takeUnless { context.current }).takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
         actions = { context.DayPicker(anchor, today, ::show) },
         above = { SpanPicker(SPANS, words.spanNight, span, { span = it }) },
@@ -143,7 +146,7 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
             if (span == Span.DAY) {
                 context.Figures(key, NightPage::parse, tooOld) { state ->
                     PageBody(state, refresh, context.zone, nothing = words.noNight) {
-                        state.value?.let { Night(it, today, words, ::chart) }
+                        state.value?.let { Night(it, named, words, ::chart) }
                         AllFigures(::website)
                     }
                 }
@@ -151,7 +154,7 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
                 context.Figures(key, SleepPeriod::parse, tooOld) { state ->
                     PageBody(state, refresh, context.zone, nothing = words.noNights) {
                         val period = state.value ?: return@PageBody
-                        if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, words, ::chart)
+                        if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, named, words, ::chart)
                         AllFigures(::website)
                     }
                 }
@@ -200,7 +203,7 @@ private fun rememberSleepWords(): SleepWords {
 }
 
 @Composable
-private fun Night(night: NightPage, today: String, words: SleepWords, onChart: (String) -> Unit) {
+private fun Night(night: NightPage, today: String?, words: SleepWords, onChart: (String) -> Unit) {
     night.asleep?.let { asleep ->
         val week = asleep.week(words.name(asleep.metric))
         Tile(
@@ -239,12 +242,12 @@ private fun Night(night: NightPage, today: String, words: SleepWords, onChart: (
 }
 
 @Composable
-private fun Nights(period: SleepPeriod, span: Span, words: SleepWords, onChart: (String) -> Unit) {
+private fun Nights(period: SleepPeriod, span: Span, today: String?, words: SleepWords, onChart: (String) -> Unit) {
     val asleep = period.asleep
     val name = words.name(asleep.metric)
     val bars = remember(period) { period.bars() }
     Tile(
-        words.period(period.header, span), words.text(asleep) ?: return,
+        words.period(period.header, span, today), words.text(asleep) ?: return,
         detail = words.verdict(asleep.standing, asleep.unit), judged = asleep.judged, large = true,
         onOpen = { onChart(asleep.metric) },
     ) {

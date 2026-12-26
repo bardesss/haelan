@@ -41,10 +41,14 @@ class RecoveryWordsTest {
         assertEquals("Today", english.day(day("today").shownDay, today))
         assertEquals("Vandaag", dutch.day(day("two-days").shownDay, today))
         assertEquals("Thu, Sep 3", english.day(day("past-day").shownDay, today))
+        // A stored day that is over by now: neither is known any more.
+        assertEquals("Sun, Sep 6", english.day(day("today").shownDay, null))
+        assertEquals("Sat, Sep 5", english.day(day("yesterday").shownDay, null))
     }
 
     @Test
     fun `no score says what is missing in the website's words`() {
+        assertEquals("a stored day that is over by now", "Not enough readings to score.", english.verdict(day("two-days"), over = true))
         val unscored = day("two-days")
         assertEquals("Not enough readings to score yet.", english.verdict(unscored))
         assertEquals("Nog niet genoeg metingen om te scoren.", dutch.verdict(unscored))
@@ -74,16 +78,18 @@ class RecoveryWordsTest {
     fun `the seven days are the last ones only up to today`() {
         assertEquals("Last 7 days", english.lastDays(today, today))
         assertEquals("De 7 dagen tot en met die dag", dutch.lastDays("2026-09-03", today))
+        assertEquals("The 7 days up to that day", english.lastDays(today, null))
     }
 
     @Test
     fun `an average names its dates once they are past`() {
         val now = PeriodHeader("2026-08-08", today, today, daysSoFar = 30, partial = false)
-        assertEquals("Average a day", english.average(now, Span.DAYS_30))
+        assertEquals("Average a day", english.average(now, Span.DAYS_30, today))
+        assertEquals("a stored period that is over by now", "Aug 8 – Sep 6 · Average a day", english.average(now, Span.DAYS_30, null))
         val past = now.copy(from = "2026-07-09", to = "2026-08-07")
-        assertEquals("Jul 9 – Aug 7 · Average a day", english.average(past, Span.DAYS_30))
-        assertEquals("9 jul – 7 aug · Gemiddeld per dag", dutch.average(past, Span.DAYS_30))
-        assertEquals("Sep 2024 – Sep 2025 · Average a day", english.average(now.copy(from = "2024-09-07", to = "2025-09-06"), Span.MONTHS_12))
+        assertEquals("Jul 9 – Aug 7 · Average a day", english.average(past, Span.DAYS_30, today))
+        assertEquals("9 jul – 7 aug · Gemiddeld per dag", dutch.average(past, Span.DAYS_30, today))
+        assertEquals("Sep 2024 – Sep 2025 · Average a day", english.average(now.copy(from = "2024-09-07", to = "2025-09-06"), Span.MONTHS_12, today))
     }
 
     @Test

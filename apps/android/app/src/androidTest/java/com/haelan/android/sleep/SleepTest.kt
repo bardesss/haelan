@@ -139,6 +139,14 @@ class SleepTest : ReadTexts() {
     }
 
     @Test
+    fun aStoredNightThatIsOverIsNotCalledLastNight() {
+        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
+        sleep(full, glance = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        await("the night by its date") { find("Thu, Aug 20") }
+        assertNull(find("Last night"))
+    }
+
+    @Test
     fun aNightOpenedByItsDateStaysThatNight() {
         val pages = server("night/$YESTERDAY" to night.replaceFirst(TODAY, YESTERDAY), "night/$TODAY" to night)
         sleep(pages, AppRoute.Day(AppTab.SLEEP, Span.DAY, YESTERDAY), today = YESTERDAY)
