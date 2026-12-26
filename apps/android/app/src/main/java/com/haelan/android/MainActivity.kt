@@ -2,8 +2,6 @@ package com.haelan.android
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -15,23 +13,23 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
-import androidx.health.connect.client.records.ExerciseRoute
-import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.lifecycle.Lifecycle
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.haelan.android.glance.GlanceRegistry
-import com.haelan.android.glance.GlanceStore
-import com.haelan.android.glance.forgetGlances
-import com.haelan.android.glance.ui.DynamicChrome
+import com.haelan.android.sync.BatteryState
+import com.haelan.android.sync.PermissionState
+import com.haelan.android.sync.RouteRelease
+import com.haelan.android.sync.SyncController
+import com.haelan.android.sync.SyncGroupName
+import com.haelan.android.sync.SyncRow
+import com.haelan.android.sync.SyncScreen
+import com.haelan.android.sync.SyncUi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -43,7 +41,7 @@ import kotlinx.coroutines.withContext
  * Read-only by design - it never writes to Health Connect, only reads a trailing window and
  * POSTs it to the haelan instance from sign-in.
  */
-class MainActivity : ComponentActivity(), SyncRunState.Screen {
+class MainActivity : ComponentActivity(), SyncScreen {
 
     companion object {
         /** Where the sync's own answers go, which is the only place a failure is written now. */
@@ -53,14 +51,8 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         private const val STATE_PENDING_ROUTE = "pending_route_id"
     }
 
-    private data class SyncOption(val key: String, val titleRes: Int)
-
-    // The keys come from SyncTypes, so a toggle cannot exist for a type with no source
-    // behind it. What stays here is only the label each key wears.
-    private val activityOptions = SyncTypes.ACTIVITY_KEYS.map { SyncOption(it, titleRes(it)) }
-    private val bodyOptions = SyncTypes.BODY_KEYS.map { SyncOption(it, titleRes(it)) }
-    private val heartOptions = SyncTypes.HEART_KEYS.map { SyncOption(it, titleRes(it)) }
-
+    // The rows come from SyncTypes, so a toggle cannot exist for a type with no source behind it.
+    // What stays here is only the label each key wears.
     private fun titleRes(key: String): Int = when (key) {
         "steps" -> R.string.type_steps
         "distance" -> R.string.type_distance
@@ -107,7 +99,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
      */
     private class SyncGroup(val row: View, val bar: LinearProgressIndicator, val keys: List<String>)
 
-    private lateinit var groups: Map<String, SyncGroup>
+    private lateinit var groups: List<SyncGroup>
 
     /** The state box each row carries, by the same key its toggle uses. */
     private val rowStates = mutableMapOf<String, RowState>()
@@ -142,99 +134,31 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         }
     }
 
-    private lateinit var server: String
-    private lateinit var personId: String
-    private lateinit var cookie: String
-
-    // One set for the whole app (SyncEngine.readPermissions): the screen that asks and the
-    // worker that relies on the answer read the same strings.
-    private val healthPermissions: Set<String> = SyncEngine.readPermissions()
+    private lateinit var session: SessionStore.Session
+    private lateinit var controller: SyncController
+    private lateinit var routes: RouteRelease
+    private lateinit var routesBlock: View
+    private lateinit var routesStatus: TextView
 
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
         // A tap that changes nothing still answers: without this the button looks dead when
         // there is nothing left to ask, which is exactly when it gets tapped.
-        showPermissions(healthPermissions - granted, afterRequest = true)
-        sendNewlyAllowed(granted)
+        showPermissions(controller.permissionsAnswered(granted), afterRequest = true)
     }
 
-    /**
-     * What was granted while a run was going, asked about again when that run ends. Lost with this
-     * activity, which costs nothing: [onResume] reads the permissions again.
-     */
-    private var grantedDuringRun: Set<String>? = null
-
-    /**
-     * Starts a run when [granted] lets a skipped type go, without waiting out [syncIfStale]'s gap.
-     * True when it did.
-     */
-    private fun sendNewlyAllowed(granted: Set<String>): Boolean =
-        when (painted.afterGrant(granted, SyncStatus.skips(prefs())) { isOn(it) }) {
-            SyncRunState.AfterGrant.NOTHING -> false
-            SyncRunState.AfterGrant.SYNC_AFTER_RUN -> {
-                grantedDuringRun = granted
-                false
-            }
-            SyncRunState.AfterGrant.SYNC_NOW -> {
-                scope.launch { startSync() }
-                true
-            }
-        }
-
-    private lateinit var routesBlock: View
-    private lateinit var routesStatus: TextView
-
-    /**
-     * The workout the route request below was launched for. The contract answers with the route
-     * alone, not the id it was asked about, and the answer can arrive in a new instance of this
-     * screen when the phone turned while Health Connect's dialog was up - so it is kept in the
-     * saved state rather than in a closure.
-     */
-    private var pendingRouteId: String? = null
-
-    /**
-     * A walk through the withheld routes is going, the tap's or the one after a run: a second walk
-     * would read and send the same ids. Set and checked on the main thread before any walk
-     * launches, so it is the one lock both kinds take.
-     */
-    private var releasing = false
-
-    private val routeLauncher = registerForActivityResult(ExerciseRouteRequestContract()) { route ->
-        val id = pendingRouteId
-        // Held across the launch below: between the dialog closing and answerRoute starting, a
-        // finished run must not start a walk of its own.
-        releasing = true
-        pendingRouteId = null
-        scope.launch { answerRoute(id, route) }
-    }
+    private val routeLauncher = registerForActivityResult(ExerciseRouteRequestContract()) { routes.answered(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The chrome follows the phone by the glance's own rule (DynamicChrome): Material You's
-        // wallpaper colours where Material says the phone has them, for the bar, the buttons and
-        // the switches. Only those read the theme; the page, the cards and every word are token
-        // colours named in the layout, so the screen keeps the palette it shares with the glance.
-        DynamicChrome.applyTo(this)
         super.onCreate(savedInstanceState)
 
-        val stored = SessionStore.prefs(this)
-        val session = SessionStore.Session(
-            intent.getStringExtra(LoginActivity.EXTRA_SERVER) ?: "",
-            intent.getStringExtra(LoginActivity.EXTRA_PERSON_ID) ?: "",
-            intent.getStringExtra(LoginActivity.EXTRA_COOKIE) ?: "",
-            intent.getStringExtra(LoginActivity.EXTRA_USERNAME) ?: "",
-        ).takeIf {
-            it.server.isNotEmpty() && it.personId.isNotEmpty()
-                && it.cookie.isNotEmpty() && it.username.isNotEmpty()
-        } ?: SessionStore.loadSession(stored)
-        if (session == null) {
+        val signedIn = SessionStore.loadSession(prefs())
+        if (signedIn == null) {
             goLogin(expired = false)
             return
         }
-        server = session.server
-        personId = session.personId
-        cookie = session.cookie
-        pendingRouteId = savedInstanceState?.getString(STATE_PENDING_ROUTE)
+        session = signedIn
 
         // The background sync lives as long as a sign-in does: it is scheduled at sign-in and
         // again on every start here (a repeat enqueue updates the same work), and the sign-out
@@ -257,99 +181,60 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         apiSyncStatus = findViewById(R.id.apiSyncStatus)
         batteryStatus = findViewById(R.id.batteryStatus)
 
-        val activityGroup = SyncGroup(
-            findViewById(R.id.progressActivityRow), findViewById(R.id.progressActivity), SyncTypes.ACTIVITY_KEYS,
+        groups = listOf(
+            SyncGroup(findViewById(R.id.progressActivityRow), findViewById(R.id.progressActivity), SyncTypes.ACTIVITY_KEYS),
+            SyncGroup(findViewById(R.id.progressBodyRow), findViewById(R.id.progressBody), SyncTypes.BODY_KEYS),
+            SyncGroup(findViewById(R.id.progressHeartRow), findViewById(R.id.progressHeart), SyncTypes.HEART_KEYS),
         )
-        val bodyGroup = SyncGroup(
-            findViewById(R.id.progressBodyRow), findViewById(R.id.progressBody), SyncTypes.BODY_KEYS,
-        )
-        val heartGroup = SyncGroup(
-            findViewById(R.id.progressHeartRow), findViewById(R.id.progressHeart), SyncTypes.HEART_KEYS,
-        )
-        groups = buildMap {
-            for (key in SyncTypes.ACTIVITY_KEYS) put(key, activityGroup)
-            for (key in SyncTypes.BODY_KEYS) put(key, bodyGroup)
-            for (key in SyncTypes.HEART_KEYS) put(key, heartGroup)
-        }
 
         findViewById<TextView>(R.id.accountLabel).text = getString(R.string.main_account, session.username)
         findViewById<MaterialButton>(R.id.buttonSignOut).setOnClickListener { signOut() }
         findViewById<MaterialButton>(R.id.buttonPermissions).setOnClickListener {
-            scope.launch { checkProviderThen { permissionLauncher.launch(healthPermissions) } }
+            if (PermissionState(this).client() == null) say(R.string.perm_unavailable, long = true)
+            else permissionLauncher.launch(PermissionState.ASKED)
         }
         routesBlock = findViewById(R.id.routesBlock)
         routesStatus = findViewById(R.id.routesStatus)
-        findViewById<MaterialButton>(R.id.buttonRoutes).setOnClickListener {
-            if (releasing) return@setOnClickListener
-            releasing = true
-            scope.launch { releaseNext() }
-        }
-        syncButton.setOnClickListener { scope.launch { startSync() } }
+        findViewById<MaterialButton>(R.id.buttonRoutes).setOnClickListener { routes.release() }
+        syncButton.setOnClickListener { scope.launch { controller.syncNow() } }
         apiSyncButton.setOnClickListener { scope.launch { runApiSync() } }
         findViewById<MaterialButton>(R.id.buttonBattery).setOnClickListener { openBatterySettings() }
 
-        buildRows(findViewById(R.id.rowsActivity), activityOptions)
-        buildRows(findViewById(R.id.rowsBody), bodyOptions)
-        buildRows(findViewById(R.id.rowsHeart), heartOptions)
-        refreshSyncStatus()
-        refreshBatteryCard()
-        // Last, and deliberately: what this paints first may be a run this activity did not start,
-        // which is what a screen created by a rotation has to show instead of an idle button.
-        SyncRun.attach(this)
+        // The run belongs to neither: what the controller shows first may be one this activity did not
+        // start, which is what a screen created by a rotation has to show instead of an idle button.
+        controller = SyncController(this, session, this)
+        routes = RouteRelease(this, SyncEngine.Session(session.server, session.personId, session.cookie), this) {
+            controller.routesChanged()
+        }
+        routes.pendingId = savedInstanceState?.getString(STATE_PENDING_ROUTE)
+
+        val rows = controller.state.value.rows.groupBy { it.group }
+        buildRows(findViewById(R.id.rowsActivity), rows.getValue(SyncGroupName.ACTIVITY))
+        buildRows(findViewById(R.id.rowsBody), rows.getValue(SyncGroupName.BODY))
+        buildRows(findViewById(R.id.rowsHeart), rows.getValue(SyncGroupName.HEART))
+        scope.launch(Dispatchers.Main.immediate) { controller.state.collect { draw(it) } }
     }
 
     override fun onResume() {
         super.onResume()
         // A run outlives this screen, so it can meet a 401 while this screen is stopped, and an
         // activity started from the background is not shown. The notice waits for the resume.
-        if (sessionEnded) {
+        if (controller.sessionEnded) {
             goLogin(expired = true)
             return
         }
-        refreshSyncStatus()
-        refreshBatteryCard()
-        refreshRoutes()
-        runThrew = false
-        scope.launch { syncIfStale() }
-        scope.launch {
-            val client = healthClient(silent = true) ?: return@launch
-            val granted = withContext(Dispatchers.IO) {
-                client.permissionController.getGrantedPermissions()
-            }
-            showPermissions(healthPermissions - granted)
-            // A grant made in Health Connect's own settings reaches no launcher. Not after a run
-            // that threw or met a 401 since this resume: the next one asks again.
-            if (!runThrew && !sessionEnded) sendNewlyAllowed(granted)
-        }
+        controller.resumed()
+        // Also when nothing changed: a row counts the days since its last run.
+        draw(controller.state.value)
+        scope.launch { controller.syncIfStale() }
+        scope.launch { controller.checkPermissions()?.let { showPermissions(it) } }
     }
 
-    /**
-     * The system list where Hælan can be set to unrestricted. No permission needed to open
-     * it: the choice stays with the person, and this screen only names it.
-     */
     private fun openBatterySettings() {
         try {
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            startActivity(BatteryState(this).settings())
         } catch (e: Exception) {
             Log.w(TAG, "battery settings not opened: ${e.message}")
-        }
-    }
-
-    /**
-     * Whether the system is currently allowed to pause this app. Read, never remembered:
-     * the exemption can be granted or revoked between two resumes.
-     */
-    private fun isBatteryExempt(): Boolean {
-        val power = getSystemService(POWER_SERVICE) as? PowerManager ?: return false
-        return power.isIgnoringBatteryOptimizations(packageName)
-    }
-
-    private fun refreshBatteryCard() {
-        if (!::batteryStatus.isInitialized) return
-        batteryStatus.text = if (isBatteryExempt()) {
-            getString(R.string.battery_exempt)
-        } else {
-            getString(R.string.battery_body)
         }
     }
 
@@ -358,45 +243,17 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
      * for it, empty means the last run finished and found nothing, and the day count is what
      * makes a silent gap visible after Doze stops the background run.
      */
-    private fun statusText(key: String, nowMs: Long): String {
-        val last = prefs().getLong(SyncStatus.lastKey(key), 0L)
-        if (last <= 0L) return getString(R.string.status_never)
-        val empty = prefs().getBoolean(SyncStatus.emptyKey(key), false)
-        val days = SyncStatus.daysSince(last, nowMs)
-        val base = if (empty) {
+    private fun statusText(row: SyncRow, nowMs: Long): String {
+        if (row.lastMs <= 0L) return getString(R.string.status_never)
+        val days = SyncStatus.daysSince(row.lastMs, nowMs)
+        val base = if (row.empty) {
             if (days < 1L) getString(R.string.status_empty_today)
             else resources.getQuantityString(R.plurals.status_empty_days, days.toInt(), days.toInt())
         } else {
             if (days < 1L) getString(R.string.status_sent_today)
             else resources.getQuantityString(R.plurals.status_sent_days, days.toInt(), days.toInt())
         }
-        return getString(R.string.status_at, base, SyncStatus.formatAt(last))
-    }
-
-    /**
-     * The run as last painted, which holds why a type failed.
-     *
-     * The status line has two writers, this screen's own tick and the run's paint, and before this
-     * they fought: paint set the reason, refreshSyncStatus overwrote the words from the prefs a
-     * moment later and left the colour behind, so a row ended up red and still saying "never
-     * synced". One writer now, and this is what it needs that the prefs cannot tell it.
-     */
-    private var painted = SyncRunState.Status()
-
-    private fun refreshSyncStatus() {
-        if (rowStatus.isEmpty()) return
-        val nowMs = System.currentTimeMillis()
-        for ((key, view) in rowStatus) {
-            // A reason outranks the prefs sentence. The prefs know when a type last succeeded,
-            // which stays true and stays useless while the reason it does not go now is unsaid.
-            // Except for a skip the type has synced since (SyncRunState.Status.reasonOver). The
-            // skip comes from the prefs too, so it is there after a restart or a background run.
-            val lastSyncMs = prefs().getLong(SyncStatus.lastKey(key), 0L)
-            view.text = painted.reasonOver(key, lastSyncMs, SyncStatus.skipOf(prefs(), key)) { getString(sentenceFor(it)) }
-                ?: statusText(key, nowMs)
-            // A skip's reason is no failure, so it keeps the colour every other sentence has.
-            view.setTextColor(getColor(if (painted.hasFailed(key)) R.color.negative else R.color.text_secondary))
-        }
+        return getString(R.string.status_at, base, SyncStatus.formatAt(row.lastMs))
     }
 
     /**
@@ -405,7 +262,6 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
      * screen that was already complete read differently to somebody who just tapped.
      */
     private fun showPermissions(missing: Set<String>, afterRequest: Boolean = false) {
-        if (!::permStatus.isInitialized) return
         val granted = missing.isEmpty()
         permCheck.visibility = if (granted) View.VISIBLE else View.GONE
         permStatus.text = when {
@@ -417,251 +273,44 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        pendingRouteId?.let { outState.putString(STATE_PENDING_ROUTE, it) }
+        if (::routes.isInitialized) routes.pendingId?.let { outState.putString(STATE_PENDING_ROUTE, it) }
     }
 
-    // ---- Withheld routes: released one workout at a time, from the one screen that can ----
+    // ---- What the sync asks of this screen (SyncScreen) ----
 
-    private fun engineSession() = SyncEngine.Session(server, personId, cookie)
+    override val inFront: Boolean get() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
-    /** The count comes from RouteLedger, which every run updates; nothing here keeps its own. */
-    private fun refreshRoutes() {
-        if (!::routesBlock.isInitialized) return
-        val count = RouteLedger.load(prefs(), RouteLedger.ownerOf(engineSession())).withheld.size
-        routesBlock.visibility = if (count > 0) View.VISIBLE else View.GONE
-        routesStatus.text = resources.getQuantityString(R.plurals.routes_withheld, count, count)
-    }
+    override fun say(text: Int, long: Boolean) =
+        Toast.makeText(this, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+
+    override fun failed(error: Throwable) =
+        Toast.makeText(this, getString(R.string.sync_failed, SyncRun.reasonFor(this, error)), Toast.LENGTH_LONG).show()
+
+    override fun sessionOver() = goLogin(expired = true)
+
+    override fun runEndedOk() = routes.sendReadable()
+
+    override fun askForRoute(id: String) = routeLauncher.launch(id)
 
     /**
-     * Walks the withheld list until it meets a route only the household can release, asks for
-     * that one, and stops there until the answer comes back to [answerRoute].
-     *
-     * Each id is read again first, in the foreground, because the answer may have changed since
-     * the sync that filed it: after one "Always allow" every other route in the list reads as
-     * `Data` here and goes without a dialog, and a workout deleted from Health Connect since is
-     * dropped rather than asked about. That read is also what keeps a stale id from blocking the
-     * walk: Health Connect's route screen finishes cancelled for a session it cannot find, which
-     * would look exactly like the household saying no.
-     */
-    private suspend fun releaseNext() {
-        releasing = true
-        val client = healthClient()
-        if (client == null) {
-            finishRelease()
-            return
-        }
-        val owner = RouteLedger.ownerOf(engineSession())
-        val ready = mutableListOf<Pair<ExerciseSessionRecord, ExerciseRoute?>>()
-        val ledger = RouteLedger.load(prefs(), owner)
-        for (id in ledger.withheld.sorted()) {
-            val read = readSession(client, id)
-            when (val step = RouteLedger.stepFor(id, read.forTriage(), ledger.sent)) {
-                is RouteLedger.Step.Send -> ready += (read as SessionRead.Found).record to step.route
-                RouteLedger.Step.SendWithoutRoute -> ready += (read as SessionRead.Found).record to null
-                RouteLedger.Step.Forget -> RouteLedger.forget(prefs(), owner, id)
-                // Not gone, only unreadable right now: left in the list for the next walk rather
-                // than forgotten, and not allowed to stop this one.
-                RouteLedger.Step.Skip -> continue
-                RouteLedger.Step.MarkNone -> RouteLedger.record(prefs(), owner, mapOf(id to RouteLedger.Seen.NONE))
-                RouteLedger.Step.Ask -> {
-                    // What is already in hand goes first, so a dialog the household walks away
-                    // from does not also cost the routes that needed none.
-                    if (!sendReleased(ready)) {
-                        finishRelease()
-                        return
-                    }
-                    pendingRouteId = id
-                    routeLauncher.launch(id)
-                    return
-                }
-            }
-        }
-        sendReleased(ready)
-        finishRelease()
-    }
-
-    /** Starts [sendReadableRoutes] unless a walk is going or a route dialog is waiting on an answer. */
-    private fun startReadableRoutes() {
-        if (releasing || pendingRouteId != null) return
-        releasing = true
-        scope.launch { sendReadableRoutes() }
-    }
-
-    /**
-     * The walk a finished run of this screen makes on its own: every withheld route Health Connect
-     * now hands over in the foreground goes, so after one "Always allow" the routes arrive with the
-     * next sync and nobody has to find the release button. That includes the edits a change-feed
-     * drain refused for delivered workouts, which wait in the same list.
-     *
-     * A route only the household can release stays in the list: a dialog nobody tapped for is the
-     * app asking out of nowhere. A send that fails leaves every id where it was, as the tap does.
-     */
-    private suspend fun sendReadableRoutes() {
-        releasing = true
-        val client = healthClient(silent = true)
-        if (client == null) {
-            finishRelease()
-            return
-        }
-        val owner = RouteLedger.ownerOf(engineSession())
-        val ready = mutableListOf<Pair<ExerciseSessionRecord, ExerciseRoute?>>()
-        val ledger = RouteLedger.load(prefs(), owner)
-        for (id in ledger.withheld.sorted()) {
-            val read = readSession(client, id)
-            when (val step = RouteLedger.stepFor(id, read.forTriage(), ledger.sent)) {
-                is RouteLedger.Step.Send -> ready += (read as SessionRead.Found).record to step.route
-                RouteLedger.Step.SendWithoutRoute -> ready += (read as SessionRead.Found).record to null
-                RouteLedger.Step.Forget -> RouteLedger.forget(prefs(), owner, id)
-                RouteLedger.Step.MarkNone -> RouteLedger.record(prefs(), owner, mapOf(id to RouteLedger.Seen.NONE))
-                RouteLedger.Step.Ask, RouteLedger.Step.Skip -> Unit
-            }
-        }
-        sendReleased(ready)
-        finishRelease()
-    }
-
-    /**
-     * Health Connect's answer for [id]. Null is every way of not releasing it - "Don't allow",
-     * the back button, a dialog that never drew - and all of them stop the walk: asking about the
-     * next workout straight after the household declined this one would be the app arguing.
-     */
-    private suspend fun answerRoute(id: String?, route: ExerciseRoute?) {
-        releasing = true
-        if (id == null || route == null) {
-            if (route == null) Toast.makeText(this, R.string.routes_stopped, Toast.LENGTH_SHORT).show()
-            finishRelease()
-            return
-        }
-        val client = healthClient()
-        if (client == null) {
-            finishRelease()
-            return
-        }
-        when (val read = readSession(client, id)) {
-            SessionRead.Gone -> RouteLedger.forget(prefs(), RouteLedger.ownerOf(engineSession()), id)
-            SessionRead.Failed -> {
-                finishRelease()
-                return
-            }
-            is SessionRead.Found -> if (!sendReleased(listOf(read.record to route))) {
-                finishRelease()
-                return
-            }
-        }
-        releaseNext()
-    }
-
-    private fun finishRelease() {
-        releasing = false
-        refreshRoutes()
-    }
-
-    /**
-     * [RouteLedger.Read] with the record kept, which sending the route needs. The ledger's own
-     * shape holds only the result, because a test cannot build a record that carries
-     * ConsentRequired.
-     */
-    private sealed interface SessionRead {
-        data class Found(val record: ExerciseSessionRecord) : SessionRead
-        data object Gone : SessionRead
-        data object Failed : SessionRead
-    }
-
-    private fun SessionRead.forTriage(): RouteLedger.Read = when (this) {
-        is SessionRead.Found -> RouteLedger.Read.Found(record.exerciseRouteResult)
-        SessionRead.Gone -> RouteLedger.Read.Gone
-        SessionRead.Failed -> RouteLedger.Read.Failed
-    }
-
-    /**
-     * One session by its id, telling "the workout is gone" apart from "it could not be read now":
-     * only the first may cost an id the household may still want released.
-     *
-     * Gone has one spelling per client. On Android 14 and later connect-client reads by id and,
-     * finding nothing, throws `RemoteException("No records")` itself
-     * (HealthConnectClientUpsideDownImpl.readRecord, connect-client 1.1.0) - the same class a
-     * provider that died mid-call throws, so the message is what tells them apart. The platform's
-     * own ERROR_INVALID_ARGUMENT arrives as an IllegalArgumentException (ExceptionConverter), which
-     * is an id Health Connect refuses outright. Everything else - a revoked permission, a
-     * restarting provider - is Failed.
-     */
-    private suspend fun readSession(
-        client: androidx.health.connect.client.HealthConnectClient,
-        id: String,
-    ): SessionRead = withContext(Dispatchers.IO) {
-        try {
-            SessionRead.Found(client.readRecord(ExerciseSessionRecord::class, id).record)
-        } catch (e: IllegalArgumentException) {
-            SessionRead.Gone
-        } catch (e: android.os.RemoteException) {
-            if (e.message == "No records") SessionRead.Gone else SessionRead.Failed
-        } catch (e: Exception) {
-            Log.w(TAG, "route session $id not read: ${e.message ?: e.javaClass.simpleName}")
-            SessionRead.Failed
-        }
-    }
-
-    /** Posts released routes, a null one as a session without a route; false when they did not land, having said why. */
-    private suspend fun sendReleased(released: List<Pair<ExerciseSessionRecord, ExerciseRoute?>>): Boolean {
-        if (released.isEmpty()) return true
-        // The exercise session's key includes its source, so the route must be filed under the
-        // identity the sync gave the session, and that depends on the instance's cutover. One
-        // cursors request per release is the cost of asking instead of remembering.
-        val fetched = withContext(Dispatchers.IO) {
-            SyncCursors.fetchOf(
-                InstanceClient.get(server, SyncCursors.pathFor(personId), cookie) {
-                    SyncCursors.answerOf(it.body, System.currentTimeMillis())
-                },
-            )
-        }
-        val cutoverMs = when (fetched) {
-            is SyncCursors.Fetch.Ready -> fetched.answer.cutovers[SyncTypes.forKey("exercise").dataTypeId]
-            is SyncCursors.Fetch.Expired -> return endSession()
-            is SyncCursors.Fetch.Unavailable -> return releaseFailed(fetched.error)
-        }
-        val outcome = SyncEngine.uploadReleased(engineSession(), packageName, prefs(), released, cutoverMs) { path, payload ->
-            withContext(Dispatchers.IO) { InstanceClient.ingest(server, path, payload, cookie) { } }
-        }
-        if (outcome is InstanceClient.Outcome.Failed) {
-            val error = outcome.error
-            if (error is InstanceClient.InstanceHttpException && error.status == 401) return endSession()
-            return releaseFailed(error)
-        }
-        return true
-    }
-
-    /** The same end a run's 401 gets: the cookie is forgotten and login says why. */
-    private fun endSession(): Boolean {
-        SessionStore.clearSession(prefs())
-        goLogin(expired = true)
-        return false
-    }
-
-    private fun releaseFailed(error: Throwable): Boolean {
-        Toast.makeText(this, getString(R.string.sync_failed, SyncRun.reasonFor(this, error)), Toast.LENGTH_LONG)
-            .show()
-        return false
-    }
-
-    /**
-     * The screen goes; the run does not. The scope cancelled here is this screen's own work, the
-     * permission read and the sign-out; the sync is not in it, because a rotation that cancelled
+     * The screen goes; the run does not. What is cancelled here is this screen's own work, the
+     * permission read, the routes and the sign-out; the sync is not in it, because a rotation that cancelled
      * an upload would leave the instance's cursor ahead of what never landed.
      */
     override fun onDestroy() {
-        SyncRun.detach(this)
+        if (::controller.isInitialized) controller.close()
+        if (::routes.isInitialized) routes.close()
         scope.cancel()
         super.onDestroy()
     }
 
     private fun prefs() = SessionStore.prefs(this)
 
-    private fun isOn(key: String): Boolean = prefs().getBoolean("sync_$key", true)
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun buildRows(container: LinearLayout, options: List<SyncOption>) {
-        for (option in options) {
+    private fun buildRows(container: LinearLayout, rows: List<SyncRow>) {
+        for (option in rows) {
+            val label = titleRes(option.key)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -678,7 +327,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
             // under it. The appearance first, because it carries a colour of its own and the token
             // colour set after it is the one that has to win.
             val title = TextView(this).apply {
-                text = getString(option.titleRes)
+                text = getString(label)
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
                 setTextColor(getColor(R.color.text_primary))
             }
@@ -697,11 +346,9 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
             texts.addView(status)
             rowStatus[option.key] = status
             val toggle = MaterialSwitch(this).apply {
-                isChecked = isOn(option.key)
-                contentDescription = getString(option.titleRes)
-                setOnCheckedChangeListener { _, checked ->
-                    prefs().edit().putBoolean("sync_${option.key}", checked).apply()
-                }
+                isChecked = option.on
+                contentDescription = getString(label)
+                setOnCheckedChangeListener { _, checked -> controller.setOn(option.key, checked) }
             }
             row.setOnClickListener { toggle.toggle() }
             row.addView(texts)
@@ -742,125 +389,13 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
         }
     }
 
-    /**
-     * Through the application's context, with a task of its own, so a sign-out that finishes after
-     * this screen was destroyed (back pressed mid-way) still lands on sign-in.
-     */
     private fun goLogin(expired: Boolean) {
-        applicationContext.startActivity(Intent(applicationContext, LoginActivity::class.java).apply {
-            putExtra(LoginActivity.EXTRA_EXPIRED, expired)
-            // This screen is opened from the glance, which stays underneath it. Signing out or
-            // losing the session has to take the glance with it: otherwise back from sign-in
-            // lands on a glance for a session that is gone.
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        })
+        openLogin(this, expired)
         finish()
     }
 
-    /**
-     * Signs out in [signOutInOrder]'s order: the phone forgets first, the instance is told after,
-     * and nothing waits on it. Started undispatched, so a back press landing before the main thread
-     * gets round to it cannot cancel it before it has begun; past that, NonCancellable holds.
-     */
     private fun signOut() {
-        val app = applicationContext
-        val session = SessionStore.prefs(app)
-        // Read before the session is cleared: the POST names the session it ends.
-        val instance = server
-        val ending = cookie
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            signOutInOrder(
-                io = Dispatchers.IO,
-                // The last glance is health data on the device; it leaves with the session. Every
-                // open glance is closed first (forgetGlances), so a read still in flight on the
-                // glance screen underneath cannot write the glance back after the delete.
-                forgetGlances = { forgetGlances(GlanceRegistry.app) { GlanceStore.encrypted(app).delete() } },
-                clearSession = { SessionStore.clearSession(session) },
-                // The in-app web page (WebPageActivity) keeps the session as a cookie of its own, the
-                // web app's storage beside it and the view's cache; all of it leaves with the session.
-                // On the main thread, where the web view's pieces want to be called.
-                clearWebData = { WebData.clear(app) },
-                // An instance that is unreachable must not be able to keep somebody signed in, nor
-                // hold the screen: the POST goes on its own, and sign-in opens meanwhile.
-                sendLogout = {
-                    SignOut.background.launch { InstanceClient.post(instance, "/api/auth/logout", "{}", ending) { } }
-                },
-                goLogin = { goLogin(expired = false) },
-            )
-        }
-    }
-
-    private suspend fun healthClient(silent: Boolean = false): HealthConnectClient? {
-        val availability = HealthConnectClient.getSdkStatus(this)
-        if (availability != HealthConnectClient.SDK_AVAILABLE) {
-            if (!silent) Toast.makeText(this, R.string.perm_unavailable, Toast.LENGTH_LONG).show()
-            return null
-        }
-        return HealthConnectClient.getOrCreate(this)
-    }
-
-    private suspend fun checkProviderThen(block: suspend () -> Unit) {
-        if (healthClient() == null) return
-        block()
-    }
-
-    // ---- The sync on screen: the run belongs to SyncRun, and this screen draws it ----
-
-    /**
-     * Set when a run met a 401 while this screen could not act on it. Nothing resets it: the
-     * screen that reads it is on its way to login.
-     */
-    private var sessionEnded = false
-
-    /** This screen has painted the current run as going, so the end it paints next is that run's. */
-    private var watchingRun = false
-
-    /** The latest run threw, since this screen last resumed: not a run that ended Ok. */
-    private var runThrew = false
-
-    /**
-     * The tap. The toggles say what travels, the run belongs to [SyncRun] - which no rotation
-     * cancels - and this only refuses the taps that cannot start one.
-     */
-    /**
-     * How long after the last run that counts (SyncStatus.lastRunMs) a reopened screen starts one
-     * of its own.
-     *
-     * The background schedule is every two hours, which answers "later today" and does not answer
-     * "I just finished a run and want to see it". Opening the app is the clearest signal there is
-     * that somebody wants their data now, and it costs nothing when there is nothing new: the
-     * cursor says where to start, so a delta read finds nothing and posts nothing.
-     *
-     * Throttled, because onResume fires on every return to this screen: a permission dialog
-     * closing, a task switch, a notification pulled down. Without a gap the app would start a run
-     * each time somebody glanced at it.
-     */
-    private val onOpenGapMs = 15L * 60L * 1000L
-
-    /**
-     * A run when the screen comes back and the last one that counts is a while ago. Silent either
-     * way: this is not a tap, so a screen that decides against it says nothing, and one that
-     * decides for it draws the run it already knows how to draw.
-     */
-    private suspend fun syncIfStale() {
-        // No check for a run already going: SyncRun.start refuses a second one itself, because
-        // SyncRunState.begin owns that rule. Repeating it here would be a second place to get it
-        // wrong.
-        val sending = (activityOptions + bodyOptions + heartOptions).filter { isOn(it.key) }
-        if (sending.isEmpty()) return
-        val lastRun = SyncStatus.lastRunMs(prefs(), sending.map { it.key })
-        if (System.currentTimeMillis() - lastRun < onOpenGapMs) return
-        startSync()
-    }
-
-    private suspend fun startSync() {
-        val sending = (activityOptions + bodyOptions + heartOptions).filter { isOn(it.key) }
-        if (sending.isEmpty()) {
-            Toast.makeText(this, R.string.sync_none, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val client = healthClient() ?: return
-        SyncRun.start(this, client, SyncEngine.Session(server, personId, cookie), sending.map { it.key }.toSet())
+        signOut(this, scope, session) { goLogin(expired = false) }
     }
 
     /**
@@ -879,7 +414,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
                 apiSyncStatus.text = ""
                 apiSyncStatus.visibility = View.GONE
             }) {
-                withContext(Dispatchers.IO) { InstanceClient.runApiSync(server, cookie) }
+                withContext(Dispatchers.IO) { InstanceClient.runApiSync(session.server, session.cookie) }
             }
         } finally {
             apiSyncButton.isEnabled = true
@@ -903,15 +438,19 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
     }
 
     /**
-     * The run, as this screen draws it: the button, the three bars and the box at the end of each
-     * row. Called whenever the run changes and once when this activity attaches, so a screen
-     * created by a rotation shows the run that is still going instead of an idle button.
+     * The sync, as this screen draws it: the button, the three bars, and each row's sentence and
+     * box. Called whenever it changes and once when this activity is made, so a screen created by a
+     * rotation shows the run that is still going instead of an idle button.
      */
-    override fun paint(status: SyncRunState.Status) {
-        // Handed to the one writer of the status line rather than written here, so a tick landing
-        // a moment later cannot overwrite the words and leave the colour.
-        painted = status
-        refreshSyncStatus()
+    private fun draw(ui: SyncUi) {
+        val status = ui.run
+        val nowMs = System.currentTimeMillis()
+        for (row in ui.rows) {
+            val view = rowStatus.getValue(row.key)
+            view.text = row.problem ?: statusText(row, nowMs)
+            // A skip's reason is no failure, so it keeps the colour every other sentence has.
+            view.setTextColor(getColor(if (status.hasFailed(row.key)) R.color.negative else R.color.text_secondary))
+        }
         syncButton.isEnabled = !status.running
         syncButton.setText(if (status.running) R.string.sync_working else R.string.sync_action)
         for ((key, box) in rowStates) {
@@ -926,7 +465,7 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
                 SyncRunState.Mark.EMPTY, SyncRunState.Mark.SKIPPED, SyncRunState.Mark.IDLE, null -> box.hide()
             }
         }
-        for (group in groups.values.toSet()) {
+        for (group in groups) {
             val carrying = group.keys.filter { it in status.sending }
             if (carrying.isEmpty()) {
                 group.row.visibility = View.GONE
@@ -938,49 +477,8 @@ class MainActivity : ComponentActivity(), SyncRunState.Screen {
             val failed = carrying.any { status.marks[it] == SyncRunState.Mark.FAILED }
             group.bar.setIndicatorColor(getColor(if (failed) R.color.warning else R.color.accent))
         }
-        refreshSyncStatus()
-        // A finished run may have met new withheld routes, or delivered some the list still named.
-        if (!status.running) refreshRoutes()
-        if (status.running) {
-            if (!watchingRun) runThrew = false
-            watchingRun = true
-        } else if (watchingRun) {
-            watchingRun = false
-            val granted = grantedDuringRun
-            grantedDuringRun = null
-            // Only while the screen is in front: a run outlives a stopped screen, and a pass from
-            // there could post, then meet a 401 and open the login, or toast over another app.
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                // A run started here ends here too, and the routes wait for that end. None starts
-                // after one that threw: it would likely fail the same way, and the stored skip
-                // asks again on the next resume.
-                val again = granted != null && !sessionEnded && !runThrew && sendNewlyAllowed(granted)
-                if (!again && endedOk(status)) startReadableRoutes()
-            }
-        }
-    }
-
-    /**
-     * A run that ended Ok: it neither threw nor met a 401, which only this screen was told, and
-     * its own marks say the rest (SyncRunState.Status.endedOk).
-     */
-    private fun endedOk(status: SyncRunState.Status): Boolean =
-        !runThrew && !sessionEnded && status.endedOk
-
-    /**
-     * The session is over. The cookie is already forgotten by the run that met the 401, so this
-     * only says so, and only while this screen is up to say it: a run that outlives the screen can
-     * meet the 401 while it is stopped, and that case waits in [onResume].
-     */
-    override fun sessionExpired() {
-        sessionEnded = true
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) goLogin(expired = true)
-    }
-
-    /** The run threw, which is not one type's failure: the screen says so once, and that is all. */
-    override fun runFailed(error: Throwable) {
-        runThrew = true
-        Toast.makeText(this, getString(R.string.sync_failed, SyncRun.reasonFor(this, error)), Toast.LENGTH_LONG)
-            .show()
+        batteryStatus.setText(if (ui.inBackground) R.string.battery_exempt else R.string.battery_body)
+        routesBlock.visibility = if (ui.routesWaiting > 0) View.VISIBLE else View.GONE
+        routesStatus.text = resources.getQuantityString(R.plurals.routes_withheld, ui.routesWaiting, ui.routesWaiting)
     }
 }

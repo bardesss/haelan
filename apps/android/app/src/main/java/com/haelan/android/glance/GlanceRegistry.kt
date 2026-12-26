@@ -8,7 +8,7 @@ package com.haelan.android.glance
  * glance back after the delete.
  *
  * Plain Kotlin, no Android: whatever owns a repository registers it when it builds one and closes
- * it through [close]; today that is GlanceActivity, and a ViewModel's onCleared would do the same.
+ * it through [close]; today that is GlanceViewModel.
  * Synchronised, since the sign-out closes from the IO thread while screens open on the main one.
  */
 class GlanceRegistry {

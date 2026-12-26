@@ -119,7 +119,7 @@ describe('android emitter', () => {
   // The app's Kotlin and XML name these, and only an Android build would notice one going missing.
   it('keeps the names the app already reads', () => {
     expect(ANDROID_COLOR_NAMES).toEqual(expect.arrayContaining([
-      'surface_page', 'surface_card', 'surface_inset', 'border_subtle', 'text_primary',
+      'surface_page', 'surface_card', 'surface_inset', 'surface_rail', 'border_subtle', 'text_primary',
       'text_secondary', 'text_muted', 'accent', 'accent_soft', 'surface_selected', 'negative',
       'positive', 'border_chosen', 'text_faint', 'warning', 'stage_deep', 'stage_light',
       'stage_rem', 'stage_awake', 'chart_series', 'chart_series_alt', 'chart_band',

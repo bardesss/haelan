@@ -1,0 +1,86 @@
+package com.haelan.android.app
+
+import com.haelan.android.WebPagePolicy
+import com.haelan.android.app.AppRoute.Day
+import com.haelan.android.app.AppRoute.Tab
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+/** One of every kind of route, and for the kinds that differ inside, one of each. */
+internal val EVERY_ROUTE: List<AppRoute> = listOf(
+    Tab(AppTab.DASHBOARD), Tab(AppTab.SLEEP), Tab(AppTab.RECOVERY), Tab(AppTab.ACTIVITY), Tab(AppTab.MORE),
+    Day(AppTab.SLEEP, Span.DAY, "2026-09-06"),
+    Day(AppTab.RECOVERY, Span.DAYS_30, null),
+    AppRoute.Workout("a/b c+d"),
+    AppRoute.Web("/records#run", "Records"),
+    AppRoute.Health, AppRoute.Weight, AppRoute.BodyAge, AppRoute.Nutrition, AppRoute.Logbook, AppRoute.Records,
+    AppRoute.PhoneSync, AppRoute.WhatToSync,
+)
+
+class PagesTest {
+
+    @Test
+    fun `a page without a native screen names its web path`() {
+        val paths = mapOf(
+            Tab(AppTab.DASHBOARD) to "/",
+            Tab(AppTab.SLEEP) to "/sleep",
+            Tab(AppTab.RECOVERY) to "/recovery",
+            Tab(AppTab.ACTIVITY) to "/activity",
+            Tab(AppTab.MORE) to "/",
+            Day(AppTab.DASHBOARD, Span.DAY, "2026-09-06") to "/?day=2026-09-06",
+            Day(AppTab.DASHBOARD, Span.DAY, null) to "/",
+            Day(AppTab.SLEEP, Span.DAY, "2026-09-06") to "/sleep/night/2026-09-06",
+            Day(AppTab.SLEEP, Span.DAY, null) to "/sleep",
+            Day(AppTab.SLEEP, Span.DAYS_30, null) to "/sleep?range=month",
+            Day(AppTab.RECOVERY, Span.DAY, "2026-09-06") to "/recovery?range=day&on=2026-09-06",
+            Day(AppTab.RECOVERY, Span.DAYS_7, "2026-09-06") to "/recovery?range=week&on=2026-09-06",
+            Day(AppTab.ACTIVITY, Span.DAYS_90, null) to "/activity?range=3months",
+            Day(AppTab.ACTIVITY, Span.MONTHS_12, null) to "/activity?range=year",
+            AppRoute.Workout("a/b c+d") to "/activity/a%2Fb%20c%2Bd",
+            AppRoute.Web("/records#run", "Records") to "/records#run",
+            AppRoute.Health to "/health",
+            AppRoute.Weight to "/weight",
+            AppRoute.BodyAge to "/body-age",
+            AppRoute.Nutrition to "/nutrition",
+            AppRoute.Logbook to "/logbook",
+            AppRoute.Records to "/records",
+            AppRoute.PhoneSync to "/settings/sync",
+            AppRoute.WhatToSync to "/settings/sync",
+        )
+        for ((route, path) in paths) assertEquals(path, webPathOf(route))
+        assertEquals(EVERY_ROUTE.map { it::class }.toSet(), paths.keys.map { it::class }.toSet())
+    }
+
+    @Test
+    fun `every web path is a page of the server`() {
+        for (route in EVERY_ROUTE) assertNotNull("$route", WebPagePolicy.pageUrl("http://nas:4235", webPathOf(route)))
+    }
+
+    @Test
+    fun `a card's link opens the route it stands for`() {
+        assertEquals(Tab(AppTab.RECOVERY), routeOf("/recovery", "Recovery"))
+        assertEquals(Day(AppTab.SLEEP, Span.DAY, "2026-09-06"), routeOf("/sleep/night/2026-09-06", "Last night"))
+        assertEquals(AppRoute.Workout("a/b c+d"), routeOf("/activity/a%2Fb%20c%2Bd", "Running"))
+        assertEquals(AppRoute.Health, routeOf("/health", "Health"))
+    }
+
+    @Test
+    fun `a link that says more than a route can keeps its path and its title`() {
+        for (path in listOf("/health?range=week&on=2026-09-06", "/records#run", "/activity?range=week", "/settings"))
+            assertEquals(AppRoute.Web(path, "Title"), routeOf(path, "Title"))
+    }
+
+    @Test
+    fun `a page listed for one tab is not another tab's page`() {
+        val sleep = Page(Tab::class, AppTab.SLEEP) { _, _ -> }
+        val weight = Page(AppRoute.Weight::class) { _, _ -> }
+        val pages = listOf(sleep, weight)
+        assertSame(sleep, pageFor(Tab(AppTab.SLEEP), pages))
+        assertSame(weight, pageFor(AppRoute.Weight, pages))
+        assertNull(pageFor(Tab(AppTab.RECOVERY), pages))
+        assertNull(pageFor(AppRoute.Health, pages))
+    }
+}

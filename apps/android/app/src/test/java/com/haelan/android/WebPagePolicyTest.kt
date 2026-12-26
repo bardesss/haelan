@@ -35,7 +35,7 @@ class WebPagePolicyTest {
         val error = org.json.JSONObject(WebPagePolicy.SIGN_OUT_REFUSAL).getJSONObject("error")
         assertEquals("forbidden", error.getString("kind"))
         assertEquals("forbidden", error.getString("code"))
-        assertEquals("Sign out from the app's sync screen.", error.getString("message"))
+        assertEquals("Sign out under More in the app.", error.getString("message"))
     }
 
     @Test
@@ -185,5 +185,16 @@ class WebPagePolicyTest {
         assertEquals(WebPagePolicy.Decision.Refuse, WebPagePolicy.decide(server, "http://haelan_server:99999/"))
         assertEquals(WebPagePolicy.Decision.Refuse, WebPagePolicy.decide(server, "http://_haelan:4235/"))
         assertEquals(WebPagePolicy.Decision.Refuse, WebPagePolicy.decide(server, "http://haelan_server:/"))
+    }
+
+    @Test
+    fun `only a 401 of the instance's own API ends the session`() {
+        fun ends(url: String, status: Int = 401) = WebPagePolicy.endsSession("http://nas:4235", url, status)
+        assertEquals(true, ends("http://nas:4235/api/auth/me"))
+        assertEquals(true, ends("http://nas:4235/api/v1/p/p1/sleep?day=2026-09-06"))
+        assertEquals(false, ends("http://nas:4235/api/auth/me", 403))
+        assertEquals("a wrong password", false, ends("http://nas:4235/api/auth/login"))
+        assertEquals(false, ends("http://nas:4235/sleep"))
+        assertEquals("another server", false, ends("http://tiles.example/api/auth/me"))
     }
 }

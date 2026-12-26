@@ -20,6 +20,7 @@ const FROM_SEMANTIC = {
   surface_page: 'surface-page',
   surface_card: 'surface-card',
   surface_inset: 'surface-inset',
+  surface_rail: 'surface-rail',
   border_subtle: 'border-subtle',
   text_primary: 'text-primary',
   text_secondary: 'text-secondary',
