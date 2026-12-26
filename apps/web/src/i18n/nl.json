@@ -2066,7 +2066,7 @@
   "connect": {
     "title": "Verbind je Google-account",
     "detail": "haelan leest je gezondheidsgegevens uit Google. Hier verschijnt niets totdat je verbinding maakt.",
-    "restoreDetail": "Je gezondheidsgegevens zijn veilig en nog steeds aanwezig. Deze instantie kan alleen de opgeslagen Google-gegevens niet lezen - dat gebeurt wanneer een database wordt hersteld zonder het instance.key-bestand waarmee ze versleuteld waren. Daarbij is ook het clientgeheim van het huishouden verloren gegaan, en heeft deze instantie zelf al een nieuw instance.key-bestand aangemaakt. Maak opnieuw verbinding om dit op te lossen.",
+    "restoreDetail": "Je gezondheidsgegevens zijn veilig en nog steeds aanwezig. Deze server kan alleen de opgeslagen Google-gegevens niet lezen - dat gebeurt wanneer een database wordt hersteld zonder het instance.key-bestand waarmee ze versleuteld waren. Daarbij is ook het clientgeheim van het huishouden verloren gegaan, en heeft deze server zelf al een nieuw instance.key-bestand aangemaakt. Maak opnieuw verbinding om dit op te lossen.",
     "action": "Verbinden",
     "wrongAddress": "Google stuurt je na het geven van toestemming terug naar {{baseUrl}}, en dat is niet het adres dat je nu gebruikt, waardoor het geven van toestemming mislukt. Open haelan op {{baseUrl}}, of vraag degene die dit heeft ingesteld om een Tailscale- of proxyadres."
   },
@@ -2126,11 +2126,69 @@
       "couldNotLoad": "Kon niet laden",
       "failed": "Dat is niet gelukt: {{reason}}"
     },
-    "tabs": {
-      "label": "Onderdelen van instellingen",
-      "members": "Leden",
-      "instance": "Instantie",
-      "info": "Info"
+    "cards": {
+      "you": "Jij",
+      "household": "Huishouden",
+      "server": "Deze server"
+    },
+    "adminLine": "{{name}} · beheerder",
+    "household": {
+      "selfAdmin": "Jij, beheerder",
+      "admin": "Beheerder",
+      "synced": "{{when}} gesynchroniseerd",
+      "nothingYet": "Nog niets van Google",
+      "neverSynced_one": "{{count}} van {{total}} soorten nooit gesynchroniseerd",
+      "neverSynced_other": "{{count}} van {{total}} soorten nooit gesynchroniseerd",
+      "failing_one": "{{count}} van {{total}} soorten gegevens mislukt",
+      "failing_other": "{{count}} van {{total}} soorten gegevens mislukken",
+      "failingSince_one": "{{count}} van {{total}} soorten gegevens mislukt · {{when}} gesynchroniseerd",
+      "failingSince_other": "{{count}} van {{total}} soorten gegevens mislukken · {{when}} gesynchroniseerd",
+      "invited": "Uitgenodigd",
+      "invitedUntil": "Uitgenodigd · link werkt tot {{date}}",
+      "expired": "Uitnodiging verlopen",
+      "suspended": "Geschorst",
+      "signedIn": "{{username}} · {{when}} aangemeld",
+      "signedInNever": "{{username}} · nooit aangemeld",
+      "suspendTitle": "{{name}} schorsen?",
+      "suspendDetail": "{{name}} wordt overal uitgelogd en kan niet inloggen. Er wordt niets verwijderd en je kunt het hier ongedaan maken.",
+      "suspendConfirm": "{{name}} schorsen",
+      "withdraw": "Uitnodiging intrekken",
+      "withdrawTitle": "Uitnodiging voor {{name}} intrekken?",
+      "withdrawDetail": "De link werkt dan niet meer. Je kunt opnieuw uitnodigen.",
+      "alone": "Wie je uitnodigt krijgt een eigen account en ziet alleen eigen gegevens.",
+      "copied": "Ik heb hem gekopieerd"
+    },
+    "server": {
+      "address": "Adres",
+      "backups": "Back-ups",
+      "storage": "Opslag",
+      "updates": "Updates",
+      "map": "Kaart onder routes",
+      "history": "Geschiedenis",
+      "on": "Aan",
+      "off": "Uit",
+      "addressFirst": "Voeg eerst het adres hieronder toe in de Google Cloud-console. Sla je dat over, dan gaat synchroniseren door, maar kan niemand Google nog (opnieuw) verbinden.",
+      "backupLast": "{{day}}, {{size}} MB · bewaart er {{keep}}",
+      "backupNone_one": "Nog geen · elk uur",
+      "backupNone_other": "Nog geen · elke {{count}} uur",
+      "backupOff": "Dit zet back-ups uit.",
+      "backupDownload": "De laatste downloaden",
+      "storageValue": "{{size}} MB · {{empty}} MB leeg",
+      "storageDetail": "Er blijft lege ruimte in het bestand achter als gegevens worden vervangen of verwijderd. Nieuwe gegevens vullen die weer; vrijmaken maakt het bestand kleiner.",
+      "update": {
+        "off": "Niet gecontroleerd",
+        "unknown": "Nog niet bekend",
+        "unreachable": "GitHub niet bereikbaar",
+        "current": "Bijgewerkt",
+        "available": "{{version}} is uit"
+      },
+      "complete": "Compleet voor iedereen",
+      "nothing": "Nog niets herbouwd",
+      "incompleteFor": "Onvolledig voor {{name}}",
+      "incomplete_one": "Onvolledig voor {{count}} persoon",
+      "incomplete_other": "Onvolledig voor {{count}} mensen",
+      "waiting": "Wacht op een herstart",
+      "rebuilding": "Wordt nu herbouwd"
     },
     "profile": {
       "title": "Je account",
@@ -2269,24 +2327,18 @@
       "removedNotYetApplied": "Verwijderd. De cijfers erachter zijn nog niet bijgewerkt."
     },
     "about": {
-      "title": "Over deze instance",
       "version": "Versie {{version}}",
       "update": {
-        "off": "De updatecontrole staat uit, dus deze instantie vraagt niemand naar nieuwe releases.",
-        "unknown": "Nog geen antwoord over nieuwere releases.",
-        "unreachable": "GitHub was niet bereikbaar, dus dit kan de nieuwste release zijn of niet.",
-        "current": "Dit is de nieuwste release.",
-        "available": "Versie {{version}} is uit. Het wijzigingslogboek hieronder vertelt wat er veranderd is.",
         "toggle": "Controleer GitHub op nieuwe releases",
-        "sends": "Als dit aanstaat, vraagt deze instantie elke zes uur bij GitHub naar de nieuwste release. GitHub ziet een verzoek vanaf het adres van deze instantie; er wordt niets over het huishouden, de gegevens of de versie meegestuurd."
+        "sends": "Als dit aanstaat, vraagt deze server elke zes uur bij GitHub naar de nieuwste release. GitHub ziet een verzoek vanaf het adres van deze server; er wordt niets over het huishouden, de gegevens of de versie meegestuurd."
       },
       "routeBasemap": {
         "toggle": "Toon een kaartondergrond onder de route van een training",
-        "sends": "Als dit aanstaat, haalt deze instantie kaarttegels op bij OpenFreeMap, een externe kaartaanbieder met kaartgegevens van OpenStreetMap, om een kaartondergrond onder elke trainingsroute te tekenen. OpenFreeMap ziet de coördinaten van elke getekende route, inclusief waar elke route begint en eindigt, meestal thuis."
+        "sends": "Als dit aanstaat, haalt deze server kaarttegels op bij OpenFreeMap, een externe kaartaanbieder met kaartgegevens van OpenStreetMap, om een kaartondergrond onder elke trainingsroute te tekenen. OpenFreeMap ziet de coördinaten van elke getekende route, inclusief waar elke route begint en eindigt, meestal thuis."
       },
       "documentation": "Documentatie",
       "changelog": "Wijzigingslogboek",
-      "issues": "Problemen"
+      "issues": "Probleem melden"
     },
     "sourceNames": {
       "title": "Bronnamen",
@@ -2332,69 +2384,35 @@
       "failed": "Dat is niet opgeslagen. Probeer het opnieuw."
     },
     "members": {
-      "title": "Leden",
-      "state": {
-        "active": "Actief",
-        "invited": "Uitgenodigd",
-        "disabled": "Geschorst",
-        "expired": "Uitnodiging verlopen"
-      },
-      "invite": "Nodig een lid uit",
+      "invite": "Iemand uitnodigen",
       "displayName": "Naam",
       "timezoneInherited": "Het nieuwe lid begint in jouw eigen tijdzone. Diegene kan die zelf aanpassen in de eigen accountinstellingen zodra die binnen is.",
       "create": "Uitnodiging aanmaken",
       "linkTitle": "Hun uitnodigingslink",
       "linkOnce": "Deze link wordt maar één keer getoond. Kopieer hem nu en geef hem door.",
       "expiresOn": "Deze link verloopt op {{date}}.",
-      "copy": "Kopiëren",
       "suspend": "Schorsen",
       "restore": "Herstellen",
-      "revoke": "Uitnodiging intrekken",
       "reset": "Wachtwoord opnieuw instellen",
       "resetLabel": "Nieuw wachtwoord voor {{name}}",
-      "resetHint": "Minimaal 8 tekens. Geef het persoonlijk door en vraag diegene het te wijzigen.",
+      "resetHint": "Minimaal 8 tekens. Bestaande sessies blijven ingelogd, maar AI-tokens werken niet meer.",
       "resetSubmit": "Wachtwoord instellen",
       "resetDone": "Wachtwoord ingesteld voor {{name}}. Bestaande sessies blijven ingelogd.",
-      "resetFailed": "Het wachtwoord is niet ingesteld: {{reason}}",
-      "empty": {
-        "title": "Geen andere leden",
-        "detail": "Nodig iemand uit om diegene een eigen account en eigen gegevens te geven."
-      },
-      "failed": "Dat is niet gelukt. Probeer het opnieuw.",
-      "admin": "Beheerder",
       "lastLogin": "Aangemeld {{when}}",
-      "lastLoginNever": "Nooit aangemeld",
-      "synced": "Gesynchroniseerd {{when}}",
-      "syncedNever": "Nooit gesynchroniseerd",
-      "syncFailing_one": "{{count}} van {{total}} gegevenstypen mislukt",
-      "syncFailing_other": "{{count}} van {{total}} gegevenstypen mislukken"
+      "lastLoginNever": "Nooit aangemeld"
     },
     "instanceUrl": {
-      "title": "Adres van deze instantie",
-      "current": "Huidig adres",
-      "syncUnaffected": "Dit wijzigen onderbreekt het synchroniseren niet. Het verandert waar Google iemand naartoe terugstuurt nadat die toestemming heeft gegeven.",
       "newLabel": "Nieuw adres",
-      "newHint": "Het adres waarop deze instantie bereikbaar is, zonder pad erachter.",
+      "newHint": "Het adres waarop deze server bereikbaar is, zonder pad erachter.",
       "placeholder": "https://haelan.example.com",
       "redirectLabel": "Redirect-URI",
-      "copy": "Kopiëren",
-      "registerFirst": "Voeg deze redirect-URI toe in de Google Cloud-console voordat je opslaat. Zolang die niet geregistreerd is, blijft het synchroniseren gewoon werken en lijkt er niets mis, maar mislukt elke toestemming: een huisgenoot toevoegen, en een account opnieuw verbinden waarvan de toegang is ingetrokken.",
       "save": "Adres opslaan",
-      "saving": "Opslaan…",
-      "saved": "Opgeslagen. Deze instantie staat nu ingesteld op {{url}}.",
       "failed": "Dit adres is niet opgeslagen: {{reason}}"
     },
     "maintenance": {
-      "title": "Databaseonderhoud",
       "credentialsUnreadable": "$t(connect.restoreDetail)",
-      "bloat": "{{mb}} MB aan dode ruimte in het databasebestand.",
       "backups": {
-        "none": "Nog geen back-ups.",
-        "download": "Back-up downloaden",
-        "downloadNote": "Het bestand bevat alleen de database. instance.key blijft hier, en is nodig om de opgeslagen Google-inloggegevens weer te kunnen lezen.",
-        "latest": "Laatste back-up {{date}} ({{size}} MB).",
-        "retention": "Bewaart de laatste {{keep}}, elke {{hours}} uur gemaakt.",
-        "off": "Back-ups staan uit voor deze instantie."
+        "downloadNote": "Het bestand bevat alleen de database. instance.key blijft hier, en is nodig om de opgeslagen Google-inloggegevens weer te kunnen lezen."
       },
       "policy": {
         "keepLabel": "Aantal back-ups bewaren",
@@ -2402,29 +2420,24 @@
         "hoursLabel": "Uren tussen back-ups",
         "hoursHint": "Er wordt een back-up gemaakt zodra dit verstreken is sinds de vorige.",
         "save": "Back-upschema opslaan",
-        "saving": "Bezig met opslaan…",
-        "saved": "Opgeslagen. Het schema volgt dit vanaf de volgende controle.",
         "failed": "Dat is niet opgeslagen: {{reason}}"
       },
       "backupNow": "Nu back-uppen",
       "backingUp": "Bezig met back-uppen…",
       "backupResult": "{{name}} opgeslagen ({{size}} MB).",
-      "backupFailed": "Dat is niet opgeslagen. Probeer het opnieuw.",
       "reclaim": "Ruimte vrijmaken",
       "reclaiming": "Bezig met vrijmaken…",
       "reclaimedResult": "{{mb}} MB vrijgemaakt.",
       "reclaimedPendingResult": "{{mb}} MB vrijgemaakt, maar een andere verbinding was nog aan het lezen; het verlaat het bestand pas zodra de volgende checkpoint kan draaien.",
-      "reclaimFailed": "Dat is niet gelukt. Probeer het opnieuw.",
       "declined": {
         "belowFraction": "Er is nog niet genoeg dode ruimte om het vrijmaken waard te zijn.",
         "belowFloor": "De dode ruimte is er wel, maar te klein om er een pauze voor in te lassen.",
         "notEnoughDisk": "Er is nu niet genoeg vrije schijfruimte om veilig ruimte vrij te maken. Maak wat schijfruimte vrij en probeer het opnieuw.",
-        "backupsDisabled": "Back-ups staan uit voor deze instantie.",
+        "backupsDisabled": "Back-ups staan uit voor deze server.",
         "rebuildInProgress": "De database is nog aan het bijkomen van een herstart. Probeer het zo weer."
       }
     },
     "rebuild": {
-      "title": "Status van de herbouw",
       "quarantinedSelf": "Je gegevens worden niet meer bijgewerkt. Een herbouw van je geschiedenis is niet voltooid, dus er worden geen nieuwe metingen verzameld. Een beheerder moet hiernaar kijken.",
       "quarantinedOther": "{{name}} ontvangt geen gegevens meer. Een herbouw van hun geschiedenis is niet voltooid.",
       "quarantinedSelfSince": "Je gegevens worden niet meer bijgewerkt. Een herbouw van je geschiedenis is {{when}} mislukt, dus er worden geen nieuwe metingen verzameld. Een beheerder moet hiernaar kijken.",
@@ -2446,9 +2459,7 @@
       "dropsHeading": "Wat niet kon worden herbouwd",
       "dropRow_one": "{{dataType}}: {{count}} pagina, {{reason}}",
       "dropRow_other": "{{dataType}}: {{count}} pagina's, {{reason}}",
-      "errorHeading": "De fout die de herbouw meldde",
-      "allWell": "De geschiedenis van iedereen is schoon herbouwd.",
-      "neverRun": "Op deze instantie heeft nog geen herbouw gedraaid."
+      "errorHeading": "De fout die de herbouw meldde"
     }
   },
   "records": {

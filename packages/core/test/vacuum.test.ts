@@ -119,7 +119,7 @@ describe('vacuumIfBloated', { timeout: VACUUM_BUDGET_MS }, () => {
         expect(outcome.after.freeBytes).toBe(0)
         // But the truncate genuinely could not run, and that has to reach a caller rather than
         // be folded into the same ran: true a clean reclaim reports - see index.ts's boot log and
-        // Maintenance.tsx, which now read this field to say something different in this case.
+        // ThisServer.tsx, which now read this field to say something different in this case.
         expect(outcome.checkpointed).toBe(false)
       } finally {
         reader.exec('COMMIT')

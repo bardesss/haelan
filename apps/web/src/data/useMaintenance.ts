@@ -81,7 +81,7 @@ export function maintenanceKey(): readonly unknown[] {
 
 /**
  * The bloat figures, the completed backups and the retention settings. Admin only: the route
- * answers 'forbidden' to anyone else, which is why Settings.tsx mounts Maintenance.tsx at all
+ * answers 'forbidden' to anyone else, which is why Settings.tsx mounts ThisServer.tsx at all
  * only when session.data?.isAdmin is true rather than relying on this hook to hide its own
  * failure -- the same split useMembers.ts documents for its own route.
  */
@@ -144,7 +144,9 @@ export function useSaveBackupPolicy(): UseMutationResult<BackupPolicy, ApiError,
   return useMutation({
     mutationFn: (policy: BackupPolicy) =>
       apiSend<BackupPolicy>('PUT', '/api/settings/maintenance/backup-policy', policy),
-    onSuccess: () => {
+    onSuccess: (policy) => {
+      // Written in first, so the old numbers never come back for a moment.
+      queryClient.setQueryData<MaintenanceStatus>(maintenanceKey(), (now) => now && { ...now, ...policy })
       void queryClient.invalidateQueries({ queryKey: maintenanceKey() })
     },
   })

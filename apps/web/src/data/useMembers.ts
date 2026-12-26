@@ -19,6 +19,8 @@ export interface MemberRow {
   isAdmin: boolean
   state: MemberState
   inviteId: string | null
+  /** When the pending invite's link stops working. Null when there is none. */
+  inviteExpiresAtMs: number | null
   /** Null until this account signs in once, and on every row that has no account yet. */
   lastLoginAtMs: number | null
   /** Null for a row with no account: an invited person syncs nothing, and "never synced" would
@@ -41,7 +43,7 @@ interface MembersResponse { items: MemberRow[] }
 /**
  * What POST /api/members answers. `token` is the one and only place this value is ever readable:
  * the route stores a hash of it, never the token itself (apps/server/src/routes/members.ts's own
- * comment), so there is no GET this app could retry to recover it. Members.tsx keeps this in
+ * comment), so there is no GET this app could retry to recover it. Household.tsx keeps this in
  * component state alone, never in a query cache entry, so it disappears the moment the panel
  * showing it closes, exactly as it disappears from the server the moment this response is sent.
  */
@@ -90,9 +92,7 @@ export function useInviteMember(): UseMutationResult<InviteResult, ApiError, { d
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<InviteResult>('POST', '/api/members', input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: membersKey() })
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey() }),
   })
 }
 
@@ -100,9 +100,7 @@ export function useDisableMember(): UseMutationResult<{ state: MemberState }, Ap
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<{ state: MemberState }>('POST', `/api/members/${input.accountId}/disable`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: membersKey() })
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey() }),
   })
 }
 
@@ -110,9 +108,7 @@ export function useEnableMember(): UseMutationResult<{ state: MemberState }, Api
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<{ state: MemberState }>('POST', `/api/members/${input.accountId}/enable`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: membersKey() })
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey() }),
   })
 }
 
@@ -120,8 +116,6 @@ export function useRevokeInvite(): UseMutationResult<void, ApiError, { inviteId:
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<void>('DELETE', `/api/members/invites/${input.inviteId}`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: membersKey() })
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey() }),
   })
 }

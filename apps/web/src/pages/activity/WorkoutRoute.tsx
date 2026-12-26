@@ -95,7 +95,7 @@ export function projectRoute(
  *
  * A basemap under the trace, when the instance-wide setting below is on - off by default, because
  * a route's first and last point is usually this household's own address, and a tile request is
- * what tells a map provider where that is. See About.tsx's own sentence at the switch for what a
+ * what tells a map provider where that is. See ThisServer.tsx's own sentence at the switch for what a
  * tile request sends; this file's job is only to never send one when the setting is off, which is
  * why MapLibre is reached exclusively through loadMapLibre's dynamic import(), which only the
  * effect below ever calls (by way of basemap.ts's mountBasemap), rather than a static import at

@@ -1,114 +1,117 @@
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../i18n/index.js'
 import { useSession } from '../auth/session.js'
 import { Card } from '../components/Card.js'
-import { Link, useRoute, readQuery, withQuery } from '../router.js'
-import { Members } from './settings/Members.js'
-import { InstanceUrl } from './settings/InstanceUrl.js'
-import { Maintenance } from './settings/Maintenance.js'
-import { RebuildHealth } from './settings/RebuildHealth.js'
-import { About } from './settings/About.js'
+import { PageHeader } from '../components/PageHeader.js'
+import { SettingRow, SettingRows } from '../components/SettingRow.js'
+import { SettingsColumns } from '../components/SettingsColumns.js'
+import { useMembers } from '../data/useMembers.js'
+import { useRebuildHealth } from '../data/useRebuildHealth.js'
+import { useUpdateStatus } from '../data/useUpdateCheck.js'
+import { navigate, readQuery, useRoute } from '../router.js'
+import { PageSettled, useHashArrival } from '../ui/hashArrival.js'
+import { APP_VERSION, PROJECT_LINKS, updateState } from './settings/project.js'
+import { Household } from './settings/Household.js'
+import { ThisServer } from './settings/ThisServer.js'
 
-/**
- * What this page is left holding once the account sections move to Account.tsx: the instance
- * everybody on it shares, and the project it runs.
- *
- * Three tabs rather than a column of cards. The sections were never one subject - who may sign in,
- * where the instance answers and what it keeps on disk, and the project's own links - and scrolling
- * past two of them to reach the third was the complaint.
- *
- * Tabs in the query string, not in the path. `?tab=` is the shape this app already uses for a
- * dimension of a page the URL should carry (ControlRow's range, source and anchor all live there),
- * and it costs no new route: a bookmark, the back button and a reload all work, while the route
- * table, the rail, and every guard that compares the two stay exactly as they are.
- *
- * Links rather than a tablist. These change the URL, which makes them navigation, and a nav of
- * links needs no roving tabindex, no arrow-key handler and no `aria-selected` of its own - the
- * `aria-current="page"` the rail already uses says which one you are on.
- */
-interface Tab { id: string, element: ReactNode }
-
+/** Every setting on one page, as cards of rows. The admin's cards are left out for a member, who
+ *  then sends none of their requests either. */
 export function Settings() {
-  const { t } = useTranslation()
   const session = useSession()
-  const route = useRoute()
-  const isAdmin = session.data?.isAdmin === true
+  const isAdmin = session.data?.isAdmin
+  useOldTabs(isAdmin)
+  if (session.data === undefined) return null
+  return isAdmin === true ? <AdminSettings /> : <Page right={null} />
+}
 
-  // Not gated: these are the project's own links and the version this instance runs, not anything
-  // about the instance an admin arbitrates. They used to be three permanent rows in the rail foot
-  // - and three unlabelled glyphs in the collapsed rail - for destinations that all leave the app.
-  const info: Tab = {
-    id: 'info',
-    element: (
-      <Card span={12} measured label={t('settings.about.title')}>
-        <About />
-      </Card>
-    ),
-  }
+function AdminSettings() {
+  // The two that can still make a card longer once they answer.
+  const members = useMembers()
+  const history = useRebuildHealth()
+  return (
+    <PageSettled.Provider value={!members.isPending && !history.isPending}>
+      <Page right={<AdminCards />} />
+    </PageSettled.Provider>
+  )
+}
 
-  // Admin only, and gated by this list rather than inside each section: every route they call
-  // already answers 'forbidden' to anyone else, but mounting a section a member cannot use a
-  // single control on would be pure noise on their own screen.
-  const tabs: readonly Tab[] = isAdmin
-    ? [
-      {
-        id: 'members',
-        element: (
-          <Card span={12} label={t('settings.members.title')}>
-            <Members />
-          </Card>
-        ),
-      },
-      {
-        // The two sections about this instance as a running thing, together: where it answers,
-        // and what it keeps. They were a half width pair on the old page for the same reason they
-        // share a tab here - neither is a subject on its own.
-        id: 'instance',
-        element: (
-          <>
-            <Card span={6} label={t('settings.instanceUrl.title')}>
-              <InstanceUrl />
-            </Card>
-            <Card span={6} label={t('settings.maintenance.title')}>
-              <Maintenance />
-            </Card>
-            {/* Full width rather than sharing a half with either card above: this can list every
-                affected person on the household, not one figure or one form, and a household with
-                several quarantined members would otherwise scroll a half-width column past two
-                unrelated cards to read the rest of its own list. */}
-            <Card span={12} measured label={t('settings.rebuild.title')}>
-              <RebuildHealth />
-            </Card>
-          </>
-        ),
-      },
-      info,
-    ]
-    : [info]
-
-  // An unknown tab, and a member who typed one they cannot see, both land on the first tab they
-  // can have: resolving against the visible list rather than against every id there is means the
-  // query string can never mount a section its reader is gated out of.
-  const wanted = readQuery(route.split('?')[1] ?? '').get('tab')
-  const active = tabs.find((tab) => tab.id === wanted) ?? tabs[0]!
-
+function AdminCards() {
+  const { t } = useTranslation()
+  useHashArrival('household', true)
+  useHashArrival('server', true)
   return (
     <>
-      <h1 style={{ fontSize: 'var(--font-size-lg)', margin: '0 0 var(--space-3)' }}>{t('settings.title')}</h1>
-      {/* A strip of one is not a strip: a member has a single tab, and a chooser over it would be
-          a control with nothing to choose. The same ruling the source picker and the session type
-          filter already make. */}
-      {tabs.length > 1 && (
-        <nav className="segmented settings-tabs" aria-label={t('settings.tabs.label')}>
-          {tabs.map((tab) => (
-            <Link key={tab.id} to={withQuery('/settings', { tab: tab.id })} className="segment"
-                  aria-current={tab.id === active.id ? 'page' : undefined}>
-              {t(`settings.tabs.${tab.id}`)}
-            </Link>
-          ))}
-        </nav>
-      )}
-      <div className="grid">{active.element}</div>
+      <Card span={12} id="household" label={t('settings.cards.household')}><Household /></Card>
+      <Card span={12} id="server" label={t('settings.cards.server')}><ThisServer /></Card>
     </>
   )
+}
+
+function Page({ right }: { right: ReactNode }) {
+  const { t } = useTranslation()
+  const session = useSession()
+  const { displayName: name, username, isAdmin } = session.data!
+  return (
+    <div className="dashboard">
+      <PageHeader title={t('settings.title')} line={isAdmin ? t('settings.adminLine', { name }) : name} />
+      <SettingsColumns
+        left={(
+          <Card span={12} label={t('settings.cards.you')}>
+            <SettingRows>
+              <SettingRow name={t('account.title')} value={`${name} · ${username}`} to="/account" />
+            </SettingRows>
+          </Card>
+        )}
+        right={right}
+      />
+      <LastLine />
+    </div>
+  )
+}
+
+/** The version and the project's own pages, for everyone. An update is on an admin's own row. */
+function LastLine() {
+  const { t } = useTranslation()
+  const session = useSession()
+  const update = useUpdateStatus().data
+  useHashArrival('about', true)
+  const isOut = session.data?.isAdmin === false && update !== undefined && updateState(update, APP_VERSION) === 'available'
+  return (
+    <p className="settings-about" id="about">
+      <span>{t('settings.about.version', { version: APP_VERSION })}</span>
+      {isOut && <b>{t('settings.server.update.available', { version: update.latest })}</b>}
+      {PROJECT_LINKS.map((link) => (
+        <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{t(link.nameKey)}</a>
+      ))}
+    </p>
+  )
+}
+
+const PLACE_OF_TAB: Readonly<Record<string, { hash: string, adminOnly: boolean }>> = {
+  members: { hash: '#household', adminOnly: true },
+  instance: { hash: '#server', adminOnly: true },
+  info: { hash: '#about', adminOnly: false },
+}
+
+/** Where an address from when this page had tabs is now, or null for one without a tab. */
+export function placeOfOldTab(route: string, hash: string, isAdmin: boolean): string | null {
+  const query = readQuery(route.split('?')[1] ?? '')
+  const tab = query.get('tab')
+  if (tab === null) return null
+  query.delete('tab')
+  const place = PLACE_OF_TAB[tab]
+  const target = hash !== '' ? hash : place !== undefined && (isAdmin || !place.adminOnly) ? place.hash : ''
+  const rest = query.toString()
+  return `/settings${rest === '' ? '' : `?${rest}`}${target}`
+}
+
+function useOldTabs(isAdmin: boolean | undefined): void {
+  const route = useRoute()
+  useEffect(() => {
+    if (isAdmin === undefined) return
+    const place = placeOfOldTab(route, window.location.hash, isAdmin)
+    // Replaced, or Back would land on the old address and be sent on again.
+    if (place !== null) navigate(place, { replace: true })
+  }, [route, isAdmin])
 }

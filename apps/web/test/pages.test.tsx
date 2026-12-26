@@ -246,12 +246,8 @@ const LOGGED: LogbookSource = {
   }],
 }
 // No range or anchor query params: neither page calls usePageControls, so these are real paths
-// for window.history.replaceState to carry and nothing in either reads a range back. Settings does
-// read one thing off its own path - which tab is open - and it is pinned to the instance tab here
-// on purpose: it is the tab whose two cards are ordinary cards, so the assertions below about card
-// markup have something to look at. The members tab's one card is `measured`, which the card regex
-// in this file deliberately does not match.
-const SETTINGS_ROUTE = '/settings?tab=instance'
+// for window.history.replaceState to carry and nothing in either reads a range back.
+const SETTINGS_ROUTE = '/settings'
 const ACCOUNT_ROUTE = '/account'
 
 /**

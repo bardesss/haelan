@@ -71,7 +71,7 @@ describe('GET /api/members', () => {
       {
         personId: 'p1', displayName: 'Robin', timezone: 'Europe/Amsterdam',
         accountId: expect.any(String), username: 'robin', isAdmin: true,
-        state: 'active', inviteId: null,
+        state: 'active', inviteId: null, inviteExpiresAtMs: null,
         // Signed in, because the token this suite holds came from a real login; nothing synced
         // yet, so the floor across everything this person syncs is "never".
         lastLoginAtMs: expect.any(Number),
@@ -87,6 +87,13 @@ describe('GET /api/members', () => {
     const bob = (await list(adminToken)).json().items
       .find((m: { displayName: string }) => m.displayName === 'Bob')
     expect(bob).toMatchObject({ state: 'invited', lastLoginAtMs: null, sync: null })
+  })
+
+  it('says until when an invited person\'s link works, the same as the invite itself did', async () => {
+    const created = (await invite(adminToken, 'Bob')).json()
+    const bob = (await list(adminToken)).json().items
+      .find((m: { displayName: string }) => m.displayName === 'Bob')
+    expect(bob).toMatchObject({ inviteId: created.inviteId, inviteExpiresAtMs: created.expiresAtMs })
   })
 
   // The stamp only a real sign-in writes. An account created through the store has never signed
@@ -235,7 +242,7 @@ describe('DELETE /api/members/invites/:id', () => {
     const carol = (await list(adminToken)).json().items.find((m: { personId: string }) => m.personId === created.personId)
     expect(carol).toEqual({
       personId: created.personId, displayName: 'Carol', timezone: 'Europe/Amsterdam',
-      accountId: null, username: null, isAdmin: false, state: 'expired', inviteId: null,
+      accountId: null, username: null, isAdmin: false, state: 'expired', inviteId: null, inviteExpiresAtMs: null,
       // Both activity figures absent, like every row with no account behind it.
       lastLoginAtMs: null, sync: null,
     })

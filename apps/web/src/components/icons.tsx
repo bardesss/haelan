@@ -101,26 +101,6 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M12 3.5v2.4M12 18.1v2.4M20.5 12h-2.4M5.9 12H3.5M18 6l-1.7 1.7M7.7 16.3 6 18M18 18l-1.7-1.7M7.7 7.7 6 6" />
     </>
   ),
-  docs: (
-    <>
-      <path d="M6 4h9.5L19 7.5V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />
-      <path d="M14.5 4v3.5H19M8.5 12h7M8.5 15.5h7" />
-    </>
-  ),
-  changelog: (
-    <>
-      <circle cx="12" cy="13" r="7.5" />
-      <path d="M12 9v4l3 2" />
-      <path d="M8.5 3.5 5 6M15.5 3.5 19 6" />
-    </>
-  ),
-  issues: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5v5.5" />
-      <path d="M12 16.3h.01" strokeWidth="2.6" />
-    </>
-  ),
   // One per exercise category (core's exerciseCategory.ts), drawn at the same 1.7 stroke and 24x24
   // box as everything above so a session row reads as part of this app rather than as clip art.
   // `sessionOther` is the fallback and is deliberately a real mark: every row carries a glyph, so
@@ -173,7 +153,7 @@ export function Icon({ name }: { name: string }) {
     // sizes one changes. What they stop is the other case. An svg carrying a viewBox and no
     // dimensions is sized by its container, so a surface that forgot the rule did not get a
     // slightly wrong icon, it got one as tall as the card it sat in. That shipped on the settings
-    // Info tab, which the layout harness does not open.
+    // Info tab, which the layout harness did not open.
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {path}

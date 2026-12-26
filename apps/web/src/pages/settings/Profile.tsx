@@ -12,7 +12,7 @@ import { formatDuration } from '../../format.js'
 import { useChangePassword, useSaveProfile } from '../../data/useProfile.js'
 import type { ProfileEdit } from '../../data/useProfile.js'
 
-// The third copy of this, and still not a shared module, for the reason Members.tsx gave when it
+// The third copy of this, and still not a shared module, for the reason given when it
 // held the second: there is no timezone module in this app, only Intl, and a helper extracted to
 // be shared by three screens that do not otherwise know about each other buys nothing but an
 // import. Offered as a datalist rather than a select for AccountStep.tsx's own reason - the list
@@ -50,7 +50,7 @@ export function Profile() {
 
   // Null until the reader types, so all three fields follow the session through a save and its
   // invalidation with no second effect pushing values back into state. The same device
-  // InstanceUrl.tsx uses, one object instead of one string: a draft of '' is a field deliberately
+  // ThisServer.tsx uses, one object instead of one string: a draft of '' is a field deliberately
   // cleared and must not read as untouched.
   const [draft, setDraft] = useState<ProfileEdit | null>(null)
   const [currentPassword, setCurrentPassword] = useState('')
@@ -263,7 +263,7 @@ export function Profile() {
 
       {/* The server's own sentence, not one of this panel's: a refused username comes back naming
           the name that is taken, and replacing that with "that did not work" would throw away the
-          only part telling the reader what to type instead. Same choice InstanceUrl.tsx makes. */}
+          only part telling the reader what to type instead. Same choice ThisServer.tsx makes. */}
       {save.isError && (
         <p className="field-error" role="alert">{t('settings.profile.failed', { reason: save.error.message })}</p>
       )}

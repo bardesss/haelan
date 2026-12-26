@@ -7,20 +7,12 @@ import { ErrorBoundary } from './ErrorBoundary.js'
 // first. Hoisting either use to module-evaluation scope would break that silently.
 import { useCardPresence } from './CardGrid.js'
 
-export function Card({ span, label, labelIcon, basis, measured = false, id, children }: {
+export function Card({ span, label, labelIcon, basis, id, children }: {
   span: number
   label?: string
   /** A glyph drawn before the label, inside its heading: a Records card's category icon. */
   labelIcon?: React.ReactNode
   basis?: string
-  /**
-   * For a card holding reading matter rather than a chart: it keeps its span, so nothing about
-   * the grid or the phone rules changes, and stops at a measure on a wide screen instead of
-   * stretching its contents across the whole window. A boolean rather than a className, because
-   * the only choice a caller has here is whether its content reads like prose or draws like a
-   * chart, and a free-form class would invite answers to other questions.
-   */
-  measured?: boolean
   /**
    * An anchor for a link that lands on this card, like the status panel's "Choose sources…",
    * which opens /account#sources. On the section itself rather than a wrapper around the card: a
@@ -42,7 +34,7 @@ export function Card({ span, label, labelIcon, basis, measured = false, id, chil
     // span to exist as something a selector can match. The inline style stays because it is what
     // sets the span at every other width, and deriving it from the attribute instead would put the
     // whole grid behind a stylesheet rule that a missing class would silently drop.
-    <section id={id} className={measured ? 'card card-measured' : 'card'} data-span={span}
+    <section id={id} className="card" data-span={span}
       style={{ gridColumn: `span ${span}` }}>
       {/* A heading, so a screen reader's list of headings names every card, styled as the small
           uppercase label (app.css resets a heading's own size and margins on .label). */}
