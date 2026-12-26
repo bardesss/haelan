@@ -37,15 +37,19 @@ The routes for setup, signing in, sync and the instance's settings. "Admin" is a
 | Route | Auth | What it does |
 |---|---|---|
 | `GET /api/health` | none | Liveness. Open during setup, because a container probe has no cookie. |
-| `GET /api/setup/state` | none | The step that is due, the companion flag, and whether a readable Google client is on file. Open in both directions; the SPA asks on every load. |
+| `GET /api/setup/state` | none | The step that is due, the companion flag, whether a readable Google client is on file, and whether a new one would be taken. Open in both directions; the SPA asks on every load. |
 | `POST /api/setup/account` | none | Creates the first person and account together, and logs the owner in. |
+| `POST /api/setup/sources` | admin | Stores the choice of Google, the phone or both, and the address. Without Google it finishes setup, and any http(s) address will do. |
+| `POST /api/setup/finish` | admin | Finishes setup before anybody signed in to Google. The client and the phone choice stay. |
+| `GET /api/setup/address?origin=` | session | The stored address, and whether Google accepts the given one, with its redirect URI. |
+| `POST /api/setup/address` | admin | Moves the address during setup, to one Google accepts. |
 | `POST /api/setup/instance-url` | admin | Stores the base URL and returns the exact redirect URI to register. |
 | `GET /api/setup/redirect-uris` | session | Concrete, complete candidates. Never a placeholder. |
 | `GET /api/setup/scopes` | session | The scopes the consent screen declares (`SCOPES` in `packages/core/src/api/oauth.ts`), for the wizard to list. |
-| `POST /api/setup/google-client` | admin | Stores the pasted OAuth client, encrypted. |
+| `POST /api/setup/google-client` | admin | Stores the pasted OAuth client, encrypted, and with `baseUrl` the address it was made for. |
 | `POST /api/setup/companion` | admin | Finishes setup without a Google client, for the companion app. |
 | `GET /api/setup/last-error` | session | The message from the caller's own last failed callback. |
-| `GET /oauth/start` | session | Redirects to Google with a signed state. |
+| `GET /oauth/start` | session | Redirects to Google with a signed state. `?from=setup` brings the person back to the wizard. |
 | `GET /oauth/callback` | the person's own session | Exchanges the code, probes access, stores the token, marks setup complete and starts a sync. Anyone else is sent back with an error code. |
 | `POST /api/auth/login` | none | Session cookie, or 401, or 423 once locked. |
 | `POST /api/auth/logout` | none | Destroys the session server side. Immediate, not eventual. |
@@ -56,7 +60,7 @@ The routes for setup, signing in, sync and the instance's settings. "Admin" is a
 | `GET /api/settings/backfill-horizon` | session | The current horizon and the three choices. |
 | `PUT /api/settings/backfill-horizon` | admin | Sets it. A longer one reopens daily types that already finished. |
 | `GET /api/settings/instance-url` | session | The base URL and the redirect URI that belongs to it. |
-| `PUT /api/settings/instance-url` | admin | Changes the base URL after setup. |
+| `PUT /api/settings/instance-url` | admin | Changes the base URL after setup. Google's rule on addresses counts only once there is a client or a connection. |
 | `GET /api/settings/update` | session | Whether the update check is on, and the newest release when it is. |
 | `PUT /api/settings/update` | admin | Turns the update check on or off. |
 | `GET /api/settings/route-basemap` | session | Whether a route may be drawn on a map from a third party. |
@@ -72,10 +76,10 @@ While setup is unfinished, every API route that is not a setup route answers `40
 setup_incomplete` and names the step that is due. Signing in stays open, because a reload or a
 restored database can land on an unfinished wizard without a session. Once setup is finished, the setup routes
 themselves answer `409 setup_complete`: after the wizard there is nothing left to paste and no
-client left to configure - except on a companion instance that has never connected Google,
-where the client writer and its two read-only helpers stay open so the phone path keeps a way
-back (`opensForCompanion` in `setupGate.ts`). The last-error read stays open on every instance, for an
-invited member whose own consent failed.
+client left to configure. The client writer and its two read-only helpers are the exception: they
+stay open while nobody has connected Google, or while there is no client the server can read, so
+that Google can be added later (`takesGoogleClient` in `setupGate.ts`). Reading the last error and
+the address stays open on every instance, for a member who signs in to Google themselves.
 
 Every route after the account step takes a session. The account step cannot, because it is what
 mints the one the others present.

@@ -20,7 +20,7 @@ afterEach(async () => {
 // that no longer has it. Nothing here stubs the failure - the ciphertext on disk is genuinely
 // the ciphertext putClient wrote, and the key the second instance holds is genuinely a
 // different 32 bytes, because openHaelan wrote itself a fresh one on a key-less boot.
-async function restoredWithoutTheKey(): Promise<{
+async function restoredWithoutTheKey({ phoneFirst = false } = {}): Promise<{
   app: FastifyInstance, dir: string, originalKey: string,
 }> {
   const dir = mkdtempSync(join(tmpdir(), 'haelan-restore-'))
@@ -37,6 +37,11 @@ async function restoredWithoutTheKey(): Promise<{
   new SettingsStore(sealed.db).put({
     baseUrl: 'http://localhost:4235', consentPath: 'localhost', nowMs: NOW_MS,
   })
+  // A server first finished with only the phone, whose owner added Google later.
+  if (phoneFirst) {
+    new PeopleStore(sealed.db).setCompanionPath('p1', true)
+    new SettingsStore(sealed.db).completeCompanionSetup(NOW_MS)
+  }
   sealed.credentials.putClient({
     clientId: 'id.apps.googleusercontent.com', clientSecret: 'the console secret', nowMs: NOW_MS,
   })
@@ -76,7 +81,9 @@ describe('a database restored without its instance.key', () => {
     // which made this 500 and took every /api/* and /oauth/* route with it.
     const state = await app.inject({ method: 'GET', url: '/api/setup/state' })
     expect(state.statusCode).toBe(200)
-      expect(state.json()).toEqual({ step: 'google-client', companionMode: false, googleClientConfigured: false })
+    expect(state.json()).toEqual({
+      step: 'google-client', companionMode: false, googleClientConfigured: false, googleClientReplaceable: true,
+    })
 
     // What the browser asks first. 409 is the wizard's cue; a 500 was nothing's cue. The step
     // itself was already asserted above through /api/setup/state, the endpoint whose entire job
@@ -148,5 +155,39 @@ describe('a database restored without its instance.key', () => {
     } finally {
       found.close()
     }
+  })
+
+  // This one stays finished, because the phone does not need the key. The gate used to count the
+  // unreadable token row as a connection worth guarding, so Google could never come back.
+  it('takes a new Google key on a server that was first finished with only the phone', async () => {
+    const { app } = await restoredWithoutTheKey({ phoneFirst: true })
+    const state = async () => (await app.inject({ method: 'GET', url: '/api/setup/state' })).json()
+    expect(await state()).toEqual({
+      step: 'done', companionMode: true, googleClientConfigured: false, googleClientReplaceable: true,
+    })
+
+    const signedIn = await app.inject({
+      method: 'POST', url: '/api/auth/login', headers: ORIGIN,
+      payload: { username: 'robin', password: 'a good long password' },
+    })
+    const cookie = signedIn.cookies.find((c) => c.name === 'haelan_session')?.value ?? ''
+    const authed = { ...ORIGIN, cookie: `haelan_session=${cookie}` }
+    expect((await app.inject({ method: 'GET', url: '/oauth/start', headers: authed })).statusCode).toBe(409)
+    expect((await app.inject({ method: 'GET', url: '/api/setup/scopes', headers: authed })).statusCode).toBe(200)
+
+    const paste = () => app.inject({
+      method: 'POST', url: '/api/setup/google-client', headers: authed,
+      payload: { clientId: 'id.apps.googleusercontent.com', clientSecret: 'the console secret' },
+    })
+    const reentered = await paste()
+    expect(reentered.statusCode).toBe(200)
+    expect(reentered.json()).toEqual({ step: 'done' })
+
+    const start = await app.inject({ method: 'GET', url: '/oauth/start', headers: authed })
+    expect(start.statusCode).toBe(302)
+    expect(start.headers.location).toContain('id.apps.googleusercontent.com')
+    // Shut again behind it: from here on a new key could break what people reconnect with.
+    expect((await state()).googleClientReplaceable).toBe(false)
+    expect((await paste()).statusCode).toBe(409)
   })
 })

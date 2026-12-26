@@ -10,7 +10,7 @@ describe('the setup gate', () => {
     harness = await withServer()
     const response = await harness.app.inject({ method: 'GET', url: '/api/setup/state' })
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ step: 'account', companionMode: false, googleClientConfigured: false })
+    expect(response.json()).toEqual({ step: 'account', companionMode: false, googleClientConfigured: false, googleClientReplaceable: true })
   })
 
   it('gates a percent-encoded setup path exactly like the plain one', async () => {
@@ -43,7 +43,7 @@ describe('the setup gate', () => {
     await harness.connectPerson()
     const response = await harness.app.inject({ method: 'GET', url: '/api/%73etup/state' })
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ step: 'done', companionMode: false, googleClientConfigured: true })
+    expect(response.json()).toEqual({ step: 'done', companionMode: false, googleClientConfigured: true, googleClientReplaceable: false })
   })
 
   it('refuses every non setup route while setup is unfinished, and names the step that is due', async () => {
@@ -153,6 +153,101 @@ describe('the setup gate', () => {
   it('still reports the step after setup is finished, because the SPA asks on every load', async () => {
     harness = await withServer()
     await harness.connectPerson()
-    expect((await harness.app.inject({ method: 'GET', url: '/api/setup/state' })).json()).toEqual({ step: 'done', companionMode: false, googleClientConfigured: true })
+    expect((await harness.app.inject({ method: 'GET', url: '/api/setup/state' })).json()).toEqual({ step: 'done', companionMode: false, googleClientConfigured: true, googleClientReplaceable: false })
+  })
+})
+
+describe('the setup gate on a finished server', () => {
+  const headers = { origin: 'http://localhost:4235', host: 'localhost:4235' }
+  const CLIENT = { clientId: 'late.apps.googleusercontent.com', clientSecret: 'late' }
+  const shut = { error: { kind: 'setup_incomplete', code: 'setup_complete', message: 'setup is already finished' } }
+
+  const call = (h: Harness, method: 'GET' | 'POST', url: string, cookie: string, payload?: Record<string, unknown>) =>
+    h.app.inject({ method, url, headers, cookies: { haelan_session: cookie }, ...(payload ? { payload } : {}) })
+  const replaceable = async (h: Harness) =>
+    (await h.app.inject({ method: 'GET', url: '/api/setup/state' })).json().googleClientReplaceable
+
+  async function phoneOnly(h: Harness): Promise<string> {
+    const created = await h.app.inject({
+      method: 'POST', url: '/api/setup/account', headers,
+      payload: { username: 'robin', password: 'a good long password', displayName: 'Robin', timezone: 'Europe/Amsterdam' },
+    })
+    const cookie = created.cookies.find((c) => c.name === 'haelan_session')!.value
+    const chosen = await call(h, 'POST', '/api/setup/sources', cookie, { google: false, phone: true, baseUrl: 'http://192.168.1.20:4235' })
+    expect(chosen.json()).toEqual({ step: 'done' })
+    return cookie
+  }
+
+  it('opens only the reading of the address where somebody has Google', async () => {
+    harness = await withServer()
+    await harness.connectPerson()
+    const cookie = await harness.signIn()
+    const read = await call(harness, 'GET', '/api/setup/address?origin=https://haelan.example.com', cookie)
+    expect(read.statusCode).toBe(200)
+    expect(read.json()).toMatchObject({ stored: 'http://localhost:4235', registrable: true })
+
+    const before = harness.app.haelan.stores.settings.get()
+    const writes = [
+      { url: '/api/setup/address', payload: { baseUrl: 'https://haelan.example.com' } },
+      { url: '/%61pi/setup/address', payload: { baseUrl: 'https://haelan.example.com' } },
+      { url: '/api/setup/google-client', payload: { ...CLIENT, baseUrl: 'https://haelan.example.com' } },
+      { url: '/api/setup/sources', payload: { google: false, phone: true, baseUrl: 'https://haelan.example.com' } },
+      { url: '/api/setup/finish', payload: {} },
+    ]
+    for (const { url, payload } of writes) {
+      const response = await call(harness, 'POST', url, cookie, payload)
+      expect(response.statusCode, url).toBe(409)
+      expect(response.json(), url).toEqual(shut)
+    }
+    expect((await call(harness, 'GET', '/api/setup/scopes', cookie)).statusCode).toBe(409)
+    expect(harness.app.haelan.stores.settings.get()).toEqual(before)
+    expect(harness.app.haelan.stores.credentials.getClient()?.clientId).toBe('id.apps.googleusercontent.com')
+    expect(await replaceable(harness)).toBe(false)
+  })
+
+  it('still wants a session for the address', async () => {
+    harness = await withServer()
+    await harness.connectPerson()
+    expect((await harness.app.inject({ method: 'GET', url: '/api/setup/address' })).statusCode).toBe(401)
+  })
+
+  it('takes a Google key where nobody has Google, and nothing else', async () => {
+    harness = await withServer()
+    const cookie = await phoneOnly(harness)
+    expect(await replaceable(harness)).toBe(true)
+    expect((await call(harness, 'GET', '/api/setup/scopes', cookie)).statusCode).toBe(200)
+    expect((await call(harness, 'GET', '/api/setup/address', cookie)).json().stored).toBe('http://192.168.1.20:4235')
+    for (const [url, payload] of [
+      ['/api/setup/sources', { google: true, phone: true, baseUrl: 'https://haelan.example.com' }],
+      ['/api/setup/finish', {}],
+      ['/api/setup/address', { baseUrl: 'https://haelan.example.com' }],
+    ] as const) {
+      const response = await call(harness, 'POST', url, cookie, payload)
+      expect(response.statusCode, url).toBe(409)
+      expect(response.json(), url).toEqual(shut)
+    }
+    expect(harness.app.haelan.stores.settings.get()?.baseUrl).toBe('http://192.168.1.20:4235')
+
+    // The key brings the address it was made for along, since the stored one is no use to Google.
+    const saved = await call(harness, 'POST', '/api/setup/google-client', cookie, { ...CLIENT, baseUrl: 'https://haelan.example.com' })
+    expect(saved.statusCode).toBe(200)
+    expect(saved.json()).toEqual({ step: 'done' })
+    expect(harness.app.haelan.stores.settings.get()?.baseUrl).toBe('https://haelan.example.com')
+    // A key pasted wrong can be replaced until somebody has connected with it.
+    expect(await replaceable(harness)).toBe(true)
+  })
+
+  it('says a key can be stored for as long as setup is unfinished', async () => {
+    harness = await withServer()
+    const created = await harness.app.inject({
+      method: 'POST', url: '/api/setup/account', headers,
+      payload: { username: 'robin', password: 'a good long password', displayName: 'Robin', timezone: 'Europe/Amsterdam' },
+    })
+    const cookie = created.cookies.find((c) => c.name === 'haelan_session')!.value
+    expect(await replaceable(harness)).toBe(true)
+    await call(harness, 'POST', '/api/setup/sources', cookie, { google: true, phone: false, baseUrl: 'http://localhost:4235' })
+    await call(harness, 'POST', '/api/setup/google-client', cookie, CLIENT)
+    expect((await harness.app.inject({ method: 'GET', url: '/api/setup/state' })).json())
+      .toEqual({ step: 'consent', companionMode: false, googleClientConfigured: true, googleClientReplaceable: true })
   })
 })

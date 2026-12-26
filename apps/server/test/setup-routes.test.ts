@@ -197,7 +197,7 @@ describe('setup routes', () => {
     expect(harness.app.haelan.stores.people.get(personId)?.companionPath).toBe(true)
 
     const state = await harness.app.inject({ method: 'GET', url: '/api/setup/state' })
-    expect(state.json()).toEqual({ step: 'done', companionMode: true, googleClientConfigured: false })
+    expect(state.json()).toEqual({ step: 'done', companionMode: true, googleClientConfigured: false, googleClientReplaceable: true })
 
     // The gate is open now: the versioned surface answers instead of 409 setup_incomplete,
     // with no Google client and no consent anywhere behind it.
@@ -354,6 +354,9 @@ describe('setup routes', () => {
     const { cookies, personId } = await companionInstance(harness)
     // The member's own consent is how a companion instance ends up mixed. Written straight to the
     // store: this case is about the gate, not about the consent flow e2e-setup.test.ts walks.
+    harness.app.haelan.instance.credentials.putClient({
+      clientId: 'first.apps.googleusercontent.com', clientSecret: 'first', nowMs: harness.clock.nowMs,
+    })
     harness.app.haelan.instance.credentials.putRefreshToken({
       personId, refreshToken: 'stub-refresh-token', scopes: [...SCOPES], nowMs: harness.clock.nowMs,
     })
@@ -365,7 +368,7 @@ describe('setup routes', () => {
     expect(pasted.statusCode).toBe(409)
     expect(pasted.json()).toMatchObject({ error: { kind: 'setup_incomplete', code: 'setup_complete' } })
     // Nothing was written: the refusal is the point, not a redirect to a form.
-    expect(harness.app.haelan.stores.credentials.getClient()).toBeNull()
+    expect(harness.app.haelan.stores.credentials.getClient()?.clientId).toBe('first.apps.googleusercontent.com')
     // The helpers shut with the writer: on a mixed instance there is no late paste form.
     const scopes = await harness.app.inject({ method: 'GET', url: '/api/setup/scopes', headers, cookies })
     expect(scopes.statusCode).toBe(409)

@@ -13,12 +13,18 @@ export function registerSetupGate(app: FastifyInstance): void {
   // walk or a history start that is a fact rather than a choice. The client flag beside
   // them tells the connect control whether its button can work yet: pressing it with no
   // household client saved answers wrong_step, which reads as broken rather than as
-  // "not yet", so the screen disables itself instead.
-  app.get('/api/setup/state', async () => ({
-    step: currentStep(app),
-    companionMode: app.haelan.stores.settings.get()?.companionMode ?? false,
-    googleClientConfigured: hasReadableClient(app),
-  }))
+  // "not yet", so the screen disables itself instead. The last one says whether
+  // POST /api/setup/google-client would take a key right now, which on an unfinished server it
+  // always does, so that no screen offers a key the gate below refuses.
+  app.get('/api/setup/state', async () => {
+    const step = currentStep(app)
+    return {
+      step,
+      companionMode: app.haelan.stores.settings.get()?.companionMode ?? false,
+      googleClientConfigured: hasReadableClient(app),
+      googleClientReplaceable: step !== 'done' || takesGoogleClient(app),
+    }
+  })
 
   // Decided on the matched route, not the raw URL: the router decodes percent escapes, so
   // /api/%73etup/google-client reaches the setup handler while its raw string starts with nothing
@@ -69,9 +75,12 @@ export function registerSetupGate(app: FastifyInstance): void {
       // own in-memory slot that rewrites nothing, so refusing it protects nothing and costs the
       // only explanation of the failure. The route keeps its own requireSession.
       if (path === '/api/setup/last-error') return
-      // Named exceptions, and only on the phone path: see opensForCompanion below. They are
-      // what keeps "no Google" a choice rather than a door that only closes.
-      if (opensForCompanion(app, path)) return
+      // Reading the address is open for the same reason: it writes nothing, and the page that
+      // signs somebody in to Google needs it on a finished server too. By method, because the
+      // POST on the same path moves the address.
+      if (path === '/api/setup/address' && request.method === 'GET') return
+      // What keeps "no Google" a choice rather than a door that only closes.
+      if (GOOGLE_CLIENT_ROUTES.has(path) && takesGoogleClient(app)) return
       // `setup_incomplete` as the kind for a refusal that means the opposite, because the kind is
       // the family a client branches on and both 409s here mean the same thing to it: this is a
       // wizard route and the wizard is not where you are. The code carries which of the two it was.
@@ -96,41 +105,34 @@ function currentStep(app: FastifyInstance): SetupStep {
 // Whether pressing connect can work right now. The same guard oauth.ts reads consent
 // through: an unreadable client opens nothing, so it counts as not configured here too
 // rather than as a flag the screen would enable itself on.
-function hasReadableClient(app: FastifyInstance): boolean {
+export function hasReadableClient(app: FastifyInstance): boolean {
   const { credentials } = app.haelan.stores
   return !credentials.isClientUnreadable() && credentials.getClient() !== null
 }
 
+// The key itself, and the two reads its form is built from. Those answer nothing about this
+// server: the scope list is this build's own and the candidates come from the request.
+const GOOGLE_CLIENT_ROUTES = new Set([
+  '/api/setup/google-client', '/api/setup/scopes', '/api/setup/redirect-uris',
+])
+
 /**
- * The wizard routes the phone path still needs after it has finished, and the reason it needs
- * them: closing without Google (POST /api/setup/companion) records companionMode and the completion
- * stamp, which is exactly what makes setupStep answer 'done' - and at 'done' the branch above shuts
- * every /api/setup/ route. POST /api/setup/google-client is the only writer of an OAuth client in
- * the server (oauth.ts), and /oauth/start needs a readable one (it 409s wrong_step without it), so
- * without this the phone choice could never be undone: no client was ever pasted, and pasting one
- * was refused. That is a one-way door, and it was found as one.
+ * Whether a finished server still takes a Google key. POST /api/setup/google-client is the only
+ * writer of one, and /oauth/start needs a key it can read, so with this always false a server that
+ * was finished with only the phone could never add Google.
  *
- * Only on a completed companion instance:
+ * It is shut to protect connections that work: replacing the key under a grant that was given to
+ * the old one breaks it, and the admin doing so would not notice. So it is open in two cases:
  *
- * - the client itself, and only while nobody has connected Google here. That condition is what
- *   keeps the refusal above alive on a mixed instance, where rewriting the client silently
- *   repoints an existing grant and the admin walking this path is the one who would not notice.
- *   listTokenPeople counts revoked rows too - "has anybody ever chosen the Google path" - which is
- *   the reading that matters here, because a revoked grant's way back is reconsent through the
- *   client it was granted against. The two read-only helpers the paste form is built from
- *   (redirect-uris, scopes) ride the same condition: without them the form has no candidates and
- *   no scope list, so the open writer would still be unreachable from any screen. They answer
- *   nothing instance-specific - the scope list is this build's own, the candidates derive from
- *   the request - and both keep their requireSession.
+ * - nobody has connected Google here. listTokenPeople counts revoked rows too, because a revoked
+ *   grant comes back by consenting again to the client it was given to.
+ * - there is no key this server can read: none, or one sealed with an instance.key that a restored
+ *   backup did not bring along. The tokens beside it were sealed with the same lost key, so no
+ *   working connection is left to break.
  *
- * None of these exceptions is an unauthenticated door. Every route keeps its own requireSession,
- * which this hook runs ahead of and does not replace; what opens here is the gate, not the guard.
+ * What opens is the gate, not the guard: each route keeps its own requireSession, and the writer
+ * its requireAdmin.
  */
-function opensForCompanion(app: FastifyInstance, path: string): boolean {
-  const settings = app.haelan.stores.settings.get()
-  if (settings?.companionMode !== true || settings.setupCompletedAtMs === null) return false
-  if (app.haelan.stores.credentials.listTokenPeople().length !== 0) return false
-  return path === '/api/setup/google-client'
-    || path === '/api/setup/scopes'
-    || path === '/api/setup/redirect-uris'
+function takesGoogleClient(app: FastifyInstance): boolean {
+  return !hasReadableClient(app) || app.haelan.stores.credentials.listTokenPeople().length === 0
 }
