@@ -26,9 +26,13 @@ internal val NUTRITION_STRING_IDS: Map<String, Int> = mapOf(
     "nutrition_none_counted" to R.string.nutrition_none_counted,
     "nutrition_all_excluded_one" to R.string.nutrition_all_excluded_one,
     "nutrition_all_excluded_other" to R.string.nutrition_all_excluded_other,
+    "nutrition_nothing_counts" to R.string.nutrition_nothing_counts,
     "nutrition_nothing" to R.string.nutrition_nothing,
     "nutrition_empty" to R.string.nutrition_empty,
     "nutrition_all_drinks_excluded" to R.string.nutrition_all_drinks_excluded,
+    "nutrition_protein" to R.string.nutrition_protein,
+    "nutrition_carbs" to R.string.nutrition_carbs,
+    "nutrition_fat" to R.string.nutrition_fat,
     "nutrition_macros" to R.string.nutrition_macros,
     "nutrition_macros_a_day" to R.string.nutrition_macros_a_day,
     "nutrition_burned_one" to R.string.nutrition_burned_one,
@@ -82,6 +86,11 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
     /** A chart without one day that counts, for a screen reader: its name and its dates. */
     fun spoken(header: PeriodHeader): String = chart.spokenDates(t("nutrition_calories"), listOf(header.from to header.to))
 
+    /** Three measured zeros have no shares, only their grams: "Protein 0 g · Carbs 0 g · Fat 0 g". */
+    fun withoutShares(macros: Macros): String =
+        listOf("nutrition_protein" to macros.protein, "nutrition_carbs" to macros.carbs, "nutrition_fat" to macros.fat)
+            .joinToString(SEPARATOR) { (name, grams) -> t(name) + "\u00a0" + figureText("protein", grams, "grams", 0, words, locale) }
+
     /** What the grams and the percents of the macros are. [logged] is how many days the calories rest on. */
     fun macros(macros: Macros, logged: Int?): String {
         if (macros.days == null) return t("nutrition_macros")
@@ -114,7 +123,7 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
     fun instead(period: NutritionPeriod): String? {
         if (period.calories?.figure?.value != null) return null
         val drinks = period.drinks
-        if (period.log.isEmpty()) return t("nutrition_all_drinks_excluded").takeIf { drinks != null && drinks.figure.value == null }
+        if (period.log.isEmpty()) return null
         val finished = period.log.filterKeys { it != period.header.today }.values
         return when {
             finished.isEmpty() && drinks == null -> t("nutrition_unfinished")
@@ -125,8 +134,13 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
         }
     }
 
-    /** The one sentence of a page without anything on it. */
-    fun nothing(everLogged: Boolean): String = t(if (everLogged) "nutrition_nothing" else "nutrition_empty")
+    /** Why there is no average of the drinks, when every one of them is excluded. */
+    fun drinksInstead(period: NutritionPeriod): String? =
+        if (period.drinks != null && period.drinks.figure.value == null) t("nutrition_all_drinks_excluded") else null
+
+    /** The one sentence of a page without anything on it. [excluded] is for what was logged and does not count. */
+    fun nothing(everLogged: Boolean, excluded: Boolean): String =
+        t(if (excluded) "nutrition_nothing_counts" else if (everLogged) "nutrition_nothing" else "nutrition_empty")
 
     /** "Today", or the day's date: "Sat, Sep 5". */
     fun day(date: String, today: String): String =

@@ -168,6 +168,8 @@ class NutritionPageTest {
         val today = NutritionAnswers.period("nothing-7days") { put("drinksToday", JSONObject("""{"milliliters":null}""")) }
         assertNull(today.drinksToday)
         assertTrue(today.everLogged)
+        assertTrue(today.todayExcluded)
+        assertFalse(week.todayExcluded)
     }
 
     @Test
@@ -193,6 +195,8 @@ class NutritionPageTest {
             getJSONArray("drinks").getJSONObject(0).put("excludedBy", "o2")
         }
         assertTrue(none.meals.isEmpty())
+        assertTrue(none.someExcluded)
+        assertFalse(NutritionAnswers.day("day-thursday").someExcluded)
         assertEquals(0, none.drinks)
     }
 

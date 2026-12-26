@@ -15,7 +15,8 @@
     <string name="nutrition_all_excluded_one">De enige afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde</string>
     <string name="nutrition_all_excluded_other">Elke afgeronde dag met eten is uitgesloten, dus er is geen gemiddelde</string>
     <string name="nutrition_all_drinks_excluded">Al het drinken dat je logde is uitgesloten, dus er is geen gemiddelde</string>
-    <string name="nutrition_nothing">Er is niets gelogd dat meetelt.</string>
+    <string name="nutrition_nothing">Er is niets gelogd.</string>
+    <string name="nutrition_nothing_counts">Er is niets gelogd dat meetelt.</string>
     <string name="nutrition_empty">Nog geen eten of drinken</string>
     <string name="nutrition_protein">Eiwit</string>
     <string name="nutrition_carbs">Koolhydraten</string>

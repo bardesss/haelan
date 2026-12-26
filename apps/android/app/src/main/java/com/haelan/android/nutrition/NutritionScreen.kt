@@ -129,7 +129,7 @@ private fun PageContext.Day(date: String, today: String, tooOld: @Composable () 
     val page = nutritionDayKey(date)
     val words = rememberNutritionWords()
     Figures(page, NutritionDay::parse, tooOld) { state ->
-        PageBody(state.orNothing { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true)) {
+        PageBody(state.orNothing { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true, excluded = state.value?.someExcluded == true)) {
             state.value?.takeUnless { it.isNothing }?.let { DayFigures(it, today, words, this@Day) }
         }
     }
@@ -177,6 +177,9 @@ private fun Said(label: String, sentence: String) {
 private fun MacroCard(macros: Macros, words: NutritionWords, logged: Int?) {
     val series = colorResource(R.color.chart_series)
     val card = colorResource(R.color.surface_card)
+    if (macros.proteinShare + macros.carbsShare + macros.fatShare == 0) return PartCard {
+        Text(words.withoutShares(macros), style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
+    }
     PartCard {
         ZoneBar(
             listOf(
@@ -233,9 +236,9 @@ private fun PageContext.Period(span: Span, end: String, tooOld: @Composable () -
     val page = nutritionKey(span, end)
     val words = rememberNutritionWords()
     Figures(page, NutritionPeriod::parse, tooOld) { state ->
-        fun nothing(period: NutritionPeriod) = period.isNothing && words.instead(period) == null
+        fun nothing(period: NutritionPeriod) = period.isNothing && words.instead(period) == null && words.drinksInstead(period) == null
         val everLogged = state.value?.everLogged ?: true
-        PageBody(state.orNothing(::nothing), refresh(page), zone, nothing = words.nothing(everLogged)) {
+        PageBody(state.orNothing(::nothing), refresh(page), zone, nothing = words.nothing(everLogged, excluded = state.value?.todayExcluded == true)) {
             state.value?.takeUnless(::nothing)?.let { PeriodFigures(it, page, span, words, this@Period) }
         }
     }
@@ -247,6 +250,7 @@ private fun PeriodFigures(period: NutritionPeriod, page: PageKey, span: Span, wo
     val title = stringResource(R.string.more_nutrition)
     Calories(period, words) { open("nutrition") }
     period.macros?.let { MacroCard(it, words, period.calories?.days) }
+    words.drinksInstead(period)?.let { PartCard { Said(stringResource(R.string.nutrition_drinks_a_day), it) } }
     val drinks = period.drinks
     val drunk = drinks?.figure?.value
     val drunkToday = period.drinksToday
@@ -275,7 +279,7 @@ private fun DrinkBars(chart: ChartData) {
     ChartDates(chart.points.map { it.from to it.to })
 }
 
-/** The average with its days, or why there is none over the days there are. Nothing for somebody who only logs drinks. */
+/** The average with its days, or why there is none over the days there are. For somebody who only logs drinks it is the dates of a past period and no card. */
 @Composable
 private fun Calories(period: NutritionPeriod, words: NutritionWords, onOpen: () -> Unit) {
     val label = words.periodLabel(period.header)

@@ -94,8 +94,10 @@ class NutritionWordsTest {
     @Test
     fun `drinks that are all excluded say so`() {
         val excluded = NutritionAnswers.period("drinks-7days") { getJSONObject("drinks").getJSONObject("figure").put("value", JSONObject.NULL) }
-        assertEquals("Every drink you logged is excluded, so there is no average", english.instead(excluded))
-        assertEquals("Al het drinken dat je logde is uitgesloten, dus er is geen gemiddelde", dutch.instead(excluded))
+        assertEquals("Every drink you logged is excluded, so there is no average", english.drinksInstead(excluded))
+        assertEquals("Al het drinken dat je logde is uitgesloten, dus er is geen gemiddelde", dutch.drinksInstead(excluded))
+        assertNull("it is no reason about the calories", english.instead(excluded))
+        assertNull(english.drinksInstead(week))
     }
 
     @Test
@@ -104,6 +106,7 @@ class NutritionWordsTest {
         assertEquals("Grams a day, and share of the calories", english.macros(macros, 5))
         assertEquals("Grams a day, and share of the calories · on 5 of 6 days", english.macros(macros, 6))
         assertEquals("Gram, en aandeel in de calorieën", dutch.macros(saturday.macros!!, null))
+        assertEquals("Protein 0 g · Carbs 0 g · Fat 0 g", english.withoutShares(Macros(0.0, 0.0, 0.0, 0, 0, 0)).plain())
     }
 
     @Test
@@ -151,7 +154,8 @@ class NutritionWordsTest {
 
     @Test
     fun `an empty page tells somebody new from an empty period`() {
-        assertEquals("Nothing logged that counts.", english.nothing(everLogged = true))
-        assertEquals("No food or drinks yet", english.nothing(everLogged = false))
+        assertEquals("Nothing was logged.", english.nothing(everLogged = true, excluded = false))
+        assertEquals("No food or drinks yet", english.nothing(everLogged = false, excluded = false))
+        assertEquals("Nothing logged that counts.", english.nothing(everLogged = true, excluded = true))
     }
 }

@@ -195,6 +195,24 @@ class NutritionTest : ReadTexts() {
     }
 
     @Test
+    fun excludedDrinksSaySoUnderTheirOwnName() {
+        nutrition({ path ->
+            if (path.startsWith("nutrition/period")) JSONObject(answer("drinks-7days")).apply {
+                getJSONObject("drinks").getJSONObject("figure").put("value", JSONObject.NULL)
+            }.toString() else null
+        })
+        await("the reason") { find("Every drink you logged is excluded, so there is no average") }
+        assertNotNull(find("Drinks a day"))
+        assertNull(find("Calories a day"))
+    }
+
+    @Test
+    fun anEmptyWeekOfSomebodyWhoLoggedBeforeIsNotANewStart() {
+        nutrition({ if (it.startsWith("nutrition/period")) answer("nothing-7days").replace("\"lastLogged\":null", "\"lastLogged\":\"2026-08-20\"") else null })
+        await("that the week is empty") { find("Nothing was logged.") }
+    }
+
+    @Test
     fun aWeekWithoutAnAverageSaysWhy() {
         nutrition({ path ->
             if (path.startsWith("nutrition/period")) JSONObject(answer("two-days-7days")).apply {
@@ -228,7 +246,7 @@ class NutritionTest : ReadTexts() {
     fun aDayWithNothingSaysSo() {
         nutrition(::thin)
         press("Day")
-        await("nothing") { find("Nothing logged that counts.") }
+        await("nothing") { find("Nothing was logged.") }
     }
 
     @Test

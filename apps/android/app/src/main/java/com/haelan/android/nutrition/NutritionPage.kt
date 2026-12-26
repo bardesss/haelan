@@ -88,6 +88,8 @@ data class NutritionPeriod(
     val today: Double?,
     /** Whether there was ever food or a drink, as far as this answer tells. */
     val everLogged: Boolean,
+    /** Whether today has drinks, and every one of them is excluded. */
+    val todayExcluded: Boolean,
 ) {
     /** Whether there is no figure at all. The page may still have a reason to give for that. */
     val isNothing get() = calories == null && macros == null && drinks?.figure?.value == null && drinksToday == null
@@ -129,8 +131,9 @@ data class NutritionPeriod(
                 drinksToday = root.part("drinksToday")?.number("milliliters"),
                 log = log.associate { it.getString("localDate") to foodDay(it) },
                 today = log.firstOrNull { it.getString("localDate") == header.today }?.takeIf { foodDay(it) != FoodDay.EXCLUDED }?.number("kcal"),
-                // The last date does not count what is excluded, which the other parts do name.
+                // The last date does not count what is excluded. The other parts do, except for a past day of drinks excluded as a whole.
                 everLogged = log.isNotEmpty() || listOf("lastLogged", "drinks", "drinksToday").any { !root.isNull(it) },
+                todayExcluded = root.part("drinksToday")?.isNull("milliliters") == true,
             )
         }
 
@@ -160,6 +163,8 @@ data class NutritionDay(
     val meals: List<Meal>,
     val drinksMilliliters: Double?,
     val drinks: Int,
+    /** Whether something was logged that is excluded by itself. */
+    val someExcluded: Boolean,
 ) {
     val isNothing get() = state == null && kcal == null && macros == null && meals.isEmpty() && drinksMilliliters == null
 
@@ -168,13 +173,15 @@ data class NutritionDay(
         fun parse(json: String): NutritionDay {
             val root = JSONObject(json)
             fun counted(of: JSONObject) = of.isNull("excludedBy")
+            val meals = root.getJSONArray("meals").objects()
+            val drinks = root.getJSONArray("drinks").objects()
             return NutritionDay(
                 localDate = root.getString("localDate"),
                 state = foodDay(root),
                 kcal = root.number("kcal"),
                 standing = standing(root),
                 macros = root.part("macros")?.let { macros(it.getDouble("protein"), it.getDouble("carbs"), it.getDouble("fat"), it.getJSONObject("shares")) },
-                meals = root.getJSONArray("meals").objects().mapNotNull { meal ->
+                meals = meals.mapNotNull { meal ->
                     val foods = meal.getJSONArray("foods").objects().filter(::counted)
                     if (foods.isEmpty()) return@mapNotNull null
                     Meal(
@@ -183,7 +190,8 @@ data class NutritionDay(
                     )
                 },
                 drinksMilliliters = root.number("drinksMilliliters"),
-                drinks = root.getJSONArray("drinks").objects().count(::counted),
+                drinks = drinks.count(::counted),
+                someExcluded = (drinks + meals.flatMap { it.getJSONArray("foods").objects() }).any { !counted(it) },
             )
         }
     }
