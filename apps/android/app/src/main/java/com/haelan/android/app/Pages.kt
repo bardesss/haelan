@@ -16,6 +16,7 @@ import com.haelan.android.activity.ActivityScreen
 import com.haelan.android.activity.PERIOD
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
+import com.haelan.android.glance.PersonZone
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
@@ -45,7 +46,7 @@ class PageContext(
     val nav: (AppRoute) -> Unit,
     /** Back to the page this one was opened from. */
     val back: () -> Unit,
-    /** The person's own today, as the server last named it; null until it has. */
+    /** The person's own today, as the server last named it; null until it has. Before a page calls a day today it asks [isToday]. */
     val today: String?,
     /** The person's zone, for a clock time. */
     val zone: ZoneId,
@@ -61,7 +62,16 @@ class PageContext(
     val signedOut: () -> Unit,
     /** Today's dashboard, which the frame keeps open for every page. */
     val glance: PageState<Glance> = WAITING,
-)
+) {
+    /** Whether [today] still is: a stored dashboard may be of a day that is over by now, until the server has answered. */
+    val current: Boolean get() = stillToday(glance.fetchedAtMs, System.currentTimeMillis(), zone)
+
+    /** Whether a page may call [day] today. */
+    fun isToday(day: String): Boolean = (today == null || day == today) && current
+}
+
+/** Whether what the server called today at [fetchedAtMs] is today at [nowMs]; so it is while it has not said. */
+internal fun stillToday(fetchedAtMs: Long?, nowMs: Long, zone: ZoneId): Boolean = fetchedAtMs == null || PersonZone.sameDay(fetchedAtMs, nowMs, zone)
 
 /**
  * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored

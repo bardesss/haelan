@@ -104,7 +104,7 @@ fun ActivityScreen(route: AppRoute, context: PageContext) {
         title = stringResource(R.string.frame_tab_activity),
         tab = true,
         onBack = null,
-        onLog = if (context.logAllowed) ({ context.log(anchor.takeIf { span == Span.DAY }) }) else null,
+        onLog = if (context.logAllowed) ({ context.log((anchor ?: today.takeUnless { context.current }).takeIf { span == Span.DAY }) }) else null,
         modifier = Modifier.statusBarsPadding(),
         actions = {
             if (today != null) context.DayPicker(anchor ?: today, today, ::show)
@@ -154,7 +154,8 @@ private fun PageContext.Day(date: String?, tooOld: @Composable () -> Unit) {
             PageBody(glance.orNothing(date), refresh(glancePage), zone, nothing = stringResource(R.string.activity_nothing_day)) {}
         } else {
             val dayPage = PageKey("activity/day/${shown.today}")
-            Figures(dayPage, ActivityDay::parse, tooOld) { day ->
+            // It stands beside the steps of the first answer, so it may never be of an earlier day.
+            Figures(dayPage, ActivityDay::parse, tooOld, older = false) { day ->
                 val both = both(glance, day)
                 PageBody(both, refresh(glancePage, dayPage), zone, nothing = stringResource(R.string.activity_nothing_day)) {
                     both.value?.let { (first, second) -> DayFigures(first, second, this@Day) }
@@ -195,7 +196,7 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
     if (taken != null) {
         val verdict = words.stepsVerdict(glance)
         Tile(
-            words.daySteps(glance), words.figure(steps.metric, taken, steps.unit),
+            words.daySteps(glance, context.isToday(glance.today)), words.figure(steps.metric, taken, steps.unit),
             detail = verdict?.text, judged = verdict?.judged, large = true,
             onOpen = { open(steps.metric) },
             aside = {
@@ -206,7 +207,7 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
         )
     } else {
         // The steps carry the date; without them it stands alone.
-        Text(words.day(glance), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
+        Text(words.day(glance, context.isToday(glance.today)), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
     }
     val active = glance.day.activeMinutes
     val small = listOfNotNull(
@@ -299,7 +300,7 @@ private fun PeriodFigures(period: ActivityPeriod, page: PageKey, span: Span, con
     if (average != null) {
         val verdict = words.verdict(steps)
         Tile(
-            words.periodSteps(period.header), words.figure(steps.metric, average, steps.unit, steps.precision),
+            words.periodSteps(period.header, context.isToday(period.header.to)), words.figure(steps.metric, average, steps.unit, steps.precision),
             detail = verdict?.text, judged = verdict?.judged, large = true,
             onOpen = { open(steps.metric) },
             picture = {

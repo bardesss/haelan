@@ -13,12 +13,14 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,6 +79,7 @@ class ActivityTest : ReadTexts() {
         language: String = "en",
         letters: Float = 1f,
         refusal: String = """{"error":{"code":"not_found"}}""",
+        dashboard: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
         server: (String) -> String? = ::full,
     ) {
         val owner = Owner("http://127.0.0.1:9", "p1")
@@ -95,7 +98,7 @@ class ActivityTest : ReadTexts() {
         opened.clear()
         val context = PageContext(
             loader = loader, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
         show(language, letters) {
@@ -129,6 +132,14 @@ class ActivityTest : ReadTexts() {
         assertEquals(AppRoute.Workout("walk-1"), went())
         press("All figures")
         assertEquals(AppRoute.Web("/activity?range=week&on=$saturday", "Activity"), went())
+    }
+
+    @Test
+    fun aStoredDayThatIsOverIsNotCalledToday() {
+        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
+        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        await("the day by its date") { find("Sun, Sep 6 · Steps") }
+        assertNull(find("Today · Steps"))
     }
 
     @Test
