@@ -1,0 +1,22 @@
+{
+  "body_age_line": "bodyAge.line",
+  "body_age_line_to": "bodyAge.lineTo",
+  "body_age_calendar_age": "bodyAge.hero.calendarAge",
+  "body_age_factors": "bodyAge.factors.label",
+  "body_age_years": "bodyAge.factors.years",
+  "body_age_name_vo2_max": "bodyAge.factors.names.vo2Max",
+  "body_age_name_resting_heart_rate": "bodyAge.factors.names.restingHeartRate",
+  "body_age_name_activity": "bodyAge.factors.names.activity",
+  "body_age_name_bedtime": "bodyAge.factors.names.sleepRegularity",
+  "body_age_name_strength": "bodyAge.factors.names.strength",
+  "body_age_unit_vo2_max": "bodyAge.factors.units.vo2Max",
+  "body_age_unit_resting_heart_rate": "bodyAge.factors.units.restingHeartRate",
+  "body_age_unit_activity": "bodyAge.factors.units.activity",
+  "body_age_unit_bedtime": "bodyAge.factors.units.sleepRegularity",
+  "body_age_unit_strength": "bodyAge.factors.units.strength",
+  "body_age_method": "bodyAge.method.label",
+  "body_age_add_profile": "bodyAge.unavailable.settings",
+  "body_age_no_vo2_max": "bodyAge.unavailable.vo2Max",
+  "body_age_empty_title": "bodyAge.empty.title",
+  "body_age_empty_detail": "bodyAge.empty.detail"
+}
