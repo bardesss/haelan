@@ -155,10 +155,11 @@ export function Health() {
   const weekly = hero.weekly !== null
   const period = thisPeriod(data.period.range, t)
 
-  // A point's panel: its count under the title, then the vitals of that day (or
-  // week), of breathing the rate the day counts, each with that point's own verdict in words and tone. A day opens on the dashboard and takes a note
-  // or an event (a day target: the count is worked out, so there is no reading to exclude); a week has
-  // nowhere to go. A breathing rate that is not its row's has no dot, so the panel itself excludes it.
+  // A point's panel: its count under the title, then the vitals of that day (or week), of breathing the
+  // rate the day counts, each with that point's own verdict in words and tone. A day opens on the
+  // dashboard and takes a note or an event (a day target: the count is worked out, so there is no
+  // reading to exclude); a week has nowhere to go. A breathing rate that is not its row's has no dot, so
+  // the panel itself excludes it.
   const panel = (point: PeriodStripPoint, close: () => void) => {
     const breathing = dayOn.get(point.from)?.breathing
     const rows = data.vitals.flatMap((vital) => {
