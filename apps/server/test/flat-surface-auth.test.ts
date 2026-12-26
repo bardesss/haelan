@@ -94,6 +94,14 @@ const FLAT_ROUTES: readonly FlatRoute[] = [
     why: 'the same wizard window; it reports the last consent failure to whoever is walking the wizard, and the gate lets it through on any finished instance for the member whose consent just failed',
   },
   { route: 'POST /api/setup/companion', auth: 'admin' },
+  { route: 'POST /api/setup/sources', auth: 'admin' },
+  { route: 'POST /api/setup/finish', auth: 'admin' },
+  { route: 'POST /api/setup/address', auth: 'admin' },
+  {
+    route: 'GET /api/setup/address',
+    auth: 'session',
+    why: 'it reports the address the member already typed into their browser, and judges the one they send; it writes nothing',
+  },
 
   {
     route: 'GET /oauth/start',

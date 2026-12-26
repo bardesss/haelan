@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { buildConsentUrl, exchangeAuthorizationCode, probeAccess, setupStep } from '@haelan/core'
-import { redirectUriFor } from '../oauth/redirectUri.ts'
+import { addressFor, consentPathFor, redirectUriFor } from '../oauth/redirectUri.ts'
 import { ConsumedStates, signState, verifyState } from '../oauth/state.ts'
 import { SESSION_COOKIE } from '../auth/cookie.ts'
 import { errorBody } from '../api/envelope.ts'
 
-interface ClientBody { clientId?: unknown, clientSecret?: unknown }
+interface ClientBody { clientId?: unknown, clientSecret?: unknown, baseUrl?: unknown }
 
 export function registerOauth(app: FastifyInstance): void {
   const stores = () => app.haelan.stores
@@ -16,7 +16,7 @@ export function registerOauth(app: FastifyInstance): void {
   const consumed = new ConsumedStates()
 
   app.post<{ Body: ClientBody }>('/api/setup/google-client', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
-    const { clientId, clientSecret } = request.body ?? {}
+    const { clientId, clientSecret, baseUrl } = request.body ?? {}
     if (typeof clientId !== 'string' || typeof clientSecret !== 'string'
       || clientId.trim() === '' || clientSecret.trim() === '') {
       return reply.code(400).send(errorBody('config', 'config', 'clientId and clientSecret are required'))
@@ -25,6 +25,24 @@ export function registerOauth(app: FastifyInstance): void {
       // A cheap check that catches the commonest paste error while the owner is still in the
       // console. It is not validation: only the exchange can validate.
       return reply.code(400).send(errorBody('config', 'config', 'that does not look like a client ID. It ends in .apps.googleusercontent.com'))
+    }
+    // The address the key was made for, when the page sends it: after setup with only the phone the
+    // stored one may be an address Google refuses. Checked before either is written, so a refusal
+    // leaves both as they were.
+    if (baseUrl !== undefined) {
+      if (typeof baseUrl !== 'string') return reply.code(400).send(errorBody('config', 'config', 'baseUrl must be text'))
+      const candidate = addressFor(baseUrl)
+      if (!candidate.registrable) {
+        return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
+      }
+      // Before the choice of sources there is no settings row, and writing the first one here would
+      // skip that step.
+      if (stores().settings.get() === null) {
+        return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${currentStep()} step`))
+      }
+      stores().settings.put({
+        baseUrl: candidate.origin, consentPath: consentPathFor(candidate.origin), nowMs: app.haelan.now(),
+      })
     }
     stores().credentials.putClient({
       clientId: clientId.trim(), clientSecret: clientSecret.trim(), nowMs: app.haelan.now(),

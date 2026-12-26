@@ -3,11 +3,13 @@ import type { FastifyInstance } from 'fastify'
 import { setupStep, CONSENT_PATHS, SCOPES, isKnownTimezone } from '@haelan/core'
 import type { ConsentPath } from '@haelan/core'
 import { setSessionCookie } from '../auth/cookie.ts'
-import { candidateFor, loopbackCandidates, redirectUriFor } from '../oauth/redirectUri.ts'
+import { addressFor, candidateFor, consentPathFor, loopbackCandidates, redirectUriFor } from '../oauth/redirectUri.ts'
 import { errorBody } from '../api/envelope.ts'
 
 interface AccountBody { username?: unknown, password?: unknown, displayName?: unknown, timezone?: unknown }
 interface InstanceUrlBody { baseUrl?: unknown, consentPath?: unknown }
+interface SourcesBody { google?: unknown, phone?: unknown, baseUrl?: unknown }
+interface AddressBody { baseUrl?: unknown }
 
 export function registerSetup(app: FastifyInstance): void {
   const stores = () => app.haelan.stores
@@ -110,6 +112,79 @@ export function registerSetup(app: FastifyInstance): void {
     if (account) stores().people.setCompanionPath(account.personId, true)
     stores().settings.completeCompanionSetup(app.haelan.now())
     return reply.send({ step: step() })
+  })
+
+  const storeAddress = (origin: string): void => {
+    stores().settings.put({ baseUrl: origin, consentPath: consentPathFor(origin), nowMs: app.haelan.now() })
+  }
+
+  // Google, the phone or both, with the address this server was opened at. It can be sent again
+  // for as long as setup is unfinished, so somebody can change their mind. Only Google has a rule
+  // about addresses, so only a choice with Google in it is held to that rule: a phone reaches
+  // http://192.168.1.20:4235 perfectly well. Everything is checked before the first write.
+  app.post<{ Body: SourcesBody }>('/api/setup/sources', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
+    const current = step()
+    if (current !== 'instance-url' && current !== 'google-client' && current !== 'consent') {
+      return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${current} step`))
+    }
+    const { google, phone, baseUrl } = request.body ?? {}
+    if (typeof google !== 'boolean' || typeof phone !== 'boolean' || typeof baseUrl !== 'string') {
+      return reply.code(400).send(errorBody('config', 'config', 'google, phone and baseUrl are required'))
+    }
+    if (!google && !phone) return reply.code(400).send(errorBody('config', 'config', 'choose Google, the phone or both'))
+    const candidate = addressFor(baseUrl)
+    if (candidate.origin === '' || (google && !candidate.registrable)) {
+      return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that is not a usable address'))
+    }
+    const account = request.accountId ? stores().accounts.getById(request.accountId) : null
+    if (!account) return reply.code(401).send(errorBody('unauthorized', 'no_session', 'sign in required'))
+
+    storeAddress(candidate.origin)
+    stores().people.setCompanionPath(account.personId, phone)
+    if (!google) stores().settings.completeCompanionSetup(app.haelan.now())
+    return reply.send({ step: step() })
+  })
+
+  // "Do this later" on the Google page. The key and the choice about the phone stay as they are,
+  // so signing in to Google from Settings afterwards needs nothing twice.
+  app.post('/api/setup/finish', { preHandler: [app.requireSession, app.requireAdmin] }, async (_request, reply) => {
+    const current = step()
+    if (current !== 'google-client' && current !== 'consent') {
+      return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${current} step`))
+    }
+    stores().settings.completeCompanionSetup(app.haelan.now())
+    return reply.send({ step: step() })
+  })
+
+  // Google's rule on addresses is asked here rather than repeated in the browser. An origin that
+  // is missing or unusable is answered with empty strings, because the stored address is worth
+  // reading either way.
+  app.get<{ Querystring: { origin?: unknown } }>('/api/setup/address', { preHandler: [app.requireSession] }, async (request, reply) => {
+    const { origin } = request.query
+    const candidate = addressFor(typeof origin === 'string' ? origin : '')
+    return reply.send({
+      stored: stores().settings.get()?.baseUrl ?? null,
+      origin: candidate.origin,
+      redirectUri: candidate.uri,
+      registrable: candidate.registrable,
+    })
+  })
+
+  // "Use this address instead", while setup is unfinished. A finished server has
+  // PUT /api/settings/instance-url for it.
+  app.post<{ Body: AddressBody }>('/api/setup/address', { preHandler: [app.requireSession, app.requireAdmin] }, async (request, reply) => {
+    const current = step()
+    if (current !== 'google-client' && current !== 'consent') {
+      return reply.code(409).send(errorBody('setup_incomplete', 'wrong_step', `setup is at the ${current} step`))
+    }
+    const { baseUrl } = request.body ?? {}
+    if (typeof baseUrl !== 'string') return reply.code(400).send(errorBody('config', 'config', 'baseUrl is required'))
+    const candidate = addressFor(baseUrl)
+    if (!candidate.registrable) {
+      return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
+    }
+    storeAddress(candidate.origin)
+    return reply.send({ stored: candidate.origin, redirectUri: candidate.uri })
   })
 }
 

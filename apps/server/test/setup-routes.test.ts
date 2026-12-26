@@ -398,3 +398,258 @@ describe('setup routes', () => {
     expect(after.json()).toMatchObject({ code: 'access_denied' })
   })
 })
+
+const LAN = 'http://192.168.1.20:4235'
+const CLIENT = { clientId: 'id.apps.googleusercontent.com', clientSecret: 'secret' }
+
+describe('choosing the sources', () => {
+  interface Owner { cookies: { haelan_session: string }, personId: string }
+
+  async function owner(h: Harness): Promise<Owner> {
+    const created = await createAccount(h)
+    return {
+      cookies: { haelan_session: created.cookies.find((c) => c.name === 'haelan_session')!.value },
+      personId: (created.json() as { personId: string }).personId,
+    }
+  }
+
+  const post = (h: Harness, url: string, cookies: Record<string, string>, payload: Record<string, unknown> = {}) =>
+    h.app.inject({ method: 'POST', url, headers, cookies, payload })
+  const choose = (h: Harness, who: Owner, payload: Record<string, unknown>) =>
+    post(h, '/api/setup/sources', who.cookies, payload)
+  const address = (h: Harness, cookies: Record<string, string>, origin: string) => h.app.inject({
+    method: 'GET', url: `/api/setup/address?origin=${encodeURIComponent(origin)}`, headers, cookies,
+  })
+  const settingsOf = (h: Harness) => h.app.haelan.stores.settings.get()
+  const usesPhone = (h: Harness, who: Owner) => h.app.haelan.stores.people.get(who.personId)?.companionPath
+
+  // Accounts that are not admins, made through the stores because the members route is shut until
+  // setup is finished.
+  async function memberOf(h: Harness): Promise<Record<string, string>> {
+    h.app.haelan.stores.people.create({ id: 'p2', displayName: 'Wilma', timezone: 'Europe/Amsterdam', nowMs: h.clock.nowMs })
+    await h.app.haelan.stores.accounts.create({
+      id: 'a-p2', personId: 'p2', username: 'wilma', password: 'a good long password', isAdmin: false, nowMs: h.clock.nowMs,
+    })
+    return { haelan_session: await h.app.inject({
+      method: 'POST', url: '/api/auth/login', headers, payload: { username: 'wilma', password: 'a good long password' },
+    }).then((r) => r.cookies.find((c) => c.name === 'haelan_session')!.value) }
+  }
+
+  it('finishes with only the phone from an address on the home network', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const response = await choose(harness, who, { google: false, phone: true, baseUrl: LAN })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ step: 'done' })
+    expect(settingsOf(harness)).toMatchObject({ baseUrl: LAN, consentPath: 'proxy', companionMode: true })
+    expect(usesPhone(harness, who)).toBe(true)
+  })
+
+  it('refuses Google from an address on the home network, and writes nothing', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const response = await choose(harness, who, { google: true, phone: true, baseUrl: LAN })
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error.message).toContain('raw IP addresses')
+    expect(settingsOf(harness)).toBeNull()
+    expect(usesPhone(harness, who)).toBe(false)
+  })
+
+  it('goes on to the Google key with both picked', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const response = await choose(harness, who, { google: true, phone: true, baseUrl: 'http://localhost:4235' })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ step: 'google-client' })
+    expect(settingsOf(harness)).toMatchObject({ baseUrl: 'http://localhost:4235', consentPath: 'localhost', companionMode: false })
+    expect(usesPhone(harness, who)).toBe(true)
+  })
+
+  it('leaves the phone out with only Google picked', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const response = await choose(harness, who, { google: true, phone: false, baseUrl: 'https://box.tail1234.ts.net' })
+    expect(response.json()).toEqual({ step: 'google-client' })
+    expect(settingsOf(harness)?.consentPath).toBe('tailscale')
+    expect(usesPhone(harness, who)).toBe(false)
+  })
+
+  it('refuses neither, and anything that is not a yes or a no', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    for (const picks of [{ google: false, phone: false }, { phone: true }, { google: true }, { google: 'false', phone: true }]) {
+      const response = await choose(harness, who, { ...picks, baseUrl: 'http://localhost:4235' })
+      expect(response.statusCode, JSON.stringify(picks)).toBe(400)
+    }
+    expect(settingsOf(harness)).toBeNull()
+  })
+
+  it('takes another choice for as long as Google is not connected', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const baseUrl = 'http://localhost:4235'
+    await choose(harness, who, { google: true, phone: true, baseUrl })
+    const changed = await choose(harness, who, { google: true, phone: false, baseUrl })
+    expect(changed.statusCode).toBe(200)
+    expect(usesPhone(harness, who)).toBe(false)
+
+    await post(harness, '/api/setup/google-client', who.cookies, CLIENT)
+    const atConsent = await choose(harness, who, { google: true, phone: true, baseUrl })
+    expect(atConsent.statusCode).toBe(200)
+    expect(atConsent.json()).toEqual({ step: 'consent' })
+    expect(usesPhone(harness, who)).toBe(true)
+
+    // And back to the phone alone, which finishes from here too.
+    const phoneOnly = await choose(harness, who, { google: false, phone: true, baseUrl })
+    expect(phoneOnly.json()).toEqual({ step: 'done' })
+  })
+
+  it('stores a bare host as https', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    expect((await choose(harness, who, { google: true, phone: false, baseUrl: 'haelan.example.com:8443' })).statusCode).toBe(200)
+    expect(settingsOf(harness)).toMatchObject({ baseUrl: 'https://haelan.example.com:8443', consentPath: 'proxy' })
+  })
+
+  it('refuses an address that is no web address, whatever was picked, and writes nothing', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const bad = ['ftp://haelan.example.com', 'ftp:/haelan.example.com', 'mailto:robin@haelan.example.com', '', '   ', 'not a url at all', undefined, 7]
+    for (const google of [true, false]) {
+      for (const baseUrl of bad) {
+        const response = await choose(harness, who, { google, phone: true, baseUrl })
+        expect(response.statusCode, `${google} ${String(baseUrl)}`).toBe(400)
+        expect(response.json().error.kind).toBe('config')
+      }
+    }
+    expect(settingsOf(harness)).toBeNull()
+    expect(usesPhone(harness, who)).toBe(false)
+  })
+
+  it('changes nothing about an earlier choice when a later one is refused', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    await choose(harness, who, { google: true, phone: true, baseUrl: 'https://haelan.example.com' })
+    expect((await choose(harness, who, { google: true, phone: false, baseUrl: LAN })).statusCode).toBe(400)
+    expect((await choose(harness, who, { google: false, phone: true, baseUrl: 'ftp://x' })).statusCode).toBe(400)
+    expect(settingsOf(harness)).toMatchObject({ baseUrl: 'https://haelan.example.com', companionMode: false })
+    expect(usesPhone(harness, who)).toBe(true)
+  })
+
+  it('refuses a member and a caller without a session', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    await choose(harness, who, { google: true, phone: true, baseUrl: 'http://localhost:4235' })
+    const member = await memberOf(harness)
+    const writes = [
+      { url: '/api/setup/sources', payload: { google: false, phone: true, baseUrl: LAN } },
+      { url: '/api/setup/finish', payload: {} },
+      { url: '/api/setup/address', payload: { baseUrl: 'https://haelan.example.com' } },
+    ]
+    for (const { url, payload } of writes) {
+      expect((await post(harness, url, member, payload)).statusCode, `member ${url}`).toBe(403)
+      expect((await post(harness, url, {}, payload)).statusCode, `nobody ${url}`).toBe(401)
+    }
+    expect((await address(harness, {}, LAN)).statusCode).toBe(401)
+    expect((await address(harness, member, LAN)).statusCode).toBe(200)
+    expect(settingsOf(harness)).toMatchObject({ baseUrl: 'http://localhost:4235', companionMode: false })
+  })
+
+  it('finishes without signing in to Google, keeping the key and the choice about the phone', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    await choose(harness, who, { google: true, phone: false, baseUrl: 'http://localhost:4235' })
+    await post(harness, '/api/setup/google-client', who.cookies, CLIENT)
+    const response = await post(harness, '/api/setup/finish', who.cookies)
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ step: 'done' })
+    expect(harness.app.haelan.stores.credentials.getClient()).toEqual(CLIENT)
+    expect(usesPhone(harness, who)).toBe(false)
+  })
+
+  it('finishes before there is a key too, and not before there is a choice', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const early = await post(harness, '/api/setup/finish', who.cookies)
+    expect(early.statusCode).toBe(409)
+    expect(early.json()).toMatchObject({ error: { kind: 'setup_incomplete', code: 'wrong_step' } })
+    await choose(harness, who, { google: true, phone: true, baseUrl: 'http://localhost:4235' })
+    expect((await post(harness, '/api/setup/finish', who.cookies)).json()).toEqual({ step: 'done' })
+    expect(usesPhone(harness, who)).toBe(true)
+  })
+
+  it('says which address is stored and whether Google takes another', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    expect((await address(harness, who.cookies, LAN)).json()).toEqual({
+      stored: null, origin: LAN, redirectUri: `${LAN}/oauth/callback`, registrable: false,
+    })
+    await choose(harness, who, { google: true, phone: true, baseUrl: 'https://haelan.example.com' })
+    expect((await address(harness, who.cookies, 'http://127.0.0.1:4392')).json()).toEqual({
+      stored: 'https://haelan.example.com',
+      origin: 'http://127.0.0.1:4392',
+      redirectUri: 'http://127.0.0.1:4392/oauth/callback',
+      registrable: true,
+    })
+  })
+
+  it('answers the address route without a usable origin', async () => {
+    harness = await withServer()
+    const { cookies } = await owner(harness)
+    for (const query of ['', '?origin=', '?origin=ftp://haelan.example.com', '?origin=https://a.example.com&origin=https://b.example.com']) {
+      const response = await harness.app.inject({ method: 'GET', url: `/api/setup/address${query}`, headers, cookies })
+      expect(response.statusCode, query).toBe(200)
+      expect(response.json(), query).toEqual({ stored: null, origin: '', redirectUri: '', registrable: false })
+    }
+  })
+
+  it('moves the address during setup, and only to one Google takes', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const early = await post(harness, '/api/setup/address', who.cookies, { baseUrl: 'https://haelan.example.com' })
+    expect(early.statusCode).toBe(409)
+    expect(settingsOf(harness)).toBeNull()
+
+    await choose(harness, who, { google: true, phone: true, baseUrl: 'http://localhost:4235' })
+    await post(harness, '/api/setup/google-client', who.cookies, CLIENT)
+    const moved = await post(harness, '/api/setup/address', who.cookies, { baseUrl: 'https://haelan.example.com' })
+    expect(moved.statusCode).toBe(200)
+    expect(moved.json()).toEqual({
+      stored: 'https://haelan.example.com', redirectUri: 'https://haelan.example.com/oauth/callback',
+    })
+    for (const baseUrl of ['http://192.168.1.20', 'ftp://haelan.example.com', '', undefined]) {
+      expect((await post(harness, '/api/setup/address', who.cookies, { baseUrl })).statusCode, String(baseUrl)).toBe(400)
+    }
+    expect(settingsOf(harness)).toMatchObject({ baseUrl: 'https://haelan.example.com', consentPath: 'proxy' })
+  })
+
+  it('stores the address together with the key, or neither', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    await choose(harness, who, { google: true, phone: true, baseUrl: 'http://localhost:4235' })
+    for (const baseUrl of [LAN, '', null, 7]) {
+      const refused = await post(harness, '/api/setup/google-client', who.cookies, { ...CLIENT, baseUrl })
+      expect(refused.statusCode, String(baseUrl)).toBe(400)
+    }
+    // A key that is refused leaves the address alone as well.
+    const badKey = await post(harness, '/api/setup/google-client', who.cookies, { clientId: 'x', clientSecret: 'y', baseUrl: 'https://haelan.example.com' })
+    expect(badKey.statusCode).toBe(400)
+    expect(harness.app.haelan.stores.credentials.getClient()).toBeNull()
+    expect(settingsOf(harness)?.baseUrl).toBe('http://localhost:4235')
+
+    const saved = await post(harness, '/api/setup/google-client', who.cookies, { ...CLIENT, baseUrl: 'https://box.tail1234.ts.net' })
+    expect(saved.json()).toEqual({ step: 'consent' })
+    expect(harness.app.haelan.stores.credentials.getClient()).toEqual(CLIENT)
+    expect(settingsOf(harness)).toMatchObject({ baseUrl: 'https://box.tail1234.ts.net', consentPath: 'tailscale' })
+  })
+
+  it('does not let a key with an address skip the choice', async () => {
+    harness = await withServer()
+    const who = await owner(harness)
+    const response = await post(harness, '/api/setup/google-client', who.cookies, { ...CLIENT, baseUrl: 'http://localhost:4235' })
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toMatchObject({ error: { code: 'wrong_step' } })
+    expect(settingsOf(harness)).toBeNull()
+    expect(harness.app.haelan.stores.credentials.getClient()).toBeNull()
+  })
+})

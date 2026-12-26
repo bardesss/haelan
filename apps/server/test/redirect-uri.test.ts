@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { loopbackCandidates, candidateFor, redirectUriFor } from '../src/oauth/redirectUri.ts'
+import { loopbackCandidates, addressFor, candidateFor, consentPathFor, redirectUriFor } from '../src/oauth/redirectUri.ts'
 
 describe('redirect URI candidates', () => {
   it('offers both loopback forms, complete and carrying the running port', () => {
@@ -50,5 +50,30 @@ describe('redirect URI candidates', () => {
   it('derives the callback from a stored base URL without doubling the slash', () => {
     expect(redirectUriFor('http://localhost:4235')).toBe('http://localhost:4235/oauth/callback')
     expect(redirectUriFor('http://localhost:4235/')).toBe('http://localhost:4235/oauth/callback')
+  })
+})
+
+describe('the consent path of an address', () => {
+  it('follows from the host alone', () => {
+    for (const origin of ['http://localhost:4235', 'http://127.0.0.1:4392', 'http://[::1]:4235']) {
+      expect(consentPathFor(origin), origin).toBe('localhost')
+    }
+    expect(consentPathFor('https://box.tail1234.ts.net')).toBe('tailscale')
+    for (const origin of ['https://haelan.example.com', 'http://192.168.1.20:4235', 'https://ts.net.example.com', 'https://localhost.example.com']) {
+      expect(consentPathFor(origin), origin).toBe('proxy')
+    }
+  })
+})
+
+describe('an address somebody typed or sent', () => {
+  it('has no origin when it names another scheme, and says so', () => {
+    for (const input of ['ftp://haelan.example.com', 'ftp:/haelan.example.com', 'mailto:robin@haelan.example.com', 'javascript:alert(1)']) {
+      expect(addressFor(input), input).toMatchObject({ origin: '', uri: '', registrable: false, reason: expect.stringContaining('http') })
+    }
+  })
+
+  it('still reads a host with a port as a host', () => {
+    expect(addressFor('homelab.example.com:8443').origin).toBe('https://homelab.example.com:8443')
+    expect(addressFor('HTTP://localhost:4235/').origin).toBe('http://localhost:4235')
   })
 })
