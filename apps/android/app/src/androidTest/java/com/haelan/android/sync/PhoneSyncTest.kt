@@ -151,11 +151,10 @@ class PhoneSyncTest : ReadTexts() {
     /** At the letters most people have, a page is about one screen: 1.3 of them at most, on a phone 892 dp tall. */
     @Test
     fun aPageIsAboutOneScreen() {
-        val screen = instrumentation.targetContext.resources.displayMetrics.heightPixels
         for (route in listOf(AppRoute.PhoneSync, AppRoute.WhatToSync)) {
             page(route, full)
             await("the page") { find("What to sync") }
-            val tall = dp(screen) + dp(toScroll().toInt())
+            val tall = wholeHeight()
             assertTrue("$route is $tall dp tall", tall <= 1.3f * 892)
             instrumentation.runOnMainSync { activity?.finish() }
             instrumentation.waitForIdleSync()

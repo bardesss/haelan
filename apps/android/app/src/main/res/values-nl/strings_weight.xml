@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weight_smoothed">Afgevlakt gewicht</string>
+    <string name="weight_none">Geen wegingen {{period}}</string>
+    <string name="weight_as_of">per {{date}}</string>
+    <string name="weight_since">sinds {{date}}</string>
+    <string name="weight_moved_up">{{amount}} omhoog</string>
+    <string name="weight_moved_down">{{amount}} omlaag</string>
+    <string name="weight_change_up">Gaat omhoog: {{change}} {{when}}</string>
+    <string name="weight_change_down">Gaat omlaag: {{change}} {{when}}</string>
+    <string name="weight_change_steady">Stabiel {{when}}</string>
+    <string name="weight_change_steady_by">Stabiel {{when}}: {{change}}</string>
+    <string name="weight_change_few_readings">Te weinig wegingen {{when}} voor een richting</string>
+    <string name="weight_change_few_surprises">{{change}}. Nog te weinig wegingen om te zeggen of dit een echte verandering is</string>
+    <string name="weight_change_few_surprises_since">{{change}} {{when}}. Nog te weinig wegingen om te zeggen of dit een echte verandering is</string>
+    <string name="weight_change_few_surprises_flat">Nog te weinig wegingen om te zeggen of er iets verandert</string>
+    <string name="weight_body_fat">Vet</string>
+    <string name="weight_rest">De rest</string>
+    <string name="weight_lean">Vetvrije massa</string>
+    <string name="weight_water">Lichaamswater</string>
+    <string name="weight_bone">Botmassa</string>
+    <string name="weight_weigh_ins">Wegingen</string>
+    <string name="weight_all_years">elk punt: het gemiddelde van een maand</string>
+    <string name="weight_empty_title">Nog geen gewicht</string>
+    <string name="weight_empty_detail">Deze pagina vult zich zodra een weegschaal, Google Health of de telefoon-app je gewicht of vetpercentage doorgeeft.</string>
+
+    <string name="weight_span_all">Alles</string>
+    <string name="weight_in_30_days">in 30 dagen</string>
+    <string name="weight_in_90_days">in 90 dagen</string>
+    <string name="weight_in_12_months">in 12 maanden</string>
+    <string name="weight_going_up">Gaat omhoog</string>
+    <string name="weight_going_down">Gaat omlaag</string>
+    <string name="weight_steady">Stabiel</string>
+    <string name="weight_last">Laatste weging</string>
+</resources>

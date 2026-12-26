@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What only the app's dashboard says; its other words are the website's (shared-words/dashboard.json). -->
+    <string name="dashboard_range_today">{{low}} – {{high}} vandaag</string>
+    <string name="dashboard_this_week">{{value}} deze week</string>
+    <string name="dashboard_that_week">{{value}} die week</string>
+    <string name="dashboard_younger">{{years}} jaar jonger</string>
+    <string name="dashboard_older">{{years}} jaar ouder</string>
+    <string name="dashboard_same_age">Gelijk aan je kalenderleeftijd</string>
+    <string name="dashboard_more">+{{count}}</string>
+</resources>

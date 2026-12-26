@@ -28,10 +28,7 @@ import com.haelan.android.R
 import com.haelan.android.SessionStore
 import com.haelan.android.SyncSchedule
 import com.haelan.android.appVersion
-import com.haelan.android.glance.GlanceUiState
-import com.haelan.android.glance.GlanceViewModel
-import com.haelan.android.glance.ui.CardText
-import com.haelan.android.glance.ui.GlanceScreen
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.ui.LogSheet
 import com.haelan.android.glance.ui.ResourceStrings
 import com.haelan.android.glance.ui.rememberCardText
@@ -51,7 +48,7 @@ import java.time.ZoneId
  * The app: the five tabs and every page under them, in one screen. Without a stored session there
  * is nobody to show anything to, and it goes on to sign-in.
  *
- * What the pages show lives in [GlanceViewModel] and [FrameModel], which outlive a rotation; where
+ * What the pages share lives in [FrameModel], which outlives a rotation; where
  * the person is lives here, as text Android keeps when it ends the process.
  */
 class AppActivity : ComponentActivity() {
@@ -75,7 +72,6 @@ class AppActivity : ComponentActivity() {
     /** How often each tab was started afresh by pressing it again. */
     private var visits by mutableStateOf(emptyMap<AppTab, Int>())
 
-    private lateinit var glance: GlanceViewModel
     private lateinit var frame: FrameModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,22 +100,18 @@ class AppActivity : ComponentActivity() {
         // every start here, since the app opens without passing sign-in; a repeat updates the same work.
         SyncSchedule.enqueue(this)
 
-        // The factories run only the first time: a rotation hands back the models already built.
-        glance = ViewModelProvider(this, GlanceViewModel.factory(application, signedIn))[GlanceViewModel::class.java]
+        // The factory runs only the first time: a rotation hands back the model already built.
         frame = ViewModelProvider(this, FrameModel.factory(application, signedIn))[FrameModel::class.java]
 
         // The 401 waits in a conflated channel until the screen is started, so an expiry met while
         // another app is on top is acted on when this one comes back, not from behind.
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { glance.signedOut.collect { sessionExpired() } }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { frame.signedOut.collect { sessionExpired() } }
         }
         // Back from Health Connect, from another app, or from the phone asleep: ask again.
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    glance.resumed()
-                    frame.resumed()
-                }
+                if (event == Lifecycle.Event.ON_RESUME) frame.resumed()
             },
         )
 
@@ -138,7 +130,7 @@ class AppActivity : ComponentActivity() {
      * than stacking a second. Every path that changes who is signed in clears the task first, so
      * the person here is normally the one already shown.
      *
-     * A different person or server gets a fresh app: this one finishes, taking its models with it.
+     * A different person or server gets a fresh app: this one finishes, taking its model with it.
      * The same person with a new cookie keeps the screen and moves the reads to the new session, so
      * no read goes on sending a cookie the instance has already let go.
      */
@@ -157,7 +149,6 @@ class AppActivity : ComponentActivity() {
 
     private fun use(current: SessionStore.Session) {
         session = current
-        glance.useCookie(current.cookie)
         frame.useCookie(current.cookie)
     }
 
@@ -193,10 +184,7 @@ class AppActivity : ComponentActivity() {
     private fun press(tab: AppTab) {
         if (!stillSignedIn()) return
         // Pressed at its own page, a tab starts over: at the top, and a website page at its first address.
-        if (tab == nav.tab && !nav.isDeep) {
-            visits = visits.startedAgain(tab)
-            if (tab == AppTab.DASHBOARD) glance.showToday()
-        }
+        if (tab == nav.tab && !nav.isDeep) visits = visits.startedAgain(tab)
         nav = nav.press(tab)
         frame.readSync()
         refreshMore()
@@ -221,17 +209,17 @@ class AppActivity : ComponentActivity() {
     @Composable
     private fun App() {
         val current = session ?: return
-        val state by glance.state.collectAsStateWithLifecycle()
-        val zone by glance.zone.collectAsStateWithLifecycle()
-        val logSheet by glance.logSheet.collectAsStateWithLifecycle()
+        val glance by frame.glance.collectAsStateWithLifecycle()
+        val zone by frame.zone.collectAsStateWithLifecycle()
+        val logSheet by frame.logSheet.collectAsStateWithLifecycle()
         val sync by frame.sync.collectAsStateWithLifecycle()
         val sources by frame.sources.collectAsStateWithLifecycle()
         val person by frame.person.collectAsStateWithLifecycle()
         val loader by frame.loader.collectAsStateWithLifecycle()
         val more by frame.more.collectAsStateWithLifecycle()
-        if (more?.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { sessionExpired() }
-        // Read so a midnight tick recomposes: the +, the greeting and today go with the day.
-        val tick by glance.now.collectAsStateWithLifecycle()
+        if (glance.problem == PageState.Problem.SignedOut || more?.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { sessionExpired() }
+        // Read so a midnight tick recomposes: what More says of today goes with the day.
+        val tick by frame.now.collectAsStateWithLifecycle()
         val nowMs = maxOf(tick, System.currentTimeMillis())
         val text = rememberCardText(zone)
         val resources = LocalResources.current
@@ -239,14 +227,13 @@ class AppActivity : ComponentActivity() {
 
         // Only for the first time there is nothing to show at all, and never again after that.
         var opened by rememberSaveable { mutableStateOf(false) }
-        if (!opened && isOpening(nav, state)) return OpeningScreen()
+        if (!opened && isOpening(nav, glance)) return OpeningScreen()
         opened = true
 
         BackHandler(enabled = nav.back() != null, onBack = ::back)
         Box {
             AppFrame(nav, visits, moreWords.wrong(sources, sync), ::press) { route ->
                 when (route) {
-                    AppRoute.Tab(AppTab.DASHBOARD) -> Dashboard(state, text, nowMs)
                     AppRoute.Tab(AppTab.MORE) -> MoreScreen(
                         MoreUi(
                             page = more?.value,
@@ -271,13 +258,14 @@ class AppActivity : ComponentActivity() {
                                     loader = loader,
                                     nav = ::open,
                                     back = ::back,
-                                    today = state.today,
+                                    today = glance.value?.today,
                                     zone = zone,
                                     locale = text.locale,
                                     logAllowed = person.quickLog,
-                                    log = glance::openLogOn,
+                                    log = frame::openLog,
                                     website = { Website(route, current) },
                                     signedOut = ::sessionExpired,
+                                    glance = glance,
                                 ),
                             )
                         } else {
@@ -286,8 +274,7 @@ class AppActivity : ComponentActivity() {
                     }
                 }
             }
-            // The dashboard draws the sheet itself; every other page opens the same one through here.
-            if (nav.current != AppRoute.Tab(AppTab.DASHBOARD)) logSheet?.let { LogSheet(it, text, glance.logActions) }
+            logSheet?.let { LogSheet(it, text, frame.logActions) }
         }
     }
 
@@ -302,33 +289,10 @@ class AppActivity : ComponentActivity() {
             onSignedOut = ::sessionExpired,
         )
     }
-
-    @Composable
-    private fun Dashboard(state: GlanceUiState, text: CardText, nowMs: Long) {
-        val calendar by glance.calendar.collectAsStateWithLifecycle()
-        val logSheet by glance.logSheet.collectAsStateWithLifecycle()
-        GlanceScreen(
-            state = state,
-            text = text,
-            nowMs = nowMs,
-            onOpenSync = { press(AppTab.MORE) },
-            onOpenDay = glance::open,
-            onOpenPage = { path, title -> open(routeOf(path, title)) },
-            calendar = calendar,
-            onToday = glance::showToday,
-            onRefresh = glance::refresh,
-            onOpenCalendar = glance::openCalendar,
-            onShowMonth = glance::showMonth,
-            onCloseCalendar = glance::closeCalendar,
-            logSheet = logSheet,
-            logActions = glance.logActions,
-            onOpenLog = glance::openLog,
-        )
-    }
 }
 
 private fun dayOf(atMs: Long, zone: ZoneId): String = Instant.ofEpochMilli(atMs).atZone(zone).toLocalDate().toString()
 
 /** Whether the first thing the app would show is a dashboard it has nothing for yet. */
-internal fun isOpening(nav: AppNav, state: GlanceUiState): Boolean =
-    nav == AppNav.start() && state.glance == null && state.loading
+internal fun isOpening(nav: AppNav, glance: PageState<Glance>): Boolean =
+    nav == AppNav.start() && glance.value == null && glance.loading

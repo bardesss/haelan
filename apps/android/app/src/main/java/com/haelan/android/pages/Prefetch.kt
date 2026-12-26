@@ -6,13 +6,14 @@ package com.haelan.android.pages
  */
 class Prefetch(private val loader: PageLoader) {
 
-    /** Reads [keys] in order, and stops where going on is no use: no connection, or no session. */
-    suspend fun run(keys: List<PageKey>) {
+    /** Reads [keys] in order. False when it stopped because going on was no use: no connection, or no session. */
+    suspend fun run(keys: List<PageKey>): Boolean {
         for (key in keys) {
             when (loader.read(key)) {
-                null, is PageRead.Unreachable, PageRead.Unauthorised -> return
+                null, is PageRead.Unreachable, PageRead.Unauthorised -> return false
                 else -> Unit
             }
         }
+        return true
     }
 }

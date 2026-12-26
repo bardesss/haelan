@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Before the dashboard: signing in, connecting the phone, the first sync. What the website says
+         too is in its words; shared-words/start.json lists those. -->
+    <string name="start_tagline">Your health data, on your own server</string>
+    <string name="start_server">Server address</string>
+    <string name="start_server_hint" translatable="false">http://192.168.1.10:4235</string>
+    <string name="start_username">Username</string>
+    <string name="start_password">Password</string>
+    <string name="start_submit">Sign in</string>
+    <string name="start_working">Signing in</string>
+    <string name="start_expired">Your session ended. Sign in again to go on where you were.</string>
+    <string name="start_failed">That username and password do not match. After 10 wrong tries, wait 15 minutes.</string>
+    <string name="start_unreachable">haelan did not answer. Check that the server is on, then try again.</string>
+    <string name="start_broken">Something went wrong on the server. Try again in a moment.</string>
+    <string name="start_forgot">Forgot your password? Whoever runs this server can set a new one.</string>
+    <string name="start_forgot_link">Is that you?</string>
+    <string name="start_fill_in">Fill in your username and password.</string>
+    <string name="start_server_invalid">That is not a server address. It looks like http://192.168.1.10:4235.</string>
+    <string name="start_unencrypted">Secure storage is unavailable on this device, so settings are kept unencrypted.</string>
+    <string name="start_connect_title">Connect your phone</string>
+    <string name="start_connect_body">Hælan only reads, and sends it to your own server.</string>
+    <string name="start_connect_activity">Steps, workouts, sleep</string>
+    <string name="start_connect_body_group">Weight, body fat, food</string>
+    <string name="start_connect_heart">Heart rate, HRV, oxygen</string>
+    <string name="start_connect_allow">Allow in Health Connect</string>
+    <string name="start_connect_later">Later</string>
+    <string name="start_connect_refused">Health Connect allows nothing yet. Allow it in Health Connect\'s own settings, or choose Later.</string>
+    <string name="start_sync_title">Getting your data</string>
+    <string name="start_sync_body">The last 30 days, one time only</string>
+    <string name="start_sync_done_title">Your data is in</string>
+    <string name="start_sync_done_body">From now on it follows by itself.</string>
+    <string name="start_sync_not_all_title">Not everything came along</string>
+    <string name="start_sync_not_all_body">Phone sync, under More, shows what is missing.</string>
+    <string name="start_sync_waiting">waiting</string>
+    <string name="start_sync_done">done</string>
+    <string name="start_sync_not_all">not everything</string>
+    <string name="start_dashboard">Go to the dashboard</string>
+</resources>

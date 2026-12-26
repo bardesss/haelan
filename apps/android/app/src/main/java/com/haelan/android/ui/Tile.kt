@@ -106,7 +106,7 @@ fun Figure(
 
 /**
  * A card about one figure. [picture] stands under it, [aside] beside it, or under it when the
- * letters leave no room. Neither may be built on BoxWithConstraints or a lazy list: [Tiles] asks a
+ * letters leave no room; an [aside] that draws nothing takes no room. Neither may be built on BoxWithConstraints or a lazy list: [Tiles] asks a
  * tile how tall it wants to be, and those cannot answer.
  */
 @Composable
@@ -151,7 +151,7 @@ private class BesideOrUnderPolicy(private val gap: Dp) : MeasurePolicy {
         measurables.maxOf { it.minIntrinsicWidth(height) }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-        measurables.sumOf { it.maxIntrinsicWidth(height) } + gap.roundToPx()
+        measurables.sumOf { it.maxIntrinsicWidth(height) } + gap.roundToPx() * (measurables.size - 1)
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
         tall(measurables, width) { minIntrinsicHeight(it) }
@@ -160,7 +160,8 @@ private class BesideOrUnderPolicy(private val gap: Dp) : MeasurePolicy {
         tall(measurables, width) { maxIntrinsicHeight(it) }
 
     private fun IntrinsicMeasureScope.tall(measurables: List<IntrinsicMeasurable>, width: Int, height: IntrinsicMeasurable.(Int) -> Int): Int {
-        val (first, second) = measurables
+        val first = measurables.first()
+        val second = measurables.getOrNull(1) ?: return first.height(width)
         val space = gap.roundToPx()
         val asideWidth = second.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
         val endless = width == Constraints.Infinity
@@ -170,8 +171,10 @@ private class BesideOrUnderPolicy(private val gap: Dp) : MeasurePolicy {
     }
 
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        val (first, second) = measurables
+        val first = measurables.first()
         val width = constraints.maxWidth
+        val second = measurables.getOrNull(1)
+            ?: return first.measure(Constraints(maxWidth = width)).let { layout(width, it.height) { it.placeRelative(0, 0) } }
         val space = gap.roundToPx()
         val asideWidth = second.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
         val beside = first.maxIntrinsicWidth(Constraints.Infinity) + space + asideWidth <= width

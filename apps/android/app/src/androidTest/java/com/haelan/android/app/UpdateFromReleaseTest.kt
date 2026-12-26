@@ -10,6 +10,7 @@ import com.haelan.android.FakeInstance
 import com.haelan.android.KeystoreWrap
 import com.haelan.android.SealedPreferences
 import com.haelan.android.SessionStore
+import com.haelan.android.SignInActivity
 import com.haelan.android.glance.SealedFileStorage
 import com.haelan.android.glance.ui.DrawnScreen
 import org.json.JSONObject
@@ -97,16 +98,20 @@ class UpdateFromReleaseTest : DrawnScreen() {
     }
 
     private fun said(text: String): AccessibilityNodeInfo? =
-        nodes().firstOrNull { text in "${it.text} ${it.contentDescription}" }
+        // A figure keeps its parts together on a line, which reads the same as a space.
+        nodes().firstOrNull { text in "${it.text} ${it.contentDescription}".replace('\u00a0', ' ') }
 
     @Test
     fun somebodySignedInKeepsEverything() {
         phoneSettings("en", 1f)
         oldPhone()
+        // Sign-in, connecting the phone and the first sync are all in this one.
+        val start = instrumentation.addMonitor(SignInActivity::class.java.name, null, false)
         open()
         // The night of the stored dashboard, with no server to have asked for it.
         await("the stored dashboard") { said("7h 00m") }
         picture("update-dashboard")
+        assertEquals("the screens of a first time", 0, start.hits)
 
         val now = SessionStore.prefs(context).all
         assertEquals(kept, kept.keys.associateWith { now[it] })

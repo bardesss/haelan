@@ -11,22 +11,31 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.haelan.android.R
+import com.haelan.android.activity.ActivityChart
+import com.haelan.android.activity.ActivityScreen
+import com.haelan.android.activity.PERIOD
+import com.haelan.android.dashboard.DashboardPage
+import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
 import com.haelan.android.sync.PhoneSyncPage
 import com.haelan.android.sync.WhatToSyncPage
+import com.haelan.android.weight.WeightChartScreen
+import com.haelan.android.weight.WeightScreen
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
 
 /**
  * A native page. The five tabs share their routes, so a page for one of those says which [tab] it
- * is; every other page is its [route] alone.
+ * is, and every large chart shares [AppRoute.Chart], so a page for that says the [source] its
+ * figures come from: the page's path before the `?`. Every other page is its [route] alone.
  */
 class Page(
     val route: KClass<out AppRoute>,
     val tab: AppTab? = null,
+    val source: String? = null,
     val content: @Composable (AppRoute, PageContext) -> Unit,
 )
 
@@ -52,15 +61,23 @@ class PageContext(
     val website: @Composable () -> Unit,
     /** The server let the session go: the person signs in again. */
     val signedOut: () -> Unit,
+    /** Today's dashboard, which the frame keeps open for every page. */
+    val glance: PageState<Glance> = WAITING,
 )
 
 /**
  * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
  * ones first and asked for again whenever the app comes back to the front. A server that does not
- * have the page yet gets the website's page instead, which it does have.
+ * have the page yet gets the website's page instead, which it does have. A page that draws its own
+ * title around this gives [tooOld], to make way for that page as a whole.
  */
 @Composable
-fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Composable (PageState<T>) -> Unit) {
+fun <T> PageContext.Figures(
+    page: PageKey,
+    parse: (String) -> T,
+    tooOld: @Composable () -> Unit = website,
+    content: @Composable (PageState<T>) -> Unit,
+) {
     key(loader, page) {
         // Remembered, since the loader itself does not hold on to it.
         val figures = remember { loader.open(page, parse) }
@@ -75,18 +92,28 @@ fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Compo
             }
         }
         if (state.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { signedOut() }
-        if (state.problem == PageState.Problem.ServerTooOld) website() else content(state)
+        if (state.problem == PageState.Problem.ServerTooOld) tooOld() else content(state)
     }
 }
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
 val PAGES: List<Page> = listOf(
+    Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
+    Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
+    Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
+    Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
     Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
     Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
-    pages.firstOrNull { it.route.isInstance(route) && (it.tab == null || it.tab == tabOf(route)) }
+    pages.firstOrNull {
+        it.route.isInstance(route) && (it.tab == null || it.tab == tabOf(route)) && (it.source == null || it.source == sourceOf(route))
+    }
+
+private fun sourceOf(route: AppRoute): String? = (route as? AppRoute.Chart)?.source?.path?.substringBefore('?')
 
 private fun tabOf(route: AppRoute): AppTab? = when (route) {
     is AppRoute.Tab -> route.tab

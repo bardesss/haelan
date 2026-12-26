@@ -36,6 +36,16 @@ data class ChartData(
 /** One bar of parts on top of each other, the first at the bottom. */
 data class StackedPoint(val from: String, val to: String, val parts: List<Double?>)
 
+/**
+ * What a chart of weeks draws. A week has a value only when most of its days have one, so somebody
+ * who has just begun has none at all: then it is [days], from the first with a value to the last.
+ */
+fun weeksOrDays(weeks: List<ChartPoint>, days: List<ChartPoint>): List<ChartPoint> {
+    val first = days.indexOfFirst { it.value != null }
+    if (first < 0 || weeks.any { it.value != null }) return weeks
+    return days.subList(first, days.indexOfLast { it.value != null } + 1)
+}
+
 /** The values at the bottom and the top of a chart. */
 data class ChartScale(val min: Double, val max: Double) {
     /** 0 at the bottom, 1 at the top. */

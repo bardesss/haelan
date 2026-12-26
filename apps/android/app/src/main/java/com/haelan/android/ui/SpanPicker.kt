@@ -28,7 +28,7 @@ import com.haelan.android.app.Span
 
 /** What a span is called. A single day has the name the page gives it. */
 @Composable
-private fun spanName(span: Span, first: String): String = when (span) {
+internal fun spanName(span: Span, first: String): String = when (span) {
     Span.DAY -> first
     Span.DAYS_7 -> stringResource(R.string.chart_span_7_days)
     Span.DAYS_30 -> stringResource(R.string.chart_span_30_days)
@@ -36,22 +36,27 @@ private fun spanName(span: Span, first: String): String = when (span) {
     Span.MONTHS_12 -> stringResource(R.string.chart_span_12_months)
 }
 
+/** Which span a page shows. [first] is what the page calls a single day, "Night" on Sleep. */
+@Composable
+fun SpanPicker(spans: List<Span>, first: String, chosen: Span, onChoose: (Span) -> Unit, modifier: Modifier = Modifier) =
+    ChoicePicker(spans, { spanName(it, first) }, chosen, onChoose, modifier)
+
 /**
- * Which span a page shows. [first] is what the page calls a single day, "Night" on Sleep. The
- * choices are equally wide; larger letters take their own widths, and two lines when one is too short.
+ * One of a few, each by its [name]. The choices are equally wide; larger letters take their own
+ * widths, and two lines when one is too short.
  */
 @Composable
-fun SpanPicker(spans: List<Span>, first: String, chosen: Span, onChoose: (Span) -> Unit, modifier: Modifier = Modifier) {
+fun <T> ChoicePicker(choices: List<T>, name: @Composable (T) -> String, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier) {
     val round = RoundedCornerShape(dimensionResource(R.dimen.space_6))
     val chip = colorResource(if (isSystemInDarkTheme()) R.color.border_subtle else R.color.surface_card)
     Layout(
         content = {
-            spans.forEach { span ->
-                val on = span == chosen
+            choices.forEach { choice ->
+                val on = choice == chosen
                 Box(
                     Modifier
                         .clip(round)
-                        .selectable(on, role = Role.Tab) { if (!on) onChoose(span) }
+                        .selectable(on, role = Role.Tab) { if (!on) onChoose(choice) }
                         .heightIn(min = dimensionResource(R.dimen.space_8))
                         .padding(dimensionResource(R.dimen.space_1)),
                     propagateMinConstraints = true,
@@ -61,7 +66,7 @@ fun SpanPicker(spans: List<Span>, first: String, chosen: Span, onChoose: (Span) 
                         Alignment.Center,
                     ) {
                         Text(
-                            spanName(span, first),
+                            name(choice),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
                             color = colorResource(if (on) R.color.text_primary else R.color.text_muted),
                             textAlign = TextAlign.Center,
@@ -72,21 +77,21 @@ fun SpanPicker(spans: List<Span>, first: String, chosen: Span, onChoose: (Span) 
             }
         },
         modifier = modifier.fillMaxWidth().clip(round).background(colorResource(R.color.surface_inset)).selectableGroup(),
-    ) { choices, constraints ->
+    ) { boxes, constraints ->
         val width = constraints.maxWidth
-        val wanted = choices.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val wanted = boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }
         val rows: List<List<Int>> = when {
-            wanted.sum() <= width -> listOf(choices.indices.toList())
-            else -> choices.indices.chunked((choices.size + 1) / 2)
+            wanted.sum() <= width -> listOf(boxes.indices.toList())
+            else -> boxes.indices.chunked((boxes.size + 1) / 2)
         }
-        val widths = IntArray(choices.size)
+        val widths = IntArray(boxes.size)
         rows.forEach { row ->
             val share = width / row.size
             val spare = (width - row.sumOf { wanted[it] }).coerceAtLeast(0) / row.size
             val equal = row.all { wanted[it] <= share }
             row.forEach { widths[it] = if (equal) share else wanted[it] + spare }
         }
-        val placed = choices.mapIndexed { index, choice -> choice.measure(Constraints.fixedWidth(widths[index])) }
+        val placed = boxes.mapIndexed { index, box -> box.measure(Constraints.fixedWidth(widths[index])) }
         val heights = rows.map { row -> row.maxOf { placed[it].height } }
         layout(width, heights.sum()) {
             var y = 0
