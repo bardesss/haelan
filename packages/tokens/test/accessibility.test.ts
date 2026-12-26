@@ -221,6 +221,20 @@ describe.each(THEMES)('%s palette accessibility', (theme) => {
     expect(minSeparation(chart.series, chart['series-alt']), 'series vs series-alt').toBeGreaterThanOrEqual(MIN_STATE)
   })
 
+  // One colour per source of the heart rate chart (IntradayHeartRate.tsx), which repeats them with a
+  // dash after the third. Its tooltip has a mark in each, so they are also seen on that surface.
+  it('keeps the lines of three sources visible and apart, in normal vision and under every simulation', () => {
+    const lines = ['series', 'series-alt', 'balance-under'] as const
+    for (const token of lines) {
+      for (const on of [s['surface-card'], chart.grid, chart['tooltip-bg']]) {
+        expect(contrast(chart[token], on), `${token} on ${on}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+    for (const [a, b] of pairs(lines.map((token) => chart[token]))) {
+      expect(minSeparation(a, b), `${a} vs ${b}`).toBeGreaterThanOrEqual(MIN_STATE)
+    }
+  })
+
   // The sleep balance card's two bar colours. The sign is also carried by which side of the zero
   // line a bar sits on, so colour here is redundant rather than load bearing, and the floor is
   // still the state floor rather than anything lower: a reader who cannot separate the pair can

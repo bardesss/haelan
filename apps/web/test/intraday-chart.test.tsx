@@ -352,6 +352,29 @@ describe('source names in the intraday heart rate chart', () => {
     } finally { restore() }
   })
 
+  it('draws a fourth source in the colour of the first with another line, and shows that line in the tooltip', () => {
+    const restore = overrideVars({ '--chart-series': '#111111', '--chart-series-alt': '#222222', '--chart-balance-under': '#333333' })
+    try {
+      const option = optionForPoints(Array.from({ length: 10 }, (_, i) => point(`s${i}`)), [])
+      const drawn = (option.series as { lineStyle: { color?: string, type?: string } }[])
+        .flatMap(({ lineStyle }) => (lineStyle.color === undefined ? [] : [`${lineStyle.color} ${lineStyle.type}`]))
+      expect(drawn.slice(0, 4)).toEqual(['#111111 solid', '#222222 solid', '#333333 solid', '#111111 dashed'])
+      expect(drawn[6]).toBe('#111111 dotted')
+      expect(new Set(drawn.slice(0, 9)).size).toBe(9)
+      const text = (option.tooltip as { formatter: (p: unknown) => string }).formatter([{ seriesIndex: 11, dataIndex: 0 }])
+      expect(text).toMatch(/^<span [^>]*border-top:2px dashed #111111/)
+    } finally { restore() }
+  })
+
+  it('prints a name with markup in it as text, beside the mark', () => {
+    const option = optionForPoints([point('src-hex-id'), point('a1')], [{ ...namedSource(), alias: '<b>x</b>', name: '<b>x</b>' }])
+    const text = (option.tooltip as { formatter: (p: unknown) => string }).formatter([{ seriesIndex: 2, dataIndex: 0 }])
+    const shown = document.createElement('div')
+    shown.innerHTML = text
+    expect(shown.querySelector('b')).toBeNull()
+    expect(shown.textContent).toContain('<b>x</b>')
+  })
+
   // echarts keeps a tooltip on one line, and on a phone the end of such a name is what tells the two apart.
   it('wraps a name that is wider than the screen', () => {
     const { extraCssText } = optionForPoints([point('a1'), point('b2')], phones).tooltip as { extraCssText: string }
