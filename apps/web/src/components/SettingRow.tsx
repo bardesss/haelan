@@ -262,6 +262,15 @@ export function RowActions({ actions }: { actions: readonly RowAction[] }) {
   const [running, setRunning] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const back = useRef<string | null>(null)
+  // Something else can be done now, so a question or a refusal from before no longer fits. What is
+  // still under way goes on, and its answer lands here.
+  const offered = actions.map((action) => action.label).join('\n')
+  const [offeredBefore, setOfferedBefore] = useState(offered)
+  if (offered !== offeredBefore) {
+    setOfferedBefore(offered)
+    setAsking(null)
+    setRefusal(null)
+  }
   const asked = actions.find((action) => action.label === asking && action.ask !== undefined)
 
   const run = (action: RowAction): void => {
