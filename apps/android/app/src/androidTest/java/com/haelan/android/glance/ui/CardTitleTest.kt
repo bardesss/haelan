@@ -32,7 +32,6 @@ import kotlin.math.abs
  * the link stands beside it while there is room and under it when there is not. Each head is also
  * saved as a picture, before anything is judged, so a failing run shows what it is about.
  */
-@org.junit.Ignore
 @RunWith(AndroidJUnit4::class)
 class CardTitleTest : DrawnScreen() {
 

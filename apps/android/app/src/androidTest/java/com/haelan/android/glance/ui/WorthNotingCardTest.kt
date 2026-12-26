@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceUiState
 import org.junit.Assert.assertEquals
@@ -23,14 +24,8 @@ import java.time.ZonedDateTime
  * accessibility tree. That says what is drawn, where, how large, and what a tap opens. How it
  * looks is for a person to judge: [picturesForAReviewer] saves the screens, and CI uploads them.
  */
-@RunWith(org.junit.runners.Parameterized::class)
-class WorthNotingCardTest(@Suppress("unused") private val round: Int) : DrawnScreen() {
-    companion object {
-        @JvmStatic
-        @org.junit.runners.Parameterized.Parameters
-        fun rounds(): List<Array<Any>> = (1..15).map { arrayOf<Any>(it) }
-    }
-
+@RunWith(AndroidJUnit4::class)
+class WorthNotingCardTest : DrawnScreen() {
 
     private val opened = mutableListOf<Pair<String, String>>()
     private val zone = ZoneId.of("Europe/Amsterdam")
