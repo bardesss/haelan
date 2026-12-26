@@ -338,6 +338,20 @@ describe('source names in the intraday heart rate chart', () => {
     expect(container!.querySelector('table')!.textContent).toContain('My phone (Health Connect, since Aug 7, 2020)')
   })
 
+  it('gives a line, its dot and its mark in the tooltip one colour, and no mark to a line alone', () => {
+    const restore = overrideVars({ '--chart-series': '#111111', '--chart-series-alt': '#222222' })
+    try {
+      const two = optionForPoints(['a1', 'b2'].flatMap((id) => [point(id), point(id, 300_000)]), phones)
+      const colours = (two.series as { lineStyle: { color?: string }, itemStyle?: { color: string } }[])
+        .flatMap((s) => (s.lineStyle.color === undefined ? [] : [[s.lineStyle.color, s.itemStyle?.color]]))
+      expect(colours).toEqual([['#111111', '#111111'], ['#222222', '#222222']])
+      const text = (option: EChartsOption, seriesIndex: number) =>
+        (option.tooltip as { formatter: (p: unknown) => string }).formatter([{ seriesIndex, dataIndex: 0 }])
+      expect(text(two, 5)).toMatch(/^<span [^>]*aria-hidden="true"[^>]*background:#222222[^>]*><\/span>/)
+      expect(text(optionForPoints([point('a1')], phones), 2)).not.toContain('<span')
+    } finally { restore() }
+  })
+
   // echarts keeps a tooltip on one line, and on a phone the end of such a name is what tells the two apart.
   it('wraps a name that is wider than the screen', () => {
     const { extraCssText } = optionForPoints([point('a1'), point('b2')], phones).tooltip as { extraCssText: string }

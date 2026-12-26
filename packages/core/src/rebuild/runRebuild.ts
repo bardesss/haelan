@@ -5,13 +5,14 @@ import {
   companionRecordSamples, daily, samples, sessions, sources, sourceAliases, sourcePriority, sourcePanelVisibility, sourceUngrouped,
   sourceGroupJoins, sourceGroupNames,
 } from '../db/schema/index.ts'
-import { aloneKey } from '../api/sourceGroups.ts'
+import { aloneKey, homeKeyOf } from '../api/sourceGroups.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { MAPPING_VERSION } from '../api/version.ts'
 import { DERIVATION_VERSION } from '../derive/version.ts'
 import { deriveDayInto } from '../derive/deriveDay.ts'
 import { DEFAULT_NIGHT_GAP_MINUTES } from '../derive/sleep.ts'
 import { DEFAULT_OVERLAP_RATIO } from '../derive/sessionOverlap.ts'
+import { SourceGroupStore } from '../store/sourceGroups.ts'
 import { SourceRegistry } from '../store/sources.ts'
 import { RawArchive } from '../store/rawArchive.ts'
 import type { PeopleStore } from '../store/people.ts'
@@ -510,6 +511,8 @@ export function dropUnreferencedSources(
 
   // The name and the joins of a source on a row of its own go with it. Those of a device stay, also
   // when its last source goes: they are for whatever it reports under next.
+  const groups = new SourceGroupStore(tx)
+  const joinsBefore = groups.decisions(personId).joins
   const alone = stale.map(aloneKey)
   tx.delete(sourceGroupNames).where(and(eq(sourceGroupNames.personId, personId), inArray(sourceGroupNames.key, alone))).run()
   tx.delete(sourceGroupJoins).where(and(
@@ -527,5 +530,14 @@ export function dropUnreferencedSources(
   )).run()
 
   tx.delete(sources).where(inArray(sources.id, stale)).run()
+
+  // What was joined into a row that has no source of its own left can show its own name again.
+  const { takenOut } = groups.decisions(personId)
+  const homes = new Map(tx.select({ id: sources.id, displayName: sources.displayName, kind: sources.kind }).from(sources)
+    .where(eq(sources.personId, personId)).all().map((row) => [homeKeyOf(row, takenOut), row.id]))
+  for (const [key, into] of joinsBefore) {
+    const sourceId = homes.get(key)
+    if (sourceId !== undefined && !homes.has(into)) groups.giveUpTakenName(personId, sourceId)
+  }
   return { sources: stale.length, rankings, aliases }
 }

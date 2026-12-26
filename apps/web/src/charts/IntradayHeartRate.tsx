@@ -403,7 +403,11 @@ export function IntradayHeartRate({
               const mean = formatMetricValue(point.mean, metric, i18n.language, '')
               const min = formatMetricValue(point.min, metric, i18n.language, '')
               const max = formatMetricValue(point.max, metric, i18n.language, '')
-              return tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
+              // The key of a legend (.detail-legend-key), round for a line. This chart has no legend.
+              const color = colors[((p.seriesIndex - 2) / 3) % colors.length]!
+              const mark = series.length < 2 ? ''
+                : `<span class="detail-legend-key" aria-hidden="true" style="display:inline-block;margin-right:6px;border-radius:50%;background:${color}"></span>`
+              return mark + tip`${tick(point.utcMs)} ${nameOf(point.sourceId)}`
                 + tip`<br/>${t('charts.hrTooltip.mean', { value: mean, unit })}`
                 + tip`<br/>${t('charts.hrTooltip.range', { min, max, unit })}`
             })
@@ -488,7 +492,8 @@ export function IntradayHeartRate({
           { name: label, type: 'line' as const,
             data: ownPoints.map((p) => [x(p.utcMs), p.mean]),
             showSymbol: lone, connectNulls: false,
-            ...(lone && { symbol: 'circle', symbolSize: LONE_DOT, itemStyle: { color } }),
+            ...(lone && { symbol: 'circle', symbolSize: LONE_DOT }),
+            itemStyle: { color },
             lineStyle: { width: compact ? STROKE.sparkline : STROKE.series, color },
             // Same marker Sparkline and HeartRateRange draw over an excluded value (SYMBOL.excluded,
             // tokens.excluded): unlike their day scoped exclusion, a sample scoped one does not

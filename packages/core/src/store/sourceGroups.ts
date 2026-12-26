@@ -136,7 +136,7 @@ export class SourceGroupStore {
       }
       tx.insert(sourceUngrouped).values({ personId, sourceId, updatedAtMs: nowMs }).onConflictDoNothing().run()
     })
-    this.#giveUpTakenName(personId, sourceId)
+    this.giveUpTakenName(personId, sourceId)
   }
 
   /** Back into the group its name puts it in, with the rows that were joined into it since. */
@@ -153,7 +153,7 @@ export class SourceGroupStore {
       dropJoins(tx, personId, root === alone ? [alone, home] : [alone])
       moveJoins(tx, personId, alone, root === alone ? home : root)
     })
-    this.#giveUpTakenName(personId, sourceId)
+    this.giveUpTakenName(personId, sourceId)
   }
 
   /**
@@ -193,14 +193,15 @@ export class SourceGroupStore {
     const source = getSource(this.#db, input.personId, input.sourceId)
     if (!source) return
     dropJoins(this.#db, input.personId, [homeKeyOf(source, this.takenOut(input.personId))])
-    this.#giveUpTakenName(input.personId, input.sourceId)
+    this.giveUpTakenName(input.personId, input.sourceId)
   }
 
   /**
    * The row this source came to can have a name from before, which another row was given while nobody
-   * saw it (`setName` compares with the rows on the page). The other row keeps it.
+   * saw it (`setName` compares with the rows on the page). The other row keeps it. A rebuild that
+   * drops the row others were joined into calls it too.
    */
-  #giveUpTakenName(personId: string, sourceId: string): void {
+  giveUpTakenName(personId: string, sourceId: string): void {
     for (;;) {
       const rows = this.list(personId)
       const row = rows.find((one) => one.sourceIds.includes(sourceId))
