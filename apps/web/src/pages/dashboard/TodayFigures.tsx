@@ -30,7 +30,7 @@ export function TodayFigures({ day, finished }: { day: ActivityDay | undefined, 
   ].filter(({ value }) => value !== null)
   if (minis.length === 0) return null
   return (
-    <div className="dash-minis dash-today-more">
+    <div className="dash-minis">
       {minis.map(({ figure, value, note, tone }) => (
         <span key={figure.metric} className="dash-mini">
           <span className="dash-mini-label">{name(figure.metric)}</span>{' '}

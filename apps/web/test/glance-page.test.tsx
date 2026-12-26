@@ -132,7 +132,7 @@ function nothingBody(): Glance {
 }
 
 describe('the day\'s distance, energy and zone minutes', () => {
-  const row = () => cardTitled('Today')?.querySelector('.dash-today-more') ?? cardTitled('That day')?.querySelector('.dash-today-more')
+  const row = () => cardTitled('Today')?.querySelector('.dash-today-figures + .dash-minis') ?? cardTitled('That day')?.querySelector('.dash-today-figures + .dash-minis')
 
   it('sit in one row under steps and active minutes', async () => {
     const { restore } = await mountPage()
