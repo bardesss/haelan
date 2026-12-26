@@ -108,11 +108,11 @@ class WorthNotingCardTest : DrawnScreen() {
         ),
     )
 
-    /** How far the first card's title is under the day line, both asked of the page anew. */
+    /** How far the first card's title is under the day line. */
     private fun gapUnderDayLine(): Float? {
         val nodes = nodes()
-        val night = nodes.firstOrNull { it.text?.startsWith("Afgelopen nacht") == true }?.takeIf { it.refresh() } ?: return null
-        val dayLine = nodes.firstOrNull { it.text?.contains("20 augustus") == true }?.takeIf { it.refresh() } ?: return null
+        val night = nodes.firstOrNull { it.text?.startsWith("Afgelopen nacht") == true } ?: return null
+        val dayLine = nodes.firstOrNull { it.text?.contains("20 augustus") == true } ?: return null
         return dp(night.bounds().top - dayLine.bounds().bottom)
     }
 
