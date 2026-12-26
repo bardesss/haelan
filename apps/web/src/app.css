@@ -2087,6 +2087,7 @@ button.week-bar-slot { cursor: pointer; }
 }
 .phone-steps li { margin-bottom: var(--space-2); }
 .phone-steps li:last-child { margin-bottom: 0; }
+.phone-steps a, .permission-steps a { color: var(--accent-soft); }
 /* Its own line and a full 44px, rather than an inline link excused from the touch target rule.
    layout-check.mjs counts those excusals. */
 .phone-steps-link {

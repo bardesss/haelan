@@ -214,7 +214,7 @@ describe('empty volume to syncing instance', () => {
       `${base}/oauth/callback?code=good&state=${encodeURIComponent(state!)}`,
       { headers: { cookie }, redirect: 'manual' },
     )
-    expect(callback.headers.get('location')).toBe('/')
+    expect(callback.headers.get('location')).toBe('/settings?google=connected#google')
     const people = instance.db.$client.prepare('select count(*) as n from people').get() as { n: number }
     expect(people.n).toBe(1)
     const creds = instance.db.$client
@@ -286,7 +286,7 @@ describe('empty volume to syncing instance', () => {
       `${base}/oauth/callback?code=good&state=${encodeURIComponent(state!)}`,
       { headers: { cookie }, redirect: 'manual' },
     )
-    expect(callback.headers.get('location')).toBe('/')
+    expect(callback.headers.get('location')).toBe('/settings?google=connected#google')
     const people = instance.db.$client.prepare('select count(*) as n from people').get() as { n: number }
     expect(people.n).toBe(1)
     const creds = instance.db.$client

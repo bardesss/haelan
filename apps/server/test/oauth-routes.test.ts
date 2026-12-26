@@ -319,7 +319,7 @@ describe('the consent handoff', () => {
     expect(harness.app.haelan.stores.credentials.listConnectedPeople()).not.toContain('p2')
 
     const finished = await harness.app.inject({ method: 'GET', url, headers, cookies: { haelan_session: member } })
-    expect(finished.headers.location).toBe('/')
+    expect(finished.headers.location).toBe('/settings?google=connected#google')
     expect(harness.app.haelan.stores.credentials.listConnectedPeople()).toContain('p2')
   })
 
@@ -328,7 +328,7 @@ describe('the consent handoff', () => {
     const { member, state } = await memberConsent(harness)
     const url = `/oauth/callback?code=good&state=${encodeURIComponent(state)}`
     const first = await harness.app.inject({ method: 'GET', url, headers, cookies: { haelan_session: member } })
-    expect(first.headers.location).toBe('/')
+    expect(first.headers.location).toBe('/settings?google=connected#google')
     const second = await harness.app.inject({ method: 'GET', url, headers, cookies: { haelan_session: member } })
     expect(second.headers.location).toBe('/setup/google?error=bad_state')
   })
