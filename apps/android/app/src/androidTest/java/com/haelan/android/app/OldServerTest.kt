@@ -41,7 +41,7 @@ class OldServerTest : DrawnScreen() {
         val reads = PageLoader(client, PageStore(folder, KeystoreWrap, System::currentTimeMillis), owner, System::currentTimeMillis)
         loader = reads
         val context = PageContext(
-            loader = reads, nav = {}, today = "2026-09-06", zone = ZoneId.of("Europe/Amsterdam"), locale = Locale.ENGLISH,
+            loader = reads, nav = {}, back = {}, today = "2026-09-06", zone = ZoneId.of("Europe/Amsterdam"), locale = Locale.ENGLISH,
             logAllowed = false, log = {}, website = { Text("The website's page") }, signedOut = { signedOut = true },
         )
         show("en") {

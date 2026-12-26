@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Phone sync and What to sync. The kinds of data and their groups are in strings.xml. What the
+         website says too is held to its text by shared-words/sync.json. -->
+    <string name="phone_sync_what">What to sync</string>
+    <string name="phone_sync_up_to_date">Up to date</string>
+    <string name="phone_sync_on">On</string>
+    <string name="phone_sync_off">Off</string>
+
+    <string name="phone_sync_sending">Sending your data</string>
+    <string name="phone_sync_incomplete">Not everything was sent</string>
+    <string name="phone_sync_none_on">Nothing is switched on</string>
+    <string name="phone_sync_never">Nothing sent yet</string>
+    <string name="phone_sync_behind">Not up to date</string>
+    <string name="phone_sync_sent_today">Sent today at {{time}}</string>
+    <string name="phone_sync_sent_day">Sent {{day}} at {{time}}</string>
+    <string name="phone_sync_count">{{part}} of {{of}}</string>
+
+    <!-- One problem at a time, and the button beside it. -->
+    <string name="phone_sync_no_health_connect">Health Connect is missing or too old</string>
+    <string name="phone_sync_install">Install</string>
+    <string name="phone_sync_not_allowed_one">{{count}} type not allowed yet</string>
+    <string name="phone_sync_not_allowed_other">{{count}} types not allowed yet</string>
+    <string name="phone_sync_allow">Allow</string>
+    <string name="phone_sync_open_health_connect">Open Health Connect</string>
+    <string name="phone_sync_not_sent">Not sent: {{kind}}</string>
+    <string name="phone_sync_not_sent_more">Not sent: {{kind}} and {{count}} more</string>
+    <string name="phone_sync_not_in_background">Not allowed in the background yet</string>
+    <string name="phone_sync_paused">Android may pause the sync</string>
+
+    <string name="phone_sync_routes">Workout routes</string>
+    <string name="phone_sync_routes_waiting">{{count}} waiting</string>
+    <!-- "Release routes" is what the website tells people to press. -->
+    <string name="phone_sync_routes_how">Release routes, and choose Always allow</string>
+    <string name="phone_sync_background">In the background</string>
+    <string name="phone_sync_not_always">Not always</string>
+</resources>

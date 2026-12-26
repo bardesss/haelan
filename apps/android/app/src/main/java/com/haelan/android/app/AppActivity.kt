@@ -1,5 +1,6 @@
 package com.haelan.android.app
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,7 +24,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.haelan.android.SignInActivity
-import com.haelan.android.MainActivity
 import com.haelan.android.R
 import com.haelan.android.SessionStore
 import com.haelan.android.SyncSchedule
@@ -56,9 +56,15 @@ import java.time.ZoneId
  */
 class AppActivity : ComponentActivity() {
 
-    private companion object {
-        const val STATE_NAV = "nav"
-        const val STATE_VISITS = "visits"
+    companion object {
+        private const val STATE_NAV = "nav"
+        private const val STATE_VISITS = "visits"
+        private const val EXTRA_PHONE_SYNC = "phone_sync"
+
+        /** Opens the app on Phone sync, in the task it is already open in. */
+        fun phoneSync(context: Context): Intent = Intent(context, AppActivity::class.java)
+            .putExtra(EXTRA_PHONE_SYNC, true)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
     /** Who the pages are for; read again from the store whenever the app acts on it. */
@@ -91,6 +97,7 @@ class AppActivity : ComponentActivity() {
         }
         session = signedIn
         nav = AppNav.restore(savedInstanceState?.getString(STATE_NAV))
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_PHONE_SYNC, false)) nav = nav.toPhoneSync()
         savedInstanceState?.getIntArray(STATE_VISITS)?.let { visits = AppTab.entries.zip(it.asIterable()).toMap() }
 
         // The background sync lives as long as a sign-in does. Sign-in schedules it, and so does
@@ -102,11 +109,11 @@ class AppActivity : ComponentActivity() {
         frame = ViewModelProvider(this, FrameModel.factory(application, signedIn))[FrameModel::class.java]
 
         // The 401 waits in a conflated channel until the screen is started, so an expiry met while
-        // the sync screen is on top is acted on when the app comes back, not from behind.
+        // another app is on top is acted on when this one comes back, not from behind.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { glance.signedOut.collect { sessionExpired() } }
         }
-        // Back from the sync screen, from another app, or from the phone asleep: ask again.
+        // Back from Health Connect, from another app, or from the phone asleep: ask again.
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
@@ -145,6 +152,7 @@ class AppActivity : ComponentActivity() {
             return
         }
         use(incoming)
+        if (intent.getBooleanExtra(EXTRA_PHONE_SYNC, false)) nav = nav.toPhoneSync()
     }
 
     private fun use(current: SessionStore.Session) {
@@ -190,21 +198,19 @@ class AppActivity : ComponentActivity() {
             if (tab == AppTab.DASHBOARD) glance.showToday()
         }
         nav = nav.press(tab)
+        frame.readSync()
         refreshMore()
     }
 
     private fun open(route: AppRoute) {
         if (!stillSignedIn()) return
-        // The sync screen is an activity of its own until it is a page here.
-        if (route == AppRoute.PhoneSync || route == AppRoute.WhatToSync) startActivity(Intent(this, MainActivity::class.java))
-        else {
-            nav = nav.open(route)
-            visits = visits.afterOpening(route)
-        }
+        nav = nav.open(route)
+        visits = visits.afterOpening(route)
     }
 
     private fun back() {
         nav = nav.back() ?: return
+        frame.readSync()
         refreshMore()
     }
 
@@ -264,6 +270,7 @@ class AppActivity : ComponentActivity() {
                                 PageContext(
                                     loader = loader,
                                     nav = ::open,
+                                    back = ::back,
                                     today = state.today,
                                     zone = zone,
                                     locale = text.locale,

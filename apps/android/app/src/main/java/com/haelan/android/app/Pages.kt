@@ -14,6 +14,8 @@ import com.haelan.android.R
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
+import com.haelan.android.sync.PhoneSyncPage
+import com.haelan.android.sync.WhatToSyncPage
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -34,6 +36,8 @@ class PageContext(
     val loader: PageLoader,
     /** Opens another page. */
     val nav: (AppRoute) -> Unit,
+    /** Back to the page this one was opened from. */
+    val back: () -> Unit,
     /** The person's own today, as the server last named it; null until it has. */
     val today: String?,
     /** The person's zone, for a clock time. */
@@ -76,7 +80,10 @@ fun <T> PageContext.Figures(page: PageKey, parse: (String) -> T, content: @Compo
 }
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
-val PAGES: List<Page> = emptyList()
+val PAGES: List<Page> = listOf(
+    Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
+    Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
+)
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
     pages.firstOrNull { it.route.isInstance(route) && (it.tab == null || it.tab == tabOf(route)) }

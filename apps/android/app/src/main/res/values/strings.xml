@@ -29,78 +29,33 @@
     <string name="error_certificate">The phone refused the instance certificate, so nothing was sent. The instance has to be reached over http on the local network, or behind a certificate the phone trusts.</string>
     <string name="error_not_instance">Something answered, and it is not a Hælan instance.</string>
     <string name="error_broken">The connection to the instance broke before it answered.</string>
-    <string name="error_permission">Health Connect has not given Hælan permission to read this. Tap Request permissions above.</string>
+    <string name="error_permission">Health Connect has not given Hælan permission to read this.</string>
     <string name="error_not_your_person">This sign-in cannot send data for that person. Sign in again.</string>
     <string name="error_too_large">The instance refused the request for its size. The sync sends a type in blocks, so this is a point too large to send alone.</string>
     <string name="error_instance">The instance answered %1$d.</string>
 
-    <!-- Main. -->
-    <string name="main_account">Signed in as %1$s</string>
-    <string name="main_sign_out">Sign out</string>
+    <!-- The phone's sync; its two pages have more in strings_sync.xml. -->
 
-    <string name="perm_title">Health Connect</string>
-    <string name="perm_body">Hælan reads activity, body measures, food and heart data from Health Connect to show them on your own dashboard. Nothing leaves your home network.</string>
-    <string name="perm_action">Request permissions</string>
-    <string name="perm_granted">All permissions granted.</string>
-    <string name="perm_already">All permissions are already granted.</string>
-    <string name="perm_missing">Still missing: %1$s</string>
     <string name="perm_unavailable">Health Connect is not available here. Install it first.</string>
-    <plurals name="routes_withheld">
-        <item quantity="one">%d workout has a route Health Connect is holding back.</item>
-        <item quantity="other">%d workouts have a route Health Connect is holding back.</item>
-    </plurals>
-    <string name="routes_hint">Health Connect asks for each workout. Choose Always allow and every sync while Hælan is open brings routes along.</string>
-    <string name="routes_action">Release routes</string>
     <string name="routes_stopped">Route not released.</string>
 
-    <string name="sync_title">Sync</string>
-    <string name="sync_body">Sends what is new since the last sync, or the last 30 days the first time.</string>
     <string name="sync_action">Sync now</string>
     <string name="api_sync_action">Sync Health API</string>
     <string name="api_sync_started">Google sync started</string>
     <string name="api_sync_cooldown">Try again in %1$d s</string>
     <string name="api_sync_busy">A sync is already running</string>
     <string name="sync_working">Syncing…</string>
-    <!-- The sync no longer writes a log: the three bars say how far along it is, and the two sentences that
-         remain are the ones that must reach whoever presses the button (nothing to send, and the
-         sync stopping). Every other reason goes to logcat. -->
     <string name="sync_none">Switch on at least one data type.</string>
     <string name="sync_failed">Sync stopped: %1$s</string>
-    <string name="type_failed">This type was not sent.</string>
-    <string name="type_sent">This type has been sent.</string>
     <!-- Why an optional type was left out of a run. Not a failure: the row keeps its neutral look. -->
     <string name="skip_no_permission">Not allowed in Health Connect yet</string>
     <string name="skip_old_instance">Your Hælan needs an update for this</string>
 
-    <!-- A gap reads as a timestamp that stopped moving, not as a missing failure. Each
-         row names its last finished run, so a day without any run is visible there. -->
     <string name="status_never">Never synced</string>
-    <!-- The absolute time beside the relative sentence, so today still says when. -->
-    <string name="status_at">%1$s (%2$s)</string>
-    <string name="status_sent_today">Last sent today</string>
-    <plurals name="status_sent_days">
-        <item quantity="one">Last sent %d day ago</item>
-        <item quantity="other">Last sent %d days ago</item>
-    </plurals>
-    <string name="status_empty_today">Checked today, no data in Health Connect</string>
-    <plurals name="status_empty_days">
-        <item quantity="one">No data, last checked %d day ago</item>
-        <item quantity="other">No data, last checked %d days ago</item>
-    </plurals>
-
-    <!-- Doze and the vendor battery savers stop the background run without a failure,
-         which is worse than an error because nothing looks wrong. The card says so and names
-         the one setting that keeps the twice daily run on schedule. -->
-    <string name="battery_title">Background sync</string>
-    <string name="battery_body">Android can pause Hælan to save battery, so the twice daily sync may not run for days. Turning off battery optimization for Hælan keeps it on schedule. Nothing else changes.</string>
-    <string name="battery_exempt">Battery optimization is off for Hælan, so the background sync can run.</string>
-    <string name="battery_action">Open battery settings</string>
 
     <string name="section_activity">Activity</string>
     <string name="section_body">Body</string>
     <string name="section_heart">Heart and breathing</string>
-
-    <string name="src_health_connect">Health Connect</string>
 
     <string name="type_steps">Steps</string>
     <string name="type_distance">Distance</string>

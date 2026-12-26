@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_sync_what">Wat synchroniseren</string>
+    <string name="phone_sync_up_to_date">Bijgewerkt</string>
+    <string name="phone_sync_on">Aan</string>
+    <string name="phone_sync_off">Uit</string>
+
+    <string name="phone_sync_sending">Je gegevens worden verstuurd</string>
+    <string name="phone_sync_incomplete">Niet alles is verstuurd</string>
+    <string name="phone_sync_none_on">Er staat niets aan</string>
+    <string name="phone_sync_never">Nog niets verstuurd</string>
+    <string name="phone_sync_behind">Niet bijgewerkt</string>
+    <string name="phone_sync_sent_today">Vandaag om {{time}} verstuurd</string>
+    <string name="phone_sync_sent_day">Verstuurd op {{day}} om {{time}}</string>
+    <string name="phone_sync_count">{{part}} van {{of}}</string>
+
+    <string name="phone_sync_no_health_connect">Health Connect ontbreekt of is te oud</string>
+    <string name="phone_sync_install">Installeren</string>
+    <string name="phone_sync_not_allowed_one">{{count}} type nog niet toegestaan</string>
+    <string name="phone_sync_not_allowed_other">{{count}} typen nog niet toegestaan</string>
+    <string name="phone_sync_allow">Toestaan</string>
+    <string name="phone_sync_open_health_connect">Health Connect openen</string>
+    <string name="phone_sync_not_sent">Niet verstuurd: {{kind}}</string>
+    <string name="phone_sync_not_sent_more">Niet verstuurd: {{kind}} en nog {{count}}</string>
+    <string name="phone_sync_not_in_background">Nog niet toegestaan op de achtergrond</string>
+    <string name="phone_sync_paused">Android kan de synchronisatie pauzeren</string>
+
+    <string name="phone_sync_routes">Trainingsroutes</string>
+    <string name="phone_sync_routes_waiting">{{count}} in de wacht</string>
+    <string name="phone_sync_routes_how">Routes vrijgeven, en kies Altijd toestaan</string>
+    <string name="phone_sync_background">Op de achtergrond</string>
+    <string name="phone_sync_not_always">Niet altijd</string>
+</resources>

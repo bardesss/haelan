@@ -23,31 +23,14 @@
     <string name="error_certificate">De telefoon weigerde het certificaat van de instantie, dus er is niets verstuurd. De instantie moet over http op het lokale netwerk worden bereikt, of achter een certificaat dat de telefoon vertrouwt.</string>
     <string name="error_not_instance">Iets gaf antwoord, en het is geen Hælan-instantie.</string>
     <string name="error_broken">De verbinding met de instantie brak af voordat deze antwoordde.</string>
-    <string name="error_permission">Health Connect heeft Hælan geen toestemming gegeven om dit te lezen. Tik hierboven op Toestemmingen vragen.</string>
+    <string name="error_permission">Health Connect heeft Hælan geen toestemming gegeven om dit te lezen.</string>
     <string name="error_not_your_person">Met deze login kunnen geen gegevens voor die persoon worden verstuurd. Log opnieuw in.</string>
     <string name="error_too_large">De instantie weigerde het verzoek vanwege zijn omvang. De sync stuurt een type in blokken, dus dit is een punt dat te groot is om alleen te versturen.</string>
     <string name="error_instance">De instantie antwoordde %1$d.</string>
 
-    <string name="main_account">Ingelogd als %1$s</string>
-    <string name="main_sign_out">Uitloggen</string>
-
-    <string name="perm_title">Health Connect</string>
-    <string name="perm_body">Hælan leest activiteit, lichaamsmaten, eten en hartgegevens uit Health Connect om ze op je eigen dashboard te tonen. Niets verlaat je thuisnetwerk.</string>
-    <string name="perm_action">Toestemmingen vragen</string>
-    <string name="perm_granted">Alle toestemmingen gegeven.</string>
-    <string name="perm_already">Alle toestemmingen zijn al gegeven.</string>
-    <string name="perm_missing">Nog open: %1$s</string>
     <string name="perm_unavailable">Health Connect is hier niet beschikbaar. Installeer het eerst.</string>
-    <plurals name="routes_withheld">
-        <item quantity="one">%d training heeft een route die Health Connect achterhoudt.</item>
-        <item quantity="other">%d trainingen hebben een route die Health Connect achterhoudt.</item>
-    </plurals>
-    <string name="routes_hint">Health Connect vraagt het per training. Kies Altijd toestaan, dan neemt elke synchronisatie terwijl Hælan open is de routes mee.</string>
-    <string name="routes_action">Routes vrijgeven</string>
     <string name="routes_stopped">Route niet vrijgegeven.</string>
 
-    <string name="sync_title">Synchronisatie</string>
-    <string name="sync_body">Verstuurt wat er nieuw is sinds de laatste synchronisatie, of de laatste 30 dagen de eerste keer.</string>
     <string name="sync_action">Nu synchroniseren</string>
     <string name="api_sync_action">Health API synchroniseren</string>
     <string name="api_sync_started">Google-synchronisatie gestart</string>
@@ -56,34 +39,14 @@
     <string name="sync_working">Bezig met synchroniseren…</string>
     <string name="sync_none">Zet minimaal één gegevenstype aan.</string>
     <string name="sync_failed">Synchronisatie gestopt: %1$s</string>
-    <string name="type_failed">Dit type is niet verstuurd.</string>
-    <string name="type_sent">Dit type is verstuurd.</string>
     <string name="skip_no_permission">Nog niet toegestaan in Health Connect</string>
     <string name="skip_old_instance">Je Hælan heeft hiervoor een update nodig</string>
 
     <string name="status_never">Nooit gesynchroniseerd</string>
-    <string name="status_at">%1$s (%2$s)</string>
-    <string name="status_sent_today">Vandaag voor het laatst verstuurd</string>
-    <plurals name="status_sent_days">
-        <item quantity="one">Laatst verstuurd %d dag geleden</item>
-        <item quantity="other">Laatst verstuurd %d dagen geleden</item>
-    </plurals>
-    <string name="status_empty_today">Vandaag gecontroleerd, geen gegevens in Health Connect</string>
-    <plurals name="status_empty_days">
-        <item quantity="one">Geen gegevens, laatst gecontroleerd %d dag geleden</item>
-        <item quantity="other">Geen gegevens, laatst gecontroleerd %d dagen geleden</item>
-    </plurals>
-
-    <string name="battery_title">Achtergrondsynchronisatie</string>
-    <string name="battery_body">Android kan Hælan pauzeren om batterij te besparen, waardoor de tweemaaldaagse sync dagenlang niet loopt. Schakel batterijoptimalisatie voor Hælan uit om hem op schema te houden. Verder verandert er niets.</string>
-    <string name="battery_exempt">Batterijoptimalisatie staat uit voor Hælan, dus de achtergrondsynchronisatie kan lopen.</string>
-    <string name="battery_action">Batterijinstellingen openen</string>
 
     <string name="section_activity">Activiteit</string>
     <string name="section_body">Lichaam</string>
     <string name="section_heart">Hart en ademhaling</string>
-
-    <string name="src_health_connect">Health Connect</string>
 
     <string name="type_steps">Stappen</string>
     <string name="type_distance">Afstand</string>
