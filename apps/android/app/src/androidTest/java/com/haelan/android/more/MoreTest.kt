@@ -27,7 +27,7 @@ class MoreTest : ReadTexts() {
             "weight": {"grams": 84200, "localDate": "2026-09-06"},
             "nutrition": {"kcal": 1940, "localDate": "2026-09-05"},
             "logbook": {"today": 1},
-            "records": {"newest": {"of": "session", "category": "hike", "kind": "most-climb"}, "value": 309}
+            "records": {"newest": {"of": "session", "category": "walk", "kind": "most-climb"}, "value": 309}
         }""",
     )
 
