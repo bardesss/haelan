@@ -14,6 +14,8 @@ import com.haelan.android.R
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
+import com.haelan.android.weight.WeightChartScreen
+import com.haelan.android.weight.WeightScreen
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -86,7 +88,10 @@ fun <T> PageContext.Figures(
 }
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
-val PAGES: List<Page> = emptyList()
+val PAGES: List<Page> = listOf(
+    Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
+    Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
+)
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =
     pages.firstOrNull {
