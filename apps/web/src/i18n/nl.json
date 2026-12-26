@@ -143,6 +143,11 @@
     "since": "{{name}}, sinds {{date}}",
     "tagged": "{{name}} ({{tag}})"
   },
+  "notFound": {
+    "title": "Deze pagina bestaat niet",
+    "detail": "Het adres klopt niet, of de pagina is verhuisd.",
+    "toDashboard": "Naar het dashboard"
+  },
   "sidebar": {
     "sectionsLabel": "Secties",
     "openMenu": "Menu openen",
