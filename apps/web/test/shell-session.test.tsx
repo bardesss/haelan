@@ -65,7 +65,7 @@ describe('Shell, session expiry mid-visit', () => {
     const html = render(clientWithSession('unauthorized'))
 
     expect(html).not.toContain('Wilma')
-    expect(html).toContain('class="signin"')
+    expect(html).toContain('type="password"')
     expect(html).not.toContain('class="rail"')
   })
 
@@ -81,7 +81,7 @@ describe('Shell, session expiry mid-visit', () => {
     const html = render(client)
 
     expect(html).toContain('Wilma')
-    expect(html).not.toContain('class="signin"')
+    expect(html).not.toContain('type="password"')
     // The way out of the session, which used to be a button in the rail foot and is now the menu
     // behind the reader's own name. Asserted as the trigger rather than as the words "Sign out":
     // static markup renders the menu closed, and the point here is that the signed-in shell is

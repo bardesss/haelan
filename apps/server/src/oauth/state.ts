@@ -5,6 +5,8 @@ export const STATE_TTL_MS = 10 * 60_000
 export interface StatePayload {
   personId: string
   issuedAtMs: number
+  /** Present when the round trip began in the setup wizard, which is then where it ends. */
+  from?: 'setup'
 }
 
 export function signState(key: Buffer, payload: StatePayload): string {
@@ -32,7 +34,12 @@ export function verifyState(key: Buffer, token: string, nowMs: number): StatePay
   }
   if (typeof payload?.personId !== 'string' || typeof payload?.issuedAtMs !== 'number') return null
   if (payload.issuedAtMs + STATE_TTL_MS < nowMs) return null
-  return payload
+  // Rebuilt rather than passed on, so a value nobody has a page for cannot travel any further.
+  return {
+    personId: payload.personId,
+    issuedAtMs: payload.issuedAtMs,
+    ...(payload.from === 'setup' ? { from: 'setup' as const } : {}),
+  }
 }
 
 // A signed state proves this instance issued it, not that it has not been used. Replaying a

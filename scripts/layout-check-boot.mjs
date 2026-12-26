@@ -118,12 +118,11 @@ const measured = new Set()
 // size, on any wizard screen - would have left the sweep with nothing said about it. Printed
 // beside the inventory below and pinned to the count that exists today.
 const exempted = []
-// One: the Google step's link to the console, inside a sentence (WCAG 2.5.8's own allowance), at
-// 178x21. It is the only inline anchor in the app - every other `<a>` outside src/setup/ computes
-// to a block or flex display - so a second one turning up here is either a genuine new link in
-// running prose, in which case this number moves deliberately and with a note, or the exemption
-// widening past the one case it was written for.
-const EXPECTED_EXEMPTIONS = 1
+// Two, both links inside a sentence (WCAG 2.5.8's own allowance): the Google step's to the console
+// and the one that ends the sign-in page's line on a forgotten password. A third one turning up
+// here is either a genuine new link in running prose, in which case this number moves deliberately
+// and with a note, or the exemption widening past the cases it was written for.
+const EXPECTED_EXEMPTIONS = 2
 
 if (!existsSync(join(WEB_DIST, 'index.html'))) {
   console.error('No web build found. Run: pnpm build')
@@ -386,7 +385,7 @@ try {
   // route, because sign-in is the state the shell is in rather than a page it routes to.
   // SignIn renders its whole form from constants the moment the session query answers 401, so
   // there is no later content for this marker to arrive ahead of.
-  await visit(seeded, 'sign in', 'main.signin form')
+  await visit(seeded, 'sign in', 'input[autocomplete="current-password"]')
   await post('/api/auth/login', SEEDED_ACCOUNT)
 
   // SetupApp keeps "the data-type screen has been shown" in sessionStorage rather than on the
