@@ -2116,6 +2116,9 @@
     "title": "Account"
   },
   "settings": {
+    "cards": {
+      "data": "Je gegevens"
+    },
     "title": "Instellingen",
     "row": {
       "save": "Opslaan",
@@ -2285,8 +2288,6 @@
       "lastUsed": "Laatst gebruikt {{when}}",
       "neverUsed": "Nooit gebruikt",
       "revoke": "Intrekken",
-      "revoking": "Bezig met intrekken…",
-      "revokeFailed": "Dit token is niet ingetrokken: {{reason}}",
       "callsTitle": "Recente aanroepen",
       "callsEmpty": "Nog geen aanroepen.",
       "callsHint": "Wat er is gevraagd en wanneer. De argumenten worden niet vastgelegd: daar is geen kolom voor, dus een zoekopdracht in je eigen notities kan hier niet worden teruggelezen.",
@@ -2366,31 +2367,26 @@
     },
     "sourceNames": {
       "title": "Bronnen",
+      "name": "Naam",
       "nameLabel": "Naam voor {{source}}",
       "empty": {
         "title": "Nog geen bronnen",
         "detail": "Er is nog geen data binnengekomen. Bronnen verschijnen hier na de eerste synchronisatie."
       },
-      "kind": {
-        "device": "Apparaat",
-        "app": "App",
-        "manual": "Handmatig ingevoerd"
-      },
       "saveFailed": "Dat is niet opgeslagen. Probeer het opnieuw.",
-      "dormantHeading": "Rapporteert niet meer",
       "neverReported": "Heeft nooit gerapporteerd",
-      "stopped": "Rapporteert niet meer — laatst op {{date}}",
-      "notLogged": "Niets meer gelogd sinds {{date}}",
-      "unjudged": "Te weinig historie om te beoordelen — laatst op {{date}}",
-      "volume_one": "{{count}} dag gerapporteerd",
-      "volume_other": "{{count}} dagen gerapporteerd",
+      "stopped": "rapporteert niet meer, laatst op {{date}}",
+      "notLogged": "niets meer gelogd sinds {{date}}",
+      "unjudged": "te weinig historie om te beoordelen, laatst op {{date}}",
+      "volume_one": "{{count}} dag",
+      "volume_other": "{{count}} dagen",
+      "last": "laatst {{when}}",
       "showInPanel": "Tonen in statuspaneel",
       "panelDefault": "Weer automatisch",
       "showInPanelLabel": "Tonen in statuspaneel: {{source}}",
       "panelDefaultLabel": "Weer automatisch: {{source}}"
     },
     "sourceOrder": {
-      "title": "Welke bron wint",
       "intro": "Als twee van je bronnen op dezelfde dag hetzelfde melden, gelooft haelan de bovenste. Dit wijzigen berekent de dagen opnieuw waarop je bronnen van elkaar afweken, op de achtergrond.",
       "moveUp": "{{name}} omhoog",
       "moveDown": "{{name}} omlaag",

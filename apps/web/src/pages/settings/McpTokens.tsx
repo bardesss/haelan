@@ -4,6 +4,7 @@ import { useTranslation } from '../../i18n/index.js'
 import { useSession } from '../../auth/session.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
+import { RowActions } from '../../components/SettingRow.js'
 import { mcpTokenWorks, useMcpCalls, useMcpTokens, useCreateMcpToken, useRevokeMcpToken } from '../../data/useMcpTokens.js'
 import type { McpCallRow, McpTokenRow, MintedToken } from '../../data/useMcpTokens.js'
 
@@ -44,7 +45,6 @@ export function McpTokens() {
   const [days, setDays] = useState<number>(DEFAULT_LIFE)
   const [creating, setCreating] = useState(false)
   const [showEnded, setShowEnded] = useState(false)
-  const [asking, setAsking] = useState<string | null>(null)
   const [revoked, setRevoked] = useState<string | null>(null)
   // Component state, never the query cache. A cached secret is one that reappears on a later
   // render of a screen the reader thought they had left, on a value the server will never send
@@ -56,7 +56,6 @@ export function McpTokens() {
   const secretPanel = useRef<HTMLDivElement>(null)
   // The button, the form and the new token take each other's place, and so does the focus. Set by
   // the press that swaps them and read once the swap is on screen, so nothing takes it on arrival.
-  const cancelled = useRef<string | null>(null)
   const focusNext = useRef<'button' | 'form' | 'secret' | null>(null)
   useEffect(() => {
     const next = focusNext.current
@@ -89,17 +88,12 @@ export function McpTokens() {
     })
   }
 
-  const revokeToken = (row: McpTokenRow): void => {
-    if (revoke.isPending) return
-    revoke.mutate({ id: row.id }, {
-      onSuccess: () => {
-        // The row and its buttons are about to leave the list, so the focus goes to what is under it.
-        setAsking(null)
-        setRevoked(row.label)
-        const fallback = createButton.current ?? labelField.current ?? secretPanel.current
-        fallback?.focus()
-      },
-    })
+  const revokeToken = async (row: McpTokenRow): Promise<void> => {
+    await revoke.mutateAsync({ id: row.id })
+    setRevoked(row.label)
+    // The row and its buttons have left the list, so the focus goes to what is under it.
+    const next = createButton.current ?? labelField.current ?? secretPanel.current
+    next?.focus()
   }
 
   if (tokens.isPending) return <Loading />
@@ -122,26 +116,16 @@ export function McpTokens() {
             {working.map((row) => (
               <li key={row.id} className="mcp-token">
                 <TokenFacts row={row} nowMs={nowMs} />
-                {asking === row.id
-                  ? (
-                    <RevokeQuestion row={row} isPending={revoke.isPending}
-                      failure={revoke.isError && revoke.variables.id === row.id ? revoke.error.message : null}
-                      onRevoke={() => revokeToken(row)}
-                      onCancel={() => { cancelled.current = row.id; setAsking(null); revoke.reset() }} />
-                  )
-                  : (
-                    <button type="button" className="button"
-                      aria-label={t('settings.mcp.revokeLabel', { label: row.label })}
-                      // Back from the question on Cancel, the focus returns to where it was asked.
-                      ref={(button) => {
-                        if (button === null || cancelled.current !== row.id) return
-                        cancelled.current = null
-                        button.focus()
-                      }}
-                      onClick={() => { setRevoked(null); revoke.reset(); setAsking(row.id) }}>
-                      {t('settings.mcp.revoke')}
-                    </button>
-                  )}
+                <RowActions actions={[{
+                  label: t('settings.mcp.revoke'),
+                  fullLabel: t('settings.mcp.revokeLabel', { label: row.label }),
+                  run: () => revokeToken(row),
+                  ask: {
+                    title: t('settings.mcp.revokeQuestion'),
+                    detail: t('settings.mcp.revokeConsequence'),
+                    confirm: t('settings.mcp.revoke'),
+                  },
+                }]} />
               </li>
             ))}
           </ul>
@@ -292,34 +276,6 @@ function TokenFacts({ row, nowMs }: { row: McpTokenRow, nowMs: number }) {
           ? t('settings.mcp.neverUsed')
           : t('settings.mcp.lastUsed', { when: when(row.lastUsedAtMs) })}
       </span>
-    </div>
-  )
-}
-
-/** Takes the button's place in the token's own row. Nothing is sent before the press on the red one. */
-function RevokeQuestion({ row, isPending, failure, onRevoke, onCancel }: {
-  row: McpTokenRow, isPending: boolean, failure: string | null, onRevoke: () => void, onCancel: () => void
-}) {
-  const { t } = useTranslation()
-  const cancel = useRef<HTMLButtonElement>(null)
-  // On Cancel, so a second Enter straight after the first undoes rather than confirms.
-  useEffect(() => { cancel.current?.focus() }, [])
-  const questionId = `revoke-${row.id}`
-  return (
-    <div className="mcp-revoke" role="group" aria-labelledby={questionId}>
-      <p id={questionId}><strong>{t('settings.mcp.revokeQuestion')}</strong> {t('settings.mcp.revokeConsequence')}</p>
-      <div className="form-actions">
-        <button type="button" className="button button-danger" aria-disabled={isPending}
-          aria-label={t('settings.mcp.revokeLabel', { label: row.label })} onClick={onRevoke}>
-          {isPending ? t('settings.mcp.revoking') : t('settings.mcp.revoke')}
-        </button>
-        <button type="button" className="button" ref={cancel} disabled={isPending} onClick={onCancel}>
-          {t('settings.row.cancel')}
-        </button>
-      </div>
-      {failure !== null && (
-        <p className="field-error" role="alert">{t('settings.mcp.revokeFailed', { reason: failure })}</p>
-      )}
     </div>
   )
 }

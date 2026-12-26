@@ -8,7 +8,6 @@ import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { Account } from '../src/pages/Account.js'
-import { sourceNamesKey } from '../src/data/useSourceNames.js'
 import { leaveUnanswered } from './leaveUnanswered.js'
 
 /**
@@ -47,16 +46,10 @@ function mountAs(overrides: Partial<Session> = {}): void {
   leaveUnanswered([
     '/api/v1/p/p1/data-types',
     '/api/status',
-    '/api/profile/mcp-tokens',
-    '/api/profile/mcp-calls',
-    '/api/v1/p/p1/sources?activity=1',
-    '/api/v1/p/p1/source-priority',
   ])
   const session: Session = { ...SESSION, ...overrides }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), session)
-  client.setQueryData(sourceNamesKey(session.personId), { items: [] })
-  client.setQueryData(queryKeys.resource(session.personId, 'overrides'), { items: [] })
   act(() => {
     root?.render(
       <QueryClientProvider client={client}>
@@ -70,11 +63,9 @@ const cardLabels = (): string[] =>
   [...container!.querySelectorAll('.card > .label')].map((label) => label.textContent ?? '')
 
 describe('the account page', () => {
-  it('holds every section that acts on the reader, in reading order', () => {
+  it('holds the reader\'s own details, and nothing that has a page behind Settings', () => {
     mountAs()
-    expect(cardLabels()).toEqual([
-      'Your account', 'What to sync', 'AI access', 'Corrections and exclusions', 'Sources',
-    ])
+    expect(cardLabels()).toEqual(['Your account'])
   })
 
   // The half of the split that is easy to lose later: an instance-wide section added here would

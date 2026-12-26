@@ -15,6 +15,7 @@ import { sourcePriorityKey } from '../src/data/useSourcePriority.js'
 import { AiPage } from '../src/pages/settings/AiPage.js'
 import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
 import { SourcesPage } from '../src/pages/settings/SourcesPage.js'
+import { YourData } from '../src/pages/settings/YourData.js'
 import { SyncPage } from '../src/pages/settings/SyncPage.js'
 import { useAiValue, useCorrectionsValue, useSourcesValue, useSyncValue } from '../src/pages/settings/dataValues.js'
 import { flush } from './flush.js'
@@ -161,5 +162,43 @@ describe('the pages behind a row', () => {
     expect(container.querySelector('h1')).not.toBeNull()
     expect(container.querySelector('.dash-date')!.getAttribute('aria-hidden')).toBe('true')
     expect(container.querySelector('.card .button')).not.toBeNull()
+  })
+})
+
+describe('the card Your data', () => {
+  const rows = () => [...container.querySelectorAll('.setting-row')].map((row) => [
+    row.querySelector('.setting-row-name')!.textContent, row.querySelector('.setting-row-value')!.textContent!.trim(),
+    row.querySelector('a')!.getAttribute('href'),
+  ])
+
+  it.each([
+    ['en', 'Your data', [
+      ['What to sync', '35 of 37 kinds', '/settings/sync'], ['Sources', '2 · Watch goes first', '/settings/sources'],
+      ['Corrections', '4', '/settings/corrections'], ['AI access', 'Off', '/settings/ai'],
+    ]],
+    ['nl', 'Je gegevens', [
+      ['Wat synchroniseren', '35 van 37 soorten', '/settings/sync'], ['Bronnen', '2 · Watch gaat voor', '/settings/sources'],
+      ['Correcties', '4', '/settings/corrections'], ['AI-toegang', 'Uit', '/settings/ai'],
+    ]],
+  ])('leads to the four pages and says how each stands (%s)', (lng, title, expected) => {
+    mount(<YourData />, {
+      types: types(35, 2), sources: sources('Watch', 'Phone'), order: order('Watch', 'Phone'),
+      corrections: corrections(4), tokens: { tokens: [] },
+    }, lng)
+    expect(container.querySelector('.label')!.textContent).toBe(title)
+    expect(rows()).toEqual(expected)
+  })
+
+  it('is red only for syncing nothing, which loses data', () => {
+    mount(<YourData />, { types: types(0, 37), sources: sources(), order: order(), corrections: corrections(0), tokens: { tokens: [] } })
+    expect([...container.querySelectorAll('.setting-row-value')].map((v) => v.getAttribute('data-tone'))).toEqual(['problem', null, null, null])
+  })
+
+  it('keeps every row and its page when one read fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
+    const client = mount(<YourData />, { sources: sources('Watch', 'Phone'), order: order('Watch', 'Phone'), corrections: corrections(4), tokens: { tokens: [] } })
+    await flush(client, () => container.innerHTML)
+    expect(rows().map((row) => row[1])).toEqual(['Could not load', '2 · Watch goes first', '4', 'Off'])
+    expect(rows()[0]![2]).toBe('/settings/sync')
   })
 })

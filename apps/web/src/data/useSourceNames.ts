@@ -253,9 +253,10 @@ export function useRenameSource(): UseMutationResult<{ name: string }, ApiError,
         'PUT', `/api/v1/p/${id}/sources/${input.sourceId}/alias`, { alias: input.alias },
       )
     },
-    onSuccess: () => {
-      if (personId !== undefined) void queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })
-    },
+    // Returned, so the new name is on screen before the field lets go of what was typed.
+    onSuccess: () => (personId === undefined
+      ? undefined
+      : queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })),
   })
 }
 
@@ -270,8 +271,8 @@ export function useClearSourceName(): UseMutationResult<{ name: string }, ApiErr
         'DELETE', `/api/v1/p/${id}/sources/${input.sourceId}/alias`,
       )
     },
-    onSuccess: () => {
-      if (personId !== undefined) void queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })
-    },
+    onSuccess: () => (personId === undefined
+      ? undefined
+      : queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })),
   })
 }

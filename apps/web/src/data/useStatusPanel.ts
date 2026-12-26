@@ -242,9 +242,10 @@ export function useSetPanelChoice(): UseMutationResult<{ visible: boolean | null
         : apiSend<{ visible: boolean | null }>('PUT', path, { visible: input.visible })
     },
     onSuccess: () => {
-      if (personId === undefined) return
+      if (personId === undefined) return undefined
       void queryClient.invalidateQueries({ queryKey: statusKey(personId) })
-      void queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })
+      // Returned, so the switch on the Sources page does not flash back to the old answer.
+      return queryClient.invalidateQueries({ queryKey: sourceNamesKey(personId) })
     },
   })
 }

@@ -143,14 +143,16 @@ describe('the Settings source list', () => {
         </QueryClientProvider>,
       )
     })
+    // The field and the raw id are inside a row.
+    act(() => { container!.querySelectorAll<HTMLButtonElement>('.setting-row-head').forEach((head) => head.click()) })
   }
 
   const placeholders = (): string[] =>
     [...container!.querySelectorAll('input[type="text"]')].map((i) => i.getAttribute('placeholder') ?? '')
   const details = (): string[] =>
     [...container!.querySelectorAll('.source-name-detail')].map((e) => e.textContent ?? '')
-  const orderHeadings = (): string[] =>
-    [...container!.querySelectorAll('.source-order-list h4')].map((e) => e.textContent ?? '')
+  const names = (): string[] =>
+    [...container!.querySelectorAll('.setting-row-name')].map((e) => e.textContent ?? '')
 
   it('shows the readable default as the placeholder, and keeps the raw id in the detail line (en)', () => {
     mount('en')
@@ -162,13 +164,13 @@ describe('the Settings source list', () => {
       'health.openscale.sync.oss - renamed',
       'com.lyfta - lyfta',
     ])
-    expect(orderHeadings()).toEqual(['Haelan (phone)', 'Health Connect (phone), since Sep 4', 'Bathroom scale', 'com.lyfta'])
+    expect(names()).toEqual(['Haelan (phone)', 'Health Connect (phone), since Sep 4', 'Bathroom scale', 'com.lyfta'])
   })
 
   it('says the same defaults in Dutch (nl)', () => {
     mount('nl')
     expect(placeholders()).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'openScale', 'com.lyfta'])
-    expect(orderHeadings()).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'Bathroom scale', 'com.lyfta'])
+    expect(names()).toEqual(['Haelan (telefoon)', 'Health Connect (telefoon), sinds 4 sep', 'Bathroom scale', 'com.lyfta'])
   })
 })
 

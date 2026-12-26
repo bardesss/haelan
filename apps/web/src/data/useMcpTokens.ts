@@ -84,8 +84,9 @@ export function useRevokeMcpToken(): UseMutationResult<void, ApiError, { id: str
   const personId = useSession().data?.personId
   return useMutation({
     mutationFn: (input) => apiSend<void>('DELETE', `/api/profile/mcp-tokens/${input.id}`),
-    onSuccess: () => {
-      if (personId !== undefined) void queryClient.invalidateQueries({ queryKey: mcpTokensKey(personId) })
-    },
+    // Returned, so the token has left the list by the time the caller hears it is done.
+    onSuccess: () => (personId === undefined
+      ? undefined
+      : queryClient.invalidateQueries({ queryKey: mcpTokensKey(personId) })),
   })
 }
