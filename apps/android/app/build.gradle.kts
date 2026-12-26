@@ -169,6 +169,7 @@ android {
                     device = "Pixel 2"
                     apiLevel = 33
                     systemImageSource = "aosp"
+                    testedAbi = "x86_64"
                 }
             }
         }

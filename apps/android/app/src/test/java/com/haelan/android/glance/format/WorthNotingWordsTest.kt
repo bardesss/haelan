@@ -7,6 +7,7 @@ import com.haelan.android.glance.WorthNoting.Vital
 import com.haelan.android.glance.WorthNoting.WeighIn
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.File
 import java.util.Locale
 
 /** The strip's lines as the web words them, in both languages. */
@@ -86,6 +87,7 @@ class WorthNotingWordsTest {
             "Weight / 85.1_kg / first weigh-in in 9 days, down over the last 30 days",
             "Gewicht / 85,1_kg / eerste weging in 9 dagen, omlaag in de laatste 30 dagen",
         )
+        assertSaid(WeighIn(85100.0, up = null, gapDays = null), "Weight / 85.1_kg / ", "Gewicht / 85,1_kg / ")
     }
 
     private fun assertValue(item: WorthNoting, en: String, nl: String) {
@@ -142,6 +144,25 @@ class WorthNotingWordsTest {
         assertEquals("/records#run" to "Records", dutch.opens(session))
         assertEquals("/weight?range=month&on=2026-08-20" to "Weight", english.opens(weight))
         assertEquals("/weight?range=month&on=2026-08-20" to "Gewicht", dutch.opens(weight))
+    }
+
+    /** The web's own router, so a page renamed there is noticed here. */
+    @Test
+    fun `every page a line opens is one the web has`() {
+        val routes = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "apps/web/src/routes.tsx") }
+            .first { it.isFile }
+            .readText()
+        val pages = Regex("""path: '([^']+)'""").findAll(routes).map { it.groupValues[1] }.toSet()
+        val items = listOf(
+            Vital("daily_spo2", 91.2, above = false),
+            DayRecord("steps", 21304.0, more = 0),
+            SessionRecord("run", "most-climb", 309.0, more = 0),
+            WeighIn(85100.0, up = false, gapDays = null),
+        )
+        val opened = english.lines(items, DAY).map { it.path.substringBefore('?').substringBefore('#') }
+        assertEquals(listOf("/health", "/records", "/records", "/weight"), opened)
+        assertEquals(emptyList<String>(), opened.filter { it !in pages })
     }
 
     @Test

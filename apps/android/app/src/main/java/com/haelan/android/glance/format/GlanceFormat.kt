@@ -259,16 +259,13 @@ object GlanceFormat {
 /** Which of the Last night card's three small figures a standing note is for. */
 enum class SleepMini(internal val key: String) { EFFICIENCY("efficiency"), BED("bed"), WOKE("woke") }
 
-/** The Today card's line under its two figures: a finished day's verdict, today's pace, or the so-far line. */
+/** The Today card's line under its two figures: today's pace, or the steps against their usual. */
 sealed interface TodayLine {
-    /** A finished day against the usual whole day: "Above your usual day" and "usual 6,800 – 10,400". */
-    data class Verdict(val tone: VerdictTone?, val word: String, val range: String) : TodayLine
-
     /** Today against the usual pace: "Ahead of your usual pace" and "usual by 11:40 is between 4,000 and 7,000". */
     data class Pace(val standing: PaceStanding, val word: String, val usualBy: String) : TodayLine
 
-    /** No verdict to word: [usualLine][GlanceWords.usualLine]'s sentence stands in. */
-    data class Usual(val text: String) : TodayLine
+    /** [usualLine][GlanceWords.usualLine]'s sentence, with a finished day's verdict in its [tone]. */
+    data class Usual(val text: String, val tone: VerdictTone?) : TodayLine
 }
 
 /** Which week row. */
@@ -373,28 +370,6 @@ class GlanceWords(
     }
 
     /**
-     * A finished day's steps against the whole usual day, or null when there is no verdict to word
-     * (no value, no baseline, a thin one, or no `standing`): the web's dayStanding.
-     */
-    fun dayStandingLine(figure: GlanceFigure): TodayLine.Verdict? {
-        val baseline = figure.baseline
-        val standing = figure.standing
-        if (figure.value == null || baseline == null || baseline.thin || standing == null) return null
-        return TodayLine.Verdict(
-            // The server judges steps whenever they are outside, so a missing judgement is an answer
-            // from before it sent one, and keeps its colours: above in green, below plain.
-            tone = if (figure.judged != null) verdictTone(figure.judged, standing)
-            else VerdictTone.BETTER.takeIf { standing == GlanceStanding.ABOVE },
-            word = t("glance_today_day_standing_${standing.name.lowercase()}"),
-            range = t(
-                "glance_today_usual_range",
-                "low" to value(baseline.low, figure.metric),
-                "high" to value(baseline.high, figure.metric),
-            ),
-        )
-    }
-
-    /**
      * Today's pace in words, or null on no pace or no verdict yet (the band can arrive before the
      * server will judge, under 5% of the usual day). The usual is the range the verdict was given
      * against, formatted as steps are, or one count when both its ends read the same.
@@ -413,14 +388,18 @@ class GlanceWords(
     }
 
     /**
-     * The Today card's line, chosen the way the card chooses it: a finished day's verdict, else
-     * today's pace (never on a finished day, whatever the payload carries: a day that is over has no
-     * "so far" to be ahead in), else the so-far line, else nothing.
+     * The Today card's line, chosen the way the web's card chooses it: today's pace (never on a
+     * finished day, whatever the payload carries: a day that is over has no "so far" to be ahead
+     * in), else the steps' usual line. A day within its usual prints nothing, nor does a finished
+     * one left unjudged, unless that is for want of history.
      */
     fun todayLine(day: GlanceDay, finished: Boolean): TodayLine? {
-        if (finished) dayStandingLine(day.steps)?.let { return it }
         if (!finished) paceLine(day.stepsPace)?.let { return it }
-        return usualLine(day.steps)?.let { TodayLine.Usual(it) }
+        val steps = day.steps
+        val unjudged = finished && steps.standing == null && steps.baseline?.thin != true
+        if (steps.standing == GlanceStanding.WITHIN || unjudged) return null
+        val tone = if (finished) verdictTone(steps.judged, steps.standing) else null
+        return usualLine(steps)?.let { TodayLine.Usual(it, tone) }
     }
 
     /**

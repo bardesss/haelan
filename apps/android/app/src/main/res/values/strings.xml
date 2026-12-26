@@ -182,6 +182,7 @@
     <string name="glance_sleep_title">Last night</string>
     <string name="glance_sleep_asleep">Time asleep</string>
     <string name="glance_sleep_efficiency">Efficiency</string>
+    <!-- Shorter than the web's on purpose, a phone has less room: Bed, Woke, Resting HR, Asleep, and "last 7 nights" under the night strip. -->
     <string name="glance_sleep_bed">Bed</string>
     <string name="glance_sleep_woke">Woke</string>
     <string name="glance_sleep_strip">Time asleep, last 7 nights</string>
@@ -225,10 +226,6 @@
     <string name="glance_today_caption_finished">the 7 days up to that day</string>
     <string name="glance_today_link">View activity</string>
     <string name="glance_today_that_day">That day</string>
-    <string name="glance_today_day_standing_within">Within your usual day</string>
-    <string name="glance_today_day_standing_above">Above your usual day</string>
-    <string name="glance_today_day_standing_below">Below your usual day</string>
-    <string name="glance_today_usual_range">usual {{low}} – {{high}}</string>
     <string name="glance_today_heart_rate_whole_day">Heart rate · 00:00 → 24:00</string>
     <string name="glance_today_heart_rate_chart_that_day">Heart rate that day</string>
     <string name="glance_workouts_title">Today\'s activities</string>

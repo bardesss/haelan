@@ -81,7 +81,8 @@ private fun NotingRow(line: WorthNotingLine, onOpenPage: (path: String, title: S
                 },
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Text(line.note, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+            // A weigh-in can be news without a reason to give: then no empty line under it.
+            if (line.note.isNotEmpty()) Text(line.note, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
         }
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = colors.textMuted)
     }

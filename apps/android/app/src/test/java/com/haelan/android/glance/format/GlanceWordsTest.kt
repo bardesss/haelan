@@ -20,7 +20,6 @@ import com.haelan.android.glance.recovery
 import com.haelan.android.glance.sleep
 import com.haelan.android.glance.stripDay
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,7 +102,7 @@ class GlanceWordsTest {
     fun `a partial day reads so far, never as a shortfall`() {
         val f = figure("steps", 900.0, steps, GlanceStanding.BELOW, partial = true)
         assertEquals("so far; your usual day 8,600", english.usualLine(f))
-        assertEquals("tot nu toe; op een gewone dag 8.600", dutch.usualLine(f))
+        assertEquals("tot nu toe; je gebruikelijke dag 8.600", dutch.usualLine(f))
     }
 
     @Test
@@ -118,31 +117,37 @@ class GlanceWordsTest {
         assertNull(english.usualLine(figure("steps", 9000.0, null, GlanceStanding.WITHIN)))
     }
 
+    private fun finishedLine(words: GlanceWords, standing: GlanceStanding?, judged: GlanceJudgement?) =
+        words.todayLine(day(steps = figure("steps", 9000.0, steps, standing, judged = judged)), finished = true)
+
     @Test
-    fun `a finished day's verdict and the range it was judged against`() {
-        val f = figure("steps", 12000.0, steps, GlanceStanding.ABOVE)
+    fun `a finished day outside its usual says so in its judgement's tone`() {
         assertEquals(
-            TodayLine.Verdict(VerdictTone.BETTER, "Above your usual day", "usual 6,800 – 10,400"),
-            english.dayStandingLine(f),
+            TodayLine.Usual("above your usual 6,800 – 10,400", VerdictTone.BETTER),
+            finishedLine(english, GlanceStanding.ABOVE, GlanceJudgement.BETTER),
         )
         assertEquals(
-            TodayLine.Verdict(VerdictTone.BETTER, "Meer dan op een gewone dag", "normaal 6.800 – 10.400"),
-            dutch.dayStandingLine(f),
+            TodayLine.Usual("onder je gebruikelijke bereik 6.800 – 10.400", VerdictTone.WORSE),
+            finishedLine(dutch, GlanceStanding.BELOW, GlanceJudgement.WORSE),
         )
-        assertEquals("Minder dan op een gewone dag", dutch.dayStandingLine(f.copy(standing = GlanceStanding.BELOW))?.word)
-        assertEquals("Within your usual day", english.dayStandingLine(f.copy(standing = GlanceStanding.WITHIN))?.word)
+        // An answer from before the server sent a judgement.
+        assertEquals(
+            TodayLine.Usual("above your usual 6,800 – 10,400", VerdictTone.OUTSIDE),
+            finishedLine(english, GlanceStanding.ABOVE, null),
+        )
     }
 
     @Test
-    fun `a finished day's verdict takes its judgement's tone`() {
-        fun tone(standing: GlanceStanding, judged: GlanceJudgement?) =
-            checkNotNull(english.dayStandingLine(figure("steps", 9000.0, steps, standing, judged = judged))).tone
-        assertEquals(VerdictTone.BETTER, tone(GlanceStanding.ABOVE, GlanceJudgement.BETTER))
-        assertEquals(VerdictTone.WORSE, tone(GlanceStanding.BELOW, GlanceJudgement.WORSE))
-        assertNull(tone(GlanceStanding.WITHIN, null))
-        // An answer from before the server sent a judgement keeps the colours it had.
-        assertEquals(VerdictTone.BETTER, tone(GlanceStanding.ABOVE, null))
-        assertNull(tone(GlanceStanding.BELOW, null))
+    fun `a finished day within its usual, or left unjudged, says nothing`() {
+        assertNull(finishedLine(english, GlanceStanding.WITHIN, null))
+        assertNull(finishedLine(english, null, null))
+        val noValue = figure("steps", null, steps, GlanceStanding.ABOVE)
+        assertNull(english.todayLine(day(steps = noValue), finished = true))
+        val thin = figure("steps", 12000.0, baseline(1.0, 2.0, thin = true))
+        assertEquals(
+            TodayLine.Usual("not enough history for a usual yet", null),
+            english.todayLine(day(steps = thin), finished = true),
+        )
     }
 
     @Test
@@ -152,14 +157,6 @@ class GlanceWordsTest {
         assertTrue(checkNotNull(english.outsideLine(night)).contains("below"))
         assertNull(english.outsideLine(night.copy(standing = GlanceStanding.WITHIN)))
         assertNull(english.outsideLine(night.copy(standing = null)))
-    }
-
-    @Test
-    fun `no day verdict on a thin usual or an unjudged day`() {
-        assertNull(english.dayStandingLine(figure("steps", 12000.0, baseline(1.0, 2.0, thin = true), GlanceStanding.ABOVE)))
-        assertNull(english.dayStandingLine(figure("steps", 12000.0, steps, standing = null)))
-        // A verdict with no value to have judged is not worded either.
-        assertNull(english.dayStandingLine(figure("steps", null, steps, GlanceStanding.ABOVE)))
     }
 
     private fun pace(standing: PaceStanding?) =
@@ -193,18 +190,16 @@ class GlanceWordsTest {
     }
 
     @Test
-    fun `today's line is the pace, a finished day's the verdict, and the so-far line otherwise`() {
+    fun `today's line is the pace, or the so-far line, and never a finished day's`() {
         val stepsToday = figure("steps", 12000.0, steps, GlanceStanding.ABOVE, partial = true)
         val today = day(steps = stepsToday, stepsPace = pace(PaceStanding.AHEAD))
         assertEquals("Ahead of your usual pace", (english.todayLine(today, finished = false) as TodayLine.Pace).word)
-        val over = day(steps = stepsToday.copy(partial = false), stepsPace = pace(PaceStanding.AHEAD))
-        assertEquals("Above your usual day", (english.todayLine(over, finished = true) as TodayLine.Verdict).word)
         val unjudged = day(steps = stepsToday, stepsPace = pace(null))
-        assertEquals(TodayLine.Usual("so far; your usual day 8,600"), english.todayLine(unjudged, finished = false))
+        assertEquals(TodayLine.Usual("so far; your usual day 8,600", null), english.todayLine(unjudged, finished = false))
         assertNull(english.todayLine(day(steps = figure("steps", 10.0)), finished = false))
-        // A finished day with no day verdict never falls back to a pace: the day is over.
+        // A finished day never falls back to a pace: the day is over.
         val unjudgedOver = day(steps = stepsToday.copy(partial = false, standing = null), stepsPace = pace(PaceStanding.AHEAD))
-        assertFalse(english.todayLine(unjudgedOver, finished = true) is TodayLine.Pace)
+        assertNull(english.todayLine(unjudgedOver, finished = true))
     }
 
     @Test
@@ -300,10 +295,10 @@ class GlanceWordsTest {
     fun `a small sleep figure outside its usual says which way`() {
         val late = figure("sleep_bedtime_minutes", -20.0, standing = GlanceStanding.ABOVE)
         assertEquals("later than usual", english.miniNote(SleepMini.BED, late))
-        assertEquals("later dan gewoonlijk", dutch.miniNote(SleepMini.BED, late))
+        assertEquals("later dan gebruikelijk", dutch.miniNote(SleepMini.BED, late))
         val low = figure("sleep_efficiency", 80.0, standing = GlanceStanding.BELOW)
         assertEquals("lower than usual", english.miniNote(SleepMini.EFFICIENCY, low))
-        assertEquals("eerder dan gewoonlijk", dutch.miniNote(SleepMini.WOKE, low))
+        assertEquals("eerder dan gebruikelijk", dutch.miniNote(SleepMini.WOKE, low))
         assertNull(english.miniNote(SleepMini.BED, late.copy(standing = GlanceStanding.WITHIN)))
         assertNull(english.miniNote(SleepMini.BED, late.copy(standing = null)))
     }

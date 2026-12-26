@@ -141,7 +141,7 @@
     <string name="glance_usual_above">boven je gebruikelijke bereik {{low}} – {{high}}</string>
     <string name="glance_usual_below">onder je gebruikelijke bereik {{low}} – {{high}}</string>
     <string name="glance_usual_thin">nog te weinig geschiedenis voor een gebruikelijke waarde</string>
-    <string name="glance_usual_partial">tot nu toe; op een gewone dag {{center}}</string>
+    <string name="glance_usual_partial">tot nu toe; je gebruikelijke dag {{center}}</string>
     <string name="glance_as_of_time">bijgewerkt om {{time}}</string>
     <string name="glance_as_of_today">vandaag</string>
     <string name="glance_as_of_yesterday">gisteren</string>
@@ -165,12 +165,12 @@
     <string name="glance_sleep_caption">laatste 7 nachten</string>
     <string name="glance_sleep_caption_finished">de 7 nachten tot en met die dag</string>
     <string name="glance_sleep_link">Bekijk deze nacht</string>
-    <string name="glance_sleep_efficiency_standing_above">hoger dan gewoonlijk</string>
-    <string name="glance_sleep_efficiency_standing_below">lager dan gewoonlijk</string>
-    <string name="glance_sleep_bed_standing_above">later dan gewoonlijk</string>
-    <string name="glance_sleep_bed_standing_below">eerder dan gewoonlijk</string>
-    <string name="glance_sleep_woke_standing_above">later dan gewoonlijk</string>
-    <string name="glance_sleep_woke_standing_below">eerder dan gewoonlijk</string>
+    <string name="glance_sleep_efficiency_standing_above">hoger dan gebruikelijk</string>
+    <string name="glance_sleep_efficiency_standing_below">lager dan gebruikelijk</string>
+    <string name="glance_sleep_bed_standing_above">later dan gebruikelijk</string>
+    <string name="glance_sleep_bed_standing_below">eerder dan gebruikelijk</string>
+    <string name="glance_sleep_woke_standing_above">later dan gebruikelijk</string>
+    <string name="glance_sleep_woke_standing_below">eerder dan gebruikelijk</string>
     <string name="glance_sleep_title_finished">Die nacht</string>
     <string name="glance_recovery_title">Herstel</string>
     <string name="glance_recovery_index">Herstelindex</string>
@@ -201,10 +201,6 @@
     <string name="glance_today_caption_finished">de 7 dagen tot en met die dag</string>
     <string name="glance_today_link">Bekijk activiteit</string>
     <string name="glance_today_that_day">Die dag</string>
-    <string name="glance_today_day_standing_within">Zoals op een gewone dag</string>
-    <string name="glance_today_day_standing_above">Meer dan op een gewone dag</string>
-    <string name="glance_today_day_standing_below">Minder dan op een gewone dag</string>
-    <string name="glance_today_usual_range">normaal {{low}} – {{high}}</string>
     <string name="glance_today_heart_rate_whole_day">Hartslag · 00:00 → 24:00</string>
     <string name="glance_today_heart_rate_chart_that_day">Hartslag die dag</string>
     <string name="glance_workouts_title">Activiteiten van vandaag</string>
@@ -250,7 +246,7 @@
     <string name="glance_calendar_previous_month">Vorige maand</string>
     <string name="glance_calendar_next_month">Volgende maand</string>
     <string name="glance_calendar_sleep_legend">Slaap</string>
-    <string name="glance_calendar_sleep_within">gewoon</string>
+    <string name="glance_calendar_sleep_within">gebruikelijk</string>
     <string name="glance_calendar_sleep_outside">afwijkend</string>
     <string name="glance_calendar_steps_legend">Stappen</string>
     <string name="glance_calendar_steps_reached">gehaald</string>
@@ -263,7 +259,7 @@
     <string name="glance_calendar_spoken_sleep_outside">buiten je gebruikelijke bereik geslapen</string>
     <string name="glance_calendar_spoken_sleep_none">slaap niet beoordeeld</string>
     <string name="glance_calendar_spoken_steps_reached">je gebruikelijke aantal stappen gehaald</string>
-    <string name="glance_calendar_spoken_steps_below">minder stappen dan gewoonlijk</string>
+    <string name="glance_calendar_spoken_steps_below">minder stappen dan gebruikelijk</string>
     <string name="glance_calendar_spoken_steps_none">stappen niet beoordeeld</string>
     <string name="charts_units_bpm">bpm</string>
     <string name="charts_units_milliseconds">ms</string>

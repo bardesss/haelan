@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceUiState
+import com.haelan.android.glance.WorthNoting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,16 +51,21 @@ class WorthNotingCardTest : DrawnScreen() {
     private fun row(note: String): AccessibilityNodeInfo =
         await(note) { nodes().firstOrNull { it.isClickable && note in it.texts() } }
 
+    /** What a screen reader says at this node: the texts in it, one after the other. */
+    private fun AccessibilityNodeInfo.said() = texts().joinToString(" ").replace('\u00A0', ' ')
+
     private fun assertStrip(language: String, label: String, night: String, rows: List<Pair<String, String>>, pages: List<Pair<String, String>>) {
         show(language) { Page(previewGlance.copy(worthNoting = previewNotingAll)) }
         val heading = await(label) { find(label) }
         assertTrue("$label is not a heading", heading.isHeading)
 
         val found = rows.map { (_, note) -> row(note) }
-        // One stop per row: what is in it is these two texts, and nothing named beside them.
-        assertEquals(rows.map { it.toList() }, found.map { row -> row.texts().map { it.replace('\u00A0', ' ') } })
+        // What a screen reader meets, in its order: one stop per row, which reads the whole sentence.
+        val stops = nodes().filter { it.isScreenReaderFocusable && it.isClickable }.map { it.said() }
+        val sentences = rows.map { (name, note) -> "$name $note" }
+        assertEquals(sentences, stops.filter { it in sentences })
         found.forEach { row ->
-            assertEquals(1, row.within().count { it.isClickable })
+            assertEquals(listOf(row), row.within().filter { it.isClickable || it.isFocusable || it.isScreenReaderFocusable })
             assertEquals(emptyList<CharSequence>(), row.within().mapNotNull { it.contentDescription })
             assertTrue("a row is ${dp(row.bounds().height())}dp high", dp(row.bounds().height()) >= 47.5f)
         }
@@ -107,6 +113,21 @@ class WorthNotingCardTest : DrawnScreen() {
             "/weight?range=month&on=2026-08-20" to "Weight",
         ),
     )
+
+    @Test
+    fun aDaysRecordOpensRecordsAndAWeighInWithNoReasonLeavesNoEmptyLine() {
+        val items = listOf(WorthNoting.DayRecord("steps", 21304.0, more = 0), WorthNoting.WeighIn(85100.0, up = null, gapDays = null))
+        show("nl") { Page(previewGlance.copy(worthNoting = items)) }
+        val record = await("the record") { nodes().firstOrNull { it.isClickable && it.said() == "Nieuw record 21.304 stappen beste dag" } }
+        val weight = await("the weigh-in") { nodes().firstOrNull { it.isClickable && it.said() == "Gewicht 85,1 kg" } }
+        assertEquals(1, weight.texts().size)
+        val height = dp(weight.bounds().height())
+        assertTrue("the weigh-in is ${height}dp high", height in 47.5f..49f)
+
+        listOf(record, weight).forEach { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+        instrumentation.waitForIdleSync()
+        assertEquals(listOf("/records" to "Records", "/weight?range=month&on=2026-08-20" to "Gewicht"), opened)
+    }
 
     /** How far the first card's title is under the day line. */
     private fun gapUnderDayLine(): Float? {
