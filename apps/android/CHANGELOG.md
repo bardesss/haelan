@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.15.0](https://github.com/bardesss/haelan/compare/android-v0.14.0...android-v0.15.0) (2026-12-26)
+
+
+### Features
+
+* **android:** show what is worth noting above the glance's cards ([#695](https://github.com/bardesss/haelan/issues/695)) ([26d3676](https://github.com/bardesss/haelan/commit/26d36765e91d47002b7c75616fde00740590f1ca))
+* **server:** send what is worth noting about a day ([#701](https://github.com/bardesss/haelan/issues/701)) ([bae03df](https://github.com/bardesss/haelan/commit/bae03df48816f48a5754f35501440a92f69f8c33))
+
+
+### Bug Fixes
+
+* **android:** keep card titles whole at large letter sizes ([#707](https://github.com/bardesss/haelan/issues/707)) ([70f73a9](https://github.com/bardesss/haelan/commit/70f73a97d8aa642bbc0cc20f2f582d764edc2dc8))
+* **android:** keep every text whole and readable at large letter sizes ([#708](https://github.com/bardesss/haelan/issues/708)) ([9bb999e](https://github.com/bardesss/haelan/commit/9bb999e75ddc75c3b0ccb5815ef596316b2fe7bc))
+* **android:** show a better day in green and a worse one in orange ([#722](https://github.com/bardesss/haelan/issues/722)) ([dac3af4](https://github.com/bardesss/haelan/commit/dac3af40677c2c4ea686926532a279780ef2af4d))
+* say usual in one Dutch word on the website and in the app, and tidy the app's finished day ([#726](https://github.com/bardesss/haelan/issues/726)) ([30fc90a](https://github.com/bardesss/haelan/commit/30fc90aabf832a9332a4f562c3af3d7030c2a04a))
+
 ## [0.14.0](https://github.com/bardesss/haelan/compare/android-v0.13.0...android-v0.14.0) (2026-12-25)
 
 
