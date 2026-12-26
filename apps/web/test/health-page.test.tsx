@@ -513,7 +513,7 @@ describe('the Health page: what else it draws', () => {
     await renderAt(MONTH_URL, month({ other }), 'nl')
     expect(texts('Ook gemeten')).toEqual([
       ['Bloedglucose', '95 mg/dL', 'wo 12 aug · 1 dag met een meting'],
-      ['Lichaamstemperatuur', '37,2 °C', 'vr 14 aug · 6 dagen met een meting'],
+      ['Lichaams\u00adtemperatuur', '37,2 °C', 'vr 14 aug · 6 dagen met een meting'],
     ])
   })
 

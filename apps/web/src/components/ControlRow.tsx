@@ -56,6 +56,10 @@ export function ControlRow({
   // reader is looking at, and it belongs directly above them.
   const status = useSyncStatus()
 
+  // The period today falls in is the last one there is anything to show for, as on the dashboard,
+  // whose arrow stops at today. The button and its key stop together.
+  const isLatest = controls.to >= controls.today
+
   // The period keys belong to this row, because this row holds the controls they drive: a page
   // with no control row (Records, Settings) has no period to step, and gets none of these keys.
   // Numbers rather than letters for the ranges, because the ranges are named in two languages and
@@ -63,7 +67,10 @@ export function ControlRow({
   useShortcutKeys((event) => {
     if (event.shiftKey) return
     if (event.key === 'ArrowLeft') { event.preventDefault(); controls.step(-1); return }
-    if (event.key === 'ArrowRight') { event.preventDefault(); controls.step(1); return }
+    if (event.key === 'ArrowRight') {
+      if (isLatest) return
+      event.preventDefault(); controls.step(1); return
+    }
     if (event.key === 't' || event.key === 'T') { controls.setAnchor(controls.today); return }
     const index = Number(event.key) - 1
     const range = Number.isInteger(index) ? RANGE_KEYS[index] : undefined
@@ -129,7 +136,7 @@ export function ControlRow({
             <span className="period-chip-period">{period}</span>
             <Icon name="chevronDown" />
           </button>
-          <button type="button" className="icon-button" aria-label={t('controlRow.nextPeriod')}
+          <button type="button" className="icon-button" aria-label={t('controlRow.nextPeriod')} disabled={isLatest}
             onClick={() => controls.step(1)}><Icon name="chevronRight" /></button>
         </div>
         <PeriodSheet controls={controls} sources={sources} exportPath={exportPath} label={period} yearCompare={yearCompare}
@@ -167,7 +174,7 @@ export function ControlRow({
         <span className="stepper-label" title={exactBounds}>{period}</span>
         <button type="button" className="icon-button" aria-label={t('controlRow.nextPeriod')}
           title={t('shortcuts.withKey', { label: t('controlRow.nextPeriod'), key: '→' })}
-          aria-keyshortcuts="ArrowRight"
+          aria-keyshortcuts="ArrowRight" disabled={isLatest}
           onClick={() => controls.step(1)}><Icon name="chevronRight" /></button>
         {/* An icon rather than a second field. The picker's own text ("15-08-2026") sat beside the
             label and read as a second period, when on every tab but Day it was only whichever day
