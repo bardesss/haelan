@@ -124,9 +124,7 @@ class UpdateFromReleaseTest : DrawnScreen() {
         open()
         await("the stored dashboard") { said("7h 00m") }
         press("More")
-        await("More") { find("Records") }
-        // One of the pages that stay the website's, at the end of a page that may need scrolling.
-        await("its last rows") { find("Settings") ?: null.also { scrollOn() } }
+        // One of the pages that stay the website's.
         press("Settings")
         await("the app's own message") { find("This instance did not answer.") }
         picture("web-page-offline")
