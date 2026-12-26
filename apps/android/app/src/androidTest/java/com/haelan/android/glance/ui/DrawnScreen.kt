@@ -98,15 +98,14 @@ abstract class DrawnScreen {
         }
     }
 
-    protected fun nodes(): List<AccessibilityNodeInfo> =
-        instrumentation.uiAutomation.rootInActiveWindow?.within().orEmpty()
+    protected fun nodes(): List<AccessibilityNodeInfo> {
+        fun under(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
+            listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::under)
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::under).orEmpty()
+    }
 
-    /**
-     * This node and all under it. Android hands out nodes it remembers, at times from before the
-     * last change to the screen, so each is asked of the app anew; one that is gone is left out.
-     */
     protected fun AccessibilityNodeInfo.within(): List<AccessibilityNodeInfo> =
-        if (!refresh()) emptyList() else listOf(this) + (0 until childCount).mapNotNull(::getChild).flatMap { it.within() }
+        listOf(this) + (0 until childCount).mapNotNull(::getChild).flatMap { it.within() }
 
     protected fun AccessibilityNodeInfo.texts(): List<String> = within().mapNotNull { it.text?.toString() }
 
