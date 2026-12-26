@@ -81,10 +81,9 @@ export function registerSettings(app: FastifyInstance): void {
     if (typeof baseUrl !== 'string') {
       return reply.code(400).send(errorBody('config', 'config', 'baseUrl is required'))
     }
-    // addressFor, which is candidateFor behind a check on the scheme, rather than a check of this route's own: it carries Google's rules quoted from
-    // the console, and it is what the wizard refused the same value with. A second, looser opinion
-    // here would accept an address the console then rejects, which is the failure this route
-    // exists to prevent rather than relocate.
+    // addressFor rather than a check of this route's own. It carries Google's rules quoted from the
+    // console, and it is what the wizard refused the same value with. A second, looser opinion here
+    // would accept an address the console then rejects.
     const candidate = addressFor(baseUrl)
     // Google's rule only counts where Google is used. A server that only the phone uses may live at
     // http://192.168.1.20:4235, and has to be able to move there. Whoever adds Google later stores

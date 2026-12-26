@@ -568,6 +568,10 @@ describe('choosing the sources', () => {
     expect(response.json()).toEqual({ step: 'done' })
     expect(harness.app.haelan.stores.credentials.getClient()).toEqual(CLIENT)
     expect(usesPhone(harness, who)).toBe(false)
+    // Later is really possible: Settings starts the same sign-in with the key that is there.
+    const start = await harness.app.inject({ method: 'GET', url: '/oauth/start', headers, cookies: who.cookies })
+    expect(start.statusCode).toBe(302)
+    expect(start.headers.location).toContain(`client_id=${CLIENT.clientId}`)
   })
 
   it('finishes before there is a key too, and not before there is a choice', async () => {

@@ -72,6 +72,12 @@ describe('an address somebody typed or sent', () => {
     }
   })
 
+  it('has no origin when a name or password stands before the host', () => {
+    for (const input of ['mailto:5@haelan.example.com', 'robin@haelan.example.com', 'https://robin:1234@haelan.example.com']) {
+      expect(addressFor(input), input).toMatchObject({ origin: '', uri: '', registrable: false, reason: expect.any(String) })
+    }
+  })
+
   it('still reads a host with a port as a host', () => {
     expect(addressFor('homelab.example.com:8443').origin).toBe('https://homelab.example.com:8443')
     expect(addressFor('HTTP://localhost:4235/').origin).toBe('http://localhost:4235')

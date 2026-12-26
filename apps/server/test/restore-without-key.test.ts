@@ -20,7 +20,7 @@ afterEach(async () => {
 // that no longer has it. Nothing here stubs the failure - the ciphertext on disk is genuinely
 // the ciphertext putClient wrote, and the key the second instance holds is genuinely a
 // different 32 bytes, because openHaelan wrote itself a fresh one on a key-less boot.
-async function restoredWithoutTheKey({ phoneFirst = false } = {}): Promise<{
+async function restoredWithoutTheKey({ phoneFirst = false, revoked = false } = {}): Promise<{
   app: FastifyInstance, dir: string, originalKey: string,
 }> {
   const dir = mkdtempSync(join(tmpdir(), 'haelan-restore-'))
@@ -48,6 +48,7 @@ async function restoredWithoutTheKey({ phoneFirst = false } = {}): Promise<{
   sealed.credentials.putRefreshToken({
     personId: 'p1', refreshToken: 'the original refresh token', scopes: [...SCOPES], nowMs: NOW_MS,
   })
+  if (revoked) sealed.credentials.markRevoked('p1', NOW_MS)
   new SettingsStore(sealed.db).markSetupComplete(NOW_MS)
   const originalKey = sealed.key.toString('base64')
   sealed.close()
@@ -175,19 +176,48 @@ describe('a database restored without its instance.key', () => {
     expect((await app.inject({ method: 'GET', url: '/oauth/start', headers: authed })).statusCode).toBe(409)
     expect((await app.inject({ method: 'GET', url: '/api/setup/scopes', headers: authed })).statusCode).toBe(200)
 
-    const paste = () => app.inject({
+    const reentered = await app.inject({
       method: 'POST', url: '/api/setup/google-client', headers: authed,
       payload: { clientId: 'id.apps.googleusercontent.com', clientSecret: 'the console secret' },
     })
-    const reentered = await paste()
     expect(reentered.statusCode).toBe(200)
     expect(reentered.json()).toEqual({ step: 'done' })
 
     const start = await app.inject({ method: 'GET', url: '/oauth/start', headers: authed })
     expect(start.statusCode).toBe(302)
     expect(start.headers.location).toContain('id.apps.googleusercontent.com')
-    // Shut again behind it: from here on a new key could break what people reconnect with.
-    expect((await state()).googleClientReplaceable).toBe(false)
-    expect((await paste()).statusCode).toBe(409)
+  })
+
+  // Only the exchange can tell a wrong key from a right one, so the first paste after a restore can
+  // be wrong and still be stored. The old token rows are no reason to refuse the second: this key
+  // cannot open them, so there is no connection it could break.
+  it.each([
+    { phoneFirst: false, revoked: false }, { phoneFirst: true, revoked: false }, { phoneFirst: true, revoked: true },
+  ])('takes the right key after a wrong one, until somebody is connected again (%o)', async (options) => {
+    const { app } = await restoredWithoutTheKey(options)
+    const signedIn = await app.inject({
+      method: 'POST', url: '/api/auth/login', headers: ORIGIN,
+      payload: { username: 'robin', password: 'a good long password' },
+    })
+    const cookie = signedIn.cookies.find((c) => c.name === 'haelan_session')?.value ?? ''
+    const paste = (clientId: string) => app.inject({
+      method: 'POST', url: '/api/setup/google-client', headers: { ...ORIGIN, cookie: `haelan_session=${cookie}` },
+      payload: { clientId, clientSecret: 'the console secret' },
+    })
+    const replaceable = async () =>
+      (await app.inject({ method: 'GET', url: '/api/setup/state' })).json().googleClientReplaceable
+
+    expect((await paste('wrong.apps.googleusercontent.com')).statusCode).toBe(200)
+    expect(await replaceable()).toBe(true)
+    expect((await paste('id.apps.googleusercontent.com')).statusCode).toBe(200)
+    expect(app.haelan.stores.credentials.getClient()?.clientId).toBe('id.apps.googleusercontent.com')
+
+    // What the callback stores once somebody has signed in at Google.
+    app.haelan.stores.credentials.putRefreshToken({
+      personId: 'p1', refreshToken: 'a new refresh token', scopes: [...SCOPES], nowMs: NOW_MS,
+    })
+    expect(await replaceable()).toBe(false)
+    expect((await paste('other.apps.googleusercontent.com')).statusCode).toBe(409)
+    expect(app.haelan.stores.credentials.getClient()?.clientId).toBe('id.apps.googleusercontent.com')
   })
 })

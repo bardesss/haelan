@@ -251,8 +251,8 @@ const MUTATING = new Set<InjectableMethod>(['POST', 'PUT', 'PATCH', 'DELETE'])
  * from the path rather than declared per entry, because that is the rule the gate itself applies,
  * so a new /api/setup route lands on the right side of it without a second edit here.
  *
- * Three of them are exempt from that rule while nobody has connected Google (takesGoogleClient in
- * setupGate.ts: the client writer and the two read-only helpers its form is built from, which is
+ * Three of them are exempt from that rule while no Google connection could break (takesGoogleClient
+ * in setupGate.ts: the client writer and the two read-only helpers its form is built from, which is
  * what lets the phone path paste a client later). The derivation stays right anyway, because no
  * harness below is that instance: afterSetup connects Google, so the gate still shuts those
  * there. Reading the last error and the address is open on every finished instance, but this file

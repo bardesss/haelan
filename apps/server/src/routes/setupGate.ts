@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { setupStep } from '@haelan/core'
+import { CredentialsUnreadableError, setupStep } from '@haelan/core'
 import type { SetupStep } from '@haelan/core'
 import { errorBody } from '../api/envelope.ts'
 
@@ -14,8 +14,8 @@ export function registerSetupGate(app: FastifyInstance): void {
   // them tells the connect control whether its button can work yet: pressing it with no
   // household client saved answers wrong_step, which reads as broken rather than as
   // "not yet", so the screen disables itself instead. The last one says whether
-  // POST /api/setup/google-client would take a key right now, which on an unfinished server it
-  // always does, so that no screen offers a key the gate below refuses.
+  // the gate below lets POST /api/setup/google-client through right now, which on an unfinished
+  // server it always does, so that no screen offers to replace a key and is then refused.
   app.get('/api/setup/state', async () => {
     const step = currentStep(app)
     return {
@@ -124,15 +124,27 @@ const GOOGLE_CLIENT_ROUTES = new Set([
  * It is shut to protect connections that work: replacing the key under a grant that was given to
  * the old one breaks it, and the admin doing so would not notice. So it is open in two cases:
  *
- * - nobody has connected Google here. listTokenPeople counts revoked rows too, because a revoked
- *   grant comes back by consenting again to the client it was given to.
+ * - nobody has connected Google here. A revoked grant counts as connected, because it comes back by
+ *   consenting again to the client it was given to. One sealed with a lost instance.key does not:
+ *   nothing here can use it, and counting it would refuse the right key after a mistyped one.
  * - there is no key this server can read: none, or one sealed with an instance.key that a restored
- *   backup did not bring along. The tokens beside it were sealed with the same lost key, so no
- *   working connection is left to break.
+ *   backup did not bring along.
  *
  * What opens is the gate, not the guard: each route keeps its own requireSession, and the writer
  * its requireAdmin.
  */
 function takesGoogleClient(app: FastifyInstance): boolean {
-  return !hasReadableClient(app) || app.haelan.stores.credentials.listTokenPeople().length === 0
+  if (!hasReadableClient(app)) return true
+  const { credentials } = app.haelan.stores
+  return !credentials.listTokenPeople().some((personId) => hasReadableToken(app, personId))
+}
+
+// Not isCredentialsUnreadable: that answers false for a revoked row whether or not the key opens it.
+function hasReadableToken(app: FastifyInstance, personId: string): boolean {
+  try {
+    return app.haelan.stores.credentials.getRefreshToken(personId) !== null
+  } catch (error) {
+    if (error instanceof CredentialsUnreadableError) return false
+    throw error
+  }
 }

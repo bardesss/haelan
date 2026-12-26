@@ -77,8 +77,8 @@ setup_incomplete` and names the step that is due. Signing in stays open, because
 restored database can land on an unfinished wizard without a session. Once setup is finished, the setup routes
 themselves answer `409 setup_complete`: after the wizard there is nothing left to paste and no
 client left to configure. The client writer and its two read-only helpers are the exception: they
-stay open while nobody has connected Google, or while there is no client the server can read, so
-that Google can be added later (`takesGoogleClient` in `setupGate.ts`). Reading the last error and
+stay open while nobody has a Google connection this server can read, or while there is no client
+it can read, so that Google can be added later (`takesGoogleClient` in `setupGate.ts`). Reading the last error and
 the address stays open on every instance, for a member who signs in to Google themselves.
 
 Every route after the account step takes a session. The account step cannot, because it is what

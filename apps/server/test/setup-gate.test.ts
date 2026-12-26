@@ -237,6 +237,16 @@ describe('the setup gate on a finished server', () => {
     expect(await replaceable(harness)).toBe(true)
   })
 
+  // A revoked grant comes back through the key it was given to, so it keeps the door shut too.
+  it('takes no other key while the only connection is a revoked one', async () => {
+    harness = await withServer()
+    await harness.connectPerson()
+    harness.app.haelan.stores.credentials.markRevoked('p1', harness.clock.nowMs)
+    const cookie = await harness.signIn()
+    expect(await replaceable(harness)).toBe(false)
+    expect((await call(harness, 'POST', '/api/setup/google-client', cookie, CLIENT)).statusCode).toBe(409)
+  })
+
   it('says a key can be stored for as long as setup is unfinished', async () => {
     harness = await withServer()
     const created = await harness.app.inject({
