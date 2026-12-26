@@ -26,6 +26,16 @@ export function savePicks(picks: Picks): void {
   }
 }
 
+/** For the next person in this tab. */
+export function forgetPicks(): void {
+  unkept = null
+  try {
+    sessionStorage.removeItem(KEY)
+  } catch {
+    // Nothing was kept there either.
+  }
+}
+
 /** "Step n of `of`"; the total is null while it is not known. A screen counts itself as picked:
  *  its address can be opened without having ticked its card. */
 export function stepLabel(screen: 'account' | 'sources' | 'google' | 'phone', picks: Picks | null): { n: number, of: number | null } {

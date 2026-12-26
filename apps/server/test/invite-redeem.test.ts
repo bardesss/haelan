@@ -124,31 +124,18 @@ describe('POST /api/invite/:token', () => {
     expect((await peek(token)).statusCode).toBe(200)
   })
 
-  // Whoever is invited chooses their own path when redeeming instead of inheriting
-  // the admin's. A phone choice is recorded on their person row; anything else leaves it
-  // alone for a later consent or a later pairing, and no choice here ever touches the
-  // instance flag, which still says only how the wizard once closed.
-  it('records a phone choice on the invited person and nobody else', async () => {
-    const response = await redeem(token, 'bob', 'correct horse battery', { path: 'companion' })
-    expect(response.statusCode).toBe(201)
+  // Where the data comes from is asked on the next page, and stored with the profile.
+  it('does nothing with a path, which an older page still sends', async () => {
+    expect((await redeem(token, 'bob', 'correct horse battery', { path: 'companion' })).statusCode).toBe(201)
+    expect(h.app.haelan.stores.people.get(bobPersonId)?.companionPath).toBe(false)
+  })
+
+  it('lets the new person say that they use the phone, for themselves alone', async () => {
+    const joined = await redeem(token, 'bob', 'correct horse battery')
+    const cookie = String(joined.headers['set-cookie']).split(';')[0]!
+    const saved = await h.app.inject({ method: 'PUT', url: '/api/profile', headers: { cookie }, payload: { usesPhone: true } })
+    expect(saved.statusCode).toBe(200)
     expect(h.app.haelan.stores.people.get(bobPersonId)?.companionPath).toBe(true)
     expect(h.app.haelan.stores.people.get('p1')?.companionPath).toBe(false)
-    expect(h.app.haelan.stores.settings.get()?.companionMode).toBe(false)
-  })
-
-  it('redeeming without a choice leaves the phone path off', async () => {
-    expect((await redeem(token, 'bob', 'correct horse battery')).statusCode).toBe(201)
-    expect(h.app.haelan.stores.people.get(bobPersonId)?.companionPath).toBe(false)
-  })
-
-  it('redeeming with an explicit google choice leaves the phone path off', async () => {
-    expect((await redeem(token, 'bob', 'correct horse battery', { path: 'google' })).statusCode).toBe(201)
-    expect(h.app.haelan.stores.people.get(bobPersonId)?.companionPath).toBe(false)
-  })
-
-  it('refuses an unknown path, and leaves the invite usable', async () => {
-    const response = await redeem(token, 'bob', 'correct horse battery', { path: 'carrier-pigeon' })
-    expect(response.statusCode).toBe(400)
-    expect((await peek(token)).statusCode).toBe(200)
   })
 })

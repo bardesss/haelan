@@ -21,7 +21,7 @@
 //      walked here up to the way to Google, each screen measured before the request or the press
 //      that leads past it.
 //   2. A seeded directory (scripts/seed-demo.mjs) has setup already finished, which is where the
-//      sign-in screen, the phone page and the end of setup are.
+//      sign-in screen, the phone page, the end of setup and an invite are.
 //
 // On the account this creates: it is a throwaway local account inside a temporary directory this
 // script made and deletes again, which is what apps/server/test/harness.ts's completeSetup
@@ -277,18 +277,20 @@ try {
    * list where a screen has more than one read behind it.
    *
    * `press` is for a screen that only a press leads to: what it opens stays at the same address.
+   * `token` fills in the address of an invite.
    *
    * `domcontentloaded` rather than `networkidle`: the end of setup opens an EventSource for
    * live progress and keeps it open, so the network never goes idle on it. That is also why the
    * markers here have to carry the weight `networkidle` carries for the other harness.
    */
-  async function visit(base, screen, marker, press = null) {
+  async function visit(base, screen, marker, press = null, token = null) {
     const entry = SCREENS.find((row) => row.screen === screen)
     if (entry === undefined) {
       throw new Error(`${screen} is measured here but not declared in layout-check-boot-screens.json`)
     }
     measured.add(screen)
-    await page.goto(`${base}${entry.url}`, { waitUntil: 'domcontentloaded' })
+    const url = token === null ? entry.url : entry.url.replace(':token', token)
+    await page.goto(`${base}${url}`, { waitUntil: 'domcontentloaded' })
     if (press !== null) await press()
     for (const selector of Array.isArray(marker) ? marker : [marker]) {
       await page.waitForSelector(selector, { timeout: 20_000 })
@@ -300,8 +302,8 @@ try {
     // that holds that column to what actually happened.
     const settled = new URL(page.url()).pathname
     check(
-      settled === entry.url,
-      `${screen} is declared at ${entry.url} but the page settled on ${settled}`,
+      settled === url,
+      `${screen} is declared at ${url} but the page settled on ${settled}`,
     )
     await measureScreen(screen)
   }
@@ -375,6 +377,12 @@ try {
   await post('/api/auth/login', SEEDED_ACCOUNT)
   await visit(elsewhere(seeded), 'the phone', ['.setup-waiting', '.phone-steps .copy-field button'])
 
+  // An invite is for somebody without a session, so the admin who made it goes first.
+  const { token } = JSON.parse((await post('/api/members', { displayName: 'Robin' })).body)
+  await page.context().clearCookies()
+  await visit(elsewhere(seeded), 'an invite', 'input[autocomplete="new-password"]', null, token)
+  await visit(elsewhere(seeded), 'an old invite', '.form-actions a[href="/"]', null, 'made-up')
+
   for (const entry of SCREENS) {
     check(measured.has(entry.screen), `${entry.screen} is declared in layout-check-boot-screens.json but was never measured`)
   }
@@ -433,5 +441,5 @@ if (failures.length > 0) {
 }
 console.log(
   `layout:check:boot passed: ${SCREENS.length} screens at ${PHONE.width}px and ${WIDE.width}px - the wizard `
-  + 'walked against an empty data directory, and sign-in and the end of setup against a seeded one.',
+  + 'walked against an empty data directory, and sign-in, the end of setup and an invite against a seeded one.',
 )

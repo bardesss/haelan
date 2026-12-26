@@ -7,5 +7,7 @@
   { "screen": "the Google sign-in", "url": "/setup/google" },
   { "screen": "the phone", "url": "/setup/phone" },
   { "screen": "the end", "url": "/setup/done" },
-  { "screen": "sign in", "url": "/" }
+  { "screen": "sign in", "url": "/" },
+  { "screen": "an invite", "url": "/invite/:token" },
+  { "screen": "an old invite", "url": "/invite/:token" }
 ]
