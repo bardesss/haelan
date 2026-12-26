@@ -40,7 +40,7 @@ private fun dayPath(route: AppRoute.Day): String {
 }
 
 /** The website's own word for the period nearest to [span]: it keeps the calendar's weeks and months. */
-private fun webRangeOf(span: Span): String = when (span) {
+internal fun webRangeOf(span: Span): String = when (span) {
     Span.DAY -> "day"
     Span.DAYS_7 -> "week"
     Span.DAYS_30 -> "month"

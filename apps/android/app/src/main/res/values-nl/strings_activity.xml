@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Activity page. What it shares with the website is listed in shared-words/activity.json. -->
+<resources>
+    <string name="activity_steps_a_day">Stappen per dag</string>
+    <string name="activity_distance">Afstand</string>
+    <string name="activity_energy">Energie</string>
+    <string name="activity_zones">Actieve zoneminuten</string>
+    <string name="activity_zones_fat_burn">Vetverbranding</string>
+    <string name="activity_zones_cardio">Cardio</string>
+    <string name="activity_zones_peak">Piek</string>
+    <string name="activity_vo2max">VO₂max</string>
+    <string name="activity_vo2max_rising">Stijgend</string>
+    <string name="activity_vo2max_steady">Stabiel</string>
+    <string name="activity_vo2max_falling">Dalend</string>
+    <string name="activity_per_week">per week</string>
+    <string name="activity_times">{{count}} ×</string>
+    <string name="activity_busiest_day">Drukste dag</string>
+    <string name="activity_nothing_day">Op deze dag is niets gemeten.</string>
+    <string name="activity_nothing_period">In deze periode is niets gemeten.</string>
+</resources>

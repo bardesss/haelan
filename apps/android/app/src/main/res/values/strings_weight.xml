@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Weight. The website's own words, held to it by shared-words/weight.json. A {{name}} is filled by Strings.fill. -->
+    <string name="weight_smoothed">Smoothed weight</string>
+    <string name="weight_none">No weigh-ins {{period}}</string>
+    <string name="weight_as_of">as of {{date}}</string>
+    <string name="weight_since">since {{date}}</string>
+    <string name="weight_moved_up">{{amount}} up</string>
+    <string name="weight_moved_down">{{amount}} down</string>
+    <string name="weight_change_up">Going up: {{change}} {{when}}</string>
+    <string name="weight_change_down">Going down: {{change}} {{when}}</string>
+    <string name="weight_change_steady">Steady {{when}}</string>
+    <string name="weight_change_steady_by">Steady {{when}}: {{change}}</string>
+    <string name="weight_change_few_readings">Too few weigh-ins {{when}} for a direction</string>
+    <string name="weight_change_few_surprises">{{change}}. Too few weigh-ins yet to say whether this is a real change</string>
+    <string name="weight_change_few_surprises_since">{{change}} {{when}}. Too few weigh-ins yet to say whether this is a real change</string>
+    <string name="weight_change_few_surprises_flat">Too few weigh-ins yet to say whether anything is changing</string>
+    <string name="weight_body_fat">Body fat</string>
+    <string name="weight_rest">The rest</string>
+    <string name="weight_lean">Lean mass</string>
+    <string name="weight_water">Body water</string>
+    <string name="weight_bone">Bone mass</string>
+    <string name="weight_weigh_ins">Weigh-ins</string>
+    <string name="weight_all_years">each point: a month\'s average</string>
+    <string name="weight_empty_title">No weight yet</string>
+    <string name="weight_empty_detail">This page fills in once a scale, Google Health or the phone app sends your weight or body fat.</string>
+
+    <!-- Only the app says these: its periods count back from today, and a part has no room for how much it changed. -->
+    <string name="weight_span_all">All</string>
+    <string name="weight_in_30_days">in 30 days</string>
+    <string name="weight_in_90_days">in 90 days</string>
+    <string name="weight_in_12_months">in 12 months</string>
+    <string name="weight_going_up">Going up</string>
+    <string name="weight_going_down">Going down</string>
+    <string name="weight_steady">Steady</string>
+    <string name="weight_last">Last weigh-in</string>
+</resources>
