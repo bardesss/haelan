@@ -57,6 +57,8 @@ class HeartbeatTest : DrawnScreen() {
     /** How many different pictures the middle of the screen gives in two seconds; the clock is not in it. */
     private fun looks(): Int {
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        // What a screen reader is told is ahead of the picture, by some frames on a slow emulator.
+        Thread.sleep(500)
         val seen = mutableListOf<Bitmap>()
         val until = System.currentTimeMillis() + 2_000
         while (System.currentTimeMillis() < until) {
