@@ -19,7 +19,7 @@ function normalizeBase(raw: string): string {
 
 let base = normalizeBase(import.meta.env?.BASE_URL ?? '')
 
-/** Exported for router-base.test.tsx, the same way subscribeForTest is: the base is decided at
+/** Exported for router-base.test.tsx, since the base is decided at
  *  build time, so a test cannot otherwise exercise the branch a real instance never takes. */
 export function setBaseForTest(value: string): void {
   base = normalizeBase(value)
@@ -104,9 +104,9 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
   for (const listener of listeners) listener()
 }
 
-// Exported for the router's own test. useSyncExternalStore subscribes through this, and the
-// test needs to prove replaceState notifies as well as pushState, which nothing else observes.
-export function subscribeForTest(listener: () => void): () => void {
+// For a listener outside React's render, such as ui/hashArrival.ts: told of every navigate, replaced
+// addresses included, and of Back and Forward.
+export function subscribeToRoute(listener: () => void): () => void {
   return subscribe(listener)
 }
 

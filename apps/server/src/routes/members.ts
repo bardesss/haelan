@@ -22,6 +22,8 @@ interface MemberRow {
   isAdmin: boolean
   state: MemberState
   inviteId: string | null
+  /** When the pending invite's link stops working. Null when there is none. */
+  inviteExpiresAtMs: number | null
   /** Null until the account signs in once, and on every row that has no account yet. */
   lastLoginAtMs: number | null
   /**
@@ -64,6 +66,7 @@ export function registerMemberRoutes(app: FastifyInstance): void {
           isAdmin: account.isAdmin,
           state: account.disabledAtMs === null ? 'active' : 'disabled',
           inviteId: null,
+          inviteExpiresAtMs: null,
           lastLoginAtMs: account.lastLoginAtMs,
           sync: freshness.get(person.id) ?? null,
         }
@@ -83,6 +86,7 @@ export function registerMemberRoutes(app: FastifyInstance): void {
         // or remove them.
         state: invite ? 'invited' : 'expired',
         inviteId: invite?.id ?? null,
+        inviteExpiresAtMs: invite?.expiresAtMs ?? null,
         lastLoginAtMs: null,
         sync: null,
       }

@@ -96,7 +96,7 @@ export function useChangePassword(): UseMutationResult<void, ApiError, { current
  * this instance has no way to mail a link to.
  *
  * Invalidates nothing for the same reason the one above does not: GET /api/members reports state,
- * not passwords, so no row on the list changes. Members.tsx says so in its own result line instead.
+ * not passwords, so no row on the list changes. Household.tsx says so in its own result line instead.
  */
 export function useResetMemberPassword(): UseMutationResult<void, ApiError, { accountId: string, password: string }> {
   return useMutation({

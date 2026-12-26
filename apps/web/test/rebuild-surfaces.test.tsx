@@ -13,8 +13,8 @@ import type { PageControlsState } from '../src/controls/usePageControls.js'
 import { syncStatusKey } from '../src/data/useSyncStatus.js'
 import { sourceNamesKey } from '../src/data/useSourceNames.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
-import { RebuildHealth } from '../src/pages/settings/RebuildHealth.js'
-import type { RebuildPersonState } from '../src/pages/settings/RebuildHealth.js'
+import { HistoryRow } from '../src/pages/settings/ThisServer.js'
+import type { RebuildPersonState } from '../src/data/useRebuildHealth.js'
 
 let container: HTMLDivElement | null = null
 let root: Root | null = null
@@ -174,8 +174,7 @@ describe('the control row surfaces a rebuild problem', () => {
 
 /**
  * Every field RebuildPersonState needs, defaulted so a case only names what it is actually
- * asserting on -- the same reason settings-maintenance.test.tsx's own status() helper takes
- * overrides rather than every test spelling out the whole shape.
+ * asserting on -- rather than every test spelling out the whole shape.
  */
 function person(overrides: Partial<RebuildPersonState>): RebuildPersonState {
   return {
@@ -194,7 +193,7 @@ function person(overrides: Partial<RebuildPersonState>): RebuildPersonState {
   }
 }
 
-function mountRebuildHealth(people: RebuildPersonState[], rebuildInFlight = false): QueryClient {
+function mountHistory(people: RebuildPersonState[], rebuildInFlight = false): QueryClient {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   })
@@ -203,16 +202,19 @@ function mountRebuildHealth(people: RebuildPersonState[], rebuildInFlight = fals
   act(() => {
     root?.render(
       <QueryClientProvider client={client}>
-        <I18nProvider lng="en"><RebuildHealth /></I18nProvider>
+        <I18nProvider lng="en"><HistoryRow /></I18nProvider>
       </QueryClientProvider>,
     )
   })
+  // Only waiting for a rebuild leaves the row closed.
+  const row = container!.querySelector<HTMLElement>('[aria-expanded="false"]')
+  if (row !== null) act(() => { row.click() })
   return client
 }
 
-describe('the admin rebuild health card', () => {
+describe('the History row of an admin', () => {
   it('lists a quarantined person by name', () => {
-    mountRebuildHealth([
+    mountHistory([
       // lastErrorAtMs left null on purpose: this test is about the listing, not the date, and a
       // non-null value here would print "failed ... ago" instead of the plain sentence asserted
       // below - the dated wording gets its own test right after this one.
@@ -226,12 +228,12 @@ describe('the admin rebuild health card', () => {
 
   /**
    * The admin card's own copy of the plumbing check above: routes/maintenance.ts already returned
-   * lastErrorAtMs before this task, but nothing had ever asked RebuildHealth.tsx to pass it on to
+   * lastErrorAtMs before this task, but nothing had ever asked the settings card to pass it on to
    * RebuildNotice, so a quarantine on this card rendered undated regardless of what the route sent.
    */
   it('dates a quarantined person\'s notice from the failure time the route carries', () => {
     const now = Date.now()
-    mountRebuildHealth([
+    mountHistory([
       person({
         personId: 'p1', displayName: 'Robin', quarantined: true,
         lastErrorAtMs: now - 3 * 24 * 60 * 60 * 1000, lastError: 'boom',
@@ -241,22 +243,22 @@ describe('the admin rebuild health card', () => {
   })
 
   it('says every history rebuilt cleanly when nobody is affected but rebuilds have run', () => {
-    mountRebuildHealth([
+    mountHistory([
       person({ personId: 'p1', displayName: 'Robin' }),
       person({ personId: 'p2', displayName: 'Wilma' }),
     ])
-    expect(text('.maintenance-backups')).toBe('Every person\'s history rebuilt cleanly.')
+    expect(text('.setting-row-value')).toBe('Complete for everyone')
   })
 
   // Distinct from the case above: nobody has ever rebuilt on this instance at all, which
   // "everyone's history rebuilt cleanly" would misstate as a fact about attempts that never
   // happened.
   it('says no rebuild has run yet when nobody on the instance has ever had one recorded', () => {
-    mountRebuildHealth([
+    mountHistory([
       person({ personId: 'p1', displayName: 'Robin', lastSuccessAtMs: null, lastErrorAtMs: null }),
       person({ personId: 'p2', displayName: 'Wilma', lastSuccessAtMs: null, lastErrorAtMs: null }),
     ])
-    expect(text('.maintenance-backups')).toBe('No rebuild has run on this instance yet.')
+    expect(text('.setting-row-value')).toBe('Nothing rebuilt yet')
   })
 
   /**
@@ -267,12 +269,12 @@ describe('the admin rebuild health card', () => {
    * is exactly who this branch exists to stop producing.
    */
   it('names a person awaiting a rebuild rather than calling the household clean', () => {
-    mountRebuildHealth([
+    mountHistory([
       person({ personId: 'p1', displayName: 'Robin', awaitingRebuild: true }),
       person({ personId: 'p2', displayName: 'Wilma' }),
     ])
     expect(text('.maintenance-waiting')).toBe('Robin is waiting for a rebuild of their history, which runs at the next restart of the server. They receive no new data until it has.')
-    expect(container!.textContent).not.toContain('rebuilt cleanly')
+    expect(container!.textContent).not.toContain('Complete for everyone')
     expect(container!.textContent).not.toContain('Wilma')
   })
 
@@ -287,7 +289,7 @@ describe('the admin rebuild health card', () => {
    * whether it is running.
    */
   it('tells the operator a rebuild is running now rather than to restart the server', () => {
-    mountRebuildHealth([person({ personId: 'p1', displayName: 'Robin', awaitingRebuild: true })], true)
+    mountHistory([person({ personId: 'p1', displayName: 'Robin', awaitingRebuild: true })], true)
     expect(text('.maintenance-waiting')).toBe('Robin is waiting for a rebuild of their history, which is running now. They receive no new data until it finishes, which it will do on its own.')
   })
 
@@ -298,14 +300,14 @@ describe('the admin rebuild health card', () => {
    * said so about a member with empty pages.
    */
   it('names a person whose rebuild produced nothing rather than calling the household clean', () => {
-    mountRebuildHealth([
+    mountHistory([
       // lastSuccessAtMs left null, for the same reason the quarantine listing test above does:
       // this is about the listing, not the date, which gets its own test on RebuildNotice's suite.
       person({ personId: 'p1', displayName: 'Robin', producedNothing: true, lastSuccessAtMs: null }),
       person({ personId: 'p2', displayName: 'Wilma' }),
     ])
     expect(text('.maintenance-waiting')).toBe('Robin\'s history was rebuilt without any error, but it produced no readings, so their pages are empty. Nothing has been deleted: everything ever collected for them is still stored, and a later version may be able to read it.')
-    expect(container!.textContent).not.toContain('rebuilt cleanly')
+    expect(container!.textContent).not.toContain('Complete for everyone')
     expect(container!.textContent).not.toContain('Wilma')
   })
 
@@ -313,11 +315,11 @@ describe('the admin rebuild health card', () => {
   // it. A household of new members replays to no rows at all, and a card that listed every one
   // of them is a card its one reader stops reading.
   it('still calls the household clean when nobody\'s rebuild had an archive to read', () => {
-    mountRebuildHealth([
+    mountHistory([
       person({ personId: 'p1', displayName: 'Robin' }),
       person({ personId: 'p2', displayName: 'Wilma' }),
     ])
-    expect(text('.maintenance-backups')).toBe('Every person\'s history rebuilt cleanly.')
+    expect(text('.setting-row-value')).toBe('Complete for everyone')
   })
 
   /**
@@ -335,7 +337,7 @@ describe('the admin rebuild health card', () => {
   it('keys two drops of one data type apart when only their reason differs', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      mountRebuildHealth([
+      mountHistory([
         person({
           personId: 'p1',
           displayName: 'Robin',

@@ -461,7 +461,7 @@ describe('RebuildNotice dates the states that can go stale', () => {
  * review found genuinely wrong: formatSince used to hand numeric:'auto' a zero-minute distance,
  * and 'auto' idioms that as "binnen een minuut" (Dutch for "within a minute") - future tense,
  * for an event the whole point of this component is to say already happened. Fixed in formatSince
- * itself (apps/web/src/format.ts), not here, because Members.tsx's own "signed in" and "synced"
+ * itself (apps/web/src/format.ts), not here, because Household.tsx's own "signed in" and "synced"
  * lines call the same function with the same exposure and neither had a test locking in the old,
  * wrong wording either.
  */

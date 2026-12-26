@@ -19,7 +19,7 @@ import { loadMapLibre } from './loadMapLibre.js'
  * the rest of the page is painted with.
  *
  * One host for everything the map fetches - this TileJSON, the tiles it names, and the glyphs the
- * labels need - so the sentence About.tsx shows before an admin switches this on names one party
+ * labels need - so the sentence ThisServer.tsx shows before an admin switches this on names one party
  * and it is the whole list. The style asks for no sprite, since it draws no icons, which keeps it
  * that way.
  */

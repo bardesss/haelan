@@ -17,8 +17,6 @@ export const queryKeys = {
 
   // /api/settings/rebuild describes every person on the instance at once, not one caller's own
   // record the way `resource` above is keyed - the same reason `membersKey` and `maintenanceKey`
-  // (useMembers.ts, useMaintenance.ts) carry no personId either. Kept here rather than in a new
-  // data/useRebuildHealth.ts, since RebuildHealth.tsx is the only reader and a whole module for
-  // one query and no mutation would be a file for the sake of a file.
+  // (useMembers.ts, useMaintenance.ts) carry no personId either.
   rebuildHealth: (): readonly unknown[] => ['rebuild-health'],
 } as const

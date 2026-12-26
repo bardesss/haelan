@@ -69,8 +69,7 @@ export function useSaveInstanceUrl(): UseMutationResult<InstanceUrl, ApiError, {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input) => apiSend<InstanceUrl>('PUT', '/api/settings/instance-url', input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: instanceUrlKey() })
-    },
+    // The answer is what the GET would say, so the old address never comes back for a moment.
+    onSuccess: (answer) => { queryClient.setQueryData(instanceUrlKey(), answer) },
   })
 }

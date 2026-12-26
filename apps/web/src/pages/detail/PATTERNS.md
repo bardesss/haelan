@@ -177,6 +177,14 @@ A workout reads as its category does (core's `exerciseCategory`, the one map cor
 - What happened over a run of days is a row of dots per kind, one column per day through the whole drawing: a big dot for more than once, a line for something that lasted, and the count on the right in bold with the count of the period before it in plain ("**4 keer**, 2 daarvoor"). The mood is a line over the same columns, broken where no mood was given. A count has no verdict and no colour of its own. A `.dash-caption` under it says what a dot is. Below 900px the names and counts stand above their rows.
 - A logged day in a list is a block (`DayBlock`): the day, the face with its word, a chip per kind with "×2", then a line for each event that has a value, an end or a note, then the note in full. A search marks what it found with `<mark>`, folded the way the server folds it (`marked`).
 
+## Settings rows
+
+- A setting is a `SettingRow` in a `SettingRows` list in a card: its name, how it stands now, and a sign on the right. It opens in place (`children`), goes to its own page (`to`), is a checkbox that saves at once (`check`), or only tells something. The cards stand in `SettingsColumns`.
+- The value says how it stands without opening. A problem is red (`tone="problem"`) and says in words what is wrong; off is a problem only where it can lose data. Until its read answers the value is `undefined` and keeps its place; a failed read is `failed={failedRead(query)}`, "Kon niet laden" / "Could not load" with Try again inside.
+- What is inside is a `RowForm`: one Save that sends only this row's fields and stays off until something changed, and a Cancel that puts them back and closes. After saving the row stays open and says "Opgeslagen." / "Saved."; a refusal shows the server's reason and keeps what was typed. A row closed with changes says "Niet opgeslagen" / "Not saved". A row with a password has `forget`.
+- Buttons that act at once are `RowActions`. One that shuts someone out or cannot be undone has `ask`: the question takes the place of the buttons, the focus on Cancel, and nothing is sent before the second press.
+- `/settings#<id>` opens the row with that `id` and brings it into view (`useHashArrival`), also for a link pressed while already on the page.
+
 ## Terms (nl / en)
 
 Tijd in slaap / Time asleep · Tijd in slaap, gemiddeld per nacht / Time asleep, average per night (an overview's hero) · Naar bed / Bedtime · Wakker geworden / Wake time · Efficiëntie / Efficiency · Stappen / Steps · Actieve minuten / Active minutes · Trainingen / Workouts · Rusthartslag / Resting heart rate · gebruikelijk / usual · Uitsluiten of een notitie toevoegen / Exclude or add a note (`common.annotate`) · Gebruikelijk voor een maand / Usual for a month · Nachten / Nights · Toon alle / Show all · Doordeweeks / Weekdays · Weekend / Weekend.

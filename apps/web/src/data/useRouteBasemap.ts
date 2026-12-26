@@ -55,7 +55,7 @@ export function useRouteBasemapStatus(): UseQueryResult<RouteBasemapStatus, ApiE
 
 /**
  * Turns the basemap on or off. Admin only: the route answers 'forbidden' to anyone else, which is
- * why About.tsx renders the switch only for an admin - useSetUpdateCheck's own precedent.
+ * why ThisServer.tsx is on an admin's page only - useSetUpdateCheck's own precedent.
  */
 export function useSetRouteBasemap(): UseMutationResult<RouteBasemapStatus, ApiError, { enabled: boolean }> {
   const queryClient = useQueryClient()

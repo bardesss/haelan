@@ -79,37 +79,6 @@ body {
   display: flex; flex-direction: column; gap: var(--space-2);
   position: sticky; bottom: 0; background: var(--surface-rail);
 }
-/* Same border as rail-foot's own top edge, reused on purpose rather than a different weight: the
-   resources links sit inside the foot (rail-foot's border already marks the foot off from the nav
-   above), and this second one below them marks them off as their own group rather than blending
-   into the account block underneath. */
-/* Settings' About card. The same row shape the rail gave these links, minus the rail: an icon and
-   a label per line, and the touch height every other control on this page already has, since
-   Settings is a page a person reaches on a phone as readily as on a desktop. */
-.about-version {
-  margin: 0 0 var(--space-2); font-size: var(--font-size-sm); color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-/* The release sentence, directly under the version it is about and weighted like it: the pair
-   reads as one line about what this instance is running, not as a notice. Only the "a newer one
-   exists" case is coloured, because it is the only one of the five that asks anything of the
-   reader. */
-.about-update { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); color: var(--text-muted); }
-.about-update[data-state='available'] { color: var(--accent-soft); font-weight: var(--weight-medium); }
-.about-update-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--text-secondary); }
-.about-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.about-link {
-  display: flex; align-items: center; gap: var(--space-2); min-height: 44px;
-  color: var(--text-secondary); text-decoration: none; font-size: var(--font-size-sm);
-}
-/* Every other surface that renders an Icon sizes it here, which is the pattern .brand-mark's own
-   comment describes. This one did not, and an svg carrying a viewBox and no width is sized by its
-   container: in a flex row with a link's worth of space to fill, the documentation glyph grew to
-   the height of the card. The layout harness never saw it, because it is on a settings tab the
-   harness does not open. */
-.about-link svg { width: 17px; height: 17px; flex: none; }
-.about-link:hover { color: var(--text-primary); text-decoration: underline; }
-.about-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 /* A link since the account page exists, so it takes the same text-decoration reset .rail-item
    does. No hover or current state, also like .rail-item: the rail has never drawn either, and the
    item for /account directly above this one is what says you are there. */
@@ -222,15 +191,6 @@ html:has(dialog.rail-dialog[open]) { overflow: hidden; }
 .segment { appearance: none; border: 0; background: none; font: inherit; font-size: var(--font-size-xs); color: var(--text-muted); padding: 5px 11px; border-radius: 6px; cursor: pointer; }
 .segment:hover { color: var(--text-primary); }
 .segment[aria-pressed='true'] { background: var(--surface-card); color: var(--text-primary); font-weight: var(--weight-medium); }
-/* A segment that is a link rather than a button. Settings' tabs change the URL, so they are
-   navigation and say so with aria-current, where the range buttons act on the page in place and
-   say so with aria-pressed. Same control, same look, two honest states - which is why this is one
-   more selector on the existing vocabulary rather than a tab strip of its own. */
-a.segment { text-decoration: none; display: inline-block; }
-.segment[aria-current='page'] { background: var(--surface-card); color: var(--text-primary); font-weight: var(--weight-medium); }
-/* Its own line above the cards, and only as wide as the tabs it holds: .segmented is a flex row,
-   which would otherwise stretch the strip across the whole page. */
-.settings-tabs { width: fit-content; margin-bottom: var(--space-4); }
 
 .stepper { display: flex; align-items: center; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .stepper-label { font-size: var(--font-size-xs); color: var(--text-secondary); padding: 0 var(--space-2); min-width: 96px; text-align: center; }
@@ -533,27 +493,6 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]) { overfl
 /* An id-carrying card is a jump target (the status panel's "Choose sources…" link lands on
    #sources); without this, the phone's sticky .top-bar covers the card's own top edge on arrival. */
 .card[id] { scroll-margin-top: 56px; }
-/* A card that holds reading matter rather than a chart stops at a measure.
-   A list of rows has a natural width the way a paragraph does, and a `span={12}` card is about
-   1400px of frame on a wide monitor around content that wants half of it - which is what put a
-   session's name and its heart rate at opposite ends of the screen with nothing between them.
-   An absolute value rather than a smaller span, because a span is a fraction: `span={8}` is 930px
-   here and 1700px on a 2560px monitor, which scales the problem instead of removing it. The span
-   stays 12 so the 900px collapse rule and every phone width below it are untouched. Charts are
-   deliberately excluded - they earn their width.
-
-   Kept for prose - Settings' About and Rebuild cards, which are paragraphs. The row lists that
-   used to carry it have moved to .list-measured below, for the reason given there. */
-.card-measured { max-width: 46rem; }
-
-/* The same measure, on the list instead of the card around it.
-   The defect this fixes was visible on Records: `measured` on two of its four cards left those
-   two at 736px beside two full-width ones, so the same page drew two different content widths and
-   the narrower pair read as a rendering fault rather than as a measure. Capping the list and
-   leaving the card at its full span keeps the frame tiling with its neighbours while the rows
-   inside still stop where a reader's eye does - which is what the cap was always for. The columns
-   are what wanted the limit; the card was only ever where it was easiest to put it. */
-.list-measured { max-width: 46rem; }
 
 /* The same measure on paragraphs inside a full-row card: Recovery's "How the index works" keeps
    its span 12 so the grid tiles, and only the prose stops where a reader's eye does. */
@@ -970,7 +909,7 @@ button.day-foods-line:focus-visible { outline: 2px solid var(--focus); outline-o
 .workout-route-km circle { fill: var(--accent); stroke: var(--surface-card); stroke-width: 1.5; }
 .workout-route-km text { fill: var(--surface-card); font-size: var(--font-size-micro); font-weight: var(--weight-semibold); }
 
-/* The basemap MapLibre draws into when the route-basemap setting (About.tsx) is on, in place of
+/* The basemap MapLibre draws into when the route-basemap setting (ThisServer.tsx) is on, in place of
    the svg trace above. A fixed height rather than `height: auto`: there is no viewBox to size this
    one from, and MapLibre itself needs the element to already have real pixel dimensions before it
    reads them to size its own canvas. position: relative is MapLibre's own requirement - its
@@ -1440,13 +1379,7 @@ button.week-bar-slot { cursor: pointer; }
    caller, and the class lives here rather than beside it because css-classes fails on a class a
    component renders and the stylesheet does not define. */
 .check-row { display: flex; align-items: center; gap: var(--space-2); }
-/* maintenance-backup-error and maintenance-reclaim-error carry the identical rule, added to the
-   selector list rather than duplicated, the same reason annotate-note-withheld sits beside
-   annotate-note below: Maintenance.tsx tracks its two mutations' failures separately, so each
-   needs its own class for a test to find without colliding with the other when both happen to
-   render, while looking identical to every other inline field error in this app. */
-.field-error, .form-error, .maintenance-backup-error, .maintenance-reclaim-error,
-.maintenance-policy-error {
+.field-error, .form-error {
   font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal);
 }
 .form-error {
@@ -1990,49 +1923,6 @@ button.week-bar-slot { cursor: pointer; }
 .source-order-list li:last-child { border-bottom: 0; }
 .source-order-list h4 { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: var(--weight-medium); }
 
-/* Members.tsx: the same row shape .source-name-row uses (a fixed field, a muted detail, an action
-   at the end), but the "field" here is a state label rather than an input, so the row never grows
-   an .input the way that list's does. */
-/* Columns shared by every row, not four tracks per row. A grid on the row alone aligns nothing:
-   each row becomes its own grid, so a row with two buttons puts its state label in a different
-   place from the row above it with one - which is what a cell lining up with the cell above it
-   actually requires. The list owns the tracks and each row is a subgrid of them, rather than
-   `display: contents` (the row needs a box to hang its own separator on). */
-.member-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(8rem, auto) minmax(0, 1fr) auto auto; }
-/* Tracks, not a flex line with the name on one edge and the state on the other. At card width
-   that shape put two words about a thousand pixels apart with nothing between them, which is the
-   same complaint the sessions list drew and the same fix: who they are, what they have been doing,
-   where they stand, what you can do about it - four columns, one edge each, down the list. */
-.member-row {
-  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid;
-  align-items: center; column-gap: var(--space-4); row-gap: var(--space-2);
-  padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm);
-}
-.member-row:last-child { border-bottom: 0; }
-.member-identity { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; flex-wrap: wrap; }
-.member-name { color: var(--text-primary); font-weight: var(--weight-medium); }
-/* The one thing this card never said. A quiet mark rather than a badge with a colour of its own:
-   it names a capability, not a state, and the state column beside it is where the alarming words
-   are allowed to live. */
-.member-admin {
-  font-size: var(--font-size-micro); color: var(--accent-soft);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 1px 6px;
-}
-.member-username { color: var(--text-faint); font-size: var(--font-size-xs); }
-/* When they last signed in and how fresh their data is. Muted and tabular: these are figures to
-   scan down the column rather than to read, and the eye doing that wants the digits to line up. */
-.member-activity {
-  color: var(--text-muted); font-size: var(--font-size-xs); min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
-.member-state { color: var(--text-secondary); font-size: var(--font-size-xs); }
-/* A disabled account is not a wrong value, only an inactive one, so this reads as
-   .source-name-kind's own faint, no-alarm treatment rather than borrowing --negative. */
-.member-state[data-state='disabled'] { color: var(--text-faint); }
-/* Hugging the right edge of the column rather than its left: rows carry one, two or three buttons,
-   and left-aligned they ended wherever the row's own buttons ran out - five different edges down
-   a list five rows long, which is the ragged shape the columns above exist to stop. */
-.member-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
 
 /* DataTypePicker.tsx: the same row shape .member-row uses, but the field itself is the row's own
    checkbox and label rather than a name column beside a separate action, since checking a box
@@ -2050,10 +1940,9 @@ button.week-bar-slot { cursor: pointer; }
   font-size: var(--font-size-micro); letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
 }
 
-/* The invite link panel: the same .copy-field/.copy-value vocabulary CopyField.tsx established for
-   a value that is exact and meant to be pasted elsewhere, not restyled for this one screen. The
-   warning underneath is the same muted caption weight .field-hint already carries everywhere else,
-   because that is exactly what it is here too: a caption on the constraint of the field above it. */
+
+/* A secret that is shown once (McpTokens.tsx): the .copy-field it holds, on a surface of its own,
+   with the warning about it underneath. */
 .invite-link-panel {
   background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
   padding: var(--space-3); margin-top: var(--space-4);
@@ -2238,7 +2127,7 @@ button.week-bar-slot { cursor: pointer; }
 /* One scope to a line, under the label rather than beside it: beside it the value was left with a
    few characters on a phone, and it is the one thing here a reader has to recognise. */
 .permission-console .copy-field { flex-wrap: wrap; }
-.permission-console .copy-field .label { width: 100%; }
+.permission-console .copy-field .label { flex: 0 0 100%; width: auto; }
 .permission-console .copy-value { white-space: pre; }
 .connect-warning {
   font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal);
@@ -2253,7 +2142,7 @@ button.week-bar-slot { cursor: pointer; }
    button they had seen, and the password form was never submitted - so the second form carries
    the same hairline this app separates its rows and panels with, and .profile-subhead drops its
    own top margin because that gap is now the form's padding.
-   min-width: 0 for the reason .instance-url carries it, since the timezone field holds a value
+   min-width: 0, since the timezone field holds a value
    long enough to stretch a narrow card.
 
    The timezone warning takes the same negative toned box .instance-url-warning uses, and earns it
@@ -2297,7 +2186,7 @@ button.week-bar-slot { cursor: pointer; }
   border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
   margin: var(--space-3) 0 0;
 }
-.profile-result, .member-reset-result {
+.profile-result {
   font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal);
   background: var(--surface-inset); border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3); margin: var(--space-2) 0 0;
@@ -2322,18 +2211,8 @@ button.week-bar-slot { cursor: pointer; }
 .mcp-call-list li { padding: var(--space-1) 0; border-bottom: 1px solid var(--border-subtle); }
 .mcp-call-list li:last-child { border-bottom: 0; }
 
-/* The reset form opens inside the member's own row, below its controls rather than beside them:
-   .member-row is a flex line and a password field on it would squeeze the name and state it
-   belongs to. flex-basis 100% is what drops it onto its own line within that same row. */
-.member-reset { flex-basis: 100%; margin-top: var(--space-2); }
-
-/* InstanceUrl.tsx. The warning carries the same negative toned box .connect-warning and
-   .maintenance-blocked use, and for a harder reason than either: those describe something the
-   reader can already see going wrong, and this one describes something that will look fine for
-   months. It is not muted, and it does not sit below the button. */
-/* min-width: 0 so the two .copy-value fields inside can scroll their own long URLs rather than
-   stretching this section past the card, the same reason .today-workouts carries it. */
-.instance-url { min-width: 0; }
+/* ThisServer.tsx: said only once the typed address differs, and boxed because skipping it shows nothing
+   wrong for months. */
 .instance-url-warning {
   font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal);
   background: color-mix(in srgb, var(--negative) 10%, transparent);
@@ -2341,33 +2220,16 @@ button.week-bar-slot { cursor: pointer; }
   border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
   margin: var(--space-3) 0 0;
 }
-/* What the save did, once it resolves: the same muted inset box the maintenance results use, since
-   a saved address is an uneventful report and the sentence that mattered was read before the
-   click. */
-.instance-url-result {
-  font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal);
-  background: var(--surface-inset); border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3); margin: var(--space-2) 0 0;
-}
 
-/* Maintenance.tsx: reads as paragraphs stacked in order rather than a row list, since each line
-   states one whole fact about the shared database file rather than one record among many the way
-   .source-name-row or .member-row do. */
+/* RebuildNotice.tsx: one whole statement per line about a person's history. */
 .maintenance { display: flex; flex-direction: column; gap: var(--space-1); }
-/* .maintenance-waiting joins the three: RebuildNotice's middle state is a plain statement about
-   a person, the same weight as a statement about the file. Not .maintenance-blocked, because
+/* RebuildNotice's middle state is a plain statement about a person. Not .maintenance-blocked, because
    nothing has failed and nobody has to diagnose anything, and not the muted
    .maintenance-download-note either, because their data really has stopped arriving. */
-.maintenance-bloat, .maintenance-backups, .maintenance-credentials, .maintenance-waiting {
+.maintenance-waiting {
   font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-relaxed); margin: 0;
 }
 .maintenance-retention { font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal); margin: 0 0 var(--space-2); }
-/* The backup download. The anchor carries .button already, so the only thing wanted here is a row
-   that does not stretch it to the card's full width the way a flex column otherwise would, and a
-   note under it in the same muted register as .maintenance-retention: all three lines are one
-   statement about one file rather than separate paragraphs. */
-.maintenance-download-row { margin: 0 0 var(--space-1); }
-.maintenance-download { display: inline-flex; align-items: center; gap: var(--space-2); }
 .maintenance-download-note {
   font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal); margin: 0 0 var(--space-2);
 }
@@ -2381,24 +2243,7 @@ button.week-bar-slot { cursor: pointer; }
   border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
   margin: var(--space-2) 0;
 }
-/* The two retention numbers. Side by side on anything wider than a phone, because they are read
-   as one sentence ("keep this many, this often") rather than as two unrelated settings, and
-   stacked below that, where two number fields on one row leave neither wide enough to read. */
-.maintenance-policy { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; }
-.maintenance-policy > .field { flex: 1 1 12rem; margin-bottom: var(--space-2); }
-.maintenance-policy > .form-actions { flex-basis: 100%; margin-top: var(--space-2); }
-.maintenance-policy > .maintenance-policy-error,
-.maintenance-policy > .maintenance-policy-result { flex-basis: 100%; }
 
-/* What either button did, once it resolves: neutral rather than alarmed even for a declined
-   reclaim, since vacuumIfBloated's own contract treats a decline as a correct outcome and not a
-   failure (packages/core/src/db/vacuum.ts) -- the same muted inset box annotate-note uses for an
-   equally uneventful report. */
-.maintenance-backup-result, .maintenance-reclaim-result, .maintenance-policy-result {
-  font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal);
-  background: var(--surface-inset); border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3); margin: var(--space-2) 0 0;
-}
 
 /* Below the breakpoint the control row becomes a stack of full-width rows. It is the widest thing
    on every page: five range buttons in a nowrap flex row, a date stepper, and a group of actions
@@ -2409,13 +2254,6 @@ button.week-bar-slot { cursor: pointer; }
    defaults to a min-width of auto, so one long label ("3 maanden") would push its column past its
    share and take the row with it, whatever the column template says. */
 @media (max-width: 620px) {
-  /* Four columns need width to mean anything, and at 375px there is none to give. Back to the wrapping flex line this row was before
-     the columns existed, which is what a phone wants anyway: each part as wide as its content,
-     wrapping when the row runs out. */
-  .member-list { display: block; }
-  .member-row { display: flex; flex-wrap: wrap; }
-  .member-identity { flex: 1; min-width: 120px; }
-  .member-activity { flex-basis: 100%; }
 
   /* The date takes 6.5rem on a wide screen so the duration beside it lines up down the list. On a
      phone the columns narrow to the short date ("wo 30 sep") and duration, so date, time asleep,
@@ -2453,12 +2291,6 @@ button.week-bar-slot { cursor: pointer; }
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     min-height: 44px; display: flex; align-items: center; justify-content: center;
   }
-  /* The five range buttons above get their width from the grid that lays them out, so `min-width:
-     0` is right for them: each is a fifth of the row, well past 44px. Settings' tabs are a flex
-     row of three, so a short label is as wide as the word - "Info" measured 28x44, which is a
-     44px-tall target 28px wide and exactly what the touch rule is about. layout:check caught it;
-     nothing local could, since Playwright will not install on this machine. */
-  .settings-tabs .segment { min-width: 44px; }
 
   .stepper { width: 100%; justify-content: space-between; }
   .stepper-label { min-width: 0; flex: 1; }
@@ -2535,8 +2367,8 @@ button.week-bar-slot { cursor: pointer; }
      though, which is why the shared rule matters more than usual: the demo the check drives opens
      /settings on its first tab and never captures the route this card reads, so the card renders
      nothing there to measure. */
-  .data-type-row, .data-type-row label, .about-update-toggle, .source-panel-toggle, .source-panel-default { min-height: 44px; }
-  .data-type-row input[type='checkbox'], .about-update-toggle input[type='checkbox'], .source-panel-toggle input[type='checkbox'] { width: 20px; height: 20px; flex: none; }
+.data-type-row, .data-type-row label, .source-panel-toggle, .source-panel-default { min-height: 44px; }
+.data-type-row input[type='checkbox'], .source-panel-toggle input[type='checkbox'] { width: 20px; height: 20px; flex: none; }
 
   /* The backfill horizon buttons measured 62-68 x 32: wide enough already, short by 12px. No
      display on the base rule, so it is set here too rather than assumed from the browser's own
@@ -2754,4 +2586,89 @@ button.week-bar-slot { cursor: pointer; }
   .logbook-day-body, .logbook-day-ways { grid-column: 1 / 3; }
   .logbook-day-ways .log-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .logbook-older { min-height: 44px; }
+}
+
+/* Settings: cards of rows (SettingRow.tsx) in two columns that each stack on their own
+   (SettingsColumns.tsx), so an open row leaves no hole beside it. */
+.settings-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
+.settings-columns > div { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.setting-rows { list-style: none; margin: 0; padding: 0; container: setting-rows / inline-size; }
+.label + .setting-rows { margin-top: var(--space-2); }
+.setting-row { border-bottom: 1px solid var(--border-subtle); scroll-margin-top: 56px; }
+.setting-row:last-child { border-bottom: 0; }
+.setting-row > h2, .setting-row > h3 { margin: 0; font: inherit; }
+.setting-row-head {
+  appearance: none; box-sizing: border-box; width: 100%; background: none; border: 0; margin: 0;
+  display: grid; grid-template-columns: 178px minmax(0, 1fr) auto; align-items: center; gap: 1px var(--space-3);
+  min-height: 48px; padding: var(--space-1) 0; font: inherit; font-size: var(--font-size-sm); text-align: left; color: inherit; text-decoration: none;
+}
+button.setting-row-head, a.setting-row-head, label.setting-row-head { cursor: pointer; }
+.setting-row-name { color: var(--text-primary); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.setting-row-badge {
+  display: inline-block; margin-left: var(--space-2); padding: 1px 6px; font-size: var(--font-size-micro); color: var(--accent-soft);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); overflow-wrap: normal;
+}
+.setting-row-value { min-width: 0; color: var(--text-secondary); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.setting-row-value[data-tone="problem"] { color: var(--negative); }
+.setting-row-value[data-tone="news"] { color: var(--accent-soft); font-weight: var(--weight-semibold); }
+.setting-row[data-muted] .setting-row-name { color: var(--text-muted); }
+.setting-row-sign { display: flex; color: var(--text-faint); }
+.setting-row-sign svg { width: 16px; height: 16px; }
+.setting-row-head:hover .setting-row-sign { color: var(--text-primary); }
+.setting-row-head[aria-expanded="true"] .setting-row-sign svg { transform: rotate(180deg); }
+.setting-row-sign input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+/* With something before the name the value stands under the name at every width, and what is inside
+   starts where the name does. */
+.setting-row[data-lead] .setting-row-head { grid-template-columns: 22px minmax(0, 1fr) auto; min-height: 58px; }
+.setting-row-lead { grid-row: 1 / 3; color: var(--text-muted); }
+.setting-row[data-lead] .setting-row-name { align-self: end; }
+.setting-row[data-lead] .setting-row-value { grid-row: 2; grid-column: 2; align-self: start; }
+.setting-row[data-lead] .setting-row-sign { grid-row: 1 / 3; grid-column: 3; }
+.setting-row[data-lead] .setting-row-body { padding-left: calc(22px + var(--space-3)); }
+.setting-row-body { max-width: 34rem; padding: var(--space-1) 0 var(--space-4); }
+.setting-row-body .field { margin-bottom: var(--space-3); }
+.setting-row-body .form-actions { flex-wrap: wrap; margin-top: var(--space-3); }
+.setting-row-body p.field-hint, .setting-row-body p.field-error { margin: 0 0 var(--space-2); }
+.setting-row-refusal { margin: 0 0 var(--space-3); }
+.setting-row-saved { margin: var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal); }
+.setting-row-saved:empty { margin: 0; }
+.setting-row-question { margin: 0; font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-normal); }
+.setting-row-question b { color: var(--text-primary); }
+.button-danger, .button-danger:hover { color: var(--negative); border-color: var(--negative); }
+/* A column too narrow for a name and a value side by side, just above 900px. */
+@container setting-rows (max-width: 400px) {
+  .setting-row:not([data-lead]) .setting-row-head { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; }
+  .setting-row:not([data-lead]) .setting-row-value { grid-row: 2; }
+  .setting-row:not([data-lead]) .setting-row-sign { grid-row: 1 / 3; grid-column: 2; }
+}
+@media (max-width: 900px) {
+  .settings-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .setting-row:not([data-lead]) .setting-row-head { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; }
+  .setting-row:not([data-lead]) .setting-row-value { grid-row: 2; }
+  .setting-row:not([data-lead]) .setting-row-sign { grid-row: 1 / 3; grid-column: 2; }
+}
+.setting-under { margin-top: var(--space-3); }
+.setting-under .field-hint { margin: 0 0 var(--space-2); }
+.setting-under .field { margin-bottom: 0; }
+.setting-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0 var(--space-4); }
+.setting-more { margin-top: var(--space-4); }
+.setting-row-body .setting-more .field-hint { margin-top: var(--space-2); }
+.setting-row-body .instance-url-warning { margin-bottom: var(--space-3); }
+.setting-link { color: var(--accent-soft); }
+.setting-warning { margin: 0; font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal); }
+.setting-switch { font-size: var(--font-size-sm); color: var(--text-primary); margin-bottom: var(--space-2); }
+.setting-switch input { width: 17px; height: 17px; flex: none; margin: 0; accent-color: var(--accent); }
+:is(.setting-row-body, .setting-under) .copy-field { flex-wrap: wrap; padding: 0 0 var(--space-2); }
+:is(.setting-row-body, .setting-under) .copy-field .label { flex: 0 0 100%; width: auto; }
+:is(.setting-row-body, .setting-under) .copy-value { min-width: 0; }
+.setting-row-body a.button { text-decoration: none; }
+/* The version and the project's own pages, under the cards. */
+.settings-about { display: flex; flex-wrap: wrap; gap: var(--space-1) 20px; margin: var(--space-4) var(--space-1) 0; font-size: var(--font-size-xs); color: var(--text-muted); scroll-margin-top: 56px; }
+.settings-about a, .settings-about b { color: var(--accent-soft); }
+.settings-about a { text-decoration: none; }
+.settings-about a:hover { text-decoration: underline; }
+@media (max-width: 620px) {
+  .setting-switch, .setting-link, .settings-about a, .settings-about span, .settings-about b { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 }

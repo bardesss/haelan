@@ -2117,11 +2117,78 @@
   },
   "settings": {
     "title": "Settings",
-    "tabs": {
-      "label": "Settings sections",
-      "members": "Members",
-      "instance": "Instance",
-      "info": "Info"
+    "row": {
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "cancel": "Cancel",
+      "notSaved": "Not saved",
+      "couldNotLoad": "Could not load",
+      "failed": "That did not work: {{reason}}"
+    },
+    "cards": {
+      "you": "You",
+      "household": "Household",
+      "server": "This server"
+    },
+    "adminLine": "{{name}} · admin",
+    "household": {
+      "selfAdmin": "You, admin",
+      "admin": "Admin",
+      "synced": "Synced {{when}}",
+      "nothingYet": "Nothing from Google yet",
+      "neverSynced_one": "{{count}} of {{total}} kinds never synced",
+      "neverSynced_other": "{{count}} of {{total}} kinds never synced",
+      "failing_one": "{{count}} of {{total}} kinds of data failing",
+      "failing_other": "{{count}} of {{total}} kinds of data failing",
+      "failingSince_one": "{{count}} of {{total}} kinds of data failing · synced {{when}}",
+      "failingSince_other": "{{count}} of {{total}} kinds of data failing · synced {{when}}",
+      "invited": "Invited",
+      "invitedUntil": "Invited · link works until {{date}}",
+      "expired": "Invite expired",
+      "suspended": "Suspended",
+      "signedIn": "{{username}} · signed in {{when}}",
+      "signedInNever": "{{username}} · never signed in",
+      "suspendTitle": "Suspend {{name}}?",
+      "suspendDetail": "{{name}} is signed out everywhere and cannot sign in. Nothing is deleted, and you can undo it here.",
+      "suspendConfirm": "Suspend {{name}}",
+      "withdraw": "Withdraw invite",
+      "withdrawTitle": "Withdraw the invite for {{name}}?",
+      "withdrawDetail": "The link stops working. You can invite them again.",
+      "alone": "Someone you invite gets their own account and only sees their own data.",
+      "copied": "I have copied it"
+    },
+    "server": {
+      "address": "Address",
+      "backups": "Backups",
+      "storage": "Storage",
+      "updates": "Updates",
+      "map": "Map under routes",
+      "history": "History",
+      "on": "On",
+      "off": "Off",
+      "addressFirst": "First add the address below in the Google Cloud console. If you skip it, syncing goes on, but nobody can connect or reconnect Google.",
+      "backupLast": "{{day}}, {{size}} MB · keeps {{keep}}",
+      "backupNone_one": "None yet · every hour",
+      "backupNone_other": "None yet · every {{count}} hours",
+      "backupOff": "This turns backups off.",
+      "backupDownload": "Download the last one",
+      "storageValue": "{{size}} MB · {{empty}} MB empty",
+      "storageDetail": "Empty space is left in the file when data is replaced or removed. New data fills it again; freeing it makes the file smaller.",
+      "update": {
+        "off": "Not checked",
+        "unknown": "Not known yet",
+        "unreachable": "Could not reach GitHub",
+        "current": "Up to date",
+        "available": "{{version}} is out"
+      },
+      "complete": "Complete for everyone",
+      "nothing": "Nothing rebuilt yet",
+      "incompleteFor": "Incomplete for {{name}}",
+      "incomplete_one": "Incomplete for {{count}} person",
+      "incomplete_other": "Incomplete for {{count}} people",
+      "waiting": "Waiting for a restart",
+      "rebuilding": "Rebuilding now"
     },
     "profile": {
       "title": "Your account",
@@ -2189,7 +2256,7 @@
       "failed": "That token was not created: {{reason}}",
       "secretTitle": "Copy this now",
       "endpoint": "Point your agent at",
-      "endpointUnset": "This instance has no address configured yet. Set one under Instance address before pointing an agent here.",
+      "endpointUnset": "This instance has no address configured yet. Set one in Settings, This server, Address before pointing an agent here.",
       "secretHint": "This is the only time the token is shown. Send it as an Authorization: Bearer header to the address above, and set the client to accept both application/json and text/event-stream - it is refused otherwise.",
       "secretDone": "I have copied it",
       "created": "Created {{when}}",
@@ -2260,14 +2327,8 @@
       "removedNotYetApplied": "Removed. The numbers behind it have not caught up yet."
     },
     "about": {
-      "title": "About this instance",
       "version": "Version {{version}}",
       "update": {
-        "off": "Update check is off, so this instance asks nobody about new releases.",
-        "unknown": "No answer yet about newer releases.",
-        "unreachable": "Could not reach GitHub, so this could be the latest release or it could not.",
-        "current": "This is the latest release.",
-        "available": "Version {{version}} is out. The changelog below says what changed.",
         "toggle": "Check GitHub for new releases",
         "sends": "Switched on, this instance asks GitHub for the newest release tag every six hours. GitHub sees a request from this instance's address; nothing about the household, its data or its version is sent."
       },
@@ -2277,7 +2338,7 @@
       },
       "documentation": "Documentation",
       "changelog": "Changelog",
-      "issues": "Issues"
+      "issues": "Report a problem"
     },
     "sourceNames": {
       "title": "Source names",
@@ -2323,69 +2384,35 @@
       "failed": "That did not save. Try again."
     },
     "members": {
-      "title": "Members",
-      "state": {
-        "active": "Active",
-        "invited": "Invited",
-        "disabled": "Suspended",
-        "expired": "Invite expired"
-      },
-      "invite": "Invite a member",
+      "invite": "Invite someone",
       "displayName": "Name",
       "timezoneInherited": "The new member starts in your own time zone. They can change it in their own account settings once they are in.",
       "create": "Create invite",
       "linkTitle": "Their invite link",
       "linkOnce": "This link is shown once. Copy it now and hand it over.",
       "expiresOn": "This link expires on {{date}}.",
-      "copy": "Copy",
       "suspend": "Suspend",
       "restore": "Restore",
-      "revoke": "Revoke invite",
       "reset": "Reset password",
       "resetLabel": "New password for {{name}}",
-      "resetHint": "At least 8 characters. Hand it over in person and ask them to change it.",
+      "resetHint": "At least 8 characters. They stay signed in, but their AI tokens stop working.",
       "resetSubmit": "Set password",
       "resetDone": "Password set for {{name}}. Their existing sessions stay signed in.",
-      "resetFailed": "The password was not set: {{reason}}",
-      "empty": {
-        "title": "No other members",
-        "detail": "Invite someone to give them their own account and their own data."
-      },
-      "failed": "That did not work. Try again.",
-      "admin": "Admin",
       "lastLogin": "Signed in {{when}}",
-      "lastLoginNever": "Never signed in",
-      "synced": "Synced {{when}}",
-      "syncedNever": "Never synced",
-      "syncFailing_one": "{{count}} of {{total}} data types failing",
-      "syncFailing_other": "{{count}} of {{total}} data types failing"
+      "lastLoginNever": "Never signed in"
     },
     "instanceUrl": {
-      "title": "Instance address",
-      "current": "Current address",
-      "syncUnaffected": "Changing this does not interrupt syncing. It changes where Google sends someone back after they give consent.",
       "newLabel": "New address",
       "newHint": "The address this instance is reached at, with no path after it.",
       "placeholder": "https://haelan.example.com",
       "redirectLabel": "Redirect URI",
-      "copy": "Copy",
-      "registerFirst": "Add this redirect URI in the Google Cloud console before you save. Until it is registered, syncing carries on as normal and nothing looks wrong, but every consent fails: adding a household member, and reconnecting an account whose access was revoked.",
       "save": "Save address",
-      "saving": "Saving…",
-      "saved": "Saved. This instance is now set to {{url}}.",
       "failed": "That address was not saved: {{reason}}"
     },
     "maintenance": {
-      "title": "Database maintenance",
       "credentialsUnreadable": "$t(connect.restoreDetail)",
-      "bloat": "{{mb}} MB of dead space in the database file.",
       "backups": {
-        "none": "No backups yet.",
-        "download": "Download backup",
-        "downloadNote": "The file holds the database only. instance.key stays here, and is needed to read the stored Google credentials back.",
-        "latest": "Last backup {{date}} ({{size}} MB).",
-        "retention": "Keeps the last {{keep}}, taken every {{hours}} hours.",
-        "off": "Backups are switched off for this instance."
+        "downloadNote": "The file holds the database only. instance.key stays here, and is needed to read the stored Google credentials back."
       },
       "policy": {
         "keepLabel": "Backups to keep",
@@ -2393,19 +2420,15 @@
         "hoursLabel": "Hours between backups",
         "hoursHint": "A backup is taken once this long has passed since the last one.",
         "save": "Save backup schedule",
-        "saving": "Saving…",
-        "saved": "Saved. The schedule follows it from the next check.",
         "failed": "That did not save: {{reason}}"
       },
       "backupNow": "Back up now",
       "backingUp": "Backing up…",
       "backupResult": "Saved {{name}} ({{size}} MB).",
-      "backupFailed": "That did not save. Try again.",
-      "reclaim": "Reclaim space",
+      "reclaim": "Free up space",
       "reclaiming": "Reclaiming…",
       "reclaimedResult": "Reclaimed {{mb}} MB.",
       "reclaimedPendingResult": "Reclaimed {{mb}} MB, but another connection was mid-read; it will leave the file once the next checkpoint can run.",
-      "reclaimFailed": "That did not work. Try again.",
       "declined": {
         "belowFraction": "There isn't enough dead space yet to be worth reclaiming.",
         "belowFloor": "The dead space is real, but too small to be worth pausing for.",
@@ -2415,7 +2438,6 @@
       }
     },
     "rebuild": {
-      "title": "Rebuild health",
       "quarantinedSelf": "Your data has stopped updating. A rebuild of your history did not finish, so new readings are not being collected. An administrator needs to look at this.",
       "quarantinedOther": "{{name}} has stopped receiving data. A rebuild of their history did not finish.",
       "quarantinedSelfSince": "Your data has stopped updating. A rebuild of your history failed {{when}}, so new readings are not being collected. An administrator needs to look at this.",
@@ -2437,9 +2459,7 @@
       "dropsHeading": "What could not be rebuilt",
       "dropRow_one": "{{dataType}}: {{count}} page, {{reason}}",
       "dropRow_other": "{{dataType}}: {{count}} pages, {{reason}}",
-      "errorHeading": "The error the rebuild reported",
-      "allWell": "Every person's history rebuilt cleanly.",
-      "neverRun": "No rebuild has run on this instance yet."
+      "errorHeading": "The error the rebuild reported"
     }
   },
   "records": {

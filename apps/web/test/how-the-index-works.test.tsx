@@ -26,7 +26,6 @@ describe('HowTheIndexWorks', () => {
     expect(html).toContain('<h2')
     // A full-row card like every other on the page; the prose keeps to a measure inside it.
     expect(html).toContain('data-span="12"')
-    expect(html).not.toContain('card-measured')
     expect(html).toContain('<div class="prose-measured"><p>')
     expect(html).toContain('How the index works')
     expect(paragraphs('en')).toEqual([

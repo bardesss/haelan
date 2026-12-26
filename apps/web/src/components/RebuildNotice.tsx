@@ -99,7 +99,7 @@ export function RebuildNotice({
 
   if (!quarantined && !awaitingRebuild && droppedPages === 0 && !producedNothing) return null
 
-  // Read at render rather than captured once, the same reason Members.tsx's own activity line
+  // Read at render rather than captured once, the same reason Household.tsx's own line
   // takes Date.now() at render instead of a stored clock: every "... ago" below is read off a
   // dashboard a person may leave open, and a timestamp captured on mount would quietly go stale
   // while the tab stayed open.
@@ -107,9 +107,7 @@ export function RebuildNotice({
 
   return (
     <div className="maintenance">
-      {/* .maintenance-blocked: the same negative-toned box Maintenance.tsx uses for the one fact
-          worth a household's attention before they click reclaim -- a quarantine is exactly that
-          register, since it names something already broken and waiting on a person to act. */}
+      {/* .maintenance-blocked: the negative-toned box, since a quarantine names something already broken and waiting on a person to act. */}
       {quarantined && (
         <p className="maintenance-blocked">
           {/* Dated from lastErrorAtMs when the store has one, which recordFailure always sets
@@ -135,8 +133,7 @@ export function RebuildNotice({
           the next boot fails in exactly the same place - and printing it under a line that has
           just asked for an administrator would send the reader to reboot instead.
 
-          .maintenance-waiting: the plain secondary register Maintenance.tsx's own statements
-          carry, not the negative box above. Their data has genuinely stopped, which is why it is
+          .maintenance-waiting: the plain secondary register, not the negative box above. Their data has genuinely stopped, which is why it is
           not the muted note either, but nothing is broken and nobody has to diagnose anything. */}
       {awaitingRebuild && !quarantined && (
         <p className="maintenance-waiting">
@@ -222,7 +219,7 @@ export function RebuildNotice({
                   }))}
         </p>
       )}
-      {/* .maintenance-download-note: the same muted register Maintenance.tsx uses for a fact that
+      {/* .maintenance-download-note: the muted register, for a fact that
           is true but not alarming -- dropped pages heal themselves once the cause is fixed, the
           same way that note's own credentials caveat is a condition rather than a failure. */}
       {droppedPages > 0 && (

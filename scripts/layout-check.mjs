@@ -114,6 +114,7 @@ let personMenusOpened = 0
 let calendarsOpened = 0
 // The quick-log panel (M9c), opened once as the phone sheet and once as the popover above it.
 let logPanelsOpened = 0
+let settingRowsOpened = 0
 // The corrections list, measured with rows once per language.
 let correctionsListsSeen = 0
 // Every table on every route, opened and measured at each of TABLE_WIDTHS, both languages together.
@@ -494,6 +495,32 @@ const PANEL_OPENERS = [
   { route: resolveRoute('/activity/:sessionId'), opener: '.workout-actions button.button', reveal: '.detail-about summary' },
   { route: resolveRoute('/sleep/night/:localDate'), opener: '.night-session button.button', reveal: '.detail-about summary' },
 ]
+
+// The household on /settings, which the capture holds as the one demo person. Injected for the reasons
+// the status above is: a row for each button a person can have, and the longest line a row can carry.
+const MEMBERS_FILE = manifest['/api/members'] ?? null
+if (MEMBERS_FILE === null) {
+  console.error('layout:check found no /api/members in the capture manifest; the settings rows check needs one')
+  process.exit(1)
+}
+const capturedMembers = JSON.parse(await readFile(join(DIST, 'demo-api', MEMBERS_FILE), 'utf8'))
+const layoutMember = (name, over) => ({
+  ...capturedMembers.items[0], personId: `layout-${name}`, displayName: name, isAdmin: false,
+  accountId: `layout-${name}`, username: name.toLowerCase(), ...over,
+})
+capturedMembers.items.push(
+  layoutMember('Maximiliana-Alexandrina', {
+    isAdmin: true, sync: { oldestSuccessAtMs: capturedMembers.items[0].lastLoginAtMs - 2 * 86_400_000, neverSucceeded: 1, failing: 6, due: 37 },
+  }),
+  layoutMember('Robin', { state: 'disabled' }),
+  layoutMember('Noor', {
+    state: 'invited', accountId: null, username: null, inviteId: 'layout-invite',
+    inviteExpiresAtMs: capturedMembers.items[0].lastLoginAtMs + 6 * 86_400_000, lastLoginAtMs: null, sync: null,
+  }),
+)
+const INJECTED_MEMBERS = JSON.stringify(capturedMembers)
+// The phone, the first width with the rail, and the narrowest two columns.
+const SETTINGS_WIDTHS = [PHONE.width, BAND.width, 901]
 
 const server = await startServer()
 const base = `http://127.0.0.1:${server.address().port}`
@@ -1231,6 +1258,45 @@ try {
   // otherwise skip all of the above.
   check(logPanelsOpened === 2, `the log panel was opened ${logPanelsOpened} of 2 times (phone sheet, popover)`)
 
+  // Every row on /settings open at once, in each language: a form behind a shut row has no box, so the
+  // route sweeps above measured the list and none of what it opens.
+  await Promise.all(LOCALES.map(async (locale) => {
+    const context = await browser.newContext({ viewport: PHONE, locale })
+    try {
+      const settingsPage = await context.newPage()
+      await settingsPage.route(`**${DEMO_PREFIX}/demo-api/${MEMBERS_FILE}`, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_MEMBERS }))
+      await settingsPage.goto(routeUrl('/settings'), { waitUntil: 'networkidle' })
+      const heads = settingsPage.locator('button.setting-row-head')
+      await heads.first().waitFor({ state: 'visible', timeout: 10_000 })
+      for (const head of await heads.all()) {
+        if (await head.getAttribute('aria-expanded') === 'false') await head.click()
+      }
+      const open = await settingsPage.locator('.setting-row-body').count()
+      settingRowsOpened += open
+      check(open === await heads.count(), `the settings rows in ${locale}: ${open} of ${await heads.count()} opened`)
+      for (const width of SETTINGS_WIDTHS) {
+        const where = `the open settings rows in ${locale} at ${width}px`
+        await settingsPage.setViewportSize({ width, height: PHONE.height })
+        await settingsPage.waitForTimeout(SETTLE_MS)
+        const { page: size, spilled } = await settingsPage.evaluate(() => ({
+          page: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
+          spilled: [...document.querySelectorAll('.setting-row-head, .setting-row-head span, .setting-row-body, .setting-under, .settings-about')]
+            .filter((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1).map((node) => `"${node.textContent}"`),
+        }))
+        check(size.scrollWidth <= size.clientWidth, `${where}: the page is ${size.scrollWidth}px wide`)
+        check(spilled.length === 0, `${where}: ${spilled.length} box(es) narrower than their words: ${spilled.join(', ')}`)
+        if (width !== PHONE.width) continue
+        const targets = await smallTargets(settingsPage, 'main')
+        check(targets.small.length === 0, `${where}: ${targets.small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(targets.small)}`)
+        for (const target of targets.exempt) exempted.push({ where, target })
+      }
+    } finally {
+      await context.close()
+    }
+  }))
+  check(settingRowsOpened === 16, `${settingRowsOpened} of 16 settings rows were opened`)
+
   // The rail foot, at the size that reproduced the defect. Above the breakpoint, so this is the
   // rail rather than the drawer.
   await page.setViewportSize(SHORT)
@@ -1432,6 +1498,7 @@ console.log(
     + `and the dashboard on a past day (${DAY_ROUTE}) at both widths with its calendar opened `
     + `${calendarsOpened} times (phone sheet with hit areas, grey days included; popover), `
     + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover), `
+    + `and ${settingRowsOpened} settings rows opened in ${LOCALES.length} languages, `
     + `and the logbook with its window opened in ${logbooksSeen} languages, `
     + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages, `
     + `and ${tablesSeen} tables measured on the same routes at ${TABLE_WIDTHS.join(', ')}px, their numbers shown, with nothing to scroll sideways.`,
