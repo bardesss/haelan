@@ -107,10 +107,7 @@ fun ActivityScreen(route: AppRoute, context: PageContext) {
         onLog = if (context.logAllowed) ({ context.log(anchor.takeIf { span == Span.DAY }) }) else null,
         modifier = Modifier.statusBarsPadding(),
         actions = {
-            if (today != null) context.DayPicker(anchor ?: today, today) {
-                span = Span.DAY
-                show(it)
-            }
+            if (today != null) context.DayPicker(anchor ?: today, today, ::show)
         },
         above = { SpanPicker(SPANS, stringResource(R.string.glance_day_nav_label), span, { span = it }) },
     ) {

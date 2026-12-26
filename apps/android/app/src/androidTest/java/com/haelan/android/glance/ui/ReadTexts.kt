@@ -79,10 +79,10 @@ abstract class ReadTexts : DrawnScreen() {
         takeIf { SemanticsProperties.VerticalScrollAxisRange in it.config && SemanticsActions.ScrollBy in it.config }
             ?: children.firstNotNullOfOrNull { it.scrollable() }
 
-    /** How tall everything that scrolls in the newest window is, in pixels. */
-    protected fun pageHeight(): Int = onMain {
-        val page = checkNotNull(windows().last().scrollable()) { "nothing scrolls" }
-        page.size.height + page.config[SemanticsProperties.VerticalScrollAxisRange].maxValue().toInt()
+    /** How tall a screen would be, in dp, that shows all of the newest window without scrolling. */
+    protected fun wholeHeight(): Float = onMain {
+        val hidden = windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f
+        dp(instrumentation.targetContext.resources.displayMetrics.heightPixels + hidden.toInt())
     }
 
     /** Scrolls the newest window down by most of a screen; false when it was at its end. */

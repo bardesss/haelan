@@ -194,9 +194,8 @@ class ActivityTest : ReadTexts() {
         for (route in listOf(day(saturday), period(Span.DAYS_30), period(Span.MONTHS_12))) {
             page(route)
             await("the end of $route") { button("All figures") ?: null.also { scrollOn() } }
-            val long = dp(pageHeight())
-            // A screen of 412 by 892 dp, less the title, the choice of span and the two bars.
-            assertTrue("$route is $long dp long", long <= 892 * 1.3f - 216)
+            // 1.3 times a screen of 892 dp.
+            assertTrue("$route is ${wholeHeight()} dp tall", wholeHeight() <= 892 * 1.3f)
             instrumentation.runOnMainSync { activity?.finish() }
         }
     }
