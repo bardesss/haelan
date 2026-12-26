@@ -8,7 +8,7 @@ package com.haelan.android.glance
  * glance back after the delete.
  *
  * Plain Kotlin, no Android: whatever owns a repository registers it when it builds one and closes
- * it through [close]: GlanceViewModel for a repository, PageLoader.of for a loader.
+ * it through [close], as FrameModel does with the one of PageLoader.of.
  * Synchronised, since the sign-out closes from the IO thread while screens open on the main one.
  */
 class GlanceRegistry {

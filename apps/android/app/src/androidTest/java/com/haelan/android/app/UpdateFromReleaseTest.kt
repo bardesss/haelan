@@ -97,7 +97,8 @@ class UpdateFromReleaseTest : DrawnScreen() {
     }
 
     private fun said(text: String): AccessibilityNodeInfo? =
-        nodes().firstOrNull { text in "${it.text} ${it.contentDescription}" }
+        // A figure keeps its parts together on a line, which reads the same as a space.
+        nodes().firstOrNull { text in "${it.text} ${it.contentDescription}".replace('\u00a0', ' ') }
 
     @Test
     fun somebodySignedInKeepsEverything() {
