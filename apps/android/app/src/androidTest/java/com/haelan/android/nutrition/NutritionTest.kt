@@ -122,6 +122,9 @@ class NutritionTest : ReadTexts() {
 
     /** From today to yesterday, as a finger does it. */
     private fun dayBefore() {
+        // A finger that comes before the page is there moves nothing.
+        await("today's own page") { nodes().firstOrNull { it.text?.startsWith("Today · ") == true || it.text?.startsWith("Vandaag · ") == true } }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
         val screen = instrumentation.targetContext.resources.displayMetrics
         val y = screen.heightPixels / 2
         shell("input swipe ${screen.widthPixels / 5} $y ${screen.widthPixels * 4 / 5} $y 200")
