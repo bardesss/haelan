@@ -129,16 +129,33 @@ describe('remove', () => {
       }
     })
 
+    // Read from the schema, so a column added later has to be put in the definition of empty, or
+    // named here as one that says nothing, before this passes again.
+    it('treats a value in any other column as a reason to refuse', () => {
+      const saysNothing = ['person_id', 'data_type', 'last_attempt_at_ms', 'last_success_at_ms (rebuild_state)']
+      for (const table of ['rebuild_state', 'sync_state']) {
+        const columns = test.db.all<{ name: string }>(sql`select name from pragma_table_info(${table})`)
+          .map((c) => c.name)
+          .filter((name) => !saysNothing.includes(name) && !saysNothing.includes(`${name} (${table})`))
+        expect(columns.length).toBeGreaterThan(5)
+        for (const column of columns) {
+          const before = test.db.$client.prepare(`select ${column} as v from ${table} where person_id = 'bob'`).get() as { v: unknown }
+          const set = test.db.$client.prepare(`update ${table} set ${column} = ? where person_id = 'bob'`)
+          set.run(1)
+          expect(store.remove('bob', LATER), `${table}.${column}`).toBe('has_data')
+          set.run(before.v)
+        }
+      }
+      expect(store.remove('bob', LATER)).toBe('removed')
+    })
+
     it.each([
       ['rebuilt rows', () => rebuilt('bob', { rowsWritten: 1 })],
       ['payloads with data', () => rebuilt('bob', { payloadsWithData: 1 })],
       ['dropped pages', () => rebuilt('bob', { droppedPages: 1 })],
       ['a failed rebuild', () => new RebuildStateStore(test.db).recordFailure({ personId: 'bob', nowMs: NOW, error: 'x' })],
-      ...['high_water_ms', 'backfill_cursor_ms', 'backfill_complete_at_ms', 'last_success_at_ms', 'last_error_at_ms',
-        'last_error', 'consecutive_failures'].map((column): [string, () => void] => [
-        `a sync ${column}`,
-        () => { test.db.$client.prepare(`update sync_state set ${column} = 1 where person_id = 'bob'`).run() },
-      ]),
+      ['a sync success', () => new SyncStateStore(test.db)
+        .recordSuccess({ personId: 'bob', dataType: 'steps', highWaterMs: 1, nowMs: NOW })],
     ])('still refuses with %s, and deletes nothing', (_name, record) => {
       record()
       expect(store.remove('bob', LATER)).toBe('has_data')

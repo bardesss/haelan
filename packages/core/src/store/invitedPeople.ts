@@ -13,8 +13,10 @@ export const REDEMPTION_GRACE_MS = 300_000
 /**
  * The two records the instance writes for everybody in `people`, account or not, and what each
  * looks like while it says nothing: a rebuild at startup leaves the first, raising the backfill
- * horizon the second. Every column that could hold a finding is named, so a row with a success, a
- * position, an error or a count in it is not empty and still blocks a removal.
+ * horizon the second. Every column that could hold a finding is named, so a row with a sync
+ * success, a position, an error or a count in it is not empty and still blocks a removal. The
+ * exceptions are the rebuild's last_attempt_at_ms and last_success_at_ms: a rebuild that found
+ * nothing sets both, so all they say here is when it ran.
  */
 const EMPTY_REBUILD_STATE = and(
   eq(rebuildState.rowsWritten, 0), eq(rebuildState.payloadsWithData, 0), eq(rebuildState.droppedPages, 0),
