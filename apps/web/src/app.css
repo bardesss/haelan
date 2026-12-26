@@ -2655,6 +2655,12 @@ button.setting-row-head, a.setting-row-head, label.setting-row-head { cursor: po
 :is(.setting-row-body, .setting-under) .copy-field { flex-wrap: wrap; padding: 0 0 var(--space-2); }
 :is(.setting-row-body, .setting-under) .copy-field .label { flex: 0 0 100%; width: auto; }
 :is(.setting-row-body, .setting-under) .copy-value { min-width: 0; }
+/* InBrowser.tsx: its sentence over the address, and in the control row a line of its own. */
+.in-browser { font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--leading-relaxed); margin-bottom: var(--space-3); }
+.in-browser .copy-field { flex-wrap: wrap; padding: 0; }
+.in-browser .copy-field .label { flex: 0 0 100%; width: auto; font: inherit; color: inherit; letter-spacing: normal; text-transform: none; }
+.in-browser .field-hint { margin: var(--space-1) 0 0; }
+.controls > .in-browser { flex-basis: 100%; margin-bottom: 0; }
 .setting-row-body a.button { text-decoration: none; }
 /* The version and the project's own pages, under the cards. */
 .settings-about { display: flex; flex-wrap: wrap; gap: var(--space-1) 20px; margin: var(--space-4) var(--space-1) 0; font-size: var(--font-size-xs); color: var(--text-muted); scroll-margin-top: 56px; }

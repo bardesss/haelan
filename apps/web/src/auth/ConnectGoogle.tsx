@@ -1,7 +1,9 @@
 import { ErrorState } from '../components/ErrorState.js'
+import { GoogleInBrowser } from '../components/InBrowser.js'
 import { useTranslation } from '../i18n/index.js'
 import { Link } from '../router.js'
 import { useSetupState } from '../setup/useSetupState.js'
+import { isInAndroidApp } from './inAndroidApp.js'
 import { useSession } from './session.js'
 
 /**
@@ -39,7 +41,7 @@ export function ConnectGoogle({ detail }: { detail: string }) {
     <>
       <p className="connect-detail">{detail}</p>
       {configured === undefined ? setup.errorUpdateCount > 0 && <ErrorState onRetry={() => { void setup.refetch() }} error={setup.error} />
-        : configured ? (
+        : configured ? isInAndroidApp() ? <GoogleInBrowser baseUrl={baseUrl} page="/settings#google" /> : (
           <>
             {addressMismatch(baseUrl) && <p className="connect-warning">{t('connect.wrongAddress', { baseUrl })}</p>}
             <a href="/oauth/start" className="button button-primary connect-action">{t('connect.action')}</a>

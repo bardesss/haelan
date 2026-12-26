@@ -2132,6 +2132,11 @@
     "adminFirst": "Whoever runs this server has to set up Google first.",
     "wrongAddress": "Google will send you back to {{baseUrl}}, which is not the address you are using. Consent will fail. Open haelan at {{baseUrl}}, or ask whoever set this up for a Tailscale or proxy address."
   },
+  "inBrowser": {
+    "google": "You go to Google in a browser, at this address:",
+    "backup": "You download a backup in a browser, at this address:",
+    "export": "You download daily totals in a browser, at this address:"
+  },
   "dataTypes": {
     "steps": "Steps",
     "distance": "Distance",

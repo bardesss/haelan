@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { addressMismatch } from '../auth/ConnectGoogle.js'
+import { isInAndroidApp } from '../auth/inAndroidApp.js'
 import { GoogleSignInSteps } from '../auth/GoogleSignInSteps.js'
+import { GoogleInBrowser } from '../components/InBrowser.js'
 import { useTranslation } from '../i18n/index.js'
 import { ApiError } from '../api/client.js'
 import { getUsesPhone, postFinish, saveAddress } from './api.js'
@@ -29,6 +31,8 @@ export function GoogleSignIn({ address, storedAccepted, finished, wizard, failed
   const query = wizard ? '?from=setup' : ''
   const stored = address.stored ?? ''
   const elsewhere = addressMismatch(stored)
+  // The app leaves for a browser either way, so it names the stored address whenever that one works.
+  const inBrowser = isInAndroidApp() && (!elsewhere || storedAccepted)
 
   const later = () => run(async () => {
     if (!finished) {
@@ -44,15 +48,16 @@ export function GoogleSignIn({ address, storedAccepted, finished, wizard, failed
     <>
       <p>{t('setup.signIn.asks')}</p>
       <div className="card setup-card"><GoogleSignInSteps last={t('setup.signIn.tick')} /></div>
-      {elsewhere && (
+      {elsewhere && !inBrowser && (
         <p className="connect-warning">{storedAccepted ? t('connect.wrongAddress', { baseUrl: stored }) : t('setup.signIn.refused', { stored })}</p>
       )}
       {moved && !elsewhere && <CopyField wrap label={t('setup.signIn.addRedirect')} value={address.redirectUri} />}
+      {inBrowser && <GoogleInBrowser baseUrl={stored} page={`/setup/google${query}`} />}
       {refusal !== null && <p className="form-error" role="alert">{refusal}</p>}
       <div className="form-actions">
-        {!elsewhere
+        {!inBrowser && (!elsewhere
           ? <a className="button button-primary" href={`/oauth/start${query}`}>{t(failed ? 'setup.signIn.again' : 'setup.signIn.go')}</a>
-          : storedAccepted && <a className="button button-primary setup-address" href={`${new URL(stored).origin}/setup/google${query}`}>{stored}</a>}
+          : storedAccepted && <a className="button button-primary setup-address" href={`${new URL(stored).origin}/setup/google${query}`}>{stored}</a>)}
         {elsewhere && address.isAdmin && address.registrable && (
           <button type="button" className="button" aria-disabled={busy || undefined}
             onClick={() => run(async () => { await saveAddress(window.location.origin, finished); setMoved(true) })}>

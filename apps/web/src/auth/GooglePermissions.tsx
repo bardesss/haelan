@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from '../i18n/index.js'
+import { GoogleInBrowser } from '../components/InBrowser.js'
 import { useSettingRow } from '../components/SettingRow.js'
 import { dataTypeName } from '../data/dataTypeName.js'
 import { useDataTypes, useSetDataTypes } from '../data/useDataTypes.js'
@@ -7,6 +8,7 @@ import type { MissingPermission } from '../data/useStatusPanel.js'
 import { CopyField } from '../setup/CopyField.js'
 import { addressMismatch } from './ConnectGoogle.js'
 import { GoogleSignInSteps } from './GoogleSignInSteps.js'
+import { isInAndroidApp } from './inAndroidApp.js'
 import { useSession } from './session.js'
 
 // Google's own page for the scopes a project declares. Not translated, for the reason consolePages.ts gives.
@@ -25,6 +27,7 @@ export function GooglePermissions({ missing, returned }: { missing: MissingPermi
   const setDataTypes = useSetDataTypes()
   const { focus } = useSettingRow()
   const skipped = useRef(false)
+  const inApp = isInAndroidApp()
   // Once the types are off nothing is missing, and the button that had the focus is gone.
   useEffect(() => () => { if (skipped.current) focus() }, [focus])
 
@@ -38,9 +41,10 @@ export function GooglePermissions({ missing, returned }: { missing: MissingPermi
       </ul>
       <p className="connect-detail">{t('googlePermissions.stepsIntro')}</p>
       <GoogleSignInSteps last={t('googlePermissions.stepTick')} />
-      {addressMismatch(baseUrl) && <p className="connect-warning">{t('connect.wrongAddress', { baseUrl })}</p>}
+      {inApp ? <GoogleInBrowser baseUrl={baseUrl} page="/settings#google" />
+        : addressMismatch(baseUrl) && <p className="connect-warning">{t('connect.wrongAddress', { baseUrl })}</p>}
       <div className="permission-actions">
-        <a href="/oauth/start" className="button button-primary">{t('googlePermissions.give')}</a>
+        {!inApp && <a href="/oauth/start" className="button button-primary">{t('googlePermissions.give')}</a>}
         {/* Waits for the list: the PUT replaces every exclusion, so sending it without the ones
             already chosen would turn those types back on. */}
         <button type="button" className="button"
