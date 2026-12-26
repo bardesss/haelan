@@ -56,7 +56,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val answer = when (fetched) {
             is SyncCursors.Fetch.Ready -> fetched.answer
             is SyncCursors.Fetch.Expired -> {
-                SessionStore.clearSession(SessionStore.prefs(context))
+                SessionStore.endSession(prefs, engineSession.cookie)
                 return Result.success()
             }
             is SyncCursors.Fetch.Unavailable -> {
@@ -110,7 +110,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             // The cookie is dead and every later run would answer 401 the same way: forgetting
             // it stops the bleeding, and the next sign-in enqueues again. The screen does the
             // noisy half of this (back to login); here there is no screen.
-            SessionStore.clearSession(SessionStore.prefs(context))
+            SessionStore.endSession(prefs, engineSession.cookie)
             return Result.success()
         }
         return if (transient) Result.retry() else Result.success()

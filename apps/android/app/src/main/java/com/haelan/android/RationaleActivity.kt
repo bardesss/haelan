@@ -2,7 +2,10 @@ package com.haelan.android
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import com.google.android.material.button.MaterialButton
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.haelan.android.start.RationaleScreen
+import com.haelan.android.ui.HaelanTheme
 
 /**
  * Shown by Health Connect before its own grant screen. It starts us with an
@@ -13,11 +16,14 @@ class RationaleActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_rationale)
-        findViewById<android.view.View>(R.id.rationaleRoot).padForSystemBars()
-        findViewById<MaterialButton>(R.id.buttonContinue).setOnClickListener {
-            setResult(RESULT_OK)
-            finish()
+        enableEdgeToEdge()
+        setContent {
+            HaelanTheme {
+                RationaleScreen {
+                    setResult(RESULT_OK)
+                    finish()
+                }
+            }
         }
     }
 }

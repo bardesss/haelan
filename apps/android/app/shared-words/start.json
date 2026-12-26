@@ -1,0 +1,14 @@
+{
+  "start_username": "signIn.username",
+  "start_password": "signIn.password",
+  "start_submit": "signIn.submit",
+  "start_working": "signIn.working",
+  "start_expired": "shell.sessionExpired",
+  "start_failed": "signIn.failed",
+  "start_unreachable": "signIn.unreachable",
+  "start_broken": "signIn.broken",
+  "start_forgot": "signIn.forgot",
+  "start_forgot_link": "signIn.forgotLink",
+  "start_connect_title": "setup.phone.title",
+  "start_dashboard": "setup.done.dashboard"
+}

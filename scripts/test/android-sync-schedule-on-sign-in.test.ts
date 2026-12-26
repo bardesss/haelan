@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 
 // The background sync used to be scheduled only from the sync screen, so a person who signed in
-// and never opened it was never synced. The app opens in one of two ways: through startMain after a
+// and never opened it was never synced. The app opens in one of two ways: through StartModel after a
 // sign-in, or straight into AppActivity with a saved session. Same idiom as android-session-name-placement.test.ts:
 // read the real Kotlin source, and fail loudly when the function is not found.
 const root = new URL('../../', import.meta.url)
-const LOGIN_PATH = 'apps/android/app/src/main/java/com/haelan/android/SignInActivity.kt'
+const LOGIN_PATH = 'apps/android/app/src/main/java/com/haelan/android/start/StartModel.kt'
 const APP_PATH = 'apps/android/app/src/main/java/com/haelan/android/app/AppActivity.kt'
 
-const DECLARATION = '\n    (?:private |internal |public |override )?fun '
+const DECLARATION = '\n    (?:private |internal |public |override )?(?:suspend )?fun '
 
 function functionBody(path: string, functionName: string): string {
   const source = readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n')
@@ -24,8 +24,8 @@ function functionBody(path: string, functionName: string): string {
 }
 
 describe('opening the app', () => {
-  it('startMain enqueues the background sync, so a sign-in that never opens the sync screen still syncs', () => {
-    expect(functionBody(LOGIN_PATH, 'startMain')).toMatch(/SyncSchedule\.enqueue\(this\)/)
+  it('signedIn enqueues the background sync, so a sign-in that never opens the sync screen still syncs', () => {
+    expect(functionBody(LOGIN_PATH, 'signedIn')).toMatch(/SyncSchedule\.enqueue\(app\)/)
   })
 
   it('AppActivity enqueues it as well, for a start that finds a saved session', () => {

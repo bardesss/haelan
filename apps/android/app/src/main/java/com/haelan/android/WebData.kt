@@ -25,6 +25,9 @@ object WebData {
     fun changesHands(previousOwner: String?, server: String, personId: String): Boolean =
         previousOwner != owner(server, personId)
 
+    /** Whether [owner] is [personId], also at another address: a server that moved keeps its people. */
+    fun isOf(owner: String?, personId: String): Boolean = owner?.startsWith("$personId@") == true
+
     /**
      * Forgets the cookies, the web app's storage and the view's cache. On the main thread, where
      * CookieManager and a WebView want to be called; the cookie removal is asynchronous, and the

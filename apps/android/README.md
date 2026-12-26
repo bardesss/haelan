@@ -93,8 +93,10 @@ is no recovery but a higher version.
 ## Pairing a phone to a person
 
 On the instance side, the setup wizard asks the admin where their data comes from: Google, the
-app or both. Everybody else joins through an invite and chooses for themselves. On the phone side, install the APK, grant the Health Connect read permissions
-it asks for, then type the instance address and sign in with username and password.
+app or both. Everybody else joins through an invite and chooses for themselves. On the phone side, install the APK, type
+the server's address and sign in with username and password. Whoever chose the app is then asked for
+the Health Connect read permissions, and the first sync starts; for everybody else both wait under
+More, Phone sync.
 
 ## Traffic
 
