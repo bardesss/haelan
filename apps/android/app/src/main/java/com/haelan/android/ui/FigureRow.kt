@@ -48,7 +48,8 @@ internal val LOG_ROOM = 72.dp
 
 /**
  * One figure on one line: its name, its usual range, its value and, when there is more behind it, an
- * arrow. When the letters leave no room for that the name has a line of its own above the rest.
+ * arrow. When the letters leave no room for that the name has a line of its own above the rest, and
+ * the value one of its own below the bar if those two do not fit either.
  * Belongs in [FigureRows].
  */
 @Composable
@@ -95,12 +96,14 @@ fun FigureRow(label: String, figure: FigureText, range: RangeValues? = null, onO
             }
         } else {
             val words = name.measure(Constraints(maxWidth = room))
-            val second = maxOf(value.height, bar?.height ?: 0)
-            val height = words.height + second + inset * 2
+            val under = barRoom + value.width > room
+            val barLine = if (under) (bar?.height ?: 0) + inset else 0
+            val second = if (under) value.height else maxOf(value.height, bar?.height ?: 0)
+            val height = words.height + barLine + second + inset * 2
             layout(width, height) {
                 words.placeRelative(0, inset)
-                bar?.placeRelative(0, inset + words.height + middle(bar.height, second))
-                value.placeRelative(room - value.width, inset + words.height + middle(value.height, second))
+                bar?.placeRelative(0, inset + words.height + if (under) inset / 2 else middle(bar.height, second))
+                value.placeRelative(if (under) 0 else room - value.width, inset + words.height + barLine + middle(value.height, second))
                 arrow?.placeRelative(width - arrow.width, middle(arrow.height, height))
             }
         }

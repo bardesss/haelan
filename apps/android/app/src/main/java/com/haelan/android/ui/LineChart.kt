@@ -33,9 +33,11 @@ import com.haelan.android.ui.geometry.columnMiddle
 import com.haelan.android.ui.geometry.lineRuns
 import com.haelan.android.ui.geometry.nearestPoint
 import com.haelan.android.ui.geometry.stepTo
-import kotlin.math.roundToInt
+import kotlin.math.ceil
+import kotlin.math.floor
 
 private const val MANY_POINTS = 14
+private const val ROUNDING = 0.01f
 
 /**
  * A figure as a line over its usual range, broken where a point has no value. A dot takes the
@@ -80,7 +82,9 @@ fun LineChart(data: ChartData, selected: Int?, height: Dp, modifier: Modifier = 
                 reading?.let { stateDescription = it }
                 progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..points.lastIndex.toFloat(), points.size - 2)
                 setProgress { target ->
-                    val to = stepTo(points, selected, target.roundToInt().coerceIn(points.indices))
+                    // Any step goes on by at least one reading, however few of them there are.
+                    val wanted = if (target > selected) ceil(target - ROUNDING) else floor(target + ROUNDING)
+                    val to = stepTo(points, selected, wanted.toInt().coerceIn(points.indices))
                     if (to == selected) false else { onSelect(to); true }
                 }
             }

@@ -94,6 +94,7 @@ class HeartbeatTest : DrawnScreen() {
             await("$style saying what it does") { loading() }
             assertEquals("$style is still", 1, looks())
             instrumentation.runOnMainSync { activity?.finish() }
+            await("the end of $style") { true.takeIf { loading() == null } }
         }
     }
 
