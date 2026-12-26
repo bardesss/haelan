@@ -18,7 +18,7 @@ import type { ColorPath } from './primitives.js'
  * on the card that reads before it is looked for. The route itself is not a map token - it is
  * `accent`, the same colour the plain trace draws in when the basemap is off.
  *
- * On Android every role is a `map_*` colour (android.ts), so the app's map reads the same as this one.
+ * On Android every role is a `map_*` colour (android.ts), for the map the app will draw.
  */
 export const mapTokens = {
   dark: {

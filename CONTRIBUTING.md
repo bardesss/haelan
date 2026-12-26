@@ -179,8 +179,9 @@ also gave English *health*: a complete history shows more than one reading does.
 API it reads on purpose, since calling this "Google Health something" would borrow a trademark.
 
 **Colour, spacing and type have one definition, in `packages/tokens`.** They live there as
-TypeScript and are emitted, today as CSS through `scripts/build-css.ts`, with light and dark
-resolved from the same values. Nothing downstream hard codes a colour: `apps/web/test/no-raw-color.test.ts`
+TypeScript and are emitted, as CSS through `scripts/build-css.ts` and as Android resources through
+`scripts/build-android.ts`, with light and dark resolved from the same values. Nothing
+downstream hard codes a colour: `apps/web/test/no-raw-color.test.ts`
 is what enforces that, and CI separately checks the generated stylesheet is not tracked. A surface written in another language gets its own emitted target
 from that package rather than a copied palette.
 
