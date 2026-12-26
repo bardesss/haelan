@@ -79,6 +79,9 @@ describe('Address', () => {
     expect(page.value('Address')).toBe('https://new.example.com')
     expect(page.body('Address').querySelector('[role=status]')!.textContent).toBe('Saved.')
     expect(page.alert()).toBeUndefined()
+    // The phone steps on the same page take theirs from the session.
+    await page.open('Android phone')
+    expect(page.body('Android phone').querySelector('code')!.textContent).toBe('https://new.example.com')
   })
 
   it('shows why an address was refused and keeps it', async () => {

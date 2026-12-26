@@ -1458,7 +1458,8 @@ button.week-bar-slot { cursor: pointer; }
 .copy-field { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
 .copy-field .label { flex: none; width: 148px; }
 .copy-value { font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--text-primary); background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 6px var(--space-2); flex: 1; overflow-x: auto; white-space: nowrap; }
-.copy-field[data-wrap] .copy-value { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* The button goes under a value that does not fit beside it, so that a short one stays in one piece. */
+.copy-field[data-wrap] .copy-value { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .setup-rejected { font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-relaxed); border-left: 2px solid var(--negative); padding: var(--space-1) 0 var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .setup-rejected code { font-family: var(--font-mono); color: var(--text-faint); text-decoration: line-through; }
 
@@ -2104,6 +2105,7 @@ button.week-bar-slot { cursor: pointer; }
 }
 .permission-types { color: var(--text-primary); }
 .permission-steps li { min-width: 0; margin-bottom: var(--space-1); }
+.permission-steps a { color: var(--accent-soft); }
 .permission-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 .permission-console summary { color: var(--text-secondary); cursor: pointer; font-size: var(--font-size-sm); }
 .permission-console[open] summary { margin-bottom: var(--space-2); }
@@ -2128,6 +2130,9 @@ button.week-bar-slot { cursor: pointer; }
 .pick-row { border: 0; margin: 0 0 var(--space-3); padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .pick { position: relative; }
 .pick:has(input:checked) { color: var(--accent-soft); background: var(--surface-chosen); border-color: var(--border-chosen); }
+@media (forced-colors: active) {
+  .pick:has(input:checked) { forced-color-adjust: none; color: SelectedItemText; background: SelectedItem; }
+}
 .pick:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* PhoneSteps.tsx: numbers inside the text column's edge, so the four read as a sequence. */
 .phone-steps {

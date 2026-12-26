@@ -1,6 +1,6 @@
-/** On the phone these mean the phone itself. */
+/** On the phone these mean the phone itself, or nothing (0.0.0.0 and [::], which servers print). */
 function isThisMachine(host: string): boolean {
-  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127(\.\d+){3}$/.test(host)
+  return host === 'localhost' || host.endsWith('.localhost') || ['[::1]', '[::]', '0.0.0.0'].includes(host) || /^127(\.\d+){3}$/.test(host)
 }
 
 function worksOnPhone(address: string): boolean {

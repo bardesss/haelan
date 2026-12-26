@@ -1396,6 +1396,11 @@ try {
         }))
         check(size.scrollWidth <= size.clientWidth, `${where}: the page is ${size.scrollWidth}px wide`)
         check(spilled.length === 0, `${where}: ${spilled.length} box(es) narrower than their words: ${spilled.join(', ')}`)
+        // The demo is not at the root of its site, so a path that ignores that shows no picture.
+        if (settingsRoute === '/settings' && width !== PHONE.width) {
+          const drawn = await settingsPage.locator('.phone-app-code').evaluate((img) => img.naturalWidth)
+          check(drawn > 0, `${where}: the QR code did not load`)
+        }
         if (width !== PHONE.width) continue
         const targets = await smallTargets(settingsPage, 'main')
         check(targets.small.length === 0, `${where}: ${targets.small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(targets.small)}`)
