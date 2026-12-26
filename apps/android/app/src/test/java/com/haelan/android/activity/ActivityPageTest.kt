@@ -1,0 +1,117 @@
+package com.haelan.android.activity
+
+import com.haelan.android.glance.GlanceJudgement
+import com.haelan.android.glance.GlanceParser
+import com.haelan.android.glance.GlanceStanding
+import org.json.JSONException
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The server's own answers, written by apps/server/test/android-activity-fixture.test.ts. */
+internal fun answer(name: String): String =
+    checkNotNull(ActivityPageTest::class.java.getResource("/activity/$name.json")) { "no $name.json" }.readText()
+
+class ActivityPageTest {
+
+    @Test
+    fun `a full day has its distance, energy and zone minutes`() {
+        val day = ActivityDay.parse(answer("day-saturday"))
+        assertEquals("2026-09-05", day.localDate)
+        assertEquals(7_430_000.0, day.distance.value!!, 0.0)
+        assertEquals("millimeters", day.distance.unit)
+        assertEquals(412.0, day.energy.value!!, 0.0)
+        assertEquals(ZoneMinutes(20.0, 18.0, 4.0), day.zones)
+    }
+
+    @Test
+    fun `a day without zones has none`() {
+        assertNull(ActivityDay.parse(answer("day-today")).zones)
+    }
+
+    @Test
+    fun `a day somebody barely wore anything still reads`() {
+        val day = ActivityDay.parse(answer("two-days-day"))
+        assertEquals(4_600_000.0, day.distance.value!!, 0.0)
+        assertNull(day.distance.standing)
+        assertNull(day.energy.value)
+        assertNull(day.zones)
+    }
+
+    @Test
+    fun `an answer about another day than was asked for is refused`() {
+        assertEquals("2026-09-05", pastDay("2026-09-05", answer("glance-saturday")).today)
+        assertThrows(JSONException::class.java) { pastDay("2026-09-05", answer("glance-today")) }
+    }
+
+    @Test
+    fun `a day with nothing in it is nothing`() {
+        val empty = JSONObject(answer("two-days-glance")).apply { getJSONObject("day").getJSONObject("steps").put("value", JSONObject.NULL) }
+        val glance = GlanceParser.parse(empty.toString())
+        val day = ActivityDay.parse(answer("two-days-day"))
+        val nothing = day.copy(distance = day.distance.copy(value = null))
+        assertFalse(hasAnything(glance, null))
+        assertFalse(hasAnything(glance, nothing))
+        assertFalse("minutes in no zone", hasAnything(glance, nothing.copy(zones = ZoneMinutes(0.0, 0.0, 0.0))))
+        assertTrue(hasAnything(glance, day))
+        assertTrue(hasAnything(GlanceParser.parse(answer("two-days-glance")), null))
+    }
+
+    @Test
+    fun `a period has everything the page draws`() {
+        val period = ActivityPeriod.parse(answer("30days"))
+        assertEquals("2026-08-08" to "2026-09-06", period.header.from to period.header.to)
+        assertEquals(8518.0, period.steps.value!!, 0.0)
+        assertEquals(GlanceStanding.ABOVE to GlanceJudgement.BETTER, period.steps.standing to period.steps.judged)
+        assertEquals(29, period.steps.daily.size)
+        assertEquals(BusiestDay("2026-08-21", 13_415.0), period.busiest)
+        assertEquals(389.0, period.figure("active_minutes")!!.value!!, 0.0)
+        assertEquals(6_027_528.0, period.figure("distance")!!.value!!, 0.0)
+        assertEquals(setOf("active_minutes"), period.perWeek)
+        assertEquals(Sport("WALKING", 2, 5160.0, 7300.0), period.sports.first())
+        assertEquals(Sport("STRENGTH_TRAINING", 1, 3240.0, null), period.sports[1])
+        assertEquals(Vo2Max("daily_vo2_max", 44.2, Trend.STEADY), period.vo2Max)
+        assertEquals(722.0, period.zoneMinutes!!, 0.0)
+        assertFalse(period.isNothing)
+    }
+
+    @Test
+    fun `a year is drawn by its weeks`() {
+        val period = ActivityPeriod.parse(answer("12months"))
+        assertEquals(52, period.steps.weekly!!.size)
+        assertEquals(52, period.figure("active_minutes")!!.weekly!!.size)
+    }
+
+    @Test
+    fun `two days of data are a period without sports, VO2 max or zones`() {
+        for (name in listOf("two-days-30days", "two-days-12months")) {
+            val period = ActivityPeriod.parse(answer(name))
+            assertEquals(6400.0, period.steps.value!!, 0.0)
+            assertNull(period.steps.standing)
+            assertTrue(period.sports.isEmpty())
+            assertNull(period.vo2Max)
+            assertNull(period.zoneMinutes)
+            assertNull(period.figure("active_minutes"))
+            assertFalse(period.isNothing)
+        }
+    }
+
+    @Test
+    fun `what this app does not know is left out and breaks nothing`() {
+        val newer = JSONObject(answer("30days")).put("somethingNew", JSONObject().put("a", 1))
+        newer.getJSONObject("vo2max").put("trend", "sideways")
+        assertNull(ActivityPeriod.parse(newer.toString()).vo2Max!!.trend)
+        newer.put("vo2max", JSONObject.NULL).put("high", JSONObject.NULL)
+        assertNull(ActivityPeriod.parse(newer.toString()).busiest)
+    }
+
+    @Test
+    fun `an answer that is something else is refused`() {
+        assertThrows(JSONException::class.java) { ActivityPeriod.parse("{}") }
+        assertThrows(JSONException::class.java) { ActivityDay.parse("{}") }
+    }
+}

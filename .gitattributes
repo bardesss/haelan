@@ -33,3 +33,6 @@ apps/android/app/src/test/resources/glance/*.json text eol=lf
 # workflows out and turning a green branch red. Nothing reads them with CRLF on purpose - the
 # runners that execute them never see one.
 .github/workflows/** text eol=lf
+
+# The Activity page's parser fixtures, written by apps/server/test/android-activity-fixture.test.ts.
+apps/android/app/src/test/resources/activity/*.json text eol=lf
