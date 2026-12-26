@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { navigate } from '../src/router.js'
 import { placeOfOldTab } from '../src/pages/Settings.js'
 import { APP_VERSION, updateState } from '../src/pages/settings/project.js'
-import { answers, held, member, openSettings } from './settingsPage.js'
+import { answers, held, member, openSettings, yourData } from './settingsPage.js'
 
 const MEMBER = { personId: 'p-robin', displayName: 'Robin', username: 'robin', isAdmin: false }
 const out = { 'GET /api/settings/update': { enabled: true, latest: '99.0.0', checkedAtMs: 1, reachable: true } }
@@ -22,9 +22,9 @@ describe('the settings page', () => {
   it('shows an admin every card, and says so under the title', async () => {
     const page = await openSettings()
     expect(page.container.querySelector('.dash-date')!.textContent).toBe('Alex · admin')
-    expect(page.cards()).toEqual(['You', 'Household', 'This server'])
+    expect(page.cards()).toEqual(['You', 'Your data', 'Household', 'This server'])
     expect(page.names('server')).toEqual(['Address', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
-    expect((await openSettings({ lng: 'nl' })).cards()).toEqual(['Jij', 'Huishouden', 'Deze server'])
+    expect((await openSettings({ lng: 'nl' })).cards()).toEqual(['Jij', 'Je gegevens', 'Huishouden', 'Deze server'])
   })
 
   it('leads to Account until those settings are here too', async () => {
@@ -34,17 +34,25 @@ describe('the settings page', () => {
   })
 
   it('shows a member no admin card, and asks no admin route', async () => {
-    const page = await openSettings({ session: MEMBER })
+    const own = yourData(MEMBER.personId)
+    const page = await openSettings({ session: MEMBER, server: { ...answers(), ...own } })
     expect(page.container.querySelector('.dash-date')!.textContent).toBe('Robin')
-    expect(page.cards()).toEqual(['You'])
-    expect(page.sent.map(({ call }) => call)).toEqual(['GET /api/settings/update'])
+    expect(page.cards()).toEqual(['You', 'Your data'])
+    expect(page.sent.map(({ call }) => call).sort()).toEqual(['GET /api/settings/update', ...Object.keys(own)].sort())
+  })
+
+  it('puts Your data under You for an admin, and beside it for a member', async () => {
+    const columns = (page: Awaited<ReturnType<typeof openSettings>>) =>
+      [...page.container.querySelectorAll('.settings-columns > div')].map((column) => [...column.querySelectorAll('.card > .label')].map((one) => one.textContent))
+    expect(columns(await openSettings())).toEqual([['You', 'Your data'], ['Household', 'This server']])
+    expect(columns(await openSettings({ session: MEMBER, server: { ...answers(), ...yourData(MEMBER.personId) } }))).toEqual([['You'], ['Your data']])
   })
 
   it('has every card and row name while the reads are still open, with the values empty', async () => {
     const server = answers()
     for (const call of Object.keys(server)) server[call] = held().answer
     const page = await openSettings({ server, settle: false })
-    expect(page.cards()).toEqual(['You', 'Household', 'This server'])
+    expect(page.cards()).toEqual(['You', 'Your data', 'Household', 'This server'])
     expect(page.names('server')).toHaveLength(6)
     expect(page.value('Backups')).toBe('\u00a0')
   })

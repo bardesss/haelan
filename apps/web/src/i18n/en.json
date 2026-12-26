@@ -2116,9 +2116,6 @@
     "title": "Account"
   },
   "settings": {
-    "cards": {
-      "data": "Your data"
-    },
     "title": "Settings",
     "row": {
       "save": "Save",
@@ -2131,6 +2128,7 @@
     },
     "cards": {
       "you": "You",
+      "data": "Your data",
       "household": "Household",
       "server": "This server"
     },

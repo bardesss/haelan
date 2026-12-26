@@ -2116,9 +2116,6 @@
     "title": "Account"
   },
   "settings": {
-    "cards": {
-      "data": "Je gegevens"
-    },
     "title": "Instellingen",
     "row": {
       "save": "Opslaan",
@@ -2131,6 +2128,7 @@
     },
     "cards": {
       "you": "Jij",
+      "data": "Je gegevens",
       "household": "Huishouden",
       "server": "Deze server"
     },
