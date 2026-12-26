@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import type { FormEvent, ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from '../i18n/index.js'
+import { useRefusal } from '../refusal.js'
 import { ApiError } from '../api/apiError.js'
 import { Link } from '../router.js'
 import { useHashArrival } from '../ui/hashArrival.js'
@@ -260,6 +261,7 @@ export interface RowAction {
 /** The buttons in an open row that do something at once, or after a question. */
 export function RowActions({ actions }: { actions: readonly RowAction[] }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const { focus, setWaiting } = useSettingRow()
   const ids = useId()
   const [asking, setAsking] = useState<string | null>(null)
@@ -289,7 +291,7 @@ export function RowActions({ actions }: { actions: readonly RowAction[] }) {
       // The button that was pressed is gone or means something else now.
       focus()
     }, (error: unknown) => {
-      setRefusal(t('settings.row.failed', { reason: error instanceof Error ? error.message : String(error) }))
+      setRefusal(say(error, 'settings.row.failed')!)
     }).finally(() => {
       setRunning(false)
       setWaiting(false)

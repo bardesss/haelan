@@ -5,7 +5,7 @@ import { createBoundQueryClient } from '../src/api/queryClient.js'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { I18nProvider } from '../src/i18n/index.js'
 import type { SetupState } from '../src/setup/api.js'
-import { SetupApp } from '../src/setup/SetupApp.js'
+import { App } from '../src/Shell.js'
 import { atRest } from './flush.js'
 import type { Refusal, Sent } from './settingsPage.js'
 
@@ -58,8 +58,10 @@ function answer(at: Server, method: string, url: string, body: Record<string, un
   if (call === 'GET /api/setup/state') return at.state
   if (call === 'POST /api/auth/login') { at.signedIn = true; return {} }
   if (call === 'POST /api/setup/account') { at.state = state('sources'); at.signedIn = true; return { personId: 'p-alex', step: 'sources' } }
+  if (call === 'GET /api/invite/made-up') return { displayName: 'Robin', timezone: 'Europe/Amsterdam' }
+  if (call === 'POST /api/invite/made-up') { at.signedIn = true; return { personId: 'p-alex', username: body.username } }
   if (!at.signedIn) return { refuse: 'sign in required', status: 401, kind: 'unauthorized' }
-  const shut = at.state.step === 'done' ? { refuse: 'setup is already finished', status: 409, kind: 'setup_incomplete' } : null
+  const shut = at.state.step === 'done' ? { refuse: 'setup is already finished', status: 409, kind: 'setup_incomplete', code: 'setup_complete' } : null
   switch (call) {
     case 'GET /api/setup/address': {
       const origin = new URLSearchParams(query).get('origin') ?? ''
@@ -88,7 +90,7 @@ function answer(at: Server, method: string, url: string, body: Record<string, un
     default:
   }
   // The rest of the API is shut until setup is finished.
-  if (at.state.step !== 'done') return { refuse: 'setup is not finished', status: 409, kind: 'setup_incomplete' }
+  if (at.state.step !== 'done') return { refuse: 'setup is not finished', status: 409, kind: 'setup_incomplete', code: 'setup_incomplete' }
   switch (call) {
     case 'GET /api/auth/me': return {
       personId: 'p-alex', displayName: 'Alex', username: 'alex', isAdmin: at.isAdmin, timezone: 'Europe/Amsterdam', birthDate: null, sex: null,
@@ -136,7 +138,7 @@ export async function openSetup(to: Server, at: string, { origin = HERE, lng = '
     const given = await answer(to, method, String(input), body ?? {})
     const refusal = given as Refusal
     return refusal.refuse !== undefined
-      ? new Response(JSON.stringify({ error: { kind: refusal.kind ?? 'config', code: 'config', message: refusal.refuse } }), { status: refusal.status ?? 400 })
+      ? new Response(JSON.stringify({ error: { kind: refusal.kind ?? 'config', code: refusal.code === undefined ? 'config' : refusal.code, message: refusal.refuse } }), { status: refusal.status ?? 400 })
       : new Response(JSON.stringify(given), { status: 200 })
   }))
   onTestFinished(() => {
@@ -146,7 +148,7 @@ export async function openSetup(to: Server, at: string, { origin = HERE, lng = '
     dom.setURL('http://localhost:3000/')
   })
   act(() => {
-    root.render(<QueryClientProvider client={client}><I18nProvider lng={lng}><SetupApp /></I18nProvider></QueryClientProvider>)
+    root.render(<QueryClientProvider client={client}><I18nProvider lng={lng}><App /></I18nProvider></QueryClientProvider>)
   })
   const rest = () => atRest(client)
   if (settle) await rest()

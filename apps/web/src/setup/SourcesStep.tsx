@@ -42,8 +42,9 @@ export function SourcesStep({ finished, isAdmin, googleClientConfigured, registr
           return next
         })
       }}>
+        {/* What it gives and takes is of no use to somebody who cannot pick it. */}
         <SourceCard icon="cloud" name={t('setup.sources.google')} detail={t('setup.sources.googleFor')}
-          facts={[
+          facts={!googleReady ? [] : [
             t('setup.sources.googleHistory'), t('setup.sources.googleExtras'),
             t(googleClientConfigured ? 'setup.sources.googleAccount' : 'setup.sources.googleProject'),
           ]}

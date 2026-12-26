@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useBackfillHorizon, useSaveBackfillHorizon } from '../data/useBackfillHorizon.js'
 import type { BackfillHorizon } from '../data/useBackfillHorizon.js'
 import { useTranslation } from '../i18n/index.js'
+import { useRefusal } from '../refusal.js'
 import { RowForm, SettingRow, failedRead } from './SettingRow.js'
 
 const years = (days: number): number => Math.round(days / 365)
@@ -21,12 +22,13 @@ export function HorizonRow({ level, lead }: { level?: 2 | 3, lead?: ReactNode })
 
 function HorizonForm({ stored }: { stored: BackfillHorizon }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const group = useId()
   const save = useSaveBackfillHorizon()
   const [draft, setDraft] = useState<number | null>(null)
   const days = draft ?? stored.days
   return (
-    <RowForm changed={days !== stored.days} saving={save.isPending} saved={save.isSuccess} refusal={save.error?.message}
+    <RowForm changed={days !== stored.days} saving={save.isPending} saved={save.isSuccess} refusal={say(save.error)}
       onSave={() => save.mutate({ days }, { onSuccess: () => setDraft((now) => now === days ? null : now) })}
       onCancel={() => { setDraft(null); save.reset() }}>
       <fieldset className="pick-row">

@@ -60,7 +60,7 @@ export class McpTokenStore {
   create(input: { id: string, accountId: string, label: string, days: number, nowMs: number }): { token: McpToken, secret: string } {
     const label = input.label.trim()
     if (label === '') {
-      throw new ConfigError('a token needs a label, so you can tell later which one to revoke')
+      throw new ConfigError('a token needs a label, so you can tell later which one to revoke', { code: 'token_label_required' })
     }
     if (!(MCP_TOKEN_DAYS as readonly number[]).includes(input.days)) {
       throw new ConfigError(`a token lasts ${MCP_TOKEN_DAYS.join(', ')} days, not ${input.days}`)

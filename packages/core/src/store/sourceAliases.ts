@@ -183,7 +183,7 @@ export class SourceAliasStore {
         eq(sourceAliases.alias, alias),
         ne(sourceAliases.sourceId, input.sourceId),
       )).get()
-    if (taken) throw new ConfigError(`'${alias}' is already the name of another source`)
+    if (taken) throw new ConfigError(`'${alias}' is already the name of another source`, { code: 'source_name_taken' })
 
     this.#db.insert(sourceAliases)
       .values({ personId: input.personId, sourceId: input.sourceId, alias, updatedAtMs: input.nowMs })

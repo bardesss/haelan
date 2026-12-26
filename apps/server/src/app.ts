@@ -23,6 +23,7 @@ import { registerInviteRoutes } from './routes/invite.ts'
 import { registerV1 } from './routes/v1/index.ts'
 import { registerStatic } from './static.ts'
 import { SyncRunner } from './sync/runner.ts'
+import { sendCoreError } from './api/envelope.ts'
 import { registerRequireAdmin } from './api/requireAdmin.ts'
 import { registerRequireMcpToken } from './mcp/guard.ts'
 import { registerMcp } from './mcp/http.ts'
@@ -185,13 +186,18 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   registerAuth(app)
   registerRequireAdmin(app)
   registerRequireMcpToken(app)
-  registerSetup(app)
-  registerOauth(app)
+  // In a scope of their own, so that what they throw is answered in the shape every other route
+  // has: a locked database as "busy", which the web app has words for.
+  void app.register(async (scope) => {
+    scope.setErrorHandler((error, _request, reply) => sendCoreError(reply, error))
+    registerSetup(scope)
+    registerOauth(scope)
+    registerSettings(scope)
+    registerMemberRoutes(scope)
+  })
   registerSync(app)
   registerStatus(app)
-  registerSettings(app)
   registerMaintenance(app)
-  registerMemberRoutes(app)
   registerProfile(app)
   registerMcpTokenRoutes(app)
   registerInviteRoutes(app)

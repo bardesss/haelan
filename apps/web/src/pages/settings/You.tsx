@@ -10,6 +10,7 @@ import type { ProfileEdit } from '../../data/useProfile.js'
 import { formatDuration, formatLocalDate } from '../../format.js'
 import type { Translate } from '../../format.js'
 import { useTranslation } from '../../i18n/index.js'
+import { useRefusal } from '../../refusal.js'
 import { startOfLine } from './settingText.js'
 
 /** What is the reader's own: nothing here can touch somebody else, so everyone has all of it. */
@@ -34,7 +35,7 @@ export function You() {
  * cost a rebuild.
  */
 function useProfileRow<K extends keyof ProfileEdit>(stored: Session, onSaved?: (rebuildPending: boolean) => void) {
-  const { t } = useTranslation()
+  const say = useRefusal()
   type Fields = Partial<Pick<Session, K>>
   const [draft, setDraft] = useState<Fields>({})
   // Not at the save itself: Cancel forgets that one, and the server has stored it all the same.
@@ -51,7 +52,7 @@ function useProfileRow<K extends keyof ProfileEdit>(stored: Session, onSaved?: (
       changed: Object.keys(changes).length > 0,
       saving: save.isPending,
       saved: save.isSuccess,
-      refusal: save.error === null ? undefined : t('settings.row.failed', { reason: save.error.message }),
+      refusal: say(save.error, 'settings.row.failed'),
       onSave: () => save.mutate(changes),
       onCancel: () => { setDraft({}); save.reset() },
     },
@@ -117,6 +118,7 @@ function PasswordRow() {
 
 function PasswordForm() {
   const { t } = useTranslation()
+  const say = useRefusal()
   const save = useChangePassword()
   const [currentPassword, setCurrent] = useState('')
   const [newPassword, setNew] = useState('')
@@ -125,11 +127,8 @@ function PasswordForm() {
     <RowForm changed={currentPassword !== '' || newPassword !== ''} valid={currentPassword !== '' && newPassword !== ''}
       saving={save.isPending} saved={save.isSuccess}
       saveLabel={t('settings.profile.password.submit')} savedText={t('settings.profile.password.changed')}
-      // 'forbidden' means one thing here: the current password was wrong. Everything else is in the
-      // server's own words.
-      refusal={save.error === null ? undefined
-        : save.error.kind === 'forbidden' ? t('settings.profile.password.wrong')
-          : t('settings.profile.password.failed', { reason: save.error.message })}
+      // 'forbidden' means one thing here: the current password was wrong.
+      refusal={save.error?.kind === 'forbidden' ? t('settings.profile.password.wrong') : say(save.error, 'settings.profile.password.failed')}
       onSave={() => save.mutate({ currentPassword, newPassword }, { onSuccess: clear })}
       onCancel={() => { clear(); save.reset() }}>
       <Field label={t('settings.profile.password.current')} hint={t('settings.profile.password.currentHint')}>
@@ -272,6 +271,7 @@ function SleepForm({ stored }: { stored: Session }) {
 
 function LogRow({ stored }: { stored: Session }) {
   const { t } = useTranslation()
+  const say = useRefusal()
   const save = useSaveProfile()
   const on = save.isPending ? save.variables.quickLogEnabled === true : stored.quickLogEnabled
   return (
@@ -279,7 +279,7 @@ function LogRow({ stored }: { stored: Session }) {
       check={{
         checked: on,
         onChange: (quickLogEnabled) => { if (!save.isPending) save.mutate({ quickLogEnabled }) },
-        refusal: save.error === null ? undefined : t('settings.row.failed', { reason: save.error.message }),
+        refusal: say(save.error, 'settings.row.failed'),
       }} />
   )
 }

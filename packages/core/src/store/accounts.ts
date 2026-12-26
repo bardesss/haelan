@@ -63,7 +63,7 @@ const normalise = (username: string): string => username.trim().toLowerCase()
 // A function rather than a constant, so the floor and the sentence that explains it stay together
 // and a second way into a password cannot quietly enforce a different number.
 function requireLongEnough(password: string): void {
-  if (password.length < 8) throw new ConfigError('password must be at least 8 characters')
+  if (password.length < 8) throw new ConfigError('password must be at least 8 characters', { code: 'password_too_short' })
 }
 
 // Verifying an unknown username against a real hash costs the same as verifying a known one,
@@ -86,7 +86,7 @@ export class AccountStore {
   async create(input: CreateAccountInput): Promise<AccountRow> {
     const username = this.#checked(input)
     if (this.#db.select().from(accounts).where(eq(accounts.username, username)).get()) {
-      throw new ConfigError(`username ${username} is already taken`)
+      throw new ConfigError(`username ${username} is already taken`, { code: 'username_taken' })
     }
     const passwordHash = await hash(input.password, ARGON2)
     return this.#insert(this.#db, input, username, passwordHash)
@@ -108,7 +108,7 @@ export class AccountStore {
   // The normalising and the empty and length rules every way of creating an account shares.
   #checked(input: CreateAccountInput): string {
     const username = normalise(input.username)
-    if (username === '') throw new ConfigError('username must not be empty')
+    if (username === '') throw new ConfigError('username must not be empty', { code: 'username_required' })
     requireLongEnough(input.password)
     return username
   }
@@ -260,11 +260,11 @@ export class AccountStore {
    */
   setUsername(id: string, username: string): void {
     const normalised = normalise(username)
-    if (normalised === '') throw new ConfigError('username must not be empty')
+    if (normalised === '') throw new ConfigError('username must not be empty', { code: 'username_required' })
     const taken = this.#db.select().from(accounts).where(eq(accounts.username, normalised)).get()
     // The caller's own row is not a collision: re-saving an unchanged name, or changing only its
     // capitalisation, must not read as somebody else already having it.
-    if (taken && taken.id !== id) throw new ConfigError(`username ${normalised} is already taken`)
+    if (taken && taken.id !== id) throw new ConfigError(`username ${normalised} is already taken`, { code: 'username_taken' })
     this.#db.update(accounts).set({ username: normalised }).where(eq(accounts.id, id)).run()
   }
 

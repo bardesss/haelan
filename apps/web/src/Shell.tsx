@@ -5,6 +5,7 @@ import { PhoneNav } from './components/PhoneNav.js'
 import { StatusControl } from './components/StatusControl.js'
 import { useIsPhone } from './ui/breakpoint.js'
 import { SetupApp } from './setup/SetupApp.js'
+import { forgetPicks } from './setup/picks.js'
 import { SignIn } from './auth/SignIn.js'
 import { RedeemInvite } from './auth/RedeemInvite.js'
 import { useSession } from './auth/session.js'
@@ -14,7 +15,6 @@ import { useTranslation } from './i18n/index.js'
 import { ApiError } from './api/client.js'
 import { useDataTypes, useRefreshDataTypesOnPageChange } from './data/useDataTypes.js'
 import { signOutAndResetSession } from './auth/signOutRequest.js'
-import { queryKeys } from './api/queryKeys.js'
 import { ROUTES, movedTo } from './routes.js'
 import { NotFound } from './pages/NotFound.js'
 import { useStartAtTop } from './ui/startAtTop.js'
@@ -35,6 +35,9 @@ export function Shell() {
   // no account yet, so the token in the URL, not the session, decides whether this screen renders.
   const inviteToken = routeParams('/invite/:token', route)?.token ?? null
 
+  // The sign-in page then takes the place of the page of the invite, for "I already have an account".
+  const [beganAtInvite] = useState(inviteToken !== null)
+
   // Reading data alone would be wrong for the reason the big comment below spells out (query-core
   // keeps it forever after one success), but data together with a null error is reliable: that
   // combination exists only once a fetch has actually settled without failing, which is what
@@ -44,8 +47,8 @@ export function Shell() {
   const signedIn = session.data !== undefined && session.error === null
 
   // Looked up under the new address straight away, so no other page flashes in between; the
-  // address itself follows in the effect below. An invite in the hands of somebody signed in, which
-  // is where joining leaves them, leads to the dashboard. Undefined for an address no page has.
+  // address itself follows in the effect below. An invite in the hands of somebody signed in leads to
+  // the dashboard: they have an account. Undefined for an address no page has.
   const moved = inviteToken !== null && signedIn ? '/' : movedTo(route, hash)
   const active = ROUTES.find((r) => matchRoute(r.path, moved?.split('#')[0] ?? route))
   const page = active?.path ?? 'not-found'
@@ -86,16 +89,20 @@ export function Shell() {
   }, [moved])
 
   // Ahead of every other branch, including the isPending guard below: the join screen depends on
-  // the token in the URL, never on the session, so there is no reason to wait for the session
-  // query to settle, or to fall through to the sign-in or wizard screens further down, before
-  // showing it. `!signedIn` is what lets this stop applying itself the moment RedeemInvite's own
-  // onJoined callback invalidates the session query and it refetches successfully, so the
-  // fallthrough at the bottom of this function takes over on the very next render.
+  // the token in the URL, so there is no reason to wait for the session query to settle, or to
+  // fall through to the sign-in or wizard screens further down, before showing it. Only that a link
+  // is closed waits for the session, in RedeemInvite. Joining goes on in the wizard, at the choice of where the data comes from.
   if (inviteToken !== null && !signedIn) {
     return (
       <RedeemInvite
         token={inviteToken}
-        onJoined={() => { void queryClient.invalidateQueries({ queryKey: queryKeys.session() }) }}
+        sessionKnown={session.isFetched}
+        onJoined={() => {
+          // Whatever was read or picked in this tab so far was not by this person.
+          forgetPicks()
+          queryClient.removeQueries()
+          navigate('/setup/sources', { replace: true })
+        }}
       />
     )
   }
@@ -108,6 +115,7 @@ export function Shell() {
         // Stale data surviving alongside the error is exactly what marks this as a session that
         // expired mid-visit rather than an ordinary first load with nothing signed in yet.
         expired={session.data !== undefined}
+        focusOnOpen={beganAtInvite}
         onSignedIn={() => {
           // The whole cache, not just the session query: any page query that was sitting in an
           // error state behind the now-expired session needs to refetch too, not stay broken
@@ -194,6 +202,9 @@ export function Shell() {
 }
 
 export function App() {
-  const route = useRoute()
-  return route.startsWith('/setup') ? <SetupApp /> : <Shell />
+  const inSetup = useRoute().startsWith('/setup')
+  // Coming from Settings or an invite is a new screen, and not a page being opened.
+  const [wasInShell, setWasInShell] = useState(false)
+  if (!inSetup && !wasInShell) setWasInShell(true)
+  return inSetup ? <SetupApp fromShell={wasInShell} /> : <Shell />
 }

@@ -16,6 +16,13 @@ export class ApiError extends Error {
   // is the first one, since that body carries no `error` envelope for apiSend to unpack at all.
   readonly body: unknown
 
+  /** What exactly was refused, in the server's own word for it. Null where it gave none, or where
+   *  something in front of the server answered. */
+  get code(): string | null {
+    const code = (this.body as { error?: { code?: unknown } } | null | undefined)?.error?.code
+    return typeof code === 'string' ? code : null
+  }
+
   // Declared and assigned rather than written as constructor parameter properties: Node's type
   // stripping is strip-only and rejects parameter properties, the same reason HaelanError in
   // packages/core/src/errors.ts is written this way.

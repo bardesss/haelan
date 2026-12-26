@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client.js'
 import { useTranslation } from '../i18n/index.js'
+import { useRefusal } from '../refusal.js'
 import { navigate } from '../router.js'
 
 /**
@@ -11,6 +12,7 @@ import { navigate } from '../router.js'
  */
 export function useSetupWrite(): { busy: boolean, refusal: string | null, run: (send: () => Promise<string | void>) => void } {
   const { t } = useTranslation()
+  const say = useRefusal()
   const queryClient = useQueryClient()
   const under = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -29,10 +31,9 @@ export function useSetupWrite(): { busy: boolean, refusal: string | null, run: (
       if (cause instanceof ApiError && cause.status === 401) await queryClient.invalidateQueries({ queryKey: ['setup-address'] })
       // Another tab went further than this page. Reading the step again leads to the one that is due.
       else if (cause instanceof ApiError && cause.kind === 'setup_incomplete') {
-        setRefusal(cause.message)
+        setRefusal(say(cause)!)
         await queryClient.invalidateQueries()
-      } else if (cause instanceof ApiError && cause.kind === 'unreachable') setRefusal(t('signIn.unreachable'))
-      else setRefusal(cause instanceof Error ? cause.message : t('setup.genericError'))
+      } else setRefusal(cause instanceof Error ? say(cause)! : t('setup.genericError'))
     }).finally(() => {
       under.current = false
       setBusy(false)

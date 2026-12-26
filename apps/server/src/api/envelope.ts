@@ -22,12 +22,10 @@ export interface ApiErrorBody {
      * `not_your_person` each say something `kind` does not.
      *
      * Real too on a write refused because the stored override changed (`override_changed`), and on
-     * a busy database and a request Fastify refuses. A placeholder on a ConfigError or a
-     * TransientError, where it is a copy of `kind`. ConfigError has no code of its own to derive
-     * one from, and inventing a taxonomy at this boundary would only produce codes that mean
-     * whatever the message happened to say that week. Documented rather than quietly left as it
-     * was, so a client reads the message on a 400 and does not build a branch on a value that will
-     * change the day core grows real codes.
+     * a busy database and a request Fastify refuses. Real as well on the refusals somebody meets
+     * while filling something in (RefusalCode in core), which the web app words in the reader's own
+     * language. On every other ConfigError and on a TransientError it is a placeholder, a copy of
+     * `kind`: a client reads the message there, and does not build a branch on it.
      */
     code: string
     message: string
@@ -100,12 +98,12 @@ function fastifyClientError(error: unknown): { status: number, message: string }
  * a caller as "[config] metric is required" next to kind: "config". Nothing about what is logged
  * changes; the 500 branch below still hands the whole error, tag included, to console.error.
  *
- * The `code` passed on those two branches is a copy of the kind. See ApiErrorBody for why it is a
- * placeholder here and real on the statuses requirePerson answers.
+ * The `code` on those two branches is a copy of the kind, unless the ConfigError has one of its own.
+ * See ApiErrorBody.
  */
 export function sendCoreError(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof ConfigError) {
-    return reply.code(statusFor('config')).send(errorBody('config', 'config', error.detail))
+    return reply.code(statusFor('config')).send(errorBody('config', error.code ?? 'config', error.detail))
   }
   if (error instanceof TransientError) {
     return reply.code(statusFor('transient')).send(errorBody('transient', 'transient', error.detail))

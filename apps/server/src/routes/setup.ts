@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { setupStep, SCOPES, isKnownTimezone } from '@haelan/core'
 import { setSessionCookie } from '../auth/cookie.ts'
 import { addressFor, consentPathFor } from '../oauth/redirectUri.ts'
-import { errorBody } from '../api/envelope.ts'
+import { errorBody, sendCoreError } from '../api/envelope.ts'
 
 interface AccountBody { username?: unknown, password?: unknown, displayName?: unknown, timezone?: unknown }
 interface SourcesBody { google?: unknown, phone?: unknown, baseUrl?: unknown }
@@ -28,8 +28,9 @@ export function registerSetup(app: FastifyInstance): void {
       || typeof displayName !== 'string' || typeof timezone !== 'string') {
       return reply.code(400).send(errorBody('config', 'config', 'username, password, displayName and timezone are required'))
     }
-    if (password.length < 8) return reply.code(400).send(errorBody('config', 'config', 'password must be at least 8 characters'))
-    if (!isKnownTimezone(timezone)) return reply.code(400).send(errorBody('config', 'config', `unknown timezone ${timezone}`))
+    if (displayName.trim() === '') return reply.code(400).send(errorBody('config', 'name_required', 'a name is required'))
+    if (password.length < 8) return reply.code(400).send(errorBody('config', 'password_too_short', 'password must be at least 8 characters'))
+    if (!isKnownTimezone(timezone)) return reply.code(400).send(errorBody('config', 'unknown_timezone', `unknown timezone ${timezone}`))
 
     const personId = randomUUID()
     const nowMs = app.haelan.now()
@@ -52,7 +53,7 @@ export function registerSetup(app: FastifyInstance): void {
       return reply.code(201).send({ personId, step: step() })
     } catch (error) {
       stores().people.remove(personId)
-      return reply.code(400).send(errorBody('config', 'config', error instanceof Error ? error.message : 'could not create the account'))
+      return sendCoreError(reply, error)
     }
   })
 
@@ -86,7 +87,7 @@ export function registerSetup(app: FastifyInstance): void {
     if (!google && !phone) return reply.code(400).send(errorBody('config', 'config', 'choose Google, the phone or both'))
     const candidate = addressFor(baseUrl)
     if (candidate.origin === '' || (google && !candidate.registrable)) {
-      return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that is not a usable address'))
+      return reply.code(400).send(errorBody('config', candidate.code ?? 'config', candidate.reason ?? 'that is not a usable address'))
     }
     const account = request.accountId ? stores().accounts.getById(request.accountId) : null
     if (!account) return reply.code(401).send(errorBody('unauthorized', 'no_session', 'sign in required'))
@@ -136,7 +137,7 @@ export function registerSetup(app: FastifyInstance): void {
     if (typeof baseUrl !== 'string') return reply.code(400).send(errorBody('config', 'config', 'baseUrl is required'))
     const candidate = addressFor(baseUrl)
     if (!candidate.registrable) {
-      return reply.code(400).send(errorBody('config', 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
+      return reply.code(400).send(errorBody('config', candidate.code ?? 'config', candidate.reason ?? 'that URL cannot be registered with Google'))
     }
     storeAddress(candidate.origin)
     return reply.send({ stored: candidate.origin, redirectUri: candidate.uri })

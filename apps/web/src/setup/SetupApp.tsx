@@ -13,6 +13,7 @@ import { useTranslation } from '../i18n/index.js'
 import { Link, navigate, readQuery, useRoute } from '../router.js'
 import { AccountStep } from './AccountStep.js'
 import { getLastError } from './api.js'
+import { ownWords } from '../refusal.js'
 import { callbackCodeOf, refusalMessage } from './callbackError.js'
 import { DidNotLoad } from './DidNotLoad.js'
 import { DoneScreen, nothingConnected } from './DoneScreen.js'
@@ -56,7 +57,7 @@ const unauthorized = (query: Pick<UseQueryResult<unknown, Error>, 'error'>): boo
  *  every new attempt, and the page would come and go with it. */
 const firstAnswer = (read: UseQueryResult<unknown, Error>): boolean => read.isPending && read.errorUpdateCount === 0
 
-export function SetupApp() {
+export function SetupApp({ fromShell = false }: { fromShell?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const route = useRoute()
@@ -89,8 +90,8 @@ export function SetupApp() {
   const storedAddress = useSetupAddress(stored ?? '', path === '/setup/google' && configured && elsewhere)
 
   const code = path === '/setup/google' ? callbackCodeOf(route) : null
-  const ownWords = code === null ? null : code === 'access_denied' ? t('setup.signIn.denied') : refusalMessage(code, window.location.origin, t)
-  const lastError = useQuery({ queryKey: ['setup-last-error', route], enabled: code !== null && ownWords === null, queryFn: getLastError, staleTime: 0 })
+  const callbackWords = code === null ? null : code === 'access_denied' ? t('setup.signIn.denied') : refusalMessage(code, window.location.origin, t)
+  const lastError = useQuery({ queryKey: ['setup-last-error', route], enabled: code !== null && callbackWords === null, queryFn: getLastError, staleTime: 0 })
 
   // A page that stands in for the one at this address, until Back.
   const [detour, setDetour] = useState<{ at: SetupPath, to: 'address' | 'key' } | null>(null)
@@ -141,7 +142,8 @@ export function SetupApp() {
         const storedAccepted = stored !== null && (elsewhere ? storedAddress.data?.registrable === true : registrable)
         const view = googleView({ configured, isAdmin, hereAccepted: registrable, storedAccepted })
         const label = wizard ? 'google' as const : undefined
-        const reason = code === null ? null : ownWords ?? (lastError.data === undefined && !lastError.isError ? null : (lastError.data?.message || t('setup.genericError')))
+        const reason = code === null ? null : callbackWords ?? (lastError.data === undefined && !lastError.isError ? null
+          : (ownWords(lastError.data?.reason, t) ?? (lastError.data?.message || t('setup.genericError'))))
         const alert = reason === null ? null : <p className="form-error" role="alert">{reason}</p>
         const leave = wizard ? <button type="button" className="button" onClick={back}>{t('setup.back')}</button> : toSettings
         const mayMakeKey = isAdmin && registrable && state.data.googleClientReplaceable
@@ -223,7 +225,7 @@ export function SetupApp() {
   if (title === null) return null
   const label = screen !== 'waiting' && 'step' in screen && screen.step !== undefined ? stepLabel(screen.step, readPicks()) : null
   return (
-    <EntryPage title={title} focusOnOpen={signedIn}
+    <EntryPage title={title} focusOnOpen={signedIn || (fromShell && path !== '/setup/account')}
       step={label === null ? undefined : label.of === null ? t('setup.step', { n: label.n }) : t('setup.stepOf', { n: label.n, of: label.of })}>
       {screen === 'waiting' ? <Loading /> : 'failed' in screen ? <DidNotLoad onRetry={screen.failed} /> : screen.body}
     </EntryPage>
