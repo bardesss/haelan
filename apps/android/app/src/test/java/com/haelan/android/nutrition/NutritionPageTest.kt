@@ -197,6 +197,8 @@ class NutritionPageTest {
         assertTrue(none.meals.isEmpty())
         assertTrue(none.someExcluded)
         assertFalse(NutritionAnswers.day("day-thursday").someExcluded)
+        // All drinks of a day at once: the server still lists them, without a total.
+        assertTrue(NutritionAnswers.day("drinks-saturday") { put("drinksMilliliters", JSONObject.NULL) }.someExcluded)
         assertEquals(0, none.drinks)
     }
 

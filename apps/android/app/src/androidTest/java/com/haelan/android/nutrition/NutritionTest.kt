@@ -207,6 +207,17 @@ class NutritionTest : ReadTexts() {
     }
 
     @Test
+    fun aDayOrWeekWithOnlyExcludedDrinksIsNotCalledEmpty() {
+        nutrition({
+            if (it.startsWith("nutrition/period")) answer("nothing-7days").replace("\"drinksToday\":null", "\"drinksToday\":{\"milliliters\":null}")
+            else JSONObject(answer("drinks-saturday")).put("drinksMilliliters", JSONObject.NULL).toString()
+        })
+        await("the week") { find("Nothing logged that counts.") }
+        press("Day")
+        await("the day") { if (find("7 days") != null && button("Day")?.isSelected == true) find("Nothing logged that counts.") else null }
+    }
+
+    @Test
     fun anEmptyWeekOfSomebodyWhoLoggedBeforeIsNotANewStart() {
         nutrition({ if (it.startsWith("nutrition/period")) answer("nothing-7days").replace("\"lastLogged\":null", "\"lastLogged\":\"2026-08-20\"") else null })
         await("that the week is empty") { find("Nothing was logged.") }

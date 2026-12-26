@@ -163,7 +163,7 @@ data class NutritionDay(
     val meals: List<Meal>,
     val drinksMilliliters: Double?,
     val drinks: Int,
-    /** Whether something was logged that is excluded by itself. */
+    /** Whether something was logged that is excluded, by itself or with all the drinks of the day. */
     val someExcluded: Boolean,
 ) {
     val isNothing get() = state == null && kcal == null && macros == null && meals.isEmpty() && drinksMilliliters == null
@@ -191,7 +191,8 @@ data class NutritionDay(
                 },
                 drinksMilliliters = root.number("drinksMilliliters"),
                 drinks = drinks.count(::counted),
-                someExcluded = (drinks + meals.flatMap { it.getJSONArray("foods").objects() }).any { !counted(it) },
+                someExcluded = (drinks + meals.flatMap { it.getJSONArray("foods").objects() }).any { !counted(it) } ||
+                    (drinks.isNotEmpty() && root.isNull("drinksMilliliters")),
             )
         }
     }
