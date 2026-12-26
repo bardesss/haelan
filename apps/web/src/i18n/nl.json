@@ -12,18 +12,15 @@
     "forgotLink": "Ben jij dat zelf?"
   },
   "invite": {
-    "joinAs": "Word lid als {{name}}",
-    "explain": "Kies een gebruikersnaam en wachtwoord. Alleen jij kent ze.",
+    "title": "Welkom, {{name}}",
+    "intro": "Maak je eigen account. Je ziet alleen je eigen gegevens.",
     "username": "Gebruikersnaam",
     "password": "Wachtwoord",
-    "submit": "Mijn account aanmaken",
-    "invalid": "Deze uitnodiging is niet meer geldig",
-    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
-    "pathTitle": "Hoe verbind je?",
-    "pathGoogle": "Met Google",
-    "pathCompanion": "Met de Android-app",
-    "pathGoogleHint": "De Google-client van je huishouden. Alles wat haelan kan lezen.",
-    "pathCompanionHint": "Geen Google-account. Alleen Android, ongeveer 30 dagen geschiedenis, geen ECG."
+    "passwordHint": "Minimaal 8 tekens",
+    "taken": "Die gebruikersnaam is al bezet. Kies een andere.",
+    "goneTitle": "Deze link werkt niet meer",
+    "gone": "Hij is al gebruikt, ingetrokken of te oud. Vraag wie deze server beheert om een nieuwe.",
+    "haveAccount": "Ik heb al een account"
   },
   "shell": {
     "signOut": "Uitloggen",
@@ -2097,6 +2094,8 @@
     "detail": "haelan kan je gezondheidsgegevens niet uit Google lezen totdat je verbinding maakt.",
     "restoreDetail": "Je gezondheidsgegevens zijn veilig en nog steeds aanwezig. Deze server kan alleen de opgeslagen Google-gegevens niet lezen - dat gebeurt wanneer een database wordt hersteld zonder het instance.key-bestand waarmee ze versleuteld waren. Daarbij is ook het clientgeheim van het huishouden verloren gegaan, en heeft deze server zelf al een nieuw instance.key-bestand aangemaakt. Maak opnieuw verbinding om dit op te lossen.",
     "action": "Verbinden",
+    "setUp": "Google instellen",
+    "adminFirst": "Wie deze server beheert moet Google eerst instellen.",
     "wrongAddress": "Google stuurt je na het geven van toestemming terug naar {{baseUrl}}, en dat is niet het adres dat je nu gebruikt, waardoor het geven van toestemming mislukt. Open haelan op {{baseUrl}}, of vraag degene die dit heeft ingesteld om een Tailscale- of proxyadres."
   },
   "dataTypes": {

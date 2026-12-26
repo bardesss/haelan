@@ -12,18 +12,15 @@
     "forgotLink": "Is that you?"
   },
   "invite": {
-    "joinAs": "Join as {{name}}",
-    "explain": "Choose a username and password. Only you will know them.",
+    "title": "Welcome, {{name}}",
+    "intro": "Make your own account. You only see your own data.",
     "username": "Username",
     "password": "Password",
-    "submit": "Create my account",
-    "invalid": "This invite is no longer valid",
-    "failed": "That did not work. Try again.",
-    "pathTitle": "How will you connect?",
-    "pathGoogle": "With Google",
-    "pathCompanion": "With the Android app",
-    "pathGoogleHint": "Your household's Google client. Everything haelan can read.",
-    "pathCompanionHint": "No Google account. Android only, about 30 days of history, no ECG."
+    "passwordHint": "At least 8 characters",
+    "taken": "That username is taken. Pick another one.",
+    "goneTitle": "This link no longer works",
+    "gone": "It was used already, withdrawn, or too old. Ask whoever runs this server for a new one.",
+    "haveAccount": "I already have an account"
   },
   "shell": {
     "signOut": "Sign out",
@@ -2097,6 +2094,8 @@
     "detail": "haelan cannot read your health data from Google until you connect.",
     "restoreDetail": "Your health data is safe and still here. This instance just can't read the Google credentials it has on file - that's what happens when a database is restored without the instance.key file that encrypted them. It also cost the household's Google client secret, and the instance has already written itself a new instance.key. Connect again to fix it.",
     "action": "Connect",
+    "setUp": "Set up Google",
+    "adminFirst": "Whoever runs this server has to set up Google first.",
     "wrongAddress": "Google will send you back to {{baseUrl}}, which is not the address you are using. Consent will fail. Open haelan at {{baseUrl}}, or ask whoever set this up for a Tailscale or proxy address."
   },
   "dataTypes": {

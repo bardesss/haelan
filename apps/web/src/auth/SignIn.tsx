@@ -6,7 +6,12 @@ import { submitSignIn } from './signInRequest.js'
 
 const FORGOT_LINK = 'https://github.com/bardesss/haelan#if-you-forget-your-password'
 
-export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void, expired?: boolean }) {
+export function SignIn({ onSignedIn, expired = false, focusOnOpen = expired }: {
+  onSignedIn: () => void
+  expired?: boolean
+  /** For when it takes the place of another page. */
+  focusOnOpen?: boolean
+}) {
   const { t } = useTranslation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -37,7 +42,7 @@ export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void
   }
 
   return (
-    <EntryPage title={t('signIn.title')} focusOnOpen={expired}>
+    <EntryPage title={t('signIn.title')} focusOnOpen={focusOnOpen}>
       {/* A note and not an alert: nothing went wrong. It has done its work at the first attempt. */}
       {expired && !tried && <p className="setup-note">{t('shell.sessionExpired')}</p>}
       {errorKey !== null && <p className="form-error" role="alert">{t(errorKey)}</p>}

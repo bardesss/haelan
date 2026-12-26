@@ -56,7 +56,7 @@ const unauthorized = (query: Pick<UseQueryResult<unknown, Error>, 'error'>): boo
  *  every new attempt, and the page would come and go with it. */
 const firstAnswer = (read: UseQueryResult<unknown, Error>): boolean => read.isPending && read.errorUpdateCount === 0
 
-export function SetupApp() {
+export function SetupApp({ fromShell = false }: { fromShell?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const route = useRoute()
@@ -223,7 +223,7 @@ export function SetupApp() {
   if (title === null) return null
   const label = screen !== 'waiting' && 'step' in screen && screen.step !== undefined ? stepLabel(screen.step, readPicks()) : null
   return (
-    <EntryPage title={title} focusOnOpen={signedIn}
+    <EntryPage title={title} focusOnOpen={signedIn || (fromShell && path !== '/setup/account')}
       step={label === null ? undefined : label.of === null ? t('setup.step', { n: label.n }) : t('setup.stepOf', { n: label.n, of: label.of })}>
       {screen === 'waiting' ? <Loading /> : 'failed' in screen ? <DidNotLoad onRetry={screen.failed} /> : screen.body}
     </EntryPage>

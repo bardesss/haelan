@@ -100,6 +100,49 @@ describe('the row Google', () => {
   })
 })
 
+describe('without a Google key on the server', () => {
+  const REASON = 'Whoever runs this server has to set up Google first.'
+  const without = (...connections: StatusConnection[]) => ({ ...server(...connections), 'GET /api/setup/state': { step: 'done', companionMode: true, googleClientConfigured: false, googleClientReplaceable: true } })
+  const states: [string, StatusConnection[]][] = [['nothing connected', [phone()]], ['a sign-in that cannot be read', [google({ problem: 'credentials_unreadable' })]]]
+
+  it.each(states)('leads an admin to setting it up: %s', async (_name, connections) => {
+    const page = await openSettings({ session: { baseUrl: 'http://192.168.1.20:4235' }, server: without(...connections) })
+    await page.open('Google')
+    const [link] = page.body('Google').querySelectorAll('a')
+    expect(link!.textContent).toBe('Set up Google')
+    expect(link!.getAttribute('href')).toBe('/setup/google')
+    expect(consent(page)).toBeNull()
+    // The page behind the button deals with the address.
+    expect(page.container.querySelector('.connect-warning')).toBeNull()
+  })
+
+  it.each(states)('tells a member who has to do it: %s', async (_name, connections) => {
+    const page = await openSettings({ session: { isAdmin: false }, server: without(...connections) })
+    await page.open('Google')
+    expect(page.body('Google').textContent).toContain(REASON)
+    expect(page.body('Google').querySelector('a, button')).toBeNull()
+  })
+
+  it('offers nothing before it knows', async () => {
+    const read = held()
+    const page = await openSettings({ session: HERE, server: { ...without(), 'GET /api/setup/state': read.answer }, settle: false })
+    await page.open('Google')
+    expect(page.body('Google').querySelector('a, button')).toBeNull()
+    expect(page.body('Google').textContent).not.toContain(REASON)
+    read.give({ step: 'done', companionMode: false, googleClientConfigured: true, googleClientReplaceable: true })
+    await page.beat()
+    expect(consent(page)!.textContent).toBe('Connect')
+  })
+
+  it('can ask again when that could not be read', async () => {
+    const answered = without()
+    const page = await openSettings({ session: HERE, server: { ...answered, 'GET /api/setup/state': { refuse: 'no', status: 500, kind: 'internal' } } })
+    await page.open('Google')
+    expect(consent(page)).toBeNull()
+    expect(page.buttons('Google')).toEqual(['Try again'])
+  })
+})
+
 describe('a missing permission', () => {
   const missing = google({ problem: 'missing_permission', missingPermission: TWO })
 
