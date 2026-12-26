@@ -17,6 +17,7 @@ export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (busy) return
     setBusy(true)
     setTried(true)
     setErrorKey(null)
@@ -55,7 +56,7 @@ export function SignIn({ onSignedIn, expired = false }: { onSignedIn: () => void
         </label>
 
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
+          <button type="submit" className="button button-primary" aria-disabled={busy}>
             {busy ? t('signIn.working') : t('signIn.submit')}
           </button>
         </div>

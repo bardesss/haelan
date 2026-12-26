@@ -30,6 +30,15 @@ describe('the frame of a page outside the app', () => {
       .toBe('HælanStep 3 of 4Connect GoogleIt opens in a new tab.Continue')
   })
 
+  // The title is what takes the focus, and a reader who lands there hears where they are as well.
+  it('has the step number read with the title', () => {
+    show('Connect Google', { step: 'Step 3 of 4' })
+    const described = heading().getAttribute('aria-describedby')!
+    expect(document.getElementById(described)?.textContent).toBe('Step 3 of 4')
+    show('Connect Google')
+    expect(heading().hasAttribute('aria-describedby')).toBe(false)
+  })
+
   it('leaves no empty line for a step or an intro that is not there', () => {
     show('Sign in')
     expect(container.querySelectorAll('p')).toHaveLength(0)

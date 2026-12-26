@@ -29,7 +29,7 @@ describe('submitSignIn', () => {
   // Wrong credentials are an ordinary answer, so they must not throw past the form and blank the
   // screen. They also must not say which half was wrong.
   it('reports a rejection as a message key rather than throwing', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => respond(401, { error: { kind: 'auth', code: 'bad_credentials' } })))
+    vi.stubGlobal('fetch', vi.fn(async () => respond(401, { error: { kind: 'auth', code: 'invalid_credentials' } })))
     await expect(submitSignIn({ username: 'robin', password: 'wrong' }))
       .resolves.toEqual({ ok: false, messageKey: 'signIn.failed' })
   })
@@ -42,7 +42,7 @@ describe('submitSignIn', () => {
 
   // haelan behind a reverse proxy: with the server off it is the proxy that answers, in HTML.
   // Calling that a wrong password sends somebody off to reset one that was right.
-  it.each([502, 503, 504])('takes a proxy answering %i for haelan not answering', async (status) => {
+  it.each([502, 503, 504, 522])('takes a proxy answering %i for haelan not answering', async (status) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<h1>Bad gateway</h1>', { status })))
     await expect(submitSignIn({ username: 'robin', password: 'x' }))
       .resolves.toEqual({ ok: false, messageKey: 'signIn.unreachable' })
@@ -116,15 +116,15 @@ describe('signing in', () => {
   const alert = () => container.querySelector('[role="alert"]')?.textContent
 
   // The same words for both, or the page tells a stranger which usernames exist.
-  it.each([[401, 'bad_credentials'], [423, 'locked']])('answers %i with one and the same text', async (status, code) => {
+  it.each([[401, 'invalid_credentials'], [423, 'locked']])('answers %i with one and the same text', async (status, code) => {
     refuse(status, code)
     show()
     await attempt()
     expect(alert()).toBe(REFUSED)
   })
 
-  it('keeps the username after a refusal, and empties and focuses the password', async () => {
-    refuse(401, 'bad_credentials')
+  it.each([[401, 'invalid_credentials'], [423, 'locked']])('keeps the username after a %i, and empties and focuses the password', async (status, code) => {
+    refuse(status, code)
     show()
     await attempt()
     expect(field('username').value).toBe('robin')
@@ -142,13 +142,28 @@ describe('signing in', () => {
   })
 
   it('names an ended session without raising an alarm, until there is a refusal to show', async () => {
-    refuse(401, 'bad_credentials')
+    refuse(401, 'invalid_credentials')
     show({ expired: true })
     expect(container.textContent).toContain('Your session ended. Sign in again to go on where you were.')
     expect(alert()).toBeUndefined()
     await attempt()
     expect(alert()).toBe(REFUSED)
     expect(container.textContent).not.toContain('Your session ended')
+  })
+
+  // A button that is really disabled drops the focus it had, and nothing gives it back.
+  it('keeps the button focusable while it waits, and sends one request', async () => {
+    let answer = (_: Response) => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((done) => { answer = done })))
+    show()
+    const button = container.querySelector('button')!
+    act(() => { button.click() })
+    expect(button.disabled).toBe(false)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    act(() => { button.click() })
+    expect(vi.mocked(fetch)).toHaveBeenCalledOnce()
+    await act(async () => { answer(respond(502, {})); await new Promise((done) => { setTimeout(done, 0) }) })
+    expect(button.getAttribute('aria-disabled')).toBe('false')
   })
 
   it('hands over once the server accepts', async () => {

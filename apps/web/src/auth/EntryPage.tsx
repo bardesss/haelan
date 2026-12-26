@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { BrandMark } from '../components/BrandMark.js'
 
@@ -13,6 +13,7 @@ export function EntryPage({ title, step, intro, children }: {
   intro?: ReactNode
   children: ReactNode
 }) {
+  const stepId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   // A new title is a new screen, and without this a screen reader is left on a button that is gone.
   // Not on the first render: that is a page being opened, which the browser announces itself.
@@ -28,8 +29,8 @@ export function EntryPage({ title, step, intro, children }: {
       <div className="setup-column">
         <div className="setup-brand"><BrandMark />Hælan</div>
         <section className="setup-step">
-          {step !== undefined && <p className="entry-step">{step}</p>}
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
+          {step !== undefined && <p id={stepId} className="entry-step">{step}</p>}
+          <h1 ref={heading} tabIndex={-1} aria-describedby={step === undefined ? undefined : stepId}>{title}</h1>
           {intro !== undefined && <p>{intro}</p>}
           {children}
         </section>
