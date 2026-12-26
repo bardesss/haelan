@@ -283,7 +283,7 @@ function TokenFacts({ row, nowMs }: { row: McpTokenRow, nowMs: number }) {
       ? t('settings.mcp.expires', { when: when(row.expiresAtMs) })
       : t('settings.mcp.expired', { when: when(row.expiresAtMs) })
   return (
-    <>
+    <div className="mcp-token-facts">
       <span className="mcp-token-name">{row.label}</span>
       <span className="field-hint">{t('settings.mcp.created', { when: when(row.createdAtMs) })}</span>
       <span className="field-hint">{lifeLine}</span>
@@ -292,7 +292,7 @@ function TokenFacts({ row, nowMs }: { row: McpTokenRow, nowMs: number }) {
           ? t('settings.mcp.neverUsed')
           : t('settings.mcp.lastUsed', { when: when(row.lastUsedAtMs) })}
       </span>
-    </>
+    </div>
   )
 }
 

@@ -2207,12 +2207,20 @@ button.week-bar-slot { cursor: pointer; }
   padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm);
 }
 .mcp-token:last-child { border-bottom: 0; }
-.mcp-token-name { color: var(--text-primary); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.mcp-token-facts { flex: 1 1 16rem; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.mcp-token-name { flex-basis: 100%; color: var(--text-primary); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
 /* The question takes a line of its own in the token's row, under the facts it is about. */
 .mcp-revoke { flex-basis: 100%; }
 .mcp-revoke p { margin: 0; }
 .mcp-revoke .form-actions { margin-top: var(--space-3); }
-.mcp-create { margin-top: var(--space-4); }
+.mcp-create { margin-top: var(--space-4); max-width: 34rem; }
+.data-types > .field-hint, .mcp-tokens > .field-hint { margin: 0 0 var(--space-3); }
+.mcp-tokens > .field-hint:empty { margin: 0; }
+/* Both values are there to be copied, and are read in full before they are. */
+.mcp-tokens .copy-value { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .mcp-tokens .copy-field .label { width: 100%; }
+}
 .mcp-ended { margin-top: var(--space-4); }
 .mcp-tokens > .profile-subhead { margin-top: var(--space-6); }
 /* The calls list: plain rows of muted text rather than .mcp-token's flex line, since a call has no

@@ -35,7 +35,7 @@ export function DataTypes() {
   const excluded = items.filter((item) => item.excluded).map((item) => item.id)
 
   return (
-    <div>
+    <div className="data-types">
       <p className="field-hint">{t('settings.dataTypes.detail')}</p>
       <DataTypePicker
         items={items}
