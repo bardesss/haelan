@@ -151,7 +151,6 @@ class WorthNotingCardTest : DrawnScreen() {
         // waits for that place. The space between two things on the page, the card's own padding, and
         // its title centred beside a 48dp link; a card left empty would add at least another 24dp.
         val firstRead = old()
-        fun log(what: String) = android.util.Log.i("HaelanGap", what)
         val began = System.currentTimeMillis()
         log("with strip $withStrip, first read $firstRead")
         try {
