@@ -141,7 +141,8 @@ export function Health() {
   const { data } = query
   const dayOn = useMemo(() => new Map(data?.days.map((day) => [day.localDate, day])), [data])
   const countOn = useCallback((point: PeriodStripPoint) => {
-    const day = dayOn.get(point.from)
+    // A week starts on a day that can have a count of its own.
+    const day = point.from === point.to ? dayOn.get(point.from) : undefined
     return day === undefined ? null : t('health.period.value', { outside: day.outside, of: day.of })
   }, [dayOn, t])
 
