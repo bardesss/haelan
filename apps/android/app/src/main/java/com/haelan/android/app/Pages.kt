@@ -25,6 +25,8 @@ import com.haelan.android.recovery.RecoveryScreen
 import com.haelan.android.sleep.SLEEP_PERIOD
 import com.haelan.android.sleep.SleepChart
 import com.haelan.android.sleep.SleepScreen
+import com.haelan.android.sync.PhoneSyncPage
+import com.haelan.android.sync.WhatToSyncPage
 import com.haelan.android.weight.WeightChartScreen
 import com.haelan.android.weight.WeightScreen
 import java.time.ZoneId
@@ -114,6 +116,8 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
     Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
+    Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
+    Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =

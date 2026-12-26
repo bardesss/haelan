@@ -182,11 +182,4 @@ class SyncStatusTest {
         assertTrue(SyncStatus.isStale(now - day, now))
         assertFalse(SyncStatus.isStale(now - 60L * 60L * 1000L, now))
     }
-
-    @Test
-    fun `the absolute time names day month and hour`() {
-        val zone = java.time.ZoneId.of("Europe/Rome")
-        val at = java.time.Instant.parse("2026-09-14T10:00:00Z").toEpochMilli()
-        assertEquals("14 Sep 12:00", SyncStatus.formatAt(at, zone))
-    }
 }

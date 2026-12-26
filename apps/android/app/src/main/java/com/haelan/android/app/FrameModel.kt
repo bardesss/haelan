@@ -189,6 +189,9 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
 
     private var seen = false
 
+    /** Reads the phone's own sync again: a kind may have been switched off since, on a page of its own. */
+    fun readSync() = controller.resumed()
+
     /** Asks for all of it again: More is opened, or come back to from a page that may have changed something. */
     fun refresh() {
         read()
