@@ -58,7 +58,7 @@ export interface SleepPeriod {
   more: PeriodFigure[]
   /** Newest first, every night of the period that has a time asleep. */
   nights: SleepListRow[]
-  /** Newest first, a month each that has a night in `nights`: the list's month headers on 3 months and a year. */
+  /** Newest first, a month each that has a night in `nights`: the list's month headers on the ranges drawn by weeks. */
   months: NightMonth[]
 }
 

@@ -40,10 +40,10 @@ these pages, Weight and Nutrition) also answer periods that count back from a da
 | `90days` | 90 days, `anchor` the last | the 4 windows of 90 days before |
 | `12months` | 12 months, `anchor` the last day | the 4 windows of 90 days before |
 
-A window with fewer than three days of data gets no verdict, except on Weight, which has its own rule for
-too few weigh-ins. Weeks in `90days` and `12months` are counted
-back from the last day that counts, so the oldest can be short. Weight gives no usual for `year` and
-`12months`.
+A range that counts back gets no verdict on fewer than three days of data; a calendar one has that rule
+only while it is still running. Weight has its own rule for too few weigh-ins, and gives no usual for
+`year` and `12months`. Weeks in `90days` and `12months` are counted back from the last day that counts,
+so the oldest can be short.
 
 ## Dashboard
 

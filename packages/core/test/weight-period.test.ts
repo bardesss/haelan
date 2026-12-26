@@ -239,6 +239,13 @@ describe('weightPeriod', () => {
     expect(read('12months', AUGUST)).toMatchObject({ usual: null, usualReason: 'year' })
   })
 
+  it("starts last year's days on 1 March for a window that starts on 29 February", () => {
+    seed('weight', losing, { from: '2027-01-01', to: '2028-03-29' })
+    const page = read('30days', '2028-03-29', { today: '2028-03-29' })
+    expect(page.period.from).toBe('2028-02-29')
+    expect(page.yearAgo.points.map((p) => p.localDate)).toEqual(datesIn({ from: '2027-03-01', to: '2027-03-29' }))
+  })
+
   it('compares 29 February with 28 February', () => {
     const values = seed('weight', losing, { from: '2027-01-01', to: '2028-02-29' })
     const { yearAgo } = read('month', '2028-02-10', { today: '2028-02-29' })

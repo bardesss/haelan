@@ -129,6 +129,8 @@ describe('rolling ranges', () => {
     expect(weeks.at(-1)).toEqual({ from: '2026-08-31', to: '2026-09-06' })
     expect(weeks[0]!).toEqual({ from: '2026-06-09', to: '2026-06-14' })
     expect(weeks).toHaveLength(13)
+    // From a Thursday the weeks run Friday to Thursday.
+    expect(weeksIn(periodBounds('90days', '2026-09-10'), '90days').at(-1)).toEqual({ from: '2026-09-04', to: '2026-09-10' })
   })
   it('has no weeks in a span that ends before it begins', () => {
     expect(weeksIn({ from: '2026-09-06', to: '2026-09-05' }, '90days')).toEqual([])

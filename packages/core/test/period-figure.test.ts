@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blockMean, periodTotalUsual, periodUsual, periodFigureOf, countsOf, highOf, lowOf, changeOf, PERIOD_MIN_PERIODS } from '../src/query/periodFigure.ts'
 import { periodBounds, datesIn } from '../src/query/periodBounds.ts'
+import { shiftLocalDate } from '../src/derive/localDay.ts'
 import type { Baseline } from '../src/query/baseline.ts'
 
 const fill = (from: string, to: string, valueOf: (date: string, i: number) => number | null) => {
@@ -38,6 +39,15 @@ describe('periodUsual', () => {
     expect(PERIOD_MIN_PERIODS.month).toBe(8)
     expect(periodUsual(at, 'month', bounds, 1)!.thin).toBe(false)
     expect(periodUsual(below, 'month', bounds, 1)!.thin).toBe(true)
+  })
+  it.each([
+    ['7days', 7, 8], ['30days', 30, 8], ['90days', 90, 3], ['12months', 90, 3],
+  ] as const)('is thin for %s until enough windows of %i days before it count', (range, days, min) => {
+    const window = periodBounds(range, '2026-09-10')
+    const last = shiftLocalDate(window.from, -1)
+    const usualAfter = (windows: number) => periodUsual(fill(shiftLocalDate(last, 1 - days * windows), last, () => 400), range, window, 1)
+    expect(usualAfter(min)).toMatchObject({ periods: min, thin: false })
+    expect(usualAfter(min - 1)).toMatchObject({ periods: min - 1, thin: true })
   })
   it('scales by 7 for a per-week figure', () => {
     const values = fill('2025-09-01', '2026-08-31', () => 30)
@@ -205,12 +215,13 @@ describe('periodFigureOf', () => {
   })
   it('judges the oldest rolling week, a short one, against the twelve weeks before the seven days that end on its last day', () => {
     const ramp = (d: string) => 1000 + (Date.parse(`${d}T00:00:00Z`) - Date.parse('2025-01-01T00:00:00Z')) / 86_400_000
-    const values = fill('2025-01-01', '2026-09-06', ramp)
-    const f = periodFigureOf({ ...base, range: '90days', anchor: '2026-09-06', lastDay: '2026-09-06', values, dailyBands: new Map() })
+    // Ends on a Thursday, so its weeks are not Monday to Sunday.
+    const values = fill('2025-01-01', '2026-09-10', ramp)
+    const f = periodFigureOf({ ...base, range: '90days', anchor: '2026-09-10', lastDay: '2026-09-10', values, dailyBands: new Map() })
     expect(f.weekly).toHaveLength(13)
     const first = f.weekly![0]!
-    expect([first.from, first.to, first.days]).toEqual(['2026-06-09', '2026-06-14', 6])
-    const before = datesIn({ from: '2026-03-16', to: '2026-06-07' })
+    expect([first.from, first.to, first.days]).toEqual(['2026-06-13', '2026-06-18', 6])
+    const before = datesIn({ from: '2026-03-20', to: '2026-06-11' })
     expect(before).toHaveLength(84)
     expect(first.band!.center).toBeCloseTo(before.reduce((s, d) => s + ramp(d), 0) / 84)
     expect(first.band!.thin).toBe(false)

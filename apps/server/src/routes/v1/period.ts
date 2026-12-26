@@ -379,8 +379,9 @@ export function periodQuery(query: PeriodQuery): { range: PeriodRange, anchor: s
 /**
  * The overview reads of Sleep, Activity, Recovery, Health and Weight. `range` is one of core's
  * PERIOD_RANGES: `week`, `month`, `3months` or `year`, the calendar period `anchor` falls in, or
- * `7days`, `30days`, `90days` or `12months`, the days up to and including `anchor`. Hashed rather than stamped, as the detail pages are: a Sleep or Activity body mixes
- * sessions and daily rows, and the others keep to the same rule.
+ * `7days`, `30days`, `90days` or `12months`, the days up to and including `anchor`. Hashed rather
+ * than stamped, as the detail pages are: a Sleep or Activity body mixes sessions and daily rows, and
+ * the others keep to the same rule.
  */
 export function registerPeriodRoutes(app: FastifyInstance): void {
   app.get<{ Params: PersonParams, Querystring: PeriodQuery }>('/p/:personId/sleep/period', async (request, reply) => {
