@@ -115,6 +115,7 @@ let calendarsOpened = 0
 // The quick-log panel (M9c), opened once as the phone sheet and once as the popover above it.
 let logPanelsOpened = 0
 let settingRowsOpened = 0
+let sourceRowsOpened = 0
 // The corrections list, measured with rows once per language.
 let correctionsListsSeen = 0
 // Every table on every route, opened and measured at each of TABLE_WIDTHS, both languages together.
@@ -1258,25 +1259,26 @@ try {
   // otherwise skip all of the above.
   check(logPanelsOpened === 2, `the log panel was opened ${logPanelsOpened} of 2 times (phone sheet, popover)`)
 
-  // Every row on /settings open at once, in each language: a form behind a shut row has no box, so the
+  // Every row on /settings and on its page of sources open at once, in each language: a form behind a shut row has no box, so the
   // route sweeps above measured the list and none of what it opens.
-  await Promise.all(LOCALES.map(async (locale) => {
+  await Promise.all(LOCALES.flatMap((locale) => ['/settings', '/settings/sources'].map(async (settingsRoute) => {
     const context = await browser.newContext({ viewport: PHONE, locale })
     try {
       const settingsPage = await context.newPage()
       await settingsPage.route(`**${DEMO_PREFIX}/demo-api/${MEMBERS_FILE}`, (route) =>
         route.fulfill({ status: 200, contentType: 'application/json', body: INJECTED_MEMBERS }))
-      await settingsPage.goto(routeUrl('/settings'), { waitUntil: 'networkidle' })
+      await settingsPage.goto(routeUrl(settingsRoute), { waitUntil: 'networkidle' })
       const heads = settingsPage.locator('button.setting-row-head')
       await heads.first().waitFor({ state: 'visible', timeout: 10_000 })
       for (const head of await heads.all()) {
         if (await head.getAttribute('aria-expanded') === 'false') await head.click()
       }
       const open = await settingsPage.locator('.setting-row-body').count()
-      settingRowsOpened += open
-      check(open === await heads.count(), `the settings rows in ${locale}: ${open} of ${await heads.count()} opened`)
+      if (settingsRoute === '/settings') settingRowsOpened += open
+      else sourceRowsOpened += open
+      check(open === await heads.count(), `the rows on ${settingsRoute} in ${locale}: ${open} of ${await heads.count()} opened`)
       for (const width of SETTINGS_WIDTHS) {
-        const where = `the open settings rows in ${locale} at ${width}px`
+        const where = `the open rows on ${settingsRoute} in ${locale} at ${width}px`
         await settingsPage.setViewportSize({ width, height: PHONE.height })
         await settingsPage.waitForTimeout(SETTLE_MS)
         const { page: size, spilled } = await settingsPage.evaluate(() => ({
@@ -1294,8 +1296,9 @@ try {
     } finally {
       await context.close()
     }
-  }))
+  })))
   check(settingRowsOpened === 16, `${settingRowsOpened} of 16 settings rows were opened`)
+  check(sourceRowsOpened > 0, 'no row on /settings/sources was opened')
 
   // The rail foot, at the size that reproduced the defect. Above the breakpoint, so this is the
   // rail rather than the drawer.
@@ -1498,7 +1501,7 @@ console.log(
     + `and the dashboard on a past day (${DAY_ROUTE}) at both widths with its calendar opened `
     + `${calendarsOpened} times (phone sheet with hit areas, grey days included; popover), `
     + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover), `
-    + `and ${settingRowsOpened} settings rows opened in ${LOCALES.length} languages, `
+    + `and ${settingRowsOpened} settings rows and ${sourceRowsOpened} source rows opened in ${LOCALES.length} languages, `
     + `and the logbook with its window opened in ${logbooksSeen} languages, `
     + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages, `
     + `and ${tablesSeen} tables measured on the same routes at ${TABLE_WIDTHS.join(', ')}px, their numbers shown, with nothing to scroll sideways.`,
