@@ -159,9 +159,11 @@ private fun Night(glance: Glance, words: DashboardWords, top: Boolean, modifier:
     val night = glance.sleep ?: return
     val text = words.sleep(glance, top) ?: return
     val staged = remember(night) { hypnogramLayout(night.segments, night.startMs, 1f).blocks.isNotEmpty() }
-    Tile(text.label, text.figure, modifier, large = top, onOpen = { onOpen(night.localDate) }) {
+    val open = { onOpen(night.localDate) }
+    if (!staged) return Tile(text.label, text.figure, modifier, text.detail, text.judged, large = top, onOpen = open)
+    Tile(text.label, text.figure, modifier, large = top, onOpen = open) {
         // What the picture shows is on the page behind it, in words too.
-        if (staged) Stages(night)
+        Stages(night)
         Under(text)
     }
 }

@@ -59,6 +59,7 @@ class PrefetchTest {
         server.refuse("glance", 404, errorBody("not_found"))
         assertTrue(runBlocking { Prefetch(loader()).run(keys.take(1)) })
         server.asked.clear()
+        server.refuse("glance", 404, errorBody("not_found"))
         server.refuse("night/2026-09-06", 401, errorBody("no_session"))
         runBlocking { Prefetch(loader()).run(keys) }
         assertEquals(listOf("glance", "night/2026-09-06"), askedPaths())
