@@ -663,13 +663,13 @@ try {
   await page.waitForTimeout(SETTLE_MS)
   check(await page.evaluate(() => window.scrollY) === 0, 'a page seen before opens where the last one was scrolled to')
 
-  // Opens the phone drawer on the route already loaded, and answers whether it opened. A fresh
-  // `open()` closes it again, so nothing needs to close it here.
-  async function openDrawer() {
-    const hamburger = page.locator('[data-testid="rail-open"]')
-    if (!(await hamburger.isVisible().catch(() => false))) return false
-    await hamburger.click()
-    return await page.locator('dialog.rail-dialog').isVisible().catch(() => false)
+  // Opens More on the route already loaded, and answers whether it opened. A fresh `open()` closes
+  // it again, so nothing needs to close it here.
+  async function openMore() {
+    const more = page.locator('[data-testid="more-open"]')
+    if (!(await more.isVisible().catch(() => false))) return false
+    await more.click()
+    return await page.locator('dialog.more-dialog .more-sheet').isVisible().catch(() => false)
   }
 
   await page.setViewportSize(PHONE)
@@ -682,24 +682,32 @@ try {
     )
     for (const target of onPage.exempt) exempted.push({ where: `${route}`, target })
 
-    // Every route rather than one: the drawer is the same component each time, but which item
-    // carries `aria-current` is not, and that is the one item with a different background, weight
-    // and colour from the other eleven.
-    const opened = await openDrawer()
-    check(opened, `${route}: the drawer did not open on a phone viewport`)
+    // The bar covers the bottom of the screen, so the end of a page has to scroll clear of it.
+    const end = await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+      const cards = [...document.querySelectorAll('main .card')].map((card) => card.getBoundingClientRect().bottom)
+      return { last: Math.max(...cards), bar: document.querySelector('.bottom-bar')?.getBoundingClientRect().top ?? null }
+    })
+    check(end.bar !== null, `${route}: no bar along the bottom of a phone`)
+    check(end.bar === null || end.last <= end.bar, `${route}: the last card ends at ${Math.round(end.last)}, under the bar at ${end.bar}`)
+
+    // Every route rather than one: which item is marked differs, and that one has another
+    // background, weight and colour.
+    const opened = await openMore()
+    check(opened, `${route}: More did not open on a phone viewport`)
     if (!opened) continue
-    const inDrawer = await smallTargets(page, 'dialog.rail-dialog')
+    const inMore = await smallTargets(page, 'dialog.more-dialog')
     check(
-      inDrawer.small.length === 0,
-      `${route}: ${inDrawer.small.length} drawer control(s) below ${TOUCH_MIN}px: ${describeTargets(inDrawer.small)}`,
+      inMore.small.length === 0,
+      `${route}: ${inMore.small.length} control(s) in More below ${TOUCH_MIN}px: ${describeTargets(inMore.small)}`,
     )
-    for (const target of inDrawer.exempt) exempted.push({ where: `${route} (drawer)`, target })
+    for (const target of inMore.exempt) exempted.push({ where: `${route} (More)`, target })
   }
 
   // The annotate panel, which none of the sweeps above can reach. It is a modal a reader opens
   // from a control on the page, so while it is shut every control inside it has a zero rect and
-  // the zero-rect filter in smallTargets drops all of them - the same blindness that hid the
-  // drawer's twelve rail items through M7a and M7b, and the same answer: open it and sweep again.
+  // the zero-rect filter in smallTargets drops all of them - the same blindness that once hid the
+  // phone's whole menu, and the same answer: open it and sweep again.
   //
   // It was worth the fourth instance. With the panel open at 375px the action chooser laid its
   // buttons out in the control row's five columns, 58.9px each, every label but the shortest
@@ -842,7 +850,10 @@ try {
           const inside = [node.querySelector('.point-panel'), ...node.querySelectorAll('.record-top li > *')]
           return { left: box.left, right: box.right, bottom: box.bottom, spills: inside.filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent.slice(0, 40)) }
         })
-        check(left >= 0 && right <= width && bottom <= PHONE.height + 1, `${where} (${kind}) runs off the screen: ${left} to ${right}, down to ${bottom}`)
+        check(left >= 0 && right <= width, `${where} (${kind}) runs off the screen: ${left} to ${right}`)
+        // On the bar: under it the panel's last lines are covered, above it the page shows between them.
+        const bar = await recordsPage.evaluate(() => document.querySelector('.bottom-bar').getBoundingClientRect().top)
+        check(Math.abs(bottom - bar) <= 1, `${where} (${kind}) ends at ${bottom}, not on the bar at ${bar}`)
         check(spills.length === 0, `${where} (${kind}) has words wider than their place: ${spills.join(', ')}`)
         const { small } = await smallTargets(recordsPage, '.record-tile .period-hero-panel')
         check(small.length === 0, `${where} (${kind}): ${small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(small)}`)
@@ -1033,157 +1044,129 @@ try {
     )
   }
 
-  // The drawer, on one route rather than all nine: it is the same component every time, and what
-  // is being checked is the behaviour, not the page under it.
+  // More, on one route rather than all of them: it is the same component every time, and what is
+  // under test is opening, closing, and what sits behind it.
   await page.setViewportSize(PHONE)
   await open('/')
-  const hamburger = page.locator('[data-testid="rail-open"]')
-  const hamburgerVisible = await hamburger.isVisible().catch(() => false)
-  check(hamburgerVisible, 'no hamburger on a phone viewport')
-  if (hamburgerVisible) {
-    await hamburger.click()
-    const dialog = page.locator('dialog.rail-dialog')
-    check(await dialog.isVisible(), 'the drawer did not open')
-
-    // Every destination by path, not a count of .rail-item. A count passes with three nav items
-    // missing, because the three external resource links carry .rail-item too and make up the
-    // total. Without the routes that have no rail link of their own: a workout, a night and the
-    // pages behind a row of Settings (routes.tsx's own `rail` field points those at another item), so
-    // the drawer was never going to carry a literal `/activity/:sessionId` href to find.
-    const navHrefs = await page.locator('dialog.rail-dialog a').evaluateAll(
-      (nodes) => nodes.map((node) => node.getAttribute('href')),
-    )
+  const moreFocused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'more-open')
+  const moreDialog = page.locator('dialog.more-dialog[open]')
+  const markedTabs = () => page.locator('.bottom-bar [aria-current]').evaluateAll((nodes) => nodes.map((node) => node.textContent))
+  check(JSON.stringify(await markedTabs()) === '["Dashboard"]', `the bar marks ${await markedTabs()} on the dashboard`)
+  const moreOpened = await openMore()
+  check(moreOpened, 'More did not open')
+  if (moreOpened) {
+    // Every destination by path. Without the routes that have no link of their own: a workout, a
+    // night and the pages behind a row of Settings (routes.tsx's `rail` puts those under another).
+    const hrefs = await moreDialog.locator('a').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))
     for (const route of RAW_ROUTES.filter((r) => !r.includes(':') && !r.startsWith('/settings/'))) {
-      check(navHrefs.includes(`${DEMO_PREFIX}${route}`), `the drawer has no link to ${route}`)
+      check(hrefs.includes(`${DEMO_PREFIX}${route}`), `the bar and More have no link to ${route}`)
     }
 
-    // The menu behind the reader's own name, which holds Sign out. The only place anything exercises
-    // it in a real browser at phone width, where it is a layer inside a modal dialog, opens upward
-    // because the foot is pinned to the bottom, and has to stay inside a 280px drawer on a 375px screen.
-    const person = page.locator('dialog.rail-dialog .rail-person')
-    check(await person.isVisible().catch(() => false), 'no person control in the drawer')
-    await person.click()
-    await page.waitForTimeout(SETTLE_MS)
-    const menu = page.locator('dialog.rail-dialog .rail-menu')
-    check(await menu.isVisible().catch(() => false), 'the person menu did not open in the drawer')
-
-    check(await menu.getByRole('menuitem').count() === 1, 'the person menu holds something else than Sign out')
-
-    // A popover inside a 280px drawer is a new way to push something off screen, and the
-    // page-level scrollWidth sweep above cannot see it: the dialog clips, so a menu hanging out of
-    // the drawer never widens the document.
-    const menuBox = await menu.boundingBox()
-    const dialogBox = await dialog.boundingBox()
-    if (menuBox !== null && dialogBox !== null) {
-      check(
-        menuBox.x >= dialogBox.x - 1 && menuBox.x + menuBox.width <= dialogBox.x + dialogBox.width + 1,
-        `the person menu escapes the drawer: ${Math.round(menuBox.x)}..${Math.round(menuBox.x + menuBox.width)} outside ${Math.round(dialogBox.x)}..${Math.round(dialogBox.x + dialogBox.width)}`,
-      )
-      check(menuBox.y >= 0, `the person menu opens above the viewport (top ${Math.round(menuBox.y)})`)
-    }
-
-    // Escape closes the innermost thing that is open, and only that. The drawer leans on the
-    // browser's native Escape-to-close, so before Sidebar's own handler called preventDefault one
-    // press dismissed the menu AND the whole drawer underneath it. Nothing in the vitest suite can
-    // see this: happy-dom has no native dialog, and the drawer's own tests stub showModal/close.
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(SETTLE_MS)
-    check(!(await menu.isVisible().catch(() => false)), 'Escape did not close the person menu')
-    check(await dialog.isVisible(), 'Escape closed the drawer as well as the menu inside it')
-
-    // <dialog> makes the page behind inert for focus and for pointer targeting, and does nothing
-    // at all about scrolling. The drawer is 280px of a 375px screen, so the strip beside it is a
-    // live scroll surface under an open modal unless something stops it.
+    // <dialog> makes the page behind inert, and does nothing at all about scrolling.
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.mouse.move(340, 400)
+    await page.mouse.move(PHONE.width / 2, 40)
     await page.mouse.wheel(0, 600)
     await page.waitForTimeout(SETTLE_MS)
     const scrolled = await page.evaluate(() => window.scrollY)
-    check(scrolled === 0, `the page behind the open drawer scrolled to ${scrolled}`)
+    check(scrolled === 0, `the page behind More scrolled to ${scrolled}`)
 
-    // The three ways out, each of them checked, because until this fix only one existed and it was
-    // the one a phone has no key for. Escape was asserted here from the start; a finger could not
-    // reach it, and nothing in this harness noticed.
-    //
-    // Tapping the rail item for the page already open is the case that made this a trap rather
-    // than an inconvenience: the drawer closes on a route change, and that is no route change, so
-    // a reader who opened the menu to look and decided to stay had nothing left. Asserted first,
-    // and asserted as still-open, because leaving it open is correct - what was missing is a way
-    // out that does not navigate.
-    const current = page.locator('dialog.rail-dialog a[aria-current="page"]')
-    check(await current.count() === 1, 'the drawer marks no current page, or more than one')
-    if (await current.count() === 1) {
-      await current.click()
-      await page.waitForTimeout(SETTLE_MS)
-      check(await dialog.isVisible(), 'the drawer closed on a tap that changed no route')
+    // Between one way out and the next, and only when the one before it failed: an open modal takes
+    // every press on the page, so the next click would end in a timeout that says nothing.
+    const reopen = async () => {
+      await page.evaluate(() => document.querySelector('dialog.more-dialog[open]')?.close())
+      await page.waitForTimeout(100)
+      check(await openMore(), 'More did not open again')
     }
-
-    // The close control: it has to be there, it has to be big enough for the finger that is the
-    // whole reason it exists, and it has to actually close the drawer and hand focus back.
-    const close = page.locator('dialog.rail-dialog [data-testid="rail-close"]')
-    const closeVisible = await close.isVisible().catch(() => false)
-    check(closeVisible, 'the drawer has no close control')
-    if (closeVisible) {
-      const box = await close.boundingBox()
-      check(
-        box !== null && Math.min(box.width, box.height) >= TOUCH_MIN,
-        `the drawer's close control is ${box === null ? 'unmeasurable' : `${Math.round(box.width)}x${Math.round(box.height)}`}`
-          + `, below ${TOUCH_MIN}px`,
-      )
-      await close.click()
+    const waysOut = [
+      ['a second press on More', () => page.locator('[data-testid="more-close"]').click()],
+      ['a tap beside the sheet', () => page.mouse.click(PHONE.width / 2, 20)],
+      ['Escape', () => page.keyboard.press('Escape')],
+    ]
+    for (const [name, leave] of waysOut) {
+      await reopen()
+      await leave()
       await page.waitForTimeout(SETTLE_MS)
-      check(!(await dialog.isVisible()), 'the close control did not close the drawer')
-      check(
-        await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'rail-open'),
-        'focus did not return to the hamburger after the close control',
-      )
+      check(!(await moreDialog.isVisible()), `${name} did not close More`)
+      check(await moreFocused(), `focus did not return to More after ${name}`)
     }
-
-    // Between one dismissal and the next, and only when the one before it failed to dismiss. An
-    // open modal intercepts every pointer event on the page, so a way out that stops working takes
-    // the hamburger with it: the next click here retries for thirty seconds and then throws, and
-    // this run reports a Playwright timeout instead of the plain sentence above saying which way
-    // out broke. Watched: with the close control removed, the whole block ended in a click
-    // timeout on a .rail-item and printed none of its own failures.
-    async function forceShut() {
-      if (!(await dialog.isVisible())) return
-      await page.evaluate(() => document.querySelector('dialog.rail-dialog')?.close())
-      await page.waitForTimeout(SETTLE_MS)
-    }
-
-    // A backdrop tap, at a point outside the 280px drawer. Not a substitute for the control above -
-    // nothing on screen says the backdrop is tappable - but it is the gesture a reader who has met
-    // one modal already will try first, and it did nothing at all before this fix.
-    await forceShut()
-    await hamburger.click()
-    check(await dialog.isVisible(), 'the drawer did not reopen')
-    await page.mouse.click(PHONE.width - 20, 400)
+  }
+  // The page already open changes no route, which is what a reader could once not get out of.
+  for (const [route, link] of [['/health', '.more-tile'], ['/settings/sync', '.more-row']]) {
+    await open(route)
+    const marked = await page.locator('.bottom-bar [aria-current]').evaluateAll((nodes) => nodes.map((node) => node.dataset.testid))
+    check(JSON.stringify(marked) === '["more-open"]', `the bar does not mark More, and only More, on ${route}`)
+    if (!(await openMore())) { check(false, `More did not open on ${route}`); continue }
+    await moreDialog.locator(`${link}[aria-current="page"]`).click()
     await page.waitForTimeout(SETTLE_MS)
-    check(!(await dialog.isVisible()), 'a tap on the backdrop did not close the drawer')
-
-    await forceShut()
-    await hamburger.click()
-    check(await dialog.isVisible(), 'the drawer did not reopen for the Escape check')
-    await page.keyboard.press('Escape')
-    check(!(await dialog.isVisible()), 'Escape did not close the drawer')
-    check(
-      await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'rail-open'),
-      'focus did not return to the hamburger',
-    )
+    check(!(await moreDialog.isVisible()), `the link to the page already open did not close More on ${route}`)
   }
 
-  // The status sheet, still at phone width: a <dialog> the same way the rail drawer above is one,
-  // but opened from the top bar's own icon rather than the rail foot's - StatusControl.tsx renders
-  // one or the other depending on `useIsPhone`, never both. Reopened fresh on '/' rather than
-  // reusing whatever the drawer sweep left behind, so this does not inherit a focus or scroll state
-  // that sweep's own three-ways-out checks left the page in.
+  // A short window: the sheet scrolls and the bar stays.
+  await page.setViewportSize({ width: PHONE.width, height: SHORT.height })
+  await open('/')
+  if (await openMore()) {
+    const short = await page.evaluate(() => {
+      const sheet = document.querySelector('.more-sheet')
+      const tabs = document.querySelector('.bottom-tabs').getBoundingClientRect()
+      return { scrolls: sheet.scrollHeight > sheet.clientHeight, top: sheet.getBoundingClientRect().top, bottom: tabs.bottom, height: tabs.height, view: innerHeight }
+    })
+    check(short.scrolls && short.top >= 0 && short.bottom === short.view && short.height >= 60,
+      `More does not scroll above its bar in a short window: ${JSON.stringify(short)}`)
+  } else check(false, 'More did not open in a short window')
+
+  // A phone with a strip of its own along the bottom: the bar grows by it and stays above it.
+  await page.setViewportSize(PHONE)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34, bottomMax: 34 } })
+  await open('/')
+  const inset = await page.evaluate(() => ({
+    height: document.querySelector('.bottom-bar').getBoundingClientRect().height,
+    label: Math.max(...[...document.querySelectorAll('.bottom-bar .bottom-tab-label')].map((node) => node.getBoundingClientRect().bottom)),
+  }))
+  check(inset.height === 94 && inset.label <= PHONE.height - 34, `the bar does not keep clear of a 34px safe area: ${JSON.stringify(inset)}`)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} })
+  await cdp.detach()
+
+  // Two pages of their own: the words in both languages, and inside the Android app.
+  for (const locale of LOCALES) {
+    const context = await browser.newContext({ viewport: { width: NARROW_PHONE, height: PHONE.height }, locale })
+    const narrow = await context.newPage()
+    await narrow.goto(routeUrl('/'), { waitUntil: 'networkidle' })
+    const cut = await narrow.locator('.bottom-bar .bottom-tab').evaluateAll((tabs) => tabs
+      .filter((tab) => tab.querySelector('.bottom-tab-label').getBoundingClientRect().width > tab.clientWidth)
+      .map((tab) => tab.textContent))
+    check(cut.length === 0, `at ${NARROW_PHONE}px in ${locale} these words are wider than their tab: ${cut.join(', ')}`)
+    await narrow.setViewportSize({ width: 280, height: 640 })
+    const tiny = await narrow.evaluate(() => ({
+      labels: Math.max(...[...document.querySelectorAll('.bottom-bar .bottom-tab-label')].map((node) => node.getBoundingClientRect().width)),
+      tabs: [...document.querySelectorAll('.bottom-bar .bottom-tab')].map((node) => Math.round(node.getBoundingClientRect().width)),
+    }))
+    check(tiny.labels <= 1 && tiny.tabs.length === 5 && Math.min(...tiny.tabs) >= TOUCH_MIN, `the bar at 280px in ${locale}: ${JSON.stringify(tiny)}`)
+    await context.close()
+  }
+  {
+    const context = await browser.newContext({ viewport: PHONE, userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile Safari/537.36 HaelanAndroid/1.0' })
+    const inApp = await context.newPage()
+    await inApp.goto(routeUrl('/sleep'), { waitUntil: 'networkidle' })
+    const app = await inApp.evaluate(() => ({
+      bar: document.querySelector('.bottom-bar') !== null, room: getComputedStyle(document.documentElement).getPropertyValue('--bottom-bar').trim(),
+    }))
+    check(!app.bar && app.room === '0px', `a page inside the Android app has a bar, or room for one: ${JSON.stringify(app)}`)
+    await context.close()
+  }
+
+  // The status sheet, still at phone width: a <dialog> as More is, opened from its row in there.
+  // Reopened fresh on '/' rather than reusing whatever the checks above left behind.
   await page.setViewportSize(PHONE)
   await open('/')
-  const statusButtonPhone = page.locator('.top-bar .status-button')
-  const statusButtonPhoneVisible = await statusButtonPhone.isVisible().catch(() => false)
-  check(statusButtonPhoneVisible, 'no status button in the top bar at phone width')
-  if (statusButtonPhoneVisible) {
-    await statusButtonPhone.click()
+  const openStatusSheet = async () => {
+    if (!(await openMore())) return false
+    await page.locator('[data-testid="more-status"]').click()
+    return true
+  }
+  const statusRowPressed = await openStatusSheet()
+  check(statusRowPressed, 'no status row to press in More at phone width')
+  if (statusRowPressed) {
     const sheet = page.locator('dialog.status-sheet[open]')
     const sheetShown = await sheet.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false)
     check(sheetShown, 'the status sheet did not open on a phone viewport')
@@ -1212,16 +1195,16 @@ try {
       await page.waitForTimeout(SETTLE_MS)
       check(!(await sheet.isVisible().catch(() => false)), 'Escape did not close the status sheet')
       check(
-        await page.evaluate(() => document.activeElement?.classList.contains('status-button') === true),
-        'focus did not return to the status button after Escape',
+        await moreFocused(),
+        'focus did not return to More after Escape',
       )
 
-      // The backdrop tap: the same gesture, and the same reason, as the rail drawer's own check
+      // The backdrop tap: the same gesture, and the same reason, as More's own check
       // above - a native <dialog>'s onClick fires with the dialog itself as the target whenever the
-      // click lands outside its content box, which StatusControl.tsx's own handler reads to decide
+      // click lands outside its content box, which StatusSheet.tsx's own handler reads to decide
       // whether to close. The sheet is a bottom sheet (app.css's .status-sheet), never as tall as
       // the viewport, so a point near the top of the screen is always outside its content.
-      await statusButtonPhone.click()
+      await openStatusSheet()
       const reopened = await page.locator('dialog.status-sheet[open]')
         .waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false)
       check(reopened, 'the status sheet did not reopen for the backdrop check')
@@ -1443,7 +1426,7 @@ try {
   check(joinFormsOpened === 3 * LOCALES.length, `${joinFormsOpened} of ${3 * LOCALES.length} forms to join a source were opened`)
 
   // The rail foot, at the size that reproduced the defect. Above the breakpoint, so this is the
-  // rail rather than the drawer.
+  // rail rather than the phone's bar.
   await page.setViewportSize(SHORT)
   await open('/')
   await page.waitForSelector('.rail-foot', { timeout: 10_000 })
@@ -1632,11 +1615,11 @@ if (failures.length > 0) {
 }
 console.log(
   `layout:check passed: ${ROUTES.length} routes at ${PHONE.width}px and ${BAND.width}px, `
-    + `hit areas on each of them with the drawer shut and again with it open, `
+    + `hit areas on each of them with More shut and again with it open, the last card of each clear of the bar, `
     + `the annotate panel opened and swept on ${PANEL_OPENERS.length} routes, `
     + `${BAND_ROUTE} across the rest of the band, ${RECORDS_ROUTE} at ${RECORDS_WIDTHS.join(' and ')}px, its records in nl from ${NARROW_PHONE}px up and opened at ${PHONE.width} and ${NARROW_PHONE}px, `
     + 'the same routes rotated across the breakpoint, '
-    + 'the drawer and its three ways out, the rail foot, the status panel opened '
+    + 'the bar and More with its ways out, in a short window, at 320 and 280px and with a safe area, the rail foot, the status panel opened '
     + `${statusPanelsOpened} times (phone sheet, desktop popover, collapsed-rail popover) with a long `
     + 'device name and a failed sync injected and no sideways overflow in any of them, '
     + `the person menu opened ${personMenusOpened} times (collapsed and expanded rail), `

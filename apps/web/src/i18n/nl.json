@@ -150,8 +150,8 @@
   },
   "sidebar": {
     "sectionsLabel": "Secties",
-    "openMenu": "Menu openen",
-    "closeMenu": "Menu sluiten",
+    "more": "Meer",
+    "moreWithState": "Meer, {{state}}",
     "collapse": "Navigatie inklappen",
     "expand": "Navigatie uitklappen",
     "groups": {
@@ -2186,8 +2186,8 @@
       "failing": "Synchroniseren mislukt",
       "connected": "Verbonden",
       "synced": "Verbonden · {{when}} gesynchroniseerd",
-      "connectedDetail": "Google is verbonden. Het statuspaneel naast je naam vertelt hoe het synchroniseren gaat.",
-      "failingDetail": "Een deel van de laatste synchronisatie is mislukt. Het statuspaneel naast je naam vertelt bij welke gegevens, en waarom."
+      "connectedDetail": "Google is verbonden. Bij Status in het menu zie je hoe het synchroniseren gaat.",
+      "failingDetail": "Een deel van de laatste synchronisatie is mislukt. Bij Status in het menu zie je bij welke gegevens, en waarom."
     },
     "phone": {
       "title": "Android-telefoon",

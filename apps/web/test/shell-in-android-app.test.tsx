@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// happy-dom because the phone header only exists once useIsPhone's matchMedia has answered, and
+// happy-dom because the phone's bar only exists once useIsPhone's matchMedia has answered, and
 // static markup has no window to ask: it would only ever see the desktop rail.
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -69,17 +69,14 @@ function mount({ userAgent, phone }: { userAgent: string, phone: boolean }): voi
   })
 }
 
-const phoneHeader = () => container!.querySelector('.top-bar')
-const menuButton = () => container!.querySelector('[data-testid="rail-open"]')
+const bar = () => container!.querySelector('.bottom-bar')
 const rail = () => container!.querySelector('.rail')
 
 describe('Shell inside the Android app', () => {
-  // The app's own bar is the page's header there; a second one under it put the brand on screen
-  // twice and gave the page two headers.
-  it('renders no phone header, no menu and no rail, only the page', () => {
+  // The app has its own way back, and two bars would navigate two different apps.
+  it('renders no bar and no rail, only the page', () => {
     mount({ userAgent: ANDROID_APP, phone: true })
-    expect(phoneHeader()).toBeNull()
-    expect(menuButton()).toBeNull()
+    expect(bar()).toBeNull()
     expect(rail()).toBeNull()
     expect(container!.textContent).not.toContain('Hælan')
     expect(container!.querySelector('main.main')!.textContent).toBe('the page itself')
@@ -96,17 +93,16 @@ describe('Shell inside the Android app', () => {
   it('renders no rail at a wide viewport either', () => {
     mount({ userAgent: ANDROID_APP, phone: false })
     expect(rail()).toBeNull()
-    expect(phoneHeader()).toBeNull()
+    expect(bar()).toBeNull()
     expect(container!.querySelector('main.main')!.textContent).toBe('the page itself')
   })
 })
 
 describe('Shell in a browser', () => {
-  it('keeps the phone header with its menu and the brand on a phone', () => {
+  it('has the bar on a phone', () => {
     mount({ userAgent: PHONE_BROWSER, phone: true })
-    expect(phoneHeader()).not.toBeNull()
-    expect(menuButton()).not.toBeNull()
-    expect(phoneHeader()!.textContent).toContain('Hælan')
+    expect(bar()).not.toBeNull()
+    expect(rail()).toBeNull()
   })
 
   it('keeps the rail on a wide screen', () => {

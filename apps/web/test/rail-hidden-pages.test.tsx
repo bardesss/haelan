@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Sidebar, RAIL_PATHS, pagesWithoutData, railItemsFor } from '../src/components/Sidebar.js'
-import { RailDrawer } from '../src/components/RailDrawer.js'
 import { INTAKE_DATA_TYPES, everLoggedIntake } from '../src/data/useDataTypes.js'
 import type { DataTypeChoice } from '../src/data/useDataTypes.js'
 
@@ -87,26 +86,11 @@ describe('which pages the menu offers', () => {
     expect(html).toContain('href="/weight"')
   })
 
-  // The phone drawer is the same rail inside a dialog, and Shell swaps one for the other by
-  // breakpoint while passing both the same props. The drawer once accepted the hidden pages and
-  // dropped them on the floor, so a page gone from the desktop rail came straight back on a phone.
-  it.each(CASES)('renders the phone drawer by that rule when %s', (_name, items, listed) => {
-    const html = renderToStaticMarkup(
-      <RailDrawer person="Wilma" active="/" onSignOut={() => {}} hiddenPages={pagesWithoutData(items)} />,
-    )
-    expect(html.includes('href="/nutrition"')).toBe(listed)
-    expect(html).toContain('href="/weight"')
-  })
-
   // Rendered without being told, a rail knows no more than one whose answer is still loading.
-  it('leaves Nutrition out of a rail and a drawer that were told nothing', () => {
-    for (const html of [
-      renderToStaticMarkup(<Sidebar person="Wilma" active="/" onSignOut={() => {}} />),
-      renderToStaticMarkup(<RailDrawer person="Wilma" active="/" onSignOut={() => {}} />),
-    ]) {
-      expect(html).toContain('href="/weight"')
-      expect(html).not.toContain('href="/nutrition"')
-    }
+  it('leaves Nutrition out of a rail that was told nothing', () => {
+    const html = renderToStaticMarkup(<Sidebar person="Wilma" active="/" onSignOut={() => {}} />)
+    expect(html).toContain('href="/weight"')
+    expect(html).not.toContain('href="/nutrition"')
   })
 })
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // The menu rule in the running shell, where its answer comes from a request: rail-hidden-pages
-// covers the rule itself, and this covers the rail, the drawer and the go-to box following it while
+// covers the rule itself, and this covers the rail, More and the go-to box following it while
 // that request is open, after it failed, and when a later answer differs.
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -112,7 +112,15 @@ function mount({ phone = false, staleTime = Infinity } = {}): void {
 const settled = (answer: 'success' | 'error') =>
   pumpUntil(() => shown.answer === answer, `the shell to have the data types end in ${answer}`)
 
-const railHas = (path: string) => container.querySelector(`.rail a[href="${path}"]`) !== null
+/** Whether the rail lists a page or, on a phone, More does. */
+function railHas(path: string): boolean {
+  const more = container.querySelector<HTMLElement>('[data-testid="more-open"]')
+  if (more === null) return container.querySelector(`.rail a[href="${path}"]`) !== null
+  act(() => { more.click() })
+  const listed = container.querySelector(`.more-sheet a[href="${path}"]`) !== null
+  act(() => { container.querySelector<HTMLElement>('[data-testid="more-close"]')!.click() })
+  return listed
+}
 
 function goToHas(name: string): boolean {
   act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })) })
@@ -124,14 +132,14 @@ function goToHas(name: string): boolean {
 
 const page = () => container.querySelector('main.main')!.textContent
 
-/** The rail or drawer and the go-to box say the same, and the page behind the address is up. */
+/** The rail or More and the go-to box say the same, and the page behind the address is up. */
 function expectListed(listed: boolean): void {
   expect(railHas('/weight')).toBe(true)
   expect(railHas('/nutrition')).toBe(listed)
   expect(goToHas('Nutrition')).toBe(listed)
 }
 
-describe.each([['the rail', false], ['the phone drawer', true]])('Nutrition in %s and the go-to box', (_name, phone) => {
+describe.each([['the rail', false], ['More on a phone', true]])('Nutrition in %s and the go-to box', (_name, phone) => {
   beforeEach(() => { window.history.replaceState(null, '', '/nutrition') })
 
   it('is absent while the answer is loading, and opens by its address', () => {
