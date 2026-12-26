@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn as the website's icons are, which have none for this. The colour is only a default:
+     Compose's Icon tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6 16a2 2 0 1 1 0 4a2 2 0 0 1 0 -4ZM18 4a2 2 0 1 1 0 4a2 2 0 0 1 0 -4ZM8 18h7a3.5 3.5 0 0 0 0 -7H9a3 3 0 0 1 0 -6h7"
+        android:strokeColor="@color/text_primary"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

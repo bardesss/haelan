@@ -110,6 +110,15 @@ class SyncControllerTest {
     }
 
     @Test
+    fun `pressing Sync now twice starts one run`() = runBlocking {
+        val controller = controller()
+        controller.syncNow()
+        controller.syncNow()
+        assertEquals(1, phone.started.size)
+        assertTrue(screen.said.isEmpty())
+    }
+
+    @Test
     fun `without Health Connect a tap says so`() = runBlocking {
         phone.healthConnect = false
         controller().syncNow()
@@ -138,6 +147,32 @@ class SyncControllerTest {
         assertEquals("NO_PERMISSION", problems["nutrition"])
         assertEquals("the server is full", problems["steps"])
         assertNull(problems["sleep"])
+    }
+
+    @Test
+    fun `what the background has made good since is no failure any more`() {
+        val controller = controller()
+        runs.begin(setOf("steps", "sleep"))
+        runs.mark("steps", SyncRunState.Mark.FAILED, "the server is full")
+        runs.mark("sleep", SyncRunState.Mark.FAILED, "the server is full")
+        runs.failed(IllegalStateException("no"))
+        runs.finish(nowMs = now)
+        controller.resumed()
+        assertEquals(setOf("steps", "sleep"), controller.state.value.run.reasons.keys)
+        assertTrue(controller.state.value.run.stopped != null)
+
+        SyncStatus.finished(prefs, "steps", now + 1, empty = false)
+        controller.resumed()
+        assertTrue("one kind does not make good the rest", controller.state.value.run.stopped != null)
+        assertEquals(setOf("sleep"), controller.state.value.run.reasons.keys)
+        assertNull(controller.state.value.rows.first { it.key == "steps" }.problem)
+        assertTrue(controller.state.value.run.hasFailed("sleep"))
+
+        for (key in SyncTypes.KEYS - "vo2") SyncStatus.finished(prefs, key, now + 2, empty = true)
+        SyncStatus.skipped(prefs, "vo2", SyncEngine.Skip.NO_PERMISSION, now + 2)
+        controller.resumed()
+        assertNull(controller.state.value.run.stopped)
+        assertTrue(controller.state.value.run.reasons.isEmpty())
     }
 
     @Test
@@ -204,8 +239,10 @@ class SyncControllerTest {
         phone.held = PermissionState.ASKED - steps
         assertEquals(setOf(steps), controller.checkPermissions())
         assertEquals(setOf(steps), controller.state.value.missingPermissions)
+        assertTrue(controller.state.value.healthConnect)
         phone.held = null
         assertNull(controller.checkPermissions())
+        assertFalse(controller.state.value.healthConnect)
     }
 
     @Test

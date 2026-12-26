@@ -69,10 +69,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- The phone's sync, opened from More and from the dashboard's top bar. -->
+        <!-- Phone sync was a screen of its own under this name. It only opens the app there now. -->
         <activity
             android:name=".MainActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- Required by Health Connect 1.1: without an activity answering the rationale
              intent, its permission screen finishes immediately instead of asking anything.
