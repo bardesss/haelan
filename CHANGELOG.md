@@ -9,6 +9,27 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.31.0](https://github.com/bardesss/haelan/compare/v2.30.0...v2.31.0) (2026-12-26)
+
+
+### Features
+
+* a setup wizard that asks one thing at a time ([#745](https://github.com/bardesss/haelan/issues/745)) ([8bee548](https://github.com/bardesss/haelan/commit/8bee548b4c0dcc4694792e66ea2454798ac4a1dc))
+* an invite that leads on to connecting, and Google later from Settings ([#747](https://github.com/bardesss/haelan/issues/747)) ([8cd872f](https://github.com/bardesss/haelan/commit/8cd872f80bf73ec81b99f994c1eeb49f7d0f8f61))
+* say the common refusals in the reader's language ([#748](https://github.com/bardesss/haelan/issues/748)) ([4e88e70](https://github.com/bardesss/haelan/commit/4e88e70d41d3196961211603d376c512c52eca12))
+* **server:** let setup take Google, the phone or both ([#736](https://github.com/bardesss/haelan/issues/736)) ([6f35322](https://github.com/bardesss/haelan/commit/6f353227cd51bf5de59e2932f2ea4ad6c6c3584e))
+* **web:** a bar along the bottom of a phone, with More for the rest ([#742](https://github.com/bardesss/haelan/issues/742)) ([6478b33](https://github.com/bardesss/haelan/commit/6478b3310915c0a1c99f51778aee172c55ba0eba))
+* **web:** a calmer sign-in page that says when to wait ([#727](https://github.com/bardesss/haelan/issues/727)) ([9392a87](https://github.com/bardesss/haelan/commit/9392a8760bff390455a8f075920d6a8f9ee8a3f3))
+* **web:** get the app from the phone steps, and set how far back in Settings ([#734](https://github.com/bardesss/haelan/issues/734)) ([289ce0a](https://github.com/bardesss/haelan/commit/289ce0a9093858ca5543d2be51804cddff252311))
+* **web:** say when an address does not exist, and open pages at the top ([#733](https://github.com/bardesss/haelan/issues/733)) ([520fc25](https://github.com/bardesss/haelan/commit/520fc250e6086017acd1a7b1be2349865dd2ca1d))
+* **web:** shorter groups in the menu, with Settings at its foot ([#732](https://github.com/bardesss/haelan/issues/732)) ([a3169d6](https://github.com/bardesss/haelan/commit/a3169d62b2ee3540fe6a4c1ea7a9c61cd7b334df))
+
+
+### Bug Fixes
+
+* **web:** only call a refusal a wrong password when signing in ([#739](https://github.com/bardesss/haelan/issues/739)) ([c4c078d](https://github.com/bardesss/haelan/commit/c4c078d74901c041f730238ece9dd7cdbddc8820))
+* **web:** say the right thing on a used invite link ([#750](https://github.com/bardesss/haelan/issues/750)) ([609724a](https://github.com/bardesss/haelan/commit/609724a6f78f691416aae6787451ee1afb467a1e))
+
 ## [2.30.0](https://github.com/bardesss/haelan/compare/v2.29.0...v2.30.0) (2026-12-26)
 
 
