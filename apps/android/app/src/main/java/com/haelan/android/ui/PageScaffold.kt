@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -181,11 +182,16 @@ fun PageBody(
         state = pull,
         indicator = {
             Box(
-                Modifier.align(Alignment.TopCenter).size(PULL_ROOM).graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f) },
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(PULL_ROOM).graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f) },
                 Alignment.Center,
             ) {
                 // An empty page that is loading has its own heart in the middle.
-                if (shown || !pulled) Heartbeat(pulled, HeartbeatStyle.MARK, spoken = stringResource(R.string.chart_loading))
+                val loadingWord = stringResource(R.string.chart_loading)
+                when {
+                    !shown && pulled -> Unit
+                    pulled && !animationsOn(LocalContext.current) -> Sentence(loadingWord)
+                    else -> Heartbeat(pulled, HeartbeatStyle.MARK, spoken = loadingWord)
+                }
             }
         },
     ) {
@@ -218,6 +224,7 @@ private fun Notice(state: PageState<*>, zone: ZoneId) {
     val line = when {
         !state.reachable && fetched != null -> words.offlineLine(fetched, System.currentTimeMillis())
         refused != null -> refused
+        state.problem == Problem.ServerTooOld -> stringResource(R.string.page_server_old)
         else -> return
     }
     Row(
@@ -250,7 +257,8 @@ private fun ColumnScope.Without(state: PageState<*>, onRetry: () -> Unit, nothin
         Problem.SignedOut, is Problem.Nearest -> return
         Problem.ServerTooOld -> false.also { Sentence(stringResource(R.string.page_server_old)) }
         Problem.Nothing -> false.also { Sentence(nothing) }
-        is Problem.Refused -> true.also { Sentence(problem.message) }
+        // The refusal is of an earlier time when nobody answered since.
+        is Problem.Refused -> true.also { Sentence(if (state.reachable) problem.message else stringResource(R.string.page_needs_connection)) }
         // Not asked yet: whether there is anything is not known.
         null -> if (state.reachable) return else true.also { Sentence(stringResource(R.string.page_needs_connection)) }
     }
