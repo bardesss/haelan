@@ -124,7 +124,16 @@ abstract class DrawnScreen {
     /** The whole screen as it is drawn, saved as [save] does. */
     protected fun picture(name: String) {
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
-        save(checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "no picture of $name" }, name)
+        fun shot() = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "no picture of $name" }
+        // A sheet can still be sliding into place: wait for two pictures that are the same.
+        var last = shot()
+        repeat(10) {
+            Thread.sleep(150)
+            val next = shot()
+            if (next.sameAs(last)) return save(next, name)
+            last = next
+        }
+        save(last, name)
     }
 
     /** [image] in the folder Gradle copies off the emulator; run any other way it saves nothing. */

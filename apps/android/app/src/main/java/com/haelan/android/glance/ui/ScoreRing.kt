@@ -32,7 +32,7 @@ internal fun ScoreRing(value: Double?, emptyText: String, description: String, m
     val colors = LocalGlanceColors.current
     val measurer = rememberTextMeasurer()
     val valueStyle = MaterialTheme.typography.headlineSmall.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold)
-    val emptyStyle = MaterialTheme.typography.labelSmall.copy(color = colors.textMuted, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+    val emptyStyle = MaterialTheme.typography.labelSmall.copy(color = colors.textMuted, fontWeight = FontWeight.Medium)
     val sweep = ringSweep(value)
     Canvas(modifier.size(size).clearAndSetSemantics { contentDescription = description }) {
         val w = this.size.width
@@ -47,9 +47,16 @@ internal fun ScoreRing(value: Double?, emptyText: String, description: String, m
                 style = Stroke(stroke, cap = StrokeCap.Round),
             )
         }
-        // Inside the ring, over two lines when large letters need them.
-        val room = Constraints(maxWidth = ((r - stroke / 2) * 1.7f).toInt())
-        val label = if (value == null) measurer.measure(emptyText, emptyStyle, constraints = room) else measurer.measure(value.roundToLong().toString(), valueStyle)
+        val label = when {
+            value != null -> measurer.measure(value.roundToLong().toString(), valueStyle)
+            // Larger letters stay inside the ring, over two lines when they need them.
+            fontScale > 1f -> measurer.measure(
+                emptyText,
+                emptyStyle.copy(textAlign = TextAlign.Center),
+                constraints = Constraints(maxWidth = ((r - stroke / 2) * 1.7f).toInt()),
+            )
+            else -> measurer.measure(emptyText, emptyStyle)
+        }
         drawText(label, topLeft = Offset(center.x - label.size.width / 2f, center.y - label.size.height / 2f))
     }
 }

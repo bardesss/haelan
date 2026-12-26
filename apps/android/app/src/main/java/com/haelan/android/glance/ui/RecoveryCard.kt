@@ -96,6 +96,19 @@ internal fun RecoveryCard(
 }
 
 /**
+ * [syllables] keeping only the soft hyphens it needs for every piece between them to [fits]: one that
+ * is not broken at still takes the label's letter spacing, and would leave a gap in the word.
+ */
+private fun brokenWhereNeeded(syllables: String, fits: (String) -> Boolean): String =
+    syllables.split(SOFT_HYPHEN).reduce { text, next ->
+        val line = text.substringAfterLast(SOFT_HYPHEN) + next
+        // The hyphen itself has to fit behind it as well.
+        text + (if (fits("$line-")) "" else SOFT_HYPHEN) + next
+    }
+
+private const val SOFT_HYPHEN = "\u00AD"
+
+/**
  * A dial and its label under it, with the as-of line when there is one. A label with a word wider
  * than the [room] a dial has, as large letters make it, is drawn as [syllables]: the same word with
  * soft hyphens in it, since not every Android knows where a Dutch word may be broken.
@@ -109,12 +122,15 @@ private fun Dial(
     syllables: String = label,
     content: @Composable () -> Unit,
 ) {
-    val longestWord = rememberTextMeasurer().measure(label.uppercase(), cardLabelStyle()).multiParagraph.intrinsics.minIntrinsicWidth
-    val broken = longestWord > with(LocalDensity.current) { room.toPx() }
+    val measurer = rememberTextMeasurer()
+    val style = cardLabelStyle()
+    val roomPx = with(LocalDensity.current) { room.toPx() }
+    fun fits(text: String) = measurer.measure(text.uppercase(), style).multiParagraph.intrinsics.minIntrinsicWidth <= roomPx
+    val broken = !fits(label)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         content()
         if (broken) {
-            CardLabel(syllables, Modifier.semantics { contentDescription = label }, TextAlign.Center, Hyphens.Auto)
+            CardLabel(brokenWhereNeeded(syllables, ::fits), Modifier.semantics { contentDescription = label }, TextAlign.Center, Hyphens.Auto)
         } else {
             CardLabel(label, textAlign = TextAlign.Center)
         }

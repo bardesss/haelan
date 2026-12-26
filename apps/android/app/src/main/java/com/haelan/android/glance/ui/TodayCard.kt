@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.res.stringResource
@@ -172,15 +173,18 @@ private fun WorkoutHead(content: @Composable () -> Unit) {
             var x = 0
             var top = 0
             var bottom = 0
+            var baseline = 0
             measurables.forEachIndexed { i, measurable ->
                 val part = measurable.measure(Constraints(maxWidth = width))
-                if (x > 0 && x + wide[i] > width) {
+                if (x == 0 || x + wide[i] > width) {
                     x = 0
                     top = bottom
+                    baseline = top + part[FirstBaseline]
                 }
-                placed += Triple(part, x, top)
+                val y = maxOf(top, baseline - part[FirstBaseline])
+                placed += Triple(part, x, y)
                 x += part.width + gap
-                bottom = maxOf(bottom, top + part.height)
+                bottom = maxOf(bottom, y + part.height)
             }
             height = bottom
         }

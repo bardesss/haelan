@@ -49,9 +49,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.haelan.android.R
 import com.haelan.android.glance.CalendarUiState
 import com.haelan.android.glance.format.GlanceFormat
@@ -274,10 +275,17 @@ private fun Dot(look: DotLook, size: Int = 5) {
 @Composable
 private fun Legend() {
     val colors = LocalGlanceColors.current
+    val sleep = stringResource(R.string.glance_calendar_sleep_legend)
+    val steps = stringResource(R.string.glance_calendar_steps_legend)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val widest = with(LocalDensity.current) { listOf(sleep, steps).maxOf { measurer.measure(it, style).size.width }.toDp() }
+    val nameWidth = maxOf(LEGEND_NAME_WIDTH.dp, widest)
     Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LegendRow(
+            nameWidth,
             litFirst = true,
-            name = stringResource(R.string.glance_calendar_sleep_legend),
+            name = sleep,
             keys = listOf(
                 sleepDot(SleepDot.WITHIN) to stringResource(R.string.glance_calendar_sleep_within),
                 sleepDot(SleepDot.OUTSIDE) to stringResource(R.string.glance_calendar_sleep_outside),
@@ -286,8 +294,9 @@ private fun Legend() {
             unlit = colors.textFaint,
         )
         LegendRow(
+            nameWidth,
             litFirst = false,
-            name = stringResource(R.string.glance_calendar_steps_legend),
+            name = steps,
             keys = listOf(
                 stepsDot(StepsDot.REACHED) to stringResource(R.string.glance_calendar_steps_reached),
                 stepsDot(StepsDot.BELOW) to stringResource(R.string.glance_calendar_steps_below),
@@ -299,7 +308,7 @@ private fun Legend() {
 }
 
 @Composable
-private fun LegendRow(litFirst: Boolean, name: String, keys: List<Pair<DotLook, String>>, lit: Color, unlit: Color) {
+private fun LegendRow(nameWidth: Dp, litFirst: Boolean, name: String, keys: List<Pair<DotLook, String>>, lit: Color, unlit: Color) {
     val muted = LocalGlanceColors.current.textMuted
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -310,7 +319,7 @@ private fun LegendRow(litFirst: Boolean, name: String, keys: List<Pair<DotLook, 
             name,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(with(LocalDensity.current) { LEGEND_NAME_WIDTH.sp.toDp() }),
+            modifier = Modifier.width(nameWidth),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             keys.forEach { (look, word) ->
@@ -332,5 +341,5 @@ private const val BELOW_ALPHA = 0.35f
 /** The web's `color-mix(surface-page 45%, accent)` for an unjudged dot on the chosen day. */
 private const val UNJUDGED_ON_ACCENT = 0.45f
 
-/** The legend's names in one column, so the two rows' keys line up as the web's subgrid has them; in sp, to grow with them. */
+/** The legend's names in one column, so the two rows' keys line up as the web's subgrid has them; wider when large letters need it. */
 private const val LEGEND_NAME_WIDTH = 56
