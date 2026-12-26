@@ -10,8 +10,8 @@ import kotlin.math.abs
 /** One month of the chart; without ages when the server had no body age then. */
 data class AgeSlot(val date: String, val bodyAge: Double?, val calendarAge: Double?)
 
-/** The body age by month beside the calendar age, on one [scale]. */
-data class AgeChart(val slots: List<AgeSlot>, val scale: ChartScale)
+/** The body age by month beside the calendar age, on one [scale]. [marks] are the lowest and the highest age of the two. */
+data class AgeChart(val slots: List<AgeSlot>, val scale: ChartScale, val marks: List<Double>)
 
 /** From the month a year before the last one up to that last one. */
 private const val YEAR = 12L
@@ -30,18 +30,23 @@ fun ageChart(months: List<MonthAge>): AgeChart? {
         val age = shown[month]
         AgeSlot(age?.endDate ?: month.atEndOfMonth().toString(), age?.bodyAge, age?.calendarAge)
     }
-    val ages = slots.flatMap { listOf(it.bodyAge, it.calendarAge) }.map { ChartPoint("", "", it) }
-    return AgeChart(slots, checkNotNull(chartScale(ages, zeroBased = false)))
+    val ages = slots.flatMap { listOfNotNull(it.bodyAge, it.calendarAge) }
+    val scale = checkNotNull(chartScale(ages.map { ChartPoint("", "", it) }, zeroBased = false))
+    return AgeChart(slots, scale, listOf(ages.min(), ages.max()).distinct())
 }
 
 /** Bars never fill their half for less than this many years. */
 private const val LEAST_YEARS = 1.0
 
 /**
- * How much of its half each factor's bar fills, 0 to 1: one scale for all of them, so twice the
- * years is twice as long, and the largest fills its half.
+ * Where each factor's bar starts and ends, 0 to 1 of its track: from the middle to the left for
+ * fewer years, to the right for more. One scale for all of them, so twice the years is twice as
+ * long, and the largest fills its half.
  */
-fun barShares(factors: List<Factor>): List<Float> {
+fun yearBars(factors: List<Factor>): List<ClosedFloatingPointRange<Float>> {
     val most = maxOf(LEAST_YEARS, factors.maxOfOrNull { abs(it.years) } ?: 0.0)
-    return factors.map { (abs(it.years) / most).toFloat() }
+    return factors.map {
+        val end = (0.5 + it.years / most / 2).toFloat()
+        minOf(0.5f, end)..maxOf(0.5f, end)
+    }
 }

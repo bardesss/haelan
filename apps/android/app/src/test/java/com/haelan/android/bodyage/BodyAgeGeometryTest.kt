@@ -1,6 +1,5 @@
 package com.haelan.android.bodyage
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -28,6 +27,7 @@ class BodyAgeGeometryTest {
         // Ages of 38.9 to 42.1 beside calendar ages up to 42.4.
         for (slot in chart.slots) for (age in listOfNotNull(slot.bodyAge, slot.calendarAge)) assertTrue("$age", chart.scale.at(age) in 0f..1f)
         assertTrue(chart.scale.max > 42.4)
+        assertEquals("the lowest body age and the highest calendar age", listOf(38.9, 42.4), chart.marks)
     }
 
     @Test
@@ -40,10 +40,10 @@ class BodyAgeGeometryTest {
     }
 
     @Test
-    fun `the bars share one scale, and the largest fills its half`() {
-        fun shares(vararg years: Double) = barShares(years.map { Factor(FactorKey.STRENGTH, 1.0, it) }).toFloatArray()
-        assertArrayEquals(floatArrayOf(1f, 0.5f, 0.25f, 0f), shares(-2.4, 1.2, -0.6, 0.0), 0.001f)
-        assertArrayEquals("a tenth of a year stays small", floatArrayOf(0.1f), shares(0.1), 0.001f)
-        assertEquals(0, shares().size)
+    fun `fewer years go left and more go right, on one scale, and the largest fills its half`() {
+        fun bars(vararg years: Double) = yearBars(years.map { Factor(FactorKey.STRENGTH, 1.0, it) })
+        assertEquals(listOf(0f..0.5f, 0.5f..0.75f, 0.375f..0.5f, 0.5f..0.5f), bars(-2.4, 1.2, -0.6, 0.0))
+        assertEquals("a tenth of a year stays small", 0.55f, bars(0.1).single().endInclusive, 0.001f)
+        assertEquals(0, bars().size)
     }
 }

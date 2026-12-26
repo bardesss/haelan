@@ -2,6 +2,7 @@ package com.haelan.android.bodyage
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +34,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,11 +52,15 @@ import com.haelan.android.ui.rememberPartText
 /** From this letter size on, what the dashes are stands under the months, and a bar under its factor. */
 private const val UNDER_FROM = 1.3f
 
+/** In less room than this a bar stands under its factor at any letter size, or a long name would break. */
+private val NARROW = 280.dp
+
 private fun DrawScope.dashes() = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
 
 /**
  * A year of body ages by month as a line, with the calendar age dashed through it. The last month
- * stands out: it is the age above the chart. [title] is what a screen reader hears first.
+ * stands out: it is the age above the chart. The lowest and the highest age stand beside it, since
+ * the chart does not start at nothing. [title] is what a screen reader hears first.
  */
 @Composable
 internal fun AgeLines(chart: AgeChart, title: String, words: BodyAgeWords) {
@@ -66,8 +73,17 @@ internal fun AgeLines(chart: AgeChart, title: String, words: BodyAgeWords) {
         val calendar = chart.slots.last().calendarAge?.let { ", ${words.calendarAge} ${words.age(it)}" }.orEmpty()
         text.chart.spoken(ChartData(title, "body_age", "years", 1, points, average = null, zeroBased = false), months = true) + calendar
     }
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodySmall.copy(color = faint)
+    val marks = chart.marks.map { it to measurer.measure(words.age(it).toString(), style) }
     Canvas(Modifier.fillMaxWidth().height(120.dp).clearAndSetSemantics { contentDescription = spoken }) {
-        fun at(index: Int, age: Double) = Offset(columnMiddle(index, points.size, size.width), size.height * (1 - chart.scale.at(age)))
+        val left = marks.maxOf { it.second.size.width } + 4.dp.toPx()
+        fun height(age: Double) = size.height * (1 - chart.scale.at(age))
+        fun at(index: Int, age: Double) = Offset(left + columnMiddle(index, points.size, size.width - left), height(age))
+        marks.forEach { (age, number) ->
+            val tall = number.size.height.toFloat()
+            drawText(number, topLeft = Offset(0f, (height(age) - tall / 2).coerceIn(0f, maxOf(0f, size.height - tall))))
+        }
         fun path(places: List<Offset>) = Path().apply {
             places.forEachIndexed { step, place -> if (step == 0) moveTo(place.x, place.y) else lineTo(place.x, place.y) }
         }
@@ -116,7 +132,7 @@ private fun DashedIs(name: String) {
 /** What moves the body age: every factor that counts, in the order it is given, with its years as a bar around zero. */
 @Composable
 internal fun Factors(factors: List<Factor>, words: BodyAgeWords) {
-    val shares = remember(factors) { barShares(factors) }
+    val bars = remember(factors) { yearBars(factors) }
     PartCard {
         Row(Modifier.fillMaxWidth().padding(bottom = dimensionResource(R.dimen.space_2)), Arrangement.spacedBy(dimensionResource(R.dimen.space_3))) {
             Text(words.factors, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
@@ -126,29 +142,34 @@ internal fun Factors(factors: List<Factor>, words: BodyAgeWords) {
                 style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted),
             )
         }
-        factors.forEachIndexed { index, factor ->
-            HorizontalDivider(color = colorResource(R.color.border_subtle))
-            FactorRow(factor, shares[index], words)
+        BoxWithConstraints {
+            val under = LocalDensity.current.fontScale >= UNDER_FROM || maxWidth < NARROW
+            Column {
+                factors.forEachIndexed { index, factor ->
+                    HorizontalDivider(color = colorResource(R.color.border_subtle))
+                    FactorRow(factor, bars[index], under, words)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun FactorRow(factor: Factor, share: Float, words: BodyAgeWords) {
+private fun FactorRow(factor: Factor, bar: ClosedFloatingPointRange<Float>, under: Boolean, words: BodyAgeWords) {
     val gap = dimensionResource(R.dimen.space_3)
     val row = Modifier.fillMaxWidth().padding(vertical = dimensionResource(R.dimen.space_2)).semantics(mergeDescendants = true) {}
-    if (LocalDensity.current.fontScale >= UNDER_FROM) {
+    if (under) {
         Column(row, Arrangement.spacedBy(dimensionResource(R.dimen.space_2))) {
             Named(factor, words)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-                YearsBar(factor, share, words, Modifier.weight(1f))
+                YearsBar(factor, bar, words, Modifier.weight(1f))
                 Years(factor, words)
             }
         }
     } else {
         Row(row, Arrangement.spacedBy(gap), Alignment.CenterVertically) {
             Named(factor, words, Modifier.weight(1f))
-            YearsBar(factor, share, words, Modifier.width(80.dp))
+            YearsBar(factor, bar, words, Modifier.width(80.dp))
             Years(factor, words)
         }
     }
@@ -178,7 +199,7 @@ private fun Years(factor: Factor, words: BodyAgeWords) {
 
 /** Fewer years to the left of the middle, more to the right. The number beside it says the same. */
 @Composable
-private fun YearsBar(factor: Factor, share: Float, words: BodyAgeWords, modifier: Modifier) {
+private fun YearsBar(factor: Factor, bar: ClosedFloatingPointRange<Float>, words: BodyAgeWords, modifier: Modifier) {
     val track = colorResource(R.color.surface_inset)
     val middle = colorResource(R.color.text_faint)
     val fill = judgedColor(words.years(factor).judged)
@@ -188,8 +209,8 @@ private fun YearsBar(factor: Factor, share: Float, words: BodyAgeWords, modifier
         val round = CornerRadius(thick / 2)
         val centre = size.width / 2
         drawRoundRect(track, Offset(0f, top), Size(size.width, thick), round)
-        val long = centre * share
-        if (long > 0) drawRoundRect(fill, Offset(if (factor.years < 0) centre - long else centre, top), Size(long, thick), round)
+        val long = size.width * (bar.endInclusive - bar.start)
+        if (long > 0) drawRoundRect(fill, Offset(size.width * bar.start, top), Size(long, thick), round)
         drawLine(middle, Offset(centre, 0f), Offset(centre, size.height), 1.5.dp.toPx())
     }
 }
