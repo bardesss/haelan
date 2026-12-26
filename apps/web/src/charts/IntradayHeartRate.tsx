@@ -488,11 +488,11 @@ export function IntradayHeartRate({
         return [
           { name: `${label} min`, type: 'line' as const,
             data: ownPoints.map((p) => [x(p.utcMs), p.min]),
-            showSymbol: false, connectNulls: false, lineStyle: { opacity: 0 },
+            symbol: 'none' as const, connectNulls: false, lineStyle: { opacity: 0 },
             stack: `range-${sourceId}`, areaStyle: { opacity: 0 } },
           { name: `${label} range`, type: 'line' as const,
             data: ownPoints.map((p) => [x(p.utcMs), p.max !== null && p.min !== null ? p.max - p.min : null]),
-            showSymbol: false, connectNulls: false, lineStyle: { opacity: 0 },
+            symbol: 'none' as const, connectNulls: false, lineStyle: { opacity: 0 },
             // Compact draws the line alone: the band stays in the series (the lookups above count
             // three per source) but paints nothing, and its min and max stay in the table.
             stack: `range-${sourceId}`, areaStyle: { color: tokens.stageLight, opacity: compact ? 0 : OPACITY.rangeBand } },

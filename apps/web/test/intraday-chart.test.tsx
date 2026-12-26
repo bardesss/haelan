@@ -357,6 +357,9 @@ describe('source names in the intraday heart rate chart', () => {
       const colours = (two.series as { lineStyle: { color?: string }, itemStyle?: { color: string } }[])
         .flatMap((s) => (s.lineStyle.color === undefined ? [] : [[s.lineStyle.color, s.itemStyle?.color]]))
       expect(colours).toEqual([['#111111', '#111111'], ['#222222', '#222222']])
+      // The edges of a range have no dot at the pointer.
+      expect((two.series as { symbol?: string }[]).slice(0, 6).map((s) => s.symbol))
+        .toEqual(['none', 'none', undefined, 'none', 'none', undefined])
       const text = (option: EChartsOption, seriesIndex: number) =>
         (option.tooltip as { formatter: (p: unknown) => string }).formatter([{ seriesIndex, dataIndex: 0 }])
       expect(text(two, 5)).toMatch(/^<span [^>]*aria-hidden="true"[^>]*background:#222222[^>]*><\/span>/)

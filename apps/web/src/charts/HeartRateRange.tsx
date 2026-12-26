@@ -128,14 +128,14 @@ export function HeartRateRange({ days, baseline, annotations, excluded, label, t
         // invisible base so 'range' draws its area at the right height. Dropped together with
         // 'range' when the band is off, so no invisible series is left stacking under nothing.
         ...(showBand ? [
-          { name: 'min', type: 'line' as const, data: days.map((d) => d.hrMin), showSymbol: false, connectNulls: false,
+          { name: 'min', type: 'line' as const, data: days.map((d) => d.hrMin), symbol: 'none' as const, connectNulls: false,
             lineStyle: { opacity: 0 }, stack: 'range', areaStyle: { opacity: 0 } },
           { name: 'range', type: 'line' as const, data: days.map((d) => (d.hrMax !== null && d.hrMin !== null ? d.hrMax - d.hrMin : null)),
-            showSymbol: false, connectNulls: false, lineStyle: { opacity: 0 }, stack: 'range',
+            symbol: 'none' as const, connectNulls: false, lineStyle: { opacity: 0 }, stack: 'range',
             areaStyle: { color: tokens.stageLight, opacity: OPACITY.rangeBand } },
         ] : []),
         { name: 'mean', type: 'line' as const, data: days.map((d) => d.hrMean), showSymbol: false, connectNulls: false,
-          lineStyle: { width: STROKE.series, color: tokens.series },
+          itemStyle: { color: tokens.series }, lineStyle: { width: STROKE.series, color: tokens.series },
           ...(baseline && { markArea: { silent: true, itemStyle: { color: tokens.band, opacity: OPACITY.baselineBand },
             data: [[{ yAxis: baseline.low }, { yAxis: baseline.high }]] } }),
           markPoint: { symbolSize: SYMBOL.excluded, itemStyle: { color: tokens.excluded },
