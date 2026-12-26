@@ -15,7 +15,7 @@ import { ApiError } from './api/client.js'
 import { useDataTypes, useRefreshDataTypesOnPageChange } from './data/useDataTypes.js'
 import { signOutAndResetSession } from './auth/signOutRequest.js'
 import { queryKeys } from './api/queryKeys.js'
-import { ROUTES } from './routes.js'
+import { MOVED, ROUTES } from './routes.js'
 import { ErrorBoundary } from './components/ErrorBoundary.js'
 import { Shortcuts } from './components/Shortcuts.js'
 
@@ -29,7 +29,10 @@ export function Shell() {
   const inAndroidApp = isInAndroidApp()
   const session = useSession()
   const queryClient = useQueryClient()
-  const active = ROUTES.find((r) => matchRoute(r.path, route)) ?? ROUTES[0]!
+  // Looked up under the new address straight away, so the dashboard never flashes in between; the
+  // address itself follows in the effect below.
+  const moved = Object.entries(MOVED).find(([from]) => matchRoute(from, route))?.[1] ?? null
+  const active = ROUTES.find((r) => matchRoute(r.path, moved ?? route)) ?? ROUTES[0]!
 
   // The pages this person has nothing to see on, which the menu leaves out (pagesWithoutData has the
   // rule, also for an answer still loading or failed). Read here rather than inside Sidebar because
@@ -72,6 +75,11 @@ export function Shell() {
     // bounce them into the wizard before the join screen below ever got a chance to render.
     if (setupIncomplete && inviteToken === null) navigate('/setup/account')
   }, [setupIncomplete, inviteToken])
+
+  // Replaced rather than pushed, or Back would land on the old address and be sent on again.
+  useEffect(() => {
+    if (moved !== null) navigate(moved, { replace: true })
+  }, [moved])
 
   // Ahead of every other branch, including the isPending guard below: the join screen depends on
   // the token in the URL, never on the session, so there is no reason to wait for the session

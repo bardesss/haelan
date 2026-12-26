@@ -38,11 +38,14 @@ let restoreFetch: (() => void) | null = null
 let server: GlanceLog = glanceLog()
 let nextId = 1
 const eventKinds = new Map<string, string>()
+/** What GET /events answers: the day's events themselves, for the list under the chips. */
+let stored: unknown[] = []
 
 /** A small stand-in for the five routes the panel calls. */
 function fakeServer(req: Req): Response {
   const path = req.url.replace('/api/v1/p/p1', '')
   if (req.method === 'GET' && path.startsWith('/quick-log/day/')) return json(server)
+  if (req.method === 'GET' && path.startsWith('/events?')) return json({ items: stored })
   if (req.method === 'POST' && path === '/quick-log') {
     const { kind, day } = req.body as { kind: string, day: string }
     const id = `e${nextId++}`
@@ -79,6 +82,7 @@ beforeEach(() => {
   handler = fakeServer
   nextId = 1
   eventKinds.clear()
+  stored = []
   const original = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req: Req = {
@@ -276,6 +280,18 @@ describe('LogPanel chips', () => {
   it('says "that day" on a past day', () => {
     render({ day: OLDER, initial: glanceLog({ counts: { alcohol: 3 } }) })
     expect(chip('Alcohol').getAttribute('aria-label')).toBe('Alcohol, 3 that day')
+  })
+})
+
+describe('LogPanel events', () => {
+  // The form is one component, so the panel behind the dashboard's Log button lists them too;
+  // day-events.test.tsx has the list's own cases.
+  it('shows the same list in the dashboard\'s Log panel', async () => {
+    stored = [{ id: 'e9', kind: 'caffeine', localDate: TODAY, startedAtMs: Date.parse(`${TODAY}T06:10:00Z`), startedAtOffsetMinutes: 120,
+      endedAtMs: null, endedAtOffsetMinutes: null, value: null, note: null }]
+    render({ initial: glanceLog({ counts: { caffeine: 1 } }) })
+    await settle()
+    expect([...container!.querySelectorAll('.log-event')].map((li) => li.textContent)).toEqual(['08:10 Caffeine'])
   })
 })
 

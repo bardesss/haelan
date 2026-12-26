@@ -43,7 +43,7 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M12 8.4V5.2M12 5.2c2 0 3.1-1 3.1-2.2" />
     </>
   ),
-  notes: (
+  logbook: (
     <>
       <rect x="5" y="3.2" width="14" height="17.6" rx="2.2" />
       <path d="M9 8.4h6M9 12h6M9 15.6h4" />
@@ -75,6 +75,12 @@ const PATHS: Record<string, React.ReactNode> = {
   chevronLeft: <path d="M14.5 5.5 8 12l6.5 6.5" />,
   chevronRight: <path d="M9.5 5.5 16 12l-6.5 6.5" />,
   chevronDown: <path d="M5.5 9.5 12 16l6.5-6.5" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="m20 20-4.7-4.7" />
+    </>
+  ),
   calendar: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2.2" />

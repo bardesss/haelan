@@ -1,6 +1,7 @@
 import { ApiError } from '../api/apiError.js'
 import { canonicalUrl } from './canonicalUrl.js'
-import { applyOverlay, createOverlay, writeThrough } from './overlay.js'
+import { answerLogbook, withLog } from './logbook.js'
+import { DEMO_TODAY, applyOverlay, createOverlay, writeThrough } from './overlay.js'
 import { detectDemoLang } from './lang.js'
 
 /**
@@ -92,6 +93,14 @@ export function createDemoTransport(loadJson: LoadJson): DemoTransport {
     return applyOverlay(path, captured, overlay) as T
   }
 
+  /** A day's dashboard, whoever's logbook asks: the manifest names each one it holds. */
+  function answered(path: string, files: Record<string, string>): Promise<unknown> | null {
+    const person = path.split('/').slice(0, 5).join('/')
+    return answerLogbook(path, {
+      today: DEMO_TODAY, read: readCaptured, hasGlance: (day) => files[canonicalUrl(`${person}/glance?day=${day}`)] !== undefined,
+    })
+  }
+
   async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
     // The recorder only ever captured GETs (a sweep of pages, not of writes), so a write has no
     // manifest entry to answer from and goes to the overlay instead - the one thing in this
@@ -114,7 +123,9 @@ export function createDemoTransport(loadJson: LoadJson): DemoTransport {
         throw error
       }
     }
-    return readCaptured<T>(path)
+    const worked = answered(path, await loadManifest())
+    if (worked !== null) return await worked as T
+    return await withLog(path, await readCaptured(path), { today: DEMO_TODAY, read: readCaptured }) as T
   }
 
   function apiGet<T>(path: string): Promise<T> {

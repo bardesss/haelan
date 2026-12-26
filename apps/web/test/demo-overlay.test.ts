@@ -716,6 +716,13 @@ describe('intraday', () => {
 })
 
 describe('events', () => {
+  it('writes the year of a mistyped date in four digits, as core does, so dates still compare as text', () => {
+    const overlay = createOverlay()
+    writeThrough('POST', `/api/v1/p/${PERSON}/events`, { kind: 'travel', startedAtMs: Date.parse('0202-09-04T10:00:00Z') }, overlay)
+    const { items } = applyOverlay(`/api/v1/p/${PERSON}/events?from=0202-09-04&to=0202-09-04`, { items: [] }, overlay) as { items: { localDate: string }[] }
+    expect(items.map((item) => item.localDate)).toEqual(['0202-09-04'])
+  })
+
   const eventsUrl = `/api/v1/p/${PERSON}/events?from=2026-09-01&to=2026-09-07`
 
   it('reads back an added event on the day it falls, and drops it once removed', () => {
@@ -907,56 +914,18 @@ describe('notes upsert semantics', () => {
 
 describe('quick logging', () => {
   // The demo clock's own day (DEMO_CLOCK_MS, midday on 2026-09-06 in Amsterdam) and the day before.
+  // What a day's log then says is demo-client.test.ts's, since the client works that out from the lists.
   const TODAY = '2026-09-06'
   const YESTERDAY = '2026-09-05'
-  const log = (counts: Record<string, number> = {}) => ({
-    presets: ['illness', 'travel', 'alcohol', 'medication', 'injury', 'caffeine'], mood: null, counts, note: null, today: TODAY,
-  })
-  const glance = (today: string) => ({ today, finished: false, log: log({ caffeine: 1 }) })
-  const glanceUrl = `/api/v1/p/${PERSON}/glance`
-  const dayUrl = (day: string) => `/api/v1/p/${PERSON}/quick-log/day/${day}`
 
-  it("counts a tap on today's captured glance, over what the capture already counted", () => {
+  it("files a past day's tap at 21:00 local on that day, and today's at the demo's own time", () => {
     const overlay = createOverlay()
-    const event = writeThrough('POST', `/api/v1/p/${PERSON}/quick-log`, { kind: 'caffeine', day: TODAY }, overlay) as {
-      id: string, localDate: string, startedAtMs: number, endedAtMs: null,
-    }
-    expect(event).toMatchObject({ localDate: TODAY, endedAtMs: null })
-    const composed = applyOverlay(glanceUrl, glance(TODAY), overlay) as { log: { counts: Record<string, number> } }
-    expect(composed.log.counts).toEqual({ caffeine: 2 })
-
-    // Undo deletes it through the events route, and the count falls back.
-    writeThrough('DELETE', `/api/v1/p/${PERSON}/events/${event.id}`, undefined, overlay)
-    expect((applyOverlay(glanceUrl, glance(TODAY), overlay) as { log: { counts: Record<string, number> } }).log.counts)
-      .toEqual({ caffeine: 1 })
-  })
-
-  it("files a past day's tap at 21:00 local on that day, and counts it on that day's glance and day log", () => {
-    const overlay = createOverlay()
-    const event = writeThrough('POST', `/api/v1/p/${PERSON}/quick-log`, { kind: 'alcohol', day: YESTERDAY }, overlay) as {
-      startedAtMs: number, startedAtOffsetMinutes: number, localDate: string,
-    }
-    // 21:00 CEST is 19:00 UTC.
-    expect(new Date(event.startedAtMs).toISOString()).toBe('2026-09-05T19:00:00.000Z')
-    expect(event.startedAtOffsetMinutes).toBe(120)
-    expect(event.localDate).toBe(YESTERDAY)
-    const pastGlance = applyOverlay(`${glanceUrl}?day=${YESTERDAY}`, glance(YESTERDAY), overlay) as { log: { counts: Record<string, number> } }
-    expect(pastGlance.log.counts).toEqual({ caffeine: 1, alcohol: 1 })
-    // A composed past day's log keeps the capture's real today, which the Log button reads.
-    expect((pastGlance.log as unknown as { today: string }).today).toBe(TODAY)
-    expect((applyOverlay(dayUrl(YESTERDAY), log(), overlay) as { counts: Record<string, number> }).counts).toEqual({ alcohol: 1 })
-    // Not on today's.
-    expect(applyOverlay(dayUrl(TODAY), log(), overlay)).toEqual(log())
-  })
-
-  it('trims a tapped kind and counts it under the chip whose name matches ignoring case, as core does', () => {
-    const overlay = createOverlay()
-    writeThrough('PUT', `/api/v1/p/${PERSON}/quick-log/presets`, { kinds: ['Sauna'] }, overlay)
-    const event = writeThrough('POST', `/api/v1/p/${PERSON}/quick-log`, { kind: ' sauna ', day: TODAY }, overlay) as { kind: string }
-    expect(event.kind).toBe('sauna')
-    writeThrough('POST', `/api/v1/p/${PERSON}/quick-log`, { kind: 'Cold plunge', day: TODAY }, overlay)
-    expect((applyOverlay(dayUrl(TODAY), log(), overlay) as { counts: Record<string, number> }).counts)
-      .toEqual({ Sauna: 1, 'Cold plunge': 1 })
+    const tap = (day: string) => writeThrough('POST', `/api/v1/p/${PERSON}/quick-log`, { kind: ' alcohol ', day }, overlay)
+    // 21:00 CEST is 19:00 UTC. The kind is trimmed, as the route trims it.
+    expect(tap(YESTERDAY)).toMatchObject({
+      kind: 'alcohol', localDate: YESTERDAY, startedAtMs: Date.parse('2026-09-05T19:00:00Z'), startedAtOffsetMinutes: 120, endedAtMs: null,
+    })
+    expect(tap(TODAY)).toMatchObject({ localDate: TODAY })
   })
 
   it('refuses a day after today, as the route does', () => {
@@ -964,38 +933,23 @@ describe('quick logging', () => {
       .toThrow('2026-09-07 is after today')
   })
 
-  it('sets a mood on the day it names, and clearing it answers null over a captured one', () => {
+  it('puts a mood in the list of moods, over a captured one, and takes a cleared one out', () => {
     const overlay = createOverlay()
+    const url = `/api/v1/p/${PERSON}/moods?from=2026-09-01&to=2026-09-06`
+    const captured = { items: [{ localDate: YESTERDAY, score: 2, updatedAtMs: 1 }, { localDate: '2026-09-04', score: 5, updatedAtMs: 1 }] }
+    expect(applyOverlay(url, captured, overlay)).toBe(captured)
     writeThrough('PUT', `/api/v1/p/${PERSON}/moods/${TODAY}`, { score: 4 }, overlay)
-    expect((applyOverlay(glanceUrl, glance(TODAY), overlay) as { log: { mood: number | null } }).log.mood).toBe(4)
-    expect((applyOverlay(dayUrl(YESTERDAY), { ...log(), mood: 2 }, overlay) as { mood: number | null }).mood).toBe(2)
-    writeThrough('DELETE', `/api/v1/p/${PERSON}/moods/${YESTERDAY}`, undefined, overlay)
-    expect((applyOverlay(dayUrl(YESTERDAY), { ...log(), mood: 2 }, overlay) as { mood: number | null }).mood).toBeNull()
+    writeThrough('PUT', `/api/v1/p/${PERSON}/moods/${YESTERDAY}`, { score: 3 }, overlay)
+    writeThrough('PUT', `/api/v1/p/${PERSON}/moods/2026-08-01`, { score: 1 }, overlay)
+    writeThrough('DELETE', `/api/v1/p/${PERSON}/moods/2026-09-04`, undefined, overlay)
+    const { items } = applyOverlay(url, captured, overlay) as { items: { localDate: string, score: number }[] }
+    expect(items.map(({ localDate, score }) => [localDate, score])).toEqual([[TODAY, 4], [YESTERDAY, 3]])
   })
 
-  it('carries the saved chips into every day log, the glance and the presets read', () => {
+  it('answers the saved chips, trimmed', () => {
     const overlay = createOverlay()
-    const saved = writeThrough('PUT', `/api/v1/p/${PERSON}/quick-log/presets`, { kinds: ['caffeine', ' sauna '] }, overlay)
-    expect(saved).toEqual({ kinds: ['caffeine', 'sauna'] })
+    expect(writeThrough('PUT', `/api/v1/p/${PERSON}/quick-log/presets`, { kinds: ['caffeine', ' sauna '] }, overlay))
+      .toEqual({ kinds: ['caffeine', 'sauna'] })
     expect(applyOverlay(`/api/v1/p/${PERSON}/quick-log/presets`, { kinds: ['illness'] }, overlay)).toEqual({ kinds: ['caffeine', 'sauna'] })
-    expect((applyOverlay(dayUrl(YESTERDAY), log(), overlay) as { presets: string[] }).presets).toEqual(['caffeine', 'sauna'])
-    expect((applyOverlay(glanceUrl, glance(TODAY), overlay) as { log: { presets: string[] } }).log.presets).toEqual(['caffeine', 'sauna'])
-  })
-
-  it("puts the day's note written through the notes route into its log", () => {
-    const overlay = createOverlay()
-    writeThrough('PUT', `/api/v1/p/${PERSON}/notes/${TODAY}`, { body: 'Late dinner.' }, overlay)
-    expect((applyOverlay(glanceUrl, glance(TODAY), overlay) as { log: { note: string | null } }).log.note).toBe('Late dinner.')
-    writeThrough('DELETE', `/api/v1/p/${PERSON}/notes/${YESTERDAY}`, undefined, overlay)
-    expect((applyOverlay(dayUrl(YESTERDAY), { ...log(), note: 'captured' }, overlay) as { note: string | null }).note).toBeNull()
-  })
-
-  it('answers the captured body itself while nothing is written, and leaves a glance with no log alone', () => {
-    const overlay = createOverlay()
-    const body = glance(TODAY)
-    expect(applyOverlay(glanceUrl, body, overlay)).toBe(body)
-    writeThrough('PUT', `/api/v1/p/${PERSON}/moods/${TODAY}`, { score: 4 }, overlay)
-    const off = { today: TODAY, finished: false }
-    expect(applyOverlay(glanceUrl, off, overlay)).toBe(off)
   })
 })

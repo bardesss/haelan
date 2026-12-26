@@ -5,7 +5,7 @@ import { Icon } from '../icons.js'
 import { SEED_KINDS, kindLabel as sharedKindLabel } from '../../data/eventKinds.js'
 import { MAX_PRESET_LENGTH, MAX_PRESETS, validatePresets } from '@haelan/core/event-kinds'
 import { useSavePresets } from '../../data/useQuickLog.js'
-import { failureText } from './LogPanel.js'
+import { failureText } from './failureText.js'
 
 /** `list` with `kind` moved to `index`, or null when that is no move at all. */
 function reorder(list: string[], kind: string, index: number): string[] | null {

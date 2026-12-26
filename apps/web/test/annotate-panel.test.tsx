@@ -310,7 +310,7 @@ describe('the event kind field', () => {
 
   // The person's own chips (M9c), offered ahead of the seed set once GET /quick-log/presets has
   // answered: 'yoga' is not in SEED_KINDS, so it is labelled with itself, while 'alcohol' is,
-  // so it keeps its translated label (the same rule NotesList.tsx's own kindLabel applies).
+  // so it keeps its translated label (the same rule the Logbook's kindLabel applies).
   it('offers the person\'s own presets once they have loaded, labelling only the seed ones', async () => {
     const original = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL) => {

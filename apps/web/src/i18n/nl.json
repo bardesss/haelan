@@ -156,7 +156,7 @@
       "health": "Gezondheid",
       "weight": "Gewicht",
       "nutrition": "Voeding",
-      "notes": "Notities",
+      "logbook": "Logboek",
       "account": "Account",
       "settings": "Instellingen",
       "records": "Records",
@@ -1824,7 +1824,8 @@
       "3": "Gaat wel",
       "4": "Goed",
       "5": "Top",
-      "label": "Hoe voel je je?"
+      "label": "Hoe voel je je?",
+      "labelPast": "Hoe voelde je je?"
     },
     "chips": {
       "label": "Wat speelde er?",
@@ -1842,13 +1843,22 @@
       "full": "Hoogstens 16 knoppen",
       "duplicate": "{{kind}} is al een knop"
     },
+    "events": {
+      "remove": "{{kind}} verwijderen, {{time}}",
+      "until": "tot {{date}} {{time}}",
+      "untilTime": "tot {{time}}",
+      "failed": "Laden van wat je logde is niet gelukt.",
+      "retry": "Opnieuw proberen"
+    },
     "undo": {
       "today": "{{kind}} gelogd",
       "day": "{{kind}} gelogd voor {{day}}",
+      "removed": "{{kind}} verwijderd",
       "action": "Ongedaan maken"
     },
     "note": {
       "label": "Notitie",
+      "saved": "Opgeslagen",
       "placeholder": "Iets om te onthouden over deze dag…"
     }
   },
@@ -1974,34 +1984,57 @@
       }
     }
   },
-  "notes": {
-    "title": "Notities",
-    "list": {
-      "title": "Notities en gebeurtenissen"
+  "logbook": {
+    "title": "Logboek",
+    "line_one": "{{range}} · {{count}} dag gelogd",
+    "line_other": "{{range}} · {{count}} dagen gelogd",
+    "days": {
+      "label": "Dag om voor te loggen",
+      "today": "Vandaag",
+      "yesterday": "Gisteren",
+      "earlier": "Eerder",
+      "pick": "Kies een eerdere dag",
+      "mood": "{{day}}, {{mood}}",
+      "noMood": "{{day}}, geen stemming"
     },
-    "flaggedDays": {
-      "label": "Gemarkeerde dagen",
-      "emptyTitle": "Geen gemarkeerde dagen in deze periode.",
-      "emptyDetail": "Er zijn geen gebeurtenissen vastgelegd voor deze periode. Klik op een grafiek om er een toe te voegen.",
-      "basis_one": "{{count}} dag gemarkeerd in deze periode",
-      "basis_other": "{{count}} dagen gemarkeerd in deze periode"
+    "weeks": {
+      "title": "De laatste 4 weken",
+      "mood": "Je voelde je het vaakst **{{mood}}**, op {{days}} van {{of}} dagen.",
+      "logged": "Je logde op **{{now}} van {{of}} dagen**.",
+      "loggedBefore": "Je logde op **{{now}} van {{of}} dagen**, in de 4 weken ervoor op {{before}}.",
+      "loggedSince_one": "Je logde op **{{now}} van {{count}} dag** sinds {{date}}.",
+      "loggedSince_other": "Je logde op **{{now}} van {{count}} dagen** sinds {{date}}.",
+      "felt": "Hoe je je voelde",
+      "what": "Wat je logde",
+      "noMood": "geen stemming",
+      "nothing": "niets gelogd",
+      "day": "{{day}}: {{what}}",
+      "times_one": "{{count}} keer",
+      "times_other": "{{count}} keer",
+      "beforeThat": "{{before}} daarvoor",
+      "beforeShort": "{{before}} daarvoor",
+      "since": "sinds {{date}}",
+      "legend": {
+        "column": "elke kolom is een dag",
+        "big": "grote stip = vaker dan één keer",
+        "before": "daarvoor = de 4 weken ervoor"
+      },
+      "tap": "tik op een dag om die te openen",
+      "quiet": "Niets gelogd in de laatste 4 weken.",
+      "emptyTitle": "Nog niets gelogd",
+      "emptyDetail": "Tik hierboven op een gezichtje om te beginnen. Vanaf dan zie je hier per dag hoe je je voelde en wat je logde."
     },
-    "empty": {
-      "title": "Nog geen notities of gebeurtenissen",
-      "detail": "Voor deze periode is niets geschreven."
-    },
-    "columns": {
-      "date": "Datum",
-      "kind": "Soort",
-      "text": "Tekst",
-      "value": "Waarde",
-      "remove": "Verwijderen"
-    },
-    "remove": "Verwijderen",
-    "removing": "Bezig met verwijderen",
-    "removeAria": "Verwijder {{kind}}, {{date}}",
-    "removeNoteAria": "Verwijder notitie, {{date}}",
-    "removeFailed": "Dat is niet verwijderd. Probeer het opnieuw."
+    "all": {
+      "title": "Alle dagen",
+      "search": "Zoek in je notities en gebeurtenissen",
+      "clear": "Zoekopdracht wissen",
+      "found_one": "{{count}} dag gevonden",
+      "found_other": "{{count}} dagen gevonden",
+      "none": "Niets gevonden voor “{{query}}”.",
+      "edit": "Bewerken",
+      "view": "Bekijk dag",
+      "older": "Toon oudere dagen"
+    }
   },
   "googlePermissions": {
     "title": "Toestemming van Google",

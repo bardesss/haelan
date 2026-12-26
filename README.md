@@ -66,7 +66,7 @@ mirror is the only place minute-level history stays available at that resolution
 
 ### 📊 Ten pages of it
 
-Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Notes: sleep with
+Dashboard, Records, Activity, Sleep, Recovery, Body age, Health, Weight, Nutrition and Logbook: sleep with
 stages and nap detection, resting heart rate and HRV, SpO2 with its daily range, steps,
 active minutes and every workout, with a page behind each night and each workout. There is also an
 intraday chart, and a weight page that says whether your weight is changing and calls no change good
@@ -645,12 +645,12 @@ documents for whoever is building, not part of what ships.
 
 ## Translations
 
-The app ships English and Dutch, both complete at 2326 keys. Locales are plain JSON
+The app ships English and Dutch, both complete at 2357 keys. Locales are plain JSON
 (`apps/web/src/i18n/en.json`, `apps/web/src/i18n/nl.json`), imported and registered in a
 `resources` map in `apps/web/src/i18n/index.tsx`; `fallbackLng` is `en`. The language is derived
 from the browser's `navigator.language` - there is no in-app language switch.
 
-Adding one is three steps: copy `en.json`, translate its 2326 keys, then import and register it
+Adding one is three steps: copy `en.json`, translate its 2357 keys, then import and register it
 beside `en` and `nl`. Translate all of them. i18next falls back per key rather than per file, so a
 half-finished locale does not show the fallback language throughout - it shows one screen carrying
 two languages at once, which is worse than shipping no locale at all.

@@ -24,7 +24,7 @@ vi.mock('../src/routes.js', async () => {
   const { createElement, useEffect } = await import('react')
   function Broken(): never { throw new Error('page threw') }
   function Counted() { useEffect(() => { mounts.count += 1 }, []); return 'counted page' }
-  return { ROUTES: [
+  return { MOVED: {}, ROUTES: [
     // A plain string, not JSX: see above.
     { path: '/', element: 'page still here' },
     { path: '/broken', element: createElement(Broken) },

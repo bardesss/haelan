@@ -106,10 +106,13 @@ export function nextDayOf(date: string): string {
  * A local date as a long date ("Wednesday, September 23"). Anchored at UTC midnight and read back in
  * UTC, the convention formatLocalDate uses, so no zone can move it onto a neighbouring day. The
  * page's date line and a finished day's title both read it, so the two cannot name a day differently.
+ * With `today`, a date from another year says its year, as formatShortDate's in format.ts does.
  */
-export function formatLongDate(localDate: string, language: string): string {
-  return new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-    .format(new Date(`${localDate}T00:00:00Z`))
+export function formatLongDate(localDate: string, language: string, today: string = localDate): string {
+  const otherYear = localDate.slice(0, 4) !== today.slice(0, 4)
+  return new Intl.DateTimeFormat(language, {
+    weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC', ...(otherYear ? { year: 'numeric' } : {}),
+  }).format(new Date(`${localDate}T00:00:00Z`))
 }
 
 /**

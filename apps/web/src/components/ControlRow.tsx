@@ -74,10 +74,8 @@ export function ControlRow({
   // list in the state layer (controls/source.ts), so the label here and the source the page is
   // querying under cannot drift apart: they are one value.
   const options = [ALL_SOURCES, ...sources]
-  // Notes hands this component `sources={[]}` on purpose (Notes.tsx's own doc comment: a note or
-  // an event is not read off a device the way a metric sample is), which used to still draw a
-  // select holding one option, "All sources", choosing between nothing. A picker of one choice is
-  // not a picker.
+  // A page can have no sources to choose between. A select holding one option, "All sources", would
+  // choose between nothing, and a picker of one choice is not a picker.
   const hasSourcePicker = sources.length > 0
 
   const period = periodLabel(controls.tab, controls.from, controls.to, i18n.language)

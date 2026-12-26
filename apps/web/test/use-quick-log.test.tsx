@@ -13,10 +13,12 @@ import { glanceKey } from '../src/data/useGlance.js'
 import type { GlanceLog } from '../src/data/useGlance.js'
 import { useGlance } from '../src/data/useGlance.js'
 import {
-  dayLogKey, useDayLog, useQuickLogTap, useSetMood, useSaveNote, useSavePresets,
+  dayLogKey, useDayLog, useQuickLogTap, useRestoreEvent, useSetMood, useSaveNote, useSavePresets, useUndoTap,
 } from '../src/data/useQuickLog.js'
 import { glanceBody, glanceLog } from './glanceFixture.js'
 import { atRest, flush } from './flush.js'
+import { useRemoveEvent } from '../src/data/useAnnotations.js'
+import type { StoredEvent } from '../src/data/useAnnotations.js'
 
 const PERSON: Session = {
   personId: 'p1', displayName: 'Test', username: 'test', isAdmin: false, timezone: 'Europe/Amsterdam', effectiveTimezone: 'Europe/Amsterdam', currentTimezone: null, followPhoneZone: true,
@@ -260,5 +262,41 @@ describe('useSavePresets', () => {
 
     const put = requests.find((r) => r.url.includes('presets'))
     expect(put).toMatchObject({ method: 'PUT', url: '/api/v1/p/p1/quick-log/presets', body: { kinds: ['a'] } })
+  })
+})
+
+describe('what a write refreshes', () => {
+  const EVENT: StoredEvent = {
+    id: 'e1', kind: 'alcohol', localDate: '2026-09-23', startedAtMs: 1, startedAtOffsetMinutes: 120,
+    endedAtMs: null, endedAtOffsetMinutes: null, value: null, note: null,
+  }
+  function Writes(): ReactNode {
+    const tap = useQuickLogTap()
+    const undo = useUndoTap()
+    const mood = useSetMood()
+    const note = useSaveNote()
+    const remove = useRemoveEvent()
+    const restore = useRestoreEvent()
+    const all: Record<string, () => void> = {
+      tap: () => tap.mutate({ kind: 'alcohol', day: '2026-09-23' }),
+      undo: () => undo.mutate({ eventId: 'e1' }),
+      mood: () => mood.mutate({ day: '2026-09-23', score: 4 }),
+      note: () => note.mutate({ day: '2026-09-23', body: 'x' }),
+      remove: () => remove.mutate({ eventId: 'e1' }),
+      restore: () => restore.mutate(EVENT),
+    }
+    return <>{Object.entries(all).map(([name, run]) => <button key={name} data-write={name} onClick={run}>{name}</button>)}</>
+  }
+
+  it.each(['tap', 'undo', 'mood', 'note', 'remove', 'restore'])('refreshes the logbook reads after each of the six writes: %s', async (name) => {
+    const { restore } = stubFetch()
+    const client = newClient()
+    const reads = ['logbook', 'logbook-overview'].map((resource) => [...queryKeys.resource('p1', resource), '2026-09-23'])
+    for (const key of reads) client.setQueryData(key, {})
+    mount(client, <Writes />)
+    click(container!.querySelector(`[data-write="${name}"]`)!)
+    await atRest(client)
+    restore()
+    expect(reads.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true])
   })
 })

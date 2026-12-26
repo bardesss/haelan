@@ -5,6 +5,7 @@ import { apiGet, apiSend, ApiError } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
 import { requirePersonId } from './useAnnotations.js'
+import type { IdResult, StoredEvent } from './useAnnotations.js'
 
 /** What a tap on a chip answers: enough to show the reader what just landed and, for undo, which
  *  row to remove. Narrower than the route's own StoredEvent (useAnnotations.ts) - the caffeine
@@ -36,14 +37,15 @@ export interface SaveNoteInput {
 }
 
 /**
- * The five resources a quick-log write can change. `'glance'` is here because the dashboard's own
- * `log` rides on it (M9c); `'notes'` and `'events'` because the Notes page lists both and a tap or
- * a mood is one of each; `'quick-log-day'` and `'quick-log-presets'` are this file's own reads.
+ * The resources a quick-log write can change. `'glance'` is here because the dashboard's own
+ * `log` rides on it (M9c); `'notes'` and `'events'` because a day's list of events, its note and the charts' marks read them;
+ * `'logbook'` and `'logbook-overview'` are the Logbook page's own two reads;
+ * `'quick-log-day'` and `'quick-log-presets'` are this file's own reads.
  * Named by value rather than derived from the query keys below, the same choice useAnnotations.ts
  * makes for its own invalidateResource: five call sites naming a resource each would be five
  * chances for one to drift, so every mutation here calls the one function instead.
  */
-const LOG_RESOURCES = new Set(['glance', 'quick-log-day', 'quick-log-presets', 'notes', 'events'])
+const LOG_RESOURCES = new Set(['glance', 'quick-log-day', 'quick-log-presets', 'notes', 'events', 'logbook', 'logbook-overview'])
 
 /** Invalidates every cached read a quick-log write can change, for this person alone. Its own
  *  function rather than useAnnotations.ts's private invalidateResource, which matches one resource
@@ -76,6 +78,8 @@ export function useDayLog(localDate: string, initial?: GlanceLog): UseQueryResul
     queryKey: dayLogKey(personId ?? '', localDate),
     enabled: personId !== undefined,
     queryFn: () => apiGet<GlanceLog>(`/api/v1/p/${personId!}/quick-log/day/${localDate}`),
+    // Sharing copies `counts` key by key onto a plain object, which loses a chip called __proto__.
+    structuralSharing: false,
     ...(initial === undefined ? {} : { initialData: initial }),
   })
 }
@@ -108,6 +112,20 @@ export function useUndoTap(): UseMutationResult<void, ApiError, UndoTapInput> {
       const id = requirePersonId(personId)
       return apiSend<void>('DELETE', `/api/v1/p/${id}/events/${input.eventId}`)
     },
+    onSuccess: () => {
+      if (personId !== undefined) invalidateLog(queryClient, personId)
+    },
+  })
+}
+
+/** Writes a removed event back with everything it had, under a new id: the route gives every event its own. */
+export function useRestoreEvent(): UseMutationResult<IdResult, ApiError, StoredEvent> {
+  const session = useSession()
+  const personId = session.data?.personId
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id: _id, localDate: _localDate, ...event }: StoredEvent) =>
+      apiSend<IdResult>('POST', `/api/v1/p/${requirePersonId(personId)}/events`, event),
     onSuccess: () => {
       if (personId !== undefined) invalidateLog(queryClient, personId)
     },

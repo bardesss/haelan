@@ -118,6 +118,8 @@ let logPanelsOpened = 0
 let correctionsListsSeen = 0
 // Every table on every route, opened and measured at each of TABLE_WIDTHS, both languages together.
 let tablesSeen = 0
+// The Logbook, its days, its rows of dots and its window, once per language.
+let logbooksSeen = 0
 
 // Every control `isExemptInlineLink` excused from the 44px rule across this whole run, with the
 // sweep that found it. An exemption that nothing counts is an exemption that can widen in
@@ -329,8 +331,9 @@ const LEFT_OUT_OXYGEN = JSON.stringify({ items: [{
 }] })
 const filesOf = (pattern) => new Set(manifestUrls.filter((url) => pattern.test(url)).map((url) => manifest[url]))
 const OXYGEN_FILES = filesOf(/\/series\?(.*&)?metric=spo2(&|$)/)
-const NOTES_FILES = filesOf(/\/notes\?from=/)
-const EVENTS_FILES = filesOf(/\/events\?from=/)
+// The whole lists alone (LOG_SPAN in apps/web/src/demo/logbook.ts): the demo works every answer about a day out of them.
+const NOTES_FILES = filesOf(/\/notes\?from=2000-01-01&/)
+const EVENTS_FILES = filesOf(/\/events\?from=2000-01-01&/)
 const wideAnswer = {
   [OVERRIDES_FILE]: () => LEFT_OUT_OXYGEN,
 }
@@ -362,11 +365,50 @@ const TABLE_WORKOUTS = manifestUrls
 const TABLE_WIDTHS = [PHONE.width, BAND.width, 701, 821, 901]
 // The tables this sweep is for, by the route each is on: a sweep that no longer meets one checks nothing.
 const PHONE_TABLES = [
-  { route: '/notes', name: 'the notes list', selector: '.notes-table' },
+  { route: '/logbook', name: 'a logged day', selector: '.logbook-day' },
   { route: '/health', name: 'the oxygen range', selector: '.chart-table tbody tr td:nth-child(6)' },
   { route: `/activity/${SESSION_ID}`, name: 'the workout heart rate', selector: '.chart-table tbody tr td:nth-child(6)' },
   { route: `/activity/${SESSION_ID}`, name: 'the workout beside the previous one', selector: '.workout-compared' },
 ]
+
+/**
+ * What the Logbook has and no table does: on a phone, that the words above each row of dots stay apart
+ * and in their card, that no logged day is wider than its place, and that its controls can be tapped.
+ * Then the window to correct a day, with the pasted address in it, on a phone and on a wide window.
+ */
+async function logbookFits(page, where) {
+  const rows = await page.locator('.logbook-row').evaluateAll((nodes) => nodes.map((node) => {
+    const [name, count] = ['.logbook-row-name', '.logbook-row-count'].map((part) => node.querySelector(part).getBoundingClientRect())
+    const card = node.closest('.card').getBoundingClientRect()
+    return { text: node.textContent, fits: name.left >= card.left && name.right <= count.left && count.right <= card.right }
+  }))
+  check(rows.length > 0, `${where} draws no rows to measure`)
+  for (const row of rows) check(row.fits, `${where} at ${PHONE.width}px: "${row.text}" does not fit above its dots`)
+  const wide = await page.locator('.logbook-day').evaluateAll((nodes) => nodes
+    .filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.dataset.day))
+  check(wide.length === 0, `${where} at ${PHONE.width}px: wider than its place: ${wide.join(', ')}`)
+  const inPage = await smallTargets(page, 'main')
+  check(inPage.small.length === 0, `${where}: ${inPage.small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(inPage.small)}`)
+  for (const size of [PHONE, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size)
+    await page.locator(`.logbook-day[data-day="${PAST_DAY}"] .logbook-day-ways button`).click()
+    const dialog = page.locator('dialog.log-sheet[open]')
+    const shown = await dialog.locator('.log-event').first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false)
+    check(shown, `${where} at ${size.width}px: the window for ${PAST_DAY} did not open with its events`)
+    if (!shown) return false
+    const inner = await dialog.evaluate((node) => ({ content: node.scrollWidth, width: node.clientWidth, left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right }))
+    check(inner.content <= inner.width + 1, `${where} at ${size.width}px: the window holds ${inner.content}px in ${inner.width}px`)
+    check(inner.left >= -1 && inner.right <= size.width + 1, `${where} at ${size.width}px: the window is off the screen`)
+    if (size === PHONE) {
+      const inWindow = await smallTargets(page, 'dialog.log-sheet[open]')
+      check(inWindow.small.length === 0, `${where}, in the window: ${inWindow.small.length} control(s) below ${TOUCH_MIN}px: ${describeTargets(inWindow.small)}`)
+    }
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => check(false, `${where}: Escape did not close the window`))
+  }
+  await page.setViewportSize(PHONE)
+  return true
+}
 
 /**
  * Whether an open status panel scrolls sideways, and whether the long name above is really in it.
@@ -810,15 +852,16 @@ try {
         for (const { name, selector } of PHONE_TABLES.filter((table) => table.route === route)) {
           check(await tablePage.locator(selector).first().isVisible(), `${name} is not on ${route} in ${locale} to measure`)
         }
-        if (route !== '/notes') continue
-        const small = await tablePage.locator('.notes-table button').evaluateAll((buttons, least) => buttons
-          .map((button) => button.getBoundingClientRect()).filter(({ width, height }) => Math.min(width, height) < least).length, TOUCH_MIN)
-        check(small === 0, `the notes list in ${locale} at ${PHONE.width}px: ${small} Remove button(s) below ${TOUCH_MIN}px`)
+        if (route !== '/logbook') continue
+        // Awaited before it is counted: the languages run at the same time, and `+= await` loses one.
+        if (await logbookFits(tablePage, `the logbook in ${locale}`)) logbooksSeen += 1
       }
     } finally {
       await context.close()
     }
   }))
+
+  check(logbooksSeen === LOCALES.length, `the logbook was measured in ${logbooksSeen} of ${LOCALES.length} languages`)
 
   // Crossing the breakpoint upward with no reload in between: a tablet rotating portrait to
   // landscape. Anything that measures the page while the resize event is still being dispatched
@@ -1389,6 +1432,7 @@ console.log(
     + `and the dashboard on a past day (${DAY_ROUTE}) at both widths with its calendar opened `
     + `${calendarsOpened} times (phone sheet with hit areas, grey days included; popover), `
     + `and the log panel on today opened ${logPanelsOpened} times (phone sheet with hit areas; popover), `
+    + `and the logbook with its window opened in ${logbooksSeen} languages, `
     + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages, `
     + `and ${tablesSeen} tables measured on the same routes at ${TABLE_WIDTHS.join(', ')}px, their numbers shown, with nothing to scroll sideways.`,
 )

@@ -8,7 +8,7 @@
   "/health",
   "/weight",
   "/nutrition",
-  "/notes",
+  "/logbook",
   "/account",
   "/settings",
   "/activity/:sessionId",

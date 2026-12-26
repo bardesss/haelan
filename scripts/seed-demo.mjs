@@ -155,7 +155,7 @@ try {
     process.exit(1)
   }
 
-  // Quick logging (M9c), on for the demo person, and five weeks of what its panel would have
+  // Quick logging (M9c), on for the demo person, and 8 weeks of what its panel would have
   // written, so the capture sees the chips, moods, events and note a real instance would.
   // Through the stores and quickLogInstant, after the rebuild so the nights it reads exist.
   seedQuickLog()
@@ -213,16 +213,20 @@ try {
 }
 
 /**
- * The five weeks the demo's dashboard steps back through (DAY_WINDOW in demo/capture/record.tsx),
- * ending on the demo day. A fixed pattern, not a draw, so the capture and its screenshots repeat:
+ * 8 weeks of logging, ending on the demo day: long enough for the Logbook to set its last 4 weeks
+ * beside the 4 before them. The demo's dashboard steps back through fewer (DAY_WINDOW in
+ * demo/capture/record.tsx). A fixed pattern, not a draw, so the capture and its screenshots repeat:
  *
  * - a mood on every day but Saturdays (the day nobody opened the app): 4 most days, 2 on the
  *   Sundays after a Saturday's alcohol, 3 on the two days of an illness;
  * - caffeine at 08:10 every day and again at 14:30 on weekdays, tapped as it was drunk;
- * - alcohol on three Saturdays, tapped the morning after, so it lands where the production rule
+ * - alcohol on five Saturdays, tapped the morning after, so it lands where the production rule
  *   puts a past day's tap (an hour before that night's bedtime, or 21:00 with no night);
  * - illness on two consecutive weekdays, tapped each morning;
- * - one note, on the Saturday of the late dinner.
+ * - medication on those days, the day after and once before, with its value and a note of its own;
+ * - a sauna on four Sundays, and a trip of three days, with its end and a note;
+ * - six notes, one of them on the Saturday of the late dinner;
+ * - nothing at all on two days, which leaves a gap to see.
  *
  * The demo day's own taps stop before the demo clock (midday), as a real day's stop at now.
  */
@@ -230,10 +234,18 @@ function seedQuickLog() {
   new PeopleStore(instance.db).setQuickLogEnabled(PERSON_ID, true)
   const timeZone = 'Europe/Amsterdam'
   const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(DEMO_CLOCK_MS)
-  const firstDay = shiftLocalDate(today, -34)
-  const alcoholDays = new Set([shiftLocalDate(firstDay, 5), shiftLocalDate(firstDay, 19), shiftLocalDate(firstDay, 26)])
-  const illnessDays = new Set([shiftLocalDate(firstDay, 9), shiftLocalDate(firstDay, 10)])
-  const noteDay = shiftLocalDate(firstDay, 19)
+  const ago = (days) => shiftLocalDate(today, -days)
+  const firstDay = ago(55)
+  const alcoholDays = new Set([8, 15, 29, 43, 50].map(ago))
+  const illnessDays = new Set([24, 25].map(ago))
+  const medicationDays = new Set([23, 24, 25, 40].map(ago))
+  const saunaDays = new Set([7, 14, 21, 42].map(ago))
+  const emptyDays = new Set([11, 20].map(ago))
+  const tripDay = ago(19)
+  const notes = [
+    [1, 'Slept in, long walk after.'], [6, 'First run without knee pain since July.'], [15, 'Late dinner with friends.'],
+    [17, 'Late train, short night.'], [25, 'Headache since the afternoon.'], [42, 'Tried the new sauna in town.'],
+  ]
   const nights = new PersonQuery(instance.db, PERSON_ID)
 
   // A tap made live at `hhmm` on `day`: quickLogInstant's today branch, with that moment as now.
@@ -250,12 +262,15 @@ function seedQuickLog() {
     const night = oneNightPerDate(nights.sleepNights({ from: following, to: following }))[0] ?? null
     return quickLogInstant({ day, today: following, nowMs: DEMO_CLOCK_MS, timeZone, nightStartMs: night?.startMs ?? null })
   }
-  const tap = (kind, at) => instance.events.add({ personId: PERSON_ID, kind, ...at })
-
   let events = 0
+  const tap = (kind, at) => {
+    instance.events.add({ personId: PERSON_ID, kind, ...at })
+    events += 1
+  }
+
   let moods = 0
-  for (let i = 0; i < 35; i += 1) {
-    const day = shiftLocalDate(firstDay, i)
+  for (let day = firstDay; day <= today; day = shiftLocalDate(day, 1)) {
+    if (emptyDays.has(day)) continue
     const weekday = new Date(`${day}T12:00:00Z`).getUTCDay()
     const saturday = weekday === 6
     const afterAlcohol = alcoholDays.has(shiftLocalDate(day, -1))
@@ -269,11 +284,18 @@ function seedQuickLog() {
       const at = liveAt(day, hhmm)
       if (at.startedAtMs >= DEMO_CLOCK_MS) continue
       tap('caffeine', at)
-      events += 1
     }
-    if (illnessDays.has(day)) { tap('illness', liveAt(day, '09:00')); events += 1 }
-    if (alcoholDays.has(day)) { tap('alcohol', dayAfterFor(day)); events += 1 }
+    if (illnessDays.has(day)) tap('illness', liveAt(day, '09:00'))
+    if (medicationDays.has(day)) tap('medication', { ...liveAt(day, '09:30'), value: 400, note: 'against the headache' })
+    if (saunaDays.has(day)) tap('sauna', liveAt(day, '17:20'))
+    if (alcoholDays.has(day)) tap('alcohol', dayAfterFor(day))
+    if (day === tripDay) {
+      const end = liveAt(shiftLocalDate(day, 2), '18:00')
+      tap('travel', {
+        ...liveAt(day, '09:00'), endedAtMs: end.startedAtMs, endedAtOffsetMinutes: end.startedAtOffsetMinutes, note: 'work trip to Berlin',
+      })
+    }
   }
-  instance.notes.put({ personId: PERSON_ID, localDate: noteDay, body: 'Late dinner with friends.', nowMs: DEMO_CLOCK_MS })
-  console.log(`quick logging on: ${moods} moods, ${events} events and 1 note from ${firstDay} to ${today}`)
+  for (const [days, body] of notes) instance.notes.put({ personId: PERSON_ID, localDate: ago(days), body, nowMs: DEMO_CLOCK_MS })
+  console.log(`quick logging on: ${moods} moods, ${events} events and ${notes.length} notes from ${firstDay} to ${today}`)
 }

@@ -156,7 +156,7 @@
       "health": "Health",
       "weight": "Weight",
       "nutrition": "Nutrition",
-      "notes": "Notes",
+      "logbook": "Logbook",
       "account": "Account",
       "settings": "Settings",
       "records": "Records",
@@ -1824,7 +1824,8 @@
       "3": "Okay",
       "4": "Good",
       "5": "Great",
-      "label": "How do you feel?"
+      "label": "How do you feel?",
+      "labelPast": "How did you feel?"
     },
     "chips": {
       "label": "What happened?",
@@ -1842,13 +1843,22 @@
       "full": "At most 16 chips",
       "duplicate": "{{kind}} is already a chip"
     },
+    "events": {
+      "remove": "Remove {{kind}}, {{time}}",
+      "until": "until {{date}}, {{time}}",
+      "untilTime": "until {{time}}",
+      "failed": "Could not load what you logged.",
+      "retry": "Try again"
+    },
     "undo": {
       "today": "{{kind}} logged",
       "day": "{{kind}} logged for {{day}}",
+      "removed": "{{kind}} removed",
       "action": "Undo"
     },
     "note": {
       "label": "Note",
+      "saved": "Saved",
       "placeholder": "Something to remember about this day…"
     }
   },
@@ -1974,34 +1984,57 @@
       }
     }
   },
-  "notes": {
-    "title": "Notes",
-    "list": {
-      "title": "Notes and events"
+  "logbook": {
+    "title": "Logbook",
+    "line_one": "{{range}} · {{count}} day logged",
+    "line_other": "{{range}} · {{count}} days logged",
+    "days": {
+      "label": "Day to log for",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier",
+      "pick": "Pick an earlier day",
+      "mood": "{{day}}, {{mood}}",
+      "noMood": "{{day}}, no mood"
     },
-    "flaggedDays": {
-      "label": "Flagged days",
-      "emptyTitle": "No flagged days in this period.",
-      "emptyDetail": "No events have been logged for this period. Click any chart to add one.",
-      "basis_one": "{{count}} day flagged in this period",
-      "basis_other": "{{count}} days flagged in this period"
+    "weeks": {
+      "title": "The last 4 weeks",
+      "mood": "You felt **{{mood}}** most often, on {{days}} of {{of}} days.",
+      "logged": "You logged **{{now}} of {{of}} days**.",
+      "loggedBefore": "You logged **{{now}} of {{of}} days**, {{before}} in the 4 weeks before.",
+      "loggedSince_one": "You logged **{{now}} of {{count}} day** since {{date}}.",
+      "loggedSince_other": "You logged **{{now}} of {{count}} days** since {{date}}.",
+      "felt": "How you felt",
+      "what": "What you logged",
+      "noMood": "no mood",
+      "nothing": "nothing logged",
+      "day": "{{day}}: {{what}}",
+      "times_one": "{{count}} time",
+      "times_other": "{{count}} times",
+      "beforeThat": "{{before}} before that",
+      "beforeShort": "{{before}} before",
+      "since": "since {{date}}",
+      "legend": {
+        "column": "every column is a day",
+        "big": "big dot = more than once",
+        "before": "before that = the 4 weeks before"
+      },
+      "tap": "tap a day to open it",
+      "quiet": "Nothing logged in the last 4 weeks.",
+      "emptyTitle": "Nothing logged yet",
+      "emptyDetail": "Tap a face above to start. From then on this shows how you felt and what you logged, day by day."
     },
-    "empty": {
-      "title": "No notes or events yet",
-      "detail": "Nothing has been written for this period."
-    },
-    "columns": {
-      "date": "Date",
-      "kind": "Kind",
-      "text": "Text",
-      "value": "Value",
-      "remove": "Remove"
-    },
-    "remove": "Remove",
-    "removing": "Removing",
-    "removeAria": "Remove {{kind}}, {{date}}",
-    "removeNoteAria": "Remove note, {{date}}",
-    "removeFailed": "That did not remove. Try again."
+    "all": {
+      "title": "All days",
+      "search": "Search your notes and events",
+      "clear": "Clear the search",
+      "found_one": "{{count}} day found",
+      "found_other": "{{count}} days found",
+      "none": "Nothing found for “{{query}}”.",
+      "edit": "Edit",
+      "view": "View day",
+      "older": "Show older days"
+    }
   },
   "googlePermissions": {
     "title": "Google permission",

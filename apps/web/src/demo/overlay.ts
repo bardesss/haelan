@@ -128,7 +128,7 @@ const SESSION_ITEM = /^\/api\/v1\/p\/[^/]+\/sessions\/([^/]+)$/
 const GLANCE = /^\/api\/v1\/p\/[^/]+\/glance$/
 const QUICK_LOG = /^\/api\/v1\/p\/[^/]+\/quick-log$/
 const QUICK_LOG_PRESETS = /^\/api\/v1\/p\/[^/]+\/quick-log\/presets$/
-const QUICK_LOG_DAY = /^\/api\/v1\/p\/[^/]+\/quick-log\/day\/([^/]+)$/
+const MOODS_LIST = /^\/api\/v1\/p\/[^/]+\/moods$/
 const MOOD_ITEM = /^\/api\/v1\/p\/[^/]+\/moods\/([^/]+)$/
 
 function splitUrl(url: string): { path: string, params: URLSearchParams } {
@@ -160,9 +160,8 @@ export function applyOverlay(url: string, body: unknown, overlay: Overlay): unkn
   if (SESSIONS_LIST.test(path)) return composeSessionsList(body, overlay)
   const sessionItem = path.match(SESSION_ITEM)
   if (sessionItem) return composeSessionDetail(sessionItem[1]!, body, overlay)
-  if (GLANCE.test(path)) return composeGlance(params, body, overlay)
-  const quickLogDay = path.match(QUICK_LOG_DAY)
-  if (quickLogDay) return composeDayLog(quickLogDay[1]!, body as DayLog, overlay)
+  if (GLANCE.test(path)) return composeGlance(body, overlay)
+  if (MOODS_LIST.test(path)) return composeMoods(params, body, overlay)
   if (QUICK_LOG_PRESETS.test(path)) return overlay.presets === null ? body : { kinds: overlay.presets }
   return body
 }
@@ -227,9 +226,7 @@ function composeNotes(params: URLSearchParams, body: unknown, overlay: Overlay):
   const to = params.get('to') ?? ''
   // A captured date also in `notes` is dropped, not kept alongside it: PUT is an upsert on
   // (person, localDate) in the real store, one row per day, so a demo edit to an already
-  // captured day has to replace that day's row rather than add a second one beside it. Latent
-  // today because every captured notes body is empty (the household never wrote one), but it
-  // becomes real the moment a future seed adds notes of its own.
+  // captured day has to replace that day's row rather than add a second one beside it.
   const captured = (body as { items: { localDate: string }[] }).items
     .filter((item) => !overlay.deletedNoteDates.has(item.localDate) && !overlay.notes.has(item.localDate))
   const written = [...overlay.notes.values()].filter((item) => item.localDate >= from && item.localDate <= to)
@@ -245,7 +242,8 @@ function composeNotes(params: URLSearchParams, body: unknown, overlay: Overlay):
 function localDateOf(utcMs: number, tzOffsetMinutes: number): string {
   const pad = (n: number): string => String(n).padStart(2, '0')
   const shifted = new Date(utcMs + tzOffsetMinutes * 60_000)
-  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`
+  // Four digits always, as core writes it: dates are compared as text, and a mistyped year can be 202.
+  return `${String(shifted.getUTCFullYear()).padStart(4, '0')}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`
 }
 
 function addEvent(payload: unknown, overlay: Overlay): { id: string } {
@@ -863,54 +861,38 @@ function composeSessionsList(body: unknown, overlay: Overlay): unknown {
  * sessionOverrideFor gives: the rest of the glance (today's steps, active minutes, heart rate, last
  * night, recovery) is captured as a real instance derived it, and none of it is recomputed here.
  * Copied along the path it changes and nowhere else, since the manifest's object is shared by every
- * read of this URL; untouched, and the same object back, when there is no session override and
- * nothing written over its log.
+ * read of this URL; untouched, and the same object back, when there is no session override. The day's
+ * log is not composed here: the client works it out from the captured lists (logbook.ts's withLog).
  */
-function composeGlance(params: URLSearchParams, body: unknown, overlay: Overlay): unknown {
-  let result = body as { today?: string, day?: { workouts?: Record<string, unknown>[] }, log?: DayLog }
-  const workouts = result.day?.workouts
-  if (hasSessionOverride(overlay) && Array.isArray(workouts)) {
-    result = { ...result, day: { ...result.day, workouts: markSessionRows(workouts, overlay) } }
-  }
-  // The day's log (M9c), present only when the capture's person has quick logging on. The day it
-  // is for is the one asked for, or, on today's glance, the day the payload was built for.
-  const day = params.get('day') ?? result.today
-  if (result.log !== undefined && day !== undefined) {
-    const log = composeDayLog(day, result.log, overlay)
-    if (log !== result.log) result = { ...result, log }
-  }
-  return result
+function composeGlance(body: unknown, overlay: Overlay): unknown {
+  const glance = body as { day?: { workouts?: Record<string, unknown>[] } }
+  const workouts = glance.day?.workouts
+  if (!hasSessionOverride(overlay) || !Array.isArray(workouts)) return body
+  return { ...glance, day: { ...glance.day, workouts: markSessionRows(workouts, overlay) } }
 }
 
 // ---- quick logging ------------------------------------------------------------------------------
-
-// Mirrors packages/core/src/query/quickLog.ts's DayLog, which has no browser safe subpath.
-interface DayLog {
-  presets: string[]
-  mood: number | null
-  counts: Record<string, number>
-  note: string | null
-  /** The demo person's today, whichever day the log is for: the capture's, which is DEMO_DATE. */
-  today: string
-}
 
 /** The demo person's local date at `ms`: the seed's zone, Europe/Amsterdam, as instant.ts has it. */
 function demoLocalDate(ms: number): string {
   return localDateOf(ms, amsterdamOffsetSeconds(ms) / 60)
 }
 
+/** The demo person's today, on which every tap of this session counts as live. */
+export const DEMO_TODAY = demoLocalDate(DEMO_CLOCK_MS)
+
 /**
  * A chip tap, answered as the real route answers it. The time rule is the production one only for
  * today (the demo clock, as writeNote stamps a note); a past day goes at 21:00 local, which is the
  * real rule's answer for a day with no night after it. The real rule places it an hour before the
  * following night's bedtime when there is one, but the static demo has no night to look up at write
- * time, and the log panel shows counts, not times, so nothing on screen can tell the two apart.
+ * time, so the day's list of events says 21:00.
  */
 function quickLog(payload: unknown, overlay: Overlay): OverlayEvent {
   const { day } = payload as { kind: string, day: string }
   // Trimmed as the route trims it, so a padded kind still counts under its chip.
   const kind = (payload as { kind: string }).kind.trim()
-  const today = demoLocalDate(DEMO_CLOCK_MS)
+  const today = DEMO_TODAY
   if (day > today) throw new ApiError('config', 400, `${day} is after today`)
   let startedAtMs = DEMO_CLOCK_MS
   if (day !== today) {
@@ -924,7 +906,7 @@ function quickLog(payload: unknown, overlay: Overlay): OverlayEvent {
     endedAtMs: null, endedAtOffsetMinutes: null, value: null, note: null,
     localDate: localDateOf(startedAtMs, startedAtOffsetMinutes),
   }
-  // Into the same map POST /events writes, so the Notes page lists it and Undo's DELETE removes it.
+  // Into the same map POST /events writes, so the Logbook lists it and Undo's DELETE removes it.
   overlay.events.set(event.id, event)
   return event
 }
@@ -947,34 +929,15 @@ function clearMood(localDate: string, overlay: Overlay): { localDate: string } {
   return { localDate }
 }
 
-/**
- * A captured day log with this session's writes over it: the saved chips, the mood, the note, and
- * one more count per event written on that day (a tap, or an event from the chart panel, which the
- * real count includes too). A captured event deleted on the Notes page does not lower its count:
- * the captured log holds only numbers, with no ids to match the deletion against. Returns `log`
- * itself when nothing here touches it.
- */
-function composeDayLog(day: string, log: DayLog, overlay: Overlay): DayLog {
-  const written = [...overlay.events.values()].filter((event) => event.localDate === day)
-  const touched = overlay.presets !== null || overlay.moods.has(day) || written.length > 0
-    || overlay.notes.has(day) || overlay.deletedNoteDates.has(day)
-  if (!touched) return log
-  const presets = overlay.presets ?? log.presets
-  // Under the preset whose name matches ignoring case, as core's readDayLog counts.
-  const presetByKey = new Map(presets.map((preset) => [preset.toLowerCase(), preset]))
-  const counts = { ...log.counts }
-  for (const event of written) {
-    const kind = presetByKey.get(event.kind.toLowerCase()) ?? event.kind
-    counts[kind] = (counts[kind] ?? 0) + 1
-  }
-  const note = overlay.notes.get(day)?.body ?? (overlay.deletedNoteDates.has(day) ? null : log.note)
-  return {
-    ...log,
-    presets,
-    mood: overlay.moods.has(day) ? overlay.moods.get(day)! : log.mood,
-    counts,
-    note,
-  }
+/** The captured moods with this session's over them: one per day, as the store keeps them. */
+function composeMoods(params: URLSearchParams, body: unknown, overlay: Overlay): unknown {
+  if (overlay.moods.size === 0) return body
+  const from = params.get('from') ?? ''
+  const to = params.get('to') ?? ''
+  const captured = (body as { items: { localDate: string }[] }).items.filter((item) => !overlay.moods.has(item.localDate))
+  const written = [...overlay.moods]
+    .flatMap(([localDate, score]) => (score === null || localDate < from || localDate > to ? [] : [{ localDate, score, updatedAtMs: DEMO_CLOCK_MS }]))
+  return { items: [...written, ...captured] }
 }
 
 // ---- source aliases -----------------------------------------------------------------------------

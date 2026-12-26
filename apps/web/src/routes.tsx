@@ -8,7 +8,7 @@ import { BodyAge } from './pages/BodyAge.js'
 import { Health } from './pages/Health.js'
 import { Weight } from './pages/Weight.js'
 import { Nutrition } from './pages/Nutrition.js'
-import { Notes } from './pages/Notes.js'
+import { Logbook } from './pages/Logbook.js'
 import { Settings } from './pages/Settings.js'
 import { Account } from './pages/Account.js'
 import { WorkoutDetail } from './pages/WorkoutDetail.js'
@@ -25,8 +25,7 @@ export const NIGHT_ROUTE = '/sleep/night/:localDate'
 // `/` renders Dashboard because it is the Dashboard, which is a different thing from every other
 // entry here, each of which owns one page component. `/settings` was the exception to that until
 // M3c-12 gave it one; `/nutrition` was the last remaining placeholder, rendering Dashboard's own
-// component the same way `/notes` used to, until this task gave it Nutrition.tsx's honest empty
-// page instead. The rail in Sidebar.tsx lists its own paths rather than being generated from this
+// component until this task gave it Nutrition.tsx's honest empty page instead. The rail in Sidebar.tsx lists its own paths rather than being generated from this
 // table, and stays that way: M3e closes with this milestone, and Sidebar.tsx's own comment on
 // RAIL_PATHS says the collapsible rail leaves that derivation untouched. A test enforces that the
 // two path sets match, so an edit to either cannot silently leave the other with a route nothing
@@ -42,9 +41,13 @@ export const ROUTES: readonly Route[] = [
   { path: '/health', element: <Health /> },
   { path: '/weight', element: <Weight /> },
   { path: '/nutrition', element: <Nutrition /> },
-  { path: '/notes', element: <Notes /> },
+  { path: '/logbook', element: <Logbook /> },
   { path: '/account', element: <Account /> },
   { path: '/settings', element: <Settings /> },
   { path: WORKOUT_ROUTE, element: <WorkoutDetail />, rail: '/activity' },
   { path: NIGHT_ROUTE, element: <NightDetail />, rail: '/sleep' },
 ]
+
+/** Addresses a page used to have, and where it is now, so an old bookmark still opens it. Apart from
+ *  ROUTES, because every unparameterised path there has to be in the rail and in the layout check. */
+export const MOVED: Readonly<Record<string, string>> = { '/notes': '/logbook' }

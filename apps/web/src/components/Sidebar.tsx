@@ -30,7 +30,7 @@ const GROUPS = [
       { path: '/health', nameKey: 'sidebar.items.health' },
       { path: '/weight', nameKey: 'sidebar.items.weight' },
       { path: '/nutrition', nameKey: 'sidebar.items.nutrition' },
-      { path: '/notes', nameKey: 'sidebar.items.notes' },
+      { path: '/logbook', nameKey: 'sidebar.items.logbook' },
     ],
   },
   {

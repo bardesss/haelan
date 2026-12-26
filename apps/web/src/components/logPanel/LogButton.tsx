@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from '../../i18n/index.js'
 import { useIsPhone } from '../../ui/breakpoint.js'
 import { placementFor } from '../../ui/placement.js'
 import type { Placement } from '../../ui/placement.js'
 import type { GlanceLog } from '../../data/useGlance.js'
+import { LogDialog } from './LogDialog.js'
 import { LogPanel } from './LogPanel.js'
 
 // Everything in the panel Tab can land on: its buttons, the add field and the note, and the chip
@@ -13,26 +14,16 @@ import { LogPanel } from './LogPanel.js'
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]'
 
 /**
- * The log panel in its container (M9c, "The log panel"): a popover under the Log button on a
- * desktop, a bottom sheet on a phone. GlanceCalendar.tsx is the model for both, and the comments
- * there explain the parts repeated here; what differs is said where it differs.
- *
- * The panel keeps its own day, starting on the day the dashboard shows: ‹ › inside it log for
- * another day without moving the page behind it. The dashboard's `log` is the shown day's, so it
- * seeds the panel only while the panel is on that day; any other day loads its own.
+ * The log panel's popover under the Log button, on a computer. GlanceCalendar.tsx is the model, and
+ * the comments there explain the parts repeated here; what differs is said where it differs.
  */
-function LogLayer({ shownDay, today, log, anchor, onClose }: {
-  shownDay: string
-  today: string
-  log: GlanceLog | undefined
+function LogPopover({ titleId, anchor, onClose, children }: {
+  titleId: string
   anchor: HTMLElement | null
   onClose: () => void
+  children: ReactNode
 }) {
-  const isPhone = useIsPhone()
-  const titleId = useId()
-  const [day, setDay] = useState(shownDay)
   const layer = useRef<HTMLDivElement>(null)
-  const sheet = useRef<HTMLDialogElement>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -46,7 +37,6 @@ function LogLayer({ shownDay, today, log, anchor, onClose }: {
   // on resize and whenever the panel's height changes: a stepped day loads, and the chip editor is
   // taller than the chips.
   useLayoutEffect(() => {
-    if (isPhone) { setPlacement(null); return }
     const place = () => {
       if (anchor === null) return
       const rect = anchor.getBoundingClientRect()
@@ -72,13 +62,12 @@ function LogLayer({ shownDay, today, log, anchor, onClose }: {
       window.removeEventListener('resize', place)
       observer?.disconnect()
     }
-  }, [isPhone, anchor])
+  }, [anchor])
 
-  // Escape and a press outside, for the popover. An Escape already claimed is left alone: the chip
+  // Escape and a press outside. An Escape already claimed is left alone: the chip
   // editor claims the one that leaves edit mode (PresetEditor's own comment), and that one must not
   // take the popover with it.
   useEffect(() => {
-    if (isPhone) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
@@ -96,48 +85,14 @@ function LogLayer({ shownDay, today, log, anchor, onClose }: {
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onDown)
     }
-  }, [isPhone, anchor])
+  }, [anchor])
 
-  // Whether the Escape being dispatched was claimed inside the sheet. The dialog's own Escape is
-  // a cancel event fired after the keydown, and a browser fires it even for a keydown something
-  // only stopped (the add field clearing its draft), so the sheet decides for itself: set as the key
-  // passes the dialog on its way in, cleared by the dialog's onKeyDown if it comes back out
-  // unclaimed. The timer drops a claim no cancel followed, so a later back gesture (a cancel with no
-  // key before it) still closes the sheet.
-  const escapeClaimed = useRef(false)
-
-  // The sheet opens as it mounts, and its own close event (Escape, the backdrop, ✕) tells the button
-  // it has gone.
-  useEffect(() => {
-    const element = sheet.current
-    if (!isPhone || !element) return
-    if (!element.open) element.showModal()
-    const onSheetClose = () => closeRef.current()
-    const onKeyIn = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      escapeClaimed.current = true
-      setTimeout(() => { escapeClaimed.current = false }, 0)
-    }
-    const onCancel = (event: Event) => {
-      if (escapeClaimed.current) event.preventDefault()
-      escapeClaimed.current = false
-    }
-    element.addEventListener('close', onSheetClose)
-    element.addEventListener('keydown', onKeyIn, true)
-    element.addEventListener('cancel', onCancel)
-    return () => {
-      element.removeEventListener('close', onSheetClose)
-      element.removeEventListener('keydown', onKeyIn, true)
-      element.removeEventListener('cancel', onCancel)
-    }
-  }, [isPhone])
-
-  // Focus to the title row's first control once there is somewhere to put it (on a desktop, once
-  // the popover is placed: a hidden box cannot take focus). Once only, so stepping a day or
+  // Focus to the title row's first control once there is somewhere to put it (once the
+  // popover is placed: a hidden box cannot take focus). Once only, so stepping a day or
   // re-placing the popover never pulls focus back from where the reader has taken it.
   const focused = useRef(false)
   useEffect(() => {
-    if (focused.current || (!isPhone && placement === null)) return
+    if (focused.current || placement === null) return
     const target = layer.current?.querySelector<HTMLElement>('.log-top button')
     if (!target) return
     target.focus({ preventScroll: true })
@@ -162,43 +117,43 @@ function LogLayer({ shownDay, today, log, anchor, onClose }: {
     if (controls.length === 0 ? active === element : active === controls.at(-1)) onClose()
   }
 
-  // The sheet is closed before the button hears of it: while a modal dialog is open everything
-  // outside it is inert, so the trigger could not take focus back until the dialog had gone.
-  // (Escape and the back gesture close it themselves, before its close event calls onClose.)
-  function dismiss() {
-    if (sheet.current?.open === true) sheet.current.close()
-    onClose()
-  }
-
-  const panel = (
-    <LogPanel day={day} today={today} {...(day === shownDay && log !== undefined ? { initial: log } : {})}
-      onStep={setDay} onClose={dismiss} titleId={titleId} />
-  )
-
-  // Both containers are portalled to the body, so neither sits inside the day navigator's
-  // role="group" and neither is announced as part of it.
-  if (isPhone) {
-    return createPortal(
-      <dialog ref={sheet} className="log-sheet" data-log-panel="" aria-labelledby={titleId}
-        onClick={(event) => { if (event.target === sheet.current) dismiss() }}
-        onKeyDown={(event) => { if (event.key === 'Escape') escapeClaimed.current = false }}>
-        <div ref={layer} className="log-sheet-body">
-          <span className="log-grab" aria-hidden="true" />
-          {panel}
-        </div>
-      </dialog>,
-      document.body,
-    )
-  }
-
+  // Portalled to the body, so it neither sits inside the day navigator's role="group" nor is
+  // announced as part of it.
   return createPortal(
     <div ref={layer} className="log-popover" data-log-panel="" role="dialog" aria-labelledby={titleId} tabIndex={-1}
       style={placement === null ? { visibility: 'hidden' } : { left: `${placement.left}px`, bottom: `${placement.bottom}px` }}
       onKeyDown={onPopoverKeyDown}>
-      {panel}
+      {children}
     </div>,
     document.body,
   )
+}
+
+/**
+ * The log panel in its container (M9c, "The log panel"): a popover under the Log button on a
+ * desktop, a bottom sheet on a phone.
+ *
+ * The panel keeps its own day, starting on the day the dashboard shows: ‹ › inside it log for
+ * another day without moving the page behind it. The dashboard's `log` is the shown day's, so it
+ * seeds the panel only while the panel is on that day; any other day loads its own.
+ */
+function LogLayer({ shownDay, today, log, anchor, onClose }: {
+  shownDay: string
+  today: string
+  log: GlanceLog | undefined
+  anchor: HTMLElement | null
+  onClose: () => void
+}) {
+  const isPhone = useIsPhone()
+  const titleId = useId()
+  const [day, setDay] = useState(shownDay)
+  const panel = (close: () => void) => (
+    <LogPanel day={day} today={today} {...(day === shownDay && log !== undefined ? { initial: log } : {})}
+      onStep={setDay} onClose={close} titleId={titleId} />
+  )
+  return isPhone
+    ? <LogDialog titleId={titleId} onClose={onClose}>{panel}</LogDialog>
+    : <LogPopover titleId={titleId} anchor={anchor} onClose={onClose}>{panel(onClose)}</LogPopover>
 }
 
 /**

@@ -79,6 +79,16 @@ describe('useToday', () => {
     expect(seen).toBe('2026-03-30')
   })
 
+  it('looks again when the page is shown again, since a computer that slept wakes with its timers late', () => {
+    vi.setSystemTime(new Date('2026-03-10T12:00:00Z'))
+    mountProbe('UTC')
+    vi.setSystemTime(new Date('2026-03-11T07:00:00Z'))
+    expect(seen).toBe('2026-03-10')
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(seen).toBe('2026-03-11')
+    expect(vi.getTimerCount()).toBe(1)
+  })
+
   it('clears its pending timer on unmount', () => {
     vi.setSystemTime(new Date('2026-03-10T12:00:00Z'))
     mountProbe('UTC')
