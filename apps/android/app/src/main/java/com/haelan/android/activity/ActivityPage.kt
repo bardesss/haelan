@@ -79,10 +79,16 @@ data class ActivityPeriod(
     /** The figure the server calls [metric]. */
     fun figure(metric: String): PeriodFigure? = (listOf(steps) + figures).firstOrNull { it.metric == metric }
 
-    /** Whether the page has nothing to draw. Distance and energy alone are not on it over a period. */
-    val isNothing
-        get() = steps.value == null && figure("active_minutes")?.value == null && sports.isEmpty() && vo2Max == null &&
-            busiest == null && (zoneMinutes ?: 0.0) == 0.0
+    private val hasMore
+        get() = steps.value != null || figure("active_minutes")?.value != null || sports.isNotEmpty() || vo2Max != null ||
+            busiest != null || (zoneMinutes ?: 0.0) > 0.0
+
+    /** Distance and energy, which are on the page only when there is nothing else. */
+    val alone: List<PeriodFigure>
+        get() = if (hasMore) emptyList() else listOf("distance", "active_energy").mapNotNull(::figure).filter { it.value != null }
+
+    /** Whether the page has nothing to draw. */
+    val isNothing get() = !hasMore && alone.isEmpty()
 
     companion object {
         /** Throws [JSONException] on an answer that is not this one. */

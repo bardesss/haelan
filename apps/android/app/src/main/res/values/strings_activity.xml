@@ -12,6 +12,7 @@
     <string name="activity_vo2max_rising">Rising</string>
     <string name="activity_vo2max_steady">Steady</string>
     <string name="activity_vo2max_falling">Falling</string>
+    <string name="activity_per_day">per day</string>
     <string name="activity_per_week">per week</string>
     <string name="activity_times">{{count}} ×</string>
     <string name="activity_busiest_day">Busiest day</string>
