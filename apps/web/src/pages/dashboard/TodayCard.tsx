@@ -6,7 +6,7 @@ import { verdictTone } from '../../charts/base.js'
 import { BasisContext } from '../../components/basis.js'
 import type { GlanceDay } from '../../data/useGlance.js'
 import { DashCard, Described, stripBands, useOpensDay } from './cardShared.js'
-import { dayClockMidnightMs, formatFigure, formatLongDate, formatTimeOfDay, nextDayOf, paceKey, recordedDayClock, usualLine } from './glanceText.js'
+import { dayClockMidnightMs, formatFigure, formatLongDate, formatTimeOfDay, nextDayOf, paceKey, paceUsual, recordedDayClock, usualLine } from './glanceText.js'
 import type { DayClock } from './glanceText.js'
 import { TodayWorkouts } from './TodayWorkouts.js'
 
@@ -101,10 +101,7 @@ export function TodayCard({ day, span, today, timezone, homeTimezone, finished =
   const line = key !== null && pace !== null ? (
     <p id={lineId} className={isAhead ? 'dash-pace is-ahead' : 'dash-pace'}>
       <span className="dash-pace-word">{t(key)}</span>{' '}
-      · {t('glance.pace.usualBy', {
-        time: formatTimeOfDay(pace.atMs, language, timezone),
-        value: formatFigure({ ...day.steps, value: pace.center }, language),
-      })}
+      · {paceUsual(pace, day.steps.metric, formatTimeOfDay(pace.atMs, language, timezone), t, language)}
     </p>
   ) : shown !== null ? (
     <p id={lineId} className={tone === null ? 'dash-pace' : `dash-pace ${tone}`}>{shown}</p>

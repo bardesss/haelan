@@ -29,8 +29,15 @@ export function useHeaderDate(localDate: string | null | undefined): string | nu
  * phone stays one row, the title ending in an ellipsis inside its own column rather than pushing
  * the buttons onto a second line (app.css's .dash-title rule), and the line under it one line too. The class names stay the
  * dashboard's, since this is the dashboard's header, now reached from more than one page.
+ *
+ * `wrapsOnPhone` is for a page whose line says something none of its cards repeat (the workout's
+ * times): on a phone, where there is no pointer to read `title` with, the line wraps instead, and
+ * keeps two lines' height in every state so the cards still do not move.
  */
-export function PageHeader({ title, line, nav }: { title: ReactNode, line?: ReactNode, nav?: ReactNode }) {
+export function PageHeader({ title, line, nav, wrapsOnPhone = false }: {
+  title: ReactNode, line?: ReactNode, nav?: ReactNode, wrapsOnPhone?: boolean
+}) {
+  const lineClass = wrapsOnPhone ? 'dash-date dash-date-wraps' : 'dash-date'
   return (
     <div className="dash-header">
       <div className="dash-heading">
@@ -40,8 +47,8 @@ export function PageHeader({ title, line, nav }: { title: ReactNode, line?: Reac
             the line's place, empty and hidden from assistive tech, so the header is the same
             height in every state and the first card sits the same gap below it. */}
         {line !== undefined
-          ? <p className="dash-date" title={typeof line === 'string' ? line : undefined}>{line}</p>
-          : <p className="dash-date" aria-hidden="true">{'\u00a0'}</p>}
+          ? <p className={lineClass} title={typeof line === 'string' ? line : undefined}>{line}</p>
+          : <p className={lineClass} aria-hidden="true">{'\u00a0'}</p>}
       </div>
       {nav}
     </div>

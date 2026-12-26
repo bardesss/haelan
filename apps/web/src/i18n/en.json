@@ -2793,7 +2793,8 @@
       "ahead": "Ahead of your usual pace",
       "on": "On your usual pace",
       "behind": "Behind your usual pace",
-      "usualBy": "usual by {{time}} is {{value}}"
+      "usualBy": "usual by {{time}} is {{value}}",
+      "usualBetween": "usual by {{time}} is between {{low}} and {{high}}"
     },
     "sleep": {
       "title": "Last night",

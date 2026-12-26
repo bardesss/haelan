@@ -218,6 +218,19 @@ export function paceKey(pace: GlanceStepsPace | null): 'glance.pace.ahead' | 'gl
   return `glance.pace.${pace.standing}`
 }
 
+/**
+ * What the pace is measured against, "usual by 13:52 is between 5,000 and 6,800": the range the
+ * verdict compares with, since a count well under its middle is still on pace. One value where both
+ * ends print the same. The low end is the middle minus a spread, which early in the day can fall
+ * below zero; nobody has walked fewer steps than none.
+ */
+export function paceUsual(pace: GlanceStepsPace, metric: string, time: string, t: Translate, language: string): string {
+  const low = formatValue(Math.max(0, pace.low), metric, language)
+  const high = formatValue(pace.high, metric, language)
+  if (low === high) return t('glance.pace.usualBy', { time, value: formatValue(pace.center, metric, language) })
+  return t('glance.pace.usualBetween', { time, low, high })
+}
+
 function formatShortDate(date: string, language: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleString(language, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 }

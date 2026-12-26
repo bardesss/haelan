@@ -2793,7 +2793,8 @@
       "ahead": "Vóór op je gebruikelijke tempo",
       "on": "Op je gebruikelijke tempo",
       "behind": "Achter op je gebruikelijke tempo",
-      "usualBy": "gebruikelijk om {{time}}: {{value}}"
+      "usualBy": "gebruikelijk om {{time}}: {{value}}",
+      "usualBetween": "gebruikelijk om {{time}}: tussen {{low}} en {{high}}"
     },
     "sleep": {
       "title": "Afgelopen nacht",

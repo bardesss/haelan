@@ -551,8 +551,19 @@ describe('TodayCard', () => {
     const day = dayFixture({ stepsPace: { center: 5900, low: 5000, high: 6800, thin: false, value: 5900, atMs: Date.UTC(2026, 8, 23, 11, 52), standing: 'ahead' } })
     const html = renderToday({ day, timezone: 'Europe/Amsterdam' })
     expect(html).toContain('Ahead of your usual pace')
-    expect(html).toContain('usual by 13:52 is 5,900')
+    expect(html).toContain('usual by 13:52 is between 5,000 and 6,800')
     expect(html).toContain('class="dash-pace is-ahead"')
+  })
+
+  it('says the one value when both ends of the usual print the same', () => {
+    const day = dayFixture({ stepsPace: { center: 5900, low: 5899.8, high: 5900.2, thin: false, value: 5900, atMs: Date.UTC(2026, 8, 23, 11, 52), standing: 'on' } })
+    expect(renderToday({ day, timezone: 'Europe/Amsterdam' })).toContain('usual by 13:52 is 5,900</p>')
+  })
+
+  // The low end is the middle minus a spread, so on an early hour it can fall under zero.
+  it('never says a usual below zero steps', () => {
+    const day = dayFixture({ stepsPace: { center: 500, low: -300, high: 1300, thin: false, value: 400, atMs: Date.UTC(2026, 8, 23, 6, 0), standing: 'on' } })
+    expect(renderToday({ day, timezone: 'Europe/Amsterdam' })).toContain('usual by 08:00 is between 0 and 1,300')
   })
 
   it('behind is plain text, never the warning colour', () => {
@@ -568,7 +579,7 @@ describe('TodayCard', () => {
   it('says behind in plain words, exactly, at the last reading\'s time', () => {
     const day = dayFixture({ stepsPace: { center: 5900, low: 5000, high: 6800, thin: false, value: 5900, atMs: Date.UTC(2026, 8, 23, 11, 52), standing: 'behind' } })
     const html = renderToday({ day, timezone: 'Europe/Amsterdam' })
-    expect(html).toMatch(/<p id="[^"]+" class="dash-pace"><span class="dash-pace-word">Behind your usual pace<\/span> · usual by 13:52 is 5,900<\/p>/)
+    expect(html).toMatch(/<p id="[^"]+" class="dash-pace"><span class="dash-pace-word">Behind your usual pace<\/span> · usual by 13:52 is between 5,000 and 6,800<\/p>/)
   })
 
   // T2: steps and active minutes side by side on one line, each a label over its figure. The pace

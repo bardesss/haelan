@@ -12,7 +12,7 @@ Every redesigned page is built from the pieces below. A section that looks like 
 - `title` says what the page is about: a date through `useHeaderDate` (the short form on a phone), or a name (the workout's type). `line` says when and who, on one line. Names, notes and badges belong in a card: the workout's provider name in its About line, its note in the day block.
 - Without a payload the title is the date from the URL, or for a page keyed by id a generic word ("Training" / "Workout").
 - `DetailNav` draws ‹ › to the neighbours the payload's `nav` names (never computed), disabled rather than hidden when null, then the way back as a `.button` ("Alle nachten", no arrow glyph). ← and → step through `StepArrows`; `ignoreKeysInside` names the parts of the page with arrow keys of their own.
-- `line` is one line at every width: where it runs out (a phone, a long Dutch line at 800) it ends in an ellipsis, the whole line in its `title`.
+- `line` is one line at every width: where it runs out (a phone, a long Dutch line at 800) it ends in an ellipsis, the whole line in its `title`, so pass it as a string. The exception is the workout page: no card repeats its times, and a phone has no pointer to read a `title` with, so there the line takes the short date and wraps (`wrapsOnPhone`), with two lines' height in every state.
 - Every state keeps the same header: a state without a line yet (loading, a failed read, a missing record) keeps the line's place, empty and `aria-hidden`, so the header is as tall as a loaded page's and the first card sits the same gap (`--space-4`, the header's own margin) below it.
 - On a phone (620px and below) the header stays one row, the title ends in an ellipsis, and every control is 44×44.
 
