@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,11 +79,22 @@ fun RecoveryScreen(route: AppRoute, context: PageContext) {
     if (tooOld) return context.website()
     val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
 
+    // Out here, so a new sign-in or Android starting the app again leaves the page where it was.
+    val opened = route as? AppRoute.Day
+    val span = rememberSaveable { mutableStateOf(opened?.span ?: Span.DAY) }
+    // The last day on screen, or null for today, whichever day that has become since.
+    val chosen = rememberSaveable { mutableStateOf(opened?.anchor) }
+
     context.Figures(PageKey.GLANCE, { RecoveryDay.parse(it) }, leave) { state ->
+        // Past midnight the app hears of the new day first, and this answer is still the old one's.
+        LaunchedEffect(context.today) {
+            val answered = state.value?.localDate
+            if (answered != null && answered < context.today.orEmpty()) context.loader.refresh(PageKey.GLANCE)
+        }
         // The app's own today moves on only when the dashboard is read for today, and a stored copy
         // can be an old one: the later of the two is the person's today.
         val today = listOfNotNull(context.today, state.value?.localDate).maxOrNull()
-        if (today != null) Recovery(route, context, today, state, leave)
+        if (today != null) Recovery(context, today, state, span, chosen, leave)
         else PageFrame(
             stringResource(R.string.frame_tab_recovery), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
         ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
@@ -90,13 +102,20 @@ fun RecoveryScreen(route: AppRoute, context: PageContext) {
 }
 
 @Composable
-private fun Recovery(route: AppRoute, context: PageContext, today: String, now: PageState<RecoveryDay>, tooOld: @Composable () -> Unit) {
-    val opened = route as? AppRoute.Day
+private fun Recovery(
+    context: PageContext,
+    today: String,
+    now: PageState<RecoveryDay>,
+    spanState: MutableState<Span>,
+    chosenState: MutableState<String?>,
+    tooOld: @Composable () -> Unit,
+) {
     val words = rememberRecoveryWords()
-    var span by rememberSaveable { mutableStateOf(opened?.span ?: Span.DAY) }
-    // The last day on screen, or null for today, whichever day that has become since.
-    var chosen by rememberSaveable { mutableStateOf(opened?.anchor?.takeIf { it < today }) }
-    val anchor = chosen ?: today
+    var span by spanState
+    var chosen by chosenState
+    // Compared only here: today can turn out to be later than it was when the day was chosen.
+    val past = chosen?.takeIf { it < today }
+    val anchor = past ?: today
     fun show(day: String) {
         chosen = day.takeIf { it < today }
     }
@@ -106,7 +125,7 @@ private fun Recovery(route: AppRoute, context: PageContext, today: String, now: 
         title,
         tab = true,
         onBack = null,
-        onLog = if (context.logAllowed) ({ context.log(chosen.takeIf { span == Span.DAY }) }) else null,
+        onLog = if (context.logAllowed) ({ context.log(past.takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
         actions = { context.DayPicker(anchor, today, ::show) },
         above = { SpanPicker(SPANS, words.spanDay, span, { span = it }) },
@@ -124,9 +143,9 @@ private fun Recovery(route: AppRoute, context: PageContext, today: String, now: 
                             AllFigures(::website)
                         }
                     }
-                    val past = PageKey("glance?day=$end")
+                    val pastKey = PageKey("glance?day=$end")
                     if (end == today) draw(PageKey.GLANCE, now)
-                    else context.Figures(past, { RecoveryDay.parse(it, asked = end) }, tooOld) { draw(past, it) }
+                    else context.Figures(pastKey, { RecoveryDay.parse(it, asked = end) }, tooOld) { draw(pastKey, it) }
                 } else {
                     PageBody(period, refreshOf(context, key), context.zone) {
                         period.value?.let { value ->

@@ -3,6 +3,9 @@ package com.haelan.android.recovery
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
@@ -20,6 +23,7 @@ import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageStore
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,6 +35,7 @@ import java.io.IOException
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Recovery on a real Android, with the answers the server really gives (apps/server/test/android-recovery-fixture.test.ts). */
 @RunWith(AndroidJUnit4::class)
@@ -41,6 +46,9 @@ class RecoveryTest : ReadTexts() {
     private val store = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
     private var loader: PageLoader? = null
     private val opened = CopyOnWriteArrayList<AppRoute>()
+
+    /** The day the app last heard is today. */
+    private var heard by mutableStateOf<String?>(null)
 
     @After
     fun clean() {
@@ -55,8 +63,13 @@ class RecoveryTest : ReadTexts() {
     /** A server with these pages, by the name of their fixture, and nothing else. */
     private fun server(vararg pages: Pair<String, String>): (String) -> InstanceClient.Outcome<InstanceClient.Reply> {
         val bodies = pages.toMap().mapValues { fixture(it.value) }
-        return { path -> bodies[path]?.let { InstanceClient.Outcome.Ok(InstanceClient.Reply(200, it, emptyMap())) } ?: refused(404, """{"error":{"code":"not_found","message":"none"}}""") }
+        return { path -> bodies[path]?.let { ok(it) } ?: refused(404, """{"error":{"code":"not_found","message":"none"}}""") }
     }
+
+    private fun ok(body: String) = InstanceClient.Outcome.Ok(InstanceClient.Reply(200, body, emptyMap()))
+
+    /** A fixture as the answer for another day. */
+    private fun dated(name: String, today: String) = JSONObject(fixture(name)).put("today", today).toString()
 
     private fun refused(status: Int, body: String) = InstanceClient.Outcome.Failed(InstanceClient.InstanceHttpException(status, body))
 
@@ -75,15 +88,16 @@ class RecoveryTest : ReadTexts() {
     ) {
         loader?.close()
         opened.clear()
+        heard = today
         val client = PageClient(owner, "cookie-1", GlanceClient.Transport { _, path, _, _ -> answer(path.removePrefix("/api/v1/p/p1/")) })
         val reads = PageLoader(client, store, owner, System::currentTimeMillis)
         loader = reads
-        val context = PageContext(
+        fun context(today: String?) = PageContext(
             loader = reads, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
         )
         show(language, fontScale) {
-            AppFrame(AppNav.start().press(AppTab.RECOVERY), emptyMap(), null, {}) { checkNotNull(pageFor(route)).content(route, context) }
+            AppFrame(AppNav.start().press(AppTab.RECOVERY), emptyMap(), null, {}) { checkNotNull(pageFor(route)).content(route, context(heard)) }
         }
     }
 
@@ -119,9 +133,56 @@ class RecoveryTest : ReadTexts() {
 
     @Test
     fun aNewDayTheAppHasNotHeardOfIsTheOneShown() {
-        recovery(full, today = "2026-09-05")
+        recovery(
+            server("glance" to "today", period(Span.DAYS_7) to "7days", period(Span.DAYS_7, "2026-09-05") to "7days"), today = "2026-09-05",
+        )
         await("the ring") { spoken("Recovery index 84") }
         assertShown("Today")
+    }
+
+    @Test
+    fun yesterdayIsOpenedAlsoWhileTheAppThinksThatIsToday() {
+        val known = server("glance" to "today", period(Span.DAYS_7) to "7days", period(Span.DAYS_7, "2026-09-05") to "7days")
+        recovery(
+            { if (it == "glance?day=2026-09-05") ok(dated("yesterday", "2026-09-05")) else known(it) },
+            AppRoute.Day(AppTab.RECOVERY, Span.DAY, "2026-09-05"), today = "2026-09-05",
+        )
+        await("the ring") { spoken("Recovery index 66") }
+        assertShown("Yesterday")
+    }
+
+    @Test
+    fun pastMidnightThePageGoesOnToTheNewDay() {
+        val known = server("glance" to "today", period(Span.DAYS_7) to "7days", period(Span.DAYS_7, "2026-09-05") to "7days")
+        val midnight = AtomicBoolean(false)
+        recovery({ if (it == "glance" && !midnight.get()) ok(dated("yesterday", "2026-09-05")) else known(it) }, today = "2026-09-05")
+        await("the old day") { spoken("Recovery index 66") }
+        midnight.set(true)
+        instrumentation.runOnMainSync { heard = TODAY }
+        await("the new day") { spoken("Recovery index 84") }
+        assertShown("Today")
+    }
+
+    @Test
+    fun aScoreThatWasNotReadLeavesTheDayAndItsFigures() {
+        recovery({ if (it == "glance") InstanceClient.Outcome.Failed(IOException("no route")) else full(it) })
+        await("the figures") { find("52\u00A0ms") }
+        assertShown("Today")
+        assertNull(spoken("Score"))
+        assertNull(spoken("Recovery index 84"))
+    }
+
+    @Test
+    fun aPastPeriodWithoutAScoreHasItsDates() {
+        val body = JSONObject(fixture("two-days-7days"))
+        body.getJSONObject("period").put("from", "2026-08-24").put("to", "2026-08-30")
+        val known = server("glance" to "two-days")
+        recovery(
+            { if (it == period(Span.DAYS_7, "2026-08-30")) ok(body.toString()) else known(it) },
+            AppRoute.Day(AppTab.RECOVERY, Span.DAYS_7, "2026-08-30"),
+        )
+        await("the sentence") { find("No recovery index for this period") }
+        assertShown("Aug 24 – Aug 30 · Average a day")
     }
 
     @Test
