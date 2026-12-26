@@ -14,8 +14,11 @@ import androidx.compose.ui.text.TextLayoutResult
 /** A [DrawnScreen] that also reads how its texts are laid out: broken, cut off, or over each other. */
 abstract class ReadTexts : DrawnScreen() {
 
-    /** A text as it is laid out: its words, and where each of its lines is in its window. */
-    private class Drawn(val layout: TextLayoutResult, val lines: List<RectF>, val scrolls: Boolean) {
+    /**
+     * A text as it is laid out: its words, where each of its lines is in its window, and what of them
+     * shows: a line scrolled out of its page lies behind the bar, and not over it.
+     */
+    private class Drawn(val layout: TextLayoutResult, val lines: List<RectF>, val shown: List<RectF>, val scrolls: Boolean) {
         val text = layout.layoutInput.text.text
     }
 
@@ -34,13 +37,14 @@ abstract class ReadTexts : DrawnScreen() {
         config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val own = results.filter { it.layoutInput.text.isNotBlank() }.map { layout ->
             val at = positionInWindow
-            Drawn(
-                layout,
-                (0 until layout.lineCount).map {
-                    RectF(at.x + layout.getLineLeft(it), at.y + layout.getLineTop(it), at.x + layout.getLineRight(it), at.y + layout.getLineBottom(it))
-                },
-                inScroll,
-            )
+            val lines = (0 until layout.lineCount).map {
+                RectF(at.x + layout.getLineLeft(it), at.y + layout.getLineTop(it), at.x + layout.getLineRight(it), at.y + layout.getLineBottom(it))
+            }
+            val page = boundsInWindow
+            val shown = if (!inScroll) lines else lines.mapNotNull { line ->
+                RectF(line).takeIf { it.intersect(page.left, page.top, page.right, page.bottom) }
+            }
+            Drawn(layout, lines, shown, inScroll)
         }
         return own + children.flatMap { it.texts(inScroll) }
     }
@@ -60,7 +64,7 @@ abstract class ReadTexts : DrawnScreen() {
             if (!drawn.scrolls && drawn.lines.any { it.bottom > height }) add("\"${drawn.text}\" is off the screen, with nothing to scroll")
         }
         for (i in texts.indices) for (j in i + 1 until texts.size) {
-            val over = texts[i].lines.any { a -> texts[j].lines.any { b -> RectF(a).apply { inset(1f, 1f) }.intersect(b) } }
+            val over = texts[i].shown.any { a -> texts[j].shown.any { b -> RectF(a).apply { inset(1f, 1f) }.intersect(b) } }
             if (over) add("\"${texts[i].text}\" and \"${texts[j].text}\" lie over each other")
         }
     }

@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haelan.android.R
 import com.haelan.android.app.AppRoute
 import com.haelan.android.app.BrandLine
@@ -60,8 +64,11 @@ data class MoreUi(
 private const val SOURCES_PATH = "/settings#data"
 private const val SETTINGS_PATH = "/settings"
 
-/** From this letter size on, two tiles beside each other would break their words. */
+/** From this letter size on, two tiles beside each other would break their words, and so would a row's two texts. */
 private const val STACKED_FROM = 1.5f
+
+@Composable
+private fun stacked() = LocalDensity.current.fontScale >= STACKED_FROM
 
 private class Tile(val route: AppRoute, @DrawableRes val icon: Int, @StringRes val name: Int, val value: String?, val day: String? = null)
 
@@ -85,7 +92,7 @@ fun MoreScreen(ui: MoreUi, words: MoreWords, onOpen: (AppRoute) -> Unit, onSignO
         PageTop(stringResource(R.string.frame_tab_more), onUp = null)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val beside = if (LocalDensity.current.fontScale >= STACKED_FROM) 1 else 2
+                val beside = if (stacked()) 1 else 2
                 for (row in tiles.chunked(beside)) {
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (tile in row) TileCard(tile, onOpen, Modifier.weight(1f).fillMaxHeight())
@@ -137,7 +144,14 @@ private fun TileCard(tile: Tile, onOpen: (AppRoute) -> Unit, modifier: Modifier)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(painterResource(tile.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Text(stringResource(tile.name), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            // One word in most languages, and a long one in some: smaller rather than broken.
+            BasicText(
+                stringResource(tile.name),
+                style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 16.sp, stepSize = 0.5.sp),
+            )
         }
         // The line is there without a figure too, so a tile does not grow when its figure arrives.
         Text(
@@ -155,30 +169,37 @@ private fun TileCard(tile: Tile, onOpen: (AppRoute) -> Unit, modifier: Modifier)
 
 @Composable
 private fun MoreRow(@DrawableRes icon: Int, name: String, value: String, valueColor: Color?, onClick: () -> Unit) {
-    RowFrame(icon, name, Modifier.clickable(role = Role.Button, onClick = onClick)) {
-        if (value.isNotEmpty()) Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f, fill = false),
-        )
+    val press = Modifier.clickable(role = Role.Button, onClick = onClick)
+    RowFrame(icon, press, texts = {
+        val color = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+        if (stacked()) Column {
+            RowName(name)
+            if (value.isNotEmpty()) Text(value, style = MaterialTheme.typography.bodyMedium, color = color)
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RowName(name)
+            Text(value, Modifier.weight(1f), color, textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium)
+        }
+    }) {
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun PersonRow(name: String, onSignOut: () -> Unit) {
-    RowFrame(R.drawable.ic_account, name, Modifier) {
+    RowFrame(R.drawable.ic_account, Modifier, texts = { RowName(name) }) {
         TextButton(onSignOut, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.more_sign_out)) }
     }
 }
 
 @Composable
+private fun RowName(name: String) =
+    Text(name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+
+@Composable
 private fun RowFrame(
     @DrawableRes icon: Int,
-    name: String,
     modifier: Modifier,
+    texts: @Composable () -> Unit,
     end: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -187,7 +208,7 @@ private fun RowFrame(
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-        Text(name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Box(Modifier.weight(1f)) { texts() }
         end()
     }
 }

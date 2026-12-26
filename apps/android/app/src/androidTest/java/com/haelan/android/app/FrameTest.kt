@@ -40,7 +40,8 @@ class FrameTest : ReadTexts() {
 
     /** What can be pressed in the bar, which is the only thing that reaches the lowest part of the screen. */
     private fun bar(): List<AccessibilityNodeInfo> {
-        val named = nodes().filter { it.isClickable && it.within().any { part -> part.contentDescription != null } }
+        // The open tab does nothing more when pressed in TalkBack's eyes, so it is not clickable.
+        val named = nodes().filter { (it.isClickable || it.isSelected) && it.within().any { part -> part.contentDescription != null } }
         val lowest = named.maxOfOrNull { it.bounds().bottom } ?: return emptyList()
         return named.filter { it.bounds().bottom == lowest }
     }
