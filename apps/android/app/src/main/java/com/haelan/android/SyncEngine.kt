@@ -53,7 +53,7 @@ import kotlin.reflect.KClass
 /**
  * The sync itself: read Health Connect, map to the v4 shape, POST. Shared by the screen's
  * button and the background worker, because the two copies that used to live in
- * `MainActivity` and `LoginActivity` had already drifted once and a third copy would
+ * `MainActivity` and `SignInActivity` had already drifted once and a third copy would
  * drift again.
  *
  * Everything here is headless: progress reaches the caller through [Reporter], and the HTTP

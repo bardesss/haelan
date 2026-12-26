@@ -21,7 +21,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.haelan.android.LoginActivity
+import com.haelan.android.SignInActivity
 import com.haelan.android.MainActivity
 import com.haelan.android.R
 import com.haelan.android.SessionStore
@@ -82,7 +82,7 @@ class AppActivity : ComponentActivity() {
         }
 
         val signedIn = SessionStore.loadSession(SessionStore.prefs(this)) ?: run {
-            startActivity(Intent(this, LoginActivity::class.java))
+            startActivity(Intent(this, SignInActivity::class.java))
             finish()
             return
         }
@@ -156,6 +156,8 @@ class AppActivity : ComponentActivity() {
      * else ever reads it (only an explicit sign-out deletes it).
      */
     private fun sessionExpired() {
+        // Several requests of one page can be refused at the same moment.
+        if (isFinishing) return
         SessionStore.clearSession(SessionStore.prefs(this))
         openLogin(this, expired = true)
         finish()
@@ -181,7 +183,7 @@ class AppActivity : ComponentActivity() {
         if (!stillSignedIn()) return
         // Pressed at its own page, a tab starts over: at the top, and a website page at its first address.
         if (tab == nav.tab && !nav.isDeep) {
-            visits = visits + (tab to (visits[tab] ?: 0) + 1)
+            visits = visits.startedAgain(tab)
             if (tab == AppTab.DASHBOARD) glance.showToday()
         }
         nav = nav.press(tab)
@@ -191,7 +193,10 @@ class AppActivity : ComponentActivity() {
         if (!stillSignedIn()) return
         // The sync screen is an activity of its own until it is a page here.
         if (route == AppRoute.PhoneSync || route == AppRoute.WhatToSync) startActivity(Intent(this, MainActivity::class.java))
-        else nav = nav.open(route)
+        else {
+            nav = nav.open(route)
+            visits = visits.afterOpening(route)
+        }
     }
 
     private fun back() {
@@ -244,7 +249,8 @@ class AppActivity : ComponentActivity() {
                                 route,
                                 PageContext(
                                     nav = ::open,
-                                    today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString(),
+                                    // The server's word; the phone's own clock only until it has said.
+                                    today = state.today ?: Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString(),
                                     zone = zone,
                                     locale = text.locale,
                                     logAllowed = person.quickLog,
@@ -258,6 +264,7 @@ class AppActivity : ComponentActivity() {
                                 webPathOf(route),
                                 title.ifBlank { stringResource(R.string.app_name) },
                                 onUp = if (nav.isDeep) ::back else null,
+                                onSignedOut = ::sessionExpired,
                             )
                         }
                     }

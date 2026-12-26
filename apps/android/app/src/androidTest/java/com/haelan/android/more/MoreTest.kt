@@ -77,7 +77,8 @@ class MoreTest : ReadTexts() {
     fun anOlderServerLeavesTheTilesWithoutNumbers() {
         show("en") { More(page = null) }
         await("Nutrition") { find("Nutrition") }
-        assertNull(find("39.7"))
+        val tile = await("Body age") { nodes().firstOrNull { it.isClickable && "Body age" in it.texts() } }
+        assertEquals(listOf("Body age"), tile.texts().filter { it.isNotEmpty() })
         picture("more-without-figures")
     }
 

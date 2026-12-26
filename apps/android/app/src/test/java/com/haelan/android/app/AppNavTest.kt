@@ -60,6 +60,15 @@ class AppNavTest {
         assertEquals(nav, nav.open(AppRoute.Health))
     }
 
+    /** Every website page a tab has shown is kept, so without this a card could open last month's. */
+    @Test
+    fun `a tab opened from another page starts afresh and leaves the others`() {
+        val visits = mapOf(AppTab.SLEEP to 1)
+        assertEquals(mapOf(AppTab.SLEEP to 1, AppTab.RECOVERY to 1), visits.afterOpening(Tab(AppTab.RECOVERY)))
+        assertEquals(mapOf(AppTab.SLEEP to 2), visits.afterOpening(Day(AppTab.SLEEP, Span.DAY, "2026-09-06")))
+        assertEquals(visits, visits.afterOpening(AppRoute.Health))
+    }
+
     @Test
     fun `survives being saved and restored`() {
         // Each on its own as well, so one that does not come back cannot hide behind the others.

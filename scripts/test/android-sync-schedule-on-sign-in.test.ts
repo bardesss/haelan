@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 // sign-in, or straight into AppActivity with a saved session. Same idiom as android-session-name-placement.test.ts:
 // read the real Kotlin source, and fail loudly when the function is not found.
 const root = new URL('../../', import.meta.url)
-const LOGIN_PATH = 'apps/android/app/src/main/java/com/haelan/android/LoginActivity.kt'
+const LOGIN_PATH = 'apps/android/app/src/main/java/com/haelan/android/SignInActivity.kt'
 const APP_PATH = 'apps/android/app/src/main/java/com/haelan/android/app/AppActivity.kt'
 
 const DECLARATION = '\n    (?:private |internal |public |override )?fun '

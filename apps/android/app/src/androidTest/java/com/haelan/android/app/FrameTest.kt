@@ -1,5 +1,6 @@
 package com.haelan.android.app
 
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.runtime.Composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.glance.GlanceUiState
@@ -37,9 +38,15 @@ class FrameTest : ReadTexts() {
             )
         }
 
+    /** What can be pressed in the bar, which is the only thing that reaches the lowest part of the screen. */
+    private fun bar(): List<AccessibilityNodeInfo> {
+        val named = nodes().filter { it.isClickable && it.within().any { part -> part.contentDescription != null } }
+        val lowest = named.maxOfOrNull { it.bounds().bottom } ?: return emptyList()
+        return named.filter { it.bounds().bottom == lowest }
+    }
+
     /** The five tabs as TalkBack meets them: each its name, and whether it is the open one. */
-    private fun tabs(): List<Pair<String, Boolean>> = nodes()
-        .filter { it.isClickable && it.within().any { part -> part.contentDescription != null } && dp(it.bounds().top) > BAR_FROM }
+    private fun tabs(): List<Pair<String, Boolean>> = bar()
         .map { tab -> tab.within().firstNotNullOf { it.contentDescription }.toString() to tab.isSelected }
 
     @Test
@@ -54,7 +61,7 @@ class FrameTest : ReadTexts() {
     fun everyTabIsLargeEnoughToPress() {
         show("en") { Frame() }
         await("the bar") { tabs().takeIf { it.size == 5 } }
-        val small = nodes().filter { it.isClickable && dp(it.bounds().top) > BAR_FROM }.map { it.bounds() }
+        val small = bar().map { it.bounds() }
             .filter { dp(it.width()) < 48 || dp(it.height()) < 48 }
         assertTrue("too small: $small", small.isEmpty())
     }
@@ -86,10 +93,5 @@ class FrameTest : ReadTexts() {
             instrumentation.runOnMainSync { activity?.finish() }
             instrumentation.waitForIdleSync()
         }
-    }
-
-    private companion object {
-        /** Below this many dp there is only the bar, on the emulator's 731dp tall Pixel 2. */
-        const val BAR_FROM = 600
     }
 }

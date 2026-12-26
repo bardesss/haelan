@@ -6,15 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -82,7 +86,10 @@ fun AppFrame(
     }
 
     var barHeight by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // The sides are kept clear here for every page: on its side, a phone has a camera or the system's
+    // bar there.
+    val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(sides)) {
         // The bar stands between the page and the bottom of the window, so what a page keeps clear of
         // there (the system's bar, the keyboard) starts from the bar's own top.
         Box(Modifier.fillMaxWidth().weight(1f).consumeWindowInsets(WindowInsets(bottom = barHeight))) {

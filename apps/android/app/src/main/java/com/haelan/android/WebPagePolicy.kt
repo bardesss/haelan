@@ -83,6 +83,7 @@ object WebPagePolicy {
 
     /** The route that ends a session on the instance (apps/server/src/routes/auth.ts). */
     private const val LOGOUT_PATH = "/api/auth/logout"
+    private const val LOGIN_PATH = "/api/auth/login"
 
     /**
      * The answer the view is given instead of the instance's to a sign-out: the instance's own error
@@ -106,12 +107,24 @@ object WebPagePolicy {
      */
     fun blocksRequest(serverOrigin: String, url: String): Boolean {
         if (decide(serverOrigin, url) != Decision.Stay) return false
-        val path = try {
-            URI(url.trim()).normalize().path
-        } catch (e: URISyntaxException) {
-            return false
-        } ?: return false
+        val path = pathOf(url) ?: return false
         return path.trimEnd('/').endsWith(LOGOUT_PATH)
+    }
+
+    /**
+     * Whether an answer the page got says the app's session is over: a 401 of the instance's own API.
+     * Not of its sign-in, whose 401 is a wrong password.
+     */
+    fun endsSession(serverOrigin: String, url: String, status: Int): Boolean {
+        if (status != 401 || decide(serverOrigin, url) != Decision.Stay) return false
+        val path = pathOf(url) ?: return false
+        return "/api/" in path && !path.trimEnd('/').endsWith(LOGIN_PATH)
+    }
+
+    private fun pathOf(url: String): String? = try {
+        URI(url.trim()).normalize().path
+    } catch (e: URISyntaxException) {
+        null
     }
 
     private data class Origin(val scheme: String, val host: String, val port: Int)

@@ -21,7 +21,10 @@ class HaelanThemeTest {
         assertEquals(Color(R.color.negative), light.error)
     }
 
-    /** Material's light and dark palettes differ in every role, so one left to Material differs here too. */
+    /**
+     * A role left to Material differs between its light and dark palettes, and so differs here too.
+     * Not one that is the same in both, such as the shade behind a sheet, which stays Material's.
+     */
     @Test
     fun `no role is left to Material's own palette`() {
         val roles = Regex("(\\w+)=(Color\\([^)]*\\))")

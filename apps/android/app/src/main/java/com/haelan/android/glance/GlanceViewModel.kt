@@ -212,7 +212,7 @@ class GlanceViewModel(app: Application, session: SessionStore.Session) : Android
 
     /** The log sheet for a page other than the dashboard: on [day], or on the person's today. */
     fun openLogOn(day: String?) {
-        val today = LocalDate.now(zone.value).toString()
+        val today = state.value.today ?: LocalDate.now(zone.value).toString()
         logSheetModel.openOn(day ?: today, today)
     }
 

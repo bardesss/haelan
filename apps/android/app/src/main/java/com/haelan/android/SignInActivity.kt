@@ -21,7 +21,7 @@ import org.json.JSONObject
  * failure messages (wrong credentials vs instance unreachable), and the same
  * session-expired notice when landing here after a 401 elsewhere.
  */
-class LoginActivity : ComponentActivity() {
+class SignInActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_EXPIRED = "expired"
@@ -98,7 +98,7 @@ class LoginActivity : ComponentActivity() {
                         // Somebody else than last time: the web page's cookies, storage and cache
                         // were theirs, and go before this person's first card is opened.
                         if (WebData.changesHands(SessionStore.loadWebOwner(stored), server, result.personId)) {
-                            WebData.clear(this@LoginActivity)
+                            WebData.clear(this@SignInActivity)
                         }
                         SessionStore.saveWebOwner(stored, WebData.owner(server, result.personId))
                         SessionStore.saveSession(stored, server, username, result.personId, result.cookie)

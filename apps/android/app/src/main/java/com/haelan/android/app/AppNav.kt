@@ -124,3 +124,15 @@ data class AppNav(val tab: AppTab, val stacks: Map<AppTab, List<AppRoute>>) {
         }
     }
 }
+
+/**
+ * How often each tab was started afresh, after [route] was opened from another page. A tab asked for
+ * by name opens as it is today, and not where the person last left its website page.
+ */
+internal fun Map<AppTab, Int>.afterOpening(route: AppRoute): Map<AppTab, Int> = when (route) {
+    is AppRoute.Tab -> startedAgain(route.tab)
+    is AppRoute.Day -> startedAgain(route.tab)
+    else -> this
+}
+
+internal fun Map<AppTab, Int>.startedAgain(tab: AppTab): Map<AppTab, Int> = this + (tab to (this[tab] ?: 0) + 1)

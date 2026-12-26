@@ -99,8 +99,8 @@ internal fun signOut(context: Context, scope: CoroutineScope, session: SessionSt
  */
 internal fun openLogin(context: Context, expired: Boolean) {
     val app = context.applicationContext
-    app.startActivity(Intent(app, LoginActivity::class.java).apply {
-        putExtra(LoginActivity.EXTRA_EXPIRED, expired)
+    app.startActivity(Intent(app, SignInActivity::class.java).apply {
+        putExtra(SignInActivity.EXTRA_EXPIRED, expired)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     })
 }

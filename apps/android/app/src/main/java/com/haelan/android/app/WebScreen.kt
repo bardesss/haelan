@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcel
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -37,6 +38,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -67,19 +69,19 @@ import java.io.ByteArrayInputStream
  *
  * The session is the app's, set as the instance's cookie before the page loads. It stays when this
  * page closes; sign-out and a different person signing in clear it, with the rest of what the view
- * kept ([WebData]). A session the instance has let go shows the website's own sign-in, which this
- * leaves alone.
+ * kept ([WebData]). A page that learns the instance has let the session go says so ([onSignedOut]):
+ * signing in belongs to the app, and the website's own form would renew only the page.
  *
  * A page that cannot be loaded shows the app's own words and Try again, never the web view's error
  * page. [onUp] is the way back for a page opened from another, or null on a tab's own page.
  */
 @Composable
-fun WebScreen(session: SessionStore.Session, path: String, title: String, onUp: (() -> Unit)?) {
+fun WebScreen(session: SessionStore.Session, path: String, title: String, onUp: (() -> Unit)?, onSignedOut: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageTop(title, onUp)
         val place = rememberSaveable(saver = WebPlace.SAVER) { WebPlace(null) }
         // A new view for a new session, and after the old one's process died.
-        key(session, place.generation) { WebPage(session, path, place, Modifier.fillMaxWidth().weight(1f)) }
+        key(session, place.generation) { WebPage(session, path, place, onSignedOut, Modifier.fillMaxWidth().weight(1f)) }
     }
 }
 
@@ -96,39 +98,102 @@ private class WebPlace(private var kept: Bundle?) {
     /** Whether the app's own message is over the page. It stays until a load has ended well. */
     var failed by mutableStateOf(false)
 
+    /** Whether Try again is still trying. */
+    var retrying by mutableStateOf(false)
+
     /** Whether the load going on now has met an error. */
     var loadFailed = false
 
-    /** Puts the page back as it was, or says there is nothing to put back. */
-    fun restoreTo(view: WebView): Boolean = kept?.let { view.restoreState(it) } != null
+    /** Whether the page has been made anew since it last loaded well, after its process died. */
+    private var remade = false
 
+    /** Loads the page as it was, else [first], its own address. */
+    fun loadInto(view: WebView, server: String, first: String?) {
+        val left = kept
+        if (left != null && view.restoreState(left) != null) return
+        val address = left?.getString(ADDRESS)?.takeIf { WebPagePolicy.decide(server, it) == WebPagePolicy.Decision.Stay }
+        (address ?: first)?.let(view::loadUrl)
+    }
+
+    /**
+     * The page as it is now. Every page of every tab is kept at once, and Android ends an app that
+     * hands it too much, so of a long history only the address on screen is.
+     */
     fun keep(): Bundle? {
-        view?.let { view -> kept = Bundle().also { view.saveState(it) } }
+        view?.let { view ->
+            val whole = Bundle().also { view.saveState(it) }
+            kept = if (sizeOf(whole) <= MOST_BYTES) whole else Bundle().apply { putString(ADDRESS, view.url) }
+        }
         return kept
+    }
+
+    fun loaded() {
+        retrying = false
+        if (loadFailed) return
+        failed = false
+        remade = false
+    }
+
+    fun loadFailed() {
+        loadFailed = true
+        failed = true
+        retrying = false
     }
 
     fun retry() {
         loadFailed = false
+        retrying = true
         val view = view
         if (view == null) generation++ else view.reload()
     }
 
+    /** The view's process died. A new view takes over, unless that one died before it showed anything. */
+    fun died() {
+        view = null
+        canGoBack = false
+        if (remade) return loadFailed()
+        remade = true
+        loadFailed = false
+        generation++
+    }
+
+    private fun sizeOf(bundle: Bundle): Int {
+        val parcel = Parcel.obtain()
+        return try {
+            parcel.writeBundle(bundle)
+            parcel.dataSize()
+        } finally {
+            parcel.recycle()
+        }
+    }
+
     companion object {
+        private const val ADDRESS = "address"
+        private const val MOST_BYTES = 50_000
+
         val SAVER = Saver<WebPlace, Bundle>(save = { it.keep() }, restore = { WebPlace(it) })
     }
 }
 
 @Composable
-private fun WebPage(session: SessionStore.Session, path: String, place: WebPlace, modifier: Modifier) {
+private fun WebPage(
+    session: SessionStore.Session,
+    path: String,
+    place: WebPlace,
+    onSignedOut: () -> Unit,
+    modifier: Modifier,
+) {
     val context = LocalContext.current
-    val view = remember { webView(context, session, path, place) }
+    val signedOut by rememberUpdatedState(onSignedOut)
+    val view = remember { webView(context, session, path, place) { signedOut() } }
     DisposableEffect(view) {
         onDispose {
-            place.keep()
+            // A view that follows this one has the place already, and nothing in it to keep yet.
             if (place.view === view) {
+                place.keep()
                 place.view = null
-                release(view)
             }
+            release(view)
         }
     }
     BackHandler(enabled = place.canGoBack && !place.failed) { place.view?.goBack() }
@@ -141,12 +206,12 @@ private fun WebPage(session: SessionStore.Session, path: String, place: WebPlace
             update = { it.setBackgroundColor(background) },
             modifier = Modifier.fillMaxSize().imePadding(),
         )
-        if (place.failed) Unreachable(place::retry)
+        if (place.failed) Unreachable(place.retrying, place::retry)
     }
 }
 
 @Composable
-private fun Unreachable(onRetry: () -> Unit) {
+private fun Unreachable(retrying: Boolean, onRetry: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -168,7 +233,7 @@ private fun Unreachable(onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Button(onRetry) { Text(stringResource(R.string.shell_error_retry)) }
+        Button(onRetry, enabled = !retrying) { Text(stringResource(R.string.shell_error_retry)) }
     }
 }
 
@@ -176,7 +241,13 @@ private fun Unreachable(onRetry: () -> Unit) {
 // instance's own origin (WebPagePolicy); that origin is the one the person already trusts with their
 // session in a browser.
 @SuppressLint("SetJavaScriptEnabled")
-private fun webView(context: Context, session: SessionStore.Session, path: String, place: WebPlace): WebView {
+private fun webView(
+    context: Context,
+    session: SessionStore.Session,
+    path: String,
+    place: WebPlace,
+    onSignedOut: () -> Unit,
+): WebView {
     val view = WebView(context).apply {
         // The website is a script and keeps its choices (a collapsed rail, the last range) in
         // storage; without either it draws nothing.
@@ -198,7 +269,7 @@ private fun webView(context: Context, session: SessionStore.Session, path: Strin
         // Says it is the app, so the website leaves its own menu and Sign out out of the page: the
         // frame has both.
         settings.userAgentString = WebPagePolicy.userAgent(settings.userAgentString, appVersion(context))
-        webViewClient = PageClient(session.server, place)
+        webViewClient = PageClient(session.server, place, onSignedOut)
     }
     place.view = view
 
@@ -210,8 +281,7 @@ private fun webView(context: Context, session: SessionStore.Session, path: Strin
     cookies.setCookie(session.server, WebPagePolicy.sessionCookie(session.server, session.cookie)) {
         cookies.flush()
         if (place.view === view) {
-            // A page that was somewhere already goes on from there, and not from its first address.
-            if (!place.restoreTo(view)) WebPagePolicy.pageUrl(session.server, path)?.let(view::loadUrl)
+            place.loadInto(view, session.server, WebPagePolicy.pageUrl(session.server, path))
             place.canGoBack = view.canGoBack()
         }
     }
@@ -224,7 +294,11 @@ private fun release(view: WebView) {
     view.destroy()
 }
 
-private class PageClient(private val server: String, private val place: WebPlace) : WebViewClient() {
+private class PageClient(
+    private val server: String,
+    private val place: WebPlace,
+    private val onSignedOut: () -> Unit,
+) : WebViewClient() {
 
     /**
      * A sign-out the page sends is answered here with a 403 in the instance's envelope and never
@@ -254,27 +328,26 @@ private class PageClient(private val server: String, private val place: WebPlace
 
     /** The page itself did not load; something inside it that did not is the page's to show. */
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-        if (!request.isForMainFrame) return
-        place.loadFailed = true
-        place.failed = true
+        if (request.isForMainFrame) place.loadFailed()
+    }
+
+    /** A proxy in front of an instance that is down answers for it, with a page of its own. */
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+        if (WebPagePolicy.endsSession(server, request.url.toString(), response.statusCode)) onSignedOut()
+        else if (request.isForMainFrame && response.statusCode >= 500) place.loadFailed()
     }
 
     /** The view ends its own error page here as well, which is not a page that loaded. */
     override fun onPageFinished(view: WebView, url: String?) {
-        if (!place.loadFailed) place.failed = false
+        place.loaded()
     }
 
     /**
      * The page's renderer died (out of memory, or killed). Returning false would take the whole app
-     * down with it; the message shows instead, and Try again makes a new view.
+     * down with it; a new view takes over where this one was.
      */
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-        if (place.view === view) {
-            place.view = null
-            place.canGoBack = false
-            place.failed = true
-            release(view)
-        }
+        if (place.view === view) place.died()
         return true
     }
 }
