@@ -145,7 +145,7 @@ builds a Debian container without Docker. Run it on the Proxmox VE host:
 
 <!-- x-release-please-start-version -->
 ```
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/bardesss/haelan/v2.31.0/proxmox/ct/haelan.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/bardesss/haelan/v2.32.0/proxmox/ct/haelan.sh)"
 ```
 <!-- x-release-please-end -->
 
