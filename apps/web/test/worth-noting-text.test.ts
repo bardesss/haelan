@@ -58,6 +58,7 @@ describe('the words of what is worth noting', () => {
     ['day metric', { ...steps, metric: 'cartwheels' }],
     ['category', { ...climb, category: 'curling' }],
     ['record kind', { ...climb, record: 'most-turns' }],
+    ['direction', { ...weight('down', 9), direction: 'sideways' }],
   ])('drops only the item with a %s it does not know', (_, unknown) => {
     expect(linesOf([oxygen, unknown as WorthNoting, steps], 'en').map(({ name }) => name)).toEqual(['Oxygen', 'New record'])
   })

@@ -10,6 +10,7 @@ export interface WorthNotingLine { key: string, name: string, value: string, not
 
 const VITAL_NAMES: Readonly<Record<string, string>> = { daily_spo2: 'oxygen', sleep_temperature: 'skinTemperature' }
 const VITAL_NOTES: Readonly<Record<string, string>> = { above: 'wellAbove', below: 'wellBelow' }
+const WEIGHT_NOTES: Readonly<Record<string, string>> = { up: 'up', down: 'down' }
 
 /**
  * The server's items in words, in its order: which there are is its decision alone (core's
@@ -66,10 +67,12 @@ function namedRecord(item: Item<'record'>, exists: (key: string) => boolean): Ex
   return { of: 'session', record: { category: item.category, kind: item.record } }
 }
 
-function weightLine({ value, direction, gapDays }: Item<'weight'>, { t, language, today }: TextContext): WorthNotingLine {
+function weightLine({ value, direction, gapDays }: Item<'weight'>, { t, language, today }: TextContext): WorthNotingLine | null {
+  const moved = direction === null ? null : WEIGHT_NOTES[direction]
+  if (moved === undefined) return null
   const notes = [
     ...(gapDays === null ? [] : [t('glance.worthNoting.firstIn', { days: gapDays })]),
-    ...(direction === null ? [] : [t(direction === 'up' ? 'glance.worthNoting.up' : 'glance.worthNoting.down')]),
+    ...(moved === null ? [] : [t(`glance.worthNoting.${moved}`)]),
   ]
   return { key: 'weight', name: t('glance.worthNoting.weight'), value: kg(value, language), note: notes.join(', '), to: `/weight?range=month&on=${today}` }
 }
