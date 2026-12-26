@@ -12,7 +12,7 @@ import type { SessionRate } from '../api/exerciseCategory.ts'
 import { ACTIVE_MINUTE_METRICS, FIGURE_METRIC_ALIAS, judge, standingOf } from './glance.ts'
 import type { FigureDirection, GlanceStanding, Judged } from './glance.ts'
 import { usualOf } from './pageFigure.ts'
-import { daysIn, earlierBlocks, minDate, periodBounds } from './periodBounds.ts'
+import { daysIn, drawnByWeeks, earlierBlocks, minDate, periodBounds, PERIOD_RANGES } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import { blockMean, highOf, PERIOD_MIN_PERIODS, windowOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh, PeriodUsual } from './periodFigure.ts'
@@ -137,12 +137,12 @@ export function workoutMonths(rows: readonly WorkoutListRow[]): WorkoutMonth[] {
 }
 
 /**
- * The ranges whose listed workouts are filled from their samples (fillFromSamples.ts): a week's or
- * a month's, a few dozen rows at most. Three months and a year list every workout of the period,
+ * The ranges whose listed workouts are filled from their samples (fillFromSamples.ts): up to a
+ * month's or 30 days', a few dozen rows at most. The longer ranges list every workout of the period,
  * and an all-Android household's are every one bare, each some eight reads on the event loop, so
  * those lists stay as recorded; the week and month tabs show the same rows filled.
  */
-export const FILLED_RANGES: ReadonlySet<PeriodRange> = new Set(['week', 'month'])
+export const FILLED_RANGES: ReadonlySet<PeriodRange> = new Set(PERIOD_RANGES.filter((range) => !drawnByWeeks(range)))
 
 const byType = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1)
 
@@ -270,7 +270,7 @@ export function readActivityPeriod(q: PersonQuery, input: ActivityPeriodInput): 
     workoutMonths: workoutMonths(workouts),
     types: typesOf(counted, earlierTypes, range, bounds, steps.series.values, period.partial),
     cardioLoad: orNull(figure(CARDIO_LOAD_METRIC)),
-    // The Monday of a running week has no finished day yet, and the reader refuses an empty range.
+    // The first day of a running period has no finished day yet, and the reader refuses an empty range.
     zoneFormulaDays: lastDay < bounds.from ? [] : q.zoneFormulaDays({ from: bounds.from, to: lastDay, source }),
     vo2max: vo2Of(q, span, lastDay, source),
     more: [

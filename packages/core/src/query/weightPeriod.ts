@@ -1,5 +1,4 @@
-// The Weight overview: the smoothed weight over a week, month, three months or year, whether it is
-// changing, and how that compares with the person's own earlier periods. Computed on read from
+// The Weight overview: the smoothed weight over a period (periodBounds.ts), whether it is changing, and how that compares with the person's own earlier periods. Computed on read from
 // existing rows, as Health's. It calls no change good or bad.
 import type { PersonQuery } from './personQuery.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
@@ -7,7 +6,7 @@ import { BODY_LINE, bodyLineOf, changeOver, lineAt } from './bodyLine.ts'
 import type { BodyChange, BodyLine, LinePoint } from './bodyLine.ts'
 import { bodyReadingsOf } from './bodyReadings.ts'
 import { usualOf } from './pageFigure.ts'
-import { earlierBlocks, minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
+import { drawnByWeeks, earlierBlocks, minDate, nextYearDate, periodBounds, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import { PERIOD_MIN_PERIODS, windowOf } from './periodFigure.ts'
 import type { PeriodHeader, PeriodWindow } from './periodFigure.ts'
@@ -39,12 +38,12 @@ export interface WeightPeriod {
   weight: BodyFigure | null
   /** The changes over earlier periods of the same length: over as many days as this one has had while it runs, whole once it is over. */
   usual: ChangeUsual | null
-  /** Why there is no usual; `partial` when the change does not start at the period's start. */
+  /** Why there is no usual; `year` on a year and on 12 months, `partial` when the change does not start at the period's start. */
   usualReason: 'thin' | 'partial' | 'year' | null
   /**
-   * The line on the day a year before the last weigh-in, the change over the same days, and on week and
-   * month that period's points, under last year's dates. The line and the points are as a chart draws
-   * them: without a 29 February, and the line measured in this year's days.
+   * The line on the day a year before the last weigh-in, the change over the same days, and on the
+   * ranges drawn by the day that period's points, under last year's dates. The line and the points
+   * are as a chart draws them: without a 29 February, and the line measured in this year's days.
    */
   yearAgo: { line: number | null, change: number | null, points: LinePoint[] }
   /** The last weigh-in up to the period's last day so far, also from before the period. */
@@ -163,7 +162,7 @@ function usualChange(
 ): Pick<WeightPeriod, 'usual' | 'usualReason'> {
   if (weight === null) return { usual: null, usualReason: null }
   // One earlier year has no spread, and a quarter's change says nothing about a year's.
-  if (range === 'year') return { usual: null, usualReason: 'year' }
+  if (range === 'year' || range === '12months') return { usual: null, usualReason: 'year' }
   if (weight.since !== null) return { usual: null, usualReason: 'partial' }
 
   const { unit, blocks } = earlierBlocks(range, bounds)
@@ -186,11 +185,12 @@ function usualChange(
 function yearAgoOf(
   line: BodyLine, weight: BodyFigure | null, range: PeriodRange, bounds: DateSpan, lastDay: string,
 ): WeightPeriod['yearAgo'] {
-  const from = yearEarlierDate(bounds.from)
+  // Last year has no 29 February to start on, and its 28th belongs to the day before this period.
+  const from = shiftLocalDate(yearEarlierDate(bounds.from), bounds.from.endsWith('-02-29') ? 1 : 0)
   const change = changeOver(line, { from, to: yearEarlierDate(lastDay) }, STEP.grams)
   // The chart puts last year on this year's dates, and the year after a leap year has no 29 February.
   const drawn = withoutLeapDays(line)
-  const points = range === 'week' || range === 'month' ? pointsIn(drawn, { from, to: yearEarlierDate(bounds.to) }) : []
+  const points = drawnByWeeks(range) ? [] : pointsIn(drawn, { from, to: yearEarlierDate(bounds.to) })
   return {
     // There and back turns a last weigh-in on 29 February into the 28th and leaves every other date as it is.
     line: weight === null ? null : lineAt(onNextYear(drawn), nextYearDate(yearEarlierDate(weight.lastDate))),
