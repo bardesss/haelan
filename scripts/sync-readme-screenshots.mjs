@@ -78,7 +78,7 @@ export function readmeScreenshots() {
   const rest = linked.length > 0
     ? `; ${joinWords(linked.map((shot) => `[${shot.title}](assets/screenshots/${shot.file})`))} as well`
     : ''
-  const all = `All ${numberWord(SCREENSHOTS.length)} are the demo data \`scripts/seed-demo.mjs\` generates, not anybody's real health history.`
+  const all = `All ${numberWord(SCREENSHOTS.length)} show generated data, not anybody's real health history.`
 
   return `${images}\n\n${wrap(`<sub>${above}${rest}. ${all}</sub>`)}\n`
 }
