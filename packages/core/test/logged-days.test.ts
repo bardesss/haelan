@@ -90,7 +90,7 @@ describe('weekBars', () => {
 
   it('gives a week of 2 days no value and a week of 3 their mean', () => {
     const values = new Map([['2026-08-03', 1800], ['2026-08-04', 2000], ['2026-08-10', 1800], ['2026-08-11', 2000], ['2026-08-16', 2500]])
-    expect(weekBars(values, bounds, '2026-08-16')).toEqual([
+    expect(weekBars(values, bounds, '2026-08-16', '3months')).toEqual([
       { from: '2026-08-01', to: '2026-08-02', value: null, days: 0 },
       { from: '2026-08-03', to: '2026-08-09', value: null, days: 2 },
       { from: '2026-08-10', to: '2026-08-16', value: 2100, days: 3 },
@@ -99,19 +99,28 @@ describe('weekBars', () => {
 
   it('clips the last week to lastDay and leaves later values out', () => {
     const values = new Map([['2026-07-31', 9000], ['2026-08-03', 100], ['2026-08-04', 200], ['2026-08-05', 300], ['2026-08-06', 9000]])
-    expect(weekBars(values, bounds, '2026-08-05')).toEqual([
+    expect(weekBars(values, bounds, '2026-08-05', '3months')).toEqual([
       { from: '2026-08-01', to: '2026-08-02', value: null, days: 0 },
       { from: '2026-08-03', to: '2026-08-05', value: 200, days: 3 },
     ])
   })
 
   it('stops at the end of the bounds', () => {
-    const weeks = weekBars(new Map(), bounds, '2026-09-20')
+    const weeks = weekBars(new Map(), bounds, '2026-09-20', '3months')
     expect(weeks.at(-1)).toEqual({ from: '2026-08-31', to: '2026-08-31', value: null, days: 0 })
   })
 
+  it('counts the weeks of a rolling range back from lastDay', () => {
+    expect(weekBars(new Map(), bounds, '2026-08-16', '90days').map((w) => [w.from, w.to])).toEqual([
+      ['2026-08-01', '2026-08-02'], ['2026-08-03', '2026-08-09'], ['2026-08-10', '2026-08-16'],
+    ])
+    expect(weekBars(new Map(), bounds, '2026-08-13', '90days').map((w) => [w.from, w.to])).toEqual([
+      ['2026-08-01', '2026-08-06'], ['2026-08-07', '2026-08-13'],
+    ])
+  })
+
   it('has no weeks before the period begins', () => {
-    expect(weekBars(new Map(), { from: '2026-08-05', to: '2026-08-31' }, '2026-08-04')).toEqual([])
+    expect(weekBars(new Map(), { from: '2026-08-05', to: '2026-08-31' }, '2026-08-04', '3months')).toEqual([])
   })
 })
 

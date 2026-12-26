@@ -3,23 +3,23 @@ import { INSIGHT_MIN_DAY_FRACTION } from './insights.ts'
 import { judge, standingOf, toGlanceBaseline } from './glance.ts'
 import type { FigureDirection, GlanceBaseline, GlanceStanding, Judged } from './glance.ts'
 import { usualOf } from './pageFigure.ts'
-import { datesIn, daysIn, earlierBlocks, minDate, periodBounds, weeksIn } from './periodBounds.ts'
+import { datesIn, daysIn, drawnByWeeks, earlierBlocks, isRolling, minDate, periodBounds, weeksIn } from './periodBounds.ts'
 import type { DateSpan, PeriodRange } from './periodBounds.ts'
 
 /**
- * The pure half of a period read on the Sleep and Activity overview pages: one figure for a week,
- * month, three months or year, judged against periods of its own length.
+ * The pure half of a period read on the overview pages: one figure for a week, month, three months or
+ * year, or for the days back from one, judged against periods of its own length.
  *
  * The usual is made of period means, not of single days. A month's mean varies far less than a
  * night does, so a band drawn from nights would call an ordinary month unusual whenever it is
  * compared with the spread of single days. A year has no earlier years to speak of, so it is judged
- * against the previous year's four quarters.
+ * against the previous year's four quarters, and twelve months against the four 90 days before them.
  *
  * `countsOf` runs twice: once here on full precision, and once more in the route after the points
  * are rounded for the wire, so the counts printed always agree with the dots the page draws.
  */
 
-export interface PeriodWindow { unit: 'week' | 'month' | 'quarter' | 'year', count: number, from: string, to: string }
+export interface PeriodWindow { unit: 'week' | 'month' | 'quarter' | 'year' | '7days' | '30days' | '90days', count: number, from: string, to: string }
 export interface PeriodUsual extends GlanceBaseline { window: PeriodWindow, periods: number }
 export interface DayCounts { within: number, above: number, below: number, unjudged: number }
 export interface PeriodStripPoint {
@@ -68,7 +68,9 @@ export interface PeriodHigh { localDate: string, value: number, good: boolean }
 export interface PeriodChange { from: string, to: string, value: number | null, delta: number | null }
 export interface PeriodHeader { range: PeriodRange, from: string, to: string, today: string, periodDays: number, daysSoFar: number, partial: boolean }
 
-export const PERIOD_MIN_PERIODS: Record<PeriodRange, number> = { week: 8, month: 8, '3months': 3, year: 3 }
+export const PERIOD_MIN_PERIODS: Record<PeriodRange, number> = {
+  week: 8, month: 8, '3months': 3, year: 3, '7days': 8, '30days': 8, '90days': 3, '12months': 3,
+}
 export const PERIOD_MIN_DAYS = 3
 
 export interface PeriodFigureInput {
@@ -195,7 +197,8 @@ export function periodFigureOf(input: PeriodFigureInput): PeriodFigure {
   let reason: PeriodReason
   // No data at all is named as such, even while the period runs; too few days is for a start with something in it.
   if (days === 0) reason = 'no-data'
-  else if (running && days < PERIOD_MIN_DAYS) reason = 'too-few-days'
+  // A rolling window is never at its start: the days it lacks are missing, whether or not it still runs.
+  else if ((running || isRolling(range)) && days < PERIOD_MIN_DAYS) reason = 'too-few-days'
   else {
     // A per-period figure is not judged while its period runs: its pace would be judged, and the
     // page prints the count so far, so a verdict could not agree with the number beside it.
@@ -221,11 +224,13 @@ export function periodFigureOf(input: PeriodFigureInput): PeriodFigure {
   })
 
   let weekly: PeriodStripPoint[] | null = null
-  if (input.weekly !== false && (range === '3months' || range === 'year')) {
-    weekly = dates.length === 0 ? [] : weeksIn({ from: bounds.from, to: end }).map((week) => {
+  if (input.weekly !== false && drawnByWeeks(range)) {
+    weekly = dates.length === 0 ? [] : weeksIn({ from: bounds.from, to: end }, range).map((week) => {
       const { mean, days: n } = blockMean(values, week, lastDay)
-      // The full Monday-Sunday week holding the point, so earlierBlocks gives the twelve weeks before it.
-      const own = periodUsual(values, 'week', periodBounds('week', week.from), weekScale)
+      // The full week holding the point, clipped or not, so earlierBlocks gives the twelve weeks before it.
+      const own = isRolling(range)
+        ? periodUsual(values, '7days', periodBounds('7days', week.to), weekScale)
+        : periodUsual(values, 'week', periodBounds('week', week.from), weekScale)
       const band: GlanceBaseline | null = own === null ? null : { center: own.center, low: own.low, high: own.high, thin: own.thin }
       return point(week, mean === null ? null : mean * weekScale, band, n)
     })

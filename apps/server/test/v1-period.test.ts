@@ -1035,3 +1035,168 @@ describe('GET /weight/period', () => {
     expect(Buffer.byteLength(response.body)).toBeLessThan(250_000)
   })
 })
+
+const PERIOD_ROUTES = ['sleep', 'activity', 'recovery', 'health', 'weight', 'nutrition'] as const
+
+/** Every day from 2024 up to today in every metric a period page leads with, each on a wave of its own so no two weeks are alike. */
+function seedEverything(h: Harness): void {
+  const metrics: [metric: string, agg: string, base: number, swing: number][] = [
+    ['sleep_asleep_minutes', 'sum', 420, 40], ['sleep_deep_minutes', 'sum', 80, 12], ['sleep_light_minutes', 'sum', 230, 25],
+    ['sleep_rem_minutes', 'sum', 100, 15], ['sleep_awake_minutes', 'sum', 40, 9], ['sleep_bedtime_minutes', 'last', -45, 30],
+    ['sleep_waketime_minutes', 'last', 430, 25], ['steps', 'sum', 8000, 2500], ['distance', 'sum', 5600, 1800],
+    ['active_minutes_moderate', 'sum', 30, 14], ['heart_rate', 'max', 150, 15], ['total_calories', 'sum', 2400, 200],
+    ['resting_heart_rate', 'last', 58, 4], ['daily_hrv', 'last', 45, 9], ['respiratory_rate', 'last', 14, 1], ['daily_spo2', 'last', 96, 1],
+    ['sleep_temperature', 'last', 34, 0.4], ['weight', 'last', 80_000, 900], ['body_fat', 'last', 22, 0.8],
+    ['nutrition', 'sum', 2100, 300], ['nutrition_lunch', 'sum', 700, 120], ['protein', 'sum', 95, 20], ['carbohydrates', 'sum', 230, 40],
+    ['total_fat', 'sum', 80, 15], ['hydration', 'sum', 1800, 400],
+  ]
+  const rows = metrics.flatMap(([metric, agg, base, swing], m) => datesBetween('2024-01-01', '2026-09-10').map((localDate, i) => ({
+    personId: 'p1', localDate, metric, agg, source: 'merged',
+    value: base + swing * Math.sin(i / (3 + m)) + swing * Math.cos(i / 40) / 2, coverage: 1, sourceMix: null,
+    derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
+  })))
+  const { db } = h.app.haelan.instance
+  for (let i = 0; i < rows.length; i += 500) db.insert(schema.daily).values(rows.slice(i, i + 500)).run()
+  seedSource(h, 'watch')
+  db.insert(schema.sessions).values(datesBetween('2024-01-01', '2026-09-10').filter((_, i) => i % 3 === 0).map((localDate, i) => {
+    const startMs = Date.parse(`${localDate}T16:00:00Z`)
+    return {
+      id: `run-${i}`, personId: 'p1', sourceId: 'watch', kind: 'exercise' as const, externalId: `run-${i}`, startMs, startOffsetMinutes: 120,
+      endMs: startMs + 1_800_000, endOffsetMinutes: 120, localDate, rawPayloadId: null,
+      attrs: JSON.stringify({ exerciseType: i % 2 === 0 ? 'RUNNING' : 'WALKING' }),
+    }
+  })).run()
+}
+
+const datesBetween = (from: string, to: string): string[] => {
+  const dates: string[] = []
+  for (let d = from; d <= to; d = shiftLocalDate(d, 1)) dates.push(d)
+  return dates
+}
+
+/** What a page leads with, on one line: its days, the figure, the usual it is judged by, the verdict, and the weeks it draws. */
+function outline(route: typeof PERIOD_ROUTES[number], body: Record<string, any>): string {
+  const { from, to, daysSoFar } = body.period
+  const days = `${from} ${to} ${daysSoFar}d`
+  if (route === 'weight') {
+    const { weight, usual, usualReason, yearAgo } = body
+    return `${days} | ${weight.value} ${weight.change} | ${usual === null ? usualReason : `${usual.low} ${usual.high} ${usual.window.unit} ${usual.window.from} ${usual.standing}`} | ${yearAgo.line} ${yearAgo.points.length}p`
+  }
+  const f = route === 'nutrition' ? body.calories.figure : body.hero
+  const change = route === 'nutrition' ? body.calories.yearEarlier : body.previous
+  const weeks = f.weekly === null ? 'no weeks' : `${f.weekly.length} weeks ${f.weekly[0].from} ${f.weekly.at(-1).from}`
+  const { within, above, below } = f.counts
+  return `${days} | ${f.value} in ${f.days} | ${f.usual.low} ${f.usual.high} ${f.usual.window.unit} ${f.usual.window.from} ${f.standing} | ${within} ${above} ${below} | ${change.from} ${change.delta} | ${weeks}`
+}
+
+describe('the calendar ranges the website reads', () => {
+  it('answer as they did before there were rolling ones', async () => {
+    const { h, token } = await started()
+    seedEverything(h)
+    const lines: string[] = []
+    for (const route of PERIOD_ROUTES) {
+      for (const range of ['week', 'month', '3months', 'year'] as const) {
+        const response = await get(h, token, `/${route}/period?range=${range}&anchor=2026-09-06`)
+        expect(response.statusCode, `${route} ${range}`).toBe(200)
+        lines.push(`${route} ${range}: ${outline(route, response.json())}`)
+      }
+    }
+    expect(lines).toEqual([
+      'sleep week: 2026-08-31 2026-09-06 7d | 404 in 7 | 391 443 week 2026-06-08 within | 7 0 0 | 2026-08-24 -46 | no weeks',
+      'sleep month: 2026-09-01 2026-09-30 10d | 423 in 10 | 402 433 month 2025-09-01 within | 8 2 0 | 2026-08-01 -11 | no weeks',
+      'sleep 3months: 2026-07-01 2026-09-30 72d | 420 in 72 | 404 430 quarter 2025-07-01 within | 48 22 2 | 2026-04-01 16 | 11 weeks 2026-07-01 2026-09-07',
+      'sleep year: 2026-01-01 2026-12-31 253d | 420 in 253 | 405 430 year 2025-01-01 within | 159 49 45 | 2025-01-01 2 | 37 weeks 2026-01-01 2026-09-07',
+      'activity week: 2026-08-31 2026-09-06 7d | 8416 in 7 | 6153 10204 week 2026-06-08 within | 7 0 0 | 2026-08-24 -1504 | no weeks',
+      'activity month: 2026-09-01 2026-09-30 9d | 8003 in 9 | 6148 9644 month 2025-09-01 within | 9 0 0 | 2026-08-01 -2071 | no weeks',
+      'activity 3months: 2026-07-01 2026-09-30 71d | 8001 in 71 | 7261 8397 quarter 2025-07-01 within | 36 23 12 | 2026-04-01 410 | 11 weeks 2026-07-01 2026-09-07',
+      'activity year: 2026-01-01 2026-12-31 252d | 7998 in 252 | 7098 8825 year 2025-01-01 within | 131 59 62 | 2025-01-01 37 | 37 weeks 2026-01-01 2026-09-07',
+      'recovery week: 2026-08-31 2026-09-06 7d | 15 in 7 | 32 83 week 2026-06-08 below | 0 0 7 | 2026-08-24 2 | no weeks',
+      'recovery month: 2026-09-01 2026-09-30 10d | 18 in 10 | 25 75 month 2025-09-01 below | 0 0 10 | 2026-08-01 -14 | no weeks',
+      'recovery 3months: 2026-07-01 2026-09-30 72d | 50 in 72 | 43 48 quarter 2025-07-01 above | 14 30 28 | 2026-04-01 7 | 11 weeks 2026-07-01 2026-09-07',
+      'recovery year: 2026-01-01 2026-12-31 253d | 46 in 253 | 46 55 year 2025-01-01 within | 53 91 109 | 2025-01-01 -4 | 37 weeks 2026-01-01 2026-09-07',
+      'health week: 2026-08-31 2026-09-06 7d | 4.6 in 7 | 1.8 4.6 week 2026-06-08 within | 3 4 0 | 2026-08-24 -0.4 | no weeks',
+      'health month: 2026-09-01 2026-09-30 10d | 4.3 in 10 | 2.6 3.8 month 2025-09-01 above | 7 3 0 | 2026-08-01 1.1 | no weeks',
+      'health 3months: 2026-07-01 2026-09-30 72d | 3.6 in 72 | 3 3.3 quarter 2025-07-01 above | 51 18 3 | 2026-04-01 0.7 | 11 weeks 2026-07-01 2026-09-07',
+      'health year: 2026-01-01 2026-12-31 253d | 3.2 in 253 | 3.1 3.3 year 2025-01-01 within | 176 39 38 | 2025-01-01 0 | 37 weeks 2026-01-01 2026-09-07',
+      'weight week: 2026-08-31 2026-09-06 7d | 79500 0 | -200 200 week 2026-06-08 null | 78900 7p',
+      'weight month: 2026-09-01 2026-09-30 10d | 79500 0 | -300 300 month 2025-09-01 null | 79000 30p',
+      'weight 3months: 2026-07-01 2026-09-30 72d | 79500 -900 | -1800 1200 quarter 2025-07-01 within | 79000 0p',
+      'weight year: 2026-01-01 2026-12-31 253d | 79500 0 | year | 79000 0p',
+      'nutrition week: 2026-08-31 2026-09-06 7d | 2320 in 7 | 1770 2060 week 2026-06-08 above | 0 7 0 | 2025-08-31 210 | no weeks',
+      'nutrition month: 2026-09-01 2026-09-30 9d | 2350 in 9 | 1830 2270 month 2025-09-01 above | 0 9 0 | 2025-09-01 410 | no weeks',
+      'nutrition 3months: 2026-07-01 2026-09-30 71d | 1970 in 71 | 2060 2150 quarter 2025-07-01 below | 17 31 23 | 2025-07-01 -180 | 11 weeks 2026-07-01 2026-09-07',
+      'nutrition year: 2026-01-01 2026-12-31 252d | 2070 in 252 | 2010 2150 year 2025-01-01 within | 74 77 101 | 2025-01-01 -10 | 37 weeks 2026-01-01 2026-09-07',
+    ])
+  })
+})
+
+describe('the ranges that count back from a day', () => {
+  it('answer on every page, with the days before the anchor and the windows before those as the usual', async () => {
+    const { h, token } = await started()
+    seedEverything(h)
+    for (const route of PERIOD_ROUTES) {
+      const response = await get(h, token, `/${route}/period?range=30days&anchor=2026-09-06`)
+      expect(response.statusCode, route).toBe(200)
+      const body = response.json()
+      expect(body.period, route).toMatchObject({ range: '30days', from: '2026-08-08', to: '2026-09-06', periodDays: 30, daysSoFar: 30, partial: false })
+      const usual = route === 'weight' ? body.usual : route === 'nutrition' ? body.calories.figure.usual : body.hero.usual
+      expect(usual, route).toMatchObject({ periods: 12, window: { unit: '30days', count: 12, to: '2026-08-07' } })
+      expect((await get(h, token, `/${route}/period?range=14days&anchor=2026-09-06`)).statusCode, route).toBe(400)
+    }
+  })
+
+  it('count today for a night and a morning, and yesterday as the last day for steps and food', async () => {
+    const { h, token } = await started()
+    seedEverything(h)
+    const days: Record<string, number> = {}
+    for (const route of PERIOD_ROUTES) days[route] = (await get(h, token, `/${route}/period?range=30days&anchor=2026-09-10`)).json().period.daysSoFar
+    expect(days).toEqual({ sleep: 30, activity: 29, recovery: 30, health: 30, weight: 30, nutrition: 29 })
+  })
+
+  it('send weeks and no days for all but the main figure on 90 days and 12 months, the same weeks in every part of a page', async () => {
+    const { h, token } = await started()
+    seedEverything(h)
+    // A year back to today is 52 weeks and a day; steps and food stop at yesterday, which leaves that day off.
+    for (const [range, count, toYesterday] of [['90days', 13, 13], ['12months', 53, 52]] as const) {
+      for (const [route, lastWeek] of [['sleep', '2026-09-04'], ['activity', '2026-09-03'], ['recovery', '2026-09-04'], ['health', '2026-09-04']] as const) {
+        const body = (await get(h, token, `/${route}/period?range=${range}&anchor=2026-09-10`)).json()
+        const { hero, others } = sections(body)
+        const weeksOf = (points: { from: string }[]) => points.map((w) => w.from)
+        const weeks = weeksOf((hero as unknown as PeriodFigure).weekly!)
+        expect([weeks.length, weeks.at(-1)], `${route} ${range}`).toEqual([route === 'activity' ? toYesterday : count, lastWeek])
+        expect(hero.daily.length).toBeGreaterThan(80)
+        expect(others.length).toBeGreaterThan(1)
+        for (const f of others) {
+          expect(f.daily).toEqual([])
+          expect(weeksOf(f.weekly as PeriodStripPoint[])).toEqual(weeks)
+        }
+        if (route === 'sleep') expect(weeksOf(body.balance.weekly)).toEqual(weeks)
+        if (route === 'recovery') expect(weeksOf(body.stretch.weeks)).toEqual(weeks)
+      }
+      const { calories, drinks } = (await get(h, token, `/nutrition/period?range=${range}&anchor=2026-09-10`)).json()
+      const weeks = calories.weeks.map((w: { from: string }) => w.from)
+      expect([weeks.length, weeks.at(-1)]).toEqual([toYesterday, '2026-09-03'])
+      expect(drinks.weeks.map((w: { from: string }) => w.from)).toEqual(weeks)
+      // Drawn on this year's weeks, so it has to name the same first days, today's own date aside.
+      expect(calories.lastYear.map((w: { localDate: string }) => w.localDate)).toEqual(weeks)
+    }
+  })
+
+  it('answer a new account without a usual or a verdict', async () => {
+    const { h, token } = await started()
+    for (const d of ['2026-09-08', '2026-09-09']) {
+      for (const metric of ['steps', 'sleep_asleep_minutes', 'nutrition']) seedDaily(h, d, metric, 500)
+      seedDailyAgg(h, d, 'resting_heart_rate', 'last', 58)
+      seedDailyAgg(h, d, 'weight', 'last', 80_000)
+    }
+    for (const route of PERIOD_ROUTES) {
+      const response = await get(h, token, `/${route}/period?range=12months&anchor=2026-09-10`)
+      expect(response.statusCode, route).toBe(200)
+      const body = response.json()
+      if (route === 'weight') { expect(body.usual).toBeNull(); continue }
+      const f = route === 'nutrition' ? body.calories.figure : body.hero
+      expect(f, route).toMatchObject({ usual: null, standing: null, judged: null })
+      if (route === 'sleep' || route === 'activity' || route === 'nutrition') expect(f).toMatchObject({ days: 2, reason: 'too-few-days' })
+    }
+  })
+})

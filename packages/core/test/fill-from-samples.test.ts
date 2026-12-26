@@ -517,7 +517,7 @@ describe('the Activity period', () => {
     const earlierMs = START - 24 * 60 * MINUTE
     insertSession({ id: 'google-run', sourceId: 'google', attrs: GOOGLE_TREADMILL, startMs: earlierMs, endMs: earlierMs + 30 * MINUTE, localDate: '2026-09-19' })
 
-    for (const range of ['week', 'month'] as const) {
+    for (const range of ['week', 'month', '7days', '30days'] as const) {
       const period = readActivityPeriod(q(), { range, anchor: DATE, today: DATE })
       expect(period.workouts.find((w) => w.id === 'phone-run')).toMatchObject({ distanceMeters: 5100, filled: true })
       expect(period.workouts.find((w) => w.id === 'google-run')!.filled).toBe(false)
@@ -531,7 +531,7 @@ describe('the Activity period', () => {
   it("leaves three months' and a year's rows as recorded, and reads no samples for them", () => {
     insertSession({ id: 'phone-run', sourceId: 'phone', attrs: PHONE_TREADMILL })
     seedSamples()
-    for (const range of ['3months', 'year'] as const) {
+    for (const range of ['3months', 'year', '90days', '12months'] as const) {
       vi.mocked(readIntradayWindow).mockClear()
       const period = readActivityPeriod(q(), { range, anchor: DATE, today: DATE })
       expect(period.workouts.find((w) => w.id === 'phone-run')).toMatchObject({ distanceMeters: null, filled: false })

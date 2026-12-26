@@ -1,5 +1,5 @@
-// The Health overview: how many of five vitals are outside their usual over a week, month, three
-// months or year, and on each of its days. Computed on read from existing rows, as Recovery's.
+// The Health overview: how many of five vitals are outside their usual over a period
+// (periodBounds.ts), and on each of its days. Computed on read from existing rows, as Recovery's.
 import type { PersonQuery } from './personQuery.ts'
 import { METRICS } from '../derive/metrics.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'

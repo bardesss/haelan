@@ -12,7 +12,7 @@ import {
 import type { HrvDeviationDay, HrvDeviationRun } from './hrvDeviation.ts'
 import { readHrvDeviation } from './hrvDeviationInput.ts'
 import { recoveryIndexFigure } from './recoveryIndexFigure.ts'
-import { minDate, periodBounds, weeksIn } from './periodBounds.ts'
+import { drawnByWeeks, minDate, periodBounds, weeksIn } from './periodBounds.ts'
 import type { PeriodRange } from './periodBounds.ts'
 import { highOf, lowOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh } from './periodFigure.ts'
@@ -23,12 +23,12 @@ export interface RecoveryPeriodInput { range: PeriodRange, anchor: string, today
 export interface RecoveryDay { localDate: string, score: number, band: RecoveryBand, inputs: RecoveryInput[] }
 /** A run of the HRV stretch inside the period: its first and last measured days there. */
 export interface HrvStretchSpan { from: string, to: string, side: 'below' | 'above' }
-/** A Monday-to-Sunday week of the stretch, clipped to the period: its last measured day, null with none. */
+/** A week of the stretch (weeksIn), clipped to the period: its last measured day, null with none. */
 export interface HrvStretchWeek { from: string, to: string, point: HrvDeviationDay | null }
 export interface RecoveryStretch {
   /** Every day from the period's first to its last so far. */
   days: HrvDeviationDay[]
-  /** Drawn on 3 months and a year only. */
+  /** On the ranges drawn by weeks only. */
   weeks: HrvStretchWeek[] | null
   runs: HrvStretchSpan[]
   /** The run as of the period's last day so far. */
@@ -178,8 +178,8 @@ function stretchOf(q: PersonQuery, range: PeriodRange, from: string, lastDay: st
   const read = readHrvDeviation(q, { from: shiftLocalDate(from, -HRV_DEVIATION_LOOKBACK_DAYS), to: lastDay })
   const days = read.days.filter((d) => d.localDate >= from)
   if (!days.some((d) => d.measured)) return null
-  const weeks = range === '3months' || range === 'year'
-    ? weeksIn({ from, to: lastDay }).map((week) => ({
+  const weeks = drawnByWeeks(range)
+    ? weeksIn({ from, to: lastDay }, range).map((week) => ({
       ...week,
       point: days.filter((d) => d.measured && d.localDate >= week.from && d.localDate <= week.to).at(-1) ?? null,
     }))
