@@ -31,6 +31,8 @@ class ActivityChartTest {
     fun `a year in which no week has a value shows the days that have one`() {
         val points = period("two-days-12months").steps.chart("Steps", zeroBased = true).points
         assertEquals(listOf("2026-09-05" to 6400.0), points.map { it.from to it.value })
+        val distance = chartOf(period("two-days-12months"), "distance", "Distance")!!
+        assertEquals(listOf("2026-09-05" to 4_600_000.0), distance.points.map { it.from to it.value })
     }
 
     @Test

@@ -179,8 +179,8 @@ function sections(body: Record<string, unknown>) {
 
 describe('the wire trims the strips the page never draws', () => {
   // Ten days in 2025, so every section shows; the year and quarter asked for are finished ones.
-  function seedYear(h: Harness): void {
-    for (let i = 0; i < 10; i += 1) {
+  function seedYear(h: Harness, days = Array.from({ length: 10 }, (_, i) => i)): void {
+    for (const i of days) {
       const d = shiftLocalDate('2025-03-01', i)
       for (const metric of ['sleep_asleep_minutes', 'sleep_deep_minutes', 'sleep_light_minutes', 'sleep_in_bed_minutes', 'steps', 'distance', 'active_minutes_light', 'total_calories']) {
         seedDaily(h, d, metric, 100 + i)
@@ -208,6 +208,27 @@ describe('the wire trims the strips the page never draws', () => {
         expect(others.some((f) => Object.values(f.counts).some((n) => n > 0))).toBe(true)
       })
     }
+
+    it(`${path} year: somebody's first days go along where no week has a value yet`, async () => {
+      const { h, token } = await started()
+      seedYear(h, [3, 5])
+      const { others } = sections((await get(h, token, `${path}?range=year&anchor=2025-03-05`)).json())
+      expect(others.length).toBeGreaterThan(1)
+      for (const f of others) {
+        expect((f.weekly as PeriodStripPoint[]).every((week) => week.value === null)).toBe(true)
+        expect((f.daily as PeriodStripPoint[]).map((day) => [day.from, day.value !== null])).toEqual([
+          ['2025-03-04', true], ['2025-03-05', false], ['2025-03-06', true],
+        ])
+      }
+    })
+
+    it(`${path} year: a figure recorded now and then all year sends no days`, async () => {
+      const { h, token } = await started()
+      seedYear(h, [3, 40, 80])
+      const { others } = sections((await get(h, token, `${path}?range=year&anchor=2025-03-05`)).json())
+      expect(others.length).toBeGreaterThan(1)
+      for (const f of others) expect(f.daily).toHaveLength(0)
+    })
 
     it(`${path} month: the other figures keep their days, more still keeps none`, async () => {
       const { h, token } = await started()
