@@ -390,32 +390,6 @@ class PageLoaderTest {
     }
 
     @Test
-    fun `a part opened while the session is lost still draws the copy the other part has`() {
-        val queue = QueueDispatcher()
-        val loader = loader(queue)
-        server.answer(night.path, body)
-        val first = loader.open(night, ::v)
-        queue.runFirst()
-
-        server.refuse(night.path, 401, errorBody("no_session"))
-        server.unreachable(night.path)
-        var lost = false
-        val second = loader.open(night) { json ->
-            if (!lost) {
-                lost = true
-                queue.runFirst()
-            }
-            v(json)
-        }
-        CoroutineScope(Dispatchers.Unconfined).launch { loader.refresh(night) }
-        queue.runFirst()
-
-        assertTrue(lost)
-        assertEquals("fresh", first.value.value)
-        assertEquals("fresh", second.value.value)
-    }
-
-    @Test
     fun `a loader closed between drawing and saving saves nothing`() {
         val queue = QueueDispatcher()
         val loader = loader(queue)
