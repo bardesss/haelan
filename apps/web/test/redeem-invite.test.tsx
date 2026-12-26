@@ -9,6 +9,8 @@ beforeEach(() => { sessionStorage.clear() })
 const GET = 'GET /api/invite/made-up'
 const POST = 'POST /api/invite/made-up'
 const GONE = { refuse: 'this invite is no longer valid', status: 404, kind: 'not_found', code: 'no_such_invite' }
+const ME = 'GET /api/auth/me'
+const MAYBE = 'Your account may have been made already. Try signing in with the username and password you just chose. If that does not work, ask whoever runs this server for a new link.'
 const OFF = 'haelan did not answer. Check that the server is on, then try again.'
 type Page = Awaited<ReturnType<typeof openSetup>>
 /** A finished server, and somebody without an account who opens the link. */
@@ -161,6 +163,110 @@ describe('an invite that cannot be used', () => {
     answer?.(GONE)
     await page.rest()
     expect(page.title()).toBe('This link no longer works')
+  })
+
+  describe('while it is not known yet whether somebody is signed in', () => {
+    const waiting = async (instead: Record<string, unknown>) => {
+      let give!: (given: unknown) => void
+      const at = invited({ instead: { ...instead, [ME]: () => new Promise((done) => { give = done }) } })
+      const page = await opened(at, { settle: false })
+      const beat = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((done) => { setTimeout(done, 0) }) })
+      await beat()
+      return { page, at, beat, answer: async (given: unknown) => { delete at.instead[ME]; give(given); await beat() } }
+    }
+
+    it('does not say that a link no longer works', async () => {
+      const { page, answer } = await waiting({ [GET]: GONE })
+      expect(page.text()).toBe('')
+      await answer({ refuse: 'sign in required', status: 401, kind: 'unauthorized', code: 'no_session' })
+      expect(page.title()).toBe('This link no longer works')
+    })
+
+    it('takes somebody signed in to the dashboard, without a word about the link', async () => {
+      const { page, at, answer } = await waiting({ [GET]: GONE })
+      expect(page.text()).toBe('')
+      at.signedIn = true
+      await answer({ personId: 'p-alex', displayName: 'Alex', username: 'alex', isAdmin: false, timezone: 'Europe/Amsterdam' })
+      expect(page.where()).toBe('/')
+      expect(page.text()).not.toContain('This link no longer works')
+    })
+
+    it('stays there while the session is read once more', async () => {
+      const { page, at, beat, answer } = await waiting({ [GET]: GONE })
+      await answer({ refuse: 'sign in required', status: 401, kind: 'unauthorized', code: 'no_session' })
+      at.instead[ME] = () => new Promise(() => {})
+      void page.client.refetchQueries({ queryKey: ['session'] })
+      await beat()
+      expect(page.title()).toBe('This link no longer works')
+    })
+
+    it('says so when the session cannot be read', async () => {
+      const { page, answer } = await waiting({ [GET]: GONE })
+      await answer({ refuse: 'broken', status: 500, kind: 'internal', code: 'internal_error' })
+      expect(page.title()).toBe('This link no longer works')
+    })
+
+    it('shows a good invite at once', async () => {
+      const { page } = await waiting({})
+      expect(page.title()).toBe('Welcome, Robin')
+    })
+  })
+
+  it.each([
+    ['nothing answered', () => { throw new TypeError('no network') }],
+    ['a proxy answered', { refuse: 'bad gateway', status: 502, code: null }],
+    ['the server broke off', { refuse: 'something went wrong', status: 500, kind: 'internal', code: 'internal_error' }],
+  ])('says that the account may be there, when at the first press %s', async (_how, lost) => {
+    const at = invited({ instead: { [POST]: lost } })
+    const page = await opened(at)
+    await join(page)
+    expect(page.alert()).not.toBeNull()
+    at.instead[POST] = GONE
+    at.instead[GET] = GONE
+    await page.press(page.button('Continue'))
+    expect(page.title()).toBe('This link no longer works')
+    expect(page.text()).toContain(MAYBE)
+    expect(page.text()).not.toContain('It was used already')
+    await page.press(page.link('Sign in'))
+    expect(page.where()).toBe('/')
+    expect(page.title()).toBe('Sign in')
+    back(page)
+    await page.client.refetchQueries({ queryKey: ['invite'] })
+    await page.rest()
+    expect(page.text()).toContain(MAYBE)
+  })
+
+  it('still says so after a busy server in between', async () => {
+    const at = invited({ instead: { [POST]: () => { throw new TypeError('no network') } } })
+    const page = await opened(at)
+    await join(page)
+    at.instead[POST] = { refuse: 'the instance is busy', status: 503, kind: 'transient', code: 'database_busy' }
+    await page.press(page.button('Continue'))
+    at.instead[POST] = GONE
+    await page.press(page.button('Continue'))
+    expect(page.text()).toContain(MAYBE)
+  })
+
+  it('says so too when the link is read again before a second press', async () => {
+    const at = invited({ instead: { [POST]: () => { throw new TypeError('no network') } } })
+    const page = await opened(at)
+    await join(page)
+    at.instead[GET] = GONE
+    await page.client.refetchQueries({ queryKey: ['invite'] })
+    await page.rest()
+    expect(page.text()).toContain(MAYBE)
+  })
+
+  it('does not say so when the server answered in between that the link was still good', async () => {
+    const at = invited({ instead: { [POST]: () => { throw new TypeError('no network') } } })
+    const page = await opened(at)
+    await join(page)
+    at.instead[POST] = { refuse: 'username robin is already taken', code: 'username_taken' }
+    await page.press(page.button('Continue'))
+    at.instead[POST] = GONE
+    await page.press(page.button('Continue'))
+    expect(page.text()).toContain('It was used already')
+    expect(page.text()).not.toContain(MAYBE)
   })
 
   it.each([GET, POST])('says that the server is not set up yet, when %s is refused for that', async (call) => {

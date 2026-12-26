@@ -19,6 +19,7 @@
     "passwordHint": "Minimaal 8 tekens",
     "goneTitle": "Deze link werkt niet meer",
     "gone": "Hij is al gebruikt, ingetrokken of te oud. Vraag wie deze server beheert om een nieuwe.",
+    "maybeJoined": "Misschien is je account al gemaakt. Probeer in te loggen met de gebruikersnaam en het wachtwoord die je net koos. Lukt dat niet, vraag dan wie deze server beheert om een nieuwe link.",
     "haveAccount": "Ik heb al een account",
     "notReadyTitle": "Deze server is nog niet klaar",
     "notReady": "Wie de server beheert moet het instellen eerst afmaken. Je link is niet gebruikt."

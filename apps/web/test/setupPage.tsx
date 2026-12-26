@@ -138,7 +138,7 @@ export async function openSetup(to: Server, at: string, { origin = HERE, lng = '
     const given = await answer(to, method, String(input), body ?? {})
     const refusal = given as Refusal
     return refusal.refuse !== undefined
-      ? new Response(JSON.stringify({ error: { kind: refusal.kind ?? 'config', code: refusal.code ?? 'config', message: refusal.refuse } }), { status: refusal.status ?? 400 })
+      ? new Response(JSON.stringify({ error: { kind: refusal.kind ?? 'config', code: refusal.code === undefined ? 'config' : refusal.code, message: refusal.refuse } }), { status: refusal.status ?? 400 })
       : new Response(JSON.stringify(given), { status: 200 })
   }))
   onTestFinished(() => {
