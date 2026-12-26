@@ -53,10 +53,11 @@ class LogSheetStateTest {
     }
 
     @Test
-    fun `a failed read shows only when there is nothing drawn`() {
+    fun `a failed read shows when there is nothing drawn, or when the note waits for it`() {
         val loading = LogSheetState.open("2026-09-20", "2026-09-27", null)
         assertEquals(SheetProblem.Unreachable, loading.loadFailed(SheetProblem.Unreachable).loadProblem)
         assertNull(sheet.loadFailed(SheetProblem.Unreachable).loadProblem)
+        assertEquals(SheetProblem.Unreachable, sheet.copy(confirmed = false).loadFailed(SheetProblem.Unreachable).loadProblem)
     }
 
     @Test

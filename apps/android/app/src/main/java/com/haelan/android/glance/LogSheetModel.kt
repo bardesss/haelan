@@ -44,8 +44,9 @@ interface LogSheetActions {
  * web's useSaveNote fix: an edit to the old note would otherwise save over the new one).
  *
  * The screen's own day opens from the glance's `log`, or from its kept state until a glance has
- * caught up with it ([LogSheetState.caughtUpWith]); any other day opens from what is kept and reads
- * `GET /quick-log/day/{date}` behind it. The read waits for every write for that day still out, and
+ * caught up with it ([LogSheetState.caughtUpWith]); any other day opens from what is kept. A day not
+ * opened from the glance is read behind it, with `GET /quick-log/day/{date}`: it may have been changed
+ * elsewhere since, so its note cannot be edited before that ([LogSheetState.confirmed]). The read waits for every write for that day still out, and
  * is asked again if another starts while it is out, so its answer never lands between a write and
  * that write's own answer: a tap it already counts would otherwise be counted a second time when
  * the tap's answer folds its one in (the web's LogPanel waits the same way, in `refreshed`).
@@ -158,14 +159,15 @@ class LogSheetModel(
         synchronized(lock) { shown?.let { read(it) } }
     }
 
-    /** Guarded by [lock]: shows [day], from what is kept or the glance, reading it when it is not the screen's. */
+    /** Guarded by [lock]: shows [day], from what is kept or the glance, reading it unless it is the glance's. */
     private fun show(day: String, today: String) {
         val kept = days[day]?.reopened()
         val fromGlance = if (day == screenDay) screenLog else null
-        days[day] = kept ?: LogSheetState.open(day, today, fromGlance)
+        val current = kept == null && fromGlance != null
+        days[day] = (kept ?: LogSheetState.open(day, today, fromGlance)).copy(confirmed = current)
         shown = day
         publish()
-        if (day != screenDay) read(day)
+        if (!current) read(day)
     }
 
     /**

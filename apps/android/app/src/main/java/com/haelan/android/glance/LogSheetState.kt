@@ -97,6 +97,8 @@ data class LogSheetState(
     val edit: PresetEdit? = null,
     val inFlight: Int = 0,
     val generation: Int = 0,
+    /** False while [log] is from an earlier look at the day: a note typed over that could undo a newer one. */
+    val confirmed: Boolean = true,
 ) {
     companion object {
         /** The server's limits (packages/core/src/api/eventKinds.ts), checked here as the web does. */
@@ -166,11 +168,11 @@ data class LogSheetState(
         val note = fresh.note ?: ""
         // Text typed while a read was out (a sheet opened from a kept log) is the reader's; keep it.
         val text = if (unchanged(noteText, noteSaved)) note else noteText
-        return copy(today = fresh.today, log = fresh, loadProblem = null, noteText = text, noteSaved = note, generation = generation + 1)
+        return copy(today = fresh.today, log = fresh, loadProblem = null, noteText = text, noteSaved = note, generation = generation + 1, confirmed = true)
     }
 
-    /** A failed read shows only where there is nothing to show instead. */
-    fun loadFailed(problem: SheetProblem): LogSheetState = if (log == null) copy(loadProblem = problem) else this
+    /** A failed read shows where there is nothing to show instead, and where the note waits for it. */
+    fun loadFailed(problem: SheetProblem): LogSheetState = if (log == null || !confirmed) copy(loadProblem = problem) else this
 
     // Mood.
 
@@ -234,7 +236,8 @@ data class LogSheetState(
 
     // Note.
 
-    fun noteTyped(text: String): LogSheetState = copy(noteText = text)
+    /** Nothing is typed before the day is [confirmed]: it would be an edit of a note that may be gone. */
+    fun noteTyped(text: String): LogSheetState = if (confirmed) copy(noteText = text) else this
 
     /**
      * The save the field needs, if any, and the state with it already counted as saved. Null when

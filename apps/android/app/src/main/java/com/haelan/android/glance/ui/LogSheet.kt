@@ -103,7 +103,8 @@ private fun rememberLogWords(text: CardText): LogWords {
  *
  * The note is saved on the done key, on losing focus, and as the sheet leaves composition (a
  * dismiss by swipe, scrim or back, or ✕); [LogSheetState.commitNote] makes the second and third
- * of a run free.
+ * of a run free. While the day is read again the note can only be read, which leaves the field its
+ * focus; when that read fails the field is off, with the reason and a retry under it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,6 +201,10 @@ private fun LogBody(state: LogSheetState, words: LogWords, actions: LogSheetActi
     SectionLabel(stringResource(R.string.log_panel_note_label))
     NoteField(state, actions)
     state.noteProblem?.let { ProblemLine(words.problem(it)) }
+    if (!state.confirmed) state.loadProblem?.let {
+        ProblemLine(words.problem(it))
+        TextButton(onClick = actions::retryLoad) { Text(stringResource(R.string.shell_error_retry)) }
+    }
 }
 
 /** The web's `.label`: a small upper-case heading over a section. */
@@ -372,6 +377,8 @@ private fun NoteField(state: LogSheetState, actions: LogSheetActions) {
             field = it
             actions.typeNote(it.text)
         },
+        enabled = state.confirmed || state.loadProblem == null,
+        readOnly = !state.confirmed,
         placeholder = { Text(stringResource(R.string.log_panel_note_placeholder)) },
         minLines = 2,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
