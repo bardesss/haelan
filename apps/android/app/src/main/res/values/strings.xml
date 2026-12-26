@@ -718,6 +718,6 @@
     <string name="log_panel_edit_move_earlier">Move {{kind}} earlier</string>
     <string name="log_panel_edit_move_later">Move {{kind}} later</string>
     <!-- The phone's own: the top bar's way to the sync screen, which also holds sign-out. The web
-         has no such button, its account being a page in the rail. -->
+         has no such button, its account being on Settings. -->
     <string name="glance_account_open">Sync &amp; account</string>
 </resources>

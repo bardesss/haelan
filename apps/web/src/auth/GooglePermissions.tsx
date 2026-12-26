@@ -53,7 +53,7 @@ export function GooglePermissions({ missing, returned }: { missing: MissingPermi
         </button>
       </div>
       <p className="field-hint">{t('googlePermissions.skipHint')}</p>
-      {setDataTypes.isError && <p className="field-error">{t('settings.dataTypes.failed')}</p>}
+      {setDataTypes.isError && <p className="field-error" role="alert">{t('settings.dataTypes.failed')}</p>}
       {isAdmin
         ? (
           <details className="permission-console">

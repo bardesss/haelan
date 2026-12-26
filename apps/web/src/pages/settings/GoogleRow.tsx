@@ -45,8 +45,9 @@ export function GoogleRow() {
         : state === 'failing' || state === 'connected' ? (
           <>
             {returned && <p className="connect-detail" role="status">{t('googlePermissions.allGranted')}</p>}
-            {/* The status panel sends somebody whose sign-in Google refuses here, to connect again. */}
-            {state === 'failing' && refused ? <ConnectGoogle detail={t('settings.google.failingDetail')} />
+            {/* The status panel sends somebody whose sign-in Google refuses here, to connect again. Just
+                back from doing so the old refusal is still in the status, until the next sync. */}
+            {state === 'failing' && refused ? !returned && <ConnectGoogle detail={t('settings.google.failingDetail')} />
               : state === 'failing' ? <p className="connect-detail">{t('settings.google.failingDetail')}</p>
                 : !returned && <p className="connect-detail">{t('settings.google.connectedDetail')}</p>}
           </>

@@ -153,7 +153,7 @@ export const mcpTokens = sqliteTable('mcp_tokens', {
   // unique, so a forged or edited token cannot be made to point at a different household member.
   accountId: text('account_id').notNull().references(() => accounts.id),
   // Required, unlike anything else on this table. A token you cannot identify is a token you will
-  // not revoke, and the whole value of the list on the Profile card is that each row says which
+  // not revoke, and the whole value of the list on AI access is that each row says which
   // machine it is.
   label: text('label').notNull(),
   tokenHash: text('token_hash').notNull().unique(),
@@ -207,7 +207,7 @@ export const mcpCalls = sqliteTable('mcp_calls', {
   durationMs: integer('duration_ms'),
   outcome: text('outcome', { enum: MCP_CALL_OUTCOMES }).notNull(),
 }, (t) => [
-  // What the Profile card reads: this account's tokens, newest call first.
+  // What AI access reads: this account's tokens, newest call first.
   index('mcp_calls_token_at').on(t.tokenId, t.atMs),
   // What the prune reads.
   index('mcp_calls_at').on(t.atMs),

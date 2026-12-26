@@ -2278,7 +2278,7 @@
         "current": "Huidig wachtwoord",
         "currentHint": "Hier gevraagd ook al ben je ingelogd, zodat een sessie die openstaat op een onvergrendelde laptop niet het account zelf kan worden.",
         "new": "Nieuw wachtwoord",
-        "newHint": "Minimaal 8 tekens. Er is geen resetlink: deze instantie verstuurt geen e-mail.",
+        "newHint": "Minimaal 8 tekens. Er is geen resetlink: deze server verstuurt geen e-mail.",
         "submit": "Wachtwoord wijzigen",
         "changed": "Wachtwoord gewijzigd. Je bent nog steeds ingelogd.",
         "wrong": "Dit is niet je huidige wachtwoord.",

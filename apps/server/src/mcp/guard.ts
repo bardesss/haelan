@@ -22,7 +22,7 @@ declare module 'fastify' {
  * `auth/bearer.ts` resolves an `Authorization: Bearer` header as a **session id** - SessionStore
  * does not care which transport carried it - so the two credential kinds would otherwise be
  * interchangeable, and this unit's whole point is that they are not. An MCP token must not open
- * `/api/v1`, `/api/settings` or the Profile card; a session id must not open `/mcp`. Both
+ * `/api/v1`, `/api/settings` or the reader's own profile; a session id must not open `/mcp`. Both
  * directions are tested (`mcp-http-auth.test.ts`).
  *
  * **Registered as an `onRequest` hook, never a `preHandler`.** Fastify parses the body before

@@ -227,6 +227,20 @@ describe('Time zone', () => {
     expect(page.value(ROW)).toBe('Asia/Tokyo · after a restart')
   })
 
+  it('still says it when Cancel was pressed before the answer came', async () => {
+    const answer = held()
+    const usual = profileServer()
+    const put = usual['PUT /api/profile'] as (body: unknown) => unknown
+    const page = await openSettings({ server: { ...usual, 'PUT /api/profile': async (body: unknown) => { await answer.answer(); return put(body) } }, settle: false })
+    await page.open(ROW)
+    await page.type(field(page, ROW, 'Time zone'), 'Asia/Tokyo')
+    await page.press(page.button('Save', page.body(ROW)))
+    await page.press(page.button('Cancel', page.body(ROW)))
+    answer.give(undefined)
+    await page.beat()
+    expect(page.value(ROW)).toBe('Asia/Tokyo · after a restart')
+  })
+
   it('does not speak of a restart when only the switch changed', async () => {
     const page = await openSettings({ server: profileServer() })
     await page.open(ROW)
@@ -240,6 +254,18 @@ describe('Time zone', () => {
 
 describe('Sleep target', () => {
   const ROW = 'Sleep target'
+  it('leaves the field empty when it was emptied during the save of the switch', async () => {
+    const answer = held()
+    const page = await openSettings({ server: { ...profileServer(), 'PUT /api/profile': answer.answer }, settle: false })
+    await page.open(ROW)
+    await page.press(page.body(ROW).querySelector<HTMLElement>('input[type=checkbox]')!)
+    await page.press(page.button('Save', page.body(ROW)))
+    await page.type(field(page, ROW, 'Sleep target'), '')
+    answer.give({ sleepUseBaseline: false, rebuildPending: false })
+    await page.beat()
+    expect(field(page, ROW, 'Sleep target').value).toBe('')
+  })
+
   it('sends the minutes alone, and the switch alone', async () => {
     const page = await openSettings({ server: profileServer() })
     await page.open(ROW)
@@ -274,6 +300,18 @@ describe('Log button', () => {
     expect(page.writes()).toEqual([{ call: 'PUT /api/profile', body: { quickLogEnabled: false } }])
     expect(page.value('Log button')).toBe('Off')
     expect(box(page).checked).toBe(false)
+  })
+
+  it('has Body age read again after a birthday, and not after another setting', async () => {
+    const page = await openSettings({ server: profileServer() })
+    const bodyAge = ['person', 'p-alex', 'body-age']
+    page.client.setQueryData(bodyAge, {})
+    await page.press(box(page))
+    expect(page.client.getQueryState(bodyAge)!.isInvalidated).toBe(false)
+    await page.open('Birthday and sex')
+    await page.type(field(page, 'Birthday and sex', 'Birthday'), '1984-04-12')
+    await save(page, 'Birthday and sex')
+    expect(page.client.getQueryState(bodyAge)!.isInvalidated).toBe(true)
   })
 
   it('has the dashboard ask again whether to show the button', async () => {

@@ -1705,7 +1705,7 @@ button.week-bar-slot { cursor: pointer; }
 .source-name-detail { word-break: break-all; font-size: var(--font-size-xs); color: var(--text-muted); }
 .source-panel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-4); }
 /* The status panel switch (SourceNames.tsx): the same small checkbox inside its own label that the
-   update switch on the Info tab uses, with the label as the hit area. */
+   update switch on Settings uses, with the label as the hit area. */
 .source-panel-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); color: var(--text-secondary); }
 /* Undoing a choice, shown only once one has been made. A bare text button in the register of
    .chart-table-toggle rather than a .button: it is the quiet way back, not an action the row
@@ -2088,29 +2088,14 @@ button.week-bar-slot { cursor: pointer; }
 .phone-steps li { margin-bottom: var(--space-2); }
 .phone-steps li:last-child { margin-bottom: 0; }
 /* Its own line and a full 44px, rather than an inline link excused from the touch target rule.
-   layout-check.mjs counts those excusals and expects none: every control the app carries is a
-   discrete target, and the primary action of this card is not the place to start an exception. */
+   layout-check.mjs counts those excusals. */
 .phone-steps-link {
   display: flex; align-items: center; width: fit-content;
   min-height: 44px; margin-top: var(--space-1);
 }
-.profile-warning {
-  font-size: var(--font-size-xs); color: var(--negative); line-height: var(--leading-normal);
-  background: color-mix(in srgb, var(--negative) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--negative) 30%, transparent);
-  border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
-  margin: var(--space-3) 0 0;
-}
-.profile-result {
-  font-size: var(--font-size-xs); color: var(--text-muted); line-height: var(--leading-normal);
-  background: var(--surface-inset); border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3); margin: var(--space-2) 0 0;
-}
-
 /* McpTokens.tsx: the same row shape .member-row uses, one row per token rather than a table, since
    a token carries the same kind of mixed name/state/action line a member does. min-width: 0 for
-   the reason .profile carries it, since the secret and its hint are long single lines that would
-   otherwise stretch the card. */
+   the secret and its hint, long single lines that would otherwise stretch the card. */
 .mcp-tokens { min-width: 0; }
 .mcp-token-list { list-style: none; margin: 0; padding: 0; }
 .mcp-token {
@@ -2285,7 +2270,7 @@ button.week-bar-slot { cursor: pointer; }
      place (.button sizes to its content on every axis). */
   .button select { min-height: 44px; }
 
-  /* The update switch on the Info tab joins the data type rows here rather than getting a rule of
+  /* The update switch on Settings joins the data type rows here rather than getting a rule of
      its own: it is the same control - a small checkbox whose hit area is the label wrapping it -
      and layout:check measures the label for exactly that reason. It cannot measure this one,
      though, which is why the shared rule matters more than usual: the demo the check drives opens

@@ -18,9 +18,9 @@ export type SavedProfile = Required<ProfileEdit> & { rebuildPending: boolean }
 
 /**
  * Saves part of the caller's own profile. There is no query beside it: the session carries these
- * fields, and the whole app reads them there.
+ * fields, and the whole app reads them there. `onSaved` runs once the server has stored it.
  */
-export function useSaveProfile(): UseMutationResult<SavedProfile, ApiError, ProfileEdit> {
+export function useSaveProfile(onSaved?: (saved: SavedProfile, sent: ProfileEdit) => void): UseMutationResult<SavedProfile, ApiError, ProfileEdit> {
   const queryClient = useQueryClient()
   const rereadSession = (): void => { void queryClient.invalidateQueries({ queryKey: queryKeys.session() }) }
   return useMutation({
@@ -35,6 +35,13 @@ export function useSaveProfile(): UseMutationResult<SavedProfile, ApiError, Prof
       void queryClient.invalidateQueries({
         predicate: (query) => query.queryKey[0] === 'person' && query.queryKey[2] === 'glance',
       })
+      // Body age says what is missing, and links here for it.
+      if (input.birthDate !== undefined || input.sex !== undefined) {
+        void queryClient.invalidateQueries({
+          predicate: (query) => query.queryKey[0] === 'person' && query.queryKey[2] === 'body-age',
+        })
+      }
+      onSaved?.(saved, input)
     },
     // The route stores the name before it can refuse the username. Not when the server was never
     // reached: the reading would fail too, and the shell then puts its error screen over the form.

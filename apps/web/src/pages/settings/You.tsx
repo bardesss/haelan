@@ -35,9 +35,14 @@ export function You() {
  */
 function useProfileRow<K extends keyof ProfileEdit>(stored: Session, onSaved?: (rebuildPending: boolean) => void) {
   const { t } = useTranslation()
-  const save = useSaveProfile()
   type Fields = Partial<Pick<Session, K>>
   const [draft, setDraft] = useState<Fields>({})
+  // Not at the save itself: Cancel forgets that one, and the server has stored it all the same.
+  const save = useSaveProfile((answer, sent) => {
+    setDraft((now) => Object.fromEntries(Object.entries(now)
+      .filter(([name, value]) => !(name in sent) || value !== sent[name as K])) as Fields)
+    onSaved?.(answer.rebuildPending)
+  })
   const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => value !== stored[name as K])) as Fields
   return {
     value: { ...stored, ...draft } as Omit<Session, K> & { [F in K]: Session[F] | undefined },
@@ -47,12 +52,7 @@ function useProfileRow<K extends keyof ProfileEdit>(stored: Session, onSaved?: (
       saving: save.isPending,
       saved: save.isSuccess,
       refusal: save.error === null ? undefined : t('settings.row.failed', { reason: save.error.message }),
-      onSave: () => save.mutate(changes, {
-        onSuccess: (answer) => {
-          setDraft((now) => Object.fromEntries(Object.entries(now).filter(([name, value]) => value !== changes[name as K])) as Fields)
-          onSaved?.(answer.rebuildPending)
-        },
-      }),
+      onSave: () => save.mutate(changes),
       onCancel: () => { setDraft({}); save.reset() },
     },
   }

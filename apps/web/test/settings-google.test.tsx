@@ -58,6 +58,9 @@ describe('the row Google', () => {
     const page = await openSettings({ session: { baseUrl: 'http://elsewhere:4235' }, server: server() })
     await page.open('Google')
     expect(page.container.querySelector('.connect-warning')!.textContent).toContain('http://elsewhere:4235')
+    const some = await openSettings({ session: { baseUrl: 'http://elsewhere:4235' }, server: server(google({ problem: 'missing_permission', missingPermission: ONE })) })
+    await some.open('Google')
+    expect(some.container.querySelector('.connect-warning')!.textContent).toContain('http://elsewhere:4235')
   })
 
   it('has one sentence and no button while all is well', async () => {
@@ -137,6 +140,16 @@ describe('a missing permission', () => {
   })
 })
 
+it('says out loud that those kinds could not be turned off', async () => {
+  const page = await openSettings({
+    session: HERE,
+    server: { ...server(google({ problem: 'missing_permission', missingPermission: ONE })), 'PUT /api/v1/p/p-alex/data-types': { refuse: 'no' } },
+  })
+  await page.open('Google')
+  await page.press(page.button("Don't sync these"))
+  expect(page.body('Google').querySelector('[role=alert]')).not.toBeNull()
+})
+
 describe('arriving at a row', () => {
   let into: string[]
   beforeEach(() => {
@@ -158,6 +171,14 @@ describe('arriving at a row', () => {
       expect(into).toEqual(['google'])
       expect(page.body('Google').querySelector('[role=status]')!.textContent).toBe(text)
     }
+  })
+
+  // The failure stays in the status until that kind has synced again.
+  it('does not ask somebody who just connected again to do it once more', async () => {
+    const failures = [{ dataType: 'steps', lastError: '[auth] token refresh failed 401', lastErrorAtMs: null }]
+    const page = await openSettings({ at: BACK, session: HERE, server: server(google({ problem: 'sync_failed', failures })) })
+    expect(page.body('Google').textContent).toBe('Google is connected, with permission for everything you sync.')
+    expect(consent(page)).toBeNull()
   })
 
   it('does not say it is connected when it is not', async () => {

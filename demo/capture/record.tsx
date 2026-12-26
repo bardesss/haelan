@@ -72,9 +72,9 @@ const DEMO_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam
 
 // The routes whose ControlRow offers a real source picker (Activity.tsx through Nutrition.tsx all
 // read theirs through usePeriodSource and pass them down). Notes has a ControlRow but no sources
-// (its own comment: a note is not read off a device); Settings and Account have no
+// (its own comment: a note is not read off a device); Settings has no
 // ControlRow at all - routes.tsx's own table names every unparameterised path, and this is that
-// table minus those three. The Dashboard is not here either since M9b: it is the glance now, which
+// table minus those two. The Dashboard is not here either since M9b: it is the glance now, which
 // has no source picker, so sweeping it by source would only remount one page for nothing.
 /**
  * How many days the dashboard steps back through in the demo, the demo day included: five weeks. The

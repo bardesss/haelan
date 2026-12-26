@@ -246,6 +246,28 @@ describe('an address that moved', () => {
     expect(row.querySelector('[role=status]')!.textContent).toBe('Google is connected, with permission for everything you sync.')
   })
 
+  it('opens the row Google for "Fix this" in the status panel, on Settings itself too', async () => {
+    const missing = { dataTypes: ['electrocardiogram'], scopes: ['https://www.googleapis.com/auth/googlehealth.ecg.readonly'] }
+    vi.stubGlobal('fetch', vi.fn((input: unknown) => (String(input).endsWith('/api/status')
+      ? Promise.resolve(new Response(JSON.stringify({
+        connections: [{ kind: 'google', lastDeliveryAtMs: null, problem: 'missing_permission', devices: [], failures: [], missingPermission: missing }],
+        sync: null, problems: 1, hiddenDevices: 0,
+      })))
+      : new Promise(() => {}))))
+    const beat = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((done) => { setTimeout(done, 0) }) })
+    open('/settings')
+    await beat()
+    const row = () => container.querySelector('#google button')!.getAttribute('aria-expanded')
+    expect(row()).toBe('false')
+    act(() => { container.querySelector<HTMLElement>('.status-button')!.click() })
+    await beat()
+    act(() => { document.querySelector<HTMLElement>('.status-permission a')!.click() })
+    await beat()
+    expect(address() + window.location.hash).toBe('/settings#google')
+    expect(row()).toBe('true')
+    expect(document.querySelector('.status-permission')).toBeNull()
+  })
+
   it('marks Logbook in the rail and draws its icon', () => {
     open('/notes')
     const current = container.querySelector('.rail [aria-current="page"]')

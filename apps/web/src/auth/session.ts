@@ -7,7 +7,7 @@ export interface Session {
   displayName: string
   username: string
   isAdmin: boolean
-  // The home zone: what the Profile form edits and Google sync cuts its days at. Not the zone to
+  // The home zone: what the reader edits on Settings and Google sync cuts its days at. Not the zone to
   // compute "today" or format a local time in - that is effectiveTimezone, below.
   timezone: string
   // The zone every "today" and every local time or date shown for the person is resolved in: the
@@ -15,7 +15,7 @@ export interface Session {
   // Computed on the server (core's effectiveTimezone), so the web and the phone agree on the day.
   effectiveTimezone: string
   // The zone the companion app last synced from, null until one has, and whether today follows
-  // it. Read by the Profile card only: its switch, and the line naming the zone being followed.
+  // it. Read by the row Time zone on Settings only: its switch, and the line naming the zone being followed.
   currentTimezone: string | null
   followPhoneZone: boolean
   // The two inputs the cardio load model needs and nothing else in the app reads. Both clearable:
