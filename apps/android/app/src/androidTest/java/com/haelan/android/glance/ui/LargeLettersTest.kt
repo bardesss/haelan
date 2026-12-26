@@ -1,11 +1,6 @@
 package com.haelan.android.glance.ui
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.RectF
-import android.text.StaticLayout
-import android.text.TextPaint
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -217,17 +212,6 @@ class LargeLettersTest : DrawnScreen() {
         return true
     }
 
-    /** [lines] in black on white. */
-    private fun written(lines: List<String>): Bitmap {
-        val paint = TextPaint().apply { textSize = 22f }
-        val text = lines.joinToString("\n")
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 1500).build()
-        return Bitmap.createBitmap(1500, layout.height, Bitmap.Config.ARGB_8888).also {
-            it.eraseColor(Color.WHITE)
-            layout.draw(Canvas(it))
-        }
-    }
-
     @Test
     fun everyTextIsWholeAndClearOfTheOthers() {
         val wrong = mutableListOf<String>()
@@ -263,8 +247,6 @@ class LargeLettersTest : DrawnScreen() {
             look("log", language, fontScale) { Page(today, log = log) }
             look("log-edit", language, fontScale) { Page(today, log = edit) }
         }
-        // The runner keeps a failed test's message to itself and uploads only pictures, so it is one.
-        if (wrong.isNotEmpty()) save(written(wrong), "large-letters-faults")
         assertEquals("", wrong.joinToString("\n"))
     }
 }
