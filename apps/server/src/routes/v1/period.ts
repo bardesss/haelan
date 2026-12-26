@@ -377,7 +377,8 @@ const FIRST_DAYS = 31
 function byItsWeeks(f: PeriodFigure): PeriodFigure {
   const has = (point: PeriodFigure['daily'][number]) => point.value !== null
   if (f.weekly === null || f.weekly.some(has)) return { ...f, daily: [] }
-  const days = f.daily.slice(Math.max(f.daily.findIndex(has), 0), f.daily.findLastIndex(has) + 1)
+  const recorded = f.daily.filter(has)
+  const days = f.daily.filter((day) => recorded.length > 0 && day.from >= recorded[0]!.from && day.from <= recorded.at(-1)!.from)
   return { ...f, daily: days.length > FIRST_DAYS ? [] : days }
 }
 
