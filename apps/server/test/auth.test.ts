@@ -177,9 +177,11 @@ describe('auth', () => {
     harness = await withServer()
     await harness.connectPerson()
     const cookie = cookieFrom(await login(harness))!
-    await harness.app.inject({
+    const out = await harness.app.inject({
       method: 'POST', url: '/api/auth/logout', headers, cookies: { haelan_session: cookie.value },
     })
+    // The one answer that takes the cookie away; a refusal leaves it.
+    expect(cookieFrom(out)?.value).toBe('')
     const after = await harness.app.inject({
       method: 'GET', url: '/api/auth/me', cookies: { haelan_session: cookie.value },
     })
