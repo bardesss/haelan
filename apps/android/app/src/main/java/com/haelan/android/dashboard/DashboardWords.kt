@@ -90,12 +90,12 @@ class DashboardWords(private val strings: Strings, private val locale: Locale, p
         else TileText(label, bpm(last), t("dashboard_range_today", "low" to low.number, "high" to high.number))
     }
 
-    fun heartRateSpoken(glance: Glance): String = glanceWords.traceDescription(glance.day.heartRate, glance.finished)
+    fun heartRateSpoken(glance: Glance, current: Boolean = true): String = glanceWords.traceDescription(glance.day.heartRate, glance.finished || !current)
 
-    fun active(glance: Glance): TileText? {
+    fun active(glance: Glance, current: Boolean = true): TileText? {
         val figure = text(glance.day.activeMinutes) ?: return null
         val week = glance.week.activeMinutes?.let {
-            t(if (glance.finished) "dashboard_that_week" else "dashboard_this_week", "value" to GlanceFormat.duration(it.total, locale))
+            t(if (glance.finished || !current) "dashboard_that_week" else "dashboard_this_week", "value" to GlanceFormat.duration(it.total, locale))
         }
         return TileText(t("glance_week_active"), figure, week)
     }

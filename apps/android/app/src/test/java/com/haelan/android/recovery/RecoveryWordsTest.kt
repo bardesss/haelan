@@ -85,6 +85,7 @@ class RecoveryWordsTest {
     fun `an average names its dates once they are past`() {
         val now = PeriodHeader("2026-08-08", today, today, daysSoFar = 30, partial = false)
         assertEquals("Average a day", english.average(now, Span.DAYS_30, today))
+        assertEquals("yesterday's copy, today", "Aug 8 – Sep 6 · Average a day", english.average(now, Span.DAYS_30, "2026-09-07"))
         assertEquals("a stored period that is over by now", "Aug 8 – Sep 6 · Average a day", english.average(now, Span.DAYS_30, null))
         val past = now.copy(from = "2026-07-09", to = "2026-08-07")
         assertEquals("Jul 9 – Aug 7 · Average a day", english.average(past, Span.DAYS_30, today))

@@ -35,6 +35,8 @@ import java.io.IOException
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Recovery on a real Android, with the answers the server really gives (apps/server/test/android-recovery-fixture.test.ts). */
@@ -46,6 +48,9 @@ class RecoveryTest : ReadTexts() {
     private val store = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
     private var loader: PageLoader? = null
     private val opened = CopyOnWriteArrayList<AppRoute>()
+
+    /** The days the + was pressed for; null is today. */
+    private val logged = CopyOnWriteArrayList<String?>()
 
     /** The day the app last heard is today. */
     private var heard by mutableStateOf<String?>(null)
@@ -94,7 +99,7 @@ class RecoveryTest : ReadTexts() {
         loader = reads
         fun context(today: String?) = PageContext(
             loader = reads, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = { logged += it }, website = { Text("The website's page") }, signedOut = {},
         )
         show(language, fontScale) {
             AppFrame(AppNav.start().press(AppTab.RECOVERY), emptyMap(), null, {}) { checkNotNull(pageFor(route)).content(route, context(heard)) }
@@ -321,14 +326,25 @@ class RecoveryTest : ReadTexts() {
         await("the ring") { spoken("Recovery index 84") }
         assertShown("Sun, Sep 6", "Sleep over 7 nights")
         assertNull(find("Today"))
+        press("Log")
+        assertEquals(TODAY, await("the day to log on") { logged.firstOrNull() })
+        press("Pick a date")
+        await("the calendar") { find("Pick a date") }
+        assertNull("no way to a today that is over", find("Today"))
     }
 
     @Test
     fun todaysScoreNeverStandsOverAnEarlierWeek() {
         store.save(owner, PageKey.GLANCE, PageStore.Kept(fixture("today"), null, System.currentTimeMillis()))
         store.save(owner, PageKey(period(Span.DAYS_7, "2026-09-05")), PageStore.Kept(fixture("7days"), null, System.currentTimeMillis()))
-        recovery({ InstanceClient.Outcome.Failed(IOException("no route")) })
+        // Which day is today is known once the stored score is read, so the week fails after that.
+        val scoreRead = CountDownLatch(1)
+        recovery({ path ->
+            if (path == "glance") scoreRead.countDown() else scoreRead.await(10, TimeUnit.SECONDS)
+            InstanceClient.Outcome.Failed(IOException("no route"))
+        })
         await("that there is nothing") { find("Try again") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
         assertNull(find("52\u00A0ms"))
     }
 

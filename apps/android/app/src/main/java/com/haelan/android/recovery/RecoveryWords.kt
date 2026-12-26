@@ -81,7 +81,7 @@ class RecoveryWords(private val strings: Strings, private val locale: Locale) {
     /** What the average is of. A period that ends before [today], or while that is not known, has its dates in front, a year its months. */
     fun average(period: PeriodHeader, span: Span, today: String?): String {
         val average = t("recovery_average")
-        if (today != null && period.to >= period.today) return average
+        if (today != null && period.to >= maxOf(period.today, today)) return average
         val dates = listOf(period.from, period.to).joinToString(" – ") {
             if (span == Span.MONTHS_12) GlanceFormat.monthYear(it, locale) else GlanceFormat.shortDate(it, locale)
         }

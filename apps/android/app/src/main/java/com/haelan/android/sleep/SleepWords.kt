@@ -68,7 +68,7 @@ class SleepWords(private val strings: Strings, private val units: Strings, priva
     /** What the average is of. A stretch that ends before [today], or while that is not known, has its dates in front, a year its months. */
     fun period(header: PeriodHeader, span: Span, today: String?): String {
         val average = t("sleep_average_night")
-        if (today != null && header.to >= header.today) return average
+        if (today != null && header.to >= maxOf(header.today, today)) return average
         val dates = listOf(header.from, header.to).joinToString(" – ") {
             if (span == Span.MONTHS_12) GlanceFormat.monthYear(it, locale) else GlanceFormat.shortDate(it, locale)
         }

@@ -86,7 +86,7 @@ fun CalendarSheet(
     text: CardText,
     onShowMonth: (String) -> Unit,
     onPick: (String) -> Unit,
-    onToday: () -> Unit,
+    onToday: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -116,7 +116,7 @@ fun CalendarSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { leave(onToday) }, modifier = Modifier.heightIn(min = 44.dp)) {
+                if (onToday != null) TextButton(onClick = { leave(onToday) }, modifier = Modifier.heightIn(min = 44.dp)) {
                     Text(stringResource(R.string.glance_calendar_today))
                 }
             }

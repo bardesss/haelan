@@ -110,7 +110,7 @@ internal fun DayFigures(
                     DashboardTile.SLEEP -> Night(glance, words, top = false, Modifier) { open(AppTab.SLEEP, it) }
                     DashboardTile.STEPS -> Steps(glance, words, top = false, Modifier) { open(AppTab.ACTIVITY) }
                     DashboardTile.HEART_RATE -> HeartRate(glance, current, words, zone) { open(AppTab.ACTIVITY) }
-                    DashboardTile.ACTIVE -> words.active(glance)?.let {
+                    DashboardTile.ACTIVE -> words.active(glance, current)?.let {
                         WeekTile(it, glance.day.activeMinutes, active = true) { open(AppTab.ACTIVITY) }
                     }
                     DashboardTile.BODY_AGE -> bodyAge?.let(words::bodyAge)?.let {
@@ -214,7 +214,7 @@ private fun HeartRate(glance: Glance, current: Boolean, words: DashboardWords, z
     val heartRate = glance.day.heartRate
     val window = remember(glance, zone) { traceWindow(glance.today, glance.finished, zone, heartRate.offsetMinutes) }
     Tile(text.label, text.figure, onOpen = onOpen) {
-        HeartRateTrace(heartRate.points, window.startMs, window.endMs, emptyList(), words.heartRateSpoken(glance), Modifier.height(PICTURE))
+        HeartRateTrace(heartRate.points, window.startMs, window.endMs, emptyList(), words.heartRateSpoken(glance, current), Modifier.height(PICTURE))
         Under(text)
     }
 }

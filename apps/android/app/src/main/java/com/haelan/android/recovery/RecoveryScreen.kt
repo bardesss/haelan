@@ -132,7 +132,7 @@ private fun Recovery(
         onBack = null,
         onLog = if (context.logAllowed) ({ context.log((past ?: today.takeUnless { current }).takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
-        actions = { context.DayPicker(anchor, today, ::show) },
+        actions = { context.DayPicker(anchor, today, ::show, current) },
         above = { SpanPicker(SPANS, words.spanDay, span, { span = it }) },
     ) {
         WindowPager(anchor, today, span, ::show) { end ->

@@ -52,6 +52,9 @@ class SleepTest : ReadTexts() {
     private val asked = CopyOnWriteArrayList<String>()
     private val opened = CopyOnWriteArrayList<AppRoute>()
 
+    /** The days the + was pressed for; null is today. */
+    private val logged = CopyOnWriteArrayList<String?>()
+
     /** The day the app was last told is today, which may change under an open page. */
     private var today by mutableStateOf<String?>(null)
 
@@ -97,7 +100,7 @@ class SleepTest : ReadTexts() {
         this.today = today
         fun context(today: String?, glance: PageState<Glance>) = PageContext(
             loader = reads, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = { logged += it }, website = { Text("The website's page") }, signedOut = {},
             glance = glance,
         )
         show(language, fontScale) { Framed(route, context(this.today, glance)) }
@@ -144,6 +147,8 @@ class SleepTest : ReadTexts() {
         sleep(full, glance = PageState(null, yesterday, reachable = false, loading = false, problem = null))
         await("the night by its date") { find("Thu, Aug 20") }
         assertNull(find("Last night"))
+        press("Log")
+        assertEquals(TODAY, await("the day to log on") { logged.firstOrNull() })
     }
 
     @Test

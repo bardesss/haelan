@@ -35,6 +35,7 @@ class SleepWordsTest {
         val these = PeriodHeader("2026-07-22", today, today, 30, partial = false)
         assertEquals("Average a night", en.period(these, Span.DAYS_30, today))
         assertEquals("Gemiddeld per nacht", nl.period(these, Span.DAYS_30, today))
+        assertEquals("yesterday's copy, today", "Jul 22 – Aug 20 · Average a night", en.period(these, Span.DAYS_30, "2026-08-21"))
         assertEquals("a stored stretch that is over by now", "Jul 22 – Aug 20 · Average a night", en.period(these, Span.DAYS_30, null))
         val before = these.copy(from = "2026-06-22", to = "2026-07-21")
         assertEquals("Jun 22 – Jul 21 · Average a night", en.period(before, Span.DAYS_30, today))
