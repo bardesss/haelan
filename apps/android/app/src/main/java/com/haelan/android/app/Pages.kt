@@ -19,6 +19,9 @@ import com.haelan.android.glance.Glance
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
+import com.haelan.android.recovery.RECOVERY_PERIOD
+import com.haelan.android.recovery.RecoveryChart
+import com.haelan.android.recovery.RecoveryScreen
 import com.haelan.android.sleep.SLEEP_PERIOD
 import com.haelan.android.sleep.SleepChart
 import com.haelan.android.sleep.SleepScreen
@@ -103,6 +106,9 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.SLEEP) { route, context -> SleepScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.SLEEP) { route, context -> SleepScreen(route, context) },
     Page(AppRoute.Chart::class, source = SLEEP_PERIOD) { route, context -> SleepChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Tab::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
+    Page(AppRoute.Chart::class, source = RECOVERY_PERIOD) { route, context -> RecoveryChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
