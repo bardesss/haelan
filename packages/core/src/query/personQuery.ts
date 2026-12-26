@@ -54,6 +54,8 @@ import { EventStore } from '../store/events.ts'
 import type { StoredEvent } from '../store/events.ts'
 import { writeProjection } from './projection.ts'
 import { readGlance } from './glance.ts'
+import { recordMarksUpTo } from './recordMarks.ts'
+import type { RecordMarks } from './recordMarks.ts'
 import type { Glance } from './glance.ts'
 import { readGlanceCalendar } from './glanceCalendar.ts'
 import type { GlanceCalendar } from './glanceCalendar.ts'
@@ -294,6 +296,12 @@ export class PersonQuery {
   allTime(input: { today: string }): AllTime {
     requireDate('today', input.today)
     return readAllTime(this.#db, this.#personId, input)
+  }
+
+  /** The values behind every record, up to and with the day `to`: see recordMarksUpTo. */
+  recordMarks(input: { to: string, workouts: boolean }): RecordMarks[] {
+    requireDate('to', input.to)
+    return recordMarksUpTo(this.#db, this.#personId, input)
   }
 
   /** Body age over this person's whole archive up to `today`: see readBodyAge. */

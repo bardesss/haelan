@@ -11,6 +11,8 @@ import type { RecoveryBand } from '../api/recoveryIndex.ts'
 import { readRecoveryInput } from './recoveryInput.ts'
 import type { WorkoutSession } from './sessions.ts'
 import { ConfigError } from '../errors.ts'
+import { readWorthNoting } from './worthNoting.ts'
+import type { WorthNoting } from './worthNoting.ts'
 
 /**
  * The glance: last night, today's recovery and today so far, as one person bound read (M9a).
@@ -597,6 +599,8 @@ export interface Glance {
   finished: boolean
   /** Where the day-navigation arrows on a finished day's page go. */
   nav: GlanceNav
+  /** What the cards do not say and is out of the ordinary, in the order to show it; empty on most days. */
+  worthNoting: WorthNoting[]
 }
 
 export function readGlance(
@@ -639,7 +643,8 @@ export function readGlance(
     previous: q.nearestDayWithData({ on: ctx.today, direction: 'before' }),
     next: q.nearestDayWithData({ on: ctx.today, direction: 'after', until: realToday }),
   }
+  const worthNoting = readWorthNoting(q, { day: ctx.today, hasWorkout: day.workouts.some((workout) => !workout.excluded) })
   // No generation time in the body: /glance is hashed for its ETag, and a stamp of now would make
   // every response differ, so no conditional request could ever answer 304.
-  return { today: ctx.today, sleep, recovery: readRecovery(ctx), day, week, finished, nav }
+  return { today: ctx.today, sleep, recovery: readRecovery(ctx), day, week, finished, nav, worthNoting }
 }

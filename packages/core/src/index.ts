@@ -214,7 +214,8 @@ export type { HrvDeviationDay, HrvDeviationRun, HrvReading, HrvSide } from './qu
 export { readReportingDates, readSourceActivity } from './query/sourceActivity.ts'
 export { readBodyAge, readBodyAgeInput } from './query/bodyAgeRead.ts'
 export type { BodyAgeMethod, BodyAgeRead } from './query/bodyAgeRead.ts'
-export { readAllTime, RECORD_METRICS } from './query/allTime.ts'
+export { readAllTime } from './query/allTime.ts'
+export { RECORD_METRICS } from './query/recordMarks.ts'
 export type {
   AllTime, AllTimeSpan, MetricRecord, Milestone, NewestRecord, PeriodTotal, SessionRecordStory,
 } from './query/allTime.ts'
@@ -293,6 +294,7 @@ export type {
   GlanceStanding, GlanceStepsPace, GlanceWeek, GlanceWeekFigure,
 } from './query/glance.ts'
 export { figureDirection, standingOf, toGlanceBaseline } from './query/glance.ts'
+export type { WorthNoting } from './query/worthNoting.ts'
 
 // M10a: the night and workout pages, reachable through PersonQuery.nightPage and .workoutPage, and
 // the judged figure shape both detail pages share. `judge` is exported as well, for the HTTP route

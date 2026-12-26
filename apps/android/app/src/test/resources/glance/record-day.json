@@ -1,0 +1,946 @@
+{
+  "today": "2026-08-17",
+  "sleep": {
+    "localDate": "2026-08-17",
+    "sourceId": "watch",
+    "startMs": 1786916400000,
+    "endMs": 1786943400000,
+    "startOffsetMinutes": 120,
+    "endOffsetMinutes": 120,
+    "offsetChangeAtMs": null,
+    "segments": [],
+    "asleep": {
+      "metric": "sleep_asleep_minutes",
+      "value": 420,
+      "unit": "minutes",
+      "baseline": {
+        "center": 430,
+        "low": 422,
+        "high": 438,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": 1786943400000,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 420,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": "worse"
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 440,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 430,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 420,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": "worse"
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 440,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 430,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 420,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": "worse"
+        }
+      ],
+      "standing": "below",
+      "judged": "worse"
+    },
+    "efficiency": {
+      "metric": "sleep_efficiency",
+      "value": 90,
+      "unit": "percent",
+      "baseline": {
+        "center": 91,
+        "low": 90,
+        "high": 92,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": 1786943400000,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 90,
+          "band": {
+            "center": 91,
+            "low": 90,
+            "high": 92,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 92,
+          "band": {
+            "center": 91,
+            "low": 90,
+            "high": 92,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 91,
+          "band": {
+            "center": 91,
+            "low": 90,
+            "high": 92,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 90,
+          "band": {
+            "center": 91,
+            "low": 90,
+            "high": 92,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 92,
+          "band": {
+            "center": 91,
+            "low": 90,
+            "high": 92,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 91,
+          "band": {
+            "center": 91,
+            "low": 90,
+            "high": 92,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 90,
+          "band": {
+            "center": 91,
+            "low": 90,
+            "high": 92,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        }
+      ],
+      "standing": "within",
+      "judged": null
+    },
+    "bedtime": {
+      "metric": "sleep_bedtime_minutes",
+      "value": -30,
+      "unit": "minutes_from_local_midnight",
+      "baseline": {
+        "center": -45,
+        "low": -57,
+        "high": -34,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": 1786943400000,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": -50,
+          "band": {
+            "center": -45,
+            "low": -56,
+            "high": -34,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": -60,
+          "band": {
+            "center": -45,
+            "low": -56,
+            "high": -34,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": -30,
+          "band": {
+            "center": -45,
+            "low": -57,
+            "high": -34,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": -40,
+          "band": {
+            "center": -45,
+            "low": -56,
+            "high": -34,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": -50,
+          "band": {
+            "center": -45,
+            "low": -56,
+            "high": -34,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": -60,
+          "band": {
+            "center": -45,
+            "low": -56,
+            "high": -34,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": -30,
+          "band": {
+            "center": -45,
+            "low": -57,
+            "high": -34,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": null
+        }
+      ],
+      "standing": "above",
+      "judged": null
+    },
+    "waketime": {
+      "metric": "sleep_waketime_minutes",
+      "value": 420,
+      "unit": "minutes_from_local_midnight",
+      "baseline": {
+        "center": 430,
+        "low": 422,
+        "high": 438,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": 1786943400000,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 420,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 440,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 430,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 420,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 440,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 430,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 420,
+          "band": {
+            "center": 430,
+            "low": 422,
+            "high": 438,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": null
+        }
+      ],
+      "standing": "below",
+      "judged": null
+    }
+  },
+  "recovery": {
+    "index": {
+      "metric": "recovery_index",
+      "value": 66,
+      "unit": "score",
+      "baseline": null,
+      "asOfDate": "2026-08-17",
+      "asOfMs": null,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 77,
+          "band": null,
+          "standing": null,
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 58,
+          "band": null,
+          "standing": null,
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 50,
+          "band": null,
+          "standing": null,
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 40,
+          "band": null,
+          "standing": null,
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 22,
+          "band": null,
+          "standing": null,
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 75,
+          "band": null,
+          "standing": null,
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 66,
+          "band": null,
+          "standing": null,
+          "judged": null
+        }
+      ],
+      "standing": null,
+      "judged": null
+    },
+    "band": "above",
+    "missing": null,
+    "restingHeartRate": {
+      "metric": "resting_heart_rate",
+      "value": 55,
+      "unit": "bpm",
+      "baseline": {
+        "center": 56,
+        "low": 55,
+        "high": 57,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": null,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 55,
+          "band": {
+            "center": 56,
+            "low": 55,
+            "high": 57,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 57,
+          "band": {
+            "center": 56,
+            "low": 55,
+            "high": 57,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 56,
+          "band": {
+            "center": 56,
+            "low": 55,
+            "high": 57,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 55,
+          "band": {
+            "center": 56,
+            "low": 55,
+            "high": 57,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 57,
+          "band": {
+            "center": 56,
+            "low": 55,
+            "high": 57,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 56,
+          "band": {
+            "center": 56,
+            "low": 55,
+            "high": 57,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 55,
+          "band": {
+            "center": 56,
+            "low": 55,
+            "high": 57,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        }
+      ],
+      "standing": "within",
+      "judged": null
+    },
+    "hrv": {
+      "metric": "daily_hrv",
+      "value": 43,
+      "unit": "milliseconds",
+      "baseline": {
+        "center": 42,
+        "low": 41,
+        "high": 43,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": null,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 44,
+          "band": {
+            "center": 42,
+            "low": 41,
+            "high": 43,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 43,
+          "band": {
+            "center": 42,
+            "low": 41,
+            "high": 43,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 42,
+          "band": {
+            "center": 42,
+            "low": 41,
+            "high": 43,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 41,
+          "band": {
+            "center": 42,
+            "low": 41,
+            "high": 43,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 40,
+          "band": {
+            "center": 42,
+            "low": 41,
+            "high": 43,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": "worse"
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 44,
+          "band": {
+            "center": 42,
+            "low": 41,
+            "high": 43,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 43,
+          "band": {
+            "center": 42,
+            "low": 41,
+            "high": 43,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        }
+      ],
+      "standing": "within",
+      "judged": null
+    },
+    "respiratoryRate": null
+  },
+  "day": {
+    "steps": {
+      "metric": "steps",
+      "value": 20000,
+      "unit": "count",
+      "baseline": {
+        "center": 9000,
+        "low": 8274,
+        "high": 9726,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": 1786946400000,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 10000,
+          "band": {
+            "center": 8980,
+            "low": 8260,
+            "high": 9701,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 9500,
+          "band": {
+            "center": 9000,
+            "low": 8272,
+            "high": 9728,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 9000,
+          "band": {
+            "center": 9009,
+            "low": 8286,
+            "high": 9733,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 8500,
+          "band": {
+            "center": 9009,
+            "low": 8292,
+            "high": 9726,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 8000,
+          "band": {
+            "center": 9000,
+            "low": 8286,
+            "high": 9714,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": "worse"
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 10000,
+          "band": {
+            "center": 8982,
+            "low": 8263,
+            "high": 9702,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 20000,
+          "band": {
+            "center": 9000,
+            "low": 8274,
+            "high": 9726,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        }
+      ],
+      "standing": "above",
+      "judged": "better"
+    },
+    "stepsPace": null,
+    "activeMinutes": {
+      "metric": "active_minutes",
+      "value": 55,
+      "unit": "minutes",
+      "baseline": {
+        "center": 47,
+        "low": 42,
+        "high": 53,
+        "thin": false
+      },
+      "asOfDate": "2026-08-17",
+      "asOfMs": null,
+      "partial": false,
+      "staleSources": [],
+      "strip": [
+        {
+          "localDate": "2026-08-11",
+          "value": 45,
+          "band": {
+            "center": 48,
+            "low": 42,
+            "high": 53,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-12",
+          "value": 40,
+          "band": {
+            "center": 48,
+            "low": 42,
+            "high": 53,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": "worse"
+        },
+        {
+          "localDate": "2026-08-13",
+          "value": 55,
+          "band": {
+            "center": 47,
+            "low": 42,
+            "high": 53,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        },
+        {
+          "localDate": "2026-08-14",
+          "value": 50,
+          "band": {
+            "center": 48,
+            "low": 42,
+            "high": 53,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-15",
+          "value": 45,
+          "band": {
+            "center": 48,
+            "low": 42,
+            "high": 53,
+            "thin": false
+          },
+          "standing": "within",
+          "judged": null
+        },
+        {
+          "localDate": "2026-08-16",
+          "value": 40,
+          "band": {
+            "center": 48,
+            "low": 42,
+            "high": 53,
+            "thin": false
+          },
+          "standing": "below",
+          "judged": "worse"
+        },
+        {
+          "localDate": "2026-08-17",
+          "value": 55,
+          "band": {
+            "center": 47,
+            "low": 42,
+            "high": 53,
+            "thin": false
+          },
+          "standing": "above",
+          "judged": "better"
+        }
+      ],
+      "standing": "above",
+      "judged": "better"
+    },
+    "heartRate": {
+      "points": [],
+      "asOfMs": null,
+      "offsetMinutes": null,
+      "staleSources": []
+    },
+    "workouts": []
+  },
+  "week": {
+    "steps": {
+      "perDay": 10714,
+      "days": 7,
+      "total": 75000
+    },
+    "activeMinutes": {
+      "perDay": 47,
+      "days": 7,
+      "total": 330
+    },
+    "asleep": {
+      "perDay": 429,
+      "days": 7,
+      "total": 3000
+    }
+  },
+  "finished": true,
+  "nav": {
+    "previous": "2026-08-16",
+    "next": "2026-08-18"
+  },
+  "worthNoting": [
+    {
+      "kind": "record",
+      "of": "day",
+      "metric": "steps",
+      "value": 20000,
+      "more": 0
+    }
+  ]
+}
