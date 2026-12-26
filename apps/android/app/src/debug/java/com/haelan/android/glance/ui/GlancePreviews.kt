@@ -57,7 +57,7 @@ private fun figure(
     metric, value, "", GlanceBaseline((low + high) / 2, low, high, thin = false), DAY, at(11, 40), partial, emptyList(), strip, standing,
 )
 
-// Internal for the emulator's test of the strip (WorthNotingCardTest), which draws this glance.
+// Internal for the emulator's tests (WorthNotingCardTest, CardTitleTest), which draw this glance.
 internal val previewGlance = Glance(
     today = DAY,
     sleep = GlanceSleep(

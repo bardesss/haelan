@@ -1,42 +1,23 @@
 package com.haelan.android.glance.ui
 
-import android.app.Instrumentation
-import android.content.Intent
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Rect
-import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import com.haelan.android.RationaleActivity
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceUiState
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.Locale
 
 /**
  * The strip on a real Android, read back the way TalkBack reads a screen: through the
@@ -44,50 +25,13 @@ import java.util.Locale
  * looks is for a person to judge: [picturesForAReviewer] saves the screens, and CI uploads them.
  */
 @RunWith(AndroidJUnit4::class)
-class WorthNotingCardTest {
+class WorthNotingCardTest : DrawnScreen() {
 
-    private val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
-    private var activity: ComponentActivity? = null
     private val opened = mutableListOf<Pair<String, String>>()
     private val zone = ZoneId.of("Europe/Amsterdam")
 
     /** A quarter to twelve on the day [previewGlance] is for. */
     private val now = ZonedDateTime.of(2026, 8, 20, 11, 45, 0, 0, zone).toInstant().toEpochMilli()
-
-    @After
-    fun close() {
-        activity?.let { instrumentation.runOnMainSync(it::finish) }
-        dark(false)
-    }
-
-    /** The phone's own dark theme, on or off. */
-    private fun dark(on: Boolean) {
-        val output = instrumentation.uiAutomation.executeShellCommand("cmd uimode night ${if (on) "yes" else "no"}")
-        // Read to its end, which is when the command is done.
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
-    }
-
-    /** [content] on screen in [language], at [fontScale]. The rationale screen is only a window to draw in. */
-    private fun show(language: String, fontScale: Float = 1f, content: @Composable () -> Unit) {
-        val intent = Intent(instrumentation.targetContext, RationaleActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val window = instrumentation.startActivitySync(intent) as ComponentActivity
-        activity = window
-        val configuration = Configuration(window.resources.configuration).apply {
-            setLocale(Locale.forLanguageTag(language))
-            this.fontScale = fontScale
-        }
-        val context = window.createConfigurationContext(configuration)
-        instrumentation.runOnMainSync {
-            window.enableEdgeToEdge()
-            window.setContent {
-                CompositionLocalProvider(
-                    LocalContext provides context,
-                    LocalConfiguration provides configuration,
-                    LocalDensity provides Density(LocalDensity.current.density, fontScale),
-                ) { GlanceTheme(content) }
-            }
-        }
-    }
 
     @Composable
     private fun Page(glance: Glance, stepping: Boolean = false) = GlanceScreen(
@@ -102,36 +46,9 @@ class WorthNotingCardTest {
         onOpenPage = { path, title -> opened += path to title },
     )
 
-    private fun nodes(): List<AccessibilityNodeInfo> {
-        fun under(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
-            listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::under)
-        return instrumentation.uiAutomation.rootInActiveWindow?.let(::under).orEmpty()
-    }
-
-    private fun AccessibilityNodeInfo.within(): List<AccessibilityNodeInfo> =
-        listOf(this) + (0 until childCount).mapNotNull(::getChild).flatMap { it.within() }
-
-    private fun AccessibilityNodeInfo.texts(): List<String> = within().mapNotNull { it.text?.toString() }
-
-    private fun AccessibilityNodeInfo.bounds() = Rect().also(::getBoundsInScreen)
-
-    private fun find(text: String) = nodes().firstOrNull { it.text?.toString() == text }
-
-    /** What [read] finds once the screen has caught up, or a failure that prints what it shows instead. */
-    private fun <T : Any> await(what: String, read: () -> T?): T {
-        val until = System.currentTimeMillis() + 20_000
-        while (System.currentTimeMillis() < until) {
-            read()?.let { return it }
-            Thread.sleep(200)
-        }
-        throw AssertionError("$what is not on screen, which shows ${nodes().mapNotNull { it.text ?: it.contentDescription }}")
-    }
-
     /** The strip's row that says [note]: the node a tap lands on. */
     private fun row(note: String): AccessibilityNodeInfo =
         await(note) { nodes().firstOrNull { it.isClickable && note in it.texts() } }
-
-    private fun dp(pixels: Int) = pixels / instrumentation.targetContext.resources.displayMetrics.density
 
     private fun assertStrip(language: String, label: String, night: String, rows: List<Pair<String, String>>, pages: List<Pair<String, String>>) {
         show(language) { Page(previewGlance.copy(worthNoting = previewNotingAll)) }
@@ -206,15 +123,6 @@ class WorthNotingCardTest {
         val gap = dp(night.bounds().top - dayLine.bounds().bottom)
         assertTrue("the first card's title is ${gap}dp under the day line", gap < 60)
         assertNull(find("ruim boven je gebruikelijke bereik"))
-    }
-
-    /** The whole screen as it is drawn, in the folder Gradle copies off the emulator; run any other way it saves nothing. */
-    private fun picture(name: String) {
-        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        instrumentation.uiAutomation.waitForIdle(500, 10_000)
-        val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "no picture of $name" }
-        File(folder).mkdirs()
-        File(folder, "$name.png").outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test
