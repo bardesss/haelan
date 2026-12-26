@@ -4,6 +4,7 @@ import android.content.Context
 import com.haelan.android.KeyLost
 import com.haelan.android.KeyWrap
 import com.haelan.android.KeystoreWrap
+import com.haelan.android.glance.GlanceStore
 import com.haelan.android.Seal
 import org.json.JSONException
 import org.json.JSONObject
@@ -33,13 +34,18 @@ class PageStore(
     private val clock: () -> Long,
     private val maxPages: Int = 60,
     private val maxBytes: Long = 20L * 1024 * 1024,
+    /** Where versions from before the app had pages kept today's dashboard, for the first run after an update. */
+    private val older: GlanceStore? = null,
 ) {
 
     /** A stored page: the body as the server sent it, and what the next read of it needs. */
     data class Kept(val json: String, val etag: String?, val fetchedAtMs: Long)
 
     @Synchronized
-    fun load(owner: Owner, key: PageKey): Kept? {
+    fun load(owner: Owner, key: PageKey): Kept? =
+        if (key == PageKey.GLANCE) read(owner, key)?.also { older?.delete() } ?: takeOver(owner) else read(owner, key)
+
+    private fun read(owner: Owner, key: PageKey): Kept? {
         val file = fileOf(owner, key)
         return try {
             if (!file.exists()) return null
@@ -56,6 +62,15 @@ class PageStore(
             // A Keystore that is busy, or a disk that is: the page may well open the next time.
             null
         }
+    }
+
+    /**
+     * Today's dashboard as an older version kept it, once: it becomes a page like any other, and
+     * the old file goes. When it cannot be saved here it stays where it was, and is shown all the same.
+     */
+    private fun takeOver(owner: Owner): Kept? {
+        val old = older?.load(owner.server, owner.personId) ?: return null
+        return Kept(old.json, old.etag, old.fetchedAtMs).also { if (save(owner, PageKey.GLANCE, it)) older?.delete() }
     }
 
     /**
@@ -164,6 +179,7 @@ class PageStore(
         @Synchronized
         fun of(context: Context): PageStore = app ?: PageStore(
             File(context.applicationContext.noBackupFilesDir, "pages"), KeystoreWrap, System::currentTimeMillis,
+            older = GlanceStore.encrypted(context),
         ).also { app = it }
     }
 }

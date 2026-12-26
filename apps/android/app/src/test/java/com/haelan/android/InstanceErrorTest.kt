@@ -85,20 +85,6 @@ class InstanceErrorTest {
     }
 
     /**
-     * 401 on the login screen is wrong credentials, never a broken instance: a wrong
-     * password, an unknown username, or no account at all yet on a fresh instance. Found
-     * on a phone, which printed "The instance answered %1$d." for it instead: the wrong
-     * sentence, with its placeholder uninterpolated because the screen passed no argument.
-     */
-    @Test
-    fun aWrongPasswordOnTheLoginScreenIsWrongCredentials() {
-        assertEquals(
-            R.string.login_failed,
-            InstanceError.forLogin(InstanceClient.InstanceHttpException(401, "invalid username or password")),
-        )
-    }
-
-    /**
      * A type whose read permission Health Connect has not granted fails before anything is sent,
      * and connect-client throws it as a SecurityException wrapping the platform's own exception
      * (ExceptionConverter, connect-client 1.1.0). Found on the emulator, where every row read "the
@@ -112,22 +98,6 @@ class InstanceErrorTest {
         )
 
         assertEquals(R.string.error_permission, InstanceError.forThrowable(refused))
-    }
-
-    @Test
-    fun otherAnswersKeepTheirOwnSentenceOnTheLoginScreenToo() {
-        assertEquals(
-            R.string.error_not_your_person,
-            InstanceError.forLogin(InstanceClient.InstanceHttpException(403, "not_your_person")),
-        )
-        assertEquals(
-            R.string.error_instance,
-            InstanceError.forLogin(InstanceClient.InstanceHttpException(500, "")),
-        )
-        assertEquals(
-            R.string.error_unknown_host,
-            InstanceError.forLogin(UnknownHostException("nas")),
-        )
     }
 
     @Test

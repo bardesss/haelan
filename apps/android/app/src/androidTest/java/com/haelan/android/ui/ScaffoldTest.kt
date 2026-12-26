@@ -38,9 +38,10 @@ class ScaffoldTest : DrawnScreen() {
 
     private var state by mutableStateOf(here)
     private var refreshed = 0
+    private var onRefresh: () -> Unit = {}
 
     private fun page(language: String = "en", letters: Float = 1f, onLog: (() -> Unit)? = null) = show(language, letters) {
-        PageScaffold("Sleep", tab = true, state, { refreshed++ }, onBack = null, onLog, zone, Modifier.fillMaxSize().systemBarsPadding()) {
+        PageScaffold("Sleep", tab = true, state, { refreshed++; onRefresh() }, onBack = null, onLog, zone, Modifier.fillMaxSize().systemBarsPadding()) {
             Tile("Asleep", FigureText("7h\u00a011m"))
         }
     }
@@ -75,6 +76,15 @@ class ScaffoldTest : DrawnScreen() {
         await("the refusal") { find("Ask for fewer days") }
         assertNotNull(find("Asleep"))
 
+        state = here.copy(problem = Problem.ServerTooOld)
+        await("the old server over old figures") { find("This page needs a newer version of your server.") }
+        assertNotNull(find("Asleep"))
+
+        state = none.copy(problem = Problem.Refused("Ask for fewer days"))
+        await("the refusal instead of figures") { find("Ask for fewer days") }
+        state = none.copy(problem = Problem.Refused("Ask for fewer days"), reachable = false)
+        await("no connection after a refusal") { find("This page needs a connection the first time you open it.") }
+
         state = none.copy(reachable = false)
         await("the first time without a connection") { find("This page needs a connection the first time you open it.") }
         assertNull(find("Asleep"))
@@ -95,12 +105,17 @@ class ScaffoldTest : DrawnScreen() {
     }
 
     @Test
-    fun pullingAPageAsksAgain() {
+    fun pullingAPageAsksAgainUntilThereIsAnAnswer() {
+        fun loading() = nodes().firstOrNull { "Loading" in listOf(it.contentDescription?.toString(), it.text?.toString()) }
+        onRefresh = { state = here.copy(loading = true) }
         page()
         await("the page") { find("Asleep") }
         val screen = instrumentation.targetContext.resources.displayMetrics
         shell("input swipe ${screen.widthPixels / 2} ${screen.heightPixels * 2 / 5} ${screen.widthPixels / 2} ${screen.heightPixels * 9 / 10} 500")
         await("the question") { (refreshed == 1).takeIf { it } }
+        await("the heart") { loading() }
+        state = here
+        await("the heart to stop") { (loading() == null).takeIf { it } }
     }
 
     private fun day(back: Int) = LocalDate.parse("2026-09-06").minusDays(back.toLong()).toString()

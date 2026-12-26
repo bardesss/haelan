@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,12 +50,15 @@ class PrefetchTest {
     fun `stops at the first page out of reach`() {
         server.answer("glance", """{"v":1}""")
         server.unreachable("night/2026-09-06")
-        runBlocking { Prefetch(loader()).run(keys) }
+        assertFalse(runBlocking { Prefetch(loader()).run(keys) })
         assertEquals(listOf("glance", "night/2026-09-06"), askedPaths())
     }
 
     @Test
     fun `goes on after a page the server does not have, and stops when the session is gone`() {
+        server.refuse("glance", 404, errorBody("not_found"))
+        assertTrue(runBlocking { Prefetch(loader()).run(keys.take(1)) })
+        server.asked.clear()
         server.refuse("glance", 404, errorBody("not_found"))
         server.refuse("night/2026-09-06", 401, errorBody("no_session"))
         runBlocking { Prefetch(loader()).run(keys) }

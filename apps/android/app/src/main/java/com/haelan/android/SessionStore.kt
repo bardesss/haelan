@@ -135,4 +135,15 @@ object SessionStore {
     fun clearSession(prefs: SharedPreferences) {
         prefs.edit().remove(KEY_PERSON_ID).remove(KEY_COOKIE).apply()
     }
+
+    /**
+     * Forgets the session of [cookie], which the server refused. False when somebody else has signed
+     * in since: a sync that was still going for the one before must not sign them out.
+     */
+    fun endSession(prefs: SharedPreferences, cookie: String): Boolean {
+        val now = prefs.getString(KEY_COOKIE, null)
+        if (now != null && now != cookie) return false
+        clearSession(prefs)
+        return true
+    }
 }

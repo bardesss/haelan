@@ -156,7 +156,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The glance is Compose; the sign-in and sync screens stay the views they are.
+    // The app is Compose; the sync screen stays the views it is.
     buildFeatures {
         compose = true
     }
