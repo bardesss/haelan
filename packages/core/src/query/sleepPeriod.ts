@@ -67,10 +67,15 @@ const SIDE_MIN_NIGHTS = 2
 /** How far bedtimes lie apart within a week: less is steadier. */
 export const BEDTIME_VARIABILITY = { metric: 'sleep_bedtime_variability', unit: 'minutes', precision: 0, direction: 'down' } as const
 
-/** That spread for each day of `span`, over the week ending on it, so `bedtimes` start six days earlier. */
+/**
+ * That spread for each day of `span` with a night of its own, over the week ending on it, so
+ * `bedtimes` start six days earlier. A day without a night would only repeat the nights before it.
+ */
 export function bedtimeVariability(bedtimes: ReadonlyMap<string, number>, span: DateSpan): Map<string, number> {
   const nights = [...bedtimes].map(([localDate, value]) => ({ localDate, value }))
-  return new Map(sleepWeekSeries([], nights, span).consistency.map((day) => [day.localDate, day.value]))
+  return new Map(sleepWeekSeries([], nights, span).consistency
+    .filter((day) => bedtimes.has(day.localDate))
+    .map((day) => [day.localDate, day.value]))
 }
 
 // Answers: the mean bedtime and wake time of the nights ending on the given mornings, null below two nights.

@@ -134,11 +134,10 @@ export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthRe
         // Not from before the first night: a chosen period can lie centuries back.
         const first = nights[0]!.localDate
         const week = bedtimeVariability(new Map(nights.map((n) => [n.localDate, n.value])), { from: first > span.from ? first : span.from, to: span.to })
-        let last = 0
-        const counting = [...week].map(([localDate, value]) => {
-          // The last night of the week says which device it was.
-          while (last + 1 < nights.length && nights[last + 1]!.localDate <= localDate) last += 1
-          return { ...nights[last]!, localDate, value }
+        // The night itself says which device it was.
+        const counting = nights.flatMap((night) => {
+          const value = week.get(night.localDate)
+          return value === undefined ? [] : [{ ...night, value }]
         })
         return { points: counting, counting }
       },
