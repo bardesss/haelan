@@ -3,6 +3,7 @@ package com.haelan.android.glance.ui
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -10,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertTrue
 
 /** A [DrawnScreen] that also reads how its texts are laid out: broken, cut off, or over each other. */
 abstract class ReadTexts : DrawnScreen() {
@@ -116,5 +118,19 @@ abstract class ReadTexts : DrawnScreen() {
         await("something to read") { onMain { windows().flatMap { it.texts() } }.ifEmpty { null } }
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
         return onMain { faults(windows().last().texts(), instrumentation.targetContext.resources.displayMetrics.heightPixels) }
+    }
+
+    /** The server's answer to `glance/calendar` for the month of [day], the only day of it with figures. */
+    protected fun calendarOf(day: String) =
+        """{"month":"${day.take(7)}","firstDay":null,"days":[{"localDate":"$day","sleep":"within","steps":"reached"}]}"""
+
+    /** Picks the day of [calendarOf] in the open calendar, by its date in words, and waits for the sheet to go. */
+    protected fun pickInCalendar(date: String) {
+        val cell = await("$date in the calendar") {
+            nodes().firstOrNull { node -> node.contentDescription?.toString()?.let { date in it && "no data" !in it } == true }
+        }
+        assertTrue("$date can be picked", cell.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK.id))
+        await("the calendar gone") { true.takeIf { find("Grey: no data") == null } }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
     }
 }

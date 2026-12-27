@@ -5,6 +5,8 @@ import com.haelan.android.glance.GlanceParser
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
 import com.haelan.android.ui.chart
+import com.haelan.android.ui.chartPart
+import com.haelan.android.ui.geometry.ChartData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -62,6 +64,17 @@ class ActivityChartTest {
         assertNull(chartOf(period("30days"), "floors", "Floors"))
     }
 
+    @Test
+    fun `a large chart without a value is none, of which an earlier day's copy says nothing`() {
+        val year = PageState(period("12months"), 100L, reachable = true, loading = false, problem = null)
+        val bare: (ActivityPeriod) -> ChartData? = { read ->
+            chartOf(read, "active_minutes", "Active minutes")!!.let { chart -> chart.copy(points = chart.points.map { it.copy(value = null) }) }
+        }
+        assertEquals(392.0, year.chartPart { chartOf(it, "active_minutes", "Active minutes") }.value!!.average!!, 0.0)
+        year.chartPart(bare).let { assertNull(it.value); assertEquals(Problem.Nothing, it.problem) }
+        year.copy(reachable = false, older = true).chartPart(bare).let { assertNull(it.value); assertNull(it.problem) }
+    }
+
     private val glance = PageState(GlanceParser.parse(answer("glance-saturday")), 200L, reachable = true, loading = false, problem = null)
     private val day = PageState(ActivityDay.parse(answer("day-saturday")), 100L, reachable = true, loading = false, problem = null)
 
@@ -91,5 +104,10 @@ class ActivityChartTest {
         assertEquals(day.value, both(bare, day).value!!.second)
         val nothing = day.copy(value = day.value!!.let { it.copy(distance = it.distance.copy(value = null), energy = it.energy.copy(value = null), zones = null) })
         both(bare, nothing).let { assertNull(it.value); assertEquals(Problem.Nothing, it.problem) }
+        // A stored today that is over knows nothing about the new one, until the server has answered.
+        val stored = bare.copy(reachable = false)
+        assertEquals(Problem.Nothing, both(stored, nothing).problem)
+        both(stored, nothing, over = true).let { assertNull(it.value); assertNull(it.problem) }
+        assertEquals(Problem.Nothing, both(bare, nothing, over = true).problem)
     }
 }

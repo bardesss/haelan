@@ -1,149 +1,82 @@
 package com.haelan.android.nutrition
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import com.haelan.android.app.AppRoute
 import com.haelan.android.app.Figures
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
 import com.haelan.android.app.webRangeOf
-import com.haelan.android.glance.GlanceParser
-import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
-import com.haelan.android.glance.ui.glanceLocale
 import com.haelan.android.pages.PageKey
-import com.haelan.android.pages.PageState
-import com.haelan.android.pages.PageState.Problem
+import com.haelan.android.pages.orNothing
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.CHART_STRING_IDS
 import com.haelan.android.ui.ChartDates
 import com.haelan.android.ui.ChartScreen
-import com.haelan.android.ui.DayPicker
+import com.haelan.android.ui.DaysPage
 import com.haelan.android.ui.FigureRows
 import com.haelan.android.ui.PageBody
-import com.haelan.android.ui.PageFrame
 import com.haelan.android.ui.PartCard
-import com.haelan.android.ui.SpanPicker
 import com.haelan.android.ui.Tile
 import com.haelan.android.ui.Tiles
-import com.haelan.android.ui.WindowPager
+import com.haelan.android.ui.ValueRow
 import com.haelan.android.ui.ZoneBar
 import com.haelan.android.ui.ZonePart
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.rememberPartText
-import kotlinx.coroutines.launch
-
-private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
+import com.haelan.android.ui.rememberStrings
 
 /** How much of the series colour is in the website's tints of the carbs and the fat; the rest is the card. */
 private const val CARBS_TINT = 0.58f
 private const val FAT_TINT = 0.30f
 
-/** From this letter size on, a meal's calories stand under its foods. */
-private const val VALUE_UNDER_FROM = 1.3f
-
 /** The Nutrition page: what was eaten and drunk on a day, or a day over 7 days, 30 days or 12 months. */
 @Composable
 fun NutritionScreen(context: PageContext) {
     // A week and not today, of which little is logged for most of the day.
-    var span by rememberSaveable { mutableStateOf(Span.DAYS_7) }
-    // The last day of what is on screen; null while that is today, so the page goes along past midnight.
-    var anchor by rememberSaveable { mutableStateOf<String?>(null) }
-    var old by remember { mutableStateOf(false) }
-    // The website's page brings its own title, so it takes the place of this page as a whole.
-    if (old) return context.website()
-    val tooOld = @Composable { LaunchedEffect(Unit) { old = true } }
-
-    // The dashboard names today. Until it has, this page asks for the same answer itself.
-    var named by remember { mutableStateOf<String?>(null) }
-    val today = context.today ?: named
-    // What the words may call today: nothing while the app's own today is of a stored copy that is over by now.
-    val current = today.takeIf { context.current }
-    fun show(day: String) {
-        anchor = day.takeIf { it != today }
+    context.DaysPage(stringResource(R.string.more_nutrition), Span.DAYS_7, context.back) { shown ->
+        // What the words may call today: nothing while the app's own today is of a stored copy that is over by now.
+        val today = shown.today.takeIf { context.current }
+        if (shown.span == Span.DAY) context.Day(shown.end, today, shown.over, shown.tooOld) else context.Period(shown.span, shown.end, today, shown.over, shown.tooOld)
     }
-    PageFrame(
-        title = stringResource(R.string.more_nutrition),
-        tab = false,
-        onBack = context.back,
-        onLog = null,
-        modifier = Modifier.statusBarsPadding(),
-        actions = {
-            if (today != null) context.DayPicker(anchor ?: today, today, ::show)
-        },
-        above = { SpanPicker(SPANS, stringResource(R.string.glance_day_nav_label), span, { span = it }) },
-    ) {
-        if (today == null) {
-            context.Figures(PageKey.GLANCE, GlanceParser::parse, tooOld) { state ->
-                LaunchedEffect(state.value) { named = state.value?.today }
-                PageBody(state, context.refresh(PageKey.GLANCE), context.zone) {}
-            }
-        } else {
-            WindowPager(anchor ?: today, today, span, ::show) { end ->
-                if (span == Span.DAY) context.Day(end, current, tooOld) else context.Period(span, end, current, tooOld)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PageContext.refresh(page: PageKey): () -> Unit {
-    val scope = rememberCoroutineScope()
-    return { scope.launch { loader.refresh(page) } }
 }
 
 /** The website's page about the [span] that ends on [end], or on today when null. */
 private fun websiteOf(span: Span, end: String?) = webPathOf(AppRoute.Nutrition) + "?range=${webRangeOf(span)}" + if (end == null) "" else "&on=$end"
 
 @Composable
-private fun PageContext.Day(date: String, today: String?, tooOld: @Composable () -> Unit) {
+private fun PageContext.Day(date: String, today: String?, over: Boolean, tooOld: @Composable () -> Unit) {
     val page = nutritionDayKey(date)
     val words = rememberNutritionWords()
     Figures(page, NutritionDay::parse, tooOld) { state ->
-        PageBody(state.orNothing({ it.localDate == date }) { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true, excluded = state.value?.someExcluded == true)) {
+        PageBody(state.orNothing(over) { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true, excluded = state.value?.someExcluded == true)) {
             state.value?.takeUnless { it.isNothing }?.let { DayFigures(it, today, words, this@Day) }
         }
     }
-}
-
-/**
- * A page that was read and has nothing on it says so in one sentence. An empty copy of an earlier
- * day, shown without a connection, says nothing about the day that was [asked] for.
- */
-private fun <T> PageState<T>.orNothing(asked: (T) -> Boolean, isNothing: (T) -> Boolean): PageState<T> {
-    val read = value?.takeIf(isNothing) ?: return this
-    return copy(value = null, problem = problem ?: Problem.Nothing.takeIf { reachable || asked(read) })
 }
 
 @Composable
@@ -216,36 +149,27 @@ private fun Caption(text: String) {
 /** A meal with its foods, or the drinks with how many: what it is, what was in it, and how much. */
 @Composable
 private fun LoggedRow(name: String, detail: String, figure: FigureText?) {
-    val bold = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = colorResource(R.color.text_primary))
-    // Large letters leave no room for a name and a value on one line.
-    val under = LocalDensity.current.fontScale >= VALUE_UNDER_FROM
-    Row(
+    ValueRow(
+        figure?.toString(),
         Modifier
-            .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
             .heightIn(min = 56.dp)
             .padding(horizontal = dimensionResource(R.dimen.space_4), vertical = dimensionResource(R.dimen.space_2)),
-        Arrangement.spacedBy(dimensionResource(R.dimen.space_3)),
-        Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
-            if (under && figure != null) Text(figure.toString(), style = bold)
-        }
-        if (!under && figure != null) Text(figure.toString(), style = bold)
+        Text(name, style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
     }
 }
 
 /** The [span] that ends on [end]. */
 @Composable
-private fun PageContext.Period(span: Span, end: String, today: String?, tooOld: @Composable () -> Unit) {
+private fun PageContext.Period(span: Span, end: String, today: String?, over: Boolean, tooOld: @Composable () -> Unit) {
     val page = nutritionKey(span, end)
     val words = rememberNutritionWords()
     Figures(page, NutritionPeriod::parse, tooOld) { state ->
         fun nothing(period: NutritionPeriod) = period.isNothing && words.instead(period) == null && words.drinksInstead(period) == null
         val everLogged = state.value?.everLogged ?: true
-        PageBody(state.orNothing({ it.header.to == end }, ::nothing), refresh(page), zone, nothing = words.nothing(everLogged, excluded = state.value?.todayExcluded == true)) {
+        PageBody(state.orNothing(over, ::nothing), refresh(page), zone, nothing = words.nothing(everLogged, excluded = state.value?.todayExcluded == true)) {
             state.value?.takeUnless(::nothing)?.let { PeriodFigures(it, today, page, span, words, this@Period) }
         }
     }
@@ -321,10 +245,9 @@ fun NutritionChart(route: AppRoute.Chart, context: PageContext) {
     val drinks = route.metric == "hydration"
     val title = stringResource(if (drinks) R.string.nutrition_drinks else R.string.nutrition_calories)
     context.Figures(page, NutritionPeriod::parse) { state ->
-        val data = state.value?.let { if (drinks) it.drinks else it.calories }?.chart(title)
         ChartScreen(
             title,
-            PageState(data, state.fetchedAtMs, state.reachable, state.loading, state.problem ?: Problem.Nothing.takeIf { state.value != null && data == null }),
+            state.chartPart { (if (drinks) it.drinks else it.calories)?.chart(title) },
             span,
             onSpan = { span = it },
             onRefresh = context.refresh(page),
@@ -337,17 +260,12 @@ fun NutritionChart(route: AppRoute.Chart, context: PageContext) {
     }
 }
 
+/** The page's own strings, and those of the figures it shows. */
+private val ALL_STRING_IDS = NUTRITION_STRING_IDS + GLANCE_STRING_IDS + CHART_STRING_IDS
+
 @Composable
 private fun rememberNutritionWords(): NutritionWords {
-    val resources = LocalResources.current
-    // Read under the configuration, so a change of language reads it again.
-    return remember(resources, LocalConfiguration.current) {
-        val ids = NUTRITION_STRING_IDS + GLANCE_STRING_IDS + CHART_STRING_IDS
-        val strings = object : Strings {
-            override fun has(key: String) = key in ids
-            override fun get(key: String, args: Map<String, String>) =
-                Strings.fill(resources.getString(checkNotNull(ids[key]) { "no string resource for $key" }), args)
-        }
-        NutritionWords(strings, glanceLocale(resources.getString(R.string.glance_locale)))
-    }
+    val strings = rememberStrings(ALL_STRING_IDS)
+    val locale = rememberPartText().locale
+    return remember(strings, locale) { NutritionWords(strings, locale) }
 }

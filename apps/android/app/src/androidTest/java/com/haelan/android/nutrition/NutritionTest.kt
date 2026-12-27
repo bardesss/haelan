@@ -130,7 +130,7 @@ class NutritionTest : ReadTexts() {
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
         val screen = instrumentation.targetContext.resources.displayMetrics
         val y = screen.heightPixels / 2
-        shell("input swipe ${screen.widthPixels / 5} $y ${screen.widthPixels * 4 / 5} $y 200")
+        swipe(screen.widthPixels / 5 to y, screen.widthPixels * 4 / 5 to y, 200)
         await("the day before") { nodes().firstOrNull { it.text?.contains("5 sep · ") == true || it.text?.contains("Sep 5 · ") == true } }
         // Until the page has come to rest.
         instrumentation.uiAutomation.waitForIdle(500, 10_000)

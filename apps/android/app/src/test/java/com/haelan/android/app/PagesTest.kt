@@ -114,4 +114,12 @@ class PagesTest {
         assertNull(pageFor(chart("recovery/period?range=30days"), pages))
         assertNull(pageFor(Tab(AppTab.SLEEP), pages))
     }
+
+    @Test
+    fun `a day picked in the calendar stays that day, unless it is today`() {
+        assertEquals("2026-09-05", picked("2026-09-05", today = "2026-09-06", current = true))
+        assertNull("the page goes along past midnight", picked("2026-09-06", today = "2026-09-06", current = true))
+        assertEquals("a today that is over", "2026-09-06", picked("2026-09-06", today = "2026-09-06", current = false))
+        assertEquals("2026-09-05", picked("2026-09-05", today = "2026-09-06", current = false))
+    }
 }

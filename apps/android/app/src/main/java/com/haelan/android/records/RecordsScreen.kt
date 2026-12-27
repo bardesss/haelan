@@ -26,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -38,7 +37,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -53,32 +51,28 @@ import com.haelan.android.R
 import com.haelan.android.app.AppRoute
 import com.haelan.android.app.AppTab
 import com.haelan.android.app.Figures
+import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
-import com.haelan.android.glance.format.Strings
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
-import com.haelan.android.ui.FigureRow
+import com.haelan.android.pages.orNothing
+import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.FigureRows
 import com.haelan.android.ui.PageBody
 import com.haelan.android.ui.PageFrame
 import com.haelan.android.ui.PartCard
 import com.haelan.android.ui.Tile
-import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.rememberPartText
+import com.haelan.android.ui.rememberStrings
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /** Records: the newest and how it was built up, then the best days or one sport's records. */
 @Composable
-fun RecordsScreen(context: PageContext) {
-    // A server from before this answer has the website's page, which brings its own title.
-    var tooOld by remember { mutableStateOf(false) }
-    if (tooOld) return context.website()
-    val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
-
+fun RecordsScreen(context: PageContext) = context.OrWebsite { leave ->
     val words = rememberRecordsWords()
     // The group somebody chose, by its key. Until then it is the newest record's own.
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,7 +81,7 @@ fun RecordsScreen(context: PageContext) {
         if (today == null) {
             // Without a day there is no saying how long ago a record is.
             if (context.glance.problem == PageState.Problem.ServerTooOld) leave()
-            else PageBody(context.glance, refreshOf(context, PageKey.GLANCE), context.zone) {}
+            else PageBody(context.glance, context.refresh(PageKey.GLANCE), context.zone) {}
             return@PageFrame
         }
         // A record stops being new with the day, so a new day asks again. Opening the page has asked for this one.
@@ -100,8 +94,8 @@ fun RecordsScreen(context: PageContext) {
         }
         context.Figures(RECORDS, RecordsPage::parse, leave) { state ->
             val groups = remember(state.value, words) { state.value?.let(words::groups).orEmpty() }
-            val shown = if (state.value == null || groups.isNotEmpty()) state else state.copy(value = null, problem = state.problem ?: PageState.Problem.Nothing)
-            PageBody(shown, refreshOf(context, RECORDS), context.zone, nothing = words.none) {
+            val shown = state.orNothing(over = !context.current) { groups.isEmpty() }
+            PageBody(shown, context.refresh(RECORDS), context.zone, nothing = words.none) {
                 val page = shown.value ?: return@PageBody
                 Records(words.newest(page), groups, chosen, { chosen = it }, words, today, context)
             }
@@ -119,11 +113,14 @@ private fun Records(
     today: String,
     context: PageContext,
 ) {
-    fun open(record: PersonalRecord) = context.nav(
-        if (record.sessionId != null) AppRoute.Workout(record.sessionId)
-        // The app's page of a day's activity. It has no floors or total calories, and no other page of a day has.
-        else AppRoute.Day(AppTab.ACTIVITY, Span.DAY, record.date.takeUnless(context::isToday)),
-    )
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val open: (PersonalRecord) -> Unit = { record ->
+        context.nav(
+            if (record.sessionId != null) AppRoute.Workout(record.sessionId)
+            // The app's page of a day's activity. It has no floors or total calories, and no other page of a day has.
+            else AppRoute.Day(AppTab.ACTIVITY, Span.DAY, record.date.takeUnless(context::isToday)),
+        )
+    }
     if (newest != null) {
         Tile(
             words.newestLabel(newest, today.takeIf { context.current }), words.value(newest), detail = words.title(newest), large = true,
@@ -137,11 +134,11 @@ private fun Records(
     if (group.rows.isNotEmpty()) FigureRows {
         group.rows.forEach { record -> RecordRow(record, words) { open(record) } }
     }
-    if (group.fastest.isNotEmpty()) Fastest(group.fastest, words, ::open)
+    if (group.fastest.isNotEmpty()) Fastest(group.fastest, words, open)
     val title = stringResource(R.string.more_records)
     // The website has a card for each sport, and its best days at the top.
     val path = webPathOf(AppRoute.Records) + group.sport?.let { "#$it" }.orEmpty()
-    FigureRows { FigureRow(words.all, FigureText(""), onOpen = { context.nav(AppRoute.Web(path, title)) }) }
+    AllFigures({ context.nav(AppRoute.Web(path, title)) }, words.all)
 }
 
 /** The days and the sports, on one line that scrolls from edge to edge, as far at first as the [chosen] one needs. */
@@ -287,20 +284,8 @@ private fun EvenColumns(most: Int, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun refreshOf(context: PageContext, key: PageKey): () -> Unit {
-    val scope = rememberCoroutineScope()
-    return { scope.launch { context.loader.refresh(key) } }
-}
-
-@Composable
 private fun rememberRecordsWords(): RecordsWords {
-    val resources = LocalResources.current
+    val strings = rememberStrings(RECORDS_STRING_IDS)
     val text = rememberPartText()
-    return remember(resources, text) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in RECORDS_STRING_IDS
-            override fun get(key: String, args: Map<String, String>) = Strings.fill(resources.getString(RECORDS_STRING_IDS.getValue(key)), args)
-        }
-        RecordsWords(strings, text.words, text.locale)
-    }
+    return remember(strings, text) { RecordsWords(strings, text.words, text.locale) }
 }

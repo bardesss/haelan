@@ -17,6 +17,7 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
@@ -26,6 +27,7 @@ import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -152,6 +154,23 @@ class SleepTest : ReadTexts() {
     }
 
     @Test
+    fun aNightThatIsOverPickedInTheCalendarStaysThatNight() {
+        val yesterday = System.currentTimeMillis() - 26 * 3_600_000L
+        sleep(
+            server("night/$TODAY" to night, "glance/calendar?month=${TODAY.take(7)}" to calendarOf(TODAY)),
+            glance = PageState(null, yesterday, reachable = false, loading = false, problem = null),
+        )
+        await("the night by its date") { find("Thu, Aug 20") }
+        press("Pick a date")
+        pickInCalendar("August 20")
+        instrumentation.runOnMainSync { today = "2026-08-21" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        await("still the night that was picked") { find("Thu, Aug 20") }
+        press("Log")
+        assertEquals(TODAY, await("the day to log on") { logged.firstOrNull() })
+    }
+
+    @Test
     fun aNightOpenedByItsDateStaysThatNight() {
         val pages = server("night/$YESTERDAY" to night.replaceFirst(TODAY, YESTERDAY), "night/$TODAY" to night)
         sleep(pages, AppRoute.Day(AppTab.SLEEP, Span.DAY, YESTERDAY), today = YESTERDAY)
@@ -207,6 +226,34 @@ class SleepTest : ReadTexts() {
         sleep(full)
         press("All figures")
         assertEquals(AppRoute.Web("/sleep/night/$TODAY", "Sleep"), await("the website's page") { opened.firstOrNull() })
+    }
+
+    /** The dashboard as it was stored a day ago: its today is over. */
+    private fun dashboardOfYesterday() =
+        PageState<Glance>(null, System.currentTimeMillis() - 26 * 3_600_000L, reachable = false, loading = false, problem = null)
+
+    @Test
+    fun allFiguresOfAMonthThatIsOverSaysWhichMonth() {
+        val route = AppRoute.Day(AppTab.SLEEP, Span.DAYS_30, null)
+        sleep(full, route, glance = dashboardOfYesterday())
+        await("the average") { find("7h\u00A013m") }
+        press("All figures")
+        assertEquals(AppRoute.Web(webPathOf(route.copy(anchor = TODAY)), "Sleep"), await("the website's page") { opened.firstOrNull() })
+        gone()
+        sleep(full, route)
+        await("the average") { find("7h\u00A013m") }
+        press("All figures")
+        assertEquals(AppRoute.Web(webPathOf(route), "Sleep"), await("the website's page") { opened.firstOrNull() })
+    }
+
+    @Test
+    fun anEmptyMonthThatIsOverSaysNothingAboutTheNewOne() {
+        val empty = JSONObject(month).apply { getJSONObject("hero").put("value", JSONObject.NULL) }.toString()
+        store.save(owner, sleepKey(Span.DAYS_30, TODAY), PageStore.Kept(empty, null, System.currentTimeMillis()))
+        sleep({ InstanceClient.Outcome.Failed(IOException("no route")) }, AppRoute.Day(AppTab.SLEEP, Span.DAYS_30, null), glance = dashboardOfYesterday())
+        await("that it needs a connection") { find("This page needs a connection the first time you open it.") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNull(find("No nights in this period"))
     }
 
     @Test

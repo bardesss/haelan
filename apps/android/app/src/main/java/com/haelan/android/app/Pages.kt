@@ -5,7 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +44,7 @@ import com.haelan.android.sync.WhatToSyncPage
 import com.haelan.android.weight.WeightChartScreen
 import com.haelan.android.weight.WeightScreen
 import com.haelan.android.workout.WorkoutScreen
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
@@ -95,6 +99,12 @@ class PageContext(
 internal fun stillToday(fetchedAtMs: Long?, nowMs: Long, zone: ZoneId): Boolean = fetchedAtMs == null || PersonZone.sameDay(fetchedAtMs, nowMs, zone)
 
 /**
+ * What a page keeps of [day], picked by its date, or asks the website for: its date, or null for [today] while that is
+ * [current], so the page goes along past midnight. A today that is over stays the day that was picked.
+ */
+internal fun picked(day: String, today: String, current: Boolean): String? = day.takeIf { it < today || !current }
+
+/**
  * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
  * ones first and asked for again whenever the app comes back to the front. A server that does not
  * have the page yet gets the website's page instead, which it does have. A page that draws its own
@@ -128,6 +138,23 @@ fun <T> PageContext.Figures(
         if (state.problem == PageState.Problem.SignedOut) LaunchedEffect(Unit) { signedOut() }
         if (state.problem == PageState.Problem.ServerTooOld) tooOld() else content(state)
     }
+}
+
+/** What a pull on a page does: it asks for [pages] again. */
+@Composable
+fun PageContext.refresh(vararg pages: PageKey): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return { pages.forEach { scope.launch { loader.refresh(it) } } }
+}
+
+/**
+ * [page], until it draws its `tooOld`: the server does not have its answer yet. The website's page
+ * brings its own title, so it then takes the place of this one as a whole.
+ */
+@Composable
+fun PageContext.OrWebsite(page: @Composable (tooOld: @Composable () -> Unit) -> Unit) {
+    var old by remember { mutableStateOf(false) }
+    if (old) website() else page { LaunchedEffect(Unit) { old = true } }
 }
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */

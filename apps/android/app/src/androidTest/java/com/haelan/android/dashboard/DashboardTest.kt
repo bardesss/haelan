@@ -26,6 +26,7 @@ import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageStore
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -39,6 +40,7 @@ import java.io.IOException
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 private typealias Answer = InstanceClient.Outcome<InstanceClient.Reply>
 
@@ -169,6 +171,32 @@ class DashboardTest : ReadTexts() {
         logged.clear()
         press("Log")
         assertEquals("today", await("the log of today") { logged.firstOrNull() })
+    }
+
+    @Test
+    fun aDayThatIsOverPressedInTheStripStaysThatDay() {
+        store.save(owner, PageKey.GLANCE, PageStore.Kept(today, null, System.currentTimeMillis() - 26 * 3_600_000L))
+        val tomorrow = JSONObject(today).put("today", "2026-08-21").toString()
+        val finished = JSONObject(past).put("today", "2026-08-20").toString()
+        val pages = server("glance" to tomorrow, "body-age" to bodyAge, "glance?day=2026-08-18" to past, "glance?day=2026-08-20" to finished)
+        val heard = AtomicBoolean(false)
+        val asked = CopyOnWriteArrayList<String>()
+        dashboard({ path ->
+            asked += path
+            if (path == "glance" && !heard.get()) offline(path) else pages(path)
+        })
+        await("the day by its date") { find("Thu, Aug 20") }
+        press("Tuesday, August 18")
+        await("the day in between") { find("9,000") }
+        press("Thursday, August 20")
+        await("its steps, from the stored copy") { find("4,000") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        heard.set(true)
+        runBlocking { checkNotNull(loader).refresh(PageKey.GLANCE) }
+        await("the day, now a past one") { asked.firstOrNull { it == "glance?day=2026-08-20" } }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        await("still the day that was picked") { find("Thu, Aug 20") }
+        assertNull(find("Today"))
     }
 
     @Test

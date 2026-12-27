@@ -3,6 +3,9 @@ package com.haelan.android.health
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
@@ -18,6 +21,7 @@ import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
+import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
@@ -42,6 +46,9 @@ class HealthTest : ReadTexts() {
     private val loaders = mutableListOf<PageLoader>()
     private val opened = CopyOnWriteArrayList<AppRoute>()
     private val asked = CopyOnWriteArrayList<String>()
+
+    /** Which day the app says it is; a test can have it hear of the next one. */
+    private var heard by mutableStateOf<String?>(null)
 
     private val today = "2026-09-06"
     private val saturday = "2026-09-05"
@@ -79,6 +86,7 @@ class HealthTest : ReadTexts() {
         letters: Float = 1f,
         day: String? = today,
         dashboard: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
+        stored: Boolean = false,
         server: (String) -> String? = ::full,
     ) {
         val owner = Owner("http://127.0.0.1:9", "p1")
@@ -92,22 +100,23 @@ class HealthTest : ReadTexts() {
                 InstanceClient.Outcome.Failed(e)
             }
         })
-        folder.deleteRecursively()
+        if (!stored) folder.deleteRecursively()
         val loader = PageLoader(client, PageStore(folder, KeystoreWrap, System::currentTimeMillis), owner, System::currentTimeMillis)
         loaders += loader
         opened.clear()
-        val context = PageContext(
-            loader = loader, nav = { opened += it }, back = {}, today = day, zone = ZoneId.of("Europe/Amsterdam"),
+        heard = day
+        fun context(today: String?) = PageContext(
+            loader = loader, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
         show(language, letters) {
-            AppFrame(AppNav.start().press(AppTab.MORE), emptyMap(), null, {}) { screen.content(route, context) }
+            AppFrame(AppNav.start().press(AppTab.MORE), emptyMap(), null, {}) { screen.content(route, context(heard)) }
         }
     }
 
     private fun button(text: String): AccessibilityNodeInfo? =
-        nodes().firstOrNull { node -> (node.isClickable || node.isSelected) && node.within().any { it.text?.toString() == text } }
+        nodes().firstOrNull { node -> (node.isClickable || node.isSelected) && node.within().any { it.text?.toString() == text || it.contentDescription?.toString() == text } }
 
     /** Presses what holds [text], further down the page if it has to. */
     private fun press(text: String) {
@@ -250,10 +259,53 @@ class HealthTest : ReadTexts() {
 
     @Test
     fun aStoredDayThatIsOverIsNotCalledToday() {
-        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
-        page(dashboard = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        page(dashboard = dashboardOfYesterday())
         await("the day by its date") { find("Sun, Sep 6 · Outside your usual") }
         assertNull(find("Outside your usual"))
+    }
+
+    /** The dashboard as it was stored a day ago: its today is over. */
+    private fun dashboardOfYesterday() =
+        PageState<Glance>(null, System.currentTimeMillis() - 26 * 3_600_000L, reachable = false, loading = false, problem = null)
+
+    @Test
+    fun anEmptyCopyOfATodayThatIsOverSaysNothingAboutTheNewOne() {
+        val store = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
+        fun keep(page: PageKey, name: String) =
+            store.save(Owner("http://127.0.0.1:9", "p1"), page, PageStore.Kept(answer(name), null, System.currentTimeMillis()))
+        keep(healthKey(Span.DAY, today), "nothing-day")
+        keep(healthKey(Span.DAYS_30, today), "nothing-30days")
+        page(stored = true, dashboard = dashboardOfYesterday()) { throw IOException("no route") }
+        for (span in listOf(null, "30 days")) {
+            if (span != null) {
+                press(span)
+                await("$span is asked for") { asked.firstOrNull { "range=30days" in it } }
+                instrumentation.uiAutomation.waitForIdle(500, 10_000)
+            }
+            await("that ${span ?: "the day"} needs a connection") { find("This page needs a connection the first time you open it.") }
+            instrumentation.uiAutomation.waitForIdle(500, 10_000)
+            assertNull(nodes().firstOrNull { it.text?.contains("No health readings") == true })
+        }
+    }
+
+    @Test
+    fun aDayThatIsOverPickedInTheCalendarStaysThatDay() {
+        page(dashboard = dashboardOfYesterday()) { path -> if (path.startsWith("glance/calendar")) calendarOf(today) else full(path) }
+        await("the day by its date") { find("Sun, Sep 6 · Outside your usual") }
+        press("Pick a date")
+        pickInCalendar("September 6")
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        await("the same day, now a past one") { find("Sun, Sep 6 · Outside your usual") }
+        assertTrue("the new day is not asked for", "health/day/2026-09-07" !in asked)
+    }
+
+    @Test
+    fun theLargeChartOpensATodayThatIsOverByItsDate() {
+        page(AppRoute.Chart(healthKey(Span.DAYS_7, today), "vitals_outside", Span.DAYS_7), dashboard = dashboardOfYesterday())
+        await("the last day's count") { find("2\u00a0of 5") }
+        press("Open this day")
+        assertEquals(AppRoute.HealthDay(today), went())
     }
 
     @Test

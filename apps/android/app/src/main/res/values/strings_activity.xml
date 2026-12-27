@@ -18,4 +18,5 @@
     <string name="activity_busiest_day">Busiest day</string>
     <string name="activity_nothing_day">Nothing was recorded on this day.</string>
     <string name="activity_nothing_period">Nothing was recorded in this period.</string>
+    <string name="activity_on_website">All figures of this period are on the website.</string>
 </resources>

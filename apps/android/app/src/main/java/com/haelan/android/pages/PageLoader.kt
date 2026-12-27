@@ -27,6 +27,8 @@ data class PageState<T>(
     /** A read is on its way whose answer will be drawn. */
     val loading: Boolean,
     val problem: Problem?,
+    /** [value] is an earlier day's, standing in for the page without a connection. */
+    val older: Boolean = false,
 ) {
     /** What a page says instead of, or over, its figures. */
     sealed interface Problem {
@@ -63,9 +65,9 @@ data class PageState<T>(
  * figure, so neither goes to the log.
  *
  * A page that asks for today has nothing stored until it was opened today. Without a connection it
- * then shows the newest copy of an earlier day, which [PageState.reachable] and
- * [PageState.fetchedAtMs] tell apart. That copy is never taken for today's: its ETag is not sent,
- * and an answer about today, whatever it is, takes its place.
+ * then shows the newest copy of an earlier day, which [PageState.older] tells apart. That copy is
+ * never taken for today's: its ETag is not sent, and an answer about today, whatever it is, takes
+ * its place.
  *
  * [open] and [close] may be called from any thread. The reads block, so [dispatcher] is IO.
  */
@@ -135,13 +137,10 @@ class PageLoader(
     private class View<T>(private val parse: (String) -> T, state: MutableStateFlow<PageState<T>>, val takesOlder: Boolean) {
         private val state = WeakReference(state)
 
-        /** What is drawn is an earlier day's; guarded by [lock]. */
-        private var older = false
-
         val alive get() = state.get() != null
 
         /** Nothing of this page itself is drawn. */
-        val blank get() = older || state.get()?.value?.value == null
+        val blank get() = state.get()?.value.let { it == null || it.older || it.value == null }
 
         /** Has nothing to show, and no word from the server why. */
         val wantsEarlier get() = takesOlder && alive && blank && status?.problem == null
@@ -154,8 +153,7 @@ class PageLoader(
                 return null
             }
             return Drawing { fetchedAtMs, status, older ->
-                this.older = older
-                state.get()?.value = PageState(value, fetchedAtMs, status.reachable, status.loading, status.problem)
+                state.get()?.value = PageState(value, fetchedAtMs, status.reachable, status.loading, status.problem, older)
             }
         }
 
@@ -166,7 +164,6 @@ class PageLoader(
 
         /** Nothing to draw any more. */
         fun blank(status: Status) {
-            older = false
             state.get()?.value = PageState(null, null, status.reachable, status.loading, status.problem)
         }
     }

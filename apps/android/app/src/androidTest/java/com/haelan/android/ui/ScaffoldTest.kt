@@ -1,5 +1,6 @@
 package com.haelan.android.ui
 
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +61,23 @@ class ScaffoldTest : DrawnScreen() {
         page(onLog = { logged++ })
         assertTrue(await("the +") { button("Log") }.performAction(AccessibilityAction.ACTION_CLICK.id))
         await("the panel") { (logged == 1).takeIf { it } }
+    }
+
+    @Test
+    fun theLastRowIsAsWideAsTheCardsWithoutThePlus() {
+        fun row(onLog: (() -> Unit)?): Rect {
+            show("en") {
+                PageScaffold("Sleep", tab = true, state, {}, onBack = null, onLog, zone, Modifier.fillMaxSize().systemBarsPadding()) { AllFigures({}) }
+            }
+            return await("the row") { button("All figures") }.bounds().also {
+                instrumentation.runOnMainSync { activity?.finish() }
+                instrumentation.waitForIdleSync()
+            }
+        }
+        val screen = instrumentation.targetContext.resources.displayMetrics
+        val whole = row(onLog = null)
+        assertEquals("as far from either side", whole.left.toFloat(), (screen.widthPixels - whole.right).toFloat(), 2f)
+        assertEquals("the + stands beside it", 72 * screen.density, (whole.right - row(onLog = {}).right).toFloat(), 2f)
     }
 
     @Test

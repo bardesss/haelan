@@ -341,6 +341,40 @@ class LogbookTest : ReadTexts() {
         await("the new day") { true.takeIf { control("Sunday, September 6")?.isSelected == true } }
         press("Great")
         await("the save") { server.sent.firstOrNull { it == "mood $TODAY 5" } }
+        // The day that was today is now one to swipe back to.
+        swipe(toEarlier = true)
+        await("the day before") { true.takeIf { control("Saturday, September 5")?.isSelected == true } }
+        await("its question") { find("How did you feel?") }
+    }
+
+    /** The page with the weeks as they were stored a day ago, which the server does not give again. */
+    private fun weeksOfYesterday(overview: String): Server {
+        store.save(owner, LOGBOOK, PageStore.Kept(fixture(overview), null, System.currentTimeMillis() - 26 * 3_600_000L))
+        val server = Server()
+        logbook(server, answer = { path -> if (path == LOGBOOK.path) InstanceClient.Outcome.Failed(IOException("no route")) else server.answer(path) })
+        await("when it is from") { nodes().firstOrNull { it.text?.startsWith("Shown from ") == true } }
+        return server
+    }
+
+    @Test
+    fun emptyWeeksOfADayThatIsOverSayNothingAboutTheNewOne() {
+        weeksOfYesterday("empty-overview")
+        do assertNull(find("Nothing logged yet")) while (scrollOn())
+        assertNull(find("Nothing logged yet"))
+        assertTrue("the end of the page", control("All figures") != null)
+    }
+
+    @Test
+    fun aDayThatIsOverPressedInTheStripStaysThatDay() {
+        val server = weeksOfYesterday("overview")
+        press("Saturday, September 5")
+        await("yesterday on screen") { control("Saturday, September 5")?.takeIf { it.isSelected } }
+        press("Sunday, September 6")
+        await("the day that is over") { control("Sunday, September 6")?.takeIf { it.isSelected } }
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        press("Great")
+        await("the save, on the day that was pressed") { server.sent.firstOrNull { it == "mood $TODAY 5" } }
     }
 
     @Test

@@ -13,13 +13,11 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -30,14 +28,16 @@ import com.haelan.android.R
 import com.haelan.android.app.AppRoute
 import com.haelan.android.app.AppTab
 import com.haelan.android.app.Figures
+import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.picked
+import com.haelan.android.app.refresh
 import com.haelan.android.app.stillToday
 import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.GlanceBaseline
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
-import com.haelan.android.glance.format.Strings
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PeriodFigure
@@ -60,12 +60,13 @@ import com.haelan.android.ui.Tile
 import com.haelan.android.ui.Tiles
 import com.haelan.android.ui.WindowPager
 import com.haelan.android.ui.chart
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.geometry.ChartPoint
 import com.haelan.android.ui.judgedColor
 import com.haelan.android.ui.points
 import com.haelan.android.ui.rememberPartText
-import kotlinx.coroutines.launch
+import com.haelan.android.ui.rememberStrings
 
 private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
 
@@ -74,12 +75,7 @@ private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
  * today, and every earlier day is a swipe or a day in the calendar away.
  */
 @Composable
-fun RecoveryScreen(route: AppRoute, context: PageContext) {
-    // A server from before these answers has the website's page, which brings its own title.
-    var tooOld by remember { mutableStateOf(false) }
-    if (tooOld) return context.website()
-    val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
-
+fun RecoveryScreen(route: AppRoute, context: PageContext) = context.OrWebsite { leave ->
     // Out here, so a new sign-in or Android starting the app again leaves the page where it was.
     val opened = route as? AppRoute.Day
     val span = rememberSaveable { mutableStateOf(opened?.span ?: Span.DAY) }
@@ -98,7 +94,7 @@ fun RecoveryScreen(route: AppRoute, context: PageContext) {
         if (today != null) Recovery(context, today, state, span, chosen, leave)
         else PageFrame(
             stringResource(R.string.frame_tab_recovery), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
-        ) { PageBody(state, refreshOf(context, PageKey.GLANCE), context.zone) {} }
+        ) { PageBody(state, context.refresh(PageKey.GLANCE), context.zone) {} }
     }
 }
 
@@ -117,9 +113,8 @@ private fun Recovery(
     // Compared only here: today can turn out to be later than it was when the day was chosen.
     val past = chosen?.takeIf { it < today }
     val anchor = past ?: today
-    fun show(day: String) {
-        chosen = day.takeIf { it < today }
-    }
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val show: (String) -> Unit = { day -> chosen = day.takeIf { it < today } }
 
     // What the words may call today: nothing while the newest copy is of a day that is over by now.
     val current = if (now.value?.localDate == today) stillToday(now.fetchedAtMs, System.currentTimeMillis(), context.zone) else context.current
@@ -132,32 +127,32 @@ private fun Recovery(
         onBack = null,
         onLog = if (context.logAllowed) ({ context.log((past ?: today.takeUnless { current }).takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
-        actions = { context.DayPicker(anchor, today, ::show, current) },
+        actions = { context.DayPicker(anchor, today, onPick = { chosen = picked(it, today, current) }, current) },
         above = { SpanPicker(SPANS, words.spanDay, span, { span = it }) },
     ) {
-        WindowPager(anchor, today, span, ::show) { end ->
+        WindowPager(anchor, today, span, show) { end ->
             val key = recoveryKey(span, end)
-            fun chart(metric: String) = context.nav(AppRoute.Chart(key, metric, chartSpan(span)))
-            fun website() = context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, end.takeIf { it < today })), title))
+            val chart: (String) -> Unit = { metric -> context.nav(AppRoute.Chart(key, metric, chartSpan(span))) }
+            val website = { context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, picked(end, today, current))), title)) }
             // One day stands beside the score of the other answer, so it may never be of an earlier day.
             context.Figures(key, RecoveryPeriod::parse, tooOld, older = span != Span.DAY) { period ->
                 if (span == Span.DAY) {
                     val draw: @Composable (PageKey, PageState<RecoveryDay>) -> Unit = { dayKey, day ->
                         val state = oneDay(end, period, day)
-                        PageBody(state, refreshOf(context, key, dayKey), context.zone) {
-                            state.value?.let { OneDay(it, end, named, words, ::chart) }
-                            AllFigures(::website)
+                        PageBody(state, context.refresh(key, dayKey), context.zone) {
+                            state.value?.let { OneDay(it, end, named, words, chart) }
+                            AllFigures(website)
                         }
                     }
                     val pastKey = PageKey("glance?day=$end")
                     if (end == today) draw(PageKey.GLANCE, now)
                     else context.Figures(pastKey, { RecoveryDay.parse(it, asked = end) }, tooOld) { draw(pastKey, it) }
                 } else {
-                    PageBody(period, refreshOf(context, key), context.zone) {
+                    PageBody(period, context.refresh(key), context.zone) {
                         period.value?.let { value ->
-                            Period(value, span, named, words, ::chart) { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) }
+                            Period(value, span, named, words, chart) { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) }
                         }
-                        AllFigures(::website)
+                        AllFigures(website)
                     }
                 }
             }
@@ -173,12 +168,11 @@ fun RecoveryChart(route: AppRoute.Chart, context: PageContext) {
     val key = recoveryKey(span, anchorOf(route.source))
     val name = RecoveryFigure.entries.firstOrNull { route.metric in it.metrics }?.let(words::nameOnChart) ?: words.index
     context.Figures(key, RecoveryPeriod::parse) { state ->
-        val chart = state.value?.let { period -> (period.figures + period.score).firstOrNull { it.metric == route.metric } }?.chart(name)
+        val chart = state.chartPart { period -> (period.figures + period.score).firstOrNull { it.metric == route.metric }?.chart(name) }
         ChartScreen(
             name,
-            // An answer without this figure has nothing to draw, which is not a page still to come.
-            PageState(chart, state.fetchedAtMs, state.reachable, state.loading, if (state.value != null && chart == null) PageState.Problem.Nothing else state.problem),
-            span, { span = it }, refreshOf(context, key), context.back,
+            chart,
+            span, { span = it }, context.refresh(key), context.back,
             onOpenDay = { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) },
             context.zone, Modifier.statusBarsPadding(), open = stringResource(R.string.chart_open_day),
         )
@@ -186,22 +180,10 @@ fun RecoveryChart(route: AppRoute.Chart, context: PageContext) {
 }
 
 @Composable
-private fun refreshOf(context: PageContext, vararg keys: PageKey): () -> Unit {
-    val scope = rememberCoroutineScope()
-    return { keys.forEach { key -> scope.launch { context.loader.refresh(key) } } }
-}
-
-@Composable
 private fun rememberRecoveryWords(): RecoveryWords {
-    val resources = LocalResources.current
+    val strings = rememberStrings(RECOVERY_STRING_IDS)
     val text = rememberPartText()
-    return remember(resources, text) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in RECOVERY_STRING_IDS
-            override fun get(key: String, args: Map<String, String>) = Strings.fill(resources.getString(RECOVERY_STRING_IDS.getValue(key)), args)
-        }
-        RecoveryWords(strings, text.locale)
-    }
+    return remember(strings, text) { RecoveryWords(strings, text.locale) }
 }
 
 @Composable

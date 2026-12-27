@@ -4,7 +4,6 @@ import {
 } from '../src/android.js'
 import { resolveSemantic } from '../src/semantic.js'
 import { resolveChart } from '../src/chart.js'
-import { MAP_KEYS, resolveMap } from '../src/map.js'
 import { primitives } from '../src/primitives.js'
 
 describe('android emitter', () => {
@@ -98,15 +97,9 @@ describe('android emitter', () => {
     expect(dark).toContain(`<color name="text_faint">${semanticDark['text-faint']}</color>`)
   })
 
-  // Every map role and not a chosen few: a basemap missing one kind of ground has a hole in it.
-  it('gives the map every role the web paints it with, in both themes', () => {
-    for (const key of MAP_KEYS) {
-      const name = `map_${key.replaceAll('-', '_')}`
-      expect(light).toContain(`<color name="${name}">${resolveMap('light')[key]}</color>`)
-      expect(dark).toContain(`<color name="${name}">${resolveMap('dark')[key]}</color>`)
-    }
-    // Spelled out once, so the loop above cannot agree with the emitter on a wrong spelling.
-    expect(ANDROID_COLOR_NAMES).toContain('map_label_halo')
+  // The website's basemap has them; the app draws a route without streets under it.
+  it('leaves out the colours of a map the app does not draw', () => {
+    expect(light + dark).not.toContain('name="map_')
   })
 
   it('gives the heart rate zones their chart colours, in both themes', () => {

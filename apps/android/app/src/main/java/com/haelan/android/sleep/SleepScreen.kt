@@ -18,11 +18,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,7 +30,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -47,14 +44,16 @@ import com.haelan.android.R
 import com.haelan.android.app.AppRoute
 import com.haelan.android.app.AppTab
 import com.haelan.android.app.Figures
+import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.picked
+import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.GlanceBaseline
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.glance.format.GlanceFormat
-import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.geometry.HypnoStage
 import com.haelan.android.glance.geometry.HypnogramLayout
 import com.haelan.android.glance.geometry.hypnogramLayout
@@ -62,6 +61,7 @@ import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PeriodFigure
+import com.haelan.android.pages.withoutOldNothing
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.ChartDates
@@ -80,12 +80,13 @@ import com.haelan.android.ui.StackedBars
 import com.haelan.android.ui.Tile
 import com.haelan.android.ui.WindowPager
 import com.haelan.android.ui.chart
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.points
 import com.haelan.android.ui.rememberPartText
+import com.haelan.android.ui.rememberStrings
 import com.haelan.android.ui.week
-import kotlinx.coroutines.launch
 
 private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
 
@@ -94,19 +95,14 @@ private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
  * day the server calls today, and every earlier one is a swipe or a day in the calendar away.
  */
 @Composable
-fun SleepScreen(route: AppRoute, context: PageContext) {
-    // A server from before these answers has the website's page, which brings its own title.
-    var tooOld by remember { mutableStateOf(false) }
-    if (tooOld) return context.website()
-    val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
-
+fun SleepScreen(route: AppRoute, context: PageContext) = context.OrWebsite { leave ->
     val today = context.today
-    if (today != null) return Sleep(route, context, today, leave)
+    if (today != null) return@OrWebsite Sleep(route, context, today, leave)
     // Before the server has ever said which day it is there is no last night to ask for.
-    if (context.glance.problem == PageState.Problem.ServerTooOld) return leave()
+    if (context.glance.problem == PageState.Problem.ServerTooOld) return@OrWebsite leave()
     PageFrame(
         stringResource(R.string.frame_tab_sleep), tab = true, onBack = null, onLog = null, Modifier.statusBarsPadding(),
-    ) { PageBody(context.glance, refreshOf(context, PageKey.GLANCE), context.zone) {} }
+    ) { PageBody(context.glance, context.refresh(PageKey.GLANCE), context.zone) {} }
 }
 
 @Composable
@@ -119,9 +115,8 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
     // opened by its date stays that day, also when it only looked like today.
     var chosen by rememberSaveable { mutableStateOf(opened?.anchor) }
     val anchor = chosen ?: today
-    fun show(day: String) {
-        chosen = day.takeIf { it < today }
-    }
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val show: (String) -> Unit = { day -> chosen = day.takeIf { it < today } }
 
     // What the words may call today: nothing while the app's own today is of a stored copy that is over by now.
     val named = today.takeIf { context.current }
@@ -133,29 +128,31 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
         onBack = null,
         onLog = if (context.logAllowed) ({ context.log((chosen ?: today.takeUnless { context.current }).takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
-        actions = { context.DayPicker(anchor, today, ::show) },
+        actions = { context.DayPicker(anchor, today, onPick = { chosen = picked(it, today, context.current) }) },
         above = { SpanPicker(SPANS, words.spanNight, span, { span = it }) },
     ) {
-        WindowPager(anchor, today, span, ::show) { end ->
+        WindowPager(anchor, today, span, show) { end ->
             val key = sleepKey(span, end)
-            val refresh = refreshOf(context, key)
-            fun chart(metric: String) = chartSpan(span).let { context.nav(AppRoute.Chart(sleepKey(it, end), metric, it)) }
-            fun website() = context.nav(
-                AppRoute.Web(webPathOf(AppRoute.Day(AppTab.SLEEP, span, end.takeIf { span == Span.DAY || it < today })), title),
-            )
+            val refresh = context.refresh(key)
+            val chart: (String) -> Unit = { metric -> chartSpan(span).let { context.nav(AppRoute.Chart(sleepKey(it, end), metric, it)) } }
+            val website = {
+                val day = if (span == Span.DAY) end else picked(end, today, context.current)
+                context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.SLEEP, span, day)), title))
+            }
             if (span == Span.DAY) {
                 context.Figures(key, NightPage::parse, tooOld) { state ->
                     PageBody(state, refresh, context.zone, nothing = words.noNight) {
-                        state.value?.let { Night(it, named, words, ::chart) }
-                        AllFigures(::website)
+                        state.value?.let { Night(it, named, words, chart) }
+                        AllFigures(website)
                     }
                 }
             } else {
-                context.Figures(key, SleepPeriod::parse, tooOld) { state ->
+                context.Figures(key, SleepPeriod::parse, tooOld) { answer ->
+                    val state = answer.withoutOldNothing(over = end == today && !context.current) { it.asleep.value == null }
                     PageBody(state, refresh, context.zone, nothing = words.noNights) {
                         val period = state.value ?: return@PageBody
-                        if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, named, words, ::chart)
-                        AllFigures(::website)
+                        if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, named, words, chart)
+                        AllFigures(website)
                     }
                 }
             }
@@ -169,13 +166,12 @@ fun SleepChart(route: AppRoute.Chart, context: PageContext) {
     val name = rememberSleepWords().name(route.metric)
     var span by rememberSaveable { mutableStateOf(route.span) }
     val key = sleepKey(span, anchorOf(route.source))
-    val refresh = refreshOf(context, key)
+    val refresh = context.refresh(key)
     context.Figures(key, SleepPeriod::parse) { state ->
-        val chart = state.value?.figure(route.metric)?.chart(name)
+        val chart = state.chartPart { it.figure(route.metric)?.chart(name) }
         ChartScreen(
             name,
-            // An answer without this figure has nothing to draw, which is not a page still to come.
-            PageState(chart, state.fetchedAtMs, state.reachable, state.loading, if (state.value != null && chart == null) PageState.Problem.Nothing else state.problem),
+            chart,
             span, { span = it }, refresh, context.back,
             onOpenDay = { context.nav(AppRoute.Day(AppTab.SLEEP, Span.DAY, it)) },
             context.zone, Modifier.statusBarsPadding(),
@@ -184,22 +180,10 @@ fun SleepChart(route: AppRoute.Chart, context: PageContext) {
 }
 
 @Composable
-private fun refreshOf(context: PageContext, key: PageKey): () -> Unit {
-    val scope = rememberCoroutineScope()
-    return { scope.launch { context.loader.refresh(key) } }
-}
-
-@Composable
 private fun rememberSleepWords(): SleepWords {
-    val resources = LocalResources.current
+    val strings = rememberStrings(SLEEP_STRING_IDS)
     val text = rememberPartText()
-    return remember(resources, text) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in SLEEP_STRING_IDS
-            override fun get(key: String, args: Map<String, String>) = Strings.fill(resources.getString(SLEEP_STRING_IDS.getValue(key)), args)
-        }
-        SleepWords(strings, text.words, text.locale)
-    }
+    return remember(strings, text) { SleepWords(strings, text.words, text.locale) }
 }
 
 @Composable
