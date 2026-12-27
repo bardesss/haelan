@@ -235,3 +235,61 @@ jobs:
           path: apps/android/app/build/outputs/managed_device_android_test_additional_output/**/*.png
           if-no-files-found: warn
           retention-days: 14
+
+  # The published app updated to the shrunk one, by touch alone. The emulator tests make the app keep
+  # what they call; here nothing does, so what R8 took too much of shows. From the last version with
+  # the old encrypted storage, and from the last one that was not shrunk.
+  update:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - from: 0.12.0
+          - from: 0.18.0
+            flags: --stored-day
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: haelan-android-shrunk
+          path: shrunk
+
+      # Android takes an update only from the key it knows, and the release key is not here. So both
+      # get the same new one.
+      - name: Give both APKs one key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "android-v${{ matrix.from }}" --pattern '*.apk' --output old.apk
+          mv "$(find shrunk -name '*.apk')" new.apk
+          keytool -genkeypair -keystore test.jks -storepass made-up -alias test -keyalg RSA -dname CN=test
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)/apksigner
+          for apk in old.apk new.apk; do "$APKSIGNER" sign --ks test.jks --ks-pass pass:made-up "$apk"; done
+
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sdkmanager emulator platform-tools 'system-images;android-33;default;x86_64' > /dev/null
+          echo no | avdmanager create avd -n update -k 'system-images;android-33;default;x86_64' -d pixel_2
+          nohup "$ANDROID_HOME/emulator/emulator" -avd update -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
+
+      - name: Update the app
+        run: node scripts/check-android-update.mjs old.apk new.apk ${{ matrix.flags }}

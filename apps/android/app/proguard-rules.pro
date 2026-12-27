@@ -10,3 +10,7 @@
 # The line numbers in a crash report, which the release's mapping.txt turns back into ours.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Notes in the code of Tink (through security-crypto) for its own checks, which do nothing in an app.
+-dontwarn javax.annotation.Nullable
+-dontwarn javax.annotation.concurrent.GuardedBy

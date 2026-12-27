@@ -37,6 +37,7 @@ describe('the android release workflow', () => {
       'Assemble the signed APK',
       'Verify the APK is signed',
       'The APK carries the version from the tag',
+      'The names R8 changed',
     ]) {
       expect(at(before), `${before} must run before the release exists`).toBeLessThan(at('Create the release'))
     }
@@ -94,6 +95,12 @@ describe('the android release workflow', () => {
 
   it('verifies the signature after assembling and not before', () => {
     expect(at('Assemble the signed APK')).toBeLessThan(at('Verify the APK is signed'))
+  })
+
+  it('keeps the mapping of the names R8 changed with the APK it belongs to', () => {
+    expect(at('Assemble the signed APK')).toBeLessThan(at('The names R8 changed'))
+    expect(yaml).toContain('apps/android/app/build/outputs/mapping/release/mapping.txt')
+    expect(yaml.slice(at('Create the release'))).toContain('"haelan-${{ steps.version.outputs.name }}-mapping.txt.gz"')
   })
 
   it('leaves release-please holding the repository\'s latest release', () => {

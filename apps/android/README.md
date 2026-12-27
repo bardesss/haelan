@@ -45,6 +45,23 @@ keystore and none of the release variables below. The phone needs Android 8.0 (A
 Health Connect is part of the platform only from Android 14: below that the app says it is not
 available rather than reading an empty history.
 
+## The shrunk build
+
+R8 leaves out of a release what the app does not use, of the libraries and of the resources, and
+shortens the names that are left. A debug build has none of that, so what R8 breaks shows in a
+release only. `./gradlew assembleShrunk` builds the release with the debug key; it has the release's
+`applicationId`, so it cannot be installed beside or over the real app.
+
+- `app/proguard-rules.pro` holds the rules of the app itself. The libraries bring their own.
+- The emulator tests run in CI on this build:
+  `./gradlew emulatorShrunkAndroidTest -Phaelan.testBuildType=shrunk`. Without the property they
+  run on the debug build. With it the app also keeps what the tests call, which Gradle works out
+  from the tests, and what `app/proguard-rules-tests.pro` adds.
+- `scripts/check-android-update.mjs` updates a published version to this build by touch alone, so
+  there the app keeps nothing for a test. CI runs it too.
+- Each release carries `haelan-<version>-mapping.txt.gz`. Android Studio's `retrace` turns the names
+  in a crash report back with it: `retrace mapping.txt crash.txt`.
+
 ## Signing a release
 
 The key never enters the repository. The build reads four values, environment first and a

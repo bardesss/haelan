@@ -1,7 +1,8 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { gunzipSync } from 'node:zlib'
 import { describe, it, expect, afterEach, beforeEach } from 'vitest'
 import { bash, needsBash } from './bash.ts'
 
@@ -192,6 +193,40 @@ describe('the step that proves the APK carries the release key', () => {
     const { status, output } = runSignerCheck(`V2 Signer: certificate SHA-256 digest: ${KEY}\n`, KEY.toUpperCase())
     expect(status).not.toBe(0)
     expect(output).toContain('does not hold a lowercase SHA-256 digest')
+  })
+})
+
+/** Runs the mapping step over [mapping], or without one, and says whether it left the file to upload. */
+function runMapping(mapping: string | null): { status: number | null, output: string, kept: string | null } {
+  const dir = workspace()
+  const outputs = join(dir, 'apps', 'android', 'app', 'build', 'outputs', 'mapping', 'release')
+  mkdirSync(outputs, { recursive: true })
+  if (mapping !== null) writeFileSync(join(outputs, 'mapping.txt'), mapping)
+  writeFileSync(join(dir, 'step.sh'), stepScript('The names R8 changed'))
+  const result = verdict(spawnSync(bash(), ['-e', 'step.sh'], { cwd: dir, encoding: 'utf8' }))
+  const kept = join(dir, `haelan-${VERSION}-mapping.txt.gz`)
+  return { ...result, kept: existsSync(kept) ? gunzipSync(readFileSync(kept)).toString() : null }
+}
+
+describe('the step that keeps the mapping of the names R8 changed', () => {
+  const worker = 'com.haelan.android.SyncWorker -> com.haelan.android.SyncWorker:\n'
+
+  it('keeps it whole', () => {
+    const mapping = `com.haelan.android.Seal -> a.b:\n${worker}`
+    const { status, kept } = runMapping(mapping)
+    expect(status).toBe(0)
+    expect(kept).toBe(mapping)
+  })
+
+  it('refuses a build without one', () => {
+    const { status, output, kept } = runMapping(null)
+    expect(status).not.toBe(0)
+    expect(output).toContain('there is no mapping.txt')
+    expect(kept).toBeNull()
+  })
+
+  it('refuses a build that renames the background sync', () => {
+    expect(runMapping('com.haelan.android.SyncWorker -> a.c:\n').status).not.toBe(0)
   })
 })
 
