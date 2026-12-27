@@ -22,7 +22,8 @@ fun <T : Any> PageState<T>.orNothing(over: Boolean = false, isNothing: (T) -> Bo
 
 /**
  * This page without an earlier day's copy that is empty, as [orNothing] has it, for a page that draws
- * an empty answer itself. The rest is left to that page.
+ * an empty answer itself. The rest is left to that page. The copy of a today that is over is not
+ * drawn while the server is still being asked either.
  */
 fun <T : Any> PageState<T>.withoutOldNothing(over: Boolean, isNothing: (T) -> Boolean): PageState<T> =
-    if (older || over && !reachable) orNothing(over, isNothing) else this
+    if (older || over && (loading || !reachable)) orNothing(over, isNothing) else this
