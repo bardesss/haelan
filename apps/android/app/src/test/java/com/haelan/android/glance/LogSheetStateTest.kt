@@ -108,6 +108,69 @@ class LogSheetStateTest {
     }
 
     @Test
+    fun `a newer note is told of beside the reason, and only when there is one`() {
+        val newer = log.copy(note = "From the website")
+        assertEquals("nothing newer", false, unsaved().loaded(log).newerNote)
+        val changed = unsaved().loaded(newer)
+        assertEquals(true, changed.newerNote)
+        assertEquals(SheetProblem.Unreachable, changed.noteProblem)
+        assertEquals("also at the next opening", true, changed.reopened().loaded(newer).newerNote)
+        assertEquals("emptied is no newer note", false, unsaved().loaded(log.copy(note = null)).newerNote)
+        assertEquals("nothing unsaved", false, sheet.loaded(newer).newerNote)
+    }
+
+    @Test
+    fun `the newer note can be taken instead, and nothing is sent`() {
+        val changed = unsaved().loaded(log.copy(note = "From the website"))
+        val taken = changed.newerNoteTaken()
+        assertEquals("From the website", taken.noteText)
+        assertNull(taken.noteProblem)
+        assertEquals(false, taken.newerNote)
+        assertNull(taken.commitNote().second)
+        assertEquals("the field starts over", changed.noteTaken + 1, taken.noteTaken)
+        assertEquals("nothing to take", unsaved(), unsaved().newerNoteTaken())
+    }
+
+    @Test
+    fun `a tap that is out still counts when the newer note is taken`() {
+        val tapped = unsaved().loaded(log.copy(note = "From the website")).tapped("caffeine")
+        val landed = tapped.newerNoteTaken().tapLogged(1, "caffeine", "e1", tapped.generation)
+        assertEquals(tapped.count("caffeine"), landed.count("caffeine"))
+    }
+
+    @Test
+    fun `an earlier text of ours that did get there is not a newer note`() {
+        // Read once before it got there.
+        val (again, save) = unsaved().loaded(log).noteTyped("Birthday at the lake").commitNote()
+        val read = again.noteFailed(save!!, SheetProblem.Unreachable).loaded(log.copy(note = "Birthday"))
+        assertEquals(false, read.newerNote)
+        assertEquals("Birthday at the lake", read.commitNote().second?.body)
+    }
+
+    @Test
+    fun `the last save counts, whichever answer comes first`() {
+        val (first, one) = sheet.noteTyped("A").commitNote()
+        val (second, two) = first.noteTyped("B").commitNote()
+        assertEquals("B", second.noteSettled(two!!).noteSettled(one!!).noteThere)
+    }
+
+    @Test
+    fun `two saves that both failed are not taken for a newer note`() {
+        val (first, one) = sheet.noteTyped("A").commitNote()
+        val (second, two) = first.noteTyped("B").commitNote()
+        val failed = second.noteFailed(one!!, problem("x")).noteFailed(two!!, problem("y")).loaded(log)
+        assertEquals(false, failed.newerNote)
+        assertEquals("sent again by itself", "B", failed.commitNote().second?.body)
+    }
+
+    @Test
+    fun `a note of ours that landed is not the newer one`() {
+        val (first, one) = sheet.noteTyped("A").commitNote()
+        val (second, two) = first.noteSettled(one!!).noteTyped("B").commitNote()
+        assertEquals(false, second.noteFailed(two!!, problem("x")).loaded(log.copy(note = "A")).newerNote)
+    }
+
+    @Test
     fun `a note that turns out to be saved has no reason any more`() {
         val landed = unsaved().loaded(log.copy(note = "Birthday"))
         assertNull(landed.noteProblem)
@@ -119,9 +182,9 @@ class LogSheetStateTest {
     fun `a save that failed is not mentioned once a later one has the note`() {
         val (first, one) = sheet.noteTyped("A").commitNote()
         val (second, two) = first.noteTyped("B").commitNote()
-        assertNull(second.noteSettled().noteFailed(one!!, problem("x")).noteProblem)
+        assertNull(second.noteSettled(two!!).noteFailed(one!!, problem("x")).noteProblem)
         assertEquals("more typed since", problem("x"), second.noteTyped("C").noteFailed(one, problem("x")).noteProblem)
-        assertEquals("the later one fails too", problem("y"), second.noteFailed(one, problem("x")).noteFailed(two!!, problem("y")).noteProblem)
+        assertEquals("the later one fails too", problem("y"), second.noteFailed(one, problem("x")).noteFailed(two, problem("y")).noteProblem)
     }
 
     // Chips.
@@ -486,16 +549,16 @@ class LogSheetStateTest {
         val busy = sheet.tapped("caffeine").moodChosen(4)
         assertEquals(2, busy.inFlight)
         assertEquals(0, busy.tapLogged(1, "caffeine", "e1").moodFailed(1, SheetProblem.Unreachable).inFlight)
-        val (noting, _) = sheet.noteTyped("n").commitNote()
+        val (noting, save) = sheet.noteTyped("n").commitNote()
         assertEquals(1, noting.inFlight)
-        assertEquals(0, noting.noteSettled().inFlight)
+        assertEquals(0, noting.noteSettled(save!!).inFlight)
     }
 
     @Test
     fun `a glance has caught up once nothing is in flight and its note is the sheet's`() {
-        val (noted, _) = sheet.noteTyped("Birthday").commitNote()
+        val (noted, save) = sheet.noteTyped("Birthday").commitNote()
         assertFalse("the save is still out", noted.caughtUpWith(log.copy(note = "Birthday")))
-        val settled = noted.noteSettled()
+        val settled = noted.noteSettled(save!!)
         assertFalse("an older glance still has the old note", settled.caughtUpWith(log))
         assertTrue(settled.caughtUpWith(log.copy(note = "Birthday", counts = emptyMap())))
     }

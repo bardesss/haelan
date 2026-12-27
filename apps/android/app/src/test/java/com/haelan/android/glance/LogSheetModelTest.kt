@@ -508,6 +508,216 @@ class LogSheetModelTest {
         assertEquals(3, sheet?.mood)
     }
 
+    // On a page instead of in the sheet.
+
+    private val yesterday = "2026-09-26"
+    private val page get() = model.page.value
+
+    @Test
+    fun `the log is on the page or in the sheet, never both`() {
+        model.showPage(today, today)
+        assertEquals(today, page?.day)
+        assertNull(sheet)
+        model.open(today, glanceLog)
+        assertEquals(today, sheet?.day)
+        assertNull(page)
+        model.leavePage()
+        assertEquals("a page that is gone leaves the sheet open", today, sheet?.day)
+    }
+
+    @Test
+    fun `a page reads its day, and again when it comes back to the front, and keeps what is typed`() {
+        model.showPage(today, today)
+        model.typeNote("Birth")
+        model.showPage(today, today)
+        assertEquals(listOf("day $today", "day $today"), calls.sent)
+        assertEquals("Birth", page?.noteText)
+    }
+
+    @Test
+    fun `an unfinished note survives another day`() {
+        model.showPage(today, today)
+        model.typeNote("Birthday")
+        model.showPage(yesterday, today)
+        assertEquals(listOf("day $today", "note $today Birthday", "day $yesterday"), calls.sent)
+        assertEquals("", page?.noteText)
+        calls.dayAnswer = Answer.Unreachable(RuntimeException("down"))
+        model.showPage(today, today)
+        assertEquals("Birthday", page?.noteText)
+    }
+
+    @Test
+    fun `a note that could not be saved is still there on the way back, with its reason`() {
+        calls.noteAnswer = Answer.Refused("too long")
+        model.showPage(today, today)
+        model.typeNote("Birthday")
+        model.showPage(yesterday, today)
+        model.glanceArrived(today, DayLog(listOf("travel"), 2, mapOf("travel" to 1), null, today))
+        model.showPage(today, today)
+        assertEquals("Birthday", page?.noteText)
+        assertEquals(SheetProblem.Said("too long"), page?.noteProblem)
+    }
+
+    @Test
+    fun `leaving the page saves its note, once`() {
+        model.showPage(today, today)
+        model.typeNote("Birthday")
+        model.commitNote()
+        model.leavePage()
+        model.leavePage()
+        assertEquals(listOf("day $today", "note $today Birthday"), calls.sent)
+        assertNull(page)
+    }
+
+    @Test
+    fun `the phone's copy is drawn until the instance answers, and never after`() {
+        val queue = QueueDispatcher()
+        val model = model(queue)
+        model.showPage(today, today)
+        model.drawFrom(yesterday, glanceLog)
+        assertNull("another day's", model.page.value?.log)
+        model.drawFrom(today, glanceLog.copy(today = yesterday))
+        assertEquals(3, model.page.value?.mood)
+        assertEquals(false, model.page.value?.confirmed)
+        assertEquals("a copy may be of an earlier today", today, model.page.value?.today)
+        queue.runFirst()
+        assertEquals(2, model.page.value?.mood)
+        assertEquals(true, model.page.value?.confirmed)
+        model.drawFrom(today, glanceLog)
+        assertEquals(2, model.page.value?.mood)
+    }
+
+    @Test
+    fun `a newer copy takes the place of an older one`() {
+        calls.dayAnswer = Answer.Unreachable(RuntimeException("down"))
+        model.showPage(today, today)
+        model.drawFrom(today, glanceLog.copy(note = "Old"))
+        model.drawFrom(today, glanceLog.copy(note = "Newer"))
+        assertEquals("Newer", model.page.value?.noteText)
+        assertEquals("still not to be changed", false, model.page.value?.confirmed)
+        assertEquals(SheetProblem.Unreachable, model.page.value?.loadProblem)
+    }
+
+    @Test
+    fun `a page asked again saves what is typed first, and holds the note until the read has landed`() {
+        val queue = QueueDispatcher()
+        val held = model(queue)
+        held.showPage(today, today)
+        while (queue.tasks.isNotEmpty()) queue.runFirst()
+        held.typeNote("Birthday")
+        calls.sent.clear()
+        held.refreshPage(today, today)
+        held.typeNote("Birthday, and more")
+        assertEquals("Birthday", held.page.value?.noteText)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "Birthday"))
+        while (queue.tasks.isNotEmpty()) queue.runFirst()
+        assertEquals(listOf("note $today Birthday", "day $today"), calls.sent)
+        assertEquals(true, held.page.value?.confirmed)
+    }
+
+    @Test
+    fun `a page asked again does not send a note that failed before it has read`() {
+        calls.dayAnswer = Answer.Ok(glanceLog)
+        model.showPage(today, today)
+        calls.noteAnswer = Answer.Refused("no")
+        model.typeNote("Birthday")
+        model.commitNote()
+        calls.noteAnswer = Answer.Ok(Unit)
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "From the website"))
+        calls.sent.clear()
+        model.refreshPage(today, today)
+        assertEquals(listOf("day $today"), calls.sent)
+        assertEquals("Birthday", model.page.value?.noteText)
+        assertEquals(true, model.page.value?.newerNote)
+        model.takeNewerNote()
+        assertEquals("From the website", model.page.value?.noteText)
+    }
+
+    @Test
+    fun `a read that failed says so over the phone's copy, whichever came first`() {
+        calls.dayAnswer = Answer.Refused("no")
+        val queue = QueueDispatcher()
+        val model = model(queue)
+        model.showPage(today, today)
+        model.drawFrom(today, glanceLog)
+        queue.runFirst()
+        assertEquals(SheetProblem.Said("no"), model.page.value?.loadProblem)
+        model.showPage(yesterday, today)
+        queue.runFirst()
+        model.drawFrom(yesterday, glanceLog)
+        assertEquals(SheetProblem.Said("no"), model.page.value?.loadProblem)
+    }
+
+    @Test
+    fun `the sheet after a page that never got past the phone's copy draws the glance's log`() {
+        calls.dayAnswer = Answer.Unreachable(RuntimeException("down"))
+        model.showPage(today, today)
+        model.drawFrom(today, glanceLog.copy(note = "Old"))
+        model.leavePage()
+        model.open(today, glanceLog.copy(note = "Newer"))
+        assertEquals("Newer", sheet?.noteText)
+    }
+
+    @Test
+    fun `a note saved on the page is in the sheet, also when nothing could be read since`() {
+        model.showPage(today, today)
+        model.typeNote("Birthday")
+        model.leavePage()
+        calls.dayAnswer = Answer.Unreachable(RuntimeException("down"))
+        model.showPage(today, today)
+        model.leavePage()
+        model.open(today, glanceLog)
+        assertEquals("Birthday", sheet?.noteText)
+    }
+
+    @Test
+    fun `the sheet reads a day again that a page was on`() {
+        model.showPage(today, today)
+        model.leavePage()
+        calls.dayAnswer = Answer.Ok(DayLog(listOf("travel"), 2, emptyMap(), "From the website", today))
+        model.open(today, glanceLog)
+        assertEquals("From the website", sheet?.noteText)
+    }
+
+    @Test
+    fun `a note that could not be saved on the page is there in the sheet`() {
+        calls.noteAnswer = Answer.Refused("too long")
+        model.showPage(today, today)
+        model.typeNote("Birthday")
+        model.leavePage()
+        model.open(today, glanceLog)
+        assertEquals("Birthday", sheet?.noteText)
+        assertEquals(SheetProblem.Said("too long"), sheet?.noteProblem)
+    }
+
+    @Test
+    fun `a day come back to is confirmed again before it can be changed`() {
+        val queue = QueueDispatcher()
+        val model = model(queue)
+        model.showPage(today, today)
+        queue.runFirst()
+        for (back in listOf({ }, { model.showPage(yesterday, today) }, { model.leavePage() })) {
+            back()
+            model.showPage(today, today)
+            assertEquals(2, model.page.value?.mood)
+            assertEquals(false, model.page.value?.confirmed)
+            while (queue.tasks.isNotEmpty()) queue.runFirst()
+            assertEquals(true, model.page.value?.confirmed)
+        }
+        model.typeNote("Birth")
+        model.showPage(today, today)
+        assertEquals("not under somebody's typing", true, model.page.value?.confirmed)
+    }
+
+    @Test
+    fun `a write that lands names its day`() {
+        val days = mutableListOf<String>()
+        val model = LogSheetModel({ calls }, Dispatchers.Unconfined, onWrote = { days += it }, onSignedOut = {})
+        model.showPage(yesterday, today)
+        model.chooseMood(4)
+        assertEquals(listOf(yesterday), days)
+    }
+
     private class FakeCalls : QuickLogCalls {
         val sent = mutableListOf<String>()
         var dayAnswer: Answer<DayLog> = Answer.Ok(DayLog(listOf("travel"), 2, mapOf("travel" to 1), null, "2026-09-27"))
