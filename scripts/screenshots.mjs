@@ -89,8 +89,8 @@ export const SCREENSHOTS = [
   },
   {
     file: 'android-glance.png',
-    title: 'Phone glance',
-    alt: 'The Android app\'s glance, as it opens and scrolled to its end: the brand mark and name, a Log button and the account button in its top bar, over the greeting beside the day arrows and the calendar; last night\'s time asleep with the seven-night strip and sleep stages, and a recovery score between resting heart rate and HRV gauges; today\'s steps with their pace against your usual, active minutes and heart rate, and the week\'s totals and averages.',
+    title: 'The Android app',
+    alt: 'Two pages of the Android app, side by side. The dashboard: a week of days to choose from, a recovery score well below the usual with HRV and resting heart rate, a skin temperature worth noting, last night\'s time asleep with its stages, and the day\'s steps with the seven days up to it. Activity over 30 days: the average steps a day, above the usual, with a bar for each day against the usual range, then active minutes and VO2 max. Both have a button to log something, over a bar with Dashboard, Sleep, Recovery, Activity and More.',
     role: 'gallery',
     readme: 'link',
   },

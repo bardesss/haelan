@@ -26,26 +26,34 @@ again takes you back to its start. More leads to the other pages, the phone's ow
 your sources, the settings and signing out. A dot on it means a source or the phone's sync has a
 problem.
 
-## The overview on the phone
+## The pages on the phone
 
-The app opens on the same overview as the web dashboard, drawn natively: last night, recovery, today
-and the week, with day arrows and a calendar. It opens at once on the last one it saw, kept encrypted
-on the phone, and refreshes when you pull, come back to it, finish a sync or pass midnight. When the
-instance cannot be reached, it says since when it is showing what it shows.
+Dashboard, Sleep, Recovery, Activity and Weight are the app's own pages: the figures and a small
+picture of each, about one screen a page. Tapping something opens more of it. Everything else opens
+as the website's page inside the app, already signed in.
 
-The `+` opens the same log panel as on the web, when logging is switched on for you. Tapping a card
-opens the page behind it inside the app, already signed in. **Phone sync** in More says when your
-data was last sent, sends it now, and shows the one thing to do when something is in the way, such as
-a permission Health Connect still has to give. **What to sync** there has a switch for every kind of
-data. **Sync Health API** asks the instance to fetch your Google data now, for a household that
-connects Google as well.
+The dashboard shows one day: recovery first, then tiles for sleep, steps, heart rate, active minutes
+and, when there is one, body age and a workout. Swipe, tap a day in the row at the top or use the
+calendar to see an earlier day. On a day when something stands out, a row under the recovery score
+names it: a reading far from your usual, a new record or a change in your weight. Tap it for all
+there is. [What each page shows](pages.md#dashboard) says when.
 
-On a day when something stands out, a card above the others names it: a reading far from your usual, a
-new record or a change in your weight. [What each page shows](pages.md#dashboard) says when. Each row
-opens the page behind it. This needs the app 0.15.0 or later and an instance of 2.30.0 or later;
-without both, there is no such card.
+A page opens at once on the last figures it saw, kept encrypted on the phone. It asks for new ones
+when you pull, come back to it, finish a sync or pass midnight. When the instance cannot be reached,
+it says since when it is showing what it shows.
 
-The overview needs an instance of 2.13.0 or later, and says so on an older one.
+The `+` opens the same log panel as on the web, when logging is switched on for you.
+
+The dashboard needs an instance of 2.13.0 or later, and says so on an older one; what is worth
+noting needs 2.30.0. The other pages are made for 2.32.0 or later. Where an older instance cannot
+answer them, the app shows the website's page instead.
+
+## Sending your data
+
+**Phone sync** in More says when your data was last sent, sends it now, and shows the one thing to
+do when something is in the way, such as a permission Health Connect still has to give. **What to
+sync** there has a switch for every kind of data. **Sync Health API** asks the instance to fetch
+your Google data now, for a household that connects Google as well.
 
 ## One workout, whichever device sent it
 
