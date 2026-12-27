@@ -14,6 +14,7 @@ import com.haelan.android.R
 import com.haelan.android.activity.ActivityChart
 import com.haelan.android.activity.ActivityScreen
 import com.haelan.android.activity.PERIOD
+import com.haelan.android.bodyage.BodyAgeScreen
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.PersonZone
@@ -137,6 +138,7 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Chart::class, source = HEALTH_PERIOD) { route, context -> HealthChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
     Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
+    Page(AppRoute.BodyAge::class) { _, context -> BodyAgeScreen(context) },
     Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
     Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
 )
