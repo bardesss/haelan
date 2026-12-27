@@ -405,8 +405,19 @@ describe('readAllTime', () => {
     insertDaily({ metric: 'steps', localDate: '2026-01-01', value: 9000 })
     insertDaily({ metric: 'steps', localDate: '2026-01-02', value: 99000, personId: 'p2' })
 
-    expect(readAllTime(test.db, 'p1', { today: TODAY }).records.find((r) => r.metric === 'steps'))
-      .toMatchObject({ value: 9000 })
+    // The night and workout counts read `sessions` with their own queries.
+    test.db.insert(sources).values({ id: 'other', personId: 'p2', externalId: 'other', displayName: 'Other', kind: 'device', createdAtMs: 0 }).run()
+    for (const kind of ['sleep', 'exercise'] as const) {
+      test.db.insert(sessions).values({
+        id: `p2-${kind}`, personId: 'p2', sourceId: 'other', kind, externalId: `p2-${kind}`, startMs: 0, startOffsetMinutes: 0,
+        endMs: 3_600_000, endOffsetMinutes: 0, localDate: '2026-01-01', attrs: '{}', rawPayloadId: null,
+      }).run()
+    }
+
+    const all = readAllTime(test.db, 'p1', { today: TODAY })
+    expect(all.records.find((r) => r.metric === 'steps')).toMatchObject({ value: 9000 })
+    expect(all.milestones).toEqual([])
+    expect(readAllTime(test.db, 'p2', { today: TODAY }).milestones.map((m) => m.metric).sort()).toEqual(['exercise', 'sleep'])
   })
 })
 

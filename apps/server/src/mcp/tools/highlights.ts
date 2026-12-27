@@ -34,10 +34,11 @@ export const getRecordsTool = defineTool({
     'This person\'s all-time records: `days` (most steps, distance, floors, energy in a day), '
     + '`workouts` (longest, furthest, most climb, fastest, per category) and `milestones`. Read '
     + '`unit` with every value: distance is millimeters for a day, meters for a workout. `before` '
-    + 'is the best that stood 30 days earlier, or else the previous record; null for a first value. '
-    + '`clear` means at least 1% better than `before`: call a record that is not clear a near tie. '
-    + 'All-time is only as far back as the archive: name `since` and `ofDays`. A `first` milestone '
-    + 'is the first recorded here, not the first ever.',
+    + 'is the best that stood 30 days earlier, or else the previous record; null means a first '
+    + 'value, which beat nothing. `clear` is at least 1% better than `before`; short of that it is '
+    + 'a near tie. `isNew` is clear and under 30 days old. Say how far back records go: `since` and '
+    + '`ofDays`, or for workouts the `first` `exercise` milestone, which is the first recorded here, '
+    + 'not the first ever. A `run` milestone is days in a row with steps recorded, not running.',
   notes:
     'The records of the Records page, without what that page only draws. A workout holds records in '
     + 'its own category, so a ride never beats a run. A day\'s record is a single day\'s total. Only '
@@ -131,19 +132,21 @@ export const worthNotingTool = defineTool({
   title: 'Worth noting',
   description:
     `The days in a range (at most ${MAX_NOTED_DAYS}) that stood out, oldest first, as the dashboard `
-    + 'marks them. It checks four things only: SpO2 well below or skin temperature well off this '
-    + 'person\'s own usual, a clear new record, and a weigh-in where the 30-day direction became up '
-    + 'or down, or the first in a week or more. Most days have nothing and are left out, which is not missing data, but a '
-    + 'day without readings is left out too: never call an absent day normal. Each day is judged as '
-    + 'it stood then, so a record may have been beaten since. Read `unit` with every value. A vital '
-    + 'may be an average over the day\'s readings: `query_series` says so in `filled`. Not a '
-    + 'diagnosis.',
+    + 'marks them. It checks only: SpO2 well below or skin temperature well off this person\'s own '
+    + 'usual; a clear record over a best that had stood 30 days (`get_records` has the others), the '
+    + 'day\'s largest, with `more` counting the rest; a weigh-in where the 30-day `direction` became '
+    + 'up or down, or the first in a week or more (`gapDays`). `direction` is null when steady or '
+    + 'unknown, may not be new beside `gapDays`, and can flip to steady and back within days: do not '
+    + 'count repeats as separate turns. Most days have nothing and are left out, but so is a day '
+    + 'without readings: never call an absent day normal. Each day is judged as it stood then, so a '
+    + 'record may have been beaten since. Read `unit` with every value. A vital may be an average '
+    + 'over the day\'s readings: `query_series` says so in `filled`. Not a diagnosis.',
   notes:
     'A vital counts from twice its usual day-to-day spread, and from 1 point of SpO2 or 0.5 °C at '
     + 'least; high SpO2 is never named. A record has to beat a best that had stood for 30 days, by '
     + 'at least 1%. Of several records on one day the largest gain is named and `more` counts the '
     + 'others. The weight\'s direction is the smoothed line\'s over 30 days, and it becomes up or down '
-    + 'from steady too, so the same direction can come back a few weeks later.',
+    + 'from steady too, so the same direction can come back a few days later.',
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),

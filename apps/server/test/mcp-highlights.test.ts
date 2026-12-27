@@ -115,7 +115,7 @@ describe('get_records', () => {
     ])
   })
 
-  it('leaves out what is only for drawing, and stays under 6,000 characters', () => {
+  it('leaves out what is only for drawing, and stays under 6,000 characters before many milestones', () => {
     seedRecords()
     const answer = records()
     expect(answer.days).toHaveLength(5)
@@ -158,6 +158,24 @@ describe('worth_noting', () => {
         { ...nothing, kind: 'weight', metric: 'weight', value: 84_000, unit: 'grams', gapDays: 9 },
       ],
     }])
+  })
+
+  it('says which way the weight turned, without a gap', () => {
+    // Level for two months, then 200 g lower at every weigh-in.
+    for (let i = 80; i > 20; i -= 1) insert('weight', before(i), 84_000 + (i % 2 === 0 ? 300 : -300), 'last')
+    for (let i = 20; i >= 10; i -= 1) insert('weight', before(i), 84_000 - (21 - i) * 200, 'last')
+    expect(noted(before(20)).days.flatMap((day) => day.items)).toEqual([
+      expect.objectContaining({ kind: 'weight', direction: 'down', gapDays: null, unit: 'grams' }),
+    ])
+  })
+
+  it('names a workout\'s largest record and counts the others of that day', () => {
+    workout('old', before(50), 'RUNNING', 5000)
+    workout('new', before(2), 'RUNNING', 9000, 60)
+    // The climb gained as much, the longest and the fastest kilometre less.
+    expect(noted(before(10)).days).toEqual([
+      { localDate: before(2), items: [{ ...nothing, kind: 'record', category: 'run', record: 'furthest', value: 9000, unit: 'meters', more: 3 }] },
+    ])
   })
 
   it('gives a distance in metres for a workout and in millimetres for a day', () => {
