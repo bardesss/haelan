@@ -13,11 +13,13 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -76,6 +78,7 @@ class HealthTest : ReadTexts() {
         language: String = "en",
         letters: Float = 1f,
         day: String? = today,
+        dashboard: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
         server: (String) -> String? = ::full,
     ) {
         val owner = Owner("http://127.0.0.1:9", "p1")
@@ -95,7 +98,7 @@ class HealthTest : ReadTexts() {
         opened.clear()
         val context = PageContext(
             loader = loader, nav = { opened += it }, back = {}, today = day, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
         show(language, letters) {
@@ -233,6 +236,24 @@ class HealthTest : ReadTexts() {
         await("the skin temperature") { find("34.6\u00a0°C") }
         press("Open this night")
         assertEquals(AppRoute.Day(AppTab.SLEEP, Span.DAY, today), went())
+    }
+
+    @Test
+    fun aDayInTheChartOfTheCountSaysOfHowMany() {
+        page(AppRoute.Chart(healthKey(Span.DAYS_7, today), "vitals_outside", Span.DAYS_7))
+        await("today's count") { find("2\u00a0of 5") }
+        assertNotNull("the highest of the days", find("3\u00a0of 5"))
+        press("12 months")
+        await("an average over the week") { find("Aug 31 – Sep 6") }
+        assertNull(nodes().firstOrNull { it.text?.endsWith("of 5") == true })
+    }
+
+    @Test
+    fun aStoredDayThatIsOverIsNotCalledToday() {
+        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
+        page(dashboard = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        await("the day by its date") { find("Sun, Sep 6 · Outside your usual") }
+        assertNull(find("Outside your usual"))
     }
 
     @Test

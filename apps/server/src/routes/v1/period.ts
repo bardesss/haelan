@@ -418,11 +418,13 @@ const BREATHING = ['respiratory_rate', 'sleep_respiratory_rate']
 /**
  * trimForWire for the Health overview. Where the breathing row sends somebody's first days in place of
  * its weeks, those days go along in `days`, since a day can count the other breathing rate than its
- * row's (`days[].breathing`).
+ * row's (`days[].breathing`). Where no week of the count has a value it is drawn by its days, and a
+ * day's count is said out of how many (`days[].of`), so then every counted day goes along.
  */
 export function trimHealth(payload: HealthPeriod, range: PeriodRange): HealthPeriod {
   const out = trimForWire(payload, range)
   if (!drawnByWeeks(range)) return out
+  if (!payload.hero.weekly?.some((week) => week.value !== null)) return { ...out, days: payload.days }
   const sent = new Set(out.vitals.filter((f) => BREATHING.includes(f.metric)).flatMap((f) => f.daily.map((day) => day.from)))
   return { ...out, days: payload.days.filter((day) => sent.has(day.localDate)) }
 }

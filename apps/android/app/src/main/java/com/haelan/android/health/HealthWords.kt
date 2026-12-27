@@ -81,12 +81,12 @@ class HealthWords(private val strings: Strings, private val units: Strings, priv
 
     fun date(localDate: String): String = GlanceFormat.headerDate(localDate, locale, short = true)
 
-    /** The name over a day's count, with the date of any day but today. */
-    fun label(date: String, today: String): String =
+    /** The name over a day's count, with the date of any day but [today], which is null while no day may be called that. */
+    fun label(date: String, today: String?): String =
         if (date == today) t("health_outside") else date(date) + SEPARATOR + t("health_outside")
 
     /** The name over a period's count, with the period's own dates unless it ends today. */
-    fun label(header: PeriodHeader, today: String): String =
+    fun label(header: PeriodHeader, today: String?): String =
         if (header.to == today) t("health_outside") else dates(header) + SEPARATOR + t("health_outside")
 
     /** "Aug 8 – Sep 6". */
@@ -164,11 +164,11 @@ class HealthWords(private val strings: Strings, private val units: Strings, priv
     /** [app] is the app's own name. */
     fun notAssessed(app: String): String = t("health_not_assessed", "name" to app)
 
-    fun nothing(date: String, today: String): String =
+    fun nothing(date: String, today: String?): String =
         if (date == today) t("health_nothing_today") else t("health_nothing_day", "date" to date(date))
 
     /** [header] is null while the page already has the period's dates, or does not know them yet. */
-    fun nothing(header: PeriodHeader?, today: String): String =
+    fun nothing(header: PeriodHeader?, today: String?): String =
         listOfNotNull(header?.takeIf { it.to != today }?.let(::dates), t("health_nothing_period")).joinToString(SEPARATOR)
 
     private companion object {

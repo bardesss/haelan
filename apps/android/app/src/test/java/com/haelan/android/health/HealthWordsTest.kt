@@ -4,6 +4,7 @@ import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.pages.DayFigure
 import com.haelan.android.ui.RangeValues
+import com.haelan.android.ui.format.ChartWords
 import com.haelan.android.ui.format.DUTCH
 import com.haelan.android.ui.format.DUTCH_LOCALE
 import com.haelan.android.ui.format.ENGLISH
@@ -67,6 +68,30 @@ class HealthWordsTest {
         assertEquals(13.8, chartOf(month, "respiratory_rate", english)!!.average!!, 0.0)
         assertTrue("a count starts at nothing", chartOf(month, "vitals_outside", english)!!.zeroBased)
         assertNull("none of it was measured", chartOf(week, "sleep_temperature", english))
+    }
+
+    @Test
+    fun `a day in the chart of the count says of how many, a week stays an average`() {
+        val spoken = ChartWords(ENGLISH, Locale.ENGLISH)
+        val days = checkNotNull(chartOf(month, "vitals_outside", english))
+        assertEquals(FigureText("2", "of 5"), spoken.figure(days, days.points.last()))
+        assertEquals(FigureText("2", "van 5"), chartOf(month, "vitals_outside", dutch)!!.points.last().figure)
+        val weeks = checkNotNull(chartOf(HealthPeriod.parse(answer("12months")), "vitals_outside", english))
+        assertEquals(FigureText("1.6"), spoken.figure(weeks, weeks.points.last()))
+    }
+
+    @Test
+    fun `somebody's first days say of how many over a year too`() {
+        val chart = checkNotNull(chartOf(HealthPeriod.parse(answer("first-days-12months")), "vitals_outside", english))
+        assertTrue(chart.points.all { it.from == it.to && (it.value == null) == (it.figure == null) })
+        assertEquals("of 3", chart.points.last().figure!!.unit)
+    }
+
+    @Test
+    fun `a stored day that is over is not called today`() {
+        assertEquals("Sun, Sep 6 · Outside your usual", english.label(today, null))
+        assertEquals("Aug 8 – Sep 6 · Outside your usual", english.label(month.header, null))
+        assertEquals("No health readings on Sun, Sep 6", english.nothing(today, null))
     }
 
     @Test

@@ -109,6 +109,8 @@ data class HealthPeriod(
     val latest: Latest,
     /** Whether a day reads as another rate of breathing than its row's average is of. */
     val mixedBreathing: Boolean = false,
+    /** The count of each day that has one, by its date. */
+    val counts: Map<String, Outside> = emptyMap(),
 ) {
     val isNothing: Boolean get() = vitals.isEmpty() && latest.isNothing
 
@@ -145,6 +147,7 @@ data class HealthPeriod(
                     bodyTemperature = latest("core_body_temperature"),
                 ),
                 mixedBreathing = counted.isNotEmpty(),
+                counts = body.getJSONArray("days").objects().mapNotNull { day -> count(day)?.let { day.getString("localDate") to it } }.toMap(),
             )
         }
     }

@@ -107,7 +107,9 @@ fun HealthScreen(route: AppRoute, context: PageContext) {
             }
         } else {
             WindowPager(anchor ?: today, today, span, ::show) { end ->
-                if (span == Span.DAY) context.Day(end, today, tooOld) else context.Period(span, end, today, tooOld)
+                // What the words may call today: nothing while a stored day is over by now.
+                val named = today.takeIf { context.current }
+                if (span == Span.DAY) context.Day(end, named, tooOld) else context.Period(span, end, named, tooOld)
             }
         }
     }
@@ -123,19 +125,19 @@ private fun <T> PageState<T>.orNothing(isNothing: Boolean): PageState<T> =
     if (isNothing) copy(value = null, problem = problem ?: Problem.Nothing) else this
 
 @Composable
-private fun PageContext.Day(date: String, today: String, tooOld: @Composable () -> Unit) {
+private fun PageContext.Day(date: String, today: String?, tooOld: @Composable () -> Unit) {
     val words = rememberHealthWords()
     val page = healthKey(Span.DAY, date)
     Figures(page, HealthDay::parse, tooOld) { state ->
         val shown = state.orNothing(state.value?.isNothing == true)
-        PageBody(shown, refresh(page), zone, nothing = words.nothing(date, today)) {
+        PageBody(shown, refresh(page), zone, nothing = words.nothing(state.value?.date ?: date, today)) {
             shown.value?.let { DayFigures(it, today, words, this@Day) }
         }
     }
 }
 
 @Composable
-private fun DayFigures(day: HealthDay, today: String, words: HealthWords, context: PageContext) {
+private fun DayFigures(day: HealthDay, today: String?, words: HealthWords, context: PageContext) {
     val count = day.count
     if (count != null) {
         Tile(words.label(day.date, today), words.count(count), large = true, aside = { Dots(count) })
@@ -252,7 +254,7 @@ private fun AllFigures(path: String, context: PageContext) {
 
 /** The [span] that ends on [end]. */
 @Composable
-private fun PageContext.Period(span: Span, end: String, today: String, tooOld: @Composable () -> Unit) {
+private fun PageContext.Period(span: Span, end: String, today: String?, tooOld: @Composable () -> Unit) {
     val words = rememberHealthWords()
     val page = healthKey(span, end)
     Figures(page, HealthPeriod::parse, tooOld) { state ->
@@ -264,7 +266,7 @@ private fun PageContext.Period(span: Span, end: String, today: String, tooOld: @
 }
 
 @Composable
-private fun PeriodFigures(period: HealthPeriod, page: PageKey, span: Span, today: String, words: HealthWords, context: PageContext) {
+private fun PeriodFigures(period: HealthPeriod, page: PageKey, span: Span, today: String?, words: HealthWords, context: PageContext) {
     val open = { metric: String -> context.nav(AppRoute.Chart(page, metric, span)) }
     val perDay = period.perDay
     // Until the averages have a usual to be compared with, the days themselves say what there is.
@@ -341,6 +343,8 @@ internal fun chartOf(period: HealthPeriod, metric: String, words: HealthWords): 
     val figure = period.figure(metric)?.takeIf { of -> of.points().any { it.value != null } } ?: return null
     // Named by what the period shows, which can be the other rate of breathing than the day that opened it.
     val chart = figure.chart(words.name(figure.metric), zeroBased = figure.metric == OUTSIDE)
+    // One day's count says of how many, since a new device raises both; a week is an average, over days that can differ in that.
+    if (figure.metric == OUTSIDE) return chart.copy(points = chart.points.map { point -> point.copy(figure = period.counts[point.from]?.takeIf { point.from == point.to }?.let(words::count)) })
     // The average is of one rate of breathing, so it does not belong under days that count the other.
     return if (period.mixedBreathing && figure.metric in BREATHING) chart.copy(average = null) else chart
 }

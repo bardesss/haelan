@@ -149,6 +149,16 @@ describe('the Android health fixtures', () => {
     matchesFixture('two-days-12months.json', await period('12months'))
   })
 
+  it('somebody whose first counted days make no week yet', async () => {
+    const { h, period } = await started()
+    seedVitals(h, 46, ['resting_heart_rate', 'daily_hrv', 'daily_spo2'])
+    const year = await period('12months')
+    expect(year.hero.weekly!.every((week) => week.value === null)).toBe(true)
+    expect(year.days.length).toBeGreaterThan(0)
+    expect(year.days.map((day) => day.localDate)).toEqual(year.hero.daily.filter((day) => day.value !== null).map((day) => day.from))
+    matchesFixture('first-days-12months.json', year)
+  })
+
   it('somebody without any of it', async () => {
     const { day, period } = await started()
     matchesFixture('nothing-day.json', await day())
