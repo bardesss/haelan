@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Records, beside the texts of strings.xml that the dashboard also says. The website's own words, held to it by shared-words/records.json. -->
+    <string name="records_newest">Nieuwste record</string>
+    <string name="records_new">Nieuw</string>
+    <string name="records_history">Verloop van {{record}}</string>
+    <string name="records_none">Nog niets vastgelegd.</string>
+    <string name="records_metric_steps">Stappen</string>
+    <string name="records_distance_1k">1 km</string>
+    <string name="records_distance_mile">1 mijl</string>
+    <string name="records_distance_5k">5 km</string>
+    <string name="records_distance_10k">10 km</string>
+    <string name="records_distance_half">halve marathon</string>
+    <string name="records_distance_marathon">marathon</string>
+    <string name="records_distance_20k">20 km</string>
+    <string name="records_distance_40k">40 km</string>
+    <string name="records_distance_100k">100 km</string>
+
+    <!-- Only the app says these. How long ago is written out, since the phone's own words for it follow the phone's language. -->
+    <string name="records_days">Dagen</string>
+    <string name="records_fastest">Snelste</string>
+    <string name="records_all">Alle records</string>
+    <string name="records_history_spoken">{{history}}: {{first}} op {{start}} tot {{last}} op {{end}}</string>
+    <string name="records_today">vandaag</string>
+    <string name="records_yesterday">gisteren</string>
+    <string name="records_two_days_ago">eergisteren</string>
+    <string name="records_days_ago">{{count}} dagen geleden</string>
+    <string name="records_months_ago_one">{{count}} maand geleden</string>
+    <string name="records_months_ago_other">{{count}} maanden geleden</string>
+    <string name="records_years_ago_one">{{count}} jaar geleden</string>
+    <string name="records_years_ago_other">{{count}} jaar geleden</string>
+</resources>

@@ -12,6 +12,7 @@ import com.haelan.android.dashboard.BODY_AGE
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceParser
 import com.haelan.android.glance.GlanceRegistry
+import com.haelan.android.glance.LogPage
 import com.haelan.android.glance.LogSheetActions
 import com.haelan.android.glance.LogSheetModel
 import com.haelan.android.glance.LogSheetState
@@ -19,6 +20,8 @@ import com.haelan.android.glance.MidnightTicker
 import com.haelan.android.glance.PersonZone
 import com.haelan.android.glance.QuickLogClient
 import com.haelan.android.glance.SyncSignal
+import com.haelan.android.logbook.LOGBOOK
+import com.haelan.android.logbook.dayLogKey
 import com.haelan.android.more.MorePage
 import com.haelan.android.more.SourceState
 import com.haelan.android.pages.Owner
@@ -126,13 +129,22 @@ class FrameModel(app: Application, private val session: SessionStore.Session) : 
     private val log = LogSheetModel(
         calls = { QuickLogClient(session.server, session.personId, cookie) },
         dispatcher = Dispatchers.IO,
-        onWrote = { viewModelScope.launch { refreshPages() } },
+        onWrote = { day ->
+            viewModelScope.launch {
+                refreshPages()
+                // What the Logbook shows without a connection.
+                for (page in listOf(LOGBOOK, dayLogKey(day))) launch { mutableLoader.value.refresh(page) }
+            }
+        },
         onSignedOut = { refused.trySend(Unit) },
     )
 
     /** The log sheet, or null while it is closed. */
     val logSheet: StateFlow<LogSheetState?> = log.state
     val logActions: LogSheetActions = log
+
+    /** The same log, for the Logbook. */
+    val logPage: LogPage = log
 
     // A field: SharedPreferences holds its listeners weakly.
     private val syncSignal = SyncSignal(prefs) { viewModelScope.launch { synced() } }
