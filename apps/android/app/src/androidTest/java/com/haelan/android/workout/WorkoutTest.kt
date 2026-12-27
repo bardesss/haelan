@@ -218,6 +218,10 @@ class WorkoutTest : ReadTexts() {
         return JSONObject(answer("walk")).apply { getJSONObject("drawing").put("route", JSONArray(route)) }.toString()
     }
 
+    /**
+     * Names are asked for and not looked for: the emulator's graphics draw no text of MapLibre's over
+     * OpenGL, whatever the app does (maplibre-native issue 3648, and its pull request 4625 for a cure).
+     */
     @Test
     fun theStreetsLieUnderTheRouteInBothThemes() {
         answerTiles()
@@ -234,7 +238,7 @@ class WorkoutTest : ReadTexts() {
                     assertNull("the line alone", drawn(ROUTE))
                     val picture = "streets-$name-$theme-$language-${letters.toInt()}"
                     val map = checkNotNull(pictures.last().single())
-                    for ((what, color) in listOf("land" to R.color.map_land, "park" to R.color.map_park, "names" to R.color.map_label, "route" to R.color.accent)) {
+                    for ((what, color) in listOf("land" to R.color.map_land, "park" to R.color.map_park, "route" to R.color.accent)) {
                         if (!has(map, color)) wrong += "$picture has no $what"
                     }
                     if (name == "walk" && !has(map, R.color.map_water)) wrong += "$picture has no water"
@@ -303,57 +307,6 @@ class WorkoutTest : ReadTexts() {
         await("the end of the picture") { pictures.firstOrNull() }
         assertNull(pictures.single().single())
         assertEquals(emptyList<String>(), tiles.asked)
-    }
-
-    @Test
-    fun probeOfTheNames() {
-        answerTiles()
-        page("walk", streets = streets())
-        await("the credit under the map") { find(CREDIT) }
-        val said = CopyOnWriteArrayList<String>()
-        org.maplibre.android.log.Logger.setLoggerDefinition(object : org.maplibre.android.log.LoggerDefinition {
-            override fun v(tag: String, msg: String) { said += "v $tag $msg" }
-            override fun v(tag: String, msg: String, tr: Throwable) { said += "v $tag $msg $tr" }
-            override fun d(tag: String, msg: String) { said += "d $tag $msg" }
-            override fun d(tag: String, msg: String, tr: Throwable) { said += "d $tag $msg $tr" }
-            override fun i(tag: String, msg: String) { said += "i $tag $msg" }
-            override fun i(tag: String, msg: String, tr: Throwable) { said += "i $tag $msg $tr" }
-            override fun w(tag: String, msg: String) { said += "w $tag $msg" }
-            override fun w(tag: String, msg: String, tr: Throwable) { said += "w $tag $msg $tr" }
-            override fun e(tag: String, msg: String) { said += "e $tag $msg" }
-            override fun e(tag: String, msg: String, tr: Throwable) { said += "e $tag $msg $tr" }
-        })
-        org.maplibre.android.log.Logger.setVerbosity(org.maplibre.android.log.Logger.VERBOSE)
-        val box = RouteBox(54.1, 4.0, 54.106, 4.02)
-        val raw = instrumentation.targetContext.resources.openRawResource(R.raw.map_style).bufferedReader().use { it.readText() }
-        val full = mapStyle(raw, MAP_COLORS.keys.associateWith { if (it == "map_land") "#ffffff" else if (it == "map_label") "#ff0000" else "#00ff00" }, listOf(RoutePoint(54.101, 4.002), RoutePoint(54.1015, 4.003)))
-        fun small(layout: String, geometry: String) = """{"version":8,"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf","sources":{"p":{"type":"geojson","data":{"type":"Feature","properties":{"name":"Madeupton"},"geometry":$geometry}}},"layers":[{"id":"b","type":"background","paint":{"background-color":"#ffffff"}},{"id":"t","type":"symbol","source":"p","layout":{"text-field":["get","name"],"text-font":["Noto Sans Regular"],"text-size":20$layout},"paint":{"text-color":"#ff0000"}}]}"""
-        val point = """{"type":"Point","coordinates":[4.01,54.103]}"""
-        val styles = mapOf(
-            "full" to full,
-            "point" to small("", point),
-            "overlap" to small(""","text-allow-overlap":true,"text-ignore-placement":true""", point),
-            "chinese" to small("", point).replace("Madeupton", "\u4e2d\u6587\u5b57"),
-            "circle" to small("", point).replace(""""type":"symbol"""", """"type":"circle"""").replace(Regex(""""layout":\{.*\},"paint":\{"text-color""""), """"paint":{"circle-radius":9,"circle-color""""),
-            "halo" to small("", point).replace(""""text-color":"#ff0000"""", """"text-color":"#ff0000","text-halo-color":"#ff0000","text-halo-width":3"""),
-            "line" to small(""","symbol-placement":"line"""", """{"type":"LineString","coordinates":[[4.0,54.103],[4.02,54.103]]}"""),
-        )
-        val client = tileClient { tiles }
-        val output = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")!!
-        for ((name, path) in listOf("probe-letters" to "fonts/Noto%20Sans%20Regular/0-255.pbf", "probe-tile" to "planet/made-up/14/8374/5267.pbf")) {
-            val bytes = client.newCall(okhttp3.Request.Builder().url("https://tiles.openfreemap.org/$path").build()).execute().use { it.body!!.bytes() }
-            File(output).mkdirs()
-            File(output, "$name.png").writeBytes(bytes)
-        }
-        val report = styles.map { (name, style) ->
-            StreetMap.forget(instrumentation.targetContext)
-            tiles.asked.clear()
-            val map = kotlinx.coroutines.runBlocking { StreetMap.draw(instrumentation.targetContext, StreetPicture(style, box, 340, 130, 2.625f), StreetMap.visit) }
-            map?.let { com.haelan.android.savePicture(it, "probe-$name") }
-            val red = map?.let { m -> IntArray(m.width * m.height).also { m.getPixels(it, 0, m.width, 0, 0, m.width, m.height) }.count { p -> (p shr 16 and 0xFF) > 200 && (p shr 8 and 0xFF) < 60 } }
-            "$name: ${map?.width}x${map?.height} red=$red asked=${tiles.asked}"
-        }
-        error("PROBE\n" + report.joinToString("\n") + "\n" + said.distinct().take(40).joinToString("\n"))
     }
 
     /** MapLibre's own manifest asks for them. */
