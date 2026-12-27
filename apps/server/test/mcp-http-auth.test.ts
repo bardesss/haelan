@@ -289,8 +289,8 @@ describe('the transport', () => {
     },
   )
 
-  // Over a real socket as well, because inject builds rawHeaders itself and rawHeaders is what
-  // the SDK's transport reads.
+  // Over a real socket as well, because inject builds both header lists itself, and the SDK's
+  // transport reads from each of them.
   it.each(['application/json', '*/*', undefined])(
     'answers over a real socket when Accept is %s',
     async (accept) => {

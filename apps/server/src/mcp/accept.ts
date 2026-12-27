@@ -16,8 +16,10 @@ function takesJson(entry: string): boolean {
  * although this server always answers JSON. A client that would take JSON, or that sends no
  * Accept at all, gets the header written out in full. Anything else is left to the 406.
  *
- * `rawHeaders` is rewritten too because the transport goes through `@hono/node-server`, which
- * reads only that. It holds name and value by turns, with names in whatever case was sent.
+ * Both `headers` and `rawHeaders` are written because the transport goes through
+ * `@hono/node-server`, which reads `headers` to look up one header such as Accept and
+ * `rawHeaders` to build the full list. `rawHeaders` holds name and value by turns, with names in
+ * whatever case was sent.
  */
 export function completeAccept(raw: IncomingMessage): void {
   const entries: string[] = []
