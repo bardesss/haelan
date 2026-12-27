@@ -40,7 +40,6 @@ import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PeriodFigure
-import com.haelan.android.pages.part
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.ChartDates
@@ -60,6 +59,7 @@ import com.haelan.android.ui.Tile
 import com.haelan.android.ui.Tiles
 import com.haelan.android.ui.WindowPager
 import com.haelan.android.ui.chart
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.geometry.ChartPoint
 import com.haelan.android.ui.judgedColor
@@ -168,7 +168,7 @@ fun RecoveryChart(route: AppRoute.Chart, context: PageContext) {
     val key = recoveryKey(span, anchorOf(route.source))
     val name = RecoveryFigure.entries.firstOrNull { route.metric in it.metrics }?.let(words::nameOnChart) ?: words.index
     context.Figures(key, RecoveryPeriod::parse) { state ->
-        val chart = state.part { period -> (period.figures + period.score).firstOrNull { it.metric == route.metric }?.chart(name) }
+        val chart = state.chartPart { period -> (period.figures + period.score).firstOrNull { it.metric == route.metric }?.chart(name) }
         ChartScreen(
             name,
             chart,

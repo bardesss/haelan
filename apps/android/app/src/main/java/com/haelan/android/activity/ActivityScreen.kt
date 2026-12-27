@@ -42,7 +42,6 @@ import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
 import com.haelan.android.pages.PeriodFigure
 import com.haelan.android.pages.orNothing
-import com.haelan.android.pages.part
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Arrow
 import com.haelan.android.ui.Bars
@@ -60,6 +59,7 @@ import com.haelan.android.ui.ValueRow
 import com.haelan.android.ui.ZoneBar
 import com.haelan.android.ui.ZonePart
 import com.haelan.android.ui.chart
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
@@ -76,7 +76,7 @@ private const val MOST_SPORTS = 4
 fun ActivityScreen(route: AppRoute, context: PageContext) {
     context.DaysPage(stringResource(R.string.frame_tab_activity), Span.DAY, onBack = null, opened = route as? AppRoute.Day) { shown ->
         if (shown.span == Span.DAY) context.Day(shown.end.takeIf { it != shown.today }, shown.tooOld)
-        else context.Period(shown.span, shown.end, shown.tooOld, shown.openDay)
+        else context.Period(shown.span, shown.end, shown.over, shown.tooOld, shown.openDay)
     }
 }
 
@@ -213,12 +213,12 @@ private fun SessionRow(session: WorkoutSession, words: ActivityWords, onOpen: ()
     }
 }
 
-/** The [span] that ends on [end]. */
+/** The [span] that ends on [end], which is [over] when it was today once and is not any more. */
 @Composable
-private fun PageContext.Period(span: Span, end: String, tooOld: @Composable () -> Unit, onOpenDay: (String) -> Unit) {
+private fun PageContext.Period(span: Span, end: String, over: Boolean, tooOld: @Composable () -> Unit, onOpenDay: (String) -> Unit) {
     val page = periodKey(span, end)
     Figures(page, ActivityPeriod::parse, tooOld) { state ->
-        val shown = state.orNothing { it.isNothing }
+        val shown = state.orNothing(over) { it.isNothing }
         PageBody(shown, refresh(page), zone, nothing = stringResource(R.string.activity_nothing_period)) {
             shown.value?.let { PeriodFigures(it, page, span, this@Period, onOpenDay) }
         }
@@ -300,7 +300,7 @@ fun ActivityChart(route: AppRoute.Chart, context: PageContext) {
     context.Figures(page, ActivityPeriod::parse) { state ->
         ChartScreen(
             title,
-            state.part { chartOf(it, route.metric, title) },
+            state.chartPart { chartOf(it, route.metric, title) },
             span,
             onSpan = { span = it },
             onRefresh = context.refresh(page),

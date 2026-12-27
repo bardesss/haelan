@@ -5,6 +5,8 @@ import com.haelan.android.glance.GlanceParser
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
 import com.haelan.android.ui.chart
+import com.haelan.android.ui.chartPart
+import com.haelan.android.ui.geometry.ChartData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,6 +62,17 @@ class ActivityChartTest {
     fun `a figure the person has none of is no chart`() {
         assertNull(chartOf(period("two-days-30days"), "active_minutes", "Active minutes"))
         assertNull(chartOf(period("30days"), "floors", "Floors"))
+    }
+
+    @Test
+    fun `a large chart without a value is none, of which an earlier day's copy says nothing`() {
+        val year = PageState(period("12months"), 100L, reachable = true, loading = false, problem = null)
+        val bare: (ActivityPeriod) -> ChartData? = { read ->
+            chartOf(read, "active_minutes", "Active minutes")!!.let { chart -> chart.copy(points = chart.points.map { it.copy(value = null) }) }
+        }
+        assertEquals(392.0, year.chartPart { chartOf(it, "active_minutes", "Active minutes") }.value!!.average!!, 0.0)
+        year.chartPart(bare).let { assertNull(it.value); assertEquals(Problem.Nothing, it.problem) }
+        year.copy(reachable = false, older = true).chartPart(bare).let { assertNull(it.value); assertNull(it.problem) }
     }
 
     private val glance = PageState(GlanceParser.parse(answer("glance-saturday")), 200L, reachable = true, loading = false, problem = null)

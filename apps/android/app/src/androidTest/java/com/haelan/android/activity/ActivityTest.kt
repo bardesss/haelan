@@ -141,10 +141,38 @@ class ActivityTest : ReadTexts() {
         assertEquals(AppRoute.Web("/activity?range=week&on=$saturday", "Activity"), went())
     }
 
+    /** The dashboard as it was stored a day ago: its today is over. */
+    private fun dashboardOfYesterday() =
+        PageState<Glance>(null, System.currentTimeMillis() - 26 * 3_600_000L, reachable = false, loading = false, problem = null)
+
+    private fun store(page: PageKey, json: String) = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
+        .save(Owner("http://127.0.0.1:9", "p1"), page, PageStore.Kept(json, null, System.currentTimeMillis()))
+
+    @Test
+    fun anEmptyCopyOfATodayThatIsOverSaysNothingAboutTheNewOne() {
+        val bare = JSONObject(answer("two-days-glance")).apply { getJSONObject("day").getJSONObject("steps").put("value", JSONObject.NULL) }
+        store(PageKey.GLANCE, bare.toString())
+        store(
+            PageKey("activity/day/$today"),
+            JSONObject(answer("two-days-day")).apply { getJSONObject("distance").put("value", JSONObject.NULL) }.toString(),
+        )
+        store(PageKey("activity/period?range=30days&anchor=$today"), withoutSteps { it.put("figures", JSONArray()) })
+        for ((route, nothing) in listOf(
+            AppRoute.Tab(AppTab.ACTIVITY) to "Nothing was recorded on this day.",
+            period(Span.DAYS_30) to "Nothing was recorded in this period.",
+        )) {
+            page(route, stored = true, dashboard = dashboardOfYesterday()) { throw IOException("no route") }
+            await("that $route needs a connection") { find("This page needs a connection the first time you open it.") }
+            instrumentation.uiAutomation.waitForIdle(500, 10_000)
+            assertNull(find(nothing))
+            instrumentation.runOnMainSync { activity?.finish() }
+            instrumentation.waitForIdleSync()
+        }
+    }
+
     @Test
     fun aStoredDayThatIsOverIsNotCalledToday() {
-        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
-        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = dashboardOfYesterday())
         await("the day by its date") { find("Sun, Sep 6 · Steps") }
         assertNull(find("Today · Steps"))
         press("Log")
@@ -227,10 +255,7 @@ class ActivityTest : ReadTexts() {
 
     @Test
     fun anEmptyCopyOfYesterdaysMonthSaysNothingAboutTodays() {
-        val empty = withoutSteps { it.put("figures", JSONArray()) }
-        PageStore(folder, KeystoreWrap, System::currentTimeMillis).save(
-            Owner("http://127.0.0.1:9", "p1"), PageKey("activity/period?range=30days&anchor=$saturday"), PageStore.Kept(empty, null, System.currentTimeMillis()),
-        )
+        store(PageKey("activity/period?range=30days&anchor=$saturday"), withoutSteps { it.put("figures", JSONArray()) })
         // Not named by the app, so the page reads the glance and the loader hears which day it is.
         page(period(Span.DAYS_30), stored = true, named = null) { path -> if (path == "glance") full(path) else throw IOException("no route") }
         await("that this month was never read") { find("This page needs a connection the first time you open it.") }

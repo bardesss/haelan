@@ -1,8 +1,10 @@
 package com.haelan.android.ui
 
 import com.haelan.android.pages.DayFigure
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PeriodFigure
 import com.haelan.android.pages.PeriodPoint
+import com.haelan.android.pages.part
 import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.geometry.ChartPoint
 import com.haelan.android.ui.geometry.weeksOrDays
@@ -22,6 +24,10 @@ private fun chartPoint(point: PeriodPoint) =
 fun PeriodFigure.chart(title: String, zeroBased: Boolean = false) = ChartData(
     title, metric, unit, precision, points(), average = value, zeroBased,
 )
+
+/** The large chart [read] finds in this page. Without a single value to draw it is not there. */
+fun <T> PageState<T>.chartPart(read: (T) -> ChartData?): PageState<ChartData> =
+    part { page -> read(page)?.takeIf { chart -> chart.points.any { it.value != null } } }
 
 /** The seven days up to a figure's own, for the bars beside it. */
 fun DayFigure.week(title: String) = ChartData(

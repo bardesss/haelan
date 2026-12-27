@@ -13,5 +13,9 @@ fun <T, R : Any> PageState<T>.part(read: (T) -> R?): PageState<R> {
     return PageState(part, fetchedAtMs, reachable, loading, problem ?: nothing, older && part != null)
 }
 
-/** This page, or one that says there is nothing when [isNothing] of what was read. */
-fun <T : Any> PageState<T>.orNothing(isNothing: (T) -> Boolean): PageState<T> = part { read -> read.takeUnless(isNothing) }
+/**
+ * This page, or one that says there is nothing when [isNothing] of what was read. [over] when the page
+ * ends on a today that is over by now: then its own stored copy is an earlier day's as well.
+ */
+fun <T : Any> PageState<T>.orNothing(over: Boolean = false, isNothing: (T) -> Boolean): PageState<T> =
+    (if (over && !reachable) copy(older = true) else this).part { read -> read.takeUnless(isNothing) }

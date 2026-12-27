@@ -26,7 +26,6 @@ import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
 import com.haelan.android.app.webRangeOf
 import com.haelan.android.pages.PageKey
-import com.haelan.android.pages.part
 import com.haelan.android.ui.ChartScreen
 import com.haelan.android.ui.ChoicePicker
 import com.haelan.android.ui.FigureRow
@@ -36,6 +35,7 @@ import com.haelan.android.ui.PageFrame
 import com.haelan.android.ui.Sentence
 import com.haelan.android.ui.Tile
 import com.haelan.android.ui.Tiles
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.rememberPartText
 import com.haelan.android.ui.rememberStrings
@@ -146,7 +146,7 @@ fun WeightChartScreen(route: AppRoute.Chart, context: PageContext) {
     var span by rememberSaveable { mutableStateOf(route.span) }
     val key = weightKey(span, context.today ?: todayOf(route.source))
     context.Figures(key, WeightPage::parse) { state ->
-        val chart = remember(state, title) { state.part { page -> page.figure(route.metric)?.let { chartOf(it, title) } } }
+        val chart = remember(state, title) { state.chartPart { page -> page.figure(route.metric)?.let { chartOf(it, title) } } }
         ChartScreen(
             title,
             chart,

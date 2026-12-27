@@ -30,7 +30,6 @@ import com.haelan.android.app.webRangeOf
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.orNothing
-import com.haelan.android.pages.part
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.CHART_STRING_IDS
@@ -45,6 +44,7 @@ import com.haelan.android.ui.Tiles
 import com.haelan.android.ui.ValueRow
 import com.haelan.android.ui.ZoneBar
 import com.haelan.android.ui.ZonePart
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.rememberPartText
@@ -61,7 +61,7 @@ fun NutritionScreen(context: PageContext) {
     context.DaysPage(stringResource(R.string.more_nutrition), Span.DAYS_7, context.back) { shown ->
         // What the words may call today: nothing while the app's own today is of a stored copy that is over by now.
         val today = shown.today.takeIf { context.current }
-        if (shown.span == Span.DAY) context.Day(shown.end, today, shown.tooOld) else context.Period(shown.span, shown.end, today, shown.tooOld)
+        if (shown.span == Span.DAY) context.Day(shown.end, today, shown.over, shown.tooOld) else context.Period(shown.span, shown.end, today, shown.over, shown.tooOld)
     }
 }
 
@@ -69,11 +69,11 @@ fun NutritionScreen(context: PageContext) {
 private fun websiteOf(span: Span, end: String?) = webPathOf(AppRoute.Nutrition) + "?range=${webRangeOf(span)}" + if (end == null) "" else "&on=$end"
 
 @Composable
-private fun PageContext.Day(date: String, today: String?, tooOld: @Composable () -> Unit) {
+private fun PageContext.Day(date: String, today: String?, over: Boolean, tooOld: @Composable () -> Unit) {
     val page = nutritionDayKey(date)
     val words = rememberNutritionWords()
     Figures(page, NutritionDay::parse, tooOld) { state ->
-        PageBody(state.orNothing { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true, excluded = state.value?.someExcluded == true)) {
+        PageBody(state.orNothing(over) { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true, excluded = state.value?.someExcluded == true)) {
             state.value?.takeUnless { it.isNothing }?.let { DayFigures(it, today, words, this@Day) }
         }
     }
@@ -163,13 +163,13 @@ private fun LoggedRow(name: String, detail: String, figure: FigureText?) {
 
 /** The [span] that ends on [end]. */
 @Composable
-private fun PageContext.Period(span: Span, end: String, today: String?, tooOld: @Composable () -> Unit) {
+private fun PageContext.Period(span: Span, end: String, today: String?, over: Boolean, tooOld: @Composable () -> Unit) {
     val page = nutritionKey(span, end)
     val words = rememberNutritionWords()
     Figures(page, NutritionPeriod::parse, tooOld) { state ->
         fun nothing(period: NutritionPeriod) = period.isNothing && words.instead(period) == null && words.drinksInstead(period) == null
         val everLogged = state.value?.everLogged ?: true
-        PageBody(state.orNothing(::nothing), refresh(page), zone, nothing = words.nothing(everLogged, excluded = state.value?.todayExcluded == true)) {
+        PageBody(state.orNothing(over, ::nothing), refresh(page), zone, nothing = words.nothing(everLogged, excluded = state.value?.todayExcluded == true)) {
             state.value?.takeUnless(::nothing)?.let { PeriodFigures(it, today, page, span, words, this@Period) }
         }
     }
@@ -247,7 +247,7 @@ fun NutritionChart(route: AppRoute.Chart, context: PageContext) {
     context.Figures(page, NutritionPeriod::parse) { state ->
         ChartScreen(
             title,
-            state.part { (if (drinks) it.drinks else it.calories)?.chart(title) },
+            state.chartPart { (if (drinks) it.drinks else it.calories)?.chart(title) },
             span,
             onSpan = { span = it },
             onRefresh = context.refresh(page),

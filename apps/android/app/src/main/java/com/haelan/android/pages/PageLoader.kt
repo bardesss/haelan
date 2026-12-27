@@ -65,9 +65,9 @@ data class PageState<T>(
  * figure, so neither goes to the log.
  *
  * A page that asks for today has nothing stored until it was opened today. Without a connection it
- * then shows the newest copy of an earlier day, which [PageState.reachable] and
- * [PageState.fetchedAtMs] tell apart. That copy is never taken for today's: its ETag is not sent,
- * and an answer about today, whatever it is, takes its place.
+ * then shows the newest copy of an earlier day, which [PageState.older] tells apart. That copy is
+ * never taken for today's: its ETag is not sent, and an answer about today, whatever it is, takes
+ * its place.
  *
  * [open] and [close] may be called from any thread. The reads block, so [dispatcher] is IO.
  */

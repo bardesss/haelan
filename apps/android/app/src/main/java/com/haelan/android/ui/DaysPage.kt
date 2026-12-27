@@ -28,6 +28,8 @@ class DaysShown(
     val end: String,
     /** The person's today as the app knows it, which can be a stored one: [PageContext.current] says whether it still is. */
     val today: String,
+    /** Whether [end] was today when the app last heard, and is not any more. */
+    val over: Boolean,
     /** Shows one day instead. */
     val openDay: (String) -> Unit,
     /** Makes way for the website's page. */
@@ -79,6 +81,7 @@ fun PageContext.DaysPage(
                 body(
                     DaysShown(
                         span, end, today,
+                        over = end == today && !isToday(today),
                         openDay = { day ->
                             span = Span.DAY
                             show(day)

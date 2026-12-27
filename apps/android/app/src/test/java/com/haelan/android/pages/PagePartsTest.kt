@@ -31,6 +31,13 @@ class PagePartsTest {
     }
 
     @Test
+    fun `the copy of a today that is over does not either, until the server has answered`() {
+        assertNull(stored.orNothing(over = true) { true }.problem)
+        assertEquals(Problem.Nothing, read.orNothing(over = true) { true }.problem)
+        assertEquals("steps", stored.orNothing(over = true) { false }.value)
+    }
+
+    @Test
     fun `a page that was never read has no opinion, and what the server said stays`() {
         assertNull(PageState<String>(null, null, reachable = true, loading = true, problem = null).part { it.length }.problem)
         assertEquals(Problem.Refused("no"), read.copy(problem = Problem.Refused("no")).orNothing { true }.problem)

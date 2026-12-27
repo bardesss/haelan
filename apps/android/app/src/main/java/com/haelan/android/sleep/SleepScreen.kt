@@ -60,7 +60,6 @@ import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PeriodFigure
-import com.haelan.android.pages.part
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.ChartDates
@@ -79,6 +78,7 @@ import com.haelan.android.ui.StackedBars
 import com.haelan.android.ui.Tile
 import com.haelan.android.ui.WindowPager
 import com.haelan.android.ui.chart
+import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.points
@@ -165,7 +165,7 @@ fun SleepChart(route: AppRoute.Chart, context: PageContext) {
     val key = sleepKey(span, anchorOf(route.source))
     val refresh = context.refresh(key)
     context.Figures(key, SleepPeriod::parse) { state ->
-        val chart = state.part { it.figure(route.metric)?.chart(name) }
+        val chart = state.chartPart { it.figure(route.metric)?.chart(name) }
         ChartScreen(
             name,
             chart,
