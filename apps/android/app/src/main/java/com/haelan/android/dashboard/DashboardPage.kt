@@ -17,7 +17,6 @@ import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceNav
-import com.haelan.android.glance.PersonZone
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.ui.DayPicker
@@ -39,8 +38,6 @@ internal fun PageContext.DashboardPage() {
     // Null for today, so a page left open over midnight goes on to the new day.
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = chosen?.takeIf { it < now } ?: now
-    // A stored dashboard may be of a day that is over by now, until the server has answered.
-    val current = glance.fetchedAtMs.let { it == null || PersonZone.sameDay(it, System.currentTimeMillis(), zone) }
     fun show(day: String) {
         chosen = day.takeIf { it < now }
     }

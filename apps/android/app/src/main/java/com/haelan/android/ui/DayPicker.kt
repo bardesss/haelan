@@ -26,10 +26,11 @@ import com.haelan.android.pages.PageKey
 /**
  * The calendar button beside a tab's title, and the month behind it: the way to another day for
  * somebody who does not swipe. [selected] is the day on screen and [today] the last one to pick.
+ * It is not called today, and has no button of its own, unless it is [current].
  * Until the month has answered its days are grey, as they are without a connection the first time.
  */
 @Composable
-fun PageContext.DayPicker(selected: String, today: String, onPick: (String) -> Unit) {
+fun PageContext.DayPicker(selected: String, today: String, onPick: (String) -> Unit, current: Boolean = this.current) {
     // The month that is open, or null while the sheet is closed.
     var month by rememberSaveable { mutableStateOf<String?>(null) }
     IconButton(
@@ -51,7 +52,7 @@ fun PageContext.DayPicker(selected: String, today: String, onPick: (String) -> U
         rememberCardText(zone),
         onShowMonth = { month = it },
         onPick = onPick,
-        onToday = { onPick(today) },
+        onToday = if (current) ({ onPick(today) }) else null,
         onDismiss = { month = null },
     )
 }

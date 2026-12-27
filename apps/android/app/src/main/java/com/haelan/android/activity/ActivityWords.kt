@@ -34,11 +34,11 @@ class ActivityWords(private val words: Strings, private val locale: Locale) {
 
     fun figure(metric: String, value: Double, unit: String, precision: Int = 0): FigureText = figureText(metric, value, unit, precision, words, locale)
 
-    /** "Today", or a finished day's date: "Sat, Sep 5". */
-    fun day(glance: Glance): String = if (glance.finished) GlanceFormat.headerDate(glance.today, locale, short = true) else t("glance_today_title")
+    /** "Today" when it [isToday], and any other day's date: "Sat, Sep 5". */
+    fun day(glance: Glance, isToday: Boolean): String = if (glance.finished || !isToday) GlanceFormat.headerDate(glance.today, locale, short = true) else t("glance_today_title")
 
     /** The name over a day's steps: "Sat, Sep 5 · Steps". */
-    fun daySteps(glance: Glance): String = day(glance) + SEPARATOR + t("glance_today_steps")
+    fun daySteps(glance: Glance, isToday: Boolean): String = day(glance, isToday) + SEPARATOR + t("glance_today_steps")
 
     /** A finished day against its usual; today against the count usual by this time, since its total is still growing. */
     fun stepsVerdict(glance: Glance): Verdict? {
@@ -51,10 +51,10 @@ class ActivityWords(private val words: Strings, private val locale: Locale) {
         }
     }
 
-    /** The name over a period's steps, with the period's own dates unless it ends today. */
-    fun periodSteps(header: PeriodHeader): String {
+    /** The name over a period's steps, with the period's own dates unless it [endsToday]. */
+    fun periodSteps(header: PeriodHeader, endsToday: Boolean): String {
         val steps = t("activity_steps_a_day")
-        if (header.to == header.today) return steps
+        if (header.to == header.today && endsToday) return steps
         return chart.axis(listOf(header.from to header.to)).joinToString(" – ") + SEPARATOR + steps
     }
 

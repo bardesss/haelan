@@ -16,6 +16,7 @@ import com.haelan.android.activity.ActivityScreen
 import com.haelan.android.activity.PERIOD
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
+import com.haelan.android.glance.PersonZone
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
@@ -53,7 +54,7 @@ class PageContext(
     val nav: (AppRoute) -> Unit,
     /** Back to the page this one was opened from. */
     val back: () -> Unit,
-    /** The person's own today, as the server last named it; null until it has. */
+    /** The person's own today, as the server last named it; null until it has. Before a page calls a day today it asks [isToday]. */
     val today: String?,
     /** The person's zone, for a clock time. */
     val zone: ZoneId,
@@ -69,24 +70,38 @@ class PageContext(
     val signedOut: () -> Unit,
     /** Today's dashboard, which the frame keeps open for every page. */
     val glance: PageState<Glance> = WAITING,
-)
+) {
+    /** Whether [today] still is: a stored dashboard may be of a day that is over by now, until the server has answered. */
+    val current: Boolean get() = stillToday(glance.fetchedAtMs, System.currentTimeMillis(), zone)
+
+    /** Whether a page may call [day] today. */
+    fun isToday(day: String): Boolean = (today == null || day == today) && current
+}
+
+/** Whether what the server called today at [fetchedAtMs] is today at [nowMs]; so it is while it has not said. */
+internal fun stillToday(fetchedAtMs: Long?, nowMs: Long, zone: ZoneId): Boolean = fetchedAtMs == null || PersonZone.sameDay(fetchedAtMs, nowMs, zone)
 
 /**
  * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
  * ones first and asked for again whenever the app comes back to the front. A server that does not
  * have the page yet gets the website's page instead, which it does have. A page that draws its own
  * title around this gives [tooOld], to make way for that page as a whole.
+ *
+ * Without a connection a [page] for today that was not opened yet today shows an earlier day's
+ * figures. So a page takes the day it names from the answer, and one that puts two answers together
+ * passes [older] false for the one that would then be of another day.
  */
 @Composable
 fun <T> PageContext.Figures(
     page: PageKey,
     parse: (String) -> T,
     tooOld: @Composable () -> Unit = website,
+    older: Boolean = true,
     content: @Composable (PageState<T>) -> Unit,
 ) {
-    key(loader, page) {
+    key(loader, page, older) {
         // Remembered, since the loader itself does not hold on to it.
-        val figures = remember { loader.open(page, parse) }
+        val figures = remember { loader.open(page, older, parse) }
         val state by figures.collectAsStateWithLifecycle()
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(Unit) {

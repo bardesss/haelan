@@ -32,6 +32,7 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.Figures
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.stillToday
 import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.GlanceBaseline
 import com.haelan.android.glance.GlanceJudgement
@@ -120,26 +121,31 @@ private fun Recovery(
         chosen = day.takeIf { it < today }
     }
 
+    // What the words may call today: nothing while the newest copy is of a day that is over by now.
+    val current = if (now.value?.localDate == today) stillToday(now.fetchedAtMs, System.currentTimeMillis(), context.zone) else context.current
+    val named = today.takeIf { current }
+
     val title = stringResource(R.string.frame_tab_recovery)
     PageFrame(
         title,
         tab = true,
         onBack = null,
-        onLog = if (context.logAllowed) ({ context.log(past.takeIf { span == Span.DAY }) }) else null,
+        onLog = if (context.logAllowed) ({ context.log((past ?: today.takeUnless { current }).takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
-        actions = { context.DayPicker(anchor, today, ::show) },
+        actions = { context.DayPicker(anchor, today, ::show, current) },
         above = { SpanPicker(SPANS, words.spanDay, span, { span = it }) },
     ) {
         WindowPager(anchor, today, span, ::show) { end ->
             val key = recoveryKey(span, end)
             fun chart(metric: String) = context.nav(AppRoute.Chart(key, metric, chartSpan(span)))
             fun website() = context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, end.takeIf { it < today })), title))
-            context.Figures(key, RecoveryPeriod::parse, tooOld) { period ->
+            // One day stands beside the score of the other answer, so it may never be of an earlier day.
+            context.Figures(key, RecoveryPeriod::parse, tooOld, older = span != Span.DAY) { period ->
                 if (span == Span.DAY) {
                     val draw: @Composable (PageKey, PageState<RecoveryDay>) -> Unit = { dayKey, day ->
                         val state = oneDay(end, period, day)
                         PageBody(state, refreshOf(context, key, dayKey), context.zone) {
-                            state.value?.let { OneDay(it, end, today, words, ::chart) }
+                            state.value?.let { OneDay(it, end, named, words, ::chart) }
                             AllFigures(::website)
                         }
                     }
@@ -149,7 +155,7 @@ private fun Recovery(
                 } else {
                     PageBody(period, refreshOf(context, key), context.zone) {
                         period.value?.let { value ->
-                            Period(value, span, words, ::chart) { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) }
+                            Period(value, span, named, words, ::chart) { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) }
                         }
                         AllFigures(::website)
                     }
@@ -199,7 +205,7 @@ private fun rememberRecoveryWords(): RecoveryWords {
 }
 
 @Composable
-private fun OneDay(page: RecoveryOneDay, end: String, today: String, words: RecoveryWords, onChart: (String) -> Unit) {
+private fun OneDay(page: RecoveryOneDay, end: String, today: String?, words: RecoveryWords, onChart: (String) -> Unit) {
     val (week, day) = page
     val text = rememberPartText()
     val shown = day?.shownDay ?: end
@@ -235,14 +241,14 @@ private const val STACK_FROM = 1.3f
 
 /** The ring with the day it is of and the verdict, or why there is none. */
 @Composable
-private fun Score(day: RecoveryDay, today: String, words: RecoveryWords) {
+private fun Score(day: RecoveryDay, today: String?, words: RecoveryWords) {
     PartCard(Modifier.semantics(mergeDescendants = true) {}) {
         val gap = Arrangement.spacedBy(dimensionResource(R.dimen.space_5))
         val parts: @Composable () -> Unit = {
             ScoreRing(day.score, day.judged, words.notScored, words.ring(day))
             Column {
                 Label(words.day(day.shownDay, today))
-                words.verdict(day)?.let { verdict ->
+                words.verdict(day, over = day.finished || today == null)?.let { verdict ->
                     if (day.score == null) Text(verdict, style = MaterialTheme.typography.bodyLarge, color = colorResource(R.color.text_primary))
                     else Text(verdict, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = judgedColor(day.judged))
                 }
@@ -254,11 +260,11 @@ private fun Score(day: RecoveryDay, today: String, words: RecoveryWords) {
 }
 
 @Composable
-private fun Period(period: RecoveryPeriod, span: Span, words: RecoveryWords, onChart: (String) -> Unit, onDay: (String) -> Unit) {
+private fun Period(period: RecoveryPeriod, span: Span, today: String?, words: RecoveryWords, onChart: (String) -> Unit, onDay: (String) -> Unit) {
     val text = rememberPartText()
     val score = period.score
     val average = score.value
-    val title = words.average(period.header, span)
+    val title = words.average(period.header, span, today)
     if (average == null) {
         PartCard {
             Label(title)
