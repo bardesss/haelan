@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PERIOD_RANGES, periodBounds, stepPeriod, earlierBlocks, weeksIn, yearEarlierDate, daysIn, datesIn, drawnByWeeks, isRolling,
+  PERIOD_RANGES, periodBounds, stepPeriod, earlierBlocks, weeksIn, yearEarlierDate, daysIn, datesIn, drawnByWeeks, isRolling, spanBefore,
 } from '../src/query/periodBounds.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 
@@ -139,6 +139,22 @@ describe('rolling ranges', () => {
     expect(PERIOD_RANGES).toEqual(['week', 'month', '3months', 'year', '7days', '30days', '90days', '12months'])
     expect(PERIOD_RANGES.filter(isRolling)).toEqual(['7days', '30days', '90days', '12months'])
     expect(PERIOD_RANGES.filter(drawnByWeeks)).toEqual(['3months', 'year', '90days', '12months'])
+  })
+})
+
+describe('spanBefore', () => {
+  it('steps whole calendar months back by as many months', () => {
+    expect(spanBefore({ from: '2026-11-01', to: '2026-11-30' })).toEqual({ from: '2026-10-01', to: '2026-10-31' })
+    expect(spanBefore({ from: '2026-01-01', to: '2026-12-31' })).toEqual({ from: '2025-01-01', to: '2025-12-31' })
+    expect(spanBefore({ from: '2026-01-01', to: '2026-03-31' })).toEqual({ from: '2025-10-01', to: '2025-12-31' })
+    expect(spanBefore({ from: '2028-03-01', to: '2028-03-31' })).toEqual({ from: '2028-02-01', to: '2028-02-29' })
+  })
+  it('takes as many days right before any other span', () => {
+    expect(spanBefore({ from: '2026-12-01', to: '2026-12-27' })).toEqual({ from: '2026-11-04', to: '2026-11-30' })
+    expect(spanBefore({ from: '2026-11-02', to: '2026-11-30' })).toEqual({ from: '2026-10-04', to: '2026-11-01' })
+    // In a leap year the 28th is not the end of February.
+    expect(spanBefore({ from: '2028-02-01', to: '2028-02-28' })).toEqual({ from: '2028-01-04', to: '2028-01-31' })
+    expect(spanBefore({ from: '2026-11-05', to: '2026-11-05' })).toEqual({ from: '2026-11-04', to: '2026-11-04' })
   })
 })
 

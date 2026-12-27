@@ -108,6 +108,20 @@ export function stepPeriod(range: PeriodRange, anchor: string, direction: -1 | 1
   }
 }
 
+/**
+ * The period right before `span`: as many calendar months for one of whole calendar months, so
+ * November is set against October, and as many days for any other.
+ */
+export function spanBefore(span: DateSpan): DateSpan {
+  const start = partsOf(span.from)
+  const end = partsOf(span.to)
+  if (start.day === 1 && end.day === daysInMonth(end.year, end.month)) {
+    const months = 12 * (end.year - start.year) + end.month - start.month + 1
+    return monthSpan(addMonths(span.from, -months), months)
+  }
+  return daysUpTo(shiftLocalDate(span.from, -1), daysIn(span))
+}
+
 /** The earlier same-length blocks a period is judged against, oldest first. */
 export function earlierBlocks(
   range: PeriodRange, bounds: DateSpan,
