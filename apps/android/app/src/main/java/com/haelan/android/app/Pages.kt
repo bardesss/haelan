@@ -25,17 +25,17 @@ import com.haelan.android.glance.PersonZone
 import com.haelan.android.health.HEALTH_PERIOD
 import com.haelan.android.health.HealthChart
 import com.haelan.android.health.HealthScreen
-import com.haelan.android.pages.PageKey
-import com.haelan.android.pages.PageLoader
 import com.haelan.android.logbook.LogbookScreen
-import com.haelan.android.pages.PageState
 import com.haelan.android.nutrition.NUTRITION_PERIOD
 import com.haelan.android.nutrition.NutritionChart
 import com.haelan.android.nutrition.NutritionScreen
+import com.haelan.android.pages.PageKey
+import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
+import com.haelan.android.records.RecordsScreen
 import com.haelan.android.recovery.RECOVERY_PERIOD
 import com.haelan.android.recovery.RecoveryChart
 import com.haelan.android.recovery.RecoveryScreen
-import com.haelan.android.records.RecordsScreen
 import com.haelan.android.sleep.SLEEP_PERIOD
 import com.haelan.android.sleep.SleepChart
 import com.haelan.android.sleep.SleepScreen
@@ -157,7 +157,10 @@ fun PageContext.OrWebsite(page: @Composable (tooOld: @Composable () -> Unit) -> 
     if (old) website() else page { LaunchedEffect(Unit) { old = true } }
 }
 
-/** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
+/**
+ * The native pages, one line each: the tabs in their order, then what More leads to in its order.
+ * A route not listed opens its website page ([webPathOf]).
+ */
 val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
     Page(AppRoute.Tab::class, AppTab.SLEEP) { route, context -> SleepScreen(route, context) },
@@ -166,22 +169,22 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
     Page(AppRoute.Chart::class, source = RECOVERY_PERIOD) { route, context -> RecoveryChart(route as AppRoute.Chart, context) },
-    Page(AppRoute.Health::class) { route, context -> HealthScreen(route, context) },
-    Page(AppRoute.HealthDay::class) { route, context -> HealthScreen(route, context) },
-    Page(AppRoute.Chart::class, source = HEALTH_PERIOD) { route, context -> HealthChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Workout::class) { route, context -> WorkoutScreen(route as AppRoute.Workout, context) },
+    Page(AppRoute.BodyAge::class) { _, context -> BodyAgeScreen(context) },
+    Page(AppRoute.Health::class) { route, context -> HealthScreen(route, context) },
+    Page(AppRoute.HealthDay::class) { route, context -> HealthScreen(route, context) },
+    Page(AppRoute.Chart::class, source = HEALTH_PERIOD) { route, context -> HealthChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
     Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
     Page(AppRoute.Nutrition::class) { _, context -> NutritionScreen(context) },
     Page(AppRoute.Chart::class, source = NUTRITION_PERIOD) { route, context -> NutritionChart(route as AppRoute.Chart, context) },
-    Page(AppRoute.BodyAge::class) { _, context -> BodyAgeScreen(context) },
     Page(AppRoute.Logbook::class) { _, context -> LogbookScreen(context) },
+    Page(AppRoute.Records::class) { _, context -> RecordsScreen(context) },
     Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
     Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
-    Page(AppRoute.Records::class) { _, context -> RecordsScreen(context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =

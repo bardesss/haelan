@@ -21,18 +21,19 @@ TOOLS.md text eol=lf
 # Found the hard way, by a rebase re-checking the file out and turning a green branch red.
 apps/web/public/manifest.webmanifest text eol=lf
 
-# The phone glance's parser fixtures are written by apps/server/test/android-glance-fixture.test.ts
+# The parser fixtures of the app's pages are written by apps/server/test/android-*-fixture.test.ts
 # and compared byte for byte against what the server sends, the same shape and the same failure.
+apps/android/app/src/test/resources/activity/*.json text eol=lf
+apps/android/app/src/test/resources/bodyage/*.json text eol=lf
+apps/android/app/src/test/resources/dashboard/*.json text eol=lf
 apps/android/app/src/test/resources/glance/*.json text eol=lf
 apps/android/app/src/test/resources/health/*.json text eol=lf
-apps/android/app/src/test/resources/recovery/*.json text eol=lf
-apps/android/app/src/test/resources/records/*.json text eol=lf
-apps/android/app/src/test/resources/weight/*.json text eol=lf
-apps/android/app/src/test/resources/nutrition/*.json text eol=lf
-apps/android/app/src/test/resources/bodyage/*.json text eol=lf
 apps/android/app/src/test/resources/logbook/*.json text eol=lf
-apps/android/app/src/test/resources/dashboard/*.json text eol=lf
+apps/android/app/src/test/resources/nutrition/*.json text eol=lf
+apps/android/app/src/test/resources/records/*.json text eol=lf
+apps/android/app/src/test/resources/recovery/*.json text eol=lf
 apps/android/app/src/test/resources/sleep/*.json text eol=lf
+apps/android/app/src/test/resources/weight/*.json text eol=lf
 apps/android/app/src/test/resources/workout/*.json text eol=lf
 
 # The workflow files are read as text by seven test files in scripts/test, and
@@ -43,6 +44,3 @@ apps/android/app/src/test/resources/workout/*.json text eol=lf
 # workflows out and turning a green branch red. Nothing reads them with CRLF on purpose - the
 # runners that execute them never see one.
 .github/workflows/** text eol=lf
-
-# The Activity page's parser fixtures, written by apps/server/test/android-activity-fixture.test.ts.
-apps/android/app/src/test/resources/activity/*.json text eol=lf
