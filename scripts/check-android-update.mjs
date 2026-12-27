@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { becomeRoot } from './adb-root.mjs'
 
 const APP = 'com.haelan.android'
 const PORT = 4235
@@ -26,7 +27,8 @@ if (!oldApk || !newApk) {
   process.exit(1)
 }
 
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+// No call takes minutes, and one that hangs would keep the job until its own limit.
+const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 180_000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 const shell = (command) => adb('shell', command)
 
 const day = readFileSync(new URL('../apps/android/app/src/test/resources/glance/today.json', import.meta.url), 'utf8')
@@ -92,8 +94,7 @@ async function signIn() {
 const plannedSync = () => new RegExp(`JOB #\\S+?/(\\d+): \\S+ ${APP}/androidx\\.work\\.`).exec(shell('dumpsys jobscheduler'))?.[1]
 
 async function check() {
-  adb('root')
-  adb('wait-for-device')
+  await becomeRoot(adb)
   // The emulator has a keyboard of its own, so none covers the screen.
   shell('settings put secure show_ime_with_hard_keyboard 0')
   adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`)
