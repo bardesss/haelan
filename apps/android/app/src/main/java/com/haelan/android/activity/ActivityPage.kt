@@ -21,7 +21,14 @@ data class ZoneMinutes(val fatBurn: Double, val cardio: Double, val peak: Double
 }
 
 /** What a day of the Activity page has beside its glance: `activity/day/:date`. */
-data class ActivityDay(val localDate: String, val distance: DayFigure, val energy: DayFigure, val zones: ZoneMinutes?) {
+data class ActivityDay(
+    val localDate: String,
+    val distance: DayFigure,
+    val energy: DayFigure,
+    val zones: ZoneMinutes?,
+    /** The days of the 7 up to this one whose steps a chart draws; null from a server from before it sent them. */
+    val stepsDays: List<String>?,
+) {
     companion object {
         /** Throws [JSONException] on an answer that is not this one. */
         fun parse(json: String): ActivityDay {
@@ -31,6 +38,7 @@ data class ActivityDay(val localDate: String, val distance: DayFigure, val energ
                 distance = dayFigure(root.getJSONObject("distance")),
                 energy = dayFigure(root.getJSONObject("activeEnergy")),
                 zones = root.part("zoneMinutes")?.let { ZoneMinutes(it.getDouble("fatBurn"), it.getDouble("cardio"), it.getDouble("peak")) },
+                stepsDays = if (root.isNull("stepsDays")) null else root.getJSONArray("stepsDays").let { days -> (0 until days.length()).map(days::getString) },
             )
         }
     }
@@ -58,6 +66,13 @@ fun hasAnything(glance: Glance, day: ActivityDay?): Boolean =
 fun hasWeek(glance: Glance, figure: DayFigure): Boolean =
     if (figure.strip.isEmpty()) hasWeek(glance, glance.day.steps.strip + glance.day.activeMinutes.strip)
     else figure.strip.any { (glance.finished || it.localDate < glance.today) && it.value != null }
+
+/**
+ * Whether the 7 days behind the steps have anything to draw: the chart leaves out a day the watch was barely
+ * worn, which the glance does not. Until [day] is there, or with an older server, the glance is all there is.
+ */
+fun hasStepsWeek(glance: Glance, day: ActivityDay?): Boolean =
+    day?.stepsDays?.any { glance.finished || it < glance.today } ?: hasWeek(glance, glance.day.steps.strip)
 
 /**
  * Whether the 7 days behind a figure of this day have anything to draw, going by [strip]. They end on the

@@ -172,6 +172,24 @@ class ActivityPageTest {
     }
 
     @Test
+    fun `the steps open by the days a chart draws, and by the glance with a server that does not name them`() {
+        val today = GlanceParser.parse(answer("two-days-glance"))
+        val day = ActivityDay.parse(answer("day-today"))
+        val days = checkNotNull(day.stepsDays)
+        assertEquals("2026-08-31" to "2026-09-06", days.first() to days.last())
+        assertTrue(hasStepsWeek(today, day))
+        assertFalse("the watch was barely worn yesterday", hasStepsWeek(today, day.copy(stepsDays = listOf("2026-09-06"))))
+        val finished = today.copy(finished = true)
+        assertTrue(hasStepsWeek(finished, day.copy(stepsDays = listOf("2026-09-06"))))
+        assertFalse("nor on the only day there is", hasStepsWeek(finished, day.copy(stepsDays = emptyList())))
+
+        val older = ActivityDay.parse(JSONObject(answer("day-today")).apply { remove("stepsDays") }.toString())
+        assertNull(older.stepsDays)
+        assertTrue(hasStepsWeek(today, older))
+        assertTrue("not read yet", hasStepsWeek(finished, null))
+    }
+
+    @Test
     fun `a period with only a figure the page does not show is not empty`() {
         val bare = JSONObject(answer("two-days-30days")).apply {
             getJSONObject("hero").put("value", JSONObject.NULL)

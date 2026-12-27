@@ -333,10 +333,10 @@ class ActivityTest : ReadTexts() {
     fun aTileOpensNoChartWithoutAnEarlierDayOfItsOwn() {
         val steps = withoutEarlierDays("two-days-glance") { getJSONObject("day").getJSONObject("steps") }
         val distance = withoutEarlierDays("two-days-day") { getJSONObject("distance") }
-        fun server(glance: String): (String) -> String? =
-            { path -> if (path == "glance") glance else if (path.startsWith("activity/day/")) distance else thin(path) }
+        fun server(glance: String, day: String): (String) -> String? =
+            { path -> if (path == "glance") glance else if (path.startsWith("activity/day/")) day else thin(path) }
 
-        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(steps))
+        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(steps, JSONObject(distance).put("stepsDays", JSONArray().put(today)).toString()))
         await("the second answer") { find("Distance") }
         assertNotNull(find("Today · Steps"))
         assertNull("the first day ever", button("Today · Steps"))
@@ -344,10 +344,21 @@ class ActivityTest : ReadTexts() {
         instrumentation.runOnMainSync { activity?.finish() }
         instrumentation.waitForIdleSync()
 
-        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(answer("two-days-glance")))
+        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(answer("two-days-glance"), distance))
         await("the second answer") { find("Distance") }
         assertNotNull("yesterday has steps", button("Today · Steps"))
         assertNull("but no distance", button("Distance"))
+    }
+
+    @Test
+    fun aDayBarelyWornOpensNoEmptyChartOfItsSteps() {
+        page(day(saturday)) { path ->
+            if (path.startsWith("activity/day/")) JSONObject(answer("day-saturday")).put("stepsDays", JSONArray()).toString() else full(path)
+        }
+        await("the second answer") { find("Active Zone Minutes") }
+        assertNotNull(find("Sat, Sep 5 · Steps"))
+        assertNull(button("Sat, Sep 5 · Steps"))
+        assertNotNull("the distance has its days", button("Distance"))
     }
 
     @Test

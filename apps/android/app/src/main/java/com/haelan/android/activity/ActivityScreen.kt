@@ -144,7 +144,7 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
         Tile(
             words.daySteps(glance, context.isToday(glance.today)), words.figure(steps.metric, taken, steps.unit),
             detail = verdict?.text, judged = verdict?.judged, large = true,
-            onOpen = { open(steps.metric) }.takeIf { hasWeek(glance, steps.strip) },
+            onOpen = { open(steps.metric) }.takeIf { hasStepsWeek(glance, day) },
             aside = {
                 val week = DayFigure(steps.metric, taken, steps.unit, precision = 0, usual = null, standing = null, judged = null, steps.strip)
                     .week(stringResource(R.string.glance_today_steps))

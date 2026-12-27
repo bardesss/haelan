@@ -103,6 +103,7 @@ describe('GET /activity/day/:localDate', () => {
       localDate: TODAY, today: TODAY, distance: { value: 4_200_000, standing: null }, activeEnergy: { standing: null },
       zoneMinutes: { fatBurn: 0, cardio: 5, peak: 0 },
     })
+    expect(day.stepsDays).toEqual(Array.from({ length: 7 }, (_, i) => shiftLocalDate(TODAY, i - 6)))
   })
 
   it('agrees with the period on a finished day', async () => {
@@ -235,7 +236,7 @@ describe('the rules the three routes share', () => {
       }
     }
     expect(await read(`/health/day/${TODAY}`)).toMatchObject({ summary: { outside: 0, of: 0, reason: 'no-data' }, vitals: [], skinTemperatureDeviation: null })
-    expect(await read(`/activity/day/${TODAY}`)).toMatchObject({ distance: { value: null }, zoneMinutes: null })
+    expect(await read(`/activity/day/${TODAY}`)).toMatchObject({ distance: { value: null }, stepsDays: [], zoneMinutes: null })
     expect(await read('/more')).toEqual({ bodyAge: null, health: null, weight: null, nutrition: null, logbook: { today: 0 }, records: null })
   })
 })

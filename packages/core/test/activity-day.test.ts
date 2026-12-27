@@ -89,6 +89,20 @@ describe('activityDay', () => {
     expect(distance.strip!.at(-1)).toMatchObject({ localDate: TODAY, standing: null, judged: null })
   })
 
+  it('names the days whose steps the period draws, and needs none for the active minutes', () => {
+    seed('steps', (d) => (d === '2026-09-01' ? null : 8000))
+    seed('active_minutes_light', (d) => (d === '2026-09-01' ? null : 30))
+    test.db.update(daily).set({ coverage: 0.1 }).where(eq(daily.localDate, '2026-09-03')).run()
+    const { hero, figures } = q().activityPeriod({ range: '7days', anchor: YESTERDAY, today: TODAY })
+    const drawn = (of: typeof hero) => of.daily.filter((p) => p.value !== null).map((p) => p.from)
+    expect(readDay(YESTERDAY).stepsDays).toEqual(drawn(hero))
+    expect(drawn(hero)).toEqual(['2026-08-30', '2026-08-31', '2026-09-02', '2026-09-04', '2026-09-05'])
+    const { day } = q().glance({ today: TODAY, nowMs: Date.parse('2026-09-06T10:00:00Z'), day: YESTERDAY, dayEndMs: Date.parse('2026-09-05T22:00:00Z') })
+    const sent = (strip: readonly { localDate: string, value: number | null }[]) => strip.filter((d) => d.value !== null).map((d) => d.localDate)
+    expect(sent(day.steps.strip), 'the glance has the barely worn day').toContain('2026-09-03')
+    expect(sent(day.activeMinutes.strip)).toEqual(drawn(figures.find((f) => f.metric === 'active_minutes')!))
+  })
+
   it('counts a zone without minutes as none beside one with, and has no zones without any', () => {
     seed('active_zone_minutes_cardio', (d) => (d === YESTERDAY ? null : 5))
     expect(readDay().zoneMinutes).toEqual({ fatBurn: 0, cardio: 5, peak: 0 })

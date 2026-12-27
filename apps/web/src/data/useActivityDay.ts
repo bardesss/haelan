@@ -7,7 +7,8 @@ import type { PageFigure } from './useNightPage.js'
 
 /**
  * Mirrors packages/core/src/query/activityDay.ts, as the route rounds it: what the glance leaves out
- * of a day's activity. A day still running carries no verdict.
+ * of a day's activity. A day still running carries no verdict. `stepsDays` is left out: only the app
+ * reads it.
  */
 export interface ActivityDay {
   localDate: string

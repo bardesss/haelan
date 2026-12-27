@@ -23,6 +23,12 @@ export interface ActivityDay {
    */
   distance: PageFigure
   activeEnergy: PageFigure
+  /**
+   * The days among those seven whose steps the overview draws: the glance beside this answer sends the
+   * steps of a barely observed day as well. The active minutes need no such list, since their coverage
+   * is no reason to leave a day out (coverageIsMeaningful).
+   */
+  stepsDays: string[]
   /** A zone without minutes counts 0 beside one with; null when the day has none of the three. */
   zoneMinutes: { fatBurn: number, cardio: number, peak: number } | null
 }
@@ -33,10 +39,11 @@ export function readActivityDay(q: PersonQuery, input: ActivityDayInput): Activi
   // Nothing here names a quiet source or a time, so the context carries neither: contextFor would
   // read every source's activity for it.
   const ctx: GlanceContext = { q, today: localDate, nowMs: 0, stale: new Map(), nameOf: (id) => id, finished: !partial }
+  const observedDays = (metric: string) =>
+    readPoints(q, { metric, agg: 'sum', span: { from: stripDates(localDate)[0]!, to: localDate } }).map((point) => point.localDate)
   const figure = (metric: string): PageFigure => {
     const read = pageFigureOf(dailyFigure(ctx, { metric, agg: 'sum', on: localDate, partial, asOfMs: null }), true)
-    const points = readPoints(q, { metric, agg: 'sum', span: { from: stripDates(localDate)[0]!, to: localDate } })
-    const observed = new Set(points.map((point) => point.localDate))
+    const observed = new Set(observedDays(metric))
     const strip = read.strip!.map((day) => (observed.has(day.localDate) ? day : { ...day, value: null, standing: null, judged: null }))
     return observed.has(localDate) ? { ...read, strip } : { ...read, standing: null, judged: null, strip }
   }
@@ -47,6 +54,7 @@ export function readActivityDay(q: PersonQuery, input: ActivityDayInput): Activi
     localDate, today,
     distance: figure('distance'),
     activeEnergy: figure('active_energy'),
+    stepsDays: observedDays('steps'),
     zoneMinutes: fatBurn === undefined && cardio === undefined && peak === undefined
       ? null : { fatBurn: fatBurn ?? 0, cardio: cardio ?? 0, peak: peak ?? 0 },
   }
