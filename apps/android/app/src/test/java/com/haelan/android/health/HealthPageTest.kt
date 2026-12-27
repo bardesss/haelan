@@ -95,6 +95,15 @@ class HealthPageTest {
     }
 
     @Test
+    fun `days of another breathing rate leave a row of weeks its average`() {
+        assertTrue(HealthPeriod.parse(answer("asleep-7days")).mixedBreathing)
+        val body = JSONObject(answer("12months"))
+        val day = body.getJSONArray("days").getJSONObject(0)
+        day.put("breathing", JSONObject().put("metric", "sleep_respiratory_rate").put("value", 17).put("standing", "above").put("judged", JSONObject.NULL))
+        assertFalse(HealthPeriod.parse(body.toString()).mixedBreathing)
+    }
+
+    @Test
     fun `a day that counts no breathing rate shows none`() {
         val body = JSONObject(answer("7days"))
         val days = body.getJSONArray("days")

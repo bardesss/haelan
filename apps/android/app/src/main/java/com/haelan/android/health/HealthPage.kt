@@ -130,13 +130,13 @@ data class HealthPeriod(
             fun latest(metric: String) = other[metric]?.let { reading(metric, it, it.getJSONObject("latest")) }
             // Only a day that counts another rate of breathing than its row shows says so, or that it counts none.
             val counted = body.getJSONArray("days").objects().filter { it.has("breathing") }.associate { it.getString("localDate") to it.part("breathing") }
+            val vitals = body.getJSONArray("vitals").objects().map(::periodFigure).filter { it.value != null }
             return HealthPeriod(
                 header = periodHeader(body.getJSONObject("period")),
                 count = count(summary),
                 noCount = noCount(summary),
                 perDay = periodFigure(body.getJSONObject("hero")),
-                vitals = body.getJSONArray("vitals").objects().map(::periodFigure).filter { it.value != null }
-                    .map { if (it.metric in BREATHING) it.asCounted(counted) else it },
+                vitals = vitals.map { if (it.metric in BREATHING) it.asCounted(counted) else it },
                 // Absent from a server of before this page.
                 skinDifference = body.number("skinTemperatureDeviation"),
                 latest = Latest(
@@ -146,7 +146,8 @@ data class HealthPeriod(
                     glucose = latest("blood_glucose"),
                     bodyTemperature = latest("core_body_temperature"),
                 ),
-                mixedBreathing = counted.isNotEmpty(),
+                // A row drawn by its weeks has no days in it, and the counted days beside it say nothing about its average.
+                mixedBreathing = vitals.any { row -> row.metric in BREATHING && row.daily.any { it.from in counted } },
                 counts = body.getJSONArray("days").objects().mapNotNull { day -> count(day)?.let { day.getString("localDate") to it } }.toMap(),
             )
         }

@@ -78,6 +78,8 @@ class HealthWordsTest {
         assertEquals(FigureText("2", "van 5"), chartOf(month, "vitals_outside", dutch)!!.points.last().figure)
         val weeks = checkNotNull(chartOf(HealthPeriod.parse(answer("12months")), "vitals_outside", english))
         assertEquals(FigureText("1.6"), spoken.figure(weeks, weeks.points.last()))
+        // Twelve months are 52 weeks and a day, and that day is a count again.
+        assertEquals(FigureText("1", "of 5"), spoken.figure(weeks, weeks.points.first()))
     }
 
     @Test
