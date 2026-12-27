@@ -1,13 +1,13 @@
 import { z } from 'zod'
-import { AGAINST_ARGS, againstOf, LOCAL_DATE, requireToolRange } from '../dates.ts'
-import { metricSpec } from '@haelan/core/metrics'
+import { AGAINST_ARGS, againstOf, BY_ARGS, LOCAL_DATE, requireToolRange } from '../dates.ts'
+import { metricSpec, roundMetricValue } from '@haelan/core/metrics'
 import type { MetricSpec } from '@haelan/core/metrics'
 import {
-  BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, ZONE_FORMULA_BASIS,
+  ConfigError, BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, ZONE_FORMULA_BASIS,
 } from '@haelan/core'
 import type { DailyPoint } from '@haelan/core'
 import type { Tool } from '../contract.ts'
-import { budgetFor, defineTool, summaryOf, DEFAULT_DAILY_POINTS, REDUCTION, SUMMARY } from '../contract.ts'
+import { budgetFor, defineTool, summaryOf, DEFAULT_DAILY_POINTS, PERIOD_POINT, PERIOD_SENTENCE, REDUCTION, SUMMARY } from '../contract.ts'
 
 /**
  * The `source` every daily tool takes, described once and shared, because all five accept exactly
@@ -88,14 +88,31 @@ function formulaCountOf(points: readonly DailyPoint[]): { formula: number, of: n
   return { formula: points.filter((point) => point.basis === ZONE_FORMULA_BASIS).length, of: points.length }
 }
 
+/** As the pages round it, but two digits for a small mean of whole numbers: 0.4 floors a day is not none. */
+function roundMean(metric: string, value: number): number {
+  return metricSpec(metric)?.precision === 0 && Math.abs(value) < 10 ? Number(value.toPrecision(2)) : roundMetricValue(metric, value)
+}
+
 export const querySeries = defineTool({
   name: 'query_series',
   title: 'One metric over time',
   description:
     'A daily metric over a date range, oldest first. A long range is downsampled to a few hundred '
     + 'points and `reduction` says so, so read `summary` for the true extremes. Report findings with '
-    + 'their coverage.'
-    + READING_SENTENCE,
+    + 'their coverage. For months or years ask `by` week (from Monday) or month: `periods` then '
+    + 'replaces `points`, each the mean of its days\' values (of daily highs for `max`); the last of '
+    + 'the smoothed line for weight and body composition; the last reading of what is measured now and '
+    + 'then, such as VO2 max; the number of naps. '
+    + PERIOD_SENTENCE
+    + READING_SENTENCE
+    + ' In a period `filledDays` and `formulaDays` count them.',
+  notes:
+    'Each period is the figure the app\'s own page gives for that week or month. A mean counts only '
+    + 'the days that page counts: not a barely observed day, nor a day whose food looks partly '
+    + 'logged. With `today`, a figure still adding up on that day, as steps and naps are, stops at the '
+    + 'day before, and so do heart rate, HRV, oxygen and VO2 max. The Sleep page does '
+    + 'count today\'s naps. `summary` is always over the days '
+    + 'themselves.',
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
@@ -103,8 +120,10 @@ export const querySeries = defineTool({
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     points: z.number().optional(),
     source: DAILY_SOURCE,
+    ...BY_ARGS,
   },
   outputSchema: {
+    periods: z.array(PERIOD_POINT),
     points: z.array(z.object({
       localDate: z.string(), value: z.number(),
       coverage: z.number().nullable(), source: z.string(),
@@ -116,6 +135,17 @@ export const querySeries = defineTool({
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
+    const { metric, agg, from, source, today } = args
+    if (args.by === 'week' || args.by === 'month') {
+      // A day without a workout has no row, so a mean over the days would read as missing data.
+      if (metric.startsWith('workout_')) throw new ConfigError(`'${metric}' has figures on training days only. For workouts per week or month use get_workouts with by.`)
+      const periods = q.seriesBy({ metric, agg, from, to: args.to, by: args.by, source, today })
+        .map((p) => ({ ...p, value: p.value === null ? null : roundMean(metric, p.value) }))
+      // Up to the last day the periods hold, so a day still running is not its lowest value.
+      const to = periods.at(-1)?.to
+      const days = to === undefined ? [] : q.series({ metric, agg, from, to, source }).points
+      return { periods, points: [], reduction: null, summary: summaryOf(days.map((p) => p.value)) }
+    }
     const result = q.series({
       metric: args.metric, agg: args.agg, from: args.from, to: args.to,
       points: budgetFor(args.points, DEFAULT_DAILY_POINTS), source: args.source,
@@ -124,6 +154,7 @@ export const querySeries = defineTool({
     // lttb keeps spikes, and a mean over the returned points overstates.
     const full = q.series({ metric: args.metric, agg: args.agg, from: args.from, to: args.to, source: args.source })
     return {
+      periods: [],
       points: result.points.map((p) => ({
         localDate: p.localDate, value: p.value, coverage: p.coverage, source: p.source,
         filled: p.filled, basis: p.basis,
@@ -260,6 +291,17 @@ export const getBaselines = defineTool({
   },
 })
 
+/** Shared by compare_periods and explain, so the two say it alike. */
+export const OTHER_DEVICE_SENTENCE =
+  'The two figures come mainly from different devices, which can make a difference or hide one.'
+
+export const COMPARED_DEVICE = z.enum(['different', 'unknown']).optional().describe(
+  '`different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean '
+  + 'that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. '
+  + 'One device is one row of the Sources page. `unknown`: the data does not say which device it was. '
+  + 'Absent when it is the same one, or when nothing was compared.',
+)
+
 const DATE_RANGE = z.object({ from: z.string(), to: z.string() })
 
 export const comparePeriods = defineTool({
@@ -321,6 +363,7 @@ export const comparePeriods = defineTool({
     previousFilledDays: FILLED_DAYS,
     currentFormulaDays: FORMULA_DAYS,
     previousFormulaDays: FORMULA_DAYS,
+    device: COMPARED_DEVICE,
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
@@ -329,6 +372,7 @@ export const comparePeriods = defineTool({
       today: args.today, against: againstOf(args),
     })
   },
+  remark: ({ device }) => (device === 'different' ? OTHER_DEVICE_SENTENCE : null),
 })
 
 export const trend = defineTool({

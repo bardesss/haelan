@@ -573,9 +573,9 @@ describe('spansFor', () => {
 })
 
 describe('runsThroughDay', () => {
-  it('is true for what adds up over a day, not for a night or a reading', () => {
-    for (const metric of ['steps', 'active_minutes_light', 'hydration', 'time_in_heart_rate_zone_peak_minutes', 'workout_count']) expect(runsThroughDay(metric), metric).toBe(true)
-    for (const metric of ['sleep_asleep_minutes', 'resting_heart_rate', 'weight', 'heart_rate', 'daily_vo2_max']) expect(runsThroughDay(metric), metric).toBe(false)
+  it('is true for what adds up over a day, naps too, not for a night or a reading', () => {
+    for (const metric of ['steps', 'active_minutes_light', 'hydration', 'time_in_heart_rate_zone_peak_minutes', 'workout_count', 'sleep_nap_count', 'sleep_nap_minutes']) expect(runsThroughDay(metric), metric).toBe(true)
+    for (const metric of ['sleep_asleep_minutes', 'sleep_deep_minutes', 'sleep_bedtime_minutes', 'resting_heart_rate', 'weight', 'heart_rate', 'daily_vo2_max']) expect(runsThroughDay(metric), metric).toBe(false)
   })
 })
 

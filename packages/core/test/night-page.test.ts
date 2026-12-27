@@ -5,6 +5,7 @@ import { daily, sources, sessions, sessionSegments } from '../src/db/schema/inde
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
+import { BASELINE_MIN_DAYS } from '../src/query/baseline.ts'
 import { morningSummaryOf, readNightPage } from '../src/query/nightPage.ts'
 import type { NightPageInput } from '../src/query/nightPage.ts'
 
@@ -398,6 +399,18 @@ describe('readNightPage', () => {
     expect(figure.value).toBeCloseTo(sd)
     expect(figure).toMatchObject({ metric: 'sleep_bedtime_variability', standing: 'above', judged: 'worse' })
     expect(figure.baseline!.thin).toBe(false)
+  })
+
+  it('bedtime variability is usual over nights only, not over the days without one', () => {
+    // Three days of the last 19 are without a night: 16 nights, of which the first three have no week behind them yet.
+    for (let i = 1; i <= 19; i += 1) {
+      if (i >= 6 && i <= 8) continue
+      seedDaily(shiftLocalDate(NIGHT, -i), 'sleep_bedtime_minutes', 'last', i % 2 === 0 ? -30 : -26)
+    }
+    seedNight(NIGHT, {})
+    seedDaily(NIGHT, 'sleep_bedtime_minutes', 'last', -28)
+    expect(BASELINE_MIN_DAYS).toBe(14)
+    expect(readNightPage(q(), input(NIGHT))!.figures.bedtimeVariability.baseline!.thin).toBe(true)
   })
 
   describe('the heart-rate dip', () => {

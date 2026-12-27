@@ -1,5 +1,6 @@
 import type { Tool } from './contract.ts'
 import { personTools } from './tools/person.ts'
+import { reviewTools } from './tools/review.ts'
 import { seriesTools } from './tools/series.ts'
 import { intradayTools } from './tools/intraday.ts'
 import { annotationTools } from './tools/annotations.ts'
@@ -16,6 +17,6 @@ import { highlightTools } from './tools/highlights.ts'
  * family file and one entry here, so this file stays readable as the surface grows.
  */
 export const CATALOGUE: Tool[] = [
-  ...personTools, ...seriesTools, ...intradayTools, ...annotationTools, ...workoutTools, ...sqlTools,
-  ...recoveryTools, ...hrvDeviationTools, ...bodyAgeTools, ...explainTools, ...highlightTools,
+  ...personTools, ...reviewTools, ...seriesTools, ...intradayTools, ...annotationTools, ...workoutTools,
+  ...sqlTools, ...recoveryTools, ...hrvDeviationTools, ...bodyAgeTools, ...explainTools, ...highlightTools,
 ]

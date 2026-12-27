@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { LOCAL_DATE, requireToolRange } from '../dates.ts'
+import { BY_ARGS, LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { recoveryIndexSeries, bandOf } from '@haelan/core/recovery-index'
 import type { RecoveryIndex } from '@haelan/core/recovery-index'
-import { readRecoveryInput } from '@haelan/core'
+import { bucketMeans, ConfigError, markOpen, readRecoveryInput } from '@haelan/core'
 import type { Tool } from '../contract.ts'
-import { defineTool } from '../contract.ts'
+import { defineTool, PERIOD_POINT } from '../contract.ts'
 
 const RECOVERY_INPUT_KEY = z.enum(['hrv', 'restingHeartRate', 'sleep', 'respiratoryRate'])
 
@@ -76,21 +76,24 @@ function dayOf(localDate: string, index: RecoveryIndex): z.infer<typeof RECOVERY
   }
 }
 
+/** From one day more, the answer is a point per week unless days are asked for. */
+const MAX_DAYS_BY_DEFAULT = 92
+
 export const recoveryIndexTool = defineTool({
   name: 'recovery_index',
   title: 'Recovery index',
   description:
-    'The recovery index per day over a date range, oldest first: HRV, resting heart rate, '
-    + 'respiratory rate and the past week\'s sleep, each against this person\'s own 60-day baseline. '
-    + 'The app\'s Recovery page narrowed to one source can disagree. `score` runs from 0 to 100, with '
-    + '50 at this person\'s own baseline. It is not a grade: read it with `band`, which is distance '
-    + 'from their own normal, never a readiness verdict. `enough: false` means the day could not be '
-    + 'scored (`missing` names the inputs absent, too thin, or without spread to judge against), not '
-    + 'a low score. `inputs[].points` need not add up to the distance between `score` and 50, so '
-    + 'never call them a total. `degraded` inputs were absent or could not be judged; '
-    + '`reducedWeight` ones were there on less evidence. `hrvFilled.filled` counts HRV readings '
-    + 'behind the scores that were an intraday average, not measured: say so when not zero. Report '
-    + 'it as association, never as advice, risk or a clinical claim.',
+    'The recovery index over a date range, oldest first: HRV, resting heart rate, respiratory rate '
+    + 'and the past week\'s sleep, each against this person\'s own 60-day baseline. `score` is 0 to '
+    + '100, 50 at that baseline: distance from their own normal, as `band` says, never a grade or a '
+    + 'readiness verdict. `enough: false` is a day that could not be scored (`missing` names the '
+    + 'inputs), not a low score. `inputs[].points` need not add up to `score` less 50. `degraded` '
+    + 'inputs were absent or could not be judged; `reducedWeight` ones were there on less evidence. '
+    + `Over ${MAX_DAYS_BY_DEFAULT} days it answers \`by\` week (from Monday) unless told otherwise: \`periods\`, each `
+    + 'the mean score, null under 70% of days scored. `partial: true` is not a whole week or month, '
+    + 'or may still be running. `hrvFilled.filled` counts HRV readings that were an '
+    + 'intraday average, not measured: say so when not zero. Report it as association, never as '
+    + 'advice, risk or a clinical claim.',
   notes:
     'The number is the one the app\'s Recovery page shows when it is left on its default, '
     + 'all-sources view: a page narrowed to one source computes over that source alone. Sleep is the '
@@ -102,9 +105,12 @@ export const recoveryIndexTool = defineTool({
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
+    ...BY_ARGS,
   },
   outputSchema: {
+    by: z.enum(['day', 'week', 'month']).describe('Which of `days` and `periods` is filled.'),
     days: z.array(RECOVERY_DAY),
+    periods: z.array(PERIOD_POINT).describe('The mean score of the scored days, which `days` counts.'),
     hrvFilled: z.object({
       filled: z.number(),
       of: z.number(),
@@ -116,9 +122,20 @@ export const recoveryIndexTool = defineTool({
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
-    const { input, hrvFilled } = readRecoveryInput(q, { from: args.from, to: args.to })
-    const byDate = recoveryIndexSeries(input, { from: args.from, to: args.to })
-    return { days: [...byDate.entries()].map(([localDate, index]) => dayOf(localDate, index)), hrvFilled }
+    const { from, today } = args
+    if (today !== undefined && from > today) throw new ConfigError(`the period starts after today: from '${from}', today '${today}'`)
+    // A morning's readings count on their own day, so today's score does, as on the Recovery page.
+    const span = { from, to: today !== undefined && today < args.to ? today : args.to }
+    const { input, hrvFilled } = readRecoveryInput(q, span)
+    const byDate = recoveryIndexSeries(input, span)
+    const by = args.by ?? (byDate.size > MAX_DAYS_BY_DEFAULT ? 'week' : 'day')
+    if (by === 'day') {
+      return { by, days: [...byDate.entries()].map(([localDate, index]) => dayOf(localDate, index)), periods: [], hrvFilled }
+    }
+    const scores = new Map([...byDate].flatMap(([date, index]) => (index.enough ? [[date, index.score] as const] : [])))
+    const periods = markOpen(q, bucketMeans(scores, span, by), today)
+      .map((p) => ({ ...p, value: p.value === null ? null : Math.round(p.value) }))
+    return { by, days: [], periods, hrvFilled }
   },
 })
 

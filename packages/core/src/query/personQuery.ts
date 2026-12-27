@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNotNull, lt, lte, max, min } from 'drizzle-orm'
+import { and, asc, countDistinct, eq, gt, gte, inArray, isNotNull, lt, lte, max, min } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { dayMetricNotExcluded, dayOverrideIdsOf, excludedDatesOf } from './dayExclusion.ts'
 import { readSourceActivity } from './sourceActivity.ts'
@@ -21,6 +21,8 @@ import { dayCounts } from './periodRead.ts'
 import type { Insight } from './insights.ts'
 import { insightOf, readComparison } from './periodCompare.ts'
 import type { CompareInput, MetricComparison, Spans } from './periodCompare.ts'
+import { readHealthReview } from './healthReview.ts'
+import type { HealthReview, HealthReviewInput } from './healthReview.ts'
 import { localDateOf, localMinuteOf, MAX_RANGE_DAYS, shiftLocalDate, widenedUtcWindow } from '../derive/localDay.ts'
 import { thin } from './downsample.ts'
 import type { Thinned } from './downsample.ts'
@@ -33,7 +35,7 @@ import { selectHourWinners } from '../derive/merge.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
 import { DEFAULT_LIST } from '../derive/priority.ts'
 import { deviceSourceId } from '../api/sourceGroups.ts'
-import { rowMembersOf } from '../store/groupDecisions.ts'
+import { readSourceRowKeys, rowMembersOf } from '../store/groupDecisions.ts'
 import { readExcludedNightSessions, readSleepNights } from './sleepNights.ts'
 import type { Night } from './sleepNights.ts'
 import { readSessions, readSession } from './sessions.ts'
@@ -59,6 +61,8 @@ import { recordMarksUpTo } from './recordMarks.ts'
 import { readWorthNoting } from './worthNoting.ts'
 import type { WorthNotingDay } from './worthNoting.ts'
 import type { RecordMarks } from './recordMarks.ts'
+import { readSeriesBy, readWorkoutTotals } from './periodBuckets.ts'
+import type { BucketPoint, SeriesByInput, WorkoutBucket, WorkoutTotalsInput } from './periodBuckets.ts'
 import type { Glance } from './glance.ts'
 import { readGlanceCalendar } from './glanceCalendar.ts'
 import type { GlanceCalendar } from './glanceCalendar.ts'
@@ -127,6 +131,8 @@ export interface DailyPoint {
    */
   basis: string | null
 }
+
+export interface MetricDays { firstDate: string, lastDate: string, days: number }
 
 export interface SeriesResult {
   points: DailyPoint[]
@@ -267,6 +273,53 @@ export class PersonQuery {
       y: (entry) => entry.point.value,
     })
     return { points: thinned.points.map((entry) => entry.point), reduction: thinned.reduction }
+  }
+
+  /** A metric as one figure per calendar week or month, each as the website's page gives it (periodBuckets.ts). */
+  seriesBy(input: SeriesByInput): BucketPoint[] {
+    requireMetricAndAgg(input.metric, input.agg)
+    requireSource(this.#db, this.#personId, input.source, DERIVED_SOURCES)
+    requireRunningRange(input)
+    return readSeriesBy(this, input)
+  }
+
+  /** The counted workouts per type, for each calendar week or month (periodBuckets.ts). */
+  workoutTotals(input: WorkoutTotalsInput): WorkoutBucket[] {
+    requireRunningRange(input)
+    return readWorkoutTotals(this, input)
+  }
+
+  /** The last day with a daily figure, or null without any. */
+  newestDay(): string | null {
+    return this.#db.select({ day: max(daily.localDate) }).from(daily)
+      .where(and(eq(daily.personId, this.#personId), isNotNull(daily.value))).get()?.day ?? null
+  }
+
+  /**
+   * The metrics `series` has an answer for without a source, each with its first and last day and how
+   * many days it has. A day counts once, however many aggregates or readers it has a row from.
+   */
+  metricDays(): Map<string, MetricDays> {
+    const rows = this.#db.select({
+      metric: daily.metric, firstDate: min(daily.localDate), lastDate: max(daily.localDate), days: countDistinct(daily.localDate),
+    }).from(daily).where(and(
+      eq(daily.personId, this.#personId),
+      inArray(daily.source, [MERGED_SOURCE, PROVIDER_SOURCE]),
+      isNotNull(daily.value),
+      dayMetricNotExcluded(),
+    )).groupBy(daily.metric).all()
+    const found = new Map(rows.map(({ metric, firstDate, lastDate, days }) => [metric, { firstDate: firstDate!, lastDate: lastDate!, days }]))
+    // The days another name stands in for are series()'s to pick, exclusions included.
+    for (const [metric, rolled] of Object.entries(DEVICE_ROLLED_EQUIVALENT)) {
+      const spans = [found.get(metric), found.get(rolled.metric)].filter((own) => own !== undefined)
+      if (spans.length === 0) continue
+      const { points } = this.series({
+        metric, agg: metricSpec(metric)!.aggs[0]!,
+        from: spans.map((own) => own.firstDate).sort()[0]!, to: spans.map((own) => own.lastDate).sort().at(-1)!,
+      })
+      if (points.length > 0) found.set(metric, { firstDate: points[0]!.localDate, lastDate: points.at(-1)!.localDate, days: points.length })
+    }
+    return found
   }
 
   /**
@@ -673,10 +726,11 @@ export class PersonQuery {
 
   /**
    * A period against an earlier one, by the rule core has for what counts as a change
-   * (periodCompare.ts). `spans` are the dates actually compared.
+   * (periodCompare.ts). `spans` are the dates actually compared. `rowKeys` are this person's
+   * `sourceRowKeys`, for a caller that compares many figures and reads them once.
    */
-  compare(input: CompareInput): MetricComparison & { spans: Spans } {
-    const { comparison, spans } = this.#comparisonOf(input)
+  compare(input: CompareInput, rowKeys?: ReadonlyMap<string, string>): MetricComparison & { spans: Spans } {
+    const { comparison, spans } = this.#comparisonOf(input, rowKeys)
     return { ...comparison, spans }
   }
 
@@ -685,11 +739,24 @@ export class PersonQuery {
     return insightOf(this.#comparisonOf(input), input.today)
   }
 
-  #comparisonOf(input: CompareInput): ReturnType<typeof readComparison> {
+  /**
+   * How someone is doing over a period: the main figures of the pages against an earlier period,
+   * sorted by what became of them (healthReview.ts).
+   */
+  healthReview(input: HealthReviewInput): HealthReview {
+    return readHealthReview(this, input)
+  }
+
+  /** Which row of the Sources page each source is in, so that one device counts as one. For core's own readers. */
+  sourceRowKeys(): Map<string, string> {
+    return readSourceRowKeys(this.#db, this.#personId)
+  }
+
+  #comparisonOf(input: CompareInput, rowKeys?: ReadonlyMap<string, string>): ReturnType<typeof readComparison> {
     requireMetricAndAgg(input.metric, input.agg)
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, DERIVED_SOURCES)
-    return readComparison(this, input)
+    return readComparison(this, input, rowKeys)
   }
 
   /**
@@ -1508,6 +1575,14 @@ function requireMetricAndAgg(metric: string, agg: string): void {
  */
 function requireMetric(metric: string): void {
   if (metricSpec(metric) === undefined) throw new ConfigError(`no metric named '${metric}'`)
+}
+
+/** A range read up to the person's own day, which may not lie before the range. */
+function requireRunningRange({ from, to, today }: { from: string, to: string, today?: string }): void {
+  requireRange(from, to)
+  if (today === undefined) return
+  requireDate('today', today)
+  if (from > today) throw new ConfigError(`the period starts after today: from '${from}', today '${today}'`)
 }
 
 /**

@@ -9,7 +9,7 @@ import type { PersonQuery } from './personQuery.ts'
 import type { WorkoutSession } from './sessions.ts'
 import { countsAsWorkout } from '../api/exerciseCategory.ts'
 import type { SessionRate } from '../api/exerciseCategory.ts'
-import { ACTIVE_MINUTE_METRICS, FIGURE_METRIC_ALIAS, judge, standingOf } from './glance.ts'
+import { ACTIVE_MINUTE_METRICS, judge, standingOf } from './glance.ts'
 import type { FigureDirection, GlanceStanding, Judged } from './glance.ts'
 import { usualOf } from './pageFigure.ts'
 import { daysIn, drawnByWeeks, earlierBlocks, minDate, periodBounds, PERIOD_RANGES } from './periodBounds.ts'
@@ -31,8 +31,8 @@ export interface WorkoutListRow {
 }
 /** A month's counted workouts (countedWorkout), for the list's month headers on 3 months and a year. */
 export interface WorkoutMonth { month: string, count: number, seconds: number }
-export interface TypeTotal {
-  type: string | null, count: number, seconds: number, distanceMeters: number | null
+export interface TypeCount { type: string | null, count: number, seconds: number, distanceMeters: number | null }
+export interface TypeTotal extends TypeCount {
   usualCount: PeriodUsual | null, standing: GlanceStanding | null
   /** More workouts of a type than usual is the better side (TYPE_COUNT_DIRECTION). */
   judged: Judged
@@ -86,7 +86,16 @@ export const HEART_RATE_ZONE_METRICS = [
   'time_in_heart_rate_zone_light_minutes', 'time_in_heart_rate_zone_moderate_minutes',
   'time_in_heart_rate_zone_vigorous_minutes', 'time_in_heart_rate_zone_peak_minutes',
 ] as const
-export const HARD_ZONE_METRIC = 'hard_zone_minutes'
+/** The three activity levels added up, for a week. */
+export const ACTIVE_MINUTES = {
+  metric: 'active_minutes',
+  unit: METRICS.active_minutes_light!.unit, precision: METRICS.active_minutes_light!.precision, direction: METRICS.active_minutes_light!.direction, per: 'week',
+} as const
+/** The two highest heart rate zones added up, a day. */
+export const HARD_ZONE_MINUTES = {
+  metric: 'hard_zone_minutes', parts: [HEART_RATE_ZONE_METRICS[2], HEART_RATE_ZONE_METRICS[3]],
+  unit: METRICS[HEART_RATE_ZONE_METRICS[2]]!.unit, precision: METRICS[HEART_RATE_ZONE_METRICS[2]]!.precision, direction: 'up',
+} as const
 export const MAX_HEART_RATE_METRIC = 'max_heart_rate'
 /** A type's count judged: more of it than usual reads as the better side. */
 export const TYPE_COUNT_DIRECTION: FigureDirection = 'up'
@@ -96,7 +105,7 @@ const VO2_EARLIER_DAYS = 90
 const VO2_TREND_STEP = 1
 
 /** The per-day sum of several series, on the days at least one of them has a value (activeMinutesFigure's sum). */
-function summed(parts: readonly ReadonlyMap<string, number>[]): Map<string, number> {
+export function summed(parts: readonly ReadonlyMap<string, number>[]): Map<string, number> {
   const sums = new Map<string, number>()
   for (const values of parts) for (const [date, v] of values) sums.set(date, (sums.get(date) ?? 0) + v)
   return sums
@@ -104,7 +113,7 @@ function summed(parts: readonly ReadonlyMap<string, number>[]): Map<string, numb
 
 const within = (date: string, span: DateSpan) => date >= span.from && date <= span.to
 
-function rowOf(w: WorkoutSession): WorkoutListRow {
+export function workoutListRow(w: WorkoutSession): WorkoutListRow {
   const summary = workoutSummary(w.attrs)
   const detail = workoutDetail(w.attrs)
   return {
@@ -144,7 +153,28 @@ export function workoutMonths(rows: readonly WorkoutListRow[]): WorkoutMonth[] {
  */
 export const FILLED_RANGES: ReadonlySet<PeriodRange> = new Set(PERIOD_RANGES.filter((range) => !drawnByWeeks(range)))
 
+/** The counted workouts of a span as recorded, one for each event however many sources have it. */
+export function countedWorkoutsIn(q: PersonQuery, span: DateSpan, source?: string): { localDate: string, sourceId: string, type: string | null }[] {
+  return q.sessions({ kind: 'exercise', ...span, sourceId: source })
+    .map((w) => ({ localDate: w.localDate, sourceId: w.sourceId, type: workoutSummary(w.attrs).exerciseType, excluded: w.excluded }))
+    .filter(countedWorkout)
+}
+
 const byType = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1)
+
+/** The counted workouts per type, the most frequent first. */
+export function typeTotals(rows: readonly WorkoutListRow[]): TypeCount[] {
+  const groups = new Map<string | null, WorkoutListRow[]>()
+  for (const w of rows) if (countedWorkout(w)) groups.set(w.type, [...(groups.get(w.type) ?? []), w])
+  return [...groups].map(([type, own]) => {
+    const distances = own.flatMap((w) => (w.distanceMeters === null ? [] : [w.distanceMeters]))
+    return {
+      type, count: own.length,
+      seconds: own.reduce((s, w) => s + (w.durationSeconds ?? 0), 0),
+      distanceMeters: distances.length === 0 ? null : distances.reduce((s, d) => s + d, 0),
+    }
+  }).sort((a, b) => b.count - a.count || byType(a.type, b.type))
+}
 
 /**
  * The usual count of each type, over the earlier blocks the person has daily data in. A block before
@@ -157,25 +187,17 @@ function typesOf(
   const { unit, blocks } = earlierBlocks(range, bounds)
   const observed = blocks.filter((b) => blockMean(steps, b, b.to).mean !== null)
   const window = windowOf(unit, blocks)
-  const groups = new Map<string | null, WorkoutListRow[]>()
-  for (const w of counted) groups.set(w.type, [...(groups.get(w.type) ?? []), w])
-  return [...groups].map(([type, rows]): TypeTotal => {
+  return typeTotals(counted).map((total): TypeTotal => {
     // Each block's count scaled to the period's length, the rate the figures compare per day: a year
     // is judged against the previous year's quarters, and a 31-day month against months of 28 to 31.
     const counts = observed.map((b) =>
-      earlierTypes.filter((w) => w.type === type && within(w.localDate, b)).length * daysIn(bounds) / daysIn(b))
+      earlierTypes.filter((w) => w.type === total.type && within(w.localDate, b)).length * daysIn(bounds) / daysIn(b))
     const usual = usualOf(counts, PERIOD_MIN_PERIODS[range])
     const usualCount = usual === null ? null : { ...usual, window, periods: counts.length }
-    const distances = rows.flatMap((w) => (w.distanceMeters === null ? [] : [w.distanceMeters]))
     // A running period's count so far is not judged against a whole period's usual.
-    const standing = standingOf(rows.length, usualCount, partial)
-    return {
-      type, count: rows.length,
-      seconds: rows.reduce((s, w) => s + (w.durationSeconds ?? 0), 0),
-      distanceMeters: distances.length === 0 ? null : distances.reduce((s, d) => s + d, 0),
-      usualCount, standing, judged: judge(standing, TYPE_COUNT_DIRECTION),
-    }
-  }).sort((a, b) => b.count - a.count || byType(a.type, b.type))
+    const standing = standingOf(total.count, usualCount, partial)
+    return { ...total, usualCount, standing, judged: judge(standing, TYPE_COUNT_DIRECTION) }
+  })
 }
 
 /** The VO2 max trend from the latest reading and the one about three months before it; the route recomputes it from the rounded pair. */
@@ -219,16 +241,11 @@ export function readActivityPeriod(q: PersonQuery, input: ActivityPeriodInput): 
   const steps = read('steps')
   const hero = steps.figure
   const levels = ACTIVE_MINUTE_METRICS.map(read)
-  const activeSpec = METRICS[FIGURE_METRIC_ALIAS.active_minutes!]!
-  const activeMinutes = sumFigure('active_minutes', {
-    unit: activeSpec.unit, precision: activeSpec.precision, direction: activeSpec.direction, per: 'week',
-  }, summed(levels.map((l) => l.series.values)))
+  const activeMinutes = sumFigure(ACTIVE_MINUTES.metric, ACTIVE_MINUTES, summed(levels.map((l) => l.series.values)))
   const zones = ZONE_METRICS.map(read)
   const zoneTotal = sumFigure('active_zone_minutes', { unit: 'minutes', precision: 0, direction: 'up' }, summed(zones.map((z) => z.series.values)))
   const [hrLight, hrModerate, hrVigorous, hrPeak] = HEART_RATE_ZONE_METRICS.map(read)
-  const hrSpec = METRICS[HEART_RATE_ZONE_METRICS[2]]!
-  const hard = sumFigure(HARD_ZONE_METRIC, { unit: hrSpec.unit, precision: hrSpec.precision, direction: 'up' },
-    summed([hrVigorous!.series.values, hrPeak!.series.values]))
+  const hard = sumFigure(HARD_ZONE_MINUTES.metric, HARD_ZONE_MINUTES, summed([hrVigorous!.series.values, hrPeak!.series.values]))
   // Each day's highest heart rate: neither side of it is better, so it is judged without a direction.
   const maxHr = readPeriodSeries(q, { ...base, metric: 'heart_rate', agg: 'max' })
   const maxHeartRate = valuesFigure({
@@ -244,13 +261,11 @@ export function readActivityPeriod(q: PersonQuery, input: ActivityPeriodInput): 
   // only on a range short enough to afford it (FILLED_RANGES).
   const recorded = q.sessions({ kind: 'exercise', from: bounds.from, to: listTo, sourceId: source })
   const byNewest = (a: WorkoutListRow, b: WorkoutListRow) => b.startMs - a.startMs
-  const counted = recorded.map(rowOf).filter(countedWorkout)
+  const counted = recorded.map(workoutListRow).filter(countedWorkout)
   const listed = FILLED_RANGES.has(range) ? q.fillWorkouts(recorded, { sourceId: source }) : recorded
-  const workouts = listed.map(rowOf).sort(byNewest)
+  const workouts = listed.map(workoutListRow).sort(byNewest)
   const { blocks } = earlierBlocks(range, bounds)
-  const earlierTypes = q.sessions({ kind: 'exercise', from: blocks[0]!.from, to: shiftLocalDate(bounds.from, -1), sourceId: source })
-    .map((w) => ({ localDate: w.localDate, type: workoutSummary(w.attrs).exerciseType, excluded: w.excluded }))
-    .filter(countedWorkout)
+  const earlierTypes = countedWorkoutsIn(q, { from: blocks[0]!.from, to: shiftLocalDate(bounds.from, -1) }, source)
 
   return {
     period,

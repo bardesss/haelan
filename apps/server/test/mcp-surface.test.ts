@@ -42,7 +42,7 @@ afterAll(async () => {
 
 describe('the tool list', () => {
   it('stays under the size limit', () => {
-    expect(Buffer.byteLength(JSON.stringify(tools))).toBeLessThanOrEqual(36_000)
+    expect(Buffer.byteLength(JSON.stringify(tools))).toBeLessThanOrEqual(40_000)
     for (const t of tools) {
       expect(t.description!.length, t.name).toBeLessThanOrEqual(t.name === 'explain' ? 1_800 : 1_000)
     }

@@ -11,7 +11,7 @@ import type { SleepSummary } from '../api/sleepSummary.ts'
 import { recoveryIndexFigure } from './recoveryIndexFigure.ts'
 import { summaryOf } from './nightPage.ts'
 import { minDate, periodBounds, weeksIn } from './periodBounds.ts'
-import type { PeriodRange } from './periodBounds.ts'
+import type { DateSpan, PeriodRange } from './periodBounds.ts'
 import { highOf } from './periodFigure.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader, PeriodHigh, PeriodStripPoint } from './periodFigure.ts'
 import { catalogueRead, orNull, periodChanges, periodHeader, readSpan, shown, valuesFigure } from './periodRead.ts'
@@ -63,6 +63,20 @@ export interface SleepPeriod {
 }
 
 const SIDE_MIN_NIGHTS = 2
+
+/** How far bedtimes lie apart within a week: less is steadier. */
+export const BEDTIME_VARIABILITY = { metric: 'sleep_bedtime_variability', unit: 'minutes', precision: 0, direction: 'down' } as const
+
+/**
+ * That spread for each day of `span` with a night of its own, over the week ending on it, so
+ * `bedtimes` start six days earlier. A day without a night would only repeat the nights before it.
+ */
+export function bedtimeVariability(bedtimes: ReadonlyMap<string, number>, span: DateSpan): Map<string, number> {
+  const nights = [...bedtimes].map(([localDate, value]) => ({ localDate, value }))
+  return new Map(sleepWeekSeries([], nights, span).consistency
+    .filter((day) => bedtimes.has(day.localDate))
+    .map((day) => [day.localDate, day.value]))
+}
 
 // Answers: the mean bedtime and wake time of the nights ending on the given mornings, null below two nights.
 function sideOf(nights: readonly { bed: number, wake: number }[]): ScheduleSide | null {
@@ -142,10 +156,8 @@ export function readSleepPeriod(q: PersonQuery, input: SleepPeriodInput): SleepP
   const awake = figure('sleep_awake_minutes', 'sum')
   const bedtime = bed.figure
 
-  const dayValues = (values: ReadonlyMap<string, number>) => [...values].map(([localDate, value]) => ({ localDate, value }))
-  const { consistency } = sleepWeekSeries(dayValues(asleep.series.values), dayValues(bed.series.values), { from: span.from, to: lastDay })
-  const variability = derived('sleep_bedtime_variability', { unit: 'minutes', precision: 0, direction: 'down' },
-    new Map(consistency.map((d) => [d.localDate, d.value])))
+  const variability = derived(BEDTIME_VARIABILITY.metric, BEDTIME_VARIABILITY,
+    bedtimeVariability(bed.series.values, { from: span.from, to: lastDay }))
 
   // The index is scored from merged rows, whatever source the page is narrowed to; its daily usual is its own usual band.
   const recovery = recoveryIndexFigure(q, { range, anchor, bounds, span, lastDay }).figure

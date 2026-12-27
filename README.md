@@ -72,9 +72,10 @@ A few people on one instance, each with their own account, their own sources and
 admin invites them. In the app nobody sees another person's health data, the admin included; whoever
 runs the machine can open the database.
 
-### Twenty typed tools for an AI agent
+### Twenty-one typed tools for an AI agent
 
-An agent you choose can read one person's data over [MCP](TOOLS.md), and cannot write. It connects
+An agent you choose can read one person's data over [MCP](TOOLS.md), and cannot write. Ask it how
+your health is doing over any period, or start from one of four ready-made questions. It connects
 with a token you create under **Settings -> AI access**, which expires after 30, 90 or 365 days.
 Whatever the agent reads goes to the company that runs its model.
 
@@ -144,7 +145,7 @@ builds a Debian container without Docker. Run it on the Proxmox VE host:
 
 <!-- x-release-please-start-version -->
 ```
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/bardesss/haelan/v2.34.0/proxmox/ct/haelan.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/bardesss/haelan/v2.35.0/proxmox/ct/haelan.sh)"
 ```
 <!-- x-release-please-end -->
 

@@ -3,7 +3,7 @@ import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 import {
-  ALICE_FINGERPRINTS, BART_TEXT_FINGERPRINTS, BART_NUMBER_FINGERPRINTS, EXTRA_INPUTS, TOOL_INPUTS,
+  ALICE_FINGERPRINTS, BART_LAST_STEPS, BART_TEXT_FINGERPRINTS, BART_NUMBER_FINGERPRINTS, EXTRA_INPUTS, TOOL_INPUTS,
   seedToolData, numberLeak,
 } from './mcp-fixtures.ts'
 
@@ -73,13 +73,21 @@ describe('every tool over POST /mcp, bound by a token, proved against a second p
     })
   }
 
-  for (const [name, args, answer] of EXTRA_INPUTS) {
+  for (const [name, args, answer, seed] of EXTRA_INPUTS) {
     it(`${name} never answers with another person's data, asked ${JSON.stringify(args)}`, async () => {
+      seed?.(h.app.haelan.instance.db)
       await expectNothingOfBart(name, args)
       const { result } = (await call(name, args)).json() as { result: { structuredContent: unknown } }
       expect(result.structuredContent).toMatchObject(answer)
     })
   }
+
+  // Two people with the same metrics differ only in their dates.
+  it('list_metrics gives the days of this person alone', async () => {
+    const json = (await call('list_metrics', {})).body
+    expect(json).toContain('2026-08-08')
+    expect(json).not.toContain(BART_LAST_STEPS)
+  })
 
   // The suite's own floor. Without this, a route that resolved to nobody would answer thirteen
   // empty results, contain none of bart's fingerprints, and pass - which is the one way this file

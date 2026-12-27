@@ -41,6 +41,11 @@ export interface Tool<I extends z.ZodRawShape = z.ZodRawShape, O extends z.ZodRa
   // adapter awaits, so a synchronous tool costs one already-resolved microtask and nothing else.
   run(q: PersonQuery, args: z.infer<z.ZodObject<I>>):
     z.infer<z.ZodObject<O>> | Promise<z.infer<z.ZodObject<O>>>
+  /**
+   * What an agent has to be told in words about this answer, after the summary sentence; null for
+   * nothing. Only a sentence from this repository's own source: never a string out of the answer.
+   */
+  remark?(answer: z.infer<z.ZodObject<O>>): string | null
 }
 
 /**
@@ -81,6 +86,27 @@ export const SUMMARY = z.object({
   n: z.number(), min: z.number().nullable(), max: z.number().nullable(),
   mean: z.number().nullable(), median: z.number().nullable(),
   first: z.number().nullable(), last: z.number().nullable(),
+})
+
+/** The dates of one week or month, and whether they are all of it. */
+export const PERIOD_SPAN = {
+  from: z.string(), to: z.string(),
+  partial: z.boolean().describe('The dates are not the whole week or month: the range cuts it off, it is still running, or without `today` it reaches the newest day with data.'),
+}
+
+/** What an agent has to know to read a `periods` point, for each tool that means days into one. */
+export const PERIOD_SENTENCE =
+  'A mean is null under 70% of the days: not enough data, never zero. `partial: true` is not a whole '
+  + 'week or month, or may still be running.'
+
+/** A figure per week or month, the shape of core's BucketPoint. */
+export const PERIOD_POINT = z.object({
+  ...PERIOD_SPAN,
+  value: z.number().nullable().describe('Null when too few of its days have a value for a mean: under 70%.'),
+  days: z.number().describe('Its days with a value that counts, out of `of`.'),
+  of: z.number(),
+  filledDays: z.number().optional().describe('How many of `days` were an intraday average. Absent for none.'),
+  formulaDays: z.number().optional().describe('How many of `days` were estimated from age and resting heart rate. Absent for none.'),
 })
 
 export const UNTRUSTED = z.object({ untrustedText: z.string().nullable(), truncated: z.boolean() })

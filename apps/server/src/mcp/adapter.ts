@@ -27,6 +27,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { HaelanError } from '@haelan/core'
 import type { PersonQuery } from '@haelan/core'
 import { CATALOGUE } from './catalogue.ts'
+import { registerPrompts } from './prompts.ts'
 import { INSTRUCTIONS } from './instructions.ts'
 import { openSchemaOf } from './openSchema.ts'
 
@@ -243,8 +244,10 @@ function register(
       // row's `at_ms` still comes from the injected clock at the route.
       const started = performance.now()
       let structuredContent: Record<string, unknown>
+      let remark: string | null
       try {
         structuredContent = await tool.run(query, args) as Record<string, unknown>
+        remark = tool.remark?.(structuredContent) ?? null
       } catch (error) {
         // Reported before it is rethrown. A refused call is the half of the log that matters most
         // - the SDK turns this throw into a tool result with `isError` set, which an agent reads
@@ -267,9 +270,10 @@ function register(
         tool: tool.name, rowCount: countRows(tool.outputSchema, structuredContent),
         durationMs: Math.round(performance.now() - started), outcome: 'ok',
       })
+      const summary = summarise(tool.name, tool.outputSchema, structuredContent)
       return {
         content: [
-          { type: 'text', text: summarise(tool.name, tool.outputSchema, structuredContent) },
+          { type: 'text', text: remark === null ? summary : `${summary} ${remark}` },
           // The same answer again, serialised. MCP 2025-06-18's Structured Content section asks a
           // tool returning `structuredContent` to also return the JSON as a text block, for
           // clients written before that field existed - and a client reading only `content`
@@ -298,5 +302,6 @@ function register(
 export function buildMcpServer(query: PersonQuery, observe?: McpCallObserver): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const tool of CATALOGUE) register(server, tool, query, observe)
+  registerPrompts(server)
   return server
 }
