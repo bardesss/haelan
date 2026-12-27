@@ -59,7 +59,7 @@ export const healthReviewTool = defineTool({
     + 'where this tool gives whole grams; the breathing rate here is the one during sleep where the rate '
     + 'over the day has too few days; and a figure here gets more decimals where rounding would '
     + 'misstate a small difference. A refused `workouts_per_week` still gives the plain number of '
-    + 'workouts, or null for a period with no day that counts. Days after `today` are left out, and so is `today` itself for '
+    + 'workouts, or null for a period without steps or a workout on any day that is over. Days after `today` are left out, and so is `today` itself for '
     + 'steps, active minutes, hard minutes and workouts. A figure nobody measured in either period is '
     + 'in no list.',
   inputSchema: {
@@ -85,7 +85,7 @@ export const healthReviewTool = defineTool({
       ),
       days: NOW_AND_BEFORE,
       workouts: z.tuple([z.number().nullable(), z.number().nullable()]).optional().describe(
-        'The plain number of workouts in each period, when a rate a week cannot be given. Null for a period with no day that counts, '
+        'The plain number of workouts in each period, when a rate a week cannot be given. Null for a period with neither steps nor a workout on any day before `today`, '
         + 'as before the first reading or on today alone: that is not zero workouts.',
       ),
     })).describe('Read in at least one of the periods, and not enough to compare.'),
