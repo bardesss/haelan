@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
+import { inArray } from 'drizzle-orm'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, sources, sessions, sessionSegments } from '../src/db/schema/index.ts'
@@ -278,6 +279,17 @@ describe('readSleepPeriod', () => {
     // of sqrt(6000/7) minutes on every day, so the period's value is that spread too.
     expect(page.schedule.variability!.daily[0]!.value).toBeCloseTo(Math.sqrt(6000 / 7), 9)
     expect(page.schedule.variability!.value).toBeCloseTo(Math.sqrt(6000 / 7), 9)
+  })
+
+  it('gives a day without a night no bedtime variability, though its week has nights enough', () => {
+    seedNights()
+    const without = ['2026-08-11', '2026-08-12', '2026-08-13', '2026-08-20']
+    test.db.delete(daily).where(inArray(daily.localDate, without)).run()
+    const month = readSleepPeriod(q(), input({ range: 'month', anchor: '2026-08-15' })).schedule.variability!
+    expect(month.days).toBe(27)
+    expect(month.daily.filter((p) => p.value === null).map((p) => p.from)).toEqual(without)
+    // The days after them still look back over the nights there are.
+    expect(month.daily.find((p) => p.from === '2026-08-14')!.value).not.toBeNull()
   })
 
   it('reads the provider summary figures from the main sleep, and names the night by its source', () => {

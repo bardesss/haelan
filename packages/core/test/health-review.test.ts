@@ -456,7 +456,12 @@ describe('healthReview', () => {
       expect(everyMetric(review(...PERIOD))).toEqual([])
     })
 
-    it('goes by the device of the last night of each week', () => {
+    it('is refused for a period without a night, right after nights enough for its weeks', () => {
+      nights(() => 30, { to: '2026-05-31' })
+      expect(gap(review('2026-06-01', '2026-06-04'), 'sleep_bedtime_variability')).toMatchObject({ reason: 'thin-days', days: [0, 4] })
+    })
+
+    it('goes by the device of the night itself, not of the week before it', () => {
       nights(() => 30, { mix: (d) => (d < MAY ? 'other' : 'watch') })
       // Most weeks ending on 1 to 7 June begin on the old device.
       expect(figure(review('2026-06-01', '2026-06-07'), 'sleep_bedtime_variability').device).toBe('different')

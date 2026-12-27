@@ -7,7 +7,8 @@ import { activeMinutesFigure, contextFor, dailyFigure, readRecovery } from './gl
 import type { GlanceContext, GlanceNav, GlanceRecovery, GlanceStanding } from './glance.ts'
 import { baselineWindow, BASELINE_MIN_DAYS } from './baseline.ts'
 import { oneNightPerDate } from '../api/nights.ts'
-import { recoveryWindowStart, sleepWeekSeries } from '../api/recoveryIndex.ts'
+import { recoveryWindowStart } from '../api/recoveryIndex.ts'
+import { BEDTIME_VARIABILITY, bedtimeVariability } from './sleepPeriod.ts'
 import { isMainSleep, sleepSummary } from '../api/sleepSummary.ts'
 import type { SleepSummary } from '../api/sleepSummary.ts'
 import { balanceOf, balanceZeroLine } from '../api/sleepBalance.ts'
@@ -142,14 +143,14 @@ function heartRateDip(
 }
 
 // Answers: how much bedtime moved over the week ending on this night, against the same statistic on earlier nights.
-function bedtimeVariability(q: PersonQuery, localDate: string, window: { from: string }): PageFigure {
-  const read = (metric: string, agg: string) => q.series({ metric, agg, from: recoveryWindowStart(window.from), to: localDate })
-    .points.map((p) => ({ localDate: p.localDate, value: p.value }))
-  const { consistency } = sleepWeekSeries(read('sleep_asleep_minutes', 'sum'), read('sleep_bedtime_minutes', 'last'), { from: window.from, to: localDate })
+function bedtimeVariabilityFigure(q: PersonQuery, localDate: string, window: { from: string }): PageFigure {
+  const { points } = q.series({ metric: 'sleep_bedtime_minutes', agg: 'last', from: recoveryWindowStart(window.from), to: localDate })
+  const { metric, ...o } = BEDTIME_VARIABILITY
+  const byDate = bedtimeVariability(new Map(points.map((p) => [p.localDate, p.value])), { from: window.from, to: localDate })
   return figureFromValues({
-    metric: 'sleep_bedtime_variability', unit: 'minutes', precision: 0, direction: 'down', minN: BASELINE_MIN_DAYS,
-    value: consistency.find((d) => d.localDate === localDate)?.value ?? null,
-    history: consistency.filter((d) => d.localDate < localDate).map((d) => d.value),
+    metric, ...o, minN: BASELINE_MIN_DAYS,
+    value: byDate.get(localDate) ?? null,
+    history: [...byDate].flatMap(([date, value]) => (date < localDate ? [value] : [])),
   })
 }
 
@@ -230,7 +231,7 @@ export function readNightPage(q: PersonQuery, input: NightPageInput): NightPage 
       napCount: figure('sleep_nap_count', 'count'),
       napMinutes: figure('sleep_nap_minutes', 'sum'),
       ...summaryFigures(q, night, history, window),
-      bedtimeVariability: bedtimeVariability(q, localDate, window),
+      bedtimeVariability: bedtimeVariabilityFigure(q, localDate, window),
     },
     stagePercent: { deep: shareOf(deep.value, asleep.value), light: shareOf(light.value, asleep.value), rem: shareOf(rem.value, asleep.value) },
     balance: {
