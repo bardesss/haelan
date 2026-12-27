@@ -95,19 +95,35 @@ describe('seedArchive', () => {
     expect(bodies(1)).not.toEqual(bodies(2))
   })
 
-  // A daily random walk with a slow downward trend reached 0 bpm in a long enough demo.
-  it('keeps the resting heart rate possible over a long span', () => {
-    const bpm: number[] = []
+  const restingHrOver = (days: number, endMs: number): { bpm: number[], bodies: string[] } => {
+    const bodies: string[] = []
     const archive = {
       put: ({ dataType, body }: { dataType: string, body: string }) => {
-        if (dataType !== 'daily-resting-heart-rate') return
-        for (const point of JSON.parse(body).dataPoints) bpm.push(Number(point.dailyRestingHeartRate.beatsPerMinute))
+        if (dataType === 'daily-resting-heart-rate') bodies.push(body)
       },
     }
-    seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days: 800, endMs: END })
+    seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days, endMs })
+    const bpm = bodies.flatMap((b) => JSON.parse(b).dataPoints)
+      .map((point) => Number(point.dailyRestingHeartRate.beatsPerMinute))
+    return { bpm, bodies }
+  }
+
+  // A daily random walk with a slow downward trend reached 0 bpm in a long enough demo. The walk is
+  // held to 75; a bad day adds 4 to 10 on top of it for that day alone, hence 85.
+  it('keeps the resting heart rate possible over a long span', () => {
+    const { bpm } = restingHrOver(800, END)
     expect(bpm.length).toBe(800)
-    expect(Math.min(...bpm)).toBeGreaterThanOrEqual(50)
-    expect(Math.max(...bpm)).toBeLessThanOrEqual(75)
+    expect(Math.min(...bpm)).toBeGreaterThanOrEqual(45)
+    expect(Math.max(...bpm)).toBeLessThanOrEqual(85)
+  }, 30_000)
+
+  // The README pictures and the live demo are drawn from 371 days (capture-demo.mjs), whose lowest
+  // value is the floor itself. The hash is of the payloads from before there were bounds.
+  it("leaves the public demo's resting heart rate as it was without bounds", () => {
+    const { bpm, bodies } = restingHrOver(371, localMidnightMs('2026-09-07'))
+    expect(Math.min(...bpm)).toBe(45)
+    expect(createHash('sha256').update(bodies.join('\n')).digest('hex'))
+      .toBe('da4d307bd6280a58d11f74542654a50c65d42c897d1be2c8dd302198fcdb421d')
   }, 30_000)
 
   it('covers every derived table once the app rebuilds from it', () => {
