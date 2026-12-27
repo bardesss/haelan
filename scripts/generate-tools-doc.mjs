@@ -11,6 +11,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CATALOGUE } from '../apps/server/src/mcp/catalogue.ts'
 import { DEFAULT_DAILY_POINTS, DEFAULT_INTRADAY_POINTS, MAX_POINTS } from '../apps/server/src/mcp/contract.ts'
+import { PROMPTS } from '../apps/server/src/mcp/prompts.ts'
 import { SQL_DEADLINE_MS, SQL_ROW_CAP } from '../apps/server/src/mcp/runSql.ts'
 
 /**
@@ -79,6 +80,9 @@ function renderShape(shape) {
   for (const [name, schema] of entries) renderField(name, schema, 0, lines)
   return lines
 }
+
+/** What the text of a question with a period is shown with. */
+const EXAMPLE_PERIOD = { from: '2026-01-01', to: '2026-06-30' }
 
 /**
  * The whole file, as a string. Exported so the drift test can call it directly rather than
@@ -195,6 +199,17 @@ export function render() {
       + 'on the other end of the conversation. Self-hosting the store does not self-host the model: '
       + 'haelan keeps the database on your own disk, but the moment an agent calls one of these '
       + 'tools, the answer it reads leaves the house for wherever that model runs.',
+    '',
+    `## Ready-made questions (${PROMPTS.length})`,
+    '',
+    'A client that supports MCP prompts offers these by name. Each is one message, the same for '
+      + 'everyone, that says which tools to call and how to answer. Its only arguments are dates and '
+      + 'a fixed choice, so nobody\'s own text can end up in one. They are not in the tool list and '
+      + 'asking for one is not recorded; the tools it leads to are.',
+    ...PROMPTS.flatMap(({ name, title, description, argsSchema, text }) => [
+      '', `### ${name}`, '', `**${title}**`, '', description, '', '**Input**', '', ...renderShape(argsSchema ?? {}), '',
+      `> ${text(argsSchema === undefined ? {} : EXAMPLE_PERIOD)}`,
+    ]),
     '',
     `## Tools (${CATALOGUE.length})`,
   ]

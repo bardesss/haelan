@@ -74,7 +74,8 @@ runs the machine can open the database.
 
 ### Twenty-one typed tools for an AI agent
 
-An agent you choose can read one person's data over [MCP](TOOLS.md), and cannot write. It connects
+An agent you choose can read one person's data over [MCP](TOOLS.md), and cannot write. Ask it how
+your health is doing over any period, or start from one of four ready-made questions. It connects
 with a token you create under **Settings -> AI access**, which expires after 30, 90 or 365 days.
 Whatever the agent reads goes to the company that runs its model.
 
