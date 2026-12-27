@@ -1,0 +1,16 @@
+{
+  "records_newest": "records.newest.label",
+  "records_new": "records.new",
+  "records_history": "records.chart.steps",
+  "records_none": "records.empty.title",
+  "records_metric_steps": "records.metric.steps",
+  "records_distance_1k": "activity.workout.page.efforts.1k",
+  "records_distance_mile": "activity.workout.page.efforts.mile",
+  "records_distance_5k": "activity.workout.page.efforts.5k",
+  "records_distance_10k": "activity.workout.page.efforts.10k",
+  "records_distance_half": "activity.workout.page.efforts.half",
+  "records_distance_marathon": "activity.workout.page.efforts.marathon",
+  "records_distance_20k": "activity.workout.page.efforts.20k",
+  "records_distance_40k": "activity.workout.page.efforts.40k",
+  "records_distance_100k": "activity.workout.page.efforts.100k"
+}

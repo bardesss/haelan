@@ -113,7 +113,15 @@ jobs:
   # The move out of the old encrypted storage, on a real Android Keystore and over files the old
   # library itself wrote: neither exists on the JVM the unit tests run on. A job of its own, so the
   # build and its review APK do not wait for an emulator. It is set up like the job above.
+  #
+  # In three parts, each on an emulator of its own, since all tests on one take half an hour. Android's
+  # test runner puts every test in one part, by its name, so a test stays in its part when others are
+  # added. A fourth part needs only another number here.
   emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -160,13 +168,18 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Tests on an emulator
-        run: ./gradlew emulatorDebugAndroidTest --console=plain -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+        run: >-
+          ./gradlew emulatorDebugAndroidTest --console=plain
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          -Pandroid.testInstrumentationRunnerArguments.numShards=${{ strategy.job-total }}
+          -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ strategy.job-index }}
 
-      # Gradle does not say which tests ran, and a green job that ran none would look the same.
+      # Gradle does not say which tests ran, and a green job that ran none would look the same. It
+      # fails without any. With their class, since tests of two pages can have the same name.
       - name: The tests that ran
         run: |
-          results=$(find app/build/outputs/androidTest-results -name 'TEST-*.xml')
-          grep -hoE '<testcase name="[^"]+"' $results
+          find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec cat {} + > tests.xml
+          grep -oE '<testcase name="[^"]+" classname="[^"]+" time="[^"]+"' tests.xml
 
       # Gradle's log names no failed test and no reason, only a report that stays on the runner.
       - name: The tests that failed
@@ -181,7 +194,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: haelan-android-pictures
+          name: haelan-android-pictures-${{ matrix.part }}
           path: apps/android/app/build/outputs/managed_device_android_test_additional_output/**/*.png
           if-no-files-found: warn
           retention-days: 14
