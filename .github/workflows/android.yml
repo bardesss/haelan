@@ -23,11 +23,13 @@ on:
     paths:
       - 'apps/android/**'
       - 'packages/tokens/**'
+      - 'scripts/check-android-update.mjs'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'apps/android/**'
       - 'packages/tokens/**'
+      - 'scripts/check-android-update.mjs'
       - '.github/workflows/android.yml'
 
 concurrency:
@@ -237,8 +239,9 @@ jobs:
           retention-days: 14
 
   # The published app updated to the shrunk one, by touch alone. The emulator tests make the app keep
-  # what they call; here nothing does, so what R8 took too much of shows. From the last version with
-  # the old encrypted storage, and from the last one that was not shrunk.
+  # what they call, and here nothing does. It covers less: signing in, the stored session and day, the
+  # start of the background sync and the dashboard. From the last version with the old encrypted
+  # storage, and from the last one that was not shrunk.
   update:
     needs: build
     strategy:

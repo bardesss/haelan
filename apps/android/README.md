@@ -59,8 +59,9 @@ release only. `./gradlew assembleShrunk` builds the release with the debug key; 
   from the tests, and what `app/proguard-rules-tests.pro` adds.
 - `scripts/check-android-update.mjs` updates a published version to this build by touch alone, so
   there the app keeps nothing for a test. CI runs it too.
-- Each release carries `haelan-<version>-mapping.txt.gz`. Android Studio's `retrace` turns the names
-  in a crash report back with it: `retrace mapping.txt crash.txt`.
+- No test reads from Health Connect, which the emulators do not have. Only a phone shows that.
+- Each release carries `haelan-<version>-mapping.txt.gz`. Unpacked, it turns the names in a crash
+  report back with `retrace` from the SDK's command-line tools: `retrace mapping.txt crash.txt`.
 
 ## Signing a release
 

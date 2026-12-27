@@ -1,6 +1,6 @@
 // Installs an older release of the Android app on a running emulator, signs in as somebody would,
 // updates to a newer APK and checks that the sign-in, the planned background sync and the stored
-// day are still there.
+// day are still there. Then it signs in once more, in the newer app on an empty phone.
 //
 // The emulator tests cannot show this: they need the app to keep what they call, so they run on a
 // build with more in it than a release has. This one only touches the screen, so the newer APK can
@@ -142,7 +142,14 @@ async function check() {
   await until('the day in the newer app', night)
   await until('a question with the session of the older app', () => asked.some((path) => path.includes('/glance')))
   console.log('the newer app is signed in')
-  if (/FATAL EXCEPTION/.test(log())) throw new Error('the newer app crashed')
+
+  adb('uninstall', APP)
+  adb('install', newApk)
+  open()
+  await signIn()
+  await until('the day after signing in to the newer app', night)
+  console.log('signing in to the newer app works')
+  if (new RegExp(`AndroidRuntime: Process: ${APP},`).test(log())) throw new Error('the newer app crashed')
 }
 
 await new Promise((done) => server.listen(PORT, '127.0.0.1', done))

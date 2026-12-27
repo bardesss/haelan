@@ -178,7 +178,8 @@ android {
         compose = true
     }
 
-    // The emulator CI runs src/androidTest on: ./gradlew emulatorDebugAndroidTest. Gradle fetches
+    // The emulator CI runs src/androidTest on: ./gradlew emulatorDebugAndroidTest, or on the
+    // shrunk build with emulatorShrunkAndroidTest and the property above. Gradle fetches
     // and starts it itself, so there is no emulator to set up by hand. "aosp" and not "aosp-atd",
     // Google's lighter image for tests: that one draws nothing to the screen, so it has no pictures.
     testOptions {
