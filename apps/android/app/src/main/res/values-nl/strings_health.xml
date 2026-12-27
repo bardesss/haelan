@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Health. The website's own words, held to it by shared-words/health.json. A {{name}} is filled by Strings.fill. -->
+    <string name="health_average">Gemiddeld {{value}} per dag</string>
+    <string name="health_average_judged">Gemiddeld {{value}} per dag, {{verdict}}</string>
+    <string name="health_thin_usual">nog te weinig geschiedenis voor een gebruikelijke waarde</string>
+    <string name="health_too_few_days">nog te weinig dagen voor een oordeel</string>
+    <string name="health_resting_heart_rate">Rusthartslag</string>
+    <string name="health_hrv">HRV</string>
+    <string name="health_skin_temperature">Huidtemperatuur</string>
+    <string name="health_breathing_asleep">Ademhaling in slaap</string>
+    <string name="health_glucose">Bloedglucose</string>
+    <string name="health_body_temperature">Lichaams­temperatuur</string>
+    <string name="health_result_normal_sinus_rhythm">Normaal sinusritme</string>
+    <string name="health_result_atrial_fibrillation">Atriumfibrilleren</string>
+    <string name="health_result_inconclusive">Niet eenduidig</string>
+    <string name="health_result_inconclusive_high_heart_rate">Niet eenduidig: hoge hartslag</string>
+    <string name="health_result_inconclusive_low_heart_rate">Niet eenduidig: lage hartslag</string>
+    <string name="health_result_unreadable">Onleesbaar</string>
+    <string name="health_result_not_analyzed">Niet geanalyseerd</string>
+    <string name="health_result_result_classification_unspecified">Geen uitslag opgegeven</string>
+    <string name="health_result_not_recognised">Uitslag niet herkend</string>
+    <string name="health_not_assessed">Dit is wat je apparaat heeft vastgelegd. {{name}} beoordeelt het niet.</string>
+    <string name="health_nothing_period">Geen gezondheidsmetingen in deze periode</string>
+
+    <!-- The app's own: a row has room for less than the website says. -->
+    <string name="health_outside">Buiten je gebruikelijke bereik</string>
+    <string name="health_of">van {{of}}</string>
+    <string name="health_per_day">per dag</string>
+    <string name="health_oxygen">Zuurstof</string>
+    <string name="health_breathing">Ademhaling</string>
+    <string name="health_ecg">ECG</string>
+    <string name="health_rhythm">Onregelmatig ritme</string>
+    <string name="health_alert">Melding</string>
+    <string name="health_nothing_today">Vandaag nog geen gezondheidsmetingen</string>
+    <string name="health_nothing_day">Geen gezondheidsmetingen op {{date}}</string>
+</resources>

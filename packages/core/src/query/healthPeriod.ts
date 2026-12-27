@@ -11,7 +11,7 @@ import { figureDirection, judge } from './glance.ts'
 import type { GlanceStanding, Judged } from './glance.ts'
 import type { PeriodChange, PeriodFigure, PeriodHeader } from './periodFigure.ts'
 import { breathingRead, catalogueRead, periodChanges, periodHeader, readPoints, readSpan, shown, valuesFigure } from './periodRead.ts'
-import { mostOutside, vitalReadingOn, VITALS_MIN_JUDGED, vitalsDaysOf, vitalsSummaryOf } from './vitalsCount.ts'
+import { mostOutside, skinDeviationOf, vitalReadingOn, VITALS_MIN_JUDGED, vitalsDaysOf, vitalsSummaryOf } from './vitalsCount.ts'
 import type { VitalSeries, VitalsDay, VitalsHigh, VitalsSummary } from './vitalsCount.ts'
 
 export interface HealthPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
@@ -40,6 +40,8 @@ export interface HealthPeriod {
   yearEarlier: PeriodChange
   /** Resting heart rate, HRV, breathing rate, SpO2, skin temperature, those with days. */
   vitals: PeriodFigure[]
+  /** The average skin temperature against the middle of its usual; null without a verdict on it. */
+  skinTemperatureDeviation: number | null
   /** Every counted day, oldest first. */
   days: HealthPeriodDay[]
   other: OtherReading[]
@@ -97,6 +99,7 @@ export function readHealthPeriod(q: PersonQuery, input: HealthPeriodInput): Heal
     high: mostOutside(hero, days),
     ...periodChanges(values, range, anchor, bounds, hero.value, lastDay),
     vitals,
+    skinTemperatureDeviation: skinDeviationOf(vitals),
     days,
     other: (['blood_glucose', 'core_body_temperature'] as const).flatMap((metric) => otherReading(q, metric, { from: bounds.from, to: lastDay }, source)),
     events: q.healthEvents({ from: bounds.from, to: lastDay, source }),

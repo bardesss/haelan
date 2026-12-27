@@ -79,7 +79,8 @@ fun MoreScreen(ui: MoreUi, words: MoreWords, onOpen: (AppRoute) -> Unit, onSignO
     val page = ui.page
     val tiles = listOfNotNull(
         Tile(AppRoute.BodyAge, R.drawable.ic_page_body_age, R.string.more_body_age, page?.let(words::bodyAge)),
-        Tile(AppRoute.Health, R.drawable.ic_page_health, R.string.more_health, page?.let(words::health), words.day(page?.healthDay, ui.today)),
+        // The figure can be of an earlier day, and then that is the day it opens.
+        Tile(page?.healthDay?.takeIf { it != ui.today }?.let(AppRoute::HealthDay) ?: AppRoute.Health, R.drawable.ic_page_health, R.string.more_health, page?.let(words::health), words.day(page?.healthDay, ui.today)),
         Tile(AppRoute.Weight, R.drawable.ic_page_weight, R.string.more_weight, page?.let(words::weight), words.day(page?.weightDay, ui.today)),
         Tile(AppRoute.Nutrition, R.drawable.ic_page_nutrition, R.string.more_nutrition, page?.let(words::nutrition), words.day(page?.kcalDay, ui.today))
             .takeIf { page?.hasNutrition != false },

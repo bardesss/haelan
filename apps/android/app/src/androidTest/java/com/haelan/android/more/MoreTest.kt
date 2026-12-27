@@ -67,6 +67,15 @@ class MoreTest : ReadTexts() {
     }
 
     @Test
+    fun aHealthCountOfAnEarlierDayOpensThatDay() {
+        show("en") { More(page.copy(healthDay = "2026-09-05")) }
+        val tile = await("Health") { nodes().firstOrNull { it.isClickable && "Health" in it.texts() } }
+        assertEquals(listOf("Health", "2 of 5", "Sat, Sep 5"), tile.texts())
+        tile.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+        assertEquals(AppRoute.HealthDay("2026-09-05"), await("that day") { opened.firstOrNull() })
+    }
+
+    @Test
     fun withoutNutritionTheTileIsLeftOut() {
         show("en") { More(page.copy(hasNutrition = false, kcal = null)) }
         await("Records") { find("Records") }

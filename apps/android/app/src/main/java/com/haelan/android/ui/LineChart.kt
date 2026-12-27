@@ -73,7 +73,7 @@ fun LineChart(data: ChartData, selected: Int?, height: Dp, modifier: Modifier = 
                 pick(change.position.x)
             }
         }
-    val reading = selected?.let { points.getOrNull(it) }?.let { point -> point.value?.let { "${words.date(point)}, ${words.figure(data, it)}" } }
+    val reading = selected?.let { points.getOrNull(it) }?.let { point -> words.figure(data, point)?.let { "${words.date(point)}, $it" } }
 
     Canvas(
         modifier.fillMaxWidth().height(height).then(gestures).clearAndSetSemantics {

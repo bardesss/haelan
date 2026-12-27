@@ -110,7 +110,7 @@ internal fun standing(json: JSONObject): GlanceStanding? = when (json.word("stan
     else -> null
 }
 
-private fun judged(json: JSONObject): GlanceJudgement? = when (json.word("judged")) {
+internal fun judged(json: JSONObject): GlanceJudgement? = when (json.word("judged")) {
     "better" -> GlanceJudgement.BETTER
     "worse" -> GlanceJudgement.WORSE
     else -> null

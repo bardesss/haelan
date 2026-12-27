@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { balanceOf, balanceWeeks, carriedByOf, countsOf, drawnByWeeks, highOf, judge, lowOf, mostOutside, nightMonths, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
+import { balanceOf, balanceWeeks, carriedByOf, countsOf, drawnByWeeks, highOf, isRolling, judge, lowOf, mostOutside, nightMonths, skinDeviationOf, standingOf, standingOfChange, TYPE_COUNT_DIRECTION, vitalsSummaryOf, vo2TrendOf, workoutMonths } from '@haelan/core'
 import type {
   ActivityDay, ActivityPeriod, BodyFigure, HealthDay, HealthEvent, HealthPeriod, PeriodChange, PeriodFigure, PeriodRange, PeriodStripPoint, RecoveryPeriod, SleepPeriod,
   WeightPeriod,
@@ -256,6 +256,7 @@ export function roundHealthPeriod(p: HealthPeriod): HealthPeriod {
     previous: roundChange(p.previous, hero),
     yearEarlier: roundChange(p.yearEarlier, hero),
     vitals,
+    skinTemperatureDeviation: skinDeviationOf(vitals),
     other: p.other.map((o) => ({ ...o, latest: { ...o.latest, value: roundMetricValue(o.metric, o.latest.value) } })),
     events: p.events.map(roundEvent),
   }
@@ -417,12 +418,18 @@ const BREATHING = ['respiratory_rate', 'sleep_respiratory_rate']
 /**
  * trimForWire for the Health overview. Where the breathing row sends somebody's first days in place of
  * its weeks, those days go along in `days`, since a day can count the other breathing rate than its
- * row's (`days[].breathing`).
+ * row's (`days[].breathing`). A day's count is said out of how many (`days[].of`), so every counted
+ * day goes along where no week of the count has a value and it is drawn by its days, and otherwise,
+ * on a rolling range, the day that stands alone among the weeks: twelve months are 52 weeks and a day.
  */
 export function trimHealth(payload: HealthPeriod, range: PeriodRange): HealthPeriod {
   const out = trimForWire(payload, range)
   if (!drawnByWeeks(range)) return out
-  const sent = new Set(out.vitals.filter((f) => BREATHING.includes(f.metric)).flatMap((f) => f.daily.map((day) => day.from)))
+  if (!payload.hero.weekly?.some((week) => week.value !== null)) return { ...out, days: payload.days }
+  const sent = new Set([
+    ...out.vitals.filter((f) => BREATHING.includes(f.metric)).flatMap((f) => f.daily),
+    ...(isRolling(range) ? payload.hero.weekly.filter((week) => week.from === week.to) : []),
+  ].map((point) => point.from))
   return { ...out, days: payload.days.filter((day) => sent.has(day.localDate)) }
 }
 

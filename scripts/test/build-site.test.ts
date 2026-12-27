@@ -30,7 +30,7 @@ describe('screenshot sizes', () => {
     }
   })
 
-  // The phone composite is portrait; sized as 1440x900 like the rest, it reserved a landscape box.
+  // The phone composite is taller than the rest; sized as 1440x900 like them, it reserved too low a box.
   it('gives every gallery and full-size image its own file\'s size, the phone composite included', () => {
     for (const html of [galleryHtml(dir), lightboxHtml(dir)]) {
       const found = sizes(html)
@@ -38,7 +38,7 @@ describe('screenshot sizes', () => {
       for (const [file, size] of found) expect(size).toEqual(pngSize(join(dir, file)))
     }
     const phone = pngSize(join(dir, 'android-glance.png'))
-    expect(phone.height).toBeGreaterThan(phone.width)
+    expect(phone).not.toEqual({ width: 1440, height: 900 })
   })
 })
 

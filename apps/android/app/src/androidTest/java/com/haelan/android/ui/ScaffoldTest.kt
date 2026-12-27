@@ -111,7 +111,7 @@ class ScaffoldTest : DrawnScreen() {
         page()
         await("the page") { find("Asleep") }
         val screen = instrumentation.targetContext.resources.displayMetrics
-        shell("input swipe ${screen.widthPixels / 2} ${screen.heightPixels * 2 / 5} ${screen.widthPixels / 2} ${screen.heightPixels * 9 / 10} 500")
+        swipe(screen.widthPixels / 2 to screen.heightPixels * 2 / 5, screen.widthPixels / 2 to screen.heightPixels * 9 / 10, 500)
         await("the question") { (refreshed == 1).takeIf { it } }
         await("the heart") { loading() }
         state = here
@@ -149,7 +149,7 @@ class ScaffoldTest : DrawnScreen() {
         shell("input tap ${at.left + 2} ${at.centerY()}")
         await("the first night") { find("Sat, Aug 8") }
         val screen = instrumentation.targetContext.resources.displayMetrics
-        shell("input swipe ${screen.widthPixels / 2} ${screen.heightPixels * 9 / 10} ${screen.widthPixels / 2} ${screen.heightPixels / 2} 400")
+        swipe(screen.widthPixels / 2 to screen.heightPixels * 9 / 10, screen.widthPixels / 2 to screen.heightPixels / 2, 400)
         assertTrue(await("a way there") { button("Open this night") }.performAction(AccessibilityAction.ACTION_CLICK.id))
         await("the night") { opened.takeIf { it.isNotEmpty() } }
         assertEquals(listOf(day(29)), opened)

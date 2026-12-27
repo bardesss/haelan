@@ -269,7 +269,7 @@ class PartsTest : DrawnScreen() {
     /** A finger over [node], from one share of its width to another. */
     private fun drag(node: AccessibilityNodeInfo, from: Float, to: Float) {
         val at = node.bounds()
-        shell("input swipe ${(at.left + at.width() * from).toInt()} ${at.centerY()} ${(at.left + at.width() * to).toInt()} ${at.centerY()} 400")
+        swipe((at.left + at.width() * from).toInt() to at.centerY(), (at.left + at.width() * to).toInt() to at.centerY(), 400)
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
     }
 
