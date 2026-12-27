@@ -438,6 +438,86 @@ describe('compare_periods, filled days', () => {
   })
 })
 
+describe('compare_periods, what differs and against which period', () => {
+  interface Compared {
+    outcome: string, basis: string, size: number | null, suppressed: boolean, current: number | null, previous: number | null
+    currentDays: number, periodDays: number
+    currentRange: { from: string, to: string }, previousRange: { from: string, to: string }
+  }
+  const compare = (args: Record<string, unknown>): Compared =>
+    tool('compare_periods').run(q(), { metric: 'steps', agg: 'sum', ...args }) as unknown as Compared
+
+  /** Steps on day 0 to 199 of dateOf, swinging by the week, with `extra` on the last `lastDays` of them. */
+  function seedSwinging(lastDays: number, extra: number): void {
+    test.db.transaction(() => {
+      for (let i = 0; i < 200; i += 1) {
+        seedDaily({ localDate: dateOf(i), value: 8000 + 1500 * Math.sin(i * 0.37) + (i >= 200 - lastDays ? extra : 0), coverage: 0.9 })
+      }
+    })
+  }
+
+  it('answers weight on its smoothed line, with a change and no size', () => {
+    for (let i = 0; i < 60; i += 1) {
+      seedDaily({ localDate: dateOf(i), metric: 'weight', agg: 'last', value: 80_000 - (i > 30 ? 100 * (i - 30) : 0) + (i % 2 === 0 ? 150 : -150) })
+    }
+    expect(compare({ metric: 'weight', agg: 'last', from: dateOf(30), to: dateOf(59) }))
+      .toMatchObject({ outcome: 'changed', basis: 'trend-line', size: null, suppressed: false, currentDays: 30 })
+  })
+
+  it('calls a large difference over six days unclear, and does not refuse it', () => {
+    seedSwinging(6, 1200)
+    const answer = compare({ from: dateOf(194), to: dateOf(199) })
+    expect(answer).toMatchObject({ outcome: 'unclear', suppressed: false })
+    expect(Math.abs(answer.size!)).toBeGreaterThan(0.5)
+  })
+
+  it('compares with the same dates a year earlier, or with a period of its own', () => {
+    const asked = { from: '2026-08-05', to: '2026-08-08' }
+    expect(compare({ ...asked, against: 'year_earlier' }).previousRange).toEqual({ from: '2025-08-05', to: '2025-08-08' })
+    expect(compare({ ...asked, against: 'before' })).toEqual(compare(asked))
+    expect(compare({ ...asked, againstFrom: '2026-07-01', againstTo: '2026-07-20' }).previousRange)
+      .toEqual({ from: '2026-07-01', to: '2026-07-20' })
+  })
+
+  it('leaves out a day still running when it is told today, and counts it when it is not', () => {
+    for (let day = 1; day <= 14; day += 1) {
+      seedDaily({ localDate: `2026-08-${String(day).padStart(2, '0')}`, value: day === 14 ? 100 : 8000, coverage: 0.9 })
+    }
+    const asked = { from: '2026-08-08', to: '2026-08-14' }
+    expect(compare(asked)).toMatchObject({ currentDays: 7, periodDays: 7 })
+    expect(compare({ ...asked, today: '2026-08-14' })).toMatchObject({
+      current: 8000, currentDays: 6, periodDays: 6, currentRange: { from: '2026-08-08', to: '2026-08-13' },
+    })
+  })
+
+  it.each([
+    ['one end only', { againstFrom: '2026-07-01' }, 'againstFrom and againstTo go together'],
+    ['the other end only', { againstTo: '2026-07-01' }, 'againstFrom and againstTo go together'],
+    ['both ways at once', { against: 'before', againstFrom: '2026-07-01', againstTo: '2026-07-02' }, 'give against, or a period of your own, not both'],
+    ['both ways, half given', { against: 'before', againstFrom: '2026-07-01' }, 'give against, or a period of your own, not both'],
+    ['an inverted period', { againstFrom: '2026-07-03', againstTo: '2026-07-02' }, "againstFrom '2026-07-03' is after againstTo '2026-07-02'"],
+    ['a period too long', { againstFrom: '2010-01-01', againstTo: '2026-07-02' }, 'more than the 3660 day maximum'],
+    ['a period too far back', { againstFrom: '0001-01-01', againstTo: '0001-01-31' }, 'may start at most 7320 days'],
+    ['an overlap', { againstFrom: '2026-08-01', againstTo: '2026-08-05' }, 'has to end before this one starts'],
+  ])('refuses %s', (_, args, message) => {
+    const run = () => compare({ from: '2026-08-05', to: '2026-08-08', ...args })
+    expect(run).toThrow(ConfigError)
+    expect(run).toThrow(message)
+  })
+
+  // An agent sees the description and not the output fields' own texts, so what each outcome may be
+  // read as has to be in here.
+  it('says in its description what an agent has to know to read the answer', () => {
+    const { description } = tool('compare_periods')
+    for (const word of [
+      '`improved`', '`worsened`', '`changed`', '`same`', '`unclear`', '`not_enough`', 'never "no change"', 'never a cause',
+      '`against: year_earlier`', '`againstFrom`', '`againstTo`', '`today`', 'coverage',
+      'A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change.',
+    ]) expect(description).toContain(word)
+    expect(description).not.toContain('equal-length')
+  })
+})
+
 describe('trend, filledDays', () => {
   it('counts how many of the days behind the trend were filled in, out of how many', () => {
     seedDaily({ localDate: '2026-08-01', metric: 'hrv', agg: 'mean', value: 40 })

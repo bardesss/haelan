@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LOCAL_DATE, requireToolRange } from '../dates.ts'
+import { AGAINST_ARGS, againstOf, LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { metricSpec } from '@haelan/core/metrics'
 import type { MetricSpec } from '@haelan/core/metrics'
 import {
@@ -276,23 +276,39 @@ export const getBaselines = defineTool({
   },
 })
 
-const DATE_RANGE = z.object({ from: z.string(), to: z.string() }).nullable()
+const DATE_RANGE = z.object({ from: z.string(), to: z.string() })
 
 export const comparePeriods = defineTool({
   name: 'compare_periods',
   title: 'Compare two periods',
   description:
-    'A date range\'s mean against the equal-length period just before it. Answers nulls and '
-    + '`suppressed: true` with a `reason` when either period has too few days or too little '
-    + 'coverage: read that as "not enough data", never as "no change". Report a finding with `delta` '
-    + 'and both coverage fields, and as association, never a cause.'
+    'Whether a metric differs from an earlier period: the one right before it, the same dates a '
+    + 'year earlier (`against: year_earlier`), or your own (`againstFrom`, `againstTo`). `outcome`: '
+    + '`improved`, `worsened` or `changed` (neither way is better) is beyond ordinary swings, or for '
+    + 'VO2 max a point or more; `same` does not stand out; `unclear` may be real or chance; '
+    + '`not_enough` lacks data. The last three are never "no change". A slow swing over weeks, as '
+    + 'resting heart rate, HRV and skin temperature can have, may still show as a change. Without '
+    + '`today`, a day still running counts in full. `current` and `previous` are means, or by `basis` '
+    + 'the smoothed line (weight, body composition) or last reading (VO2 max). Report `delta` with '
+    + 'the days and coverage of both; an association, never a cause.'
     + BLENDED_DAYS_SENTENCE,
+  notes:
+    'A period of whole calendar months is set against as many months before it, any other against as '
+    + 'many days. A daily figure counts as changed when the two means differ by at least 0.3 of the '
+    + 'person\'s own day-to-day spread and by more than its weeks ordinarily swing. `unclear` is a '
+    + 'difference of that size not shown to be more than those swings, or one with too few weeks to '
+    + 'know them. Weight, body fat and what else a scale adds are compared on the Weight page\'s line, '
+    + 'by its rule; VO2 max on the last reading of each period, from one point on. Days after `today` '
+    + 'are left out, and so is `today` itself for a figure that adds up over the day, as steps do; '
+    + '`currentRange` and `previousRange` are what was compared.',
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     source: DAILY_SOURCE,
+    ...AGAINST_ARGS,
+    today: LOCAL_DATE.optional(),
   },
   outputSchema: {
     current: z.number().nullable(),
@@ -325,16 +341,17 @@ export const comparePeriods = defineTool({
     requireToolRange(args.from, args.to)
     const insight = q.comparePeriods({
       metric: args.metric, agg: args.agg, from: args.from, to: args.to, source: args.source,
+      today: args.today, against: againstOf(args),
     })
     // comparePeriods() always fills currentRange/previousRange in from the arithmetic it already
     // did, even when suppressed, so both windows are reopened straight off the response rather
     // than redoing "the period before this one" math a second time - the same reasoning
     // apps/server/src/routes/v1/series.ts's /insights route already applies.
     const currentWindow = q.series({
-      metric: args.metric, agg: args.agg, from: insight.currentRange!.from, to: insight.currentRange!.to, source: args.source,
+      metric: args.metric, agg: args.agg, from: insight.currentRange.from, to: insight.currentRange.to, source: args.source,
     })
     const previousWindow = q.series({
-      metric: args.metric, agg: args.agg, from: insight.previousRange!.from, to: insight.previousRange!.to, source: args.source,
+      metric: args.metric, agg: args.agg, from: insight.previousRange.from, to: insight.previousRange.to, source: args.source,
     })
     return {
       ...insight,

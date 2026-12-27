@@ -5,7 +5,13 @@ import { explainTool } from '../src/mcp/tools/explain.ts'
 import { comparePeriods } from '../src/mcp/tools/series.ts'
 
 interface ComparisonEvidence {
+  from: string
+  to: string
+  current: number | null
   delta: number | null
+  basis: string
+  outcome: string
+  size: number | null
   reason: string | null
   currentFilledDays: { filled: number, of: number }
   spread: { spread: number, thin: boolean } | null
@@ -36,15 +42,24 @@ describe('explain, kind comparison', () => {
   }
 
   /**
-   * Steps for the 60 days before FROM on the fixtures' sine (8000, give or take 1500, so the spread
-   * is real), then `previous` for each day of the week before FROM and `current` for each of FROM to TO.
+   * Steps for the 190 days before FROM on the fixtures' sine (8000, give or take 1500, so there are
+   * weeks to know the swings from), then `previous` for each day of the week before FROM and
+   * `current` for each of FROM to TO. `jitter` moves both weeks' days without moving their means.
    */
-  function seedSteps(o: { previous: number, current: number, currentDays?: number, currentCoverage?: number, history?: boolean, previousJitter?: number }): void {
-    if (o.history !== false) {
-      for (let i = 0; i < 53; i += 1) daily(shiftLocalDate(FROM, -60 + i), 'steps', 'sum', 8000 + 1500 * Math.sin(i * 0.37))
-    }
-    for (let i = 0; i < 7; i += 1) daily(shiftLocalDate(FROM, -7 + i), 'steps', 'sum', o.previous + (o.previousJitter ?? 0) * (i % 2 === 0 ? 1 : -1))
-    for (let i = 0; i < (o.currentDays ?? 7); i += 1) daily(shiftLocalDate(FROM, i), 'steps', 'sum', o.current, o.currentCoverage ?? 0.9)
+  function seedSteps(o: { previous: number, current: number, currentDays?: number, currentCoverage?: number, history?: boolean, jitter?: number }): void {
+    const jitter = (i: number): number => (o.jitter ?? 200) * [1, -1, 1, -1, 1, -1, 0][i]!
+    test.db.transaction(() => {
+      if (o.history !== false) {
+        for (let i = 0; i < 183; i += 1) daily(shiftLocalDate(FROM, -190 + i), 'steps', 'sum', 8000 + 1500 * Math.sin(i * 0.37))
+      }
+      for (let i = 0; i < 7; i += 1) daily(shiftLocalDate(FROM, -7 + i), 'steps', 'sum', o.previous + jitter(i))
+      for (let i = 0; i < (o.currentDays ?? 7); i += 1) daily(shiftLocalDate(FROM, i), 'steps', 'sum', o.current + jitter(i), o.currentCoverage ?? 0.9)
+    })
+  }
+
+  /** Weigh-ins on every second day, falling by `drop` grams a day from FROM on. */
+  function seedWeight(drop: number, from = -60): void {
+    for (let i = from; i < 7; i += 2) daily(shiftLocalDate(FROM, i), 'weight', 'last', 80_000 + (i % 4 === 0 ? 100 : -100) - Math.max(0, i) * drop, null)
   }
 
   function explain(args: Record<string, unknown> = {}): Answer {
@@ -69,8 +84,8 @@ describe('explain, kind comparison', () => {
     expect(answer.evidence.delta).toBeNull()
     expect(answer.evidence.spread).toBeNull()
     expect(answer.finding).toBe(
-      'Not enough data to compare 2026-08-11 to 2026-08-17 against 2026-08-04 to 2026-08-10: 3 and 7 of their 7 days '
-      + 'carry a reading, short of the seven in ten a period needs. This is not a finding of no change.',
+      'Not enough data to compare 2026-08-11 to 2026-08-17 against 2026-08-04 to 2026-08-10: 3 of the 7 days and 7 of the 7 '
+      + 'have a usable reading, and each period needs seven in ten. This is not a finding of no change.',
     )
   })
 
@@ -81,14 +96,32 @@ describe('explain, kind comparison', () => {
     expect(answer.finding).toContain('This is not a finding of no change.')
   })
 
-  it('stops at spreadUnknown when there is no usual spread to judge the difference by', () => {
-    // A week of history only, varying, so the spread is real but thin: the thinness alone stops it.
-    seedSteps({ previous: 8000, current: 20000, history: false, previousJitter: 200 })
-    const answer = explain()
+  it('counts each period by its own length, and leaves the running day out of the count', () => {
+    seedSteps({ previous: 8000, current: 20000, currentDays: 3 })
+    expect(explain({ againstFrom: '2026-07-01', againstTo: '2026-07-31' }).finding).toContain('3 of the 7 days and 31 of the 31 have a usable reading')
+    expect(explain({ today: '2026-08-16' }).finding).toContain('2026-08-11 to 2026-08-15 against 2026-08-05 to 2026-08-10: 3 of the 5 days and 6 of the 6')
+    expect(explain({ from: '2026-08-13', to: '2026-08-13', today: '2026-08-13' }).finding).toBe(
+      'Not enough data to compare: 2026-08-13 is still running, so it is left out and no day remains. This is not a finding of no change.',
+    )
+  })
+
+  it('stops at thinDays with too few readings of a now-and-then figure', () => {
+    seedWeight(0, 0)
+    const answer = explain({ metric: 'weight' })
+    expect(answer.stoppedAt).toBe('thinDays')
+    expect(answer.evidence).toMatchObject({ reason: 'few-readings', outcome: 'not_enough' })
+    expect(answer.finding).toBe(
+      'Not enough data to compare 2026-08-11 to 2026-08-17 against 2026-08-04 to 2026-08-10: too few readings, 4 and 0. '
+      + 'This is not a finding of no change.',
+    )
+  })
+
+  it('stops at spreadUnknown when two single days are all there is', () => {
+    seedSteps({ previous: 8000, current: 20000 })
+    const answer = explain({ to: FROM })
     expect(answer.stoppedAt).toBe('spreadUnknown')
-    expect(answer.evidence.spread?.thin).toBe(true)
-    expect(answer.evidence.spread?.spread).toBeGreaterThan(0)
-    expect(answer.finding).toMatch(/a difference of 1\d{4}\. There is no usual day-to-day spread thick enough to set it against/)
+    expect(answer.evidence).toMatchObject({ outcome: 'unclear', size: null })
+    expect(answer.finding).toMatch(/a difference of 1\d{4}\. The days in the two periods say too little about how this figure normally varies .* not a finding of no change\.$/)
   })
 
   // Sixty identical days of a value with no exact binary form leave a spread of ~1e-11 rather than
@@ -104,19 +137,99 @@ describe('explain, kind comparison', () => {
     expect(answer.walked).toEqual(['thinDays', 'thinCoverage', 'spreadUnknown'])
   })
 
-  it('reads a difference inside the day-to-day spread as alike', () => {
-    seedSteps({ previous: 8000, current: 8100 })
+  it('stops at withinSpread for a difference that does not stand out, without calling it no change', () => {
+    seedSteps({ previous: 8000, current: 8010 })
     const answer = explain()
     expect(answer.stoppedAt).toBe('withinSpread')
-    expect(answer.finding).toMatch(/^steps averaged 8100 from 2026-08-11 to 2026-08-17, against 8000 from 2026-08-04 to 2026-08-10: a difference of 100, inside this person's usual day-to-day spread of \d+, so the two periods read alike\.$/)
+    expect(answer.evidence.outcome).toBe('same')
+    expect(answer.finding).toBe(
+      'steps averaged 8010 from 2026-08-11 to 2026-08-17, against 8000 from 2026-08-04 to 2026-08-10: a difference of 10, '
+      + 'which does not stand out. That is not proof that nothing changed.',
+    )
   })
 
-  it('reads a difference past the day-to-day spread as moved', () => {
-    seedSteps({ previous: 8000, current: 12000 })
+  it('stops at withinSpread for a flat figure that stayed where it was, though it has no size', () => {
+    seedSteps({ previous: 8000, current: 8000, jitter: 0 })
+    const answer = explain()
+    expect(answer.stoppedAt).toBe('withinSpread')
+    expect(answer.evidence).toMatchObject({ outcome: 'same', size: null })
+  })
+
+  it.each([
+    ['inside the ordinary swings', true],
+    ['with too few weeks to know the swings', false],
+  ])('stops at withinSpread for an unclear difference %s, and says what it is not', (_, history) => {
+    seedSteps({ previous: 8000, current: 8900, history, jitter: 1000 })
+    const answer = explain()
+    expect(answer.stoppedAt).toBe('withinSpread')
+    expect(answer.evidence.outcome).toBe('unclear')
+    expect(answer.finding).toMatch(/: a difference of 900\. That has not been shown to be more than ordinary swings, so it may be chance; it is not a finding of no change\.$/)
+    expect(answer.finding).not.toMatch(/alike|the same/)
+  })
+
+  it('stops at moved for a change, says which way is better, and what may still explain it', () => {
+    seedSteps({ previous: 8000, current: 14000 })
     const answer = explain()
     expect(answer.stoppedAt).toBe('moved')
     expect(answer.walked).toEqual(['thinDays', 'thinCoverage', 'spreadUnknown', 'withinSpread', 'moved'])
-    expect(answer.finding).toContain('higher by 4000, more than this person\'s usual day-to-day spread of')
+    expect(answer.evidence.outcome).toBe('improved')
+    expect(answer.finding).toContain(': higher by 6000, more than this figure\'s ordinary swings. haelan counts higher as the better way for it.')
+    expect(answer.finding).toContain('A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change.')
+  })
+
+  // A whole beat is the precision of a heart rate, and a change can be under one.
+  it('shows a change that both figures would round away', () => {
+    test.db.transaction(() => {
+      for (let i = -190; i < 7; i += 1) {
+        const later = i >= -60 + 7 ? 0.4 : 0
+        daily(shiftLocalDate(FROM, i), 'resting_heart_rate', 'last', 56.2 - later + (i % 2 === 0 ? 0.3 : -0.3), null)
+      }
+    })
+    const answer = explain({ metric: 'resting_heart_rate', from: shiftLocalDate(FROM, -53) })
+    expect(answer.stoppedAt).toBe('moved')
+    expect(answer.finding).toContain('averaged 55.8 bpm')
+    expect(answer.finding).toContain('against 56.2 bpm')
+    expect(answer.finding).toContain('lower by 0.4 bpm')
+  })
+
+  it('does not turn a small difference into a whole unit by rounding, and gives a share in points', () => {
+    for (let i = -7; i < 7; i += 1) {
+      const wobble = i % 2 === 0 ? 2 : -2
+      daily(shiftLocalDate(FROM, i), 'resting_heart_rate', 'last', (i < 0 ? 56.4 : 56.7) + wobble * (i === -7 || i === 6 ? 0 : 1), null)
+      daily(shiftLocalDate(FROM, i), 'sleep_efficiency', 'last', (i < 0 ? 90 : 92) + wobble, null)
+    }
+    expect(explain({ metric: 'resting_heart_rate' }).finding).toContain('averaged 56.7 bpm from 2026-08-11 to 2026-08-17, against 56.4 bpm')
+    expect(explain({ metric: 'sleep_efficiency' }).finding).toMatch(/a difference of [\d.]+ percentage points/)
+  })
+
+  it('speaks of weight as a smoothed line, never better or worse and never as days that vary', () => {
+    seedWeight(500)
+    const answer = explain({ metric: 'weight' })
+    expect(answer.stoppedAt).toBe('moved')
+    expect(answer.evidence).toMatchObject({ outcome: 'changed', basis: 'trend-line', size: null })
+    expect(answer.finding).toMatch(/^The smoothed line of weight stood at 7\d{4}\.\d grams at the end of 2026-08-11 to 2026-08-17, against 7\d{4}\.\d grams at the end of 2026-08-04 to 2026-08-10: lower by \d+\.\d grams, more than/)
+    expect(answer.finding).toContain('haelan counts neither way as better.')
+    expect(answer.finding).not.toMatch(/averaged|spread|worse|slow swing/)
+  })
+
+  it('says from which day weight is counted when a long gap broke its line', () => {
+    for (const [i, value] of [[-42, 82_000], [-41, 82_100], [-3, 80_000], [0, 79_900], [3, 79_800], [6, 79_700]] as const) {
+      daily(shiftLocalDate(FROM, i), 'weight', 'last', value, null)
+    }
+    const answer = explain({ metric: 'weight', from: shiftLocalDate(FROM, -25) })
+    expect(answer.finding).toContain('against 80000.0 grams on 2026-08-08, where the line starts again after a long gap')
+    expect(answer.finding).not.toContain('averaged')
+  })
+
+  it('compares VO2 max by the last reading of each period', () => {
+    daily('2026-08-06', 'daily_vo2_max', 'last', 42.1, null)
+    daily('2026-08-13', 'daily_vo2_max', 'last', 43.4, null)
+    const answer = explain({ metric: 'daily_vo2_max' })
+    expect(answer.evidence.basis).toBe('latest-reading')
+    expect(answer.finding).toContain('The last reading of daily_vo2_max in 2026-08-11 to 2026-08-17 was 43.4')
+    expect(answer.finding).toContain('higher by 1.3')
+    expect(answer.finding).toContain('It was not weighed against ordinary swings.')
+    expect(answer.finding).not.toMatch(/averaged|spread|more than/)
   })
 
   it('states filled days whichever link answers', () => {
@@ -129,11 +242,11 @@ describe('explain, kind comparison', () => {
     }
     const answer = explain({ metric: 'daily_hrv' })
     expect(answer.evidence.currentFilledDays).toEqual({ filled: 3, of: 7 })
-    expect(answer.finding).toContain('3 of the 7 days in 2026-08-11 to 2026-08-17 and 0 of the 7 before it were filled from an intraday average, not measured.')
+    expect(answer.finding).toContain('Of the days read, 3 of 7 in 2026-08-11 to 2026-08-17 and 0 of 7 in 2026-08-04 to 2026-08-10 were filled from an intraday average, not measured.')
   })
 
   it('takes the spread as of the first day of the period, so none of its own days sit in it', () => {
-    seedSteps({ previous: 8000, current: 12000 })
+    seedSteps({ previous: 8000, current: 14000 })
     const answer = explain()
     const asOfFrom = q.baseline({ metric: 'steps', agg: 'sum', on: FROM })!.spread
     expect(answer.evidence.spread?.spread).toBe(asOfFrom)
@@ -141,10 +254,28 @@ describe('explain, kind comparison', () => {
   })
 
   it('answers the numbers compare_periods answers', () => {
-    seedSteps({ previous: 8000, current: 12000 })
+    seedSteps({ previous: 8000, current: 14000 })
     const answer = explain()
     const periods = comparePeriods.run(q, { metric: 'steps', agg: 'sum', from: FROM, to: TO }) as { delta: number }
     expect(answer.evidence.delta).toBe(periods.delta)
+  })
+
+  it('takes the arguments that choose the other period, as compare_periods does, and only for this kind', () => {
+    seedSteps({ previous: 8000, current: 14000 })
+    const chosen = { againstFrom: '2026-07-01', againstTo: '2026-07-31' }
+    const periods = comparePeriods.run(q, { metric: 'steps', agg: 'sum', from: FROM, to: TO, ...chosen }) as { delta: number }
+    expect(explain(chosen).evidence.delta).toBe(periods.delta)
+    expect(() => explain({ againstFrom: '2026-07-01' })).toThrow('againstFrom and againstTo go together')
+    expect(() => explainTool.run(q, { kind: 'empty', metric: 'steps', localDate: FROM, against: 'before' })).toThrow(/kind 'empty' takes no against/)
+  })
+
+  it('says in its description what the comparison links may be read as', () => {
+    const { description } = explainTool
+    const own = description.slice(description.indexOf('`comparison`:'))
+    for (const word of ['`moved`', '`withinSpread`', '`same`', '`unclear`', '`thinDays`', '`thinCoverage`', '`spreadUnknown`', 'Never report', '"no change"', '`today`', '`against: year_earlier`', '`againstFrom`']) {
+      expect(own).toContain(word)
+    }
+    expect(own).not.toContain('mean of')
   })
 
   it('needs a metric and a range, and refuses a date', () => {

@@ -6,8 +6,9 @@ import {
 import type { TestDatabase } from '@haelan/core'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 import { defineTool } from '../src/mcp/contract.ts'
+import type { Tool } from '../src/mcp/contract.ts'
 import {
-  ALICE_FINGERPRINTS, BART_TEXT_FINGERPRINTS, BART_NUMBER_FINGERPRINTS, TOOL_INPUTS,
+  ALICE_FINGERPRINTS, BART_TEXT_FINGERPRINTS, BART_NUMBER_FINGERPRINTS, EXTRA_INPUTS, TOOL_INPUTS,
   seedToolData, numberLeak,
 } from './mcp-fixtures.ts'
 
@@ -45,6 +46,16 @@ beforeEach(() => {
 })
 afterEach(() => test.cleanup())
 
+async function expectNothingOfBart(t: Tool, input: Record<string, unknown>): Promise<void> {
+  const json = JSON.stringify(await t.run(alice, input))
+  for (const fingerprint of BART_TEXT_FINGERPRINTS) {
+    expect(json).not.toContain(fingerprint)
+  }
+  for (const fingerprint of BART_NUMBER_FINGERPRINTS) {
+    expect(numberLeak(json, fingerprint)).toBeNull()
+  }
+}
+
 describe('every tool, bound to one person, proved against a second', () => {
   for (const t of CATALOGUE) {
     it(`${t.name} never answers with another person's data`, async () => {
@@ -56,14 +67,13 @@ describe('every tool, bound to one person, proved against a second', () => {
         )
       }
 
-      const result = await t.run(alice, input)
-      const json = JSON.stringify(result)
-      for (const fingerprint of BART_TEXT_FINGERPRINTS) {
-        expect(json).not.toContain(fingerprint)
-      }
-      for (const fingerprint of BART_NUMBER_FINGERPRINTS) {
-        expect(numberLeak(json, fingerprint)).toBeNull()
-      }
+      await expectNothingOfBart(t, input)
+    })
+  }
+
+  for (const [name, input] of EXTRA_INPUTS) {
+    it(`${name} never answers with another person's data, asked ${JSON.stringify(input)}`, async () => {
+      await expectNothingOfBart(CATALOGUE.find((tool) => tool.name === name)!, input)
     })
   }
 
@@ -72,7 +82,9 @@ describe('every tool, bound to one person, proved against a second', () => {
   // this file could be green and worthless.
   it("answers with alice's own data, so the absence of bart's means something", async () => {
     const missing: string[] = []
-    for (const [name, fingerprint] of Object.entries(ALICE_FINGERPRINTS)) {
+    const asked = [...Object.keys(ALICE_FINGERPRINTS).map((name) => [name, TOOL_INPUTS[name]!] as const), ...EXTRA_INPUTS]
+    for (const [name, input] of asked) {
+      const fingerprint = ALICE_FINGERPRINTS[name]!
       const t = CATALOGUE.find((tool) => tool.name === name)
       if (t === undefined) throw new Error(`no tool named ${name}`)
       // This is where a dropped `await` on the catalogue loop above would actually be caught.
@@ -82,7 +94,7 @@ describe('every tool, bound to one person, proved against a second', () => {
       // '{}' fails, so this case is the real guard, not the one below it. It only bites once a
       // catalogue tool actually answers asynchronously, which `sql_query` does from Task 4 - until
       // then every `run` here is synchronous and this loop would pass with or without the await.
-      const result = await t.run(alice, TOOL_INPUTS[name]!)
+      const result = await t.run(alice, input)
       const json = JSON.stringify(result)
       // A plain substring check here would be the mirror image of the bug master's numberLeak
       // fixes: this is an assertion that a number IS present, so a coincidental match inside a

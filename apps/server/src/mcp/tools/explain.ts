@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LOCAL_DATE, requireToolRange } from '../dates.ts'
+import { AGAINST_ARGS, againstOf, LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { metricSpec } from '@haelan/core/metrics'
 import { ConfigError } from '@haelan/core'
 import type { Tool } from '../contract.ts'
@@ -26,7 +26,7 @@ import { COMPARISON_EVIDENCE, COMPARISON_LINKS, walkComparison } from './explain
 const LINKS = [...EMPTY_LINKS, ...RECOVERY_LINKS, ...WORKOUT_LINKS, ...DAY_LINKS, ...COMPARISON_LINKS] as const
 
 type Kind = 'empty' | 'recovery' | 'workout' | 'day' | 'comparison'
-type Argument = 'localDate' | 'today' | 'from' | 'to' | 'sessionId' | 'metric' | 'agg' | 'source'
+type Argument = 'localDate' | 'today' | 'from' | 'to' | 'against' | 'againstFrom' | 'againstTo' | 'sessionId' | 'metric' | 'agg' | 'source'
 
 // Which arguments each kind reads. Anything else is refused rather than ignored: an argument that
 // silently changed nothing would read as an answer about it - a `source` on the recovery index,
@@ -36,7 +36,7 @@ const TAKES: Readonly<Record<Kind, { needs: readonly Argument[], may: readonly A
   recovery: { needs: ['localDate'], may: [] },
   workout: { needs: ['sessionId'], may: [] },
   day: { needs: ['localDate', 'today'], may: [] },
-  comparison: { needs: ['metric', 'from', 'to'], may: ['agg', 'source'] },
+  comparison: { needs: ['metric', 'from', 'to'], may: ['agg', 'source', 'today', 'against', 'againstFrom', 'againstTo'] },
 }
 
 function requireArguments(kind: Kind, args: Partial<Record<Argument, string>>): void {
@@ -57,7 +57,7 @@ export const explainTool = defineTool({
     + 'accounts for it, so you need not look further. `finding` is the answer in one sentence: an '
     + 'association at most, never a cause, advice, a readiness verdict or a claim about health. '
     + 'Repeat what it says about thin, filled or excluded data. `stoppedAt` names the check that '
-    + 'answered, `walked` every one made, and `evidence` the numbers; null there means not reached. '
+    + 'answered, `walked` every one made, and `evidence` the numbers; null there means not reached or not applicable. '
     + 'An argument the kind does not read is refused.\n\n'
     + '`empty`: why `metric` has no reading on `localDate`. `present` or `thinBaseline` means it '
     + 'does have one; thin is low confidence, not evidence of nothing.\n\n'
@@ -70,9 +70,11 @@ export const explainTool = defineTool({
     + 'usual, and what was lived beside it. `dayEmpty`, `sourceStopped`, `hrvFilled` and '
     + '`thinBaselines` mean the data cannot carry a judgement, not that the day was usual. A lived '
     + 'factor is an association, never the reason.\n\n'
-    + '`comparison`: whether the mean of `metric` over `from` to `to` differs from the equal period '
-    + 'before it by more than this person\'s own day-to-day spread. `thinDays` and `thinCoverage` are '
-    + 'not enough data, never no change; `spreadUnknown` is not judged.',
+    + '`comparison`: whether `metric` over `from` to `to` differs from an earlier period, by '
+    + 'compare_periods\' rule and with its `against: year_earlier`, `againstFrom` and `againstTo`. '
+    + '`moved` stands out; `withinSpread` is `same` (does not stand out) or `unclear` (may be '
+    + 'chance); `thinDays` and `thinCoverage` are not enough data; `spreadUnknown` is not judged. '
+    + 'Never report those as "no change". Without `today`, a day still running counts in full.',
   // The link by link account. Long, and only for people: an agent reads `finding` instead.
   notes:
     '`kind: empty` asks why `metric` has no reading on `localDate`. The links, in order: a reading '
@@ -117,23 +119,24 @@ export const explainTool = defineTool({
     + 'movement, and `loggedEvent` for every reading; `noLivedFactor` when none was. A lived factor '
     + 'is an association reported beside the reading, never the reason for it, and the finding says '
     + 'so.\n\n'
-    + '`kind: comparison` asks what the mean of `metric` from `from` to `to` against the equal period '
-    + 'before it can say - the same comparison compare_periods answers. The links, in order: '
-    + '`thinDays` and `thinCoverage`, compare_periods\' two refusals, each read as not enough data and '
-    + 'never as no change; `spreadUnknown`, no usual day-to-day spread thick enough to set the '
-    + 'difference against, so it is reported and not judged; `withinSpread`, the difference is '
-    + 'smaller than this person\'s own day-to-day spread for the metric, so the periods read alike; '
-    + 'and `moved`, it is larger. The spread is the baseline get_baselines answers as of `from`. '
-    + 'Filled days in either period are stated in the finding whichever link answers.',
+    + '`kind: comparison` asks what `metric` from `from` to `to` against an earlier period can say - '
+    + 'the same comparison and outcome compare_periods answers. The links, in order: `thinDays`, too '
+    + 'few days or readings in either period, and `thinCoverage`, too many barely observed days, each '
+    + 'read as not enough data and never as no change; `spreadUnknown`, the days say too little about '
+    + 'how the figure varies, so the difference is reported and not judged; `withinSpread`, the '
+    + 'outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, '
+    + '`worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as '
+    + 'of `from`, for context: the outcome is not decided with it. Filled days in either period are '
+    + 'stated in the finding past the two gates.',
   inputSchema: {
     kind: z.enum(['empty', 'recovery', 'workout', 'day', 'comparison']),
     localDate: LOCAL_DATE.optional().describe('YYYY-MM-DD. Required for `empty`, `recovery` and `day`.'),
     today: LOCAL_DATE.optional().describe(
-      'YYYY-MM-DD, today in the person\'s own zone. Required for `day`, which is only explained once '
-      + 'it is over.',
+      'YYYY-MM-DD, today in the person\'s own zone. Required for `day`, optional for `comparison`.',
     ),
     from: LOCAL_DATE.optional().describe('YYYY-MM-DD, inclusive. Required for `comparison`.'),
     to: LOCAL_DATE.optional().describe('YYYY-MM-DD, inclusive. Required for `comparison`.'),
+    ...AGAINST_ARGS,
     sessionId: z.string().optional().describe('From get_workouts. Required for `workout`.'),
     metric: z.string().optional().describe('Required for `empty` and `comparison`.'),
     agg: z.string().optional().describe(
@@ -181,7 +184,10 @@ export const explainTool = defineTool({
     const agg = args.agg ?? (spec === undefined ? '' : defaultAggFor(spec))
     if (kind === 'comparison') {
       requireToolRange(args.from!, args.to!)
-      const { evidence, ...walk } = walkComparison(q, { metric, agg, from: args.from!, to: args.to!, source: args.source })
+      const { evidence, ...walk } = walkComparison(q, {
+        metric, agg, from: args.from!, to: args.to!, source: args.source, today: args.today,
+        against: againstOf({ ...args, to: args.to! }),
+      })
       return { kind, ...walk, evidence: { ...none, comparison: evidence } }
     }
     const { evidence, ...walk } = walkEmpty(q, { metric, agg, localDate: args.localDate!, source: args.source })
