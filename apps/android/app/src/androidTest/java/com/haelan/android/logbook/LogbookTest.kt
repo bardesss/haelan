@@ -344,6 +344,21 @@ class LogbookTest : ReadTexts() {
     }
 
     @Test
+    fun aDayThatIsOverPressedInTheStripStaysThatDay() {
+        store.save(owner, LOGBOOK, PageStore.Kept(fixture("overview"), null, System.currentTimeMillis() - 26 * 3_600_000L))
+        val server = Server()
+        logbook(server, answer = { path -> if (path == LOGBOOK.path) InstanceClient.Outcome.Failed(IOException("no route")) else server.answer(path) })
+        press("Saturday, September 5")
+        await("yesterday on screen") { control("Saturday, September 5")?.takeIf { it.isSelected } }
+        press("Sunday, September 6")
+        await("the day that is over") { control("Sunday, September 6")?.takeIf { it.isSelected } }
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        press("Great")
+        await("the save, on the day that was pressed") { server.sent.firstOrNull { it == "mood $TODAY 5" } }
+    }
+
+    @Test
     fun aServerWithoutTheLogbookHasTheWebsitesPage() {
         logbook(Server(), answer = { refused(404, """{"error":{"code":"not_found","message":"none"}}""") })
         await("the website's page") { find("The website's page") }
