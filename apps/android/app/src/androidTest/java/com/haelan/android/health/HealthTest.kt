@@ -120,7 +120,7 @@ class HealthTest : ReadTexts() {
 
     /** Presses what holds [text], further down the page if it has to. */
     private fun press(text: String) {
-        val node = await("\"$text\"") { button(text) ?: null.also { scrollOn() } }
+        val node = await("\"$text\"") { button(text) ?: searchOn() }
         assertTrue("\"$text\" can be pressed", node.performAction(AccessibilityAction.ACTION_CLICK.id))
     }
 
@@ -138,9 +138,9 @@ class HealthTest : ReadTexts() {
         for (text in listOf("2\u00a0of 5", "Oxygen", "94.1\u00a0%", "Skin temperature", "+0.2\u00a0°C", "46\u00a0bpm", "55\u00a0ms", "13.6\u00a0breaths/min")) await(text) { find(text) }
         assertNotNull("the bar says where oxygen is", nodes().firstOrNull { it.contentDescription?.toString() == "Below your usual" })
         for (text in listOf("ECG", "Inconclusive", "Irregular rhythm", "Notification", "This is what your device recorded. Hælan does not assess it.")) {
-            await(text) { find(text) ?: null.also { scrollOn() } }
+            await(text) { find(text) ?: searchOn() }
         }
-        for (text in listOf("130\u00a0mg/dL", "36.3\u00a0°C")) await(text) { find(text) ?: null.also { scrollOn() } }
+        for (text in listOf("130\u00a0mg/dL", "36.3\u00a0°C")) await(text) { find(text) ?: searchOn() }
         press("All figures")
         assertEquals(AppRoute.Web("/health", "Health"), went())
         press("ECG")
@@ -317,7 +317,7 @@ class HealthTest : ReadTexts() {
                 press(span)
                 await("the averages of $span") { nodes().firstOrNull { it.text?.startsWith("On average $average") == true } }
             }
-            await("the end of $span") { button("All figures") ?: null.also { scrollOn() } }
+            await("the end of $span") { button("All figures") ?: searchOn() }
             // 1.3 times a screen of 892 dp.
             assertTrue("$span is ${wholeHeight()} dp tall", wholeHeight() <= 892 * 1.3f)
         }
