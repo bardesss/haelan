@@ -7,6 +7,9 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +27,9 @@ import com.haelan.android.savePicture
 import org.junit.After
 import org.junit.Rule
 import java.util.Locale
+
+/** The time between two moves of a finger. */
+private const val MOVE_MS = 10L
 
 /**
  * A piece of the app on a real Android, read back the way TalkBack reads a screen: through the
@@ -54,6 +60,27 @@ abstract class DrawnScreen {
     protected fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
         return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }.decodeToString().trim()
+    }
+
+    /**
+     * A finger that goes from [from] to [to], both x and y on the screen, in [ms]. Android's own `input
+     * swipe` waits for the app after each step and stops once its time is up, so with the page busy as
+     * the finger lands it never moves. This one makes every move, however late the page gets to them.
+     */
+    protected fun swipe(from: Pair<Int, Int>, to: Pair<Int, Int>, ms: Long) {
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, after: Long) {
+            SystemClock.sleep((down + after - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            val share = after.toFloat() / ms
+            val x = from.first + (to.first - from.first) * share
+            val y = from.second + (to.second - from.second) * share
+            val event = MotionEvent.obtain(down, down + after, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+            check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "the finger did not reach the screen" }
+            event.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN, 0)
+        for (after in MOVE_MS..ms step MOVE_MS) touch(MotionEvent.ACTION_MOVE, after)
+        touch(MotionEvent.ACTION_UP, ms)
     }
 
     private var changed = false

@@ -16,6 +16,15 @@ class ChartWords(private val words: Strings, private val locale: Locale) {
 
     fun figure(data: ChartData, value: Double): FigureText = figureText(data.metric, value, data.unit, data.precision, words, locale)
 
+    /** A reading as it is printed, or null without a value. */
+    fun figure(data: ChartData, point: ChartPoint): FigureText? = point.value?.let { point.figure ?: figure(data, it) }
+
+    /** The highest reading of [data], the first on a tie, or null when it has none. */
+    fun highest(data: ChartData): FigureText? = data.points.filter { it.value != null }.maxByOrNull { it.value!! }?.let { figure(data, it) }
+
+    /** The lowest, in the same way. */
+    fun lowest(data: ChartData): FigureText? = data.points.filter { it.value != null }.minByOrNull { it.value!! }?.let { figure(data, it) }
+
     /** A reading's date: "Fri, Sep 4", or "Aug 31 – Sep 6" for a week. */
     fun date(point: ChartPoint): String =
         if (point.from == point.to) GlanceFormat.headerDate(point.from, locale, short = true)
@@ -75,10 +84,8 @@ class ChartWords(private val words: Strings, private val locale: Locale) {
     /** A chart as a screen reader hears it: "Steps, Aug 8 to Sep 6, lowest 5,120, highest 13,415". With [months] its points are months. */
     fun spoken(data: ChartData, months: Boolean = false): String {
         val dates = spokenDates(data.title, data.points.map { it.from to it.to }, months)
-        val values = data.points.mapNotNull { it.value }
-        if (values.isEmpty()) return dates
-        val (low, high) = values.min() to values.max()
-        return "$dates, " + t("chart_spoken_between", "low" to figure(data, low).toString(), "high" to figure(data, high).toString())
+        val low = lowest(data) ?: return dates
+        return "$dates, " + t("chart_spoken_between", "low" to low.toString(), "high" to highest(data).toString())
     }
 
     /** "Sleep stages, Aug 8 to Sep 6", or [title] alone over nothing. */

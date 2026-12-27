@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Nutrition page. What it shares with the website is listed in shared-words/nutrition.json. -->
+<resources>
+    <string name="nutrition_calories">Calories</string>
+    <string name="nutrition_calories_a_day">Calories a day</string>
+    <string name="nutrition_logged_days_one">{{count}} logged day</string>
+    <string name="nutrition_logged_days_other">{{count}} logged days</string>
+    <string name="nutrition_on_days">on {{days}} of {{count}} days</string>
+    <string name="nutrition_striped">Striped: partly logged, not counted</string>
+    <string name="nutrition_outlined">Outlined: today so far, {{value}}</string>
+    <string name="nutrition_outlined_day">Outlined: {{date}} so far, {{value}}</string>
+    <string name="nutrition_unfinished">No finished day yet</string>
+    <string name="nutrition_all_partly_one">The only finished day with food looks partly logged</string>
+    <string name="nutrition_all_partly_other">Every finished day with food looks partly logged</string>
+    <string name="nutrition_none_counted">No finished day has calories that count</string>
+    <string name="nutrition_all_excluded_one">The only finished day with food is excluded, so there is no average</string>
+    <string name="nutrition_all_excluded_other">Every finished day with food is excluded, so there is no average</string>
+    <string name="nutrition_all_drinks_excluded">Every drink you logged is excluded, so there is no average</string>
+    <string name="nutrition_nothing">Nothing was logged.</string>
+    <string name="nutrition_nothing_counts">Nothing logged that counts.</string>
+    <string name="nutrition_empty">No food or drinks yet</string>
+    <string name="nutrition_protein">Protein</string>
+    <string name="nutrition_carbs">Carbs</string>
+    <string name="nutrition_fat">Fat</string>
+    <string name="nutrition_macros">Grams, and share of the calories</string>
+    <string name="nutrition_macros_a_day">Grams a day, and share of the calories</string>
+    <string name="nutrition_drinks_a_day">Drinks a day</string>
+    <string name="nutrition_burned">Burned</string>
+    <string name="nutrition_burned_one">on that same day</string>
+    <string name="nutrition_burned_other">a day, on the same days</string>
+    <string name="nutrition_so_far">so far</string>
+    <string name="nutrition_so_far_then">so far</string>
+    <string name="nutrition_partly">partly logged</string>
+    <string name="nutrition_day_excluded">The food of this day is excluded, so the averages leave it out.</string>
+    <string name="nutrition_breakfast">Breakfast</string>
+    <string name="nutrition_lunch">Lunch</string>
+    <string name="nutrition_dinner">Dinner</string>
+    <string name="nutrition_snacks">Snacks</string>
+    <string name="nutrition_no_meal">No meal given</string>
+    <string name="nutrition_unnamed">Food without a name</string>
+    <string name="nutrition_drinks">Drinks</string>
+    <string name="nutrition_entries_one">{{count}} entry</string>
+    <string name="nutrition_entries_other">{{count}} entries</string>
+</resources>

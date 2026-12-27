@@ -67,6 +67,17 @@ class ChartWordsTest {
     }
 
     @Test
+    fun `a reading that has words of its own is read by them everywhere`() {
+        val plain = data("steps", "count", 2.0, null, 3.0, 1.0)
+        val own = plain.copy(points = plain.points.map { point -> point.copy(figure = FigureText("${point.value?.toInt()}", "of 5")) })
+        assertEquals(FigureText("3", "of 5"), en.figure(own, own.points[2]))
+        assertEquals(FigureText("3", "of 5") to FigureText("1", "of 5"), en.highest(own) to en.lowest(own))
+        assertEquals("Title, Aug 31 to Sep 3, lowest 1\u00a0of 5, highest 3\u00a0of 5", en.spoken(own))
+        assertNull("nothing was measured that day", en.figure(own, own.points[1]))
+        assertEquals("3", en.figure(plain, plain.points[2]).toString())
+    }
+
+    @Test
     fun `the highest is the longest of a duration and the latest of a clock time`() {
         assertEquals("Longest" to "Shortest", en.extremes(data("sleep_asleep_minutes", "minutes")))
         assertEquals("Highest" to "Lowest", en.extremes(data("active_minutes", "minutes")))

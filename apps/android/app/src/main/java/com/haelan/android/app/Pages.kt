@@ -19,10 +19,16 @@ import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.LogPage
 import com.haelan.android.glance.PersonZone
+import com.haelan.android.health.HEALTH_PERIOD
+import com.haelan.android.health.HealthChart
+import com.haelan.android.health.HealthScreen
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.logbook.LogbookScreen
 import com.haelan.android.pages.PageState
+import com.haelan.android.nutrition.NUTRITION_PERIOD
+import com.haelan.android.nutrition.NutritionChart
+import com.haelan.android.nutrition.NutritionScreen
 import com.haelan.android.recovery.RECOVERY_PERIOD
 import com.haelan.android.recovery.RecoveryChart
 import com.haelan.android.recovery.RecoveryScreen
@@ -131,11 +137,16 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
     Page(AppRoute.Chart::class, source = RECOVERY_PERIOD) { route, context -> RecoveryChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Health::class) { route, context -> HealthScreen(route, context) },
+    Page(AppRoute.HealthDay::class) { route, context -> HealthScreen(route, context) },
+    Page(AppRoute.Chart::class, source = HEALTH_PERIOD) { route, context -> HealthChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
     Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
+    Page(AppRoute.Nutrition::class) { _, context -> NutritionScreen(context) },
+    Page(AppRoute.Chart::class, source = NUTRITION_PERIOD) { route, context -> NutritionChart(route as AppRoute.Chart, context) },
     Page(AppRoute.BodyAge::class) { _, context -> BodyAgeScreen(context) },
     Page(AppRoute.Logbook::class) { _, context -> LogbookScreen(context) },
     Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
@@ -162,7 +173,7 @@ internal fun titleOf(route: AppRoute): Int? = when (route) {
     is AppRoute.Day -> tabName(route.tab)
     is AppRoute.Workout -> R.string.frame_tab_activity
     is AppRoute.Web, is AppRoute.Chart -> null
-    AppRoute.Health -> R.string.more_health
+    AppRoute.Health, is AppRoute.HealthDay -> R.string.more_health
     AppRoute.Weight -> R.string.more_weight
     AppRoute.BodyAge -> R.string.more_body_age
     AppRoute.Nutrition -> R.string.more_nutrition

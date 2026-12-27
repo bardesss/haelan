@@ -103,14 +103,14 @@ private fun usual(json: JSONObject, key: String): GlanceBaseline? {
     return GlanceBaseline(band.getDouble("center"), band.getDouble("low"), band.getDouble("high"), thin = false)
 }
 
-private fun standing(json: JSONObject): GlanceStanding? = when (json.word("standing")) {
+internal fun standing(json: JSONObject): GlanceStanding? = when (json.word("standing")) {
     "within" -> GlanceStanding.WITHIN
     "above" -> GlanceStanding.ABOVE
     "below" -> GlanceStanding.BELOW
     else -> null
 }
 
-private fun judged(json: JSONObject): GlanceJudgement? = when (json.word("judged")) {
+internal fun judged(json: JSONObject): GlanceJudgement? = when (json.word("judged")) {
     "better" -> GlanceJudgement.BETTER
     "worse" -> GlanceJudgement.WORSE
     else -> null

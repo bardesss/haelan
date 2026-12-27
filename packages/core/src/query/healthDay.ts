@@ -16,7 +16,7 @@ import { otherReading } from './healthPeriod.ts'
 import type { OtherReading } from './healthPeriod.ts'
 import type { PageFigure } from './pageFigure.ts'
 import { readPoints } from './periodRead.ts'
-import { takenOf, VITALS_MIN_JUDGED } from './vitalsCount.ts'
+import { deviationOf, takenOf, VITALS_MIN_JUDGED } from './vitalsCount.ts'
 import type { VitalsSummary } from './vitalsCount.ts'
 
 export interface HealthDayInput { localDate: string, today: string }
@@ -49,6 +49,7 @@ export interface DayVitals { summary: VitalsSummary, vitals: PageFigure[] }
 export function readHealthDay(q: PersonQuery, input: HealthDayInput): HealthDay {
   const { localDate, today } = input
   const { summary, vitals } = readDayVitals(q, localDate)
+  const skin = vitals.find((f) => f.metric === 'sleep_temperature')
   const recent = { from: shiftLocalDate(localDate, 1 - HEALTH_LATEST_DAYS), to: localDate }
   // Newest first.
   const events = q.healthEvents(recent)
@@ -59,7 +60,7 @@ export function readHealthDay(q: PersonQuery, input: HealthDayInput): HealthDay 
   }
   return {
     localDate, today, summary, vitals,
-    skinTemperatureDeviation: deviationOf(vitals.find((f) => f.metric === 'sleep_temperature')),
+    skinTemperatureDeviation: skin === undefined ? null : deviationOf(skin.value, skin.baseline, skin.precision),
     latest: {
       ecg: eventOf('ecg'), rhythm: eventOf('irregular_rhythm'),
       bloodGlucose: readingOf('blood_glucose'), bodyTemperature: readingOf('core_body_temperature'),
@@ -101,10 +102,4 @@ function vitalOn(q: PersonQuery, metric: string, localDate: string): PageFigure 
   const direction = figureDirection(metric)
   const standing = standingOf(value, baseline, false)
   return { metric, value, unit, precision, direction, baseline, standing, judged: judge(standing, direction), strip: null }
-}
-
-function deviationOf(figure: PageFigure | undefined): number | null {
-  if (figure === undefined || figure.value === null || figure.baseline === null || figure.baseline.thin) return null
-  // Adding 0 turns a -0 into 0.
-  return Number((figure.value - figure.baseline.center).toFixed(figure.precision)) + 0
 }

@@ -62,20 +62,20 @@ fun ChartReading(data: ChartData, onOpenDay: ((String) -> Unit)?, open: String? 
     var chosen by rememberSaveable(data.metric, data.points.firstOrNull()?.from, data.points.size) { mutableStateOf<String?>(null) }
     val selected = data.points.indexOfFirst { it.from == chosen && it.value != null }.takeIf { it >= 0 } ?: last
     val point = data.points.getOrNull(selected)
-    val value = point?.value ?: return Sentence(stringResource(R.string.page_nothing))
+    val figure = if (point == null) null else words.figure(data, point)
+    if (point == null || figure == null) return Sentence(stringResource(R.string.page_nothing))
     PartCard {
-        Figure(words.date(point), words.figure(data, value), detail = words.verdict(point, data.unit), judged = point.judged, large = true)
+        Figure(words.date(point), figure, detail = words.verdict(point, data.unit), judged = point.judged, large = true)
         Column(Modifier.padding(top = dimensionResource(R.dimen.space_5))) {
             LineChart(data, selected, 230.dp) { chosen = data.points[it].from }
             ChartDates(data.points.map { it.from to it.to })
         }
     }
-    val values = data.points.mapNotNull { it.value }
     val (highest, lowest) = words.extremes(data)
     Tiles {
         data.average?.let { Tile(words.average, words.figure(data, it), small = true) }
-        Tile(highest, words.figure(data, values.max()), small = true)
-        Tile(lowest, words.figure(data, values.min()), small = true)
+        words.highest(data)?.let { Tile(highest, it, small = true) }
+        words.lowest(data)?.let { Tile(lowest, it, small = true) }
     }
     if (onOpenDay != null && point.from == point.to) WideButton(open ?: words.open(data)) { onOpenDay(point.from) }
 }

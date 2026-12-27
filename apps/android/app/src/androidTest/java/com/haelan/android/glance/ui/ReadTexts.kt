@@ -32,6 +32,8 @@ abstract class ReadTexts : DrawnScreen() {
 
     /** Every text under this node, those a card describes in other words to a screen reader included. */
     private fun SemanticsNode.texts(scrolls: Boolean = false): List<Drawn> {
+        // A pager makes the next page ahead of time. Until it is swiped to it stands nowhere, all its texts at one point.
+        if (!layoutInfo.isPlaced) return emptyList()
         val inScroll = scrolls || SemanticsProperties.VerticalScrollAxisRange in config
         val results = mutableListOf<TextLayoutResult>()
         config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
