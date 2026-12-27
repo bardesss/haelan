@@ -73,8 +73,9 @@ describe('every tool over POST /mcp, bound by a token, proved against a second p
     })
   }
 
-  for (const [name, args, answer] of EXTRA_INPUTS) {
+  for (const [name, args, answer, seed] of EXTRA_INPUTS) {
     it(`${name} never answers with another person's data, asked ${JSON.stringify(args)}`, async () => {
+      seed?.(h.app.haelan.instance.db)
       await expectNothingOfBart(name, args)
       const { result } = (await call(name, args)).json() as { result: { structuredContent: unknown } }
       expect(result.structuredContent).toMatchObject(answer)

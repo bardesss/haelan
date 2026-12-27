@@ -7,7 +7,6 @@ import type { HealthReview, TestDatabase } from '@haelan/core'
 import { buildMcpServer } from '../src/mcp/adapter.ts'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 import { INSTRUCTIONS } from '../src/mcp/instructions.ts'
-import { OTHER_DEVICE_SENTENCE } from '../src/mcp/tools/series.ts'
 
 // Synthetic days only.
 const TODAY = '2026-06-30'
@@ -23,16 +22,17 @@ beforeEach(() => {
 })
 afterEach(() => fixture.cleanup())
 
-interface SeedOptions { from?: string, skip?: (date: string) => boolean, source?: (date: string) => string, basis?: (date: string) => string | null }
+interface SeedOptions { from?: string, skip?: (date: string) => boolean, source?: (date: string) => string | null, basis?: (date: string) => string | null }
 
 /** A value for every day since `from`, swinging a little, with the device behind the day. */
 function seed(metric: string, valueAt: (day: number, date: string) => number, o: SeedOptions = {}): void {
   const rows: (typeof schema.daily.$inferInsert)[] = []
   let day = 0
   for (let date = o.from ?? FIRST; date <= TODAY; date = shiftLocalDate(date, 1)) {
+    const source = o.source === undefined ? 'watch' : o.source(date)
     if (o.skip?.(date) !== true) rows.push({
       personId: 'robin', localDate: date, metric, agg: metricSpec(metric)!.aggs[0]!, source: 'merged',
-      value: valueAt(day, date), coverage: 1, sourceMix: JSON.stringify([{ source: o.source?.(date) ?? 'watch', hours: 20 }]),
+      value: valueAt(day, date), coverage: 1, sourceMix: source === null ? null : JSON.stringify([{ source, hours: 20 }]),
       derivationVersion: DERIVATION_VERSION, updatedAtMs: null, basis: o.basis?.(date) ?? null,
     })
     day += 1
@@ -52,6 +52,9 @@ function seedEverything(): void {
     seed(metric, (day) => centre * (1 + 0.04 * Math.sin(day * 0.37 + i)))
   })
 }
+
+const DEVICE_SENTENCE = 'Where `device` is `different`, the two figures come mainly from different devices, which can make a difference or hide one.'
+const NOTHING_SENTENCE = 'Nothing that counts for these figures was measured in either period, which is not the same as no change.'
 
 const tool = () => CATALOGUE.find((t) => t.name === 'health_review')!
 const MONTH = { from: '2026-05-31', to: '2026-06-29', today: TODAY }
@@ -138,15 +141,53 @@ describe('health_review', () => {
     seed('steps', (day) => 8000 + 400 * Math.sin(day), { source })
     seed('daily_hrv', (day) => 45 + 4 * Math.sin(day), { source })
     const text = await textOf(MONTH)
-    expect(text.split(OTHER_DEVICE_SENTENCE)).toHaveLength(2)
-    expect(text.endsWith(OTHER_DEVICE_SENTENCE)).toBe(true)
+    expect(text.split(DEVICE_SENTENCE)).toHaveLength(2)
+    expect(text.endsWith(DEVICE_SENTENCE)).toBe(true)
+  })
+
+  it('says so whichever list the figure is in', () => {
+    seed('daily_hrv', (day) => 45 + 4 * Math.sin(day), { source: (date) => (date < MONTH.from ? 'other' : 'watch') })
+    const { same, ...rest } = review()
+    expect(same).toHaveLength(1)
+    for (const list of ['improved', 'worsened', 'changed', 'unclear', 'same']) {
+      expect(tool().remark!({ ...rest, same: [], [list]: same }), list).toBe(DEVICE_SENTENCE)
+    }
+  })
+
+  it('stays silent about a device the data does not name', async () => {
+    seed('daily_hrv', (day) => 45 + 4 * Math.sin(day), { source: () => null })
+    expect(review().same).toMatchObject([{ metric: 'daily_hrv', device: 'unknown' }])
+    expect(await textOf(MONTH)).toMatch(/notEnough 0\.$/)
+  })
+
+  it.each([
+    ['nobody measured anything', () => {}, {}],
+    ['only another area was measured', () => { seed('steps', () => 8000) }, { areas: ['sleep'] }],
+    ['only today was measured, which is not over', () => { seed('steps', () => 8000, { from: TODAY }) }, { from: TODAY, to: TODAY }],
+  ])('says that empty lists are not no change when %s', async (_, seeded, args) => {
+    seeded()
+    const text = await textOf({ ...MONTH, ...args })
+    expect(text).toContain('improved 0, worsened 0, changed 0, unclear 0, same 0, notEnough 0. ')
+    expect(text.endsWith(NOTHING_SENTENCE)).toBe(true)
+  })
+
+  it('does not say so when a figure has too few days', async () => {
+    seed('daily_hrv', () => 45, { from: '2026-06-20' })
+    expect(await textOf(MONTH)).toMatch(/same 0, notEnough 1\.$/)
+  })
+
+  it('refuses an empty list of areas', async () => {
+    expect(await textOf({ ...MONTH, areas: [] })).toContain('areas')
+    expect(z.object(tool().inputSchema).safeParse({ ...MONTH, areas: [] }).success).toBe(false)
   })
 
   // An agent sees the description and not the output fields' own texts.
   it('says in its description what an agent has to know to read the answer', () => {
     const { description } = tool()
     for (const word of [
-      '`improved`', '`worsened`', '`changed`', '`unclear`', '`same`', '`notEnough`', '"no change"', '`size`', 'day-to-day spreads',
+      '`improved`, `worsened` and `changed` (no better side, as weight) differ by more than ordinary swings',
+      '`unclear` can\'t be told yet, `notEnough` lacks data: neither is "no change"', '`same` does not stand out, which is no proof either',
+      'by a point or more', '`_per_week` is a daily mean times 7', 'include light ones', 'don\'t make a verdict out of the counts', '`size`', 'day-to-day spreads',
       'by chance', 'slow swing over weeks', 'recovery index', 'body age', '`against: year_earlier`', '`againstFrom`', '`againstTo`',
       'at the period\'s end', 'leaves today out', '`estimatedDays`', 'never a cause', 'overall',
     ]) expect(description.toLowerCase()).toContain(word.toLowerCase())

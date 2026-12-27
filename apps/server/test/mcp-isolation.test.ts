@@ -71,8 +71,9 @@ describe('every tool, bound to one person, proved against a second', () => {
     })
   }
 
-  for (const [name, input, answer] of EXTRA_INPUTS) {
+  for (const [name, input, answer, seed] of EXTRA_INPUTS) {
     it(`${name} never answers with another person's data, asked ${JSON.stringify(input)}`, async () => {
+      seed?.(test.db)
       const t = CATALOGUE.find((tool) => tool.name === name)!
       await expectNothingOfBart(t, input)
       expect(await t.run(alice, input)).toMatchObject(answer)
