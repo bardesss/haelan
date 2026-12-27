@@ -774,4 +774,36 @@ describe('roundWorkoutFigure', () => {
     })
     expect(figure.strip.map((p) => [p.value, p.standing, p.judged])).toEqual([[330, 'above', 'worse'], [320, 'within', null]])
   })
+
+  /** The heart rate a run gets from [sourceId, minute] readings; the run is the watch's. */
+  async function lineOf(readings: readonly (readonly [string, number])[]) {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    for (const id of ['watch', 'phone', 'strap']) seedSource(harness, id)
+    seedRun(harness, { id: 'run', sourceId: 'watch', localDate: '2026-09-04', pace: 300 })
+    for (const [sourceId, minute] of readings) {
+      insertSample(harness.app.haelan.instance.db, {
+        personId: 'p1', sourceId, metric: 'heart_rate', utcMs: at('2026-09-04', '07:00') + minute * 60_000, tzOffsetMinutes: OFFSET, agg: 'mean', value: 100,
+      })
+    }
+    const { heartRate } = (await get(harness, token, '/workout/run')).json().drawing
+    const seconds: number[] = heartRate.points.map((p: { elapsedSeconds: number }) => p.elapsedSeconds)
+    // The rule the points are sent with: twice the step apart, or more, is a gap.
+    const gaps = seconds.slice(1).filter((s, i) => s - seconds[i]! >= 2 * heartRate.everySeconds).length
+    return { everySeconds: heartRate.everySeconds, gaps }
+  }
+
+  it('takes two devices that log a minute after each other as one line', async () => {
+    const both = [0, 5, 10, 15, 20].flatMap((minute) => [['phone', minute], ['strap', minute + 1]] as const)
+    expect(await lineOf(both)).toEqual({ everySeconds: 300, gaps: 0 })
+  })
+
+  it('takes a device that logs one and two minutes apart in turn as one line', async () => {
+    expect(await lineOf([0, 1, 3, 4, 6, 7, 9, 10, 12].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 120, gaps: 0 })
+  })
+
+  it('still breaks the line of a reading a minute where one is missing', async () => {
+    expect(await lineOf([0, 1, 2, 3, 5, 6, 7, 8, 9].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 60, gaps: 1 })
+  })
 })
