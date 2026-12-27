@@ -24,6 +24,7 @@ apps/web/public/manifest.webmanifest text eol=lf
 # The phone glance's parser fixtures are written by apps/server/test/android-glance-fixture.test.ts
 # and compared byte for byte against what the server sends, the same shape and the same failure.
 apps/android/app/src/test/resources/glance/*.json text eol=lf
+apps/android/app/src/test/resources/health/*.json text eol=lf
 apps/android/app/src/test/resources/recovery/*.json text eol=lf
 apps/android/app/src/test/resources/weight/*.json text eol=lf
 apps/android/app/src/test/resources/bodyage/*.json text eol=lf
@@ -41,6 +42,3 @@ apps/android/app/src/test/resources/sleep/*.json text eol=lf
 
 # The Activity page's parser fixtures, written by apps/server/test/android-activity-fixture.test.ts.
 apps/android/app/src/test/resources/activity/*.json text eol=lf
-
-# The same for the Health page, by apps/server/test/android-health-fixture.test.ts.
-apps/android/app/src/test/resources/health/*.json text eol=lf
