@@ -147,6 +147,7 @@ describe('spanBefore', () => {
     expect(spanBefore({ from: '2026-11-01', to: '2026-11-30' })).toEqual({ from: '2026-10-01', to: '2026-10-31' })
     expect(spanBefore({ from: '2026-01-01', to: '2026-12-31' })).toEqual({ from: '2025-01-01', to: '2025-12-31' })
     expect(spanBefore({ from: '2026-01-01', to: '2026-03-31' })).toEqual({ from: '2025-10-01', to: '2025-12-31' })
+    expect(spanBefore({ from: '2025-11-01', to: '2026-02-28' })).toEqual({ from: '2025-07-01', to: '2025-10-31' })
     expect(spanBefore({ from: '2028-03-01', to: '2028-03-31' })).toEqual({ from: '2028-02-01', to: '2028-02-29' })
   })
   it('takes as many days right before any other span', () => {

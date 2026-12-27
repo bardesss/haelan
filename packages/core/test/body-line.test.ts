@@ -241,6 +241,27 @@ describe('changeBetween', () => {
     expect(at(start.line - limit - 1).direction).toBe('down')
   })
 
+  it('keeps a share of the start in the end on an unbroken line', () => {
+    const early = on('2026-04-01', every(1, 20), (_, i) => 80_000 + (i % 2 === 0 ? 300 : -300))
+    const { points } = bodyLineOf(early)
+    const start = points.at(-1)!
+    // One reading five days on. It keeps exp(-5 / 10) of the start and takes the rest itself.
+    const kept = Math.exp(-0.5)
+    const squares = start.squares * (1 - kept) ** 2 + (1 - kept) ** 2
+    // That reading is a surprise too, so the limit grows with the change c it brings:
+    // c^2 = k * (sum + c^2 / own), solved for c.
+    const sum = points.flatMap(p => p.surprise ?? []).reduce((total, s) => total + s * s, 0)
+    const own = (1 - kept) ** 2 * (1 + start.squares)
+    const k = 1.65 ** 2 * squares / 20
+    const limit = Math.sqrt(k * sum / (1 - k / own))
+    const at = (change: number) => changeBetween(
+      bodyLineOf(new Map([...early, ['2026-04-25', start.line + change / (1 - kept)]])), '2026-04-20', JUNE.to, STEP)!
+    expect(limit).toBeGreaterThan(STEP)
+    expect(at(limit - 1).direction).toBe('steady')
+    expect(at(limit + 1).direction).toBe('up')
+    expect(at(limit + 1).change).toBeCloseTo(limit + 1)
+  })
+
   it('answers null without a reading up to the start, or none after it', () => {
     const line = bodyLineOf(on('2026-05-10', every(1, 10), () => 80_000))
     expect(changeBetween(line, '2026-05-09', JUNE.to, STEP)).toBeNull()

@@ -93,6 +93,27 @@ describe('judgeDaily', () => {
     expect(result.size).toBeCloseTo(11 / Math.sqrt(40 / 6))
   })
 
+  it('takes a size of 0.3 on paper as 0.3, whatever the decimals make of it', () => {
+    const o = spans(5, 5)
+    // Squares of 4 + 4 around the two means, over 10 - 2, so the spread is `scale` and the size is the shift.
+    const at = (base: number, scale: number, shift: number) => daily(o, history(182, (_, date) => {
+      const span = inside(date, o.now) ? o.now : o.before
+      return base + scale * ([1, -1, 1, -1, 0][daysIn({ from: span.from, to: date }) - 1] ?? 0) + (span === o.now ? shift * scale : 0)
+    }))
+    const sizes: number[] = []
+    for (const base of [0.1, 7.3, 61.7, 8123.4]) {
+      for (const scale of [0.1, 0.7, 1, 3]) {
+        for (const shift of [0.3, -0.3]) {
+          const { outcome, size } = at(base, scale, shift)
+          expect(outcome, `${base}, ${scale}, ${shift}`).not.toBe('same')
+          sizes.push(Math.abs(size!))
+        }
+        expect(at(base, scale, 0.299).outcome).toBe('same')
+      }
+    }
+    expect(Math.min(...sizes)).toBeLessThan(0.3)
+  })
+
   it('6 days against 92, shifted 0.7 spread: unclear, with size not null', () => {
     const o = spans(6, 92)
     // Noise that averages out in both periods, so the shift is the whole difference.
@@ -135,6 +156,30 @@ describe('judgeDaily', () => {
     it('takes the 26 weeks up to the end, also where the periods are shorter', () => {
       expect(daily(o, weeks(2.44)).outcome).toBe('unclear')
       expect(daily(o, weeks(2.46)).outcome).toBe('improved')
+    })
+
+    it('weighs each period by its own number of days', () => {
+      // 14 days against 56: d has to pass 2.5 * sqrt((24 * 4 + (d - 2)^2) / 25 / 2) * sqrt(7 / 14 + 7 / 56), so 2.747.
+      const uneven = spans(14, 56)
+      const at = (d: number) => daily(uneven, history(182, (back, date) =>
+        (Math.floor(back / 7) % 2 === 0 ? 1 : -1) + ((back % 7) - 3) / 2 + (inside(date, uneven.now) ? d : 0)))
+      expect(at(2.73).outcome).toBe('unclear')
+      expect(at(2.76).outcome).toBe('improved')
+    })
+
+    it('counts the weeks back from the last day', () => {
+      // 30 weeks and 3 days. Counted from the first day, every week would straddle a high and a low one and hide the swings.
+      const long = spans(28, 28, 157)
+      expect(daysIn({ from: long.before.from, to: TO })).toBe(213)
+      const values = history(213, (back, date) => (Math.floor(back / 7) % 2 === 0 ? 1 : -1) + (inside(date, long.now) ? 2 : 0))
+      expect(daily(long, values)).toMatchObject({ outcome: 'unclear', delta: 2 })
+    })
+
+    it('counts the 26th week back', () => {
+      const at = (last: number) => daily(o, history(182, (back, date) =>
+        (back % 7) - 3 + (back >= 175 ? last : 0) + (inside(date, o.now) ? 4 : 0)))
+      expect(at(0).outcome).toBe('improved')
+      expect(at(60).outcome).toBe('unclear')
     })
 
     it('leaves out days before those 26 weeks and after the later period', () => {
@@ -280,6 +325,32 @@ describe('judgeBody', () => {
     expect(judgeBody({ ...months, line: single, step: STEP })).toMatchObject({ ...refused, days: [1, 30] })
   })
 
+  it('a later period needs two weigh-ins, next to the earlier one or apart from it', () => {
+    for (const o of [months, spans(30, 30, 5), spans(30, 30, 60)]) {
+      const last = (count: number) => weighed(o, (back) => 80_000 + 50 * back,
+        (date) => date > o.before.to && date <= shiftLocalDate(TO, -count))
+      expect(judgeBody({ ...o, line: last(1), step: STEP })).toMatchObject({
+        outcome: 'not_enough', reason: 'few-readings', now: null, before: null, delta: null, days: [1, 30],
+      })
+      const answered = judgeBody({ ...o, line: last(2), step: STEP })
+      expect(answered).toMatchObject({ reason: null, days: [2, 30] })
+      expect(answered.delta).toBeLessThan(0)
+    }
+  })
+
+  it('after a restart in the later period only the restart and what follows count, and a refusal says since when', () => {
+    for (const o of [spans(90, 90), spans(90, 90, 5)]) {
+      const gapFrom = shiftLocalDate(o.now.from, 10)
+      const last = (count: number) => weighed(o, (back) => 80_000 + 50 * back,
+        (date) => date >= gapFrom && date <= shiftLocalDate(TO, -count))
+      expect(judgeBody({ ...o, line: last(1), step: STEP })).toEqual({
+        outcome: 'not_enough', reason: 'few-readings', basis: 'trend-line',
+        now: null, before: null, delta: null, size: null, days: [11, 90], since: TO,
+      })
+      expect(judgeBody({ ...o, line: last(2), step: STEP })).toMatchObject({ reason: null, days: [12, 90] })
+    }
+  })
+
   it('fewer than 8 surprises: unclear', () => {
     for (const o of [months, spans(30, 30, 5)]) {
       const kept = new Set([0, 5, 10, 40, 45, 50].map((back) => shiftLocalDate(TO, -back)))
@@ -314,6 +385,11 @@ describe('judgeLatest', () => {
       outcome: 'not_enough', reason: 'few-readings', now: null, before: null, delta: null, days: [2, 0],
     })
     expect(latest(null, 43.5)).toMatchObject({ outcome: 'not_enough', reason: 'few-readings', days: [0, 2] })
+  })
+
+  it('counts a rise of one that the decimals leave just under it', () => {
+    expect(32.3 - 31.3).toBeLessThan(1)
+    expect(latest(32.3, 31.3).outcome).toBe('improved')
   })
 
   it('follows the direction, and a neutral one is never better or worse', () => {

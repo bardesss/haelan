@@ -140,7 +140,8 @@ export function changeOver(line: BodyLine, span: DateSpan, step: number): BodyCh
 /**
  * The change from the last reading up to `startDate` to the last one up to `endDate`, for two periods
  * that do not adjoin. A restart in between does not shorten it, so `since` is never set. Null when
- * nothing was read up to the start, or nothing after it.
+ * nothing was read up to the start, or nothing after it. Whether the later period has readings enough
+ * is the caller's to ask: these two dates do not say where it begins.
  */
 export function changeBetween(line: BodyLine, startDate: string, endDate: string, step: number): BodyChange | null {
   const start = line.points[indexAt(line, startDate)]

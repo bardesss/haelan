@@ -28,6 +28,9 @@ export const COMPARE = { minSize: 0.3, factor: 2.5, minWeekDays: 5, swingDays: 1
 /** Under this many days in the two periods together, their spread says nothing. */
 const MIN_SPREAD_DAYS = 4
 
+/** How far decimals can leave a size of exactly `minSize` under it. */
+const SIZE_TOLERANCE = 1e-9
+
 /** `unclear`: too large to call the same, and not shown to be a change. `changed`: neither way is better. */
 export type CompareOutcome = 'improved' | 'worsened' | 'changed' | 'unclear' | 'same' | 'not_enough'
 /** Set with `not_enough` only. `thin-coverage`: enough days have a reading, but too many were barely observed. */
@@ -91,7 +94,7 @@ export function judgeDaily(o: Spans & {
     return { ...result, outcome: Math.abs(delta) < FLAT_SPREAD_EPSILON ? 'same' : 'unclear', size: null }
   }
   const size = delta / spread
-  if (Math.abs(size) < COMPARE.minSize) return { ...result, outcome: 'same', size }
+  if (Math.abs(size) < COMPARE.minSize - SIZE_TOLERANCE) return { ...result, outcome: 'same', size }
 
   const swing = weekSwingOf(values, { from: minDate(before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays)), to: now.to })
   const beyond = swing !== null && Math.abs(delta) > COMPARE.factor * swing * Math.sqrt(7 / later.days + 7 / earlier.days)
@@ -128,9 +131,11 @@ export function judgeBody(o: Spans & { line: BodyLine, step: number }): Comparis
   const days: Comparison['days'] = [readingsIn(dates, now).length, readingsIn(dates, before).length]
   if (days[0] === 0 || days[1] === 0) return refusal('trend-line', 'few-readings', days)
 
-  // The Weight page's own answer where it has one, so the two never print different numbers.
+  // Periods apart ask as many readings of the later one as the Weight page does. Where the two adjoin
+  // the answer is that page's own, so they never print different numbers.
+  const own = changeOver(line, now, step)
   const adjoining = shiftLocalDate(before.to, 1) === now.from
-  const found = adjoining ? changeOver(line, now, step) : changeBetween(line, before.to, now.to, step)
+  const found = own === null || own.change === null || adjoining ? own : changeBetween(line, before.to, now.to, step)
   if (found === null || found.change === null) {
     return { ...refusal('trend-line', 'few-readings', days), since: found?.since ?? null }
   }
