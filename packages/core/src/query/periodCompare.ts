@@ -254,10 +254,11 @@ export function spansFor(o: { from: string, to: string, today?: string, against:
     )
   }
   if (before.to >= now.from) {
-    throw new ConfigError(
-      `the period to compare with has to end before this one starts: '${before.from}' to '${before.to}' `
-      + `against '${now.from}' to '${now.to}'`,
-    )
+    const asked = `'${o.from}' to '${o.to}'`
+    throw new ConfigError(o.against.kind === 'chosen'
+      ? `the period to compare with has to end before the asked one starts: '${before.from}' to '${before.to}' against ${asked}. `
+        + 'To compare with a later period, swap the two'
+      : `a year earlier overlaps a period longer than a year, ${asked}: ask at most a year, or give a period of your own`)
   }
   return { now, before }
 }

@@ -498,7 +498,7 @@ describe('compare_periods, what differs and against which period', () => {
     ['an inverted period', { againstFrom: '2026-07-03', againstTo: '2026-07-02' }, "againstFrom '2026-07-03' is after againstTo '2026-07-02'"],
     ['a period too long', { againstFrom: '2010-01-01', againstTo: '2026-07-02' }, 'more than the 3660 day maximum'],
     ['a period too far back', { againstFrom: '0001-01-01', againstTo: '0001-01-31' }, 'may start at most 7320 days'],
-    ['an overlap', { againstFrom: '2026-08-01', againstTo: '2026-08-05' }, 'has to end before this one starts'],
+    ['an overlap', { againstFrom: '2026-08-01', againstTo: '2026-08-05' }, 'has to end before the asked one starts'],
   ])('refuses %s', (_, args, message) => {
     const run = () => compare({ from: '2026-08-05', to: '2026-08-08', ...args })
     expect(run).toThrow(ConfigError)

@@ -515,6 +515,7 @@ describe('spansFor', () => {
     ] as const) {
       const message = refusal(against(chosen(from, to)))
       for (const date of [from, to, september.from, september.to]) expect(message).toContain(date)
+      expect(message).toMatch(/has to end before the asked one starts.*To compare with a later period, swap the two/)
     }
   })
 
@@ -527,7 +528,9 @@ describe('spansFor', () => {
   it('refuses a period of over a year against a year earlier, which would overlap it', () => {
     const year = { from: '2025-03-01', to: '2026-02-28' }
     expect(against({ kind: 'year_earlier' }, year)().before).toEqual({ from: '2024-03-01', to: '2025-02-28' })
-    expect(refusal(against({ kind: 'year_earlier' }, { ...year, to: '2026-03-01' }))).toMatch(/'2024-03-01' to '2025-03-01' against '2025-03-01'/)
+    expect(refusal(against({ kind: 'year_earlier' }, { ...year, to: '2026-03-01' }))).toMatch(
+      /a year earlier overlaps a period longer than a year, '2025-03-01' to '2026-03-01': ask at most a year, or give a period of your own/,
+    )
   })
 
   it('refuses an earlier period that starts before year 0001', () => {
