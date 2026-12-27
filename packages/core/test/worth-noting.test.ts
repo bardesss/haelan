@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { createTestDatabase, seedOverride, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { daily, sessions, sources } from '../src/db/schema/index.ts'
@@ -338,4 +338,42 @@ it('reads the day\'s own workouts for the glance', () => {
   run('new', TODAY, 8, 7000)
   const glance = new PersonQuery(test.db, 'p1').glance({ today: TODAY, nowMs: Date.parse(`${TODAY}T12:00:00Z`) })
   expect(glance.worthNoting).toEqual([{ kind: 'record', of: 'session', category: 'run', record: 'furthest', value: 7000, more: 0 }])
+})
+
+describe('worthNoting over a range', () => {
+  const over = (from: string, to: string) => new PersonQuery(test.db, 'p1').worthNoting({ from, to })
+
+  it('answers for each day the glance\'s own items for that day, oldest first, and leaves out a day without any', () => {
+    history('steps', 'sum', [8000])
+    history('sleep_temperature', 'last', [33.5, 33.6, 33.7])
+    test.db.update(daily).set({ value: 9000 }).where(and(eq(daily.localDate, before(5)), eq(daily.metric, 'steps'))).run()
+    insert('sleep_temperature', 'last', TODAY, 34.6)
+    insert('weight', 'last', before(12), 84_000)
+    insert('weight', 'last', before(3), 84_000)
+    run('old', before(40), 8, 5000)
+    run('new', before(2), 8, 7000)
+
+    const days = Array.from({ length: 11 }, (_, i) => before(10 - i))
+    const glances = days.map((localDate) => ({
+      localDate,
+      items: new PersonQuery(test.db, 'p1').glance({
+        today: shiftLocalDate(TODAY, 1), nowMs: 0, day: localDate, dayEndMs: Date.parse(`${localDate}T23:59:59.999Z`),
+      }).worthNoting,
+    }))
+    const answer = over(before(10), TODAY)
+    expect(answer).toEqual(glances.filter((day) => day.items.length > 0))
+    expect(answer.map((day) => day.localDate)).toEqual([before(5), before(3), before(2), TODAY])
+  })
+
+  it('takes an excluded workout for none, as the glance does', () => {
+    run('old', before(40), 8, 5000)
+    run('new', TODAY, 8, 7000)
+    expect(over(TODAY, TODAY)).toHaveLength(1)
+    seedOverride(test.db, { personId: 'p1', scope: 'session', targetKey: sessionTarget('new') })
+    expect(over(TODAY, TODAY)).toEqual([])
+  })
+
+  it('refuses a range that runs backwards', () => {
+    expect(() => over(TODAY, before(1))).toThrow('is after to')
+  })
 })

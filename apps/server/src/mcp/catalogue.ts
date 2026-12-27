@@ -9,6 +9,7 @@ import { recoveryTools } from './tools/recovery.ts'
 import { hrvDeviationTools } from './tools/hrvDeviation.ts'
 import { bodyAgeTools } from './tools/bodyAge.ts'
 import { explainTools } from './tools/explain.ts'
+import { highlightTools } from './tools/highlights.ts'
 
 /**
  * Every tool, in the order TOOLS.md documents them. Assembly only: a new tool is a function in a
@@ -16,5 +17,5 @@ import { explainTools } from './tools/explain.ts'
  */
 export const CATALOGUE: Tool[] = [
   ...personTools, ...seriesTools, ...intradayTools, ...annotationTools, ...workoutTools, ...sqlTools,
-  ...recoveryTools, ...hrvDeviationTools, ...bodyAgeTools, ...explainTools,
+  ...recoveryTools, ...hrvDeviationTools, ...bodyAgeTools, ...explainTools, ...highlightTools,
 ]

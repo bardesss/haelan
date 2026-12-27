@@ -28,6 +28,9 @@ export type WorthNoting =
   /** Grams. `direction` is null while steady or not known, `gapDays` null for less than a week since the previous one. */
   | { kind: 'weight', value: number, direction: 'up' | 'down' | null, gapDays: number | null }
 
+/** One day that has something worth noting. */
+export interface WorthNotingDay { localDate: string, items: WorthNoting[] }
+
 /** `spreads` is how many times a day's usual variation counts as far; the two minimums keep even readings from making news of nothing. */
 export const WORTH_NOTING = {
   spreads: 2, minBelowSpo2: 1, minTemperature: 0.5, recordStoodDays: 30, gapDays: 7, directionDays: 30,

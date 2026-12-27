@@ -39,7 +39,7 @@ function roundWeekFigure(metric: string, figure: GlanceWeekFigure | null): Glanc
 }
 
 /** A vital and a weight to their metric's catalogue precision; a record already comes in the whole unit it is printed in. */
-function roundWorthNoting(item: WorthNoting): WorthNoting {
+export function roundWorthNoting(item: WorthNoting): WorthNoting {
   if (item.kind === 'record') return item
   return { ...item, value: roundMetricValue(item.kind === 'vital' ? item.metric : 'weight', item.value) }
 }
