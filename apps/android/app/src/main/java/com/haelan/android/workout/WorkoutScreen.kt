@@ -13,11 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -30,10 +27,9 @@ import com.haelan.android.R
 import com.haelan.android.app.AppRoute
 import com.haelan.android.app.Figures
 import com.haelan.android.app.PageContext
+import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
-import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
-import com.haelan.android.glance.ui.glanceLocale
 import com.haelan.android.pages.PageKey
 import com.haelan.android.ui.CHART_STRING_IDS
 import com.haelan.android.ui.FigureRow
@@ -47,7 +43,8 @@ import com.haelan.android.ui.Tile
 import com.haelan.android.ui.ZoneBar
 import com.haelan.android.ui.ZonePart
 import com.haelan.android.ui.format.FigureText
-import kotlinx.coroutines.launch
+import com.haelan.android.ui.rememberPartText
+import com.haelan.android.ui.rememberStrings
 import java.net.URLEncoder
 
 /** Where the title starts beside the arrow back: under it stands when the activity was. */
@@ -62,7 +59,6 @@ private fun workoutKey(sessionId: String) = PageKey("workout/" + URLEncoder.enco
 @Composable
 fun WorkoutScreen(route: AppRoute.Workout, context: PageContext) {
     val words = rememberWorkoutPageWords()
-    val scope = rememberCoroutineScope()
     val key = workoutKey(route.sessionId)
     // The website's page brings its own title, so it takes the place of this page as a whole.
     context.Figures(key, WorkoutPage::parse) { state ->
@@ -79,7 +75,7 @@ fun WorkoutScreen(route: AppRoute.Workout, context: PageContext) {
                 }
             },
         ) {
-            PageBody(state, { scope.launch { context.loader.refresh(key) } }, context.zone, nothing = stringResource(R.string.workout_nothing)) {
+            PageBody(state, context.refresh(key), context.zone, nothing = stringResource(R.string.workout_nothing)) {
                 if (page != null) WorkoutFigures(page, words) { context.nav(AppRoute.Web(webPathOf(route), title)) }
             }
         }
@@ -187,14 +183,7 @@ private val WORKOUT_STRING_IDS: Map<String, Int> = mapOf(
 
 @Composable
 private fun rememberWorkoutPageWords(): WorkoutPageWords {
-    val resources = LocalResources.current
-    // Read under the configuration, so a change of language reads it again.
-    return remember(resources, LocalConfiguration.current) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in WORKOUT_STRING_IDS
-            override fun get(key: String, args: Map<String, String>) =
-                Strings.fill(resources.getString(checkNotNull(WORKOUT_STRING_IDS[key]) { "no string resource for $key" }), args)
-        }
-        WorkoutPageWords(strings, glanceLocale(resources.getString(R.string.glance_locale)))
-    }
+    val strings = rememberStrings(WORKOUT_STRING_IDS)
+    val locale = rememberPartText().locale
+    return remember(strings, locale) { WorkoutPageWords(strings, locale) }
 }
