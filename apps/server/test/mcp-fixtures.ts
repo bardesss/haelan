@@ -31,6 +31,8 @@ const RECOVERY_START = recoveryWindowStart(RECOVERY_ON)
 export const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   describe_person: {},
   list_metrics: {},
+  // Two periods of 30 days inside what `insertRecoverySeries` writes, ending on its last day.
+  health_review: { from: '2026-07-10', to: RECOVERY_ON, today: '2026-08-09' },
   query_series: { metric: 'steps', agg: 'sum', from: '2026-08-01', to: '2026-08-04' },
   get_daily: { localDate: '2026-08-01', metrics: ['steps'], agg: 'sum' },
   get_baselines: { metric: 'steps', agg: 'sum', on: '2026-08-10' },
@@ -87,6 +89,14 @@ export const EXTRA_INPUTS: [tool: string, input: Record<string, unknown>, answer
     'explain',
     { kind: 'comparison', metric: 'steps', from: '2026-08-05', to: '2026-08-08', againstFrom: '2026-08-01', againstTo: '2026-08-03' },
     { evidence: { comparison: { current: 1200, previous: 1200, previousDays: 3, previousFrom: '2026-08-01', previousTo: '2026-08-03' } } },
+  ],
+  [
+    'health_review',
+    { from: '2026-07-10', to: RECOVERY_ON, today: '2026-08-09', againstFrom: '2026-06-10', againstTo: '2026-07-08', areas: ['recovery'] },
+    {
+      against: { from: '2026-06-10', to: '2026-07-08' },
+      same: [{ metric: 'resting_heart_rate', now: 55, before: 54, days: [30, 29] }, { metric: 'daily_hrv', now: 50, before: 49, days: [30, 29] }],
+    },
   ],
 ]
 
@@ -179,6 +189,8 @@ export const ALICE_FINGERPRINTS: Record<string, string> = {
   // `insertRecoverySeries` rows (bart's read 75 against 79 to 82), as one adjacent run of fields so
   // a wrong number in any of them fails it.
   hrv_deviation: '"rolling":48,"low":49,"high":52,"side":"below"',
+  // Her mean HRV over the 30 days, swinging about 50. Bart's swings about 80, so a mean of both reads 65.
+  health_review: '"metric":"daily_hrv","unit":"milliseconds","now":50,',
   // Alice's own steps on the day asked about, read back as the chain's evidence.
   explain: '1200',
   // Alice's own best step day.

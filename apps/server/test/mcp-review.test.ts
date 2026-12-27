@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { z } from 'zod'
+import { ConfigError, DERIVATION_VERSION, PersonQuery, createTestDatabase, metricSpec, schema, seedPerson, shiftLocalDate } from '@haelan/core'
+import type { HealthReview, TestDatabase } from '@haelan/core'
+import { buildMcpServer } from '../src/mcp/adapter.ts'
+import { CATALOGUE } from '../src/mcp/catalogue.ts'
+import { INSTRUCTIONS } from '../src/mcp/instructions.ts'
+import { OTHER_DEVICE_SENTENCE } from '../src/mcp/tools/series.ts'
+
+// Synthetic days only.
+const TODAY = '2026-06-30'
+const FIRST = '2024-06-01'
+
+let fixture: TestDatabase
+beforeEach(() => {
+  fixture = createTestDatabase()
+  seedPerson(fixture.db, 'robin', { timezone: 'Europe/Amsterdam' })
+  for (const id of ['watch', 'other']) {
+    fixture.db.insert(schema.sources).values({ id, personId: 'robin', externalId: id, displayName: id, kind: 'device', createdAtMs: 0 }).run()
+  }
+})
+afterEach(() => fixture.cleanup())
+
+interface SeedOptions { from?: string, skip?: (date: string) => boolean, source?: (date: string) => string, basis?: (date: string) => string | null }
+
+/** A value for every day since `from`, swinging a little, with the device behind the day. */
+function seed(metric: string, valueAt: (day: number, date: string) => number, o: SeedOptions = {}): void {
+  const rows: (typeof schema.daily.$inferInsert)[] = []
+  let day = 0
+  for (let date = o.from ?? FIRST; date <= TODAY; date = shiftLocalDate(date, 1)) {
+    if (o.skip?.(date) !== true) rows.push({
+      personId: 'robin', localDate: date, metric, agg: metricSpec(metric)!.aggs[0]!, source: 'merged',
+      value: valueAt(day, date), coverage: 1, sourceMix: JSON.stringify([{ source: o.source?.(date) ?? 'watch', hours: 20 }]),
+      derivationVersion: DERIVATION_VERSION, updatedAtMs: null, basis: o.basis?.(date) ?? null,
+    })
+    day += 1
+  }
+  for (let i = 0; i < rows.length; i += 200) fixture.db.insert(schema.daily).values(rows.slice(i, i + 200)).run()
+}
+
+/** Two years of every figure in the review. */
+function seedEverything(): void {
+  const centres: Record<string, number> = {
+    sleep_asleep_minutes: 420, sleep_deep_minutes: 80, sleep_rem_minutes: 95, sleep_efficiency: 90, sleep_bedtime_minutes: 1400,
+    resting_heart_rate: 56, daily_hrv: 45, steps: 8000, active_minutes_light: 20, active_minutes_moderate: 10, active_minutes_vigorous: 6,
+    time_in_heart_rate_zone_vigorous_minutes: 9, time_in_heart_rate_zone_peak_minutes: 3, daily_vo2_max: 43, weight: 82_000, body_fat: 21,
+    respiratory_rate: 14, daily_spo2: 96, sleep_temperature: 34,
+  }
+  Object.entries(centres).forEach(([metric, centre], i) => {
+    seed(metric, (day) => centre * (1 + 0.04 * Math.sin(day * 0.37 + i)))
+  })
+}
+
+const tool = () => CATALOGUE.find((t) => t.name === 'health_review')!
+const MONTH = { from: '2026-05-31', to: '2026-06-29', today: TODAY }
+const review = (args: Record<string, unknown> = {}): HealthReview =>
+  tool().run(new PersonQuery(fixture.db, 'robin'), { ...MONTH, ...args }) as unknown as HealthReview
+
+async function textOf(args: Record<string, unknown>): Promise<string> {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  const client = new Client({ name: 'mcp-review-test', version: '1' })
+  await Promise.all([buildMcpServer(new PersonQuery(fixture.db, 'robin')).connect(serverTransport), client.connect(clientTransport)])
+  const result = await client.callTool({ name: 'health_review', arguments: args })
+  await client.close()
+  return (result.content as { text: string }[])[0]!.text
+}
+
+describe('health_review', () => {
+  it('answers what core answers, as its full schema says, down to the last field', () => {
+    seed('steps', (day) => 8000 + 400 * Math.sin(day), { source: (date) => (date < MONTH.from ? 'other' : 'watch') })
+    seed('daily_vo2_max', () => 43, { from: MONTH.from })
+    seed('weight', (day) => 82_000 + 200 * Math.sin(day), { skip: (date) => date > '2026-05-04' && date < '2026-06-08' })
+    seed('time_in_heart_rate_zone_peak_minutes', (day) => 9 + 2 * Math.sin(day), { basis: (date) => (date > '2026-06-20' ? 'zone_formula' : null) })
+    const answer = review()
+    expect(answer).toEqual(new PersonQuery(fixture.db, 'robin').healthReview({ ...MONTH, against: { kind: 'before' } }))
+    // Every optional field is in it, so the schema below is held to each.
+    for (const field of ['"device":"different"', '"since":"2026-06-08"', '"estimatedDays":[9,0]']) expect(JSON.stringify(answer)).toContain(field)
+    expect(answer.notEnough).toEqual([{ area: 'fitness', metric: 'daily_vo2_max', reason: 'few-readings', days: [30, 0] }])
+    expect(z.strictObject(tool().outputSchema).parse(answer)).toEqual(answer)
+  })
+
+  it('answers a year with every figure in under 4,000 characters', () => {
+    seedEverything()
+    const answer = review({ from: '2026-01-01', to: TODAY, against: 'year_earlier' })
+    const figures = [...answer.improved, ...answer.worsened, ...answer.changed, ...answer.unclear, ...answer.same]
+    expect(figures.length + answer.notEnough.length).toBeGreaterThanOrEqual(16)
+    expect(answer.against).toEqual({ from: '2025-01-01', to: '2025-06-30' })
+    expect(JSON.stringify(answer).length).toBeLessThan(4_000)
+    expect(z.strictObject(tool().outputSchema).parse(answer)).toEqual(answer)
+  })
+
+  it('answers only the areas asked for', () => {
+    seedEverything()
+    const answer = review({ areas: ['body'] })
+    expect([...answer.improved, ...answer.worsened, ...answer.changed, ...answer.unclear, ...answer.same].map((f) => f.metric).sort())
+      .toEqual(['body_fat', 'weight'])
+  })
+
+  it('sets the period against one of its own choice', () => {
+    seed('steps', (day) => 8000 + 400 * Math.sin(day))
+    expect(review({ againstFrom: '2026-01-01', againstTo: '2026-01-20' }).against).toEqual({ from: '2026-01-01', to: '2026-01-20' })
+  })
+
+  it.each([
+    ['one end only', { againstFrom: '2026-01-01' }, 'againstFrom and againstTo go together'],
+    ['both ways at once', { against: 'before', againstFrom: '2026-01-01', againstTo: '2026-01-02' }, 'give against, or a period of your own, not both'],
+    ['an overlap', { againstFrom: '2026-05-01', againstTo: MONTH.from }, 'has to end before the asked one starts'],
+    ['an inverted period', { from: '2026-06-02', to: '2026-06-01' }, "from '2026-06-02' is after to '2026-06-01'"],
+    ['a period too long', { from: '1900-01-01' }, 'more than the 3660 day maximum'],
+  ])('refuses %s', (_, args, message) => {
+    expect(() => review(args)).toThrow(ConfigError)
+    expect(() => review(args)).toThrow(message)
+  })
+
+  it('counts the lists in its text, and names no figure', async () => {
+    seedEverything()
+    const text = await textOf(MONTH)
+    expect(text).toMatch(/^health_review: period\.from 2026-05-31, period\.to 2026-06-29, against\.from 2026-05-01, against\.to 2026-05-30, improved \d+, worsened \d+, changed \d+, unclear \d+, same \d+, notEnough \d+\.$/)
+  })
+
+  it('says once in its text that another device was behind a figure', async () => {
+    const source = (date: string) => (date < MONTH.from ? 'other' : 'watch')
+    seed('steps', (day) => 8000 + 400 * Math.sin(day), { source })
+    seed('daily_hrv', (day) => 45 + 4 * Math.sin(day), { source })
+    const text = await textOf(MONTH)
+    expect(text.split(OTHER_DEVICE_SENTENCE)).toHaveLength(2)
+    expect(text.endsWith(OTHER_DEVICE_SENTENCE)).toBe(true)
+  })
+
+  // An agent sees the description and not the output fields' own texts.
+  it('says in its description what an agent has to know to read the answer', () => {
+    const { description } = tool()
+    for (const word of [
+      '`improved`', '`worsened`', '`changed`', '`unclear`', '`same`', '`notEnough`', '"no change"', '`size`', 'day-to-day spreads',
+      'by chance', 'slow swing over weeks', 'recovery index', 'body age', '`against: year_earlier`', '`againstFrom`', '`againstTo`',
+      'at the period\'s end', 'leaves today out', '`estimatedDays`', 'never a cause', 'overall',
+    ]) expect(description.toLowerCase()).toContain(word.toLowerCase())
+  })
+
+  it('is where the server instructions start', () => {
+    expect(INSTRUCTIONS).toContain('start with `health_review`')
+    expect(INSTRUCTIONS).toContain('`unclear`')
+    expect(INSTRUCTIONS).toContain('by chance')
+  })
+})

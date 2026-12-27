@@ -232,6 +232,7 @@ describe('date arguments', () => {
     { name: 'query_series', rest: { metric: 'steps', agg: 'sum' } },
     { name: 'compare_periods', rest: { metric: 'steps', agg: 'sum' } },
     { name: 'trend', rest: { metric: 'steps', agg: 'sum' } },
+    { name: 'health_review', rest: { today: '2026-08-31' } },
     { name: 'get_sleep', rest: {} },
     { name: 'search_notes', rest: {} },
     { name: 'get_events', rest: {} },
