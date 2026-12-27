@@ -20,9 +20,10 @@ export interface Prompt<A extends z.ZodRawShape = z.ZodRawShape> {
 const TODAY = 'Call `describe_person` for my timezone, and use today\'s date there.'
 
 const RULES =
-  'Answer in the language I use with you, short and in plain words. Name the dates you compared and how many '
-  + 'days are behind each figure. Say what got better or worse, what does not stand out, and separately what '
-  + 'can\'t be told yet. Give no overall score, no cause and no medical advice.'
+  'Answer in the language I use with you, short and in plain words. Name the dates you compared, and how many '
+  + 'days are behind each figure you give. Say what got better or worse, what changed without being either, and '
+  + 'separately what can\'t be told yet. Sum up what does not stand out in one sentence, without its figures. '
+  + 'Give no overall score, no cause and no medical advice.'
 
 const PROGRESS_ARGS = {
   from: LOCAL_DATE.describe('YYYY-MM-DD, the first day.'),
@@ -49,7 +50,7 @@ const myProgress: Prompt<typeof PROGRESS_ARGS> = {
     return `How have I progressed from ${from} to ${to}? ${TODAY} Call \`health_review\` for that period`
       + `${against === undefined ? '' : ` with \`against: ${against}\``}. For at most two figures in \`improved\`, \`worsened\` or `
       + '`changed`, tell me how it went along the way: call `query_series` with `today` and `by: month`, or `by: week` when the '
-      + 'period is under three months. For workouts call `get_workouts` that way, and skip a figure neither of them has. Without '
+      + 'period is under three months. `list_metrics` has the `agg` to give. For workouts call `get_workouts` that way, and skip a figure neither of them has. Without '
       + `any figure in those three lists, say so and skip this step. ${RULES}`
   },
 }

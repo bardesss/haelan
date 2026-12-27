@@ -102,7 +102,7 @@ describe('the ready-made questions', () => {
   it('every one asks for the figures honestly', () => {
     for (const { name, text } of PROMPTS) {
       const said = text(argsOf(name))
-      for (const rule of ['how many days are behind each figure', 'what can\'t be told yet', 'no overall score, no cause and no medical advice']) {
+      for (const rule of ['how many days are behind each figure', 'what changed without being either', 'what can\'t be told yet', 'no overall score, no cause and no medical advice']) {
         expect(said, name).toContain(rule)
       }
     }

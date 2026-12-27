@@ -40,26 +40,26 @@ export const healthReviewTool = defineTool({
   name: 'health_review',
   title: 'How is my health doing',
   description:
-    'About 16 main health figures of a period against an earlier one: the one before, a year earlier '
+    'About 16 health figures of a period against an earlier one: the one before, a year earlier '
     + '(`against: year_earlier`) or yours (`againstFrom`, `againstTo`). `improved`, `worsened` and '
     + '`changed` (no better side, as weight) differ by more than ordinary swings (VO2 max: by a point '
     + 'or more). `unclear` can\'t be told yet, `notEnough` lacks data: neither is "no change". `same` '
     + 'does not stand out, which is no proof either. One of many may differ by chance, and a slow '
-    + 'swing over weeks can still show as a change. `size` is `delta` in the person\'s own day-to-day '
+    + 'swing over weeks can show as a change. `size` is `delta` in the person\'s own day-to-day '
     + 'spreads. `_per_week` is a daily mean times 7; active minutes include light ones. A `trend-line` '
     + 'is its value at the period\'s end (`before`: on `since` if set). Activity leaves today out. '
-    + '`estimatedDays` of the `days` were not measured. Association, never a cause. No overall score: '
+    + '`estimatedDays` of `days` [now, before] were not measured. Association, never a cause. No overall score: '
     + 'don\'t make a verdict out of the counts. Left out: body age (own tool) and the recovery index, '
     + 'scored against the last 60 days, which hides a lasting change.',
   notes:
     'The figures are the pages\' own, and what counts as a change is `compare_periods`\' rule. A daily '
     + 'figure is a mean over its days; weight and body fat are the Weight page\'s line, VO2 max the last '
-    + 'reading. Some differ from what a page prints: it gives workouts as a count, today\'s included; '
+    + 'reading. Some differ from what a page prints: a page gives workouts as a count, today\'s included; '
     + 'its earlier VO2 max is not the last one of the earlier period; it rounds weight to 100 grams, '
-    + 'where this gives whole grams; the breathing rate here is the one during sleep where the rate '
+    + 'where this tool gives whole grams; the breathing rate here is the one during sleep where the rate '
     + 'over the day has too few days; and a figure here gets more decimals where rounding would '
     + 'misstate a small difference. A refused `workouts_per_week` still gives the plain number of '
-    + 'workouts, or null for a period in which nothing was recorded. Days after `today` are left out, and so is `today` itself for '
+    + 'workouts, or null for a period with no day that counts. Days after `today` are left out, and so is `today` itself for '
     + 'steps, active minutes, hard minutes and workouts. A figure nobody measured in either period is '
     + 'in no list.',
   inputSchema: {
@@ -85,7 +85,7 @@ export const healthReviewTool = defineTool({
       ),
       days: NOW_AND_BEFORE,
       workouts: z.tuple([z.number().nullable(), z.number().nullable()]).optional().describe(
-        'The plain number of workouts in each period, when a rate a week cannot be given. Null where neither steps nor a workout was recorded, '
+        'The plain number of workouts in each period, when a rate a week cannot be given. Null for a period with no day that counts, '
         + 'as before the first reading or on today alone: that is not zero workouts.',
       ),
     })).describe('Read in at least one of the periods, and not enough to compare.'),
