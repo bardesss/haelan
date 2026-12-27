@@ -24,6 +24,7 @@ describe('buildSite', () => {
   it('renders the slots away', () => {
     const html = readFileSync(join(out, 'index.html'), 'utf8')
     expect(html).not.toContain('{{')
+    expect(html).toMatch(/releases\/tag\/android-v\d+\.\d+\.\d+"/)
     expect(html).toMatch(/Version \d+\.\d+\.\d+, released \d{4}-\d{2}-\d{2}/)
   })
 

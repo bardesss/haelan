@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { buildSite } from '../build-site.mjs'
-import { SCREENSHOTS, heroShot, galleryShots } from '../screenshots.mjs'
-import { readmeScreenshots, wrap } from '../sync-readme-screenshots.mjs'
+import { SCREENSHOTS, heroShot, galleryShots, appShots } from '../screenshots.mjs'
+import { readmeAppScreenshots, readmeScreenshots, wrap } from '../sync-readme-screenshots.mjs'
 import { ensurePalette } from './palette.js'
 
 const root = new URL('../../', import.meta.url)
@@ -88,6 +88,32 @@ describe('the landing page', () => {
     expect(built, 'the gallery has no id to return to').toMatch(/<section class="gallery" id="gallery">/)
   })
 
+  it('returns a reader of a phone picture to the section on the app', () => {
+    expect(appShots()).toHaveLength(4)
+    for (const shot of appShots()) {
+      const id = shot.file.replace(/\.png$/, '')
+      const overlay = new RegExp(`<div class="lightbox" id="shot-${id}"[^>]*>([\\s\\S]*?)</div>`)
+      const inside = overlay.exec(built)![1]
+      expect(inside).toContain('href="#app"')
+      expect(inside).not.toMatch(/href="#(?:gallery)?"/)
+    }
+    expect(built, 'the section on the app has no id to return to').toMatch(/<section class="app" id="app">/)
+  })
+
+  it('names every full-size view differently', () => {
+    // The website and the app both have a Dashboard and a Logbook.
+    const names = [...built.matchAll(/<div class="lightbox"[^>]*aria-label="([^"]+)"/g)].map((match) => match[1])
+    expect(names).toHaveLength(SCREENSHOTS.length)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('shows each picture once outside its full-size view', () => {
+    const page = built.slice(0, built.indexOf('<div class="lightbox"'))
+    for (const shot of SCREENSHOTS) {
+      expect(page.split(`src="screenshots/${shot.file}"`).length - 1, shot.file).toBe(1)
+    }
+  })
+
   it('shows the hero exactly as the manifest describes it', () => {
     // The hero img is hand-written in site/index.html, because it is the only one that loads
     // eagerly. That makes it the one place a screenshot can still be named twice - and this is
@@ -136,6 +162,15 @@ describe('the README screenshot block', () => {
     const block = /<!-- screenshots:start -->\n([\s\S]*?)<!-- screenshots:end -->/.exec(readme)
     expect(block, 'the markers are not in that order').not.toBeNull()
     expect(block![1]).toBe(readmeScreenshots())
+
+    const app = /<!-- app-screenshots:start -->\n([\s\S]*?)<!-- app-screenshots:end -->/.exec(readme)
+    expect(app, 'the app\'s markers are not in that order').not.toBeNull()
+    expect(app![1]).toBe(readmeAppScreenshots())
+  })
+
+  it('has the row of phones in the section on the app', () => {
+    const section = /\n## The Android companion app\n([\s\S]*?)\n## /.exec(readme)![1]
+    expect(section).toContain('<!-- app-screenshots:start -->')
   })
 
   it('shows or links every screenshot the landing page does', () => {

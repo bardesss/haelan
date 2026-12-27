@@ -1,5 +1,5 @@
-// The one list of screenshots, read by everything that shows them: the landing page's gallery and
-// lightboxes (scripts/build-site.mjs), and the README's screenshot block
+// The one list of screenshots, read by everything that shows them: the landing page's gallery, app
+// section and lightboxes (scripts/build-site.mjs), and the README's two screenshot blocks
 // (scripts/sync-readme-screenshots.mjs). Adding a shot here puts it on both surfaces; there is no
 // second place to remember.
 //
@@ -15,8 +15,10 @@
  *                               each shot is a link to its own full-size view, and a link whose
  *                               only content is an image with no alt text is unusable by a screen
  *                               reader, which is why these did not need alt text before and do now.
- * @property {'hero' | 'gallery'} role  Where it sits on the landing page. Exactly one is the hero.
- * @property {'inline' | 'link'} readme Shown full width in the README, or named in the line of
+ * @property {'hero' | 'gallery' | 'app'} role  Where it sits on the landing page. Exactly one is
+ *                               the hero; 'app' is a phone picture, in the section on the app.
+ * @property {'inline' | 'link' | 'app'} readme 'app' is in the row of phones in the section on the
+ *                               app. The others are at the top: shown full width in the README, or named in the line of
  *                               links beneath. The README is read on a phone as often as not, and
  *                               four full-width screenshots before the first paragraph of prose is
  *                               a wall to scroll past rather than a look at the thing.
@@ -88,11 +90,32 @@ export const SCREENSHOTS = [
     readme: 'link',
   },
   {
-    file: 'android-glance.png',
-    title: 'The Android app',
-    alt: 'Two pages of the Android app, side by side. The dashboard: a week of days to choose from, a recovery score well below the usual with HRV and resting heart rate, a skin temperature worth noting, last night\'s time asleep with its stages, and the day\'s steps with the seven days up to it. Activity over 30 days: the average steps a day, above the usual, with a bar for each day against the usual range, then active minutes and VO2 max. Both have a button to log something, over a bar with Dashboard, Sleep, Recovery, Activity and More.',
-    role: 'gallery',
-    readme: 'link',
+    file: 'android-dashboard.png',
+    title: 'Dashboard',
+    alt: 'The app\'s dashboard: a week of days to choose from, a recovery score well below the usual with HRV and resting heart rate, a skin temperature worth noting, last night\'s time asleep with its stages, and the day\'s steps beside the six days before it. A button to log something sits over a bar with Dashboard, Sleep, Recovery, Activity and More.',
+    role: 'app',
+    readme: 'app',
+  },
+  {
+    file: 'android-sleep.png',
+    title: 'Sleep',
+    alt: 'Last night in the app: 7 hours 50 minutes asleep, above the usual, beside the six nights before it, then the sleep stages from 23:22 to 07:30 with the time in deep sleep, light sleep, REM and awake, each against its usual range.',
+    role: 'app',
+    readme: 'app',
+  },
+  {
+    file: 'android-activity.png',
+    title: 'One activity',
+    alt: 'One walk in the app: its route drawn over streets, houses and a park, as it looks once an admin has turned the map on, a pace of 11:55 per kilometre, slower than the usual, beside the walks before it, then distance, time, heart rate and load, each against its usual range.',
+    role: 'app',
+    readme: 'app',
+  },
+  {
+    file: 'android-logbook.png',
+    title: 'Logbook',
+    alt: 'The Logbook in the app: a week of days to choose from, five faces for how the day felt with Good marked, and a chip for each kind of event, such as travel, alcohol and sauna, with Caffeine counted once.',
+    role: 'app',
+    readme: 'app',
   },
 ]
 
@@ -110,4 +133,9 @@ export function heroShot() {
 /** The rest, in manifest order, which is the order they appear in the gallery. */
 export function galleryShots() {
   return SCREENSHOTS.filter((shot) => shot.role === 'gallery')
+}
+
+/** The phone pictures, in the order they stand in a row. */
+export function appShots() {
+  return SCREENSHOTS.filter((shot) => shot.role === 'app')
 }

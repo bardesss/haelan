@@ -5,9 +5,10 @@ export interface Screenshot {
   file: string
   title: string
   alt: string
-  role: 'hero' | 'gallery'
-  readme: 'inline' | 'link'
+  role: 'hero' | 'gallery' | 'app'
+  readme: 'inline' | 'link' | 'app'
 }
 export const SCREENSHOTS: readonly Screenshot[]
 export function heroShot(): Screenshot
 export function galleryShots(): Screenshot[]
+export function appShots(): Screenshot[]

@@ -193,6 +193,27 @@ p { margin: 0 0 var(--space-4); color: var(--text-secondary); }
 .card p:last-child { margin-bottom: 0; }
 .card p { font-size: var(--font-size-sm); }
 
+/* ---- the app -------------------------------------------------------------- */
+
+.app { max-width: var(--page); margin: clamp(var(--space-6), 7vw, calc(var(--space-6) * 2.5)) auto 0; padding: 0 var(--gutter); }
+.app-text { max-width: var(--measure); margin-bottom: var(--space-4); }
+.app-text p { font-size: var(--font-size-sm); }
+.app-text .eyebrow { font-size: var(--font-size-micro); }
+/* A row that scrolls sideways where four phones do not fit: two by two, their text would be too small
+   to read, and below each other they are four screens to scroll past. On a phone
+   the next one shows at the edge. It runs to both edges of the screen, so nothing is cut off before
+   that. The padding above and below is room for the focus ring, which scrolling would clip. */
+.phones {
+  display: grid; gap: var(--space-4);
+  grid-template-columns: repeat(4, minmax(15rem, 1fr));
+  margin: 0 calc(var(--gutter) * -1);
+  padding: var(--space-2) var(--gutter);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding: 0 var(--gutter);
+}
+.phones figure { scroll-snap-align: start; }
+
 /* ---- the cap ------------------------------------------------------------- */
 
 /* The tint belongs to the band, which runs edge to edge; the content inside keeps the page
@@ -251,14 +272,14 @@ p { margin: 0 0 var(--space-4); color: var(--text-secondary); }
 
 .gallery { max-width: var(--page); margin: clamp(var(--space-6), 7vw, calc(var(--space-6) * 2.5)) auto 0; padding: 0 var(--gutter); }
 .gallery-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
-.gallery figure { margin: 0; }
-.gallery img {
+.gallery figure, .phones figure { margin: 0; }
+.gallery img, .phones img {
   display: block; width: 100%; height: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--surface-inset);
 }
-.gallery figcaption {
+.gallery figcaption, .phones figcaption {
   margin-top: var(--space-2);
   font-family: var(--font-mono); font-size: var(--font-size-micro);
   letter-spacing: .1em; text-transform: uppercase; color: var(--text-faint);

@@ -48,6 +48,16 @@ describe('the landing page', () => {
     expect(hero).toMatch(/screenshots\/dashboard\.png/)
   })
 
+  it('offers the app the way the README and the wizard do', () => {
+    // The address carries the settings that make Obtainium pick the app's releases and not the server's.
+    const obtainium = /https:\/\/apps\.obtainium[^"']+/
+    const href = obtainium.exec(html)![0]
+    expect(href).toBe(obtainium.exec(readFileSync(new URL('README.md', root), 'utf8'))![0])
+    expect(href).toBe(obtainium.exec(readFileSync(new URL('apps/web/src/components/PhoneSteps.tsx', root), 'utf8'))![0])
+    // A slot, because `releases/latest` is the server's and has no APK.
+    expect(html).toContain('href="https://github.com/bardesss/haelan/releases/tag/android-v{{androidVersion}}"')
+  })
+
   it('fills the ribbon from the build rather than from hand-written markup', () => {
     expect(html).toContain('{{ribbon}}')
     // Ninety-one <i> elements in the source would bury the rest of the page; the days live in

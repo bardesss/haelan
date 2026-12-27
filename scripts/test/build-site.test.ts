@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { renderPage, releaseStamp, galleryHtml, lightboxHtml, pngSize } from '../build-site.mjs'
+import { renderPage, releaseStamp, galleryHtml, appHtml, lightboxHtml, pngSize } from '../build-site.mjs'
 
 describe('screenshot sizes', () => {
   const dir = fileURLToPath(new URL('../../assets/screenshots', import.meta.url))
@@ -30,15 +30,17 @@ describe('screenshot sizes', () => {
     }
   })
 
-  // The phone composite is taller than the rest; sized as 1440x900 like them, it reserved too low a box.
-  it('gives every gallery and full-size image its own file\'s size, the phone composite included', () => {
-    for (const html of [galleryHtml(dir), lightboxHtml(dir)]) {
+  // The phone pictures are portrait; sized as 1440x900 like the rest, they reserved too low a box.
+  it('gives every image its own file\'s size, the phone pictures included', () => {
+    for (const html of [galleryHtml(dir), appHtml(dir), lightboxHtml(dir)]) {
       const found = sizes(html)
-      expect(found.get('android-glance.png')).toEqual(pngSize(join(dir, 'android-glance.png')))
+      expect(found.size).toBeGreaterThan(0)
       for (const [file, size] of found) expect(size).toEqual(pngSize(join(dir, file)))
     }
-    const phone = pngSize(join(dir, 'android-glance.png'))
-    expect(phone).not.toEqual({ width: 1440, height: 900 })
+    const phones = [...sizes(appHtml(dir)).values()]
+    // One size, or the row has steps in it.
+    for (const phone of phones) expect(phone).toEqual(phones[0])
+    expect(phones[0]!.height).toBeGreaterThan(phones[0]!.width)
   })
 })
 
