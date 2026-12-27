@@ -329,9 +329,9 @@ forgets a `WHERE` clause must not be able to leak another member's data. `person
 is what keeps that true as methods are added.
 
 **Three questions, not ten.** The MCP surface names ten tools, but most are readings of the same
-three answers: a series over a range, a baseline to judge a reading against, and a period against
-the one before it. Today's numbers are a series whose range is one day, and a sleep page is a
-series over the `sleep_*` metrics.
+three answers: a series over a range, a baseline to judge a reading against, and a period against an
+earlier one: the one before it, the same dates a year earlier, or one the caller chose. Today's
+numbers are a series whose range is one day, and a sleep page is a series over the `sleep_*` metrics.
 
 **The authoritative row by default, per source on request.** With no source named, a series reads
 the `merged` row for a day and falls back to the `provider` row where no merged one exists, because
@@ -378,17 +378,23 @@ be one that metric lists. Each of those otherwise returns an empty series indist
 "this person has no data", which in M4 becomes an agent stating a false thing about somebody's
 health record with total confidence. The failures are `ConfigError` and name the offending value.
 
-**Suppression has two gates, and a suppressed insight is blank.** Days present first, because a
-missing day has no row and therefore no coverage, so completeness is a failure the coverage gate
-structurally cannot see. Then how well observed the present days were. A null coverage counts as
-present and fine, since null means there was never a basis to measure hours: treating it as zero
-would blank every sleep and provider insight in the product. When either gate fails the numbers
-come back null with a reason, deliberately unlike a thin baseline, because a thin baseline is a
-weaker true statement while a suppressed insight is the fabricated number the design calls worse
-than a blank card. A refusal still carries its evidence: both day counts, both mean coverages and
-both resolved date ranges come back either way, because they are what explain it, and because a
-caller that had to re-derive "the period before this one" would grow its own copy of the day
-arithmetic to do it.
+**A suppressed insight is blank.** For a daily figure the barely observed days are dropped first,
+and then seven in ten of each period's dates must be left. The reason is `thin-days` when too few
+dates had a reading at all, and `thin-coverage` when dropping is what brought them under. A null
+coverage counts as present and fine, since null means there was never a basis to measure hours:
+treating it as zero would blank every sleep and provider insight in the product. Weight, what else a
+scale adds and VO2 max are read now and then, so they are not held to seven in ten: they refuse with
+`few-readings` when a period has no reading, or a body figure's line has too few to give a change.
+The numbers then come back null with a reason, deliberately unlike a thin baseline, because a thin
+baseline is a weaker true statement while a suppressed insight is the fabricated number the design
+calls worse than a blank card. A refusal still carries its evidence: both day counts, both mean
+coverages and both resolved date ranges come back either way, because they are what explain it, and
+because a caller that had to re-derive "the period before this one" would grow its own copy of the
+day arithmetic to do it.
+
+**What counts as a change is one rule, in `src/query/periodCompare.ts`.** It says how large a
+difference has to be, and what the person's ordinary swings are, for a daily figure, a body figure
+and VO2 max. The HTTP surface and the MCP tools print its outcome and add no threshold of their own.
 
 ## Heart rate volume and the downsampling decision
 
