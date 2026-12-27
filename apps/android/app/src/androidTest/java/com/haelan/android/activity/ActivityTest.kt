@@ -347,6 +347,24 @@ class ActivityTest : ReadTexts() {
     }
 
     @Test
+    fun theLargeChartOpensATodayThatIsOverByItsDate() {
+        val chart = AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$saturday"), "distance", Span.DAYS_30)
+        page(chart, named = saturday)
+        press("Open this day")
+        assertEquals("the page goes along with today", day(null), went())
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+        page(chart, named = saturday, dashboard = dashboardOfYesterday())
+        press("Open this day")
+        assertEquals("the chosen day stays", day(saturday), went())
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+        page(chart, named = null)
+        press("Open this day")
+        assertEquals("nobody has said yet which day it is", day(saturday), went())
+    }
+
+    @Test
     fun aPageIsAboutOneScreen() {
         for (route in listOf(day(saturday), period(Span.DAYS_30), period(Span.MONTHS_12))) {
             page(route)

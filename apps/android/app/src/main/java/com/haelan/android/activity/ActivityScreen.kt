@@ -311,7 +311,8 @@ fun ActivityChart(route: AppRoute.Chart, context: PageContext) {
             onSpan = { span = it },
             onRefresh = context.refresh(page),
             onBack = context.back,
-            onOpenDay = { context.nav(AppRoute.Day(AppTab.ACTIVITY, Span.DAY, it.takeIf { day -> day != context.today })) },
+            // Before the app has heard which day it is, the date is all there is to go by.
+            onOpenDay = { day -> context.nav(AppRoute.Day(AppTab.ACTIVITY, Span.DAY, day.takeUnless { it == context.today && context.isToday(it) })) },
             zone = context.zone,
             modifier = Modifier.statusBarsPadding(),
         )
