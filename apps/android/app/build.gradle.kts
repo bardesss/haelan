@@ -1,4 +1,9 @@
+import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.variant.ScopedArtifacts
+import com.android.tools.r8.tracereferences.TraceReferences
 import java.util.Base64
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("com.android.application")
@@ -81,6 +86,9 @@ fun invalidVersionCodeError(raw: String): Nothing = throw GradleException(
         "placeholder versionCode 1, or fix the value.",
 )
 
+// The build the emulator tests run on. CI asks for "shrunk", which is the release with the debug key.
+val testedBuild = providers.gradleProperty("haelan.testBuildType").getOrElse("debug")
+
 android {
     namespace = "com.haelan.android"
     // The Compose release in the BOM below asks for 37.1 or later. Only what the app is compiled
@@ -132,8 +140,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
+        }
+        // The release for a machine without the release key: the same in everything but its signature.
+        create("shrunk") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
         debug {
             // A review build lives beside the real app instead of on top of it: its own Health
@@ -142,6 +158,8 @@ android {
             applicationIdSuffix = ".debug"
         }
     }
+
+    testBuildType = testedBuild
 
     // A resource directory, so the build compiles the generated palette exactly as it compiles
     // res/, without the palette being source. A plain path, because AGP 9 refuses a provider
@@ -174,6 +192,76 @@ android {
                 }
             }
         }
+    }
+}
+
+/**
+ * Keep rules for exactly what the emulator tests call, in the app and in the libraries it carries.
+ *
+ * The tests' own APK leaves out every library the app has and calls the app's copy, from which R8
+ * has removed what the app itself does not use. Written by hand these rules would keep whole
+ * packages, and then the tests would run on an app that is hardly shrunk. A name may still change,
+ * as it does in a release.
+ */
+abstract class TraceTestReferences : DefaultTask() {
+    @get:Classpath abstract val testJars: ListProperty<RegularFile>
+    @get:Classpath abstract val testDirs: ListProperty<Directory>
+    @get:Classpath abstract val testLibraries: ConfigurableFileCollection
+    @get:Classpath abstract val appJars: ListProperty<RegularFile>
+    @get:Classpath abstract val appDirs: ListProperty<Directory>
+    @get:Classpath abstract val platform: ListProperty<RegularFile>
+    @get:OutputFile abstract val rules: RegularFileProperty
+
+    /** R8 reads jars and no directories. */
+    private fun jars(files: List<RegularFile>, dirs: List<Directory>, name: String): List<String> {
+        val jar = temporaryDir.resolve("$name.jar")
+        val seen = mutableSetOf<String>()
+        ZipOutputStream(jar.outputStream()).use { zip ->
+            for (dir in dirs.map { it.asFile }) for (file in dir.walkTopDown().filter { it.extension == "class" }) {
+                val entry = file.relativeTo(dir).invariantSeparatorsPath
+                if (!seen.add(entry)) continue
+                zip.putNextEntry(ZipEntry(entry))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        return files.map { it.asFile.path } + listOfNotNull(jar.path.takeIf { seen.isNotEmpty() })
+    }
+
+    @TaskAction
+    fun trace() {
+        val tests = jars(testJars.get(), testDirs.get(), "tests") + testLibraries.files.filter { it.exists() }.map { it.path }
+        val app = jars(appJars.get(), appDirs.get(), "app")
+        TraceReferences.run(
+            "--keep-rules", "--allowobfuscation",
+            // A library may name a class nobody has, and only fails if it gets there.
+            "--map-diagnostics:MissingDefinitionsDiagnostic", "error", "info",
+            *platform.get().flatMap { listOf("--lib", it.asFile.path) }.toTypedArray(),
+            *app.flatMap { listOf("--target", it) }.toTypedArray(),
+            *tests.flatMap { listOf("--source", it) }.toTypedArray(),
+            "--output", rules.get().asFile.path,
+        )
+    }
+}
+
+androidComponents {
+    // Without tests on it the shrunk build gets no rule the release does not have.
+    onVariants(selector().withBuildType("shrunk")) { variant ->
+        val tests = variant.androidTest ?: return@onVariants
+        fun classesOf(configuration: Configuration) = configuration.incoming.artifactView {
+            attributes { attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") }
+        }.files
+        val trace = tasks.register<TraceTestReferences>("traceTestReferences") {
+            testLibraries.from(classesOf(tests.runtimeConfiguration) - classesOf(variant.runtimeConfiguration))
+            platform.set(sdkComponents.bootClasspath)
+            rules.set(layout.buildDirectory.file("intermediates/test-references/rules.pro"))
+        }
+        tests.artifacts.forScope(ScopedArtifacts.Scope.PROJECT).use(trace)
+            .toGet(ScopedArtifact.CLASSES, TraceTestReferences::testJars, TraceTestReferences::testDirs)
+        variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(trace)
+            .toGet(ScopedArtifact.CLASSES, TraceTestReferences::appJars, TraceTestReferences::appDirs)
+        variant.proguardFiles.add(trace.flatMap { it.rules })
+        variant.proguardFiles.add(layout.projectDirectory.file("proguard-rules-tests.pro"))
     }
 }
 

@@ -110,6 +110,31 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      # What a release will be, but for its key: R8 has taken out what the app does not use. The
+      # version is one no release has, so that it installs over any of them.
+      - name: Assemble the shrunk APK
+        run: ./gradlew assembleShrunk --console=plain
+        env:
+          HAELAN_APP_VERSION: 99.0.0
+          HAELAN_APP_VERSION_CODE: '99000000'
+
+      - name: The size of the shrunk APK
+        run: |
+          stat -c '%s bytes' app/build/outputs/apk/shrunk/*.apk
+          unzip -lv app/build/outputs/apk/shrunk/*.apk | grep -E 'classes[0-9]*\.dex|resources\.arsc|files$'
+
+      # mapping.txt turns the names in a failed test back into ours, and configuration.txt holds every
+      # rule R8 was given, with the library each one came from.
+      - name: Upload the shrunk APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: haelan-android-shrunk
+          path: |
+            apps/android/app/build/outputs/apk/shrunk/*.apk
+            apps/android/app/build/outputs/mapping/shrunk/
+          if-no-files-found: error
+          retention-days: 14
+
   # The move out of the old encrypted storage, on a real Android Keystore and over files the old
   # library itself wrote: neither exists on the JVM the unit tests run on. A job of its own, so the
   # build and its review APK do not wait for an emulator. It is set up like the job above.
@@ -169,7 +194,7 @@ jobs:
 
       - name: Tests on an emulator
         run: >-
-          ./gradlew emulatorDebugAndroidTest --console=plain
+          ./gradlew emulatorShrunkAndroidTest -Phaelan.testBuildType=shrunk --console=plain
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           -Pandroid.testInstrumentationRunnerArguments.numShards=${{ strategy.job-total }}
           -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ strategy.job-index }}
@@ -188,6 +213,18 @@ jobs:
           find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -hE -B1 -A20 '<failure' {} + | cut -c1-2000
           # Of a crash the results only say that there was one; its stack is in the phone's own log.
           find app/build/outputs/androidTest-results -name 'logcat*.txt' -exec grep -HE -A30 'FATAL EXCEPTION' {} + | cut -c1-500 | head -200
+
+      # The rules the tests added, and what R8 made of the names, to read a failure with.
+      - name: Upload what R8 did
+        if: always() && matrix.part == 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: haelan-android-tested-mapping
+          path: |
+            apps/android/app/build/outputs/mapping/shrunk/
+            apps/android/app/build/intermediates/test-references/rules.pro
+          if-no-files-found: warn
+          retention-days: 14
 
       # What a test saved with takeScreenshot, for whoever reviews a change to a screen.
       - name: Upload the pictures the tests took
