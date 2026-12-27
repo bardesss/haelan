@@ -42,28 +42,8 @@ class HypnogramTest {
     }
 
     @Test
-    fun `totals read deep to awake, only the stages the night has`() {
-        val night = listOf(segment("AWAKE", 0, 10), segment("LIGHT", 10, 70), segment("DEEP", 70, 110), segment("LIGHT", 110, 130))
-        assertEquals(
-            listOf(StageTotal(HypnoStage.DEEP, 40), StageTotal(HypnoStage.LIGHT, 80), StageTotal(HypnoStage.AWAKE, 10)),
-            hypnogramLayout(night, bed, 100f).totals,
-        )
-    }
-
-    @Test
-    fun `a stage's total is rounded once, not per segment`() {
-        // Three light segments of 1.5 minutes each: 4.5 rounds to 5 once, where rounding each would give 6.
-        val half = minute / 2
-        val night = (0 until 3).map { i ->
-            GlanceNightSegment("LIGHT", bed + i * 3 * half, bed + i * 3 * half + 3 * half)
-        }
-        assertEquals(listOf(StageTotal(HypnoStage.LIGHT, 5)), hypnogramLayout(night, bed, 100f).totals)
-    }
-
-    @Test
-    fun `a night never staged has no blocks and no totals`() {
+    fun `a night never staged has no blocks`() {
         val layout = hypnogramLayout(listOf(segment("ASLEEP", 0, 400)), bed, 100f)
         assertTrue(layout.blocks.isEmpty())
-        assertTrue(layout.totals.isEmpty())
     }
 }

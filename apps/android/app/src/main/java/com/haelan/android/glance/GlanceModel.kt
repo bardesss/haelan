@@ -276,3 +276,16 @@ data class CalendarMonth(
     val firstDay: String?,
     val days: List<CalendarDay>,
 )
+
+/**
+ * The web's first-run rule (Dashboard.tsx): no night, no heart rate, no workout, and none of the
+ * six figures with a value. A workout alone is something to show, so it is not an empty page.
+ */
+internal fun holdsNoValue(glance: Glance): Boolean {
+    val figures = listOf(
+        glance.recovery.index, glance.recovery.restingHeartRate, glance.recovery.hrv,
+        glance.recovery.respiratoryRate, glance.day.steps, glance.day.activeMinutes,
+    )
+    return glance.sleep == null && glance.day.heartRate.points.isEmpty() && glance.day.workouts.isEmpty() &&
+        figures.all { it?.value == null }
+}

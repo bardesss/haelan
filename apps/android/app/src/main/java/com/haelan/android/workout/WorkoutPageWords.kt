@@ -23,7 +23,7 @@ data class Lead(val label: String, val text: String, val figure: DayFigure, val 
 class WorkoutPageWords(private val words: Strings, private val locale: Locale) {
 
     private val chart = ChartWords(words, locale)
-    private val types = WorkoutWords(words, locale)
+    private val types = WorkoutWords(words)
 
     private fun t(key: String, vararg args: Pair<String, String>) = words.get(key, args.toMap())
 

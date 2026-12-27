@@ -5,14 +5,14 @@ Hælan instance, with no Google Cloud project. Launcher label **Hælan**; `appli
 `com.haelan.android` (plus `.debug` on review builds, so both install side by side).
 
 After sign-in the app shows five tabs: Dashboard, Sleep, Recovery, Activity and More. The Dashboard
-is the glance, a native copy of the web dashboard drawn from the same
-server payload: last night, recovery, today so far and the week, with arrows and a month calendar
-to step to an earlier day, and a `+` that opens the log sheet when quick logging is switched on for
-the person. The last glance for today is kept on the phone, encrypted, and shown with the time it
-was fetched when the instance cannot be reached. More leads to the other pages, the phone's own
-sync, the status of every source, the settings and sign-out. A page without a native screen shows
-that page of the web app inside the app, already signed in; `PAGES` in `app/Pages.kt` lists the
-native ones.
+shows one day from the same server payload as the web dashboard: recovery and a tile for each other
+figure, with a swipe, a row of days and a month calendar to reach an earlier day, and a `+` that
+opens the log sheet when quick logging is switched on for the person. More leads to Body age,
+Health, Weight, Nutrition, Logbook and Records, the phone's own sync, the status of every source,
+the settings and sign-out. `PAGES` in `app/Pages.kt` lists the native pages. Any other route, such
+as the status, the settings and the full page behind a native one, shows that page of the web app
+inside the app, already signed in. The answers behind the native pages are kept on the phone,
+encrypted, and shown with the time they were fetched when the instance cannot be reached.
 
 ## Build
 

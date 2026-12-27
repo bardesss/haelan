@@ -29,7 +29,7 @@ interface QuickLogCalls {
  * the instance's error envelope is its own sentence (the presets route's 400 names the first
  * problem with the list), and everything else, a proxy's page or no connection, is unreachable.
  *
- * The day log is read here rather than in [GlanceClient]: it belongs to the sheet, and the sheet's
+ * The day log is read here rather than as a page's figures: it belongs to the sheet, and the sheet's
  * one client follows the session's cookie for its reads and its writes alike.
  *
  * [transport] is [InstanceClient] in the app; a test can hand in anything of the same shape.
@@ -141,7 +141,7 @@ class QuickLogClient(
 
     /**
      * The sentence in the instance's error envelope, `{ "error": { "message": … } }`, or null for
-     * any other body. Unlike the glance's reads, a body that is not the envelope is not passed on:
+     * any other body. Unlike a page's reads, a body that is not the envelope is not passed on:
      * it would be shown under a chip or a face, and a proxy's HTML page is no sentence to show there.
      */
     private fun messageOf(answer: String): String? =

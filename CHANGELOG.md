@@ -9,6 +9,25 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.33.0](https://github.com/bardesss/haelan/compare/v2.32.0...v2.33.0) (2026-12-27)
+
+
+### Features
+
+* **android:** an activity's own page ([#790](https://github.com/bardesss/haelan/issues/790)) ([ab1caa3](https://github.com/bardesss/haelan/commit/ab1caa32bc874373a29d1f60e513ef53cef5807b))
+* **android:** Body age ([#789](https://github.com/bardesss/haelan/issues/789)) ([94d3aef](https://github.com/bardesss/haelan/commit/94d3aef580b935f58b0f543a82e85f5f4daf0618))
+* **android:** Health ([#788](https://github.com/bardesss/haelan/issues/788)) ([aceebf6](https://github.com/bardesss/haelan/commit/aceebf6f5f460085bdc2298ad0f6c434f7370f57))
+* **android:** Logbook ([#808](https://github.com/bardesss/haelan/issues/808)) ([4f90dc3](https://github.com/bardesss/haelan/commit/4f90dc3d9f8876b80bd60c1fa23703899ba75ed6))
+* **android:** Nutrition ([#793](https://github.com/bardesss/haelan/issues/793)) ([b85319f](https://github.com/bardesss/haelan/commit/b85319ff5b0806d95f79539d4f4c41fb8a21484f))
+* **android:** Records ([#809](https://github.com/bardesss/haelan/issues/809)) ([d185906](https://github.com/bardesss/haelan/commit/d18590656f8d7471b9a097aee4b4a892a435180a))
+
+
+### Bug Fixes
+
+* **android:** a stored day that is over is not today, and the pages share their helpers ([#823](https://github.com/bardesss/haelan/issues/823)) ([170389b](https://github.com/bardesss/haelan/commit/170389b476aa796ccf00dec0c5e0421b24b27909))
+* **server:** keep an activity's heart rate in one line when devices take turns ([#822](https://github.com/bardesss/haelan/issues/822)) ([eab2e45](https://github.com/bardesss/haelan/commit/eab2e4534c51ed79b6354b0a867831d086539707))
+* **web:** a read from before signing in leaves no error on a page ([#807](https://github.com/bardesss/haelan/issues/807)) ([890acc4](https://github.com/bardesss/haelan/commit/890acc42388a83016afb55a13ce4805aaff53a3c))
+
 ## [2.32.0](https://github.com/bardesss/haelan/compare/v2.31.0...v2.32.0) (2026-12-27)
 
 

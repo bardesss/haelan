@@ -24,9 +24,9 @@ import kotlin.coroutines.CoroutineContext
  * once), and the person goes to sign-in ([goLogin]).
  *
  * The POST used to come first and the rest after it, all on the screen's scope. Back pressed
- * during a slow POST cancelled that scope once the IO block had closed every repository and
- * deleted the store, so the session was never cleared and the glance underneath sat on a closed
- * repository with nothing left to end its spinner. Now nothing waits on the instance, and the whole
+ * during a slow POST cancelled that scope once the IO block had closed every loader and
+ * deleted the store, so the session was never cleared and the page underneath sat on a closed
+ * loader with nothing left to end its spinner. Now nothing waits on the instance, and the whole
  * of it runs under [NonCancellable]: a screen that goes mid-way still ends signed out.
  *
  * Forgetting the glances may throw (the store's delete goes through the keystore, which can fail

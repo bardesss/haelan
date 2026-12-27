@@ -214,7 +214,7 @@ private fun HeartRate(glance: Glance, current: Boolean, words: DashboardWords, z
     val heartRate = glance.day.heartRate
     val window = remember(glance, zone) { traceWindow(glance.today, glance.finished, zone, heartRate.offsetMinutes) }
     Tile(text.label, text.figure, onOpen = onOpen) {
-        HeartRateTrace(heartRate.points, window.startMs, window.endMs, emptyList(), words.heartRateSpoken(glance, current), Modifier.height(PICTURE))
+        HeartRateTrace(heartRate.points, window.startMs, window.endMs, words.heartRateSpoken(glance, current), Modifier.height(PICTURE))
         Under(text)
     }
 }
