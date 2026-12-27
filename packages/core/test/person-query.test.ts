@@ -1205,6 +1205,60 @@ describe('PersonQuery.compare', () => {
       expect(query.compare({ ...steps, ...later, source: 'watch' }).device).toBe('same')
     })
 
+    it('is the same when two devices won equally many days and either is the other side its device', () => {
+      const tied = (i: number) => (i < 3 ? mix('a') : i < 6 ? mix('b') : null)
+      for (const one of ['a', 'b']) {
+        expect(device(() => mix(one), tied), one).toBe('same')
+        expect(device(tied, () => mix(one)), one).toBe('same')
+      }
+      expect(device(tied, () => mix('c'))).toBe('different')
+    })
+
+    describe('of a figure that stands on one reading a side', () => {
+      const of = (metric: string, days: Record<string, readonly [value: number, source: string | null]>, o: { from: string, to: string }) => {
+        test.db.delete(daily).run()
+        for (const [on, [value, source]] of Object.entries(days)) {
+          seed({ from: on, to: on }, () => ({ metric, agg: 'last', coverage: null, value, sourceMix: source === null ? null : mix(source) }))
+        }
+        return query.compare({ metric, agg: 'last', ...o })
+      }
+      const vo2 = (before: (string | null)[], now: (string | null)[]) => of('daily_vo2_max', Object.fromEntries([
+        ...before.map((source, i) => [`2026-08-0${i + 1}`, [43, source]] as const),
+        ...now.map((source, i) => [`2026-08-1${i}`, [45, source]] as const),
+      ]), later).device
+
+      it('a latest reading goes by the last one of each period, however many another device has', () => {
+        expect(vo2(['b'], ['a', 'a', 'b'])).toBe('same')
+        expect(vo2(['a'], ['a', 'a', 'b'])).toBe('different')
+        expect(vo2(['b', 'b', 'a'], ['a'])).toBe('same')
+      })
+
+      it('is unknown when either of the two names no source', () => {
+        expect(vo2(['a', 'a'], ['a', null])).toBe('unknown')
+        expect(vo2(['a', null], ['a', 'a'])).toBe('unknown')
+        expect(vo2([null, 'a'], [null, 'a'])).toBe('same')
+      })
+
+      /** A weigh-in a day over the span, on the scale `on` says. */
+      const weighed = (span: { from: string, to: string }, on: (i: number) => string) => Object.fromEntries(
+        datesIn(span).map((date, i) => [date, [80_000 + (i % 2) * 200, on(i)] as const]))
+      const june = { from: '2026-06-01', to: '2026-06-30' }
+
+      it('a trend line goes by the last weigh-in of each period', () => {
+        const may = weighed({ from: '2026-05-01', to: '2026-05-31' }, () => 'a')
+        expect(of('weight', { ...may, ...weighed(june, () => 'a') }, june).device).toBe('same')
+        // Changed for the last two days only.
+        expect(of('weight', { ...may, ...weighed(june, (i) => (i < 28 ? 'a' : 'b')) }, june).device).toBe('different')
+      })
+
+      it('a trend line that starts again goes by the weigh-in it starts on', () => {
+        const old = weighed({ from: '2026-05-01', to: '2026-05-10' }, () => 'a')
+        const since = { from: '2026-06-15', to: '2026-06-30' }
+        expect(of('weight', { ...old, ...weighed(since, () => 'b') }, june)).toMatchObject({ since: '2026-06-15', device: 'same' })
+        expect(of('weight', { ...old, ...weighed(since, (i) => (i === 0 ? 'a' : 'b')) }, june)).toMatchObject({ since: '2026-06-15', device: 'different' })
+      })
+    })
+
     describe('counted as the Sources page shows them', () => {
       const own = { personId: 'p1', nowMs: 1 }
       const between = (before: string, now: string, source?: string) => device(() => mix(before), () => mix(now), source)

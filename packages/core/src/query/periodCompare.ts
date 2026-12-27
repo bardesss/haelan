@@ -211,8 +211,10 @@ export interface MetricComparison extends Comparison {
   /** Of `days`, how many are an intraday average or estimated by the zone formula rather than measured. */
   estimatedDays: [now: number, before: number]
   /**
-   * Whether one device supplied most days on both sides: another one can look like a change in the
-   * person. One device is one row of the Sources page.
+   * Whether one device is behind both figures: another one can look like a change in the person. That
+   * is the device of most days for a mean of days, and of the reading itself for a latest reading or a
+   * trend line, where `before` stands on the reading on `since` when that is set. `unknown` when
+   * either side names none. One device is one row of the Sources page.
    */
   device: 'same' | 'different' | 'unknown'
 }
@@ -334,11 +336,9 @@ export function compareComputed(asked: Spans, o: ComputedFigure, rowKeys: Readon
   const { spans, read } = countedSpans(asked, o.runsThroughDay && o.today === asked.now.to)
   const { points, counting } = o.days(read)
   const sides = [pointsIn(counting, spans.now), pointsIn(counting, spans.before)] as const
+  const judged = judgeDays(spans, points, counting, o.direction)
   return {
-    comparison: {
-      ...judgeDays(spans, points, counting, o.direction), metric: o.metric,
-      estimatedDays: estimatedDaysOf(sides), device: deviceOf(...sides, rowKeys),
-    },
+    comparison: { ...judged, metric: o.metric, estimatedDays: estimatedDaysOf(sides), device: deviceOf(...daysBehind(judged, sides), rowKeys) },
     spans, points, sides,
   }
 }
@@ -365,7 +365,7 @@ export function readComparison(q: PersonQuery, o: CompareInput, rowKeys?: Readon
       estimatedDays: estimatedDaysOf(sides),
       // Neither the merged days nor Google's own summary is a device, so there the days have to say.
       device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE
-        ? deviceOf(...sides, rowKeys ?? q.sourceRowKeys())
+        ? deviceOf(...daysBehind(judged, sides), rowKeys ?? q.sourceRowKeys())
         : 'same',
     },
     spans, points, sides,
@@ -392,7 +392,15 @@ function judgeMetric(
   return { counting, judged: judgeDays(spans, points, counting, direction) }
 }
 
-/** Whether the device behind most days is one and the same in both periods. */
+/** The days whose device counts: all of them for a mean, else the one reading `now` and `before` each stand on. */
+function daysBehind(judged: Comparison, sides: Compared['sides']): Compared['sides'] {
+  if (judged.basis === 'daily-mean') return sides
+  const [later, earlier] = sides
+  // A line that started again is compared with where it did so, in the later period.
+  return [later.slice(-1), judged.since === null ? earlier.slice(-1) : later.filter((p) => p.localDate === judged.since)]
+}
+
+/** Whether the device behind most of these days is one and the same on both sides. */
 function deviceOf(
   now: readonly DailyPoint[], before: readonly DailyPoint[], rowKeys: ReadonlyMap<string, string>,
 ): MetricComparison['device'] {

@@ -35,7 +35,7 @@ export interface ReviewFigure {
   days: [now: number, before: number]
   /** How many of `days` were filled from an intraday average or estimated. Absent without any. */
   estimatedDays?: [now: number, before: number]
-  /** Absent when one device supplied most days of both periods. */
+  /** Whether another device is behind `now` than behind `before`. Absent when it is the same one. */
   device?: 'different' | 'unknown'
   /** Where a trend line started again after a long gap, and the change with it. */
   since?: string
