@@ -321,6 +321,18 @@ jobs:
             exit 1
           fi
 
+      # R8 shortens the names in the app, and only this build's own mapping.txt turns a crash report
+      # back into ours. It cannot be made again later, so it goes with the APK. Compressed, since it
+      # is tens of megabytes of text.
+      - name: The names R8 changed
+        run: |
+          MAPPING=apps/android/app/build/outputs/mapping/release/mapping.txt
+          if ! grep -q '^com\.haelan\.android\.SyncWorker -> com\.haelan\.android\.SyncWorker:' "$MAPPING"; then
+            echo "::error::there is no mapping.txt, or it renames the worker WorkManager looks up by name"
+            exit 1
+          fi
+          gzip -9 -c "$MAPPING" > "haelan-${{ steps.version.outputs.name }}-mapping.txt.gz"
+
       # Last, and only once everything that can fail has. release.yml's own ordering test records
       # why: a release that exists while its artifact does not looks like the tag succeeded and
       # sends the first person following the README to a 404.
@@ -335,4 +347,5 @@ jobs:
             --title "Android ${{ steps.version.outputs.name }}" \
             --notes-from-tag \
             --latest=false \
-            "haelan-${{ steps.version.outputs.name }}.apk"
+            "haelan-${{ steps.version.outputs.name }}.apk" \
+            "haelan-${{ steps.version.outputs.name }}-mapping.txt.gz"
