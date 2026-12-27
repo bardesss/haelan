@@ -119,8 +119,9 @@ export function Shell() {
         onSignedIn={() => {
           // The whole cache, not just the session query: any page query that was sitting in an
           // error state behind the now-expired session needs to refetch too, not stay broken
-          // behind a session that is valid again.
-          void queryClient.invalidateQueries()
+          // behind a session that is valid again. What is still under way was sent with the old
+          // session: asking again would only join it and take its 401, so it is let go first.
+          void queryClient.cancelQueries().then(() => queryClient.invalidateQueries())
         }}
       />
     )

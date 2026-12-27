@@ -2,11 +2,13 @@ package com.haelan.android.ui.geometry
 
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
+import com.haelan.android.ui.format.FigureText
 import kotlin.math.abs
 
 /**
  * One day or one week of a chart: its first and last date, equal for a day. [low] and [high] are its
  * usual range, both null when there is none to draw. [judged] and [standing] are the server's verdict.
+ * [figure] is how it reads when its value alone does not say it: "2 of 5".
  */
 data class ChartPoint(
     val from: String,
@@ -16,6 +18,7 @@ data class ChartPoint(
     val high: Double? = null,
     val judged: GlanceJudgement? = null,
     val standing: GlanceStanding? = null,
+    val figure: FigureText? = null,
 )
 
 /**

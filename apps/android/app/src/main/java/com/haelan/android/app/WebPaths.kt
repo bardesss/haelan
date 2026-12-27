@@ -12,6 +12,8 @@ fun webPathOf(route: AppRoute): String = when (route) {
     // The website draws a figure over time inside its pages, and has no page for one alone.
     is AppRoute.Chart -> "/"
     AppRoute.Health -> "/health"
+    // The website has no page for one day of it: the week that holds the day is the nearest.
+    is AppRoute.HealthDay -> "/health?range=${webRangeOf(Span.DAYS_7)}&on=${route.date}"
     AppRoute.Weight -> "/weight"
     AppRoute.BodyAge -> "/body-age"
     AppRoute.Nutrition -> "/nutrition"

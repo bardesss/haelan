@@ -1,6 +1,6 @@
 import { baselinesOver } from './baseline.ts'
 import { standingOf, toGlanceBaseline } from './glance.ts'
-import type { GlanceStanding } from './glance.ts'
+import type { GlanceBaseline, GlanceStanding } from './glance.ts'
 import { highOf } from './periodFigure.ts'
 import type { PeriodFigure, PeriodHigh, PeriodReason } from './periodFigure.ts'
 
@@ -83,6 +83,22 @@ export function vitalsSummaryOf(figures: readonly { standing: GlanceStanding | n
     reason = (['too-few-days', 'thin-usual'] as const).find((r) => figures.some((f) => f.reason === r)) ?? 'no-data'
   }
   return { outside, of: judged.length, reason }
+}
+
+/**
+ * How far a skin temperature is from the middle of its usual, at its own precision: how the pages print
+ * it. Null without a usual to stand on.
+ */
+export function deviationOf(value: number | null, usual: GlanceBaseline | null, precision: number): number | null {
+  if (value === null || usual === null || usual.thin) return null
+  // Adding 0 turns a -0 into 0.
+  return Number((value - usual.center).toFixed(precision)) + 0
+}
+
+/** The same for a period's average, among its vitals. Null too where the average itself is not judged. */
+export function skinDeviationOf(vitals: readonly PeriodFigure[]): number | null {
+  const skin = vitals.find((f) => f.metric === 'sleep_temperature')
+  return skin === undefined || skin.reason !== null ? null : deviationOf(skin.value, skin.usual, skin.precision)
 }
 
 /** The day with the most vitals outside, the first on a tie; null when no day had any outside. */

@@ -626,6 +626,7 @@ describe('roundHealthPeriod', () => {
         figure({ metric: 'daily_hrv', unit: 'ms', value: 45.4, total: null, usual: { ...band(44, 43, 45.3), window: WINDOW, periods: 12 } }),
         figure({ metric: 'resting_heart_rate', unit: 'bpm', direction: 'down', value: 55, total: null, usual: { ...band(55, 54, 56), window: WINDOW, periods: 12 }, standing: 'within', judged: null }),
       ],
+      skinTemperatureDeviation: null,
       days: [{ localDate: '2026-08-31', outside: 0, of: 5 }, { localDate: '2026-09-01', outside: 3, of: 4 }],
       other: [{ metric: 'core_body_temperature', unit: 'celsius', precision: 1, latest: { localDate: '2026-09-01', value: 36.8421 }, days: 1 }],
       events: [],
@@ -640,6 +641,15 @@ describe('roundHealthPeriod', () => {
     expect(rounded.vitals.map((f) => f.standing)).toEqual(['within', 'within'])
     expect(rounded.summary).toEqual({ outside: 0, of: 2, reason: null })
     expect(rounded.high).toEqual({ localDate: '2026-09-01', value: 3, good: false, of: 4 })
+  })
+
+  it('takes the skin temperature against its usual again from the two rounded numbers', () => {
+    const skin = figure({
+      metric: 'sleep_temperature', unit: 'celsius', precision: 1, direction: 'neutral', value: 34.26, total: null,
+      usual: { ...band(34.04, 33.8, 34.4), window: WINDOW, periods: 12 }, standing: 'within', judged: null,
+    })
+    // 34.3 against 34.0, though the unrounded difference is 0.22.
+    expect(roundHealthPeriod(health({ vitals: [skin], skinTemperatureDeviation: 0.2 })).skinTemperatureDeviation).toBe(0.3)
   })
 
   it('rounds the count to a tenth with its change taken again, and an other reading to its own precision, leaving the days', () => {
