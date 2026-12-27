@@ -288,7 +288,7 @@ function earlierSpan(now: DateSpan, against: Against): DateSpan {
 }
 
 /** Read off a scale now and then, so compared on the smoothed line. */
-const BODY_METRICS: ReadonlySet<string> = new Set(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
+export const BODY_METRICS: ReadonlySet<string> = new Set(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
 const LATEST_METRICS: ReadonlySet<string> = new Set(VO2_METRICS)
 
 const pointsIn = (points: readonly DailyPoint[], span: DateSpan): DailyPoint[] =>

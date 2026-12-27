@@ -203,20 +203,21 @@ function lastYearOf(values: Values, bounds: DateSpan, lastDay: string, range: Pe
 export const macroSharesOf = (protein: number, carbs: number, fat: number): MacroShares =>
   sharesOf(protein, carbs, fat) ?? { protein: 0, carbs: 0, fat: 0 }
 
+/** Protein, carbs and fat over the days that have all three. */
+export const macroValues = (counted: readonly Values[]): Values[] =>
+  counted.map((values) => new Map([...values].filter(([date]) => counted.every((other) => other.has(date)))))
+
 // A nutrient excluded by itself, here and in nutrientsOf, still counts until its day is derived again:
 // only an excluded day of calories or drinks and an excluded meal are left out on read as well.
 function macrosOf(counted: readonly Values[], figureOf: FigureOf): NutritionPeriod['macros'] {
-  const figures = counted.map((values, i) => (
-    figureOf(MACRO_METRICS[i]!, new Map([...values].filter(([date]) => counted.every((other) => other.has(date)))))
-  ))
+  const figures = macroValues(counted).map((values, i) => figureOf(MACRO_METRICS[i]!, values))
   const [protein, carbs, fat] = figures as [PeriodFigure, PeriodFigure, PeriodFigure]
   if (!shown(protein)) return null
   return { protein, carbs, fat, shares: macroSharesOf(protein.value!, carbs.value!, fat.value!) }
 }
 
-function mealsOf(
-  q: PersonQuery, kcal: Values, foodValues: (metric: string) => Values, bounds: DateSpan, figureOf: FigureOf,
-): NutritionPeriod['meals'] {
+/** Each meal's calories as read, and as counted: over the days in `kcal`, 0 on one where only other meals were logged. */
+export function mealSeries(q: PersonQuery, kcal: Values, foodValues: (metric: string) => Values) {
   const read = MEALS.map((meal) => {
     const metric = `nutrition_${meal}`
     const excluded = q.exclusionsOf(metric)
@@ -225,13 +226,21 @@ function mealsOf(
     return { meal, metric, values, excluded }
   })
   const anyMeal = new Set(read.flatMap(({ values }) => [...values.keys()]))
+  const meals = read.map((own) => {
+    // A meal thrown out for a day is unknown on it, which is not the same as not eaten.
+    const days = new Set([...kcal.keys()].filter((date) => !own.excluded.has(date)))
+    return { ...own, counted: mealValues(own.values, anyMeal, days) }
+  })
+  return { meals, anyMeal }
+}
+
+function mealsOf(
+  q: PersonQuery, kcal: Values, foodValues: (metric: string) => Values, bounds: DateSpan, figureOf: FigureOf,
+): NutritionPeriod['meals'] {
+  const { meals: read, anyMeal } = mealSeries(q, kcal, foodValues)
   if (![...within(kcal, bounds).keys()].some((date) => anyMeal.has(date))) return null
 
-  const meals = read.map(({ meal, metric, values, excluded }) => {
-    // A meal thrown out for a day is unknown on it, which is not the same as not eaten.
-    const counted = new Set([...kcal.keys()].filter((date) => !excluded.has(date)))
-    return { meal, figure: figureOf(metric, mealValues(values, anyMeal, counted)) }
-  })
+  const meals = read.map(({ meal, metric, counted }) => ({ meal, figure: figureOf(metric, counted) }))
   const rests = [...within(kcal, bounds)]
     .filter(([date]) => anyMeal.has(date) && !read.some(({ excluded }) => excluded.has(date)))
     .map(([date, total]) => total - read.reduce((sum, { values }) => sum + (values.get(date) ?? 0), 0))

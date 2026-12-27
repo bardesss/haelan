@@ -31,8 +31,8 @@ export interface WorkoutListRow {
 }
 /** A month's counted workouts (countedWorkout), for the list's month headers on 3 months and a year. */
 export interface WorkoutMonth { month: string, count: number, seconds: number }
-export interface TypeTotal {
-  type: string | null, count: number, seconds: number, distanceMeters: number | null
+export interface TypeCount { type: string | null, count: number, seconds: number, distanceMeters: number | null }
+export interface TypeTotal extends TypeCount {
   usualCount: PeriodUsual | null, standing: GlanceStanding | null
   /** More workouts of a type than usual is the better side (TYPE_COUNT_DIRECTION). */
   judged: Judged
@@ -113,7 +113,7 @@ export function summed(parts: readonly ReadonlyMap<string, number>[]): Map<strin
 
 const within = (date: string, span: DateSpan) => date >= span.from && date <= span.to
 
-function rowOf(w: WorkoutSession): WorkoutListRow {
+export function workoutListRow(w: WorkoutSession): WorkoutListRow {
   const summary = workoutSummary(w.attrs)
   const detail = workoutDetail(w.attrs)
   return {
@@ -162,6 +162,20 @@ export function countedWorkoutsIn(q: PersonQuery, span: DateSpan, source?: strin
 
 const byType = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1)
 
+/** The counted workouts per type, the most frequent first. */
+export function typeTotals(rows: readonly WorkoutListRow[]): TypeCount[] {
+  const groups = new Map<string | null, WorkoutListRow[]>()
+  for (const w of rows) if (countedWorkout(w)) groups.set(w.type, [...(groups.get(w.type) ?? []), w])
+  return [...groups].map(([type, own]) => {
+    const distances = own.flatMap((w) => (w.distanceMeters === null ? [] : [w.distanceMeters]))
+    return {
+      type, count: own.length,
+      seconds: own.reduce((s, w) => s + (w.durationSeconds ?? 0), 0),
+      distanceMeters: distances.length === 0 ? null : distances.reduce((s, d) => s + d, 0),
+    }
+  }).sort((a, b) => b.count - a.count || byType(a.type, b.type))
+}
+
 /**
  * The usual count of each type, over the earlier blocks the person has daily data in. A block before
  * the history began is not a block without workouts, so it is left out rather than counted as zero.
@@ -173,25 +187,17 @@ function typesOf(
   const { unit, blocks } = earlierBlocks(range, bounds)
   const observed = blocks.filter((b) => blockMean(steps, b, b.to).mean !== null)
   const window = windowOf(unit, blocks)
-  const groups = new Map<string | null, WorkoutListRow[]>()
-  for (const w of counted) groups.set(w.type, [...(groups.get(w.type) ?? []), w])
-  return [...groups].map(([type, rows]): TypeTotal => {
+  return typeTotals(counted).map((total): TypeTotal => {
     // Each block's count scaled to the period's length, the rate the figures compare per day: a year
     // is judged against the previous year's quarters, and a 31-day month against months of 28 to 31.
     const counts = observed.map((b) =>
-      earlierTypes.filter((w) => w.type === type && within(w.localDate, b)).length * daysIn(bounds) / daysIn(b))
+      earlierTypes.filter((w) => w.type === total.type && within(w.localDate, b)).length * daysIn(bounds) / daysIn(b))
     const usual = usualOf(counts, PERIOD_MIN_PERIODS[range])
     const usualCount = usual === null ? null : { ...usual, window, periods: counts.length }
-    const distances = rows.flatMap((w) => (w.distanceMeters === null ? [] : [w.distanceMeters]))
     // A running period's count so far is not judged against a whole period's usual.
-    const standing = standingOf(rows.length, usualCount, partial)
-    return {
-      type, count: rows.length,
-      seconds: rows.reduce((s, w) => s + (w.durationSeconds ?? 0), 0),
-      distanceMeters: distances.length === 0 ? null : distances.reduce((s, d) => s + d, 0),
-      usualCount, standing, judged: judge(standing, TYPE_COUNT_DIRECTION),
-    }
-  }).sort((a, b) => b.count - a.count || byType(a.type, b.type))
+    const standing = standingOf(total.count, usualCount, partial)
+    return { ...total, usualCount, standing, judged: judge(standing, TYPE_COUNT_DIRECTION) }
+  })
 }
 
 /** The VO2 max trend from the latest reading and the one about three months before it; the route recomputes it from the rounded pair. */
@@ -255,9 +261,9 @@ export function readActivityPeriod(q: PersonQuery, input: ActivityPeriodInput): 
   // only on a range short enough to afford it (FILLED_RANGES).
   const recorded = q.sessions({ kind: 'exercise', from: bounds.from, to: listTo, sourceId: source })
   const byNewest = (a: WorkoutListRow, b: WorkoutListRow) => b.startMs - a.startMs
-  const counted = recorded.map(rowOf).filter(countedWorkout)
+  const counted = recorded.map(workoutListRow).filter(countedWorkout)
   const listed = FILLED_RANGES.has(range) ? q.fillWorkouts(recorded, { sourceId: source }) : recorded
-  const workouts = listed.map(rowOf).sort(byNewest)
+  const workouts = listed.map(workoutListRow).sort(byNewest)
   const { blocks } = earlierBlocks(range, bounds)
   const earlierTypes = countedWorkoutsIn(q, { from: blocks[0]!.from, to: shiftLocalDate(bounds.from, -1) }, source)
 
