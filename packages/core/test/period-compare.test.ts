@@ -251,10 +251,69 @@ describe('judgeDaily', () => {
       .toMatchObject({ outcome: 'not_enough', reason: 'thin-days', days: [50, 50] })
   })
 
+  describe('against slow swings worked out by hand', () => {
+    const low = (back: number): number => ((back % 7) - 3) / 2
+    /** Weekly means, newest first, with the same seven days around each. */
+    const byWeek = (means: number[]) => history(7 * means.length, (back) => means[Math.floor(back / 7)]! + low(back))
+    const four = [0, 0, 0, 0]
+
+    it('a slow climb and fall counts, though neighbouring weeks hardly differ', () => {
+      // 18 weeks climb, fall and climb again by 1 a week, then two level periods d apart.
+      // Neighbours: (15 * 1 + d^2) / 25 / 2, so d would only have to pass 1.
+      // Slow: the 18 weeks lie 3 * 17.5 = 52.5 around their mean, over 3 + 3 + 17 degrees of freedom,
+      // so d has to pass 2.5 * sqrt(52.5 / 23) * sqrt(7 / 28 + 7 / 28) = 2.671.
+      const o = spans(28, 28)
+      const climb = [0, 1, 2, 3, 4, 5]
+      const at = (d: number) => daily(o, byWeek([...four.map(() => d), ...four, ...climb, ...[...climb].reverse(), ...climb]))
+      expect(at(1.1).outcome).toBe('unclear')
+      expect(at(2.66).outcome).toBe('unclear')
+      expect(at(2.69).outcome).toBe('improved')
+    })
+
+    it('leaves the answer to the neighbouring weeks where those differ more', () => {
+      // One above and one below in turn: slow is sqrt(26 / 23), which 2 would pass (1.88), neighbours ask 2.452.
+      const o = spans(28, 28)
+      const values = history(182, (back, date) => (Math.floor(back / 7) % 2 === 0 ? 1 : -1) + low(back) + (inside(date, o.now) ? 2 : 0))
+      expect(daily(o, values).outcome).toBe('unclear')
+    })
+
+    it('cuts each stretch into weeks from its own end', () => {
+      // The 122 days before two periods of 30 go up and down by whole weeks from their own last day.
+      // Slow: 17 weeks of 2 or -2, 67.8 around their mean over 3 + 3 + 16, so d has to pass 3.0. Weeks
+      // counted from the later period's end cut those swings through and see next to nothing.
+      const o = spans(30, 30)
+      const at = (d: number) => daily(o, history(182, (back, date) =>
+        low(back) + (back < 60 ? 0 : Math.floor((back - 60) / 7) % 2 === 0 ? 2 : -2) + (inside(date, o.now) ? d : 0)))
+      expect(at(2.6).outcome).toBe('unclear')
+      expect(at(3.4).outcome).toBe('improved')
+    })
+
+    it('does not count a step between two periods 52 weeks apart as a slow swing', () => {
+      // Weeks a above, a above, a below, a below, and a step of 2 halfway through the 48 weeks between.
+      // Slow, from the periods alone: 8a^2 over 3 + 3, so 2 has to pass 2.041a. With the weeks between
+      // it would be 48 + 48a^2 more over 47 more, and at 0.9 the step would have to pass 2.35.
+      const o = spans(28, 28, 336)
+      const at = (a: number) => daily(o, byWeek(Array.from({ length: 56 }, (_, week) =>
+        (week % 4 < 2 ? a : -a) + (week < 28 ? 2 : 0))))
+      expect(at(0.9)).toMatchObject({ outcome: 'improved', delta: expect.closeTo(2) })
+      // Beyond the periods' own slow swing. Neighbours alone would still ask no more than 1.72.
+      expect(at(1).outcome).toBe('unclear')
+    })
+
+    it('is not used under six degrees of freedom', () => {
+      // Seven weeks: slow is 5 + 2 over 3 + 2, so 2 would have to pass 2.26. Neighbours ask 1.26.
+      const o = spans(21, 28)
+      const weeks = [4.5, 3.5, 2.5, 3, 2, 1, 0]
+      expect(daily(o, byWeek(weeks))).toMatchObject({ outcome: 'improved', delta: expect.closeTo(2) })
+      // Two weeks more make it 7.5 over 6, and 2 has to pass 2.14.
+      expect(daily(o, byWeek([...weeks, 0, 1])).outcome).toBe('unclear')
+    })
+  })
+
   describe('over many people without and with a change', () => {
     const RUNS = 1000
-    const called = (shift: number): number => {
-      const next = noise(20261227, 0.3)
+    const called = (likeness: number, shift: number): number => {
+      const next = noise(20261227, likeness)
       let count = 0
       for (let run = 0; run < RUNS; run++) {
         const { outcome } = daily(quarters, shifted(quarters, shift, next))
@@ -263,12 +322,20 @@ describe('judgeDaily', () => {
       return count / RUNS
     }
 
-    it('no change is called one in at most 6% of runs', () => {
-      expect(called(0)).toBeLessThanOrEqual(0.06)
+    it('no change is called one in at most 3.5% of runs', () => {
+      expect(called(0.3, 0)).toBeLessThanOrEqual(0.035)
     })
 
     it('a shift of half a spread is found in at least 40% of runs', () => {
-      expect(called(0.5)).toBeGreaterThanOrEqual(0.4)
+      expect(called(0.3, 0.5)).toBeGreaterThanOrEqual(0.4)
+    })
+
+    it('no change is called one in at most 5% of runs where each day is much like the day before', () => {
+      expect(called(0.6, 0)).toBeLessThanOrEqual(0.05)
+    })
+
+    it('a shift of half a spread is then still found in at least 27% of runs', () => {
+      expect(called(0.6, 0.5)).toBeGreaterThanOrEqual(0.27)
     })
   })
 })

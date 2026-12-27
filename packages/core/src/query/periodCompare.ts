@@ -21,16 +21,17 @@ import type { DailyPoint, PersonQuery } from './personQuery.ts'
 /**
  * When two periods of a daily figure differ. The difference has to matter: `minSize` of the person's
  * own day-to-day spread. And it has to be more than ordinary swings: `factor` times what the means of
- * two such periods differ by when nothing changes, going by how much one week differs from the next
- * over the last `swingDays` days or more.
+ * two such periods differ by when nothing changes. That goes by the last `swingDays` days or more: how
+ * much one week differs from the next, or how far the weeks lie from the level around them when that
+ * is larger, as it is for a figure that drifts.
  *
- * Measured on 2026-12-27 on made-up data. Without a change in it, 2.5 raised a false one in 1 to 4% of
- * comparisons, 2 in 5 to 10%, and 1.65, the Weight page's, in 9 to 18%. A review holds about 16
- * figures, so 10% would mean one or two false changes in each. 2.5 goes up to 7% over 90 days for a
- * figure whose days closely follow the day before. The price is missing small real changes in short
- * periods: a shift of half a spread is found in 39 to 76% of 90-day comparisons, 16 to 32% of 30-day
- * ones and 2 to 5% of 7-day ones. Most of the rest come out as `unclear`, or as `same` when the
- * difference happened to be small.
+ * Measured on 2026-12-27 on made-up data. Without a change in it, 1 to 4% of comparisons showed a false
+ * one. A slow swing of weeks can still show as a change: 5 to 7% over 30 and 90 days for a figure that
+ * hardly moves from one day to the next. By neighbouring weeks alone a factor of 2 raised 5 to 10%, and
+ * 1.65, the Weight page's, 9 to 18%; a review holds about 16 figures, so 10% would mean one or two false
+ * changes in each. The price is missing small real changes: a shift of half a spread is found in 29 to
+ * 75% of 90-day comparisons, 11 to 26% of 30-day ones and 1 to 5% of 7-day ones. Most of the rest come
+ * out as `unclear`, or as `same` when the difference happened to be small.
  */
 export const COMPARE = { minSize: 0.3, factor: 2.5, minWeekDays: 5, swingDays: 182, minWeekPairs: 6 } as const
 
@@ -104,7 +105,7 @@ export function judgeDaily(o: Spans & {
   const size = delta / spread
   if (Math.abs(size) < COMPARE.minSize - SIZE_TOLERANCE) return { ...result, outcome: 'same', size }
 
-  const swing = weekSwingOf(values, { from: minDate(before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays)), to: now.to })
+  const swing = swingOf(values, o)
   const beyond = swing !== null && Math.abs(delta) > COMPARE.factor * swing * Math.sqrt(7 / later.days + 7 / earlier.days)
   return { ...result, outcome: beyond ? moved(delta, o.direction) : 'unclear', size }
 }
@@ -116,13 +117,46 @@ function squaresIn(values: ReadonlyMap<string, number>, span: DateSpan, mean: nu
   }, 0)
 }
 
-/** How much one week's mean differs from another's, from neighbouring weeks: whole ones, counted back from the span's end. */
-function weekSwingOf(values: ReadonlyMap<string, number>, span: DateSpan): number | null {
+/** How far one week's mean ordinarily lies from the person's level: by neighbouring weeks, or by a slower swing when that is larger. */
+function swingOf(values: ReadonlyMap<string, number>, { now, before }: Spans): number | null {
+  const from = minDate(before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays))
+  const neighbours = weekSwingOf(values, { from, to: now.to })
+  if (neighbours === null) return null
+  // No stretch reaches over the change being asked about. The days between two periods that lie apart
+  // are left out: a change among them would count as a swing.
+  const slow = slowSwingOf(values, [now, before, { from, to: shiftLocalDate(before.from, -1) }])
+  return Math.max(neighbours, slow ?? 0)
+}
+
+/** The mean of each whole week, counted back from the span's end and newest first; null for a week with too few days. */
+function weekMeansOf(values: ReadonlyMap<string, number>, span: DateSpan): (number | null)[] {
   const dates = datesIn(span).reverse()
-  const means = Array.from({ length: Math.floor(dates.length / 7) }, (_, i) => {
+  return Array.from({ length: Math.floor(dates.length / 7) }, (_, i) => {
     const week = dates.slice(7 * i, 7 * i + 7).flatMap((d) => { const v = values.get(d); return v === undefined ? [] : [v] })
     return week.length < COMPARE.minWeekDays ? null : week.reduce((sum, v) => sum + v, 0) / week.length
   })
+}
+
+/**
+ * How far the weeks lie from the mean of their own stretch. Where a figure drifts, neighbouring weeks
+ * are alike and say too little about how far it goes.
+ */
+function slowSwingOf(values: ReadonlyMap<string, number>, stretches: DateSpan[]): number | null {
+  let squares = 0
+  let freedom = 0
+  for (const stretch of stretches) {
+    const means = weekMeansOf(values, stretch).filter((m) => m !== null)
+    if (means.length < 2) continue
+    const middle = means.reduce((sum, m) => sum + m, 0) / means.length
+    squares += means.reduce((sum, m) => sum + (m - middle) ** 2, 0)
+    freedom += means.length - 1
+  }
+  return freedom < COMPARE.minWeekPairs ? null : Math.sqrt(squares / freedom)
+}
+
+/** The same from neighbouring weeks only. */
+function weekSwingOf(values: ReadonlyMap<string, number>, span: DateSpan): number | null {
+  const means = weekMeansOf(values, span)
   const squares = means.slice(1).flatMap((mean, i) => {
     const next = means[i]!
     return mean === null || next === null ? [] : [(next - mean) ** 2]
