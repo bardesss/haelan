@@ -225,9 +225,12 @@ export interface CompareInput {
   today?: string
 }
 
-/** Whether the figure for a day is only complete once the day is over, which makes today's an undercount. A night is over by morning. */
+/**
+ * Whether the figure for a day is only complete once the day is over, which makes today's an undercount:
+ * what adds up over it, and a count such as workouts. A night is over by morning; naps go along with it.
+ */
 export const runsThroughDay = (metric: string): boolean =>
-  METRICS[metric]?.aggs[0] === 'sum' && !metric.startsWith('sleep_')
+  ['sum', 'count'].includes(METRICS[metric]?.aggs[0] ?? '') && !metric.startsWith('sleep_')
 
 /**
  * The two periods a question is about. Days after `today` go first, so a month still running is set
@@ -292,7 +295,11 @@ const valuesOf = (points: readonly DailyPoint[]): Map<string, number> => new Map
  * from the start of the swings on, also the barely observed ones, without the days left out. The
  * caller has checked the metric, its aggregate and the source.
  */
-export function readComparison(q: PersonQuery, o: CompareInput): { comparison: MetricComparison, spans: Spans, points: DailyPoint[] } {
+export function readComparison(q: PersonQuery, o: CompareInput): {
+  comparison: MetricComparison, spans: Spans, points: DailyPoint[]
+  /** The days of each period that count, the later one first. */
+  sides: readonly [DailyPoint[], DailyPoint[]]
+} {
   const { metric, agg, source, today } = o
   const asked = spansFor({ from: o.from, to: o.to, today, against: o.against ?? { kind: 'before' } })
   const running = today === asked.now.to && runsThroughDay(metric)
@@ -314,7 +321,7 @@ export function readComparison(q: PersonQuery, o: CompareInput): { comparison: M
       // Neither the merged days nor Google's own summary is a device, so there the days have to say.
       device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE ? deviceOf(...sides) : 'same',
     },
-    spans, points,
+    spans, points, sides,
   }
 }
 
@@ -369,7 +376,7 @@ function mainSourcesOf(points: readonly DailyPoint[]): string[] | null {
 }
 
 /** `readComparison` in the shape comparePeriods has always answered. */
-export function insightOf({ comparison: c, spans, points }: ReturnType<typeof readComparison>, today?: string): Insight {
+export function insightOf({ comparison: c, spans, points, sides }: ReturnType<typeof readComparison>, today?: string): Insight {
   // Coverage is a fraction of the day's hours, so for a once-a-day metric it says nothing about quality.
   const coverage = (span: DateSpan): number | null => (coverageIsMeaningful(c.metric) ? meanCoverageOf(pointsIn(points, span)) : null)
   // Only a period of today alone still ends today for such a metric, and that day was left out.
@@ -378,12 +385,17 @@ export function insightOf({ comparison: c, spans, points }: ReturnType<typeof re
     current: c.now, previous: c.before, delta: c.delta,
     basis: c.basis, outcome: c.outcome, size: c.size, since: c.since,
     currentDays: c.days[0], previousDays: c.days[1],
+    currentFilledDays: filledOf(sides[0]), previousFilledDays: filledOf(sides[1]),
+    currentFormulaDays: formulaOf(sides[0]), previousFormulaDays: formulaOf(sides[1]),
     periodDays: nothingLeft ? 0 : daysIn(spans.now),
     currentCoverage: coverage(spans.now), previousCoverage: coverage(spans.before),
     currentRange: spans.now, previousRange: spans.before,
     suppressed: c.outcome === 'not_enough', reason: c.reason,
   }
 }
+
+const filledOf = (days: readonly DailyPoint[]) => ({ filled: days.filter((p) => p.filled).length, of: days.length })
+const formulaOf = (days: readonly DailyPoint[]) => ({ formula: days.filter((p) => p.basis === ZONE_FORMULA_BASIS).length, of: days.length })
 
 /** Over the days that carry one: a null was never measured in hours, which is not a zero. */
 function meanCoverageOf(points: readonly DailyPoint[]): number | null {

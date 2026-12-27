@@ -211,11 +211,6 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     const source = request.query.source
     const insight = personQuery.comparePeriods({ metric, agg, from, to, source })
 
-    // comparePeriods fills currentRange and previousRange in from the arithmetic it already did,
-    // so both windows the answer drew on are read straight off the response rather than redoing
-    // the "period before this one" math a second time.
-    const currentWindow = personQuery.series({ metric, agg, ...insight.currentRange, source })
-    const previousWindow = personQuery.series({ metric, agg, ...insight.previousRange, source })
     // current and previous round to the metric's own catalogue precision, same as a /series point
     // would. delta is deliberately NOT insight.delta rounded on its own: comparePeriods computed
     // that from the stored, unrounded figures, and rounding it independently produced a response
@@ -229,16 +224,14 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     const current = roundMetricValueOrNull(metric, insight.current)
     const previous = roundMetricValueOrNull(metric, insight.previous)
     const delta = current === null || previous === null ? null : roundMetricValue(metric, current - previous)
-    // Counted over every day read in the two periods, as the coverages on `insight` are, so also the
-    // barely observed ones that currentDays and previousDays leave out.
+    // The filled and formula counts on `insight` are over currentDays and previousDays, so they leave the
+    // barely observed days out as well. The two coverages are over every day read, those included.
     const body = {
       ...insight,
       current,
       previous,
       delta,
       size: insight.size === null ? null : Number(insight.size.toFixed(1)),
-      currentFilledDays: filledCountOf(currentWindow.points),
-      previousFilledDays: filledCountOf(previousWindow.points),
     }
     // The outcome also rests on the weeks before both periods, and for weight on every earlier
     // weigh-in, which no stamp of the two periods sees moving.

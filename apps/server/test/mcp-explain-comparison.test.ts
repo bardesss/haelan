@@ -14,6 +14,8 @@ interface ComparisonEvidence {
   size: number | null
   reason: string | null
   currentFilledDays: { filled: number, of: number }
+  currentDays: number
+  currentFormulaDays: { formula: number, of: number }
   previousFormulaDays: { formula: number, of: number }
   spread: { spread: number, thin: boolean } | null
 }
@@ -261,7 +263,22 @@ describe('explain, kind comparison', () => {
     const answer = explain({ metric: 'daily_hrv' })
     expect([answer.stoppedAt, answer.evidence.outcome]).toEqual([stoppedAt, outcome])
     expect(answer.evidence.currentFilledDays).toEqual({ filled: 3, of: 7 })
-    expect(answer.finding).toContain('Of the days read, 3 of 7 in 2026-08-11 to 2026-08-17 and 0 of 7 in 2026-08-04 to 2026-08-10 were filled from an intraday average, not measured.')
+    expect(answer.finding).toContain('Of the days that count, 3 of 7 in 2026-08-11 to 2026-08-17 and 0 of 7 in 2026-08-04 to 2026-08-10 were filled from an intraday average, not measured.')
+  })
+
+  it('states a filled day when there is too little to judge by', () => {
+    daily(shiftLocalDate(FROM, -1), 'daily_hrv', 'last', 50, null)
+    daily(FROM, 'hrv', 'mean', 60, null)
+    const answer = explain({ metric: 'daily_hrv', to: FROM })
+    expect(answer.stoppedAt).toBe('spreadUnknown')
+    expect(answer.finding).toContain('Of the days that count, 1 of 1 in 2026-08-11 to 2026-08-11 and 0 of 1 in 2026-08-10 to 2026-08-10 were filled')
+  })
+
+  it('counts the same days in every figure, without a barely observed one', () => {
+    seedSteps({ previous: 8000, current: 8900, currentDays: 6 })
+    daily(TO, 'steps', 'sum', 40, 0.1)
+    const { evidence } = explain()
+    expect([evidence.currentDays, evidence.currentFilledDays.of, evidence.currentFormulaDays.of]).toEqual([6, 6, 6])
   })
 
   it('states the days estimated by the zone formula, which are no measurements either', () => {
@@ -270,7 +287,7 @@ describe('explain, kind comparison', () => {
     }
     const answer = explain({ metric: 'time_in_heart_rate_zone_moderate_minutes' })
     expect(answer.evidence.previousFormulaDays).toEqual({ formula: 7, of: 7 })
-    expect(answer.finding).toContain('Of the days read, 0 of 7 in 2026-08-11 to 2026-08-17 and 7 of 7 in 2026-08-04 to 2026-08-10 were estimated from age and resting heart rate, not measured.')
+    expect(answer.finding).toContain('Of the days that count, 0 of 7 in 2026-08-11 to 2026-08-17 and 7 of 7 in 2026-08-04 to 2026-08-10 were estimated from age and resting heart rate, not measured.')
     expect(answer.finding).not.toContain('intraday average')
   })
 

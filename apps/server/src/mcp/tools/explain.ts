@@ -75,7 +75,7 @@ export const explainTool = defineTool({
     + '`moved` stands out; `withinSpread` is `same` (does not stand out) or `unclear` (may be '
     + 'chance); `thinDays` and `thinCoverage` are not enough data; `spreadUnknown` is not judged. '
     + 'Never report those as "no change". `evidence.comparison.spread` decided none of this. Without '
-    + '`today`, a day still running counts in full.',
+    + '`today`, a day not over yet counts in full.',
   // The link by link account. Long, and only for people: an agent reads `finding` instead.
   notes:
     '`kind: empty` asks why `metric` has no reading on `localDate`. The links, in order: a reading '

@@ -306,6 +306,17 @@ describe('GET /insights', () => {
     expect(response.json().previousFilledDays).toEqual({ filled: 7, of: 7 })
   })
 
+  it('counts the same days in every figure, without a barely observed one', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    for (let day = 1; day <= 14; day += 1) {
+      seedDaily(harness, { localDate: `2026-08-${String(day).padStart(2, '0')}`, value: 1000, coverage: day === 9 ? 0.1 : 0.9 })
+    }
+    const response = await get(harness, token, '/insights?metric=steps&agg=sum&from=2026-08-08&to=2026-08-14')
+    expect(response.json()).toMatchObject({
+      currentDays: 6, currentFilledDays: { filled: 0, of: 6 }, previousDays: 7, previousFilledDays: { filled: 0, of: 7 },
+    })
+  })
+
   // Refused at the route, before any date arithmetic: a malformed date could otherwise reach
   // shiftLocalDate and surface as a RangeError, and an inverted range as an empty answer.
   it('answers 400 naming the field for a malformed from', async () => {

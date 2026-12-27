@@ -43,6 +43,12 @@ export interface Insight {
   /** The days that count, so not the barely observed ones; for a now-and-then figure, its readings. */
   currentDays: number
   previousDays: number
+  /** How many of those days are an intraday average, not the device's own daily figure. */
+  currentFilledDays: { filled: number, of: number }
+  previousFilledDays: { filled: number, of: number }
+  /** How many of those days were estimated from age and resting heart rate by the zone formula. */
+  currentFormulaDays: { formula: number, of: number }
+  previousFormulaDays: { formula: number, of: number }
   /** The length of the asked period, without the days that were left out. `previousRange` says the other's. */
   periodDays: number
   /**

@@ -283,24 +283,25 @@ export const comparePeriods = defineTool({
   title: 'Compare two periods',
   description:
     'A metric against an earlier period: the one before, a year earlier (`against: year_earlier`) or '
-    + 'your own (`againstFrom`, `againstTo`). `outcome`: `improved`, `worsened` or `changed` (neither '
+    + 'yours (`againstFrom`, `againstTo`). `outcome`: `improved`, `worsened` or `changed` (neither '
     + 'is better) is beyond ordinary swings (VO2 max: a point or more); `same` does not stand out; '
     + '`unclear` may be real or chance; `not_enough` lacks data. The last three are never "no '
     + 'change". A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, '
-    + 'may still show as a change. Without `today`, a running day counts in full. `current` and '
+    + 'may still show as a change. Without `today`, a day not over yet counts in full. `current` and '
     + '`previous` are means, the smoothed line (weight, body composition; `previous` is on `since` if '
     + 'set) or last reading (VO2 max). `size` is `delta` in day-to-day spreads. `periodDays` is the '
     + 'asked period\'s. Report `delta` with the days and coverage of both; association, never a cause.'
     + BLENDED_DAYS_SENTENCE,
   notes:
     'A period of whole calendar months is set against as many months before it, any other against as '
-    + 'many days. A daily figure counts as changed when the two means differ by at least 0.3 of the '
-    + 'person\'s own day-to-day spread and by more than its weeks ordinarily swing. `unclear` is a '
-    + 'difference of that size not shown to be more than those swings, or one with too few weeks to '
-    + 'know them. Weight, body fat and what else a scale adds are compared on the Weight page\'s line, '
-    + 'by its rule; VO2 max on the last reading of each period, from one point on. Days after `today` '
-    + 'are left out, and so is `today` itself for a figure that adds up over the day, as steps do; '
-    + '`currentRange` and `previousRange` are what was compared.',
+    + 'many days; when `today` itself is left out, the asked period is one day the shorter. A daily '
+    + 'figure counts as changed when the two means differ by at least 0.3 of the person\'s own '
+    + 'day-to-day spread and by more than its weeks ordinarily swing. `unclear` is a difference of '
+    + 'that size not shown to be more than those swings, or one with too few weeks to know them. '
+    + 'Weight, body fat and what else a scale adds are compared on the Weight page\'s line, by its '
+    + 'rule; VO2 max on the last reading of each period, from one point on. Days after `today` are '
+    + 'left out, and so is `today` itself for a figure that adds up over the day, as steps and '
+    + 'workouts do; `currentRange` and `previousRange` are what was compared.',
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
@@ -319,7 +320,7 @@ export const comparePeriods = defineTool({
     ),
     outcome: z.enum(['improved', 'worsened', 'changed', 'unclear', 'same', 'not_enough']).describe(
       '`changed`: neither way is better. `unclear`: too large to call the same, and it may be ordinary swings. '
-      + 'Neither `unclear` nor `not_enough` is a finding of no change.',
+      + '`same`: does not stand out. None of `unclear`, `same` and `not_enough` is a finding of no change.',
     ),
     size: z.number().nullable().describe('The difference in the person\'s own day-to-day spreads. Null without a spread, and for a line or a reading.'),
     since: z.string().nullable().describe('Where the change of a trend line starts, when a long gap made it start again.'),
@@ -339,27 +340,10 @@ export const comparePeriods = defineTool({
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
-    const insight = q.comparePeriods({
+    return q.comparePeriods({
       metric: args.metric, agg: args.agg, from: args.from, to: args.to, source: args.source,
       today: args.today, against: againstOf(args),
     })
-    // comparePeriods() always fills currentRange/previousRange in from the arithmetic it already
-    // did, even when suppressed, so both windows are reopened straight off the response rather
-    // than redoing "the period before this one" math a second time - the same reasoning
-    // apps/server/src/routes/v1/series.ts's /insights route already applies.
-    const currentWindow = q.series({
-      metric: args.metric, agg: args.agg, from: insight.currentRange.from, to: insight.currentRange.to, source: args.source,
-    })
-    const previousWindow = q.series({
-      metric: args.metric, agg: args.agg, from: insight.previousRange.from, to: insight.previousRange.to, source: args.source,
-    })
-    return {
-      ...insight,
-      currentFilledDays: filledCountOf(currentWindow.points),
-      previousFilledDays: filledCountOf(previousWindow.points),
-      currentFormulaDays: formulaCountOf(currentWindow.points),
-      previousFormulaDays: formulaCountOf(previousWindow.points),
-    }
   },
 })
 

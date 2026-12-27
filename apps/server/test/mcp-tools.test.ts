@@ -513,9 +513,22 @@ describe('compare_periods, what differs and against which period', () => {
       '`improved`', '`worsened`', '`changed`', '`same`', '`unclear`', '`not_enough`', 'never "no change"', 'never a cause',
       '`against: year_earlier`', '`againstFrom`', '`againstTo`', '`today`', 'coverage',
       'A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change.',
-      '`previous` is on `since` if set', '`size` is `delta` in day-to-day spreads', '`periodDays`',
+      '`previous` is on `since` if set', '`size` is `delta` in day-to-day spreads', '`periodDays`', 'a day not over yet',
     ]) expect(description).toContain(word)
     expect(description).not.toContain('equal-length')
+  })
+})
+
+describe('compare_periods, the days that count', () => {
+  it('counts the same days in every figure, without a barely observed one', () => {
+    for (let day = 1; day <= 14; day += 1) {
+      seedDaily({ localDate: `2026-08-${String(day).padStart(2, '0')}`, value: 1000, coverage: day === 3 || day === 9 || day === 10 ? 0.1 : 0.9 })
+    }
+    const out = tool('compare_periods').run(q(), { metric: 'steps', agg: 'sum', from: '2026-08-08', to: '2026-08-14' })
+    expect(out).toMatchObject({
+      currentDays: 5, currentFilledDays: { filled: 0, of: 5 }, currentFormulaDays: { formula: 0, of: 5 },
+      previousDays: 6, previousFilledDays: { filled: 0, of: 6 }, previousFormulaDays: { formula: 0, of: 6 },
+    })
   })
 })
 

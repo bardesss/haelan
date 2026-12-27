@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { metricSpec } from '@haelan/core/metrics'
-import { rangeSpanDays, ZONE_FORMULA_BASIS } from '@haelan/core'
+import { rangeSpanDays } from '@haelan/core'
 import type { Against, PersonQuery } from '@haelan/core'
 
 /**
@@ -97,7 +97,7 @@ const periods = (e: Evidence): string => `${currentRange(e)} against ${previousR
 function notMeasured(e: Evidence): string {
   const clause = (now: number, before: number, how: string): string => (now === 0 && before === 0
     ? ''
-    : ` Of the days read, ${now} of ${e.currentFilledDays.of} in ${currentRange(e)} and ${before} of ${e.previousFilledDays.of} in `
+    : ` Of the days that count, ${now} of ${e.currentFilledDays.of} in ${currentRange(e)} and ${before} of ${e.previousFilledDays.of} in `
       + `${previousRange(e)} were ${how}, not measured.`)
   return clause(e.currentFilledDays.filled, e.previousFilledDays.filled, 'filled from an intraday average')
     + clause(e.currentFormulaDays.formula, e.previousFormulaDays.formula, 'estimated from age and resting heart rate')
@@ -181,15 +181,6 @@ export function walkComparison(q: PersonQuery, args: ComparisonArgs): {
   const { metric, agg, source } = args
   const insight = q.comparePeriods(args)
   const { currentRange: { from, to }, previousRange } = insight
-  // Counted over the same two windows compare_periods itself reopens.
-  const countsOf = (range: { from: string, to: string }) => {
-    const { points } = q.series({ metric, agg, from: range.from, to: range.to, source })
-    return {
-      filled: { filled: points.filter((p) => p.filled).length, of: points.length },
-      formula: { formula: points.filter((p) => p.basis === ZONE_FORMULA_BASIS).length, of: points.length },
-    }
-  }
-  const [now, before] = [countsOf({ from, to }), countsOf(previousRange)]
   const baseline = insight.suppressed ? null : q.baseline({ metric, agg, on: from, source })
   const evidence: Evidence = {
     metric, agg, source: source ?? null, from, to, previousFrom: previousRange.from, previousTo: previousRange.to,
@@ -197,8 +188,8 @@ export function walkComparison(q: PersonQuery, args: ComparisonArgs): {
     basis: insight.basis, outcome: insight.outcome, size: insight.size, since: insight.since, periodDays: insight.periodDays,
     currentDays: insight.currentDays, previousDays: insight.previousDays,
     currentCoverage: insight.currentCoverage, previousCoverage: insight.previousCoverage, reason: insight.reason,
-    currentFilledDays: now.filled, previousFilledDays: before.filled,
-    currentFormulaDays: now.formula, previousFormulaDays: before.formula,
+    currentFilledDays: insight.currentFilledDays, previousFilledDays: insight.previousFilledDays,
+    currentFormulaDays: insight.currentFormulaDays, previousFormulaDays: insight.previousFormulaDays,
     spread: baseline === null ? null : { spread: baseline.spread, n: baseline.n, thin: baseline.thin },
   }
 
