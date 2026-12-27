@@ -275,7 +275,7 @@ class LogbookTest : ReadTexts() {
             Server().apply { online = false },
             before = { reads ->
                 reads.open(PageKey.GLANCE) { it }
-                await("which day it is") { reads.keyForToday(::dayLogKey) }
+                await<PageKey>("which day it is") { reads.keyForToday(::dayLogKey) }
             },
         ) { path -> if (path == PageKey.GLANCE.path) ok(dashboard) else InstanceClient.Outcome.Failed(IOException("no route")) }
         await("why there is nothing") { find("This page needs a connection the first time you open it.") }
