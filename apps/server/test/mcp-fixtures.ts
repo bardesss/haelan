@@ -65,6 +65,9 @@ export const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   body_age: { today: '2026-08-10' },
   // A day with a reading, so the chain stops at its first gate and `evidence.value` carries it.
   explain: { kind: 'empty', metric: 'steps', localDate: '2026-08-01' },
+  get_records: { today: '2026-08-10' },
+  // Holds the weigh-in of 1 August, the first in twelve days, which `seedToolData` writes for both.
+  worth_noting: { from: '2026-08-01', to: RECOVERY_ON },
 }
 
 /**
@@ -84,7 +87,7 @@ export const BART_TEXT_FINGERPRINTS = [
 ]
 
 /**
- * The two numbers that identify bart's rows, matched as whole numbers rather than as substrings.
+ * The numbers that identify bart's rows, matched as whole numbers rather than as substrings.
  *
  * They are chosen with no shared digits against alice's own (1200 vs 8800, 58 vs 176), so a
  * coincidental overlap in a summary statistic cannot pass this file by accident. What that
@@ -99,7 +102,7 @@ export const BART_TEXT_FINGERPRINTS = [
  * groups of four between hyphens, and one of them was exactly that. numberLeak therefore takes the
  * generated ids out before it looks.
  */
-export const BART_NUMBER_FINGERPRINTS = ['8800', '176']
+export const BART_NUMBER_FINGERPRINTS = ['8800', '176', '93200']
 
 const GENERATED_ID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
 
@@ -158,6 +161,10 @@ export const ALICE_FINGERPRINTS: Record<string, string> = {
   hrv_deviation: '"rolling":48,"low":49,"high":52,"side":"below"',
   // Alice's own steps on the day asked about, read back as the chain's evidence.
   explain: '1200',
+  // Alice's own best step day.
+  get_records: '1200',
+  // Her weigh-in of 1 August, in grams. Bart's reads 93200.
+  worth_noting: '71400',
 }
 
 const NINE_AM = Date.UTC(2026, 7, 1, 9, 0)
@@ -274,6 +281,16 @@ export function seedToolData(db: DbOrTx): void {
       db.insert(schema.daily).values({
         personId, localDate: `2026-08-0${day}`, metric: 'steps', agg: 'sum', source: 'merged',
         value, coverage: 0.9, sourceMix: null, derivationVersion: DERIVATION_VERSION,
+      }).run()
+    }
+  }
+
+  // Two weigh-ins far enough apart for worth_noting to name the second.
+  for (const [personId, first, second] of [['alice', 71_900, 71_400], ['bart', 93_700, 93_200]] as const) {
+    for (const [localDate, value] of [['2026-07-20', first], ['2026-08-01', second]] as const) {
+      db.insert(schema.daily).values({
+        personId, localDate, metric: 'weight', agg: 'last', source: 'merged',
+        value, coverage: null, sourceMix: null, derivationVersion: DERIVATION_VERSION,
       }).run()
     }
   }

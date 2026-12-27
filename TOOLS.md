@@ -55,7 +55,7 @@ It is slower than the other tools - it builds a fresh database per query - and i
 
 Pointing an LLM at this server sends that person's health data to whichever model provider is on the other end of the conversation. Self-hosting the store does not self-host the model: haelan keeps the database on your own disk, but the moment an agent calls one of these tools, the answer it reads leaves the house for wherever that model runs.
 
-## Tools (18)
+## Tools (20)
 
 ### describe_person
 
@@ -868,3 +868,77 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
       - **spread** (number)
       - **n** (number)
       - **thin** (boolean)
+
+### get_records
+
+**Records**
+
+This person's all-time records: `days` (most steps, distance, floors, energy in a day), `workouts` (longest, furthest, most climb, fastest, per category) and `milestones`. Read `unit` with every value: distance is millimeters for a day, meters for a workout. `before` is the best that stood 30 days earlier, or else the previous record; null for a first value. `clear` means at least 1% better than `before`: call a record that is not clear a near tie. All-time is only as far back as the archive: name `since` and `ofDays`. A `first` milestone is the first recorded here, not the first ever.
+
+The records of the Records page, without what that page only draws. A workout holds records in its own category, so a ride never beats a run. A day's record is a single day's total. Only records the data supports appear. In `milestones`, `count` is the 50th, 100th, ... workout (`exercise`), the 100th, 200th, ... night (`sleep`) or each millionth step, and `run` is the longest run of days in a row with steps recorded, dated to its last day.
+
+**Input**
+
+- **today** (string) — YYYY-MM-DD, today in the person's own zone. Only decides `isNew`.
+
+**Output**
+
+- **days** (array of object)
+  - **metric** (string)
+  - **unit** (string)
+  - **value** (number)
+  - **localDate** (string)
+  - **before** (object, nullable) — The best that already stood 30 days before this record or, when nothing is that old, the record just before it. Null for a first value, which beat nothing.
+    - **localDate** (string)
+    - **value** (number)
+  - **clear** (boolean) — At least 1% better than `before`. False without one.
+  - **isNew** (boolean) — Clear, and less than 30 days old on `today`.
+  - **since** (string) — The first day with a value for this metric.
+  - **ofDays** (number) — How many days with a value the record was drawn from.
+- **workouts** (array of object)
+  - **category** (string) — run, ride, walk, swim, strength, cardio or other.
+  - **kind** (string) — longest, furthest, most-climb, or fastest- and a distance, such as fastest-5k.
+  - **unit** (string) — milliseconds for longest, meters for furthest and most-climb, seconds for the fastest ones.
+  - **value** (number)
+  - **localDate** (string)
+  - **sessionId** (string) — For `get_workout`.
+  - **before** (object, nullable) — The best that already stood 30 days before this record or, when nothing is that old, the record just before it. Null for a first value, which beat nothing.
+    - **localDate** (string)
+    - **value** (number)
+  - **clear** (boolean) — At least 1% better than `before`. False without one.
+  - **isNew** (boolean) — Clear, and less than 30 days old on `today`.
+- **milestones** (array of object)
+  - **kind** ('count' | 'first' | 'run')
+  - **localDate** (string)
+  - **metric** (string, optional) — exercise, sleep or steps. Absent for a run.
+  - **count** (number, optional) — Only for a count.
+  - **days** (number, optional) — Only for a run: its length.
+
+### worth_noting
+
+**Worth noting**
+
+The days in a range (at most 92) that stood out, oldest first, as the dashboard marks them. It checks four things only: SpO2 well below or skin temperature well off this person's own usual, a clear new record, and a weigh-in where the 30-day direction became up or down, or the first in a week or more. Most days have nothing and are left out, which is not missing data, but a day without readings is left out too: never call an absent day normal. Each day is judged as it stood then, so a record may have been beaten since. Read `unit` with every value. A vital may be an average over the day's readings: `query_series` says so in `filled`. Not a diagnosis.
+
+A vital counts from twice its usual day-to-day spread, and from 1 point of SpO2 or 0.5 °C at least; high SpO2 is never named. A record has to beat a best that had stood for 30 days, by at least 1%. Of several records on one day the largest gain is named and `more` counts the others. The weight's direction is the smoothed line's over 30 days, and it becomes up or down from steady too, so the same direction can come back a few weeks later.
+
+**Input**
+
+- **from** (string) — YYYY-MM-DD, inclusive
+- **to** (string) — YYYY-MM-DD, inclusive
+
+**Output**
+
+- **days** (array of object) — Only the days with an item.
+  - **localDate** (string)
+  - **items** (array of object)
+    - **kind** ('vital' | 'record' | 'weight')
+    - **metric** (string, nullable) — Null for a workout's record.
+    - **category** (string, nullable) — The category of a workout's record, as in `get_records`. Null otherwise.
+    - **record** (string, nullable) — Which record a workout set, as `kind` in `get_records`. Null otherwise.
+    - **value** (number)
+    - **unit** (string)
+    - **standing** ('above' | 'below', nullable) — For a vital: which side of this person's own usual. Null otherwise.
+    - **direction** ('up' | 'down', nullable) — For a weigh-in: where the weight is heading. Null while steady or not known, and for the other kinds.
+    - **gapDays** (number, nullable) — For a weigh-in: days since the previous one, when 7 or more. Null otherwise.
+    - **more** (number, nullable) — For a record: how many other records that day set. Null otherwise.
