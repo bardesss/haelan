@@ -5,9 +5,11 @@ import com.haelan.android.InstanceClient.Outcome
 import com.haelan.android.glance.GlanceClient
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -88,5 +90,8 @@ class MapStyleTest {
         for (url in listOf("http://tiles.openfreemap.org/planet", "https://openfreemap.org/", "https://tiles.openfreemap.org.example/planet", "https://demotiles.maplibre.org/style.json")) {
             assertFalse(url, isTileServer(url.toHttpUrl()))
         }
+        val client = tileClient { error("asked for an answer") }
+        assertThrows(IOException::class.java) { client.newCall(Request.Builder().url("https://demotiles.maplibre.org/style.json").build()).execute() }
+        assertFalse("a redirect leads elsewhere", client.followRedirects || client.followSslRedirects)
     }
 }

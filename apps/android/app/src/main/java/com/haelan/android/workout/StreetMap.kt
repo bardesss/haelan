@@ -13,6 +13,7 @@ import com.haelan.android.glance.GlanceClient
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -60,10 +61,26 @@ private const val HOST = "tiles.openfreemap.org"
 /** The one place the map may fetch from. */
 internal fun isTileServer(url: HttpUrl): Boolean = url.isHttps && url.host == HOST
 
+/** What the library fetches with: the tile server or nothing. [answers] is a test's, in the place of the network. */
+internal fun tileClient(answers: () -> Interceptor?): OkHttpClient = OkHttpClient.Builder()
+    // A redirect could lead to another host, and is then no answer.
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .addInterceptor { chain ->
+        if (!isTileServer(chain.request().url)) throw IOException("the map fetches from $HOST only")
+        // The library's own name for the app has the phone's Android version in it.
+        val request = chain.request().newBuilder().header("User-Agent", "haelan").build()
+        answers()?.intercept(chain) ?: chain.proceed(request)
+    }
+    .build()
+
 /** Long enough for a slow connection; the route's plain line is on screen meanwhile. */
 private const val WAIT_MS = 15_000L
 
 private const val CLEAR_MS = 10_000L
+
+/** For tiles that had arrived when their picture was stopped, and are still on their way into the cache. */
+private const val SETTLE_MS = 300L
 
 /** Around the route, in dp. */
 private const val EDGE = 16
@@ -87,26 +104,23 @@ object StreetMap {
     @Volatile
     internal var answers: Interceptor? = null
 
-    private val client by lazy {
-        OkHttpClient.Builder()
-            // A redirect could lead to another host, and is then no answer.
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .addInterceptor { chain ->
-                if (!isTileServer(chain.request().url)) throw IOException("the map fetches from $HOST only")
-                // The library's own name for the app has the phone's Android version in it.
-                val request = chain.request().newBuilder().header("User-Agent", "haelan").build()
-                answers?.intercept(chain) ?: chain.proceed(request)
-            }
-            .build()
-    }
+    private val client by lazy { tileClient { answers } }
+
+    /** How often everything was forgotten. A page takes it along, so that one of before a sign-out draws nothing after it. */
+    @Volatile
+    var visit = 0
+        private set
 
     /** Where the library keeps the tiles: in the cache, which is in no backup. */
     @VisibleForTesting
     internal fun folder(context: Context) = File(context.cacheDir, "map")
 
-    /** The picture, or null when it cannot be made: without a connection, or when tiles fail or take too long. */
-    suspend fun draw(context: Context, wanted: StreetPicture): Bitmap? = withContext(Dispatchers.Main) {
+    /**
+     * The picture, or null when it cannot be made: without a connection, when tiles fail or take too
+     * long, or when everything was forgotten since [of].
+     */
+    suspend fun draw(context: Context, wanted: StreetPicture, of: Int): Bitmap? = withContext(Dispatchers.Main) {
+        if (of != visit) return@withContext null
         try {
             withTimeoutOrNull(WAIT_MS) {
                 start(context.applicationContext)
@@ -134,14 +148,16 @@ object StreetMap {
         if (started) return
         // The library's messages name the tiles it fetches, and those say where the route is.
         Logger.setVerbosity(Logger.NONE)
-        HttpRequestUtil.setLogEnabled(false)
-        HttpRequestUtil.setOkHttpClient(client)
         // It keeps tiles among the app's files, which are backed up, unless its first look for a
         // place finds another one.
         FileSource.getResourcesCachePath(object : ContextWrapper(app) {
             override fun getFilesDir() = folder
         })
         MapLibre.getInstance(app)
+        // Only now: these look for the library as they load, and never work again when it is not
+        // there. Starting it fetches nothing.
+        HttpRequestUtil.setLogEnabled(false)
+        HttpRequestUtil.setOkHttpClient(client)
         started = true
     }
 
@@ -184,14 +200,17 @@ object StreetMap {
     /** Stops every picture and deletes every tile. Waits for it, off the main thread. */
     fun forget(context: Context) = runBlocking(Dispatchers.Main) {
         val app = context.applicationContext
-        working.keys.toList().forEach { end(it, null) }
+        visit++
+        val stopped = working.keys.toList()
+        stopped.forEach { end(it, null) }
         if (!started) {
             // Tiles of an earlier run of the app: no need to start the library to be rid of them.
             check(folder(app).deleteRecursively()) { "the map's tiles could not be deleted" }
             return@runBlocking
         }
+        if (stopped.isNotEmpty()) delay(SETTLE_MS)
         val problem = withTimeoutOrNull(CLEAR_MS) {
-            suspendCancellableCoroutine { waiting ->
+            suspendCancellableCoroutine<String> { waiting ->
                 OfflineManager.getInstance(app).resetDatabase(object : OfflineManager.FileSourceCallback {
                     override fun onSuccess() = say("")
                     override fun onError(message: String) = say(message)

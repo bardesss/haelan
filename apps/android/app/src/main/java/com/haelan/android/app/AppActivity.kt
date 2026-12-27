@@ -229,7 +229,8 @@ class AppActivity : ComponentActivity() {
         val moreWords = remember(resources, text.locale) { MoreWords(ResourceStrings(resources), text.locale) }
 
         val streets = remember(current) {
-            Streets({ streetsAllowed(current.server, current.cookie) }, { StreetMap.draw(applicationContext, it) })
+            val visit = StreetMap.visit
+            Streets({ streetsAllowed(current.server, current.cookie) }, { StreetMap.draw(applicationContext, it, visit) })
         }
 
         // Only for the first time there is nothing to show at all, and never again after that.

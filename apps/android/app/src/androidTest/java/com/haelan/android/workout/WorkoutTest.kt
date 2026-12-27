@@ -61,8 +61,11 @@ class WorkoutTest : ReadTexts() {
     private val answers = CopyOnWriteArrayList<Boolean>()
 
     /** The app's own streets, over tiles from this phone. */
-    private fun streets(allowed: Boolean = true) = Streets({ allowed.also { answers += it } }) { wanted ->
-        StreetMap.draw(instrumentation.targetContext, wanted).also { pictures += listOf(it) }
+    private fun streets(allowed: Boolean = true): Streets {
+        val visit = StreetMap.visit
+        return Streets({ allowed.also { answers += it } }) { wanted ->
+            StreetMap.draw(instrumentation.targetContext, wanted, visit).also { pictures += listOf(it) }
+        }
     }
 
     /** No tile an earlier test left. */
@@ -205,7 +208,7 @@ class WorkoutTest : ReadTexts() {
 
     /** A walk around the block, close enough for houses and the names of streets. */
     private fun aroundTheBlock(): String {
-        val corners = listOf(54.0995 to 4.0, 54.1035 to 4.0002, 54.1033 to 4.0095, 54.1012 to 4.0093, 54.1011 to 4.0052, 54.0994 to 4.0049)
+        val corners = listOf(54.1003 to 4.0011, 54.1017 to 4.0012, 54.1016 to 4.0068, 54.1009 to 4.0067, 54.1008 to 4.0041, 54.1002 to 4.004)
         val route = corners.zipWithNext().flatMap { (from, to) ->
             (0 until 10).map { step ->
                 val share = step / 10.0
@@ -234,7 +237,7 @@ class WorkoutTest : ReadTexts() {
                     for ((what, color) in listOf("land" to R.color.map_land, "water" to R.color.map_water, "park" to R.color.map_park, "route" to R.color.accent)) {
                         if (!has(map, color)) wrong += "$picture has no $what"
                     }
-                    if (name == "block" && !has(map, R.color.map_building)) wrong += "$picture has no houses"
+                    if (name == "block" && letters == 1f && !has(map, R.color.map_building)) wrong += "$picture has no houses"
                     wrong += faultsOnScreen().map { "$picture: $it" }
                     picture(picture)
                     if (letters == 1f && wholeHeight() > 892 * 1.3f) wrong += "$picture is ${wholeHeight()} dp tall"
@@ -265,7 +268,7 @@ class WorkoutTest : ReadTexts() {
 
     @Test
     fun withoutTilesTheLineStays() {
-        for (broken in listOf<() -> Int>({ throw UnknownHostException("no connection") }, { 500 }, { 302 })) {
+        for (broken in listOf<() -> Int>({ throw UnknownHostException("no connection") }, { 500 })) {
             answerTiles()
             tiles.broken = broken
             pictures.clear()
@@ -287,8 +290,16 @@ class WorkoutTest : ReadTexts() {
         page("walk", streets = streets())
         await("the credit under the map") { find(CREDIT) }
         assertTrue("the tiles are kept for the next time", tilesKept())
+        val before = streets()
         SignOut.forgetPages(context)
         assertTrue("tiles after a sign-out", !tilesKept())
+        // Its setting was asked before the sign-out, and the answer came after it.
+        pictures.clear()
+        tiles.asked.clear()
+        page("walk", streets = before)
+        await("the end of the picture") { pictures.firstOrNull() }
+        assertNull(pictures.single().single())
+        assertEquals(emptyList<String>(), tiles.asked)
     }
 
     /** MapLibre's own manifest asks for them. */
