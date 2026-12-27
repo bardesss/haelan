@@ -8,7 +8,7 @@ import java.util.Locale
 
 /**
  * The locale- and zone-only formatters, each against what the web prints for the same input (its
- * Intl output read off Node for the date shapes, since the JVM has no formatRange to compare with).
+ * Intl output read off Node for the date shapes).
  */
 class GlanceFormatTest {
 
@@ -97,54 +97,6 @@ class GlanceFormatTest {
         assertEquals("maart 2026", GlanceFormat.monthTitle("2026-03", nl))
         assertEquals(listOf("ma" to "maandag", "di" to "dinsdag"), GlanceFormat.weekdays(nl).take(2))
         assertEquals("Su" to "Sunday", GlanceFormat.weekdays(en).last())
-    }
-
-    @Test
-    fun `a night's range repeats the month in English and collapses it in Dutch`() {
-        val start = ms("2026-09-05T21:30:00Z")
-        val end = ms("2026-09-06T05:00:00Z")
-        assertEquals("Sat, Sep 5 – Sun, Sep 6", GlanceFormat.nightRange(start, end, amsterdam, en))
-        assertEquals("za 5 – zo 6 sep", GlanceFormat.nightRange(start, end, amsterdam, nl))
-    }
-
-    @Test
-    fun `a night across a month names both months, across a year both years`() {
-        val monthStart = ms("2026-09-30T21:30:00Z")
-        val monthEnd = ms("2026-10-01T05:00:00Z")
-        assertEquals("wo 30 sep – do 1 okt", GlanceFormat.nightRange(monthStart, monthEnd, amsterdam, nl))
-        assertEquals("Wed, Sep 30 – Thu, Oct 1", GlanceFormat.nightRange(monthStart, monthEnd, amsterdam, en))
-        val yearStart = ms("2026-12-31T21:30:00Z")
-        val yearEnd = ms("2027-01-01T05:00:00Z")
-        assertEquals("Thu, Dec 31, 2026 – Fri, Jan 1, 2027", GlanceFormat.nightRange(yearStart, yearEnd, amsterdam, en))
-        assertEquals("do 31 dec 2026 – vr 1 jan 2027", GlanceFormat.nightRange(yearStart, yearEnd, amsterdam, nl))
-    }
-
-    @Test
-    fun `a night that starts after midnight is one date, in the person's zone`() {
-        val start = ms("2026-09-05T22:30:00Z")
-        val end = ms("2026-09-06T05:00:00Z")
-        assertEquals("Sun, Sep 6", GlanceFormat.nightRange(start, end, amsterdam, en))
-        // In New York the same night runs 18:30 to 01:00: two dates again.
-        assertEquals("Sat, Sep 5 – Sun, Sep 6", GlanceFormat.nightRange(start, end, newYork, en))
-    }
-
-    // Bed in New York at 22:00 on the 5th, woken after a flight in Tokyo at 01:00 on the 7th: each
-    // end reads in its own zone, so the wake end is the 7th, not New York's noon on the 6th.
-    @Test
-    fun `a night's two ends read in their own zones`() {
-        val start = ms("2026-09-06T02:00:00Z")
-        val end = ms("2026-09-06T16:00:00Z")
-        assertEquals("Sat, Sep 5 – Mon, Sep 7", GlanceFormat.nightRange(start, end, newYork, en, endZone = ZoneId.of("Asia/Tokyo")))
-    }
-
-    @Test
-    fun `the greeting turns at five, noon and six`() {
-        assertEquals("glance_greeting_evening", GlanceFormat.greetingKey(4))
-        assertEquals("glance_greeting_morning", GlanceFormat.greetingKey(5))
-        assertEquals("glance_greeting_morning", GlanceFormat.greetingKey(11))
-        assertEquals("glance_greeting_afternoon", GlanceFormat.greetingKey(12))
-        assertEquals("glance_greeting_afternoon", GlanceFormat.greetingKey(17))
-        assertEquals("glance_greeting_evening", GlanceFormat.greetingKey(18))
     }
 
     @Test

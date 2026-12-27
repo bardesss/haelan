@@ -28,7 +28,7 @@ data class SessionLine(val name: String, val detail: String, val value: String, 
 class ActivityWords(private val words: Strings, private val locale: Locale) {
 
     private val chart = ChartWords(words, locale)
-    private val workouts = WorkoutWords(words, locale)
+    private val workouts = WorkoutWords(words)
 
     private fun t(key: String, vararg args: Pair<String, String>) = words.get(key, args.toMap())
 

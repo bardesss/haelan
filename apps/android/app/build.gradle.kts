@@ -156,7 +156,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The app is Compose; the sync screen stays the views it is.
     buildFeatures {
         compose = true
     }
@@ -183,6 +182,7 @@ dependencies {
     implementation("androidx.health.connect:connect-client:1.1.0")
     // Deprecated, and only LegacyStore uses it, to read what app versions up to 0.12 stored.
     implementation("androidx.security:security-crypto:1.1.0")
+    // For the theme the windows open with (res/values/themes.xml) and nothing else.
     implementation("com.google.android.material:material:1.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Not used here by name: other libraries bring it in, at a version GitHub has a security alert
@@ -195,7 +195,7 @@ dependencies {
     // next to the other five, so there is no catalog to drift (root build file, line 1).
     implementation("androidx.work:work-runtime-ktx:2.12.0")
 
-    // Compose, for the glance. The BOM pins every Compose artifact to one release, which is why
+    // Compose, which every screen is drawn with. The BOM pins every Compose artifact to one release, which is why
     // the lines under it carry no version. activity-compose matches activity above, and the
     // lifecycle artifact is not in the BOM, so it names the lifecycle release Compose resolves to.
     // A BOM can ask for a newer Kotlin standard library than the compiler reads, so it moves
@@ -205,12 +205,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
-    // The glance's ViewModel (viewModelScope, viewModelFactory), so a rotation keeps the day on
-    // screen; the same lifecycle release as the line above.
+    // The ViewModels (viewModelScope, viewModelFactory), so a rotation keeps what is on screen; the same lifecycle release as the line above.
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
-    // The previews live in src/debug alone (GlancePreviews), so their annotation stays out of release.
-    debugImplementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
     // The platform's org.json is a stub under a JVM unit test (TypeChunkLimitTest's own comment:

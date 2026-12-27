@@ -30,9 +30,9 @@ import com.haelan.android.R
 import com.haelan.android.glance.format.WorthNotingLine
 
 /**
- * What is worth noting about the day, above the cards: the web's strip as it is on a phone, a small
- * card with a row for each line. Not a [DashCard], which has a title and one link where this has a
- * label and a link per row. No colour says good or bad: the strip does not know which it is.
+ * Everything worth noting about the day: the web's strip as it is on a phone, a small card with a
+ * label and a row for each line, every row a link of its own. No colour says good or bad: the strip
+ * does not know which it is.
  *
  * Asked for only with something in [lines]; an ordinary day has no card at all.
  */

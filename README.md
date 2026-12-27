@@ -156,10 +156,12 @@ reports are welcome in [#232](https://github.com/bardesss/haelan/issues/232).
 ## The Android companion app
 
 The app reads Health Connect on the phone and sends the readings to your instance. The dashboard,
-sleep, recovery, activity and weight have a compact page in the app, and the rest opens as the
-website's page inside it. When the instance is out of reach, the app's own pages show the last
-figures they saw. Use it instead of Google, or beside it: a workout that arrives both ways is shown
-once. It is also the only way a workout's route gets in, because Google's API does not return one.
+sleep, recovery, activity, health, weight, body age, nutrition, the logbook and the records each
+have a compact page in the app. The settings, the status of your sources and all the detail of a
+page open as the website's page inside it. When the instance is out of reach, the app's own pages
+show the last figures they saw. Use it instead of Google, or beside it: a workout that arrives both
+ways is shown once. It is also the only way a workout's route gets in, because Google's API does not
+return one.
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%7B%22id%22%3A%22com.haelan.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fbardesss%2Fhaelan%22%2C%22author%22%3A%22bardesss%22%2C%22name%22%3A%22H%C3%A6lan%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EAndroid%5C%22%2C%5C%22verifyLatestTag%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D">
   <img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png"

@@ -5,7 +5,7 @@ import en from '../../apps/web/src/i18n/en.json' with { type: 'json' }
 import nl from '../../apps/web/src/i18n/nl.json' with { type: 'json' }
 
 // The exercise names exist twice: in the web's i18n files, and in the phone's string resources, which
-// the Today card's workout rows print. The Kotlin tests hold the phone's lookup and its resources to
+// an activity is named by. The Kotlin tests hold the phone's lookup and its resources to
 // the phone's own test text, and nothing there can see the web. This reads the real files, the same
 // idiom as android-seed-kinds-parity.test.ts.
 const APP = 'apps/android/app/src'

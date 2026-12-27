@@ -28,7 +28,7 @@ data class NotingText(val name: String, val value: String, val more: String?)
 class DashboardWords(private val strings: Strings, private val locale: Locale, private val zone: ZoneId) {
 
     private val glanceWords = GlanceWords(strings, locale, zone)
-    private val workoutWords = WorkoutWords(strings, locale)
+    private val workoutWords = WorkoutWords(strings)
     private val notingWords = WorthNotingWords(strings, locale)
 
     private fun t(key: String, vararg args: Pair<String, String>) = strings.get(key, args.toMap())

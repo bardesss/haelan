@@ -4,17 +4,6 @@ package com.haelan.android.glance
 // The parser's fixtures are the real server's shape; these are for the words and shapes drawn from
 // them, where a test needs a value the seeded person does not happen to have.
 
-internal fun baseline(low: Double, high: Double, center: Double = (low + high) / 2, thin: Boolean = false) =
-    GlanceBaseline(center = center, low = low, high = high, thin = thin)
-
-internal fun stripDay(
-    localDate: String,
-    value: Double?,
-    band: GlanceBaseline? = null,
-    standing: GlanceStanding? = null,
-    judged: GlanceJudgement? = null,
-) = GlanceStripDay(localDate, value, band, standing, judged)
-
 internal fun figure(
     metric: String,
     value: Double?,

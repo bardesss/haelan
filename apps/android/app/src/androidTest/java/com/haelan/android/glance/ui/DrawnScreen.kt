@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.haelan.android.FailurePicture
 import com.haelan.android.RationaleActivity
 import com.haelan.android.savePicture
+import com.haelan.android.ui.HaelanTheme
 import org.junit.After
 import org.junit.Rule
 import java.util.Locale
@@ -136,7 +137,7 @@ abstract class DrawnScreen {
                     LocalContext provides context,
                     LocalConfiguration provides configuration,
                     LocalDensity provides Density(LocalDensity.current.density, fontScale),
-                ) { GlanceTheme(content) }
+                ) { HaelanTheme(content) }
             }
         }
     }

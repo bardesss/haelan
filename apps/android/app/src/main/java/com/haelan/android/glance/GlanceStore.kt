@@ -6,16 +6,15 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * The last glance of today, kept so the screen can draw it the moment it opens and while the
- * instance is out of reach. One record: whose glance it is (server and person), the ETag that lets
+ * The last glance of today as app versions up to 0.16 kept it. The pages keep their answers in
+ * PageStore now, which takes this record over once and then deletes it. One record: whose glance it is (server and person), the ETag that lets
  * the next read cost a 304, when it was fetched, and the body exactly as the server sent it.
  *
- * Only today is kept; a past day is read live and never written here.
+ * Only today was kept, never a past day.
  *
  * Sign-out has no single place in this app (a 401 during a sync forgets the session from a worker),
  * so the record carries its owner and [load] answers it only to that owner. Anyone else's record is
- * deleted by the read that finds it, as is a record the app cannot use: kept, its ETag would earn a
- * 304 that leaves the screen with nothing to draw.
+ * deleted by the read that finds it, as is a record the app cannot use.
  */
 class GlanceStore(private val storage: Storage) {
 
@@ -65,8 +64,8 @@ class GlanceStore(private val storage: Storage) {
     }
 
     /**
-     * Replaces the record. False when the storage refused it (a Keystore that will not produce the
-     * key, say): the glance on screen is unaffected and the next open simply starts without one.
+     * Writes the record as those versions did, for the tests of the update. False when the storage
+     * refused it (a Keystore that will not produce the key, say).
      */
     fun save(server: String, personId: String, etag: String?, fetchedAtMs: Long, json: String): Boolean {
         val record = JSONObject()

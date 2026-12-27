@@ -1,41 +1,34 @@
 package com.haelan.android.app
 
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.haelan.android.glance.GlanceUiState
-import com.haelan.android.glance.ui.GlanceScreen
 import com.haelan.android.glance.ui.ReadTexts
-import com.haelan.android.glance.ui.previewGlance
-import com.haelan.android.glance.ui.rememberCardText
+import com.haelan.android.pages.PageState
+import com.haelan.android.ui.PageScaffold
+import com.haelan.android.ui.Tile
+import com.haelan.android.ui.format.FigureText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.ZoneId
-import java.time.ZonedDateTime
 
 /** The bar with the five tabs, as it is drawn and as TalkBack reads it. */
 @RunWith(AndroidJUnit4::class)
 class FrameTest : ReadTexts() {
 
     private val zone = ZoneId.of("Europe/Amsterdam")
-    private val now = ZonedDateTime.of(2026, 8, 20, 11, 45, 0, 0, zone).toInstant().toEpochMilli()
+    private val page = PageState("figures", System.currentTimeMillis(), reachable = true, loading = false, problem = null)
 
     @Composable
     private fun Frame(moreState: String? = null, onPress: (AppTab) -> Unit = {}) =
         AppFrame(AppNav.start(), emptyMap(), moreState, onPress) {
-            GlanceScreen(
-                GlanceUiState(
-                    shownDay = null, glance = previewGlance, fetchedAtMs = now, reachable = true, loading = false,
-                    problem = null, today = "2026-08-20", confirmed = true,
-                ),
-                rememberCardText(zone),
-                nowMs = now,
-                onOpenSync = {},
-                onOpenDay = {},
-                onOpenPage = { _, _ -> },
-            )
+            PageScaffold("Dashboard", tab = true, page, onRefresh = {}, onBack = null, onLog = {}, zone, Modifier.statusBarsPadding()) {
+                Tile("Asleep", FigureText("7h\u00a011m"))
+            }
         }
 
     /** What can be pressed in the bar, which is the only thing that reaches the lowest part of the screen. */

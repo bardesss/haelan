@@ -13,8 +13,8 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
  * place, so a write cut short leaves the record before it.
  *
  * No plaintext fallback, unlike the session: a Keystore that fails makes every call here throw,
- * which [GlanceStore.load] and [GlanceStore.save] read as "nothing kept", so the glance only loses
- * its instant open.
+ * which [GlanceStore.load] and [GlanceStore.save] read as "nothing kept", so an update only loses
+ * the dashboard it would have opened on.
  */
 internal class SealedFileStorage(private val file: File, private val wrap: KeyWrap) : GlanceStore.Storage {
 

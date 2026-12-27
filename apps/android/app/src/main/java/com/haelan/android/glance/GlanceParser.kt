@@ -8,7 +8,7 @@ import org.json.JSONObject
 class GlanceParseException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
- * The glance, the calendar and a day's log, from the text [GlanceClient] returns into the model.
+ * The glance, the calendar and a day's log, from the text of the server's answer into the model.
  *
  * Strict about what the model needs and blind to everything else: a field the app does not know is
  * ignored, so a newer server can add to the payload freely, while a field it needs being absent,

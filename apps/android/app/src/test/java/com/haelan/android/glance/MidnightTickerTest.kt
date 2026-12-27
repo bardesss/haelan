@@ -105,11 +105,8 @@ class MidnightTickerTest {
     }
 
     @Test
-    fun `the + goes at the tick, before the new day is asked for`() {
-        val confirmed = GlanceUiState(
-            shownDay = null, glance = null, fetchedAtMs = wallMs, reachable = true, loading = false,
-            problem = null, confirmed = true,
-        )
+    fun `the tick's instant is already the new day when the new day is asked for`() {
+        val fetchedAtMs = wallMs
         var nowAtFire = -1L
         runBlocking {
             try {
@@ -122,6 +119,6 @@ class MidnightTickerTest {
             }
         }
         assertEquals(at("2026-09-27T22:00:00Z"), nowAtFire)
-        assertFalse(confirmedNow(confirmed, ticker.now.value, amsterdam))
+        assertFalse(PersonZone.sameDay(fetchedAtMs, nowAtFire, amsterdam))
     }
 }

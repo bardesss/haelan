@@ -28,8 +28,8 @@ fun HaelanTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * [base] with every role Material draws with taken from a token, as `values/themes.xml` does for the
- * view screens. A role left out would show Material's own purple somewhere nobody looked. Inline so
+ * [base] with every role Material draws with taken from a token, as `values/themes.xml` does for what
+ * Android draws itself. A role left out would show Material's own purple somewhere nobody looked. Inline so
  * the lookup may be composable; a JVM test hands it one of its own.
  */
 inline fun haelanScheme(base: ColorScheme, color: (Int) -> Color): ColorScheme {

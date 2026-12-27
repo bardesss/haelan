@@ -39,7 +39,7 @@ object SessionStore {
 
     /**
      * The one preferences instance for the process. Built once under a lock: two threads asking
-     * first at the same moment (the glance screen opening while the background worker starts) must
+     * first at the same moment (the app opening while the background worker starts) must
      * not get two instances, because [SealedPreferences] tells only the listeners registered
      * on the instance that wrote, and the glance hears a finished sync through exactly that
      * (glance/SyncSignal.kt).
