@@ -63,7 +63,7 @@ internal fun PageContext.DashboardPage() {
         onLog = if (logAllowed) ({ log(shown.takeIf { it != now || !current }) }) else null,
         modifier = Modifier.statusBarsPadding(),
         actions = { DayPicker(shown, now, onPick = { chosen = picked(it, now, current) }) },
-        above = { DayStrip(shown, now, locale, ::show) },
+        above = { DayStrip(shown, now, locale, onDay = { chosen = picked(it, now, current) }) },
     ) {
         WindowPager(
             shown, now, Span.DAY,

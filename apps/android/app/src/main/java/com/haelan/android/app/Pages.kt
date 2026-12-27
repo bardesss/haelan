@@ -94,7 +94,7 @@ class PageContext(
 internal fun stillToday(fetchedAtMs: Long?, nowMs: Long, zone: ZoneId): Boolean = fetchedAtMs == null || PersonZone.sameDay(fetchedAtMs, nowMs, zone)
 
 /**
- * What a page keeps of [day], picked in its calendar: its date, or null for [today] while that is
+ * What a page keeps of [day], picked by its date, or asks the website for: its date, or null for [today] while that is
  * [current], so the page goes along past midnight. A today that is over stays the day that was picked.
  */
 internal fun picked(day: String, today: String, current: Boolean): String? = day.takeIf { it < today || !current }

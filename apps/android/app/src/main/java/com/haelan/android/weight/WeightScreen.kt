@@ -26,6 +26,7 @@ import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
 import com.haelan.android.app.webRangeOf
 import com.haelan.android.pages.PageKey
+import com.haelan.android.pages.withoutOldNothing
 import com.haelan.android.ui.ChartScreen
 import com.haelan.android.ui.ChoicePicker
 import com.haelan.android.ui.FigureRow
@@ -76,7 +77,8 @@ private fun Weight(context: PageContext, today: String, chosen: MutableState<Spa
         },
     ) {
         val key = weightKey(asked, today)
-        context.Figures(key, WeightPage::parse, tooOld) { state ->
+        context.Figures(key, WeightPage::parse, tooOld) { answer ->
+            val state = answer.withoutOldNothing(over = !context.isToday(today)) { !it.measured || words.isNothing(it, span) }
             PageBody(state, context.refresh(key), context.zone, nothing = words.emptyTitle) {
                 val page = state.value ?: return@PageBody
                 if (!page.measured) return@PageBody Empty(words)
@@ -116,7 +118,7 @@ private fun WeightFigures(
         )
     }
     val parts = words.parts(page, span)
-    if (lead == null && parts.isEmpty()) Sentence(span?.let(words::none) ?: words.emptyTitle)
+    if (words.isNothing(page, span)) Sentence(span?.let(words::none) ?: words.emptyTitle)
     parts.chunked(2).forEach { pair ->
         Tiles {
             pair.forEach { part -> Tile(part.label, part.figure, detail = part.detail, onOpen = { onChart(part.metric) }) }

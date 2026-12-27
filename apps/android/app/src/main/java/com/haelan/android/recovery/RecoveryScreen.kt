@@ -134,7 +134,7 @@ private fun Recovery(
         WindowPager(anchor, today, span, ::show) { end ->
             val key = recoveryKey(span, end)
             fun chart(metric: String) = context.nav(AppRoute.Chart(key, metric, chartSpan(span)))
-            fun website() = context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, end.takeIf { it < today })), title))
+            fun website() = context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, picked(end, today, current))), title))
             // One day stands beside the score of the other answer, so it may never be of an earlier day.
             context.Figures(key, RecoveryPeriod::parse, tooOld, older = span != Span.DAY) { period ->
                 if (span == Span.DAY) {

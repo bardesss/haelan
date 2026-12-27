@@ -50,7 +50,7 @@ fun BodyAgeScreen(context: PageContext) = context.OrWebsite { tooOld ->
             val chart = remember(page) { ageChart(page.months) }
             val verdict = words.verdict(current)
             Tile(
-                words.window(page, current, context.today), words.age(current.bodyAge), large = true,
+                words.window(page, current, toToday = context.isToday(current.endDate)), words.age(current.bodyAge), large = true,
                 aside = {
                     Text(
                         verdict.text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),

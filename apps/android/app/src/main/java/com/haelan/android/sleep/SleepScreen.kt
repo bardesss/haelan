@@ -61,6 +61,7 @@ import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PeriodFigure
+import com.haelan.android.pages.withoutOldNothing
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.ChartDates
@@ -136,7 +137,7 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
             val refresh = context.refresh(key)
             fun chart(metric: String) = chartSpan(span).let { context.nav(AppRoute.Chart(sleepKey(it, end), metric, it)) }
             fun website() = context.nav(
-                AppRoute.Web(webPathOf(AppRoute.Day(AppTab.SLEEP, span, end.takeIf { span == Span.DAY || it < today })), title),
+                AppRoute.Web(webPathOf(AppRoute.Day(AppTab.SLEEP, span, if (span == Span.DAY) end else picked(end, today, context.current))), title),
             )
             if (span == Span.DAY) {
                 context.Figures(key, NightPage::parse, tooOld) { state ->
@@ -146,7 +147,8 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
                     }
                 }
             } else {
-                context.Figures(key, SleepPeriod::parse, tooOld) { state ->
+                context.Figures(key, SleepPeriod::parse, tooOld) { answer ->
+                    val state = answer.withoutOldNothing(over = end == today && !context.current) { it.asleep.value == null }
                     PageBody(state, refresh, context.zone, nothing = words.noNights) {
                         val period = state.value ?: return@PageBody
                         if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, named, words, ::chart)

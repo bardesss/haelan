@@ -16,6 +16,7 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
@@ -331,6 +332,17 @@ class RecoveryTest : ReadTexts() {
         press("Pick a date")
         await("the row its Today is on") { find("Grey: no data") }
         assertNull("no way to a today that is over", find("Today"))
+    }
+
+    @Test
+    fun allFiguresOfADayThatIsOverSaysWhichDay() {
+        val yesterday = System.currentTimeMillis() - 26 * 3_600_000L
+        store.save(owner, PageKey.GLANCE, PageStore.Kept(fixture("today"), null, yesterday))
+        store.save(owner, PageKey(period(Span.DAYS_7)), PageStore.Kept(fixture("7days"), null, yesterday))
+        recovery({ InstanceClient.Outcome.Failed(IOException("no route")) })
+        await("the day by its date") { find("Sun, Sep 6") }
+        press("All figures")
+        assertEquals(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, Span.DAY, TODAY)), "Recovery"), openedFirst())
     }
 
     @Test

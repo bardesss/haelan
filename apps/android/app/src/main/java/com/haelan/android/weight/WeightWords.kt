@@ -102,6 +102,9 @@ class WeightWords(private val strings: Strings, private val units: Strings, priv
         PartTile(figure.metric, name, value(figure), detail)
     }
 
+    /** Whether the page has no figure to show for [span], or for all years without one. */
+    fun isNothing(page: WeightPage, span: Span?): Boolean = lead(page, span) == null && parts(page, span).isEmpty()
+
     private fun going(direction: Direction?): String? = when (direction) {
         Direction.UP -> t("weight_going_up")
         Direction.DOWN -> t("weight_going_down")

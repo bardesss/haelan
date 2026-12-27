@@ -38,6 +38,15 @@ class PagePartsTest {
     }
 
     @Test
+    fun `a page that draws nothing itself loses only an earlier day's nothing`() {
+        assertEquals(PageState<String>(null, 100L, reachable = false, loading = false, problem = null), earlier.withoutOldNothing(over = false) { true })
+        assertNull(stored.withoutOldNothing(over = true) { true }.value)
+        assertEquals("the same day's copy knew it", stored, stored.withoutOldNothing(over = false) { true })
+        assertEquals("the server has answered", read, read.withoutOldNothing(over = true) { true })
+        assertEquals("there is something", earlier, earlier.withoutOldNothing(over = true) { false })
+    }
+
+    @Test
     fun `a page that was never read has no opinion, and what the server said stays`() {
         assertNull(PageState<String>(null, null, reachable = true, loading = true, problem = null).part { it.length }.problem)
         assertEquals(Problem.Refused("no"), read.copy(problem = Problem.Refused("no")).orNothing { true }.problem)

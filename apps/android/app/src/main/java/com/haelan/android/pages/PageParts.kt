@@ -19,3 +19,10 @@ fun <T, R : Any> PageState<T>.part(read: (T) -> R?): PageState<R> {
  */
 fun <T : Any> PageState<T>.orNothing(over: Boolean = false, isNothing: (T) -> Boolean): PageState<T> =
     (if (over && !reachable) copy(older = true) else this).part { read -> read.takeUnless(isNothing) }
+
+/**
+ * This page without an earlier day's copy that is empty, as [orNothing] has it, for a page that draws
+ * an empty answer itself. The rest is left to that page.
+ */
+fun <T : Any> PageState<T>.withoutOldNothing(over: Boolean, isNothing: (T) -> Boolean): PageState<T> =
+    if (older || over && !reachable) orNothing(over, isNothing) else this
