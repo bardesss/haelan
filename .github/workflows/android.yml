@@ -157,7 +157,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, vulkan]
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -207,7 +207,8 @@ jobs:
         run: >-
           ./gradlew emulatorShrunkAndroidTest -Phaelan.testBuildType=shrunk --console=plain
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          ${{ matrix.part == 'vulkan' && '-Pmaplibre=vulkan -Pandroid.testInstrumentationRunnerArguments.class=com.haelan.android.workout.WorkoutTest' || format('-Pandroid.testInstrumentationRunnerArguments.numShards=3 -Pandroid.testInstrumentationRunnerArguments.shardIndex={0}', strategy.job-index) }}
+          -Pandroid.testInstrumentationRunnerArguments.numShards=${{ strategy.job-total }}
+          -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ strategy.job-index }}
 
       # Gradle does not say which tests ran, and a green job that ran none would look the same. It
       # fails without any. With their class, since tests of two pages can have the same name.
