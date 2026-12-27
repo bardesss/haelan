@@ -11,15 +11,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.haelan.android.R
-import com.haelan.android.app.AppRoute
 import com.haelan.android.app.Figures
 import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.picked
 import com.haelan.android.app.refresh
-import com.haelan.android.glance.GlanceParser
 import com.haelan.android.pages.PageKey
+import org.json.JSONObject
 
 private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
 
@@ -39,7 +38,7 @@ class DaysShown(
 
 /**
  * A page about a day, 7 days, 30 days or 12 months, swiped through time or opened on a day of the
- * calendar. It opens on what [opened] says, or else on the [first] span up to today. A tab has no
+ * calendar. It opens on the [first] span that ends on [date], or on today. A tab has no
  * [onBack], and has the + for whoever may log. [body] draws each window with a [PageBody].
  */
 @Composable
@@ -47,13 +46,13 @@ fun PageContext.DaysPage(
     title: String,
     first: Span,
     onBack: (() -> Unit)?,
-    opened: AppRoute.Day? = null,
+    date: String? = null,
     body: @Composable (DaysShown) -> Unit,
 ) = OrWebsite { tooOld ->
     val tab = onBack == null
-    var span by rememberSaveable { mutableStateOf(opened?.span?.takeIf { it in SPANS } ?: first) }
+    var span by rememberSaveable { mutableStateOf(first.takeIf { it in SPANS } ?: Span.DAY) }
     // The last day of what is on screen; null while that is today, so the page goes along past midnight.
-    var anchor by rememberSaveable { mutableStateOf(opened?.anchor) }
+    var anchor by rememberSaveable { mutableStateOf(date) }
 
     // The dashboard names today. Until it has, this page asks for the same answer itself.
     var named by remember { mutableStateOf<String?>(null) }
@@ -73,8 +72,8 @@ fun PageContext.DaysPage(
         above = { SpanPicker(SPANS, stringResource(R.string.glance_day_nav_label), span, { span = it }) },
     ) {
         if (today == null) {
-            Figures(PageKey.GLANCE, GlanceParser::parse, tooOld) { state ->
-                LaunchedEffect(state.value) { named = state.value?.today }
+            Figures(PageKey.GLANCE, { JSONObject(it).getString("today") }, tooOld) { state ->
+                LaunchedEffect(state.value) { named = state.value }
                 PageBody(state, refresh(PageKey.GLANCE), zone) {}
             }
         } else {

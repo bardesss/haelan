@@ -75,7 +75,8 @@ private const val MOST_SPORTS = 4
 /** The Activity tab: the steps, activities and zones of a day, or of 7 days, 30 days or 12 months. */
 @Composable
 fun ActivityScreen(route: AppRoute, context: PageContext) {
-    context.DaysPage(stringResource(R.string.frame_tab_activity), Span.DAY, onBack = null, opened = route as? AppRoute.Day) { shown ->
+    val opened = route as? AppRoute.Day
+    context.DaysPage(stringResource(R.string.frame_tab_activity), opened?.span ?: Span.DAY, onBack = null, date = opened?.anchor) { shown ->
         if (shown.span == Span.DAY) context.Day(shown.end.takeIf { it != shown.today }, shown.tooOld)
         else context.Period(shown.span, shown.end, shown.over, shown.tooOld, shown.openDay)
     }
