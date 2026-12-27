@@ -178,12 +178,12 @@ fun FigureRows(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 /**
- * The last row of a page, to the website's page with all its figures. It stops short of the end, so
- * the + stands beside it.
+ * The last row of a page, to the website's page with all its figures. On a page with a + it stops
+ * short of the end, so that stands beside it.
  */
 @Composable
 fun AllFigures(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    FigureRows(modifier.padding(end = LOG_ROOM)) {
+    FigureRows(modifier.padding(end = if (LocalHasLog.current) LOG_ROOM else 0.dp)) {
         FigureRow(stringResource(R.string.page_all_figures), FigureText(""), onOpen = onOpen)
     }
 }

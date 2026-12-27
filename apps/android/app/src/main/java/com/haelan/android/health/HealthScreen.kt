@@ -47,6 +47,7 @@ import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceStanding
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.orNothing
+import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.ChartDates
 import com.haelan.android.ui.ChartScreen
@@ -60,7 +61,6 @@ import com.haelan.android.ui.Tiles
 import com.haelan.android.ui.chart
 import com.haelan.android.ui.chartPart
 import com.haelan.android.ui.chartSpan
-import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.points
 import com.haelan.android.ui.rememberPartText
@@ -115,7 +115,9 @@ private fun DayFigures(day: HealthDay, today: String?, words: HealthWords, conte
         }
     }
     Recorded(day.latest, words, context)
-    AllFigures(webPathOf(if (day.date == today) AppRoute.Health else AppRoute.HealthDay(day.date)), context)
+    val title = stringResource(R.string.more_health)
+    val path = webPathOf(if (day.date == today) AppRoute.Health else AppRoute.HealthDay(day.date))
+    AllFigures({ context.nav(AppRoute.Web(path, title)) })
 }
 
 /** One dot for every vital that could be compared, filled for those outside. The figure beside it says the same. */
@@ -200,13 +202,6 @@ private fun EventRow(event: HealthEvent, words: HealthWords, onOpen: () -> Unit)
     }
 }
 
-/** The way to the website's page, over the whole width: this page has no + to stand beside it. */
-@Composable
-private fun AllFigures(path: String, context: PageContext) {
-    val title = stringResource(R.string.more_health)
-    FigureRows { FigureRow(stringResource(R.string.page_all_figures), FigureText(""), onOpen = { context.nav(AppRoute.Web(path, title)) }) }
-}
-
 /** The [span] that ends on [end]. */
 @Composable
 private fun PageContext.Period(span: Span, end: String, today: String?, over: Boolean, tooOld: @Composable () -> Unit) {
@@ -256,7 +251,8 @@ private fun PeriodFigures(period: HealthPeriod, page: PageKey, span: Span, today
     }
     Recorded(period.latest, words, context)
     val on = if (period.header.to == today) "" else "&on=${period.header.to}"
-    AllFigures("${webPathOf(AppRoute.Health)}?range=${webRangeOf(span)}$on", context)
+    val title = stringResource(R.string.more_health)
+    AllFigures({ context.nav(AppRoute.Web("${webPathOf(AppRoute.Health)}?range=${webRangeOf(span)}$on", title)) })
 }
 
 /** One figure of this page over time, large. */

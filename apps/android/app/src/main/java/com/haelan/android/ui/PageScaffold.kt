@@ -60,8 +60,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
 
-/** Whether the page has a +, so a [PageBody] in it leaves room for one. */
-private val LocalHasLog = compositionLocalOf { false }
+/** Whether the page has a +, so a [PageBody] and its [AllFigures] leave room for one. */
+internal val LocalHasLog = compositionLocalOf { false }
 
 /**
  * A page of the app: its title, [above] (a [SpanPicker], a strip of days), and [content] in cards

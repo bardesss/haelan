@@ -31,6 +31,7 @@ import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
 import com.haelan.android.pages.PageKey
+import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.CHART_STRING_IDS
 import com.haelan.android.ui.FigureRow
 import com.haelan.android.ui.FigureRows
@@ -97,7 +98,7 @@ private fun WorkoutFigures(page: WorkoutPage, words: WorkoutPageWords, onAll: ()
     val lead = words.lead(page)
     if (lead.isNotEmpty()) LeadFigures(lead)
     if (page.heartRate != null || page.zones.isNotEmpty()) HeartRateCard(page, words)
-    FigureRows { FigureRow(stringResource(R.string.page_all_figures), FigureText(""), onOpen = onAll) }
+    AllFigures(onAll)
 }
 
 /** Up to four figures beside each other on one card, or on a row each when a name or a value does not fit its share. */

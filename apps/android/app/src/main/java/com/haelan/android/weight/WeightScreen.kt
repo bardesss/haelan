@@ -27,6 +27,7 @@ import com.haelan.android.app.webPathOf
 import com.haelan.android.app.webRangeOf
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.withoutOldNothing
+import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.ChartScreen
 import com.haelan.android.ui.ChoicePicker
 import com.haelan.android.ui.FigureRow
@@ -37,7 +38,6 @@ import com.haelan.android.ui.Sentence
 import com.haelan.android.ui.Tile
 import com.haelan.android.ui.Tiles
 import com.haelan.android.ui.chartPart
-import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.rememberPartText
 import com.haelan.android.ui.rememberStrings
 import com.haelan.android.ui.spanName
@@ -125,7 +125,7 @@ private fun WeightFigures(
         }
     }
     page.last?.let { last -> FigureRows { FigureRow(words.weighIns, words.kilograms(last.value), onOpen = onWeighIns) } }
-    FigureRows { FigureRow(stringResource(R.string.page_all_figures), FigureText(""), onOpen = onAll) }
+    AllFigures(onAll)
 }
 
 /** The page of somebody whose weight never came in: that there is none, and what fills it. */
