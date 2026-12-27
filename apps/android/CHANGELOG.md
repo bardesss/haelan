@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/bardesss/haelan/compare/android-v0.18.0...android-v0.19.0) (2026-12-27)
+
+
+### Features
+
+* **android:** streets under a route ([#828](https://github.com/bardesss/haelan/issues/828)) ([2e15807](https://github.com/bardesss/haelan/commit/2e1580778209855c49c2d1d70217b6a8a96f8314))
+
 ## [0.18.0](https://github.com/bardesss/haelan/compare/android-v0.17.0...android-v0.18.0) (2026-12-27)
 
 
