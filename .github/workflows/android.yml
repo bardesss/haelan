@@ -24,12 +24,14 @@ on:
       - 'apps/android/**'
       - 'packages/tokens/**'
       - 'scripts/check-android-update.mjs'
+      - 'scripts/adb-root.mjs'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'apps/android/**'
       - 'packages/tokens/**'
       - 'scripts/check-android-update.mjs'
+      - 'scripts/adb-root.mjs'
       - '.github/workflows/android.yml'
 
 concurrency:
@@ -81,12 +83,43 @@ jobs:
         with:
           cache-provider: basic
 
+      # That cache is found by a hash of the Gradle files, and only the default branch saves one. So a
+      # pull request that edits a Gradle file finds none, and each job of each run would fetch
+      # everything. The newest cache there has all but what the pull request changes. Not on the default
+      # branch itself: this job saves its cache there, and each one would hold all the ones before it.
+      - name: Look for a Gradle cache
+        id: gradle-cache
+        run: if [ ! -d "$GRADLE_USER_HOME/caches/modules-2" ]; then echo missing=true >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.gradle-cache.outputs.missing && github.event_name == 'pull_request'
+        with:
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches
+            ${{ env.GRADLE_USER_HOME }}/wrapper
+          key: setup-java-Linux-x64-gradle-
+          restore-keys: setup-java-Linux-x64-gradle-
+
       # The wrapper loses its executable bit when committed from Windows (git then
       # stores 100644 instead of 100755), and the checkout on Linux keeps it that
       # way, failing with "./gradlew: Permission denied". Belt and suspenders:
       # the bit is set in the index, this step keeps CI green if it is ever lost.
       - name: Make gradlew executable
         run: chmod +x gradlew
+
+      # The only step that is tried again. A test that fails, fails at once. It fetches what the emulator
+      # tests need as well, so that the cache this job saves is of use to them.
+      - name: Fetch the dependencies
+        id: fetch
+        run: bash ci/fetch-dependencies.sh -Phaelan.testBuildType=shrunk
+
+      # setup-gradle saves its cache after a failure too, and a saved one is never replaced. With
+      # nothing left to save, the next run saves a complete one.
+      - name: Drop an incomplete Gradle cache
+        if: failure() && steps.fetch.outcome == 'failure'
+        run: |
+          ./gradlew --stop || true
+          rm -rf "$GRADLE_USER_HOME/caches" "$GRADLE_USER_HOME/wrapper"
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --console=plain
@@ -124,6 +157,15 @@ jobs:
         run: |
           stat -c '%s bytes' app/build/outputs/apk/shrunk/*.apk
           unzip -lv app/build/outputs/apk/shrunk/*.apk | grep -E 'classes[0-9]*\.dex|resources\.arsc|files$'
+
+      # A release has no native code for an emulator, and this build does. Without it and its signature
+      # this is within some kilobytes of what a phone downloads.
+      - name: The size of a release
+        run: |
+          cp app/build/outputs/apk/shrunk/*.apk release-size.zip
+          zip -qd release-size.zip 'lib/x86_64/*'
+          stat -c '%s bytes' release-size.zip
+          unzip -lv release-size.zip 'lib/*'
 
       # mapping.txt turns the names in a failed test back into ours, and configuration.txt holds every
       # rule R8 was given, with the library each one came from.
@@ -180,12 +222,33 @@ jobs:
 
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
 
+      # Read only, because the first job to finish saves the cache, and that must be the build: a job
+      # here that fails early would save an almost empty one for everybody.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-provider: basic
+          cache-read-only: true
+
+      # As in the job above, and on the default branch too, since nothing is saved here.
+      - name: Look for a Gradle cache
+        id: gradle-cache
+        run: if [ ! -d "$GRADLE_USER_HOME/caches/modules-2" ]; then echo missing=true >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.gradle-cache.outputs.missing
+        with:
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches
+            ${{ env.GRADLE_USER_HOME }}/wrapper
+          key: setup-java-Linux-x64-gradle-
+          restore-keys: setup-java-Linux-x64-gradle-
 
       - name: Make gradlew executable
         run: chmod +x gradlew
+
+      # The only step that is tried again. A test that fails, fails at once.
+      - name: Fetch the dependencies
+        run: bash ci/fetch-dependencies.sh -Phaelan.testBuildType=shrunk
 
       # The emulator needs hardware acceleration, which the runner has but keeps from its own user.
       - name: Allow the emulator to use KVM

@@ -182,7 +182,8 @@ health history.</sub>
 
 There is no Google Play listing. Every app release carries a signed APK, and
 [Obtainium](https://github.com/ImranR98/Obtainium) installs it and keeps it up to date; the button
-fills in the right settings. The phone needs Android 8.0 or later. Then open the app, grant the
+fills in the right settings. The phone needs Android 8.0 or later and an ARM processor, which nearly
+every phone has. Then open the app, grant the
 Health Connect permissions, and sign in with the address of your instance and your own username.
 
 [The Android app](docs/android.md) covers routes, workouts that arrive twice and what the phone
@@ -296,7 +297,7 @@ off until you turn them on:
 
 - **Updates**: the server asks GitHub for the newest release every six hours. The request says
   nothing about you or your version.
-- **Map under routes**: the page fetches map tiles from [OpenFreeMap](https://openfreemap.org), which
+- **Map under routes**: the website and the app fetch map tiles from [OpenFreeMap](https://openfreemap.org), which
   then sees where each route you open starts and ends. That is usually your home.
 - **AI access**: an agent you give a token reads your data and passes it to its model.
 
