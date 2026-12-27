@@ -6,6 +6,8 @@ import com.haelan.android.SyncEngine
 import com.haelan.android.SyncTypes
 import com.haelan.android.TestInstance
 import com.haelan.android.sync.PermissionState
+import com.haelan.android.sync.Answer
+import com.haelan.android.sync.NoAnswer
 import com.haelan.android.sync.allowedNow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -108,10 +110,10 @@ class SignInAnswerTest {
     fun `a Health Connect that throws leads to connecting the phone, not to a crash`() = runBlocking {
         val logged = mutableListOf<String>()
         val granted = allowedNow(logged::add) { throw SecurityException("the provider is updating") }
-        assertNull(granted)
+        assertEquals(Answer.None(NoAnswer.SILENT), granted)
         assertEquals(1, logged.size)
-        assertEquals(StartStep.CONNECT, stepAfterSignIn(newHere = true, usesPhone = true, granted = granted))
-        assertEquals(all, allowedNow(logged::add) { all })
+        assertEquals(StartStep.CONNECT, stepAfterSignIn(newHere = true, usesPhone = true, granted = granted.orNull))
+        for (answer in listOf(Answer.Got(all), Answer.None(NoAnswer.MISSING))) assertEquals(answer, allowedNow(logged::add) { answer })
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.haelan.android.start
 
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.R
 import com.haelan.android.SyncRunState
@@ -24,7 +25,7 @@ class StartTest : ReadTexts() {
         working = false, expired = expired, unencrypted = false, error = error, refusals = 0, onSubmit = {},
     )
 
-    private val screens = listOf("sign-in", "sign-in-expired", "sign-in-failed", "connect", "connect-refused", "first-sync", "first-sync-not-all", "rationale")
+    private val screens = listOf("sign-in", "sign-in-expired", "sign-in-failed", "connect", "connect-refused", "connect-not-responding", "first-sync", "first-sync-not-all", "first-sync-not-responding", "rationale")
 
     @Composable
     private fun Screen(name: String) = when (name) {
@@ -33,8 +34,10 @@ class StartTest : ReadTexts() {
         "sign-in-failed" -> SignIn(error = R.string.start_failed)
         "connect" -> ConnectScreen(null, 0, {}, {})
         "connect-refused" -> ConnectScreen(R.string.start_connect_refused, 1, {}, {})
+        "connect-not-responding" -> ConnectScreen(R.string.perm_no_answer, 1, {}, {})
         "first-sync" -> FirstSyncScreen(drawn(halfway()), null) {}
         "first-sync-not-all" -> FirstSyncScreen(drawn(ended(SyncTypes.HEART_KEYS.first())), null) {}
+        "first-sync-not-responding" -> FirstSyncScreen(firstSyncOf(SyncRunState.Status(running = true), stopped = true), stringResource(R.string.perm_no_answer)) {}
         "rationale" -> RationaleScreen {}
         else -> error("no screen $name")
     }
@@ -96,7 +99,7 @@ class StartTest : ReadTexts() {
                 show(language, fontScale) { Screen(screen) }
                 val name = "start-$screen-${if (dark) "dark" else "light"}-$fontScale-$language"
                 // It goes to its message by itself, and the pictures are to show the page from its top.
-                if (screen == "connect-refused") {
+                if (screen.startsWith("connect-")) {
                     awaitEnd()
                     scrollToTop()
                 }

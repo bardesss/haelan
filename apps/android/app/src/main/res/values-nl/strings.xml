@@ -18,6 +18,7 @@
     <string name="error_instance">De instantie antwoordde %1$d.</string>
 
     <string name="perm_unavailable">Health Connect is hier niet beschikbaar. Installeer het eerst.</string>
+    <string name="perm_no_answer">Health Connect reageert niet. Probeer het zo opnieuw.</string>
     <string name="routes_stopped">Route niet vrijgegeven.</string>
 
     <string name="sync_action">Nu synchroniseren</string>

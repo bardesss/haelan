@@ -1,5 +1,6 @@
 package com.haelan.android.sync
 
+import android.content.ContextWrapper
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -88,7 +89,7 @@ class SyncWithoutAnswerTest : ReadTexts() {
     private fun engineSession() = session().let { SyncEngine.Session(it.server, it.personId, it.cookie) }
 
     /** The real page of the app, which finds its own way to Health Connect. */
-    private fun page(route: AppRoute, content: @Composable (PageContext) -> Unit): BrokenHealthConnect {
+    private fun page(route: AppRoute, language: String = "en", broken: Boolean = true, content: @Composable (PageContext) -> Unit): BrokenHealthConnect? {
         val owner = Owner(instance.address, "p2")
         val refused = GlanceClient.Transport { _, _, _, _ -> InstanceClient.Outcome.Failed(InstanceClient.InstanceHttpException(503, "")) }
         val reads = PageLoader(
@@ -100,13 +101,19 @@ class SyncWithoutAnswerTest : ReadTexts() {
             logAllowed = false, log = {}, website = {}, signedOut = {},
         )
         var made: BrokenHealthConnect? = null
-        show("en") {
-            val phone = remember { BrokenHealthConnect(checkNotNull(activity)).also { made = it } }
+        show(language) {
+            val drawn = LocalContext.current.resources
+            val phone = remember {
+                val here = object : ContextWrapper(checkNotNull(activity)) {
+                    override fun getResources() = drawn
+                }
+                if (broken) BrokenHealthConnect(here).also { made = it } else here
+            }
             CompositionLocalProvider(LocalContext provides phone) {
                 AppFrame(AppNav.start().press(AppTab.MORE).open(route), emptyMap(), null, {}) { content(page) }
             }
         }
-        return await("Health Connect to be asked") { made?.takeIf { it.asked > 0 } }
+        return if (broken) await("Health Connect to be asked") { made?.takeIf { it.asked > 0 } } else null
     }
 
     private fun press(name: String) {
@@ -116,13 +123,32 @@ class SyncWithoutAnswerTest : ReadTexts() {
 
     @Test
     fun phoneSyncOpensAndSaysWhatIsWrong() {
-        val phone = page(AppRoute.PhoneSync) { PhoneSyncPage(it) }
-        await("what is wrong") { find("Health Connect is missing or too old") }
-        picture("phone-sync-health-connect-throws")
+        val phone = checkNotNull(page(AppRoute.PhoneSync) { PhoneSyncPage(it) })
+        await("what is wrong") { find(NOT_RESPONDING) }
+        assertNull("nothing to install", find("Install"))
+        picture("phone-sync-health-connect-throws-en")
         val before = phone.asked
         press("Sync now")
         await("Health Connect to be asked again") { phone.takeIf { it.asked > before } }
-        assertNotNull("still there", await("the page") { find("Health Connect is missing or too old") })
+        assertNotNull("still there", await("the page") { find(NOT_RESPONDING) })
+    }
+
+    @Test
+    fun phoneSyncSaysSoInDutch() {
+        page(AppRoute.PhoneSync, language = "nl") { PhoneSyncPage(it) }
+        await("what is wrong") { find("Health Connect reageert niet. Probeer het zo opnieuw.") }
+        assertNull("nothing to install", find("Installeren"))
+        picture("phone-sync-health-connect-throws-nl")
+    }
+
+    /** The emulator has no Health Connect, which is another thing than one that throws. */
+    @Test
+    fun withoutHealthConnectPhoneSyncOffersToInstallIt() {
+        page(AppRoute.PhoneSync, broken = false) { PhoneSyncPage(it) }
+        await("what is wrong") { find("Health Connect is missing or too old") }
+        assertNotNull(find("Install"))
+        assertNull(find(NOT_RESPONDING))
+        picture("phone-sync-health-connect-missing-en")
     }
 
     @Test
@@ -138,10 +164,10 @@ class SyncWithoutAnswerTest : ReadTexts() {
         try {
             runBlocking {
                 assertNull(controller.checkPermissions())
-                assertFalse(controller.state.value.healthConnect)
+                assertEquals(NoAnswer.SILENT, controller.state.value.noAnswer)
                 controller.syncNow()
             }
-            assertEquals(listOf(R.string.perm_unavailable), said)
+            assertEquals(listOf(R.string.perm_no_answer), said)
             assertFalse(controller.state.value.run.running)
             assertTrue("Health Connect was asked", phone.asked >= 2)
         } finally {
@@ -161,7 +187,7 @@ class SyncWithoutAnswerTest : ReadTexts() {
                 onMain { routes.release() }
                 await("the end of walk $time") { ended.takeIf { it.size == time } }
             }
-            assertEquals(listOf(R.string.perm_unavailable, R.string.perm_unavailable), said)
+            assertEquals(listOf(R.string.perm_no_answer, R.string.perm_no_answer), said)
             assertEquals("the route still waits", setOf("w1"), RouteLedger.load(prefs, owner).withheld)
         } finally {
             onMain { routes.close() }
@@ -185,5 +211,9 @@ class SyncWithoutAnswerTest : ReadTexts() {
         } as HealthConnectClient
         assertEquals(ListenableWorker.Result.retry(), SyncWorker.sync(context) { client })
         assertEquals("the server answered, so Health Connect was asked", 1, asked)
+    }
+
+    private companion object {
+        const val NOT_RESPONDING = "Health Connect is not responding. Try again in a moment."
     }
 }

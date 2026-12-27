@@ -28,9 +28,12 @@ enum class SyncStanding {
     UP_TO_DATE,
 }
 
-/** What keeps the sync from being whole. Phone sync shows one at a time, with one button. */
+/** What keeps the sync from being whole. Phone sync shows one at a time, with one button at most. */
 sealed interface SyncProblem {
     data object NoHealthConnect : SyncProblem
+
+    /** Health Connect is there, and throws. */
+    data object NotResponding : SyncProblem
 
     /** Health Connect does not let [count] kinds go that are switched on. */
     data class NotAllowed(val count: Int) : SyncProblem
@@ -69,7 +72,11 @@ internal fun SyncUi.standing(nowMs: Long): SyncStanding = when {
  * sign-in by itself. What the last run left behind is no problem while the next one is going.
  */
 internal fun SyncUi.problem(): SyncProblem? {
-    if (!healthConnect) return SyncProblem.NoHealthConnect
+    when (noAnswer) {
+        NoAnswer.MISSING -> return SyncProblem.NoHealthConnect
+        NoAnswer.SILENT -> return SyncProblem.NotResponding
+        null -> Unit
+    }
     val refused = rows.count { it.on && isRefused(it.key) }
     if (refused > 0) return SyncProblem.NotAllowed(refused)
     if (!run.running) {
@@ -106,6 +113,7 @@ internal val SYNC_STRING_IDS: Map<String, Int> = mapOf(
     "status_never" to R.string.status_never,
     "phone_sync_count" to R.string.phone_sync_count,
     "phone_sync_no_health_connect" to R.string.phone_sync_no_health_connect,
+    "perm_no_answer" to R.string.perm_no_answer,
     "phone_sync_not_allowed_one" to R.string.phone_sync_not_allowed_one,
     "phone_sync_not_allowed_other" to R.string.phone_sync_not_allowed_other,
     "phone_sync_not_sent" to R.string.phone_sync_not_sent,
@@ -206,13 +214,14 @@ class SyncWords(
     fun routes(waiting: Int): String = text("phone_sync_routes_waiting", "count" to "$waiting")
 
     fun background(ui: SyncUi): String = when {
-        ui.refusedInBackground || !ui.healthConnect -> text("phone_sync_off")
+        ui.refusedInBackground || ui.noAnswer == NoAnswer.MISSING -> text("phone_sync_off")
         ui.inBackground -> text("phone_sync_on")
         else -> text("phone_sync_not_always")
     }
 
     fun problem(problem: SyncProblem): String = when (problem) {
         SyncProblem.NoHealthConnect -> text("phone_sync_no_health_connect")
+        SyncProblem.NotResponding -> text("perm_no_answer")
         is SyncProblem.NotAllowed ->
             text(if (problem.count == 1) "phone_sync_not_allowed_one" else "phone_sync_not_allowed_other", "count" to "${problem.count}")
         is SyncProblem.NotSent -> {
@@ -226,11 +235,12 @@ class SyncWords(
     }
 
     /**
-     * What the button beside it says. [askedInVain]: Health Connect was asked and gave nothing, which
+     * What the button beside it says, or null for one that only needs a moment. [askedInVain]: Health Connect was asked and gave nothing, which
      * is also what it does once it no longer shows its question. Its own settings are the way then.
      */
-    fun solution(problem: SyncProblem, askedInVain: Boolean): String = when (problem) {
+    fun solution(problem: SyncProblem, askedInVain: Boolean): String? = when (problem) {
         SyncProblem.NoHealthConnect -> text("phone_sync_install")
+        SyncProblem.NotResponding -> null
         is SyncProblem.NotAllowed, SyncProblem.NotInBackground ->
             text(if (askedInVain) "phone_sync_open_health_connect" else "phone_sync_allow")
         is SyncProblem.NotSent, is SyncProblem.Stopped -> text("shell_error_retry")

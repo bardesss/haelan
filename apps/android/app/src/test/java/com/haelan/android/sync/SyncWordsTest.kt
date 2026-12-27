@@ -32,13 +32,13 @@ class SyncWordsTest {
         lastRunMs: Long = sentAt,
         missing: Set<String> = emptySet(),
         inBackground: Boolean = true,
-        healthConnect: Boolean = true,
+        noAnswer: NoAnswer? = null,
     ) = SyncUi(
         run, lastRunMs,
         rows = SyncGroupName.entries.flatMap { group ->
             group.keys.map { SyncRow(it, group, it !in off, lastRunMs, run.reasons[it], empty = false) }
         },
-        missingPermissions = missing, routesWaiting = 0, inBackground, healthConnect,
+        missingPermissions = missing, routesWaiting = 0, inBackground, noAnswer,
     )
 
     private fun ran(vararg failed: String, stopped: Throwable? = null): SyncRunState.Status {
@@ -56,9 +56,10 @@ class SyncWordsTest {
     @Test
     fun `one problem at a time, the most serious first`() {
         val stopped = IllegalStateException("no")
-        val everything = ui(run = ran("sleep", "hrv", stopped = stopped), missing = setOf(steps, weight, background), inBackground = false, healthConnect = false)
+        val everything = ui(run = ran("sleep", "hrv", stopped = stopped), missing = setOf(steps, weight, background), inBackground = false, noAnswer = NoAnswer.MISSING)
         assertEquals(SyncProblem.NoHealthConnect, everything.problem())
-        val found = everything.copy(healthConnect = true)
+        assertEquals(SyncProblem.NotResponding, everything.copy(noAnswer = NoAnswer.SILENT).problem())
+        val found = everything.copy(noAnswer = null)
         assertEquals(SyncProblem.NotAllowed(2), found.problem())
         val allowed = found.copy(missingPermissions = setOf(background))
         assertEquals(SyncProblem.Stopped(stopped), allowed.problem())
@@ -68,6 +69,21 @@ class SyncWordsTest {
         assertEquals(SyncProblem.NotInBackground, sent.problem())
         assertEquals(SyncProblem.Paused, sent.copy(missingPermissions = emptySet()).problem())
         assertNull(sent.copy(missingPermissions = emptySet(), inBackground = true).problem())
+    }
+
+    @Test
+    fun `a Health Connect that is not there is to be installed, one that throws is to be waited for`() {
+        val missing = checkNotNull(ui(noAnswer = NoAnswer.MISSING).problem())
+        assertEquals("Health Connect is missing or too old", english.problem(missing))
+        assertEquals("Health Connect ontbreekt of is te oud", dutch.problem(missing))
+        assertEquals("Install", english.solution(missing, askedInVain = false))
+        assertEquals("Off", english.background(ui(noAnswer = NoAnswer.MISSING)))
+
+        val silent = checkNotNull(ui(noAnswer = NoAnswer.SILENT).problem())
+        assertEquals("Health Connect is not responding. Try again in a moment.", english.problem(silent))
+        assertEquals("Health Connect reageert niet. Probeer het zo opnieuw.", dutch.problem(silent))
+        for (askedInVain in listOf(false, true)) assertNull(english.solution(silent, askedInVain))
+        assertEquals("On", english.background(ui(noAnswer = NoAnswer.SILENT)))
     }
 
     @Test

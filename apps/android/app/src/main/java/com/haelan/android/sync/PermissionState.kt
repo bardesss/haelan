@@ -2,31 +2,64 @@ package com.haelan.android.sync
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.health.connect.client.HealthConnectClient
+import com.haelan.android.R
 import com.haelan.android.SyncEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Why Health Connect gives nothing, and the sentence for it. */
+enum class NoAnswer(@StringRes val text: Int) {
+    /** There is none on this phone, or it is too old. */
+    MISSING(R.string.perm_unavailable),
+
+    /** It is there and throws, as one that is being updated does. */
+    SILENT(R.string.perm_no_answer),
+}
+
+/** What came of asking Health Connect something. */
+sealed interface Answer<out T> {
+    data class Got<T>(val value: T) : Answer<T>
+
+    data class None(val why: NoAnswer) : Answer<Nothing>
+
+    val orNull: T?
+        get() = when (this) {
+            is Got -> value
+            is None -> null
+        }
+}
+
 /**
  * What this app asks Health Connect for, and what it holds. One that throws, because it is being
- * updated or was just removed, counts as one that is not there: no reason for the app to stop.
+ * updated or was just removed, gives no answer: no reason for the app to stop.
  */
 class PermissionState(private val context: Context) {
 
-    /** Health Connect, or null on a phone without a usable one. */
-    fun client(): HealthConnectClient? =
+    /** Health Connect, or why it cannot be used. */
+    fun find(): Answer<HealthConnectClient> =
         try {
-            if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) null
-            else HealthConnectClient.getOrCreate(context)
+            if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) Answer.None(NoAnswer.MISSING)
+            else Answer.Got(HealthConnectClient.getOrCreate(context))
         } catch (e: RuntimeException) {
             Log.w(SyncEngine.TAG, "Health Connect could not be reached: $e")
-            null
+            Answer.None(NoAnswer.SILENT)
         }
 
-    /** What is granted now, or null without Health Connect. */
-    suspend fun granted(): Set<String>? = allowedNow {
-        client()?.let { withContext(Dispatchers.IO) { it.permissionController.getGrantedPermissions() } }
+    /** Health Connect, or null when it cannot be used. */
+    fun client(): HealthConnectClient? = find().orNull
+
+    /** Why one of its screens did not open: it can be gone since it was found. */
+    fun whyNotOpened(): NoAnswer = (find() as? Answer.None)?.why ?: NoAnswer.SILENT
+
+    /** What is granted now. */
+    suspend fun granted(): Answer<Set<String>> = allowedNow {
+        when (val found = find()) {
+            is Answer.None -> found
+            is Answer.Got -> Answer.Got(withContext(Dispatchers.IO) { found.value.permissionController.getGrantedPermissions() })
+        }
     }
 
     companion object {
@@ -38,14 +71,17 @@ class PermissionState(private val context: Context) {
     }
 }
 
-/** What Health Connect allows, as [ask] reads it, or null when it is not there or throws. */
-internal suspend fun allowedNow(log: (String) -> Unit = { Log.w(SyncEngine.TAG, it) }, ask: suspend () -> Set<String>?): Set<String>? = try {
+/** What Health Connect allows, as [ask] reads it. One that throws gives no answer. */
+internal suspend fun allowedNow(
+    log: (String) -> Unit = { Log.w(SyncEngine.TAG, it) },
+    ask: suspend () -> Answer<Set<String>>,
+): Answer<Set<String>> = try {
     ask()
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
     log("Health Connect did not say what it allows: $e")
-    null
+    Answer.None(NoAnswer.SILENT)
 }
 
 /** Opens a screen of Health Connect with [open]. It can be gone by now, or updating: then [otherwise]. */

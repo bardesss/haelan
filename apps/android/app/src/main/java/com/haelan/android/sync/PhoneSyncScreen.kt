@@ -130,7 +130,7 @@ private fun Standing(ui: SyncPageUi, words: SyncWords) {
 private val SyncProblem.isUrgent: Boolean get() = this != SyncProblem.Paused
 
 @Composable
-private fun ProblemCard(text: String, button: String, urgent: Boolean, onSolve: () -> Unit) {
+private fun ProblemCard(text: String, button: String?, urgent: Boolean, onSolve: () -> Unit) {
     val what: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier, Arrangement.spacedBy(dimensionResource(R.dimen.space_2)), Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(colorResource(if (urgent) R.color.negative else R.color.warning), CircleShape))
@@ -138,7 +138,7 @@ private fun ProblemCard(text: String, button: String, urgent: Boolean, onSolve: 
         }
     }
     val solve: @Composable () -> Unit = {
-        Button(
+        if (button != null) Button(
             onSolve,
             Modifier.heightIn(min = 48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.accent), contentColor = colorResource(R.color.surface_page)),
