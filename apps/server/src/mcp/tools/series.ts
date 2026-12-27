@@ -262,11 +262,12 @@ export const getBaselines = defineTool({
 
 /** Shared by compare_periods and explain, so the two say it alike. */
 export const OTHER_DEVICE_SENTENCE =
-  'Most days of the two periods came from different devices, so part of this may be the device.'
+  'The two figures come mainly from different devices, which can make a difference or hide one.'
 
 export const COMPARED_DEVICE = z.enum(['different', 'unknown']).optional().describe(
-  '`different`: another device supplied most days of one period than of the other, one row of the Sources page being '
-  + 'one device, so part of the difference may be the device. `unknown`: too few days say which device they came from. '
+  '`different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean '
+  + 'that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. '
+  + 'One device is one row of the Sources page. `unknown`: the data does not say which device it was. '
   + 'Absent when it is the same one, or when nothing was compared.',
 )
 

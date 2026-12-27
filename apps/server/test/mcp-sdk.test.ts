@@ -4,6 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { DERIVATION_VERSION, MAX_RANGE_DAYS, PersonQuery, createTestDatabase, seedPerson, schema } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { INTERNAL_TOOL_ERROR, buildMcpServer } from '../src/mcp/adapter.ts'
+import type { McpCallObserver } from '../src/mcp/adapter.ts'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 
 /**
@@ -33,8 +34,8 @@ afterEach(() => {
   fixture.cleanup()
 })
 
-async function connected(): Promise<Client> {
-  const server = buildMcpServer(new PersonQuery(fixture.db, 'robin'))
+async function connected(observe?: McpCallObserver): Promise<Client> {
+  const server = buildMcpServer(new PersonQuery(fixture.db, 'robin'), observe)
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: 'mcp-sdk-test', version: '1' })
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
@@ -92,7 +93,7 @@ describe('a tool result over the real protocol', () => {
 
     expect(blocks).toHaveLength(2)
     expect(blocks[0]).toMatch(/^compare_periods: current 8011, /)
-    const sentence = 'Most days of the two periods came from different devices, so part of this may be the device.'
+    const sentence = 'The two figures come mainly from different devices, which can make a difference or hide one.'
     expect(blocks[0]!.endsWith(`. ${sentence}`)).toBe(said)
     expect(blocks[0]!.includes('device')).toBe(said)
     expect((result.structuredContent as { device?: string }).device).toBe(said ? 'different' : before === null ? 'unknown' : undefined)
@@ -108,6 +109,22 @@ describe('a tool result over the real protocol', () => {
     expect(result.isError).toBe(true)
     expect(result.content).toEqual([{ type: 'text', text: INTERNAL_TOOL_ERROR }])
     expect(logged).toHaveBeenCalledWith('mcp: describe_person failed', leak)
+    await client.close()
+  })
+
+  it('answers and records a remark that throws as any other failure', async () => {
+    const leak = new Error('SQLITE_CORRUPT: database disk image is malformed at /data/haelan.db')
+    vi.spyOn(CATALOGUE.find((t) => t.name === 'compare_periods')!, 'remark').mockImplementation(() => { throw leak })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const observe = vi.fn<McpCallObserver>()
+    const client = await connected(observe)
+    const result = await client.callTool({
+      name: 'compare_periods', arguments: { metric: 'steps', agg: 'sum', from: '2026-08-08', to: '2026-08-14' },
+    })
+    expect(result.isError).toBe(true)
+    expect(result.content).toEqual([{ type: 'text', text: INTERNAL_TOOL_ERROR }])
+    expect(logged).toHaveBeenCalledWith('mcp: compare_periods failed', leak)
+    expect(observe.mock.calls.map(([call]) => call.outcome)).toEqual(['error'])
     await client.close()
   })
 

@@ -243,8 +243,10 @@ function register(
       // row's `at_ms` still comes from the injected clock at the route.
       const started = performance.now()
       let structuredContent: Record<string, unknown>
+      let remark: string | null
       try {
         structuredContent = await tool.run(query, args) as Record<string, unknown>
+        remark = tool.remark?.(structuredContent) ?? null
       } catch (error) {
         // Reported before it is rethrown. A refused call is the half of the log that matters most
         // - the SDK turns this throw into a tool result with `isError` set, which an agent reads
@@ -267,7 +269,6 @@ function register(
         tool: tool.name, rowCount: countRows(tool.outputSchema, structuredContent),
         durationMs: Math.round(performance.now() - started), outcome: 'ok',
       })
-      const remark = tool.remark?.(structuredContent) ?? null
       const summary = summarise(tool.name, tool.outputSchema, structuredContent)
       return {
         content: [

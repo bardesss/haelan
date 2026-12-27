@@ -269,7 +269,7 @@ describe('explain, kind comparison', () => {
   })
 
   describe('another device', () => {
-    const SENTENCE = ' Most days of the two periods came from different devices, so part of this may be the device.'
+    const SENTENCE = ' The two figures come mainly from different devices, which can make a difference or hide one.'
     const mixOf = (source: string): string => JSON.stringify([{ source, hours: 20 }])
     /** Which source supplied the days before FROM, and those from it on; null names none. */
     function supply(before: string | null, now: string): void {
@@ -278,14 +278,15 @@ describe('explain, kind comparison', () => {
     }
 
     it.each([
-      { stoppedAt: 'moved', current: 14000, to: TO },
-      { stoppedAt: 'withinSpread', current: 8010, to: TO },
-      { stoppedAt: 'spreadUnknown', current: 20000, to: FROM },
-    ])('is said when it answers $stoppedAt, and only then', ({ stoppedAt, current, to }) => {
-      seedSteps({ previous: 8000, current })
+      { stoppedAt: 'moved', outcome: 'improved', current: 14000, to: TO },
+      { stoppedAt: 'withinSpread', outcome: 'same', current: 8010, to: TO },
+      { stoppedAt: 'withinSpread', outcome: 'unclear', current: 8900, to: TO, jitter: 1000 },
+      { stoppedAt: 'spreadUnknown', outcome: 'unclear', current: 20000, to: FROM },
+    ])('is said when $stoppedAt answers $outcome, and only then', ({ stoppedAt, outcome, current, to, jitter }) => {
+      seedSteps({ previous: 8000, current, jitter })
       supply('watch', 'watch')
       const same = explain({ to })
-      expect(same.stoppedAt).toBe(stoppedAt)
+      expect([same.stoppedAt, same.evidence.outcome]).toEqual([stoppedAt, outcome])
       expect(same.finding).not.toContain('device')
       expect(same.evidence).not.toHaveProperty('device')
 
