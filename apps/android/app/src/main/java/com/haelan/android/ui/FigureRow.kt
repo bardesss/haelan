@@ -182,9 +182,9 @@ fun FigureRows(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
  * short of the end, so that stands beside it.
  */
 @Composable
-fun AllFigures(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    FigureRows(modifier.padding(end = if (LocalHasLog.current) LOG_ROOM else 0.dp)) {
-        FigureRow(stringResource(R.string.page_all_figures), FigureText(""), onOpen = onOpen)
+fun AllFigures(onOpen: () -> Unit, text: String = stringResource(R.string.page_all_figures)) {
+    FigureRows(Modifier.padding(end = if (LocalHasLog.current) LOG_ROOM else 0.dp)) {
+        FigureRow(text, FigureText(""), onOpen = onOpen)
     }
 }
 

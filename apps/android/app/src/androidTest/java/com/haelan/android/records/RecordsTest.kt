@@ -250,6 +250,15 @@ class RecordsTest : ReadTexts() {
     }
 
     @Test
+    fun noRecordsOfADayThatIsOverSaysNothingAboutToday() {
+        store.save(owner, RECORDS, PageStore.Kept(fixture("nothing.json"), null, System.currentTimeMillis()))
+        val stored = waiting.copy(fetchedAtMs = System.currentTimeMillis() - 24 * 60 * 60 * 1000L, reachable = false)
+        records(dashboard = stored) { InstanceClient.Outcome.Failed(IOException("no route")) }
+        await("why there is nothing") { find("This page needs a connection the first time you open it.") }
+        assertNull(find("Nothing on record yet."))
+    }
+
+    @Test
     fun anOldServerOpensTheWebsitesPageInstead() {
         records { InstanceClient.Outcome.Failed(InstanceClient.InstanceHttpException(404, """{"error":{"code":"not_found","message":"none"}}""")) }
         await("the website's page") { find("The website's page") }
