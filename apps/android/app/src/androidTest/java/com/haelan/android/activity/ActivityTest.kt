@@ -276,6 +276,46 @@ class ActivityTest : ReadTexts() {
     }
 
     @Test
+    fun aPeriodWithOnlyFloorsShowsThem() {
+        page(period(Span.DAYS_30)) {
+            withoutSteps {
+                it.getJSONArray("figures").getJSONObject(0).put("metric", "floors").put("unit", "count").put("value", 12)
+            }
+        }
+        await("the floors") { find("Floors") }
+        assertNotNull(find("12"))
+        press("Floors")
+        assertEquals(AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$today"), "floors", Span.DAYS_30), went())
+    }
+
+    @Test
+    fun aPeriodWithOnlyWhatTheWebsiteShowsSaysWhere() {
+        page(period(Span.DAYS_30)) {
+            withoutSteps {
+                it.put("figures", JSONArray())
+                it.put("more", JSONArray("""[{"metric":"sedentary_minutes","value":540,"total":null}]"""))
+            }
+        }
+        await("where they are") { find("All figures of this period are on the website.") }
+        assertNull(find("Nothing was recorded in this period."))
+        assertNotNull(button("All figures"))
+    }
+
+    @Test
+    fun theFirstDayEverOpensNoEmptyChart() {
+        page(AppRoute.Tab(AppTab.ACTIVITY)) { path ->
+            if (path != "glance") thin(path) else JSONObject(answer("two-days-glance")).apply {
+                val strip = getJSONObject("day").getJSONObject("steps").getJSONArray("strip")
+                for (day in 0 until strip.length() - 1) strip.getJSONObject(day).put("value", JSONObject.NULL)
+            }.toString()
+        }
+        await("the second answer") { find("Distance") }
+        assertNotNull(find("Today · Steps"))
+        assertNull(button("Today · Steps"))
+        assertNull(button("Distance"))
+    }
+
+    @Test
     fun aTileWithoutAPointToDrawIsNoButton() {
         page(period(Span.MONTHS_12)) {
             JSONObject(answer("12months")).apply {

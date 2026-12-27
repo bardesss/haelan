@@ -53,6 +53,7 @@ import com.haelan.android.ui.FigureRow
 import com.haelan.android.ui.FigureRows
 import com.haelan.android.ui.PageBody
 import com.haelan.android.ui.PartCard
+import com.haelan.android.ui.Sentence
 import com.haelan.android.ui.Tile
 import com.haelan.android.ui.Tiles
 import com.haelan.android.ui.ValueRow
@@ -143,7 +144,7 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
         Tile(
             words.daySteps(glance, context.isToday(glance.today)), words.figure(steps.metric, taken, steps.unit),
             detail = verdict?.text, judged = verdict?.judged, large = true,
-            onOpen = { open(steps.metric) },
+            onOpen = { open(steps.metric) }.takeIf { hasWeek(glance, steps.strip) },
             aside = {
                 val week = DayFigure(steps.metric, taken, steps.unit, precision = 0, usual = null, standing = null, judged = null, steps.strip)
                     .week(stringResource(R.string.glance_today_steps))
@@ -155,13 +156,15 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
         Text(words.day(glance, context.isToday(glance.today)), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
     }
     val active = glance.day.activeMinutes
+    // The server sends no earlier days of the distance and the energy: those of the steps and active minutes stand in for them.
+    val anyWeek = hasWeek(glance, steps.strip + active.strip)
     val small = listOfNotNull(
-        active.value?.let { Small(R.string.glance_week_active, words.figure(active.metric, it, active.unit), active.metric) },
-        day?.distance?.let { of -> of.value?.let { Small(R.string.activity_distance, words.figure(of.metric, it, of.unit, of.precision), of.metric) } },
-        day?.energy?.let { of -> of.value?.let { Small(R.string.activity_energy, words.figure(of.metric, it, of.unit, of.precision), of.metric) } },
+        active.value?.let { Small(R.string.glance_week_active, words.figure(active.metric, it, active.unit), active.metric, hasWeek(glance, active.strip)) },
+        day?.distance?.let { of -> of.value?.let { Small(R.string.activity_distance, words.figure(of.metric, it, of.unit, of.precision), of.metric, anyWeek) } },
+        day?.energy?.let { of -> of.value?.let { Small(R.string.activity_energy, words.figure(of.metric, it, of.unit, of.precision), of.metric, anyWeek) } },
     )
     if (small.isNotEmpty()) Tiles {
-        small.forEach { Tile(stringResource(it.label), it.figure, small = true, onOpen = { open(it.metric) }) }
+        small.forEach { tile -> Tile(stringResource(tile.label), tile.figure, small = true, onOpen = { open(tile.metric) }.takeIf { tile.opens }) }
     }
     day?.zones?.takeUnless { it.isNothing }?.let { Zones(it, words) }
     if (glance.day.workouts.isNotEmpty()) FigureRows {
@@ -173,7 +176,8 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
     AllFigures({ context.nav(AppRoute.Web(path, title)) })
 }
 
-private class Small(val label: Int, val figure: FigureText, val metric: String)
+/** [opens] when its chart has something to draw. */
+private class Small(val label: Int, val figure: FigureText, val metric: String, val opens: Boolean)
 
 @Composable
 private fun Zones(zones: ZoneMinutes, words: ActivityWords) {
@@ -266,13 +270,14 @@ private fun PeriodFigures(period: ActivityPeriod, page: PageKey, span: Span, con
         period.alone.forEach { figure ->
             val value = figure.value
             if (value != null) Tile(
-                stringResource(if (figure.metric == "distance") R.string.activity_distance else R.string.activity_energy),
+                stringResource(nameOf(figure.metric)),
                 words.figure(figure.metric, value, figure.unit, figure.precision),
                 detail = stringResource(if (figure.metric in period.perWeek) R.string.activity_per_week else R.string.activity_per_day),
                 onOpen = { open(figure.metric) }.takeIf { figure.hasPoints() },
             )
         }
     }
+    if (period.onlyOthers) Sentence(stringResource(R.string.activity_on_website))
     val busiest = period.busiest
     val zones = period.zoneMinutes?.takeIf { it > 0 }
     if (period.sports.isNotEmpty() || busiest != null || zones != null) FigureRows {
@@ -283,20 +288,21 @@ private fun PeriodFigures(period: ActivityPeriod, page: PageKey, span: Span, con
     AllFigures(website)
 }
 
+private fun nameOf(metric: String): Int = when (metric) {
+    "active_minutes" -> R.string.glance_today_active_minutes
+    "distance" -> R.string.activity_distance
+    "floors" -> R.string.records_metric_floors
+    "active_energy" -> R.string.activity_energy
+    else -> R.string.glance_today_steps
+}
+
 /** One figure of this page over time, large. */
 @Composable
 fun ActivityChart(route: AppRoute.Chart, context: PageContext) {
     var span by rememberSaveable { mutableStateOf(route.span) }
     val end = route.source.path.substringAfter("anchor=")
     val page = periodKey(span, end)
-    val title = stringResource(
-        when (route.metric) {
-            "active_minutes" -> R.string.glance_today_active_minutes
-            "distance" -> R.string.activity_distance
-            "active_energy" -> R.string.activity_energy
-            else -> R.string.glance_today_steps
-        },
-    )
+    val title = stringResource(nameOf(route.metric))
     context.Figures(page, ActivityPeriod::parse) { state ->
         ChartScreen(
             title,

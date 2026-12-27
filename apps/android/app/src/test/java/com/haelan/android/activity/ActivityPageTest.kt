@@ -3,6 +3,7 @@ package com.haelan.android.activity
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.glance.GlanceParser
 import com.haelan.android.glance.GlanceStanding
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -138,5 +139,52 @@ class ActivityPageTest {
     fun `an answer that is something else is refused`() {
         assertThrows(JSONException::class.java) { ActivityPeriod.parse("{}") }
         assertThrows(JSONException::class.java) { ActivityDay.parse("{}") }
+    }
+
+    @Test
+    fun `a day opens a chart only once an earlier day has a value`() {
+        val second = GlanceParser.parse(answer("two-days-glance"))
+        val steps = second.day.steps.strip
+        assertTrue(hasWeek(second, steps))
+        assertFalse("nobody measured these", hasWeek(second, second.day.activeMinutes.strip))
+        val first = steps.map { if (it.localDate < second.today) it.copy(value = null) else it }
+        assertEquals("today has steps", 2100.0, first.last().value!!, 0.0)
+        assertFalse("the chart ends at yesterday", hasWeek(second, first))
+        assertTrue("a finished day is in its own chart", hasWeek(second.copy(finished = true), first))
+    }
+
+    @Test
+    fun `a period with only a figure the page does not show is not empty`() {
+        val bare = JSONObject(answer("two-days-30days")).apply {
+            getJSONObject("hero").put("value", JSONObject.NULL)
+            put("high", JSONObject.NULL)
+            put("figures", JSONArray())
+        }.toString()
+        assertTrue(ActivityPeriod.parse(bare).isNothing)
+        val others = listOf<(JSONObject) -> Unit>(
+            { it.put("more", JSONArray("""[{"metric":"sedentary_minutes","value":540,"total":null}]""")) },
+            { it.put("workouts", JSONArray().put(JSONObject())) },
+            { it.put("maxHeartRate", JSONObject()) },
+            { it.put("cardioLoad", JSONObject()) },
+            { it.getJSONObject("heartRateZones").put("light", JSONObject()) },
+        )
+        for (change in others) {
+            val period = ActivityPeriod.parse(JSONObject(bare).also(change).toString())
+            assertFalse(period.isNothing)
+            assertTrue(period.onlyOthers)
+        }
+        assertFalse("the page has steps to show", ActivityPeriod.parse(answer("30days")).onlyOthers)
+    }
+
+    @Test
+    fun `floors stand alone like a distance`() {
+        val thin = ActivityPeriod.parse(answer("two-days-30days"))
+        val floors = thin.copy(
+            steps = thin.steps.copy(value = null), busiest = null,
+            figures = listOf(thin.figure("distance")!!.copy(metric = "floors", unit = "count", value = 12.0)),
+        )
+        assertEquals(listOf("floors" to 12.0), floors.alone.map { it.metric to it.value })
+        assertFalse(floors.isNothing)
+        assertFalse(floors.onlyOthers)
     }
 }

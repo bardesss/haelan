@@ -18,4 +18,5 @@
     <string name="activity_busiest_day">Drukste dag</string>
     <string name="activity_nothing_day">Op deze dag is niets gemeten.</string>
     <string name="activity_nothing_period">In deze periode is niets gemeten.</string>
+    <string name="activity_on_website">Alle cijfers van deze periode staan op de website.</string>
 </resources>

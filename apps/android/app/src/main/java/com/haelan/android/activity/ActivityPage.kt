@@ -2,6 +2,7 @@ package com.haelan.android.activity
 
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceParser
+import com.haelan.android.glance.GlanceStripDay
 import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PeriodFigure
 import com.haelan.android.pages.PeriodHeader
@@ -50,6 +51,13 @@ fun hasAnything(glance: Glance, day: ActivityDay?): Boolean =
     glance.day.steps.value != null || glance.day.activeMinutes.value != null || glance.day.workouts.isNotEmpty() ||
         day?.distance?.value != null || day?.energy?.value != null || day?.zones?.isNothing == false
 
+/**
+ * Whether the 7 days behind a figure of this day have anything to draw, going by [strip]. They end on the
+ * last finished day, so on somebody's first day there is nothing in them yet.
+ */
+fun hasWeek(glance: Glance, strip: List<GlanceStripDay>): Boolean =
+    glance.finished || strip.any { it.localDate < glance.today && it.value != null }
+
 /** Which way VO2 max went since about three months earlier, as the server judged it. */
 enum class Trend { RISING, STEADY, FALLING }
 
@@ -75,6 +83,8 @@ data class ActivityPeriod(
     val vo2Max: Vo2Max?,
     /** All Active Zone Minutes of the period. */
     val zoneMinutes: Double?,
+    /** Whether the period has a figure that only the website shows, such as time spent sitting or a heart rate. */
+    val others: Boolean = false,
 ) {
     /** The figure the server calls [metric]. */
     fun figure(metric: String): PeriodFigure? = (listOf(steps) + figures).firstOrNull { it.metric == metric }
@@ -83,12 +93,15 @@ data class ActivityPeriod(
         get() = steps.value != null || figure("active_minutes")?.value != null || sports.isNotEmpty() || vo2Max != null ||
             busiest != null || (zoneMinutes ?: 0.0) > 0.0
 
-    /** Distance and energy, which are on the page only when there is nothing else. */
+    /** Distance, floors and energy, which are on the page only when there is nothing else. */
     val alone: List<PeriodFigure>
-        get() = if (hasMore) emptyList() else listOf("distance", "active_energy").mapNotNull(::figure).filter { it.value != null }
+        get() = if (hasMore) emptyList() else listOf("distance", "floors", "active_energy").mapNotNull(::figure).filter { it.value != null }
 
-    /** Whether the page has nothing to draw. */
-    val isNothing get() = !hasMore && alone.isEmpty()
+    /** Whether the page has nothing to draw, though the website does. */
+    val onlyOthers get() = !hasMore && alone.isEmpty() && others
+
+    /** Whether nothing was recorded. */
+    val isNothing get() = !hasMore && alone.isEmpty() && !others
 
     companion object {
         /** Throws [JSONException] on an answer that is not this one. */
@@ -106,6 +119,11 @@ data class ActivityPeriod(
                 },
                 vo2Max = root.part("vo2max")?.let { Vo2Max(it.getString("metric"), it.getDouble("latest"), trend(it)) },
                 zoneMinutes = root.getJSONArray("more").objects().firstOrNull { it.getString("metric") == "active_zone_minutes" }?.number("total"),
+                others = root.getJSONArray("more").objects().any { it.getString("metric") != "active_zone_minutes" && it.number("value") != null } ||
+                    // A session the kinds of activity leave out, such as an excluded one.
+                    (root.optJSONArray("workouts")?.length() ?: 0) > 0 ||
+                    !root.isNull("maxHeartRate") || !root.isNull("cardioLoad") ||
+                    root.part("heartRateZones")?.let { zones -> zones.keys().asSequence().any { !zones.isNull(it) } } == true,
             )
         }
 
