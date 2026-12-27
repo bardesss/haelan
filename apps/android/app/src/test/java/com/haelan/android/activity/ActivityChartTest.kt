@@ -6,6 +6,7 @@ import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
 import com.haelan.android.ui.chart
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,6 +41,14 @@ class ActivityChartTest {
         assertNull(chartOf(period("30days"), "active_minutes", "Active minutes")!!.average)
         assertEquals(392.0, chartOf(period("12months"), "active_minutes", "Active minutes")!!.average!!, 0.0)
         assertEquals(6_027_528.0, chartOf(period("30days"), "distance", "Distance")!!.average!!, 0.0)
+    }
+
+    @Test
+    fun `a year in which no week has a value and no day is sent has nothing to open`() {
+        val active = period("12months").figure("active_minutes")!!
+        assertTrue(active.hasPoints())
+        assertFalse(active.copy(daily = emptyList(), weekly = active.weekly!!.map { it.copy(value = null) }).hasPoints())
+        assertTrue("somebody's first days", period("two-days-12months").figure("distance")!!.hasPoints())
     }
 
     @Test

@@ -395,7 +395,8 @@ function byItsWeeks(f: PeriodFigure): PeriodFigure {
  * The Recovery overview's stretch is drawn by its weeks there too, so it sends `stretch.days: []`
  * and keeps `weeks`, `runs` and `run`; its scored days (`days`, the tap panel's) go to `[]` as
  * well. Its `high`, `low` and `carriedBy` were taken from the full days before this runs. The Health
- * overview's `days` go the same way, and its `high` was taken from them first too.
+ * overview's `days` go the same way, but for somebody's first ones (trimHealth), and its `high` was
+ * taken from them first too.
  */
 export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPeriod | HealthPeriod>(payload: P, range: PeriodRange): P {
   const byWeek = drawnByWeeks(range)
@@ -410,6 +411,20 @@ export function trimForWire<P extends SleepPeriod | ActivityPeriod | RecoveryPer
     else out[key] = byWeek ? trimFigures(value, byItsWeeks) : value
   }
   return out as P
+}
+
+const BREATHING = ['respiratory_rate', 'sleep_respiratory_rate']
+
+/**
+ * trimForWire for the Health overview. Where the breathing row sends somebody's first days in place of
+ * its weeks, those days go along in `days`, since a day can count the other breathing rate than its
+ * row's (`days[].breathing`).
+ */
+export function trimHealth(payload: HealthPeriod, range: PeriodRange): HealthPeriod {
+  const out = trimForWire(payload, range)
+  if (!drawnByWeeks(range)) return out
+  const sent = new Set(out.vitals.filter((f) => BREATHING.includes(f.metric)).flatMap((f) => f.daily.map((day) => day.from)))
+  return { ...out, days: payload.days.filter((day) => sent.has(day.localDate)) }
 }
 
 /** The source a read is narrowed to, undefined for the merge. */
@@ -468,7 +483,7 @@ export function registerPeriodRoutes(app: FastifyInstance): void {
     const { today } = personAndToday(app, personIdOf(request))
     const { range, anchor, source } = periodQuery(request.query)
     const period = personQueryOf(request).healthPeriod({ range, anchor, today, source })
-    return sendHashed(reply, request, trimForWire(roundHealthPeriod(period), range))
+    return sendHashed(reply, request, trimHealth(roundHealthPeriod(period), range))
   })
 
   app.get<{ Params: DayParams }>('/p/:personId/health/day/:localDate', async (request, reply) => {

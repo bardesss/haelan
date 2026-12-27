@@ -39,6 +39,9 @@ data class AppNav(val tab: AppTab, val stacks: Map<AppTab, List<AppRoute>>) {
         else -> if (route == current) this else with(tab, stack + route)
     }
 
+    /** Phone sync on top of More, as if it had been opened from there. */
+    fun toPhoneSync(): AppNav = with(AppTab.MORE, listOf(AppRoute.Tab(AppTab.MORE), AppRoute.PhoneSync))
+
     /** Up within the tab, then to the dashboard, then null: out of the app. */
     fun back(): AppNav? = when {
         isDeep -> with(tab, stack.dropLast(1))

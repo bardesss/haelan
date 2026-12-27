@@ -70,7 +70,7 @@ private const val SETTINGS_PATH = "/settings"
 private const val STACKED_FROM = 1.5f
 
 @Composable
-private fun stacked() = LocalDensity.current.fontScale >= STACKED_FROM
+internal fun stacked() = LocalDensity.current.fontScale >= STACKED_FROM
 
 private class Tile(val route: AppRoute, @DrawableRes val icon: Int, @StringRes val name: Int, val value: String?, val day: String? = null)
 
@@ -170,17 +170,21 @@ private fun TileCard(tile: Tile, onOpen: (AppRoute) -> Unit, modifier: Modifier)
     }
 }
 
+/** One line of a card that opens something: its name, its [value], and under both a [detail] when there is one. */
 @Composable
-private fun MoreRow(@DrawableRes icon: Int, name: String, value: String, valueColor: Color?, onClick: () -> Unit) {
+internal fun MoreRow(@DrawableRes icon: Int, name: String, value: String, valueColor: Color?, detail: String? = null, onClick: () -> Unit) {
     val press = Modifier.clickable(role = Role.Button, onClick = onClick)
     RowFrame(icon, press, texts = {
         val color = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant
-        if (stacked()) Column {
-            RowName(name)
-            if (value.isNotEmpty()) Text(value, style = MaterialTheme.typography.bodyMedium, color = color)
-        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RowName(name)
-            Text(value, Modifier.weight(1f), color, textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium)
+        Column {
+            if (stacked()) {
+                RowName(name)
+                if (value.isNotEmpty()) Text(value, style = MaterialTheme.typography.bodyMedium, color = color)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                RowName(name)
+                Text(value, Modifier.weight(1f), color, textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }) {
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -217,4 +221,4 @@ private fun RowFrame(
 }
 
 @Composable
-private fun RowLine() = HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+internal fun RowLine() = HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)

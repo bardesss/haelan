@@ -14,6 +14,7 @@ import com.haelan.android.ui.format.DUTCH_LOCALE
 import com.haelan.android.ui.format.ENGLISH
 import com.haelan.android.ui.format.FigureText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.w3c.dom.Element
@@ -100,6 +101,8 @@ class DashboardWordsTest {
         assertEquals(TileText("Heart rate", FigureText("58 – 70", "bpm")), english.heartRate(today.copy(finished = true)))
         // Stored, and of a day that is over by now.
         assertEquals(TileText("Heart rate", FigureText("58 – 70", "bpm")), english.heartRate(today, current = false))
+        assertEquals(english.heartRateSpoken(today.copy(finished = true)), english.heartRateSpoken(today, current = false))
+        assertNotEquals(english.heartRateSpoken(today), english.heartRateSpoken(today, current = false))
         // One the person left out is not the last, nor the highest.
         val points = today.day.heartRate.points.let { it.dropLast(1) + it.last().copy(excluded = true) }
         val without = today.copy(day = today.day.copy(heartRate = today.day.heartRate.copy(points = points)))
@@ -111,6 +114,7 @@ class DashboardWordsTest {
     fun `active minutes come with the week they are in`() {
         assertEquals(TileText("Active", FigureText("25", "min"), "5h 10m this week"), english.active(today))
         assertEquals(TileText("Actief", FigureText("50", "min"), "5u 35m die week"), dutch.active(past))
+        assertEquals("a stored day that is over by now", "5h 10m that week", english.active(today, current = false)!!.detail)
         assertNull(english.active(glance())!!.detail)
     }
 

@@ -24,31 +24,31 @@ import com.haelan.android.ui.geometry.windowsAhead
 private const val WINDOWS_BACK = 20_000
 
 /** Where the pager was laid out from, for the how-manieth time, and the anchor it last showed or was given. */
-private class Windows(var span: Span, var today: String, var base: String, var shown: String, var laidOut: Int = 0)
+private class Windows(var span: Span, var base: String, var shown: String, var laidOut: Int = 0)
 
 /**
  * A page that is swiped through time, one [span] at a time and never past [today]. [content] draws
  * the window that ends on the date it is given. A swipe that has come to rest says so through
- * [onAnchor]; another [anchor] from outside, picked in a calendar, opens at once.
+ * [onAnchor]; another [anchor] from outside, picked in a calendar, opens at once. A new [today]
+ * alone only adds windows after the one on screen, which keeps its place and its scroll.
  */
 @Composable
 fun WindowPager(anchor: String, today: String, span: Span, onAnchor: (String) -> Unit, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) {
-    val windows = remember { Windows(span, today, anchor, anchor) }
-    if (windows.shown != anchor || windows.span != span || windows.today != today) {
+    val windows = remember { Windows(span, anchor, anchor) }
+    if (windows.shown != anchor || windows.span != span) {
         windows.span = span
-        windows.today = today
         windows.base = anchor
         windows.shown = anchor
         windows.laidOut++
     }
     val base = windows.base
     val report by rememberUpdatedState(onAnchor)
+    val last by rememberUpdatedState(today)
     // By count and not by date: back to the anchor it started from is a new start too.
     key(windows.laidOut) {
-        val pager = remember { PagerState(WINDOWS_BACK) { WINDOWS_BACK + 1 + windowsAhead(base, today, span) } }
+        val pager = remember { PagerState(WINDOWS_BACK) { WINDOWS_BACK + 1 + windowsAhead(base, last, span) } }
         LaunchedEffect(pager) {
-            snapshotFlow { pager.settledPage }.collect { page ->
-                val at = windowAt(base, today, span, page - WINDOWS_BACK)
+            snapshotFlow { windowAt(base, last, span, pager.settledPage - WINDOWS_BACK) }.collect { at ->
                 if (at != windows.shown) {
                     windows.shown = at
                     report(at)
@@ -57,7 +57,7 @@ fun WindowPager(anchor: String, today: String, span: Span, onAnchor: (String) ->
         }
         HorizontalPager(pager, modifier.fillMaxWidth(), pageSpacing = dimensionResource(R.dimen.space_4), verticalAlignment = Alignment.Top) { page ->
             Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_3))) {
-                content(windowAt(base, today, span, page - WINDOWS_BACK))
+                content(windowAt(base, last, span, page - WINDOWS_BACK))
             }
         }
     }

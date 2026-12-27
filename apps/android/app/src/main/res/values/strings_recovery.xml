@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The website's own words, held to it by shared-words/recovery.json. -->
+    <string name="recovery_resting_heart_rate">Resting heart rate</string>
+    <string name="recovery_period_empty">No recovery index for this period</string>
+
+    <!-- Only the app says these. -->
+    <string name="recovery_average">Average a day</string>
+    <string name="recovery_sleep_week">Sleep this week</string>
+    <string name="recovery_sleep_nights">Sleep over 7 nights</string>
+    <string name="recovery_breathing">Breathing</string>
+</resources>

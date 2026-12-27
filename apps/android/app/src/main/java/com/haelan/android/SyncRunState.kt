@@ -49,6 +49,10 @@ class SyncRunState {
          * had went to a log line instead of to the person it concerned.
          */
         val reasons: Map<String, String> = emptyMap(),
+        /** What ended the run before its types were through, as when the server is not reachable. */
+        val stopped: Throwable? = null,
+        /** When the run was over, as epoch millis; zero while it goes, and before the first. */
+        val endedMs: Long = 0L,
     ) {
         fun hasFailed(key: String): Boolean = marks[key] == Mark.FAILED
 
@@ -75,6 +79,17 @@ class SyncRunState {
                 skip.why == SyncEngine.Skip.NO_PERMISSION && isOn(key) && SyncEngine.readPermissionOf(key) in granted
             } -> AfterGrant.SYNC_NOW
             else -> AfterGrant.NOTHING
+        }
+
+        /**
+         * This without the failures a later sync has made good. The background sync writes only the
+         * stored times, so those tell: [lastSyncMs] of one type, and [allSinceMs], since when every
+         * type that is on has gone or was left out for a reason of its own.
+         */
+        fun without(allSinceMs: Long, lastSyncMs: (String) -> Long): Status {
+            if (running) return this
+            val over = marks.filter { (key, mark) -> mark == Mark.FAILED && lastSyncMs(key) > endedMs }.keys
+            return copy(marks = marks - over, reasons = reasons - over, stopped = stopped.takeIf { allSinceMs <= endedMs })
         }
 
         /**
@@ -152,8 +167,9 @@ class SyncRunState {
         screens.toList().forEach { it.sessionExpired() }
     }
 
-    /** The run threw. Told once, to whoever is up. */
+    /** The run threw. Told once, to whoever is up, and kept in the state until the next run begins. */
     fun failed(error: Throwable) {
+        status = status.copy(stopped = error)
         screens.toList().forEach { it.runFailed(error) }
     }
 
@@ -162,9 +178,10 @@ class SyncRunState {
      * framework as the process goes. A spinning row belongs to a run that is no longer going, so
      * it goes back to neutral; a type the run never reached was never marked at all.
      */
-    fun finish() {
+    fun finish(nowMs: Long = System.currentTimeMillis()) {
         status = status.copy(
             running = false,
+            endedMs = nowMs,
             marks = status.marks.mapValues { (_, mark) -> if (mark == Mark.RUNNING) Mark.IDLE else mark },
         )
         publish()

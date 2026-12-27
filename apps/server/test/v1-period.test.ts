@@ -749,6 +749,30 @@ describe('GET /health/period', () => {
     expect(await days('year')).toEqual([])
   })
 
+  it('sends the breathing rate a day counts with somebody\'s first days, on a year too', async () => {
+    const { h, token } = await started()
+    // Months of the other vitals and the rate asleep, and a daily rate for the last three days only.
+    h.app.haelan.instance.db.transaction(() => {
+      for (let d = '2026-05-01', i = 0; d <= '2026-09-10'; d = shiftLocalDate(d, 1), i += 1) {
+        for (const [metric, level, swing] of [...VITALS, ['sleep_respiratory_rate', 15, 0.2] as const]) {
+          if (metric === 'respiratory_rate' && d < '2026-09-08') continue
+          seedDailyAgg(h, d, metric, 'last', level + (i % 2 === 0 ? swing : -swing))
+        }
+      }
+    })
+    const read = async (range: string): Promise<HealthPeriod> => (await get(h, token, `/health/period?range=${range}&anchor=2026-09-10`)).json()
+    const year = await read('12months')
+    expect(year.vitals.filter((f) => f.daily.length > 0).map((f) => [f.metric, f.daily.map((d) => d.from)])).toEqual([
+      ['respiratory_rate', ['2026-09-08', '2026-09-09', '2026-09-10']],
+    ])
+    // The daily rate has no usual yet, so each of them counts the rate asleep.
+    expect(year.days.map((d) => [d.localDate, d.breathing?.metric])).toEqual([
+      ['2026-09-08', 'sleep_respiratory_rate'], ['2026-09-09', 'sleep_respiratory_rate'], ['2026-09-10', 'sleep_respiratory_rate'],
+    ])
+    // As the shorter range has them.
+    expect((await read('7days')).days.slice(-3)).toEqual(year.days)
+  })
+
   it("answers 304 to a repeat request carrying the first one's ETag, and treats source=all as no source", async () => {
     const { h, token } = await started()
     seedVitals(h)

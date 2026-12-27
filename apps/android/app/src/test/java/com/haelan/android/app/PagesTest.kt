@@ -8,7 +8,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
 
 /** One of every kind of route, and for the kinds that differ inside, one of each. */
 internal val EVERY_ROUTE: List<AppRoute> = listOf(
@@ -76,6 +80,16 @@ class PagesTest {
     fun `a link that says more than a route can keeps its path and its title`() {
         for (path in listOf("/health?range=week&on=2026-09-06", "/records#run", "/activity?range=week", "/settings"))
             assertEquals(AppRoute.Web(path, "Title"), routeOf(path, "Title"))
+    }
+
+    @Test
+    fun `what the server called today is today until midnight where the person is`() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        fun at(time: String) = Instant.parse(time).toEpochMilli()
+        val evening = at("2026-09-06T19:00:00Z")
+        assertTrue(stillToday(evening, at("2026-09-06T21:59:00Z"), zone))
+        assertFalse(stillToday(evening, at("2026-09-06T22:01:00Z"), zone))
+        assertTrue("nothing said yet", stillToday(null, evening, zone))
     }
 
     @Test

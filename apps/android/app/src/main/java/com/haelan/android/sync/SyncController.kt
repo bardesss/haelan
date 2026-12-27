@@ -55,6 +55,8 @@ data class SyncUi(
     val routesWaiting: Int,
     /** Whether the phone lets the app run in the background. */
     val inBackground: Boolean,
+    /** Whether there is a usable Health Connect. True until it has been looked for as well. */
+    val healthConnect: Boolean = true,
 )
 
 /** What the sync asks of the screen in front of it, always on the main thread. */
@@ -139,9 +141,9 @@ class SyncController internal constructor(
 
     private val mutableState = MutableStateFlow(
         SyncUi(
-            run = runs.status(),
+            run = stillTrue(runs.status()),
             lastRunMs = lastRunMs(),
-            rows = rows(runs.status()),
+            rows = rows(stillTrue(runs.status())),
             missingPermissions = emptySet(),
             routesWaiting = routesWaiting(),
             inBackground = phone.mayRunInBackground(),
@@ -185,9 +187,11 @@ class SyncController internal constructor(
     /** The screen came to the front: everything that can have changed meanwhile is read again. */
     fun resumed() {
         runThrew = false
+        val run = stillTrue(state.value.run)
         mutableState.value = state.value.copy(
+            run = run,
             lastRunMs = lastRunMs(),
-            rows = rows(state.value.run),
+            rows = rows(run),
             routesWaiting = routesWaiting(),
             inBackground = phone.mayRunInBackground(),
         )
@@ -236,7 +240,9 @@ class SyncController internal constructor(
      * the next one asks again. What is still missing, or null without Health Connect.
      */
     suspend fun checkPermissions(): Set<String>? {
-        val granted = phone.granted() ?: return null
+        val granted = phone.granted()
+        mutableState.value = state.value.copy(healthConnect = granted != null)
+        if (granted == null) return null
         val missing = missing(granted)
         if (!runThrew && !sessionEnded) sendNewlyAllowed(granted)
         return missing
@@ -274,10 +280,11 @@ class SyncController internal constructor(
 
     /** The run changed, or this has just begun to watch it. */
     private fun painted(status: SyncRunState.Status) {
+        val run = stillTrue(status)
         mutableState.value = state.value.copy(
-            run = status,
+            run = run,
             lastRunMs = lastRunMs(),
-            rows = rows(status),
+            rows = rows(run),
             // A finished run may have met new withheld routes, or delivered some the list still named.
             routesWaiting = if (status.running) state.value.routesWaiting else routesWaiting(),
         )
@@ -300,6 +307,14 @@ class SyncController internal constructor(
                 if (!again && !runThrew && !sessionEnded && status.endedOk) screen.runEndedOk()
             }
         }
+    }
+
+    /** What of [run] still holds, now that the background may have synced since. */
+    private fun stillTrue(run: SyncRunState.Status): SyncRunState.Status {
+        fun lastMs(key: String) = prefs.getLong(SyncStatus.lastKey(key), 0L)
+        // The oldest, unlike lastRunMs(): one type that came through does not make good the rest.
+        val allSinceMs = sending().minOfOrNull { maxOf(lastMs(it), SyncStatus.skipOf(prefs, it)?.atMs ?: 0L) }
+        return run.without(allSinceMs ?: Long.MAX_VALUE, ::lastMs)
     }
 
     private fun rows(run: SyncRunState.Status): List<SyncRow> = SyncGroupName.entries.flatMap { group ->
