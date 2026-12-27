@@ -20,12 +20,14 @@ import com.haelan.android.activity.PERIOD
 import com.haelan.android.bodyage.BodyAgeScreen
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
+import com.haelan.android.glance.LogPage
 import com.haelan.android.glance.PersonZone
 import com.haelan.android.health.HEALTH_PERIOD
 import com.haelan.android.health.HealthChart
 import com.haelan.android.health.HealthScreen
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.logbook.LogbookScreen
 import com.haelan.android.pages.PageState
 import com.haelan.android.nutrition.NUTRITION_PERIOD
 import com.haelan.android.nutrition.NutritionChart
@@ -82,6 +84,8 @@ class PageContext(
     val signedOut: () -> Unit,
     /** Today's dashboard, which the frame keeps open for every page. */
     val glance: PageState<Glance> = WAITING,
+    /** The log of one day, for the page that is about it. */
+    val logbook: LogPage? = null,
 ) {
     /** Whether [today] still is: a stored dashboard may be of a day that is over by now, until the server has answered. */
     val current: Boolean get() = stillToday(glance.fetchedAtMs, System.currentTimeMillis(), zone)
@@ -173,6 +177,7 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Nutrition::class) { _, context -> NutritionScreen(context) },
     Page(AppRoute.Chart::class, source = NUTRITION_PERIOD) { route, context -> NutritionChart(route as AppRoute.Chart, context) },
     Page(AppRoute.BodyAge::class) { _, context -> BodyAgeScreen(context) },
+    Page(AppRoute.Logbook::class) { _, context -> LogbookScreen(context) },
     Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
     Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
 )

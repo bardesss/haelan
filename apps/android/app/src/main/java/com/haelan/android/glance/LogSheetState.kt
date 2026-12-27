@@ -47,7 +47,7 @@ data class PresetEdit(
 }
 
 /** A note save to send: [body] for [day], and the note it replaces, to put back if it fails. */
-data class NoteSave(val day: String, val body: String, val previous: String)
+data class NoteSave(val day: String, val body: String, val previous: String, val seq: Int = 1)
 
 /**
  * The log sheet for one day, as a value: everything the web's LogBody keeps in its hooks and refs,
@@ -99,11 +99,22 @@ data class LogSheetState(
      * replace: it is not sent before the person does something with it.
      */
     val noteHeld: Boolean = false,
+    /** The note the instance has, as far as it has said: read from it, or a save of ours that landed. */
+    val noteThere: String = "",
+    /** The saves of the note so far, and the last of them that landed: their answers may come in another order. */
+    val noteSeq: Int = 0,
+    val noteLanded: Int = 0,
+    /** What was sent without an answer since the note last changed. The instance may have it, and then it is not a newer note. */
+    val noteUnsure: Set<String> = emptySet(),
+    /** How often the newer note was taken, for the field to start over. Not [generation]: no read replaced the log. */
+    val noteTaken: Int = 0,
     val edit: PresetEdit? = null,
     val inFlight: Int = 0,
     val generation: Int = 0,
-    /** False while [log] is from an earlier look at the day: a note typed over that could undo a newer one. */
+    /** False while [log] is a copy stored on the phone or of an earlier visit: a note typed over that could undo a newer one. */
     val confirmed: Boolean = true,
+    /** Whether [log] is the phone's copy, which the instance never confirmed. */
+    val copied: Boolean = false,
 ) {
     companion object {
         /** The server's limits (packages/core/src/api/eventKinds.ts), checked here as the web does. */
@@ -119,7 +130,7 @@ data class LogSheetState(
         /** The sheet opening on [day], drawn at once from [initial] when there is one. */
         fun open(day: String, today: String, initial: DayLog?): LogSheetState {
             val note = initial?.note ?: ""
-            return LogSheetState(day = day, today = initial?.today ?: today, log = initial, noteText = note, noteSaved = note)
+            return LogSheetState(day = day, today = initial?.today ?: today, log = initial, noteText = note, noteSaved = note, noteThere = note)
         }
 
         private fun noteOf(text: String): String? = text.takeIf { it.isNotBlank() }
@@ -166,6 +177,9 @@ data class LogSheetState(
     /** Whether a note is being written: typed, and not sent yet. One that could not be saved is not. */
     val writing: Boolean get() = noteProblem == null && !unchanged(noteText, noteSaved)
 
+    /** Whether [noteText] waits because the instance has a newer note. One that was emptied since is no note to tell of. */
+    val newerNote: Boolean get() = noteHeld && noteThere.isNotBlank()
+
     /** Why [text] is not saved, or null when it is the same as [held]. */
     private fun problemOf(text: String, held: String): SheetProblem? = noteProblem.takeUnless { unchanged(text, held) }
 
@@ -185,12 +199,18 @@ data class LogSheetState(
         // Text typed while a read was out (a sheet opened from a kept log) is the reader's; keep it.
         val text = if (unchanged(noteText, noteSaved)) note else noteText
         val problem = problemOf(text, note)
+        val changed = !unchanged(note, noteThere) && note !in noteUnsure
         return copy(
-            today = fresh.today, log = fresh, loadProblem = null, noteText = text, noteSaved = note,
-            noteProblem = problem, noteHeld = problem != null && (noteHeld || !unchanged(note, noteSaved)),
-            generation = generation + 1, confirmed = true,
+            today = fresh.today, log = fresh, loadProblem = null, noteText = text, noteSaved = note, noteThere = note,
+            noteProblem = problem, noteHeld = problem != null && (noteHeld || changed),
+            // The note known already says nothing of them: one may still be on its way.
+            noteUnsure = if (unchanged(note, noteThere)) noteUnsure else emptySet(),
+            generation = generation + 1, confirmed = true, copied = false,
         )
     }
+
+    /** The phone's own copy, to look at until the instance has answered. It may be of an earlier today. */
+    fun drawnFrom(copy: DayLog): LogSheetState = if (log != null && !copied) this else loaded(copy).copy(today = today, loadProblem = loadProblem, confirmed = false, copied = true)
 
     /** A failed read shows where there is nothing to show instead, and where the note waits for it. */
     fun loadFailed(problem: SheetProblem): LogSheetState = if (log == null || !confirmed) copy(loadProblem = problem) else this
@@ -267,16 +287,26 @@ data class LogSheetState(
      */
     fun commitNote(): Pair<LogSheetState, NoteSave?> {
         if (!confirmed || noteHeld || unchanged(noteText, noteSaved)) return this to null
-        val save = NoteSave(day, noteText, noteSaved)
+        val save = NoteSave(day, noteText, noteSaved, noteSeq + 1)
         return copy(
             noteSaved = noteText,
+            noteSeq = save.seq,
             log = log?.copy(note = noteOf(noteText)),
             noteProblem = null,
             inFlight = inFlight + 1,
         ) to save
     }
 
-    fun noteSettled(): LogSheetState = copy(inFlight = inFlight - 1)
+    /** The instance's newer note instead of the text that could not be saved, which is let go. */
+    fun newerNoteTaken(): LogSheetState = if (!newerNote) this else copy(
+        noteText = noteThere, noteSaved = noteThere, noteProblem = null, noteHeld = false, noteTaken = noteTaken + 1,
+    )
+
+    fun noteSettled(save: NoteSave): LogSheetState = copy(
+        noteThere = if (save.seq > noteLanded) save.body else noteThere,
+        noteLanded = maxOf(noteLanded, save.seq),
+        inFlight = inFlight - 1,
+    )
 
     /**
      * A save refused: the note it replaced goes back, in the log and as the saved text, unless a
@@ -289,6 +319,7 @@ data class LogSheetState(
             noteSaved = held,
             log = if (current) log?.copy(note = noteOf(save.previous)) else log,
             noteProblem = if (unchanged(noteText, held)) noteProblem else problem,
+            noteUnsure = if (problem == SheetProblem.Unreachable) noteUnsure + save.body else noteUnsure,
             inFlight = inFlight - 1,
         )
     }

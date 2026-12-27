@@ -1,0 +1,9 @@
+{
+  "logbook_mood_past": "logPanel.mood.labelPast",
+  "logbook_weeks_title": "logbook.weeks.title",
+  "logbook_weeks_empty": "logbook.weeks.emptyTitle",
+  "logbook_weeks_quiet": "logbook.weeks.quiet",
+  "logbook_weeks_times_one": "logbook.weeks.times_one",
+  "logbook_weeks_times_other": "logbook.weeks.times_other",
+  "logbook_weeks_since": "logbook.weeks.since"
+}

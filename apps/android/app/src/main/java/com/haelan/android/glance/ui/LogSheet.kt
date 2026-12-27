@@ -203,8 +203,9 @@ private fun LogBody(state: LogSheetState, words: LogWords, actions: LogSheetActi
     val unread = state.loadProblem.takeUnless { state.confirmed }
     // One line when both failed for the same reason.
     state.noteProblem?.takeIf { it != unread }?.let { ProblemLine(words.problem(it)) }
+    unread?.let { ProblemLine(words.problem(it)) }
+    NewerNote(state, actions)
     if (unread != null) {
-        ProblemLine(words.problem(unread))
         TextButton(onClick = actions::retryLoad) { Text(stringResource(R.string.shell_error_retry)) }
     }
 }
@@ -223,13 +224,26 @@ private fun SectionLabel(label: String) {
 
 /** The line under a section whose write failed, announced as it appears. */
 @Composable
-private fun ProblemLine(line: String) {
+internal fun ProblemLine(line: String) {
     Text(
         line,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+}
+
+/** Beside the reason a note was not saved: the instance has a newer one, which this one would replace, and a way to take that one. */
+@Composable
+internal fun NewerNote(state: LogSheetState, actions: LogSheetActions) {
+    if (!state.newerNote) return
+    Text(
+        stringResource(R.string.logbook_newer_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    TextButton(onClick = actions::takeNewerNote) { Text(stringResource(R.string.logbook_newer_note_take)) }
 }
 
 /**
@@ -239,8 +253,7 @@ private fun ProblemLine(line: String) {
 @Composable
 private fun MoodFaces(mood: Int?, words: LogWords, onChoose: (Int?) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        MOUTHS.forEachIndexed { index, mouth ->
-            val score = index + 1
+        for (score in 1..MOUTHS.size) {
             val on = score == mood
             val shape = RoundedCornerShape(12.dp)
             Column(
@@ -259,7 +272,7 @@ private fun MoodFaces(mood: Int?, words: LogWords, onChoose: (Int?) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Face(mouth, Modifier.size(32.dp))
+                Face(score, Modifier.size(32.dp))
                 Text(words.mood(score), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
             }
         }
@@ -267,11 +280,12 @@ private fun MoodFaces(mood: Int?, words: LogWords, onChoose: (Int?) -> Unit) {
 }
 
 /**
- * One face: MoodFaces.tsx's 32-unit drawing (a circle, two eyes, a mouth from frown to grin),
+ * The face of [score]: MoodFaces.tsx's 32-unit drawing (a circle, two eyes, a mouth from frown to grin),
  * stroked in the content colour.
  */
 @Composable
-private fun Face(mouth: Mouth, modifier: Modifier) {
+internal fun Face(score: Int, modifier: Modifier) {
+    val mouth = MOUTHS[score - 1]
     val colour = LocalContentColor.current
     Canvas(modifier) {
         val unit = size.minDimension / 32f
@@ -342,7 +356,7 @@ private fun CountBadge(count: Int) {
  * swipe, empties the slot only if it is still that tap's.
  */
 @Composable
-private fun UndoLine(state: LogSheetState, words: LogWords, actions: LogSheetActions) {
+internal fun UndoLine(state: LogSheetState, words: LogWords, actions: LogSheetActions) {
     val host = remember { SnackbarHostState() }
     val slot = state.undo
     val message = slot?.let { words.undoLine(it.kind, state) }
@@ -363,14 +377,21 @@ private fun UndoLine(state: LogSheetState, words: LogWords, actions: LogSheetAct
  * text to the model as it changes: a round trip through the StateFlow for every key can drop a
  * character or move the cursor under an IME. The model's text still decides what is saved. The
  * field starts over from it only when the model changes it on its own, which is a step to another
- * day or a read landing ([LogSheetState.generation]); comparing the two texts instead would reset
- * the field to a StateFlow value a keystroke behind it.
+ * day, a read landing ([LogSheetState.generation]), or the newer note being taken
+ * ([LogSheetState.noteTaken]); comparing the two texts instead would reset the field to a StateFlow
+ * value a keystroke behind it.
  */
 @Composable
-private fun NoteField(state: LogSheetState, actions: LogSheetActions) {
+internal fun NoteField(
+    state: LogSheetState,
+    actions: LogSheetActions,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = state.confirmed || state.loadProblem == null,
+    readOnly: Boolean = !state.confirmed,
+) {
     val focus = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
-    var field by remember(state.day, state.generation) {
+    var field by remember(state.day, state.generation, state.noteTaken) {
         mutableStateOf(TextFieldValue(state.noteText, TextRange(state.noteText.length)))
     }
     OutlinedTextField(
@@ -381,8 +402,8 @@ private fun NoteField(state: LogSheetState, actions: LogSheetActions) {
             field = it
             if (typed) actions.typeNote(it.text)
         },
-        enabled = state.confirmed || state.loadProblem == null,
-        readOnly = !state.confirmed,
+        enabled = enabled,
+        readOnly = readOnly,
         placeholder = { Text(stringResource(R.string.log_panel_note_placeholder)) },
         minLines = 2,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -392,7 +413,7 @@ private fun NoteField(state: LogSheetState, actions: LogSheetActions) {
             actions.commitNote()
             focus.clearFocus()
         }),
-        modifier = Modifier.fillMaxWidth().onFocusChanged {
+        modifier = modifier.fillMaxWidth().onFocusChanged {
             if (focused && !it.isFocused) actions.commitNote()
             focused = it.isFocused
         },

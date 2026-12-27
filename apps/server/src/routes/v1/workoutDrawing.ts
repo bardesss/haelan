@@ -9,6 +9,8 @@ const LONGEST_MS = 48 * 60 * MINUTE_MS
 const MOST_ROUTE_POINTS = 300
 const MOST_MINUTES = 240
 
+interface Reading { sourceId: string, utcMs: number, bpm: number }
+
 export interface WorkoutDrawing {
   startMs: number
   endMs: number
@@ -52,23 +54,29 @@ export function thinned<T>(all: readonly T[], most: number): T[] {
   return Array.from({ length: most }, (_, i) => all[Math.round((i * (all.length - 1)) / (most - 1))]!)
 }
 
-// A device that logs once every few minutes has no gap between each two of its readings. Two devices
-// can log in the same minute, which says nothing about how often either does.
-function usualMinutesApart(readings: readonly { utcMs: number }[]): number {
-  const apart = readings.slice(1).map((r, i) => r.utcMs - readings[i]!.utcMs).filter((ms) => ms > 0).sort((a, b) => a - b)
-  return Math.ceil((apart[Math.floor((apart.length - 1) / 2)] ?? 0) / MINUTE_MS)
+// How often the device with the most readings logs: two devices that take turns say nothing about how
+// often either does. Readings are kept by the whole minute, so one that logs every minute and a half has
+// steps of one and two in turn: when over a quarter of the steps are a minute longer than the middle one,
+// that is its step. Anything longer than that is a hole.
+function usualMinutesApart(readings: readonly Reading[]): number {
+  const bySource = new Map<string, number[]>()
+  for (const { sourceId, utcMs } of readings) bySource.set(sourceId, [...(bySource.get(sourceId) ?? []), utcMs])
+  const most = [...bySource.values()].reduce((a, b) => (b.length > a.length ? b : a))
+  const apart = most.slice(1).map((ms, i) => ms - most[i]!).sort((a, b) => a - b)
+  const at = (share: number) => apart[Math.floor((apart.length - 1) * share)] ?? 0
+  return Math.ceil((at(0.75) - at(0.5) > MINUTE_MS ? at(0.5) : at(0.75)) / MINUTE_MS)
 }
 
 // From the session's own source, else from any: the rule highestHeartRate and useSourceTrace follow.
 function heartRateOf(q: PersonQuery, sourceId: string, startMs: number, endMs: number): WorkoutDrawing['heartRate'] {
   if (endMs - startMs > LONGEST_MS) return null
-  const read = (source?: string) => q.intradayWindow({ metric: 'heart_rate', startMs, endMs, points: 'all', sourceId: source })
-    .points.flatMap((p) => (p.excluded || p.mean === null ? [] : [{ utcMs: p.utcMs, bpm: p.mean }]))
+  const read = (source?: string): Reading[] => q.intradayWindow({ metric: 'heart_rate', startMs, endMs, points: 'all', sourceId: source })
+    .points.flatMap((p) => (p.excluded || p.mean === null ? [] : [{ sourceId: p.sourceId, utcMs: p.utcMs, bpm: p.mean }]))
   const own = read(sourceId)
   const readings = own.length > 0 ? own : read()
   if (readings.length === 0) return null
   const everyMs = Math.max(1, Math.ceil((endMs - startMs) / MINUTE_MS / MOST_MINUTES), usualMinutesApart(readings)) * MINUTE_MS
-  const steps = new Map<number, typeof readings>()
+  const steps = new Map<number, Reading[]>()
   for (const reading of readings) {
     const step = Math.floor(reading.utcMs / everyMs)
     steps.set(step, [...(steps.get(step) ?? []), reading])
