@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +104,14 @@ class HeartbeatTest : DrawnScreen() {
     @Test
     fun aFullRingIsDoneHoweverBusyTheAppIs() {
         animations("1")
-        beat(HeartbeatStyle.RING, 1f)
+        show("en") {
+            Column(Modifier.fillMaxSize().background(colorResource(R.color.surface_page)), Arrangement.Center, Alignment.CenterHorizontally) {
+                // A full ring says nothing, so this is what tells that the screen is there.
+                Text("A full ring", color = colorResource(R.color.text_primary))
+                Heartbeat(busy, HeartbeatStyle.RING, 1f, "Loading")
+            }
+        }
+        await("the screen") { nodes().firstOrNull { it.text?.toString() == "A full ring" } }
         assertEquals(1, looks())
         assertEquals(null, loading())
         picture("heartbeat-ring-full")

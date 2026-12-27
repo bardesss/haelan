@@ -2,14 +2,13 @@ package com.haelan.android.logbook
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalResources
 import com.haelan.android.R
 import com.haelan.android.glance.format.GlanceFormat
 import com.haelan.android.glance.format.LogWords
 import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
-import com.haelan.android.glance.ui.glanceLocale
+import com.haelan.android.ui.rememberPartText
+import com.haelan.android.ui.rememberStrings
 import java.util.Locale
 
 /** Every key [LogbookWords] asks for beside the log sheet's own, and its resource. */
@@ -65,17 +64,11 @@ class LogbookWords(private val strings: Strings, private val locale: Locale) {
     }
 }
 
+private val ALL_STRING_IDS = GLANCE_STRING_IDS + LOGBOOK_STRING_IDS
+
 @Composable
 internal fun rememberLogbookWords(): LogbookWords {
-    val resources = LocalResources.current
-    // Read under the configuration, so a change of language reads it again.
-    return remember(resources, LocalConfiguration.current) {
-        val ids = GLANCE_STRING_IDS + LOGBOOK_STRING_IDS
-        val strings = object : Strings {
-            override fun has(key: String) = key in ids
-            override fun get(key: String, args: Map<String, String>) =
-                Strings.fill(resources.getString(checkNotNull(ids[key]) { "no string resource for $key" }), args)
-        }
-        LogbookWords(strings, glanceLocale(resources.getString(R.string.glance_locale)))
-    }
+    val strings = rememberStrings(ALL_STRING_IDS)
+    val locale = rememberPartText().locale
+    return remember(strings, locale) { LogbookWords(strings, locale) }
 }

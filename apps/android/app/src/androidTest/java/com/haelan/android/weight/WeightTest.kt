@@ -19,11 +19,13 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -86,6 +88,7 @@ class WeightTest : ReadTexts() {
         language: String = "en",
         fontScale: Float = 1f,
         today: String? = TODAY,
+        glance: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
     ) {
         loader?.close()
         asked.clear()
@@ -98,7 +101,7 @@ class WeightTest : ReadTexts() {
         day = today
         fun context() = PageContext(
             loader = reads, nav = { opened += it }, back = {}, today = day, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {}, glance = glance,
         )
         show(language, fontScale) { Framed(route, context()) }
     }
@@ -126,6 +129,16 @@ class WeightTest : ReadTexts() {
         weight(server("glance" to """{"today":"$TODAY"}""", path(Span.DAYS_30) to month), today = null)
         await("the weight") { find("Smoothed weight") }
         assertEquals(listOf(path(Span.DAYS_30)), asked.filter { it.startsWith("weight") })
+    }
+
+    @Test
+    fun anEmptyCopyOfADayThatIsOverSaysNothingAboutTheNewOne() {
+        val yesterday = System.currentTimeMillis() - 26 * 3_600_000L
+        store.save(owner, weightKey(Span.DAYS_30, TODAY), PageStore.Kept(fixture("nothing.json"), null, yesterday))
+        weight({ InstanceClient.Outcome.Failed(IOException("no route")) }, glance = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        await("that it needs a connection") { find("This page needs a connection the first time you open it.") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNull(find("No weight yet"))
     }
 
     @Test

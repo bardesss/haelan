@@ -3,6 +3,9 @@ package com.haelan.android.activity
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
@@ -48,6 +51,9 @@ class ActivityTest : ReadTexts() {
     /** The days the + was pressed for; null is today. */
     private val logged = CopyOnWriteArrayList<String?>()
 
+    /** The day the app last heard is today, which may change under an open page. */
+    private var heard by mutableStateOf<String?>(null)
+
     private val today = "2026-09-06"
     private val saturday = "2026-09-05"
 
@@ -86,6 +92,7 @@ class ActivityTest : ReadTexts() {
         refusal: String = """{"error":{"code":"not_found"}}""",
         dashboard: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
         stored: Boolean = false,
+        named: String? = today,
         server: (String) -> String? = ::full,
     ) {
         val owner = Owner("http://127.0.0.1:9", "p1")
@@ -102,13 +109,14 @@ class ActivityTest : ReadTexts() {
         val loader = PageLoader(client, PageStore(folder, KeystoreWrap, System::currentTimeMillis), owner, System::currentTimeMillis)
         loaders += loader
         opened.clear()
-        val context = PageContext(
+        heard = named
+        fun context(today: String?) = PageContext(
             loader = loader, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = { logged += it }, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
         show(language, letters) {
-            AppFrame(AppNav(AppTab.ACTIVITY, emptyMap()), emptyMap(), null, {}) { screen.content(route, context) }
+            AppFrame(AppNav(AppTab.ACTIVITY, emptyMap()), emptyMap(), null, {}) { screen.content(route, context(heard)) }
         }
     }
 
@@ -140,12 +148,55 @@ class ActivityTest : ReadTexts() {
         assertEquals(AppRoute.Web("/activity?range=week&on=$saturday", "Activity"), went())
     }
 
+    /** The dashboard as it was stored a day ago: its today is over. */
+    private fun dashboardOfYesterday() =
+        PageState<Glance>(null, System.currentTimeMillis() - 26 * 3_600_000L, reachable = false, loading = false, problem = null)
+
+    private fun store(page: PageKey, json: String) = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
+        .save(Owner("http://127.0.0.1:9", "p1"), page, PageStore.Kept(json, null, System.currentTimeMillis()))
+
+    @Test
+    fun anEmptyCopyOfATodayThatIsOverSaysNothingAboutTheNewOne() {
+        val bare = JSONObject(answer("two-days-glance")).apply { getJSONObject("day").getJSONObject("steps").put("value", JSONObject.NULL) }
+        store(PageKey.GLANCE, bare.toString())
+        store(
+            PageKey("activity/day/$today"),
+            JSONObject(answer("two-days-day")).apply { getJSONObject("distance").put("value", JSONObject.NULL) }.toString(),
+        )
+        store(PageKey("activity/period?range=30days&anchor=$today"), withoutSteps { it.put("figures", JSONArray()) })
+        for ((route, nothing) in listOf(
+            AppRoute.Tab(AppTab.ACTIVITY) to "Nothing was recorded on this day.",
+            period(Span.DAYS_30) to "Nothing was recorded in this period.",
+        )) {
+            page(route, stored = true, dashboard = dashboardOfYesterday()) { throw IOException("no route") }
+            await("that $route needs a connection") { find("This page needs a connection the first time you open it.") }
+            instrumentation.uiAutomation.waitForIdle(500, 10_000)
+            assertNull(find(nothing))
+            instrumentation.runOnMainSync { activity?.finish() }
+            instrumentation.waitForIdleSync()
+        }
+    }
+
     @Test
     fun aStoredDayThatIsOverIsNotCalledToday() {
-        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
-        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = dashboardOfYesterday())
         await("the day by its date") { find("Sun, Sep 6 · Steps") }
         assertNull(find("Today · Steps"))
+        press("Log")
+        assertEquals(today, await("the day to log on") { logged.firstOrNull() })
+    }
+
+    @Test
+    fun aDayThatIsOverPickedInTheCalendarStaysThatDay() {
+        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = dashboardOfYesterday()) { path ->
+            if (path.startsWith("glance/calendar")) calendarOf(today) else full(path)
+        }
+        await("the day by its date") { find("Sun, Sep 6 · Steps") }
+        press("Pick a date")
+        pickInCalendar("September 6")
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        await("the same day, now a past one") { find("Sun, Sep 6 · Steps") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
         press("Log")
         assertEquals(today, await("the day to log on") { logged.firstOrNull() })
     }
@@ -189,6 +240,19 @@ class ActivityTest : ReadTexts() {
     }
 
     @Test
+    fun aBusiestDayThatIsOverStaysThatDay() {
+        page(period(Span.DAYS_30), dashboard = dashboardOfYesterday()) { path ->
+            if (path.startsWith("activity/period?")) JSONObject(answer("30days")).apply { getJSONObject("high").put("localDate", today) }.toString() else full(path)
+        }
+        press("Busiest day")
+        await("that day") { find("Sun, Sep 6 · Steps") }
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        press("Log")
+        assertEquals(today, await("the day to log on") { logged.firstOrNull() })
+    }
+
+    @Test
     fun aSportOpensTheWebsitesActivityPage() {
         page(period(Span.DAYS_30))
         await("the month") { find("Steps a day") }
@@ -225,6 +289,16 @@ class ActivityTest : ReadTexts() {
     }
 
     @Test
+    fun anEmptyCopyOfYesterdaysMonthSaysNothingAboutTodays() {
+        store(PageKey("activity/period?range=30days&anchor=$saturday"), withoutSteps { it.put("figures", JSONArray()) })
+        // Not named by the app, so the page reads the glance and the loader hears which day it is.
+        page(period(Span.DAYS_30), stored = true, named = null) { path -> if (path == "glance") full(path) else throw IOException("no route") }
+        await("that this month was never read") { find("This page needs a connection the first time you open it.") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNull(find("Nothing was recorded in this period."))
+    }
+
+    @Test
     fun aPeriodWithOnlyADistanceShowsIt() {
         page(period(Span.DAYS_30)) { withoutSteps() }
         await("the distance") { find("4.6\u00a0km") }
@@ -234,6 +308,70 @@ class ActivityTest : ReadTexts() {
         assertEquals(AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$today"), "distance", Span.DAYS_30), went())
         press("All figures")
         assertEquals(AppRoute.Web("/activity?range=month", "Activity"), went())
+    }
+
+    @Test
+    fun aPeriodWithOnlyFloorsShowsThem() {
+        page(period(Span.DAYS_30)) {
+            withoutSteps {
+                it.getJSONArray("figures").getJSONObject(0).put("metric", "floors").put("unit", "count").put("value", 12)
+            }
+        }
+        await("the floors") { find("Floors") }
+        assertNotNull(find("12"))
+        press("Floors")
+        assertEquals(AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$today"), "floors", Span.DAYS_30), went())
+    }
+
+    @Test
+    fun aPeriodWithOnlyWhatTheWebsiteShowsSaysWhere() {
+        page(period(Span.DAYS_30)) {
+            withoutSteps {
+                it.put("figures", JSONArray())
+                it.put("more", JSONArray("""[{"metric":"sedentary_minutes","value":540,"total":null}]"""))
+            }
+        }
+        await("where they are") { find("All figures of this period are on the website.") }
+        assertNull(find("Nothing was recorded in this period."))
+        assertNotNull(button("All figures"))
+    }
+
+    /** [name] with nothing before today in the strip of the figure that [figure] finds. */
+    private fun withoutEarlierDays(name: String, figure: JSONObject.() -> JSONObject): String = JSONObject(answer(name)).apply {
+        val strip = figure().getJSONArray("strip")
+        for (day in 0 until strip.length()) strip.getJSONObject(day).run { if (getString("localDate") != today) put("value", JSONObject.NULL) }
+    }.toString()
+
+    @Test
+    fun aTileOpensNoChartWithoutAnEarlierDayOfItsOwn() {
+        val steps = withoutEarlierDays("two-days-glance") { getJSONObject("day").getJSONObject("steps") }
+        val distance = withoutEarlierDays("two-days-day") { getJSONObject("distance") }
+        fun server(glance: String, day: String): (String) -> String? =
+            { path -> if (path == "glance") glance else if (path.startsWith("activity/day/")) day else thin(path) }
+
+        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(steps, JSONObject(distance).put("stepsDays", JSONArray().put(today)).toString()))
+        await("the second answer") { find("Distance") }
+        assertNotNull(find("Today · Steps"))
+        assertNull("the first day ever", button("Today · Steps"))
+        assertNull(button("Distance"))
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+
+        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(answer("two-days-glance"), distance))
+        await("the second answer") { find("Distance") }
+        assertNotNull("yesterday has steps", button("Today · Steps"))
+        assertNull("but no distance", button("Distance"))
+    }
+
+    @Test
+    fun aDayBarelyWornOpensNoEmptyChartOfItsSteps() {
+        page(day(saturday)) { path ->
+            if (path.startsWith("activity/day/")) JSONObject(answer("day-saturday")).put("stepsDays", JSONArray()).toString() else full(path)
+        }
+        await("the second answer") { find("Active Zone Minutes") }
+        assertNotNull(find("Sat, Sep 5 · Steps"))
+        assertNull(button("Sat, Sep 5 · Steps"))
+        assertNotNull("the distance has its days", button("Distance"))
     }
 
     @Test
@@ -265,6 +403,24 @@ class ActivityTest : ReadTexts() {
         assertNotNull(find("Distance"))
         press("Open this day")
         assertEquals(day(saturday), went())
+    }
+
+    @Test
+    fun theLargeChartOpensATodayThatIsOverByItsDate() {
+        val chart = AppRoute.Chart(PageKey("activity/period?range=30days&anchor=$saturday"), "distance", Span.DAYS_30)
+        page(chart, named = saturday)
+        press("Open this day")
+        assertEquals("the page goes along with today", day(null), went())
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+        page(chart, named = saturday, dashboard = dashboardOfYesterday())
+        press("Open this day")
+        assertEquals("the chosen day stays", day(saturday), went())
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+        page(chart, named = null)
+        press("Open this day")
+        assertEquals("nobody has said yet which day it is", day(saturday), went())
     }
 
     @Test

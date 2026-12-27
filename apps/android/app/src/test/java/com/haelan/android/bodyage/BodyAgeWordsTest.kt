@@ -29,10 +29,9 @@ class BodyAgeWordsTest {
 
     @Test
     fun `the last day is named when it is not today`() {
-        assertEquals("Last 30 days", en.window(full, current, "2026-08-20"))
-        assertEquals("Last 30 days, to Aug 20", en.window(full, current, "2026-08-22"))
-        assertEquals("Afgelopen 30 dagen, tot 20 aug", nl.window(full, current, "2026-08-22"))
-        assertEquals("not known yet which day it is", "Last 30 days", en.window(full, current, null))
+        assertEquals("Last 30 days", en.window(full, current, toToday = true))
+        assertEquals("Last 30 days, to Aug 20", en.window(full, current, toToday = false))
+        assertEquals("Afgelopen 30 dagen, tot 20 aug", nl.window(full, current, toToday = false))
     }
 
     @Test

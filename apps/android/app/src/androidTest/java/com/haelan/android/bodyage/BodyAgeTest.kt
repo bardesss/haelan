@@ -12,11 +12,13 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.pageFor
 import com.haelan.android.dashboard.BODY_AGE
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -57,6 +59,7 @@ class BodyAgeTest : ReadTexts() {
         language: String = "en",
         fontScale: Float = 1f,
         today: String = "2026-08-20",
+        glance: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
     ) {
         loader?.close()
         opened.clear()
@@ -64,7 +67,7 @@ class BodyAgeTest : ReadTexts() {
         loader = reads
         val context = PageContext(
             loader = reads, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {}, glance = glance,
         )
         show(language, fontScale) {
             AppFrame(AppNav.start().press(AppTab.MORE), emptyMap(), null, {}) { checkNotNull(pageFor(AppRoute.BodyAge)).content(AppRoute.BodyAge, context) }
@@ -110,6 +113,13 @@ class BodyAgeTest : ReadTexts() {
     @Test
     fun aLastDayThatIsNotTodayIsNamed() {
         bodyAge(today = "2026-08-22")
+        await("the last day") { find("Last 30 days, to Aug 20") }
+    }
+
+    @Test
+    fun aLastDayThatIsOverIsNamedToo() {
+        val yesterday = System.currentTimeMillis() - 26 * 3_600_000L
+        bodyAge(glance = PageState(null, yesterday, reachable = false, loading = false, problem = null))
         await("the last day") { find("Last 30 days, to Aug 20") }
     }
 

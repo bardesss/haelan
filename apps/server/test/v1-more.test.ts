@@ -103,6 +103,7 @@ describe('GET /activity/day/:localDate', () => {
       localDate: TODAY, today: TODAY, distance: { value: 4_200_000, standing: null }, activeEnergy: { standing: null },
       zoneMinutes: { fatBurn: 0, cardio: 5, peak: 0 },
     })
+    expect(day.stepsDays).toEqual(Array.from({ length: 7 }, (_, i) => shiftLocalDate(TODAY, i - 6)))
   })
 
   it('agrees with the period on a finished day', async () => {
@@ -114,6 +115,18 @@ describe('GET /activity/day/:localDate', () => {
       const { value, band, standing, judged } = figures.find((f) => f.metric === metric)!.daily.find((p) => p.from === YESTERDAY)!
       expect(standing, metric).not.toBeNull()
       expect(figure).toMatchObject({ value, baseline: band, standing, judged })
+    }
+  })
+
+  it('sends the days before it, each at the precision and with the verdict the period gives it', async () => {
+    const { h, read } = await started()
+    seedPerson(h)
+    const { figures } = await read<ActivityPeriod>(`/activity/period?range=7days&anchor=${YESTERDAY}`)
+    const day = await read<ActivityDay>(`/activity/day/${YESTERDAY}`)
+    for (const [figure, metric] of [[day.distance, 'distance'], [day.activeEnergy, 'active_energy']] as const) {
+      const drawn = figures.find((f) => f.metric === metric)!.daily
+      expect(figure.strip, metric).toHaveLength(7)
+      expect(figure.strip).toMatchObject(drawn.map(({ from, value, standing, judged }) => ({ localDate: from, value, standing, judged })))
     }
   })
 })
@@ -223,7 +236,7 @@ describe('the rules the three routes share', () => {
       }
     }
     expect(await read(`/health/day/${TODAY}`)).toMatchObject({ summary: { outside: 0, of: 0, reason: 'no-data' }, vitals: [], skinTemperatureDeviation: null })
-    expect(await read(`/activity/day/${TODAY}`)).toMatchObject({ distance: { value: null }, zoneMinutes: null })
+    expect(await read(`/activity/day/${TODAY}`)).toMatchObject({ distance: { value: null }, stepsDays: [], zoneMinutes: null })
     expect(await read('/more')).toEqual({ bodyAge: null, health: null, weight: null, nutrition: null, logbook: { today: 0 }, records: null })
   })
 })

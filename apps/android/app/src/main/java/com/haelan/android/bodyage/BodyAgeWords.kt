@@ -55,10 +55,10 @@ class BodyAgeWords(private val strings: Strings, private val locale: Locale) {
     val factors: String get() = t("body_age_factors")
     val method: String get() = t("body_age_method")
 
-    /** The days it is over, with the last of them when that is not [today]: a sync that lags leaves today out. */
-    fun window(page: BodyAgePage, current: CurrentAge, today: String?): String {
+    /** The days it is over, with the last of them unless they go up [toToday]: a sync that lags leaves today out. */
+    fun window(page: BodyAgePage, current: CurrentAge, toToday: Boolean): String {
         val days = "days" to page.windowDays.toString()
-        return if (today == null || current.endDate == today) t("body_age_line", days)
+        return if (toToday) t("body_age_line", days)
         else t("body_age_line_to", days, "date" to GlanceFormat.shortDate(current.endDate, locale))
     }
 

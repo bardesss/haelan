@@ -26,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,8 +52,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haelan.android.R
 import com.haelan.android.app.AppRoute
 import com.haelan.android.app.Figures
+import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.picked
+import com.haelan.android.app.refresh
 import com.haelan.android.app.stillToday
 import com.haelan.android.app.webPathOf
 import com.haelan.android.dashboard.DayStrip
@@ -67,15 +69,14 @@ import com.haelan.android.glance.ui.NewerNote
 import com.haelan.android.glance.ui.NoteField
 import com.haelan.android.glance.ui.ProblemLine
 import com.haelan.android.glance.ui.UndoLine
-import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
+import com.haelan.android.pages.withoutOldNothing
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.DayPicker
 import com.haelan.android.ui.PageBody
 import com.haelan.android.ui.PageFrame
 import com.haelan.android.ui.PartCard
 import com.haelan.android.ui.WindowPager
-import kotlinx.coroutines.launch
 
 /**
  * The Logbook: how a day felt, what happened on it and a note, for today or any day before, over
@@ -83,12 +84,7 @@ import kotlinx.coroutines.launch
  * same [LogPage]. It has no + of its own, and is there for somebody without quick logging too.
  */
 @Composable
-fun LogbookScreen(context: PageContext) {
-    // A server from before these answers has the website's page, which brings its own title.
-    var tooOld by remember { mutableStateOf(false) }
-    if (tooOld) return context.website()
-    val leave: @Composable () -> Unit = { LaunchedEffect(Unit) { tooOld = true } }
-
+fun LogbookScreen(context: PageContext) = context.OrWebsite { leave ->
     val log = checkNotNull(context.logbook) { "the Logbook needs the log" }
     DisposableEffect(log) { onDispose { log.leavePage() } }
     // Null for today, whichever day that has become since.
@@ -104,17 +100,8 @@ fun LogbookScreen(context: PageContext) {
         val today = listOfNotNull(context.today, weeks.value?.today).maxOrNull()
         if (today != null) Logbook(context, log, weeks, today, chosen, { chosen = it }, leave)
         else PageFrame(stringResource(R.string.more_logbook), tab = false, context.back, onLog = null, Modifier.statusBarsPadding()) {
-            PageBody(weeks, refreshOf(context, LOGBOOK), context.zone) {}
+            PageBody(weeks, context.refresh(LOGBOOK), context.zone) {}
         }
-    }
-}
-
-@Composable
-private fun refreshOf(context: PageContext, vararg keys: PageKey, also: () -> Unit = {}): () -> Unit {
-    val scope = rememberCoroutineScope()
-    return {
-        for (key in keys) scope.launch { context.loader.refresh(key) }
-        also()
     }
 }
 
@@ -133,6 +120,7 @@ private fun Logbook(
     // What the words may call today: nothing while the newest copy is of a day that is over by now.
     val current = if (weeks.value?.today == today) stillToday(weeks.fetchedAtMs, System.currentTimeMillis(), context.zone) else context.current
     fun show(to: String) = choose(to.takeIf { it < today })
+    fun pick(to: String) = choose(picked(to, today, current))
 
     // Read again whenever the app comes back, and saved whenever it goes.
     LifecycleResumeEffect(log, day, today) {
@@ -148,8 +136,8 @@ private fun Logbook(
         onBack = context.back,
         onLog = null,
         Modifier.statusBarsPadding().imePadding(),
-        actions = { context.DayPicker(day, today, ::show, current) },
-        above = { DayStrip(day, today, context.locale, ::show) },
+        actions = { context.DayPicker(day, today, ::pick, current) },
+        above = { DayStrip(day, today, context.locale, ::pick) },
     ) {
         WindowPager(day, today, Span.DAY, ::show) { at ->
             context.Figures(dayLogKey(at), GlanceParser::parseDayLog, tooOld, older = false) { stored ->
@@ -159,8 +147,13 @@ private fun Logbook(
                 val sheet = live?.takeIf { it.log != null } ?: stored.value?.let { LogSheetState.open(at, today, it).copy(today = today, generation = COPY) }
                 val reachable = stored.reachable && weeks.reachable
                 val state = PageState(sheet, stored.fetchedAtMs, reachable, stored.loading || weeks.loading, stored.problem)
-                // As on a return to the app: what is typed is saved, and the note waits for the read.
-                PageBody(state, refreshOf(context, dayLogKey(at), LOGBOOK) { log.refreshPage(day, today) }, context.zone) {
+                val refresh = context.refresh(dayLogKey(at), LOGBOOK)
+                val again: () -> Unit = {
+                    refresh()
+                    // As on a return to the app: what is typed is saved, and the note waits for the read.
+                    log.refreshPage(day, today)
+                }
+                PageBody(state, again, context.zone) {
                     if (sheet != null) {
                         val cannot = when (val problem = live?.loadProblem) {
                             is SheetProblem.Said -> problem.message
@@ -171,7 +164,8 @@ private fun Logbook(
                         // Until the server has confirmed the day, its note could be an old one.
                         DayLogged(sheet, sheet.isToday && current, words, log, ready = cannot == null && live?.log != null && live.confirmed, cannot)
                     }
-                    weeks.value?.let { LastWeeks(it, words) }
+                    val over = !current || weeks.value?.today != today
+                    weeks.withoutOldNothing(over) { it.loggedNow == 0 && it.rows().isEmpty() }.value?.let { LastWeeks(it, words) }
                     AllFigures({ context.nav(AppRoute.Web(webPathOf(AppRoute.Logbook), title)) })
                 }
             }
