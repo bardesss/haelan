@@ -5,7 +5,7 @@
 // - Override actions: those the daily rows already honour.
 // - Thinned: no.
 import type { PersonQuery } from './personQuery.ts'
-import { dailyFigure } from './glance.ts'
+import { dailyFigure, stripDates } from './glance.ts'
 import type { GlanceContext } from './glance.ts'
 import { pageFigureOf } from './pageFigure.ts'
 import type { PageFigure } from './pageFigure.ts'
@@ -18,7 +18,8 @@ export interface ActivityDay {
   /**
    * Judged as the glance judges the day's steps: a finished day against its usual, a day still
    * running not at all. Nor is a barely observed day, which its usual leaves out and the Activity
-   * overview shows as a gap: its value is here without a verdict. No strip.
+   * overview shows as a gap: its value is here without a verdict. The strip is the seven days up to
+   * this one, with that same gap, so a client knows whether the overview has a day to draw.
    */
   distance: PageFigure
   activeEnergy: PageFigure
@@ -33,9 +34,11 @@ export function readActivityDay(q: PersonQuery, input: ActivityDayInput): Activi
   // read every source's activity for it.
   const ctx: GlanceContext = { q, today: localDate, nowMs: 0, stale: new Map(), nameOf: (id) => id, finished: !partial }
   const figure = (metric: string): PageFigure => {
-    const read = pageFigureOf(dailyFigure(ctx, { metric, agg: 'sum', on: localDate, partial, asOfMs: null }), false)
-    const observed = readPoints(q, { metric, agg: 'sum', span: { from: localDate, to: localDate } }).length > 0
-    return observed ? read : { ...read, standing: null, judged: null }
+    const read = pageFigureOf(dailyFigure(ctx, { metric, agg: 'sum', on: localDate, partial, asOfMs: null }), true)
+    const points = readPoints(q, { metric, agg: 'sum', span: { from: stripDates(localDate)[0]!, to: localDate } })
+    const observed = new Set(points.map((point) => point.localDate))
+    const strip = read.strip!.map((day) => (observed.has(day.localDate) ? day : { ...day, value: null, standing: null, judged: null }))
+    return observed.has(localDate) ? { ...read, strip } : { ...read, standing: null, judged: null, strip }
   }
   const minutes = (level: string) =>
     q.series({ metric: `active_zone_minutes_${level}`, agg: 'sum', from: localDate, to: localDate }).points[0]?.value

@@ -69,6 +69,26 @@ describe('activityDay', () => {
     expect(readDay('2026-09-03').distance).toMatchObject({ value: 900_000, standing: null, judged: null })
   })
 
+  it('sends the seven days up to it as the period draws them, a barely worn one as a gap', () => {
+    seed('distance', (d) => (d === '2026-09-01' ? null : 7_000_000 + jitter(d) * 100_000))
+    test.db.update(daily).set({ coverage: 0.1 }).where(eq(daily.localDate, '2026-09-03')).run()
+    const { figures } = q().activityPeriod({ range: '7days', anchor: YESTERDAY, today: TODAY })
+    const drawn = figures.find((f) => f.metric === 'distance')!.daily.map((p) => [p.from, p.value, p.standing])
+    const strip = readDay(YESTERDAY).distance.strip!
+    expect(strip.map((d) => [d.localDate, d.value, d.standing])).toEqual(drawn)
+    expect(drawn.filter(([, value]) => value === null).map(([date]) => date)).toEqual(['2026-09-01', '2026-09-03'])
+    expect(strip.find((d) => d.localDate === '2026-09-03')).toMatchObject({ judged: null })
+  })
+
+  it('has no earlier day in the strip on a first day, and one per figure', () => {
+    seed('distance', (d) => (d === TODAY ? 900_000 : null))
+    seed('active_energy', (d) => (d >= YESTERDAY ? 200 : null))
+    const { distance, activeEnergy } = readDay()
+    expect(distance.strip!.map((d) => d.value)).toEqual([null, null, null, null, null, null, 900_000])
+    expect(activeEnergy.strip!.map((d) => d.value)).toEqual([null, null, null, null, null, 200, 200])
+    expect(distance.strip!.at(-1)).toMatchObject({ localDate: TODAY, standing: null, judged: null })
+  })
+
   it('counts a zone without minutes as none beside one with, and has no zones without any', () => {
     seed('active_zone_minutes_cardio', (d) => (d === YESTERDAY ? null : 5))
     expect(readDay().zoneMinutes).toEqual({ fatBurn: 0, cardio: 5, peak: 0 })

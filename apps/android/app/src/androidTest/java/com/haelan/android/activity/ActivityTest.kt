@@ -301,18 +301,31 @@ class ActivityTest : ReadTexts() {
         assertNotNull(button("All figures"))
     }
 
+    /** [name] with nothing before today in the strip of the figure that [figure] finds. */
+    private fun withoutEarlierDays(name: String, figure: JSONObject.() -> JSONObject): String = JSONObject(answer(name)).apply {
+        val strip = figure().getJSONArray("strip")
+        for (day in 0 until strip.length()) strip.getJSONObject(day).run { if (getString("localDate") != today) put("value", JSONObject.NULL) }
+    }.toString()
+
     @Test
-    fun theFirstDayEverOpensNoEmptyChart() {
-        page(AppRoute.Tab(AppTab.ACTIVITY)) { path ->
-            if (path != "glance") thin(path) else JSONObject(answer("two-days-glance")).apply {
-                val strip = getJSONObject("day").getJSONObject("steps").getJSONArray("strip")
-                for (day in 0 until strip.length() - 1) strip.getJSONObject(day).put("value", JSONObject.NULL)
-            }.toString()
-        }
+    fun aTileOpensNoChartWithoutAnEarlierDayOfItsOwn() {
+        val steps = withoutEarlierDays("two-days-glance") { getJSONObject("day").getJSONObject("steps") }
+        val distance = withoutEarlierDays("two-days-day") { getJSONObject("distance") }
+        fun server(glance: String): (String) -> String? =
+            { path -> if (path == "glance") glance else if (path.startsWith("activity/day/")) distance else thin(path) }
+
+        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(steps))
         await("the second answer") { find("Distance") }
         assertNotNull(find("Today · Steps"))
-        assertNull(button("Today · Steps"))
+        assertNull("the first day ever", button("Today · Steps"))
         assertNull(button("Distance"))
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+
+        page(AppRoute.Tab(AppTab.ACTIVITY), server = server(answer("two-days-glance")))
+        await("the second answer") { find("Distance") }
+        assertNotNull("yesterday has steps", button("Today · Steps"))
+        assertNull("but no distance", button("Distance"))
     }
 
     @Test

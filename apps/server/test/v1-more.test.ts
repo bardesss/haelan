@@ -116,6 +116,18 @@ describe('GET /activity/day/:localDate', () => {
       expect(figure).toMatchObject({ value, baseline: band, standing, judged })
     }
   })
+
+  it('sends the days before it, each at the precision and with the verdict the period gives it', async () => {
+    const { h, read } = await started()
+    seedPerson(h)
+    const { figures } = await read<ActivityPeriod>(`/activity/period?range=7days&anchor=${YESTERDAY}`)
+    const day = await read<ActivityDay>(`/activity/day/${YESTERDAY}`)
+    for (const [figure, metric] of [[day.distance, 'distance'], [day.activeEnergy, 'active_energy']] as const) {
+      const drawn = figures.find((f) => f.metric === metric)!.daily
+      expect(figure.strip, metric).toHaveLength(7)
+      expect(figure.strip).toMatchObject(drawn.map(({ from, value, standing, judged }) => ({ localDate: from, value, standing, judged })))
+    }
+  })
 })
 
 describe('GET /more', () => {

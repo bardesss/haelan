@@ -156,12 +156,10 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
         Text(words.day(glance, context.isToday(glance.today)), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
     }
     val active = glance.day.activeMinutes
-    // The server sends no earlier days of the distance and the energy: those of the steps and active minutes stand in for them.
-    val anyWeek = hasWeek(glance, steps.strip + active.strip)
     val small = listOfNotNull(
         active.value?.let { Small(R.string.glance_week_active, words.figure(active.metric, it, active.unit), active.metric, hasWeek(glance, active.strip)) },
-        day?.distance?.let { of -> of.value?.let { Small(R.string.activity_distance, words.figure(of.metric, it, of.unit, of.precision), of.metric, anyWeek) } },
-        day?.energy?.let { of -> of.value?.let { Small(R.string.activity_energy, words.figure(of.metric, it, of.unit, of.precision), of.metric, anyWeek) } },
+        day?.distance?.let { of -> of.value?.let { Small(R.string.activity_distance, words.figure(of.metric, it, of.unit, of.precision), of.metric, hasWeek(glance, of)) } },
+        day?.energy?.let { of -> of.value?.let { Small(R.string.activity_energy, words.figure(of.metric, it, of.unit, of.precision), of.metric, hasWeek(glance, of)) } },
     )
     if (small.isNotEmpty()) Tiles {
         small.forEach { tile -> Tile(stringResource(tile.label), tile.figure, small = true, onOpen = { open(tile.metric) }.takeIf { tile.opens }) }

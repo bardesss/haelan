@@ -154,6 +154,24 @@ class ActivityPageTest {
     }
 
     @Test
+    fun `distance opens by its own days, and by the steps with a server that does not send them`() {
+        val today = GlanceParser.parse(answer("two-days-glance"))
+        val sent = ActivityDay.parse(answer("day-today")).distance
+        assertEquals(7, sent.strip.size)
+        assertTrue(hasWeek(today, sent))
+        val first = sent.copy(strip = sent.strip.map { if (it.localDate < today.today) it.copy(value = null) else it })
+        assertFalse("there were steps yesterday, but no distance", hasWeek(today, first))
+        assertTrue("a finished day is in its own chart", hasWeek(today.copy(finished = true), first))
+        val gaps = sent.copy(strip = sent.strip.map { it.copy(value = null) })
+        assertFalse("a day barely worn is a gap in the chart", hasWeek(today.copy(finished = true), gaps))
+
+        val older = sent.copy(strip = emptyList())
+        assertTrue(hasWeek(today, older))
+        val steps = today.day.steps.copy(strip = today.day.steps.strip.map { it.copy(value = null) })
+        assertFalse(hasWeek(today.copy(day = today.day.copy(steps = steps)), older))
+    }
+
+    @Test
     fun `a period with only a figure the page does not show is not empty`() {
         val bare = JSONObject(answer("two-days-30days")).apply {
             getJSONObject("hero").put("value", JSONObject.NULL)

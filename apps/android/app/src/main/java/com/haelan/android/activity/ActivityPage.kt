@@ -52,6 +52,14 @@ fun hasAnything(glance: Glance, day: ActivityDay?): Boolean =
         day?.distance?.value != null || day?.energy?.value != null || day?.zones?.isNothing == false
 
 /**
+ * Whether the 7 days behind [figure], which the server sends beside the glance, have anything to draw. A
+ * server from before it sent their [DayFigure.strip] leaves only the steps and active minutes to go by.
+ */
+fun hasWeek(glance: Glance, figure: DayFigure): Boolean =
+    if (figure.strip.isEmpty()) hasWeek(glance, glance.day.steps.strip + glance.day.activeMinutes.strip)
+    else figure.strip.any { (glance.finished || it.localDate < glance.today) && it.value != null }
+
+/**
  * Whether the 7 days behind a figure of this day have anything to draw, going by [strip]. They end on the
  * last finished day, so on somebody's first day there is nothing in them yet.
  */
