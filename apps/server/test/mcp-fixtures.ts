@@ -95,7 +95,7 @@ export const EXTRA_INPUTS: [tool: string, input: Record<string, unknown>, answer
     { from: '2026-07-10', to: RECOVERY_ON, today: '2026-08-09', againstFrom: '2026-06-10', againstTo: '2026-07-08', areas: ['recovery'] },
     {
       against: { from: '2026-06-10', to: '2026-07-08' },
-      same: [{ metric: 'resting_heart_rate', now: 55, before: 54, days: [30, 29] }, { metric: 'daily_hrv', now: 50, before: 49, days: [30, 29] }],
+      same: [{ metric: 'resting_heart_rate', now: 54.9, before: 54.4, days: [30, 29] }, { metric: 'daily_hrv', now: 50, before: 49, days: [30, 29] }],
     },
   ],
 ]

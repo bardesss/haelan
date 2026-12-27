@@ -143,7 +143,7 @@ describe('PersonQuery isolation', () => {
     live('alice', { asleep: 400, weight: 70_000, everyDays: 5, devices: ['alice-watch', 'alice-watch'] })
     const alone = reviewOf(alice)
     expect(nowOf(alice)).toEqual({
-      sleep_asleep_minutes: [400, 400, undefined], sleep_bedtime_variability: [21, 22, undefined],
+      sleep_asleep_minutes: [400, 400, undefined], sleep_bedtime_variability: [21.4, 21.6, undefined],
       steps: [4000, 4000, undefined], workouts_per_week: [1.4, 1.4, undefined], weight: [70_000, 70_000, undefined],
     })
 

@@ -23,7 +23,7 @@ export interface ReviewFigure {
   area: ReviewArea
   metric: string
   unit: string
-  /** To the figure's own precision, weight in whole grams, and a decimal more where a difference would print as 0 outside `same`. */
+  /** To the figure's own precision, weight in whole grams, and a decimal more where that would misstate the difference (`printed`). */
   now: number
   before: number
   /** The difference of the two as they are given here. */
@@ -197,7 +197,11 @@ function workoutDays(steps: readonly DailyPoint[], workouts: readonly { localDat
   return [...days.values()]
 }
 
-/** Rounded last: what counts as a change was decided on the exact values. */
+/**
+ * Rounded last: what counts as a change was decided on the exact values. Two values either side of a
+ * half print a whole unit apart however close they are, so where the printed difference is off by
+ * more than half of the real one, all three get a decimal more. A 0 under `same` misleads nobody.
+ */
 function printed(area: ReviewArea, c: MetricComparison, { unit, precision, days }: Format): ReviewFigure {
   const to = (decimals: number) => {
     const now = rounded(c.now! * days, decimals)
@@ -205,8 +209,10 @@ function printed(area: ReviewArea, c: MetricComparison, { unit, precision, days 
     return { now, before, delta: rounded(now - before, decimals) }
   }
   const own = to(precision)
+  const real = c.delta! * days
+  const misstated = Math.abs(own.delta - real) > Math.abs(real) / 2 && !(own.delta === 0 && c.outcome === 'same')
   return {
-    area, metric: c.metric, unit, ...(own.delta === 0 && c.outcome !== 'same' ? to(precision + 1) : own),
+    area, metric: c.metric, unit, ...(misstated ? to(precision + 1) : own),
     size: c.size === null ? null : rounded(c.size, 1),
     basis: c.basis, days: c.days,
     ...(c.estimatedDays.some((n) => n > 0) && { estimatedDays: c.estimatedDays }),

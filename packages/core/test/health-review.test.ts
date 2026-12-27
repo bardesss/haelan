@@ -156,10 +156,13 @@ describe('healthReview against the pages', () => {
       const now = pageFigures(range, anchor, today)
       const before = pageFigures(range, earlier, today)
       for (const f of figuresOf(result)) {
-        // A change under half a unit has a decimal more than the page.
-        const finer = Number.isInteger(now[f.metric]) && !Number.isInteger(f.now) && Math.abs(f.delta) < 1
-        const own = finer ? { now: Math.round(f.now), before: Math.round(f.before) } : { now: f.now, before: f.before }
-        expect({ metric: f.metric, ...own }, name).toEqual({ metric: f.metric, now: now[f.metric], before: before[f.metric] })
+        const page = { now: now[f.metric]!, before: before[f.metric]! }
+        // Where the page's rounding would misstate the difference, a decimal more of the same number.
+        const finer = Math.abs(page.now - page.before - f.delta) > 1e-9
+        const half = f.metric === 'weight' ? 0.5 : 0.5 / 10 ** (metricSpec(f.metric)?.precision ?? (f.metric === 'workouts_per_week' ? 1 : 0))
+        const own = finer && Math.abs(f.now - page.now) <= half + 1e-9 && Math.abs(f.before - page.before) <= half + 1e-9
+          ? page : { now: f.now, before: f.before }
+        expect({ metric: f.metric, ...own }, name).toEqual({ metric: f.metric, ...page })
         expect(Math.abs(f.now - f.before - f.delta), `${name} ${f.metric}`).toBeLessThan(1e-9)
       }
     }
@@ -229,14 +232,40 @@ describe('healthReview', () => {
     expect(slept!.size).toBe(Number(slept!.size!.toFixed(1)))
   })
 
-  it('a change too small for the precision of the page has a decimal more, in every list but same', () => {
-    seed('resting_heart_rate', step(55.3, 54.9, 0.2))
-    expect(review(...PERIOD).improved).toEqual([expect.objectContaining({ metric: 'resting_heart_rate', now: 54.9, before: 55.3, delta: -0.4 })])
-    test.db.delete(daily).run()
-    // As much of a difference, in days that swing far more.
-    seed('resting_heart_rate', (d) => (d < MAY ? 55.3 : 54.9) + (every(d, 2) ? 5 : -5))
-    const [same] = review(...PERIOD).same
-    expect(same).toMatchObject({ now: 55, before: 55, delta: 0 })
+  describe('a difference the precision of the page would misstate', () => {
+    /** Exactly these two means, on days that swing `swing` around them. */
+    const heartRate = (before: number, now: number, swing: number) => {
+      seed('resting_heart_rate', (d) => {
+        const day = Number(d.slice(8))
+        return (d < MAY ? before : now) + (day === 31 ? 0 : day % 2 === 0 ? swing : -swing)
+      })
+      return review(...PERIOD)
+    }
+
+    it('prints with a decimal more where it would print as 0 and is a change', () => {
+      expect(heartRate(55.3, 54.9, 0.2).improved).toMatchObject([{ now: 54.9, before: 55.3, delta: -0.4 }])
+    })
+
+    it('prints with a decimal more where it would print as much more than it is, also when that is the same', () => {
+      expect(heartRate(46.32, 46.6, 5).same).toMatchObject([{ now: 46.6, before: 46.3, delta: 0.3 }])
+    })
+
+    it('keeps the precision of the page where the printed difference is about right, or is 0 and the same', () => {
+      expect(heartRate(46.2, 47.26, 5).same).toMatchObject([{ now: 47, before: 46, delta: 1 }])
+      test.db.delete(daily).run()
+      expect(heartRate(46.1, 46.3, 5).same).toMatchObject([{ now: 46, before: 46, delta: 0 }])
+    })
+
+    it('goes by the week for a figure of a week', () => {
+      // 0.1 a day is 0.7 a week, which 100 and 101 say well enough.
+      const active = (before: number, now: number) => {
+        test.db.delete(daily).run()
+        seed('active_minutes_light', (d) => (d < MAY ? before : now) + (Number(d.slice(8)) === 31 ? 0 : Number(d.slice(8)) % 2 === 0 ? 5 : -5))
+        return figure(q().healthReview({ from: '2026-06-01', to: '2026-06-30', today: '2026-07-10' }), 'active_minutes_per_week')
+      }
+      expect(active(14.3, 14.4)).toMatchObject({ now: 101, before: 100, delta: 1 })
+      expect(active(14.34, 14.37)).toMatchObject({ now: 100.6, before: 100.4, delta: 0.2 })
+    })
   })
 
   it('a metric nobody measured is in no list, one measured in only one period is in notEnough', () => {
