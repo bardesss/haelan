@@ -306,6 +306,18 @@ describe('query_series, by week or month', () => {
     expect(out.summary).toMatchObject({ n: 170, min: 5000 })
   })
 
+  it('counts naps over the period, keeps a small mean from reading as none, and sends workouts to their own tool', () => {
+    for (let i = 0; i < 31; i += 1) {
+      seedDaily({ localDate: dateOf(i), metric: 'sleep_nap_count', agg: 'count', value: i % 3 === 0 ? 1 : 0 })
+      seedDaily({ localDate: dateOf(i), metric: 'floors', value: i % 3 === 0 ? 1 : 0 })
+    }
+    const january = (metric: string, agg: string) =>
+      (tool('query_series').run(q(), { metric, agg, from: '2026-01-01', to: '2026-01-31', by: 'month' }) as Answer).periods[0]!
+    expect(january('sleep_nap_count', 'count')).toMatchObject({ value: 11, days: 31 })
+    expect(january('floors', 'sum').value).toBe(0.35)
+    expect(() => january('workout_minutes', 'sum')).toThrow(/get_workouts/)
+  })
+
   it('answers the days as before without by, and with by day', () => {
     const asked = { ...year, to: '2026-01-03' }
     const plain = tool('query_series').run(q(), asked) as Answer
@@ -1443,8 +1455,7 @@ describe('food names', () => {
   })
 
   it('says in the description of sql_query how to count a day once', () => {
-    expect(tool('sql_query').description).toContain("source = 'merged'")
-    expect(tool('sql_query').description).toContain("'provider'")
+    expect(tool('sql_query').description).toContain("per day the 'merged' row, else 'provider'")
   })
 
   it('says in the description of sql_query that the name is left out', () => {

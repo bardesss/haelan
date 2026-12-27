@@ -287,6 +287,12 @@ export class PersonQuery {
     return readWorkoutTotals(this, input)
   }
 
+  /** The last day with a daily figure, or null without any. */
+  newestDay(): string | null {
+    return this.#db.select({ day: max(daily.localDate) }).from(daily)
+      .where(and(eq(daily.personId, this.#personId), isNotNull(daily.value))).get()?.day ?? null
+  }
+
   /**
    * The metrics `series` has an answer for without a source, each with its first and last day and how
    * many days it has. A day counts once, however many aggregates or readers it has a row from.

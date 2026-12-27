@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { BY_ARGS, LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { recoveryIndexSeries, bandOf } from '@haelan/core/recovery-index'
 import type { RecoveryIndex } from '@haelan/core/recovery-index'
-import { bucketMeans, ConfigError, readRecoveryInput } from '@haelan/core'
+import { bucketMeans, ConfigError, markOpen, readRecoveryInput } from '@haelan/core'
 import type { Tool } from '../contract.ts'
 import { defineTool, PERIOD_POINT } from '../contract.ts'
 
@@ -90,8 +90,8 @@ export const recoveryIndexTool = defineTool({
     + 'inputs), not a low score. `inputs[].points` need not add up to `score` less 50. `degraded` '
     + 'inputs were absent or could not be judged; `reducedWeight` ones were there on less evidence. '
     + `Over ${MAX_DAYS_BY_DEFAULT} days it answers \`by\` week (from Monday) unless told otherwise: \`periods\`, each `
-    + 'the mean score, null under 70% of days scored. `partial: true` is not a whole week or month; '
-    + 'give `today` when the range runs to it. `hrvFilled.filled` counts HRV readings that were an '
+    + 'the mean score, null under 70% of days scored. `partial: true` is not a whole week or month, '
+    + 'or may still be running. `hrvFilled.filled` counts HRV readings that were an '
     + 'intraday average, not measured: say so when not zero. Report it as association, never as '
     + 'advice, risk or a clinical claim.',
   notes:
@@ -133,7 +133,7 @@ export const recoveryIndexTool = defineTool({
       return { by, days: [...byDate.entries()].map(([localDate, index]) => dayOf(localDate, index)), periods: [], hrvFilled }
     }
     const scores = new Map([...byDate].flatMap(([date, index]) => (index.enough ? [[date, index.score] as const] : [])))
-    const periods = bucketMeans(scores, span, by)
+    const periods = markOpen(q, bucketMeans(scores, span, by), today)
       .map((p) => ({ ...p, value: p.value === null ? null : Math.round(p.value) }))
     return { by, days: [], periods, hrvFilled }
   },

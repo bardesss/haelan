@@ -117,6 +117,37 @@ describe('seriesBy against the pages', () => {
     }
   })
 
+  it('leaves out today for the highest heart rate and VO2 max, as the Activity page does', () => {
+    const sunday = '2026-09-20'
+    seed('heart_rate', 'max', (d) => (d === sunday ? 100 : 170), { to: sunday })
+    seed('daily_vo2_max', 'last', (d) => ({ '2026-09-15': 41, [sunday]: 45 })[d] ?? null)
+    const week = { from: '2026-09-14', to: sunday, by: 'week', today: sunday } as const
+    const page = q().activityPeriod({ range: 'week', anchor: sunday, today: sunday })
+    const [highest] = q().seriesBy({ metric: 'heart_rate', agg: 'max', ...week })
+    expect(highest).toMatchObject({ value: 170, partial: true, days: 6, of: 6 })
+    expect(highest!.value).toBe(page.maxHeartRate!.value)
+    expect(q().seriesBy({ metric: 'daily_vo2_max', agg: 'last', ...week })[0]).toMatchObject({ value: 41, partial: true })
+    expect(page.vo2max!.latest).toBe(41)
+  })
+
+  it('marks a period that reaches the newest day with data when it is not told today', () => {
+    seed('steps', 'sum', () => 8000)
+    const months = q().seriesBy({ metric: 'steps', agg: 'sum', from: '2026-08-01', to: '2026-09-30', by: 'month' })
+    expect(months.map((m) => m.partial)).toEqual([false, true])
+    expect(q().workoutTotals({ from: '2026-08-01', to: '2026-09-30', by: 'month' }).map((m) => m.partial)).toEqual([false, true])
+  })
+
+  it('counts naps over the period and gives glucose its last reading, as the Sleep and Health pages do', () => {
+    seed('sleep_asleep_minutes', 'sum', () => 400)
+    seed('sleep_nap_count', 'count', (d) => (dayOf(d) % 3 === 0 ? 1 : 0))
+    seed('blood_glucose', 'last', (d) => ({ '2026-08-04': 90, '2026-08-20': 110 })[d] ?? null)
+    const naps = q().sleepPeriod({ range: 'month', anchor: '2026-08-15', today: TODAY, sleepTargetMinutes: 480, sleepUseBaseline: true })
+      .more.find((f) => f.metric === 'sleep_nap_count')!
+    expect(q().seriesBy({ metric: 'sleep_nap_count', agg: 'count', ...AUGUST })[0]!.value).toBe(naps.total)
+    const glucose = q().healthPeriod({ range: 'month', anchor: '2026-08-15', today: TODAY }).other[0]!
+    expect(q().seriesBy({ metric: 'blood_glucose', agg: 'last', ...AUGUST })[0]).toMatchObject({ value: glucose.latest.value, days: glucose.days })
+  })
+
   it('counts a night of today, which is over', () => {
     seed('sleep_asleep_minutes', 'sum', () => 400)
     const [point] = q().seriesBy({ metric: 'sleep_asleep_minutes', agg: 'sum', from: '2026-09-21', to: '2026-09-27', by: 'week', today: TODAY })

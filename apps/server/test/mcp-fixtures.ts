@@ -102,7 +102,7 @@ export const EXTRA_INPUTS: [tool: string, input: Record<string, unknown>, answer
   [
     'get_workouts',
     { kind: 'exercise', from: '2026-08-01', to: '2026-08-31', by: 'month' },
-    { total: 1, workouts: [], periods: [{ partial: false, types: [{ type: null, count: 1, seconds: 3600, distanceMeters: null }] }] },
+    { total: 1, workouts: [], periods: [{ partial: true, types: [{ type: null, count: 1, seconds: 3600, distanceMeters: null }] }] },
   ],
 ]
 

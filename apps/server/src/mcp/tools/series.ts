@@ -3,7 +3,7 @@ import { AGAINST_ARGS, againstOf, BY_ARGS, LOCAL_DATE, requireToolRange } from '
 import { metricSpec, roundMetricValue } from '@haelan/core/metrics'
 import type { MetricSpec } from '@haelan/core/metrics'
 import {
-  BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, ZONE_FORMULA_BASIS,
+  ConfigError, BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, ZONE_FORMULA_BASIS,
 } from '@haelan/core'
 import type { DailyPoint } from '@haelan/core'
 import type { Tool } from '../contract.ts'
@@ -88,6 +88,11 @@ function formulaCountOf(points: readonly DailyPoint[]): { formula: number, of: n
   return { formula: points.filter((point) => point.basis === ZONE_FORMULA_BASIS).length, of: points.length }
 }
 
+/** As the pages round it, but two digits for a small mean of whole numbers: 0.4 floors a day is not none. */
+function roundMean(metric: string, value: number): number {
+  return metricSpec(metric)?.precision === 0 && Math.abs(value) < 10 ? Number(value.toPrecision(2)) : roundMetricValue(metric, value)
+}
+
 export const querySeries = defineTool({
   name: 'query_series',
   title: 'One metric over time',
@@ -95,10 +100,12 @@ export const querySeries = defineTool({
     'A daily metric over a date range, oldest first. A long range is downsampled to a few hundred '
     + 'points and `reduction` says so, so read `summary` for the true extremes. Report findings with '
     + 'their coverage. For months or years ask `by` week (from Monday) or month: `periods` then '
-    + 'replaces `points`, each a mean per day, or the last reading for VO2 max and the last value of '
-    + 'the smoothed line for weight and body composition. '
+    + 'replaces `points`, each the mean of its days\' values (of daily highs for `max`); the last of '
+    + 'the smoothed line for weight and body composition; the last reading of what is measured now and '
+    + 'then, such as VO2 max; the number of naps. '
     + PERIOD_SENTENCE
-    + READING_SENTENCE,
+    + READING_SENTENCE
+    + ' In a period `filledDays` and `formulaDays` count them.',
   notes:
     'Each period is the figure the app\'s own page gives for that week or month. A mean counts only '
     + 'the days that page counts: not a barely observed day, nor a day whose food looks partly '
@@ -127,8 +134,10 @@ export const querySeries = defineTool({
     requireToolRange(args.from, args.to)
     const { metric, agg, from, source, today } = args
     if (args.by === 'week' || args.by === 'month') {
+      // A day without a workout has no row, so a mean over the days would read as missing data.
+      if (metric.startsWith('workout_')) throw new ConfigError(`'${metric}' has figures on training days only. For workouts per week or month use get_workouts with by.`)
       const periods = q.seriesBy({ metric, agg, from, to: args.to, by: args.by, source, today })
-        .map((p) => ({ ...p, value: p.value === null ? null : roundMetricValue(metric, p.value) }))
+        .map((p) => ({ ...p, value: p.value === null ? null : roundMean(metric, p.value) }))
       // Up to the last day the periods hold, so a day still running is not its lowest value.
       const to = periods.at(-1)?.to
       const days = to === undefined ? [] : q.series({ metric, agg, from, to, source }).points

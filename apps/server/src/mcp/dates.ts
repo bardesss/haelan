@@ -57,7 +57,7 @@ export function requireToolRange(from: string, to: string): void {
 /** Points per day, or per calendar week or month, for each tool that answers over time. */
 export const BY_ARGS = {
   by: z.enum(['day', 'week', 'month']).optional(),
-  today: LOCAL_DATE.optional().describe('Today, for `by`: later days do not count.'),
+  today: LOCAL_DATE.optional().describe('Give it with `by` if the range reaches today.'),
 }
 
 /** The period to compare with, for each tool that sets one period against an earlier one. */

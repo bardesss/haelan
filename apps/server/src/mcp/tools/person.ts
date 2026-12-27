@@ -67,9 +67,9 @@ export const listMetrics = defineTool({
   title: 'Metrics',
   description:
     'The metrics this person has daily figures for, each with its aggregates, unit, first and last '
-    + 'day and number of days. Use it before query_series rather than guessing a name.',
+    + 'day and number of days. Use it before query_series rather than guessing a name. `all` adds those without data.',
   inputSchema: {
-    all: z.boolean().optional().describe('Also the metrics without data, with null dates and days.'),
+    all: z.boolean().optional(),
   },
   outputSchema: {
     metrics: z.array(z.object({

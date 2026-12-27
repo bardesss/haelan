@@ -62,7 +62,12 @@ export function bucketMeans(values: ReadonlyMap<string, number>, span: DateSpan,
 
 /** Read off a scale now and then, so a period stands at its smoothed line and not at a mean of days. */
 const BODY_METRICS: ReadonlySet<string> = new Set(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
-const LATEST_METRICS: ReadonlySet<string> = new Set(VO2_METRICS)
+/** Read now and then, so a period stands at its last reading: the pages' rule for all but the last two, which no page shows. */
+const LATEST_METRICS: ReadonlySet<string> = new Set([...VO2_METRICS, 'blood_glucose', 'core_body_temperature', 'height', 'ecg_heart_rate'])
+/** Naps are counted over the period, as on the Sleep page: a mean of a few a month would read as none. */
+const COUNTED_METRICS: ReadonlySet<string> = new Set(['sleep_nap_count'])
+/** Gathered through the day though they do not add up, or read by the Activity page, which stops at yesterday. */
+const RUNS_THROUGH_DAY: ReadonlySet<string> = new Set(['heart_rate', 'hrv', 'spo2', ...VO2_METRICS])
 const NUTRIENT_METRICS: ReadonlySet<string> = new Set(['nutrition', ...NUTRIENTS.map(({ metric }) => metric)])
 
 /** The last value in each week or month, for what is measured too seldom for a mean. */
@@ -92,11 +97,22 @@ function foodValuesOf(q: PersonQuery, metric: string, span: DateSpan, source?: s
   return macro === -1 ? counted(metric) : macroValues(MACRO_METRICS.map(counted))[macro]!
 }
 
+/**
+ * Without the person's own day nothing says which period is still running, so one that reaches the
+ * newest day they have data for is marked as not whole.
+ */
+export function markOpen<T extends BucketSpan>(q: PersonQuery, buckets: T[], today: string | undefined): T[] {
+  const newest = today === undefined ? q.newestDay() : null
+  return newest === null ? buckets : buckets.map((bucket) => ({ ...bucket, partial: bucket.partial || bucket.to >= newest }))
+}
+
 /** The caller has checked the metric, its aggregate, the dates and the source. */
-export function readSeriesBy(q: PersonQuery, o: SeriesByInput): BucketPoint[] {
+export const readSeriesBy = (q: PersonQuery, o: SeriesByInput): BucketPoint[] => markOpen(q, seriesBuckets(q, o), o.today)
+
+function seriesBuckets(q: PersonQuery, o: SeriesByInput): BucketPoint[] {
   const { metric, agg, by, source, today } = o
   const end = today === undefined ? o.to : minDate(o.to, today)
-  const span = { from: o.from, to: end === today && runsThroughDay(metric) ? shiftLocalDate(end, -1) : end }
+  const span = { from: o.from, to: end === today && (runsThroughDay(metric) || RUNS_THROUGH_DAY.has(metric)) ? shiftLocalDate(end, -1) : end }
   if (span.to < span.from) return []
 
   if (BODY_METRICS.has(metric)) {
@@ -114,7 +130,8 @@ export function readSeriesBy(q: PersonQuery, o: SeriesByInput): BucketPoint[] {
     const own = points.filter((p) => p.localDate >= bucket.from && p.localDate <= bucket.to)
     const filledDays = own.filter((p) => p.filled).length
     const formulaDays = own.filter((p) => p.basis === ZONE_FORMULA_BASIS).length
-    return { ...bucket, ...(filledDays > 0 && { filledDays }), ...(formulaDays > 0 && { formulaDays }) }
+    const value = bucket.value !== null && COUNTED_METRICS.has(metric) ? own.reduce((sum, p) => sum + p.value, 0) : bucket.value
+    return { ...bucket, value, ...(filledDays > 0 && { filledDays }), ...(formulaDays > 0 && { formulaDays }) }
   })
 }
 
@@ -126,7 +143,7 @@ export function readWorkoutTotals(q: PersonQuery, o: WorkoutTotalsInput): Workou
   const { from, by, source, type, today } = o
   const to = today === undefined ? o.to : minDate(o.to, today)
   const rows = q.sessions({ kind: 'exercise', from, to, sourceId: source, type }).map(workoutListRow)
-  return bucketsIn({ from, to }, by).map((bucket) => ({
+  return markOpen(q, bucketsIn({ from, to }, by), today).map((bucket) => ({
     ...bucket,
     partial: bucket.partial || bucket.to === today,
     types: typeTotals(rows.filter((row) => row.localDate >= bucket.from && row.localDate <= bucket.to)),
