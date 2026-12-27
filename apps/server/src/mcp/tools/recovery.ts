@@ -81,14 +81,15 @@ export const recoveryIndexTool = defineTool({
   description:
     'The recovery index per day over a date range, oldest first: HRV, resting heart rate, '
     + 'respiratory rate and the past week\'s sleep, each against this person\'s own 60-day baseline. '
-    + 'The app\'s Recovery page narrowed to one source can disagree. `band` is distance from this '
-    + 'person\'s own normal, never a readiness verdict. `enough: false` means the day could not be '
-    + 'scored (`missing` names the inputs absent or too thin), not a low score. `inputs[].points` '
-    + 'need not add up to the distance between `score` and 50, so never call them a total. '
-    + '`degraded` inputs were absent; `reducedWeight` ones were there on less evidence. '
-    + '`hrvFilled.filled` counts HRV readings behind the scores that were an intraday average, not '
-    + 'measured: say so when not zero. Report it as association, never as advice, risk or a clinical '
-    + 'claim.',
+    + 'The app\'s Recovery page narrowed to one source can disagree. `score` runs from 0 to 100, with '
+    + '50 at this person\'s own baseline. It is not a grade: read it with `band`, which is distance '
+    + 'from their own normal, never a readiness verdict. `enough: false` means the day could not be '
+    + 'scored (`missing` names the inputs absent, too thin, or without spread to judge against), not '
+    + 'a low score. `inputs[].points` need not add up to the distance between `score` and 50, so '
+    + 'never call them a total. `degraded` inputs were absent; `reducedWeight` ones were there on '
+    + 'less evidence. `hrvFilled.filled` counts HRV readings behind the scores that were an intraday '
+    + 'average, not measured: say so when not zero. Report it as association, never as advice, risk '
+    + 'or a clinical claim.',
   notes:
     'The number is the one the app\'s Recovery page shows when it is left on its default, '
     + 'all-sources view: a page narrowed to one source computes over that source alone. Sleep is the '

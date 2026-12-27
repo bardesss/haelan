@@ -56,10 +56,10 @@ export const getSleep = defineTool({
   description:
     'Sleep nights in a date range, one entry per night per source, with stage segments and any '
     + 'separate naps. A night that crosses midnight is filed under the morning it ends on, so ask '
-    + 'for the date the person woke up: the date it began on answers empty, which does not mean they '
-    + 'did not sleep. Read clock times at `startOffsetMinutes`, and from `offsetChangeAtMs` on at '
-    + '`endOffsetMinutes`. If the offsets differ and it is null, the moment of the change is not '
-    + 'known.',
+    + 'for the date the person woke up: the date it began on gives the night before it, or nothing, '
+    + 'which does not mean they did not sleep. Read clock times at `startOffsetMinutes`, and from '
+    + '`offsetChangeAtMs` on at `endOffsetMinutes`. If the offsets differ and it is null, the moment '
+    + 'of the change is not known.',
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
