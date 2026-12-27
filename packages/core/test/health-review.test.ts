@@ -256,6 +256,16 @@ describe('healthReview', () => {
       expect(heartRate(46.1, 46.3, 5).same).toMatchObject([{ now: 46, before: 46, delta: 0 }])
     })
 
+    it('prints with as many decimals as it takes, where one more still misstates it', () => {
+      expect(heartRate(46.449, 46.551, 5).same).toMatchObject([{ now: 46.55, before: 46.45, delta: 0.1 }])
+      test.db.delete(daily).run()
+      expect(heartRate(55.32, 55.28, 0.02).improved).toMatchObject([{ now: 55.28, before: 55.32, delta: -0.04 }])
+    })
+
+    it('stops at three decimals more', () => {
+      expect(heartRate(55.00004, 55, 0.00002).improved).toMatchObject([{ now: 55, before: 55, delta: 0 }])
+    })
+
     it('goes by the week for a figure of a week', () => {
       // 0.1 a day is 0.7 a week, which 100 and 101 say well enough.
       const active = (before: number, now: number) => {
@@ -393,6 +403,20 @@ describe('healthReview', () => {
       // Today's is not one of them yet.
       seedWorkout(TODAY)
       expect(refusals()[0]!.workouts).toEqual(workouts)
+    })
+
+    it('without a count for a period in which nothing at all was recorded', () => {
+      seed('steps', () => 8_000, { from: '2026-06-18' })
+      runsOn((d) => d >= '2026-06-18' && every(d, 2))
+      const june = datesIn({ from: '2026-06-18', to: '2026-06-29' }).filter((d) => every(d, 2)).length
+      expect(refusals().at(-1)).toMatchObject({ metric: 'workouts_per_week', workouts: [june, null] })
+    })
+
+    it('without a count for a period of today alone, also with a workout today', () => {
+      seed('steps', () => 8_000)
+      seedWorkout('2026-06-29')
+      seedWorkout(TODAY)
+      expect(gap(review(TODAY, TODAY), 'workouts_per_week')).toMatchObject({ workouts: [null, 1] })
     })
 
     it('with steps on half of the days', () => {

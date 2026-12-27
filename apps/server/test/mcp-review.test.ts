@@ -82,6 +82,9 @@ describe('health_review', () => {
     }
     const { notEnough } = z.strictObject(tool().outputSchema).parse(review()) as unknown as HealthReview
     expect(notEnough.map(({ metric, workouts }) => [metric, workouts])).toEqual([['steps', undefined], ['workouts_per_week', [2, 1]]])
+    // Nothing was recorded before the first day of steps, which is not the same as no workouts.
+    const early = z.strictObject(tool().outputSchema).parse(review({ againstFrom: '2024-01-01', againstTo: '2024-01-31' })) as unknown as HealthReview
+    expect(early.notEnough.find((f) => f.metric === 'workouts_per_week')!.workouts).toEqual([2, null])
   })
 
   it('answers what core answers, as its full schema says, down to the last field', () => {
