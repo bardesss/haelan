@@ -6,6 +6,7 @@ import com.haelan.android.SyncEngine
 import com.haelan.android.SyncTypes
 import com.haelan.android.TestInstance
 import com.haelan.android.sync.PermissionState
+import com.haelan.android.sync.allowedNow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject

@@ -89,7 +89,7 @@ class StartModel(app: Application) : AndroidViewModel(app) {
         // still new the next time.
         val newHere = !WebData.isOf(before, result.personId)
         val phone = if (newHere) usesPhone(server, result.cookie) else null
-        val next = stepAfterSignIn(newHere, phone, if (newHere && phone != false) allowedNow { PermissionState(app).granted() } else null)
+        val next = stepAfterSignIn(newHere, phone, if (newHere && phone != false) PermissionState(app).granted() else null)
         if (WebData.changesHands(before, server, result.personId)) {
             // The stored pages, and what the website's pages left, were somebody else's. They go
             // before the session is saved, so nothing of it is ever drawn for this person.
