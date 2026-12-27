@@ -127,7 +127,7 @@ class DashboardTest : ReadTexts() {
         val screen = instrumentation.targetContext.resources.displayMetrics
         val (left, right) = screen.widthPixels / 5 to screen.widthPixels * 4 / 5
         val y = screen.heightPixels / 2
-        shell(if (toEarlier) "input swipe $left $y $right $y 200" else "input swipe $right $y $left $y 200")
+        if (toEarlier) swipe(left to y, right to y, 200) else swipe(right to y, left to y, 200)
     }
 
     @Test
