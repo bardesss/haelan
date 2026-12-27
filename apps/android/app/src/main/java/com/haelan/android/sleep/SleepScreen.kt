@@ -115,9 +115,8 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
     // opened by its date stays that day, also when it only looked like today.
     var chosen by rememberSaveable { mutableStateOf(opened?.anchor) }
     val anchor = chosen ?: today
-    fun show(day: String) {
-        chosen = day.takeIf { it < today }
-    }
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val show: (String) -> Unit = { day -> chosen = day.takeIf { it < today } }
 
     // What the words may call today: nothing while the app's own today is of a stored copy that is over by now.
     val named = today.takeIf { context.current }
@@ -132,18 +131,19 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
         actions = { context.DayPicker(anchor, today, onPick = { chosen = picked(it, today, context.current) }) },
         above = { SpanPicker(SPANS, words.spanNight, span, { span = it }) },
     ) {
-        WindowPager(anchor, today, span, ::show) { end ->
+        WindowPager(anchor, today, span, show) { end ->
             val key = sleepKey(span, end)
             val refresh = context.refresh(key)
-            fun chart(metric: String) = chartSpan(span).let { context.nav(AppRoute.Chart(sleepKey(it, end), metric, it)) }
-            fun website() = context.nav(
-                AppRoute.Web(webPathOf(AppRoute.Day(AppTab.SLEEP, span, if (span == Span.DAY) end else picked(end, today, context.current))), title),
-            )
+            val chart: (String) -> Unit = { metric -> chartSpan(span).let { context.nav(AppRoute.Chart(sleepKey(it, end), metric, it)) } }
+            val website = {
+                val day = if (span == Span.DAY) end else picked(end, today, context.current)
+                context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.SLEEP, span, day)), title))
+            }
             if (span == Span.DAY) {
                 context.Figures(key, NightPage::parse, tooOld) { state ->
                     PageBody(state, refresh, context.zone, nothing = words.noNight) {
-                        state.value?.let { Night(it, named, words, ::chart) }
-                        AllFigures(::website)
+                        state.value?.let { Night(it, named, words, chart) }
+                        AllFigures(website)
                     }
                 }
             } else {
@@ -151,8 +151,8 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
                     val state = answer.withoutOldNothing(over = end == today && !context.current) { it.asleep.value == null }
                     PageBody(state, refresh, context.zone, nothing = words.noNights) {
                         val period = state.value ?: return@PageBody
-                        if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, named, words, ::chart)
-                        AllFigures(::website)
+                        if (period.asleep.value == null) Sentence(words.noNights) else Nights(period, span, named, words, chart)
+                        AllFigures(website)
                     }
                 }
             }

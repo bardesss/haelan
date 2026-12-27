@@ -341,6 +341,10 @@ class LogbookTest : ReadTexts() {
         await("the new day") { true.takeIf { control("Sunday, September 6")?.isSelected == true } }
         press("Great")
         await("the save") { server.sent.firstOrNull { it == "mood $TODAY 5" } }
+        // The day that was today is now one to swipe back to.
+        swipe(toEarlier = true)
+        await("the day before") { true.takeIf { control("Saturday, September 5")?.isSelected == true } }
+        await("its question") { find("How did you feel?") }
     }
 
     /** The page with the weeks as they were stored a day ago, which the server does not give again. */

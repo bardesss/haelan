@@ -113,11 +113,14 @@ private fun Records(
     today: String,
     context: PageContext,
 ) {
-    fun open(record: PersonalRecord) = context.nav(
-        if (record.sessionId != null) AppRoute.Workout(record.sessionId)
-        // The app's page of a day's activity. It has no floors or total calories, and no other page of a day has.
-        else AppRoute.Day(AppTab.ACTIVITY, Span.DAY, record.date.takeUnless(context::isToday)),
-    )
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val open: (PersonalRecord) -> Unit = { record ->
+        context.nav(
+            if (record.sessionId != null) AppRoute.Workout(record.sessionId)
+            // The app's page of a day's activity. It has no floors or total calories, and no other page of a day has.
+            else AppRoute.Day(AppTab.ACTIVITY, Span.DAY, record.date.takeUnless(context::isToday)),
+        )
+    }
     if (newest != null) {
         Tile(
             words.newestLabel(newest, today.takeIf { context.current }), words.value(newest), detail = words.title(newest), large = true,
@@ -131,7 +134,7 @@ private fun Records(
     if (group.rows.isNotEmpty()) FigureRows {
         group.rows.forEach { record -> RecordRow(record, words) { open(record) } }
     }
-    if (group.fastest.isNotEmpty()) Fastest(group.fastest, words, ::open)
+    if (group.fastest.isNotEmpty()) Fastest(group.fastest, words, open)
     val title = stringResource(R.string.more_records)
     // The website has a card for each sport, and its best days at the top.
     val path = webPathOf(AppRoute.Records) + group.sport?.let { "#$it" }.orEmpty()

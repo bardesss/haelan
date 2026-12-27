@@ -119,8 +119,9 @@ private fun Logbook(
     val day = chosen?.takeIf { it < today } ?: today
     // What the words may call today: nothing while the newest copy is of a day that is over by now.
     val current = if (weeks.value?.today == today) stillToday(weeks.fetchedAtMs, System.currentTimeMillis(), context.zone) else context.current
-    fun show(to: String) = choose(to.takeIf { it < today })
-    fun pick(to: String) = choose(picked(to, today, current))
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val show: (String) -> Unit = { to -> choose(to.takeIf { it < today }) }
+    val pick: (String) -> Unit = { to -> choose(picked(to, today, current)) }
 
     // Read again whenever the app comes back, and saved whenever it goes.
     LifecycleResumeEffect(log, day, today) {
@@ -136,10 +137,10 @@ private fun Logbook(
         onBack = context.back,
         onLog = null,
         Modifier.statusBarsPadding().imePadding(),
-        actions = { context.DayPicker(day, today, ::pick, current) },
-        above = { DayStrip(day, today, context.locale, ::pick) },
+        actions = { context.DayPicker(day, today, pick, current) },
+        above = { DayStrip(day, today, context.locale, pick) },
     ) {
-        WindowPager(day, today, Span.DAY, ::show) { at ->
+        WindowPager(day, today, Span.DAY, show) { at ->
             context.Figures(dayLogKey(at), GlanceParser::parseDayLog, tooOld, older = false) { stored ->
                 // The day in front can be changed; one that is still being swiped in is only looked at.
                 val live = shown?.takeIf { it.day == at }

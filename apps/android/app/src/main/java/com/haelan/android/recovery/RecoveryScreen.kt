@@ -113,9 +113,8 @@ private fun Recovery(
     // Compared only here: today can turn out to be later than it was when the day was chosen.
     val past = chosen?.takeIf { it < today }
     val anchor = past ?: today
-    fun show(day: String) {
-        chosen = day.takeIf { it < today }
-    }
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val show: (String) -> Unit = { day -> chosen = day.takeIf { it < today } }
 
     // What the words may call today: nothing while the newest copy is of a day that is over by now.
     val current = if (now.value?.localDate == today) stillToday(now.fetchedAtMs, System.currentTimeMillis(), context.zone) else context.current
@@ -131,18 +130,18 @@ private fun Recovery(
         actions = { context.DayPicker(anchor, today, onPick = { chosen = picked(it, today, current) }, current) },
         above = { SpanPicker(SPANS, words.spanDay, span, { span = it }) },
     ) {
-        WindowPager(anchor, today, span, ::show) { end ->
+        WindowPager(anchor, today, span, show) { end ->
             val key = recoveryKey(span, end)
-            fun chart(metric: String) = context.nav(AppRoute.Chart(key, metric, chartSpan(span)))
-            fun website() = context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, picked(end, today, current))), title))
+            val chart: (String) -> Unit = { metric -> context.nav(AppRoute.Chart(key, metric, chartSpan(span))) }
+            val website = { context.nav(AppRoute.Web(webPathOf(AppRoute.Day(AppTab.RECOVERY, span, picked(end, today, current))), title)) }
             // One day stands beside the score of the other answer, so it may never be of an earlier day.
             context.Figures(key, RecoveryPeriod::parse, tooOld, older = span != Span.DAY) { period ->
                 if (span == Span.DAY) {
                     val draw: @Composable (PageKey, PageState<RecoveryDay>) -> Unit = { dayKey, day ->
                         val state = oneDay(end, period, day)
                         PageBody(state, context.refresh(key, dayKey), context.zone) {
-                            state.value?.let { OneDay(it, end, named, words, ::chart) }
-                            AllFigures(::website)
+                            state.value?.let { OneDay(it, end, named, words, chart) }
+                            AllFigures(website)
                         }
                     }
                     val pastKey = PageKey("glance?day=$end")
@@ -151,9 +150,9 @@ private fun Recovery(
                 } else {
                     PageBody(period, context.refresh(key), context.zone) {
                         period.value?.let { value ->
-                            Period(value, span, named, words, ::chart) { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) }
+                            Period(value, span, named, words, chart) { context.nav(AppRoute.Day(AppTab.RECOVERY, Span.DAY, it)) }
                         }
-                        AllFigures(::website)
+                        AllFigures(website)
                     }
                 }
             }
