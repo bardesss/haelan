@@ -95,6 +95,21 @@ describe('seedArchive', () => {
     expect(bodies(1)).not.toEqual(bodies(2))
   })
 
+  // A daily random walk with a slow downward trend reached 0 bpm in a long enough demo.
+  it('keeps the resting heart rate possible over a long span', () => {
+    const bpm: number[] = []
+    const archive = {
+      put: ({ dataType, body }: { dataType: string, body: string }) => {
+        if (dataType !== 'daily-resting-heart-rate') return
+        for (const point of JSON.parse(body).dataPoints) bpm.push(Number(point.dailyRestingHeartRate.beatsPerMinute))
+      },
+    }
+    seedArchive({ archive: archive as unknown as RawArchive, personId: 'p1', days: 800, endMs: END })
+    expect(bpm.length).toBe(800)
+    expect(Math.min(...bpm)).toBeGreaterThanOrEqual(50)
+    expect(Math.max(...bpm)).toBeLessThanOrEqual(75)
+  }, 30_000)
+
   it('covers every derived table once the app rebuilds from it', () => {
     // Named here rather than in the rehearsal because it is the generator's promise, not the
     // migration's: a seed that produced no sleep would let the rehearsal pass while proving
