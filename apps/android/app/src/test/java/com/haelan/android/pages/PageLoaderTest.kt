@@ -489,7 +489,7 @@ class PageLoaderTest {
         queue.runFirst()
 
         assertNull("not before it is known that there is no connection", checkNotNull(whileAsking).value)
-        assertEquals(PageState("yesterday", 100L, reachable = false, loading = false, problem = null), page.value)
+        assertEquals(PageState("yesterday", 100L, reachable = false, loading = false, problem = null, older = true), page.value)
         assertNull("it is not today's page", store.load(owner, weight))
     }
 

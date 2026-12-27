@@ -1,10 +1,6 @@
 package com.haelan.android.activity
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,18 +10,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -40,33 +30,33 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.Figures
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceParser
 import com.haelan.android.glance.WorkoutSession
-import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
-import com.haelan.android.glance.ui.glanceLocale
 import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
 import com.haelan.android.pages.PeriodFigure
+import com.haelan.android.pages.orNothing
+import com.haelan.android.pages.part
 import com.haelan.android.ui.AllFigures
+import com.haelan.android.ui.Arrow
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.CHART_STRING_IDS
 import com.haelan.android.ui.ChartDates
 import com.haelan.android.ui.ChartScreen
-import com.haelan.android.ui.DayPicker
+import com.haelan.android.ui.DaysPage
 import com.haelan.android.ui.FigureRow
 import com.haelan.android.ui.FigureRows
 import com.haelan.android.ui.PageBody
-import com.haelan.android.ui.PageFrame
 import com.haelan.android.ui.PartCard
-import com.haelan.android.ui.SpanPicker
 import com.haelan.android.ui.Tile
 import com.haelan.android.ui.Tiles
-import com.haelan.android.ui.WindowPager
+import com.haelan.android.ui.ValueRow
 import com.haelan.android.ui.ZoneBar
 import com.haelan.android.ui.ZonePart
 import com.haelan.android.ui.chart
@@ -74,70 +64,20 @@ import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
 import com.haelan.android.ui.points
+import com.haelan.android.ui.rememberPartText
+import com.haelan.android.ui.rememberStrings
 import com.haelan.android.ui.week
-import kotlinx.coroutines.launch
-
-private val SPANS = listOf(Span.DAY, Span.DAYS_7, Span.DAYS_30, Span.MONTHS_12)
 
 /** The kinds of activity a period names; the website has the rest. */
 private const val MOST_SPORTS = 4
 
-/** From this letter size on, an activity's distance stands under its name. */
-private const val VALUE_UNDER_FROM = 1.3f
-
 /** The Activity tab: the steps, activities and zones of a day, or of 7 days, 30 days or 12 months. */
 @Composable
 fun ActivityScreen(route: AppRoute, context: PageContext) {
-    var span by rememberSaveable { mutableStateOf((route as? AppRoute.Day)?.span?.takeIf { it in SPANS } ?: Span.DAY) }
-    // The last day of what is on screen; null while that is today, so the page goes along past midnight.
-    var anchor by rememberSaveable { mutableStateOf((route as? AppRoute.Day)?.anchor) }
-    var old by remember { mutableStateOf(false) }
-    // The website's page brings its own title, so it takes the place of this page as a whole.
-    if (old) return context.website()
-    val tooOld = @Composable { LaunchedEffect(Unit) { old = true } }
-
-    // The dashboard names today. Until it has, this page asks for the same answer itself.
-    var named by remember { mutableStateOf<String?>(null) }
-    val today = context.today ?: named
-    fun show(day: String) {
-        anchor = day.takeIf { it != today }
+    context.DaysPage(stringResource(R.string.frame_tab_activity), Span.DAY, onBack = null, opened = route as? AppRoute.Day) { shown ->
+        if (shown.span == Span.DAY) context.Day(shown.end.takeIf { it != shown.today }, shown.tooOld)
+        else context.Period(shown.span, shown.end, shown.tooOld, shown.openDay)
     }
-    PageFrame(
-        title = stringResource(R.string.frame_tab_activity),
-        tab = true,
-        onBack = null,
-        onLog = if (context.logAllowed) ({ context.log((anchor ?: today.takeUnless { context.current }).takeIf { span == Span.DAY }) }) else null,
-        modifier = Modifier.statusBarsPadding(),
-        actions = {
-            if (today != null) context.DayPicker(anchor ?: today, today, ::show)
-        },
-        above = { SpanPicker(SPANS, stringResource(R.string.glance_day_nav_label), span, { span = it }) },
-    ) {
-        if (today == null) {
-            context.Figures(PageKey.GLANCE, GlanceParser::parse, tooOld) { state ->
-                LaunchedEffect(state.value) { named = state.value?.today }
-                PageBody(state, context.refresh(PageKey.GLANCE), context.zone) {}
-            }
-        } else {
-            WindowPager(anchor ?: today, today, span, ::show) { end ->
-                if (span == Span.DAY) {
-                    context.Day(end.takeIf { it != today }, tooOld)
-                } else {
-                    context.Period(span, end, tooOld) { day ->
-                        span = Span.DAY
-                        show(day)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Asks for [pages] again. */
-@Composable
-private fun PageContext.refresh(vararg pages: PageKey): () -> Unit {
-    val scope = rememberCoroutineScope()
-    return { pages.forEach { scope.launch { loader.refresh(it) } } }
 }
 
 private fun periodKey(span: Span, end: String) = PageKey("$PERIOD?range=${span.range}&anchor=$end")
@@ -153,12 +93,12 @@ private fun PageContext.Day(date: String?, tooOld: @Composable () -> Unit) {
     Figures(glancePage, parse, tooOld) { glance ->
         val shown = glance.value
         if (shown == null) {
-            PageBody(glance.orNothing(date), refresh(glancePage), zone, nothing = stringResource(R.string.activity_nothing_day)) {}
+            PageBody(glance.orEmptyDay(date), refresh(glancePage), zone, nothing = stringResource(R.string.activity_nothing_day)) {}
         } else {
             val dayPage = PageKey("activity/day/${shown.today}")
             // It stands beside the steps of the first answer, so it may never be of an earlier day.
             Figures(dayPage, ActivityDay::parse, tooOld, older = false) { day ->
-                val both = both(glance, day)
+                val both = both(glance, day, over = date == null && !isToday(shown.today))
                 PageBody(both, refresh(glancePage, dayPage), zone, nothing = stringResource(R.string.activity_nothing_day)) {
                     both.value?.let { (first, second) -> DayFigures(first, second, this@Day) }
                 }
@@ -168,13 +108,16 @@ private fun PageContext.Day(date: String?, tooOld: @Composable () -> Unit) {
 }
 
 /** A day the server has nothing of, or that lies before the first one it has, is an empty day here. */
-private fun PageState<Glance>.orNothing(date: String?): PageState<Glance> = when {
+private fun PageState<Glance>.orEmptyDay(date: String?): PageState<Glance> = when {
     date != null && (problem is Problem.Nearest || problem is Problem.Refused) -> copy(problem = Problem.Nothing)
     else -> this
 }
 
-/** A day's two answers as one page: it is as old as the older, and reached the server if both did. */
-internal fun both(glance: PageState<Glance>, day: PageState<ActivityDay>): PageState<Pair<Glance, ActivityDay?>> {
+/**
+ * A day's two answers as one page: it is as old as the older, and reached the server if both did. [over] when
+ * the day was today once and is not any more: then only the server can say that today has nothing.
+ */
+internal fun both(glance: PageState<Glance>, day: PageState<ActivityDay>, over: Boolean = false): PageState<Pair<Glance, ActivityDay?>> {
     val shown = glance.value
     val loading = glance.loading || day.loading
     val state = PageState<Pair<Glance, ActivityDay?>>(
@@ -186,7 +129,7 @@ internal fun both(glance: PageState<Glance>, day: PageState<ActivityDay>): PageS
     )
     if (shown == null || hasAnything(shown, day.value)) return state
     // What the second answer has is not known until it is there.
-    return state.copy(value = null, problem = state.problem ?: Problem.Nothing.takeIf { day.value != null })
+    return state.copy(value = null, problem = state.problem ?: Problem.Nothing.takeIf { day.value != null && (glance.reachable || !over) })
 }
 
 @Composable
@@ -251,28 +194,22 @@ private fun Zones(zones: ZoneMinutes, words: ActivityWords) {
 @Composable
 private fun SessionRow(session: WorkoutSession, words: ActivityWords, onOpen: () -> Unit) {
     val line = words.session(session)
-    val gap = dimensionResource(R.dimen.space_3)
-    val bold = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = colorResource(R.color.text_primary))
-    // Large letters leave no room for a name and a value on one line.
-    val under = LocalDensity.current.fontScale >= VALUE_UNDER_FROM
-    Row(
+    val muted = colorResource(R.color.text_muted)
+    ValueRow(
+        line.value,
         Modifier
-            .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onOpen)
             .heightIn(min = 64.dp)
             .padding(horizontal = dimensionResource(R.dimen.space_4), vertical = dimensionResource(R.dimen.space_3)),
-        Arrangement.spacedBy(gap),
-        Alignment.CenterVertically,
+        leading = { Icon(painterResource(R.drawable.ic_page_activity), contentDescription = null, Modifier.size(24.dp), tint = colorResource(R.color.accent)) },
+        trailing = { Arrow() },
     ) {
-        Icon(painterResource(R.drawable.ic_page_activity), contentDescription = null, Modifier.size(24.dp), tint = colorResource(R.color.accent))
-        Column(Modifier.weight(1f)) {
-            Text(line.name, style = bold, textDecoration = TextDecoration.LineThrough.takeIf { session.excluded })
-            Text(line.detail, style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted))
-            line.excluded?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colorResource(R.color.text_muted)) }
-            if (under) Text(line.value, style = bold)
-        }
-        if (!under) Text(line.value, style = bold)
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, Modifier.size(18.dp), tint = colorResource(R.color.text_faint))
+        Text(
+            line.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = colorResource(R.color.text_primary),
+            textDecoration = TextDecoration.LineThrough.takeIf { session.excluded },
+        )
+        Text(line.detail, style = MaterialTheme.typography.bodyMedium, color = muted)
+        line.excluded?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
     }
 }
 
@@ -281,7 +218,7 @@ private fun SessionRow(session: WorkoutSession, words: ActivityWords, onOpen: ()
 private fun PageContext.Period(span: Span, end: String, tooOld: @Composable () -> Unit, onOpenDay: (String) -> Unit) {
     val page = periodKey(span, end)
     Figures(page, ActivityPeriod::parse, tooOld) { state ->
-        val shown = if (state.value?.isNothing == true) state.copy(value = null, problem = state.problem ?: Problem.Nothing) else state
+        val shown = state.orNothing { it.isNothing }
         PageBody(shown, refresh(page), zone, nothing = stringResource(R.string.activity_nothing_period)) {
             shown.value?.let { PeriodFigures(it, page, span, this@Period, onOpenDay) }
         }
@@ -361,10 +298,9 @@ fun ActivityChart(route: AppRoute.Chart, context: PageContext) {
         },
     )
     context.Figures(page, ActivityPeriod::parse) { state ->
-        val data = state.value?.let { chartOf(it, route.metric, title) }
         ChartScreen(
             title,
-            PageState(data, state.fetchedAtMs, state.reachable, state.loading, state.problem ?: Problem.Nothing.takeIf { state.value != null && data == null }),
+            state.part { chartOf(it, route.metric, title) },
             span,
             onSpan = { span = it },
             onRefresh = context.refresh(page),
@@ -399,14 +335,7 @@ private val ACTIVITY_STRING_IDS: Map<String, Int> = mapOf(
 
 @Composable
 private fun rememberActivityWords(): ActivityWords {
-    val resources = LocalResources.current
-    // Read under the configuration, so a change of language reads it again.
-    return remember(resources, LocalConfiguration.current) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in ACTIVITY_STRING_IDS
-            override fun get(key: String, args: Map<String, String>) =
-                Strings.fill(resources.getString(checkNotNull(ACTIVITY_STRING_IDS[key]) { "no string resource for $key" }), args)
-        }
-        ActivityWords(strings, glanceLocale(resources.getString(R.string.glance_locale)))
-    }
+    val strings = rememberStrings(ACTIVITY_STRING_IDS)
+    val locale = rememberPartText().locale
+    return remember(strings, locale) { ActivityWords(strings, locale) }
 }

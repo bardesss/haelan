@@ -2,6 +2,10 @@ package com.haelan.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +25,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -115,6 +120,37 @@ fun FigureRow(label: String, figure: FigureText, range: RangeValues? = null, onO
     }
 }
 
+/** From this letter size on, a [ValueRow] has its value under its words. */
+private const val VALUE_UNDER_FROM = 1.3f
+
+/**
+ * A row of more than one line of [words], with its [value] at the end, or under the words at large
+ * letters, which leave no room for both beside each other. [modifier] has its height, its room and
+ * what a press does. Belongs in [FigureRows].
+ */
+@Composable
+fun ValueRow(
+    value: String?,
+    modifier: Modifier = Modifier,
+    leading: @Composable () -> Unit = {},
+    trailing: @Composable () -> Unit = {},
+    words: @Composable ColumnScope.() -> Unit,
+) {
+    val under = LocalDensity.current.fontScale >= VALUE_UNDER_FROM
+    val figure = @Composable {
+        if (value != null) Text(value, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = colorResource(R.color.text_primary))
+    }
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(dimensionResource(R.dimen.space_3)), Alignment.CenterVertically) {
+        leading()
+        Column(Modifier.weight(1f)) {
+            words()
+            if (under) figure()
+        }
+        if (!under) figure()
+        trailing()
+    }
+}
+
 /** A card of [FigureRow]s with a thin line between each two. */
 @Composable
 fun FigureRows(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -152,7 +188,8 @@ fun AllFigures(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** At the end of a row that opens something. */
 @Composable
-private fun Arrow(modifier: Modifier) {
+internal fun Arrow(modifier: Modifier = Modifier) {
     Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier.size(18.dp), tint = colorResource(R.color.text_faint))
 }

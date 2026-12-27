@@ -86,6 +86,7 @@ class ActivityTest : ReadTexts() {
         refusal: String = """{"error":{"code":"not_found"}}""",
         dashboard: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
         stored: Boolean = false,
+        named: String? = today,
         server: (String) -> String? = ::full,
     ) {
         val owner = Owner("http://127.0.0.1:9", "p1")
@@ -103,7 +104,7 @@ class ActivityTest : ReadTexts() {
         loaders += loader
         opened.clear()
         val context = PageContext(
-            loader = loader, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
+            loader = loader, nav = { opened += it }, back = {}, today = named, zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = { logged += it }, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
@@ -222,6 +223,19 @@ class ActivityTest : ReadTexts() {
     fun aPeriodWithNothingSaysSo() {
         page(period(Span.DAYS_30)) { withoutSteps { it.put("figures", JSONArray()) } }
         await("nothing") { find("Nothing was recorded in this period.") }
+    }
+
+    @Test
+    fun anEmptyCopyOfYesterdaysMonthSaysNothingAboutTodays() {
+        val empty = withoutSteps { it.put("figures", JSONArray()) }
+        PageStore(folder, KeystoreWrap, System::currentTimeMillis).save(
+            Owner("http://127.0.0.1:9", "p1"), PageKey("activity/period?range=30days&anchor=$saturday"), PageStore.Kept(empty, null, System.currentTimeMillis()),
+        )
+        // Not named by the app, so the page reads the glance and the loader hears which day it is.
+        page(period(Span.DAYS_30), stored = true, named = null) { path -> if (path == "glance") full(path) else throw IOException("no route") }
+        await("that this month was never read") { find("This page needs a connection the first time you open it.") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNull(find("Nothing was recorded in this period."))
     }
 
     @Test

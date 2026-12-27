@@ -17,7 +17,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.core.net.toUri
@@ -35,8 +34,8 @@ import com.haelan.android.SessionStore
 import com.haelan.android.SyncEngine
 import com.haelan.android.SyncRun
 import com.haelan.android.app.PageContext
-import com.haelan.android.glance.format.Strings
-import com.haelan.android.glance.ui.glanceLocale
+import com.haelan.android.ui.rememberPartText
+import com.haelan.android.ui.rememberStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -242,16 +241,12 @@ internal fun PageContext.WithSync(syncWhenStale: Boolean, content: @Composable (
 @Composable
 internal fun rememberSyncWords(): SyncWords {
     val context = LocalContext.current
-    val resources = LocalResources.current
-    return remember(context, resources, LocalConfiguration.current) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in SYNC_STRING_IDS
-            override fun get(key: String, args: Map<String, String>) =
-                Strings.fill(resources.getString(checkNotNull(SYNC_STRING_IDS[key]) { "no string resource for $key" }), args)
-        }
+    val strings = rememberStrings(SYNC_STRING_IDS)
+    val locale = rememberPartText().locale
+    return remember(context, strings, locale) {
         // Wording an error also logs it, and once is enough.
         val reasons = IdentityHashMap<Throwable, String>()
-        SyncWords(strings, glanceLocale(resources.getString(R.string.glance_locale))) { error ->
+        SyncWords(strings, locale) { error ->
             reasons.getOrPut(error) { SyncRun.reasonFor(context, error) }
         }
     }

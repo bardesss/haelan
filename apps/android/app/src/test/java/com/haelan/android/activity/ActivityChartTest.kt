@@ -91,5 +91,10 @@ class ActivityChartTest {
         assertEquals(day.value, both(bare, day).value!!.second)
         val nothing = day.copy(value = day.value!!.let { it.copy(distance = it.distance.copy(value = null), energy = it.energy.copy(value = null), zones = null) })
         both(bare, nothing).let { assertNull(it.value); assertEquals(Problem.Nothing, it.problem) }
+        // A stored today that is over knows nothing about the new one, until the server has answered.
+        val stored = bare.copy(reachable = false)
+        assertEquals(Problem.Nothing, both(stored, nothing).problem)
+        both(stored, nothing, over = true).let { assertNull(it.value); assertNull(it.problem) }
+        assertEquals(Problem.Nothing, both(bare, nothing, over = true).problem)
     }
 }

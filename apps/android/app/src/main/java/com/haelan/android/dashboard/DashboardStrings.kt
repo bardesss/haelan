@@ -2,13 +2,11 @@ package com.haelan.android.dashboard
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalResources
 import com.haelan.android.R
-import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.ui.GLANCE_STRING_IDS
-import com.haelan.android.glance.ui.glanceLocale
 import com.haelan.android.ui.CHART_STRING_IDS
+import com.haelan.android.ui.rememberPartText
+import com.haelan.android.ui.rememberStrings
 import java.time.ZoneId
 
 /** Every key [DashboardWords] asks for, and its resource: the page's own, and those of the figures and sentences it reuses. */
@@ -28,14 +26,7 @@ internal val DASHBOARD_STRING_IDS: Map<String, Int> = GLANCE_STRING_IDS + CHART_
 
 @Composable
 internal fun rememberDashboardWords(zone: ZoneId): DashboardWords {
-    val resources = LocalResources.current
-    // Read under the configuration, so a change of language reads it again.
-    return remember(resources, LocalConfiguration.current, zone) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in DASHBOARD_STRING_IDS
-            override fun get(key: String, args: Map<String, String>) =
-                Strings.fill(resources.getString(checkNotNull(DASHBOARD_STRING_IDS[key]) { "no string resource for $key" }), args)
-        }
-        DashboardWords(strings, glanceLocale(resources.getString(R.string.glance_locale)), zone)
-    }
+    val strings = rememberStrings(DASHBOARD_STRING_IDS)
+    val locale = rememberPartText().locale
+    return remember(strings, locale, zone) { DashboardWords(strings, locale, zone) }
 }

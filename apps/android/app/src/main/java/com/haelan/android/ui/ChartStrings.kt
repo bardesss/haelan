@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import com.haelan.android.R
 import com.haelan.android.glance.format.Strings
 import com.haelan.android.glance.ui.glanceLocale
@@ -62,16 +63,23 @@ class PartText internal constructor(val words: Strings, val locale: Locale) {
         figureText(metric, value, unit, precision, words, locale)
 }
 
+/** The strings [ids] names, in the language the resources resolved to. A page makes its words from them. */
 @Composable
-fun rememberPartText(): PartText {
+fun rememberStrings(ids: Map<String, Int>): Strings {
     val resources = LocalResources.current
     // Read under the configuration, so a change of language reads it again.
-    return remember(resources, LocalConfiguration.current) {
-        val strings = object : Strings {
-            override fun has(key: String) = key in CHART_STRING_IDS
+    return remember(resources, LocalConfiguration.current, ids) {
+        object : Strings {
+            override fun has(key: String) = key in ids
             override fun get(key: String, args: Map<String, String>) =
-                Strings.fill(resources.getString(checkNotNull(CHART_STRING_IDS[key]) { "no string resource for $key" }), args)
+                Strings.fill(resources.getString(checkNotNull(ids[key]) { "no string resource for $key" }), args)
         }
-        PartText(strings, glanceLocale(resources.getString(R.string.glance_locale)))
     }
+}
+
+@Composable
+fun rememberPartText(): PartText {
+    val strings = rememberStrings(CHART_STRING_IDS)
+    val locale = stringResource(R.string.glance_locale)
+    return remember(strings, locale) { PartText(strings, glanceLocale(locale)) }
 }
