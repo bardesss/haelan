@@ -4,4 +4,5 @@
 // sync-readme-screenshots.mjs exports.
 export function wrap(sentence: string): string
 export function readmeScreenshots(): string
+export function readmeAppScreenshots(): string
 export function render(readme: string): string

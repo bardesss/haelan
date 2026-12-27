@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { galleryShots, SCREENSHOTS } from './screenshots.mjs'
+import { appShots, galleryShots, SCREENSHOTS } from './screenshots.mjs'
 
 /**
  * Fills every {{slot}} in `template` from `values`.
@@ -89,17 +89,18 @@ export function shotId(shot) {
 /**
  * Where the close control on a shot's full-size view points.
  *
- * Not `#` alone for the gallery shots: clearing the fragment sends the reader back to the top of
+ * Not `#` alone for the others: clearing the fragment sends the reader back to the top of
  * the page, so closing a screenshot two thirds of the way down would silently lose their place.
  * Pointing at the section they opened it from puts them back where they were. The hero has no
  * section above it to return to, and the top of the page is where it already is.
  */
 function closeHref(shot) {
-  return shot.role === 'hero' ? '#' : '#gallery'
+  if (shot.role === 'hero') return '#'
+  return shot.role === 'app' ? '#app' : '#gallery'
 }
 
 /** Escapes a string for use inside a double-quoted HTML attribute. */
-function attr(value) {
+export function attr(value) {
   return value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -118,7 +119,7 @@ const SCREENSHOTS_DIR = fileURLToPath(new URL('../assets/screenshots', import.me
 /**
  * A PNG's width and height, read off its IHDR chunk: bytes 16 to 23, big-endian, right after the
  * eight-byte signature and the chunk's length and type. Read rather than assumed, because the shots
- * are not all one size (the phone composite is portrait), and an `<img>` whose width and height
+ * are not all one size (the phone pictures are portrait), and an `<img>` whose width and height
  * disagree with the file reserves the wrong box and stretches it until the page's CSS wins.
  */
 export function pngSize(path) {
@@ -137,13 +138,13 @@ function shotImg(shot, dir) {
 }
 
 /**
- * The gallery figures: every screenshot that is not the hero, in manifest order.
+ * One figure per shot, in the order given.
  *
  * Each image is wrapped in a link to its own full-size view rather than carrying one alongside,
  * so the thing a reader instinctively clicks - the picture - is the thing that opens it.
  */
-export function galleryHtml(dir = SCREENSHOTS_DIR) {
-  return galleryShots()
+function figuresHtml(shots, dir) {
+  return shots
     .map((shot) => (
       `<figure>`
       + `<a class="shot-link" href="#${shotId(shot)}">`
@@ -153,6 +154,21 @@ export function galleryHtml(dir = SCREENSHOTS_DIR) {
       + `</figure>`
     ))
     .join('')
+}
+
+/** The gallery's figures. */
+export function galleryHtml(dir = SCREENSHOTS_DIR) {
+  return figuresHtml(galleryShots(), dir)
+}
+
+/** The phone pictures in the section on the app. */
+export function appHtml(dir = SCREENSHOTS_DIR) {
+  return figuresHtml(appShots(), dir)
+}
+
+/** A full-size view's name. The app has a Dashboard and a Logbook too, and two views under one name are one too few. */
+function viewName(shot) {
+  return shot.role === 'app' ? `${shot.title} in the app` : shot.title
 }
 
 /**
@@ -173,15 +189,25 @@ export function lightboxHtml(dir = SCREENSHOTS_DIR) {
   return SCREENSHOTS
     .map((shot) => {
       const exit = closeHref(shot)
-      return `<div class="lightbox" id="${shotId(shot)}" aria-label="${attr(shot.title)}, full size">`
-        + `<a class="lightbox-backdrop" href="${exit}" aria-label="Close the full-size ${attr(shot.title)} screenshot"></a>`
+      return `<div class="lightbox" id="${shotId(shot)}" aria-label="${attr(viewName(shot))}, full size">`
+        + `<a class="lightbox-backdrop" href="${exit}" aria-label="Close the full-size ${attr(viewName(shot))} screenshot"></a>`
         + `<figure class="lightbox-figure">`
         + shotImg(shot, dir)
-        + `<figcaption>${text(shot.title)}<a class="lightbox-close" href="${exit}">Close</a></figcaption>`
+        + `<figcaption>${text(viewName(shot))}<a class="lightbox-close" href="${exit}">Close</a></figcaption>`
         + `</figure>`
         + `</div>`
     })
     .join('')
+}
+
+/**
+ * The newest release of the app, which has a version of its own. release-please keeps it in its
+ * manifest and tags it `android-v<version>`; `releases/latest` is always the server's.
+ */
+export function androidVersion(rootDir) {
+  const version = JSON.parse(readFileSync(join(rootDir, '.release-please-manifest.json'), 'utf8'))['apps/android']
+  if (typeof version !== 'string') throw new Error('no apps/android version in .release-please-manifest.json')
+  return version
 }
 
 export function releaseStamp(rootDir) {
@@ -275,7 +301,9 @@ export function buildSite(rootDir, outDir) {
   mkdirSync(outDir, { recursive: true })
   const values = {
     ...releaseStamp(rootDir),
+    androidVersion: androidVersion(rootDir),
     ribbon: ribbonHtml(),
+    app: appHtml(join(rootDir, 'assets/screenshots')),
     gallery: galleryHtml(join(rootDir, 'assets/screenshots')),
     lightboxes: lightboxHtml(join(rootDir, 'assets/screenshots')),
   }

@@ -1,19 +1,26 @@
-// Writes the README's screenshot block from scripts/screenshots.mjs, the same list the landing
-// page's gallery and lightboxes are built from.
+// Writes the README's two screenshot blocks from scripts/screenshots.mjs, the same list the landing
+// page is built from: the website's at the top, and the phone's in the section on the app.
 //
 // Usage: pnpm readme:screenshots
 //
-// Do not hand edit the block between the markers in README.md: scripts/test/screenshots.test.ts
+// Do not hand edit what is between the markers in README.md: scripts/test/screenshots.test.ts
 // regenerates it and fails when it disagrees with what is checked in. Change the manifest, run the
 // script, commit the result - the same arrangement TOOLS.md and `pnpm docs:tools` already use.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { attr } from './build-site.mjs'
 import { SCREENSHOTS } from './screenshots.mjs'
 import { joinWords, numberWord } from './number-words.mjs'
 
 const START = '<!-- screenshots:start -->'
 const END = '<!-- screenshots:end -->'
+const APP_START = '<!-- app-screenshots:start -->'
+const APP_END = '<!-- app-screenshots:end -->'
+
+// Four of these fit beside each other in GitHub's column on a wide screen. On a phone they wrap and
+// stay this wide; a percentage would keep them in a row there, each too small to read.
+const PHONE_WIDTH = 200
 
 // What the rest of README.md wraps at. A generated block that runs to one 300 character line turns
 // every future edit near it into an unreadable diff, so this one wraps like its neighbours.
@@ -57,8 +64,13 @@ export function wrap(sentence) {
   return lines.join('\n')
 }
 
+/** How many shots a block shows, and that nobody's health is in them. */
+function generated(count) {
+  return `All ${numberWord(count)} show generated data, not anybody's real health history.`
+}
+
 /**
- * The block itself, without its markers, ending in the newline that separates it from the closing
+ * The block at the top, without its markers, ending in the newline that separates it from the closing
  * marker.
  *
  * The markdown alt text is the manifest's full sentence rather than the caption it used to be.
@@ -78,19 +90,35 @@ export function readmeScreenshots() {
   const rest = linked.length > 0
     ? `; ${joinWords(linked.map((shot) => `[${shot.title}](assets/screenshots/${shot.file})`))} as well`
     : ''
-  const all = `All ${numberWord(SCREENSHOTS.length)} show generated data, not anybody's real health history.`
 
-  return `${images}\n\n${wrap(`<sub>${above}${rest}. ${all}</sub>`)}\n`
+  return `${images}\n\n${wrap(`<sub>${above}${rest}. ${generated(inline.length + linked.length)}</sub>`)}\n`
 }
 
-/** Replaces the marked block in `readme` in place, leaving every other byte alone. */
-export function render(readme) {
-  const start = readme.indexOf(START)
-  const end = readme.indexOf(END)
+/**
+ * The row of phones, without its markers. HTML rather than markdown images, which take no width: at
+ * their own 720 pixels these would stand below each other.
+ */
+export function readmeAppScreenshots() {
+  const shots = SCREENSHOTS.filter((shot) => shot.readme === 'app')
+  const images = shots
+    .map((shot) => `  <img src="assets/screenshots/${shot.file}" width="${PHONE_WIDTH}" alt="${attr(shot.alt)}">`)
+    .join('\n')
+  const names = joinWords(shots.map((shot) => shot.title))
+  return `<p>\n${images}\n</p>\n\n${wrap(`<sub>${names}. ${generated(shots.length)}</sub>`)}\n`
+}
+
+function replaceBlock(readme, open, close, block) {
+  const start = readme.indexOf(open)
+  const end = readme.indexOf(close)
   if (start === -1 || end === -1 || end < start) {
-    throw new Error(`README.md has no ${START} / ${END} block to write into`)
+    throw new Error(`README.md has no ${open} / ${close} block to write into`)
   }
-  return readme.slice(0, start + START.length) + '\n' + readmeScreenshots() + readme.slice(end)
+  return readme.slice(0, start + open.length) + '\n' + block + readme.slice(end)
+}
+
+/** Replaces the marked blocks in `readme` in place, leaving every other byte alone. */
+export function render(readme) {
+  return replaceBlock(replaceBlock(readme, START, END, readmeScreenshots()), APP_START, APP_END, readmeAppScreenshots())
 }
 
 // Run directly (pnpm readme:screenshots), not imported by a test.
@@ -99,5 +127,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const before = readFileSync(path, 'utf8')
   const after = render(before)
   writeFileSync(path, after)
-  console.log(after === before ? 'README.md screenshot block was already current' : 'rewrote the README.md screenshot block')
+  console.log(after === before ? 'README.md screenshot blocks were already current' : 'rewrote the README.md screenshot blocks')
 }

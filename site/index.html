@@ -98,6 +98,31 @@
       </div>
     </section>
 
+    <!-- id, because closing a phone picture's full-size view links back here, as the gallery's do. -->
+    <section class="app" id="app">
+      <div class="app-text">
+        <p class="eyebrow">The Android app</p>
+        <h2>The short version, on your phone</h2>
+        <p>
+          Ten pages with the figures and a small picture of each; for all the detail they open the
+          website. The app also sends what Health Connect holds on the phone to your instance, so
+          you can use haelan without a Google Cloud project.
+        </p>
+        <p class="actions">
+          <a class="button primary" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%7B%22id%22%3A%22com.haelan.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fbardesss%2Fhaelan%22%2C%22author%22%3A%22bardesss%22%2C%22name%22%3A%22H%C3%A6lan%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EAndroid%5C%22%2C%5C%22verifyLatestTag%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D">Install with Obtainium</a>
+          <a class="button" href="https://github.com/bardesss/haelan/releases/tag/android-v{{androidVersion}}">Download the APK</a>
+        </p>
+        <!-- No Obtainium badge as in the README: it would come from another host. -->
+        <p class="actions-note">
+          Obtainium keeps the app up to date. There is no Google Play listing. You need Android 8.0 or
+          later and an instance of your own.
+        </p>
+      </div>
+      <!-- Filled from scripts/screenshots.mjs, like the gallery below. -->
+      <div class="phones">{{app}}</div>
+      <p class="gallery-note">Click any picture to see it full size. Made-up figures, not anybody's real health data.</p>
+    </section>
+
     <!-- Full width for the same reason as the hero wrapper: a tinted band that stops at the page
          measure reads as a floating box with cut edges, not as a band. -->
     <div class="band">

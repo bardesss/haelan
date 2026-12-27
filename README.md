@@ -29,9 +29,8 @@ package, the image and the command are all `haelan`.
 <sub>Dashboard and Activity above; [One night](assets/screenshots/night.png),
 [One workout](assets/screenshots/workout.png), [Records](assets/screenshots/records.png),
 [Recovery](assets/screenshots/recovery.png), [Health](assets/screenshots/health.png),
-[Logbook](assets/screenshots/logbook.png), [Sources](assets/screenshots/sources.png) and
-[The Android app](assets/screenshots/android-glance.png) as well. All ten show generated data, not
-anybody's real health history.</sub>
+[Logbook](assets/screenshots/logbook.png) and [Sources](assets/screenshots/sources.png) as well. All
+nine show generated data, not anybody's real health history.</sub>
 <!-- screenshots:end -->
 
 ## What it does
@@ -162,6 +161,19 @@ page open as the website's page inside it. When the instance is out of reach, th
 show the last figures they saw. Use it instead of Google, or beside it: a workout that arrives both
 ways is shown once. It is also the only way a workout's route gets in, because Google's API does not
 return one.
+
+<!-- Written by `pnpm readme:screenshots`, like the block at the top. -->
+<!-- app-screenshots:start -->
+<p>
+  <img src="assets/screenshots/android-dashboard.png" width="200" alt="The app's dashboard: a week of days to choose from, a recovery score well below the usual with HRV and resting heart rate, a skin temperature worth noting, last night's time asleep with its stages, and the day's steps beside the six days before it. A button to log something sits over a bar with Dashboard, Sleep, Recovery, Activity and More.">
+  <img src="assets/screenshots/android-sleep.png" width="200" alt="Last night in the app: 7 hours 50 minutes asleep, above the usual, beside the six nights before it, then the sleep stages from 23:22 to 07:30 with the time in deep sleep, light sleep, REM and awake, each against its usual range.">
+  <img src="assets/screenshots/android-activity.png" width="200" alt="One walk in the app: its route drawn as a line from start to finish, a pace of 11:55 per kilometre, slower than the usual, beside the walks before it, then distance, time, heart rate and load, each against its usual range.">
+  <img src="assets/screenshots/android-logbook.png" width="200" alt="The Logbook in the app: a week of days to choose from, five faces for how the day felt with Good marked, and a chip for each kind of event, such as travel, alcohol and sauna, with Caffeine counted once.">
+</p>
+
+<sub>Dashboard, Sleep, One activity and Logbook. All four show generated data, not anybody's real
+health history.</sub>
+<!-- app-screenshots:end -->
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%7B%22id%22%3A%22com.haelan.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fbardesss%2Fhaelan%22%2C%22author%22%3A%22bardesss%22%2C%22name%22%3A%22H%C3%A6lan%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EAndroid%5C%22%2C%5C%22verifyLatestTag%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D">
   <img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png"
