@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The website's own words, held to it by shared-words/logbook.json. -->
+    <string name="logbook_mood_past">Hoe voelde je je?</string>
+    <string name="logbook_weeks_title">De laatste 4 weken</string>
+    <string name="logbook_weeks_empty">Nog niets gelogd</string>
+    <string name="logbook_weeks_quiet">Niets gelogd in de laatste 4 weken.</string>
+    <string name="logbook_weeks_times_one">{{count}} keer</string>
+    <string name="logbook_weeks_times_other">{{count}} keer</string>
+    <string name="logbook_weeks_since">sinds {{date}}</string>
+
+    <!-- Only the app says these. -->
+    <string name="logbook_mood">Stemming</string>
+    <string name="logbook_mood_days_one">op {{count}} dag</string>
+    <string name="logbook_mood_days_other">op {{count}} dagen</string>
+    <string name="logbook_notes_days_one">Een notitie op {{count}} dag</string>
+    <string name="logbook_notes_days_other">Notities op {{count}} dagen</string>
+    <string name="logbook_offline">Loggen kan alleen met een verbinding.</string>
+    <string name="logbook_newer_note">Er is een nieuwere notitie voor deze dag, en jouw tekst zou die vervangen.</string>
+    <string name="logbook_newer_note_take">Nieuwere notitie gebruiken</string>
+</resources>

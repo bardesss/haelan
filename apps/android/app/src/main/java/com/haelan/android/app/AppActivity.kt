@@ -266,6 +266,7 @@ class AppActivity : ComponentActivity() {
                                     website = { Website(route, current) },
                                     signedOut = ::sessionExpired,
                                     glance = glance,
+                                    logbook = frame.logPage,
                                 ),
                             )
                         } else {

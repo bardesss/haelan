@@ -432,6 +432,9 @@ describe('readWorkoutPage', () => {
     expect(readWorkoutPage(q(), input('run'))!.lead).toEqual(['distance', 'movingTime', 'averageHeartRate', 'cardioLoad'])
     expect(readWorkoutPage(q(), input('lift'))!).toMatchObject({ hero: 'movingTime', lead: ['averageHeartRate', 'elapsed', 'calories'] })
     expect(readWorkoutPage(q(), input('plain'))!).toMatchObject({ hero: 'elapsed', lead: [] })
+    // Half an hour without a pause: one time says both.
+    seedRun('straight', '2026-09-07', { pace: 360, distance: 5000, moving: 1800, metrics: { caloriesKcal: 300 } })
+    expect(readWorkoutPage(q(), input('straight'))!.lead).toEqual(['distance', 'movingTime', 'calories'])
   })
 
   it('leads with pace on a walk and a hike, and with speed on any cycling type', () => {

@@ -630,6 +630,133 @@ describe('GET /workout/:sessionId', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json().sessionId).toBe('google-run')
   })
+
+  // What the app draws, in the one answer it stores: the heart rate from the session's own device,
+  // a minute without a reading left as a gap, the route by its corners alone, the zones whole.
+  it('sends when it ran, its route, its heart rate and its zones for the app to draw', async () => {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    for (const id of ['watch', 'phone']) seedSource(harness, id)
+    seedRun(harness, {
+      id: 'run', sourceId: 'watch', localDate: '2026-09-04', pace: 300,
+      metrics: { heartRateZoneDurations: { lightTime: '905s', moderateTime: '0s' } },
+    })
+    const db = harness.app.haelan.instance.db
+    const startMs = at('2026-09-04', '07:00')
+    const beat = (sourceId: string, minute: number, value: number) => insertSample(db, {
+      personId: 'p1', sourceId, metric: 'heart_rate', utcMs: startMs + minute * 60_000, tzOffsetMinutes: OFFSET, agg: 'mean', value,
+    })
+    beat('watch', 0, 98.6)
+    beat('watch', 1, 110)
+    beat('watch', 3, 121)
+    beat('phone', 2, 60)
+    db.insert(schema.sessionRoutes).values(Array.from({ length: 1000 }, (_, i) => ({
+      id: `run-${i}`, sessionId: 'run', ordinal: i, atMs: startMs + i * 1000,
+      latitude: 52 + i / 100_000 + 0.000_001, longitude: 5,
+      altitudeMetres: null, horizontalAccuracyMetres: null, verticalAccuracyMetres: null,
+    }))).run()
+
+    const { drawing } = (await get(harness, token, '/workout/run')).json()
+    expect(drawing).toMatchObject({ startMs, endMs: startMs + 30 * 60_000, startOffsetMinutes: OFFSET, endOffsetMinutes: OFFSET })
+    expect(drawing.heartRate).toEqual({
+      everySeconds: 60,
+      points: [{ elapsedSeconds: 0, value: 99 }, { elapsedSeconds: 60, value: 110 }, { elapsedSeconds: 180, value: 121 }],
+    })
+    expect(drawing.route).toHaveLength(300)
+    expect(drawing.route[0]).toEqual([52, 5])
+    expect(drawing.route.at(-1)).toEqual([52.00999, 5])
+    expect(drawing.zones).toEqual({ light: 15, moderate: 0, vigorous: null, peak: null })
+  })
+
+  it('sends another device\'s heart rate where its own logged none, and no zones for a sauna', async () => {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    for (const id of ['watch', 'phone']) seedSource(harness, id)
+    seedRun(harness, {
+      id: 'sauna', sourceId: 'watch', localDate: '2026-09-04', pace: 300, exerciseType: 'SAUNA',
+      metrics: { heartRateZoneDurations: { lightTime: '905s' } },
+    })
+    seedRun(harness, { id: 'bare', sourceId: 'watch', localDate: '2026-09-05', pace: 300 })
+    insertSample(harness.app.haelan.instance.db, {
+      personId: 'p1', sourceId: 'phone', metric: 'heart_rate', utcMs: at('2026-09-04', '07:05'), tzOffsetMinutes: OFFSET, agg: 'mean', value: 104,
+    })
+    const sauna = (await get(harness, token, '/workout/sauna')).json().drawing
+    expect(sauna.heartRate.points).toEqual([{ elapsedSeconds: 300, value: 104 }])
+    expect(sauna.zones).toBeNull()
+    const bare = (await get(harness, token, '/workout/bare')).json().drawing
+    expect(bare).toMatchObject({ route: [], heartRate: null, zones: null })
+  })
+
+  // Ten hours a minute apart is 600 points; three minutes at a time is 200, under the 240 sent at most.
+  it('sends the heart rate of a long day in steps of several minutes', async () => {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    seedSource(harness, 'watch')
+    seedRun(harness, { id: 'hike', sourceId: 'watch', localDate: '2026-09-04', pace: 900, exerciseType: 'HIKING' })
+    const db = harness.app.haelan.instance.db
+    const startMs = at('2026-09-04', '07:00')
+    db.update(schema.sessions).set({ endMs: startMs + 600 * 60_000 }).run()
+    for (let i = 0; i < 600; i += 1) {
+      insertSample(db, { personId: 'p1', sourceId: 'watch', metric: 'heart_rate', utcMs: startMs + i * 60_000, tzOffsetMinutes: OFFSET, agg: 'mean', value: 100 + (i % 3) * 3 })
+    }
+    const { heartRate } = (await get(harness, token, '/workout/hike')).json().drawing
+    expect(heartRate.everySeconds).toBe(180)
+    expect(heartRate.points).toHaveLength(200)
+    expect(heartRate.points[1]).toEqual({ elapsedSeconds: 240, value: 103 })
+
+    // Past what one window may read there is no line, and the page still answers.
+    db.update(schema.sessions).set({ endMs: startMs + 49 * 3_600_000 }).run()
+    const longer = await get(harness, token, '/workout/hike')
+    expect(longer.statusCode).toBe(200)
+    expect(longer.json().drawing.heartRate).toBeNull()
+  })
+
+  // Every reading stays at its own time, also with a start half a minute past the whole one. Three
+  // minutes apart is a line, and only the reading that is missing is a gap.
+  it('sends the heart rate of a device that logs every few minutes in steps that long', async () => {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    seedSource(harness, 'watch')
+    seedRun(harness, { id: 'run', sourceId: 'watch', localDate: '2026-09-04', pace: 300 })
+    const db = harness.app.haelan.instance.db
+    const startMs = at('2026-09-04', '07:00')
+    db.update(schema.sessions).set({ startMs: startMs + 30_000 }).run()
+    for (const [minute, value] of [[1, 100], [4, 110], [7, 120], [13, 130], [16, 125]] as const) {
+      insertSample(db, { personId: 'p1', sourceId: 'watch', metric: 'heart_rate', utcMs: startMs + minute * 60_000, tzOffsetMinutes: OFFSET, agg: 'mean', value })
+    }
+    const { heartRate } = (await get(harness, token, '/workout/run')).json().drawing
+    expect(heartRate).toEqual({
+      everySeconds: 180,
+      points: [
+        { elapsedSeconds: 30, value: 100 }, { elapsedSeconds: 210, value: 110 }, { elapsedSeconds: 390, value: 120 },
+        { elapsedSeconds: 750, value: 130 }, { elapsedSeconds: 930, value: 125 },
+      ],
+    })
+  })
+
+  // Neither is the session's own, so both count: the same minute twice is not a device that logs more often.
+  it('takes two devices that log in the same minutes as one line', async () => {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    for (const id of ['watch', 'phone', 'strap']) seedSource(harness, id)
+    seedRun(harness, { id: 'run', sourceId: 'watch', localDate: '2026-09-04', pace: 300 })
+    for (const minute of [0, 5, 10, 15]) {
+      for (const [sourceId, value] of [['phone', 100], ['strap', 110]] as const) {
+        insertSample(harness.app.haelan.instance.db, {
+          personId: 'p1', sourceId, metric: 'heart_rate', utcMs: at('2026-09-04', '07:00') + minute * 60_000, tzOffsetMinutes: OFFSET, agg: 'mean', value,
+        })
+      }
+    }
+    const { heartRate } = (await get(harness, token, '/workout/run')).json().drawing
+    expect(heartRate).toEqual({
+      everySeconds: 300, points: [0, 300, 600, 900].map((elapsedSeconds) => ({ elapsedSeconds, value: 105 })),
+    })
+  })
 })
 
 describe('roundWorkoutFigure', () => {
@@ -646,5 +773,41 @@ describe('roundWorkoutFigure', () => {
       ],
     })
     expect(figure.strip.map((p) => [p.value, p.standing, p.judged])).toEqual([[330, 'above', 'worse'], [320, 'within', null]])
+  })
+
+  /** The heart rate a run gets from [sourceId, minute] readings; the run is the watch's. */
+  async function lineOf(readings: readonly (readonly [string, number])[]) {
+    harness = await withServer()
+    harness.clock.nowMs = NOW_MS
+    const token = await harness.signIn()
+    for (const id of ['watch', 'phone', 'strap']) seedSource(harness, id)
+    seedRun(harness, { id: 'run', sourceId: 'watch', localDate: '2026-09-04', pace: 300 })
+    for (const [sourceId, minute] of readings) {
+      insertSample(harness.app.haelan.instance.db, {
+        personId: 'p1', sourceId, metric: 'heart_rate', utcMs: at('2026-09-04', '07:00') + minute * 60_000, tzOffsetMinutes: OFFSET, agg: 'mean', value: 100,
+      })
+    }
+    const { heartRate } = (await get(harness, token, '/workout/run')).json().drawing
+    const seconds: number[] = heartRate.points.map((p: { elapsedSeconds: number }) => p.elapsedSeconds)
+    // The rule the points are sent with: twice the step apart, or more, is a gap.
+    const gaps = seconds.slice(1).filter((s, i) => s - seconds[i]! >= 2 * heartRate.everySeconds).length
+    return { everySeconds: heartRate.everySeconds, gaps }
+  }
+
+  it('takes two devices that log a minute after each other as one line', async () => {
+    const both = [0, 5, 10, 15, 20].flatMap((minute) => [['phone', minute], ['strap', minute + 1]] as const)
+    expect(await lineOf(both)).toEqual({ everySeconds: 300, gaps: 0 })
+  })
+
+  it('takes a device that logs one and two minutes apart in turn as one line', async () => {
+    expect(await lineOf([0, 1, 3, 4, 6, 7, 9, 10, 12].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 120, gaps: 0 })
+  })
+
+  it('does not take long holes for how often a device logs', async () => {
+    expect(await lineOf([0, 1, 2, 12, 22].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 60, gaps: 2 })
+  })
+
+  it('still breaks the line of a reading a minute where one is missing', async () => {
+    expect(await lineOf([0, 1, 2, 3, 5, 6, 7, 8, 9].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 60, gaps: 1 })
   })
 })
