@@ -53,10 +53,11 @@ class LogSheetStateTest {
     }
 
     @Test
-    fun `a failed read shows only when there is nothing drawn`() {
+    fun `a failed read shows when there is nothing drawn, or when the note waits for it`() {
         val loading = LogSheetState.open("2026-09-20", "2026-09-27", null)
         assertEquals(SheetProblem.Unreachable, loading.loadFailed(SheetProblem.Unreachable).loadProblem)
         assertNull(sheet.loadFailed(SheetProblem.Unreachable).loadProblem)
+        assertEquals(SheetProblem.Unreachable, sheet.copy(confirmed = false).loadFailed(SheetProblem.Unreachable).loadProblem)
     }
 
     @Test
@@ -86,6 +87,41 @@ class LogSheetStateTest {
         assertNull(again.chipsProblem)
         assertNull(again.edit)
         assertEquals("Slept badly.", again.noteText)
+    }
+
+    /** "Birthday" typed over "Slept badly.", and not saved. */
+    private fun unsaved(): LogSheetState {
+        val (sent, save) = sheet.noteTyped("Birthday").commitNote()
+        return sent.noteFailed(save!!, SheetProblem.Unreachable)
+    }
+
+    @Test
+    fun `a note that could not be saved is not sent over one changed since, unless the person types on`() {
+        assertNotNull("still the note it was to replace", unsaved().reopened().loaded(log).commitNote().second)
+        val changed = unsaved().reopened().loaded(log.copy(note = "From the website"))
+        assertEquals("Birthday", changed.noteText)
+        assertEquals(SheetProblem.Unreachable, changed.noteProblem)
+        assertNull(changed.commitNote().second)
+        assertNull("nor after another read", changed.loaded(log.copy(note = "From the website")).commitNote().second)
+        assertEquals("Birthday!", changed.noteTyped("Birthday!").commitNote().second?.body)
+        assertNull("nor before the day is read", unsaved().copy(confirmed = false).commitNote().second)
+    }
+
+    @Test
+    fun `a note that turns out to be saved has no reason any more`() {
+        val landed = unsaved().loaded(log.copy(note = "Birthday"))
+        assertNull(landed.noteProblem)
+        assertNull(landed.commitNote().second)
+        assertNull("typed back to what is saved", unsaved().noteTyped("Slept badly.").reopened().noteProblem)
+    }
+
+    @Test
+    fun `a save that failed is not mentioned once a later one has the note`() {
+        val (first, one) = sheet.noteTyped("A").commitNote()
+        val (second, two) = first.noteTyped("B").commitNote()
+        assertNull(second.noteSettled().noteFailed(one!!, problem("x")).noteProblem)
+        assertEquals("more typed since", problem("x"), second.noteTyped("C").noteFailed(one, problem("x")).noteProblem)
+        assertEquals("the later one fails too", problem("y"), second.noteFailed(one, problem("x")).noteFailed(two!!, problem("y")).noteProblem)
     }
 
     // Chips.
