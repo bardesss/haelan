@@ -47,6 +47,7 @@ import com.haelan.android.app.Figures
 import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.picked
 import com.haelan.android.app.refresh
 import com.haelan.android.app.webPathOf
 import com.haelan.android.glance.GlanceBaseline
@@ -127,7 +128,7 @@ private fun Sleep(route: AppRoute, context: PageContext, today: String, tooOld: 
         onBack = null,
         onLog = if (context.logAllowed) ({ context.log((chosen ?: today.takeUnless { context.current }).takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
-        actions = { context.DayPicker(anchor, today, ::show) },
+        actions = { context.DayPicker(anchor, today, onPick = { chosen = picked(it, today, context.current) }) },
         above = { SpanPicker(SPANS, words.spanNight, span, { span = it }) },
     ) {
         WindowPager(anchor, today, span, ::show) { end ->

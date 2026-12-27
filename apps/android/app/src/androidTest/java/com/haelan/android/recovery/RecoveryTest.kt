@@ -334,6 +334,22 @@ class RecoveryTest : ReadTexts() {
     }
 
     @Test
+    fun aDayThatIsOverPickedInTheCalendarStaysThatDay() {
+        val yesterday = System.currentTimeMillis() - 26 * 3_600_000L
+        store.save(owner, PageKey.GLANCE, PageStore.Kept(fixture("today"), null, yesterday))
+        store.save(owner, PageKey(period(Span.DAYS_7)), PageStore.Kept(fixture("7days"), null, yesterday))
+        recovery({ path -> if (path.startsWith("glance/calendar")) ok(calendarOf(TODAY)) else InstanceClient.Outcome.Failed(IOException("no route")) })
+        await("the day by its date") { find("Sun, Sep 6") }
+        press("Pick a date")
+        pickInCalendar("September 6")
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        press("Log")
+        await("the log") { logged.takeIf { it.isNotEmpty() } }
+        assertEquals("the day that was picked", TODAY, logged.first())
+    }
+
+    @Test
     fun todaysScoreNeverStandsOverAnEarlierWeek() {
         store.save(owner, PageKey.GLANCE, PageStore.Kept(fixture("today"), null, System.currentTimeMillis()))
         store.save(owner, PageKey(period(Span.DAYS_7, "2026-09-05")), PageStore.Kept(fixture("7days"), null, System.currentTimeMillis()))

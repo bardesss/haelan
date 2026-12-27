@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import com.haelan.android.app.Figures
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.picked
 import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceNav
 import com.haelan.android.pages.PageKey
@@ -61,7 +62,7 @@ internal fun PageContext.DashboardPage() {
         onBack = null,
         onLog = if (logAllowed) ({ log(shown.takeIf { it != now || !current }) }) else null,
         modifier = Modifier.statusBarsPadding(),
-        actions = { DayPicker(shown, now, ::show) },
+        actions = { DayPicker(shown, now, onPick = { chosen = picked(it, now, current) }) },
         above = { DayStrip(shown, now, locale, ::show) },
     ) {
         WindowPager(

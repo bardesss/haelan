@@ -31,6 +31,7 @@ import com.haelan.android.app.Figures
 import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.picked
 import com.haelan.android.app.refresh
 import com.haelan.android.app.stillToday
 import com.haelan.android.app.webPathOf
@@ -127,7 +128,7 @@ private fun Recovery(
         onBack = null,
         onLog = if (context.logAllowed) ({ context.log((past ?: today.takeUnless { current }).takeIf { span == Span.DAY }) }) else null,
         Modifier.statusBarsPadding(),
-        actions = { context.DayPicker(anchor, today, ::show, current) },
+        actions = { context.DayPicker(anchor, today, onPick = { chosen = picked(it, today, current) }, current) },
         above = { SpanPicker(SPANS, words.spanDay, span, { span = it }) },
     ) {
         WindowPager(anchor, today, span, ::show) { end ->

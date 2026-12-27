@@ -90,6 +90,12 @@ class PageContext(
 internal fun stillToday(fetchedAtMs: Long?, nowMs: Long, zone: ZoneId): Boolean = fetchedAtMs == null || PersonZone.sameDay(fetchedAtMs, nowMs, zone)
 
 /**
+ * What a page keeps of [day], picked in its calendar: its date, or null for [today] while that is
+ * [current], so the page goes along past midnight. A today that is over stays the day that was picked.
+ */
+internal fun picked(day: String, today: String, current: Boolean): String? = day.takeIf { it < today || !current }
+
+/**
  * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
  * ones first and asked for again whenever the app comes back to the front. A server that does not
  * have the page yet gets the website's page instead, which it does have. A page that draws its own

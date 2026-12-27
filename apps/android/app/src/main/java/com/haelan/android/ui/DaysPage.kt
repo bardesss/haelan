@@ -16,6 +16,7 @@ import com.haelan.android.app.Figures
 import com.haelan.android.app.OrWebsite
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
+import com.haelan.android.app.picked
 import com.haelan.android.app.refresh
 import com.haelan.android.glance.GlanceParser
 import com.haelan.android.pages.PageKey
@@ -67,7 +68,7 @@ fun PageContext.DaysPage(
         onLog = if (tab && logAllowed) ({ log((anchor ?: today.takeUnless { current }).takeIf { span == Span.DAY }) }) else null,
         modifier = Modifier.statusBarsPadding(),
         actions = {
-            if (today != null) DayPicker(anchor ?: today, today, ::show)
+            if (today != null) DayPicker(anchor ?: today, today, onPick = { anchor = picked(it, today, isToday(today)) })
         },
         above = { SpanPicker(SPANS, stringResource(R.string.glance_day_nav_label), span, { span = it }) },
     ) {

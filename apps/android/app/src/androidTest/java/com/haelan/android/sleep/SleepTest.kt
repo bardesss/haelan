@@ -152,6 +152,23 @@ class SleepTest : ReadTexts() {
     }
 
     @Test
+    fun aNightThatIsOverPickedInTheCalendarStaysThatNight() {
+        val yesterday = System.currentTimeMillis() - 26 * 3_600_000L
+        sleep(
+            server("night/$TODAY" to night, "glance/calendar?month=${TODAY.take(7)}" to calendarOf(TODAY)),
+            glance = PageState(null, yesterday, reachable = false, loading = false, problem = null),
+        )
+        await("the night by its date") { find("Thu, Aug 20") }
+        press("Pick a date")
+        pickInCalendar("August 20")
+        instrumentation.runOnMainSync { today = "2026-08-21" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNotNull("still the night that was picked", find("Thu, Aug 20"))
+        press("Log")
+        assertEquals(TODAY, await("the day to log on") { logged.firstOrNull() })
+    }
+
+    @Test
     fun aNightOpenedByItsDateStaysThatNight() {
         val pages = server("night/$YESTERDAY" to night.replaceFirst(TODAY, YESTERDAY), "night/$TODAY" to night)
         sleep(pages, AppRoute.Day(AppTab.SLEEP, Span.DAY, YESTERDAY), today = YESTERDAY)

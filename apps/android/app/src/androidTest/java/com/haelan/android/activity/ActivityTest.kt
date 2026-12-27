@@ -3,6 +3,9 @@ package com.haelan.android.activity
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
@@ -47,6 +50,9 @@ class ActivityTest : ReadTexts() {
 
     /** The days the + was pressed for; null is today. */
     private val logged = CopyOnWriteArrayList<String?>()
+
+    /** The day the app last heard is today, which may change under an open page. */
+    private var heard by mutableStateOf<String?>(null)
 
     private val today = "2026-09-06"
     private val saturday = "2026-09-05"
@@ -103,13 +109,14 @@ class ActivityTest : ReadTexts() {
         val loader = PageLoader(client, PageStore(folder, KeystoreWrap, System::currentTimeMillis), owner, System::currentTimeMillis)
         loaders += loader
         opened.clear()
-        val context = PageContext(
-            loader = loader, nav = { opened += it }, back = {}, today = named, zone = ZoneId.of("Europe/Amsterdam"),
+        heard = named
+        fun context(today: String?) = PageContext(
+            loader = loader, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = { logged += it }, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
         show(language, letters) {
-            AppFrame(AppNav(AppTab.ACTIVITY, emptyMap()), emptyMap(), null, {}) { screen.content(route, context) }
+            AppFrame(AppNav(AppTab.ACTIVITY, emptyMap()), emptyMap(), null, {}) { screen.content(route, context(heard)) }
         }
     }
 
@@ -175,6 +182,21 @@ class ActivityTest : ReadTexts() {
         page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = dashboardOfYesterday())
         await("the day by its date") { find("Sun, Sep 6 · Steps") }
         assertNull(find("Today · Steps"))
+        press("Log")
+        assertEquals(today, await("the day to log on") { logged.firstOrNull() })
+    }
+
+    @Test
+    fun aDayThatIsOverPickedInTheCalendarStaysThatDay() {
+        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = dashboardOfYesterday()) { path ->
+            if (path.startsWith("glance/calendar")) calendarOf(today) else full(path)
+        }
+        await("the day by its date") { find("Sun, Sep 6 · Steps") }
+        press("Pick a date")
+        pickInCalendar("September 6")
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        await("the same day, now a past one") { find("Sun, Sep 6 · Steps") }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
         press("Log")
         assertEquals(today, await("the day to log on") { logged.firstOrNull() })
     }
