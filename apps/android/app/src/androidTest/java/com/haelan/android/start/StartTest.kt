@@ -95,7 +95,13 @@ class StartTest : ReadTexts() {
             for (fontScale in listOf(1f, 2f)) for (language in listOf("en", "nl")) for (screen in screens) {
                 show(language, fontScale) { Screen(screen) }
                 val name = "start-$screen-${if (dark) "dark" else "light"}-$fontScale-$language"
+                // It goes to its message by itself, and the pictures are to show the page from its top.
+                if (screen == "connect-refused") {
+                    awaitEnd()
+                    scrollToTop()
+                }
                 wrong += faultsOnScreen().map { "$name: $it" }
+                if (!atTop()) wrong += "$name: the first picture misses the top of the page"
                 var part = 1
                 do picture("$name-${part++}") while (scrollOn())
                 instrumentation.runOnMainSync { activity?.finish() }

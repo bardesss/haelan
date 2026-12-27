@@ -2,6 +2,7 @@ package com.haelan.android
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,6 +36,7 @@ class SignInActivity : ComponentActivity(), SyncScreen {
 
     companion object {
         const val EXTRA_EXPIRED = "expired"
+        private const val TAG = "haelan-start"
         private const val STATE_STEP = "step"
         private const val STATE_SERVER = "server"
         private const val STATE_USERNAME = "username"
@@ -112,9 +114,13 @@ class SignInActivity : ComponentActivity(), SyncScreen {
     private fun controller(): SyncController? = controller
         ?: SessionStore.loadSession(SessionStore.prefs(this))?.let { SyncController(this, it, this) }.also { controller = it }
 
-    private fun askHealthConnect() {
+    private fun askHealthConnect() = try {
         if (PermissionState(this).client() == null) model.notConnected(R.string.perm_unavailable)
         else permissions.launch(PermissionState.ASKED)
+    } catch (e: RuntimeException) {
+        // It can be updating, or gone since it was looked for: no reason for the app to stop.
+        Log.w(TAG, "Health Connect could not be asked: $e")
+        model.notConnected(R.string.perm_unavailable)
     }
 
     /**
