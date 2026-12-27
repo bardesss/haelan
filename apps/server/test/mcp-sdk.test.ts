@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { MAX_RANGE_DAYS, PersonQuery, createTestDatabase, seedPerson, schema } from '@haelan/core'
+import { DERIVATION_VERSION, MAX_RANGE_DAYS, PersonQuery, createTestDatabase, seedPerson, schema } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { INTERNAL_TOOL_ERROR, buildMcpServer } from '../src/mcp/adapter.ts'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
@@ -68,6 +68,34 @@ describe('a tool result over the real protocol', () => {
     expect(blocks[0]).toBe('describe_person: sources 1.')
     expect(JSON.parse(blocks[1]!)).toEqual(result.structuredContent)
 
+    await client.close()
+  })
+
+  it.each([
+    { what: 'different devices', before: 'watch', said: true },
+    { what: 'one device', before: 'other', said: false },
+    { what: 'a device nobody named', before: null, said: false },
+  ])('says so in the text of compare_periods for $what', async ({ before, said }) => {
+    for (let day = 1; day <= 14; day += 1) {
+      const source = day <= 7 ? before : 'other'
+      fixture.db.insert(schema.daily).values({
+        personId: 'robin', localDate: `2026-08-${String(day).padStart(2, '0')}`, metric: 'steps', agg: 'sum', source: 'merged',
+        value: 8000 + day, coverage: 0.9, sourceMix: source === null ? null : JSON.stringify([{ source, hours: 20 }]),
+        derivationVersion: DERIVATION_VERSION,
+      }).run()
+    }
+    const client = await connected()
+    const result = await client.callTool({
+      name: 'compare_periods', arguments: { metric: 'steps', agg: 'sum', from: '2026-08-08', to: '2026-08-14' },
+    })
+    const blocks = textBlocks(result.content)
+
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0]).toMatch(/^compare_periods: current 8011, /)
+    const sentence = 'Most days of the two periods came from different devices, so part of this may be the device.'
+    expect(blocks[0]!.endsWith(`. ${sentence}`)).toBe(said)
+    expect(blocks[0]!.includes('device')).toBe(said)
+    expect((result.structuredContent as { device?: string }).device).toBe(said ? 'different' : before === null ? 'unknown' : undefined)
     await client.close()
   })
 

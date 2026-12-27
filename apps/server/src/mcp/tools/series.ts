@@ -260,6 +260,16 @@ export const getBaselines = defineTool({
   },
 })
 
+/** Shared by compare_periods and explain, so the two say it alike. */
+export const OTHER_DEVICE_SENTENCE =
+  'Most days of the two periods came from different devices, so part of this may be the device.'
+
+export const COMPARED_DEVICE = z.enum(['different', 'unknown']).optional().describe(
+  '`different`: another device supplied most days of one period than of the other, one row of the Sources page being '
+  + 'one device, so part of the difference may be the device. `unknown`: too few days say which device they came from. '
+  + 'Absent when it is the same one, or when nothing was compared.',
+)
+
 const DATE_RANGE = z.object({ from: z.string(), to: z.string() })
 
 export const comparePeriods = defineTool({
@@ -321,6 +331,7 @@ export const comparePeriods = defineTool({
     previousFilledDays: FILLED_DAYS,
     currentFormulaDays: FORMULA_DAYS,
     previousFormulaDays: FORMULA_DAYS,
+    device: COMPARED_DEVICE,
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
@@ -329,6 +340,7 @@ export const comparePeriods = defineTool({
       today: args.today, against: againstOf(args),
     })
   },
+  remark: ({ device }) => (device === 'different' ? OTHER_DEVICE_SENTENCE : null),
 })
 
 export const trend = defineTool({

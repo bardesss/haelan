@@ -128,7 +128,7 @@ export const explainTool = defineTool({
     + 'outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, '
     + '`worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as '
     + 'of `from`, for context: the outcome is not decided with it. Filled and estimated days in either '
-    + 'period are stated in the finding past the two gates.',
+    + 'period are stated in the finding past the two gates, and so is another device behind most days of one of them.',
   inputSchema: {
     kind: z.enum(['empty', 'recovery', 'workout', 'day', 'comparison']),
     localDate: LOCAL_DATE.optional().describe('YYYY-MM-DD. Required for `empty`, `recovery` and `day`.'),

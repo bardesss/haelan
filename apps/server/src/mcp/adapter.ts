@@ -267,9 +267,11 @@ function register(
         tool: tool.name, rowCount: countRows(tool.outputSchema, structuredContent),
         durationMs: Math.round(performance.now() - started), outcome: 'ok',
       })
+      const remark = tool.remark?.(structuredContent) ?? null
+      const summary = summarise(tool.name, tool.outputSchema, structuredContent)
       return {
         content: [
-          { type: 'text', text: summarise(tool.name, tool.outputSchema, structuredContent) },
+          { type: 'text', text: remark === null ? summary : `${summary} ${remark}` },
           // The same answer again, serialised. MCP 2025-06-18's Structured Content section asks a
           // tool returning `structuredContent` to also return the JSON as a text block, for
           // clients written before that field existed - and a client reading only `content`

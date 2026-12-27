@@ -252,6 +252,7 @@ A period of whole calendar months is set against as many months before it, any o
 - **previousFormulaDays** (object) — How many of the days behind this statistic were estimated from age and resting heart rate (`basis: zone_formula`) rather than measured, out of how many. Say so when it is not zero.
   - **formula** (number)
   - **of** (number)
+- **device** ('different' | 'unknown', optional) — `different`: another device supplied most days of one period than of the other, one row of the Sources page being one device, so part of the difference may be the device. `unknown`: too few days say which device they came from. Absent when it is the same one, or when nothing was compared.
 
 ### trend
 
@@ -725,7 +726,7 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
 
 `kind: day` asks what on the finished day `localDate` sits away from this person's own usual, and what was lived beside it - the same readings and 60-day usual ranges the app's dashboard draws for that day. It needs `today`, which must be after `localDate`: a day still running is not judged against whole days. The gates come first and stop the walk, because the data cannot carry an interpretation of such a day: `dayEmpty`, nothing arrived; `sourceStopped`, a source feeding the day had stopped before it, judged as of the day itself; `hrvFilled`, the day's own HRV is an intraday average; `thinBaselines`, no reading has enough history to judge; then `nothingAway`, every reading sits within its usual. Otherwise the first reading away from its usual, looked for in a fixed order (resting heart rate, HRV, breathing rate, sleep, steps, active minutes), is reported beside the first lived factor away from its own usual, in a fixed order per reading: `shortNight`, `lateBedtime` and `heavyYesterday` (the day before's vigorous minutes) for a body reading on its worse side, `lateBedtime` for a short night, `workoutThatDay` for more movement, and `loggedEvent` for every reading; `noLivedFactor` when none was. A lived factor is an association reported beside the reading, never the reason for it, and the finding says so.
 
-`kind: comparison` asks what `metric` from `from` to `to` against an earlier period can say - the same comparison and outcome compare_periods answers. The links, in order: `thinDays`, too few days or readings in either period, and `thinCoverage`, too many barely observed days, each read as not enough data and never as no change; `spreadUnknown`, the days say too little about how the figure varies, so the difference is reported and not judged; `withinSpread`, the outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, `worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as of `from`, for context: the outcome is not decided with it. Filled and estimated days in either period are stated in the finding past the two gates.
+`kind: comparison` asks what `metric` from `from` to `to` against an earlier period can say - the same comparison and outcome compare_periods answers. The links, in order: `thinDays`, too few days or readings in either period, and `thinCoverage`, too many barely observed days, each read as not enough data and never as no change; `spreadUnknown`, the days say too little about how the figure varies, so the difference is reported and not judged; `withinSpread`, the outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, `worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as of `from`, for context: the outcome is not decided with it. Filled and estimated days in either period are stated in the finding past the two gates, and so is another device behind most days of one of them.
 
 **Input**
 
@@ -887,6 +888,7 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
     - **previousFormulaDays** (object)
       - **formula** (number)
       - **of** (number)
+    - **device** ('different' | 'unknown', optional) — `different`: another device supplied most days of one period than of the other, one row of the Sources page being one device, so part of the difference may be the device. `unknown`: too few days say which device they came from. Absent when it is the same one, or when nothing was compared.
     - **spread** (object, nullable) — The person's own day-to-day spread for the metric, from the 60 days before `from`. Only read past the gates, and not what `outcome` was decided with.
       - **spread** (number)
       - **n** (number)
