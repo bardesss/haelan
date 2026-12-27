@@ -13,6 +13,7 @@ import com.haelan.android.glance.ui.DrawnScreen
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageStore
+import com.haelan.android.start.BrokenHealthConnect
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,6 +133,20 @@ class SignInTest : DrawnScreen() {
         await("what is missing") { find("Health Connect is not available here. Install it first.") }
         picture("start-connect-without-health-connect")
         assertEquals("not without a choice", 0, app.hits)
+        press("Later")
+        theApp()
+    }
+
+    @Test
+    fun aHealthConnectThatThrowsWhenAskedForAccessSaysSoAndLeavesTheWayOn() {
+        me = """{"username":"robin","usesPhone":true}"""
+        val screen = signIn()
+        await("connecting the phone") { find("Connect your phone") }
+        val broken = BrokenHealthConnect(screen.baseContext)
+        instrumentation.runOnMainSync { broken.standBehind(screen) }
+        press("Allow in Health Connect")
+        await("what is wrong") { find("Health Connect is not available here. Install it first.") }
+        assertTrue("Health Connect was asked", broken.asked > 0)
         press("Later")
         theApp()
     }

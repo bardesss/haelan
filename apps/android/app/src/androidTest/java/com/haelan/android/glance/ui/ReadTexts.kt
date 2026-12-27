@@ -92,10 +92,29 @@ abstract class ReadTexts : DrawnScreen() {
         dp(instrumentation.targetContext.resources.displayMetrics.heightPixels + hidden.toInt())
     }
 
+    /** How far the newest window is scrolled, and how far it can be; null for one that does not scroll. */
+    private fun scrolled(): Pair<Float, Float>? =
+        onMain { windows().lastOrNull()?.scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() to it.maxValue() } }
+
+    /** Whether the newest window shows its page from the top. */
+    protected fun atTop(): Boolean = (scrolled()?.first ?: 0f) == 0f
+
+    /** Waits for a page that scrolls to its end by itself. */
+    protected fun awaitEnd() {
+        await("the end of the page") { scrolled()?.takeIf { (at, end) -> at >= end } }
+    }
+
+    /** Scrolls the newest window back to its top. */
+    protected fun scrollToTop() {
+        val at = scrolled()?.first ?: return
+        if (at == 0f) return
+        onMain { windows().last().scrollable()?.config?.get(SemanticsActions.ScrollBy)?.action?.invoke(0f, -at) }
+        await("the top of the page") { true.takeIf { atTop() } }
+    }
+
     /** Scrolls the newest window down by most of a screen; false when it was at its end. */
     protected fun scrollOn(): Boolean {
-        fun at() = onMain { windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() to it.maxValue() } }
-        val (start, end) = at() ?: return false
+        val (start, end) = scrolled() ?: return false
         if (start >= end) return false
         onMain {
             val node = checkNotNull(windows().last().scrollable())
@@ -104,7 +123,7 @@ abstract class ReadTexts : DrawnScreen() {
         // The scroll is animated: it has landed once it has moved and stands still.
         var last = start
         await("the next page") {
-            val here = at()?.first ?: start
+            val here = scrolled()?.first ?: start
             (here != start && here == last).also { last = here }.takeIf { it }
         }
         return true
@@ -115,12 +134,7 @@ abstract class ReadTexts : DrawnScreen() {
      * top: what is looked for can appear on a part that was already passed. Null, for an [await].
      */
     protected fun searchOn(): Nothing? {
-        if (scrollOn()) return null
-        fun at() = onMain { windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.value?.invoke() }
-        val end = at() ?: return null
-        if (end == 0f) return null
-        onMain { windows().last().scrollable()?.config?.get(SemanticsActions.ScrollBy)?.action?.invoke(0f, -end) }
-        await("the top of the page") { (at() ?: 0f).takeIf { it == 0f } }
+        if (!scrollOn()) scrollToTop()
         return null
     }
 
