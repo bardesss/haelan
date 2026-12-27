@@ -76,7 +76,10 @@ when the instance's admin allows it, as a still picture. Its style is the websit
   emulators.
 - The library gets an HTTP client that reaches `tiles.openfreemap.org` and nothing else, writes
   nothing to the log, and does not get the location permissions its own manifest asks for.
-- The emulator tests answer the tiles themselves, with a town that does not exist.
+- The emulator tests answer the tiles themselves, with a town that does not exist. Its names are not
+  in their pictures: the emulator's graphics draw no text of MapLibre's over OpenGL
+  ([maplibre-native#3648](https://github.com/maplibre/maplibre-native/issues/3648)). To see them, build
+  once with `android-sdk-vulkan` in the place of `android-sdk-opengl`.
 - [`NOTICES.md`](NOTICES.md) has MapLibre's licence.
 
 ## Signing a release

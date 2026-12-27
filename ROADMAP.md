@@ -212,9 +212,9 @@ above is the opposite mistake avoided in the other direction, now that the evide
 screen is the glance, and M9a is the payload it reads; building the native screen first would mean
 building baselines, sleep assembly and freshness a second time in Kotlin, which is exactly what
 M12's rule forbids. The native glance moved into M12 for that reason and has since moved back into
-M9 as M9d, so the phone had a native dashboard before the rest of M12. M12 redraws that screen in
-its compact design and keeps the payload under it. M11, gym set logging, depends on neither. It
-sits between them in the table by choice, and M12 has started before it.
+M9 as M9d, so the phone had a native dashboard before the rest of M12. M12 redrew that screen in
+its compact design and kept the payload under it. M11, gym set logging, depends on neither. It
+sits between them in the table by choice, and M12 was built before it.
 
 **M10 no longer reads M9c's logged events.** It was "what moves my sleep" - nights after a logged
 event set against nights without one - and it needed tagged nights to exist before it could say

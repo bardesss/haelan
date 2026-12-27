@@ -84,9 +84,9 @@ If you want streets under the line, an admin can turn on **Settings -> This serv
 routes**. The website and the app then fetch map tiles from [OpenFreeMap](https://openfreemap.org), whose map
 data comes from OpenStreetMap. OpenFreeMap sees the coordinates of every route it draws, including
 where each one starts and ends, which is usually home. It is off by default, and switching it back
-off stops it, also in a tab that is still open.
+off stops it, on the website also in a tab that is still open.
 
-The app asks the instance for that setting each time you open an activity, and an instance it cannot
-reach counts as off. Its map is a still picture; **All figures** opens the website's page, where you
+The app asks the instance for that setting each time you open an activity or come back to it, and an
+instance it cannot reach counts as off. Its map is a still picture; **All figures** opens the website's page, where you
 can move it. Without a connection, or when the tiles do not come, you see the plain line. The tiles
 stay in the app's cache for the next time, are in no backup, and go when you sign out.

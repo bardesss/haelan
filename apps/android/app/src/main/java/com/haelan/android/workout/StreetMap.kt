@@ -70,14 +70,21 @@ internal fun tileClient(answers: () -> Interceptor?): OkHttpClient = OkHttpClien
         if (!isTileServer(chain.request().url)) throw IOException("the map fetches from $HOST only")
         // The library's own name for the app has the phone's Android version in it.
         val request = chain.request().newBuilder().header("User-Agent", "haelan").build()
-        answers()?.intercept(chain) ?: chain.proceed(request)
+        val answer = answers()?.intercept(chain) ?: chain.proceed(request)
+        // The library takes a tile that is not found for one with nothing in it, and would draw an
+        // empty map. The server has an empty answer for those: not found is a server without tiles.
+        if (answer.code == 404 && request.url.pathSegments.first() == "planet") {
+            answer.close()
+            throw IOException("no such tile")
+        }
+        answer
     }
     .build()
 
 /** Long enough for a slow connection; the route's plain line is on screen meanwhile. */
 private const val WAIT_MS = 15_000L
 
-private const val CLEAR_MS = 10_000L
+private const val CLEAR_MS = 5_000L
 
 /** For tiles that had arrived when their picture was stopped, and are still on their way into the cache. */
 private const val SETTLE_MS = 300L

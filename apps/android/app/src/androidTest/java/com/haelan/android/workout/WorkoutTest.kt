@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
@@ -37,6 +38,7 @@ import java.net.UnknownHostException
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 private const val ROUTE = "The route drawn as a line"
@@ -61,12 +63,15 @@ class WorkoutTest : ReadTexts() {
     private val answers = CopyOnWriteArrayList<Boolean>()
 
     /** The app's own streets, over tiles from this phone. */
-    private fun streets(allowed: Boolean = true): Streets {
+    private fun streets(allowed: () -> Boolean = { true }): Streets {
         val visit = StreetMap.visit
-        return Streets({ allowed.also { answers += it } }) { wanted ->
+        return Streets({ allowed().also { answers += it } }) { wanted ->
             StreetMap.draw(instrumentation.targetContext, wanted, visit).also { pictures += listOf(it) }
         }
     }
+
+    private fun tilesKept() = StreetMap.folder(instrumentation.targetContext).walkTopDown().filter { it.isFile }
+        .any { "openfreemap" in it.readText(Charsets.ISO_8859_1) }
 
     /** No tile an earlier test left. */
     private fun answerTiles() {
@@ -260,7 +265,7 @@ class WorkoutTest : ReadTexts() {
     fun switchedOffNothingIsFetchedAndEveryOpeningAsksAgain() {
         answerTiles()
         repeat(2) { time ->
-            page("walk", streets = streets(allowed = false))
+            page("walk", streets = streets { false })
             await("the answer") { answers.takeIf { it.size == time + 1 } }
             await("the line") { drawn(ROUTE) }
             instrumentation.uiAutomation.waitForIdle(500, 10_000)
@@ -273,7 +278,7 @@ class WorkoutTest : ReadTexts() {
 
     @Test
     fun withoutTilesTheLineStays() {
-        for (broken in listOf<() -> Int>({ throw UnknownHostException("no connection") }, { 500 })) {
+        for (broken in listOf<() -> Int>({ throw UnknownHostException("no connection") }, { 500 }, { 404 })) {
             answerTiles()
             tiles.broken = broken
             pictures.clear()
@@ -291,7 +296,6 @@ class WorkoutTest : ReadTexts() {
     fun aSignOutLeavesNoTiles() {
         answerTiles()
         val context = instrumentation.targetContext
-        fun tilesKept() = StreetMap.folder(context).walkTopDown().filter { it.isFile }.any { "openfreemap" in it.readText(Charsets.ISO_8859_1) }
         page("walk", streets = streets())
         await("the credit under the map") { find(CREDIT) }
         assertTrue("the tiles are kept for the next time", tilesKept())
@@ -307,6 +311,43 @@ class WorkoutTest : ReadTexts() {
         await("the end of the picture") { pictures.firstOrNull() }
         assertNull(pictures.single().single())
         assertEquals(emptyList<String>(), tiles.asked)
+    }
+
+    @Test
+    fun aSignOutWhileTheMapIsBeingMadeLeavesNoTiles() {
+        answerTiles()
+        tiles.broken = { Thread.sleep(1_000); 200 }
+        page("walk", streets = streets())
+        await("the first question to the tile server") { tiles.asked.firstOrNull() }
+        SignOut.forgetPages(instrumentation.targetContext)
+        await("the end of the picture") { pictures.firstOrNull() }
+        assertNull("a picture after a sign-out", pictures.single().single())
+        // Longer than the answer that was on its way.
+        Thread.sleep(2_000)
+        assertTrue("tiles after a sign-out", !tilesKept())
+        assertNotNull("the line", drawn(ROUTE))
+    }
+
+    @Test
+    fun comingBackToThePageAsksAgain() {
+        answerTiles()
+        tiles.broken = { 500 }
+        val allowed = AtomicBoolean(true)
+        page("walk", streets = streets { allowed.get() })
+        await("the end of the picture") { pictures.firstOrNull() }
+        assertNotNull("the line", drawn(ROUTE))
+        fun comeBack() {
+            shell("input keyevent KEYCODE_HOME")
+            await("the page to be gone") { true.takeIf { activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == false } }
+            shell("am start --activity-reorder-to-front -n ${instrumentation.targetContext.packageName}/com.haelan.android.RationaleActivity")
+        }
+        tiles.broken = null
+        comeBack()
+        await("the credit under the map") { find(CREDIT) }
+        allowed.set(false)
+        comeBack()
+        await("the line") { drawn(ROUTE) }
+        assertNull(find(CREDIT))
     }
 
     /** MapLibre's own manifest asks for them. */
