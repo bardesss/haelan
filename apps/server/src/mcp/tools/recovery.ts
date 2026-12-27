@@ -77,26 +77,26 @@ function dayOf(localDate: string, index: RecoveryIndex): z.infer<typeof RECOVERY
 
 export const recoveryIndexTool = defineTool({
   name: 'recovery_index',
+  title: 'Recovery index',
   description:
-    'The recovery index for each day in a date range, oldest first - the same number the app\'s '
-    + 'own Recovery page shows when it is left on its default, all-sources view (a Recovery page '
-    + 'narrowed to one source computes over that source alone and can disagree with this), built '
-    + 'from heart rate variability, resting heart rate, respiratory '
-    + 'rate and the past week\'s sleep duration and bedtime consistency, each read against this '
-    + 'person\'s own 60-day baseline. `band` names five comparative bands around that baseline - '
-    + 'low, below, usual, above, high - never a readiness verdict, only distance from a person\'s '
-    + 'own normal. A day with `enough: false` could not be scored at all (see `missing`) and is not '
-    + 'the same as a low score; only read `score` and `band` where `enough` is true. Each scored '
-    + 'day\'s `inputs` shows how much of that day\'s movement each of the four inputs carried, '
-    + 'scaled by how much every present input moved in total - on a day the inputs pulled in '
-    + 'different directions, their points do not add up to the distance between `score` and 50, '
-    + 'and none is reported as a total. `hrvFilled` says how many of the daily HRV readings behind '
-    + 'every score in this answer were filled in from an intraday average rather than the device\'s '
-    + 'own daily summary, out of how many were used - HRV is the only one of the four inputs this '
-    + 'can ever happen to. A nonzero `filled` means some of the HRV behind these scores was '
-    + 'estimated, not measured; say so in words rather than reporting the score as measurement '
-    + 'throughout. Report a finding as association with how the day was lived, never as advice, '
-    + 'risk or a clinical claim.',
+    'The recovery index per day over a date range, oldest first: HRV, resting heart rate, '
+    + 'respiratory rate and the past week\'s sleep, each against this person\'s own 60-day baseline. '
+    + 'The app\'s Recovery page narrowed to one source can disagree. `band` is distance from this '
+    + 'person\'s own normal, never a readiness verdict. `enough: false` means the day could not be '
+    + 'scored (`missing` names the inputs absent or too thin), not a low score. `inputs[].points` '
+    + 'need not add up to the distance between `score` and 50, so never call them a total. '
+    + '`degraded` inputs were absent; `reducedWeight` ones were there on less evidence. '
+    + '`hrvFilled.filled` counts HRV readings behind the scores that were an intraday average, not '
+    + 'measured: say so when not zero. Report it as association, never as advice, risk or a clinical '
+    + 'claim.',
+  notes:
+    'The number is the one the app\'s Recovery page shows when it is left on its default, '
+    + 'all-sources view: a page narrowed to one source computes over that source alone. Sleep is the '
+    + 'past week\'s duration and bedtime consistency. The five bands are low, below, usual, above and '
+    + 'high.\n\n'
+    + 'Each scored day\'s `inputs` shows how much of that day\'s movement each of the four inputs '
+    + 'carried, scaled by how much every present input moved in total. HRV is the only one of the '
+    + 'four inputs that can ever be filled in from an intraday average.',
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),

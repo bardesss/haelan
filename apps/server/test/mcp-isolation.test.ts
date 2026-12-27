@@ -157,6 +157,7 @@ describe('every tool, bound to one person, proved against a second', () => {
   it('serialises an un-awaited tool result to nothing, which is why every call above is awaited', async () => {
     const asyncTool = defineTool({
       name: 'promise_probe',
+      title: 'Promise probe',
       description: 'test only; never registered in CATALOGUE',
       inputSchema: {},
       outputSchema: { leaked: z.string() },

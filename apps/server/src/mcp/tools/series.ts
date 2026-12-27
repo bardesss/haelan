@@ -21,10 +21,8 @@ import { budgetFor, defineTool, summaryOf, DEFAULT_DAILY_POINTS, REDUCTION, SUMM
  * workout tools take the same argument name but not these two values, and say so themselves.
  */
 export const DAILY_SOURCE = z.string().optional().describe(
-  'A source id from describe_person to read one device on its own, or `merged` for only the days '
-  + 'this app reconciled itself, or `provider` for only the days Google had already reconciled. '
-  + 'Omitted answers the day rather than one device: the merged row where there is one, the '
-  + 'provider row where there is not.',
+  'A source id from describe_person, `merged` (only days this app reconciled) or `provider` (only '
+  + 'days Google did). Omitted: the merged row, else the provider row.',
 )
 
 // Shared by query_series and get_daily, the two tools that answer a raw daily reading rather than
@@ -75,10 +73,16 @@ const FORMULA_DAYS = z.object({
   + '(`basis: zone_formula`) rather than measured, out of how many. Say so when it is not zero.',
 )
 
-// One sentence every blended tool's description ends with, so a model reads it beside the field.
-const FORMULA_DAYS_SENTENCE =
-  ' Heart rate zone minutes and cardio load can rest on days estimated from age and resting heart '
-  + 'rate rather than measured; the formula days count says how many, and a finding should say so.'
+// The field descriptions above reach TOOLS.md only, so each tool's own description ends with the
+// one sentence of them an agent needs: this one on the two tools that answer a day's own reading,
+// the next on the three that blend many days into one statistic.
+const READING_SENTENCE =
+  ' Say so when a reading is `filled` (an intraday average) or has `basis: zone_formula` (estimated '
+  + 'from age and resting heart rate): neither is a measurement.'
+
+const BLENDED_DAYS_SENTENCE =
+  ' The filled and formula counts are days behind this that were an intraday average, or estimated '
+  + 'from age and resting heart rate, not measured: say so when not zero.'
 
 function formulaCountOf(points: readonly DailyPoint[]): { formula: number, of: number } {
   return { formula: points.filter((point) => point.basis === ZONE_FORMULA_BASIS).length, of: points.length }
@@ -102,13 +106,12 @@ function baselineContributingPoints(points: readonly DailyPoint[], metric: strin
 
 export const querySeries = defineTool({
   name: 'query_series',
+  title: 'One metric over time',
   description:
-    'A daily metric over a date range, oldest first. Returns at most a few hundred points: a '
-    + 'longer range is downsampled and `reduction` says so, so read `summary` for the true extremes '
-    + 'rather than assuming the points are every day. Report findings with their coverage, and as '
-    + 'association rather than cause. Some readings are marked `filled`; see that field before '
-    + 'calling a filled day a measurement. A reading whose `basis` is `zone_formula` was estimated '
-    + 'from age and resting heart rate, not measured; say so when reporting it.',
+    'A daily metric over a date range, oldest first. A long range is downsampled to a few hundred '
+    + 'points and `reduction` says so, so read `summary` for the true extremes. Report findings with '
+    + 'their coverage.'
+    + READING_SENTENCE,
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
@@ -166,26 +169,23 @@ export function defaultAggFor(spec: MetricSpec): string {
 
 export const getDaily = defineTool({
   name: 'get_daily',
+  title: 'One day',
   description:
-    'Several metrics for a single day, one reading each, so an agent asking "what happened on '
-    + 'this date" does not have to call query_series once per metric itself. Omit `agg` and each '
-    + 'metric answers with its own natural aggregate — the reading each metric\'s own card shows '
-    + 'elsewhere on this surface — named in that reading\'s own `agg` field, so metrics as different '
-    + 'as heart rate and steps can be asked for together in one call. Name an `agg` and it applies '
-    + 'to every metric in the list alike; a metric that does not support it is refused outright, '
-    + 'naming that metric and that aggregate, rather than silently dropped from the answer. A metric '
-    + 'with no row that day answers null rather than being left out, so a caller can tell "zero" '
-    + 'from "not measured" — the same distinction a missing daily row always carries elsewhere on '
-    + 'this surface. Some readings are marked `filled`; see that field before calling a filled day '
-    + 'a measurement. A reading whose `basis` is `zone_formula` was estimated from age and resting '
-    + 'heart rate, not measured; say so when reporting it.',
+    'Several metrics for one day, one reading each: "what happened on this date" without a '
+    + 'query_series call per metric. Omit `agg` and each metric uses its own natural aggregate, '
+    + 'named in that reading\'s `agg`, so heart rate and steps can be asked for together. A metric '
+    + 'with no row that day answers null: not measured, never zero.'
+    + READING_SENTENCE,
+  notes:
+    'The natural aggregate is the reading each metric\'s own card shows elsewhere on this surface. '
+    + 'A metric that does not support a named `agg` is refused outright, naming that metric and that '
+    + 'aggregate, rather than silently dropped from the answer.',
   inputSchema: {
     localDate: LOCAL_DATE.describe('YYYY-MM-DD'),
     metrics: z.array(z.string()).min(1),
     agg: z.string().optional().describe(
-      'Applies to every metric in `metrics` alike. Omitted, each metric uses its own default '
-      + 'aggregate instead (see each reading\'s own `agg`); named, a metric that does not support '
-      + 'it throws rather than being dropped from the answer.',
+      'Applies to every metric in `metrics`; one that does not support it is refused, not dropped. '
+      + 'Omitted, each metric uses its own default.',
     ),
     source: DAILY_SOURCE,
   },
@@ -230,16 +230,17 @@ export const getDaily = defineTool({
 
 export const getBaselines = defineTool({
   name: 'get_baselines',
+  title: 'Your usual',
   description:
-    'A person\'s own center and spread for a metric, computed from the `windowDays` before `on` '
-    + '(default 60), never including the day itself. `thin` says whether there was enough history to '
-    + 'stand on — treat a thin baseline as low confidence rather than as evidence of nothing. Report '
-    + 'a reading against it as a distance in units of spread, and as association rather than cause.'
-    + FORMULA_DAYS_SENTENCE,
+    'A person\'s own center and spread for a metric, from the `windowDays` before `on` (default '
+    + '60), never including the day itself. `baseline` is null when those days hold no usable '
+    + 'reading. `thin` means too little history: low confidence, not evidence of nothing. Report a '
+    + 'reading against it as a distance in units of spread.'
+    + BLENDED_DAYS_SENTENCE,
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
-    on: LOCAL_DATE.describe('YYYY-MM-DD, the baseline is computed from the days before this one'),
+    on: LOCAL_DATE.describe('YYYY-MM-DD, itself not included'),
     windowDays: z.number().optional(),
     source: DAILY_SOURCE,
   },
@@ -279,18 +280,18 @@ const DATE_RANGE = z.object({ from: z.string(), to: z.string() }).nullable()
 
 export const comparePeriods = defineTool({
   name: 'compare_periods',
+  title: 'Compare two periods',
   description:
-    'A date range\'s mean against the equal-length period immediately before it, with the delta and '
-    + 'the coverage behind each side. Answers nulls and `suppressed: true` with a `reason` when '
-    + 'either period has too few days or too little coverage to stand on — read a suppressed answer '
-    + 'as "not enough data", never as "no change". Report a finding with `delta` and the two coverage '
-    + 'fields, and as association between the periods rather than a claim about cause.'
-    + FORMULA_DAYS_SENTENCE,
+    'A date range\'s mean against the equal-length period just before it. Answers nulls and '
+    + '`suppressed: true` with a `reason` when either period has too few days or too little '
+    + 'coverage: read that as "not enough data", never as "no change". Report a finding with `delta` '
+    + 'and both coverage fields, and as association, never a cause.'
+    + BLENDED_DAYS_SENTENCE,
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
-    from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive, the current period'),
-    to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive, the current period'),
+    from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
+    to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     source: DAILY_SOURCE,
   },
   outputSchema: {
@@ -338,17 +339,19 @@ export const comparePeriods = defineTool({
 
 export const trend = defineTool({
   name: 'trend',
+  title: 'Trend',
   description:
-    'A smoothed line over the daily series for one metric over a date range, oldest first — an '
-    + 'exponentially weighted moving average, not a stored value. For `weight` and `body_fat` it is '
-    + 'the line the Weight page shows: smoothed by the days between readings, over all earlier '
-    + 'readings, so a day reads the same in every range, and starting again after more than 30 days '
-    + 'without one. For every other metric it is smoothed per reading from the start of the range, '
-    + 'and short of three contributing days it answers an empty list rather than a noisy line. '
-    + 'Read `summary` for the true range rather '
-    + 'than assuming the last point is representative. Report a shape (rising, falling, flat) with '
-    + 'its coverage, and as association rather than cause.'
-    + FORMULA_DAYS_SENTENCE,
+    'A smoothed line over one metric\'s daily series, oldest first: calculated, not measured. For '
+    + '`weight` and `body_fat` it is the Weight page\'s line, smoothed by the days between readings, '
+    + 'and it starts again after more than 30 days without one. Any other metric with fewer than '
+    + 'three contributing days answers an empty list: not enough data, not a flat line. Read '
+    + '`summary` for the line\'s range, not only the last point. Report a shape (rising, falling, '
+    + 'flat) with the days behind it.'
+    + BLENDED_DAYS_SENTENCE,
+  notes:
+    'The line is an exponentially weighted moving average, not a stored value. For `weight` and '
+    + '`body_fat` a day reads the same in every range, because the line runs over all earlier '
+    + 'readings. For every other metric it is smoothed per reading from the start of the range.',
   inputSchema: {
     metric: z.string(),
     agg: z.string(),

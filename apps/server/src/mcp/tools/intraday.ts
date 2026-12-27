@@ -5,20 +5,18 @@ import { budgetFor, defineTool, summaryOf, DEFAULT_INTRADAY_POINTS, REDUCTION, S
 
 export const getIntraday = defineTool({
   name: 'get_intraday',
+  title: 'Within a day',
   description:
-    'Per-minute samples for a metric on one local date — heart rate, spo2, hrv and the like. Takes '
-    + 'exactly one local date, because that is what this reads; ask query_series for a coarser view '
-    + 'over a wider range instead. Returns at most a few hundred points: a busy day is downsampled '
-    + 'and `reduction` says so, so read `summary` for the true extremes rather than assuming the '
-    + 'points are every minute.',
+    'Per-minute samples for a metric (heart rate, spo2, hrv and the like) on exactly one local '
+    + 'date; ask query_series for a wider range. A busy day is downsampled to a few hundred points '
+    + 'and `reduction` says so, so read `summary` for the true extremes.',
   inputSchema: {
     metric: z.string(),
     localDate: LOCAL_DATE.describe('YYYY-MM-DD'),
     points: z.number().optional(),
     source: z.string().optional().describe(
-      'A source id from describe_person, to read one device on its own. Omitted blends every '
-      + 'source that sampled in the day. Unlike the daily tools this takes a source id only: '
-      + '`merged` and `provider` name a reconciled day, and samples are never either.',
+      'A source id from describe_person, never `merged` or `provider`. Omitted blends every source '
+      + 'that sampled in the day.',
     ),
   },
   outputSchema: {
@@ -54,19 +52,19 @@ export const getIntraday = defineTool({
 
 export const getSleep = defineTool({
   name: 'get_sleep',
+  title: 'Sleep',
   description:
-    'Sleep nights in a local date range, one entry per night per source, with their stage segments '
-    + 'and any naps that did not join the night. A night that crosses midnight is filed under the '
-    + 'morning it ends on, not the evening it started — asking for "last night" against the date it '
-    + 'began on gets an honest empty answer with nothing here to explain it, so use the date the '
-    + 'person woke up.',
+    'Sleep nights in a date range, one entry per night per source, with stage segments and any '
+    + 'separate naps. A night that crosses midnight is filed under the morning it ends on, so ask '
+    + 'for the date the person woke up: the date it began on answers empty, which does not mean they '
+    + 'did not sleep. Read clock times at `startOffsetMinutes`, and from `offsetChangeAtMs` on at '
+    + '`endOffsetMinutes`. If the offsets differ and it is null, the moment of the change is not '
+    + 'known.',
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     source: z.string().optional().describe(
-      'A source id from describe_person, to read one device on its own. Omitted answers one entry '
-      + 'per night per source. A source id only: `merged` and `provider` name a reconciled day, '
-      + 'and a night is one device\'s recording.',
+      'A source id from describe_person, never `merged` or `provider`. Omitted answers every source.',
     ),
   },
   outputSchema: {

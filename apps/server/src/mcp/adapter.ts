@@ -27,6 +27,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { HaelanError } from '@haelan/core'
 import type { PersonQuery } from '@haelan/core'
 import { CATALOGUE } from './catalogue.ts'
+import { INSTRUCTIONS } from './instructions.ts'
+import { openSchemaOf } from './openSchema.ts'
 
 /**
  * The identity in the MCP handshake, not the app's release version.
@@ -79,9 +81,9 @@ const MAX_PARTS = 12
  * not summarised at all.
  *
  * It closes a second gap for nothing extra: the summary now describes the shape the tool promised
- * rather than whatever `run` happened to return, so the distinction between the two - which the
- * SDK validates the result against anyway - stops being one this sentence can fall on the wrong
- * side of.
+ * rather than whatever `run` happened to return, so the distinction between the two stops being
+ * one this sentence can fall on the wrong side of. The full schema, not the open one an agent is
+ * sent: the open one names nothing below the top level.
  */
 export function summarise(toolName: string, outputSchema: z.ZodRawShape, result: unknown): string {
   const parts: string[] = []
@@ -183,6 +185,12 @@ export function countRows(outputSchema: z.ZodRawShape, result: unknown): number 
   return total
 }
 
+/**
+ * What each tool's output looks like on the wire. Once, at module level, because `POST /mcp` builds
+ * a server per request and these never differ between two of them.
+ */
+const OPEN_OUTPUT = new Map(CATALOGUE.map((tool) => [tool.name, openSchemaOf(tool.outputSchema)]))
+
 export const INTERNAL_TOOL_ERROR = 'the server could not answer this call; the failure is in its log'
 
 /**
@@ -220,9 +228,14 @@ function register(
   server: McpServer, tool: (typeof CATALOGUE)[number], query: PersonQuery,
   observe: McpCallObserver | undefined,
 ): void {
-  server.registerTool(
+  const registered = server.registerTool(
     tool.name,
-    { description: tool.description, inputSchema: tool.inputSchema, outputSchema: tool.outputSchema },
+    {
+      title: tool.title, description: tool.description,
+      inputSchema: tool.inputSchema, outputSchema: OPEN_OUTPUT.get(tool.name)!,
+      // True of the whole surface: `run` is handed a PersonQuery, which only reads.
+      annotations: { readOnlyHint: true },
+    },
     async (args) => {
       // performance.now(), and a duration rather than two timestamps: every other clock in this
       // app is injected so a test can freeze it, and a frozen clock would make every duration
@@ -269,6 +282,9 @@ function register(
       }
     },
   )
+  // The SDK writes `taskSupport: 'forbidden'` on every tool, which is what leaving it out means too:
+  // some 700 bytes of the list that tell an agent nothing.
+  delete registered.execution
 }
 
 /**
@@ -280,7 +296,7 @@ function register(
  * this is the half `serve` and M4a-3's `POST /mcp` have in common.
  */
 export function buildMcpServer(query: PersonQuery, observe?: McpCallObserver): McpServer {
-  const server = new McpServer(SERVER_INFO)
+  const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const tool of CATALOGUE) register(server, tool, query, observe)
   return server
 }

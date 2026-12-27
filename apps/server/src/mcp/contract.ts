@@ -14,7 +14,12 @@ import type { PersonQuery } from '@haelan/core'
  */
 export interface Tool<I extends z.ZodRawShape = z.ZodRawShape, O extends z.ZodRawShape = z.ZodRawShape> {
   name: string
-  /** Written for the agent. Human-only prose goes in `notes`, which only TOOLS.md renders. */
+  /** The name a person sees in their client's tool list, next to `name`, which is what an agent calls. */
+  title: string
+  /**
+   * Written for the agent. Human-only prose goes in `notes`, which only TOOLS.md renders. The field
+   * descriptions of `outputSchema` reach only TOOLS.md too, so a warning an agent needs belongs here.
+   */
   description: string
   notes?: string
   inputSchema: I

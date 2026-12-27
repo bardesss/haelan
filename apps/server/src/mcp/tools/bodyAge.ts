@@ -23,28 +23,31 @@ const FACTOR = z.object({
 
 export const bodyAgeTool = defineTool({
   name: 'body_age',
+  title: 'Body age',
   description:
     'A body age: the calendar age whose mortality risk matches this person\'s resting heart rate, '
-    + 'VO2 max, weekly activity, bedtime regularity and strength training over the last 30 days, each '
-    + 'read against the typical value for their age and sex. It is an estimate from published '
-    + 'associations, not a measurement of cells or of anything inside the body. Read at the most '
-    + 'recent day with a resting heart rate or HRV, named in `asOf`. `gap` is body age minus calendar age '
-    + '(negative is younger), the sum of the factors\' `years`, held within a total cap. `carriedBy` '
-    + 'names the factor holding at least half the years in the gap\'s direction, and `mostRoom` the '
-    + 'factor adding the most years, the one that would give the most back at its typical value. `pace` is years '
-    + 'of body age lived per calendar year over the last twelve months (1 is keeping pace, under 1 '
-    + 'is slowing). `changeAgainstPrevious` is the body age now minus the body age 30 days earlier. '
-    + '`fitnessAge` is the age at which this VO2 max would be typical, null outside 25-75. A '
-    + 'person with `enough: false` has no body age: `missing` lists what is absent (birthDate, sex, '
-    + 'or a VO2 max reading in the last 180 days) and every figure is null. `enough: false` with '
-    + '`missing` and `asOf` both null means there is no scored day at all. A factor with `missing` '
-    + 'set adds nothing and is not the same as a typical value. Report '
-    + 'a finding as association with how the days were lived, never as advice, risk or a clinical '
-    + 'claim.',
+    + 'VO2 max, weekly activity, bedtime regularity and strength training over the 30 days to '
+    + '`asOf`. An estimate from published associations, not a measurement of the body. `gap` is body '
+    + 'age minus calendar age: negative is younger. `pace` is years of body age per calendar year '
+    + '(under 1 is slowing), null without twelve months of history. `changeAgainstPrevious` is '
+    + 'against 30 days earlier. `carriedBy` is the factor with at least half the gap, `mostRoom` the '
+    + 'one adding the most years. `fitnessAge` is the age this VO2 max is typical for, null outside '
+    + '25-75. `enough: false` means no body age: `missing` lists what is absent, and is null when '
+    + 'there is no scored day at all. A factor with `missing` set had too little data: its 0 years '
+    + 'do not mean typical. `generalWorkouts` were not counted as strength, though any may have '
+    + 'been. Report it as association, never as advice, risk or a clinical claim.',
+  notes:
+    'Each factor is read against the typical value for this person\'s age and sex. The answer is '
+    + 'read at the most recent day with a resting heart rate or HRV, named in `asOf`. `gap` is the '
+    + 'sum of the factors\' `years`, held within a total cap. `carriedBy` names the factor holding at '
+    + 'least half the years in the gap\'s direction, and `mostRoom` the factor adding the most years, '
+    + 'the one that would give the most back at its typical value. `pace` runs over the last twelve '
+    + 'months, where 1 is keeping pace. `changeAgainstPrevious` is the body age now minus the body '
+    + 'age 30 days earlier. With `enough: false`, `missing` can name birthDate, sex, or a VO2 max '
+    + 'reading in the last 180 days, and every figure is null.',
   inputSchema: {
     today: LOCAL_DATE.describe(
-      "YYYY-MM-DD, today in the person's own zone. Days after it do not count, which is what keeps "
-      + "this answer the same as the app's.",
+      "YYYY-MM-DD, today in the person's own zone. Later days do not count.",
     ),
   },
   outputSchema: {
