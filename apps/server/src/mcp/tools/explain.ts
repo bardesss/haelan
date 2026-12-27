@@ -4,7 +4,7 @@ import { metricSpec } from '@haelan/core/metrics'
 import { ConfigError } from '@haelan/core'
 import type { Tool } from '../contract.ts'
 import { defineTool } from '../contract.ts'
-import { DAILY_SOURCE, defaultAggFor } from './series.ts'
+import { defaultAggFor } from './series.ts'
 import { EMPTY_EVIDENCE, EMPTY_LINKS, walkEmpty } from './explainEmpty.ts'
 import { RECOVERY_EVIDENCE, RECOVERY_LINKS, walkRecovery } from './explainRecovery.ts'
 import { WORKOUT_EVIDENCE, WORKOUT_LINKS, walkWorkout } from './explainWorkout.ts'
@@ -51,16 +51,31 @@ function requireArguments(kind: Kind, args: Partial<Record<Argument, string>>): 
 
 export const explainTool = defineTool({
   name: 'explain',
+  title: 'Explain a figure',
   description:
-    'Walks one chain for a question and stops at the first link that accounts for it, so an agent '
-    + 'does not have to stitch the other tools together and keep looking after the first sufficient '
-    + 'answer. `stoppedAt` names the link that answered and `walked` every link checked on the way, '
-    + 'so there is nothing further to walk. `finding` is one sentence about the data - an '
-    + 'association with how the day was lived at most, never a cause, advice, a readiness verdict, '
-    + 'a suggestion for a next session or a claim about the person\'s health - and `evidence` '
-    + 'carries the numbers behind it, under the kind asked; a field a link never reached is null. '
-    + 'An argument the kind does not read is refused rather than ignored.\n\n'
-    + '`kind: empty` asks why `metric` has no reading on `localDate`. The links, in order: a reading '
+    'Answers one question by walking a fixed chain of checks and stopping at the first that '
+    + 'accounts for it, so you need not look further. `finding` is the answer in one sentence: an '
+    + 'association at most, never a cause, advice, a readiness verdict or a claim about health. '
+    + 'Repeat what it says about thin, filled or excluded data. `stoppedAt` names the check that '
+    + 'answered, `walked` every one made, and `evidence` the numbers; null there means not reached. '
+    + 'An argument the kind does not read is refused.\n\n'
+    + '`empty`: why `metric` has no reading on `localDate`. `present` or `thinBaseline` means it '
+    + 'does have one; thin is low confidence, not evidence of nothing.\n\n'
+    + '`recovery`: what the recovery index on `localDate` stands on. `withheld` could not be scored, '
+    + 'which is not a low score.\n\n'
+    + '`workout`: what stands out about exercise session `sessionId` against this person\'s earlier '
+    + 'ones of its type. Facts about that session, never about a next one. `thinHistory` is too few '
+    + 'to judge.\n\n'
+    + '`day`: what on the finished day `localDate`, before `today`, was away from this person\'s own '
+    + 'usual, and what was lived beside it. `dayEmpty`, `sourceStopped`, `hrvFilled` and '
+    + '`thinBaselines` mean the data cannot carry a judgement, not that the day was usual. A lived '
+    + 'factor is an association, never the reason.\n\n'
+    + '`comparison`: whether the mean of `metric` over `from` to `to` differs from the equal period '
+    + 'before it by more than this person\'s own day-to-day spread. `thinDays` and `thinCoverage` are '
+    + 'not enough data, never no change; `spreadUnknown` is not judged.',
+  // The link by link account. Long, and only for people: an agent reads `finding` instead.
+  notes:
+    '`kind: empty` asks why `metric` has no reading on `localDate`. The links, in order: a reading '
     + 'is there after all (`thinBaseline` when its baseline is too thin to judge it against, '
     + '`present` otherwise); the metric was excluded by hand that day; a sleep session that would '
     + 'have been that day\'s night was excluded; the night is filed under the next morning, the one '
@@ -112,19 +127,21 @@ export const explainTool = defineTool({
     + 'Filled days in either period are stated in the finding whichever link answers.',
   inputSchema: {
     kind: z.enum(['empty', 'recovery', 'workout', 'day', 'comparison']),
-    localDate: LOCAL_DATE.optional().describe('YYYY-MM-DD. Required for `empty`, `recovery` and `day`, refused for `workout`.'),
+    localDate: LOCAL_DATE.optional().describe('YYYY-MM-DD. Required for `empty`, `recovery` and `day`.'),
     today: LOCAL_DATE.optional().describe(
-      'YYYY-MM-DD, today in the person\'s own zone. Required for `day`, refused otherwise: a day is only '
-      + 'explained once it is over.',
+      'YYYY-MM-DD, today in the person\'s own zone. Required for `day`, which is only explained once '
+      + 'it is over.',
     ),
-    from: LOCAL_DATE.optional().describe('YYYY-MM-DD, inclusive, the current period. Required for `comparison`, refused otherwise.'),
-    to: LOCAL_DATE.optional().describe('YYYY-MM-DD, inclusive, the current period. Required for `comparison`, refused otherwise.'),
-    sessionId: z.string().optional().describe('An exercise session id from get_workouts. Required for `workout`, refused otherwise.'),
-    metric: z.string().optional().describe('Required for `empty` and `comparison`, refused otherwise.'),
+    from: LOCAL_DATE.optional().describe('YYYY-MM-DD, inclusive. Required for `comparison`.'),
+    to: LOCAL_DATE.optional().describe('YYYY-MM-DD, inclusive. Required for `comparison`.'),
+    sessionId: z.string().optional().describe('From get_workouts. Required for `workout`.'),
+    metric: z.string().optional().describe('Required for `empty` and `comparison`.'),
     agg: z.string().optional().describe(
-      '`empty` and `comparison` only. Omitted, the metric\'s own default aggregate, the one get_daily uses.',
+      '`empty` and `comparison` only. Omitted, the metric\'s own default, as in get_daily.',
     ),
-    source: DAILY_SOURCE,
+    source: z.string().optional().describe(
+      '`empty` and `comparison` only. A source id from describe_person, `merged` or `provider`, as in get_daily.',
+    ),
   },
   outputSchema: {
     kind: z.enum(['empty', 'recovery', 'workout', 'day', 'comparison']),

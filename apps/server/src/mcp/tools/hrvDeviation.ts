@@ -51,18 +51,21 @@ export function hrvDayOf(raw: HrvDeviationDay): z.infer<typeof HRV_DAY> {
 
 export const hrvDeviationTool = defineTool({
   name: 'hrv_deviation',
+  title: 'HRV against your usual',
   description:
-    `The ${HRV_WEEK_DAYS}-day average of heart rate variability against this person's own band for each day in `
-    + 'a date range, oldest first, and `run`: whether that average has stayed on one side of the band '
-    + `for at least ${HRV_DEVIATION_MIN_RUN} measured days in a row as of \`to\` (null when it has not). Both directions `
-    + 'are reported and neither is a verdict: a long stretch above the band is not "recovered", and a '
-    + 'long stretch below is not a diagnosis, only distance from a person\'s own usual. A day with '
-    + '`measured: false` had too little to judge (see `reason`) and is not the same as a low reading; '
-    + 'only read `rolling`, `low`, `high` and `side` where `measured` is true. Days in `run` without '
-    + 'enough readings are skipped, not counted. A nonzero `run.filledDays` means some of the stretch '
-    + 'stood on HRV filled in from an intraday average rather than the device\'s own daily summary; '
-    + 'say so in words rather than reporting the stretch as measurement throughout. Report a finding '
-    + 'as association with how the days were lived, never as advice, risk or a clinical claim.',
+    `The ${HRV_WEEK_DAYS}-day average of heart rate variability against this person's own band, `
+    + 'per day over a date range, oldest first, and `run`: whether it has stayed on one side for at '
+    + `least ${HRV_DEVIATION_MIN_RUN} measured days in a row as of \`to\` (null when not). \`rolling\`, `
+    + '`low` and `high` are in ms. Neither side is a verdict: above is not "recovered" and below is '
+    + 'not a diagnosis, only distance from their own usual. `measured: false` could not be judged '
+    + '(see `reason`), which is not a low reading. `run.days` skips days without enough readings. '
+    + 'When `run.capped`, the run may have begun before `since`. `sideNights` is out of '
+    + `\`weekReadings\`, not ${HRV_WEEK_DAYS}. \`run.filledDays\` counts days on an intraday average, `
+    + 'not a measured one: say so when not zero. Report it as association, never as advice, risk or '
+    + 'a clinical claim.',
+  notes:
+    'Both directions are reported. `rolling`, `low`, `high` and `side` are null where `measured` '
+    + 'is false.',
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive. The run is read as of this day.'),

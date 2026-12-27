@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { PersonQuery } from '@haelan/core'
 import type { FastifyInstance } from 'fastify'
+import { completeAccept } from './accept.ts'
 import { buildMcpServer } from './adapter.ts'
 
 /**
@@ -68,9 +69,7 @@ export function registerMcp(app: FastifyInstance): void {
     const transport = new StreamableHTTPServerTransport({
       // Stateless: no session id is generated, none is validated, and none appears in any response.
       sessionIdGenerator: undefined,
-      // One JSON body back rather than an SSE stream. Note that the transport still requires the
-      // client to *accept* text/event-stream and answers 406 otherwise - that is the SDK's rule
-      // rather than this flag's, and TOOLS.md states it.
+      // One JSON body back rather than an SSE stream.
       enableJsonResponse: true,
     })
 
@@ -79,6 +78,8 @@ export function registerMcp(app: FastifyInstance): void {
     reply.raw.on('close', () => { void transport.close(); void server.close() })
 
     await server.connect(transport)
+    // Here rather than in a hook, so the token guard has already answered for this request.
+    completeAccept(request.raw)
     // From here the SDK owns the response. fastify must not also try to send one.
     reply.hijack()
     // The body fastify already parsed, handed over rather than re-read: the raw stream is spent.
