@@ -191,7 +191,7 @@ class LogbookTest : ReadTexts() {
         val width = instrumentation.targetContext.resources.displayMetrics.widthPixels
         val (left, right) = width / 5 to width * 4 / 5
         val y = strip.bottom + strip.height() / 2
-        shell(if (toEarlier) "input swipe $left $y $right $y 200" else "input swipe $right $y $left $y 200")
+        if (toEarlier) swipe(left to y, right to y, 200) else swipe(right to y, left to y, 200)
     }
 
     private fun field() = nodes().firstOrNull { it.isEditable }
