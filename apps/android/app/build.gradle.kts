@@ -315,7 +315,7 @@ dependencies {
     // The streets under a route, drawn with OpenGL. OkHttp is what MapLibre fetches with: named here
     // because workout/StreetMap.kt hands it a client that reaches one host and no other. Keep it at
     // the version MapLibre asks for.
-    implementation("org.maplibre.gl:android-sdk-opengl:13.8.1")
+    implementation("org.maplibre.gl:android-sdk-opengl:${providers.gradleProperty("maplibre").getOrElse("13.8.1")}")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
