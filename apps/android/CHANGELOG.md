@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.1](https://github.com/bardesss/haelan/compare/android-v0.19.0...android-v0.19.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **android:** keep going when Health Connect throws during a sync ([#840](https://github.com/bardesss/haelan/issues/840)) ([f1c6270](https://github.com/bardesss/haelan/commit/f1c62702af54185c7c3b81f9d4f2eeab69a68776)), refs [#839](https://github.com/bardesss/haelan/issues/839)
+* **android:** say that Health Connect is not responding when it throws ([#847](https://github.com/bardesss/haelan/issues/847)) ([fc2f40b](https://github.com/bardesss/haelan/commit/fc2f40b7405934ef22c909bed1e6171fd16050ed))
+
 ## [0.19.0](https://github.com/bardesss/haelan/compare/android-v0.18.0...android-v0.19.0) (2026-12-27)
 
 
