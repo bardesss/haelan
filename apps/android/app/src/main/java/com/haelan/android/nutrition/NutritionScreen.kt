@@ -131,15 +131,20 @@ private fun PageContext.Day(date: String, today: String?, tooOld: @Composable ()
     val page = nutritionDayKey(date)
     val words = rememberNutritionWords()
     Figures(page, NutritionDay::parse, tooOld) { state ->
-        PageBody(state.orNothing { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true, excluded = state.value?.someExcluded == true)) {
+        PageBody(state.orNothing({ it.localDate == date }) { it.isNothing }, refresh(page), zone, nothing = words.nothing(everLogged = true, excluded = state.value?.someExcluded == true)) {
             state.value?.takeUnless { it.isNothing }?.let { DayFigures(it, today, words, this@Day) }
         }
     }
 }
 
-/** A page that was read and has nothing on it says so in one sentence. */
-private fun <T> PageState<T>.orNothing(isNothing: (T) -> Boolean): PageState<T> =
-    if (value?.let(isNothing) == true) copy(value = null, problem = problem ?: Problem.Nothing) else this
+/**
+ * A page that was read and has nothing on it says so in one sentence. An empty copy of an earlier
+ * day, shown without a connection, says nothing about the day that was [asked] for.
+ */
+private fun <T> PageState<T>.orNothing(asked: (T) -> Boolean, isNothing: (T) -> Boolean): PageState<T> {
+    val read = value?.takeIf(isNothing) ?: return this
+    return copy(value = null, problem = problem ?: Problem.Nothing.takeIf { reachable || asked(read) })
+}
 
 @Composable
 private fun DayFigures(day: NutritionDay, today: String?, words: NutritionWords, context: PageContext) {
@@ -147,9 +152,9 @@ private fun DayFigures(day: NutritionDay, today: String?, words: NutritionWords,
     when {
         // Asked first: the total can still be there for a moment after the food is excluded.
         day.state == FoodDay.EXCLUDED -> PartCard { Said(words.dayLabel(day.localDate, today), words.dayExcluded) }
-        total != null -> Tile(words.dayLabel(day.localDate, today), words.kcal(total), detail = words.dayDetail(day), large = true)
+        total != null -> Tile(words.dayLabel(day.localDate, today), words.kcal(total), detail = words.dayDetail(day, today), large = true)
         // The calories carry the date; without them it stands alone.
-        else -> Dated(words.dayAlone(day.localDate, today))
+        else -> Dated(words.dayAlone(day, today))
     }
     day.macros?.let { MacroCard(it, words, logged = null) }
     if (day.meals.isNotEmpty()) FigureRows {
@@ -240,7 +245,7 @@ private fun PageContext.Period(span: Span, end: String, today: String?, tooOld: 
     Figures(page, NutritionPeriod::parse, tooOld) { state ->
         fun nothing(period: NutritionPeriod) = period.isNothing && words.instead(period) == null && words.drinksInstead(period) == null
         val everLogged = state.value?.everLogged ?: true
-        PageBody(state.orNothing(::nothing), refresh(page), zone, nothing = words.nothing(everLogged, excluded = state.value?.todayExcluded == true)) {
+        PageBody(state.orNothing({ it.header.to == end }, ::nothing), refresh(page), zone, nothing = words.nothing(everLogged, excluded = state.value?.todayExcluded == true)) {
             state.value?.takeUnless(::nothing)?.let { PeriodFigures(it, today, page, span, words, this@Period) }
         }
     }

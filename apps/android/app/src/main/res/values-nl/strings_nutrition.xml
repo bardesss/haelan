@@ -8,7 +8,7 @@
     <string name="nutrition_on_days">op {{days}} van {{count}} dagen</string>
     <string name="nutrition_striped">Gestreept: deels gelogd, telt niet mee</string>
     <string name="nutrition_outlined">Omlijnd: vandaag tot nu toe, {{value}}</string>
-    <string name="nutrition_outlined_day">Omlijnd: {{date}} tot dan toe, {{value}}</string>
+    <string name="nutrition_outlined_day">Omlijnd: {{date}}, tot dan toe {{value}}</string>
     <string name="nutrition_unfinished">Nog geen afgeronde dag</string>
     <string name="nutrition_all_partly_one">De enige afgeronde dag met eten lijkt deels gelogd</string>
     <string name="nutrition_all_partly_other">Elke afgeronde dag met eten lijkt deels gelogd</string>
@@ -29,6 +29,7 @@
     <string name="nutrition_burned_one">op diezelfde dag</string>
     <string name="nutrition_burned_other">per dag, op dezelfde dagen</string>
     <string name="nutrition_so_far">tot nu toe</string>
+    <string name="nutrition_so_far_then">tot dan toe</string>
     <string name="nutrition_partly">deels gelogd</string>
     <string name="nutrition_day_excluded">Het eten van deze dag is uitgesloten en telt niet mee in de gemiddelden.</string>
     <string name="nutrition_breakfast">Ontbijt</string>

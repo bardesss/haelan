@@ -21,6 +21,7 @@ import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
+import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
@@ -292,6 +293,18 @@ class NutritionTest : ReadTexts() {
         assertNull(find("Today · Calories"))
         press("All figures")
         assertEquals(AppRoute.Web("/nutrition?range=week&on=$TODAY", "Nutrition"), went())
+    }
+
+    @Test
+    fun anEmptyCopyOfYesterdaySaysNothingAboutToday() {
+        store.save(owner, nutritionDayKey(SATURDAY), PageStore.Kept(answer("nothing-saturday"), null, System.currentTimeMillis()))
+        val glance = instrumentation.context.assets.open("activity/glance-today.json").bufferedReader().use { it.readText() }
+        store.save(owner, PageKey.GLANCE, PageStore.Kept(glance, null, System.currentTimeMillis()))
+        nutrition(noRoute, today = null)
+        press("Day")
+        await("that it was never read") { if (button("Day")?.isSelected == true) find("This page needs a connection the first time you open it.") else null }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNull(find("Nothing was logged."))
     }
 
     @Test

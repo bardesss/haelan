@@ -39,6 +39,7 @@ internal val NUTRITION_STRING_IDS: Map<String, Int> = mapOf(
     "nutrition_burned_one" to R.string.nutrition_burned_one,
     "nutrition_burned_other" to R.string.nutrition_burned_other,
     "nutrition_so_far" to R.string.nutrition_so_far,
+    "nutrition_so_far_then" to R.string.nutrition_so_far_then,
     "nutrition_partly" to R.string.nutrition_partly,
     "nutrition_day_excluded" to R.string.nutrition_day_excluded,
     "nutrition_breakfast" to R.string.nutrition_breakfast,
@@ -152,25 +153,27 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
     fun day(date: String, today: String?): String =
         if (date == today) t("glance_today_title") else GlanceFormat.headerDate(date, locale, short = true)
 
-    /** The date over a day without calories. Today is not over, and says so here when no total does. */
-    fun dayAlone(date: String, today: String?): String =
-        day(date, today) + if (date == today) SEPARATOR + t("nutrition_so_far") else ""
+    /** The date over a day without calories. A day that was not over says so here when no total does. */
+    fun dayAlone(day: NutritionDay, today: String?): String =
+        day(day.localDate, today) + if (day.localDate == today || day.state == FoodDay.TODAY) SEPARATOR + soFar(day.localDate, today) else ""
 
     /** The name over a day's calories: "Sat, Sep 5 · Calories". */
     fun dayLabel(date: String, today: String?): String = day(date, today) + SEPARATOR + t("nutrition_calories")
 
     /** What is under a day's calories: where they stand, or why they stand nowhere. */
-    fun dayDetail(day: NutritionDay): String? = when (day.state) {
-        FoodDay.TODAY -> soFar
+    fun dayDetail(day: NutritionDay, today: String?): String? = when (day.state) {
+        FoodDay.TODAY -> soFar(day.localDate, today).capital()
         FoodDay.PARTLY -> t("nutrition_partly").capital()
         else -> verdict(day.standing)
     }
 
     /** Under the drinks of a day that was not over: "So far", with the date once it is no longer today. */
     fun drunkSoFar(date: String, today: String?): String =
-        if (date == today) soFar else day(date, today) + SEPARATOR + t("nutrition_so_far")
+        if (date == today) soFar(date, today).capital() else day(date, today) + SEPARATOR + soFar(date, today)
 
-    val soFar: String get() = t("nutrition_so_far").capital()
+    /** Up to now, or up to when the page of a day that is over by now was read. */
+    private fun soFar(date: String, today: String?) = t(if (date == today) "nutrition_so_far" else "nutrition_so_far_then")
+
     val dayExcluded: String get() = t("nutrition_day_excluded")
 
     /** The website's heading for a meal; a meal the app does not know goes with the food that names none. */

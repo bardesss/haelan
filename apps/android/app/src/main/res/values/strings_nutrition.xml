@@ -29,6 +29,7 @@
     <string name="nutrition_burned_one">on that same day</string>
     <string name="nutrition_burned_other">a day, on the same days</string>
     <string name="nutrition_so_far">so far</string>
+    <string name="nutrition_so_far_then">so far</string>
     <string name="nutrition_partly">partly logged</string>
     <string name="nutrition_day_excluded">The food of this day is excluded, so the averages leave it out.</string>
     <string name="nutrition_breakfast">Breakfast</string>

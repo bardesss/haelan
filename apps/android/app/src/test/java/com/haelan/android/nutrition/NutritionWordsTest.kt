@@ -117,13 +117,13 @@ class NutritionWordsTest {
 
     @Test
     fun `today says so far`() {
-        assertEquals("Today · so far", english.dayAlone(today, today))
-        assertEquals("za 5 sep", dutch.dayAlone("2026-09-05", today))
+        assertEquals("Today · so far", english.dayAlone(NutritionAnswers.day("day-today"), today))
+        assertEquals("za 5 sep", dutch.dayAlone(saturday, today))
         val running = NutritionAnswers.day("day-today")
         assertEquals("Today · Calories", english.dayLabel(running.localDate, today))
-        assertEquals("So far", english.dayDetail(running))
+        assertEquals("So far", english.dayDetail(running, today))
         assertEquals("Vandaag · Calorieën", dutch.dayLabel(running.localDate, today))
-        assertEquals("Tot nu toe", dutch.dayDetail(running))
+        assertEquals("Tot nu toe", dutch.dayDetail(running, today))
     }
 
     @Test
@@ -132,9 +132,13 @@ class NutritionWordsTest {
         for (now in listOf(null, "2026-09-07")) {
             assertEquals("Aug 31 – Sep 6 · Calories a day", english.periodLabel(week.header, now))
             assertEquals("Striped: partly logged, not counted\nOutlined: Sun, Sep 6 so far, 480 kcal", english.caption(week.bars, now)!!.plain())
-            assertEquals("Gestreept: deels gelogd, telt niet mee\nOmlijnd: zo 6 sep tot dan toe, 480 kcal", dutch.caption(week.bars, now)!!.plain())
+            assertEquals("Gestreept: deels gelogd, telt niet mee\nOmlijnd: zo 6 sep, tot dan toe 480 kcal", dutch.caption(week.bars, now)!!.plain())
             assertEquals("Sun, Sep 6 · Calories", english.dayLabel(today, now))
-            assertEquals("Sun, Sep 6", english.dayAlone(today, now))
+            val running = NutritionAnswers.day("day-today")
+            assertEquals("Sun, Sep 6 · so far", english.dayAlone(running, now))
+            assertEquals("zo 6 sep · tot dan toe", dutch.dayAlone(running, now))
+            assertEquals("Tot dan toe", dutch.dayDetail(running, now))
+            assertEquals("zo 6 sep · tot dan toe", dutch.drunkSoFar(today, now))
             assertEquals("Sun, Sep 6 · so far", english.drunkSoFar(today, now))
         }
         assertEquals("So far", english.drunkSoFar(today, today))
@@ -144,10 +148,10 @@ class NutritionWordsTest {
     fun `a day says where it stands, or that it is partly logged`() {
         assertEquals("Sat, Sep 5 · Calories", english.dayLabel(saturday.localDate, today))
         assertEquals("za 5 sep · Calorieën", dutch.dayLabel(saturday.localDate, today))
-        assertEquals("Above your usual", english.dayDetail(saturday))
-        assertEquals("Partly logged", english.dayDetail(NutritionAnswers.day("day-thursday")))
-        assertEquals("Deels gelogd", dutch.dayDetail(NutritionAnswers.day("day-thursday")))
-        assertNull(english.dayDetail(NutritionAnswers.day("two-days-saturday")))
+        assertEquals("Above your usual", english.dayDetail(saturday, today))
+        assertEquals("Partly logged", english.dayDetail(NutritionAnswers.day("day-thursday"), today))
+        assertEquals("Deels gelogd", dutch.dayDetail(NutritionAnswers.day("day-thursday"), today))
+        assertNull(english.dayDetail(NutritionAnswers.day("two-days-saturday"), today))
     }
 
     @Test
