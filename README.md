@@ -22,7 +22,7 @@ package, the image and the command are all `haelan`.
      page is built from. Do not edit between the markers by hand: a test regenerates this and fails
      when it disagrees. -->
 <!-- screenshots:start -->
-![The Hælan dashboard on a past day, Wednesday 2 September: a line of what is worth noting, a skin temperature well above the usual; the night's time asleep, its sleep stages and the seven nights up to it against your usual, beside a recovery score between resting heart rate and HRV gauges; the day's steps, active minutes and heart rate, beside the week's totals and averages.](assets/screenshots/dashboard.png)
+![The Hælan dashboard on a past day, Wednesday 2 September: a line of what is worth noting, a skin temperature well above the usual; the night's time asleep, its sleep stages and the seven nights up to it against your usual, beside a recovery score between resting heart rate and HRV gauges; the day's steps, active minutes, distance, active energy, zone minutes and heart rate, beside the week's totals and averages.](assets/screenshots/dashboard.png)
 
 ![The Activity page for August: the month's average daily steps against the usual for a month, with how many days were usual, higher or lower and the busiest day, above active minutes per week, distance, floors and active energy, each against its own usual, and active minutes per day by intensity.](assets/screenshots/activity.png)
 

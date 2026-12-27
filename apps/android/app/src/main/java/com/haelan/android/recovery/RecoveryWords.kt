@@ -43,16 +43,16 @@ class RecoveryWords(private val strings: Strings, private val locale: Locale) {
 
     private fun capital(key: String) = t(key).replaceFirstChar { it.titlecase(locale) }
 
-    /** The day the figures are of: "Today", "Yesterday", or its date. */
-    fun day(shown: String, today: String): String = when (shown) {
+    /** The day the figures are of: "Today", "Yesterday", or its date, also when [today] is not known. */
+    fun day(shown: String, today: String?): String = when (shown) {
         today -> t("glance_day_nav_today")
-        LocalDate.parse(today).minusDays(1).toString() -> capital("glance_as_of_yesterday")
+        today?.let { LocalDate.parse(it).minusDays(1).toString() } -> capital("glance_as_of_yesterday")
         else -> date(shown)
     }
 
-    /** The verdict beside the ring, or why there is no score; null for a score without a verdict. */
-    fun verdict(day: RecoveryDay): String? = when {
-        day.score == null -> t(if (day.finished) "glance_recovery_unscored_finished" else "glance_recovery_unscored")
+    /** The verdict beside the ring, or why there is no score, which a day that is [over] no longer gets; null for a score without a verdict. */
+    fun verdict(day: RecoveryDay, over: Boolean = day.finished): String? = when {
+        day.score == null -> t(if (over) "glance_recovery_unscored_finished" else "glance_recovery_unscored")
         else -> day.band?.let { t("recovery_index_band_${it.name.lowercase()}") }
     }
 
@@ -75,13 +75,13 @@ class RecoveryWords(private val strings: Strings, private val locale: Locale) {
     val noScores: String get() = t("recovery_period_empty")
 
     /** Over the seven days that end on the day the page is open at. */
-    fun lastDays(localDate: String, today: String): String =
+    fun lastDays(localDate: String, today: String?): String =
         capital(if (localDate == today) "glance_recovery_caption" else "glance_recovery_caption_finished")
 
-    /** What the average is of. A period that ends before today has its dates in front, a year its months. */
-    fun average(period: PeriodHeader, span: Span): String {
+    /** What the average is of. A period that ends before [today], or while that is not known, has its dates in front, a year its months. */
+    fun average(period: PeriodHeader, span: Span, today: String?): String {
         val average = t("recovery_average")
-        if (period.to >= period.today) return average
+        if (today != null && period.to >= maxOf(period.today, today)) return average
         val dates = listOf(period.from, period.to).joinToString(" – ") {
             if (span == Span.MONTHS_12) GlanceFormat.monthYear(it, locale) else GlanceFormat.shortDate(it, locale)
         }

@@ -108,14 +108,15 @@ locale shows one screen carrying two languages at once.
 
 ## Screenshots
 
-`scripts/screenshots.mjs` lists every screenshot, for the README and the landing page alike. They show
-the data `scripts/seed-demo.mjs` generates from a fixed seed, so the same day draws the same picture.
-The current ones were taken from the built demo (`pnpm demo:all`), in English at 1440x900, with its notice
-closed. Its clock stands at midday on 2026-09-06. The dashboard shows `/?day=2026-09-02`, the newest day
-with something worth noting, Activity and Health show August (`?range=month&on=2026-08-06`), and Recovery
-its three months (`?range=3months`). The demo holds a past period only under the 6th. The phone picture
-is two shots of the Android app on an emulator, side by side: the glance as it opens and scrolled to its
-end. The app drew the demo's saved glance for 2026-09-06, with its clock at midday too.
+`scripts/screenshots.mjs` lists every screenshot, for the README and the landing page alike. They show the
+data `scripts/seed-demo.mjs` generates from a fixed seed, so the same day draws the same picture. The
+current ones were taken from the built demo (`pnpm demo:all`), in English at 1440x900, with its notice
+closed. Activity is in the light theme, the rest in the dark one. Its clock stands at midday on 2026-09-06.
+The dashboard shows `/?day=2026-09-02`, the newest day with something worth noting, Activity and Health show
+August (`?range=month&on=2026-08-06`), and Recovery its three months (`?range=3months`). The demo holds a
+past period only under the 6th. The phone picture is two shots of the Android app on an emulator, side by
+side: the glance as it opens and scrolled to its end. The app drew the demo's saved glance for 2026-09-06,
+with its clock at midday too.
 
 ## Conventions
 

@@ -61,14 +61,14 @@ class SleepWords(private val strings: Strings, private val units: Strings, priva
     /** What the figure the server calls [metric] is called here. */
     fun name(metric: String): String = NAMES[metric]?.let(::t).orEmpty()
 
-    /** "Last night" for the night of [today], and the date of any other. */
-    fun night(date: String, today: String): String =
+    /** "Last night" for the night of [today], and the date of any other, or while today is not known. */
+    fun night(date: String, today: String?): String =
         if (date == today) t("sleep_last_night") else GlanceFormat.headerDate(date, locale, short = true)
 
-    /** What the average is of. A stretch that ends before today has its dates in front, a year its months. */
-    fun period(header: PeriodHeader, span: Span): String {
+    /** What the average is of. A stretch that ends before [today], or while that is not known, has its dates in front, a year its months. */
+    fun period(header: PeriodHeader, span: Span, today: String?): String {
         val average = t("sleep_average_night")
-        if (header.to >= header.today) return average
+        if (today != null && header.to >= maxOf(header.today, today)) return average
         val dates = listOf(header.from, header.to).joinToString(" – ") {
             if (span == Span.MONTHS_12) GlanceFormat.monthYear(it, locale) else GlanceFormat.shortDate(it, locale)
         }

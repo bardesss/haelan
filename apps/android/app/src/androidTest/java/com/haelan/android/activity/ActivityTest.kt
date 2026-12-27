@@ -13,12 +13,14 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,6 +44,9 @@ class ActivityTest : ReadTexts() {
     private val folder = File(instrumentation.targetContext.cacheDir, "activity-pages")
     private val loaders = mutableListOf<PageLoader>()
     private val opened = CopyOnWriteArrayList<AppRoute>()
+
+    /** The days the + was pressed for; null is today. */
+    private val logged = CopyOnWriteArrayList<String?>()
 
     private val today = "2026-09-06"
     private val saturday = "2026-09-05"
@@ -79,6 +84,8 @@ class ActivityTest : ReadTexts() {
         language: String = "en",
         letters: Float = 1f,
         refusal: String = """{"error":{"code":"not_found"}}""",
+        dashboard: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
+        stored: Boolean = false,
         server: (String) -> String? = ::full,
     ) {
         val owner = Owner("http://127.0.0.1:9", "p1")
@@ -91,13 +98,13 @@ class ActivityTest : ReadTexts() {
                 InstanceClient.Outcome.Failed(e)
             }
         })
-        folder.deleteRecursively()
+        if (!stored) folder.deleteRecursively()
         val loader = PageLoader(client, PageStore(folder, KeystoreWrap, System::currentTimeMillis), owner, System::currentTimeMillis)
         loaders += loader
         opened.clear()
         val context = PageContext(
             loader = loader, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = { logged += it }, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
         show(language, letters) {
@@ -109,7 +116,7 @@ class ActivityTest : ReadTexts() {
     private fun period(span: Span) = AppRoute.Day(AppTab.ACTIVITY, span, null)
 
     private fun button(text: String): AccessibilityNodeInfo? =
-        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.text?.toString() == text } }
+        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.text?.toString() == text || it.contentDescription?.toString() == text } }
 
     /** Presses what holds [text], further down the page if it has to. */
     private fun press(text: String) {
@@ -131,6 +138,33 @@ class ActivityTest : ReadTexts() {
         assertEquals(AppRoute.Workout("walk-1"), went())
         press("All figures")
         assertEquals(AppRoute.Web("/activity?range=week&on=$saturday", "Activity"), went())
+    }
+
+    @Test
+    fun aStoredDayThatIsOverIsNotCalledToday() {
+        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
+        page(AppRoute.Tab(AppTab.ACTIVITY), dashboard = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        await("the day by its date") { find("Sun, Sep 6 · Steps") }
+        assertNull(find("Today · Steps"))
+        press("Log")
+        assertEquals(today, await("the day to log on") { logged.firstOrNull() })
+    }
+
+    @Test
+    fun todaysStepsNeverStandBesideAnEarlierDaysDistance() {
+        page(day(saturday))
+        await("yesterday's distance") { find("7.4\u00a0km") }
+        val store = PageStore(folder, KeystoreWrap, System::currentTimeMillis)
+        await("it on disk") { store.load(Owner("http://127.0.0.1:9", "p1"), PageKey("activity/day/$saturday")) }
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+        page(AppRoute.Tab(AppTab.ACTIVITY), stored = true) { path ->
+            if (path.startsWith("activity/day/")) throw IOException("no route") else full(path)
+        }
+        await("today") { find("Today · Steps") }
+        await("that not all of it was reached") { nodes().firstOrNull { it.text?.startsWith("Shown from ") == true } }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        assertNull(find("7.4\u00a0km"))
     }
 
     @Test

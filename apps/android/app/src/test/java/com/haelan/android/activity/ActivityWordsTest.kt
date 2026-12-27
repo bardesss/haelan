@@ -27,10 +27,11 @@ class ActivityWordsTest {
 
     @Test
     fun `a day is named by its date, and today by its name`() {
-        assertEquals("Sat, Sep 5 · Steps", english.daySteps(saturday))
-        assertEquals("za 5 sep · Stappen", dutch.daySteps(saturday))
-        assertEquals("Today · Steps", english.daySteps(today))
-        assertEquals("Vandaag · Stappen", dutch.daySteps(today))
+        assertEquals("Sat, Sep 5 · Steps", english.daySteps(saturday, isToday = false))
+        assertEquals("za 5 sep · Stappen", dutch.daySteps(saturday, isToday = false))
+        assertEquals("Today · Steps", english.daySteps(today, isToday = true))
+        assertEquals("Vandaag · Stappen", dutch.daySteps(today, isToday = true))
+        assertEquals("a stored today that is over by now", "Sun, Sep 6 · Steps", english.daySteps(today, isToday = false))
     }
 
     @Test
@@ -53,11 +54,13 @@ class ActivityWordsTest {
 
     @Test
     fun `a period names its dates unless it ends today`() {
-        assertEquals("Steps a day", english.periodSteps(month.header))
-        assertEquals("Stappen per dag", dutch.periodSteps(month.header))
+        assertEquals("Steps a day", english.periodSteps(month.header, endsToday = true))
+        assertEquals("Stappen per dag", dutch.periodSteps(month.header, endsToday = true))
         val before = month.header.copy(from = "2026-07-09", to = "2026-08-07")
-        assertEquals("Jul 9 – Aug 7 · Steps a day", english.periodSteps(before))
-        assertEquals("9 jul – 7 aug · Stappen per dag", dutch.periodSteps(before))
+        assertEquals("Jul 9 – Aug 7 · Steps a day", english.periodSteps(before, endsToday = false))
+        assertEquals("9 jul – 7 aug · Stappen per dag", dutch.periodSteps(before, endsToday = false))
+        val over = english.periodSteps(month.header, endsToday = false)
+        assertTrue("a stored period that ended before today: $over", over.endsWith(" – Sep 6 · Steps a day"))
     }
 
     @Test
