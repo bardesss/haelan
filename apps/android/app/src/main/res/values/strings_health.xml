@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Health. The website's own words, held to it by shared-words/health.json. A {{name}} is filled by Strings.fill. -->
+    <string name="health_average">On average {{value}} a day</string>
+    <string name="health_average_judged">On average {{value}} a day, {{verdict}}</string>
+    <string name="health_thin_usual">not enough history for a usual yet</string>
+    <string name="health_too_few_days">too few days so far for a verdict</string>
+    <string name="health_resting_heart_rate">Resting heart rate</string>
+    <string name="health_hrv">HRV</string>
+    <string name="health_skin_temperature">Skin temperature</string>
+    <string name="health_breathing_asleep">Breathing in sleep</string>
+    <string name="health_glucose">Blood glucose</string>
+    <string name="health_body_temperature">Body temperature</string>
+    <string name="health_result_normal_sinus_rhythm">Normal sinus rhythm</string>
+    <string name="health_result_atrial_fibrillation">Atrial fibrillation</string>
+    <string name="health_result_inconclusive">Inconclusive</string>
+    <string name="health_result_inconclusive_high_heart_rate">Inconclusive: high heart rate</string>
+    <string name="health_result_inconclusive_low_heart_rate">Inconclusive: low heart rate</string>
+    <string name="health_result_unreadable">Unreadable</string>
+    <string name="health_result_not_analyzed">Not analysed</string>
+    <string name="health_result_result_classification_unspecified">No result given</string>
+    <string name="health_result_not_recognised">Result not recognised</string>
+    <string name="health_not_assessed">This is what your device recorded. {{name}} does not assess it.</string>
+    <string name="health_nothing_period">No health readings for this period</string>
+
+    <!-- The app's own: a row has room for less than the website says. -->
+    <string name="health_outside">Outside your usual</string>
+    <string name="health_of">of {{of}}</string>
+    <string name="health_per_day">a day</string>
+    <string name="health_oxygen">Oxygen</string>
+    <string name="health_breathing">Breathing</string>
+    <string name="health_ecg">ECG</string>
+    <string name="health_rhythm">Irregular rhythm</string>
+    <string name="health_alert">Notification</string>
+    <string name="health_nothing_today">No health readings yet today</string>
+    <string name="health_nothing_day">No health readings on {{date}}</string>
+</resources>

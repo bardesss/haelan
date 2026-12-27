@@ -72,6 +72,17 @@ describe('readHealthPeriod', () => {
     }
   })
 
+  it('says how far the average skin temperature is from its usual, and nothing without one to stand on', () => {
+    // August is 0.6 warmer than every month before it.
+    seedVitals({ over: { sleep_temperature: (d, i) => 34 + swing(i, 0.2) + (d.startsWith('2026-08') ? 0.6 : 0) } })
+    const page = readHealthPeriod(q(), input({ range: 'month', anchor: '2026-08-15' }))
+    expect(page.vitals.at(-1)).toMatchObject({ metric: 'sleep_temperature', standing: 'above' })
+    expect(page.skinTemperatureDeviation).toBe(0.6)
+    const first = readHealthPeriod(q(), input({ range: 'month', anchor: FIRST }))
+    expect(first.vitals.at(-1)!.value).not.toBeNull()
+    expect(first.skinTemperatureDeviation).toBeNull()
+  })
+
   it('judges the count against its own usual', () => {
     seedVitals()
     const { hero } = readHealthPeriod(q(), input({ range: 'month', anchor: '2026-08-15' }))

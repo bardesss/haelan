@@ -24,6 +24,7 @@ apps/web/public/manifest.webmanifest text eol=lf
 # The phone glance's parser fixtures are written by apps/server/test/android-glance-fixture.test.ts
 # and compared byte for byte against what the server sends, the same shape and the same failure.
 apps/android/app/src/test/resources/glance/*.json text eol=lf
+apps/android/app/src/test/resources/health/*.json text eol=lf
 apps/android/app/src/test/resources/recovery/*.json text eol=lf
 apps/android/app/src/test/resources/weight/*.json text eol=lf
 apps/android/app/src/test/resources/nutrition/*.json text eol=lf
