@@ -124,6 +124,7 @@ function pageFigures(range: PeriodRange, anchor: string, today: string): Record<
   const rounded = (value: number | null, precision: number) => (value === null ? null : Number(value.toFixed(precision)))
   return {
     ...Object.fromEntries(shown.flatMap((f) => (f === null ? [] : [[f.metric, rounded(f.value, f.precision)]]))),
+    active_minutes_per_week: rounded(activity.figures.find((f) => f.metric === 'active_minutes')!.value, 0),
     workouts_per_week: rounded(activity.workoutCount / activity.period.daysSoFar * 7, 1),
     daily_vo2_max: rounded(activity.vo2max!.latest, 1),
     weight: rounded(weight.weight!.value, 0),
@@ -141,7 +142,7 @@ const PERIODS = [
 
 const ALL = [
   'sleep_asleep_minutes', 'sleep_deep_minutes', 'sleep_rem_minutes', 'sleep_efficiency', 'sleep_bedtime_variability',
-  'resting_heart_rate', 'daily_hrv', 'steps', 'active_minutes', 'hard_zone_minutes', 'workouts_per_week', 'daily_vo2_max',
+  'resting_heart_rate', 'daily_hrv', 'steps', 'active_minutes_per_week', 'hard_zone_minutes', 'workouts_per_week', 'daily_vo2_max',
   'weight', 'body_fat', 'respiratory_rate', 'daily_spo2', 'sleep_temperature',
 ]
 
@@ -155,7 +156,10 @@ describe('healthReview against the pages', () => {
       const now = pageFigures(range, anchor, today)
       const before = pageFigures(range, earlier, today)
       for (const f of figuresOf(result)) {
-        expect({ metric: f.metric, now: f.now, before: f.before }, name).toEqual({ metric: f.metric, now: now[f.metric], before: before[f.metric] })
+        // A change under half a unit has a decimal more than the page.
+        const finer = Number.isInteger(now[f.metric]) && !Number.isInteger(f.now) && Math.abs(f.delta) < 1
+        const own = finer ? { now: Math.round(f.now), before: Math.round(f.before) } : { now: f.now, before: f.before }
+        expect({ metric: f.metric, ...own }, name).toEqual({ metric: f.metric, now: now[f.metric], before: before[f.metric] })
         expect(Math.abs(f.now - f.before - f.delta), `${name} ${f.metric}`).toBeLessThan(1e-9)
       }
     }
@@ -192,7 +196,7 @@ describe('healthReview against the pages', () => {
     seedEverything()
     seedWorkout(TODAY, 'YOGA')
     const result = review('2026-06-01', TODAY)
-    for (const metric of ['steps', 'active_minutes', 'workouts_per_week']) expect(figure(result, metric).days, metric).toEqual([29, 31])
+    for (const metric of ['steps', 'active_minutes_per_week', 'workouts_per_week']) expect(figure(result, metric).days, metric).toEqual([29, 31])
     const heldToday = q().series({ metric: 'daily_hrv', agg: 'last', from: '2026-06-01', to: TODAY }).points
     expect(heldToday.at(-1)!.localDate).toBe(TODAY)
     expect(figure(result, 'daily_hrv').days[0]).toBe(heldToday.length)
@@ -223,6 +227,16 @@ describe('healthReview', () => {
       size: expect.any(Number), basis: 'daily-mean', days: [30, 31],
     })
     expect(slept!.size).toBe(Number(slept!.size!.toFixed(1)))
+  })
+
+  it('a change too small for the precision of the page has a decimal more, in every list but same', () => {
+    seed('resting_heart_rate', step(55.3, 54.9, 0.2))
+    expect(review(...PERIOD).improved).toEqual([expect.objectContaining({ metric: 'resting_heart_rate', now: 54.9, before: 55.3, delta: -0.4 })])
+    test.db.delete(daily).run()
+    // As much of a difference, in days that swing far more.
+    seed('resting_heart_rate', (d) => (d < MAY ? 55.3 : 54.9) + (every(d, 2) ? 5 : -5))
+    const [same] = review(...PERIOD).same
+    expect(same).toMatchObject({ now: 55, before: 55, delta: 0 })
   })
 
   it('a metric nobody measured is in no list, one measured in only one period is in notEnough', () => {
@@ -379,7 +393,7 @@ describe('healthReview', () => {
   it('a period of today alone has no day that counts yet for what is adding up', () => {
     seedEverything()
     const result = review(TODAY, TODAY)
-    for (const metric of ['steps', 'active_minutes', 'hard_zone_minutes', 'workouts_per_week']) {
+    for (const metric of ['steps', 'active_minutes_per_week', 'hard_zone_minutes', 'workouts_per_week']) {
       expect(gap(result, metric), metric).toMatchObject({ reason: 'thin-days', days: [0, expect.any(Number)] })
     }
   })

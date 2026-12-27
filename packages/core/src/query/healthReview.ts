@@ -23,7 +23,7 @@ export interface ReviewFigure {
   area: ReviewArea
   metric: string
   unit: string
-  /** To the figure's own precision, weight in whole grams. `active_minutes` and `workouts_per_week` are for a week, as on the page. */
+  /** To the figure's own precision, weight in whole grams, and a decimal more where a difference would print as 0 outside `same`. */
   now: number
   before: number
   /** The difference of the two as they are given here. */
@@ -139,7 +139,7 @@ export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthRe
         return { points: counting, counting }
       },
     }, { unit: 'count', precision: 1, days: 7 })
-    return [steps, addedUp(ACTIVE_MINUTES, ACTIVE_MINUTE_METRICS), addedUp(HARD_ZONE_MINUTES, HARD_ZONE_MINUTES.parts), workouts]
+    return [steps, addedUp({ ...ACTIVE_MINUTES, metric: 'active_minutes_per_week' }, ACTIVE_MINUTE_METRICS), addedUp(HARD_ZONE_MINUTES, HARD_ZONE_MINUTES.parts), workouts]
   }
 
   const figures: Record<ReviewArea, () => Reviewed[]> = {
@@ -199,10 +199,14 @@ function workoutDays(steps: readonly DailyPoint[], workouts: readonly { localDat
 
 /** Rounded last: what counts as a change was decided on the exact values. */
 function printed(area: ReviewArea, c: MetricComparison, { unit, precision, days }: Format): ReviewFigure {
-  const now = rounded(c.now! * days, precision)
-  const before = rounded(c.before! * days, precision)
+  const to = (decimals: number) => {
+    const now = rounded(c.now! * days, decimals)
+    const before = rounded(c.before! * days, decimals)
+    return { now, before, delta: rounded(now - before, decimals) }
+  }
+  const own = to(precision)
   return {
-    area, metric: c.metric, unit, now, before, delta: rounded(now - before, precision),
+    area, metric: c.metric, unit, ...(own.delta === 0 && c.outcome !== 'same' ? to(precision + 1) : own),
     size: c.size === null ? null : rounded(c.size, 1),
     basis: c.basis, days: c.days,
     ...(c.estimatedDays.some((n) => n > 0) && { estimatedDays: c.estimatedDays }),
