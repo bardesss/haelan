@@ -23,6 +23,8 @@
     <!-- The phone's sync; its two pages have more in strings_sync.xml. -->
 
     <string name="perm_unavailable">Health Connect is not available here. Install it first.</string>
+    <!-- It is there, and throws: it is being updated, for one. -->
+    <string name="perm_no_answer">Health Connect is not responding. Try again in a moment.</string>
     <string name="routes_stopped">Route not released.</string>
 
     <string name="sync_action">Sync now</string>

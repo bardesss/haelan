@@ -77,9 +77,9 @@ class RouteRelease(
 
     private fun prefs() = SessionStore.prefs(context)
 
-    /** Health Connect, or null after saying there is none. */
+    /** Health Connect, or null after saying why not. */
     private fun clientOrSaySo(): HealthConnectClient? =
-        permissions.client().also { if (it == null) screen.say(R.string.perm_unavailable, long = true) }
+        permissions.find().also { if (it is Answer.None) screen.say(it.why.text, long = true) }.orNull
 
     /**
      * Walks the withheld list until it meets a route only the household can release, asks for

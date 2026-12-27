@@ -145,7 +145,7 @@ class SignInTest : DrawnScreen() {
         val broken = BrokenHealthConnect(screen.baseContext)
         instrumentation.runOnMainSync { broken.standBehind(screen) }
         press("Allow in Health Connect")
-        await("what is wrong") { find("Health Connect is not available here. Install it first.") }
+        await("what is wrong") { find("Health Connect is not responding. Try again in a moment.") }
         assertTrue("Health Connect was asked", broken.asked > 0)
         press("Later")
         theApp()

@@ -169,6 +169,8 @@ class PhoneSyncTest : ReadTexts() {
             Triple("phone-sync-sending", AppRoute.PhoneSync, sending),
             Triple("phone-sync-failed", AppRoute.PhoneSync, failed),
             Triple("phone-sync-never", AppRoute.PhoneSync, never),
+            Triple("phone-sync-not-responding", AppRoute.PhoneSync, sync().copy(noAnswer = NoAnswer.SILENT)),
+            Triple("phone-sync-missing", AppRoute.PhoneSync, sync().copy(noAnswer = NoAnswer.MISSING)),
             Triple("what-to-sync", AppRoute.WhatToSync, sync()),
             Triple("what-to-sync-refused", AppRoute.WhatToSync, full),
             Triple("what-to-sync-failed", AppRoute.WhatToSync, sync(run = heartFailed)),

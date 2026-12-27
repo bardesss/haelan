@@ -25,15 +25,14 @@ class SyncControllerTest {
 
     private inner class FakePhone : SyncController.Phone {
         val started = mutableListOf<Set<String>>()
-        var held: Set<String>? = PermissionState.ASKED
-        var healthConnect = true
+        var held: Set<String> = PermissionState.ASKED
+        var noAnswer: NoAnswer? = null
 
-        override suspend fun granted() = held
+        override suspend fun granted(): Answer<Set<String>> = noAnswer?.let { Answer.None(it) } ?: Answer.Got(held)
         override fun mayRunInBackground() = true
-        override fun start(sending: Set<String>): Boolean {
-            if (!healthConnect) return false
-            if (runs.begin(sending)) started += sending
-            return true
+        override fun start(sending: Set<String>): NoAnswer? {
+            if (noAnswer == null && runs.begin(sending)) started += sending
+            return noAnswer
         }
         override fun sentence(why: SyncEngine.Skip) = why.name
     }
@@ -119,10 +118,29 @@ class SyncControllerTest {
     }
 
     @Test
-    fun `without Health Connect a tap says so`() = runBlocking {
-        phone.healthConnect = false
+    fun `without an answer of Health Connect a tap says why`() = runBlocking {
+        phone.noAnswer = NoAnswer.MISSING
         controller().syncNow()
-        assertEquals(listOf(R.string.perm_unavailable), screen.said)
+        phone.noAnswer = NoAnswer.SILENT
+        controller().syncNow()
+        assertEquals(listOf(R.string.perm_unavailable, R.string.perm_no_answer), screen.said)
+        assertTrue(phone.started.isEmpty())
+    }
+
+    @Test
+    fun `a tap that works takes back that Health Connect does not respond`() = runBlocking {
+        val controller = controller()
+        phone.noAnswer = NoAnswer.SILENT
+        controller.syncNow()
+        assertEquals(NoAnswer.SILENT, controller.state.value.noAnswer)
+
+        val steps = SyncEngine.readPermissionOf("steps")
+        phone.noAnswer = null
+        phone.held = PermissionState.ASKED - steps
+        controller.syncNow()
+        assertEquals(1, phone.started.size)
+        assertNull(controller.state.value.noAnswer)
+        assertEquals("what it allows is known too", setOf(steps), controller.state.value.missingPermissions)
     }
 
     @Test
@@ -239,10 +257,12 @@ class SyncControllerTest {
         phone.held = PermissionState.ASKED - steps
         assertEquals(setOf(steps), controller.checkPermissions())
         assertEquals(setOf(steps), controller.state.value.missingPermissions)
-        assertTrue(controller.state.value.healthConnect)
-        phone.held = null
-        assertNull(controller.checkPermissions())
-        assertFalse(controller.state.value.healthConnect)
+        assertNull(controller.state.value.noAnswer)
+        for (why in NoAnswer.entries) {
+            phone.noAnswer = why
+            assertNull(controller.checkPermissions())
+            assertEquals(why, controller.state.value.noAnswer)
+        }
     }
 
     @Test
