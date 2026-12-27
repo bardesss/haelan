@@ -39,7 +39,7 @@ it('renders a single window the way it always did, under today\'s serialization 
 })
 
 // The reason SERIALIZATION_VERSION exists at all: rounding at the response boundary changed what
-// /series, /baselines and /insights send for the exact same rows under the exact same
+// /series and /baselines send for the exact same rows under the exact same
 // stamp and count, which newestMs and rows alone cannot see move. A validator computed the way
 // this route rendered one before that change must fail to match today's, or a client holding it
 // would revalidate, get a stamp-and-count match, and be told 304 to keep the old, unrounded body
@@ -333,6 +333,23 @@ describe('conditional requests on the daily backed routes', () => {
     const after = await get(harness, token, path, before.headers.etag as string)
     expect(after.statusCode).toBe(200)
     expect(after.json().points).not.toEqual(before.json().points)
+  })
+
+  // Whether a difference is more than ordinary swings rests on the weeks before both periods, which
+  // no stamp or count of the periods themselves would show moving.
+  it('does not answer 304 to /insights after a week before both periods changed', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const dates = Array.from({ length: 182 }, (_, i) => new Date(Date.UTC(2026, 7, 14 - i)).toISOString().slice(0, 10))
+    dates.forEach((localDate, back) => {
+      seedDaily(harness!, { localDate, value: (back < 7 ? 100 : 80) + (back % 7), updatedAtMs: 1000 })
+    })
+    const path = '/insights?metric=steps&agg=sum&from=2026-08-08&to=2026-08-14'
+    const before = await get(harness, token, path)
+    expect(before.json().outcome).toBe('improved')
+    for (const localDate of dates.slice(70, 77)) seedDaily(harness, { localDate, value: 900, updatedAtMs: 1000 })
+    const after = await get(harness, token, path, before.headers.etag as string)
+    expect(after.statusCode).toBe(200)
+    expect(after.json()).toEqual({ ...before.json(), outcome: 'unclear' })
   })
 
   it('answers /trend and /insights with an ETag honoured by If-None-Match', async () => {

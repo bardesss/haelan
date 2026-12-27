@@ -336,7 +336,7 @@ describe('GET /overrides rounds a correcting override\'s value to its own metric
 // covers /export, /intraday and the other hash backed routes: sendHashed computes the ETag from
 // the exact object it sends, so a validator computed against the old, unrounded body can never
 // collide with the one the server now sends for the same data. The stamp backed routes
-// (/series, /baselines, /insights) need a separate proof; see the describe block below.
+// (/series, /baselines) need a separate proof; see the describe block below.
 describe('rounding cannot leave a stale, unrounded body behind a matching ETag (hash backed routes)', () => {
   it('answers a fresh 200 for an If-None-Match built from what the unrounded body used to hash to', async () => {
     harness = await withServer(); const token = await harness.signIn()
@@ -365,8 +365,8 @@ describe('rounding cannot leave a stale, unrounded body behind a matching ETag (
   })
 })
 
-// The gap a reviewer found in this task's first pass: /series, /baselines and /insights
-// all answer through stampEtag, whose basis is `updated_at_ms` and row count, never content. Both
+// The gap a reviewer found in this task's first pass: /series and /baselines
+// both answer through stampEtag, whose basis is `updated_at_ms` and row count, never content. Both
 // figures are unmoved by this task's rounding, so a client holding an ETag computed by the
 // pre-rounding server would revalidate, match on stamp and count alone, and be told 304 to keep
 // the old, unrounded body forever, since nothing about the underlying row ever needs to move

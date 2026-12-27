@@ -41,7 +41,7 @@ export const COMPARISON_EVIDENCE = z.object({
   previousDays: z.number(),
   currentCoverage: z.number().nullable(),
   previousCoverage: z.number().nullable(),
-  reason: z.enum(['thin-days', 'thin-coverage']).nullable(),
+  reason: z.enum(['thin-days', 'thin-coverage', 'few-readings']).nullable(),
   currentFilledDays: FILLED,
   previousFilledDays: FILLED,
   spread: z.object({ spread: z.number(), n: z.number(), thin: z.boolean() }).nullable().describe(
@@ -81,6 +81,10 @@ type Link = (e: Evidence, spread: () => Baseline | null) => string | null
 
 const LINKS: Record<ComparisonLink, Link> = {
   thinDays: (e) => {
+    if (e.reason === 'few-readings') {
+      return `Not enough data to compare ${periods(e)}: too few readings, ${e.currentDays} and ${e.previousDays}. `
+        + 'This is not a finding of no change.'
+    }
     if (e.reason !== 'thin-days') return null
     return `Not enough data to compare ${periods(e)}: ${e.currentDays} and ${e.previousDays} of their ${e.periodDays} `
       + 'days carry a reading, short of the seven in ten a period needs. This is not a finding of no change.'

@@ -1,10 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { daily as dailyTable } from '../src/db/schema/index.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
+import { DERIVATION_VERSION } from '../src/derive/version.ts'
+import { ConfigError } from '../src/errors.ts'
 import { bodyLineOf, changeOver } from '../src/query/bodyLine.ts'
 import { datesIn, daysIn } from '../src/query/periodBounds.ts'
 import type { DateSpan } from '../src/query/periodBounds.ts'
-import { judgeBody, judgeDaily, judgeLatest } from '../src/query/periodCompare.ts'
-import type { Spans } from '../src/query/periodCompare.ts'
+import { INSIGHT_MIN_COVERAGE, INSIGHT_MIN_DAY_FRACTION } from '../src/query/insights.ts'
+import { judgeBody, judgeDaily, judgeLatest, runsThroughDay, spansFor } from '../src/query/periodCompare.ts'
+import type { Against, Spans } from '../src/query/periodCompare.ts'
+import { PersonQuery } from '../src/query/personQuery.ts'
+import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
+import type { TestDatabase } from '../src/testing/fixtures.ts'
 
 const TO = '2026-11-30'
 
@@ -397,5 +404,140 @@ describe('judgeLatest', () => {
     expect(latest(42.5, 43.5, 'down').outcome).toBe('improved')
     expect(latest(42.5, 43.5, 'neutral').outcome).toBe('changed')
     expect(latest(44.6, 43.5, 'neutral').outcome).toBe('changed')
+  })
+})
+
+describe('spansFor', () => {
+  const chosen = (from: string, to: string): Against => ({ kind: 'chosen', from, to })
+  const september = { from: '2026-09-01', to: '2026-09-06' }
+  const against = (other: Against, asked: { from: string, to: string, today?: string } = september) => () => spansFor({ ...asked, against: other })
+  const refusal = (ask: () => unknown): string => {
+    try { ask() } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError)
+      return (error as Error).message
+    }
+    throw new Error('was not refused')
+  }
+
+  it('drops the days after today before it picks the earlier period', () => {
+    const december = { from: '2026-12-01', to: '2026-12-31' }
+    expect(spansFor({ ...december, today: '2026-12-27', against: { kind: 'before' } }))
+      .toEqual({ now: { from: '2026-12-01', to: '2026-12-27' }, before: { from: '2026-11-04', to: '2026-11-30' } })
+    expect(spansFor({ ...december, today: '2026-12-31', against: { kind: 'before' } }).before).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+    expect(spansFor({ ...december, today: '2026-12-27', against: { kind: 'year_earlier' } }).before)
+      .toEqual({ from: '2025-12-01', to: '2025-12-27' })
+    expect(spansFor({ ...december, today: '2026-12-01', against: { kind: 'before' } }))
+      .toEqual({ now: { from: '2026-12-01', to: '2026-12-01' }, before: { from: '2026-11-30', to: '2026-11-30' } })
+  })
+
+  it('refuses a period that starts after today, and a today that is no date', () => {
+    expect(refusal(against({ kind: 'before' }, { ...september, today: '2026-08-31' }))).toMatch(/the period starts after today/)
+    expect(refusal(against({ kind: 'before' }, { ...september, today: 'today' }))).toMatch(/today must be/)
+  })
+
+  it('takes a chosen period of any length, any time before', () => {
+    for (const [from, to] of [['2026-06-01', '2026-08-31'], ['2026-08-31', '2026-08-31'], ['2019-01-01', '2021-12-31']] as const) {
+      expect(against(chosen(from, to))()).toEqual({ now: september, before: { from, to } })
+    }
+  })
+
+  it('refuses a chosen period that overlaps this one or lies after it, naming both', () => {
+    for (const [from, to] of [
+      ['2026-08-20', '2026-09-01'], ['2026-09-02', '2026-09-03'], ['2026-09-01', '2026-09-06'], ['2026-08-01', '2026-09-30'],
+      ['2026-09-06', '2026-09-10'], ['2026-09-07', '2026-09-10'],
+    ] as const) {
+      const message = refusal(against(chosen(from, to)))
+      for (const date of [from, to, september.from, september.to]) expect(message).toContain(date)
+    }
+  })
+
+  it('refuses a chosen period that is upside down or no date', () => {
+    expect(refusal(against(chosen('2026-08-10', '2026-08-01')))).toMatch(/'2026-08-10', after its end '2026-08-01'/)
+    expect(refusal(against(chosen('2026-8-1', '2026-08-10')))).toMatch(/start of the period to compare with must be .*'2026-8-1'/)
+    expect(refusal(against(chosen('2026-08-01', '2026-02-30')))).toMatch(/end of the period to compare with is not a date/)
+  })
+
+  it('refuses a period of over a year against a year earlier, which would overlap it', () => {
+    const year = { from: '2025-03-01', to: '2026-02-28' }
+    expect(against({ kind: 'year_earlier' }, year)().before).toEqual({ from: '2024-03-01', to: '2025-02-28' })
+    expect(refusal(against({ kind: 'year_earlier' }, { ...year, to: '2026-03-01' }))).toMatch(/'2024-03-01' to '2025-03-01' against '2025-03-01'/)
+  })
+
+  it('refuses an earlier period that starts before year 0001', () => {
+    const early = { from: '0001-01-05', to: '0001-01-20' }
+    const which = { before: 'period of equal length immediately before', year_earlier: 'same period a year earlier' }
+    for (const kind of ['before', 'year_earlier'] as const) {
+      const message = refusal(against({ kind }, early))
+      expect(message).toContain(which[kind])
+      expect(message).toMatch(/'0001-01-05' to '0001-01-20'.*starts before year 0001/)
+    }
+    expect(refusal(against(chosen('0000-12-01', '0000-12-31'), early))).toMatch(/chosen period.*starts before year 0001/)
+    // Whole months step back by month, and a year under 100 is not one in the 1900s.
+    expect(against({ kind: 'before' }, { from: '0050-03-01', to: '0050-03-31' })().before).toEqual({ from: '0050-02-01', to: '0050-02-28' })
+    expect(refusal(against({ kind: 'before' }, { from: '1000-01-01', to: '9999-12-31' }))).toMatch(/starts before year 0001/)
+  })
+})
+
+describe('runsThroughDay', () => {
+  it('is true for what adds up over a day, not for a night or a reading', () => {
+    for (const metric of ['steps', 'active_minutes_light', 'hydration', 'time_in_heart_rate_zone_peak_minutes']) expect(runsThroughDay(metric), metric).toBe(true)
+    for (const metric of ['sleep_asleep_minutes', 'resting_heart_rate', 'weight', 'heart_rate', 'daily_vo2_max']) expect(runsThroughDay(metric), metric).toBe(false)
+  })
+})
+
+/** What the old comparison over bare points was held to, where it still holds, now on daily rows. */
+describe('comparePeriods on weeks of heart rate', () => {
+  let test: TestDatabase
+  let query: PersonQuery
+  beforeEach(() => {
+    test = createTestDatabase()
+    seedPerson(test.db, 'p1')
+    query = new PersonQuery(test.db, 'p1')
+  })
+  afterEach(() => test.cleanup())
+
+  /** The two weeks, a coverage for each day with a row: heart rate is measured all day, so it counts. */
+  const compared = (current: readonly (number | null)[], previous: readonly (number | null)[]) => {
+    const rows = (from: string, value: number, coverages: readonly (number | null)[]) => coverages.forEach((coverage, i) => {
+      test.db.insert(dailyTable).values({
+        personId: 'p1', localDate: shiftLocalDate(from, i), metric: 'heart_rate', agg: 'mean', source: 'merged', value, coverage,
+        sourceMix: null, derivationVersion: DERIVATION_VERSION,
+      }).run()
+    })
+    rows('2026-08-08', 100, current)
+    rows('2026-08-01', 80, previous)
+    return query.comparePeriods({ metric: 'heart_rate', agg: 'mean', from: '2026-08-08', to: '2026-08-14' })
+  }
+  const week = (coverage: number | null) => Array<number | null>(7).fill(coverage)
+
+  it('refuses for the period compared against as for the asked one', () => {
+    expect(compared(week(1), [1, 1])).toMatchObject({ suppressed: true, reason: 'thin-days', currentDays: 7, previousDays: 2, delta: null })
+  })
+
+  it('names missing days before thin coverage, because those a person can act on', () => {
+    expect(compared([0.1, 0.1], week(1)).reason).toBe('thin-days')
+  })
+
+  it('counts a day without a coverage, and judges coverage only on the days that carry one', () => {
+    const insight = compared([null, null, null, null, 0.1, 0.1, 0.1], week(1))
+    expect(insight).toMatchObject({ suppressed: true, reason: 'thin-coverage', currentDays: 4 })
+    expect(insight.currentCoverage).toBeCloseTo(0.1, 10)
+  })
+
+  it('does not refuse at exactly the thresholds', () => {
+    expect(INSIGHT_MIN_DAY_FRACTION).toBe(0.7)
+    expect(INSIGHT_MIN_COVERAGE).toBe(0.5)
+    // 5/7 is 0.714, above the fraction; coverage is exactly the minimum.
+    expect(compared(Array(5).fill(0.5), Array(5).fill(0.5))).toMatchObject({ suppressed: false, delta: 20 })
+  })
+
+  it('averages coverage over the days that carry one, not over the period', () => {
+    const insight = compared([1, null, 0.5, 1, 1, 1, 1], week(0.6))
+    expect(insight.currentCoverage).toBeCloseTo(5.5 / 6, 10)
+    expect(insight.previousCoverage).toBeCloseTo(0.6, 10)
+  })
+
+  it('answers a null coverage rather than a zero when no day carried one', () => {
+    expect(compared(week(null), week(null))).toMatchObject({ currentCoverage: null, previousCoverage: null, suppressed: false })
   })
 })

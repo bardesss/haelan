@@ -33,18 +33,25 @@ function partsOf(date: string): { year: number, month: number, day: number } {
   return { year, month, day }
 }
 
+/** Date.UTC, except that it reads a year under 100 as one in the 1900s. */
+function utcDate(year: number, month: number, day: number): Date {
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
+  return date
+}
+
 function toDate(year: number, month: number, day: number): string {
-  return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10)
+  return utcDate(year, month, day).toISOString().slice(0, 10)
 }
 
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return utcDate(year, month + 1, 0).getUTCDate()
 }
 
 /** Shifts by whole months, clamping the day onto the target month's length. */
 function addMonths(date: string, months: number): string {
   const { year, month, day } = partsOf(date)
-  const target = new Date(Date.UTC(year, month - 1 + months, 1))
+  const target = utcDate(year, month + months, 1)
   const ty = target.getUTCFullYear()
   const tm = target.getUTCMonth() + 1
   return toDate(ty, tm, Math.min(day, daysInMonth(ty, tm)))

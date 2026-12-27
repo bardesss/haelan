@@ -1,25 +1,27 @@
 /**
- * A period against the one before it, or a refusal.
+ * What a comparison of two periods answers, and how much of a period has to be there for one.
+ * periodCompare.ts does the comparing.
  *
  * The master design is explicit that an insight computed over missing days is a fabricated
- * number and that fabricated numbers are worse than a blank card. So this reports a delta only
- * when it can stand behind it, and returns nulls with a reason when it cannot.
+ * number and that fabricated numbers are worse than a blank card. So a delta is reported only
+ * when the days can stand behind it, and nulls with a reason when they cannot.
+ *
+ * Imports nothing: the web bundle reaches this file through baseline.ts.
  */
 
 /** How much of a period must carry a value at all. Five days of seven clears it. */
 export const INSIGHT_MIN_DAY_FRACTION = 0.7
 
-/** How well observed the days that are present must be, on average, where they say. */
+/** How well observed a day of a continuously measured metric must be to count. */
 export const INSIGHT_MIN_COVERAGE = 0.5
 
-export interface PeriodPoint {
-  localDate: string
-  value: number
-  /** Null where there was never a basis to measure hours: a sleep row or a provider row. */
-  coverage: number | null
-}
+/** `thin-coverage`: enough days have a reading, but too many were barely observed. */
+export type SuppressionReason = 'thin-days' | 'thin-coverage' | 'few-readings'
 
-export type SuppressionReason = 'thin-days' | 'thin-coverage'
+/** `unclear`: too large to call the same, and not shown to be a change. `changed`: neither way is better. */
+export type CompareOutcome = 'improved' | 'worsened' | 'changed' | 'unclear' | 'same' | 'not_enough'
+
+export type CompareBasis = 'daily-mean' | 'trend-line' | 'latest-reading'
 
 /** An inclusive range of local dates. */
 export interface DateRange {
@@ -31,79 +33,29 @@ export interface Insight {
   current: number | null
   previous: number | null
   delta: number | null
+  /** What `current` and `previous` are: a mean of days, the smoothed line at each period's end, or its last reading. */
+  basis: CompareBasis
+  outcome: CompareOutcome
+  /** The difference in units of the person's day-to-day spread; null without one, and for anything but a daily mean. */
+  size: number | null
+  /** Where the change of a trend line starts, when a long gap made it start again. */
+  since: string | null
+  /** The days that count, so not the barely observed ones; for a now-and-then figure, its readings. */
   currentDays: number
   previousDays: number
+  /** The length of the asked period, without the days that were left out. `previousRange` says the other's. */
   periodDays: number
   /**
-   * Mean coverage over the days that carry one, which section 11 requires a finding to be
+   * Mean coverage over every day read that carries one, also the ones too low to count, which section 11 requires a finding to be
    * reported with. Null where none of the days could be judged on coverage at all, which is
    * not a zero: it means the question does not apply to this metric.
    */
   currentCoverage: number | null
   previousCoverage: number | null
-  /**
-   * The two ranges compared. Null here, because this module is given points rather than dates.
-   * PersonQuery fills them in from the arithmetic it already did, so no caller has to grow its
-   * own copy of "the period before this one" in order to say what it compared against.
-   */
-  currentRange: DateRange | null
-  previousRange: DateRange | null
+  /** The two ranges compared, so no caller has to work out "the period before this one" again. */
+  currentRange: DateRange
+  previousRange: DateRange
+  /** `outcome` is `not_enough`. */
   suppressed: boolean
   reason: SuppressionReason | null
-}
-
-export function comparePeriods(input: {
-  current: readonly PeriodPoint[]
-  previous: readonly PeriodPoint[]
-  periodDays: number
-}): Insight {
-  // Everything that explains the answer, computed before either gate, because a refusal has to
-  // come back carrying its own evidence or a caller cannot say why it refused.
-  const facts = {
-    currentDays: input.current.length,
-    previousDays: input.previous.length,
-    periodDays: input.periodDays,
-    currentCoverage: meanCoverageOf(input.current),
-    previousCoverage: meanCoverageOf(input.previous),
-    currentRange: null,
-    previousRange: null,
-  }
-  const refuse = (reason: SuppressionReason): Insight => ({
-    current: null, previous: null, delta: null, ...facts, suppressed: true, reason,
-  })
-
-  // Days first. A missing day has no row and therefore no coverage, so completeness is a failure
-  // the second gate structurally cannot see. It is also the one a person can act on, which is
-  // why it is the reason reported when both gates fail.
-  const enough = (days: number) => input.periodDays > 0 && days / input.periodDays >= INSIGHT_MIN_DAY_FRACTION
-  if (!enough(facts.currentDays) || !enough(facts.previousDays)) return refuse('thin-days')
-
-  if (!observedEnough(facts.currentCoverage) || !observedEnough(facts.previousCoverage)) {
-    return refuse('thin-coverage')
-  }
-
-  const current = meanOf(input.current)
-  const previous = meanOf(input.previous)
-  return {
-    current, previous, delta: current - previous, ...facts, suppressed: false, reason: null,
-  }
-}
-
-const meanOf = (points: readonly PeriodPoint[]): number =>
-  points.reduce((total, point) => total + point.value, 0) / points.length
-
-/**
- * Averaged only over the days that carry a coverage. A null is not a zero: it means the row was
- * never measured in hours of the day, which is true of every sleep row, every provider row, and
- * every metric whose coverage is not a quality signal. Null when none of them carry one.
- */
-function meanCoverageOf(points: readonly PeriodPoint[]): number | null {
-  const measured = points.map((point) => point.coverage).filter((c): c is number => c !== null)
-  if (measured.length === 0) return null
-  return measured.reduce((total, c) => total + c, 0) / measured.length
-}
-
-/** A period with nothing to judge passes, because there is nothing to judge it on. */
-function observedEnough(mean: number | null): boolean {
-  return mean === null || mean >= INSIGHT_MIN_COVERAGE
 }

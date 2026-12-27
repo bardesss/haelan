@@ -9,8 +9,8 @@ export interface Stamp {
 }
 
 /**
- * Bumped whenever a stamped route (anything answered through `stampEtag`: /series, /baselines,
- * /insights) starts serializing the SAME rows, under the SAME stamp and row count,
+ * Bumped whenever a stamped route (anything answered through `stampEtag`: /series, /baselines)
+ * starts serializing the SAME rows, under the SAME stamp and row count,
  * differently than before -- which `newestMs` and `rows` have no way to express on their own,
  * since neither one moves when the change is in how a value is shown rather than in which rows
  * exist. This task is the first such change: rounding at the response boundary means a client
@@ -35,7 +35,7 @@ export const SERIALIZATION_VERSION = 1
  * see its own comment for what it guards against that the other two cannot.
  *
  * One pair per window, rendered in order and joined, for an answer that drew on more than one:
- * /series answers a window per metric and /insights two periods. Folding them into a single pair
+ * /series answers a window per metric. Folding them into a single pair
  * first, by taking the newest stamp and adding the counts, let one window's loss cancel
  * another's gain: two metrics where one lost a row and the other gained one on an equal or older
  * stamp summed to the same count under the same maximum, so the validator did not move and a

@@ -217,6 +217,10 @@ A date range's mean against the equal-length period just before it. Answers null
 - **current** (number, nullable)
 - **previous** (number, nullable)
 - **delta** (number, nullable)
+- **basis** ('daily-mean' | 'trend-line' | 'latest-reading') — What `current` and `previous` are: a mean of days, the smoothed line at each period's end, or its last reading.
+- **outcome** ('improved' | 'worsened' | 'changed' | 'unclear' | 'same' | 'not_enough') — `changed`: neither way is better. `unclear`: too large to call the same, and it may be ordinary swings. Neither `unclear` nor `not_enough` is a finding of no change.
+- **size** (number, nullable) — The difference in the person's own day-to-day spreads. Null without a spread, and for a line or a reading.
+- **since** (string, nullable) — Where the change of a trend line starts, when a long gap made it start again.
 - **currentDays** (number)
 - **previousDays** (number)
 - **periodDays** (number)
@@ -857,7 +861,7 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
     - **previousDays** (number)
     - **currentCoverage** (number, nullable)
     - **previousCoverage** (number, nullable)
-    - **reason** ('thin-days' | 'thin-coverage', nullable)
+    - **reason** ('thin-days' | 'thin-coverage' | 'few-readings', nullable)
     - **currentFilledDays** (object)
       - **filled** (number)
       - **of** (number)

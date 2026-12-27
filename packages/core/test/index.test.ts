@@ -253,8 +253,13 @@ describe('package barrel', () => {
       expect(typeof core.BASELINE_MIN_DAYS).toBe('number')
     })
 
-    it('exports the insight function and its constants', () => {
-      expect(typeof core.comparePeriods).toBe('function')
+    it('exports what a comparison needs, and not the reader behind it', () => {
+      // The pure comparePeriods over points is gone: PersonQuery.compare and comparePeriods answer it.
+      expect(core).not.toHaveProperty('comparePeriods')
+      expect(core).not.toHaveProperty('readComparison')
+      expect(typeof core.spansFor).toBe('function')
+      expect(typeof core.runsThroughDay).toBe('function')
+      expect(core.COMPARE.minSize).toBe(0.3)
       expect(typeof core.INSIGHT_MIN_DAY_FRACTION).toBe('number')
       expect(typeof core.INSIGHT_MIN_COVERAGE).toBe('number')
     })

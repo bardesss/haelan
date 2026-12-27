@@ -298,6 +298,15 @@ export const comparePeriods = defineTool({
     current: z.number().nullable(),
     previous: z.number().nullable(),
     delta: z.number().nullable(),
+    basis: z.enum(['daily-mean', 'trend-line', 'latest-reading']).describe(
+      'What `current` and `previous` are: a mean of days, the smoothed line at each period\'s end, or its last reading.',
+    ),
+    outcome: z.enum(['improved', 'worsened', 'changed', 'unclear', 'same', 'not_enough']).describe(
+      '`changed`: neither way is better. `unclear`: too large to call the same, and it may be ordinary swings. '
+      + 'Neither `unclear` nor `not_enough` is a finding of no change.',
+    ),
+    size: z.number().nullable().describe('The difference in the person\'s own day-to-day spreads. Null without a spread, and for a line or a reading.'),
+    since: z.string().nullable().describe('Where the change of a trend line starts, when a long gap made it start again.'),
     currentDays: z.number(),
     previousDays: z.number(),
     periodDays: z.number(),

@@ -1,13 +1,22 @@
 import { shiftLocalDate } from '../derive/localDay.ts'
-import { vo2TrendOf } from './activityPeriod.ts'
+import { METRICS } from '../derive/metrics.ts'
+import { MERGED_SOURCE, ZONE_FORMULA_BASIS } from '../derive/rollup.ts'
+import { ConfigError } from '../errors.ts'
+import { VO2_METRICS, vo2TrendOf } from './activityPeriod.ts'
 import { FLAT_SPREAD_EPSILON } from './baseline.ts'
-import { changeBetween, changeOver } from './bodyLine.ts'
+import { BODY_STEP, bodyLineOf, changeBetween, changeOver } from './bodyLine.ts'
 import type { BodyLine } from './bodyLine.ts'
-import { judge } from './glance.ts'
+import { ARCHIVE_START, bodyReadingsOf } from './bodyReadings.ts'
+import { coverageIsMeaningful } from './coverageSignal.ts'
+import { judge, sourcesOf } from './glance.ts'
 import type { FigureDirection } from './glance.ts'
-import { datesIn, daysIn, minDate } from './periodBounds.ts'
+import type { CompareBasis, CompareOutcome, Insight, SuppressionReason } from './insights.ts'
+import { datesIn, daysIn, minDate, spanBefore, yearEarlierDate } from './periodBounds.ts'
 import type { DateSpan } from './periodBounds.ts'
 import { blockMean, blockMinDays } from './periodFigure.ts'
+import { dayCounts } from './periodRead.ts'
+import { requireDate, requireRange } from './personQuery.ts'
+import type { DailyPoint, PersonQuery } from './personQuery.ts'
 
 /**
  * When two periods of a daily figure differ. The difference has to matter: `minSize` of the person's
@@ -31,15 +40,14 @@ const MIN_SPREAD_DAYS = 4
 /** How far decimals can leave a size of exactly `minSize` under it. */
 const SIZE_TOLERANCE = 1e-9
 
-/** `unclear`: too large to call the same, and not shown to be a change. `changed`: neither way is better. */
-export type CompareOutcome = 'improved' | 'worsened' | 'changed' | 'unclear' | 'same' | 'not_enough'
-/** Set with `not_enough` only. `thin-coverage`: enough days have a reading, but too many were barely observed. */
-export type CompareReason = 'thin-days' | 'thin-coverage' | 'few-readings' | null
+export type { CompareOutcome }
+/** Set with `not_enough` only. */
+export type CompareReason = SuppressionReason | null
 
 export interface Comparison {
   outcome: CompareOutcome
   reason: CompareReason
-  basis: 'daily-mean' | 'trend-line' | 'latest-reading'
+  basis: CompareBasis
   now: number | null
   before: number | null
   delta: number | null
@@ -158,4 +166,190 @@ export function judgeLatest(o: Spans & { values: ReadonlyMap<string, number>, di
   const delta = now - before
   const outcome = vo2TrendOf(now, before) === 'steady' ? 'same' : moved(delta, o.direction)
   return { outcome, reason: null, basis: 'latest-reading', now, before, delta, size: null, days, since: null }
+}
+
+/** What a period is set against: the one right before it, the same dates a year earlier, or one the caller chose. */
+export type Against = { kind: 'before' } | { kind: 'year_earlier' } | { kind: 'chosen', from: string, to: string }
+
+export interface MetricComparison extends Comparison {
+  metric: string
+  /** Of `days`, how many are an intraday average or estimated by the zone formula rather than measured. */
+  estimatedDays: [now: number, before: number]
+  /** Whether one device supplied most days on both sides: another one can look like a change in the person. */
+  device: 'same' | 'different' | 'unknown'
+}
+
+export interface CompareInput {
+  metric: string
+  agg: string
+  from: string
+  to: string
+  against?: Against
+  source?: string
+  /** The person's own day. Days after it are left out, and so is that day for a metric that is still adding up. */
+  today?: string
+}
+
+/** Whether the figure for a day is only complete once the day is over, which makes today's an undercount. A night is over by morning. */
+export const runsThroughDay = (metric: string): boolean =>
+  METRICS[metric]?.aggs[0] === 'sum' && !metric.startsWith('sleep_')
+
+/**
+ * The two periods a question is about. Days after `today` go first, so a month still running is set
+ * against as many days before it. Leaving out today itself is not done here: it differs per metric,
+ * and all of them are compared with the same earlier dates.
+ */
+export function spansFor(o: { from: string, to: string, today?: string, against: Against }): Spans {
+  requireRange(o.from, o.to)
+  if (o.today !== undefined) {
+    requireDate('today', o.today)
+    if (o.from > o.today) throw new ConfigError(`the period starts after today: from '${o.from}', today '${o.today}'`)
+  }
+  const now = { from: o.from, to: o.today === undefined ? o.to : minDate(o.to, o.today) }
+  const before = earlierSpan(now, o.against)
+  // Said in terms of what was passed: a caller cannot look for a date worked out here in its own request.
+  if (before.from < ARCHIVE_START) {
+    const which = {
+      before: 'the period of equal length immediately before it',
+      year_earlier: 'the same period a year earlier',
+      chosen: 'the chosen period',
+    }[o.against.kind]
+    throw new ConfigError(
+      `from '${o.from}' to '${o.to}' spans ${daysIn(o)} days, and ${which}, which is what this compares against, `
+      + 'starts before year 0001',
+    )
+  }
+  if (before.to >= now.from) {
+    throw new ConfigError(
+      `the period to compare with has to end before this one starts: '${before.from}' to '${before.to}' `
+      + `against '${now.from}' to '${now.to}'`,
+    )
+  }
+  return { now, before }
+}
+
+function earlierSpan(now: DateSpan, against: Against): DateSpan {
+  switch (against.kind) {
+    case 'before': return spanBefore(now)
+    case 'year_earlier': return { from: yearEarlierDate(now.from), to: yearEarlierDate(now.to) }
+    case 'chosen': {
+      const { from, to } = against
+      requireDate('the start of the period to compare with', from)
+      requireDate('the end of the period to compare with', to)
+      if (from > to) throw new ConfigError(`the period to compare with starts on '${from}', after its end '${to}'`)
+      return { from, to }
+    }
+  }
+}
+
+/** Read off a scale now and then, so compared on the smoothed line. */
+const BODY_METRICS: ReadonlySet<string> = new Set(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
+const LATEST_METRICS: ReadonlySet<string> = new Set(VO2_METRICS)
+
+const pointsIn = (points: readonly DailyPoint[], span: DateSpan): DailyPoint[] =>
+  points.filter((p) => p.localDate >= span.from && p.localDate <= span.to)
+
+const valuesOf = (points: readonly DailyPoint[]): Map<string, number> => new Map(points.map((p) => [p.localDate, p.value]))
+
+/**
+ * One metric over two periods, for PersonQuery.compare and comparePeriods. `points` is every day read
+ * from the start of the swings on, also the barely observed ones, without the days left out. The
+ * caller has checked the metric, its aggregate and the source.
+ */
+export function readComparison(q: PersonQuery, o: CompareInput): { comparison: MetricComparison, spans: Spans, points: DailyPoint[] } {
+  const { metric, agg, source, today } = o
+  const asked = spansFor({ from: o.from, to: o.to, today, against: o.against ?? { kind: 'before' } })
+  const running = today === asked.now.to && runsThroughDay(metric)
+  const lastDay = running ? shiftLocalDate(today, -1) : asked.now.to
+  // A period of today alone keeps its date and has no day that counts.
+  const now = lastDay < asked.now.from ? asked.now : { from: asked.now.from, to: lastDay }
+  const spans: Spans = { now, before: asked.before }
+
+  const from = minDate(spans.before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays))
+  const { points } = q.series({ metric, agg, from, to: lastDay, source })
+  const { counting, judged } = judgeMetric(q, o, spans, points, lastDay)
+
+  const sides = [pointsIn(counting, spans.now), pointsIn(counting, spans.before)] as const
+  const estimated = (side: readonly DailyPoint[]): number => side.filter((p) => p.filled || p.basis === ZONE_FORMULA_BASIS).length
+  return {
+    comparison: {
+      ...judged, metric,
+      estimatedDays: [estimated(sides[0]), estimated(sides[1])],
+      device: source === undefined || source === MERGED_SOURCE ? deviceOf(...sides) : 'same',
+    },
+    spans, points,
+  }
+}
+
+/** The metric's own rule, and the days of `points` it counted. */
+function judgeMetric(
+  q: PersonQuery, o: CompareInput, spans: Spans, points: DailyPoint[], lastDay: string,
+): { counting: DailyPoint[], judged: Comparison } {
+  const { metric, agg, source } = o
+  const { unit, direction } = METRICS[metric]!
+  if (BODY_METRICS.has(metric)) {
+    const readings = bodyReadingsOf(q, { metric, agg, to: lastDay, source })
+    return {
+      counting: points.filter((p) => readings.has(p.localDate)),
+      judged: judgeBody({ ...spans, line: bodyLineOf(readings), step: BODY_STEP[unit as keyof typeof BODY_STEP] }),
+    }
+  }
+  if (LATEST_METRICS.has(metric)) {
+    return { counting: points, judged: judgeLatest({ ...spans, values: valuesOf(points), direction }) }
+  }
+  const counting = points.filter(dayCounts(metric))
+  return {
+    counting,
+    judged: judgeDaily({ ...spans, values: valuesOf(counting), read: new Set(points.map((p) => p.localDate)), direction }),
+  }
+}
+
+/** Whether the source behind most days is one and the same in both periods. */
+function deviceOf(now: readonly DailyPoint[], before: readonly DailyPoint[]): MetricComparison['device'] {
+  const later = mainSourcesOf(now)
+  const earlier = mainSourcesOf(before)
+  if (later === null || earlier === null) return 'unknown'
+  return later.some((source) => earlier.includes(source)) ? 'same' : 'different'
+}
+
+/**
+ * The source that won the most days, more than one when they won equally many. A day is won by the
+ * first in its mix, which has the most hours. Null unless over half the days name a source: Google's
+ * own daily summary does not.
+ */
+function mainSourcesOf(points: readonly DailyPoint[]): string[] | null {
+  const days = new Map<string, number>()
+  let named = 0
+  for (const point of points) {
+    const source = sourcesOf(point)[0]
+    if (source === undefined) continue
+    named += 1
+    days.set(source, (days.get(source) ?? 0) + 1)
+  }
+  if (named * 2 <= points.length) return null
+  const most = Math.max(...days.values())
+  return [...days].filter(([, count]) => count === most).map(([source]) => source)
+}
+
+/** `readComparison` in the shape comparePeriods has always answered. */
+export function insightOf({ comparison: c, spans, points }: ReturnType<typeof readComparison>, today?: string): Insight {
+  // Coverage is a fraction of the day's hours, so for a once-a-day metric it says nothing about quality.
+  const coverage = (span: DateSpan): number | null => (coverageIsMeaningful(c.metric) ? meanCoverageOf(pointsIn(points, span)) : null)
+  // Only a period of today alone still ends today for such a metric, and that day was left out.
+  const nothingLeft = runsThroughDay(c.metric) && spans.now.to === today
+  return {
+    current: c.now, previous: c.before, delta: c.delta,
+    basis: c.basis, outcome: c.outcome, size: c.size, since: c.since,
+    currentDays: c.days[0], previousDays: c.days[1],
+    periodDays: nothingLeft ? 0 : daysIn(spans.now),
+    currentCoverage: coverage(spans.now), previousCoverage: coverage(spans.before),
+    currentRange: spans.now, previousRange: spans.before,
+    suppressed: c.outcome === 'not_enough', reason: c.reason,
+  }
+}
+
+/** Over the days that carry one: a null was never measured in hours, which is not a zero. */
+function meanCoverageOf(points: readonly DailyPoint[]): number | null {
+  const measured = points.flatMap((p) => (p.coverage === null ? [] : [p.coverage]))
+  return measured.length === 0 ? null : measured.reduce((sum, c) => sum + c, 0) / measured.length
 }
