@@ -1,5 +1,7 @@
 package com.haelan.android.dashboard
 
+import android.view.MotionEvent
+import android.view.Window
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
@@ -177,6 +179,24 @@ class DashboardTest : ReadTexts() {
         swipe(toEarlier = true)
         await("the last day with something") { find("Tue, Aug 18") }
         await("its steps") { find("9,000") }
+    }
+
+    @Test
+    fun aSwipeCountsWhenThePageIsBusyAsTheFingerLands() {
+        dashboard(full)
+        await("the steps of today") { find("4,000") }
+        val window = checkNotNull(activity).window
+        val page = window.callback
+        onMain {
+            window.callback = object : Window.Callback by page {
+                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) Thread.sleep(500)
+                    return page.dispatchTouchEvent(event)
+                }
+            }
+        }
+        swipe(toEarlier = true)
+        await("the last day with something") { find("Tue, Aug 18") }
     }
 
     @Test
