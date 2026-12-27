@@ -203,6 +203,10 @@ export function lightboxHtml(dir = SCREENSHOTS_DIR) {
 /**
  * The newest release of the app, which has a version of its own. release-please keeps it in its
  * manifest and tags it `android-v<version>`; `releases/latest` is always the server's.
+ *
+ * The manifest moves when the release pull request is merged, some minutes before the release with the
+ * APK is there. Until then the link on the page gives a 404. A search in the release list never
+ * does, but puts the server's releases that mention Android first.
  */
 export function androidVersion(rootDir) {
   const version = JSON.parse(readFileSync(join(rootDir, '.release-please-manifest.json'), 'utf8'))['apps/android']

@@ -196,17 +196,18 @@ p { margin: 0 0 var(--space-4); color: var(--text-secondary); }
 /* ---- the app -------------------------------------------------------------- */
 
 .app { max-width: var(--page); margin: clamp(var(--space-6), 7vw, calc(var(--space-6) * 2.5)) auto 0; padding: 0 var(--gutter); }
-.app-text { max-width: var(--measure); margin-bottom: var(--space-6); }
+.app-text { max-width: var(--measure); margin-bottom: var(--space-4); }
 .app-text p { font-size: var(--font-size-sm); }
 .app-text .eyebrow { font-size: var(--font-size-micro); }
 /* A row that scrolls sideways where four phones do not fit: two by two, their text would be too small
-   to read, and below each other they are four screens to scroll past. The next one shows at the edge.
-   It runs to both edges of the screen, so nothing is cut off before that. */
+   to read, and below each other they are four screens to scroll past. On a phone
+   the next one shows at the edge. It runs to both edges of the screen, so nothing is cut off before
+   that. The padding above and below is room for the focus ring, which scrolling would clip. */
 .phones {
   display: grid; gap: var(--space-4);
   grid-template-columns: repeat(4, minmax(15rem, 1fr));
   margin: 0 calc(var(--gutter) * -1);
-  padding: 0 var(--gutter);
+  padding: var(--space-2) var(--gutter);
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scroll-padding: 0 var(--gutter);
