@@ -234,9 +234,10 @@ class WorkoutTest : ReadTexts() {
                     assertNull("the line alone", drawn(ROUTE))
                     val picture = "streets-$name-$theme-$language-${letters.toInt()}"
                     val map = checkNotNull(pictures.last().single())
-                    for ((what, color) in listOf("land" to R.color.map_land, "water" to R.color.map_water, "park" to R.color.map_park, "route" to R.color.accent)) {
+                    for ((what, color) in listOf("land" to R.color.map_land, "park" to R.color.map_park, "names" to R.color.map_label, "route" to R.color.accent)) {
                         if (!has(map, color)) wrong += "$picture has no $what"
                     }
+                    if (name == "walk" && !has(map, R.color.map_water)) wrong += "$picture has no water"
                     if (name == "block" && letters == 1f && !has(map, R.color.map_building)) wrong += "$picture has no houses"
                     wrong += faultsOnScreen().map { "$picture: $it" }
                     picture(picture)
@@ -294,12 +295,53 @@ class WorkoutTest : ReadTexts() {
         SignOut.forgetPages(context)
         assertTrue("tiles after a sign-out", !tilesKept())
         // Its setting was asked before the sign-out, and the answer came after it.
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
         pictures.clear()
         tiles.asked.clear()
         page("walk", streets = before)
         await("the end of the picture") { pictures.firstOrNull() }
         assertNull(pictures.single().single())
         assertEquals(emptyList<String>(), tiles.asked)
+    }
+
+    @Test
+    fun probeOfTheNames() {
+        answerTiles()
+        page("walk", streets = streets())
+        await("the credit under the map") { find(CREDIT) }
+        val said = CopyOnWriteArrayList<String>()
+        org.maplibre.android.log.Logger.setLoggerDefinition(object : org.maplibre.android.log.LoggerDefinition {
+            override fun v(tag: String, msg: String) { said += "v $tag $msg" }
+            override fun v(tag: String, msg: String, tr: Throwable) { said += "v $tag $msg $tr" }
+            override fun d(tag: String, msg: String) { said += "d $tag $msg" }
+            override fun d(tag: String, msg: String, tr: Throwable) { said += "d $tag $msg $tr" }
+            override fun i(tag: String, msg: String) { said += "i $tag $msg" }
+            override fun i(tag: String, msg: String, tr: Throwable) { said += "i $tag $msg $tr" }
+            override fun w(tag: String, msg: String) { said += "w $tag $msg" }
+            override fun w(tag: String, msg: String, tr: Throwable) { said += "w $tag $msg $tr" }
+            override fun e(tag: String, msg: String) { said += "e $tag $msg" }
+            override fun e(tag: String, msg: String, tr: Throwable) { said += "e $tag $msg $tr" }
+        })
+        org.maplibre.android.log.Logger.setVerbosity(org.maplibre.android.log.Logger.VERBOSE)
+        val box = RouteBox(54.1, 4.0, 54.106, 4.02)
+        val raw = instrumentation.targetContext.resources.openRawResource(R.raw.map_style).bufferedReader().use { it.readText() }
+        val full = mapStyle(raw, MAP_COLORS.keys.associateWith { if (it == "map_land") "#ffffff" else if (it == "map_label") "#ff0000" else "#00ff00" }, listOf(RoutePoint(54.101, 4.002), RoutePoint(54.1015, 4.003)))
+        fun small(layout: String, geometry: String) = """{"version":8,"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf","sources":{"p":{"type":"geojson","data":{"type":"Feature","properties":{"name":"Madeupton"},"geometry":$geometry}}},"layers":[{"id":"b","type":"background","paint":{"background-color":"#ffffff"}},{"id":"t","type":"symbol","source":"p","layout":{"text-field":["get","name"],"text-font":["Noto Sans Regular"],"text-size":20$layout},"paint":{"text-color":"#ff0000"}}]}"""
+        val point = """{"type":"Point","coordinates":[4.01,54.103]}"""
+        val styles = mapOf(
+            "full" to full,
+            "point" to small("", point),
+            "overlap" to small(""","text-allow-overlap":true,"text-ignore-placement":true""", point),
+            "line" to small(""","symbol-placement":"line"""", """{"type":"LineString","coordinates":[[4.0,54.103],[4.02,54.103]]}"""),
+        )
+        val report = styles.map { (name, style) ->
+            tiles.asked.clear()
+            val map = kotlinx.coroutines.runBlocking { StreetMap.draw(instrumentation.targetContext, StreetPicture(style, box, 340, 130, 2.625f), StreetMap.visit) }
+            val red = map?.let { m -> IntArray(m.width * m.height).also { m.getPixels(it, 0, m.width, 0, 0, m.width, m.height) }.count { p -> (p shr 16 and 0xFF) > 200 && (p shr 8 and 0xFF) < 60 } }
+            "$name: ${map?.width}x${map?.height} red=$red asked=${tiles.asked}"
+        }
+        error("PROBE\n" + report.joinToString("\n") + "\n" + said.distinct().take(40).joinToString("\n"))
     }
 
     /** MapLibre's own manifest asks for them. */

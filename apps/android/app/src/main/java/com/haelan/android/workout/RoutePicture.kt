@@ -3,7 +3,6 @@ package com.haelan.android.workout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import com.haelan.android.R
 import java.util.Locale
 
@@ -48,7 +48,10 @@ fun RoutePicture(points: List<RoutePoint>, streets: Streets?) {
     if (streets != null && allowed) OverStreets(points, streets) else RouteLine(points, stringResource(R.string.workout_route))
 }
 
-/** As tall as the line alone, so the page does not move when the streets come. */
+/** At large letters the words under the map take more than their part, and it may not become a strip. */
+private val LEAST_MAP = 110.dp
+
+/** As tall as the line alone, so the page does not move when the streets come; only at large letters taller. */
 @Composable
 private fun OverStreets(points: List<RoutePoint>, streets: Streets) {
     val resources = LocalResources.current
@@ -60,10 +63,12 @@ private fun OverStreets(points: List<RoutePoint>, streets: Streets) {
     val small = MaterialTheme.typography.bodySmall.copy(color = colorResource(R.color.text_muted))
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth().height(ROUTE_HEIGHT)) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = dimensionResource(R.dimen.space_1)
-        val under = measurer.measure(credit, small, constraints = Constraints(maxWidth = constraints.maxWidth)).size.height
-        val tall = maxHeight - gap - with(density) { under.toDp() }
+        val under = gap + with(density) {
+            measurer.measure(credit, small, constraints = Constraints(maxWidth = constraints.maxWidth)).size.height.toDp()
+        }
+        val tall = maxOf(ROUTE_HEIGHT - under, LEAST_MAP)
         val wanted = StreetPicture(style, routeBox(line), maxWidth.value.toInt(), tall.value.toInt().coerceAtLeast(1), density.density)
         val drawn by produceState<ImageBitmap?>(null, wanted) {
             // Of another theme or size, until this one is there.
@@ -72,12 +77,12 @@ private fun OverStreets(points: List<RoutePoint>, streets: Streets) {
         }
         val picture = drawn
         if (picture == null) {
-            RouteLine(points, stringResource(R.string.workout_route))
+            RouteLine(points, stringResource(R.string.workout_route), Modifier.height(tall + under))
         } else {
-            Column(Modifier.fillMaxSize()) {
+            Column {
                 Image(
                     picture, stringResource(R.string.workout_route_streets),
-                    Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(dimensionResource(R.dimen.radius_md))),
+                    Modifier.fillMaxWidth().height(tall).clip(RoundedCornerShape(dimensionResource(R.dimen.radius_md))),
                     contentScale = ContentScale.FillBounds,
                 )
                 Text(credit, Modifier.padding(top = gap), style = small)

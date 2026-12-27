@@ -146,13 +146,14 @@ private fun tile(z: Int, x: Int, y: Int): ByteArray {
         street("Sample street $index", kind, column(at) to row(SOUTH), column(at) to row(NORTH))
         // Four houses to a block. Nobody has to find one by its number.
         for (block in norths) for (side in listOf(0.0003, 0.0011)) for (row in listOf(0.0002, 0.0007)) {
+            if (at + side in 4.004..4.0115 && block + row in 54.1002..54.1035) continue
             box("building", emptyMap(), block + row, at + side, block + row + 0.0003, at + side + 0.0005)
         }
     }
     norths.forEachIndexed { index, at ->
         street("Example lane $index", if (index % 6 == 5) "secondary" else "minor", column(WEST) to row(at), column(EAST) to row(at))
     }
-    val town = column(4.008) to row(54.1075)
+    val town = column(4.0175) to row(54.1037)
     if (town.first in 0 until EXTENT && town.second in 0 until EXTENT) layers.getValue("place").add(1, mapOf("class" to "town", "name" to "Madeupton"), listOf(town))
     return Buffer().apply { layers.values.forEach { bytes(3, it.done()) } }.done()
 }
