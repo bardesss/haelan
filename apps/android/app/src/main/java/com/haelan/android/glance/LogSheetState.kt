@@ -163,8 +163,8 @@ data class LogSheetState(
      */
     fun caughtUpWith(glanceLog: DayLog): Boolean = inFlight == 0 && log?.note == glanceLog.note
 
-    /** Whether the instance has all there is here: no write out, and no note typed that it does not hold. */
-    val settled: Boolean get() = inFlight == 0 && unchanged(noteText, noteSaved)
+    /** Whether a note is being written: typed, and not sent yet. One that could not be saved is not. */
+    val writing: Boolean get() = noteProblem == null && !unchanged(noteText, noteSaved)
 
     /** Why [text] is not saved, or null when it is the same as [held]. */
     private fun problemOf(text: String, held: String): SheetProblem? = noteProblem.takeUnless { unchanged(text, held) }
@@ -262,10 +262,11 @@ data class LogSheetState(
 
     /**
      * The save the field needs, if any, and the state with it already counted as saved. Null when
-     * the text is what the instance holds, which is what makes a dismiss after a lost focus free.
+     * the text is what the instance holds, which is what makes a dismiss after a lost focus free, and
+     * before the day is [confirmed]: what is unsaved then could not be saved before, and is kept.
      */
     fun commitNote(): Pair<LogSheetState, NoteSave?> {
-        if (noteHeld || unchanged(noteText, noteSaved)) return this to null
+        if (!confirmed || noteHeld || unchanged(noteText, noteSaved)) return this to null
         val save = NoteSave(day, noteText, noteSaved)
         return copy(
             noteSaved = noteText,

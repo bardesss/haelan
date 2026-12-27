@@ -104,6 +104,7 @@ class LogSheetStateTest {
         assertNull(changed.commitNote().second)
         assertNull("nor after another read", changed.loaded(log.copy(note = "From the website")).commitNote().second)
         assertEquals("Birthday!", changed.noteTyped("Birthday!").commitNote().second?.body)
+        assertNull("nor before the day is read", unsaved().copy(confirmed = false).commitNote().second)
     }
 
     @Test

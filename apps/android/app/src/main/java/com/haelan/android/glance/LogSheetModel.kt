@@ -155,8 +155,8 @@ class LogSheetModel(
     fun resumed() {
         synchronized(lock) {
             val current = shown?.let { days[it] } ?: return
-            if (!current.settled) return
-            days[current.day] = current.copy(confirmed = false)
+            if (current.writing) return
+            days[current.day] = current.copy(confirmed = false, loadProblem = null)
             publish()
             read(current.day)
         }

@@ -376,8 +376,10 @@ private fun NoteField(state: LogSheetState, actions: LogSheetActions) {
     OutlinedTextField(
         value = field,
         onValueChange = {
+            // Moving the cursor comes here too, and is not typing.
+            val typed = it.text != field.text
             field = it
-            actions.typeNote(it.text)
+            if (typed) actions.typeNote(it.text)
         },
         enabled = state.confirmed || state.loadProblem == null,
         readOnly = !state.confirmed,

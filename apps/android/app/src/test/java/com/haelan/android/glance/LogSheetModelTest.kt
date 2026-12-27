@@ -142,6 +142,25 @@ class LogSheetModelTest {
     }
 
     @Test
+    fun `a sheet left open is read again after a failed note and under a tap still out`() {
+        val queue = QueueDispatcher()
+        val held = model(queue)
+        calls.noteAnswer = Answer.Unreachable(RuntimeException("down"))
+        held.open(today, glanceLog)
+        held.typeNote("Birthday")
+        held.commitNote()
+        queue.runFirst()
+        held.tap("caffeine")
+        held.resumed()
+        calls.dayAnswer = Answer.Ok(glanceLog.copy(note = "From the website"))
+        while (queue.tasks.isNotEmpty()) queue.runFirst()
+        assertEquals(true, held.state.value?.confirmed)
+        assertEquals("Birthday", held.state.value?.noteText)
+        held.dismiss()
+        assertEquals("not sent over the newer one", 1, calls.sent.count { it.startsWith("note ") })
+    }
+
+    @Test
     fun `only the newest read of a day counts`() {
         val queue = QueueDispatcher()
         val held = model(queue)
