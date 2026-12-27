@@ -20,6 +20,7 @@ internal val NUTRITION_STRING_IDS: Map<String, Int> = mapOf(
     "nutrition_on_days" to R.string.nutrition_on_days,
     "nutrition_striped" to R.string.nutrition_striped,
     "nutrition_outlined" to R.string.nutrition_outlined,
+    "nutrition_outlined_day" to R.string.nutrition_outlined_day,
     "nutrition_unfinished" to R.string.nutrition_unfinished,
     "nutrition_all_partly_one" to R.string.nutrition_all_partly_one,
     "nutrition_all_partly_other" to R.string.nutrition_all_partly_other,
@@ -55,7 +56,9 @@ private const val MOST_NAMES = 3
 
 /**
  * The words of the Nutrition page: the website's nutritionText.ts, shorter. The server says which
- * days count and where a figure stands; nothing here is good or bad.
+ * days count and where a figure stands; nothing here is good or bad. Where a function takes `today`
+ * it is the date that may be called so, or null while that is not known: a stored page may be of a
+ * day that is over by now.
  */
 class NutritionWords(private val words: Strings, private val locale: Locale) {
 
@@ -73,15 +76,15 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
     fun macro(grams: Double, share: Int): String =
         figureText("protein", grams, "grams", 0, words, locale).toString() + SEPARATOR + figureText("share", share.toDouble(), "percent", 0, words, locale)
 
-    /** The name over a period's calories, with its own dates unless it ends today. */
-    fun periodLabel(header: PeriodHeader): String {
+    /** The name over a period's calories, with its own dates unless it ends [today]. */
+    fun periodLabel(header: PeriodHeader, today: String?): String {
         val calories = t("nutrition_calories_a_day")
-        return listOfNotNull(dates(header), calories).joinToString(SEPARATOR)
+        return listOfNotNull(dates(header, today), calories).joinToString(SEPARATOR)
     }
 
-    /** "Aug 24 – Aug 30", or null for the period that ends today. */
-    fun dates(header: PeriodHeader): String? =
-        if (header.to == header.today) null else chart.axis(listOf(header.from to header.to)).joinToString(" – ")
+    /** "Aug 24 – Aug 30", or null for the period that ends [today]. */
+    fun dates(header: PeriodHeader, today: String?): String? =
+        if (today != null && header.to >= maxOf(header.today, today)) null else chart.axis(listOf(header.from to header.to)).joinToString(" – ")
 
     /** A chart without one day that counts, for a screen reader: its name and its dates. */
     fun spoken(header: PeriodHeader): String = chart.spokenDates(t("nutrition_calories"), listOf(header.from to header.to))
@@ -110,12 +113,15 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
     fun onDays(days: Int, of: Int): String? = if (days < of) t("nutrition_on_days", "days" to "$days", "count" to "$of") else null
 
     /** What the bars that count in no average are; null when every bar does. */
-    fun caption(bars: List<Pair<ChartPoint, BarKind>>): String? {
+    fun caption(bars: List<Pair<ChartPoint, BarKind>>, today: String?): String? {
         val drawn = bars.filter { it.first.value != null }.map { it.second }
-        val today = bars.firstOrNull { it.second == BarKind.TODAY }?.first?.value
+        val running = bars.firstOrNull { it.second == BarKind.TODAY && it.first.value != null }?.first
         return listOfNotNull(
             t("nutrition_striped").takeIf { BarKind.PARTLY in drawn },
-            today?.let { t("nutrition_outlined", "value" to kcal(it).toString()) },
+            running?.let {
+                val value = "value" to kcal(checkNotNull(it.value)).toString()
+                if (it.from == today) t("nutrition_outlined", value) else t("nutrition_outlined_day", "date" to day(it.from, today), value)
+            },
         ).joinToString("\n").ifEmpty { null }
     }
 
@@ -143,15 +149,15 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
         t(if (excluded) "nutrition_nothing_counts" else if (everLogged) "nutrition_nothing" else "nutrition_empty")
 
     /** "Today", or the day's date: "Sat, Sep 5". */
-    fun day(date: String, today: String): String =
+    fun day(date: String, today: String?): String =
         if (date == today) t("glance_today_title") else GlanceFormat.headerDate(date, locale, short = true)
 
     /** The date over a day without calories. Today is not over, and says so here when no total does. */
-    fun dayAlone(date: String, today: String): String =
+    fun dayAlone(date: String, today: String?): String =
         day(date, today) + if (date == today) SEPARATOR + t("nutrition_so_far") else ""
 
     /** The name over a day's calories: "Sat, Sep 5 · Calories". */
-    fun dayLabel(date: String, today: String): String = day(date, today) + SEPARATOR + t("nutrition_calories")
+    fun dayLabel(date: String, today: String?): String = day(date, today) + SEPARATOR + t("nutrition_calories")
 
     /** What is under a day's calories: where they stand, or why they stand nowhere. */
     fun dayDetail(day: NutritionDay): String? = when (day.state) {
@@ -159,6 +165,10 @@ class NutritionWords(private val words: Strings, private val locale: Locale) {
         FoodDay.PARTLY -> t("nutrition_partly").capital()
         else -> verdict(day.standing)
     }
+
+    /** Under the drinks of a day that was not over: "So far", with the date once it is no longer today. */
+    fun drunkSoFar(date: String, today: String?): String =
+        if (date == today) soFar else day(date, today) + SEPARATOR + t("nutrition_so_far")
 
     val soFar: String get() = t("nutrition_so_far").capital()
     val dayExcluded: String get() = t("nutrition_day_excluded")

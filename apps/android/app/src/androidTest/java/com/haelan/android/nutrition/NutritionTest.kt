@@ -16,11 +16,13 @@ import com.haelan.android.app.AppTab
 import com.haelan.android.app.PageContext
 import com.haelan.android.app.Span
 import com.haelan.android.app.pageFor
+import com.haelan.android.glance.Glance
 import com.haelan.android.glance.GlanceClient
 import com.haelan.android.glance.ui.ReadTexts
 import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageLoader
+import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageStore
 import org.json.JSONObject
 import org.junit.After
@@ -83,7 +85,7 @@ class NutritionTest : ReadTexts() {
 
     private fun nutrition(
         server: (String) -> String? = ::full, route: AppRoute = AppRoute.Nutrition, language: String = "en", letters: Float = 1f,
-        today: String? = TODAY,
+        today: String? = TODAY, dashboard: PageState<Glance> = PageState(null, null, reachable = true, loading = false, problem = null),
     ) {
         loader?.close()
         opened.clear()
@@ -100,7 +102,7 @@ class NutritionTest : ReadTexts() {
         loader = reads
         val context = PageContext(
             loader = reads, nav = { opened += it }, back = {}, today = today, zone = ZoneId.of("Europe/Amsterdam"),
-            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {}, glance = dashboard,
         )
         val page = checkNotNull(pageFor(route)) { "no page for $route" }
         show(language, letters) { AppFrame(AppNav.start().press(AppTab.MORE), emptyMap(), null, {}) { page.content(route, context) } }
@@ -277,6 +279,19 @@ class NutritionTest : ReadTexts() {
         picture("nutrition-offline")
         press("30 days")
         await("what was never opened") { find("This page needs a connection the first time you open it.") }
+    }
+
+    @Test
+    fun aStoredDayThatIsOverIsNotCalledToday() {
+        val yesterday = System.currentTimeMillis() - 24 * 3_600_000L
+        nutrition(dashboard = PageState(null, yesterday, reachable = false, loading = false, problem = null))
+        await("the week by its dates") { find("Aug 31 – Sep 6 · Calories a day") }
+        await("the outlined bar by its date") { find("Striped: partly logged, not counted\nOutlined: Sun, Sep 6 so far, 480\u00a0kcal") }
+        press("Day")
+        await("the day by its date") { find("Sun, Sep 6 · Calories") }
+        assertNull(find("Today · Calories"))
+        press("All figures")
+        assertEquals(AppRoute.Web("/nutrition?range=week&on=$TODAY", "Nutrition"), went())
     }
 
     @Test

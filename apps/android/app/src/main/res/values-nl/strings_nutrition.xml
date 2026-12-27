@@ -8,6 +8,7 @@
     <string name="nutrition_on_days">op {{days}} van {{count}} dagen</string>
     <string name="nutrition_striped">Gestreept: deels gelogd, telt niet mee</string>
     <string name="nutrition_outlined">Omlijnd: vandaag tot nu toe, {{value}}</string>
+    <string name="nutrition_outlined_day">Omlijnd: {{date}} tot dan toe, {{value}}</string>
     <string name="nutrition_unfinished">Nog geen afgeronde dag</string>
     <string name="nutrition_all_partly_one">De enige afgeronde dag met eten lijkt deels gelogd</string>
     <string name="nutrition_all_partly_other">Elke afgeronde dag met eten lijkt deels gelogd</string>

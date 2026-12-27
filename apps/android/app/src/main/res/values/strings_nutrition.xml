@@ -8,6 +8,7 @@
     <string name="nutrition_on_days">on {{days}} of {{count}} days</string>
     <string name="nutrition_striped">Striped: partly logged, not counted</string>
     <string name="nutrition_outlined">Outlined: today so far, {{value}}</string>
+    <string name="nutrition_outlined_day">Outlined: {{date}} so far, {{value}}</string>
     <string name="nutrition_unfinished">No finished day yet</string>
     <string name="nutrition_all_partly_one">The only finished day with food looks partly logged</string>
     <string name="nutrition_all_partly_other">Every finished day with food looks partly logged</string>

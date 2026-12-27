@@ -50,21 +50,21 @@ class NutritionWordsTest {
 
     @Test
     fun `a period names its dates unless it ends today`() {
-        assertEquals("Calories a day", english.periodLabel(week.header))
+        assertEquals("Calories a day", english.periodLabel(week.header, today))
         val before = week.header.copy(from = "2026-08-24", to = "2026-08-30")
-        assertEquals("Aug 24 – Aug 30 · Calories a day", english.periodLabel(before))
-        assertEquals("24 aug – 30 aug · Calorieën per dag", dutch.periodLabel(before))
-        assertEquals("Aug 24 – Aug 30", english.dates(before))
-        assertNull(english.dates(week.header))
+        assertEquals("Aug 24 – Aug 30 · Calories a day", english.periodLabel(before, today))
+        assertEquals("24 aug – 30 aug · Calorieën per dag", dutch.periodLabel(before, today))
+        assertEquals("Aug 24 – Aug 30", english.dates(before, today))
+        assertNull(english.dates(week.header, today))
         assertEquals("Calories, Aug 24 to Aug 30", english.spoken(before))
     }
 
     @Test
     fun `the caption names only the bars there are`() {
-        assertEquals("Striped: partly logged, not counted\nOutlined: today so far, 480 kcal", english.caption(week.bars)!!.plain())
-        assertEquals("Gestreept: deels gelogd, telt niet mee\nOmlijnd: vandaag tot nu toe, 480 kcal", dutch.caption(week.bars)!!.plain())
-        assertEquals("Outlined: today so far, 480 kcal", english.caption(NutritionAnswers.period("two-days-7days").bars)!!.plain())
-        assertNull(english.caption(NutritionAnswers.period("12months").bars))
+        assertEquals("Striped: partly logged, not counted\nOutlined: today so far, 480 kcal", english.caption(week.bars, today)!!.plain())
+        assertEquals("Gestreept: deels gelogd, telt niet mee\nOmlijnd: vandaag tot nu toe, 480 kcal", dutch.caption(week.bars, today)!!.plain())
+        assertEquals("Outlined: today so far, 480 kcal", english.caption(NutritionAnswers.period("two-days-7days").bars, today)!!.plain())
+        assertNull(english.caption(NutritionAnswers.period("12months").bars, today))
     }
 
     @Test
@@ -124,6 +124,20 @@ class NutritionWordsTest {
         assertEquals("So far", english.dayDetail(running))
         assertEquals("Vandaag · Calorieën", dutch.dayLabel(running.localDate, today))
         assertEquals("Tot nu toe", dutch.dayDetail(running))
+    }
+
+    @Test
+    fun `a stored page of a day that is over does not call it today`() {
+        // Not known, or already the day after.
+        for (now in listOf(null, "2026-09-07")) {
+            assertEquals("Aug 31 – Sep 6 · Calories a day", english.periodLabel(week.header, now))
+            assertEquals("Striped: partly logged, not counted\nOutlined: Sun, Sep 6 so far, 480 kcal", english.caption(week.bars, now)!!.plain())
+            assertEquals("Gestreept: deels gelogd, telt niet mee\nOmlijnd: zo 6 sep tot dan toe, 480 kcal", dutch.caption(week.bars, now)!!.plain())
+            assertEquals("Sun, Sep 6 · Calories", english.dayLabel(today, now))
+            assertEquals("Sun, Sep 6", english.dayAlone(today, now))
+            assertEquals("Sun, Sep 6 · so far", english.drunkSoFar(today, now))
+        }
+        assertEquals("So far", english.drunkSoFar(today, today))
     }
 
     @Test
