@@ -6,15 +6,38 @@ import com.haelan.android.ui.geometry.ChartScale
 import com.haelan.android.ui.geometry.chartScale
 import kotlin.math.cos
 
+/** These points with each longitude counted on from the first, so that a route over the date line stays in one piece. */
+fun List<RoutePoint>.inOnePiece(): List<RoutePoint> {
+    val first = firstOrNull()?.longitude ?: return this
+    return map { it.copy(longitude = first + Math.IEEEremainder(it.longitude - first, 360.0)) }
+}
+
+/** A part of the world, in degrees. */
+data class RouteBox(val south: Double, val west: Double, val north: Double, val east: Double)
+
+/** About 200 metres. A route that stays closer together, on a track or a tennis court, still has the streets around it. */
+private const val LEAST_DEGREES = 0.002
+
+/** The part of the world [line] is in, once it is [inOnePiece]. */
+fun routeBox(line: List<RoutePoint>): RouteBox {
+    fun ends(at: List<Double>): Pair<Double, Double> {
+        val middle = (at.min() + at.max()) / 2
+        val half = maxOf(at.max() - at.min(), LEAST_DEGREES) / 2
+        return middle - half to middle + half
+    }
+    val (south, north) = ends(line.map { it.latitude })
+    val (west, east) = ends(line.map { it.longitude })
+    return RouteBox(south.coerceAtLeast(-90.0), west, north.coerceAtMost(90.0), east)
+}
+
 /**
  * [points] in a space of [width] by [height], north up: as large as fits, in the middle, and as wide
  * for its height as it is on the ground. A route that goes nowhere is one spot in the middle.
  */
 fun fitRoute(points: List<RoutePoint>, width: Float, height: Float): List<Offset> {
     if (points.isEmpty()) return emptyList()
-    val first = points.first().longitude
-    // Counted from the first point, so a route over the date line stays in one piece.
-    val easts = points.map { Math.IEEEremainder(it.longitude - first, 360.0) * cos(Math.toRadians(points.first().latitude)) }
+    val start = points.first()
+    val easts = points.inOnePiece().map { (it.longitude - start.longitude) * cos(Math.toRadians(start.latitude)) }
     val norths = points.map { it.latitude }
     val (west, east) = easts.min() to easts.max()
     val (south, north) = norths.min() to norths.max()

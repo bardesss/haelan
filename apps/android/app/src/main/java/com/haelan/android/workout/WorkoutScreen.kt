@@ -77,15 +77,15 @@ fun WorkoutScreen(route: AppRoute.Workout, context: PageContext) {
             },
         ) {
             PageBody(state, context.refresh(key), context.zone, nothing = stringResource(R.string.workout_nothing)) {
-                if (page != null) WorkoutFigures(page, words) { context.nav(AppRoute.Web(webPathOf(route), title)) }
+                if (page != null) WorkoutFigures(page, words, context.streets) { context.nav(AppRoute.Web(webPathOf(route), title)) }
             }
         }
     }
 }
 
 @Composable
-private fun WorkoutFigures(page: WorkoutPage, words: WorkoutPageWords, onAll: () -> Unit) {
-    if (page.route.size > 1) PartCard { RouteLine(page.route, stringResource(R.string.workout_route)) }
+private fun WorkoutFigures(page: WorkoutPage, words: WorkoutPageWords, streets: Streets?, onAll: () -> Unit) {
+    if (page.route.size > 1) PartCard { RoutePicture(page.route, streets) }
     val hero = words.hero(page)
     if (hero != null && page.hero != null) {
         val earlier = page.hero.figure.strip.count { it.value != null } > 1

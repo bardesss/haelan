@@ -1,5 +1,6 @@
 import { lookup, resolveSemantic, type SemanticToken, type Theme } from './semantic.js'
 import { resolveChart, type ChartToken } from './chart.js'
+import { MAP_KEYS, resolveMap } from './map.js'
 import { primitives, type ColorPath } from './primitives.js'
 
 /**
@@ -73,25 +74,34 @@ const FROM_PRIMITIVE = {
   warning: { dark: 'amber.500', light: 'amber.700' },
 } satisfies Record<string, Record<Theme, ColorPath>>
 
+/** The streets under a route, each `map_*` as its token in map.ts. */
+type MapColorName = 'map_land' | 'map_water' | 'map_park' | 'map_building' | 'map_road' | 'map_road_major' | 'map_label' | 'map_label_halo'
+
+const mapColorName = (key: string) => `map_${key.replaceAll('-', '_')}` as MapColorName
+
 export type AndroidColorName =
   | keyof typeof FROM_SEMANTIC
   | keyof typeof FROM_PRIMITIVE
   | keyof typeof FROM_CHART
+  | MapColorName
 
 export const ANDROID_COLOR_NAMES: AndroidColorName[] = [
   ...Object.keys(FROM_SEMANTIC),
   ...Object.keys(FROM_PRIMITIVE),
   ...Object.keys(FROM_CHART),
+  ...MAP_KEYS.map(mapColorName),
 ] as AndroidColorName[]
 
 /** Every colour the app reads, resolved for one theme. */
 export function resolveAndroidColors(theme: Theme): Record<AndroidColorName, string> {
   const semantic = resolveSemantic(theme)
   const chart = resolveChart(theme)
+  const map = resolveMap(theme)
   return Object.fromEntries([
     ...Object.entries(FROM_SEMANTIC).map(([name, token]) => [name, semantic[token]]),
     ...Object.entries(FROM_PRIMITIVE).map(([name, path]) => [name, lookup(path[theme])]),
     ...Object.entries(FROM_CHART).map(([name, token]) => [name, chart[token]]),
+    ...MAP_KEYS.map((key) => [mapColorName(key), map[key]]),
   ]) as Record<AndroidColorName, string>
 }
 

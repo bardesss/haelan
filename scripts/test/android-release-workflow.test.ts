@@ -37,6 +37,7 @@ describe('the android release workflow', () => {
       'Assemble the signed APK',
       'Verify the APK is signed',
       'The APK carries the version from the tag',
+      'The APK has native code for phones only',
       'The names R8 changed',
     ]) {
       expect(at(before), `${before} must run before the release exists`).toBeLessThan(at('Create the release'))

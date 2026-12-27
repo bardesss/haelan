@@ -7,6 +7,7 @@ import com.haelan.android.glance.GlanceRegistry
 import com.haelan.android.glance.GlanceStore
 import com.haelan.android.glance.forgetGlances
 import com.haelan.android.pages.PageStore
+import com.haelan.android.workout.StreetMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -63,12 +64,19 @@ internal object SignOut {
      */
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Closes every open page and deletes every stored one, the glance included. Off the main thread. */
-    fun forgetPages(context: Context) = forgetGlances(
-        GlanceRegistry.app,
-        clearPages = { PageStore.of(context).clear() },
-        deleteStore = { GlanceStore.encrypted(context).delete() },
-    )
+    /**
+     * Closes every open page and deletes every stored one, the glance included, and the map tiles
+     * under the routes, which say where somebody was. Off the main thread.
+     */
+    fun forgetPages(context: Context) = try {
+        forgetGlances(
+            GlanceRegistry.app,
+            clearPages = { PageStore.of(context).clear() },
+            deleteStore = { GlanceStore.encrypted(context).delete() },
+        )
+    } finally {
+        StreetMap.forget(context)
+    }
 }
 
 /**

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Read-only by design: the app never writes to Health Connect. -->
@@ -30,6 +31,13 @@
     <!-- Background sync: without this, Health Connect answers a worker's reads with an
          error instead of rows. Asked together with the per-type reads above. -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+
+    <!-- MapLibre asks for these to show where the phone is. The app draws a route that is over, and
+         never asks the phone where it is now. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+    <uses-feature android:name="android.hardware.wifi" tools:node="remove" />
 
     <!-- Lets the client find the Health Connect provider on Android 13 and lower. -->
     <queries>

@@ -1,11 +1,15 @@
 package com.haelan.android.workout
 
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.material3.Text
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.haelan.android.InstanceClient
 import com.haelan.android.KeystoreWrap
+import com.haelan.android.R
+import com.haelan.android.SignOut
 import com.haelan.android.app.AppFrame
 import com.haelan.android.app.AppNav
 import com.haelan.android.app.AppRoute
@@ -18,6 +22,7 @@ import com.haelan.android.pages.Owner
 import com.haelan.android.pages.PageClient
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageStore
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,11 +33,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.net.UnknownHostException
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
 
 private const val ROUTE = "The route drawn as a line"
+private const val STREETS = "The route drawn on a map of the streets"
+private const val CREDIT = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
 
 /** The page of one activity over the server's own answers, as the JVM tests read them. */
 @RunWith(AndroidJUnit4::class)
@@ -45,8 +54,26 @@ class WorkoutTest : ReadTexts() {
     @Volatile
     private var asked: String? = null
 
+    private val tiles = MadeUpTiles()
+
+    /** What became of each picture of streets the page asked for; null for none. */
+    private val pictures = CopyOnWriteArrayList<List<Bitmap?>>()
+    private val answers = CopyOnWriteArrayList<Boolean>()
+
+    /** The app's own streets, over tiles from this phone. */
+    private fun streets(allowed: Boolean = true) = Streets({ allowed.also { answers += it } }) { wanted ->
+        StreetMap.draw(instrumentation.targetContext, wanted).also { pictures += listOf(it) }
+    }
+
+    /** No tile an earlier test left. */
+    private fun answerTiles() {
+        StreetMap.forget(instrumentation.targetContext)
+        StreetMap.answers = tiles
+    }
+
     @After
     fun clean() {
+        StreetMap.answers = null
         loader?.close()
         folder.deleteRecursively()
     }
@@ -58,6 +85,7 @@ class WorkoutTest : ReadTexts() {
         language: String = "en",
         letters: Float = 1f,
         refusal: String = """{"error":{"code":"no_such_session"}}""",
+        streets: Streets? = null,
         server: () -> String? = { answer(id) },
     ) {
         loader?.close()
@@ -79,6 +107,7 @@ class WorkoutTest : ReadTexts() {
         val context = PageContext(
             loader = pages, nav = { opened += it }, back = {}, today = "2026-09-06", zone = ZoneId.of("Europe/Amsterdam"),
             locale = Locale.forLanguageTag(language), logAllowed = true, log = {}, website = { Text("The website's page") }, signedOut = {},
+            streets = streets,
         )
         val route = AppRoute.Workout(id)
         val screen = checkNotNull(pageFor(route)) { "no page for $route" }
@@ -164,6 +193,110 @@ class WorkoutTest : ReadTexts() {
     fun withoutAConnectionThePageSaysWhatItNeeds() {
         page("walk") { throw IOException("no route") }
         await("the sentence") { find("This page needs a connection the first time you open it.") }
+    }
+
+    /** Whether [picture] has [color] in it, which the drawing may be one step beside. */
+    private fun has(picture: Bitmap, color: Int): Boolean {
+        val wanted = instrumentation.targetContext.getColor(color)
+        val pixels = IntArray(picture.width * picture.height)
+        picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+        return pixels.any { pixel -> listOf(0, 8, 16).all { abs((pixel shr it and 0xFF) - (wanted shr it and 0xFF)) <= 1 } }
+    }
+
+    /** A walk around the block, close enough for houses and the names of streets. */
+    private fun aroundTheBlock(): String {
+        val corners = listOf(54.0995 to 4.0, 54.1035 to 4.0002, 54.1033 to 4.0095, 54.1012 to 4.0093, 54.1011 to 4.0052, 54.0994 to 4.0049)
+        val route = corners.zipWithNext().flatMap { (from, to) ->
+            (0 until 10).map { step ->
+                val share = step / 10.0
+                JSONArray(listOf(from.first + (to.first - from.first) * share, from.second + (to.second - from.second) * share))
+            }
+        }
+        return JSONObject(answer("walk")).apply { getJSONObject("drawing").put("route", JSONArray(route)) }.toString()
+    }
+
+    @Test
+    fun theStreetsLieUnderTheRouteInBothThemes() {
+        answerTiles()
+        val wrong = mutableListOf<String>()
+        for ((language, letters) in listOf("en" to 1f, "nl" to 2f)) {
+            phoneSettings(language, letters)
+            for (theme in listOf("light", "dark")) {
+                dark(theme == "dark")
+                for ((name, body) in listOf("walk" to answer("walk"), "block" to aroundTheBlock())) {
+                    pictures.clear()
+                    page("walk", language, letters, streets = streets()) { body }
+                    await("the credit under the map") { find(CREDIT) }
+                    if (language == "en") assertNotNull("what a screen reader says", drawn(STREETS))
+                    assertNull("the line alone", drawn(ROUTE))
+                    val picture = "streets-$name-$theme-$language-${letters.toInt()}"
+                    val map = checkNotNull(pictures.last().single())
+                    for ((what, color) in listOf("land" to R.color.map_land, "water" to R.color.map_water, "park" to R.color.map_park, "route" to R.color.accent)) {
+                        if (!has(map, color)) wrong += "$picture has no $what"
+                    }
+                    if (name == "block" && !has(map, R.color.map_building)) wrong += "$picture has no houses"
+                    wrong += faultsOnScreen().map { "$picture: $it" }
+                    picture(picture)
+                    if (letters == 1f && wholeHeight() > 892 * 1.3f) wrong += "$picture is ${wholeHeight()} dp tall"
+                    instrumentation.runOnMainSync { activity?.finish() }
+                    instrumentation.waitForIdleSync()
+                }
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+        assertTrue("${tiles.asked}", listOf("/planet", "/planet/made-up/", "/fonts/Noto").all { part -> tiles.asked.any { part in it } })
+        assertEquals(emptyList<String>(), tiles.asked.filterNot { it.startsWith("https://tiles.openfreemap.org/") })
+    }
+
+    @Test
+    fun switchedOffNothingIsFetchedAndEveryOpeningAsksAgain() {
+        answerTiles()
+        repeat(2) { time ->
+            page("walk", streets = streets(allowed = false))
+            await("the answer") { answers.takeIf { it.size == time + 1 } }
+            await("the line") { drawn(ROUTE) }
+            instrumentation.uiAutomation.waitForIdle(500, 10_000)
+            assertNull(find(CREDIT))
+            instrumentation.runOnMainSync { activity?.finish() }
+        }
+        assertEquals("asked to draw", 0, pictures.size)
+        assertEquals(emptyList<String>(), tiles.asked)
+    }
+
+    @Test
+    fun withoutTilesTheLineStays() {
+        for (broken in listOf<() -> Int>({ throw UnknownHostException("no connection") }, { 500 }, { 302 })) {
+            answerTiles()
+            tiles.broken = broken
+            pictures.clear()
+            page("walk", streets = streets())
+            await("the end of the picture") { pictures.firstOrNull() }
+            assertNull("a picture without tiles", pictures.single().single())
+            assertNotNull("the line", drawn(ROUTE))
+            assertNull(find(CREDIT))
+            instrumentation.runOnMainSync { activity?.finish() }
+        }
+        assertTrue(tiles.asked.isNotEmpty())
+    }
+
+    @Test
+    fun aSignOutLeavesNoTiles() {
+        answerTiles()
+        val context = instrumentation.targetContext
+        fun tilesKept() = StreetMap.folder(context).walkTopDown().filter { it.isFile }.any { "openfreemap" in it.readText(Charsets.ISO_8859_1) }
+        page("walk", streets = streets())
+        await("the credit under the map") { find(CREDIT) }
+        assertTrue("the tiles are kept for the next time", tilesKept())
+        SignOut.forgetPages(context)
+        assertTrue("tiles after a sign-out", !tilesKept())
+    }
+
+    /** MapLibre's own manifest asks for them. */
+    @Test
+    fun theMapDoesNotAskWhereThePhoneIs() {
+        val context = instrumentation.targetContext
+        val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertEquals(emptyList<String>(), asked.filter { "LOCATION" in it || "WIFI" in it })
     }
 
     @Test

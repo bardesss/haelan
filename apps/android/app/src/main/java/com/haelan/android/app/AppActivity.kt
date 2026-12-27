@@ -40,6 +40,9 @@ import com.haelan.android.openLogin
 import com.haelan.android.pages.PageState
 import com.haelan.android.signOut
 import com.haelan.android.ui.HaelanTheme
+import com.haelan.android.workout.StreetMap
+import com.haelan.android.workout.Streets
+import com.haelan.android.workout.streetsAllowed
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -225,6 +228,10 @@ class AppActivity : ComponentActivity() {
         val resources = LocalResources.current
         val moreWords = remember(resources, text.locale) { MoreWords(ResourceStrings(resources), text.locale) }
 
+        val streets = remember(current) {
+            Streets({ streetsAllowed(current.server, current.cookie) }, { StreetMap.draw(applicationContext, it) })
+        }
+
         // Only for the first time there is nothing to show at all, and never again after that.
         var opened by rememberSaveable { mutableStateOf(false) }
         if (!opened && isOpening(nav, glance)) return OpeningScreen()
@@ -267,6 +274,7 @@ class AppActivity : ComponentActivity() {
                                     signedOut = ::sessionExpired,
                                     glance = glance,
                                     logbook = frame.logPage,
+                                    streets = streets,
                                 ),
                             )
                         } else {

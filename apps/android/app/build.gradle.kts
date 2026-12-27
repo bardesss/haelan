@@ -86,6 +86,12 @@ fun invalidVersionCodeError(raw: String): Nothing = throw GradleException(
         "placeholder versionCode 1, or fix the value.",
 )
 
+// The processors a phone has. MapLibre brings native code for each one, about 9 MB unpacked, so a
+// release has no more than these two; the release workflow refuses an APK with another. The emulators
+// are x86_64, so the builds that only run there or beside the real app get that one as well.
+val phoneAbis = listOf("arm64-v8a", "armeabi-v7a")
+val emulatorAbi = "x86_64"
+
 // The build the emulator tests run on. CI asks for "shrunk", which is the release with the debug key.
 val testedBuild = providers.gradleProperty("haelan.testBuildType").getOrElse("debug")
 
@@ -144,22 +150,30 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
+            ndk { abiFilters += phoneAbis }
         }
-        // The release for a machine without the release key: the same in everything but its signature.
+        // The release for a machine without the release key: the same in everything but its signature
+        // and the native code for an emulator.
         create("shrunk") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            ndk { abiFilters += phoneAbis + emulatorAbi }
         }
         debug {
             // A review build lives beside the real app instead of on top of it: its own Health
             // Connect permission set, and since the upload names the running package, a
             // reviewer's push cannot land in the source a paired installation writes to.
             applicationIdSuffix = ".debug"
+            ndk { abiFilters += phoneAbis + emulatorAbi }
         }
     }
 
     testBuildType = testedBuild
+
+    // Native code goes into the APK compressed, which is what a download from GitHub costs. Android
+    // then unpacks it when it installs the app.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     // A resource directory, so the build compiles the generated palette exactly as it compiles
     // res/, without the palette being source. A plain path, because AGP 9 refuses a provider
@@ -297,6 +311,12 @@ dependencies {
     // The ViewModels (viewModelScope, viewModelFactory), so a rotation keeps what is on
     // screen; the same lifecycle release as the line above.
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+
+    // The streets under a route, drawn with OpenGL. OkHttp is what MapLibre fetches with: named here
+    // because workout/StreetMap.kt hands it a client that reaches one host and no other. Keep it at
+    // the version MapLibre asks for.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.8.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
     // The platform's org.json is a stub under a JVM unit test (TypeChunkLimitTest's own comment:

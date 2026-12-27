@@ -28,6 +28,9 @@ problem.
 
 ## The pages on the phone
 
+The app needs Android 8.0 or later on an ARM processor, which nearly every phone has. A device with an
+Intel or AMD processor, such as some Chromebooks, can install it only when it can also run ARM apps.
+
 Dashboard, Sleep, Recovery, Activity, a single activity, Health, Weight, Body age, Nutrition,
 Logbook and Records are the app's own pages: the figures and a small picture of each, about one
 screen a page. Tapping something opens more of it. For all the detail, a page links to the website's
@@ -75,11 +78,15 @@ the route itself. Health Connect asks for permission for routes separately, and 
 allow does not arrive.
 
 A route is the most identifying thing haelan stores. The app and the website draw it as a plain line,
-with no map library and no request leaving your network, and no AI tool returns one.
+with no request leaving your network, and no AI tool returns one.
 
-If you want streets under the line on the website, an admin can turn on **Settings -> This server ->
-Map under routes**. The app keeps the plain line; **All figures** under an activity opens the
-website's page of it. That page then fetches map tiles from [OpenFreeMap](https://openfreemap.org), whose map data
-comes from OpenStreetMap. OpenFreeMap sees the coordinates of every route it draws, including where
-each one starts and ends, which is usually home. It is off by default, and switching it back off stops
-it, also in a tab that is still open.
+If you want streets under the line, an admin can turn on **Settings -> This server -> Map under
+routes**. The website and the app then fetch map tiles from [OpenFreeMap](https://openfreemap.org), whose map
+data comes from OpenStreetMap. OpenFreeMap sees the coordinates of every route it draws, including
+where each one starts and ends, which is usually home. It is off by default, and switching it back
+off stops it, also in a tab that is still open.
+
+The app asks the instance for that setting each time you open an activity, and an instance it cannot
+reach counts as off. Its map is a still picture; **All figures** opens the website's page, where you
+can move it. Without a connection, or when the tiles do not come, you see the plain line. The tiles
+stay in the app's cache for the next time, are in no backup, and go when you sign out.

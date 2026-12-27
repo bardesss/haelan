@@ -41,9 +41,9 @@ Two more targets, neither needing a device or an emulator:
 
 The APK lands at `app/build/outputs/apk/debug/haelan-android-debug.apk`. Copy it to the phone and
 open it, or `adb install -r` it. A debug build is signed with the debug key, so it needs no
-keystore and none of the release variables below. The phone needs Android 8.0 (API 26), and
-Health Connect is part of the platform only from Android 14: below that the app says it is not
-available rather than reading an empty history.
+keystore and none of the release variables below. The phone needs Android 8.0 (API 26) and an ARM
+processor. Health Connect is part of the platform only from Android 14: below that the app says it
+is not available rather than reading an empty history.
 
 ## The shrunk build
 
@@ -62,6 +62,22 @@ release only. `./gradlew assembleShrunk` builds the release with the debug key; 
 - No test reads from Health Connect, which the emulators do not have. Only a phone shows that.
 - Each release carries `haelan-<version>-mapping.txt.gz`. Unpacked, it turns the names in a crash
   report back with `retrace` from the SDK's command-line tools: `retrace mapping.txt crash.txt`.
+
+## The streets under a route
+
+`workout/StreetMap.kt` draws them with [MapLibre Native](https://github.com/maplibre/maplibre-native),
+when the instance's admin allows it, as a still picture. Its style is the website's:
+`res/raw/map_style.json` is written from `apps/web/src/pages/activity/basemap.ts` by
+`pnpm test android-map-style -u`, and the same test fails when the two differ.
+
+- MapLibre has native code for every processor. A release has it for `arm64-v8a` and `armeabi-v7a`
+  only, and the release workflow refuses an APK with another. So a release does not install on an x86
+  device that cannot run ARM apps. The debug and the shrunk build have `x86_64` as well, for the
+  emulators.
+- The library gets an HTTP client that reaches `tiles.openfreemap.org` and nothing else, writes
+  nothing to the log, and does not get the location permissions its own manifest asks for.
+- The emulator tests answer the tiles themselves, with a town that does not exist.
+- [`NOTICES.md`](NOTICES.md) has MapLibre's licence.
 
 ## Signing a release
 

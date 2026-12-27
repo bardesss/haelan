@@ -15,8 +15,8 @@ import java.time.ZoneId
  * read, and the status, the body and the cookies all come out of it together.
  *
  * There is no Apache HttpClient here and no OkHttp: these are JSON calls to one address the person
- * typed, optionally with a session cookie, and a client library would be a dependency to keep
- * patched for calls the platform already makes.
+ * typed, optionally with a session cookie, and the platform already makes them. OkHttp is in the app
+ * only because the map library fetches with it (workout/StreetMap.kt).
  */
 object InstanceClient {
 

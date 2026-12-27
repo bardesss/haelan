@@ -1,0 +1,206 @@
+package com.haelan.android.workout
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import com.haelan.android.InstanceClient
+import com.haelan.android.InstanceClient.Outcome
+import com.haelan.android.glance.GlanceClient
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import org.json.JSONObject
+import org.maplibre.android.MapLibre
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.log.Logger
+import org.maplibre.android.maps.Style
+import org.maplibre.android.module.http.HttpRequestUtil
+import org.maplibre.android.offline.OfflineManager
+import org.maplibre.android.snapshotter.MapSnapshot
+import org.maplibre.android.snapshotter.MapSnapshotter
+import org.maplibre.android.storage.FileSource
+import java.io.File
+import java.io.IOException
+import kotlin.coroutines.resume
+
+/** A picture of streets: what [mapStyle] made, the part of the world, and its size in dp. */
+data class StreetPicture(val style: String, val box: RouteBox, val width: Int, val height: Int, val density: Float)
+
+/** The streets under a route: whether an admin of the server allows them, and who draws them. */
+class Streets(val allowed: suspend () -> Boolean, val picture: suspend (StreetPicture) -> Bitmap?)
+
+/**
+ * Whether the server's admin switched the map under routes on. Asked every time and stored nowhere:
+ * a map shows its maker where somebody lives, so only a yes from now counts, and no answer is a no.
+ */
+suspend fun streetsAllowed(
+    server: String,
+    cookie: String,
+    transport: GlanceClient.Transport = GlanceClient.Transport { to, path, session, headers -> InstanceClient.get(to, path, session, headers) { it } },
+): Boolean = withContext(Dispatchers.IO) {
+    when (val answer = transport.get(server, "/api/settings/route-basemap", cookie, emptyMap())) {
+        is Outcome.Ok -> runCatching { JSONObject(answer.value.body).get("enabled") == true }.getOrDefault(false)
+        is Outcome.Failed -> false
+    }
+}
+
+private const val HOST = "tiles.openfreemap.org"
+
+/** The one place the map may fetch from. */
+internal fun isTileServer(url: HttpUrl): Boolean = url.isHttps && url.host == HOST
+
+/** Long enough for a slow connection; the route's plain line is on screen meanwhile. */
+private const val WAIT_MS = 15_000L
+
+private const val CLEAR_MS = 10_000L
+
+/** Around the route, in dp. */
+private const val EDGE = 16
+
+/**
+ * Draws streets with MapLibre, as a still picture: a map that moves would take the finger that
+ * scrolls the page, and holds a drawing surface for as long as it is there. Nothing of the library
+ * is started before the first [draw]. All of it runs on the main thread, as the library asks.
+ */
+object StreetMap {
+
+    private var started = false
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /** The pictures being made. The library itself does not hold on to them. */
+    private val working = mutableMapOf<Artist, CancellableContinuation<Bitmap?>>()
+
+    /** What a test answers in the place of the network. */
+    @VisibleForTesting
+    @Volatile
+    internal var answers: Interceptor? = null
+
+    private val client by lazy {
+        OkHttpClient.Builder()
+            // A redirect could lead to another host, and is then no answer.
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addInterceptor { chain ->
+                if (!isTileServer(chain.request().url)) throw IOException("the map fetches from $HOST only")
+                // The library's own name for the app has the phone's Android version in it.
+                val request = chain.request().newBuilder().header("User-Agent", "haelan").build()
+                answers?.intercept(chain) ?: chain.proceed(request)
+            }
+            .build()
+    }
+
+    /** Where the library keeps the tiles: in the cache, which is in no backup. */
+    @VisibleForTesting
+    internal fun folder(context: Context) = File(context.cacheDir, "map")
+
+    /** The picture, or null when it cannot be made: without a connection, or when tiles fail or take too long. */
+    suspend fun draw(context: Context, wanted: StreetPicture): Bitmap? = withContext(Dispatchers.Main) {
+        try {
+            withTimeoutOrNull(WAIT_MS) {
+                start(context.applicationContext)
+                make(context.applicationContext, wanted)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            nothing(e)
+        } catch (e: LinkageError) {
+            // The native code is not there or does not load.
+            nothing(e)
+        }
+    }
+
+    // Only what kind of thing went wrong: a message can have the place in it.
+    private fun nothing(e: Throwable): Bitmap? {
+        Log.w("haelan-map", "no streets: ${e.javaClass.name}")
+        return null
+    }
+
+    private fun start(app: Context) {
+        val folder = folder(app)
+        folder.mkdirs()
+        if (started) return
+        // The library's messages name the tiles it fetches, and those say where the route is.
+        Logger.setVerbosity(Logger.NONE)
+        HttpRequestUtil.setLogEnabled(false)
+        HttpRequestUtil.setOkHttpClient(client)
+        // It keeps tiles among the app's files, which are backed up, unless its first look for a
+        // place finds another one.
+        FileSource.getResourcesCachePath(object : ContextWrapper(app) {
+            override fun getFilesDir() = folder
+        })
+        MapLibre.getInstance(app)
+        started = true
+    }
+
+    private suspend fun make(app: Context, wanted: StreetPicture): Bitmap? = suspendCancellableCoroutine { waiting ->
+        val edge = (EDGE * wanted.density).toInt()
+        val box = wanted.box
+        val artist = Artist(
+            app,
+            MapSnapshotter.Options(wanted.width, wanted.height)
+                .withPixelRatio(wanted.density)
+                .withStyleBuilder(Style.Builder().fromJson(wanted.style))
+                .withRegion(LatLngBounds.from(box.north, box.east, box.south, box.west))
+                .withPadding(edge, edge, edge, edge)
+                .withLogo(false)
+                .withAttribution(false),
+        )
+        working[artist] = waiting
+        waiting.invokeOnCancellation { main.post { end(artist, null) } }
+        artist.start({ end(artist, it.bitmap) }, { end(artist, null) })
+    }
+
+    private fun end(artist: Artist, picture: Bitmap?) {
+        val waiting = working.remove(artist) ?: return
+        artist.release()
+        if (waiting.isActive) waiting.resume(picture)
+    }
+
+    private class Artist(context: Context, options: Options) : MapSnapshotter(context, options) {
+
+        /** The library writes its own name on the picture here. Whose map it is stands under it, in words. */
+        override fun addOverlay(mapSnapshot: MapSnapshot) = Unit
+
+        /** Gives the native side back now. The garbage collector does it too, but late; it then finds nothing left. */
+        fun release() {
+            cancel()
+            finalize()
+        }
+    }
+
+    /** Stops every picture and deletes every tile. Waits for it, off the main thread. */
+    fun forget(context: Context) = runBlocking(Dispatchers.Main) {
+        val app = context.applicationContext
+        working.keys.toList().forEach { end(it, null) }
+        if (!started) {
+            // Tiles of an earlier run of the app: no need to start the library to be rid of them.
+            check(folder(app).deleteRecursively()) { "the map's tiles could not be deleted" }
+            return@runBlocking
+        }
+        val problem = withTimeoutOrNull(CLEAR_MS) {
+            suspendCancellableCoroutine { waiting ->
+                OfflineManager.getInstance(app).resetDatabase(object : OfflineManager.FileSourceCallback {
+                    override fun onSuccess() = say("")
+                    override fun onError(message: String) = say(message)
+                    private fun say(problem: String) {
+                        if (waiting.isActive) waiting.resume(problem)
+                    }
+                })
+            }
+        }
+        check(problem == "") { "the map's tiles could not be deleted: ${problem ?: "it took too long"}" }
+    }
+}
