@@ -343,11 +343,26 @@ class LogbookTest : ReadTexts() {
         await("the save") { server.sent.firstOrNull { it == "mood $TODAY 5" } }
     }
 
-    @Test
-    fun aDayThatIsOverPressedInTheStripStaysThatDay() {
-        store.save(owner, LOGBOOK, PageStore.Kept(fixture("overview"), null, System.currentTimeMillis() - 26 * 3_600_000L))
+    /** The page with the weeks as they were stored a day ago, which the server does not give again. */
+    private fun weeksOfYesterday(overview: String): Server {
+        store.save(owner, LOGBOOK, PageStore.Kept(fixture(overview), null, System.currentTimeMillis() - 26 * 3_600_000L))
         val server = Server()
         logbook(server, answer = { path -> if (path == LOGBOOK.path) InstanceClient.Outcome.Failed(IOException("no route")) else server.answer(path) })
+        await("when it is from") { nodes().firstOrNull { it.text?.startsWith("Shown from ") == true } }
+        return server
+    }
+
+    @Test
+    fun emptyWeeksOfADayThatIsOverSayNothingAboutTheNewOne() {
+        weeksOfYesterday("empty-overview")
+        do assertNull(find("Nothing logged yet")) while (scrollOn())
+        assertNull(find("Nothing logged yet"))
+        assertTrue("the end of the page", control("All figures") != null)
+    }
+
+    @Test
+    fun aDayThatIsOverPressedInTheStripStaysThatDay() {
+        val server = weeksOfYesterday("overview")
         press("Saturday, September 5")
         await("yesterday on screen") { control("Saturday, September 5")?.takeIf { it.isSelected } }
         press("Sunday, September 6")

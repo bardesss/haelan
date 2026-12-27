@@ -70,6 +70,7 @@ import com.haelan.android.glance.ui.NoteField
 import com.haelan.android.glance.ui.ProblemLine
 import com.haelan.android.glance.ui.UndoLine
 import com.haelan.android.pages.PageState
+import com.haelan.android.pages.withoutOldNothing
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.DayPicker
 import com.haelan.android.ui.PageBody
@@ -163,7 +164,8 @@ private fun Logbook(
                         // Until the server has confirmed the day, its note could be an old one.
                         DayLogged(sheet, sheet.isToday && current, words, log, ready = cannot == null && live?.log != null && live.confirmed, cannot)
                     }
-                    weeks.value?.let { LastWeeks(it, words) }
+                    val over = !current || weeks.value?.today != today
+                    weeks.withoutOldNothing(over) { it.loggedNow == 0 }.value?.let { LastWeeks(it, words) }
                     AllFigures({ context.nav(AppRoute.Web(webPathOf(AppRoute.Logbook), title)) })
                 }
             }
