@@ -23,6 +23,9 @@ interface LogSheetActions {
     fun undoExpired(seq: Int)
     fun typeNote(text: String)
     fun commitNote()
+
+    /** Lets go of the text that could not be saved, for the newer note the instance has. */
+    fun takeNewerNote()
     fun startEdit()
     fun cancelEdit()
     fun typeDraft(text: String)
@@ -31,6 +34,30 @@ interface LogSheetActions {
     fun removeKind(kind: String)
     fun moveKind(kind: String, by: Int)
     fun saveEdit()
+}
+
+/**
+ * The same log on a page instead of in the sheet: one day at a time, with the same writes. A day
+ * opened here or in the sheet is the same day, so what one of them saved the other knows.
+ */
+interface LogPage : LogSheetActions {
+    /** The day the page is on, or null while no page has the log. */
+    val page: StateFlow<LogSheetState?>
+
+    /** The page is on [day], or came back to the front on it: read again either way. */
+    fun showPage(day: String, today: String)
+
+    /** The phone's own copy of [day], drawn until the instance has answered. */
+    fun drawFrom(day: String, copy: DayLog)
+
+    /**
+     * The page is asked again on [day]: what is being typed is saved first. A note that could not be
+     * saved waits for the read, which may bring a newer one.
+     */
+    fun refreshPage(day: String, today: String)
+
+    /** The page is left; a note typed on it is saved. */
+    fun leavePage()
 }
 
 /**
@@ -53,15 +80,16 @@ interface LogSheetActions {
  *
  * The chips are the person's, not the day's, so a saved list goes to every kept day.
  *
- * After every write that lands, [onWrote] refreshes the screen's glance; a 401 calls [onSignedOut].
+ * After every write that lands, [onWrote] is given its day and refreshes the screen's glance; a 401
+ * calls [onSignedOut].
  * The public methods are called on the main thread.
  */
 class LogSheetModel(
     private val calls: () -> QuickLogCalls,
     dispatcher: CoroutineDispatcher,
-    private val onWrote: () -> Unit,
+    private val onWrote: (day: String) -> Unit,
     private val onSignedOut: () -> Unit,
-) : LogSheetActions, AutoCloseable {
+) : LogPage, AutoCloseable {
 
     // Never cancelled: a note saved as the screen goes away must still be sent, and a blocking
     // call cannot be interrupted anyway. [close] only stops the answers reaching the screen.
@@ -74,6 +102,9 @@ class LogSheetModel(
 
     /** The day on screen, or null while the sheet is closed; guarded by [lock]. */
     private var shown: String? = null
+
+    /** Whether [shown] is on a page, and not in the sheet; guarded by [lock]. */
+    private var onPage = false
 
     /** The day the screen's glance is for, whose log the sheet was opened from; guarded by [lock]. */
     private var screenDay: String? = null
@@ -96,18 +127,59 @@ class LogSheetModel(
     /** The sheet, or null while it is closed. */
     val state: StateFlow<LogSheetState?> = mutableState.asStateFlow()
 
+    private val mutablePage = MutableStateFlow<LogSheetState?>(null)
+    override val page: StateFlow<LogSheetState?> = mutablePage.asStateFlow()
+
     /** Opens the sheet on the screen's day, [day], whose glance carried [log]; [fresh] when that was answered just now. */
     fun open(day: String, log: DayLog, fresh: Boolean = true) {
         synchronized(lock) {
             screenDay = day
             screenLog = log
+            onPage = false
             show(day, log.today, fresh)
         }
     }
 
     /** Opens the sheet on any [day], from what is kept or by reading it; [today] is the person's. */
     fun openOn(day: String, today: String) {
-        synchronized(lock) { show(day, today) }
+        synchronized(lock) {
+            onPage = false
+            show(day, today)
+        }
+    }
+
+    override fun showPage(day: String, today: String) {
+        synchronized(lock) {
+            val current = shown?.let { days[it] }
+            val stays = onPage && shown == day && current != null
+            if (!stays && current != null) saveNoteOf(current)
+            onPage = true
+            shown = day
+            val kept = days[day]?.let { if (stays) it else it.reopened() } ?: LogSheetState.open(day, today, null)
+            // It may have been changed elsewhere since, so nothing is edited until the read has landed.
+            days[day] = kept.copy(today = today, confirmed = kept.confirmed && kept.writing, loadProblem = null)
+            publish()
+            read(day)
+        }
+    }
+
+    override fun drawFrom(day: String, copy: DayLog) {
+        synchronized(lock) {
+            if (!onPage || shown != day) return
+            days[day] = days.getValue(day).drawnFrom(copy)
+            publish()
+        }
+    }
+
+    override fun refreshPage(day: String, today: String) {
+        synchronized(lock) {
+            shown?.let { days[it] }?.takeIf { onPage && it.writing }?.let { saveNoteOf(it) }
+            showPage(day, today)
+        }
+    }
+
+    override fun leavePage() {
+        synchronized(lock) { if (onPage) dismiss() }
     }
 
     /**
@@ -151,9 +223,11 @@ class LogSheetModel(
     /**
      * The app is in front again with the sheet still open: its day may have been changed elsewhere, so
      * it is read again before its note can be edited. One being written is left to whoever writes it.
+     * A page asks for itself ([showPage]).
      */
     fun resumed() {
         synchronized(lock) {
+            if (onPage) return
             val current = shown?.let { days[it] } ?: return
             if (current.writing) return
             days[current.day] = current.copy(confirmed = false, loadProblem = null)
@@ -184,9 +258,12 @@ class LogSheetModel(
         }
     }
 
-    /** Guarded by [lock]: shows [day], from what is kept or the glance, reading it unless that glance is [fresh]. */
+    /**
+     * Guarded by [lock]: shows [day], from what is kept or the glance, reading it unless that glance
+     * is [fresh]. The phone's copy is for a page only.
+     */
     private fun show(day: String, today: String, fresh: Boolean = false) {
-        val kept = days[day]?.reopened()
+        val kept = days[day]?.takeUnless { it.copied }?.reopened()
         val fromGlance = if (day == screenDay) screenLog else null
         val current = fresh && kept == null && fromGlance != null
         days[day] = (kept ?: LogSheetState.open(day, today, fromGlance)).copy(confirmed = current)
@@ -269,6 +346,10 @@ class LogSheetModel(
         synchronized(lock) { shown?.let { days[it] }?.let { saveNoteOf(it) } }
     }
 
+    override fun takeNewerNote() {
+        change { it.newerNoteTaken() }
+    }
+
     /** Guarded by [lock]: sends [state]'s note if it needs saving, counted as saved from now. */
     private fun saveNoteOf(state: LogSheetState) {
         val (next, save) = state.commitNote()
@@ -276,7 +357,7 @@ class LogSheetModel(
         days[state.day] = next
         publish()
         write(save.day, { calls().saveNote(save.day, save.body) }) { day, done, problem, _ ->
-            if (done != null) day.noteSettled() else day.noteFailed(save, problem!!)
+            if (done != null) day.noteSettled(save) else day.noteFailed(save, problem!!)
         }
     }
 
@@ -363,7 +444,7 @@ class LogSheetModel(
             try {
                 val answer = send()
                 settle(day, answer) { state, value, problem -> fold(state, value, problem, since) }
-                if (answer is Answer.Ok && !closed) onWrote()
+                if (answer is Answer.Ok && !closed) onWrote(day)
             } finally {
                 synchronized(lock) { for (key in keys) pending[key]?.remove(coroutineContext[Job]) }
             }
@@ -397,7 +478,9 @@ class LogSheetModel(
 
     /** Guarded by [lock]. */
     private fun publish() {
-        mutableState.value = shown?.let { days[it] }
+        val day = shown?.let { days[it] }
+        mutableState.value = day.takeUnless { onPage }
+        mutablePage.value = day.takeIf { onPage }
     }
 
     private companion object {

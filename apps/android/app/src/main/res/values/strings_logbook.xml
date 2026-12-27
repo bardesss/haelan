@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The website's own words, held to it by shared-words/logbook.json. -->
+    <string name="logbook_mood_past">How did you feel?</string>
+    <string name="logbook_weeks_title">The last 4 weeks</string>
+    <string name="logbook_weeks_empty">Nothing logged yet</string>
+    <string name="logbook_weeks_quiet">Nothing logged in the last 4 weeks.</string>
+    <string name="logbook_weeks_times_one">{{count}} time</string>
+    <string name="logbook_weeks_times_other">{{count}} times</string>
+    <string name="logbook_weeks_since">since {{date}}</string>
+
+    <!-- Only the app says these. -->
+    <string name="logbook_mood">Mood</string>
+    <string name="logbook_mood_days_one">on {{count}} day</string>
+    <string name="logbook_mood_days_other">on {{count}} days</string>
+    <string name="logbook_notes_days_one">A note on {{count}} day</string>
+    <string name="logbook_notes_days_other">Notes on {{count}} days</string>
+    <string name="logbook_offline">Logging needs a connection.</string>
+    <string name="logbook_newer_note">This day has a newer note, and your text would replace it.</string>
+    <string name="logbook_newer_note_take">Use the newer note</string>
+</resources>

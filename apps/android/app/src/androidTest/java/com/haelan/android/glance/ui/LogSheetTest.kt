@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,7 +36,7 @@ class LogSheetTest : DrawnScreen() {
         override fun undo(eventId: String): Answer<Unit> = Answer.Ok(Unit)
         override fun setMood(day: String, score: Int?): Answer<Unit> = Answer.Ok(Unit)
         override fun savePresets(kinds: List<String>): Answer<List<String>> = Answer.Ok(kinds)
-        override fun saveNote(day: String, body: String): Answer<Unit> = Answer.Ok(Unit)
+        override fun saveNote(day: String, body: String): Answer<Unit> = Answer.Unreachable(IOException("no route"))
     }
 
     private val model = LogSheetModel({ calls }, Dispatchers.IO, onWrote = {}, onSignedOut = {})
@@ -67,6 +69,32 @@ class LogSheetTest : DrawnScreen() {
         assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, typed))
         await("what was typed") { note("And more") }
         assertEquals("And more", model.state.value?.noteText)
+    }
+
+    @Test
+    fun aNewerNoteIsToldOfBesideTheReason() {
+        model.open(TODAY, log("Old"))
+        show("en") {
+            val state by model.state.collectAsStateWithLifecycle()
+            state?.let { LogSheet(it, rememberCardText(ZoneId.of("Europe/Amsterdam")), model) }
+        }
+        model.typeNote("Mine")
+        model.commitNote()
+        await("the reason") { find("This instance did not answer.") }
+        val newer = "This day has a newer note, and your text would replace it."
+        assertNull(find(newer))
+        calls.day = Answer.Ok(log("From the website"))
+        model.resumed()
+        await("the newer note") { find(newer) }
+        assertNotNull("the reason stays", find("This instance did not answer."))
+        assertNotNull("what was typed stays", note("Mine"))
+        picture("log-sheet-newer-note")
+
+        val take = await("the way to take it") { nodes().firstOrNull { it.isClickable && "Use the newer note" in it.texts() } }
+        assertTrue(take.performAction(AccessibilityAction.ACTION_CLICK.id))
+        await("the note from the website") { note("From the website") }
+        assertNull(find(newer))
+        assertNull(find("This instance did not answer."))
     }
 
     private companion object {
