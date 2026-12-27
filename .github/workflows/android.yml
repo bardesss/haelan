@@ -41,6 +41,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Takes twelve at most. Without a limit GitHub gives a build that hangs six hours.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/android
