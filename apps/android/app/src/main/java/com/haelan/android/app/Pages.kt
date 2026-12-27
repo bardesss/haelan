@@ -43,6 +43,7 @@ import com.haelan.android.sync.PhoneSyncPage
 import com.haelan.android.sync.WhatToSyncPage
 import com.haelan.android.weight.WeightChartScreen
 import com.haelan.android.weight.WeightScreen
+import com.haelan.android.workout.Streets
 import com.haelan.android.workout.WorkoutScreen
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -87,6 +88,8 @@ class PageContext(
     val glance: PageState<Glance> = WAITING,
     /** The log of one day, for the page that is about it. */
     val logbook: LogPage? = null,
+    /** The streets under a route; without them it is a plain line. */
+    val streets: Streets? = null,
 ) {
     /** Whether [today] still is: a stored dashboard may be of a day that is over by now, until the server has answered. */
     val current: Boolean get() = stillToday(glance.fetchedAtMs, System.currentTimeMillis(), zone)

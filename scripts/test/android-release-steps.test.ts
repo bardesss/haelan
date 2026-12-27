@@ -230,6 +230,45 @@ describe('the step that keeps the mapping of the names R8 changed', () => {
   })
 })
 
+/** Runs the native code step over an APK holding [files]. `unzip` is a shell function, since Git Bash has none. */
+function runNativeCode(files: string[]): { status: number | null, output: string } {
+  const dir = workspace()
+  writeFileSync(join(dir, 'files.txt'), files.map((file) => `${file}\n`).join(''))
+  writeFileSync(join(dir, 'step.sh'), stepScript('The APK has native code for phones only'))
+  writeFileSync(join(dir, 'harness.sh'), [
+    'unzip() {',
+    `  [ "$1" = "-Z1" ] && [ "$2" = "haelan-${VERSION}.apk" ] || return 9`,
+    '  local found=11',
+    '  while read -r file; do case "$file" in $3) echo "$file"; found=0 ;; esac; done < files.txt',
+    '  return $found',
+    '}',
+    '. ./step.sh',
+    '',
+  ].join('\n'))
+  return verdict(spawnSync(bash(), ['-e', 'harness.sh'], { cwd: dir, encoding: 'utf8' }))
+}
+
+describe('the step that keeps emulators out of a release', () => {
+  const lib = (abi: string, name = 'libmaplibre') => `lib/${abi}/${name}.so`
+  const phones = ['classes.dex', lib('arm64-v8a'), lib('armeabi-v7a'), lib('arm64-v8a', 'libother'), lib('armeabi-v7a', 'libother')]
+
+  it('takes an APK for the two kinds of phone', () => {
+    const { status, output } = runNativeCode(phones)
+    expect(status, output).toBe(0)
+  })
+
+  it.each([lib('x86_64'), lib('x86', 'libother')])('refuses one with %s as well', (extra) => {
+    const { status, output } = runNativeCode([...phones, extra])
+    expect(status).not.toBe(0)
+    expect(output).toContain('a release is for arm64-v8a and armeabi-v7a')
+  })
+
+  it('refuses one without the map for either, or without any', () => {
+    expect(runNativeCode(phones.filter((file) => file !== lib('armeabi-v7a'))).status).not.toBe(0)
+    expect(runNativeCode(['classes.dex']).status).not.toBe(0)
+  })
+})
+
 // workflow_dispatch exists so a tag whose release failed for a reason outside the APK can be built
 // again from a fixed workflow. It also makes the tag an argument, and an argument can be anything:
 // a branch name would build master and release it under whatever version the input claimed, and a

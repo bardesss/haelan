@@ -321,6 +321,18 @@ jobs:
             exit 1
           fi
 
+      # MapLibre has native code for every kind of processor, and each one adds megabytes to what every
+      # phone downloads. The emulator builds have one more than a release may.
+      - name: The APK has native code for phones only
+        run: |
+          APK="haelan-${{ steps.version.outputs.name }}.apk"
+          ABIS=$(unzip -Z1 "$APK" 'lib/*/libmaplibre.so' | cut -d/ -f2 | sort -u | xargs)
+          OTHERS=$(unzip -Z1 "$APK" 'lib/*' | cut -d/ -f2 | sort -u | grep -vxE 'arm64-v8a|armeabi-v7a' | xargs || true)
+          if [ "$ABIS" != "arm64-v8a armeabi-v7a" ] || [ -n "$OTHERS" ]; then
+            echo "::error::a release is for arm64-v8a and armeabi-v7a; MapLibre is there for: ${ABIS:-nothing}; other native code for: ${OTHERS:-nothing}"
+            exit 1
+          fi
+
       # R8 shortens the names in the app, and only this build's own mapping.txt turns a crash report
       # back into ours. It cannot be made again later, so it goes with the APK. Compressed, since it
       # is tens of megabytes of text.

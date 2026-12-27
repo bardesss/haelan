@@ -26,5 +26,6 @@
     <string name="workout_time">Tijd</string>
     <string name="workout_load">Belasting</string>
     <string name="workout_highest_short">Hoogste</string>
+    <string name="workout_route_streets">De route getekend op een kaart van de straten</string>
     <string name="workout_nothing">Deze activiteit staat niet in je gegevens.</string>
 </resources>

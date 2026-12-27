@@ -32,6 +32,9 @@ import com.haelan.android.ui.week
 /** The bars before this activity's own, as the website fades them. */
 private const val EARLIER = 0.5f
 
+/** The route's, with streets under it and without. */
+internal val ROUTE_HEIGHT = 150.dp
+
 /** Light enough that the line over it is still read. */
 private const val BAND = 0.22f
 
@@ -56,7 +59,7 @@ fun RouteLine(points: List<RoutePoint>, spoken: String, modifier: Modifier = Mod
     val start = colorResource(R.color.positive)
     val end = colorResource(R.color.text_primary)
     val card = colorResource(R.color.surface_card)
-    Canvas(modifier.fillMaxWidth().height(150.dp).clearAndSetSemantics { contentDescription = spoken }) {
+    Canvas(modifier.fillMaxWidth().height(ROUTE_HEIGHT).clearAndSetSemantics { contentDescription = spoken }) {
         val dot = 6.dp.toPx()
         val edge = dot + 2.dp.toPx()
         val at = fitRoute(points, size.width - edge * 2, size.height - edge * 2).map { it + Offset(edge, edge) }

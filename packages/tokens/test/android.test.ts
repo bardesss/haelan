@@ -4,6 +4,7 @@ import {
 } from '../src/android.js'
 import { resolveSemantic } from '../src/semantic.js'
 import { resolveChart } from '../src/chart.js'
+import { MAP_KEYS, resolveMap } from '../src/map.js'
 import { primitives } from '../src/primitives.js'
 
 describe('android emitter', () => {
@@ -97,9 +98,12 @@ describe('android emitter', () => {
     expect(dark).toContain(`<color name="text_faint">${semanticDark['text-faint']}</color>`)
   })
 
-  // The website's basemap has them; the app draws a route without streets under it.
-  it('leaves out the colours of a map the app does not draw', () => {
-    expect(light + dark).not.toContain('name="map_')
+  it('gives the streets under a route the colours of the website\'s map, in both themes', () => {
+    for (const key of MAP_KEYS) {
+      const name = `map_${key.replaceAll('-', '_')}`
+      expect(light).toContain(`<color name="${name}">${resolveMap('light')[key]}</color>`)
+      expect(dark).toContain(`<color name="${name}">${resolveMap('dark')[key]}</color>`)
+    }
   })
 
   it('gives the heart rate zones their chart colours, in both themes', () => {
@@ -116,7 +120,8 @@ describe('android emitter', () => {
       'text_secondary', 'text_muted', 'accent', 'accent_soft', 'surface_selected', 'negative',
       'positive', 'border_chosen', 'text_faint', 'warning', 'stage_deep', 'stage_light',
       'stage_rem', 'stage_awake', 'chart_series', 'chart_series_alt', 'chart_band',
-      'chart_scale_4', 'chart_grid',
+      'chart_scale_4', 'chart_grid', 'map_land', 'map_water', 'map_park', 'map_building', 'map_road',
+      'map_road_major', 'map_label', 'map_label_halo',
     ]))
   })
 

@@ -175,6 +175,14 @@ describe('Android health permissions: reading a route means declaring it, and no
   })
 })
 
+// MapLibre's own manifest asks for the phone's location and its Wi-Fi, and a merge would put both in
+// the app. WorkoutTest reads the same out of the installed app.
+describe('Android permissions: what a library brings along', () => {
+  it.each(['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'ACCESS_WIFI_STATE'])('leaves out %s', (name) => {
+    expect(manifest).toContain(`<uses-permission android:name="android.permission.${name}" tools:node="remove" />`)
+  })
+})
+
 // Parity compares the two files with each other, so a type both forgot passes it.
 describe('Android health permissions: every type the engine reads is asked for', () => {
   it('asks for the record class behind every toggle', () => {

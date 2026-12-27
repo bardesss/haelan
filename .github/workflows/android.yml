@@ -158,6 +158,15 @@ jobs:
           stat -c '%s bytes' app/build/outputs/apk/shrunk/*.apk
           unzip -lv app/build/outputs/apk/shrunk/*.apk | grep -E 'classes[0-9]*\.dex|resources\.arsc|files$'
 
+      # A release has no native code for an emulator, and this build does. Without it and its signature
+      # this is within some kilobytes of what a phone downloads.
+      - name: The size of a release
+        run: |
+          cp app/build/outputs/apk/shrunk/*.apk release-size.zip
+          zip -qd release-size.zip 'lib/x86_64/*'
+          stat -c '%s bytes' release-size.zip
+          unzip -lv release-size.zip 'lib/*'
+
       # mapping.txt turns the names in a failed test back into ours, and configuration.txt holds every
       # rule R8 was given, with the library each one came from.
       - name: Upload the shrunk APK
