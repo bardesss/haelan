@@ -27,6 +27,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { HaelanError } from '@haelan/core'
 import type { PersonQuery } from '@haelan/core'
 import { CATALOGUE } from './catalogue.ts'
+import { registerPrompts } from './prompts.ts'
 import { INSTRUCTIONS } from './instructions.ts'
 import { openSchemaOf } from './openSchema.ts'
 
@@ -301,5 +302,6 @@ function register(
 export function buildMcpServer(query: PersonQuery, observe?: McpCallObserver): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const tool of CATALOGUE) register(server, tool, query, observe)
+  registerPrompts(server)
   return server
 }
