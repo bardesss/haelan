@@ -51,6 +51,7 @@ import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
+import com.haelan.android.pages.PeriodFigure
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.CHART_STRING_IDS
@@ -72,6 +73,7 @@ import com.haelan.android.ui.chart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
+import com.haelan.android.ui.points
 import com.haelan.android.ui.week
 import kotlinx.coroutines.launch
 
@@ -104,7 +106,7 @@ fun ActivityScreen(route: AppRoute, context: PageContext) {
         title = stringResource(R.string.frame_tab_activity),
         tab = true,
         onBack = null,
-        onLog = if (context.logAllowed) ({ context.log(anchor.takeIf { span == Span.DAY }) }) else null,
+        onLog = if (context.logAllowed) ({ context.log((anchor ?: today.takeUnless { context.current }).takeIf { span == Span.DAY }) }) else null,
         modifier = Modifier.statusBarsPadding(),
         actions = {
             if (today != null) context.DayPicker(anchor ?: today, today, ::show)
@@ -154,7 +156,8 @@ private fun PageContext.Day(date: String?, tooOld: @Composable () -> Unit) {
             PageBody(glance.orNothing(date), refresh(glancePage), zone, nothing = stringResource(R.string.activity_nothing_day)) {}
         } else {
             val dayPage = PageKey("activity/day/${shown.today}")
-            Figures(dayPage, ActivityDay::parse, tooOld) { day ->
+            // It stands beside the steps of the first answer, so it may never be of an earlier day.
+            Figures(dayPage, ActivityDay::parse, tooOld, older = false) { day ->
                 val both = both(glance, day)
                 PageBody(both, refresh(glancePage, dayPage), zone, nothing = stringResource(R.string.activity_nothing_day)) {
                     both.value?.let { (first, second) -> DayFigures(first, second, this@Day) }
@@ -195,7 +198,7 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
     if (taken != null) {
         val verdict = words.stepsVerdict(glance)
         Tile(
-            words.daySteps(glance), words.figure(steps.metric, taken, steps.unit),
+            words.daySteps(glance, context.isToday(glance.today)), words.figure(steps.metric, taken, steps.unit),
             detail = verdict?.text, judged = verdict?.judged, large = true,
             onOpen = { open(steps.metric) },
             aside = {
@@ -206,7 +209,7 @@ private fun DayFigures(glance: Glance, day: ActivityDay?, context: PageContext) 
         )
     } else {
         // The steps carry the date; without them it stands alone.
-        Text(words.day(glance), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
+        Text(words.day(glance, context.isToday(glance.today)), style = MaterialTheme.typography.titleMedium, color = colorResource(R.color.text_primary))
     }
     val active = glance.day.activeMinutes
     val small = listOfNotNull(
@@ -299,7 +302,7 @@ private fun PeriodFigures(period: ActivityPeriod, page: PageKey, span: Span, con
     if (average != null) {
         val verdict = words.verdict(steps)
         Tile(
-            words.periodSteps(period.header), words.figure(steps.metric, average, steps.unit, steps.precision),
+            words.periodSteps(period.header, context.isToday(period.header.to)), words.figure(steps.metric, average, steps.unit, steps.precision),
             detail = verdict?.text, judged = verdict?.judged, large = true,
             onOpen = { open(steps.metric) },
             picture = {
@@ -317,10 +320,21 @@ private fun PeriodFigures(period: ActivityPeriod, page: PageKey, span: Span, con
             Tile(
                 stringResource(R.string.glance_week_active), words.figure(active.metric, activeValue, active.unit, active.precision),
                 detail = stringResource(R.string.activity_per_week).takeIf { active.metric in period.perWeek },
-                onOpen = { open(active.metric) },
+                onOpen = { open(active.metric) }.takeIf { active.hasPoints() },
             )
         }
         if (vo2Max != null) Tile(stringResource(R.string.activity_vo2max), words.vo2Max(vo2Max), detail = words.trend(vo2Max))
+    }
+    if (period.alone.isNotEmpty()) Tiles {
+        period.alone.forEach { figure ->
+            val value = figure.value
+            if (value != null) Tile(
+                stringResource(if (figure.metric == "distance") R.string.activity_distance else R.string.activity_energy),
+                words.figure(figure.metric, value, figure.unit, figure.precision),
+                detail = stringResource(if (figure.metric in period.perWeek) R.string.activity_per_week else R.string.activity_per_day),
+                onOpen = { open(figure.metric) }.takeIf { figure.hasPoints() },
+            )
+        }
     }
     val busiest = period.busiest
     val zones = period.zoneMinutes?.takeIf { it > 0 }
@@ -361,6 +375,9 @@ fun ActivityChart(route: AppRoute.Chart, context: PageContext) {
         )
     }
 }
+
+/** Whether a chart of this figure has anything to draw. Too few days in every week leave a year without a point. */
+internal fun PeriodFigure.hasPoints(): Boolean = points().any { it.value != null }
 
 /** [metric] of a period as a chart, or null when the person has none of it. */
 internal fun chartOf(period: ActivityPeriod, metric: String, title: String): ChartData? {

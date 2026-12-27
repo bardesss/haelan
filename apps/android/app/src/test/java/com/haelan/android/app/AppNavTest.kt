@@ -41,6 +41,13 @@ class AppNavTest {
     }
 
     @Test
+    fun `the old sync screen's name opens Phone sync, with More behind it`() {
+        val nav = AppNav.start().press(AppTab.MORE).open(AppRoute.Weight).press(AppTab.SLEEP).toPhoneSync()
+        assertEquals(AppRoute.PhoneSync, nav.current)
+        assertEquals(Tab(AppTab.MORE), nav.back()?.current)
+    }
+
+    @Test
     fun `a page opened from the dashboard goes back to the dashboard`() {
         val nav = AppNav.start().open(AppRoute.Workout("a"))
         assertEquals(AppTab.DASHBOARD, nav.tab)

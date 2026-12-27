@@ -109,17 +109,4 @@ object SyncStatus {
         if (lastMs == null || lastMs <= 0L) return true
         return daysSince(lastMs, nowMs) >= 1L
     }
-
-    /**
-     * The absolute time a row names beside its relative sentence, so "today" still says
-     * when. Day and hour in the device zone, no year: a sync timestamp older than a year
-     * is a gap the day count already names.
-     */
-    fun formatAt(lastMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
-        val at = java.time.Instant.ofEpochMilli(lastMs).atZone(zone)
-        val day = at.dayOfMonth.toString()
-        val month = at.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
-        val time = at.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-        return "$day $month $time"
-    }
 }

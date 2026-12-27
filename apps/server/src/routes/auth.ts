@@ -45,9 +45,11 @@ export function registerAuth(app: FastifyInstance): void {
     const touch = app.haelan.rebuildInFlight?.() !== true
 
     // The header wins when present: a native client that sent one meant it, and a stale cookie
-    // riding along on the same connection must not silently decide who the caller is. Only a
-    // cookie failure clears the cookie, so a bearer caller never logs out a browser session that
-    // happens to share the connection.
+    // riding along on the same connection must not silently decide who the caller is.
+    //
+    // No refusal here clears the cookie. A page's reads run beside each other, and one that was sent
+    // before somebody signed in can be answered after: clearing would then delete the new session.
+    // A cookie that no longer resolves opens nothing, and the next sign-in replaces it.
     const bearer = bearerToken(request.headers.authorization)
     if (bearer !== null) {
       const accountId = app.haelan.stores.sessions.resolve(bearer, app.haelan.now(), { touch })
@@ -60,7 +62,6 @@ export function registerAuth(app: FastifyInstance): void {
     const raw = request.cookies[SESSION_COOKIE]
     const accountId = raw ? app.haelan.stores.sessions.resolve(raw, app.haelan.now(), { touch }) : null
     if (!accountId) {
-      clearSessionCookie(reply)
       return reply.code(401).send(errorBody('unauthorized', 'no_session', 'sign in required'))
     }
     request.accountId = accountId

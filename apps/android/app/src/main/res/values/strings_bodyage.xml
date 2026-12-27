@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Body age. The website's own words, held to it by shared-words/bodyage.json. A {{name}} is filled by Strings.fill. -->
+    <string name="body_age_line">Last {{days}} days</string>
+    <string name="body_age_line_to">Last {{days}} days, to {{date}}</string>
+    <string name="body_age_calendar_age">Calendar age</string>
+    <string name="body_age_factors">What moves it</string>
+    <string name="body_age_years">{{years}} years</string>
+    <string name="body_age_name_vo2_max">VO₂max</string>
+    <string name="body_age_name_resting_heart_rate">Resting heart rate</string>
+    <string name="body_age_name_activity">Moderate-to-vigorous minutes</string>
+    <string name="body_age_name_bedtime">Bedtime variability</string>
+    <string name="body_age_name_strength">Strength training</string>
+    <string name="body_age_unit_vo2_max">ml/kg/min</string>
+    <string name="body_age_unit_resting_heart_rate">bpm</string>
+    <string name="body_age_unit_activity">min a week</string>
+    <string name="body_age_unit_bedtime">min</string>
+    <string name="body_age_unit_strength">a week</string>
+    <string name="body_age_method">How it\'s worked out</string>
+    <string name="body_age_add_profile">Add your birth date and sex in Settings to see your body age</string>
+    <string name="body_age_no_vo2_max">No VO₂max reading in the last {{months}} months</string>
+    <string name="body_age_empty_title">No body age yet</string>
+    <string name="body_age_empty_detail">It is worked out from your VO₂max, resting heart rate, moderate-to-vigorous minutes, bedtimes and strength training once they have synced.</string>
+
+    <!-- Only the app says this: what the numbers beside the bars are. -->
+    <string name="body_age_column">years</string>
+</resources>

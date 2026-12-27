@@ -1,0 +1,9 @@
+{
+  "phone_sync_what": "settings.dataTypes.title",
+  "phone_sync_up_to_date": "settings.server.update.current",
+  "phone_sync_on": "settings.server.on",
+  "phone_sync_off": "settings.server.off",
+  "sync_action": "status.sync.run",
+  "section_activity": "sidebar.items.activity",
+  "section_body": "sidebar.groups.body"
+}

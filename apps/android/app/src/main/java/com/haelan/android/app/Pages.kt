@@ -14,11 +14,21 @@ import com.haelan.android.R
 import com.haelan.android.activity.ActivityChart
 import com.haelan.android.activity.ActivityScreen
 import com.haelan.android.activity.PERIOD
+import com.haelan.android.bodyage.BodyAgeScreen
 import com.haelan.android.dashboard.DashboardPage
 import com.haelan.android.glance.Glance
+import com.haelan.android.glance.PersonZone
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageLoader
 import com.haelan.android.pages.PageState
+import com.haelan.android.recovery.RECOVERY_PERIOD
+import com.haelan.android.recovery.RecoveryChart
+import com.haelan.android.recovery.RecoveryScreen
+import com.haelan.android.sleep.SLEEP_PERIOD
+import com.haelan.android.sleep.SleepChart
+import com.haelan.android.sleep.SleepScreen
+import com.haelan.android.sync.PhoneSyncPage
+import com.haelan.android.sync.WhatToSyncPage
 import com.haelan.android.weight.WeightChartScreen
 import com.haelan.android.weight.WeightScreen
 import com.haelan.android.workout.WorkoutScreen
@@ -46,7 +56,7 @@ class PageContext(
     val nav: (AppRoute) -> Unit,
     /** Back to the page this one was opened from. */
     val back: () -> Unit,
-    /** The person's own today, as the server last named it; null until it has. */
+    /** The person's own today, as the server last named it; null until it has. Before a page calls a day today it asks [isToday]. */
     val today: String?,
     /** The person's zone, for a clock time. */
     val zone: ZoneId,
@@ -62,24 +72,38 @@ class PageContext(
     val signedOut: () -> Unit,
     /** Today's dashboard, which the frame keeps open for every page. */
     val glance: PageState<Glance> = WAITING,
-)
+) {
+    /** Whether [today] still is: a stored dashboard may be of a day that is over by now, until the server has answered. */
+    val current: Boolean get() = stillToday(glance.fetchedAtMs, System.currentTimeMillis(), zone)
+
+    /** Whether a page may call [day] today. */
+    fun isToday(day: String): Boolean = (today == null || day == today) && current
+}
+
+/** Whether what the server called today at [fetchedAtMs] is today at [nowMs]; so it is while it has not said. */
+internal fun stillToday(fetchedAtMs: Long?, nowMs: Long, zone: ZoneId): Boolean = fetchedAtMs == null || PersonZone.sameDay(fetchedAtMs, nowMs, zone)
 
 /**
  * The body of a native page: the figures of [page], read by [parse] and drawn by [content], stored
  * ones first and asked for again whenever the app comes back to the front. A server that does not
  * have the page yet gets the website's page instead, which it does have. A page that draws its own
  * title around this gives [tooOld], to make way for that page as a whole.
+ *
+ * Without a connection a [page] for today that was not opened yet today shows an earlier day's
+ * figures. So a page takes the day it names from the answer, and one that puts two answers together
+ * passes [older] false for the one that would then be of another day.
  */
 @Composable
 fun <T> PageContext.Figures(
     page: PageKey,
     parse: (String) -> T,
     tooOld: @Composable () -> Unit = website,
+    older: Boolean = true,
     content: @Composable (PageState<T>) -> Unit,
 ) {
-    key(loader, page) {
+    key(loader, page, older) {
         // Remembered, since the loader itself does not hold on to it.
-        val figures = remember { loader.open(page, parse) }
+        val figures = remember { loader.open(page, older, parse) }
         val state by figures.collectAsStateWithLifecycle()
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(Unit) {
@@ -97,16 +121,22 @@ fun <T> PageContext.Figures(
 
 /** The native pages, one line each. A route not listed opens its website page ([webPathOf]). */
 val PAGES: List<Page> = listOf(
-    Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
-    Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
-    Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Tab::class, AppTab.DASHBOARD) { _, context -> context.DashboardPage() },
+    Page(AppRoute.Tab::class, AppTab.SLEEP) { route, context -> SleepScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.SLEEP) { route, context -> SleepScreen(route, context) },
+    Page(AppRoute.Chart::class, source = SLEEP_PERIOD) { route, context -> SleepChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Tab::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
+    Page(AppRoute.Day::class, AppTab.RECOVERY) { route, context -> RecoveryScreen(route, context) },
+    Page(AppRoute.Chart::class, source = RECOVERY_PERIOD) { route, context -> RecoveryChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
     Page(AppRoute.Workout::class) { route, context -> WorkoutScreen(route as AppRoute.Workout, context) },
     Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
     Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
+    Page(AppRoute.BodyAge::class) { _, context -> BodyAgeScreen(context) },
+    Page(AppRoute.PhoneSync::class) { _, context -> PhoneSyncPage(context) },
+    Page(AppRoute.WhatToSync::class) { _, context -> WhatToSyncPage(context) },
 )
 
 fun pageFor(route: AppRoute, pages: List<Page> = PAGES): Page? =

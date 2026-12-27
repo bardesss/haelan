@@ -44,8 +44,9 @@ interface LogSheetActions {
  * web's useSaveNote fix: an edit to the old note would otherwise save over the new one).
  *
  * The screen's own day opens from the glance's `log`, or from its kept state until a glance has
- * caught up with it ([LogSheetState.caughtUpWith]); any other day opens from what is kept and reads
- * `GET /quick-log/day/{date}` behind it. The read waits for every write for that day still out, and
+ * caught up with it ([LogSheetState.caughtUpWith]); any other day opens from what is kept. A day not
+ * opened from a glance just answered is read behind it, with `GET /quick-log/day/{date}`: it may have been changed
+ * elsewhere since, so its note cannot be edited before that ([LogSheetState.confirmed]). The read waits for every write for that day still out, and
  * is asked again if another starts while it is out, so its answer never lands between a write and
  * that write's own answer: a tap it already counts would otherwise be counted a second time when
  * the tap's answer folds its one in (the web's LogPanel waits the same way, in `refreshed`).
@@ -84,6 +85,9 @@ class LogSheetModel(
     /** How many writes have started per day, so a read can tell one started while it was out; guarded by [lock]. */
     private val started = mutableMapOf<String, Int>()
 
+    /** How many reads have started per day: only the newest one may settle; guarded by [lock]. */
+    private val reads = mutableMapOf<String, Int>()
+
     @Volatile
     private var closed = false
 
@@ -92,12 +96,12 @@ class LogSheetModel(
     /** The sheet, or null while it is closed. */
     val state: StateFlow<LogSheetState?> = mutableState.asStateFlow()
 
-    /** Opens the sheet on the screen's day, [day], whose glance carried [log]. */
-    fun open(day: String, log: DayLog) {
+    /** Opens the sheet on the screen's day, [day], whose glance carried [log]; [fresh] when that was answered just now. */
+    fun open(day: String, log: DayLog, fresh: Boolean = true) {
         synchronized(lock) {
             screenDay = day
             screenLog = log
-            show(day, log.today)
+            show(day, log.today, fresh)
         }
     }
 
@@ -116,7 +120,13 @@ class LogSheetModel(
             // is on it now: stepping back to it must not rebuild it from the log it opened with.
             if (day == screenDay) screenLog = log
             if (day == shown) return
-            if (days[day]?.caughtUpWith(log) == true) days.remove(day)
+            val kept = days[day]?.takeIf { it.caughtUpWith(log) } ?: return
+            // A note that could not be saved is nowhere but here.
+            if (kept.noteProblem == null) {
+                days.remove(day)
+            } else {
+                days[day] = kept.loaded(log)
+            }
         }
     }
 
@@ -138,6 +148,20 @@ class LogSheetModel(
         }
     }
 
+    /**
+     * The app is in front again with the sheet still open: its day may have been changed elsewhere, so
+     * it is read again before its note can be edited. One being written is left to whoever writes it.
+     */
+    fun resumed() {
+        synchronized(lock) {
+            val current = shown?.let { days[it] } ?: return
+            if (current.writing) return
+            days[current.day] = current.copy(confirmed = false, loadProblem = null)
+            publish()
+            read(current.day)
+        }
+    }
+
     override fun step(day: String) {
         synchronized(lock) {
             val current = shown?.let { days[it] } ?: return
@@ -155,33 +179,42 @@ class LogSheetModel(
     }
 
     override fun retryLoad() {
-        synchronized(lock) { shown?.let { read(it) } }
+        synchronized(lock) {
+            change { it.copy(loadProblem = null) }?.let { read(it.day) }
+        }
     }
 
-    /** Guarded by [lock]: shows [day], from what is kept or the glance, reading it when it is not the screen's. */
-    private fun show(day: String, today: String) {
+    /** Guarded by [lock]: shows [day], from what is kept or the glance, reading it unless that glance is [fresh]. */
+    private fun show(day: String, today: String, fresh: Boolean = false) {
         val kept = days[day]?.reopened()
         val fromGlance = if (day == screenDay) screenLog else null
-        days[day] = kept ?: LogSheetState.open(day, today, fromGlance)
+        val current = fresh && kept == null && fromGlance != null
+        days[day] = (kept ?: LogSheetState.open(day, today, fromGlance)).copy(confirmed = current)
         shown = day
         publish()
-        if (day != screenDay) read(day)
+        // A read still out is older than a glance answered just now.
+        if (current) nextRead(day) else read(day)
     }
 
     /**
      * Reads [day]'s log once no write for it is out. An answer is kept only if no write started
      * while it was being asked for; otherwise it may or may not count that write, and the read
-     * goes round again once the write has been answered.
+     * goes round again once the write has been answered. A save of the chips counts on any day: they
+     * are every day's. A read that a newer one has overtaken says nothing, since the day may have
+     * changed between the two.
      */
     private fun read(day: String) {
+        val number = nextRead(day)
+        fun marks() = started[day] to started[CHIPS]
         scope.launch {
             while (true) {
-                val (writes, mark) = synchronized(lock) { pending[day].orEmpty().toList() to started[day] }
+                val (writes, mark) = synchronized(lock) { (pending[day].orEmpty() + pending[CHIPS].orEmpty()).toList() to marks() }
                 writes.joinAll()
-                if (synchronized(lock) { started[day] != mark }) continue
+                if (synchronized(lock) { marks() != mark }) continue
                 val answer = calls().dayLog(day)
                 val kept = synchronized(lock) {
-                    if (started[day] != mark) return@synchronized false
+                    if (reads[day] != number) return@synchronized true
+                    if (marks() != mark) return@synchronized false
                     settle(day, answer) { state, log, problem ->
                         if (log != null) state.loaded(log) else state.loadFailed(problem!!)
                     }
@@ -191,6 +224,9 @@ class LogSheetModel(
             }
         }
     }
+
+    /** The number of a new read of [day], after which the ones before it say nothing. */
+    private fun nextRead(day: String): Int = synchronized(lock) { ((reads[day] ?: 0) + 1).also { reads[day] = it } }
 
     override fun chooseMood(score: Int?) {
         val next = change { it.moodChosen(score) } ?: return
@@ -282,7 +318,7 @@ class LogSheetModel(
             // its reason: neither sends anything.
             state.day to (kinds ?: return)
         }
-        write(day, { calls().savePresets(kinds) }) { state, saved, problem, _ ->
+        write(day, { calls().savePresets(kinds) }, chips = true) { state, saved, problem, _ ->
             if (saved == null) return@write state.editFailed(problem!!)
             // Inside settle, so under [lock]: the list is the person's, and every kept day takes it.
             for (other in days.keys.toList()) if (other != day) days[other] = days.getValue(other).presetsSaved(saved)
@@ -318,8 +354,10 @@ class LogSheetModel(
     private fun <T> write(
         day: String,
         send: () -> Answer<T>,
+        chips: Boolean = false,
         fold: (LogSheetState, T?, SheetProblem?, Int) -> LogSheetState,
     ): Job {
+        val keys = if (chips) listOf(day, CHIPS) else listOf(day)
         var since = 0
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -327,13 +365,15 @@ class LogSheetModel(
                 settle(day, answer) { state, value, problem -> fold(state, value, problem, since) }
                 if (answer is Answer.Ok && !closed) onWrote()
             } finally {
-                synchronized(lock) { pending[day]?.remove(coroutineContext[Job]) }
+                synchronized(lock) { for (key in keys) pending[key]?.remove(coroutineContext[Job]) }
             }
         }
         // Counted before it can run, so a read deciding whether to wait always sees it.
         synchronized(lock) {
-            pending.getOrPut(day) { mutableSetOf() } += job
-            started[day] = (started[day] ?: 0) + 1
+            for (key in keys) {
+                pending.getOrPut(key) { mutableSetOf() } += job
+                started[key] = (started[key] ?: 0) + 1
+            }
             since = days[day]?.generation ?: 0
         }
         job.start()
@@ -358,5 +398,10 @@ class LogSheetModel(
     /** Guarded by [lock]. */
     private fun publish() {
         mutableState.value = shown?.let { days[it] }
+    }
+
+    private companion object {
+        /** Where the saves of the chips are counted, beside the days: no day is called this. */
+        const val CHIPS = "chips"
     }
 }
