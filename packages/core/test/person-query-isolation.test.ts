@@ -106,6 +106,62 @@ describe('PersonQuery isolation', () => {
     expect([...alice.sourceRowKeys().keys()].sort()).toEqual(['alice-google', 'alice-phone', 'alice-sense'])
   })
 
+  it("reviews only its own person's days, nights, workouts, weigh-ins and devices", () => {
+    const june = Array.from({ length: 30 }, (_, i) => `2026-06-${String(i + 1).padStart(2, '0')}`)
+    const row = (personId: string, metric: string, agg: string, localDate: string, value: number, source: string) => {
+      test.db.insert(daily).values({
+        personId, localDate, metric, agg, source: 'merged', value, coverage: 0.9,
+        sourceMix: JSON.stringify([{ source, hours: 20 }]), derivationVersion: DERIVATION_VERSION,
+      }).run()
+    }
+    const live = (personId: string, o: { asleep: number, weight: number, everyDays: number, devices: [string, string] }) => {
+      for (const id of new Set(o.devices)) {
+        test.db.insert(sources).values({ id, personId, externalId: id, displayName: id, kind: 'device', createdAtMs: 0 }).run()
+      }
+      june.forEach((localDate, i) => {
+        const source = o.devices[i < 15 ? 0 : 1]
+        row(personId, 'steps', 'sum', localDate, o.asleep * 10, source)
+        row(personId, 'sleep_asleep_minutes', 'sum', localDate, o.asleep, source)
+        row(personId, 'sleep_bedtime_minutes', 'last', localDate, i % 2 === 0 ? 0 : o.asleep / 10, source)
+        row(personId, 'weight', 'last', localDate, o.weight, source)
+        if (i % o.everyDays !== 0) return
+        const startMs = Date.parse(`${localDate}T07:00:00Z`)
+        test.db.insert(sessions).values({
+          id: `${personId}-run-${i}`, personId, sourceId: source, kind: 'exercise', externalId: `run-${i}`,
+          startMs, startOffsetMinutes: 0, endMs: startMs + 1_800_000, endOffsetMinutes: 0, localDate, rawPayloadId: null,
+          attrs: JSON.stringify({ exerciseType: 'RUNNING' }),
+        }).run()
+      })
+    }
+    const reviewOf = (person: PersonQuery) => person.healthReview({ from: '2026-06-16', to: '2026-06-30', today: '2026-07-10' })
+    const nowOf = (person: PersonQuery) => {
+      const { period: _period, against: _against, notEnough, ...lists } = reviewOf(person)
+      expect(notEnough).toEqual([])
+      return Object.fromEntries(Object.values(lists).flat().map((f) => [f.metric, [f.now, f.before, f.device]]))
+    }
+
+    live('alice', { asleep: 400, weight: 70_000, everyDays: 5, devices: ['alice-watch', 'alice-watch'] })
+    const alone = reviewOf(alice)
+    expect(nowOf(alice)).toEqual({
+      sleep_asleep_minutes: [400, 400, undefined], sleep_bedtime_variability: [21, 22, undefined],
+      steps: [4000, 4000, undefined], workouts_per_week: [1.4, 1.4, undefined], weight: [70_000, 70_000, undefined],
+    })
+
+    // Bart sleeps longer, weighs more, runs daily and changed watches: any of it in hers would show.
+    live('bart', { asleep: 500, weight: 90_000, everyDays: 1, devices: ['bart-old', 'bart-new'] })
+    test.db.insert(daily).values({
+      personId: 'bart', localDate: '2026-06-20', metric: 'daily_vo2_max', agg: 'last', source: 'provider',
+      value: 50, coverage: null, sourceMix: null, derivationVersion: DERIVATION_VERSION,
+    }).run()
+    expect(reviewOf(alice)).toEqual(alone)
+    const his = reviewOf(bart)
+    expect(his.notEnough.map((f) => f.metric)).toEqual(['daily_vo2_max'])
+    const figures = [his.improved, his.worsened, his.changed, his.unclear, his.same].flat()
+    expect(figures.find((f) => f.metric === 'steps')).toMatchObject({ now: 5000, before: 5000, device: 'different' })
+    expect(figures.find((f) => f.metric === 'workouts_per_week')).toMatchObject({ now: 7, before: 7 })
+    expect(figures.find((f) => f.metric === 'weight')).toMatchObject({ now: 90_000 })
+  })
+
   it('gives two people different answers to the identical question', () => {
     const question = { metric: 'steps', agg: 'sum', from: '2026-08-01', to: '2026-08-07' } as const
     expect(alice.series(question).points.map((p) => p.value))

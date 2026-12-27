@@ -21,6 +21,8 @@ import { dayCounts } from './periodRead.ts'
 import type { Insight } from './insights.ts'
 import { insightOf, readComparison } from './periodCompare.ts'
 import type { CompareInput, MetricComparison, Spans } from './periodCompare.ts'
+import { readHealthReview } from './healthReview.ts'
+import type { HealthReview, HealthReviewInput } from './healthReview.ts'
 import { localDateOf, localMinuteOf, MAX_RANGE_DAYS, shiftLocalDate, widenedUtcWindow } from '../derive/localDay.ts'
 import { thin } from './downsample.ts'
 import type { Thinned } from './downsample.ts'
@@ -684,6 +686,14 @@ export class PersonQuery {
   /** `compare`, in the shape the HTTP surface and the tools answer. */
   comparePeriods(input: CompareInput): Insight {
     return insightOf(this.#comparisonOf(input), input.today)
+  }
+
+  /**
+   * How someone is doing over a period: the main figures of the pages against an earlier period,
+   * sorted by what became of them (healthReview.ts).
+   */
+  healthReview(input: HealthReviewInput): HealthReview {
+    return readHealthReview(this, input)
   }
 
   /** Which row of the Sources page each source is in, so that one device counts as one. For core's own readers. */

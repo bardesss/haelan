@@ -1,0 +1,215 @@
+import { shiftLocalDateClamped } from '../derive/localDay.ts'
+import { METRICS } from '../derive/metrics.ts'
+import { ACTIVE_MINUTES, countedWorkoutsIn, HARD_ZONE_MINUTES, summed, TYPE_COUNT_DIRECTION, VO2_METRICS } from './activityPeriod.ts'
+import { ACTIVE_MINUTE_METRICS } from './glance.ts'
+import { compareComputed, readComparison, spansFor } from './periodCompare.ts'
+import type { Against, Compared, Comparison, CompareReason, ComputedFigure, MetricComparison } from './periodCompare.ts'
+import type { DateSpan } from './periodBounds.ts'
+import { BREATHING_METRICS, dayCounts } from './periodRead.ts'
+import type { DailyPoint, PersonQuery } from './personQuery.ts'
+import { BEDTIME_VARIABILITY, bedtimeVariability } from './sleepPeriod.ts'
+
+/**
+ * How someone is doing: the pages' main figures over a period, each set against an earlier one by
+ * the one rule for what counts as a change (periodCompare.ts). The figures are the pages' own.
+ *
+ * The recovery index is left out because it scores each day against the 60 days before it: it sits
+ * near 50 in a good year and in a bad one. What it is made of is here. Body age gives its own change.
+ */
+export const REVIEW_AREAS = ['sleep', 'recovery', 'activity', 'fitness', 'body', 'vitals'] as const
+export type ReviewArea = typeof REVIEW_AREAS[number]
+
+export interface ReviewFigure {
+  area: ReviewArea
+  metric: string
+  unit: string
+  /** To the figure's own precision, weight in whole grams. `active_minutes` and `workouts_per_week` are for a week, as on the page. */
+  now: number
+  before: number
+  /** The difference of the two as they are given here. */
+  delta: number
+  /** In units of the person's day-to-day spread; null for a trend line and a latest reading. */
+  size: number | null
+  basis: Comparison['basis']
+  /** The days or readings that count, of the period and of the one it is set against. */
+  days: [now: number, before: number]
+  /** How many of `days` were filled from an intraday average or estimated. Absent without any. */
+  estimatedDays?: [now: number, before: number]
+  /** Absent when one device supplied most days of both periods. */
+  device?: 'different' | 'unknown'
+  /** Where a trend line started again after a long gap, and the change with it. */
+  since?: string
+}
+
+export interface ReviewGap { area: ReviewArea, metric: string, reason: Exclude<CompareReason, null>, days: [now: number, before: number] }
+
+export interface HealthReview {
+  /** Up to today. */
+  period: DateSpan
+  against: DateSpan
+  improved: ReviewFigure[]
+  worsened: ReviewFigure[]
+  /** Different, where neither way is better. */
+  changed: ReviewFigure[]
+  /** Too large to call the same, and not shown to be a change. */
+  unclear: ReviewFigure[]
+  same: ReviewFigure[]
+  /** Read in at least one of the periods. A figure without a reading in either is in no list. */
+  notEnough: ReviewGap[]
+}
+
+export interface HealthReviewInput {
+  from: string
+  to: string
+  /** The person's own day. Days after it are left out, and so is that day for what is still adding up. */
+  today: string
+  against?: Against
+  /** All of them when not given. */
+  areas?: readonly ReviewArea[]
+}
+
+/** How a figure is printed: `days` is the number of days its value is for. */
+interface Format { unit: string, precision: number, days: 1 | 7 }
+interface Reviewed extends Format { compared: Compared }
+
+export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthReview {
+  const against = o.against ?? { kind: 'before' }
+  const spans = spansFor({ ...o, against })
+  const rowKeys = q.sourceRowKeys()
+
+  const catalogue = (metric: string): Reviewed => {
+    const { aggs, unit, precision } = METRICS[metric]!
+    return {
+      compared: readComparison(q, { metric, agg: aggs[0]!, from: o.from, to: o.to, today: o.today, against }, rowKeys),
+      unit, precision: metric === 'weight' ? 0 : precision, days: 1,
+    }
+  }
+  const computed = (figure: Omit<ComputedFigure, 'today'>, format: Format): Reviewed =>
+    ({ compared: compareComputed(spans, { ...figure, today: o.today }, rowKeys), ...format })
+
+  /** The first of these with days in both periods, so one kind is never set against another. */
+  const firstOf = (metrics: readonly string[]): Reviewed => {
+    const read: Reviewed[] = []
+    for (const metric of metrics) {
+      const own = catalogue(metric)
+      if (own.compared.comparison.days.every((days) => days > 0)) return own
+      read.push(own)
+    }
+    return read.find(measured) ?? read[0]!
+  }
+
+  const addedUp = (
+    { metric, direction, per, ...format }: { metric: string, direction: ComputedFigure['direction'], per?: 'week', unit: string, precision: number },
+    parts: readonly string[],
+  ): Reviewed => computed({
+    metric, direction, runsThroughDay: true,
+    days: (span) => {
+      const read = parts.map((part) => q.series({ metric: part, agg: 'sum', ...span }).points)
+      return { points: read.flat(), counting: sumOfDays(read.map((points, i) => points.filter(dayCounts(parts[i]!)))) }
+    },
+  }, { ...format, days: per === 'week' ? 7 : 1 })
+
+  const variability = (): Reviewed => {
+    const { metric, direction, unit, precision } = BEDTIME_VARIABILITY
+    return computed({
+      metric, direction, runsThroughDay: false,
+      days: (span) => {
+        const nights = q.series({ metric: 'sleep_bedtime_minutes', agg: 'last', from: shiftLocalDateClamped(span.from, -6), to: span.to }).points
+        if (nights.length === 0) return { points: [], counting: [] }
+        // Not from before the first night: a chosen period can lie centuries back.
+        const first = nights[0]!.localDate
+        const week = bedtimeVariability(new Map(nights.map((n) => [n.localDate, n.value])), { from: first > span.from ? first : span.from, to: span.to })
+        let last = 0
+        const counting = [...week].map(([localDate, value]) => {
+          // The last night of the week says which device it was.
+          while (last + 1 < nights.length && nights[last + 1]!.localDate <= localDate) last += 1
+          return { ...nights[last]!, localDate, value }
+        })
+        return { points: counting, counting }
+      },
+    }, { unit, precision, days: 1 })
+  }
+
+  const activity = (): Reviewed[] => {
+    const steps = catalogue('steps')
+    const workouts = computed({
+      metric: 'workouts_per_week', direction: TYPE_COUNT_DIRECTION, runsThroughDay: true,
+      days: (span) => {
+        const counting = workoutDays(steps.compared.points, countedWorkoutsIn(q, span))
+        return { points: counting, counting }
+      },
+    }, { unit: 'count', precision: 1, days: 7 })
+    return [steps, addedUp(ACTIVE_MINUTES, ACTIVE_MINUTE_METRICS), addedUp(HARD_ZONE_MINUTES, HARD_ZONE_MINUTES.parts), workouts]
+  }
+
+  const figures: Record<ReviewArea, () => Reviewed[]> = {
+    sleep: () => [...['sleep_asleep_minutes', 'sleep_deep_minutes', 'sleep_rem_minutes', 'sleep_efficiency'].map(catalogue), variability()],
+    recovery: () => ['resting_heart_rate', 'daily_hrv'].map(catalogue),
+    activity,
+    fitness: () => [firstOf(VO2_METRICS)],
+    body: () => ['weight', 'body_fat'].map(catalogue),
+    vitals: () => [firstOf(BREATHING_METRICS), ...['daily_spo2', 'sleep_temperature'].map(catalogue)],
+  }
+
+  const review: HealthReview = {
+    period: spans.now, against: spans.before,
+    improved: [], worsened: [], changed: [], unclear: [], same: [], notEnough: [],
+  }
+  for (const area of REVIEW_AREAS.filter((one) => o.areas === undefined || o.areas.includes(one))) {
+    for (const figure of figures[area]().filter(measured)) {
+      const { comparison } = figure.compared
+      if (comparison.outcome === 'not_enough') {
+        review.notEnough.push({ area, metric: comparison.metric, reason: comparison.reason!, days: comparison.days })
+      } else {
+        review[comparison.outcome].push(printed(area, comparison, figure))
+      }
+    }
+  }
+  return review
+}
+
+/** Whether either period has a reading, also one that does not count. */
+function measured({ compared: { points, spans } }: Reviewed): boolean {
+  return points.some(({ localDate: d }) => [spans.now, spans.before].some((span) => d >= span.from && d <= span.to))
+}
+
+/** The page's sum of a day over several metrics, estimated when any part of it was. */
+function sumOfDays(parts: readonly (readonly DailyPoint[])[]): DailyPoint[] {
+  const byDate = new Map<string, DailyPoint[]>()
+  for (const point of parts.flat()) byDate.set(point.localDate, [...(byDate.get(point.localDate) ?? []), point])
+  return [...summed(parts.map((points) => new Map(points.map((p) => [p.localDate, p.value]))))].map(([localDate, value]) => {
+    const own = byDate.get(localDate)!
+    return { ...own[0]!, value, filled: own.some((p) => p.filled), basis: own.find((p) => p.basis !== null)?.basis ?? null }
+  })
+}
+
+/**
+ * Workouts a day: none on a day with steps and no workout, and nothing on one without either, which
+ * says only that nothing was worn. A day's device is the one that counted its steps.
+ */
+function workoutDays(steps: readonly DailyPoint[], workouts: readonly { localDate: string, sourceId: string }[]): DailyPoint[] {
+  const days = new Map(steps.map((p) => [p.localDate, { ...p, value: 0 }]))
+  for (const { localDate, sourceId } of workouts) {
+    const day = days.get(localDate)
+      ?? { localDate, value: 0, coverage: null, source: sourceId, sourceMix: null, updatedAtMs: null, filled: false, basis: null }
+    days.set(localDate, { ...day, value: day.value + 1 })
+  }
+  return [...days.values()]
+}
+
+/** Rounded last: what counts as a change was decided on the exact values. */
+function printed(area: ReviewArea, c: MetricComparison, { unit, precision, days }: Format): ReviewFigure {
+  const now = rounded(c.now! * days, precision)
+  const before = rounded(c.before! * days, precision)
+  return {
+    area, metric: c.metric, unit, now, before, delta: rounded(now - before, precision),
+    size: c.size === null ? null : rounded(c.size, 1),
+    basis: c.basis, days: c.days,
+    ...(c.estimatedDays.some((n) => n > 0) && { estimatedDays: c.estimatedDays }),
+    ...(c.device !== 'same' && { device: c.device }),
+    ...(c.since !== null && { since: c.since }),
+  }
+}
+
+/** As the routes round, less the minus of a -0. */
+const rounded = (value: number, precision: number): number => Number(value.toFixed(precision)) + 0

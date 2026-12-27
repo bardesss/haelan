@@ -293,34 +293,76 @@ const pointsIn = (points: readonly DailyPoint[], span: DateSpan): DailyPoint[] =
 
 const valuesOf = (points: readonly DailyPoint[]): Map<string, number> => new Map(points.map((p) => [p.localDate, p.value]))
 
+/** A comparison with the days behind it. */
+export interface Compared {
+  comparison: MetricComparison
+  spans: Spans
+  /** Every day read, from the start of the swings on, also those that do not count. */
+  points: DailyPoint[]
+  /** The days of each period that count, the later one first. */
+  sides: readonly [DailyPoint[], DailyPoint[]]
+}
+
+/** The two periods less today where that day is `running`, and the days to read for them and their swings. */
+function countedSpans(asked: Spans, running: boolean): { spans: Spans, read: DateSpan } {
+  const lastDay = running ? shiftLocalDate(asked.now.to, -1) : asked.now.to
+  // A period of today alone keeps its date and has no day that counts.
+  const now = lastDay < asked.now.from ? asked.now : { from: asked.now.from, to: lastDay }
+  const from = minDate(asked.before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays))
+  return { spans: { now, before: asked.before }, read: { from, to: lastDay } }
+}
+
+/** Of the days that count, how many are an intraday average or estimated by the zone formula. */
+function estimatedDaysOf(sides: Compared['sides']): MetricComparison['estimatedDays'] {
+  const estimated = (side: readonly DailyPoint[]): number => side.filter((p) => p.filled || p.basis === ZONE_FORMULA_BASIS).length
+  return [estimated(sides[0]), estimated(sides[1])]
+}
+
+/** A figure with a value a day that is worked out from other reads. */
+export interface ComputedFigure {
+  metric: string
+  direction: FigureDirection
+  /** As the function of that name says for a metric. */
+  runsThroughDay: boolean
+  today?: string
+  /** Its days over `span`: `counting` are those with a value, carrying the source and the marks of what it rests on. */
+  days: (span: DateSpan) => { points: DailyPoint[], counting: DailyPoint[] }
+}
+
+/** `readComparison` for a computed figure, over the periods `spansFor` gave. */
+export function compareComputed(asked: Spans, o: ComputedFigure, rowKeys: ReadonlyMap<string, string>): Compared {
+  const { spans, read } = countedSpans(asked, o.runsThroughDay && o.today === asked.now.to)
+  const { points, counting } = o.days(read)
+  const sides = [pointsIn(counting, spans.now), pointsIn(counting, spans.before)] as const
+  return {
+    comparison: {
+      ...judgeDays(spans, points, counting, o.direction), metric: o.metric,
+      estimatedDays: estimatedDaysOf(sides), device: deviceOf(...sides, rowKeys),
+    },
+    spans, points, sides,
+  }
+}
+
+const judgeDays = (spans: Spans, points: readonly DailyPoint[], counting: readonly DailyPoint[], direction: FigureDirection): Comparison =>
+  judgeDaily({ ...spans, values: valuesOf(counting), read: new Set(points.map((p) => p.localDate)), direction })
+
 /**
  * One metric over two periods, for PersonQuery.compare and comparePeriods. `points` is every day read
  * from the start of the swings on, also the barely observed ones, without the days left out. The
  * caller has checked the metric, its aggregate and the source. `rowKeys` are read when not given.
  */
-export function readComparison(q: PersonQuery, o: CompareInput, rowKeys?: ReadonlyMap<string, string>): {
-  comparison: MetricComparison, spans: Spans, points: DailyPoint[]
-  /** The days of each period that count, the later one first. */
-  sides: readonly [DailyPoint[], DailyPoint[]]
-} {
+export function readComparison(q: PersonQuery, o: CompareInput, rowKeys?: ReadonlyMap<string, string>): Compared {
   const { metric, agg, source, today } = o
   const asked = spansFor({ from: o.from, to: o.to, today, against: o.against ?? { kind: 'before' } })
-  const running = today === asked.now.to && runsThroughDay(metric)
-  const lastDay = running ? shiftLocalDate(today, -1) : asked.now.to
-  // A period of today alone keeps its date and has no day that counts.
-  const now = lastDay < asked.now.from ? asked.now : { from: asked.now.from, to: lastDay }
-  const spans: Spans = { now, before: asked.before }
-
-  const from = minDate(spans.before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays))
-  const { points } = q.series({ metric, agg, from, to: lastDay, source })
-  const { counting, judged } = judgeMetric(q, o, spans, points, lastDay)
+  const { spans, read } = countedSpans(asked, today === asked.now.to && runsThroughDay(metric))
+  const { points } = q.series({ metric, agg, ...read, source })
+  const { counting, judged } = judgeMetric(q, o, spans, points, read.to)
 
   const sides = [pointsIn(counting, spans.now), pointsIn(counting, spans.before)] as const
-  const estimated = (side: readonly DailyPoint[]): number => side.filter((p) => p.filled || p.basis === ZONE_FORMULA_BASIS).length
   return {
     comparison: {
       ...judged, metric,
-      estimatedDays: [estimated(sides[0]), estimated(sides[1])],
+      estimatedDays: estimatedDaysOf(sides),
       // Neither the merged days nor Google's own summary is a device, so there the days have to say.
       device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE
         ? deviceOf(...sides, rowKeys ?? q.sourceRowKeys())
@@ -347,10 +389,7 @@ function judgeMetric(
     return { counting: points, judged: judgeLatest({ ...spans, values: valuesOf(points), direction }) }
   }
   const counting = points.filter(dayCounts(metric))
-  return {
-    counting,
-    judged: judgeDaily({ ...spans, values: valuesOf(counting), read: new Set(points.map((p) => p.localDate)), direction }),
-  }
+  return { counting, judged: judgeDays(spans, points, counting, direction) }
 }
 
 /** Whether the device behind most days is one and the same in both periods. */
@@ -384,7 +423,7 @@ function mainDevicesOf(points: readonly DailyPoint[], rowKeys: ReadonlyMap<strin
 }
 
 /** `readComparison` in the shape comparePeriods has always answered. */
-export function insightOf({ comparison: c, spans, points, sides }: ReturnType<typeof readComparison>, today?: string): Insight {
+export function insightOf({ comparison: c, spans, points, sides }: Compared, today?: string): Insight {
   // Coverage is a fraction of the day's hours, so for a once-a-day metric it says nothing about quality.
   const coverage = (span: DateSpan): number | null => (coverageIsMeaningful(c.metric) ? meanCoverageOf(pointsIn(points, span)) : null)
   // Only a period of today alone still ends today for such a metric, and that day was left out.
