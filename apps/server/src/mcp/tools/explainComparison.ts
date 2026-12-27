@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { metricSpec } from '@haelan/core/metrics'
 import { rangeSpanDays } from '@haelan/core'
 import type { Against, PersonQuery } from '@haelan/core'
+import { COMPARED_DEVICE, OTHER_DEVICE_SENTENCE } from './series.ts'
 
 /**
  * `explain`'s `comparison` chain: what a period against an earlier one can and cannot say. See
@@ -16,7 +17,7 @@ import type { Against, PersonQuery } from '@haelan/core'
  * `unclear` does not say whether the difference is within the ordinary swings or there were too few
  * weeks to know them, so its sentence claims neither. `evidence.spread` is the baseline
  * get_baselines answers as of `from`: context, and not what the outcome was decided with. Filled and
- * estimated days are stated whichever link answers past the gates.
+ * estimated days, and another device, are stated whichever link answers past the gates.
  */
 
 export const COMPARISON_LINKS = ['thinDays', 'thinCoverage', 'spreadUnknown', 'withinSpread', 'moved'] as const
@@ -51,6 +52,7 @@ export const COMPARISON_EVIDENCE = z.object({
   previousFilledDays: FILLED,
   currentFormulaDays: FORMULA,
   previousFormulaDays: FORMULA,
+  device: COMPARED_DEVICE,
   spread: z.object({ spread: z.number(), n: z.number(), thin: z.boolean() }).nullable().describe(
     'The person\'s own day-to-day spread for the metric, from the 60 days before `from`. Only read past the gates, '
     + 'and not what `outcome` was decided with.',
@@ -103,6 +105,9 @@ function notMeasured(e: Evidence): string {
     + clause(e.currentFormulaDays.formula, e.previousFormulaDays.formula, 'estimated from age and resting heart rate')
 }
 
+/** What to know about the days behind any two figures that were compared. */
+const caveats = (e: Evidence): string => notMeasured(e) + (e.device === 'different' ? ` ${OTHER_DEVICE_SENTENCE}` : '')
+
 /** The two figures, in the words that are true of what they are. */
 function lead(e: Evidence): string {
   const { current, previous } = figures(e)
@@ -151,16 +156,16 @@ const LINKS: Record<ComparisonLink, Link> = {
   spreadUnknown: (e) => {
     if (e.outcome !== 'unclear' || e.size !== null || e.basis !== 'daily-mean') return null
     return `${lead(e)}: a difference of ${figures(e).difference}. The days in the two periods say too little about how this figure `
-      + `normally varies to weigh that, so whether it is a change is not judged; it is not a finding of no change.${notMeasured(e)}`
+      + `normally varies to weigh that, so whether it is a change is not judged; it is not a finding of no change.${caveats(e)}`
   },
   withinSpread: (e) => {
     const { difference } = figures(e)
     if (e.outcome === 'same') {
-      return `${lead(e)}: a difference of ${difference}, which does not stand out. That is not proof that nothing changed.${notMeasured(e)}`
+      return `${lead(e)}: a difference of ${difference}, which does not stand out. That is not proof that nothing changed.${caveats(e)}`
     }
     if (e.outcome !== 'unclear') return null
     return `${lead(e)}: a difference of ${difference}. That has not been shown to be more than ordinary swings, so it may be `
-      + `chance; it is not a finding of no change.${notMeasured(e)}`
+      + `chance; it is not a finding of no change.${caveats(e)}`
   },
   moved: (e) => {
     const change = `${lead(e)}: ${e.delta! > 0 ? 'higher' : 'lower'} by ${figures(e).difference}`
@@ -171,7 +176,7 @@ const LINKS: Record<ComparisonLink, Link> = {
     const slow = e.basis === 'daily-mean'
       ? ' A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change.'
       : ''
-    return `${change}, ${weighed} ${betterWay(e)}${slow}${notMeasured(e)}`
+    return `${change}, ${weighed} ${betterWay(e)}${slow}${caveats(e)}`
   },
 }
 
@@ -190,6 +195,7 @@ export function walkComparison(q: PersonQuery, args: ComparisonArgs): {
     currentCoverage: insight.currentCoverage, previousCoverage: insight.previousCoverage, reason: insight.reason,
     currentFilledDays: insight.currentFilledDays, previousFilledDays: insight.previousFilledDays,
     currentFormulaDays: insight.currentFormulaDays, previousFormulaDays: insight.previousFormulaDays,
+    ...(insight.device !== undefined && { device: insight.device }),
     spread: baseline === null ? null : { spread: baseline.spread, n: baseline.n, thin: baseline.thin },
   }
 

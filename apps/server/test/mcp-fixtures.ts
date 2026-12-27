@@ -1,5 +1,5 @@
 import {
-  schema, DERIVATION_VERSION, insertSample, NoteStore, EventStore, shiftLocalDate,
+  schema, DERIVATION_VERSION, insertSample, NoteStore, EventStore, metricSpec, shiftLocalDate,
 } from '@haelan/core'
 import type { DbOrTx } from '@haelan/core'
 import { recoveryWindowStart, RECOVERY_METRIC_SOURCES } from '@haelan/core/recovery-index'
@@ -31,6 +31,8 @@ const RECOVERY_START = recoveryWindowStart(RECOVERY_ON)
 export const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   describe_person: {},
   list_metrics: {},
+  // Two periods of 30 days inside what `insertRecoverySeries` writes, ending on its last day.
+  health_review: { from: '2026-07-10', to: RECOVERY_ON, today: '2026-08-09' },
   query_series: { metric: 'steps', agg: 'sum', from: '2026-08-01', to: '2026-08-04' },
   get_daily: { localDate: '2026-08-01', metrics: ['steps'], agg: 'sum' },
   get_baselines: { metric: 'steps', agg: 'sum', on: '2026-08-10' },
@@ -76,8 +78,12 @@ export const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
  *
  * The exact figure, because a mean that took bart's days in as well carries none of his numbers.
  * The chosen period is a day shorter than the one `before` picks, so ignoring it shows too.
+ *
+ * `seed` writes what only that one entry needs, before it is asked, so no other tool's answer moves.
  */
-export const EXTRA_INPUTS: [tool: string, input: Record<string, unknown>, answer: Record<string, unknown>][] = [
+export const EXTRA_INPUTS: [
+  tool: string, input: Record<string, unknown>, answer: Record<string, unknown>, seed?: (db: DbOrTx) => void,
+][] = [
   [
     'compare_periods',
     { metric: 'steps', agg: 'sum', from: '2026-08-05', to: '2026-08-08', againstFrom: '2026-08-01', againstTo: '2026-08-03' },
@@ -88,7 +94,92 @@ export const EXTRA_INPUTS: [tool: string, input: Record<string, unknown>, answer
     { kind: 'comparison', metric: 'steps', from: '2026-08-05', to: '2026-08-08', againstFrom: '2026-08-01', againstTo: '2026-08-03' },
     { evidence: { comparison: { current: 1200, previous: 1200, previousDays: 3, previousFrom: '2026-08-01', previousTo: '2026-08-03' } } },
   ],
+  [
+    'health_review',
+    { from: '2026-07-10', to: RECOVERY_ON, today: '2026-08-09', againstFrom: '2026-06-10', againstTo: '2026-07-08', areas: ['recovery'] },
+    {
+      against: { from: '2026-06-10', to: '2026-07-08' },
+      same: [{ metric: 'resting_heart_rate', now: 54.9, before: 54.4, days: [30, 29] }, { metric: 'daily_hrv', now: 50, before: 49, days: [30, 29] }],
+    },
+  ],
+  // Every figure of the review, each a mean only alice's own days give (`seedReviewData`).
+  [
+    'health_review',
+    { from: '2025-11-01', to: '2025-11-30', today: '2025-12-15' },
+    {
+      improved: [], worsened: [], changed: [], notEnough: [],
+      unclear: [{ metric: 'sleep_bedtime_variability', now: 10.7, before: 10.7 }],
+      same: [
+        { metric: 'sleep_asleep_minutes', now: 420, before: 420 },
+        { metric: 'sleep_deep_minutes', now: 80, before: 80 },
+        { metric: 'sleep_rem_minutes', now: 100, before: 100 },
+        { metric: 'sleep_efficiency', now: 92, before: 92 },
+        { metric: 'resting_heart_rate', now: 55, before: 55 },
+        { metric: 'daily_hrv', now: 50, before: 50 },
+        { metric: 'steps', now: 7000, before: 7016 },
+        { metric: 'active_minutes_per_week', now: 336, before: 338 },
+        { metric: 'hard_zone_minutes', now: 14, before: 14 },
+        { metric: 'workouts_per_week', now: 2.3, before: 2.5 },
+        { metric: 'daily_vo2_max', now: 43, before: 43 },
+        { metric: 'weight', now: 71_005, before: 71_010 },
+        { metric: 'body_fat', now: 21, before: 21 },
+        { metric: 'respiratory_rate', now: 14, before: 14 },
+        { metric: 'daily_spo2', now: 97, before: 97 },
+        { metric: 'sleep_temperature', now: 34, before: 34 },
+      ],
+    },
+    seedReviewData,
+  ],
 ]
+
+/** What `seedReviewData` writes: a centre and how far each day lies from it, by turns above and below. */
+const REVIEW_DAYS: [metric: string, alice: [centre: number, off: number], bart: [centre: number, off: number]][] = [
+  ['sleep_asleep_minutes', [420, 15], [350, 15]],
+  ['sleep_deep_minutes', [80, 8], [50, 8]],
+  ['sleep_rem_minutes', [100, 10], [70, 10]],
+  ['sleep_efficiency', [92, 2], [80, 2]],
+  ['sleep_bedtime_minutes', [1380, 10], [1440, 40]],
+  ['resting_heart_rate', [55, 2], [65, 2]],
+  ['daily_hrv', [50, 4], [80, 4]],
+  ['steps', [7000, 500], [12_000, 500]],
+  ['active_minutes_light', [30, 5], [60, 5]],
+  ['active_minutes_moderate', [12, 3], [32, 3]],
+  ['active_minutes_vigorous', [6, 2], [26, 2]],
+  ['time_in_heart_rate_zone_vigorous_minutes', [10, 2], [25, 2]],
+  ['time_in_heart_rate_zone_peak_minutes', [4, 1], [15, 1]],
+  ['daily_vo2_max', [43, 0], [36, 0]],
+  ['weight', [71_000, 100], [93_000, 100]],
+  ['body_fat', [21, 0.2], [30, 0.2]],
+  ['respiratory_rate', [14, 0.5], [17, 0.5]],
+  ['daily_spo2', [97, 0.5], [93, 0.5]],
+  ['sleep_temperature', [34, 0.2], [36, 0.2]],
+]
+
+/**
+ * October and November 2025 for every figure of `health_review`, and nothing the other tools' own
+ * entries were measured on: called by the one entry above that asks for it. Alice works out every
+ * third day and bart every second.
+ */
+function seedReviewData(db: DbOrTx): void {
+  const people = [['alice', 1, 3], ['bart', 2, 2]] as const
+  let day = 0
+  for (let localDate = '2025-10-01'; localDate <= '2025-11-30'; localDate = shiftLocalDate(localDate, 1)) {
+    for (const [personId, column, every] of people) {
+      for (const row of REVIEW_DAYS) {
+        const [centre, off] = row[column]
+        db.insert(schema.daily).values({
+          personId, localDate, metric: row[0], agg: metricSpec(row[0])!.aggs[0]!, source: 'merged',
+          value: centre + (day % 2 === 0 ? off : -off), coverage: 1, sourceMix: null, derivationVersion: DERIVATION_VERSION,
+        }).run()
+      }
+      const startMs = Date.parse(`${localDate}T09:00:00Z`)
+      if (day % every === 0) {
+        insertSession(db, `${personId}-run-${localDate}`, personId, `${personId}-watch`, 'exercise', startMs, startMs + H, localDate, { exerciseType: 'RUNNING' })
+      }
+    }
+    day += 1
+  }
+}
 
 /**
  * Bart's fingerprints in text. Anything a tool bound to alice answers that contains one of these
@@ -179,6 +270,8 @@ export const ALICE_FINGERPRINTS: Record<string, string> = {
   // `insertRecoverySeries` rows (bart's read 75 against 79 to 82), as one adjacent run of fields so
   // a wrong number in any of them fails it.
   hrv_deviation: '"rolling":48,"low":49,"high":52,"side":"below"',
+  // Her mean HRV over the 30 days, swinging about 50. Bart's swings about 80, so a mean of both reads 65.
+  health_review: '"metric":"daily_hrv","unit":"milliseconds","now":50,',
   // Alice's own steps on the day asked about, read back as the chain's evidence.
   explain: '1200',
   // Alice's own best step day.

@@ -8,11 +8,13 @@
  */
 export const INSTRUCTIONS = `haelan holds one person's own health history. Every tool answers for that person only, and only reads.
 
-Start with \`describe_person\` for the timezone and the sources, and \`list_metrics\` for metric names. Dates are YYYY-MM-DD in the person's own timezone.
+For how someone is doing or has progressed, start with \`health_review\`. \`describe_person\` gives the timezone and the sources, \`list_metrics\` the metric names. Dates are YYYY-MM-DD in the person's own timezone.
 
 When you report a figure:
 - Name the period, and how many days are behind it.
 - Not enough data is never "no change". Say what is missing.
+- \`unclear\` may be ordinary swings: say it can't be told yet.
+- Many figures are compared at once, so one may differ by chance.
 - A \`filled\` day is an average over the day's readings, not the device's own daily figure. \`basis: zone_formula\` is estimated from age and resting heart rate. Say so in words.
 - Compare with the person's own usual, not with other people.
 - What happened together is an association, never a cause. Give no medical advice, diagnosis or verdict.

@@ -41,6 +41,11 @@ export interface Tool<I extends z.ZodRawShape = z.ZodRawShape, O extends z.ZodRa
   // adapter awaits, so a synchronous tool costs one already-resolved microtask and nothing else.
   run(q: PersonQuery, args: z.infer<z.ZodObject<I>>):
     z.infer<z.ZodObject<O>> | Promise<z.infer<z.ZodObject<O>>>
+  /**
+   * What an agent has to be told in words about this answer, after the summary sentence; null for
+   * nothing. Only a sentence from this repository's own source: never a string out of the answer.
+   */
+  remark?(answer: z.infer<z.ZodObject<O>>): string | null
 }
 
 /**

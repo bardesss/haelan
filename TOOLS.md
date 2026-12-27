@@ -55,7 +55,7 @@ It is slower than the other tools - it builds a fresh database per query - and i
 
 Pointing an LLM at this server sends that person's health data to whichever model provider is on the other end of the conversation. Self-hosting the store does not self-host the model: haelan keeps the database on your own disk, but the moment an agent calls one of these tools, the answer it reads leaves the house for wherever that model runs.
 
-## Tools (20)
+## Tools (21)
 
 ### describe_person
 
@@ -105,6 +105,104 @@ None.
   - **unit** (string)
   - **precision** (number)
   - **direction** (string)
+
+### health_review
+
+**How is my health doing**
+
+About 16 main health figures of a period against an earlier one: the one before, a year earlier (`against: year_earlier`) or yours (`againstFrom`, `againstTo`). `improved`, `worsened` and `changed` (no better side, as weight) differ by more than ordinary swings (VO2 max: by a point or more). `unclear` can't be told yet, `notEnough` lacks data: neither is "no change". `same` does not stand out, which is no proof either. One of many may differ by chance, and a slow swing over weeks can still show as a change. `size` is `delta` in the person's own day-to-day spreads. `_per_week` is a daily mean times 7; active minutes include light ones. A `trend-line` is its value at the period's end (`before`: on `since` if set). Activity leaves today out. `estimatedDays` of the `days` were not measured. Association, never a cause. No overall score: don't make a verdict out of the counts. Left out: body age (own tool) and the recovery index, scored against the last 60 days, which hides a lasting change.
+
+The figures are the pages' own, and what counts as a change is `compare_periods`' rule. A daily figure is a mean over its days; weight and body fat are the Weight page's line, VO2 max the last reading. Three differ from what a page prints: it gives workouts as a count, today's included; its earlier VO2 max is not the last one of the earlier period; and a figure here gets a decimal more where rounding would misstate a small difference. A refused `workouts_per_week` still gives the plain number of workouts. Days after `today` are left out, and so is `today` itself for steps, active minutes, hard minutes and workouts. A figure nobody measured in either period is in no list.
+
+**Input**
+
+- **from** (string) — YYYY-MM-DD, inclusive
+- **to** (string) — YYYY-MM-DD, inclusive
+- **today** (string) — Today in the person's own zone.
+- **against** ('before' | 'year_earlier', optional) — Default `before`.
+- **againstFrom** (string, optional) — With `againstTo`, instead of `against`.
+- **againstTo** (string, optional)
+- **areas** (array of 'sleep' | 'recovery' | 'activity' | 'fitness' | 'body' | 'vitals', optional) — Default all.
+
+**Output**
+
+- **period** (object) — The asked period, up to `today`.
+  - **from** (string)
+  - **to** (string)
+- **against** (object)
+  - **from** (string)
+  - **to** (string)
+- **improved** (array of object)
+  - **area** ('sleep' | 'recovery' | 'activity' | 'fitness' | 'body' | 'vitals')
+  - **metric** (string)
+  - **unit** (string)
+  - **now** (number)
+  - **before** (number)
+  - **delta** (number)
+  - **size** (number, nullable) — `delta` in the person's own day-to-day spreads. Null for a trend line and a latest reading.
+  - **basis** ('daily-mean' | 'trend-line' | 'latest-reading') — What `now` and `before` are: a mean of days, the smoothed line at each period's end, or its last reading.
+  - **days** (tuple) — The days or readings that count, of the period and of the one it is set against.
+  - **estimatedDays** (tuple, optional) — How many of `days` were filled from an intraday average, or estimated from age and resting heart rate. Absent without any.
+  - **device** ('different' | 'unknown', optional) — `different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. One device is one row of the Sources page. `unknown`: the data does not say which device it was. Absent when it is the same one, or when nothing was compared.
+  - **since** (string, optional) — Where a trend line started again after a long gap, and the change with it.
+- **worsened** (array of object)
+  - **area** ('sleep' | 'recovery' | 'activity' | 'fitness' | 'body' | 'vitals')
+  - **metric** (string)
+  - **unit** (string)
+  - **now** (number)
+  - **before** (number)
+  - **delta** (number)
+  - **size** (number, nullable) — `delta` in the person's own day-to-day spreads. Null for a trend line and a latest reading.
+  - **basis** ('daily-mean' | 'trend-line' | 'latest-reading') — What `now` and `before` are: a mean of days, the smoothed line at each period's end, or its last reading.
+  - **days** (tuple) — The days or readings that count, of the period and of the one it is set against.
+  - **estimatedDays** (tuple, optional) — How many of `days` were filled from an intraday average, or estimated from age and resting heart rate. Absent without any.
+  - **device** ('different' | 'unknown', optional) — `different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. One device is one row of the Sources page. `unknown`: the data does not say which device it was. Absent when it is the same one, or when nothing was compared.
+  - **since** (string, optional) — Where a trend line started again after a long gap, and the change with it.
+- **changed** (array of object) — Different, where neither way is better.
+  - **area** ('sleep' | 'recovery' | 'activity' | 'fitness' | 'body' | 'vitals')
+  - **metric** (string)
+  - **unit** (string)
+  - **now** (number)
+  - **before** (number)
+  - **delta** (number)
+  - **size** (number, nullable) — `delta` in the person's own day-to-day spreads. Null for a trend line and a latest reading.
+  - **basis** ('daily-mean' | 'trend-line' | 'latest-reading') — What `now` and `before` are: a mean of days, the smoothed line at each period's end, or its last reading.
+  - **days** (tuple) — The days or readings that count, of the period and of the one it is set against.
+  - **estimatedDays** (tuple, optional) — How many of `days` were filled from an intraday average, or estimated from age and resting heart rate. Absent without any.
+  - **device** ('different' | 'unknown', optional) — `different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. One device is one row of the Sources page. `unknown`: the data does not say which device it was. Absent when it is the same one, or when nothing was compared.
+  - **since** (string, optional) — Where a trend line started again after a long gap, and the change with it.
+- **unclear** (array of object) — Too large to call the same, and it may be ordinary swings.
+  - **area** ('sleep' | 'recovery' | 'activity' | 'fitness' | 'body' | 'vitals')
+  - **metric** (string)
+  - **unit** (string)
+  - **now** (number)
+  - **before** (number)
+  - **delta** (number)
+  - **size** (number, nullable) — `delta` in the person's own day-to-day spreads. Null for a trend line and a latest reading.
+  - **basis** ('daily-mean' | 'trend-line' | 'latest-reading') — What `now` and `before` are: a mean of days, the smoothed line at each period's end, or its last reading.
+  - **days** (tuple) — The days or readings that count, of the period and of the one it is set against.
+  - **estimatedDays** (tuple, optional) — How many of `days` were filled from an intraday average, or estimated from age and resting heart rate. Absent without any.
+  - **device** ('different' | 'unknown', optional) — `different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. One device is one row of the Sources page. `unknown`: the data does not say which device it was. Absent when it is the same one, or when nothing was compared.
+  - **since** (string, optional) — Where a trend line started again after a long gap, and the change with it.
+- **same** (array of object) — Does not stand out, which is no proof that nothing changed.
+  - **area** ('sleep' | 'recovery' | 'activity' | 'fitness' | 'body' | 'vitals')
+  - **metric** (string)
+  - **unit** (string)
+  - **now** (number)
+  - **before** (number)
+  - **delta** (number)
+  - **size** (number, nullable) — `delta` in the person's own day-to-day spreads. Null for a trend line and a latest reading.
+  - **basis** ('daily-mean' | 'trend-line' | 'latest-reading') — What `now` and `before` are: a mean of days, the smoothed line at each period's end, or its last reading.
+  - **days** (tuple) — The days or readings that count, of the period and of the one it is set against.
+  - **estimatedDays** (tuple, optional) — How many of `days` were filled from an intraday average, or estimated from age and resting heart rate. Absent without any.
+  - **device** ('different' | 'unknown', optional) — `different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. One device is one row of the Sources page. `unknown`: the data does not say which device it was. Absent when it is the same one, or when nothing was compared.
+  - **since** (string, optional) — Where a trend line started again after a long gap, and the change with it.
+- **notEnough** (array of object) — Read in at least one of the periods, and not enough to compare.
+  - **area** ('sleep' | 'recovery' | 'activity' | 'fitness' | 'body' | 'vitals')
+  - **metric** (string)
+  - **reason** ('thin-days' | 'thin-coverage' | 'few-readings') — Too few days with a reading, too many days barely observed, or no reading to go by in one of the periods.
+  - **days** (tuple)
+  - **workouts** (tuple, optional) — The plain number of workouts in each period, when a rate a week cannot be given.
 
 ### query_series
 
@@ -252,6 +350,7 @@ A period of whole calendar months is set against as many months before it, any o
 - **previousFormulaDays** (object) — How many of the days behind this statistic were estimated from age and resting heart rate (`basis: zone_formula`) rather than measured, out of how many. Say so when it is not zero.
   - **formula** (number)
   - **of** (number)
+- **device** ('different' | 'unknown', optional) — `different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. One device is one row of the Sources page. `unknown`: the data does not say which device it was. Absent when it is the same one, or when nothing was compared.
 
 ### trend
 
@@ -725,7 +824,7 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
 
 `kind: day` asks what on the finished day `localDate` sits away from this person's own usual, and what was lived beside it - the same readings and 60-day usual ranges the app's dashboard draws for that day. It needs `today`, which must be after `localDate`: a day still running is not judged against whole days. The gates come first and stop the walk, because the data cannot carry an interpretation of such a day: `dayEmpty`, nothing arrived; `sourceStopped`, a source feeding the day had stopped before it, judged as of the day itself; `hrvFilled`, the day's own HRV is an intraday average; `thinBaselines`, no reading has enough history to judge; then `nothingAway`, every reading sits within its usual. Otherwise the first reading away from its usual, looked for in a fixed order (resting heart rate, HRV, breathing rate, sleep, steps, active minutes), is reported beside the first lived factor away from its own usual, in a fixed order per reading: `shortNight`, `lateBedtime` and `heavyYesterday` (the day before's vigorous minutes) for a body reading on its worse side, `lateBedtime` for a short night, `workoutThatDay` for more movement, and `loggedEvent` for every reading; `noLivedFactor` when none was. A lived factor is an association reported beside the reading, never the reason for it, and the finding says so.
 
-`kind: comparison` asks what `metric` from `from` to `to` against an earlier period can say - the same comparison and outcome compare_periods answers. The links, in order: `thinDays`, too few days or readings in either period, and `thinCoverage`, too many barely observed days, each read as not enough data and never as no change; `spreadUnknown`, the days say too little about how the figure varies, so the difference is reported and not judged; `withinSpread`, the outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, `worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as of `from`, for context: the outcome is not decided with it. Filled and estimated days in either period are stated in the finding past the two gates.
+`kind: comparison` asks what `metric` from `from` to `to` against an earlier period can say - the same comparison and outcome compare_periods answers. The links, in order: `thinDays`, too few days or readings in either period, and `thinCoverage`, too many barely observed days, each read as not enough data and never as no change; `spreadUnknown`, the days say too little about how the figure varies, so the difference is reported and not judged; `withinSpread`, the outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, `worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as of `from`, for context: the outcome is not decided with it. Filled and estimated days in either period are stated in the finding past the two gates. It also says when the two figures come mainly from different devices.
 
 **Input**
 
@@ -887,6 +986,7 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
     - **previousFormulaDays** (object)
       - **formula** (number)
       - **of** (number)
+    - **device** ('different' | 'unknown', optional) — `different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. One device is one row of the Sources page. `unknown`: the data does not say which device it was. Absent when it is the same one, or when nothing was compared.
     - **spread** (object, nullable) — The person's own day-to-day spread for the metric, from the 60 days before `from`. Only read past the gates, and not what `outcome` was decided with.
       - **spread** (number)
       - **n** (number)

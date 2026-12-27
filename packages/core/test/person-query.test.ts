@@ -1,5 +1,5 @@
 import { lte } from 'drizzle-orm'
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { createTestDatabase, insertSample, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
@@ -11,6 +11,7 @@ import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { datesIn } from '../src/query/periodBounds.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { OverrideStore } from '../src/store/overrides.ts'
+import { SourceGroupStore } from '../src/store/sourceGroups.ts'
 import { dayMetricTarget } from '../src/derive/targetKey.ts'
 
 let test: TestDatabase
@@ -43,9 +44,9 @@ const insertDaily = (o: {
   }).run()
 }
 
-const insertSource = (id: string, personId = 'p1') =>
+const insertSource = (id: string, personId = 'p1', displayName = id) =>
   test.db.insert(sources).values({
-    id, personId, externalId: id, displayName: id, kind: 'device', createdAtMs: 0,
+    id, personId, externalId: id, displayName, kind: 'device', createdAtMs: 0,
   }).run()
 
 const addSample = (o: {
@@ -1116,6 +1117,28 @@ describe('PersonQuery.compare', () => {
       })
     })
 
+    it('leaves it out for naps, as one can still come, and keeps it for the night', () => {
+      const today = '2026-12-27'
+      const question = { from: '2026-12-21', to: today, today }
+      // A 9 today, so that a mean with it in it shows.
+      const answers = (metric: string, agg: string, o: { from: string, to: string, today: string }) => {
+        test.db.delete(daily).run()
+        seed({ from: '2026-12-01', to: today }, (i) => ({ metric, agg, coverage: null, value: i === 26 ? 9 : 2 }))
+        const { spans, days, now } = query.compare({ metric, agg, ...o })
+        const { currentRange, currentDays, current, periodDays } = query.comparePeriods({ metric, agg, ...o })
+        expect([currentRange, currentDays, current]).toEqual([spans.now, days[0], now])
+        return { to: spans.now.to, days, now, periodDays }
+      }
+      const naps = [['sleep_nap_count', 'count'], ['sleep_nap_minutes', 'sum']] as const
+      for (const [metric, agg] of naps) {
+        expect(answers(metric, agg, question), metric).toEqual({ to: '2026-12-26', days: [6, 7], now: 2, periodDays: 6 })
+        expect(answers(metric, agg, { ...question, to: '2026-12-26' }), metric).toEqual({ to: '2026-12-26', days: [6, 6], now: 2, periodDays: 6 })
+      }
+      for (const [metric, agg] of [['sleep_asleep_minutes', 'sum'], ['sleep_deep_minutes', 'sum'], ['sleep_bedtime_minutes', 'last']] as const) {
+        expect(answers(metric, agg, question), metric).toEqual({ to: today, days: [7, 7], now: 3, periodDays: 7 })
+      }
+    })
+
     it('refuses a period that starts after it', () => {
       expect(() => query.compare({ ...steps, from: '2026-12-28', to: '2026-12-31', today: '2026-12-27' }))
         .toThrow(/the period starts after today/)
@@ -1202,6 +1225,133 @@ describe('PersonQuery.compare', () => {
       insertSource('watch')
       seed(later, () => ({ value: 100, source: 'watch' }))
       expect(query.compare({ ...steps, ...later, source: 'watch' }).device).toBe('same')
+    })
+
+    it('is the same when two devices won equally many days and either is the other side its device', () => {
+      const tied = (i: number) => (i < 3 ? mix('a') : i < 6 ? mix('b') : null)
+      for (const one of ['a', 'b']) {
+        expect(device(() => mix(one), tied), one).toBe('same')
+        expect(device(tied, () => mix(one)), one).toBe('same')
+      }
+      expect(device(tied, () => mix('c'))).toBe('different')
+    })
+
+    describe('of a figure that stands on one reading a side', () => {
+      const of = (metric: string, days: Record<string, readonly [value: number, source: string | null]>, o: { from: string, to: string }) => {
+        test.db.delete(daily).run()
+        for (const [on, [value, source]] of Object.entries(days)) {
+          seed({ from: on, to: on }, () => ({ metric, agg: 'last', coverage: null, value, sourceMix: source === null ? null : mix(source) }))
+        }
+        return query.compare({ metric, agg: 'last', ...o })
+      }
+      const vo2 = (before: (string | null)[], now: (string | null)[]) => of('daily_vo2_max', Object.fromEntries([
+        ...before.map((source, i) => [`2026-08-0${i + 1}`, [43, source]] as const),
+        ...now.map((source, i) => [`2026-08-1${i}`, [45, source]] as const),
+      ]), later).device
+
+      it('a latest reading goes by the last one of each period, however many another device has', () => {
+        expect(vo2(['b'], ['a', 'a', 'b'])).toBe('same')
+        expect(vo2(['a'], ['a', 'a', 'b'])).toBe('different')
+        expect(vo2(['b', 'b', 'a'], ['a'])).toBe('same')
+      })
+
+      it('is unknown when either of the two names no source', () => {
+        expect(vo2(['a', 'a'], ['a', null])).toBe('unknown')
+        expect(vo2(['a', null], ['a', 'a'])).toBe('unknown')
+        expect(vo2([null, 'a'], [null, 'a'])).toBe('same')
+      })
+
+      /** A weigh-in a day over the span, on the scale `on` says. */
+      const weighed = (span: { from: string, to: string }, on: (i: number) => string) => Object.fromEntries(
+        datesIn(span).map((date, i) => [date, [80_000 + (i % 2) * 200, on(i)] as const]))
+      const june = { from: '2026-06-01', to: '2026-06-30' }
+
+      it('a trend line goes by the last weigh-in of each period', () => {
+        const may = weighed({ from: '2026-05-01', to: '2026-05-31' }, () => 'a')
+        expect(of('weight', { ...may, ...weighed(june, () => 'a') }, june).device).toBe('same')
+        // Changed for the last two days only.
+        expect(of('weight', { ...may, ...weighed(june, (i) => (i < 28 ? 'a' : 'b')) }, june).device).toBe('different')
+      })
+
+      it('a trend line that starts again goes by the weigh-in it starts on', () => {
+        const old = weighed({ from: '2026-05-01', to: '2026-05-10' }, () => 'a')
+        const since = { from: '2026-06-15', to: '2026-06-30' }
+        expect(of('weight', { ...old, ...weighed(since, () => 'b') }, june)).toMatchObject({ since: '2026-06-15', device: 'same' })
+        expect(of('weight', { ...old, ...weighed(since, (i) => (i === 0 ? 'a' : 'b')) }, june)).toMatchObject({ since: '2026-06-15', device: 'different' })
+      })
+    })
+
+    describe('counted as the Sources page shows them', () => {
+      const own = { personId: 'p1', nowMs: 1 }
+      const between = (before: string, now: string, source?: string) => device(() => mix(before), () => mix(now), source)
+      let groups: SourceGroupStore
+      beforeEach(() => {
+        groups = new SourceGroupStore(test.db)
+        // One watch, by way of Google and by way of the phone, and another one.
+        insertSource('google', 'p1', 'Google Pixel Watch 4 (45mm)')
+        insertSource('phone', 'p1', 'Pixel Watch 4 (com.fitbit.FitbitMobile)')
+        insertSource('sense', 'p1', 'Fitbit Sense')
+      })
+
+      it('is the same for one watch that reports in two ways, until one of them is taken out', () => {
+        expect(between('google', 'phone')).toBe('same')
+        groups.takeOut({ ...own, sourceId: 'phone' })
+        expect(between('google', 'phone')).toBe('different')
+      })
+
+      it('is the same for two devices the person joined', () => {
+        expect(between('google', 'sense')).toBe('different')
+        groups.join({ ...own, sourceId: 'google', joinedId: 'sense' })
+        expect(between('phone', 'sense')).toBe('same')
+      })
+
+      it('is the same for a device that was given a name', () => {
+        groups.setName({ ...own, sourceId: 'phone', name: 'My watch' })
+        expect(between('google', 'phone')).toBe('same')
+        expect(between('phone', 'sense')).toBe('different')
+      })
+
+      it('adds up the days of one device before it says which has the most', () => {
+        // Per source id the Sense would win the earlier week, 3 days against 2 and 2.
+        const week = (i: number) => mix(i < 3 ? 'sense' : i < 5 ? 'google' : 'phone')
+        expect(device(week, () => mix('phone'))).toBe('same')
+        expect(device(week, () => mix('sense'))).toBe('different')
+      })
+
+      it('takes a source that is no longer there for a device of its own', () => {
+        expect(between('gone', 'gone')).toBe('same')
+        expect(between('gone', 'google')).toBe('different')
+      })
+
+      it('is the same for a whole device that was asked for', () => {
+        seed(earlier, () => ({ value: 100, source: 'google' }))
+        seed(later, () => ({ value: 100, source: 'phone' }))
+        expect(query.compare({ ...steps, ...later, source: 'device:google' })).toMatchObject({ device: 'same', days: [7, 7] })
+      })
+
+      it('reads the rows once per comparison, and not when they are handed in', () => {
+        const read = vi.spyOn(query, 'sourceRowKeys')
+        expect(between('google', 'phone')).toBe('same')
+        expect(read).toHaveBeenCalledTimes(1)
+        expect(query.compare({ ...steps, ...later }, new Map([['google', 'x'], ['phone', 'y']])).device).toBe('different')
+        expect(read).toHaveBeenCalledTimes(1)
+      })
+
+      it('is on the answer of comparePeriods unless it is the same or there is no comparison', () => {
+        const insight = (before: string | null, now: string | null, value = 100) => {
+          device(() => before, () => now)
+          test.db.update(daily).set({ value }).where(lte(daily.localDate, earlier.to)).run()
+          return query.comparePeriods({ ...steps, ...later })
+        }
+        expect(insight(mix('google'), mix('phone'))).not.toHaveProperty('device')
+        expect(insight(mix('google'), mix('sense'))).toMatchObject({ outcome: 'same', device: 'different' })
+        expect(insight(null, mix('sense'), 90)).toMatchObject({ outcome: 'unclear', device: 'unknown' })
+
+        insight(mix('google'), mix('sense'))
+        test.db.delete(daily).where(lte(daily.localDate, '2026-08-05')).run()
+        expect(query.compare({ ...steps, ...later })).toMatchObject({ outcome: 'not_enough', device: 'different' })
+        expect(query.comparePeriods({ ...steps, ...later })).not.toHaveProperty('device')
+      })
     })
   })
 })

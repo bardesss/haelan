@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { gte, lt } from 'drizzle-orm'
 import { PersonQuery, createTestDatabase, seedPerson, schema, DERIVATION_VERSION, shiftLocalDate, FLAT_SPREAD_EPSILON } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { explainTool } from '../src/mcp/tools/explain.ts'
@@ -15,6 +16,7 @@ interface ComparisonEvidence {
   reason: string | null
   currentFilledDays: { filled: number, of: number }
   currentDays: number
+  device?: string
   currentFormulaDays: { formula: number, of: number }
   previousFormulaDays: { formula: number, of: number }
   spread: { spread: number, thin: boolean } | null
@@ -264,6 +266,49 @@ describe('explain, kind comparison', () => {
     expect([answer.stoppedAt, answer.evidence.outcome]).toEqual([stoppedAt, outcome])
     expect(answer.evidence.currentFilledDays).toEqual({ filled: 3, of: 7 })
     expect(answer.finding).toContain('Of the days that count, 3 of 7 in 2026-08-11 to 2026-08-17 and 0 of 7 in 2026-08-04 to 2026-08-10 were filled from an intraday average, not measured.')
+  })
+
+  describe('another device', () => {
+    const SENTENCE = ' The two figures come mainly from different devices, which can make a difference or hide one.'
+    const mixOf = (source: string): string => JSON.stringify([{ source, hours: 20 }])
+    /** Which source supplied the days before FROM, and those from it on; null names none. */
+    function supply(before: string | null, now: string): void {
+      test.db.update(schema.daily).set({ sourceMix: before === null ? null : mixOf(before) }).where(lt(schema.daily.localDate, FROM)).run()
+      test.db.update(schema.daily).set({ sourceMix: mixOf(now) }).where(gte(schema.daily.localDate, FROM)).run()
+    }
+
+    it.each([
+      { stoppedAt: 'moved', outcome: 'improved', current: 14000, to: TO },
+      { stoppedAt: 'withinSpread', outcome: 'same', current: 8010, to: TO },
+      { stoppedAt: 'withinSpread', outcome: 'unclear', current: 8900, to: TO, jitter: 1000 },
+      { stoppedAt: 'spreadUnknown', outcome: 'unclear', current: 20000, to: FROM },
+    ])('is said when $stoppedAt answers $outcome, and only then', ({ stoppedAt, outcome, current, to, jitter }) => {
+      seedSteps({ previous: 8000, current, jitter })
+      supply('watch', 'watch')
+      const same = explain({ to })
+      expect([same.stoppedAt, same.evidence.outcome]).toEqual([stoppedAt, outcome])
+      expect(same.finding).not.toContain('device')
+      expect(same.evidence).not.toHaveProperty('device')
+
+      supply('watch', 'other watch')
+      const different = explain({ to })
+      expect(different.finding).toBe(same.finding + SENTENCE)
+      expect(different.evidence.device).toBe('different')
+
+      supply(null, 'watch')
+      const unknown = explain({ to })
+      expect(unknown.finding).toBe(same.finding)
+      expect(unknown.evidence.device).toBe('unknown')
+    })
+
+    it('is not said where nothing was compared', () => {
+      seedSteps({ previous: 8000, current: 20000, currentDays: 3 })
+      supply('watch', 'other watch')
+      const answer = explain()
+      expect(answer.stoppedAt).toBe('thinDays')
+      expect(answer.finding).not.toContain('device')
+      expect(answer.evidence).not.toHaveProperty('device')
+    })
   })
 
   it('states a filled day when there is too little to judge by', () => {

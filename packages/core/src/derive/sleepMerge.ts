@@ -9,7 +9,7 @@ import { absoluteHourOf } from './localDay.ts'
 
 // The night and the nap metrics are computed from disjoint sessions, so a source that only ever
 // contributed a nap must not be named on the night's rows, and the reverse.
-const NAP_METRICS = new Set(['sleep_nap_count', 'sleep_nap_minutes'])
+export const NAP_METRICS: ReadonlySet<string> = new Set(['sleep_nap_count', 'sleep_nap_minutes'])
 
 /**
  * The merged view of a night, when more than one source recorded it.
