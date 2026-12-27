@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Records, beside the texts of strings.xml that the dashboard also says. The website's own words, held to it by shared-words/records.json. -->
+    <string name="records_newest">Newest record</string>
+    <string name="records_new">New</string>
+    <string name="records_history">History of {{record}}</string>
+    <string name="records_none">Nothing on record yet.</string>
+    <string name="records_metric_steps">Steps</string>
+    <string name="records_distance_1k">1 km</string>
+    <string name="records_distance_mile">1 mile</string>
+    <string name="records_distance_5k">5 km</string>
+    <string name="records_distance_10k">10 km</string>
+    <string name="records_distance_half">half marathon</string>
+    <string name="records_distance_marathon">marathon</string>
+    <string name="records_distance_20k">20 km</string>
+    <string name="records_distance_40k">40 km</string>
+    <string name="records_distance_100k">100 km</string>
+
+    <!-- Only the app says these. How long ago is written out, since the phone's own words for it follow the phone's language. -->
+    <string name="records_days">Days</string>
+    <string name="records_fastest">Fastest</string>
+    <string name="records_all">All records</string>
+    <string name="records_history_spoken">{{history}}: {{first}} on {{start}} to {{last}} on {{end}}</string>
+    <string name="records_today">today</string>
+    <string name="records_yesterday">yesterday</string>
+    <string name="records_two_days_ago">2 days ago</string>
+    <string name="records_days_ago">{{count}} days ago</string>
+    <string name="records_months_ago_one">{{count}} month ago</string>
+    <string name="records_months_ago_other">{{count}} months ago</string>
+    <string name="records_years_ago_one">{{count}} year ago</string>
+    <string name="records_years_ago_other">{{count}} years ago</string>
+</resources>

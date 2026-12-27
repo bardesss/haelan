@@ -115,7 +115,7 @@ closed. Activity is in the light theme, the rest in the dark one. Its clock stan
 The dashboard shows `/?day=2026-09-02`, the newest day with something worth noting, Activity and Health show
 August (`?range=month&on=2026-08-06`), and Recovery its three months (`?range=3months`). The demo holds a
 past period only under the 6th. The phone picture is two pictures the Android app's emulator tests make in
-CI (artifact `haelan-android-pictures`), of the dashboard and Activity in the dark theme, without the
+CI (artifacts `haelan-android-pictures-1` to `-3`), of the dashboard and Activity in the dark theme, without the
 phone's own bars. Those show the made-up figures of the tests.
 
 ## Conventions
