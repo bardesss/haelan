@@ -8,8 +8,8 @@ import java.time.ZoneId
 /**
  * The zone the glance reads its clock times in: the person's, as the instance keeps it, and the
  * phone's only until the instance has said. The glance payload names no zone (its dates are local
- * already), but a bed time, an as-of time, the "Shown from" line and the greeting are instants, and
- * the web reads them in the person's zone; a phone travelling in another zone must read the same.
+ * already), but a bed time, an as-of time and the "Shown from" line are instants, and the
+ * web reads them in the person's zone; a phone travelling in another zone must read the same.
  *
  * Pure, so the decisions it holds are tested without a phone: what the sign-in's `/api/auth/me`
  * answer says, which zone wins before and after it, and where the person's day ends.

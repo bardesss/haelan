@@ -1,15 +1,14 @@
 package com.haelan.android.glance.geometry
 
 import com.haelan.android.glance.IntradayPoint
-import com.haelan.android.glance.WorkoutSession
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-// The Today card's slim heart rate trace, as the web's IntradayHeartRate draws it with `compact`
+// The dashboard's slim heart rate trace, as the web's IntradayHeartRate draws it with `compact`
 // (apps/web/src/charts/IntradayHeartRate.tsx): each source's mean as a line from local midnight to
 // the last reading (or to the next midnight on a finished day), broken where a minute has no mean,
-// the day's workouts shaded behind it, and an excluded minute marked.
+// and an excluded minute marked.
 
 data class TracePoint(val x: Float, val y: Float)
 
@@ -19,19 +18,15 @@ data class TracePoint(val x: Float, val y: Float)
  */
 data class TraceLine(val sourceIndex: Int, val sourceId: String, val runs: List<List<TracePoint>>)
 
-/** A workout's stretch, clamped to the plot. */
-data class TraceSpan(val left: Float, val right: Float)
-
 data class TraceLayout(
     val lines: List<TraceLine>,
-    val spans: List<TraceSpan>,
     /** Where an excluded minute is marked: still folded into the mean, so still on the line. */
     val excluded: List<TracePoint>,
 )
 
 /**
- * The trace in a [width] by [height] plot area (y down), or null with no points, where the card
- * draws no trace. x runs from [dayStartMs] (local midnight, from the payload's day) to [endMs], or
+ * The trace in a [width] by [height] plot area (y down), or null with no points, where nothing
+ * is drawn. x runs from [dayStartMs] (local midnight, from the payload's day) to [endMs], or
  * to the newest reading when [endMs] is null: the day so far and not a moment past it.
  *
  * The vertical extent is fitted to every minute's min, mean and max, as the web's is: its compact
@@ -42,7 +37,6 @@ fun traceLayout(
     points: List<IntradayPoint>,
     dayStartMs: Long,
     endMs: Long?,
-    workouts: List<WorkoutSession>,
     width: Float,
     height: Float,
 ): TraceLayout? {
@@ -78,12 +72,7 @@ fun traceLayout(
     val excluded = points.filter { it.excluded }.mapNotNull { point ->
         (point.mean ?: point.max ?: point.min)?.let { TracePoint(x(point.utcMs), y(it)) }
     }
-    val spans = workouts.mapNotNull { workout ->
-        val left = x(workout.startMs).coerceIn(0f, width)
-        val right = x(workout.endMs).coerceIn(0f, width)
-        if (right > left) TraceSpan(left, right) else null
-    }
-    return TraceLayout(lines, spans, excluded)
+    return TraceLayout(lines, excluded)
 }
 
 /** The stretch of time the trace spans: from [startMs], to [endMs] or, when null, to the newest reading. */
@@ -97,7 +86,7 @@ data class TraceWindow(val startMs: Long, val endMs: Long?)
  * makes it. An instant to draw from, never a day to ask for.
  *
  * A finished day with [offsetMinutes] (the offset its readings were recorded under) is reckoned in
- * [recordedDayZone] instead, as the web's TodayCard does: a day lived in Amsterdam still runs
+ * [recordedDayZone] instead, as the web does: a day lived in Amsterdam still runs
  * midnight to midnight Amsterdam time when the person looks at it from Tokyo, and a daylight saving
  * day keeps its 23 or 25 hours. Today keeps [zone], where the person is. [zone] is the first zone
  * tried; [otherZones] are tried after it.

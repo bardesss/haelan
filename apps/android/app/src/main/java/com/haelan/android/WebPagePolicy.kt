@@ -63,8 +63,8 @@ object WebPagePolicy {
     fun opensBrowser(decision: Decision, isForMainFrame: Boolean): Boolean = decision == Decision.External && isForMainFrame
 
     /**
-     * The top bar's title: the heading of the card that was tapped, as the card shows it, or the
-     * app's name when none came. Not the page's document title, which the web app never sets.
+     * The top bar's title: the name of what was tapped, as it was shown there, or the app's
+     * name when none came. Not the page's document title, which the web app never sets.
      */
     fun title(passed: String?, appName: String): String = passed?.takeIf { it.isNotBlank() } ?: appName
 

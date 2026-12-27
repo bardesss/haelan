@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Material "account_circle" symbol, for the glance's way to the sync screen, which also holds
-     sign-out. The fill is only a default: Compose's Icon tints it with the top bar's content colour. -->
+<!-- The Material "account_circle" symbol, for the row in More that names the person. The fill is only
+     a default: Compose's Icon tints it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

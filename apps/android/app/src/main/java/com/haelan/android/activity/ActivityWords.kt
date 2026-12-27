@@ -28,7 +28,7 @@ data class SessionLine(val name: String, val detail: String, val value: String, 
 class ActivityWords(private val words: Strings, private val locale: Locale) {
 
     private val chart = ChartWords(words, locale)
-    private val workouts = WorkoutWords(words, locale)
+    private val workouts = WorkoutWords(words)
 
     private fun t(key: String, vararg args: Pair<String, String>) = words.get(key, args.toMap())
 
@@ -93,7 +93,12 @@ class ActivityWords(private val words: Strings, private val locale: Locale) {
             length.takeIf { far != null },
             summary.averageHeartRateBpm?.let { figure("average_heart_rate", it, "bpm").toString() },
         )
-        return SessionLine(workouts.typeLabel(summary.exerciseType), detail.joinToString(SEPARATOR), far ?: length, workouts.line(session).excluded)
+        val excluded = when {
+            !session.excluded -> null
+            session.excludeReason != null -> t("activity_sessions_excluded", "reason" to session.excludeReason)
+            else -> t("activity_sessions_excluded_no_reason")
+        }
+        return SessionLine(workouts.typeLabel(summary.exerciseType), detail.joinToString(SEPARATOR), far ?: length, excluded)
     }
 
     /** The website's distanceText: a swim in whole metres, the rest in kilometres from one on. */

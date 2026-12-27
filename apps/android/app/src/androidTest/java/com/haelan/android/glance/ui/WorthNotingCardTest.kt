@@ -3,59 +3,60 @@ package com.haelan.android.glance.ui
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.haelan.android.glance.Glance
-import com.haelan.android.glance.GlanceUiState
 import com.haelan.android.glance.WorthNoting
+import com.haelan.android.glance.format.WorthNotingWords
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.ZoneId
-import java.time.ZonedDateTime
+
+/** One of each, in the server's order, with the longest line the card can print. */
+internal val everyNoting = listOf(
+    WorthNoting.Vital("daily_spo2", 91.2, above = false),
+    WorthNoting.Vital("sleep_temperature", 34.6, above = true),
+    WorthNoting.SessionRecord("run", "most-climb", 309.0, more = 3),
+    WorthNoting.WeighIn(85100.0, up = false, gapDays = 9),
+)
+
+/** The card with [items] on it, as the dashboard's sheet has it. */
+@Composable
+internal fun Notings(items: List<WorthNoting>, onOpenPage: (String, String) -> Unit = { _, _ -> }) {
+    val resources = LocalResources.current
+    val locale = rememberCardText(ZoneId.of("Europe/Amsterdam")).locale
+    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+        WorthNotingCard(WorthNotingWords(ResourceStrings(resources), locale).lines(items, "2026-08-20"), onOpenPage)
+    }
+}
 
 /**
- * The strip on a real Android, read back the way TalkBack reads a screen: through the
- * accessibility tree. That says what is drawn, where, how large, and what a tap opens. How it
- * looks is for a person to judge: [picturesForAReviewer] saves the screens, and CI uploads them.
+ * The card on a real Android, read back the way TalkBack reads a screen: through the accessibility
+ * tree. That says what is drawn, where, how large, and what a tap opens. Its pictures are
+ * [LargeLettersTest]'s.
  */
 @RunWith(AndroidJUnit4::class)
 class WorthNotingCardTest : DrawnScreen() {
 
     private val opened = mutableListOf<Pair<String, String>>()
-    private val zone = ZoneId.of("Europe/Amsterdam")
 
-    /** A quarter to twelve on the day [previewGlance] is for. */
-    private val now = ZonedDateTime.of(2026, 8, 20, 11, 45, 0, 0, zone).toInstant().toEpochMilli()
+    private fun card(language: String, items: List<WorthNoting>, fontScale: Float = 1f) =
+        show(language, fontScale) { Notings(items) { path, title -> opened += path to title } }
 
-    @Composable
-    private fun Page(glance: Glance, stepping: Boolean = false) = GlanceScreen(
-        GlanceUiState(
-            shownDay = if (stepping) "2026-08-19" else null,
-            glance = glance, fetchedAtMs = now, reachable = true, loading = stepping, problem = null,
-        ),
-        rememberCardText(zone),
-        nowMs = now,
-        onOpenSync = {},
-        onOpenDay = {},
-        onOpenPage = { path, title -> opened += path to title },
-    )
-
-    /** The strip's row that says [note]: the node a tap lands on. */
+    /** The card's row that says [note]: the node a tap lands on. */
     private fun row(note: String): AccessibilityNodeInfo =
         await(note) { nodes().firstOrNull { it.isClickable && note in it.texts() } }
 
     /** What a screen reader says at this node: the texts in it, one after the other. */
     private fun AccessibilityNodeInfo.said() = texts().joinToString(" ").replace('\u00A0', ' ')
 
-    private fun assertStrip(language: String, label: String, night: String, rows: List<Pair<String, String>>, pages: List<Pair<String, String>>) {
-        show(language) { Page(previewGlance.copy(worthNoting = previewNotingAll)) }
+    private fun assertCard(language: String, label: String, rows: List<Pair<String, String>>, pages: List<Pair<String, String>>) {
+        card(language, everyNoting)
         val heading = await(label) { find(label) }
         assertTrue("$label is not a heading", heading.isHeading)
 
@@ -70,9 +71,8 @@ class WorthNotingCardTest : DrawnScreen() {
             assertTrue("a row is ${dp(row.bounds().height())}dp high", dp(row.bounds().height()) >= 47.5f)
         }
 
-        // The label, the rows in order, and only then the first card.
-        val nightTitle = await(night) { nodes().firstOrNull { it.text?.startsWith(night) == true } }
-        val tops = listOf(heading.bounds().top) + found.map { it.bounds().top } + nightTitle.bounds().top
+        // The label, and under it the rows in order.
+        val tops = listOf(heading.bounds().top) + found.map { it.bounds().top }
         assertEquals(tops.sorted(), tops)
 
         found.forEach { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
@@ -81,8 +81,8 @@ class WorthNotingCardTest : DrawnScreen() {
     }
 
     @Test
-    fun aDutchStripStandsAboveTheCardsAndEachRowOpensItsPage() = assertStrip(
-        "nl", "OPVALLEND", "Afgelopen nacht",
+    fun everyRowOfADutchCardOpensItsPage() = assertCard(
+        "nl", "OPVALLEND",
         listOf(
             "Zuurstof 91,2 %" to "ruim onder je gebruikelijke bereik",
             "Huidtemperatuur 34,6 °C" to "ruim boven je gebruikelijke bereik",
@@ -98,8 +98,8 @@ class WorthNotingCardTest : DrawnScreen() {
     )
 
     @Test
-    fun anEnglishStripStandsAboveTheCardsAndEachRowOpensItsPage() = assertStrip(
-        "en", "WORTH NOTING", "Last night",
+    fun everyRowOfAnEnglishCardOpensItsPage() = assertCard(
+        "en", "WORTH NOTING",
         listOf(
             "Oxygen 91.2 %" to "well below your usual",
             "Skin temperature 34.6 °C" to "well above your usual",
@@ -117,7 +117,7 @@ class WorthNotingCardTest : DrawnScreen() {
     @Test
     fun aDaysRecordOpensRecordsAndAWeighInWithNoReasonLeavesNoEmptyLine() {
         val items = listOf(WorthNoting.DayRecord("steps", 21304.0, more = 0), WorthNoting.WeighIn(85100.0, up = null, gapDays = null))
-        show("nl") { Page(previewGlance.copy(worthNoting = items)) }
+        card("nl", items)
         val record = await("the record") { nodes().firstOrNull { it.isClickable && it.said() == "Nieuw record 21.304 stappen beste dag" } }
         val weight = await("the weigh-in") { nodes().firstOrNull { it.isClickable && it.said() == "Gewicht 85,1 kg" } }
         assertEquals(1, weight.texts().size)
@@ -129,68 +129,16 @@ class WorthNotingCardTest : DrawnScreen() {
         assertEquals(listOf("/records" to "Records", "/weight?range=month&on=2026-08-20" to "Gewicht"), opened)
     }
 
-    /** How far the first card's title is under the day line. */
-    private fun gapUnderDayLine(): Float? {
-        val nodes = nodes()
-        val night = nodes.firstOrNull { it.text?.startsWith("Afgelopen nacht") == true } ?: return null
-        val dayLine = nodes.firstOrNull { it.text?.contains("20 augustus") == true } ?: return null
-        return dp(night.bounds().top - dayLine.bounds().bottom)
-    }
-
-    @Test
-    fun anOrdinaryDayHasNoStripAndNoGap() {
-        var glance by mutableStateOf(previewGlance)
-        show("nl") { Page(glance) }
-        await("OPVALLEND") { find("OPVALLEND") }
-
-        instrumentation.runOnMainSync { glance = previewGlance.copy(worthNoting = emptyList()) }
-        await("a page without the strip") { nodes().takeIf { it.isNotEmpty() && find("OPVALLEND") == null } }
-        // Waits until the cards have moved up. What is left is the space between two things on the
-        // page, the card's own padding, and its title centred beside a 48dp link; a card left empty
-        // would add at least another 24dp.
-        await("the first card's title right under the day line") { gapUnderDayLine()?.takeIf { it < 60 } }
-        assertNull(find("ruim boven je gebruikelijke bereik"))
-    }
-
-    @Test
-    fun picturesForAReviewer() {
-        val several = previewGlance.copy(worthNoting = previewNotingAll)
-        val ordinary = previewGlance.copy(worthNoting = emptyList())
-        val weight = previewGlance.copy(worthNoting = previewNotingAll.takeLast(1))
-
-        fun take(name: String, language: String, night: Boolean, fontScale: Float = 1f, content: @Composable () -> Unit) {
-            dark(night)
-            show(language, fontScale, content)
-            await("the calendar button") { nodes().firstOrNull { it.contentDescription in listOf("Kies een datum", "Pick a date") } }
-            picture("worth-noting-$name-$language-${if (night) "dark" else "light"}")
-            instrumentation.runOnMainSync { checkNotNull(activity).finish() }
-            instrumentation.waitForIdleSync()
-        }
-        for (night in listOf(true, false)) {
-            for (language in listOf("nl", "en")) take("several", language, night) { Page(several) }
-            take("ordinary-day", "nl", night) { Page(ordinary) }
-        }
-        take("longest-line", "nl", night = true) { Page(weight) }
-        take("longest-line-double-letters", "nl", night = true, fontScale = 2f) { Page(weight) }
-        take("several-double-letters", "nl", night = true, fontScale = 2f) { Page(several) }
-        take("stepping", "nl", night = true) { Page(several, stepping = true) }
-    }
-
     @Test
     fun rowsGrowWithTheLargestLetters() {
-        val lines = listOf(previewNotingAll[1], previewNotingAll[3])
+        val lines = listOf(everyNoting[1], everyNoting[3])
         val notes = listOf("ruim boven je gebruikelijke bereik", "eerste weging in 9 dagen, omlaag in de laatste 30 dagen")
 
-        @Composable
-        fun Strip() = Column(Modifier.safeDrawingPadding()) {
-            WorthNotingCard(rememberCardText(zone).noting.lines(lines, "2026-08-20")) { _, _ -> }
-        }
-
-        show("nl") { Strip() }
+        card("nl", lines)
         val normal = notes.map { row(it).bounds().height() }
         instrumentation.runOnMainSync { checkNotNull(activity).finish() }
 
-        show("nl", fontScale = 2f) { Strip() }
+        card("nl", lines, fontScale = 2f)
         val large = notes.mapIndexed { i, note ->
             await("$note, larger") { row(note).takeIf { it.bounds().height() > normal[i] } }
         }

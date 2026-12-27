@@ -6,24 +6,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.haelan.android.glance.IntradayPoint
-import com.haelan.android.glance.WorkoutSession
 import com.haelan.android.glance.geometry.traceLayout
 
-// The workout spans behind the trace, at the band's half strength as the web shades them.
-private const val SPAN_ALPHA = 0.5f
-
 /**
- * The Today card's slim heart rate trace, drawn from [traceLayout]: the day's workouts shaded
- * behind, each source's mean as a line broken where a minute has none, and an excluded minute
- * marked on it. The sources take the web's colours in the order they first appear: the series
- * colour, then the alternate, then the scale.
+ * The dashboard's slim heart rate trace, drawn from [traceLayout]: each source's mean as a line
+ * broken where a minute has none, and an excluded minute marked on it. The sources take the web's
+ * colours in the order they first appear: the series colour, then the alternate, then the scale.
  *
  * [dayStartMs] is local midnight of the payload's day and [endMs] the next midnight on a finished
  * day, null today, so the line stops at the last reading and never runs past now.
@@ -33,17 +27,13 @@ internal fun HeartRateTrace(
     points: List<IntradayPoint>,
     dayStartMs: Long,
     endMs: Long?,
-    workouts: List<WorkoutSession>,
     description: String,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalGlanceColors.current
     val sourceColors = listOf(colors.series, colors.seriesAlt, colors.scale4)
     Canvas(modifier.fillMaxWidth().height(80.dp).clearAndSetSemantics { contentDescription = description }) {
-        val layout = traceLayout(points, dayStartMs, endMs, workouts, size.width, size.height) ?: return@Canvas
-        layout.spans.forEach { span ->
-            drawRect(colors.band, topLeft = Offset(span.left, 0f), size = Size(span.right - span.left, size.height), alpha = SPAN_ALPHA)
-        }
+        val layout = traceLayout(points, dayStartMs, endMs, size.width, size.height) ?: return@Canvas
         val width = 1.5.dp.toPx()
         layout.lines.forEach { line ->
             val color = sourceColors[line.sourceIndex % sourceColors.size]

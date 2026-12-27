@@ -28,9 +28,11 @@ problem.
 
 ## The pages on the phone
 
-Dashboard, Sleep, Recovery, Activity and Weight are the app's own pages: the figures and a small
-picture of each, about one screen a page. Tapping something opens more of it. Everything else opens
-as the website's page inside the app, already signed in.
+Dashboard, Sleep, Recovery, Activity, a single activity, Health, Weight, Body age, Nutrition,
+Logbook and Records are the app's own pages: the figures and a small picture of each, about one
+screen a page. Tapping something opens more of it. For all the detail, a page links to the website's
+page, which opens inside the app, already signed in. So do the status of your sources and the
+settings.
 
 The dashboard shows one day: recovery first, then tiles for sleep, steps, heart rate, active minutes
 and, when there is one, body age and a workout. Swipe, tap a day in the row at the top or use the

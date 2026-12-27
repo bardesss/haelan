@@ -86,21 +86,13 @@ class PersonZoneTest {
     }
 
     @Test
-    fun `a confirmation holds until the person's midnight, however long that day is`() {
-        fun confirmedAt(ms: Long) = GlanceUiState(
-            shownDay = null, glance = null, fetchedAtMs = ms, reachable = true, loading = false, problem = null, confirmed = true,
-        )
+    fun `an answer is of today until the person's midnight, however long that day is`() {
         // 00:30 and 23:30 on the 25-hour day are 24 hours apart and still the same day there.
-        val early = confirmedAt(at("2026-10-24T22:30:00Z"))
-        assertEquals(true, confirmedNow(early, at("2026-10-25T22:30:00Z"), amsterdam))
-        // Past that day's midnight (00:00 +01:00 is 23:00 UTC), it no longer holds.
-        assertEquals(false, confirmedNow(early, at("2026-10-25T23:01:00Z"), amsterdam))
-        // Within the hour after midnight in spring, when an hour is skipped.
-        val lateSpring = confirmedAt(at("2026-03-28T22:50:00Z")) // 23:50 +01:00
-        assertEquals(false, confirmedNow(lateSpring, at("2026-03-28T23:10:00Z"), amsterdam))
-        // Never without the flag, or without an instant to date it by.
-        assertEquals(false, confirmedNow(early.copy(confirmed = false), at("2026-10-24T22:31:00Z"), amsterdam))
-        assertEquals(false, confirmedNow(early.copy(fetchedAtMs = null), at("2026-10-24T22:31:00Z"), amsterdam))
-        assertEquals(false, confirmedNow(null, at("2026-10-24T22:31:00Z"), amsterdam))
+        val early = at("2026-10-24T22:30:00Z")
+        assertEquals(true, PersonZone.sameDay(early, at("2026-10-25T22:30:00Z"), amsterdam))
+        // Past that day's midnight (00:00 +01:00 is 23:00 UTC), it no longer is.
+        assertEquals(false, PersonZone.sameDay(early, at("2026-10-25T23:01:00Z"), amsterdam))
+        // Within the hour after midnight in spring, when an hour is skipped. 23:50 +01:00 first.
+        assertEquals(false, PersonZone.sameDay(at("2026-03-28T22:50:00Z"), at("2026-03-28T23:10:00Z"), amsterdam))
     }
 }

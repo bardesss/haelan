@@ -1,45 +1,28 @@
 package com.haelan.android.glance.ui
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.haelan.android.R
-import com.haelan.android.glance.VerdictTone
 import com.haelan.android.ui.HaelanTheme
 
 /**
- * The colours the glance draws data with: sleep stages, the band behind a chart, the series on it,
- * a verdict's sign. They come from the token build, apart from the Material scheme, which has no role
- * for any of them.
+ * The colours the calendar, the heart rate trace and what is worth noting are drawn in. They come from
+ * the token build, apart from the Material scheme, which has no role for most of them.
  */
 @Immutable
 data class GlanceColors(
-    val stageDeep: Color,
-    val stageLight: Color,
-    val stageRem: Color,
-    val stageAwake: Color,
-    val band: Color,
     val series: Color,
     val seriesAlt: Color,
     val scale4: Color,
     val negative: Color,
-    val positive: Color,
     val accent: Color,
     val textMuted: Color,
     val textFaint: Color,
     val borderChosen: Color,
     val surfaceCard: Color,
-    /** The latest strip dot and a gauge's marker, which the web paints in the primary text colour. */
     val textPrimary: Color,
-    /** The empty track under a gauge's arc and the score ring. */
-    val surfaceInset: Color,
-) {
-    fun of(tone: VerdictTone): Color = when (tone) {
-        VerdictTone.BETTER -> positive
-        VerdictTone.WORSE, VerdictTone.OUTSIDE -> negative
-    }
-}
+)
 
 /**
  * Which token each data role reads. Pure, so a JVM test can hand it a lookup and read back which
@@ -48,30 +31,19 @@ data class GlanceColors(
  * only an inlined lambda may call one from a function that is not.
  */
 inline fun glanceColorsFrom(color: (Int) -> Color): GlanceColors = GlanceColors(
-    stageDeep = color(R.color.stage_deep),
-    stageLight = color(R.color.stage_light),
-    stageRem = color(R.color.stage_rem),
-    stageAwake = color(R.color.stage_awake),
-    band = color(R.color.chart_band),
     series = color(R.color.chart_series),
     seriesAlt = color(R.color.chart_series_alt),
     scale4 = color(R.color.chart_scale_4),
     negative = color(R.color.negative),
-    positive = color(R.color.positive),
     accent = color(R.color.accent),
     textMuted = color(R.color.text_muted),
     textFaint = color(R.color.text_faint),
     borderChosen = color(R.color.border_chosen),
     surfaceCard = color(R.color.surface_card),
     textPrimary = color(R.color.text_primary),
-    surfaceInset = color(R.color.surface_inset),
 )
 
-/** Outside a [GlanceTheme] there is no palette to read, and a silent default would be a guess. */
+/** Outside [HaelanTheme] there is no palette to read, and a silent default would be a guess. */
 val LocalGlanceColors = staticCompositionLocalOf<GlanceColors> {
-    error("GlanceColors read outside GlanceTheme")
+    error("GlanceColors read outside HaelanTheme")
 }
-
-/** What the dashboard and its sheets are drawn in: [HaelanTheme], by the name they know it by. */
-@Composable
-fun GlanceTheme(content: @Composable () -> Unit) = HaelanTheme(content)
