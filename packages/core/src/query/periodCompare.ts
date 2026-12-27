@@ -25,13 +25,14 @@ import type { DailyPoint, PersonQuery } from './personQuery.ts'
  * much one week differs from the next, or how far the weeks lie from the level around them when that
  * is larger, as it is for a figure that drifts.
  *
- * Measured on 2026-12-27 on made-up data. Without a change in it, 1 to 4% of comparisons showed a false
- * one. A slow swing of weeks can still show as a change: 5 to 7% over 30 and 90 days for a figure that
- * hardly moves from one day to the next. By neighbouring weeks alone a factor of 2 raised 5 to 10%, and
- * 1.65, the Weight page's, 9 to 18%; a review holds about 16 figures, so 10% would mean one or two false
- * changes in each. The price is missing small real changes: a shift of half a spread is found in 29 to
- * 75% of 90-day comparisons, 11 to 26% of 30-day ones and 1 to 5% of 7-day ones. Most of the rest come
- * out as `unclear`, or as `same` when the difference happened to be small.
+ * Measured on 2026-12-27 on made-up data, for periods next to each other. "Likeness" is how closely a day
+ * follows the one before, from 0 to 1. Without a change in it, 1 to 4% of comparisons showed a false one
+ * up to a likeness of 0.6. A slow swing of weeks can still show as a change: over 30 and 90 days in 5 and
+ * 7% at 0.75, and in 12 and 21% at 0.9. Periods of 14 to 27 days that lie apart have too few weeks to see
+ * one: 4 to 5% at 0.6, 8 to 10% at 0.75. By neighbouring weeks alone a factor of 2 gave 4 to 12% up to
+ * 0.6, and 1.65, the Weight page's, 4 to 19%. The price is missing small real changes: up to 0.75, a shift
+ * of half a spread is found in 29 to 75% of 90-day comparisons, 11 to 25% of 30-day ones and 1 to 5% of
+ * 7-day ones. Most of the rest come out as `unclear`.
  */
 export const COMPARE = { minSize: 0.3, factor: 2.5, minWeekDays: 5, swingDays: 182, minWeekPairs: 6 } as const
 

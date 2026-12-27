@@ -300,6 +300,30 @@ describe('judgeDaily', () => {
       expect(at(1).outcome).toBe('unclear')
     })
 
+    it('leaves out the days short of a whole week', () => {
+      // 97 days are 13 weeks and the 6 oldest days, which lie 10 lower and pull that mean down by 0.62.
+      // As a week they would put slow at 13 / 14 * 100 over 12 + 13, and 1.62 would have to pass 1.86.
+      // Without them the weeks are level, but for the step itself.
+      const o = spans(91, 97)
+      const values = history(188, (back, date) => (back >= 182 ? -10 : low(back)) + (inside(date, o.now) ? 1 : 0))
+      expect(daily(o, values)).toMatchObject({ outcome: 'improved', delta: expect.closeTo(1 + 60 / 97) })
+    })
+
+    it('counts a week of 5 days and not one of 4', () => {
+      // The oldest week has 5 days and the one after it 4, so the oldest has no neighbour and only slow
+      // sees it. 10 higher it gives 16 / 17 * 100 over 3 + 3 + 16, and 3 has to pass 3.66. The week of
+      // 4 days would give 17 / 18 * 100 over 3 + 3 + 17, and 3.58.
+      const o = spans(28, 28)
+      const at = (high: number) => {
+        const values = history(182, (back, date) =>
+          low(back) + (Math.floor(back / 7) === high ? 10 : 0) + (inside(date, o.now) ? 3 : 0))
+        for (const back of [175, 181, 168, 170, 174]) values.delete(shiftLocalDate(TO, -back))
+        return daily(o, values).outcome
+      }
+      expect(at(25)).toBe('unclear')
+      expect(at(24)).toBe('improved')
+    })
+
     it('is not used under six degrees of freedom', () => {
       // Seven weeks: slow is 5 + 2 over 3 + 2, so 2 would have to pass 2.26. Neighbours ask 1.26.
       const o = spans(21, 28)
