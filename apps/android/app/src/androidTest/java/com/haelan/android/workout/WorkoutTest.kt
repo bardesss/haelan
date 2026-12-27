@@ -336,10 +336,13 @@ class WorkoutTest : ReadTexts() {
         page("walk", streets = streets { allowed.get() })
         await("the end of the picture") { pictures.firstOrNull() }
         assertNotNull("the line", drawn(ROUTE))
+        fun state() = activity?.lifecycle?.currentState
         fun comeBack() {
             shell("input keyevent KEYCODE_HOME")
-            await("the page to be gone") { true.takeIf { activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == false } }
+            // Stopped, not only paused: until then the home screen can still come over a page that is back.
+            await("the page to be gone") { true.takeIf { state() == Lifecycle.State.CREATED } }
             shell("am start --activity-reorder-to-front -n ${instrumentation.targetContext.packageName}/com.haelan.android.RationaleActivity")
+            await("the page to be back") { true.takeIf { state() == Lifecycle.State.RESUMED } }
         }
         tiles.broken = null
         comeBack()
