@@ -71,9 +71,11 @@ describe('every tool, bound to one person, proved against a second', () => {
     })
   }
 
-  for (const [name, input] of EXTRA_INPUTS) {
+  for (const [name, input, answer] of EXTRA_INPUTS) {
     it(`${name} never answers with another person's data, asked ${JSON.stringify(input)}`, async () => {
-      await expectNothingOfBart(CATALOGUE.find((tool) => tool.name === name)!, input)
+      const t = CATALOGUE.find((tool) => tool.name === name)!
+      await expectNothingOfBart(t, input)
+      expect(await t.run(alice, input)).toMatchObject(answer)
     })
   }
 
@@ -82,9 +84,7 @@ describe('every tool, bound to one person, proved against a second', () => {
   // this file could be green and worthless.
   it("answers with alice's own data, so the absence of bart's means something", async () => {
     const missing: string[] = []
-    const asked = [...Object.keys(ALICE_FINGERPRINTS).map((name) => [name, TOOL_INPUTS[name]!] as const), ...EXTRA_INPUTS]
-    for (const [name, input] of asked) {
-      const fingerprint = ALICE_FINGERPRINTS[name]!
+    for (const [name, fingerprint] of Object.entries(ALICE_FINGERPRINTS)) {
       const t = CATALOGUE.find((tool) => tool.name === name)
       if (t === undefined) throw new Error(`no tool named ${name}`)
       // This is where a dropped `await` on the catalogue loop above would actually be caught.
@@ -94,7 +94,7 @@ describe('every tool, bound to one person, proved against a second', () => {
       // '{}' fails, so this case is the real guard, not the one below it. It only bites once a
       // catalogue tool actually answers asynchronously, which `sql_query` does from Task 4 - until
       // then every `run` here is synchronous and this loop would pass with or without the await.
-      const result = await t.run(alice, input)
+      const result = await t.run(alice, TOOL_INPUTS[name]!)
       const json = JSON.stringify(result)
       // A plain substring check here would be the mirror image of the bug master's numberLeak
       // fixes: this is an assertion that a number IS present, so a coincidental match inside a

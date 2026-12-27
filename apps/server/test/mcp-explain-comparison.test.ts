@@ -14,6 +14,7 @@ interface ComparisonEvidence {
   size: number | null
   reason: string | null
   currentFilledDays: { filled: number, of: number }
+  previousFormulaDays: { formula: number, of: number }
   spread: { spread: number, thin: boolean } | null
 }
 
@@ -35,9 +36,9 @@ describe('explain, kind comparison', () => {
   })
   afterEach(() => test.cleanup())
 
-  function daily(localDate: string, metric: string, agg: string, value: number, coverage: number | null = 0.9): void {
+  function daily(localDate: string, metric: string, agg: string, value: number, coverage: number | null = 0.9, basis: string | null = null): void {
     test.db.insert(schema.daily).values({
-      personId: 'robin', localDate, metric, agg, source: 'merged', value, coverage, sourceMix: null, derivationVersion: DERIVATION_VERSION,
+      personId: 'robin', localDate, metric, agg, source: 'merged', value, coverage, sourceMix: null, derivationVersion: DERIVATION_VERSION, basis,
     }).run()
   }
 
@@ -221,6 +222,15 @@ describe('explain, kind comparison', () => {
     expect(answer.finding).not.toContain('averaged')
   })
 
+  it('gives the gap as the reason when the line has too few readings after it', () => {
+    for (let i = -75; i <= -40; i += 5) daily(shiftLocalDate(FROM, i), 'weight', 'last', 80_000, null)
+    daily('2026-08-16', 'weight', 'last', 79_000, null)
+    expect(explain({ metric: 'weight', from: shiftLocalDate(FROM, -53) }).finding).toBe(
+      'Not enough data to compare 2026-06-19 to 2026-08-17 against 2026-04-20 to 2026-06-18: after a long gap the line starts '
+      + 'again on 2026-08-16, with too few readings since. This is not a finding of no change.',
+    )
+  })
+
   it('compares VO2 max by the last reading of each period', () => {
     daily('2026-08-06', 'daily_vo2_max', 'last', 42.1, null)
     daily('2026-08-13', 'daily_vo2_max', 'last', 43.4, null)
@@ -232,17 +242,36 @@ describe('explain, kind comparison', () => {
     expect(answer.finding).not.toMatch(/averaged|spread|more than/)
   })
 
-  it('states filled days whichever link answers', () => {
-    for (let i = 0; i < 53; i += 1) daily(shiftLocalDate(FROM, -60 + i), 'daily_hrv', 'last', 50 + 4 * Math.sin(i * 0.37), null)
-    for (let i = 0; i < 7; i += 1) daily(shiftLocalDate(FROM, -7 + i), 'daily_hrv', 'last', 50, null)
-    // Three of the current week's days have only the intraday hrv/mean a filled reading comes from.
-    for (let i = 0; i < 7; i += 1) {
-      if (i < 3) daily(shiftLocalDate(FROM, i), 'hrv', 'mean', 51, null)
-      else daily(shiftLocalDate(FROM, i), 'daily_hrv', 'last', 51, null)
-    }
+  // Without the history there are too few weeks to know the swings, so a large difference is unclear.
+  it.each([
+    { stoppedAt: 'moved', outcome: 'improved', current: 80, history: true },
+    { stoppedAt: 'withinSpread', outcome: 'unclear', current: 56, history: false },
+    { stoppedAt: 'withinSpread', outcome: 'same', current: 50, history: true },
+  ])('states filled days when it answers $outcome', ({ stoppedAt, outcome, current, history }) => {
+    const wobble = (i: number): number => (i % 2 === 0 ? 2 : -2)
+    test.db.transaction(() => {
+      if (history) for (let i = -190; i < -7; i += 1) daily(shiftLocalDate(FROM, i), 'daily_hrv', 'last', 50 + 4 * Math.sin(i * 0.37), null)
+      for (let i = -7; i < 0; i += 1) daily(shiftLocalDate(FROM, i), 'daily_hrv', 'last', 50 + wobble(i), null)
+      // Three of the current week's days have only the intraday hrv/mean a filled reading comes from.
+      for (let i = 0; i < 7; i += 1) {
+        if (i < 3) daily(shiftLocalDate(FROM, i), 'hrv', 'mean', current + wobble(i), null)
+        else daily(shiftLocalDate(FROM, i), 'daily_hrv', 'last', current + wobble(i), null)
+      }
+    })
     const answer = explain({ metric: 'daily_hrv' })
+    expect([answer.stoppedAt, answer.evidence.outcome]).toEqual([stoppedAt, outcome])
     expect(answer.evidence.currentFilledDays).toEqual({ filled: 3, of: 7 })
     expect(answer.finding).toContain('Of the days read, 3 of 7 in 2026-08-11 to 2026-08-17 and 0 of 7 in 2026-08-04 to 2026-08-10 were filled from an intraday average, not measured.')
+  })
+
+  it('states the days estimated by the zone formula, which are no measurements either', () => {
+    for (let i = -7; i < 7; i += 1) {
+      daily(shiftLocalDate(FROM, i), 'time_in_heart_rate_zone_moderate_minutes', 'sum', 10 + (i % 3), null, i < 0 ? 'zone_formula' : null)
+    }
+    const answer = explain({ metric: 'time_in_heart_rate_zone_moderate_minutes' })
+    expect(answer.evidence.previousFormulaDays).toEqual({ formula: 7, of: 7 })
+    expect(answer.finding).toContain('Of the days read, 0 of 7 in 2026-08-11 to 2026-08-17 and 7 of 7 in 2026-08-04 to 2026-08-10 were estimated from age and resting heart rate, not measured.')
+    expect(answer.finding).not.toContain('intraday average')
   })
 
   it('takes the spread as of the first day of the period, so none of its own days sit in it', () => {
@@ -275,6 +304,7 @@ describe('explain, kind comparison', () => {
     for (const word of ['`moved`', '`withinSpread`', '`same`', '`unclear`', '`thinDays`', '`thinCoverage`', '`spreadUnknown`', 'Never report', '"no change"', '`today`', '`against: year_earlier`', '`againstFrom`']) {
       expect(own).toContain(word)
     }
+    expect(own).toContain('`evidence.comparison.spread` decided none')
     expect(own).not.toContain('mean of')
   })
 

@@ -74,7 +74,8 @@ export const explainTool = defineTool({
     + 'compare_periods\' rule and with its `against: year_earlier`, `againstFrom` and `againstTo`. '
     + '`moved` stands out; `withinSpread` is `same` (does not stand out) or `unclear` (may be '
     + 'chance); `thinDays` and `thinCoverage` are not enough data; `spreadUnknown` is not judged. '
-    + 'Never report those as "no change". Without `today`, a day still running counts in full.',
+    + 'Never report those as "no change". `evidence.comparison.spread` decided none of this. Without '
+    + '`today`, a day still running counts in full.',
   // The link by link account. Long, and only for people: an agent reads `finding` instead.
   notes:
     '`kind: empty` asks why `metric` has no reading on `localDate`. The links, in order: a reading '
@@ -126,8 +127,8 @@ export const explainTool = defineTool({
     + 'how the figure varies, so the difference is reported and not judged; `withinSpread`, the '
     + 'outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, '
     + '`worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as '
-    + 'of `from`, for context: the outcome is not decided with it. Filled days in either period are '
-    + 'stated in the finding past the two gates.',
+    + 'of `from`, for context: the outcome is not decided with it. Filled and estimated days in either '
+    + 'period are stated in the finding past the two gates.',
   inputSchema: {
     kind: z.enum(['empty', 'recovery', 'workout', 'day', 'comparison']),
     localDate: LOCAL_DATE.optional().describe('YYYY-MM-DD. Required for `empty`, `recovery` and `day`.'),

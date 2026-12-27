@@ -202,7 +202,7 @@ A person's own center and spread for a metric, from the `windowDays` before `on`
 
 **Compare two periods**
 
-Whether a metric differs from an earlier period: the one right before it, the same dates a year earlier (`against: year_earlier`), or your own (`againstFrom`, `againstTo`). `outcome`: `improved`, `worsened` or `changed` (neither way is better) is beyond ordinary swings, or for VO2 max a point or more; `same` does not stand out; `unclear` may be real or chance; `not_enough` lacks data. The last three are never "no change". A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change. Without `today`, a day still running counts in full. `current` and `previous` are means, or by `basis` the smoothed line (weight, body composition) or last reading (VO2 max). Report `delta` with the days and coverage of both; an association, never a cause. The filled and formula counts are days behind this that were an intraday average, or estimated from age and resting heart rate, not measured: say so when not zero.
+A metric against an earlier period: the one before, a year earlier (`against: year_earlier`) or your own (`againstFrom`, `againstTo`). `outcome`: `improved`, `worsened` or `changed` (neither is better) is beyond ordinary swings (VO2 max: a point or more); `same` does not stand out; `unclear` may be real or chance; `not_enough` lacks data. The last three are never "no change". A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change. Without `today`, a running day counts in full. `current` and `previous` are means, the smoothed line (weight, body composition; `previous` is on `since` if set) or last reading (VO2 max). `size` is `delta` in day-to-day spreads. `periodDays` is the asked period's. Report `delta` with the days and coverage of both; association, never a cause. The filled and formula counts are days behind this that were an intraday average, or estimated from age and resting heart rate, not measured: say so when not zero.
 
 A period of whole calendar months is set against as many months before it, any other against as many days. A daily figure counts as changed when the two means differ by at least 0.3 of the person's own day-to-day spread and by more than its weeks ordinarily swing. `unclear` is a difference of that size not shown to be more than those swings, or one with too few weeks to know them. Weight, body fat and what else a scale adds are compared on the Weight page's line, by its rule; VO2 max on the last reading of each period, from one point on. Days after `today` are left out, and so is `today` itself for a figure that adds up over the day, as steps do; `currentRange` and `previousRange` are what was compared.
 
@@ -216,7 +216,7 @@ A period of whole calendar months is set against as many months before it, any o
 - **against** ('before' | 'year_earlier', optional) — Default `before`.
 - **againstFrom** (string, optional) — With `againstTo`, instead of `against`.
 - **againstTo** (string, optional)
-- **today** (string, optional)
+- **today** (string, optional) — Today in the person's own zone.
 
 **Output**
 
@@ -715,7 +715,7 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
 
 `day`: what on the finished day `localDate`, before `today`, was away from this person's own usual, and what was lived beside it. `dayEmpty`, `sourceStopped`, `hrvFilled` and `thinBaselines` mean the data cannot carry a judgement, not that the day was usual. A lived factor is an association, never the reason.
 
-`comparison`: whether `metric` over `from` to `to` differs from an earlier period, by compare_periods' rule and with its `against: year_earlier`, `againstFrom` and `againstTo`. `moved` stands out; `withinSpread` is `same` (does not stand out) or `unclear` (may be chance); `thinDays` and `thinCoverage` are not enough data; `spreadUnknown` is not judged. Never report those as "no change". Without `today`, a day still running counts in full.
+`comparison`: whether `metric` over `from` to `to` differs from an earlier period, by compare_periods' rule and with its `against: year_earlier`, `againstFrom` and `againstTo`. `moved` stands out; `withinSpread` is `same` (does not stand out) or `unclear` (may be chance); `thinDays` and `thinCoverage` are not enough data; `spreadUnknown` is not judged. Never report those as "no change". `evidence.comparison.spread` decided none of this. Without `today`, a day still running counts in full.
 
 `kind: empty` asks why `metric` has no reading on `localDate`. The links, in order: a reading is there after all (`thinBaseline` when its baseline is too thin to judge it against, `present` otherwise); the metric was excluded by hand that day; a sleep session that would have been that day's night was excluded; the night is filed under the next morning, the one it ended on; the `source` asked for has no row but the day does; nothing has ever reported the metric; the day is before its first reading; the day is after its last; no headline reading arrived that day at all; and last, other readings arrived but this one did not. A thin baseline is low confidence, not evidence of nothing, and a `filled` reading is an intraday average, not a measurement - say so in words.
 
@@ -725,7 +725,7 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
 
 `kind: day` asks what on the finished day `localDate` sits away from this person's own usual, and what was lived beside it - the same readings and 60-day usual ranges the app's dashboard draws for that day. It needs `today`, which must be after `localDate`: a day still running is not judged against whole days. The gates come first and stop the walk, because the data cannot carry an interpretation of such a day: `dayEmpty`, nothing arrived; `sourceStopped`, a source feeding the day had stopped before it, judged as of the day itself; `hrvFilled`, the day's own HRV is an intraday average; `thinBaselines`, no reading has enough history to judge; then `nothingAway`, every reading sits within its usual. Otherwise the first reading away from its usual, looked for in a fixed order (resting heart rate, HRV, breathing rate, sleep, steps, active minutes), is reported beside the first lived factor away from its own usual, in a fixed order per reading: `shortNight`, `lateBedtime` and `heavyYesterday` (the day before's vigorous minutes) for a body reading on its worse side, `lateBedtime` for a short night, `workoutThatDay` for more movement, and `loggedEvent` for every reading; `noLivedFactor` when none was. A lived factor is an association reported beside the reading, never the reason for it, and the finding says so.
 
-`kind: comparison` asks what `metric` from `from` to `to` against an earlier period can say - the same comparison and outcome compare_periods answers. The links, in order: `thinDays`, too few days or readings in either period, and `thinCoverage`, too many barely observed days, each read as not enough data and never as no change; `spreadUnknown`, the days say too little about how the figure varies, so the difference is reported and not judged; `withinSpread`, the outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, `worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as of `from`, for context: the outcome is not decided with it. Filled days in either period are stated in the finding past the two gates.
+`kind: comparison` asks what `metric` from `from` to `to` against an earlier period can say - the same comparison and outcome compare_periods answers. The links, in order: `thinDays`, too few days or readings in either period, and `thinCoverage`, too many barely observed days, each read as not enough data and never as no change; `spreadUnknown`, the days say too little about how the figure varies, so the difference is reported and not judged; `withinSpread`, the outcome is `same` or `unclear`, and the finding says which; and `moved`, it is `improved`, `worsened` or `changed`. `evidence.comparison.spread` is the baseline get_baselines answers as of `from`, for context: the outcome is not decided with it. Filled and estimated days in either period are stated in the finding past the two gates.
 
 **Input**
 
@@ -880,6 +880,12 @@ Answers one question by walking a fixed chain of checks and stopping at the firs
       - **of** (number)
     - **previousFilledDays** (object)
       - **filled** (number)
+      - **of** (number)
+    - **currentFormulaDays** (object)
+      - **formula** (number)
+      - **of** (number)
+    - **previousFormulaDays** (object)
+      - **formula** (number)
       - **of** (number)
     - **spread** (object, nullable) — The person's own day-to-day spread for the metric, from the 60 days before `from`. Only read past the gates, and not what `outcome` was decided with.
       - **spread** (number)

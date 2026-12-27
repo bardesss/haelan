@@ -513,6 +513,7 @@ describe('compare_periods, what differs and against which period', () => {
       '`improved`', '`worsened`', '`changed`', '`same`', '`unclear`', '`not_enough`', 'never "no change"', 'never a cause',
       '`against: year_earlier`', '`againstFrom`', '`againstTo`', '`today`', 'coverage',
       'A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change.',
+      '`previous` is on `since` if set', '`size` is `delta` in day-to-day spreads', '`periodDays`',
     ]) expect(description).toContain(word)
     expect(description).not.toContain('equal-length')
   })

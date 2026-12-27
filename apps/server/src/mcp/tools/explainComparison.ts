@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { metricSpec } from '@haelan/core/metrics'
-import { rangeSpanDays } from '@haelan/core'
+import { rangeSpanDays, ZONE_FORMULA_BASIS } from '@haelan/core'
 import type { Against, PersonQuery } from '@haelan/core'
 
 /**
@@ -15,8 +15,8 @@ import type { Against, PersonQuery } from '@haelan/core'
  *
  * `unclear` does not say whether the difference is within the ordinary swings or there were too few
  * weeks to know them, so its sentence claims neither. `evidence.spread` is the baseline
- * get_baselines answers as of `from`: context, and not what the outcome was decided with. Filled
- * days are stated whichever link answers past the gates.
+ * get_baselines answers as of `from`: context, and not what the outcome was decided with. Filled and
+ * estimated days are stated whichever link answers past the gates.
  */
 
 export const COMPARISON_LINKS = ['thinDays', 'thinCoverage', 'spreadUnknown', 'withinSpread', 'moved'] as const
@@ -24,6 +24,7 @@ export const COMPARISON_LINKS = ['thinDays', 'thinCoverage', 'spreadUnknown', 'w
 export type ComparisonLink = typeof COMPARISON_LINKS[number]
 
 const FILLED = z.object({ filled: z.number(), of: z.number() })
+const FORMULA = z.object({ formula: z.number(), of: z.number() })
 
 export const COMPARISON_EVIDENCE = z.object({
   metric: z.string(),
@@ -48,6 +49,8 @@ export const COMPARISON_EVIDENCE = z.object({
   reason: z.enum(['thin-days', 'thin-coverage', 'few-readings']).nullable(),
   currentFilledDays: FILLED,
   previousFilledDays: FILLED,
+  currentFormulaDays: FORMULA,
+  previousFormulaDays: FORMULA,
   spread: z.object({ spread: z.number(), n: z.number(), thin: z.boolean() }).nullable().describe(
     'The person\'s own day-to-day spread for the metric, from the 60 days before `from`. Only read past the gates, '
     + 'and not what `outcome` was decided with.',
@@ -90,11 +93,14 @@ const currentRange = (e: Evidence): string => `${e.from} to ${e.to}`
 const previousRange = (e: Evidence): string => `${e.previousFrom} to ${e.previousTo}`
 const periods = (e: Evidence): string => `${currentRange(e)} against ${previousRange(e)}`
 
-function filledClause(e: Evidence): string {
-  const { currentFilledDays: c, previousFilledDays: p } = e
-  if (c.filled === 0 && p.filled === 0) return ''
-  return ` Of the days read, ${c.filled} of ${c.of} in ${currentRange(e)} and ${p.filled} of ${p.of} in ${previousRange(e)} were filled `
-    + 'from an intraday average, not measured.'
+/** The days behind either period that nothing measured as such. */
+function notMeasured(e: Evidence): string {
+  const clause = (now: number, before: number, how: string): string => (now === 0 && before === 0
+    ? ''
+    : ` Of the days read, ${now} of ${e.currentFilledDays.of} in ${currentRange(e)} and ${before} of ${e.previousFilledDays.of} in `
+      + `${previousRange(e)} were ${how}, not measured.`)
+  return clause(e.currentFilledDays.filled, e.previousFilledDays.filled, 'filled from an intraday average')
+    + clause(e.currentFormulaDays.formula, e.previousFormulaDays.formula, 'estimated from age and resting heart rate')
 }
 
 /** The two figures, in the words that are true of what they are. */
@@ -125,6 +131,10 @@ type Link = (e: Evidence) => string | null
 const LINKS: Record<ComparisonLink, Link> = {
   thinDays: (e) => {
     if (e.reason === 'few-readings') {
+      if (e.since !== null) {
+        return `Not enough data to compare ${periods(e)}: after a long gap the line starts again on ${e.since}, with too few `
+          + `readings since. ${NOT_NO_CHANGE}`
+      }
       return `Not enough data to compare ${periods(e)}: too few readings, ${e.currentDays} and ${e.previousDays}. ${NOT_NO_CHANGE}`
     }
     if (e.reason !== 'thin-days') return null
@@ -141,16 +151,16 @@ const LINKS: Record<ComparisonLink, Link> = {
   spreadUnknown: (e) => {
     if (e.outcome !== 'unclear' || e.size !== null || e.basis !== 'daily-mean') return null
     return `${lead(e)}: a difference of ${figures(e).difference}. The days in the two periods say too little about how this figure `
-      + `normally varies to weigh that, so whether it is a change is not judged; it is not a finding of no change.${filledClause(e)}`
+      + `normally varies to weigh that, so whether it is a change is not judged; it is not a finding of no change.${notMeasured(e)}`
   },
   withinSpread: (e) => {
     const { difference } = figures(e)
     if (e.outcome === 'same') {
-      return `${lead(e)}: a difference of ${difference}, which does not stand out. That is not proof that nothing changed.${filledClause(e)}`
+      return `${lead(e)}: a difference of ${difference}, which does not stand out. That is not proof that nothing changed.${notMeasured(e)}`
     }
     if (e.outcome !== 'unclear') return null
     return `${lead(e)}: a difference of ${difference}. That has not been shown to be more than ordinary swings, so it may be `
-      + `chance; it is not a finding of no change.${filledClause(e)}`
+      + `chance; it is not a finding of no change.${notMeasured(e)}`
   },
   moved: (e) => {
     const change = `${lead(e)}: ${e.delta! > 0 ? 'higher' : 'lower'} by ${figures(e).difference}`
@@ -161,7 +171,7 @@ const LINKS: Record<ComparisonLink, Link> = {
     const slow = e.basis === 'daily-mean'
       ? ' A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, may still show as a change.'
       : ''
-    return `${change}, ${weighed} ${betterWay(e)}${slow}${filledClause(e)}`
+    return `${change}, ${weighed} ${betterWay(e)}${slow}${notMeasured(e)}`
   },
 }
 
@@ -171,11 +181,15 @@ export function walkComparison(q: PersonQuery, args: ComparisonArgs): {
   const { metric, agg, source } = args
   const insight = q.comparePeriods(args)
   const { currentRange: { from, to }, previousRange } = insight
-  // Filled days counted over the same two windows compare_periods itself reopens.
-  const filledOf = (range: { from: string, to: string }) => {
-    const points = q.series({ metric, agg, from: range.from, to: range.to, source }).points
-    return { filled: points.filter((p) => p.filled).length, of: points.length }
+  // Counted over the same two windows compare_periods itself reopens.
+  const countsOf = (range: { from: string, to: string }) => {
+    const { points } = q.series({ metric, agg, from: range.from, to: range.to, source })
+    return {
+      filled: { filled: points.filter((p) => p.filled).length, of: points.length },
+      formula: { formula: points.filter((p) => p.basis === ZONE_FORMULA_BASIS).length, of: points.length },
+    }
   }
+  const [now, before] = [countsOf({ from, to }), countsOf(previousRange)]
   const baseline = insight.suppressed ? null : q.baseline({ metric, agg, on: from, source })
   const evidence: Evidence = {
     metric, agg, source: source ?? null, from, to, previousFrom: previousRange.from, previousTo: previousRange.to,
@@ -183,7 +197,8 @@ export function walkComparison(q: PersonQuery, args: ComparisonArgs): {
     basis: insight.basis, outcome: insight.outcome, size: insight.size, since: insight.since, periodDays: insight.periodDays,
     currentDays: insight.currentDays, previousDays: insight.previousDays,
     currentCoverage: insight.currentCoverage, previousCoverage: insight.previousCoverage, reason: insight.reason,
-    currentFilledDays: filledOf({ from, to }), previousFilledDays: filledOf(previousRange),
+    currentFilledDays: now.filled, previousFilledDays: before.filled,
+    currentFormulaDays: now.formula, previousFormulaDays: before.formula,
     spread: baseline === null ? null : { spread: baseline.spread, n: baseline.n, thin: baseline.thin },
   }
 

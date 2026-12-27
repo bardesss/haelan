@@ -73,9 +73,11 @@ describe('every tool over POST /mcp, bound by a token, proved against a second p
     })
   }
 
-  for (const [name, args] of EXTRA_INPUTS) {
+  for (const [name, args, answer] of EXTRA_INPUTS) {
     it(`${name} never answers with another person's data, asked ${JSON.stringify(args)}`, async () => {
       await expectNothingOfBart(name, args)
+      const { result } = (await call(name, args)).json() as { result: { structuredContent: unknown } }
+      expect(result.structuredContent).toMatchObject(answer)
     })
   }
 
@@ -84,10 +86,8 @@ describe('every tool over POST /mcp, bound by a token, proved against a second p
   // could be green and worthless.
   it("answers with alice's own data, so the absence of bart's means something", async () => {
     const missing: string[] = []
-    const asked = [...Object.keys(ALICE_FINGERPRINTS).map((name) => [name, TOOL_INPUTS[name]!] as const), ...EXTRA_INPUTS]
-    for (const [name, args] of asked) {
-      const fingerprint = ALICE_FINGERPRINTS[name]!
-      const response = await call(name, args)
+    for (const [name, fingerprint] of Object.entries(ALICE_FINGERPRINTS)) {
+      const response = await call(name, TOOL_INPUTS[name]!)
       // A plain substring check here would be the mirror image of the bug BART_NUMBER_FINGERPRINTS
       // fixes: this is an assertion that a number IS present, so a coincidental match inside a
       // generated hex id (a note or event's randomUUID) would make '1200' or '58' pass even if

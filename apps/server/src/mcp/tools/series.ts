@@ -282,15 +282,15 @@ export const comparePeriods = defineTool({
   name: 'compare_periods',
   title: 'Compare two periods',
   description:
-    'Whether a metric differs from an earlier period: the one right before it, the same dates a '
-    + 'year earlier (`against: year_earlier`), or your own (`againstFrom`, `againstTo`). `outcome`: '
-    + '`improved`, `worsened` or `changed` (neither way is better) is beyond ordinary swings, or for '
-    + 'VO2 max a point or more; `same` does not stand out; `unclear` may be real or chance; '
-    + '`not_enough` lacks data. The last three are never "no change". A slow swing over weeks, as '
-    + 'resting heart rate, HRV and skin temperature can have, may still show as a change. Without '
-    + '`today`, a day still running counts in full. `current` and `previous` are means, or by `basis` '
-    + 'the smoothed line (weight, body composition) or last reading (VO2 max). Report `delta` with '
-    + 'the days and coverage of both; an association, never a cause.'
+    'A metric against an earlier period: the one before, a year earlier (`against: year_earlier`) or '
+    + 'your own (`againstFrom`, `againstTo`). `outcome`: `improved`, `worsened` or `changed` (neither '
+    + 'is better) is beyond ordinary swings (VO2 max: a point or more); `same` does not stand out; '
+    + '`unclear` may be real or chance; `not_enough` lacks data. The last three are never "no '
+    + 'change". A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, '
+    + 'may still show as a change. Without `today`, a running day counts in full. `current` and '
+    + '`previous` are means, the smoothed line (weight, body composition; `previous` is on `since` if '
+    + 'set) or last reading (VO2 max). `size` is `delta` in day-to-day spreads. `periodDays` is the '
+    + 'asked period\'s. Report `delta` with the days and coverage of both; association, never a cause.'
     + BLENDED_DAYS_SENTENCE,
   notes:
     'A period of whole calendar months is set against as many months before it, any other against as '
@@ -308,7 +308,7 @@ export const comparePeriods = defineTool({
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     source: DAILY_SOURCE,
     ...AGAINST_ARGS,
-    today: LOCAL_DATE.optional(),
+    today: LOCAL_DATE.optional().describe('Today in the person\'s own zone.'),
   },
   outputSchema: {
     current: z.number().nullable(),
