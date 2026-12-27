@@ -248,6 +248,31 @@ describe('GET /insights', () => {
     expect(response.json().suppressed).toBe(false)
   })
 
+  it('says what the difference means, with its size to one decimal', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    // 80 a day with little between the weeks, over the 26 weeks up to 14 August, and 100 in the last one.
+    for (const [month, days] of [[2, 28], [3, 31], [4, 30], [5, 31], [6, 30], [7, 31], [8, 14]] as const) {
+      for (let day = 1; day <= days; day += 1) {
+        const localDate = `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+        seedDaily(harness, { localDate, value: (localDate >= '2026-08-08' ? 100 : 80) + (day % 7) - 3, coverage: 0.9 })
+      }
+    }
+    const response = await get(harness, token, '/insights?metric=steps&agg=sum&from=2026-08-08&to=2026-08-14')
+    // 20 over the spread of -3 to 3, which is sqrt(56 / 12).
+    expect(response.json()).toMatchObject({ outcome: 'improved', size: 9.3, basis: 'daily-mean', since: null, delta: 20, suppressed: false, reason: null })
+  })
+
+  it('answers for weight on its trend line', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    for (let day = 1; day <= 14; day += 1) {
+      seedDaily(harness, { localDate: `2026-08-${String(day).padStart(2, '0')}`, metric: 'weight', agg: 'last', value: 80_000 - 300 * day })
+    }
+    const response = await get(harness, token, '/insights?metric=weight&agg=last&from=2026-08-08&to=2026-08-14')
+    const body = response.json()
+    expect(body).toMatchObject({ outcome: 'changed', size: null, basis: 'trend-line', suppressed: false, currentDays: 7 })
+    expect(body.delta).toBeCloseTo(body.current - body.previous, 5)
+  })
+
   it('answers 400 for a reversed range', async () => {
     harness = await withServer(); const token = await harness.signIn()
     const response = await get(harness, token, '/insights?metric=steps&agg=sum&from=2026-08-14&to=2026-08-08')
@@ -279,6 +304,17 @@ describe('GET /insights', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json().currentFilledDays).toEqual({ filled: 0, of: 7 })
     expect(response.json().previousFilledDays).toEqual({ filled: 7, of: 7 })
+  })
+
+  it('counts the same days in every figure, without a barely observed one', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    for (let day = 1; day <= 14; day += 1) {
+      seedDaily(harness, { localDate: `2026-08-${String(day).padStart(2, '0')}`, value: 1000, coverage: day === 9 ? 0.1 : 0.9 })
+    }
+    const response = await get(harness, token, '/insights?metric=steps&agg=sum&from=2026-08-08&to=2026-08-14')
+    expect(response.json()).toMatchObject({
+      currentDays: 6, currentFilledDays: { filled: 0, of: 6 }, previousDays: 7, previousFilledDays: { filled: 0, of: 7 },
+    })
   })
 
   // Refused at the route, before any date arithmetic: a malformed date could otherwise reach

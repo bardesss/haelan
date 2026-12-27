@@ -8,6 +8,9 @@ import { daysIn, type DateSpan } from './periodBounds.ts'
  */
 export const BODY_LINE = { smoothingDays: 10, gapDays: 30, swingDays: 90, minSurprises: 8, factor: 1.65 } as const
 
+/** The unit a change is printed in: 0.1 kg and 0.1 point. */
+export const BODY_STEP = { grams: 100, percent: 0.1 } as const
+
 export interface LinePoint { localDate: string, reading: number, line: number, restart: boolean }
 
 interface BodyPoint extends LinePoint {
@@ -86,14 +89,28 @@ export function lineAt(line: BodyLine, date: string): number | null {
   return before.line + share * (after.line - before.line)
 }
 
-/** The largest change the swings alone would produce between these two points of the line. */
-function limitOf(start: BodyPoint, end: BodyPoint, surprises: number[]): number {
+/** The largest change the swings alone would produce between these two points; `joined` when one unbroken stretch holds both. */
+function limitOf(start: BodyPoint, end: BodyPoint, surprises: number[], joined: boolean): number {
   const swing = Math.sqrt(surprises.reduce((sum, s) => sum + s * s, 0) / surprises.length)
-  // The sum of (end weight - start weight) squared. Both points lie on one unbroken stretch, so every
-  // weight in the start is `kept` times as large in the end, and the end's other weights are new.
-  const kept = Math.exp(-daysBetween(start.localDate, end.localDate) / BODY_LINE.smoothingDays)
+  // The sum of (end weight - start weight) squared. On one unbroken stretch every weight in the start is
+  // `kept` times as large in the end, and the end's other weights are new. After a restart all of them are.
+  const kept = joined ? Math.exp(-daysBetween(start.localDate, end.localDate) / BODY_LINE.smoothingDays) : 0
   const squares = end.squares + start.squares * (1 - 2 * kept)
   return BODY_LINE.factor * swing * Math.sqrt(Math.max(0, squares))
+}
+
+/** The change from one point of the line to a later one, and whether it is more than the swings up to then explain. */
+function changeFrom(line: BodyLine, start: BodyPoint, end: BodyPoint, step: number): Pick<BodyChange, 'change' | 'direction' | 'reason'> {
+  const change = end.line - start.line
+  const windowFrom = shiftLocalDate(end.localDate, -BODY_LINE.swingDays)
+  const surprises = line.points
+    .filter(p => p.localDate > windowFrom && p.localDate <= end.localDate)
+    .flatMap(p => (p.surprise === null ? [] : [p.surprise]))
+  if (surprises.length < BODY_LINE.minSurprises) return { change, direction: null, reason: 'few-surprises' }
+
+  const joined = !line.points.some(p => p.restart && p.localDate > start.localDate && p.localDate <= end.localDate)
+  const steady = Math.abs(change) <= limitOf(start, end, surprises, joined) || Math.round(change / step) === 0
+  return { change, direction: steady ? 'steady' : change < 0 ? 'down' : 'up', reason: null }
 }
 
 /** `step` is the unit the change is printed in: one that prints as zero is steady. Null without a reading in `span`. */
@@ -117,15 +134,18 @@ export function changeOver(line: BodyLine, span: DateSpan, step: number): BodyCh
     direction: null,
     reason: 'few-readings',
   }
-  if (covered.length < 2) return result
-  const change = end.line - start.line
+  return covered.length < 2 ? result : { ...result, ...changeFrom(line, start, end, step) }
+}
 
-  const windowFrom = shiftLocalDate(end.localDate, -BODY_LINE.swingDays)
-  const surprises = line.points
-    .filter(p => p.localDate > windowFrom && p.localDate <= end.localDate)
-    .flatMap(p => (p.surprise === null ? [] : [p.surprise]))
-  if (surprises.length < BODY_LINE.minSurprises) return { ...result, change, reason: 'few-surprises' }
-
-  const steady = Math.abs(change) <= limitOf(start, end, surprises) || Math.round(change / step) === 0
-  return { ...result, change, direction: steady ? 'steady' : change < 0 ? 'down' : 'up', reason: null }
+/**
+ * The change from the last reading up to `startDate` to the last one up to `endDate`, for two periods
+ * that do not adjoin. A restart in between does not shorten it, so `since` is never set. Null when
+ * nothing was read up to the start, or nothing after it. Whether the later period has readings enough
+ * is the caller's to ask: these two dates do not say where it begins.
+ */
+export function changeBetween(line: BodyLine, startDate: string, endDate: string, step: number): BodyChange | null {
+  const start = line.points[indexAt(line, startDate)]
+  const end = line.points[indexAt(line, endDate)]
+  if (!start || !end || end.localDate <= start.localDate) return null
+  return { value: end.line, lastDate: end.localDate, since: null, ...changeFrom(line, start, end, step) }
 }

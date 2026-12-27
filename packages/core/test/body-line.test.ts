@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
-import { bodyLineOf, changeOver, lineAt } from '../src/query/bodyLine.ts'
+import { bodyLineOf, changeBetween, changeOver, lineAt } from '../src/query/bodyLine.ts'
 
 const STEP = 100
 const JUNE = { from: '2026-06-01', to: '2026-06-30' }
@@ -206,5 +206,84 @@ describe('changeOver', () => {
   it('answers null for a span without a reading', () => {
     expect(changeOver(bodyLineOf(new Map([['2026-05-25', 80_000]])), JUNE, STEP)).toBeNull()
     expect(changeOver(bodyLineOf(new Map()), JUNE, STEP)).toBeNull()
+  })
+})
+
+describe('changeBetween', () => {
+  const LAST_OF_MAY = '2026-05-31'
+
+  it('agrees with changeOver on adjoining periods without a gap', () => {
+    const directions = new Set<string | null>()
+    for (let seed = 1; seed <= 60; seed++) {
+      const normal = normals(seed)
+      // From too few surprises to plenty, and from no change to a clear one.
+      const rhythm = 1 + seed % 9
+      const values = on('2026-05-01', every(rhythm, Math.ceil(61 / rhythm)), offset => 80_000 + (seed % 4) * 20 * offset + 300 * normal())
+      const line = bodyLineOf(values)
+      const over = changeOver(line, JUNE, STEP)!
+      expect(over.since).toBeNull()
+      expect(changeBetween(line, LAST_OF_MAY, JUNE.to, STEP), `seed ${seed}`).toEqual(over)
+      directions.add(over.direction)
+    }
+    expect(directions).toEqual(new Set(['up', 'down', 'steady', null]))
+  })
+
+  it('keeps nothing of the start in the end across a gap of over 30 days', () => {
+    const early = on('2026-04-01', every(1, 20), (_, i) => 80_000 + (i % 2 === 0 ? 300 : -300))
+    // One reading after the gap is the whole line, so its squared weights are 1.
+    const at = (grams: number) => changeBetween(
+      bodyLineOf(new Map([...early, ['2026-05-21', grams]])), '2026-04-30', JUNE.to, STEP)!
+    const start = bodyLineOf(early).points.at(-1)!
+    const swing = Math.sqrt(bodyLineOf(early).points.flatMap(p => p.surprise ?? []).reduce((sum, s) => sum + s * s, 0) / 19)
+    const limit = 1.65 * swing * Math.sqrt(1 + start.squares)
+    expect(at(start.line + limit - 1).direction).toBe('steady')
+    expect(at(start.line + limit + 1)).toMatchObject({ direction: 'up', reason: null, since: null, lastDate: '2026-05-21' })
+    expect(at(start.line - limit - 1).direction).toBe('down')
+  })
+
+  describe('with one more reading five days on', () => {
+    const early = on('2026-04-01', every(1, 20), (_, i) => 80_000 + (i % 2 === 0 ? 300 : -300))
+    const { points } = bodyLineOf(early)
+    // That reading keeps exp(-5 / 10) of the start and takes the rest itself.
+    const kept = Math.exp(-0.5)
+    /** Its value for a given change of the line. */
+    const reading = (from: number, change: number) => from + change / (1 - kept)
+    /** The largest change that is still steady, from a start whose squared weights add to `startSquares`. */
+    const limitFrom = (startSquares: number): number => {
+      const squares = startSquares * (1 - kept) ** 2 + (1 - kept) ** 2
+      // That reading is a surprise too, so the limit grows with the change c it brings:
+      // c^2 = k * (sum + c^2 / own), solved for c.
+      const sum = points.flatMap(p => p.surprise ?? []).reduce((total, s) => total + s * s, 0)
+      const own = (1 - kept) ** 2 * (1 + startSquares)
+      const k = 1.65 ** 2 * squares / 20
+      return Math.sqrt(k * sum / (1 - k / own))
+    }
+
+    it('keeps a share of the start in the end on an unbroken line', () => {
+      const start = points.at(-1)!
+      const limit = limitFrom(start.squares)
+      const at = (change: number) => changeBetween(
+        bodyLineOf(new Map([...early, ['2026-04-25', reading(start.line, change)]])), '2026-04-20', JUNE.to, STEP)!
+      expect(limit).toBeGreaterThan(STEP)
+      expect(at(limit - 1).direction).toBe('steady')
+      expect(at(limit + 1).direction).toBe('up')
+      expect(at(limit + 1).change).toBeCloseTo(limit + 1)
+    })
+
+    it('does so too where the start is itself the first reading after a gap', () => {
+      const limit = limitFrom(1)
+      const at = (change: number) => changeOver(
+        bodyLineOf(new Map([...early, ['2026-06-01', 81_000], ['2026-06-06', reading(81_000, change)]])), JUNE, STEP)!
+      expect(limit).toBeGreaterThan(STEP)
+      expect(at(limit - 1)).toMatchObject({ direction: 'steady', since: '2026-06-01' })
+      expect(at(limit + 1)).toMatchObject({ direction: 'up', since: '2026-06-01' })
+    })
+  })
+
+  it('answers null without a reading up to the start, or none after it', () => {
+    const line = bodyLineOf(on('2026-05-10', every(1, 10), () => 80_000))
+    expect(changeBetween(line, '2026-05-09', JUNE.to, STEP)).toBeNull()
+    expect(changeBetween(line, LAST_OF_MAY, JUNE.to, STEP)).toBeNull()
+    expect(changeBetween(bodyLineOf(new Map()), LAST_OF_MAY, JUNE.to, STEP)).toBeNull()
   })
 })

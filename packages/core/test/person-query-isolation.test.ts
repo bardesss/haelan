@@ -54,6 +54,28 @@ describe('PersonQuery isolation', () => {
     expect(insight.currentDays).toBe(7)
   })
 
+  it('never reads another person through a chosen period or a year earlier', () => {
+    // Only alice has these days, so anything bart is told about them came from her.
+    const alone = (month: string, days: number) => {
+      for (let day = 1; day <= days; day += 1) {
+        test.db.insert(daily).values({
+          personId: 'alice', localDate: `${month}-${String(day).padStart(2, '0')}`, metric: 'steps', agg: 'sum', source: 'merged',
+          value: 1000, coverage: 0.9, sourceMix: null, derivationVersion: DERIVATION_VERSION,
+        }).run()
+      }
+    }
+    alone('2025-08', 28)
+    alone('2026-05', 7)
+    const week = { metric: 'steps', agg: 'sum', from: '2026-08-15', to: '2026-08-21' }
+    for (const against of [{ kind: 'year_earlier' }, { kind: 'chosen', from: '2026-05-01', to: '2026-05-07' }] as const) {
+      expect(bart.comparePeriods({ ...week, against })).toMatchObject({ currentDays: 7, previousDays: 0, previousCoverage: null, suppressed: true })
+      expect(bart.compare({ ...week, against })).toMatchObject({ days: [7, 0], now: null, before: null, delta: null })
+      expect(alice.comparePeriods({ ...week, against })).toMatchObject({ previousDays: 7, previous: 1000, suppressed: false })
+    }
+    const chosen = { kind: 'chosen', from: '2026-08-01', to: '2026-08-07' } as const
+    expect(bart.compare({ ...week, against: chosen })).toMatchObject({ now: 9000, before: 9000 })
+  })
+
   it('gives two people different answers to the identical question', () => {
     const question = { metric: 'steps', agg: 'sum', from: '2026-08-01', to: '2026-08-07' } as const
     expect(alice.series(question).points.map((p) => p.value))

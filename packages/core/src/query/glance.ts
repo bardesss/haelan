@@ -169,7 +169,7 @@ export function contextFor(
 }
 
 /** The sources a merged row names in its mix, or the row's own source when it is a device row. */
-function sourcesOf(point: DailyPoint): string[] {
+export function sourcesOf(point: DailyPoint): string[] {
   if (point.sourceMix === null) return point.source === 'merged' || point.source === 'provider' ? [] : [point.source]
   try {
     const parsed: unknown = JSON.parse(point.sourceMix)

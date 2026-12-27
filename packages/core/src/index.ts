@@ -233,9 +233,10 @@ export {
   continuedElsewhere, routineMetrics, ROUTINE_WINDOW_DAYS,
 } from './api/sourceCadence.ts'
 export type { SourceCadence, SourceStatus, SourceReport } from './api/sourceCadence.ts'
-export { comparePeriods, INSIGHT_MIN_DAY_FRACTION, INSIGHT_MIN_COVERAGE } from './query/insights.ts'
-export type { Insight, PeriodPoint, SuppressionReason, DateRange } from './query/insights.ts'
-export { coverageIsMeaningful } from './query/coverageSignal.ts'
+export { INSIGHT_MIN_DAY_FRACTION } from './query/insights.ts'
+export type { Insight, SuppressionReason, DateRange } from './query/insights.ts'
+export type { Against } from './query/periodCompare.ts'
+export { dayCounts } from './query/periodRead.ts'
 
 // M9c task 2. The time rule for when a quick-logged event starts, and one day's log: the presets,
 // mood, per-kind counts and note a panel needs to render it.

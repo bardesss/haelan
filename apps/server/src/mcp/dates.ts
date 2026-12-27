@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ConfigError, requireDate, spanBeyondLimit } from '@haelan/core'
+import { ConfigError, MAX_RANGE_DAYS, rangeSpanDays, requireBoundedSpan, requireDate, spanBeyondLimit } from '@haelan/core'
+import type { Against } from '@haelan/core'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -51,4 +52,35 @@ export function requireToolRange(from: string, to: string): void {
   throw new ConfigError(result.error.issues
     .map((issue) => (issue.path.length === 0 ? issue.message : `${issue.path.join('.')} ${issue.message}`))
     .join('; '))
+}
+
+/** The period to compare with, for each tool that sets one period against an earlier one. */
+export const AGAINST_ARGS = {
+  against: z.enum(['before', 'year_earlier']).optional().describe('Default `before`.'),
+  againstFrom: LOCAL_DATE.optional().describe('With `againstTo`, instead of `against`.'),
+  againstTo: LOCAL_DATE.optional(),
+}
+
+/**
+ * How far back a chosen period may start, in days up to the end of the asked one. It is as far as
+ * `before` can reach with the longest range: the comparison walks every day in between.
+ */
+const MAX_COMPARE_DAYS = 2 * MAX_RANGE_DAYS
+
+/** Which earlier period AGAINST_ARGS ask for. Core refuses one that overlaps the asked period. */
+export function againstOf(args: {
+  to: string, against?: 'before' | 'year_earlier', againstFrom?: string, againstTo?: string
+}): Against {
+  const { to, against, againstFrom, againstTo } = args
+  if (againstFrom === undefined && againstTo === undefined) return { kind: against ?? 'before' }
+  if (against !== undefined) throw new ConfigError('give against, or a period of your own, not both')
+  if (againstFrom === undefined || againstTo === undefined) throw new ConfigError('againstFrom and againstTo go together')
+  requireDate('againstFrom', againstFrom)
+  requireDate('againstTo', againstTo)
+  if (againstFrom > againstTo) throw new ConfigError(`againstFrom '${againstFrom}' is after againstTo '${againstTo}'`)
+  requireBoundedSpan(againstFrom, againstTo, 'the period to compare with')
+  if (rangeSpanDays(againstFrom, to) > MAX_COMPARE_DAYS) {
+    throw new ConfigError(`the period to compare with may start at most ${MAX_COMPARE_DAYS} days before to '${to}', got againstFrom '${againstFrom}'`)
+  }
+  return { kind: 'chosen', from: againstFrom, to: againstTo }
 }

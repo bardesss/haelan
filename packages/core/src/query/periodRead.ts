@@ -52,11 +52,15 @@ export function bandsOver(values: ReadonlyMap<string, number>, bounds: DateSpan,
   return end < bounds.from ? new Map() : baselinesOver(values, datesIn({ from: bounds.from, to: end }))
 }
 
-/** The days of a series a figure may rest on, by the coverage rule `baselines` applies: a barely observed day is an undercount, not a reading. */
+/** Whether a day may count towards a figure, by the coverage rule `baselines` applies: a barely observed day is an undercount, not a reading. */
+export function dayCounts(metric: string): (point: DailyPoint) => boolean {
+  const judgeCoverage = coverageIsMeaningful(metric)
+  return (p) => !(judgeCoverage && p.coverage !== null && p.coverage < INSIGHT_MIN_COVERAGE)
+}
+
+/** The days of a series a figure may rest on. */
 export function readPoints(q: PersonQuery, o: { metric: string, agg: string, span: DateSpan, source?: string }): DailyPoint[] {
-  const { points } = q.series({ metric: o.metric, agg: o.agg, ...o.span, source: o.source })
-  const judgeCoverage = coverageIsMeaningful(o.metric)
-  return points.filter((p) => !(judgeCoverage && p.coverage !== null && p.coverage < INSIGHT_MIN_COVERAGE))
+  return q.series({ metric: o.metric, agg: o.agg, ...o.span, source: o.source }).points.filter(dayCounts(o.metric))
 }
 
 export function readPeriodSeries(

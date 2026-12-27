@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { LOCAL_DATE, requireToolRange } from '../dates.ts'
+import { AGAINST_ARGS, againstOf, LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { metricSpec } from '@haelan/core/metrics'
 import type { MetricSpec } from '@haelan/core/metrics'
 import {
-  BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, daysBehindTrend, INSIGHT_MIN_COVERAGE, ZONE_FORMULA_BASIS,
+  BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, ZONE_FORMULA_BASIS,
 } from '@haelan/core'
 import type { DailyPoint } from '@haelan/core'
 import type { Tool } from '../contract.ts'
@@ -86,22 +86,6 @@ const BLENDED_DAYS_SENTENCE =
 
 function formulaCountOf(points: readonly DailyPoint[]): { formula: number, of: number } {
   return { formula: points.filter((point) => point.basis === ZONE_FORMULA_BASIS).length, of: points.length }
-}
-
-/**
- * `points` narrowed to the ones `PersonQuery.baseline()` actually averages, by the identical
- * filter it applies itself (packages/core/src/query/personQuery.ts).
- *
- * Needed because a coverage judged metric (steps, heart rate, ...) drops a barely observed day
- * before averaging, so counting filled over the raw fetch overstates `of` against `baseline.n` -
- * a real defect the scoped re-review caught (seeded steps gave `n: 4` but `of: 6`). Mirroring the
- * filter here, through the same exported `coverageIsMeaningful`/`INSIGHT_MIN_COVERAGE` baseline()
- * itself uses rather than a second invented threshold, keeps `filledDays.of` equal to `n` instead
- * of merely close to it.
- */
-function baselineContributingPoints(points: readonly DailyPoint[], metric: string): readonly DailyPoint[] {
-  const judgeCoverage = coverageIsMeaningful(metric)
-  return points.filter((point) => !(judgeCoverage && point.coverage !== null && point.coverage < INSIGHT_MIN_COVERAGE))
 }
 
 export const querySeries = defineTool({
@@ -257,7 +241,7 @@ export const getBaselines = defineTool({
   run: (q, args) => {
     // baseline() answers center, spread and n, none of which carries `filled`, so its own window
     // (the same rule baselineWindow names, which baseline() calls too) is reopened here through a
-    // fresh series() call, then narrowed through baselineContributingPoints to the same days
+    // fresh series() call, then narrowed through dayCounts to the same days
     // baseline() itself averaged, so filledDays.of equals baseline.n exactly rather than
     // overcounting a day a coverage gate excluded.
     // baseline() runs first so its windowDays validation refuses before baselineWindow sees the value.
@@ -267,7 +251,7 @@ export const getBaselines = defineTool({
     const windowDays = args.windowDays ?? BASELINE_WINDOW_DAYS
     const { from, to } = baselineWindow(args.on, windowDays)
     const { points } = q.series({ metric: args.metric, agg: args.agg, from, to, source: args.source })
-    const contributing = baselineContributingPoints(points, args.metric)
+    const contributing = points.filter(dayCounts(args.metric))
     return {
       baseline,
       filledDays: filledCountOf(contributing),
@@ -276,28 +260,54 @@ export const getBaselines = defineTool({
   },
 })
 
-const DATE_RANGE = z.object({ from: z.string(), to: z.string() }).nullable()
+const DATE_RANGE = z.object({ from: z.string(), to: z.string() })
 
 export const comparePeriods = defineTool({
   name: 'compare_periods',
   title: 'Compare two periods',
   description:
-    'A date range\'s mean against the equal-length period just before it. Answers nulls and '
-    + '`suppressed: true` with a `reason` when either period has too few days or too little '
-    + 'coverage: read that as "not enough data", never as "no change". Report a finding with `delta` '
-    + 'and both coverage fields, and as association, never a cause.'
+    'A metric against an earlier period: the one before, a year earlier (`against: year_earlier`) or '
+    + 'yours (`againstFrom`, `againstTo`). `outcome`: `improved`, `worsened` or `changed` (neither '
+    + 'is better) is beyond ordinary swings (VO2 max: a point or more); `same` does not stand out; '
+    + '`unclear` may be real or chance; `not_enough` lacks data. The last three are never "no '
+    + 'change". A slow swing over weeks, as resting heart rate, HRV and skin temperature can have, '
+    + 'may still show as a change. Without `today`, a day not over yet counts in full. `current` and '
+    + '`previous` are means, the smoothed line (weight, body composition; `previous` is on `since` if '
+    + 'set) or last reading (VO2 max). `size` is `delta` in day-to-day spreads. `periodDays` is the '
+    + 'asked period\'s. Report `delta` with the days and coverage of both; association, never a cause.'
     + BLENDED_DAYS_SENTENCE,
+  notes:
+    'A period of whole calendar months is set against as many months before it, any other against as '
+    + 'many days; when `today` itself is left out, the asked period is one day the shorter. A daily '
+    + 'figure counts as changed when the two means differ by at least 0.3 of the person\'s own '
+    + 'day-to-day spread and by more than its weeks ordinarily swing. `unclear` is a difference of '
+    + 'that size not shown to be more than those swings, or one with too few weeks to know them. '
+    + 'Weight, body fat and what else a scale adds are compared on the Weight page\'s line, by its '
+    + 'rule; VO2 max on the last reading of each period, from one point on. Days after `today` are '
+    + 'left out, and so is `today` itself for a figure that adds up over the day, as steps and '
+    + 'workouts do; `currentRange` and `previousRange` are what was compared.',
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     source: DAILY_SOURCE,
+    ...AGAINST_ARGS,
+    today: LOCAL_DATE.optional().describe('Today in the person\'s own zone.'),
   },
   outputSchema: {
     current: z.number().nullable(),
     previous: z.number().nullable(),
     delta: z.number().nullable(),
+    basis: z.enum(['daily-mean', 'trend-line', 'latest-reading']).describe(
+      'What `current` and `previous` are: a mean of days, the smoothed line at each period\'s end, or its last reading.',
+    ),
+    outcome: z.enum(['improved', 'worsened', 'changed', 'unclear', 'same', 'not_enough']).describe(
+      '`changed`: neither way is better. `unclear`: too large to call the same, and it may be ordinary swings. '
+      + '`same`: does not stand out. None of `unclear`, `same` and `not_enough` is a finding of no change.',
+    ),
+    size: z.number().nullable().describe('The difference in the person\'s own day-to-day spreads. Null without a spread, and for a line or a reading.'),
+    since: z.string().nullable().describe('Where the change of a trend line starts, when a long gap made it start again.'),
     currentDays: z.number(),
     previousDays: z.number(),
     periodDays: z.number(),
@@ -314,26 +324,10 @@ export const comparePeriods = defineTool({
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
-    const insight = q.comparePeriods({
+    return q.comparePeriods({
       metric: args.metric, agg: args.agg, from: args.from, to: args.to, source: args.source,
+      today: args.today, against: againstOf(args),
     })
-    // comparePeriods() always fills currentRange/previousRange in from the arithmetic it already
-    // did, even when suppressed, so both windows are reopened straight off the response rather
-    // than redoing "the period before this one" math a second time - the same reasoning
-    // apps/server/src/routes/v1/series.ts's /insights route already applies.
-    const currentWindow = q.series({
-      metric: args.metric, agg: args.agg, from: insight.currentRange!.from, to: insight.currentRange!.to, source: args.source,
-    })
-    const previousWindow = q.series({
-      metric: args.metric, agg: args.agg, from: insight.previousRange!.from, to: insight.previousRange!.to, source: args.source,
-    })
-    return {
-      ...insight,
-      currentFilledDays: filledCountOf(currentWindow.points),
-      previousFilledDays: filledCountOf(previousWindow.points),
-      currentFormulaDays: formulaCountOf(currentWindow.points),
-      previousFormulaDays: formulaCountOf(previousWindow.points),
-    }
   },
 })
 

@@ -1102,7 +1102,9 @@ export function seedArchive(input: SeedArchiveInput): SeedArchiveResult {
     // baseline: resting heart rate is by definition close to a night's lowest sustained reading,
     // so the two have to be computed from the same number rather than two independent draws that
     // could land anywhere relative to each other.
-    restingHrBpm += restingHrTrendPerDay + range(rand, -0.6, 0.6)
+    // Unbounded, the walk and its trend reached 0 over a long enough span. 45 is a fit adult's low and
+    // the lowest the public demo (371 days) already draws, so it does not move; 75 is an ordinary high.
+    restingHrBpm = Math.min(75, Math.max(45, restingHrBpm + restingHrTrendPerDay + range(rand, -0.6, 0.6)))
 
     // Kept as its own array rather than folded straight into stepsPoints below, because distance
     // and active energy both read it back a few lines down - distance tracks the step curve

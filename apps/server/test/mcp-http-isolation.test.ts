@@ -3,7 +3,7 @@ import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 import {
-  ALICE_FINGERPRINTS, BART_TEXT_FINGERPRINTS, BART_NUMBER_FINGERPRINTS, TOOL_INPUTS,
+  ALICE_FINGERPRINTS, BART_TEXT_FINGERPRINTS, BART_NUMBER_FINGERPRINTS, EXTRA_INPUTS, TOOL_INPUTS,
   seedToolData, numberLeak,
 } from './mcp-fixtures.ts'
 
@@ -39,6 +39,25 @@ const call = (name: string, args: Record<string, unknown>) => h.app.inject({
   payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
 })
 
+async function expectNothingOfBart(name: string, args: Record<string, unknown>): Promise<void> {
+  const response = await call(name, args)
+  expect(response.statusCode).toBe(200)
+  // The whole response body, not the structured content alone: the summary sentence and the
+  // serialised JSON block travel in it too, and a leak into either is a leak.
+  //
+  // The body also carries note and event ids minted by randomUUID, so a plain substring
+  // check on a bare number has exactly the latent flake mcp-fixtures.ts's doc comment on
+  // BART_NUMBER_FINGERPRINTS describes for the in-process suite: a UUID is hex, and '176'
+  // lands inside one about once in every 215 ids. This suite calls CATALOGUE just as many
+  // times, so it has the same odds of rolling that coincidence - it just hadn't yet.
+  for (const fingerprint of BART_TEXT_FINGERPRINTS) {
+    expect(response.body).not.toContain(fingerprint)
+  }
+  for (const fingerprint of BART_NUMBER_FINGERPRINTS) {
+    expect(numberLeak(response.body, fingerprint)).toBeNull()
+  }
+}
+
 describe('every tool over POST /mcp, bound by a token, proved against a second person', () => {
   for (const tool of CATALOGUE) {
     it(`${tool.name} never answers with another person's data`, async () => {
@@ -50,22 +69,15 @@ describe('every tool over POST /mcp, bound by a token, proved against a second p
         )
       }
 
-      const response = await call(tool.name, args)
-      expect(response.statusCode).toBe(200)
-      // The whole response body, not the structured content alone: the summary sentence and the
-      // serialised JSON block travel in it too, and a leak into either is a leak.
-      //
-      // The body also carries note and event ids minted by randomUUID, so a plain substring
-      // check on a bare number has exactly the latent flake mcp-fixtures.ts's doc comment on
-      // BART_NUMBER_FINGERPRINTS describes for the in-process suite: a UUID is hex, and '176'
-      // lands inside one about once in every 215 ids. This suite calls CATALOGUE just as many
-      // times, so it has the same odds of rolling that coincidence - it just hadn't yet.
-      for (const fingerprint of BART_TEXT_FINGERPRINTS) {
-        expect(response.body).not.toContain(fingerprint)
-      }
-      for (const fingerprint of BART_NUMBER_FINGERPRINTS) {
-        expect(numberLeak(response.body, fingerprint)).toBeNull()
-      }
+      await expectNothingOfBart(tool.name, args)
+    })
+  }
+
+  for (const [name, args, answer] of EXTRA_INPUTS) {
+    it(`${name} never answers with another person's data, asked ${JSON.stringify(args)}`, async () => {
+      await expectNothingOfBart(name, args)
+      const { result } = (await call(name, args)).json() as { result: { structuredContent: unknown } }
+      expect(result.structuredContent).toMatchObject(answer)
     })
   }
 

@@ -3,7 +3,7 @@ import type { SessionRecordKind } from '../api/sessionRecords.ts'
 import type { ExerciseCategory } from '../api/exerciseCategory.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { baselineWindow } from './baseline.ts'
-import { bodyLineOf, changeOver } from './bodyLine.ts'
+import { BODY_STEP, bodyLineOf, changeOver } from './bodyLine.ts'
 import type { BodyDirection, BodyLine } from './bodyLine.ts'
 import { bodyReadingsOf } from './bodyReadings.ts'
 import type { PersonQuery } from './personQuery.ts'
@@ -38,9 +38,6 @@ export const WORTH_NOTING = {
 
 /** 34.1 - 33.6 is a hair off 0.5 in floating point. */
 const EPSILON = 1e-9
-
-/** The step a change in weight is printed in, in grams, as on the Weight page: less than that is steady. */
-const WEIGHT_STEP = 100
 
 const DAY_MS = 86_400_000
 
@@ -124,5 +121,5 @@ function turned(line: BodyLine, earlier: readonly string[], direction: BodyDirec
 }
 
 function directionOn(line: BodyLine, day: string): BodyDirection | null {
-  return changeOver(line, { from: shiftLocalDate(day, 1 - WORTH_NOTING.directionDays), to: day }, WEIGHT_STEP)?.direction ?? null
+  return changeOver(line, { from: shiftLocalDate(day, 1 - WORTH_NOTING.directionDays), to: day }, BODY_STEP.grams)?.direction ?? null
 }

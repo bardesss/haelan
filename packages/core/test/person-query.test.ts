@@ -1,3 +1,4 @@
+import { lte } from 'drizzle-orm'
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import { createTestDatabase, insertSample, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
@@ -5,7 +6,12 @@ import { PersonQuery } from '../src/query/personQuery.ts'
 import { ConfigError } from '../src/errors.ts'
 import { daily, sessions, sessionRoutes, sources } from '../src/db/schema/index.ts'
 import type { SessionKind } from '../src/db/schema/index.ts'
+import { METRICS } from '../src/derive/metrics.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
+import { datesIn } from '../src/query/periodBounds.ts'
+import { DeriveQueue } from '../src/store/deriveQueue.ts'
+import { OverrideStore } from '../src/store/overrides.ts'
+import { dayMetricTarget } from '../src/derive/targetKey.ts'
 
 let test: TestDatabase
 let query: PersonQuery
@@ -20,7 +26,7 @@ afterEach(() => test.cleanup())
 const insertDaily = (o: {
   localDate: string, value: number | null, metric?: string, agg?: string,
   source?: string, coverage?: number | null, personId?: string, updatedAtMs?: number | null,
-  basis?: string | null,
+  basis?: string | null, sourceMix?: string | null,
 }) => {
   test.db.insert(daily).values({
     personId: o.personId ?? 'p1',
@@ -30,7 +36,7 @@ const insertDaily = (o: {
     source: o.source ?? 'merged',
     value: o.value,
     coverage: o.coverage === undefined ? 0.9 : o.coverage,
-    sourceMix: null,
+    sourceMix: o.sourceMix ?? null,
     derivationVersion: DERIVATION_VERSION,
     updatedAtMs: o.updatedAtMs === undefined ? null : o.updatedAtMs,
     basis: o.basis ?? null,
@@ -946,6 +952,257 @@ describe('PersonQuery.comparePeriods', () => {
     // And says where the range it is refusing came from, since the caller never wrote that one.
     expect(() => query.comparePeriods(wide)).toThrow(/period of equal length immediately before/)
     expect(() => query.comparePeriods(wide)).not.toThrow(/-008000/)
+  })
+})
+
+describe('PersonQuery.compare', () => {
+  const NOW = { from: '2026-06-09', to: '2026-09-06' }
+  const BEFORE = { from: '2026-03-11', to: '2026-06-08' }
+  type Row = Parameters<typeof insertDaily>[0]
+  /** A row for each day of a span; `at` gets the day's place in it. */
+  const seed = (span: { from: string, to: string }, at: (i: number, localDate: string) => Omit<Row, 'localDate'> | null) =>
+    datesIn(span).forEach((localDate, i) => {
+      const row = at(i, localDate)
+      if (row !== null) insertDaily({ localDate, ...row })
+    })
+  const steps = { metric: 'steps', agg: 'sum' }
+
+  it('answers for weight with 49 and 52 weigh-ins in 90 days, on the trend line', () => {
+    const weighIns = (count: number, grams: number) => (i: number) =>
+      (Math.floor((i + 1) * count / 90) > Math.floor(i * count / 90)
+        ? { metric: 'weight', agg: 'last', coverage: null, value: grams - 20 * i + (i % 2 === 0 ? 200 : -200) }
+        : null)
+    seed(BEFORE, weighIns(52, 86_000))
+    seed(NOW, weighIns(49, 84_200))
+    const question = { metric: 'weight', agg: 'last', ...NOW }
+    const insight = query.comparePeriods(question)
+    expect(insight).toMatchObject({
+      suppressed: false, reason: null, basis: 'trend-line', outcome: 'changed', size: null, since: null,
+      currentDays: 49, previousDays: 52, periodDays: 90, currentCoverage: null, previousRange: BEFORE,
+    })
+    // The Weight page's own figure for the same days.
+    const page = query.weightPeriod({ range: '90days', anchor: NOW.to, today: NOW.to })
+    expect(page.period).toMatchObject(NOW)
+    expect(insight.current).toBe(page.weight!.value)
+    expect(insight.delta).toBe(page.weight!.change)
+  })
+
+  it('counts no body fat of a weigh-in the person excluded', () => {
+    const question = { metric: 'body_fat', agg: 'last', ...NOW }
+    const bodyFat = () => ({ metric: 'body_fat', agg: 'last', coverage: null, value: 20 })
+    seed(NOW, bodyFat)
+    expect(query.compare(question)).toMatchObject({ outcome: 'not_enough', reason: 'few-readings', days: [90, 0] })
+    seed(BEFORE, bodyFat)
+    expect(query.compare(question)).toMatchObject({ outcome: 'same', days: [90, 90], delta: 0 })
+    new OverrideStore(test.db, new DeriveQueue(test.db)).put({
+      personId: 'p1', scope: 'day_metric', targetKey: dayMetricTarget({ localDate: '2026-07-01', metric: 'weight' }),
+      action: 'exclude', reason: 'test', nowMs: 2,
+    })
+    expect(query.compare(question)).toMatchObject({ outcome: 'same', days: [89, 90] })
+  })
+
+  it('compares VO2 max by the last reading of each period', () => {
+    const reading = (localDate: string, value: number) => insertDaily({ localDate, value, metric: 'daily_vo2_max', agg: 'last', coverage: null })
+    reading('2026-04-01', 40)
+    reading('2026-06-01', 43.5)
+    const question = { metric: 'daily_vo2_max', agg: 'last', ...NOW }
+    expect(query.comparePeriods(question)).toMatchObject({ suppressed: true, reason: 'few-readings', currentDays: 0, previousDays: 2, delta: null })
+    reading('2026-07-01', 50)
+    reading('2026-09-01', 44.6)
+    expect(query.comparePeriods(question)).toMatchObject({
+      suppressed: false, outcome: 'improved', basis: 'latest-reading', current: 44.6, previous: 43.5, currentDays: 2, size: null,
+    })
+  })
+
+  it('compares the weight of one scale when that is asked for', () => {
+    insertSource('home')
+    insertSource('gym')
+    const weight = { metric: 'weight', agg: 'last', coverage: null }
+    for (const span of [BEFORE, NOW]) {
+      seed(span, (i) => ({ ...weight, source: 'home', value: (span === NOW ? 84_000 : 86_000) + (i % 2 === 0 ? 200 : -200) }))
+      seed(span, (i) => ({ ...weight, source: 'gym', value: 90_000 + (i % 2 === 0 ? 200 : -200) }))
+      // The gym's scale won every day.
+      seed(span, (i) => ({ ...weight, value: 90_000 + (i % 2 === 0 ? 200 : -200) }))
+    }
+    const question = { metric: 'weight', agg: 'last', ...NOW }
+    const home = query.compare({ ...question, source: 'home' })
+    expect(home).toMatchObject({ outcome: 'changed', days: [90, 90], device: 'same' })
+    expect(home.now! / 1000).toBeCloseTo(84, 1)
+    expect(query.compare({ ...question, source: 'gym' })).toMatchObject({ outcome: 'same' })
+    expect(query.compare(question)).toMatchObject({ outcome: 'same' })
+  })
+
+  it.each([
+    ['weight', 'trend-line'], ['body_fat', 'trend-line'], ['lean_mass', 'trend-line'],
+    ['body_water', 'trend-line'], ['bone_mass', 'trend-line'],
+    ['daily_vo2_max', 'latest-reading'], ['vo2_max', 'latest-reading'], ['run_vo2_max', 'latest-reading'],
+    ['steps', 'daily-mean'],
+  ] as const)('compares %s by its %s', (metric, basis) => {
+    expect(query.compare({ metric, agg: METRICS[metric]!.aggs[0]!, ...NOW }).basis).toBe(basis)
+  })
+
+  it('takes blood glucose by the rule for daily figures', () => {
+    for (const localDate of ['2026-06-01', '2026-07-01']) insertDaily({ localDate, value: 90, metric: 'blood_glucose', agg: 'last', coverage: null })
+    expect(query.comparePeriods({ metric: 'blood_glucose', agg: 'last', ...NOW }))
+      .toMatchObject({ suppressed: true, reason: 'thin-days', basis: 'daily-mean', currentDays: 1, previousDays: 1 })
+  })
+
+  it('counts a barely observed step day in neither the mean nor currentDays', () => {
+    seed({ from: '2026-08-01', to: '2026-08-07' }, () => ({ value: 80 }))
+    seed({ from: '2026-08-08', to: '2026-08-14' }, (i) => (i === 3 ? { value: 1, coverage: 0.1 } : { value: 100 }))
+    const insight = query.comparePeriods({ ...steps, from: '2026-08-08', to: '2026-08-14' })
+    expect(insight).toMatchObject({ current: 100, previous: 80, currentDays: 6, previousDays: 7, periodDays: 7 })
+    // The coverage is still over every day read, so a refusal for it can show why.
+    expect(insight.currentCoverage).toBeCloseTo((6 * 0.9 + 0.1) / 7, 10)
+  })
+
+  it('reads the 26 weeks up to the end, and says improved only with those', () => {
+    const question = { ...steps, from: '2026-08-24', to: '2026-09-06' }
+    const day = (i: number) => ({ value: 1000 + (i % 7) * 10 })
+    const swings = { from: '2026-03-09', to: '2026-08-09' }
+    seed({ from: '2026-08-10', to: '2026-08-23' }, day)
+    seed({ from: '2026-08-24', to: '2026-09-06' }, (i) => ({ value: 1100 + (i % 7) * 10 }))
+    expect(query.compare(question)).toMatchObject({ outcome: 'unclear', delta: 100 })
+    seed(swings, day)
+    const answer = query.compare(question)
+    expect(answer).toMatchObject({ metric: 'steps', outcome: 'improved', basis: 'daily-mean', days: [14, 14] })
+    expect(answer.size).toBeGreaterThan(4)
+    expect(answer.spans).toEqual({ now: { from: '2026-08-24', to: '2026-09-06' }, before: { from: '2026-08-10', to: '2026-08-23' } })
+    // Only the oldest of the 26 weeks is out of line, and that alone is enough swing to doubt it.
+    test.db.update(daily).set({ value: 9000 }).where(lte(daily.localDate, '2026-03-15')).run()
+    expect(query.compare(question).outcome).toBe('unclear')
+  })
+
+  it('compares November with 1 to 31 October', () => {
+    seed({ from: '2026-10-01', to: '2026-10-31' }, () => ({ value: 80 }))
+    seed({ from: '2026-11-01', to: '2026-11-30' }, () => ({ value: 100 }))
+    expect(query.comparePeriods({ ...steps, from: '2026-11-01', to: '2026-11-30' })).toMatchObject({
+      currentRange: { from: '2026-11-01', to: '2026-11-30' }, previousRange: { from: '2026-10-01', to: '2026-10-31' },
+      currentDays: 30, previousDays: 31, periodDays: 30,
+    })
+  })
+
+  describe('with today', () => {
+    const december = { from: '2026-12-01', to: '2026-12-31', today: '2026-12-27' }
+    beforeEach(() => {
+      seed({ from: '2026-11-04', to: '2026-12-31' }, (_, localDate) => ({ value: localDate === '2026-12-27' ? 5 : 100 }))
+      seed({ from: '2026-11-04', to: '2026-12-27' }, () => ({ value: 420, metric: 'sleep_asleep_minutes', coverage: null }))
+    })
+
+    it('leaves out the days after it, and today itself for steps', () => {
+      const earlier = { from: '2026-11-04', to: '2026-11-30' }
+      expect(query.comparePeriods({ ...december, ...steps })).toMatchObject({
+        currentRange: { from: '2026-12-01', to: '2026-12-26' }, previousRange: earlier, periodDays: 26, currentDays: 26, current: 100,
+      })
+      expect(query.comparePeriods({ ...december, metric: 'sleep_asleep_minutes', agg: 'sum' })).toMatchObject({
+        currentRange: { from: '2026-12-01', to: '2026-12-27' }, previousRange: earlier, periodDays: 27, currentDays: 27,
+      })
+    })
+
+    it('leaves nothing out of a period that ended before it, nor without it', () => {
+      const week = { ...steps, from: '2026-12-20', to: '2026-12-26' }
+      expect(query.comparePeriods({ ...week, today: '2026-12-27' })).toEqual(query.comparePeriods(week))
+      const { today: _, ...whole } = december
+      expect(query.comparePeriods({ ...whole, ...steps })).toMatchObject({
+        currentRange: whole, previousRange: { from: '2026-11-01', to: '2026-11-30' }, periodDays: 31, currentDays: 31,
+      })
+    })
+
+    it('answers not enough when today was the only day', () => {
+      const only = { ...steps, from: '2026-12-27', to: '2026-12-27', today: '2026-12-27' }
+      expect(query.comparePeriods(only)).toMatchObject({
+        outcome: 'not_enough', suppressed: true, reason: 'thin-days', currentDays: 0, previousDays: 1, periodDays: 0,
+        currentRange: { from: '2026-12-27', to: '2026-12-27' }, currentCoverage: null, current: null,
+      })
+    })
+
+    it('refuses a period that starts after it', () => {
+      expect(() => query.compare({ ...steps, from: '2026-12-28', to: '2026-12-31', today: '2026-12-27' }))
+        .toThrow(/the period starts after today/)
+    })
+  })
+
+  it('compares with a year earlier, and with a period of another length', () => {
+    seed({ from: '2025-08-01', to: '2025-08-31' }, () => ({ value: 70 }))
+    seed({ from: '2026-08-01', to: '2026-08-31' }, () => ({ value: 100 }))
+    const august = { ...steps, from: '2026-08-01', to: '2026-08-31' }
+    expect(query.comparePeriods({ ...august, against: { kind: 'year_earlier' } }))
+      .toMatchObject({ previous: 70, previousRange: { from: '2025-08-01', to: '2025-08-31' } })
+    expect(query.comparePeriods({ ...august, against: { kind: 'chosen', from: '2025-08-10', to: '2025-08-14' } }))
+      .toMatchObject({ previous: 70, previousDays: 5, periodDays: 31, previousRange: { from: '2025-08-10', to: '2025-08-14' } })
+  })
+
+  it('counts the filled and formula days among those that count', () => {
+    const earlier = { from: '2026-08-01', to: '2026-08-07' }
+    const later = { from: '2026-08-08', to: '2026-08-14' }
+    seed(earlier, () => ({ value: 50, metric: 'daily_hrv', agg: 'last', coverage: null }))
+    seed(later, (i) => (i < 3
+      ? { value: 51, metric: 'hrv', agg: 'mean', coverage: null }
+      : { value: 51, metric: 'daily_hrv', agg: 'last', coverage: null }))
+    expect(query.compare({ metric: 'daily_hrv', agg: 'last', ...later }).estimatedDays).toEqual([3, 0])
+
+    const zone = { metric: 'time_in_heart_rate_zone_peak_minutes', agg: 'sum' }
+    seed(earlier, (i) => ({ ...zone, value: 5, basis: i < 2 ? 'zone_formula' : null }))
+    seed(later, () => ({ ...zone, value: 5 }))
+    expect(query.compare({ ...zone, ...later }).estimatedDays).toEqual([0, 2])
+
+    // A barely observed day does not count, so it is not an estimated one either. No metric has days
+    // of both kinds yet, so these steps are made up.
+    seed(earlier, (i) => ({ value: 100, basis: i < 2 ? 'zone_formula' : null, coverage: i === 0 ? 0.1 : 0.9 }))
+    seed(later, () => ({ value: 100 }))
+    expect(query.compare({ ...steps, ...later })).toMatchObject({ estimatedDays: [0, 1], days: [7, 6] })
+  })
+
+  describe('device', () => {
+    const earlier = { from: '2026-08-01', to: '2026-08-07' }
+    const later = { from: '2026-08-08', to: '2026-08-14' }
+    const mix = (...sources: string[]) => JSON.stringify(sources.map((source, i) => ({ source, hours: 20 - i })))
+    const device = (before: (i: number) => string | null, now: (i: number) => string | null, source?: string) => {
+      test.db.delete(daily).run()
+      seed(earlier, (i) => ({ value: 100, sourceMix: before(i) }))
+      seed(later, (i) => ({ value: 100, sourceMix: now(i) }))
+      return query.compare({ ...steps, ...later, source }).device
+    }
+
+    it('differs when most merged days come from another source', () => {
+      expect(device((i) => (i < 5 ? mix('a', 'b') : mix('b')), (i) => (i < 4 ? mix('b', 'a') : mix('a')))).toBe('different')
+    })
+
+    it('is the same for one device, also beside another with fewer hours or days', () => {
+      expect(device(() => mix('a'), () => mix('a'))).toBe('same')
+      expect(device(() => mix('a', 'b'), (i) => (i < 4 ? mix('a') : mix('b')))).toBe('same')
+    })
+
+    it('is unknown unless over half the days of both sides name a source', () => {
+      expect(device(() => null, () => null)).toBe('unknown')
+      expect(device(() => mix('a'), (i) => (i < 3 ? mix('b') : null))).toBe('unknown')
+      expect(device(() => mix('a'), (i) => (i < 4 ? mix('b') : null))).toBe('different')
+      expect(device(() => mix('a'), () => 'not json')).toBe('unknown')
+    })
+
+    it('is unknown when exactly half the days name a source', () => {
+      const ofEight = (named: number) => {
+        test.db.delete(daily).run()
+        seed({ from: '2026-08-01', to: '2026-08-08' }, () => ({ value: 100, sourceMix: mix('a') }))
+        seed({ from: '2026-08-09', to: '2026-08-16' }, (i) => ({ value: 100, sourceMix: i < named ? mix('b') : null }))
+        return query.compare({ ...steps, from: '2026-08-09', to: '2026-08-16' }).device
+      }
+      expect(ofEight(4)).toBe('unknown')
+      expect(ofEight(5)).toBe('different')
+    })
+
+    it("is unknown for Google's own summary, which names no device", () => {
+      seed(earlier, () => ({ value: 100, source: 'provider' }))
+      seed(later, () => ({ value: 100, source: 'provider' }))
+      expect(query.compare({ ...steps, ...later, source: 'provider' })).toMatchObject({ device: 'unknown', days: [7, 7] })
+    })
+
+    it('is the same for a chosen source, but `merged` is not one', () => {
+      expect(device(() => mix('a'), () => mix('b'), 'merged')).toBe('different')
+      insertSource('watch')
+      seed(later, () => ({ value: 100, source: 'watch' }))
+      expect(query.compare({ ...steps, ...later, source: 'watch' }).device).toBe('same')
+    })
   })
 })
 

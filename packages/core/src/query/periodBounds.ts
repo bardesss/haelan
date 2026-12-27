@@ -33,18 +33,25 @@ function partsOf(date: string): { year: number, month: number, day: number } {
   return { year, month, day }
 }
 
+/** Date.UTC, except that it reads a year under 100 as one in the 1900s. */
+function utcDate(year: number, month: number, day: number): Date {
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
+  return date
+}
+
 function toDate(year: number, month: number, day: number): string {
-  return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10)
+  return utcDate(year, month, day).toISOString().slice(0, 10)
 }
 
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return utcDate(year, month + 1, 0).getUTCDate()
 }
 
 /** Shifts by whole months, clamping the day onto the target month's length. */
 function addMonths(date: string, months: number): string {
   const { year, month, day } = partsOf(date)
-  const target = new Date(Date.UTC(year, month - 1 + months, 1))
+  const target = utcDate(year, month + months, 1)
   const ty = target.getUTCFullYear()
   const tm = target.getUTCMonth() + 1
   return toDate(ty, tm, Math.min(day, daysInMonth(ty, tm)))
@@ -106,6 +113,20 @@ export function stepPeriod(range: PeriodRange, anchor: string, direction: -1 | 1
     case '90days': return shiftLocalDate(anchor, 90 * direction)
     case '12months': return addMonths(anchor, 12 * direction)
   }
+}
+
+/**
+ * The period right before `span`: as many calendar months for one of whole calendar months, so
+ * November is set against October, and as many days for any other.
+ */
+export function spanBefore(span: DateSpan): DateSpan {
+  const start = partsOf(span.from)
+  const end = partsOf(span.to)
+  if (start.day === 1 && end.day === daysInMonth(end.year, end.month)) {
+    const months = 12 * (end.year - start.year) + end.month - start.month + 1
+    return monthSpan(addMonths(span.from, -months), months)
+  }
+  return daysUpTo(shiftLocalDate(span.from, -1), daysIn(span))
 }
 
 /** The earlier same-length blocks a period is judged against, oldest first. */

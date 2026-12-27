@@ -17,12 +17,10 @@ import { effectiveTimezone } from '../store/people.ts'
 import { ConfigError } from '../errors.ts'
 import { baselinesOver, baselineWindow, BASELINE_WINDOW_DAYS } from './baseline.ts'
 import type { Baseline } from './baseline.ts'
-import { coverageIsMeaningful } from './coverageSignal.ts'
-// Aliased: the class has a method of the same name, and an unqualified call inside it
-// resolving to the module import rather than the method is technically fine and genuinely
-// confusing to read.
-import { comparePeriods as comparePeriodPoints, INSIGHT_MIN_COVERAGE } from './insights.ts'
-import type { Insight, PeriodPoint } from './insights.ts'
+import { dayCounts } from './periodRead.ts'
+import type { Insight } from './insights.ts'
+import { insightOf, readComparison } from './periodCompare.ts'
+import type { CompareInput, MetricComparison, Spans } from './periodCompare.ts'
 import { localDateOf, localMinuteOf, MAX_RANGE_DAYS, shiftLocalDate, widenedUtcWindow } from '../derive/localDay.ts'
 import { thin } from './downsample.ts'
 import type { Thinned } from './downsample.ts'
@@ -660,13 +658,12 @@ export class PersonQuery {
     })
 
     // A barely observed day is a systematic undercount, not a low reading, and sixty of them
-    // build a centre a properly worn day then scores a large z against. The insight gate refuses
-    // such a period outright; a baseline can do better and drop the days rather than the answer.
+    // build a centre a properly worn day then scores a large z against. So the days are dropped,
+    // not the answer, as comparing two periods does before it asks whether enough of them are left.
     // Oldest first, as series returns them, so each window sums in the same order a read of that
     // window alone would.
-    const judgeCoverage = coverageIsMeaningful(input.metric)
     const values = new Map(points
-      .filter((point) => !(judgeCoverage && point.coverage !== null && point.coverage < INSIGHT_MIN_COVERAGE))
+      .filter(dayCounts(input.metric))
       .map((point) => [point.localDate, point.value]))
 
     const days: string[] = []
@@ -675,62 +672,24 @@ export class PersonQuery {
   }
 
   /**
-   * A range against the range of equal length immediately before it. Suppression is the pure
-   * function's decision; this only fetches the two periods, says how long they are, and says
-   * whether coverage means anything for this metric.
+   * A period against an earlier one, by the rule core has for what counts as a change
+   * (periodCompare.ts). `spans` are the dates actually compared.
    */
-  comparePeriods(input: {
-    metric: string
-    agg: string
-    from: string
-    to: string
-    source?: string
-  }): Insight {
+  compare(input: CompareInput): MetricComparison & { spans: Spans } {
+    const { comparison, spans } = this.#comparisonOf(input)
+    return { ...comparison, spans }
+  }
+
+  /** `compare`, in the shape the HTTP surface and the tools answer. */
+  comparePeriods(input: CompareInput): Insight {
+    return insightOf(this.#comparisonOf(input), input.today)
+  }
+
+  #comparisonOf(input: CompareInput): ReturnType<typeof readComparison> {
     requireMetricAndAgg(input.metric, input.agg)
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, DERIVED_SOURCES)
-
-    const periodDays = daysBetween(input.from, input.to)
-    const previousTo = shiftLocalDate(input.from, -1)
-    const previousFrom = shiftLocalDate(previousTo, -(periodDays - 1))
-
-    // The comparison period is derived here, never supplied. Stepping a wide range back by its
-    // own length lands outside the calendar, and the ConfigError series() then threw named a date
-    // the caller had never written: `from must be a YYYY-MM-DD local date, got '-008000-01'` in
-    // answer to a request that said 1000-01-01. Whoever read that had a range to go and find in
-    // their own code that was not in it. Refused here instead, in terms of what was passed, and
-    // saying where the range the message does not name came from.
-    if (!ISO_DATE.test(previousFrom) || !ISO_DATE.test(previousTo)) {
-      throw new ConfigError(
-        `from '${input.from}' to '${input.to}' spans ${periodDays} days, and the period of equal `
-        + 'length immediately before it, which is what this compares against, starts before year 0001',
-      )
-    }
-
-    // Coverage is a fraction of the day's hours, so a once-a-day metric reads 0.0417 when it is
-    // perfect. Handing that number to a gate built for continuously sampled data suppresses the
-    // whole Recovery page forever. Null says the period cannot be judged on coverage, which the
-    // gate already handles correctly.
-    const judgeCoverage = coverageIsMeaningful(input.metric)
-    const fetch = (from: string, to: string): PeriodPoint[] => this.series({
-      metric: input.metric, agg: input.agg, from, to, source: input.source,
-    }).points.map((point) => ({
-      localDate: point.localDate,
-      value: point.value,
-      coverage: judgeCoverage ? point.coverage : null,
-    }))
-
-    const insight = comparePeriodPoints({
-      current: fetch(input.from, input.to),
-      previous: fetch(previousFrom, previousTo),
-      periodDays,
-    })
-
-    return {
-      ...insight,
-      currentRange: { from: input.from, to: input.to },
-      previousRange: { from: previousFrom, to: previousTo },
-    }
+    return readComparison(this, input)
   }
 
   /**
@@ -1486,7 +1445,7 @@ export function requireDate(label: string, value: string): void {
   }
 }
 
-function requireRange(from: string, to: string): void {
+export function requireRange(from: string, to: string): void {
   requireDate('from', from)
   requireDate('to', to)
   if (from > to) throw new ConfigError(`from '${from}' is after to '${to}'`)

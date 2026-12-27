@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, daysBehindTrend, deviceSourceId, INSIGHT_MIN_COVERAGE, readHrvDeviation, requireDate } from '@haelan/core'
+import { BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, deviceSourceId, readHrvDeviation, requireDate } from '@haelan/core'
 import type { DailyPoint, SeriesResult } from '@haelan/core'
 import { notModified, stampEtag } from '../../api/etag.ts'
 import type { Stamp } from '../../api/etag.ts'
@@ -70,22 +70,6 @@ function stampOf(points: readonly DailyPoint[]): Stamp {
  */
 function filledCountOf(points: readonly DailyPoint[]): { filled: number, of: number } {
   return { filled: points.filter((point) => point.filled).length, of: points.length }
-}
-
-/**
- * `points` narrowed to the ones `PersonQuery.baseline()` actually averages, by the identical
- * filter it applies itself (packages/core/src/query/personQuery.ts).
- *
- * Needed because a coverage judged metric (steps, heart rate, ...) drops a barely observed day
- * before averaging, so counting filled over the raw fetch overstates `of` against `baseline.n` -
- * a real defect the scoped re-review caught (seeded steps gave `n: 4` but `of: 6`). Mirroring the
- * filter here, through the same exported `coverageIsMeaningful`/`INSIGHT_MIN_COVERAGE` baseline()
- * itself uses rather than a second invented threshold, keeps `filledDays.of` equal to `n` instead
- * of merely close to it.
- */
-function baselineContributingPoints(points: readonly DailyPoint[], metric: string): readonly DailyPoint[] {
-  const judgeCoverage = coverageIsMeaningful(metric)
-  return points.filter((point) => !(judgeCoverage && point.coverage !== null && point.coverage < INSIGHT_MIN_COVERAGE))
 }
 
 /**
@@ -173,11 +157,11 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     // window (the same rule baselineWindow names, which baseline() now calls too) is reopened
     // here through a fresh series() call, to read the two things baseline()'s return value drops:
     // updatedAtMs for the stamp, and filled for filledDays. Narrowed through
-    // baselineContributingPoints to the same days baseline() itself averaged, so filledDays.of
+    // dayCounts to the same days baseline() itself averaged, so filledDays.of
     // equals baseline.n exactly rather than overcounting a day a coverage gate excluded.
     const { from, to } = baselineWindow(on, windowDays)
     const { points } = personQuery.series({ metric, agg, from, to, source })
-    const contributing = baselineContributingPoints(points, metric)
+    const contributing = points.filter(dayCounts(metric))
     return sendStamped(reply, request, { baseline, filledDays: filledCountOf(contributing) }, [stampOf(points)], source)
   })
 
@@ -211,11 +195,6 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     const source = request.query.source
     const insight = personQuery.comparePeriods({ metric, agg, from, to, source })
 
-    // comparePeriods fills currentRange and previousRange in from the arithmetic it already did,
-    // so both windows the answer drew on are read straight off the response rather than redoing
-    // the "period before this one" math a second time.
-    const currentWindow = personQuery.series({ metric, agg, from: insight.currentRange!.from, to: insight.currentRange!.to, source })
-    const previousWindow = personQuery.series({ metric, agg, from: insight.previousRange!.from, to: insight.previousRange!.to, source })
     // current and previous round to the metric's own catalogue precision, same as a /series point
     // would. delta is deliberately NOT insight.delta rounded on its own: comparePeriods computed
     // that from the stored, unrounded figures, and rounding it independently produced a response
@@ -229,19 +208,18 @@ export function registerSeriesRoutes(app: FastifyInstance): void {
     const current = roundMetricValueOrNull(metric, insight.current)
     const previous = roundMetricValueOrNull(metric, insight.previous)
     const delta = current === null || previous === null ? null : roundMetricValue(metric, current - previous)
-    // currentWindow and previousWindow are the exact rows comparePeriods averaged into current and
-    // previous respectively (fetched, never filtered further), so counting filled here is counting
-    // it over the days this insight actually drew on - named to match currentDays/previousDays,
-    // already on `insight`, rather than inventing a second naming shape for the same pairing.
+    // The filled and formula counts on `insight` are over currentDays and previousDays, so they leave the
+    // barely observed days out as well. The two coverages are over every day read, those included.
     const body = {
       ...insight,
       current,
       previous,
       delta,
-      currentFilledDays: filledCountOf(currentWindow.points),
-      previousFilledDays: filledCountOf(previousWindow.points),
+      size: insight.size === null ? null : Number(insight.size.toFixed(1)),
     }
-    return sendStamped(reply, request, body, [stampOf(currentWindow.points), stampOf(previousWindow.points)], source)
+    // The outcome also rests on the weeks before both periods, and for weight on every earlier
+    // weigh-in, which no stamp of the two periods sees moving.
+    return sendHashed(reply, request, body)
   })
 
   // Weight and body fat answer the Weight page's line: smoothed by the days between readings (10), from

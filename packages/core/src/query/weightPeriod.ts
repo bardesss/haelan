@@ -2,7 +2,7 @@
 // existing rows, as Health's. It calls no change good or bad.
 import type { PersonQuery } from './personQuery.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
-import { BODY_LINE, bodyLineOf, changeOver, lineAt } from './bodyLine.ts'
+import { BODY_LINE, BODY_STEP, bodyLineOf, changeOver, lineAt } from './bodyLine.ts'
 import type { BodyChange, BodyLine, LinePoint } from './bodyLine.ts'
 import { bodyReadingsOf } from './bodyReadings.ts'
 import { usualOf } from './pageFigure.ts'
@@ -64,8 +64,6 @@ export interface WeightPeriod {
 
 type Values = ReadonlyMap<string, number>
 
-/** The unit a change is printed in: 0.1 kg and 0.1 point. */
-const STEP = { grams: 100, percent: 0.1 } as const
 /** A month of one or two weigh-ins is a swing, not a high or a low. */
 const MIN_MONTH_READINGS = 3
 
@@ -152,7 +150,7 @@ function pointsIn(line: BodyLine, span: DateSpan): LinePoint[] {
 }
 
 function figureOf(metric: BodyMetric, unit: BodyFigure['unit'], line: BodyLine, soFar: DateSpan): BodyFigure | null {
-  const change = changeOver(line, soFar, STEP[unit])
+  const change = changeOver(line, soFar, BODY_STEP[unit])
   if (change === null) return null
   return { metric, unit, ...change, stale: outOfReach(change.lastDate, soFar.to), points: pointsIn(line, soFar) }
 }
@@ -169,7 +167,7 @@ function usualChange(
   const changes = blocks.flatMap(({ from, to }) => {
     // A running period is compared over the days it has had; a finished one with whole blocks, whatever their length.
     const end = period.partial ? minDate(to, shiftLocalDate(from, period.daysSoFar - 1)) : to
-    const block = changeOver(line, { from, to: end }, STEP.grams)
+    const block = changeOver(line, { from, to: end }, BODY_STEP.grams)
     return block === null || block.change === null || block.since !== null ? [] : [block.change]
   })
   const usual = usualOf(changes, PERIOD_MIN_PERIODS[range])
@@ -187,7 +185,7 @@ function yearAgoOf(
 ): WeightPeriod['yearAgo'] {
   // Last year has no 29 February to start on, and its 28th belongs to the day before this period.
   const from = shiftLocalDate(yearEarlierDate(bounds.from), bounds.from.endsWith('-02-29') ? 1 : 0)
-  const change = changeOver(line, { from, to: yearEarlierDate(lastDay) }, STEP.grams)
+  const change = changeOver(line, { from, to: yearEarlierDate(lastDay) }, BODY_STEP.grams)
   // The chart puts last year on this year's dates, and the year after a leap year has no 29 February.
   const drawn = withoutLeapDays(line)
   const points = drawnByWeeks(range) ? [] : pointsIn(drawn, { from, to: yearEarlierDate(bounds.to) })

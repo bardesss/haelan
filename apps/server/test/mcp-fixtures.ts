@@ -71,6 +71,26 @@ export const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
 }
 
 /**
+ * More inputs for a tool whose one entry above leaves an argument out that changes which days it
+ * reads, with what alice's answer has to hold. Both isolation suites run them with the same checks.
+ *
+ * The exact figure, because a mean that took bart's days in as well carries none of his numbers.
+ * The chosen period is a day shorter than the one `before` picks, so ignoring it shows too.
+ */
+export const EXTRA_INPUTS: [tool: string, input: Record<string, unknown>, answer: Record<string, unknown>][] = [
+  [
+    'compare_periods',
+    { metric: 'steps', agg: 'sum', from: '2026-08-05', to: '2026-08-08', againstFrom: '2026-08-01', againstTo: '2026-08-03' },
+    { current: 1200, previous: 1200, previousDays: 3, previousRange: { from: '2026-08-01', to: '2026-08-03' } },
+  ],
+  [
+    'explain',
+    { kind: 'comparison', metric: 'steps', from: '2026-08-05', to: '2026-08-08', againstFrom: '2026-08-01', againstTo: '2026-08-03' },
+    { evidence: { comparison: { current: 1200, previous: 1200, previousDays: 3, previousFrom: '2026-08-01', previousTo: '2026-08-03' } } },
+  ],
+]
+
+/**
  * Bart's fingerprints in text. Anything a tool bound to alice answers that contains one of these
  * has leaked bart's data: his person id, his source id, his session ids and the two sentinels he
  * wrote himself. 'bart' alone already covers the person id and every id built from it
