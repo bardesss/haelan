@@ -57,9 +57,9 @@ export const hrvDeviationTool = defineTool({
     + 'per day over a date range, oldest first, and `run`: whether it has stayed on one side for at '
     + `least ${HRV_DEVIATION_MIN_RUN} measured days in a row as of \`to\` (null when not). \`rolling\`, `
     + '`low` and `high` are in ms. Neither side is a verdict: above is not "recovered" and below is '
-    + 'not a diagnosis, only distance from their own usual. `measured: false` had too little to '
-    + 'judge (see `reason`), which is not a low reading. `run.days` skips days without enough '
-    + 'readings. When `run.capped`, the run may have begun before `since`. `sideNights` is out of '
+    + 'not a diagnosis, only distance from their own usual. `measured: false` could not be judged '
+    + '(see `reason`), which is not a low reading. `run.days` skips days without enough readings. '
+    + 'When `run.capped`, the run may have begun before `since`. `sideNights` is out of '
     + `\`weekReadings\`, not ${HRV_WEEK_DAYS}. \`run.filledDays\` counts days on an intraday average, `
     + 'not a measured one: say so when not zero. Report it as association, never as advice, risk or '
     + 'a clinical claim.',

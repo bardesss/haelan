@@ -4,7 +4,7 @@ import { metricSpec } from '@haelan/core/metrics'
 import { ConfigError } from '@haelan/core'
 import type { Tool } from '../contract.ts'
 import { defineTool } from '../contract.ts'
-import { DAILY_SOURCE, defaultAggFor } from './series.ts'
+import { defaultAggFor } from './series.ts'
 import { EMPTY_EVIDENCE, EMPTY_LINKS, walkEmpty } from './explainEmpty.ts'
 import { RECOVERY_EVIDENCE, RECOVERY_LINKS, walkRecovery } from './explainRecovery.ts'
 import { WORKOUT_EVIDENCE, WORKOUT_LINKS, walkWorkout } from './explainWorkout.ts'
@@ -139,7 +139,9 @@ export const explainTool = defineTool({
     agg: z.string().optional().describe(
       '`empty` and `comparison` only. Omitted, the metric\'s own default, as in get_daily.',
     ),
-    source: DAILY_SOURCE,
+    source: z.string().optional().describe(
+      '`empty` and `comparison` only. A source id from describe_person, `merged` or `provider`, as in get_daily.',
+    ),
   },
   outputSchema: {
     kind: z.enum(['empty', 'recovery', 'workout', 'day', 'comparison']),

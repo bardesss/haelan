@@ -25,28 +25,29 @@ export const bodyAgeTool = defineTool({
   name: 'body_age',
   title: 'Body age',
   description:
-    'The calendar age whose mortality risk matches this person\'s resting heart rate, VO2 max, '
-    + 'weekly activity, bedtime regularity and strength training over the 30 days to `asOf`. An '
-    + 'estimate, not a measurement. `gap` is body age minus calendar age (negative is younger), '
-    + 'capped, so the factors\' `years` may not add up to it. `pace` is years of body age per '
-    + 'calendar year, null without a year of history. `changeAgainstPrevious` is against 30 days '
-    + 'earlier. `carriedBy` has at least half the years in the gap\'s direction, `mostRoom` adds the '
-    + 'most. `fitnessAge` is the age this VO2 max is typical for, null outside 25-75. `enough: '
-    + 'false` means no body age: report no figures, `generalWorkouts` included. `missing` lists what '
-    + 'is absent (`vo2Max`: none in 180 days), null if no day is scored. A factor with `missing` set '
-    + 'lacked data: its 0 years do not mean typical. `generalWorkouts` were not counted as strength, '
-    + 'though any may be. Report it as association, never as advice, risk or a clinical claim.',
+    'The age whose mortality risk matches this person\'s resting heart rate, VO2 max, weekly '
+    + 'activity, bedtime regularity and strength training over the 30 days to `asOf`. An estimate, '
+    + 'not a measurement. `gap` is body age minus calendar age (negative: younger), capped, so '
+    + 'factors\' `years` may not add up. `pace` is years of body age per year, null without a body '
+    + 'age a year back. `changeAgainstPrevious` is over 30 days or more. `carriedBy` has at least '
+    + 'half the years in the gap\'s direction, `mostRoom` adds the most. `fitnessAge` is the age this '
+    + 'VO2 max is typical for, null outside 25-75. `enough: false`: report no figures, not even '
+    + '`generalWorkouts`. `missing` lists what is absent (`vo2Max`: none in 180 days), null if no '
+    + 'day is scored. A factor\'s `reference` is a typical or fixed figure, never their own usual; '
+    + 'with `missing` set, its 0 years mean too little data, not typical. `generalWorkouts` may be '
+    + 'uncounted strength training. Report it as association, never advice, risk or a clinical claim.',
   notes:
-    'An estimate from published associations. Each factor is read against the typical value for '
-    + 'this person\'s age and sex. The answer is read at the most recent day with a resting heart '
-    + 'rate or HRV, named in `asOf`. `gap` is the sum of the factors\' `years`, held within a total '
-    + 'cap. `carriedBy` names the factor holding at least half the years in the gap\'s direction, and '
-    + '`mostRoom` the factor adding the most years, the one that would give the most back at its '
-    + 'typical value. `pace` runs over the last twelve months, where 1 is keeping pace and under 1 '
-    + 'is slowing. `changeAgainstPrevious` is the body age now minus the body age 30 days earlier. '
-    + 'With `enough: false`, `missing` can name birthDate, sex, or a VO2 max reading in the last 180 '
-    + 'days, and every figure is null except `generalWorkouts`, which is 0 because nothing was '
-    + 'counted.',
+    'An estimate from published associations. VO2 max and resting heart rate are read against the '
+    + 'typical value for this person\'s age and sex, the other factors against a fixed one. The '
+    + 'answer is read at the most recent day with a resting heart rate or HRV, named in `asOf`. '
+    + '`gap` is the sum of the factors\' `years`, held within a total cap. `carriedBy` names the '
+    + 'factor holding at least half the years in the gap\'s direction, and `mostRoom` the factor '
+    + 'adding the most years, the one that would give the most back at its typical value. `pace` '
+    + 'runs over the last twelve months, where 1 is keeping pace and under 1 is slowing. '
+    + '`changeAgainstPrevious` is the body age now minus the one at the last scored day at least 30 '
+    + 'days earlier. With `enough: false`, `missing` can name birthDate, sex, or a VO2 max reading '
+    + 'in the last 180 days, and every figure is null except `generalWorkouts`, which is 0 because '
+    + 'nothing was counted.',
   inputSchema: {
     today: LOCAL_DATE.describe(
       "YYYY-MM-DD, today in the person's own zone. Later days do not count.",
@@ -62,9 +63,9 @@ export const bodyAgeTool = defineTool({
     calendarAge: z.number().nullable().describe('Years, 1 decimal. Null when `enough` is false.'),
     bodyAge: z.number().nullable().describe('Years, 1 decimal. Null when `enough` is false.'),
     gap: z.number().nullable().describe('Body age minus calendar age, years. Negative is younger. Null when `enough` is false.'),
-    pace: z.number().nullable().describe('Null until the history reaches back twelve months.'),
+    pace: z.number().nullable().describe('Null when the same month a year earlier has no body age.'),
     changeAgainstPrevious: z.number().nullable().describe(
-      'Body age now minus body age 30 days earlier, years. Null when either is unavailable.',
+      'Body age now minus body age at the last scored day at least 30 days earlier, years. Null when either is unavailable.',
     ),
     carriedBy: FACTOR_KEY.nullable().describe('Null when no single factor holds half the years in the gap\'s direction.'),
     mostRoom: z.object({ key: FACTOR_KEY, years: z.number() }).nullable().describe(

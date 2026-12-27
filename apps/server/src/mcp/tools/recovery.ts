@@ -39,17 +39,18 @@ const RECOVERY_DAY = z.object({
     ),
   })).nullable().describe('Null when `enough` is false.'),
   degraded: z.array(RECOVERY_INPUT_KEY).nullable().describe(
-    'Null when `enough` is false. Otherwise the optional inputs that were entirely ABSENT this '
-    + 'day; their weight was redistributed across the rest, which is why a present input\'s '
-    + 'weight can read higher than its nominal share. Never includes an input listed in '
-    + '`reducedWeight` - that input was present, just on reduced evidence, not absent.',
+    'Null when `enough` is false. Otherwise the optional inputs that were absent this day or could '
+    + 'not be judged, on too thin or too flat a history; their weight was redistributed across the '
+    + 'rest, which is why a present input\'s weight can read higher than its nominal share. Never '
+    + 'includes an input listed in `reducedWeight` - that input was present, just on reduced '
+    + 'evidence, not left out.',
   ),
   reducedWeight: z.array(RECOVERY_INPUT_KEY).nullable().describe(
     'Null when `enough` is false. Otherwise the optional inputs that WERE present this day but on '
     + 'less than their full evidence, and so carried less than their nominal weight rather than '
-    + 'being dropped. Today this can only ever be `["sleep"]`, for a week with only duration or '
-    + 'only bedtime consistency observed - never treat an input named here as absent the way one '
-    + 'named in `degraded` is.',
+    + 'being dropped. Today this can only ever be `["sleep"]`, for a week with only duration or only '
+    + 'bedtime consistency that could be judged - never treat an input named here as absent the way '
+    + 'one named in `degraded` is.',
   ),
 })
 
@@ -86,10 +87,10 @@ export const recoveryIndexTool = defineTool({
     + 'from their own normal, never a readiness verdict. `enough: false` means the day could not be '
     + 'scored (`missing` names the inputs absent, too thin, or without spread to judge against), not '
     + 'a low score. `inputs[].points` need not add up to the distance between `score` and 50, so '
-    + 'never call them a total. `degraded` inputs were absent; `reducedWeight` ones were there on '
-    + 'less evidence. `hrvFilled.filled` counts HRV readings behind the scores that were an intraday '
-    + 'average, not measured: say so when not zero. Report it as association, never as advice, risk '
-    + 'or a clinical claim.',
+    + 'never call them a total. `degraded` inputs were absent or could not be judged; '
+    + '`reducedWeight` ones were there on less evidence. `hrvFilled.filled` counts HRV readings '
+    + 'behind the scores that were an intraday average, not measured: say so when not zero. Report '
+    + 'it as association, never as advice, risk or a clinical claim.',
   notes:
     'The number is the one the app\'s Recovery page shows when it is left on its default, '
     + 'all-sources view: a page narrowed to one source computes over that source alone. Sleep is the '

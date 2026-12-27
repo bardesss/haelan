@@ -60,7 +60,8 @@ export const getSleep = defineTool({
     + 'date it began on gives the night before it, or nothing, which does not mean they did not '
     + 'sleep. Read clock times at `startOffsetMinutes`, and from `offsetChangeAtMs` on at '
     + '`endOffsetMinutes`. If the offsets differ and it is null, the moment of the change is not '
-    + 'known.',
+    + 'known. For time asleep, stage totals and efficiency, ask get_daily for the `sleep_` metrics. '
+    + 'Two sources\' entries may be the same night: never add them up.',
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
