@@ -9,6 +9,24 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.35.0](https://github.com/bardesss/haelan/compare/v2.34.0...v2.35.0) (2026-12-27)
+
+
+### Features
+
+* **mcp:** a tool list under half its size, and answers for plain JSON clients ([#834](https://github.com/bardesss/haelan/issues/834)) ([a6a9728](https://github.com/bardesss/haelan/commit/a6a972837693a718cd060808c98f7f144f5931b3))
+* **mcp:** compare any two periods, and say when a difference is only a swing ([#841](https://github.com/bardesss/haelan/issues/841)) ([18417dd](https://github.com/bardesss/haelan/commit/18417dd5fd6f6b81c12c160af6d111d61f7510cd))
+* **mcp:** figures per week or month, and only the metrics a person has ([#848](https://github.com/bardesss/haelan/issues/848)) ([8958e49](https://github.com/bardesss/haelan/commit/8958e49c0e2bcc83aa4326c15ea1bb38fde0c3f2))
+* **mcp:** four ready-made questions about how someone is doing ([#855](https://github.com/bardesss/haelan/issues/855)) ([c9f6103](https://github.com/bardesss/haelan/commit/c9f61036a9ee1ee6d8a7b4a8577c96efd9c00c2c))
+* **mcp:** health_review, how someone is doing over any period ([#850](https://github.com/bardesss/haelan/issues/850)) ([435ea27](https://github.com/bardesss/haelan/commit/435ea275ce040e93d8cced09b3cb3dc5cf84a048))
+* **mcp:** records, and the days that stood out ([#837](https://github.com/bardesss/haelan/issues/837)) ([f644705](https://github.com/bardesss/haelan/commit/f644705bbc21c8e4df27fd68e6fd570de6262b1f))
+
+
+### Bug Fixes
+
+* **core:** a day has a bedtime variability only when it has a night of its own ([#854](https://github.com/bardesss/haelan/issues/854)) ([834005c](https://github.com/bardesss/haelan/commit/834005ce5c7f7dae3c19b2de7b90c44039a35c15))
+* **mcp:** health_review says when a workout count is not known, and never doubles a small difference ([#853](https://github.com/bardesss/haelan/issues/853)) ([1ac9533](https://github.com/bardesss/haelan/commit/1ac9533bc5762c639bdc56f69a4348d6e22215e5))
+
 ## [2.34.0](https://github.com/bardesss/haelan/compare/v2.33.0...v2.34.0) (2026-12-27)
 
 
