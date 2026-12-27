@@ -6,6 +6,7 @@ import { PersonQuery } from '../src/query/personQuery.ts'
 import { ConfigError } from '../src/errors.ts'
 import { daily, sessions, sessionRoutes, sources } from '../src/db/schema/index.ts'
 import type { SessionKind } from '../src/db/schema/index.ts'
+import { METRICS } from '../src/derive/metrics.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { datesIn } from '../src/query/periodBounds.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
@@ -1013,6 +1014,33 @@ describe('PersonQuery.compare', () => {
     })
   })
 
+  it('compares the weight of one scale when that is asked for', () => {
+    insertSource('home')
+    insertSource('gym')
+    const weight = { metric: 'weight', agg: 'last', coverage: null }
+    for (const span of [BEFORE, NOW]) {
+      seed(span, (i) => ({ ...weight, source: 'home', value: (span === NOW ? 84_000 : 86_000) + (i % 2 === 0 ? 200 : -200) }))
+      seed(span, (i) => ({ ...weight, source: 'gym', value: 90_000 + (i % 2 === 0 ? 200 : -200) }))
+      // The gym's scale won every day.
+      seed(span, (i) => ({ ...weight, value: 90_000 + (i % 2 === 0 ? 200 : -200) }))
+    }
+    const question = { metric: 'weight', agg: 'last', ...NOW }
+    const home = query.compare({ ...question, source: 'home' })
+    expect(home).toMatchObject({ outcome: 'changed', days: [90, 90], device: 'same' })
+    expect(home.now! / 1000).toBeCloseTo(84, 1)
+    expect(query.compare({ ...question, source: 'gym' })).toMatchObject({ outcome: 'same' })
+    expect(query.compare(question)).toMatchObject({ outcome: 'same' })
+  })
+
+  it.each([
+    ['weight', 'trend-line'], ['body_fat', 'trend-line'], ['lean_mass', 'trend-line'],
+    ['body_water', 'trend-line'], ['bone_mass', 'trend-line'],
+    ['daily_vo2_max', 'latest-reading'], ['vo2_max', 'latest-reading'], ['run_vo2_max', 'latest-reading'],
+    ['steps', 'daily-mean'],
+  ] as const)('compares %s by its %s', (metric, basis) => {
+    expect(query.compare({ metric, agg: METRICS[metric]!.aggs[0]!, ...NOW }).basis).toBe(basis)
+  })
+
   it('takes blood glucose by the rule for daily figures', () => {
     for (const localDate of ['2026-06-01', '2026-07-01']) insertDaily({ localDate, value: 90, metric: 'blood_glucose', agg: 'last', coverage: null })
     expect(query.comparePeriods({ metric: 'blood_glucose', agg: 'last', ...NOW }))
@@ -1117,6 +1145,12 @@ describe('PersonQuery.compare', () => {
     seed(earlier, (i) => ({ ...zone, value: 5, basis: i < 2 ? 'zone_formula' : null }))
     seed(later, () => ({ ...zone, value: 5 }))
     expect(query.compare({ ...zone, ...later }).estimatedDays).toEqual([0, 2])
+
+    // A barely observed day does not count, so it is not an estimated one either. No metric has days
+    // of both kinds yet, so these steps are made up.
+    seed(earlier, (i) => ({ value: 100, basis: i < 2 ? 'zone_formula' : null, coverage: i === 0 ? 0.1 : 0.9 }))
+    seed(later, () => ({ value: 100 }))
+    expect(query.compare({ ...steps, ...later })).toMatchObject({ estimatedDays: [0, 1], days: [7, 6] })
   })
 
   describe('device', () => {
@@ -1144,6 +1178,23 @@ describe('PersonQuery.compare', () => {
       expect(device(() => mix('a'), (i) => (i < 3 ? mix('b') : null))).toBe('unknown')
       expect(device(() => mix('a'), (i) => (i < 4 ? mix('b') : null))).toBe('different')
       expect(device(() => mix('a'), () => 'not json')).toBe('unknown')
+    })
+
+    it('is unknown when exactly half the days name a source', () => {
+      const ofEight = (named: number) => {
+        test.db.delete(daily).run()
+        seed({ from: '2026-08-01', to: '2026-08-08' }, () => ({ value: 100, sourceMix: mix('a') }))
+        seed({ from: '2026-08-09', to: '2026-08-16' }, (i) => ({ value: 100, sourceMix: i < named ? mix('b') : null }))
+        return query.compare({ ...steps, from: '2026-08-09', to: '2026-08-16' }).device
+      }
+      expect(ofEight(4)).toBe('unknown')
+      expect(ofEight(5)).toBe('different')
+    })
+
+    it("is unknown for Google's own summary, which names no device", () => {
+      seed(earlier, () => ({ value: 100, source: 'provider' }))
+      seed(later, () => ({ value: 100, source: 'provider' }))
+      expect(query.compare({ ...steps, ...later, source: 'provider' })).toMatchObject({ device: 'unknown', days: [7, 7] })
     })
 
     it('is the same for a chosen source, but `merged` is not one', () => {

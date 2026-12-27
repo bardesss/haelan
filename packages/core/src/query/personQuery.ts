@@ -659,8 +659,8 @@ export class PersonQuery {
     })
 
     // A barely observed day is a systematic undercount, not a low reading, and sixty of them
-    // build a centre a properly worn day then scores a large z against. The insight gate refuses
-    // such a period outright; a baseline can do better and drop the days rather than the answer.
+    // build a centre a properly worn day then scores a large z against. So the days are dropped,
+    // not the answer, as comparing two periods does before it asks whether enough of them are left.
     // Oldest first, as series returns them, so each window sums in the same order a read of that
     // window alone would.
     const judgeCoverage = coverageIsMeaningful(input.metric)

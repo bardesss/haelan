@@ -241,25 +241,43 @@ describe('changeBetween', () => {
     expect(at(start.line - limit - 1).direction).toBe('down')
   })
 
-  it('keeps a share of the start in the end on an unbroken line', () => {
+  describe('with one more reading five days on', () => {
     const early = on('2026-04-01', every(1, 20), (_, i) => 80_000 + (i % 2 === 0 ? 300 : -300))
     const { points } = bodyLineOf(early)
-    const start = points.at(-1)!
-    // One reading five days on. It keeps exp(-5 / 10) of the start and takes the rest itself.
+    // That reading keeps exp(-5 / 10) of the start and takes the rest itself.
     const kept = Math.exp(-0.5)
-    const squares = start.squares * (1 - kept) ** 2 + (1 - kept) ** 2
-    // That reading is a surprise too, so the limit grows with the change c it brings:
-    // c^2 = k * (sum + c^2 / own), solved for c.
-    const sum = points.flatMap(p => p.surprise ?? []).reduce((total, s) => total + s * s, 0)
-    const own = (1 - kept) ** 2 * (1 + start.squares)
-    const k = 1.65 ** 2 * squares / 20
-    const limit = Math.sqrt(k * sum / (1 - k / own))
-    const at = (change: number) => changeBetween(
-      bodyLineOf(new Map([...early, ['2026-04-25', start.line + change / (1 - kept)]])), '2026-04-20', JUNE.to, STEP)!
-    expect(limit).toBeGreaterThan(STEP)
-    expect(at(limit - 1).direction).toBe('steady')
-    expect(at(limit + 1).direction).toBe('up')
-    expect(at(limit + 1).change).toBeCloseTo(limit + 1)
+    /** Its value for a given change of the line. */
+    const reading = (from: number, change: number) => from + change / (1 - kept)
+    /** The largest change that is still steady, from a start whose squared weights add to `startSquares`. */
+    const limitFrom = (startSquares: number): number => {
+      const squares = startSquares * (1 - kept) ** 2 + (1 - kept) ** 2
+      // That reading is a surprise too, so the limit grows with the change c it brings:
+      // c^2 = k * (sum + c^2 / own), solved for c.
+      const sum = points.flatMap(p => p.surprise ?? []).reduce((total, s) => total + s * s, 0)
+      const own = (1 - kept) ** 2 * (1 + startSquares)
+      const k = 1.65 ** 2 * squares / 20
+      return Math.sqrt(k * sum / (1 - k / own))
+    }
+
+    it('keeps a share of the start in the end on an unbroken line', () => {
+      const start = points.at(-1)!
+      const limit = limitFrom(start.squares)
+      const at = (change: number) => changeBetween(
+        bodyLineOf(new Map([...early, ['2026-04-25', reading(start.line, change)]])), '2026-04-20', JUNE.to, STEP)!
+      expect(limit).toBeGreaterThan(STEP)
+      expect(at(limit - 1).direction).toBe('steady')
+      expect(at(limit + 1).direction).toBe('up')
+      expect(at(limit + 1).change).toBeCloseTo(limit + 1)
+    })
+
+    it('does so too where the start is itself the first reading after a gap', () => {
+      const limit = limitFrom(1)
+      const at = (change: number) => changeOver(
+        bodyLineOf(new Map([...early, ['2026-06-01', 81_000], ['2026-06-06', reading(81_000, change)]])), JUNE, STEP)!
+      expect(limit).toBeGreaterThan(STEP)
+      expect(at(limit - 1)).toMatchObject({ direction: 'steady', since: '2026-06-01' })
+      expect(at(limit + 1)).toMatchObject({ direction: 'up', since: '2026-06-01' })
+    })
   })
 
   it('answers null without a reading up to the start, or none after it', () => {

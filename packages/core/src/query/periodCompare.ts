@@ -1,6 +1,6 @@
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { METRICS } from '../derive/metrics.ts'
-import { MERGED_SOURCE, ZONE_FORMULA_BASIS } from '../derive/rollup.ts'
+import { MERGED_SOURCE, PROVIDER_SOURCE, ZONE_FORMULA_BASIS } from '../derive/rollup.ts'
 import { ConfigError } from '../errors.ts'
 import { VO2_METRICS, vo2TrendOf } from './activityPeriod.ts'
 import { FLAT_SPREAD_EPSILON } from './baseline.ts'
@@ -309,7 +309,8 @@ export function readComparison(q: PersonQuery, o: CompareInput): { comparison: M
     comparison: {
       ...judged, metric,
       estimatedDays: [estimated(sides[0]), estimated(sides[1])],
-      device: source === undefined || source === MERGED_SOURCE ? deviceOf(...sides) : 'same',
+      // Neither the merged days nor Google's own summary is a device, so there the days have to say.
+      device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE ? deviceOf(...sides) : 'same',
     },
     spans, points,
   }
