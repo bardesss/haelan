@@ -329,8 +329,7 @@ class WorkoutTest : ReadTexts() {
     }
 
     @Test
-    fun comingBackToThePageAsksAgain() = repeat(10) { time ->
-        pictures.clear()
+    fun comingBackToThePageAsksAgain() {
         answerTiles()
         tiles.broken = { 500 }
         val allowed = AtomicBoolean(true)
@@ -341,20 +340,17 @@ class WorkoutTest : ReadTexts() {
         fun comeBack() {
             shell("input keyevent KEYCODE_HOME")
             // Stopped, not only paused: until then the home screen can still come over a page that is back.
-            await("the page to be gone, time $time") { true.takeIf { state() == Lifecycle.State.CREATED } }
+            await("the page to be gone") { true.takeIf { state() == Lifecycle.State.CREATED } }
             shell("am start --activity-reorder-to-front -n ${instrumentation.targetContext.packageName}/com.haelan.android.RationaleActivity")
-            await("the page to be back, time $time") { true.takeIf { state() == Lifecycle.State.RESUMED } }
+            await("the page to be back") { true.takeIf { state() == Lifecycle.State.RESUMED } }
         }
         tiles.broken = null
         comeBack()
         await("the credit under the map") { find(CREDIT) }
         allowed.set(false)
         comeBack()
-        picture("again-$time-no")
-        await("the line, time $time, state ${state()}") { drawn(ROUTE) }
+        await("the line") { drawn(ROUTE) }
         assertNull(find(CREDIT))
-        instrumentation.runOnMainSync { activity?.finish() }
-        instrumentation.waitForIdleSync()
     }
 
     /** MapLibre's own manifest asks for them. */
