@@ -37,14 +37,14 @@ describe('fetching the Android dependencies', () => {
     const { status, output, calls } = fetch(2)
     expect(status).toBe(0)
     expect(calls).toHaveLength(3)
-    expect(output.match(/slept \d+/g)).toEqual(['slept 20', 'slept 60'])
+    expect(output.match(/slept \d+/g)).toEqual(['slept 30', 'slept 60'])
   })
 
-  it('fails after the third attempt, without waiting once more', () => {
+  it('fails after the fourth attempt, without waiting once more', () => {
     const { status, output, calls } = fetch(9)
     expect(status).toBe(1)
-    expect(calls).toHaveLength(3)
-    expect(output.match(/slept \d+/g)).toHaveLength(2)
+    expect(calls).toHaveLength(4)
+    expect(output.match(/slept \d+/g)).toHaveLength(3)
     expect(output).toContain('::error::')
   })
 })

@@ -110,7 +110,16 @@ jobs:
       # The only step that is tried again. A test that fails, fails at once. It fetches what the emulator
       # tests need as well, so that the cache this job saves is of use to them.
       - name: Fetch the dependencies
+        id: fetch
         run: bash ci/fetch-dependencies.sh -Phaelan.testBuildType=shrunk
+
+      # setup-gradle saves its cache after a failure too, and a saved one is never replaced. With
+      # nothing left to save, the next run saves a complete one.
+      - name: Drop an incomplete Gradle cache
+        if: failure() && steps.fetch.outcome == 'failure'
+        run: |
+          ./gradlew --stop || true
+          rm -rf "$GRADLE_USER_HOME/caches" "$GRADLE_USER_HOME/wrapper"
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --console=plain
