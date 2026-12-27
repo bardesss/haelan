@@ -303,6 +303,22 @@ describe('healthReview', () => {
       expect(figure(result, 'sleep_respiratory_rate')).toMatchObject({ now: 12, before: 12, days: [30, 31] })
     })
 
+    it('is the sleeping rate where the rate over the day is there for too few days of one period', () => {
+      seed('respiratory_rate', step(14, 14, 0.5), { from: '2026-05-29' })
+      seed('sleep_respiratory_rate', step(12, 12, 0.5))
+      const result = review(...PERIOD)
+      expect(everyMetric(result)).toEqual(['sleep_respiratory_rate'])
+      expect(figure(result, 'sleep_respiratory_rate').days).toEqual([30, 31])
+    })
+
+    it('is refused on the kind with days in both periods where neither has enough', () => {
+      seed('respiratory_rate', () => 14, { from: MAY })
+      seed('sleep_respiratory_rate', () => 12, { from: '2026-05-29', to: '2026-06-03' })
+      expect(review(...PERIOD).notEnough).toEqual([
+        { area: 'vitals', metric: 'sleep_respiratory_rate', reason: 'thin-days', days: [3, 3] },
+      ])
+    })
+
     it('never sets the one against the other', () => {
       seed('respiratory_rate', () => 14, { from: MAY })
       seed('sleep_respiratory_rate', () => 12, { to: '2026-05-31' })
@@ -345,6 +361,112 @@ describe('healthReview', () => {
     expect(figure(review(...PERIOD), 'workouts_per_week')).toMatchObject({
       now: Number((4 / days * 7).toFixed(1)), before: 0, days: [days, 31 - bare('2026-05-01', '2026-05-31').length],
     })
+  })
+
+  describe('workouts are refused with the steps, whose days they are judged on', () => {
+    const runsOn = (which: (date: string) => boolean) => datesIn({ from: '2026-05-01', to: '2026-06-29' }).filter(which).forEach((d) => seedWorkout(d))
+    const refusals = () => {
+      const result = review(...PERIOD, { areas: ['activity'] })
+      expect(figuresOf(result)).toEqual([])
+      return result.notEnough.map(({ area: _, ...rest }) => rest)
+    }
+
+    it('with steps that were barely observed', () => {
+      seed('steps', () => 8_000, { to: '2026-05-31' })
+      seed('steps', () => 300, { from: MAY, coverage: 0.1 })
+      runsOn((d) => d < MAY && every(d, 2))
+      const refused = { reason: 'thin-coverage', days: [0, 31] }
+      const may = datesIn({ from: '2026-05-01', to: '2026-05-31' }).filter((d) => every(d, 2)).length
+      expect(refusals()).toEqual([{ metric: 'steps', ...refused }, { metric: 'workouts_per_week', ...refused, workouts: [0, may] }])
+    })
+
+    it('without a step counter', () => {
+      // Every day of May and 23 days of June: a mean over the days with a run would call that the same.
+      runsOn((d) => d < '2026-06-24')
+      seedWorkout('2026-06-05', 'CYCLING', { hour: '18' })
+      seedWorkout('2026-06-06', 'SAUNA', { hour: '18' })
+      seedWorkout('2026-06-07', 'YOGA', { hour: '18', excluded: true })
+      const workouts = [24, 31]
+      expect(refusals()).toEqual([{ metric: 'workouts_per_week', reason: 'thin-days', days: [0, 0], workouts }])
+      const counted = (anchor: string) => q().activityPeriod({ range: 'month', anchor, today: TODAY }).workoutCount
+      expect([counted('2026-06-15'), counted('2026-05-15')]).toEqual(workouts)
+      // Today's is not one of them yet.
+      seedWorkout(TODAY)
+      expect(refusals()[0]!.workouts).toEqual(workouts)
+    })
+
+    it('with steps on half of the days', () => {
+      seed('steps', (d) => (Number(d.slice(8)) % 2 === 0 ? 8_000 : null))
+      runsOn((d) => every(d, 3))
+      const refused = { reason: 'thin-days', days: [14, 15] }
+      const runs = (from: string, to: string) => datesIn({ from, to }).filter((d) => every(d, 3)).length
+      expect(refusals()).toEqual([
+        { metric: 'steps', ...refused },
+        { metric: 'workouts_per_week', ...refused, workouts: [runs('2026-06-01', '2026-06-29'), runs('2026-05-01', '2026-05-31')] },
+      ])
+    })
+  })
+
+  it('counts every workout of a day', () => {
+    seed('steps', () => 8_000)
+    for (const d of datesIn({ from: MAY, to: '2026-06-29' })) for (const hour of ['07', '12', '18']) seedWorkout(d, 'RUNNING', { hour })
+    expect(figure(review(...PERIOD), 'workouts_per_week')).toMatchObject({ now: 21, before: 0 })
+  })
+
+  describe('bedtime variability', () => {
+    /** Bedtimes this far either side of midnight, by turns. */
+    const nights = (off: (date: string) => number | null, o: SeedOptions = {}) => seed('sleep_bedtime_minutes', (d) => {
+      const by = off(d)
+      return by === null ? null : every(d, 2) ? by : -by
+    }, o)
+
+    it('is better when lower, with a size below zero', () => {
+      nights((d) => (d < MAY ? 60 : 20) + 3 * wobble(d, 1))
+      const [steadier] = review(...PERIOD).improved
+      expect(steadier).toMatchObject({ metric: 'sleep_bedtime_variability', area: 'sleep' })
+      expect(steadier!.delta).toBeLessThan(0)
+      expect(steadier!.size).toBeLessThan(0)
+    })
+
+    it('is worse when higher, with a size above zero', () => {
+      nights((d) => (d < MAY ? 20 : 60) + 3 * wobble(d, 1))
+      const [looser] = review(...PERIOD).worsened
+      expect(looser!.metric).toBe('sleep_bedtime_variability')
+      expect(looser!.size).toBeGreaterThan(0)
+    })
+
+    it('is refused on nights too few for any week, beside the time asleep', () => {
+      const three = { from: '2026-06-10', to: '2026-06-12' }
+      nights(() => 30, three)
+      seed('sleep_asleep_minutes', () => 420, three)
+      expect(review(...PERIOD).notEnough).toEqual([
+        { area: 'sleep', metric: 'sleep_asleep_minutes', reason: 'thin-days', days: [3, 0] },
+        { area: 'sleep', metric: 'sleep_bedtime_variability', reason: 'thin-days', days: [0, 0] },
+      ])
+    })
+
+    it('is refused for its days and never for coverage, also where every night was there', () => {
+      // The first four nights of the archive make up no week, so four days of seven have a value.
+      nights(() => 30, { from: '2026-05-25' })
+      expect(gap(review('2026-06-01', '2026-06-07'), 'sleep_bedtime_variability')).toMatchObject({ reason: 'thin-days', days: [7, 4] })
+    })
+
+    it('is in no list where the only nights lie in neither period', () => {
+      nights(() => 30, { from: '2026-04-20', to: '2026-04-28' })
+      expect(everyMetric(review(...PERIOD))).toEqual([])
+    })
+
+    it('goes by the device of the last night of each week', () => {
+      nights(() => 30, { mix: (d) => (d < MAY ? 'other' : 'watch') })
+      // Most weeks ending on 1 to 7 June begin on the old device.
+      expect(figure(review('2026-06-01', '2026-06-07'), 'sleep_bedtime_variability').device).toBe('different')
+    })
+  })
+
+  it('counts a day of a sum as estimated when any part of it was', () => {
+    seed('time_in_heart_rate_zone_vigorous_minutes', () => 9)
+    seed('time_in_heart_rate_zone_peak_minutes', () => 3, { basis: (d) => (d >= '2026-06-20' ? ZONE_FORMULA_BASIS : null) })
+    expect(figure(review(...PERIOD), HARD_ZONE_MINUTES.metric).estimatedDays).toEqual([10, 0])
   })
 
   it('areas: answers only those asked for, in the usual order, and reads no other metric', () => {

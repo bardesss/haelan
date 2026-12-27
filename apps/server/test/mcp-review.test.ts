@@ -68,6 +68,19 @@ async function textOf(args: Record<string, unknown>): Promise<string> {
 }
 
 describe('health_review', () => {
+  it('gives the plain number of workouts where a rate a week is refused, and in no other entry', () => {
+    seed('steps', () => 8000, { skip: (date) => Number(date.slice(8)) % 2 === 0 })
+    for (const localDate of ['2026-05-10', '2026-06-02', '2026-06-03']) {
+      const startMs = Date.parse(`${localDate}T07:00:00Z`)
+      fixture.db.insert(schema.sessions).values({
+        id: localDate, personId: 'robin', sourceId: 'watch', kind: 'exercise', externalId: localDate, startMs, startOffsetMinutes: 0,
+        endMs: startMs + 1_800_000, endOffsetMinutes: 0, localDate, rawPayloadId: null, attrs: JSON.stringify({ exerciseType: 'RUNNING' }),
+      }).run()
+    }
+    const { notEnough } = z.strictObject(tool().outputSchema).parse(review()) as unknown as HealthReview
+    expect(notEnough.map(({ metric, workouts }) => [metric, workouts])).toEqual([['steps', undefined], ['workouts_per_week', [2, 1]]])
+  })
+
   it('answers what core answers, as its full schema says, down to the last field', () => {
     seed('steps', (day) => 8000 + 400 * Math.sin(day), { source: (date) => (date < MONTH.from ? 'other' : 'watch') })
     seed('daily_vo2_max', () => 43, { from: MONTH.from })

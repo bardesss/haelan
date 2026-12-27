@@ -71,6 +71,7 @@ export const healthReviewTool = defineTool({
         'Too few days with a reading, too many days barely observed, or no reading to go by in one of the periods.',
       ),
       days: NOW_AND_BEFORE,
+      workouts: NOW_AND_BEFORE.optional().describe('The plain number of workouts in each period, when a rate a week cannot be given.'),
     })).describe('Read in at least one of the periods, and not enough to compare.'),
   },
   run: (q, args) => {

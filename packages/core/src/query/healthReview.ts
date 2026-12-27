@@ -41,7 +41,14 @@ export interface ReviewFigure {
   since?: string
 }
 
-export interface ReviewGap { area: ReviewArea, metric: string, reason: Exclude<CompareReason, null>, days: [now: number, before: number] }
+export interface ReviewGap {
+  area: ReviewArea
+  metric: string
+  reason: Exclude<CompareReason, null>
+  days: [now: number, before: number]
+  /** On `workouts_per_week` only: how many there were, which holds also where the days say too little for a rate. */
+  workouts?: [now: number, before: number]
+}
 
 export interface HealthReview {
   /** Up to today. */
@@ -70,7 +77,7 @@ export interface HealthReviewInput {
 
 /** How a figure is printed: `days` is the number of days its value is for. */
 interface Format { unit: string, precision: number, days: 1 | 7 }
-interface Reviewed extends Format { compared: Compared }
+interface Reviewed extends Format { compared: Compared, workouts?: ReviewGap['workouts'] }
 
 export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthReview {
   const against = o.against ?? { kind: 'before' }
@@ -87,15 +94,18 @@ export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthRe
   const computed = (figure: Omit<ComputedFigure, 'today'>, format: Format): Reviewed =>
     ({ compared: compareComputed(spans, { ...figure, today: o.today }, rowKeys), ...format })
 
-  /** The first of these with days in both periods, so one kind is never set against another. */
+  /**
+   * The first of these with an answer, so one kind is never set against another. Without any, the
+   * refusal of the first with days in both periods, else of the first with days at all.
+   */
   const firstOf = (metrics: readonly string[]): Reviewed => {
     const read: Reviewed[] = []
     for (const metric of metrics) {
       const own = catalogue(metric)
-      if (own.compared.comparison.days.every((days) => days > 0)) return own
+      if (own.compared.comparison.outcome !== 'not_enough') return own
       read.push(own)
     }
-    return read.find(measured) ?? read[0]!
+    return read.find((own) => own.compared.comparison.days.every((days) => days > 0)) ?? read.find(measured) ?? read[0]!
   }
 
   const addedUp = (
@@ -111,10 +121,11 @@ export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthRe
 
   const variability = (): Reviewed => {
     const { metric, direction, unit, precision } = BEDTIME_VARIABILITY
-    return computed({
+    let nights: DailyPoint[] = []
+    const { compared, ...format } = computed({
       metric, direction, runsThroughDay: false,
       days: (span) => {
-        const nights = q.series({ metric: 'sleep_bedtime_minutes', agg: 'last', from: shiftLocalDateClamped(span.from, -6), to: span.to }).points
+        nights = q.series({ metric: 'sleep_bedtime_minutes', agg: 'last', from: shiftLocalDateClamped(span.from, -6), to: span.to }).points
         if (nights.length === 0) return { points: [], counting: [] }
         // Not from before the first night: a chosen period can lie centuries back.
         const first = nights[0]!.localDate
@@ -128,17 +139,27 @@ export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthRe
         return { points: counting, counting }
       },
     }, { unit, precision, days: 1 })
+    // Judged on the days with a value, but a few nights without any are nights that were read.
+    return { ...format, compared: { ...compared, points: nights } }
   }
 
   const activity = (): Reviewed[] => {
     const steps = catalogue('steps')
-    const workouts = computed({
+    const { compared, ...format } = computed({
       metric: 'workouts_per_week', direction: TYPE_COUNT_DIRECTION, runsThroughDay: true,
       days: (span) => {
         const counting = workoutDays(steps.compared.points, countedWorkoutsIn(q, span))
         return { points: counting, counting }
       },
     }, { unit: 'count', precision: 1, days: 7 })
+    // A day without a workout is told by its steps, so without enough of those the workouts say nothing either.
+    const comparison = steps.compared.comparison.outcome === 'not_enough'
+      ? { ...steps.compared.comparison, metric: compared.comparison.metric }
+      : compared.comparison
+    const count = (days: readonly DailyPoint[]) => days.reduce((sum, day) => sum + day.value, 0)
+    const workouts: Reviewed = {
+      ...format, compared: { ...compared, comparison }, workouts: [count(compared.sides[0]), count(compared.sides[1])],
+    }
     return [steps, addedUp({ ...ACTIVE_MINUTES, metric: 'active_minutes_per_week' }, ACTIVE_MINUTE_METRICS), addedUp(HARD_ZONE_MINUTES, HARD_ZONE_MINUTES.parts), workouts]
   }
 
@@ -159,7 +180,10 @@ export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthRe
     for (const figure of figures[area]().filter(measured)) {
       const { comparison } = figure.compared
       if (comparison.outcome === 'not_enough') {
-        review.notEnough.push({ area, metric: comparison.metric, reason: comparison.reason!, days: comparison.days })
+        review.notEnough.push({
+          area, metric: comparison.metric, reason: comparison.reason!, days: comparison.days,
+          ...(figure.workouts !== undefined && { workouts: figure.workouts }),
+        })
       } else {
         review[comparison.outcome].push(printed(area, comparison, figure))
       }

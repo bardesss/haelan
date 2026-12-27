@@ -202,6 +202,7 @@ Each figure is the one its page shows, and what counts as a change is `compare_p
   - **metric** (string)
   - **reason** ('thin-days' | 'thin-coverage' | 'few-readings') — Too few days with a reading, too many days barely observed, or no reading to go by in one of the periods.
   - **days** (tuple)
+  - **workouts** (tuple, optional) — The plain number of workouts in each period, when a rate a week cannot be given.
 
 ### query_series
 
