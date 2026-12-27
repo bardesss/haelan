@@ -165,7 +165,7 @@ private fun Logbook(
                         DayLogged(sheet, sheet.isToday && current, words, log, ready = cannot == null && live?.log != null && live.confirmed, cannot)
                     }
                     val over = !current || weeks.value?.today != today
-                    weeks.withoutOldNothing(over) { it.loggedNow == 0 }.value?.let { LastWeeks(it, words) }
+                    weeks.withoutOldNothing(over) { it.loggedNow == 0 && it.rows().isEmpty() }.value?.let { LastWeeks(it, words) }
                     AllFigures({ context.nav(AppRoute.Web(webPathOf(AppRoute.Logbook), title)) })
                 }
             }

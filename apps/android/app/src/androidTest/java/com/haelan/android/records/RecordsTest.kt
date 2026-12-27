@@ -233,7 +233,7 @@ class RecordsTest : ReadTexts() {
     @Test
     fun aStoredDayThatIsOverCountsNoDaysFromIt() {
         store.save(owner, RECORDS, PageStore.Kept(full, null, System.currentTimeMillis()))
-        val stored = waiting.copy(fetchedAtMs = System.currentTimeMillis() - 24 * 60 * 60 * 1000L, reachable = false)
+        val stored = waiting.copy(fetchedAtMs = System.currentTimeMillis() - 26 * 60 * 60 * 1000L, reachable = false)
         records(dashboard = stored) { InstanceClient.Outcome.Failed(IOException("no route")) }
         await("the newest, by its date") { find("Newest record · Aug 25, 2026") }
         gone()
@@ -252,7 +252,7 @@ class RecordsTest : ReadTexts() {
     @Test
     fun noRecordsOfADayThatIsOverSaysNothingAboutToday() {
         store.save(owner, RECORDS, PageStore.Kept(fixture("nothing.json"), null, System.currentTimeMillis()))
-        val stored = waiting.copy(fetchedAtMs = System.currentTimeMillis() - 24 * 60 * 60 * 1000L, reachable = false)
+        val stored = waiting.copy(fetchedAtMs = System.currentTimeMillis() - 26 * 60 * 60 * 1000L, reachable = false)
         records(dashboard = stored) { InstanceClient.Outcome.Failed(IOException("no route")) }
         await("why there is nothing") { find("This page needs a connection the first time you open it.") }
         assertNull(find("Nothing on record yet."))
