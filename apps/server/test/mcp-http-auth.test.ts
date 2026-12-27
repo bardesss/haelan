@@ -2,15 +2,20 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { request as httpRequest } from 'node:http'
+import type { IncomingMessage } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import BetterSqlite3 from 'better-sqlite3'
 import { DATABASE_FILENAME, MCP_TOKEN_PREFIX, schema } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
+import { completeAccept } from '../src/mcp/accept.ts'
+import { CATALOGUE } from '../src/mcp/catalogue.ts'
 
 const MCP_HEADERS = {
   'content-type': 'application/json',
-  // Both, always. The SDK's transport refuses a client that accepts only JSON with a 406, even
-  // with enableJsonResponse set. Measured, and documented in TOOLS.md for the same reason.
+  // Both, as the MCP specification asks a client to send. A client that names JSON only is
+  // answered too, which 'the transport' below pins.
   accept: 'application/json, text/event-stream',
 }
 
@@ -249,19 +254,74 @@ describe('the two credential kinds are not interchangeable', () => {
 })
 
 describe('the transport', () => {
-  it('refuses a client that will not accept an event stream, which is what a caller gets wrong first', async () => {
-    const { secret } = h.mintMcpToken()
-    const response = await h.app.inject({
-      method: 'POST', url: '/mcp',
-      headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${secret}` },
-      payload: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-    })
-    // 406, and a JSON-RPC error rather than this app's envelope: the guard has already passed, so
-    // from here the framing is MCP's. Pinned because it is the one refusal a new caller will
-    // actually meet, and because TOOLS.md promises this header.
-    expect(response.statusCode).toBe(406)
-    expect(response.json()).toMatchObject({ jsonrpc: '2.0', error: { code: expect.any(Number) } })
+  const listWith = (secret: string, accept: string | undefined) => h.app.inject({
+    method: 'POST', url: '/mcp',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${secret}`,
+      ...(accept === undefined ? {} : { accept }),
+    },
+    payload: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
   })
+
+  it.each(['application/json', 'application/json;q=0.9', '*/*', 'application/*', undefined])(
+    'answers a client whose Accept is %s with plain JSON',
+    async (accept) => {
+      const { secret } = h.mintMcpToken()
+      const response = await listWith(secret, accept)
+
+      expect(response.statusCode).toBe(200)
+      expect(response.headers['content-type']).toContain('application/json')
+      expect(response.json().result.tools).toHaveLength(CATALOGUE.length)
+    },
+  )
+
+  it.each(['text/html', 'text/event-stream', 'application/json;q=0', '*/*;q=0.0'])(
+    'refuses a client whose Accept is %s, which does not take JSON',
+    async (accept) => {
+      const { secret } = h.mintMcpToken()
+      const response = await listWith(secret, accept)
+
+      // 406, and a JSON-RPC error rather than this app's envelope: the guard has already passed, so
+      // from here the framing is MCP's.
+      expect(response.statusCode).toBe(406)
+      expect(response.json()).toMatchObject({ jsonrpc: '2.0', error: { code: expect.any(Number) } })
+    },
+  )
+
+  // Over a real socket as well, because inject builds rawHeaders itself and rawHeaders is what
+  // the SDK's transport reads.
+  it.each(['application/json', '*/*', undefined])(
+    'answers over a real socket when Accept is %s',
+    async (accept) => {
+      const { secret } = h.mintMcpToken()
+      await h.app.listen({ port: 0, host: '127.0.0.1' })
+      const { port } = h.app.server.address() as AddressInfo
+
+      // node:http rather than fetch: it sends no Accept header unless given one.
+      const answer = await new Promise<{ status: number | undefined, body: string }>((resolve, reject) => {
+        const request = httpRequest({
+          host: '127.0.0.1', port, method: 'POST', path: '/mcp', agent: false,
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${secret}`,
+            ...(accept === undefined ? {} : { accept }),
+          },
+        }, (response) => {
+          let body = ''
+          response.setEncoding('utf8')
+          response.on('data', (chunk: string) => { body += chunk })
+          response.on('end', () => resolve({ status: response.statusCode, body }))
+        })
+        request.on('error', reject)
+        request.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }))
+      })
+
+      expect(answer.status).toBe(200)
+      const { result } = JSON.parse(answer.body) as { result: { tools: unknown[] } }
+      expect(result.tools).toHaveLength(CATALOGUE.length)
+    },
+  )
 
   it('has no GET, so nothing can open a stream against it', async () => {
     h.mintMcpToken()
@@ -293,6 +353,40 @@ describe('the transport', () => {
     const text = result.content.map((c) => c.text).join('\n')
     expect(text).toContain("no session 'no-such-session'")
     expect(text).not.toContain('[config]')
+  })
+})
+
+describe('completeAccept', () => {
+  const completed = (rawHeaders: string[]) => {
+    const raw = { headers: {} as Record<string, string>, rawHeaders }
+    completeAccept(raw as unknown as IncomingMessage)
+    return raw
+  }
+  const BOTH = 'application/json, text/event-stream'
+
+  it('adds the header when there is none', () => {
+    const raw = completed(['Host', 'x'])
+    expect(raw.headers.accept).toBe(BOTH)
+    expect(raw.rawHeaders).toEqual(['Host', 'x', 'accept', BOTH])
+  })
+
+  it('replaces a header whatever the case of its name', () => {
+    const raw = completed(['ACCEPT', 'Application/JSON', 'Host', 'x'])
+    expect(raw.headers.accept).toBe(BOTH)
+    expect(raw.rawHeaders).toEqual(['Host', 'x', 'accept', BOTH])
+  })
+
+  it('reads two Accept headers as one list, and leaves one', () => {
+    const raw = completed(['Accept', 'text/html', 'Host', 'x', 'accept', '*/*;q=0.1'])
+    expect(raw.headers.accept).toBe(BOTH)
+    expect(raw.rawHeaders).toEqual(['Host', 'x', 'accept', BOTH])
+  })
+
+  it('leaves a list that does not take JSON as it was', () => {
+    const rawHeaders = ['Accept', 'text/html, application/json; Q=0.0']
+    const raw = completed([...rawHeaders])
+    expect(raw.rawHeaders).toEqual(rawHeaders)
+    expect(raw.headers.accept).toBeUndefined()
   })
 })
 

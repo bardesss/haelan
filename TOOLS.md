@@ -29,7 +29,7 @@ Accept: application/json, text/event-stream
 
 Mint a token in **Settings → AI access**. It is shown once. Tokens read and never write, answer for the one account that minted them, and expire after 30, 90 or 365 days - there is no permanent one, and no way for an admin to mint one on somebody else's behalf.
 
-`Accept` must name **both** `application/json` and `text/event-stream`, even though this server always answers with JSON and never opens a stream. A request that accepts only JSON is refused with 406. That is the MCP SDK's transport rule rather than a choice made here, and it is the single most likely reason a first attempt fails.
+This server always answers with JSON and never opens a stream. The MCP specification asks a client to accept both `application/json` and `text/event-stream`, and one that asks for JSON only, for `*/*`, or sends no `Accept` header is answered as well. A request whose `Accept` does not take JSON, such as `text/html`, is refused with 406.
 
 The server is **stateless**: one JSON-RPC request, one response, no session id, no SSE and no resumability. `initialize` is accepted but nothing is remembered between requests, and there is no `GET /mcp` to open a stream against: a GET answers a JSON 404, which is what a client set to the legacy SSE transport will see.
 
