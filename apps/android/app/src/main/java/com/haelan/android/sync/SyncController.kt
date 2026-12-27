@@ -55,8 +55,8 @@ data class SyncUi(
     val routesWaiting: Int,
     /** Whether the phone lets the app run in the background. */
     val inBackground: Boolean,
-    /** Whether there is a usable Health Connect. True until it has been looked for as well. */
-    val healthConnect: Boolean = true,
+    /** Why Health Connect gives nothing. Null while it does, and until it has been asked as well. */
+    val noAnswer: NoAnswer? = null,
 )
 
 /** What the sync asks of the screen in front of it, always on the main thread. */
@@ -107,13 +107,13 @@ class SyncController internal constructor(
 
     /** What the controller needs of the phone, apart from the stored values. */
     internal interface Phone {
-        /** The permissions held now, or null without Health Connect. */
-        suspend fun granted(): Set<String>?
+        /** The permissions held now. */
+        suspend fun granted(): Answer<Set<String>>
 
         fun mayRunInBackground(): Boolean
 
-        /** Starts a run, unless one is going. False without Health Connect. */
-        fun start(sending: Set<String>): Boolean
+        /** Starts a run, unless one is going. Why it could not, or null. */
+        fun start(sending: Set<String>): NoAnswer?
 
         fun sentence(why: SyncEngine.Skip): String
     }
@@ -217,7 +217,14 @@ class SyncController internal constructor(
             screen?.say(R.string.sync_none, long = false)
             return
         }
-        if (!phone.start(sending)) screen?.say(R.string.perm_unavailable, long = true)
+        val why = phone.start(sending)
+        if (why != null) {
+            mutableState.value = state.value.copy(noAnswer = why)
+            screen?.say(why.text, long = true)
+        } else if (state.value.noAnswer != null) {
+            // It is back, and the page still says it is not.
+            checkPermissions()
+        }
     }
 
     /**
@@ -237,12 +244,12 @@ class SyncController internal constructor(
     /**
      * Reads the permissions, and sends what a grant made in Health Connect's own settings lets go:
      * that reaches no launcher. Not after a run that threw or met a 401 since the last [resumed]:
-     * the next one asks again. What is still missing, or null without Health Connect.
+     * the next one asks again. What is still missing, or null without an answer.
      */
     suspend fun checkPermissions(): Set<String>? {
-        val granted = phone.granted()
-        mutableState.value = state.value.copy(healthConnect = granted != null)
-        if (granted == null) return null
+        val answer = phone.granted()
+        mutableState.value = state.value.copy(noAnswer = (answer as? Answer.None)?.why)
+        val granted = answer.orNull ?: return null
         val missing = missing(granted)
         if (!runThrew && !sessionEnded) sendNewlyAllowed(granted)
         return missing
@@ -350,14 +357,16 @@ class SyncController internal constructor(
         private val permissions = PermissionState(context)
         private val battery = BatteryState(context)
 
-        override suspend fun granted(): Set<String>? = permissions.granted()
+        override suspend fun granted(): Answer<Set<String>> = permissions.granted()
 
         override fun mayRunInBackground(): Boolean = battery.isExempt()
 
-        override fun start(sending: Set<String>): Boolean {
-            val client = permissions.client() ?: return false
-            SyncRun.start(context, client, session, sending)
-            return true
+        override fun start(sending: Set<String>): NoAnswer? = when (val found = permissions.find()) {
+            is Answer.None -> found.why
+            is Answer.Got -> {
+                SyncRun.start(context, found.value, session, sending)
+                null
+            }
         }
 
         override fun sentence(why: SyncEngine.Skip): String = context.getString(sentenceFor(why))

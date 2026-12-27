@@ -109,7 +109,10 @@ export const querySeries = defineTool({
   notes:
     'Each period is the figure the app\'s own page gives for that week or month. A mean counts only '
     + 'the days that page counts: not a barely observed day, nor a day whose food looks partly '
-    + 'logged. `summary` is always over the days themselves.',
+    + 'logged. With `today`, a figure still adding up on that day, as steps and naps are, stops at the '
+    + 'day before, and so do heart rate, HRV, oxygen and VO2 max. The Sleep page does '
+    + 'count today\'s naps. `summary` is always over the days '
+    + 'themselves.',
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
@@ -288,6 +291,17 @@ export const getBaselines = defineTool({
   },
 })
 
+/** Shared by compare_periods and explain, so the two say it alike. */
+export const OTHER_DEVICE_SENTENCE =
+  'The two figures come mainly from different devices, which can make a difference or hide one.'
+
+export const COMPARED_DEVICE = z.enum(['different', 'unknown']).optional().describe(
+  '`different`: the two figures come mainly from different devices, which can make a difference or hide one. For a mean '
+  + 'that is the device behind most days, for a line or a latest reading the device of the reading each figure stands on. '
+  + 'One device is one row of the Sources page. `unknown`: the data does not say which device it was. '
+  + 'Absent when it is the same one, or when nothing was compared.',
+)
+
 const DATE_RANGE = z.object({ from: z.string(), to: z.string() })
 
 export const comparePeriods = defineTool({
@@ -349,6 +363,7 @@ export const comparePeriods = defineTool({
     previousFilledDays: FILLED_DAYS,
     currentFormulaDays: FORMULA_DAYS,
     previousFormulaDays: FORMULA_DAYS,
+    device: COMPARED_DEVICE,
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
@@ -357,6 +372,7 @@ export const comparePeriods = defineTool({
       today: args.today, against: againstOf(args),
     })
   },
+  remark: ({ device }) => (device === 'different' ? OTHER_DEVICE_SENTENCE : null),
 })
 
 export const trend = defineTool({

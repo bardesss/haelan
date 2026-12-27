@@ -38,14 +38,23 @@ export function readGroupDecisions(db: DbOrTx, personId: string, names = readGro
   }
 }
 
+const sourcesOf = (db: DbOrTx, personId: string) =>
+  db.select({ id: sources.id, displayName: sources.displayName, kind: sources.kind }).from(sources)
+    .where(eq(sources.personId, personId)).all()
+
+/** The key of the Sources page's row each source of this person is in, by source id. */
+export function readSourceRowKeys(db: DbOrTx, personId: string): Map<string, string> {
+  const decisions = readGroupDecisions(db, personId)
+  return new Map(sourcesOf(db, personId).map((source) => [source.id, rowKeyOf(source, decisions)]))
+}
+
 /**
  * The sources that are in one row with this one, itself included: all of them, and those that are
  * there without a join. The membership alone, for a caller that needs no names (SourceGroupStore.list).
  */
 export function rowMembersOf(db: DbOrTx, personId: string, sourceId: string): { all: string[], own: string[] } {
   const decisions = readGroupDecisions(db, personId)
-  const rows = db.select({ id: sources.id, displayName: sources.displayName, kind: sources.kind }).from(sources)
-    .where(eq(sources.personId, personId)).all()
+  const rows = sourcesOf(db, personId)
   const self = rows.find((row) => row.id === sourceId)
   if (self === undefined) return { all: [], own: [] }
   const row = rowKeyOf(self, decisions), home = homeKeyOf(self, decisions.takenOut)

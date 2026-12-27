@@ -11,7 +11,7 @@ import { countedValues } from './loggedDays.ts'
 import { MACRO_METRICS, macroValues, mealSeries } from './nutritionPeriod.ts'
 import { daysIn, minDate, periodBounds } from './periodBounds.ts'
 import type { DateSpan } from './periodBounds.ts'
-import { runsThroughDay } from './periodCompare.ts'
+import { BODY_METRICS, runsThroughDay } from './periodCompare.ts'
 import { blockMean } from './periodFigure.ts'
 import { readPoints } from './periodRead.ts'
 
@@ -60,8 +60,6 @@ export function bucketMeans(values: ReadonlyMap<string, number>, span: DateSpan,
   })
 }
 
-/** Read off a scale now and then, so a period stands at its smoothed line and not at a mean of days. */
-const BODY_METRICS: ReadonlySet<string> = new Set(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
 /** Read now and then, so a period stands at its last reading: the pages' rule for all but the last two, which no page shows. */
 const LATEST_METRICS: ReadonlySet<string> = new Set([...VO2_METRICS, 'blood_glucose', 'core_body_temperature', 'height', 'ecg_heart_rate'])
 /** Naps are counted over the period, as on the Sleep page: a mean of a few a month would read as none. */

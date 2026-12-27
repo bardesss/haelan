@@ -208,11 +208,13 @@ internal fun PageContext.WithSync(syncWhenStale: Boolean, content: @Composable (
                 when (problem) {
                     SyncProblem.NoHealthConnect ->
                         open(Intent(Intent.ACTION_VIEW, HEALTH_CONNECT_IN_STORE.toUri()), R.string.perm_unavailable)
+                    // Nothing to press but Sync now, which the page has already.
+                    SyncProblem.NotResponding -> Unit
                     is SyncProblem.NotAllowed, SyncProblem.NotInBackground ->
                         if (askedInVain) open(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
                         else {
                             askedFor = sync.missingPermissions.toTypedArray()
-                            openHealthConnect(otherwise = { host.say(R.string.perm_unavailable, long = true) }) {
+                            openHealthConnect(otherwise = { host.say(PermissionState(context).whyNotOpened().text, long = true) }) {
                                 permissions.launch(PermissionState.ASKED)
                             }
                         }

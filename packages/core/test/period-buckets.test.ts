@@ -154,6 +154,18 @@ describe('seriesBy against the pages', () => {
     expect(point).toMatchObject({ to: TODAY, partial: true, days: 3, of: 3 })
   })
 
+  it('leaves today out of the naps, as one can still come, up to the day compare_periods stops at', () => {
+    seed('sleep_nap_count', 'count', () => 1)
+    for (const by of ['week', 'month'] as const) {
+      const from = by === 'week' ? '2026-09-21' : '2026-09-01'
+      const [point] = q().seriesBy({ metric: 'sleep_nap_count', agg: 'count', from, to: '2026-09-27', by, today: TODAY })
+      const compared = q().comparePeriods({ metric: 'sleep_nap_count', agg: 'count', from, to: '2026-09-27', today: TODAY })
+      expect(point!.to).toBe(compared.currentRange.to)
+      expect(point).toMatchObject({ partial: true, value: compared.currentDays, days: compared.currentDays })
+      expect(point!.to < TODAY).toBe(true)
+    }
+  })
+
   it('gives weight its line\'s last value, as the Weight page does, and null in a week without a weigh-in', () => {
     const weighIns: Record<string, number> = { '2026-07-20': 80_000, '2026-08-03': 79_000, '2026-08-06': 80_500, '2026-08-19': 78_800 }
     seed('weight', 'last', (d) => weighIns[d] ?? null)

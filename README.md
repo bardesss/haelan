@@ -72,7 +72,7 @@ A few people on one instance, each with their own account, their own sources and
 admin invites them. In the app nobody sees another person's health data, the admin included; whoever
 runs the machine can open the database.
 
-### Twenty typed tools for an AI agent
+### Twenty-one typed tools for an AI agent
 
 An agent you choose can read one person's data over [MCP](TOOLS.md), and cannot write. It connects
 with a token you create under **Settings -> AI access**, which expires after 30, 90 or 365 days.

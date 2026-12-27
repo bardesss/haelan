@@ -246,6 +246,8 @@ describe('GET /insights', () => {
     expect(response.json().current).toBeCloseTo(100, 10)
     expect(response.json().previous).toBeCloseTo(80, 10)
     expect(response.json().suppressed).toBe(false)
+    // These days name no source.
+    expect(response.json().device).toBe('unknown')
   })
 
   it('says what the difference means, with its size to one decimal', async () => {

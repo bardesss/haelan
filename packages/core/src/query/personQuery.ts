@@ -21,6 +21,8 @@ import { dayCounts } from './periodRead.ts'
 import type { Insight } from './insights.ts'
 import { insightOf, readComparison } from './periodCompare.ts'
 import type { CompareInput, MetricComparison, Spans } from './periodCompare.ts'
+import { readHealthReview } from './healthReview.ts'
+import type { HealthReview, HealthReviewInput } from './healthReview.ts'
 import { localDateOf, localMinuteOf, MAX_RANGE_DAYS, shiftLocalDate, widenedUtcWindow } from '../derive/localDay.ts'
 import { thin } from './downsample.ts'
 import type { Thinned } from './downsample.ts'
@@ -33,7 +35,7 @@ import { selectHourWinners } from '../derive/merge.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
 import { DEFAULT_LIST } from '../derive/priority.ts'
 import { deviceSourceId } from '../api/sourceGroups.ts'
-import { rowMembersOf } from '../store/groupDecisions.ts'
+import { readSourceRowKeys, rowMembersOf } from '../store/groupDecisions.ts'
 import { readExcludedNightSessions, readSleepNights } from './sleepNights.ts'
 import type { Night } from './sleepNights.ts'
 import { readSessions, readSession } from './sessions.ts'
@@ -724,10 +726,11 @@ export class PersonQuery {
 
   /**
    * A period against an earlier one, by the rule core has for what counts as a change
-   * (periodCompare.ts). `spans` are the dates actually compared.
+   * (periodCompare.ts). `spans` are the dates actually compared. `rowKeys` are this person's
+   * `sourceRowKeys`, for a caller that compares many figures and reads them once.
    */
-  compare(input: CompareInput): MetricComparison & { spans: Spans } {
-    const { comparison, spans } = this.#comparisonOf(input)
+  compare(input: CompareInput, rowKeys?: ReadonlyMap<string, string>): MetricComparison & { spans: Spans } {
+    const { comparison, spans } = this.#comparisonOf(input, rowKeys)
     return { ...comparison, spans }
   }
 
@@ -736,11 +739,24 @@ export class PersonQuery {
     return insightOf(this.#comparisonOf(input), input.today)
   }
 
-  #comparisonOf(input: CompareInput): ReturnType<typeof readComparison> {
+  /**
+   * How someone is doing over a period: the main figures of the pages against an earlier period,
+   * sorted by what became of them (healthReview.ts).
+   */
+  healthReview(input: HealthReviewInput): HealthReview {
+    return readHealthReview(this, input)
+  }
+
+  /** Which row of the Sources page each source is in, so that one device counts as one. For core's own readers. */
+  sourceRowKeys(): Map<string, string> {
+    return readSourceRowKeys(this.#db, this.#personId)
+  }
+
+  #comparisonOf(input: CompareInput, rowKeys?: ReadonlyMap<string, string>): ReturnType<typeof readComparison> {
     requireMetricAndAgg(input.metric, input.agg)
     requireRange(input.from, input.to)
     requireSource(this.#db, this.#personId, input.source, DERIVED_SOURCES)
-    return readComparison(this, input)
+    return readComparison(this, input, rowKeys)
   }
 
   /**

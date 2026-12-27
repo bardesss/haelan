@@ -236,6 +236,8 @@ export type { SourceCadence, SourceStatus, SourceReport } from './api/sourceCade
 export { INSIGHT_MIN_DAY_FRACTION } from './query/insights.ts'
 export type { Insight, SuppressionReason, DateRange } from './query/insights.ts'
 export type { Against } from './query/periodCompare.ts'
+export { REVIEW_AREAS } from './query/healthReview.ts'
+export type { HealthReview, ReviewArea, ReviewFigure, ReviewGap } from './query/healthReview.ts'
 export { dayCounts } from './query/periodRead.ts'
 
 // M9c task 2. The time rule for when a quick-logged event starts, and one day's log: the presets,

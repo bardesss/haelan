@@ -64,4 +64,12 @@ export interface Insight {
   /** `outcome` is `not_enough`. */
   suppressed: boolean
   reason: SuppressionReason | null
+  /**
+   * `different`: another device is behind `current` than behind `previous`, which can look like a
+   * change in the person. For a mean of days that is the one that supplied most of them; for a latest
+   * reading or a trend line the one of the last reading, or of the reading on `since` where `previous`
+   * starts there. `unknown`: too few days, or not that reading, say which. Absent when it is the same
+   * one, and on a refusal.
+   */
+  device?: 'different' | 'unknown'
 }

@@ -6,6 +6,8 @@ import com.haelan.android.SyncEngine
 import com.haelan.android.SyncRunState
 import com.haelan.android.SyncRunState.Mark
 import com.haelan.android.SyncTypes
+import com.haelan.android.sync.Answer
+import com.haelan.android.sync.NoAnswer
 import com.haelan.android.sync.SyncController
 import com.haelan.android.sync.SyncGroupName
 import kotlinx.coroutines.Dispatchers
@@ -102,11 +104,11 @@ class FirstSyncTest {
     private inner class FakePhone : SyncController.Phone {
         var started = 0
 
-        override suspend fun granted(): Set<String> = emptySet()
+        override suspend fun granted(): Answer<Set<String>> = Answer.Got(emptySet())
         override fun mayRunInBackground() = true
-        override fun start(sending: Set<String>): Boolean {
+        override fun start(sending: Set<String>): NoAnswer? {
             if (runs.begin(sending)) started++
-            return true
+            return null
         }
         override fun sentence(why: SyncEngine.Skip) = why.name
     }

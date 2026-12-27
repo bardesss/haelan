@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import { z } from 'zod'
 import {
-  PersonQuery, createTestDatabase, seedPerson, ConfigError,
+  DERIVATION_VERSION, PersonQuery, SourceGroupStore, createTestDatabase, schema, seedPerson, ConfigError,
 } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
@@ -71,8 +71,9 @@ describe('every tool, bound to one person, proved against a second', () => {
     })
   }
 
-  for (const [name, input, answer] of EXTRA_INPUTS) {
+  for (const [name, input, answer, seed] of EXTRA_INPUTS) {
     it(`${name} never answers with another person's data, asked ${JSON.stringify(input)}`, async () => {
+      seed?.(test.db)
       const t = CATALOGUE.find((tool) => tool.name === name)!
       await expectNothingOfBart(t, input)
       expect(await t.run(alice, input)).toMatchObject(answer)
@@ -84,6 +85,38 @@ describe('every tool, bound to one person, proved against a second', () => {
     const json = JSON.stringify(await CATALOGUE.find((t) => t.name === 'list_metrics')!.run(alice, {}))
     expect(json).toContain('2026-08-08')
     expect(json).not.toContain(BART_LAST_STEPS)
+  })
+
+  it('says whether another device supplied a period by her own rows of devices, whatever bart made of his', async () => {
+    for (const person of ['alice', 'bart']) {
+      for (const [id, displayName] of [['google', 'Google Pixel Watch 4'], ['phone', 'Pixel Watch 4'], ['sense', 'Fitbit Sense']] as const) {
+        test.db.insert(schema.sources).values({
+          id: `${person}-${id}`, personId: person, externalId: id, displayName, kind: 'device', createdAtMs: 0,
+        }).run()
+      }
+      // The Sense for a week, then the watch by way of Google, then by way of the phone.
+      for (let day = 1; day <= 21; day += 1) {
+        const source = `${person}-${day <= 7 ? 'sense' : day <= 14 ? 'google' : 'phone'}`
+        test.db.insert(schema.daily).values({
+          personId: person, localDate: `2025-06-${String(day).padStart(2, '0')}`, metric: 'steps', agg: 'sum', source: 'merged',
+          value: 1000 + day, coverage: 0.9, sourceMix: JSON.stringify([{ source, hours: 20 }]), derivationVersion: DERIVATION_VERSION,
+        }).run()
+      }
+    }
+    const groups = new SourceGroupStore(test.db)
+    groups.join({ personId: 'bart', sourceId: 'bart-google', joinedId: 'bart-sense', nowMs: 1 })
+    groups.setName({ personId: 'bart', sourceId: 'bart-google', name: 'bart-watch-name', nowMs: 1 })
+    groups.takeOut({ personId: 'bart', sourceId: 'bart-phone', nowMs: 1 })
+
+    const week = (from: string, to: string) => ({ metric: 'steps', agg: 'sum', from, to })
+    for (const [name, input] of [['compare_periods', {}], ['explain', { kind: 'comparison' }]] as const) {
+      const run = async (from: string, to: string) =>
+        JSON.stringify(await CATALOGUE.find((t) => t.name === name)!.run(alice, { ...week(from, to), ...input }))
+      const other = await run('2025-06-08', '2025-06-14')
+      expect(other).toContain('"device":"different"')
+      expect(other).not.toContain('bart')
+      expect(await run('2025-06-15', '2025-06-21')).not.toContain('"device"')
+    }
   })
 
   // The suite's own floor. Without this, a PersonQuery bound to nobody's rows would answer

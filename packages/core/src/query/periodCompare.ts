@@ -1,6 +1,7 @@
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { METRICS } from '../derive/metrics.ts'
 import { MERGED_SOURCE, PROVIDER_SOURCE, ZONE_FORMULA_BASIS } from '../derive/rollup.ts'
+import { NAP_METRICS } from '../derive/sleepMerge.ts'
 import { ConfigError } from '../errors.ts'
 import { VO2_METRICS, vo2TrendOf } from './activityPeriod.ts'
 import { FLAT_SPREAD_EPSILON } from './baseline.ts'
@@ -210,7 +211,12 @@ export interface MetricComparison extends Comparison {
   metric: string
   /** Of `days`, how many are an intraday average or estimated by the zone formula rather than measured. */
   estimatedDays: [now: number, before: number]
-  /** Whether one device supplied most days on both sides: another one can look like a change in the person. */
+  /**
+   * Whether one device is behind both figures: another one can look like a change in the person. That
+   * is the device of most days for a mean of days, and of the reading itself for a latest reading or a
+   * trend line, where `before` stands on the reading on `since` when that is set. `unknown` when
+   * either side names none. One device is one row of the Sources page.
+   */
   device: 'same' | 'different' | 'unknown'
 }
 
@@ -227,10 +233,10 @@ export interface CompareInput {
 
 /**
  * Whether the figure for a day is only complete once the day is over, which makes today's an undercount:
- * what adds up over it, and a count such as workouts. A night is over by morning; naps go along with it.
+ * what adds up over it, and a count such as workouts. A night is over by morning, but a nap can still come.
  */
 export const runsThroughDay = (metric: string): boolean =>
-  ['sum', 'count'].includes(METRICS[metric]?.aggs[0] ?? '') && !metric.startsWith('sleep_')
+  ['sum', 'count'].includes(METRICS[metric]?.aggs[0] ?? '') && (!metric.startsWith('sleep_') || NAP_METRICS.has(metric))
 
 /**
  * The two periods a question is about. Days after `today` go first, so a month still running is set
@@ -282,7 +288,7 @@ function earlierSpan(now: DateSpan, against: Against): DateSpan {
 }
 
 /** Read off a scale now and then, so compared on the smoothed line. */
-const BODY_METRICS: ReadonlySet<string> = new Set(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
+export const BODY_METRICS: ReadonlySet<string> = new Set(['weight', 'body_fat', 'lean_mass', 'body_water', 'bone_mass'])
 const LATEST_METRICS: ReadonlySet<string> = new Set(VO2_METRICS)
 
 const pointsIn = (points: readonly DailyPoint[], span: DateSpan): DailyPoint[] =>
@@ -290,36 +296,78 @@ const pointsIn = (points: readonly DailyPoint[], span: DateSpan): DailyPoint[] =
 
 const valuesOf = (points: readonly DailyPoint[]): Map<string, number> => new Map(points.map((p) => [p.localDate, p.value]))
 
+/** A comparison with the days behind it. */
+export interface Compared {
+  comparison: MetricComparison
+  spans: Spans
+  /** Every day read, from the start of the swings on, also those that do not count. */
+  points: DailyPoint[]
+  /** The days of each period that count, the later one first. */
+  sides: readonly [DailyPoint[], DailyPoint[]]
+}
+
+/** The two periods less today where that day is `running`, and the days to read for them and their swings. */
+function countedSpans(asked: Spans, running: boolean): { spans: Spans, read: DateSpan } {
+  const lastDay = running ? shiftLocalDate(asked.now.to, -1) : asked.now.to
+  // A period of today alone keeps its date and has no day that counts.
+  const now = lastDay < asked.now.from ? asked.now : { from: asked.now.from, to: lastDay }
+  const from = minDate(asked.before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays))
+  return { spans: { now, before: asked.before }, read: { from, to: lastDay } }
+}
+
+/** Of the days that count, how many are an intraday average or estimated by the zone formula. */
+function estimatedDaysOf(sides: Compared['sides']): MetricComparison['estimatedDays'] {
+  const estimated = (side: readonly DailyPoint[]): number => side.filter((p) => p.filled || p.basis === ZONE_FORMULA_BASIS).length
+  return [estimated(sides[0]), estimated(sides[1])]
+}
+
+/** A figure with a value a day that is worked out from other reads. */
+export interface ComputedFigure {
+  metric: string
+  direction: FigureDirection
+  /** As the function of that name says for a metric. */
+  runsThroughDay: boolean
+  today?: string
+  /** Its days over `span`: `counting` are those with a value, carrying the source and the marks of what it rests on. */
+  days: (span: DateSpan) => { points: DailyPoint[], counting: DailyPoint[] }
+}
+
+/** `readComparison` for a computed figure, over the periods `spansFor` gave. */
+export function compareComputed(asked: Spans, o: ComputedFigure, rowKeys: ReadonlyMap<string, string>): Compared {
+  const { spans, read } = countedSpans(asked, o.runsThroughDay && o.today === asked.now.to)
+  const { points, counting } = o.days(read)
+  const sides = [pointsIn(counting, spans.now), pointsIn(counting, spans.before)] as const
+  const judged = judgeDays(spans, points, counting, o.direction)
+  return {
+    comparison: { ...judged, metric: o.metric, estimatedDays: estimatedDaysOf(sides), device: deviceOf(...daysBehind(judged, sides), rowKeys) },
+    spans, points, sides,
+  }
+}
+
+const judgeDays = (spans: Spans, points: readonly DailyPoint[], counting: readonly DailyPoint[], direction: FigureDirection): Comparison =>
+  judgeDaily({ ...spans, values: valuesOf(counting), read: new Set(points.map((p) => p.localDate)), direction })
+
 /**
  * One metric over two periods, for PersonQuery.compare and comparePeriods. `points` is every day read
  * from the start of the swings on, also the barely observed ones, without the days left out. The
- * caller has checked the metric, its aggregate and the source.
+ * caller has checked the metric, its aggregate and the source. `rowKeys` are read when not given.
  */
-export function readComparison(q: PersonQuery, o: CompareInput): {
-  comparison: MetricComparison, spans: Spans, points: DailyPoint[]
-  /** The days of each period that count, the later one first. */
-  sides: readonly [DailyPoint[], DailyPoint[]]
-} {
+export function readComparison(q: PersonQuery, o: CompareInput, rowKeys?: ReadonlyMap<string, string>): Compared {
   const { metric, agg, source, today } = o
   const asked = spansFor({ from: o.from, to: o.to, today, against: o.against ?? { kind: 'before' } })
-  const running = today === asked.now.to && runsThroughDay(metric)
-  const lastDay = running ? shiftLocalDate(today, -1) : asked.now.to
-  // A period of today alone keeps its date and has no day that counts.
-  const now = lastDay < asked.now.from ? asked.now : { from: asked.now.from, to: lastDay }
-  const spans: Spans = { now, before: asked.before }
-
-  const from = minDate(spans.before.from, shiftLocalDate(now.to, 1 - COMPARE.swingDays))
-  const { points } = q.series({ metric, agg, from, to: lastDay, source })
-  const { counting, judged } = judgeMetric(q, o, spans, points, lastDay)
+  const { spans, read } = countedSpans(asked, today === asked.now.to && runsThroughDay(metric))
+  const { points } = q.series({ metric, agg, ...read, source })
+  const { counting, judged } = judgeMetric(q, o, spans, points, read.to)
 
   const sides = [pointsIn(counting, spans.now), pointsIn(counting, spans.before)] as const
-  const estimated = (side: readonly DailyPoint[]): number => side.filter((p) => p.filled || p.basis === ZONE_FORMULA_BASIS).length
   return {
     comparison: {
       ...judged, metric,
-      estimatedDays: [estimated(sides[0]), estimated(sides[1])],
+      estimatedDays: estimatedDaysOf(sides),
       // Neither the merged days nor Google's own summary is a device, so there the days have to say.
-      device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE ? deviceOf(...sides) : 'same',
+      device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE
+        ? deviceOf(...daysBehind(judged, sides), rowKeys ?? q.sourceRowKeys())
+        : 'same',
     },
     spans, points, sides,
   }
@@ -342,41 +390,49 @@ function judgeMetric(
     return { counting: points, judged: judgeLatest({ ...spans, values: valuesOf(points), direction }) }
   }
   const counting = points.filter(dayCounts(metric))
-  return {
-    counting,
-    judged: judgeDaily({ ...spans, values: valuesOf(counting), read: new Set(points.map((p) => p.localDate)), direction }),
-  }
+  return { counting, judged: judgeDays(spans, points, counting, direction) }
 }
 
-/** Whether the source behind most days is one and the same in both periods. */
-function deviceOf(now: readonly DailyPoint[], before: readonly DailyPoint[]): MetricComparison['device'] {
-  const later = mainSourcesOf(now)
-  const earlier = mainSourcesOf(before)
+/** The days whose device counts: all of them for a mean, else the one reading `now` and `before` each stand on. */
+function daysBehind(judged: Comparison, sides: Compared['sides']): Compared['sides'] {
+  if (judged.basis === 'daily-mean') return sides
+  const [later, earlier] = sides
+  // A line that started again is compared with where it did so, in the later period.
+  return [later.slice(-1), judged.since === null ? earlier.slice(-1) : later.filter((p) => p.localDate === judged.since)]
+}
+
+/** Whether the device behind most of these days is one and the same on both sides. */
+function deviceOf(
+  now: readonly DailyPoint[], before: readonly DailyPoint[], rowKeys: ReadonlyMap<string, string>,
+): MetricComparison['device'] {
+  const later = mainDevicesOf(now, rowKeys)
+  const earlier = mainDevicesOf(before, rowKeys)
   if (later === null || earlier === null) return 'unknown'
-  return later.some((source) => earlier.includes(source)) ? 'same' : 'different'
+  return later.some((device) => earlier.includes(device)) ? 'same' : 'different'
 }
 
 /**
- * The source that won the most days, more than one when they won equally many. A day is won by the
- * first in its mix, which has the most hours. Null unless over half the days name a source: Google's
- * own daily summary does not.
+ * The device that won the most days, more than one when they won equally many. A day is won by the
+ * first source in its mix, which has the most hours. A source no longer in the table is a device of
+ * its own. Null unless over half the days name a source: Google's own daily summary does not.
  */
-function mainSourcesOf(points: readonly DailyPoint[]): string[] | null {
+function mainDevicesOf(points: readonly DailyPoint[], rowKeys: ReadonlyMap<string, string>): string[] | null {
   const days = new Map<string, number>()
   let named = 0
   for (const point of points) {
     const source = sourcesOf(point)[0]
     if (source === undefined) continue
     named += 1
-    days.set(source, (days.get(source) ?? 0) + 1)
+    const device = rowKeys.get(source) ?? source
+    days.set(device, (days.get(device) ?? 0) + 1)
   }
   if (named * 2 <= points.length) return null
   const most = Math.max(...days.values())
-  return [...days].filter(([, count]) => count === most).map(([source]) => source)
+  return [...days].filter(([, count]) => count === most).map(([device]) => device)
 }
 
 /** `readComparison` in the shape comparePeriods has always answered. */
-export function insightOf({ comparison: c, spans, points, sides }: ReturnType<typeof readComparison>, today?: string): Insight {
+export function insightOf({ comparison: c, spans, points, sides }: Compared, today?: string): Insight {
   // Coverage is a fraction of the day's hours, so for a once-a-day metric it says nothing about quality.
   const coverage = (span: DateSpan): number | null => (coverageIsMeaningful(c.metric) ? meanCoverageOf(pointsIn(points, span)) : null)
   // Only a period of today alone still ends today for such a metric, and that day was left out.
@@ -391,6 +447,7 @@ export function insightOf({ comparison: c, spans, points, sides }: ReturnType<ty
     currentCoverage: coverage(spans.now), previousCoverage: coverage(spans.before),
     currentRange: spans.now, previousRange: spans.before,
     suppressed: c.outcome === 'not_enough', reason: c.reason,
+    ...(c.device !== 'same' && c.outcome !== 'not_enough' && { device: c.device }),
   }
 }
 
