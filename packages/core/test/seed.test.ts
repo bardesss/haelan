@@ -108,13 +108,17 @@ describe('seedArchive', () => {
     return { bpm, bodies }
   }
 
-  // A daily random walk with a slow downward trend reached 0 bpm in a long enough demo. The walk is
-  // held to 75; a bad day adds 4 to 10 on top of it for that day alone, hence 85.
+  // A daily random walk with a slow trend left the possible range in a long enough demo. The walk is
+  // held to 45 to 75; a bad day adds 4 to 10 on top of it for that day alone, hence 85. Under END the
+  // walk falls to the floor within 800 days (it reached 0 unbounded) and climbs to the ceiling within
+  // 1200 (107 unbounded).
   it('keeps the resting heart rate possible over a long span', () => {
-    const { bpm } = restingHrOver(800, END)
-    expect(bpm.length).toBe(800)
-    expect(Math.min(...bpm)).toBeGreaterThanOrEqual(45)
-    expect(Math.max(...bpm)).toBeLessThanOrEqual(85)
+    for (const days of [800, 1200]) {
+      const { bpm } = restingHrOver(days, END)
+      expect(bpm.length).toBe(days)
+      expect(Math.min(...bpm)).toBeGreaterThanOrEqual(45)
+      expect(Math.max(...bpm)).toBeLessThanOrEqual(85)
+    }
   }, 30_000)
 
   // The README pictures and the live demo are drawn from 371 days (capture-demo.mjs), whose lowest
