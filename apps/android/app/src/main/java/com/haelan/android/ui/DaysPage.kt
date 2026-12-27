@@ -57,9 +57,8 @@ fun PageContext.DaysPage(
     // The dashboard names today. Until it has, this page asks for the same answer itself.
     var named by remember { mutableStateOf<String?>(null) }
     val today = this.today ?: named
-    fun show(day: String) {
-        anchor = day.takeIf { it != today }
-    }
+    // A value and not a function: Compose takes two references to a function for the same one, whatever day they know.
+    val show: (String) -> Unit = { day -> anchor = day.takeIf { it != today } }
     PageFrame(
         title = title,
         tab = tab,
@@ -77,7 +76,7 @@ fun PageContext.DaysPage(
                 PageBody(state, refresh(PageKey.GLANCE), zone) {}
             }
         } else {
-            WindowPager(anchor ?: today, today, span, ::show) { end ->
+            WindowPager(anchor ?: today, today, span, show) { end ->
                 body(
                     DaysShown(
                         span, end, today,
