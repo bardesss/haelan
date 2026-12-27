@@ -3,7 +3,7 @@ import { AGAINST_ARGS, againstOf, LOCAL_DATE, requireToolRange } from '../dates.
 import { metricSpec } from '@haelan/core/metrics'
 import type { MetricSpec } from '@haelan/core/metrics'
 import {
-  BASELINE_WINDOW_DAYS, baselineWindow, coverageIsMeaningful, daysBehindTrend, INSIGHT_MIN_COVERAGE, ZONE_FORMULA_BASIS,
+  BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, ZONE_FORMULA_BASIS,
 } from '@haelan/core'
 import type { DailyPoint } from '@haelan/core'
 import type { Tool } from '../contract.ts'
@@ -86,22 +86,6 @@ const BLENDED_DAYS_SENTENCE =
 
 function formulaCountOf(points: readonly DailyPoint[]): { formula: number, of: number } {
   return { formula: points.filter((point) => point.basis === ZONE_FORMULA_BASIS).length, of: points.length }
-}
-
-/**
- * `points` narrowed to the ones `PersonQuery.baseline()` actually averages, by the identical
- * filter it applies itself (packages/core/src/query/personQuery.ts).
- *
- * Needed because a coverage judged metric (steps, heart rate, ...) drops a barely observed day
- * before averaging, so counting filled over the raw fetch overstates `of` against `baseline.n` -
- * a real defect the scoped re-review caught (seeded steps gave `n: 4` but `of: 6`). Mirroring the
- * filter here, through the same exported `coverageIsMeaningful`/`INSIGHT_MIN_COVERAGE` baseline()
- * itself uses rather than a second invented threshold, keeps `filledDays.of` equal to `n` instead
- * of merely close to it.
- */
-function baselineContributingPoints(points: readonly DailyPoint[], metric: string): readonly DailyPoint[] {
-  const judgeCoverage = coverageIsMeaningful(metric)
-  return points.filter((point) => !(judgeCoverage && point.coverage !== null && point.coverage < INSIGHT_MIN_COVERAGE))
 }
 
 export const querySeries = defineTool({
@@ -257,7 +241,7 @@ export const getBaselines = defineTool({
   run: (q, args) => {
     // baseline() answers center, spread and n, none of which carries `filled`, so its own window
     // (the same rule baselineWindow names, which baseline() calls too) is reopened here through a
-    // fresh series() call, then narrowed through baselineContributingPoints to the same days
+    // fresh series() call, then narrowed through dayCounts to the same days
     // baseline() itself averaged, so filledDays.of equals baseline.n exactly rather than
     // overcounting a day a coverage gate excluded.
     // baseline() runs first so its windowDays validation refuses before baselineWindow sees the value.
@@ -267,7 +251,7 @@ export const getBaselines = defineTool({
     const windowDays = args.windowDays ?? BASELINE_WINDOW_DAYS
     const { from, to } = baselineWindow(args.on, windowDays)
     const { points } = q.series({ metric: args.metric, agg: args.agg, from, to, source: args.source })
-    const contributing = baselineContributingPoints(points, args.metric)
+    const contributing = points.filter(dayCounts(args.metric))
     return {
       baseline,
       filledDays: filledCountOf(contributing),

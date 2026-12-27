@@ -17,8 +17,7 @@ import { effectiveTimezone } from '../store/people.ts'
 import { ConfigError } from '../errors.ts'
 import { baselinesOver, baselineWindow, BASELINE_WINDOW_DAYS } from './baseline.ts'
 import type { Baseline } from './baseline.ts'
-import { coverageIsMeaningful } from './coverageSignal.ts'
-import { INSIGHT_MIN_COVERAGE } from './insights.ts'
+import { dayCounts } from './periodRead.ts'
 import type { Insight } from './insights.ts'
 import { insightOf, readComparison } from './periodCompare.ts'
 import type { CompareInput, MetricComparison, Spans } from './periodCompare.ts'
@@ -663,9 +662,8 @@ export class PersonQuery {
     // not the answer, as comparing two periods does before it asks whether enough of them are left.
     // Oldest first, as series returns them, so each window sums in the same order a read of that
     // window alone would.
-    const judgeCoverage = coverageIsMeaningful(input.metric)
     const values = new Map(points
-      .filter((point) => !(judgeCoverage && point.coverage !== null && point.coverage < INSIGHT_MIN_COVERAGE))
+      .filter(dayCounts(input.metric))
       .map((point) => [point.localDate, point.value]))
 
     const days: string[] = []

@@ -155,7 +155,7 @@ function slowSwingOf(values: ReadonlyMap<string, number>, stretches: DateSpan[])
   return freedom < COMPARE.minWeekPairs ? null : Math.sqrt(squares / freedom)
 }
 
-/** The same from neighbouring weeks only. */
+/** How far one week's mean lies from the level, judged by how much neighbouring weeks differ. Null with too few pairs of them. */
 function weekSwingOf(values: ReadonlyMap<string, number>, span: DateSpan): number | null {
   const means = weekMeansOf(values, span)
   const squares = means.slice(1).flatMap((mean, i) => {

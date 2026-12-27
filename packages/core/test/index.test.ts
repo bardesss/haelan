@@ -256,12 +256,9 @@ describe('package barrel', () => {
     it('exports what a comparison needs, and not the reader behind it', () => {
       // The pure comparePeriods over points is gone: PersonQuery.compare and comparePeriods answer it.
       expect(core).not.toHaveProperty('comparePeriods')
-      expect(core).not.toHaveProperty('readComparison')
-      expect(typeof core.spansFor).toBe('function')
-      expect(typeof core.runsThroughDay).toBe('function')
-      expect(core.COMPARE.minSize).toBe(0.3)
+      for (const inner of ['readComparison', 'spansFor', 'runsThroughDay', 'COMPARE']) expect(core).not.toHaveProperty(inner)
       expect(typeof core.INSIGHT_MIN_DAY_FRACTION).toBe('number')
-      expect(typeof core.INSIGHT_MIN_COVERAGE).toBe('number')
+      expect(typeof core.dayCounts).toBe('function')
     })
   })
 
