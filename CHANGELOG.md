@@ -9,6 +9,35 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.32.0](https://github.com/bardesss/haelan/compare/v2.31.0...v2.32.0) (2026-12-27)
+
+
+### Features
+
+* **android:** Activity ([#774](https://github.com/bardesss/haelan/issues/774)) ([82a722a](https://github.com/bardesss/haelan/commit/82a722a6d1ec094f62348538118820753196f510))
+* **android:** one app with the five tabs ([#755](https://github.com/bardesss/haelan/issues/755)) ([cc418d6](https://github.com/bardesss/haelan/commit/cc418d6c37025b043f594c3eabf322f281600e8c))
+* **android:** Phone sync and what to sync ([#772](https://github.com/bardesss/haelan/issues/772)) ([ad9b74f](https://github.com/bardesss/haelan/commit/ad9b74f1568cea316c270c207d7017d63021124b))
+* **android:** Recovery ([#771](https://github.com/bardesss/haelan/issues/771)) ([87147fb](https://github.com/bardesss/haelan/commit/87147fb7462d6f729d9e2218cbb4e4ab5f388e59))
+* **android:** shared charts and the heartbeat ([#760](https://github.com/bardesss/haelan/issues/760)) ([8b62d11](https://github.com/bardesss/haelan/commit/8b62d119788b1b69fa420a7aec364bdef5de7d06))
+* **android:** sign in, permissions and the first sync ([#776](https://github.com/bardesss/haelan/issues/776)) ([83fcd7d](https://github.com/bardesss/haelan/commit/83fcd7da967ebb05054180fc3a1b7513541827bb))
+* **android:** sizes and map colours from the tokens ([#751](https://github.com/bardesss/haelan/issues/751)) ([713778e](https://github.com/bardesss/haelan/commit/713778eba96456e3dad1db26c1f8a66786b2597d))
+* **android:** Sleep ([#777](https://github.com/bardesss/haelan/issues/777)) ([dfb5408](https://github.com/bardesss/haelan/commit/dfb5408e31f6f3f86f30106d8301fd8afaed60dd))
+* **android:** the new dashboard ([#769](https://github.com/bardesss/haelan/issues/769)) ([c998076](https://github.com/bardesss/haelan/commit/c998076161b89c4a5b8eff58d98fd9b8444c22bf))
+* **android:** Weight ([#778](https://github.com/bardesss/haelan/issues/778)) ([4dc59dc](https://github.com/bardesss/haelan/commit/4dc59dc8a4bef576f9adfc2806c6c1a74b0fc74e))
+* **android:** yesterday's figures without a connection ([#785](https://github.com/bardesss/haelan/issues/785)) ([772d6ea](https://github.com/bardesss/haelan/commit/772d6ea72af8d0221b1b52a2d725052730fa6209))
+* **server:** periods that count back from today ([#759](https://github.com/bardesss/haelan/issues/759)) ([b5f1744](https://github.com/bardesss/haelan/commit/b5f17443480c973ff6dfa922985bff0277197593))
+* **server:** the answers a compact app needs ([#757](https://github.com/bardesss/haelan/issues/757)) ([80df069](https://github.com/bardesss/haelan/commit/80df069eab36f4b53aca5f84dfdf9e2dc40967ac))
+* **web:** today's distance, energy and zone minutes ([#767](https://github.com/bardesss/haelan/issues/767)) ([01e7614](https://github.com/bardesss/haelan/commit/01e761467f556f17eb64c860bfdde9cead736709))
+
+
+### Bug Fixes
+
+* **server:** a late refusal no longer signs somebody out ([#786](https://github.com/bardesss/haelan/issues/786)) ([401cfdc](https://github.com/bardesss/haelan/commit/401cfdcea3654d153463ec006565aa0b55a264ff))
+* **server:** a year of health sends the breathing rate of a first day ([#794](https://github.com/bardesss/haelan/issues/794)) ([86d68a7](https://github.com/bardesss/haelan/commit/86d68a728e6823c6bf4676e127c8b6764008dd30))
+* **server:** count a day's breathing rate the same way everywhere ([#765](https://github.com/bardesss/haelan/issues/765)) ([a92fcf2](https://github.com/bardesss/haelan/commit/a92fcf2381e8eb7c33e67553c678a914cfe4a603))
+* **web:** list the breathing rate a day counts ([#770](https://github.com/bardesss/haelan/issues/770)) ([702a1c7](https://github.com/bardesss/haelan/commit/702a1c7da377e184e5e1b78ef4795a0f68457d26))
+* **web:** say in the app when a step needs a browser ([#766](https://github.com/bardesss/haelan/issues/766)) ([9de0496](https://github.com/bardesss/haelan/commit/9de0496f467cef312caefc5219503697a52e3129))
+
 ## [2.31.0](https://github.com/bardesss/haelan/compare/v2.30.0...v2.31.0) (2026-12-26)
 
 

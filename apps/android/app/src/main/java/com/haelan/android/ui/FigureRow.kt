@@ -98,7 +98,12 @@ fun FigureRow(label: String, figure: FigureText, range: RangeValues? = null, onO
             val words = name.measure(Constraints(maxWidth = room))
             val under = barRoom + value.width > room
             val barLine = if (under) (bar?.height ?: 0) + inset else 0
-            val second = if (under) value.height else maxOf(value.height, bar?.height ?: 0)
+            val second = when {
+                // A row that only opens something has nothing to put under its name.
+                bar == null && figure.toString().isEmpty() -> 0
+                under -> value.height
+                else -> maxOf(value.height, bar?.height ?: 0)
+            }
             val height = words.height + barLine + second + inset * 2
             layout(width, height) {
                 words.placeRelative(0, inset)

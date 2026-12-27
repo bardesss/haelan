@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.17.0](https://github.com/bardesss/haelan/compare/android-v0.16.0...android-v0.17.0) (2026-12-27)
+
+
+### Features
+
+* **android:** a chart of days for somebody who has just begun ([#775](https://github.com/bardesss/haelan/issues/775)) ([008d260](https://github.com/bardesss/haelan/commit/008d2602270a52873824bcdc2fd364e1a0fea63c))
+* **android:** Activity ([#774](https://github.com/bardesss/haelan/issues/774)) ([82a722a](https://github.com/bardesss/haelan/commit/82a722a6d1ec094f62348538118820753196f510))
+* **android:** one app with the five tabs ([#755](https://github.com/bardesss/haelan/issues/755)) ([cc418d6](https://github.com/bardesss/haelan/commit/cc418d6c37025b043f594c3eabf322f281600e8c))
+* **android:** one encrypted store and one loader for every page ([#752](https://github.com/bardesss/haelan/issues/752)) ([3639c1b](https://github.com/bardesss/haelan/commit/3639c1b781c9e7de39fa0301108e45e04125b834))
+* **android:** Phone sync and what to sync ([#772](https://github.com/bardesss/haelan/issues/772)) ([ad9b74f](https://github.com/bardesss/haelan/commit/ad9b74f1568cea316c270c207d7017d63021124b))
+* **android:** Recovery ([#771](https://github.com/bardesss/haelan/issues/771)) ([87147fb](https://github.com/bardesss/haelan/commit/87147fb7462d6f729d9e2218cbb4e4ab5f388e59))
+* **android:** shared charts and the heartbeat ([#760](https://github.com/bardesss/haelan/issues/760)) ([8b62d11](https://github.com/bardesss/haelan/commit/8b62d119788b1b69fa420a7aec364bdef5de7d06))
+* **android:** sign in, permissions and the first sync ([#776](https://github.com/bardesss/haelan/issues/776)) ([83fcd7d](https://github.com/bardesss/haelan/commit/83fcd7da967ebb05054180fc3a1b7513541827bb))
+* **android:** sizes and map colours from the tokens ([#751](https://github.com/bardesss/haelan/issues/751)) ([713778e](https://github.com/bardesss/haelan/commit/713778eba96456e3dad1db26c1f8a66786b2597d))
+* **android:** Sleep ([#777](https://github.com/bardesss/haelan/issues/777)) ([dfb5408](https://github.com/bardesss/haelan/commit/dfb5408e31f6f3f86f30106d8301fd8afaed60dd))
+* **android:** the new dashboard ([#769](https://github.com/bardesss/haelan/issues/769)) ([c998076](https://github.com/bardesss/haelan/commit/c998076161b89c4a5b8eff58d98fd9b8444c22bf))
+* **android:** Weight ([#778](https://github.com/bardesss/haelan/issues/778)) ([4dc59dc](https://github.com/bardesss/haelan/commit/4dc59dc8a4bef576f9adfc2806c6c1a74b0fc74e))
+* **android:** yesterday's figures without a connection ([#785](https://github.com/bardesss/haelan/issues/785)) ([772d6ea](https://github.com/bardesss/haelan/commit/772d6ea72af8d0221b1b52a2d725052730fa6209))
+* **server:** the answers a compact app needs ([#757](https://github.com/bardesss/haelan/issues/757)) ([80df069](https://github.com/bardesss/haelan/commit/80df069eab36f4b53aca5f84dfdf9e2dc40967ac))
+
+
+### Bug Fixes
+
+* **android:** a page keeps its place when the day changes ([#797](https://github.com/bardesss/haelan/issues/797)) ([cf3b8da](https://github.com/bardesss/haelan/commit/cf3b8da4e40420a72d9087ff432e089220f6fb80))
+* **android:** the Activity page with few recordings ([#784](https://github.com/bardesss/haelan/issues/784)) ([10bfe69](https://github.com/bardesss/haelan/commit/10bfe69caca9d4b5580700126ddac1303f762150))
+* **android:** the log sheet's note waits for its day to be read again ([#798](https://github.com/bardesss/haelan/issues/798)) ([e9aa526](https://github.com/bardesss/haelan/commit/e9aa52640556d713fa9f41be6f02f4c3958e1369))
+
 ## [0.16.0](https://github.com/bardesss/haelan/compare/android-v0.15.0...android-v0.16.0) (2026-12-26)
 
 

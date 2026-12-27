@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Body age. The website's own words, held to it by shared-words/bodyage.json. A {{name}} is filled by Strings.fill. -->
+    <string name="body_age_line">Afgelopen {{days}} dagen</string>
+    <string name="body_age_line_to">Afgelopen {{days}} dagen, tot {{date}}</string>
+    <string name="body_age_calendar_age">Kalenderleeftijd</string>
+    <string name="body_age_factors">Wat het beweegt</string>
+    <string name="body_age_years">{{years}} jaar</string>
+    <string name="body_age_name_vo2_max">VO₂max</string>
+    <string name="body_age_name_resting_heart_rate">Rusthartslag</string>
+    <string name="body_age_name_activity">Matige tot zware activiteit</string>
+    <string name="body_age_name_bedtime">Variatie in bedtijd</string>
+    <string name="body_age_name_strength">Krachttraining</string>
+    <string name="body_age_unit_vo2_max">ml/kg/min</string>
+    <string name="body_age_unit_resting_heart_rate">bpm</string>
+    <string name="body_age_unit_activity">min per week</string>
+    <string name="body_age_unit_bedtime">min</string>
+    <string name="body_age_unit_strength">per week</string>
+    <string name="body_age_method">Hoe het berekend wordt</string>
+    <string name="body_age_add_profile">Vul je geboortedatum en geslacht in bij Instellingen om je lichaamsleeftijd te zien</string>
+    <string name="body_age_no_vo2_max">Geen VO₂max-meting in de afgelopen {{months}} maanden</string>
+    <string name="body_age_empty_title">Nog geen lichaamsleeftijd</string>
+    <string name="body_age_empty_detail">Hij wordt berekend uit je VO₂max, rusthartslag, matige tot zware activiteit, bedtijden en krachttraining zodra die gesynchroniseerd zijn.</string>
+
+    <!-- Only the app says this: what the numbers beside the bars are. -->
+    <string name="body_age_column">jaar</string>
+</resources>
