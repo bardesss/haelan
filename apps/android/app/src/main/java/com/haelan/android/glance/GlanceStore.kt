@@ -7,8 +7,9 @@ import java.io.File
 
 /**
  * The last glance of today as app versions up to 0.16 kept it. The pages keep their answers in
- * PageStore now, which takes this record over once and then deletes it. One record: whose glance it is (server and person), the ETag that lets
- * the next read cost a 304, when it was fetched, and the body exactly as the server sent it.
+ * PageStore now, which takes this record over once and then deletes it. One record: whose glance it
+ * is (server and person), the ETag that lets the next read cost a 304, when it was fetched, and the
+ * body exactly as the server sent it.
  *
  * Only today was kept, never a past day.
  *

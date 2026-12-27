@@ -195,9 +195,9 @@ dependencies {
     // next to the other five, so there is no catalog to drift (root build file, line 1).
     implementation("androidx.work:work-runtime-ktx:2.12.0")
 
-    // Compose, which every screen is drawn with. The BOM pins every Compose artifact to one release, which is why
-    // the lines under it carry no version. activity-compose matches activity above, and the
-    // lifecycle artifact is not in the BOM, so it names the lifecycle release Compose resolves to.
+    // Compose, which every screen is drawn with. The BOM pins every Compose artifact to one release,
+    // which is why the lines under it carry no version. activity-compose matches activity above, and
+    // the lifecycle artifact is not in the BOM, so it names the lifecycle release Compose resolves to.
     // A BOM can ask for a newer Kotlin standard library than the compiler reads, so it moves
     // together with the Kotlin version in the root build file (Dependabot's kotlin group).
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
@@ -205,7 +205,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
-    // The ViewModels (viewModelScope, viewModelFactory), so a rotation keeps what is on screen; the same lifecycle release as the line above.
+    // The ViewModels (viewModelScope, viewModelFactory), so a rotation keeps what is on
+    // screen; the same lifecycle release as the line above.
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
 
     testImplementation("junit:junit:4.13.2")

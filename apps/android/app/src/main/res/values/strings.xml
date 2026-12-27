@@ -77,9 +77,9 @@
     <string name="glance_locale">en</string>
     <!-- The up arrow of a page that opens over another. The web has no bare "Back" to copy. -->
     <string name="web_page_up">Back</string>
-    <!-- What the pages and their sheets say in the web's words, copied from apps/web/src/i18n/en.json under the key path in
-         snake case (glance.pace.ahead is glance_pace_ahead). The {{name}} placeholders are
-         the web's own, filled by Strings.fill rather than getString's %1$s, so the text stays the
+    <!-- What the pages and their sheets say in the web's words, copied from
+         apps/web/src/i18n/en.json under the key path in snake case (glance.pace.ahead is
+         glance_pace_ahead). The {{name}} placeholders are the web's own, filled by Strings.fill rather than getString's %1$s, so the text stays the
          web's verbatim; GlanceStringResourcesTest holds this block to the verified web text. -->
     <string name="recovery_units_breaths_per_minute_short">breaths/min</string>
     <string name="activity_units_min">min</string>
@@ -155,6 +155,8 @@
     <string name="activity_units_km">km</string>
     <string name="activity_units_kcal_short">kcal</string>
     <string name="activity_units_pace_suffix">/km</string>
+    <string name="activity_sessions_excluded">Excluded: {{reason}}</string>
+    <string name="activity_sessions_excluded_no_reason">Excluded</string>
     <string name="activity_exercise_types_activity">Activity</string>
     <string name="activity_exercise_types_aerobatics">Aerobatics</string>
     <string name="activity_exercise_types_aerobic_workout">Aerobic workout</string>

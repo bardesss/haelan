@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Material "add" symbol, for the log sheet's + in the top bar. The fill is only a
-     default: Compose's Icon tints it with the top bar's content colour. -->
+<!-- The Material "add" symbol, for the + that opens the log sheet. The fill is only a
+     default: Compose's Icon tints it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

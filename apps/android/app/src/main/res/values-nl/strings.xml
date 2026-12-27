@@ -140,6 +140,8 @@
     <string name="activity_units_km">km</string>
     <string name="activity_units_kcal_short">kcal</string>
     <string name="activity_units_pace_suffix">/km</string>
+    <string name="activity_sessions_excluded">Uitgesloten: {{reason}}</string>
+    <string name="activity_sessions_excluded_no_reason">Uitgesloten</string>
     <string name="activity_exercise_types_activity">Activiteit</string>
     <string name="activity_exercise_types_aerobatics">Kunstvliegen</string>
     <string name="activity_exercise_types_aerobic_workout">Aerobe training</string>

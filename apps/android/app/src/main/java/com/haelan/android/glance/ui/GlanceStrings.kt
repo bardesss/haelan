@@ -85,6 +85,8 @@ internal val GLANCE_STRING_IDS: Map<String, Int> = mapOf(
     "activity_units_km" to R.string.activity_units_km,
     "activity_units_kcal_short" to R.string.activity_units_kcal_short,
     "activity_units_pace_suffix" to R.string.activity_units_pace_suffix,
+    "activity_sessions_excluded" to R.string.activity_sessions_excluded,
+    "activity_sessions_excluded_no_reason" to R.string.activity_sessions_excluded_no_reason,
     "activity_exercise_types_activity" to R.string.activity_exercise_types_activity,
     "activity_exercise_types_aerobatics" to R.string.activity_exercise_types_aerobatics,
     "activity_exercise_types_aerobic_workout" to R.string.activity_exercise_types_aerobic_workout,
