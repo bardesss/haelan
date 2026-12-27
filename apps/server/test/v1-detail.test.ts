@@ -803,6 +803,10 @@ describe('roundWorkoutFigure', () => {
     expect(await lineOf([0, 1, 3, 4, 6, 7, 9, 10, 12].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 120, gaps: 0 })
   })
 
+  it('does not take long holes for how often a device logs', async () => {
+    expect(await lineOf([0, 1, 2, 12, 22].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 60, gaps: 2 })
+  })
+
   it('still breaks the line of a reading a minute where one is missing', async () => {
     expect(await lineOf([0, 1, 2, 3, 5, 6, 7, 8, 9].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 60, gaps: 1 })
   })

@@ -55,14 +55,16 @@ export function thinned<T>(all: readonly T[], most: number): T[] {
 }
 
 // How often the device with the most readings logs: two devices that take turns say nothing about how
-// often either does. Three in four of its steps are at most this long, so one and two minutes in turn is
-// two, and the few longer steps are where a reading is missing.
+// often either does. Readings are kept by the whole minute, so one that logs every minute and a half has
+// steps of one and two in turn: when over a quarter of the steps are a minute longer than the middle one,
+// that is its step. Anything longer than that is a hole.
 function usualMinutesApart(readings: readonly Reading[]): number {
   const bySource = new Map<string, number[]>()
   for (const { sourceId, utcMs } of readings) bySource.set(sourceId, [...(bySource.get(sourceId) ?? []), utcMs])
   const most = [...bySource.values()].reduce((a, b) => (b.length > a.length ? b : a))
   const apart = most.slice(1).map((ms, i) => ms - most[i]!).sort((a, b) => a - b)
-  return Math.ceil((apart[Math.floor((apart.length - 1) * 0.75)] ?? 0) / MINUTE_MS)
+  const at = (share: number) => apart[Math.floor((apart.length - 1) * share)] ?? 0
+  return Math.ceil((at(0.75) - at(0.5) > MINUTE_MS ? at(0.5) : at(0.75)) / MINUTE_MS)
 }
 
 // From the session's own source, else from any: the rule highestHeartRate and useSourceTrace follow.
