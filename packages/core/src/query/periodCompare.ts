@@ -1,6 +1,7 @@
 import { shiftLocalDate } from '../derive/localDay.ts'
 import { METRICS } from '../derive/metrics.ts'
 import { MERGED_SOURCE, PROVIDER_SOURCE, ZONE_FORMULA_BASIS } from '../derive/rollup.ts'
+import { NAP_METRICS } from '../derive/sleepMerge.ts'
 import { ConfigError } from '../errors.ts'
 import { VO2_METRICS, vo2TrendOf } from './activityPeriod.ts'
 import { FLAT_SPREAD_EPSILON } from './baseline.ts'
@@ -232,10 +233,10 @@ export interface CompareInput {
 
 /**
  * Whether the figure for a day is only complete once the day is over, which makes today's an undercount:
- * what adds up over it, and a count such as workouts. A night is over by morning; naps go along with it.
+ * what adds up over it, and a count such as workouts. A night is over by morning, but a nap can still come.
  */
 export const runsThroughDay = (metric: string): boolean =>
-  ['sum', 'count'].includes(METRICS[metric]?.aggs[0] ?? '') && !metric.startsWith('sleep_')
+  ['sum', 'count'].includes(METRICS[metric]?.aggs[0] ?? '') && (!metric.startsWith('sleep_') || NAP_METRICS.has(metric))
 
 /**
  * The two periods a question is about. Days after `today` go first, so a month still running is set

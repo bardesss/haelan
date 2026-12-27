@@ -1117,6 +1117,28 @@ describe('PersonQuery.compare', () => {
       })
     })
 
+    it('leaves it out for naps, as one can still come, and keeps it for the night', () => {
+      const today = '2026-12-27'
+      const question = { from: '2026-12-21', to: today, today }
+      // A 9 today, so that a mean with it in it shows.
+      const answers = (metric: string, agg: string, o: { from: string, to: string, today: string }) => {
+        test.db.delete(daily).run()
+        seed({ from: '2026-12-01', to: today }, (i) => ({ metric, agg, coverage: null, value: i === 26 ? 9 : 2 }))
+        const { spans, days, now } = query.compare({ metric, agg, ...o })
+        const { currentRange, currentDays, current, periodDays } = query.comparePeriods({ metric, agg, ...o })
+        expect([currentRange, currentDays, current]).toEqual([spans.now, days[0], now])
+        return { to: spans.now.to, days, now, periodDays }
+      }
+      const naps = [['sleep_nap_count', 'count'], ['sleep_nap_minutes', 'sum']] as const
+      for (const [metric, agg] of naps) {
+        expect(answers(metric, agg, question), metric).toEqual({ to: '2026-12-26', days: [6, 7], now: 2, periodDays: 6 })
+        expect(answers(metric, agg, { ...question, to: '2026-12-26' }), metric).toEqual({ to: '2026-12-26', days: [6, 6], now: 2, periodDays: 6 })
+      }
+      for (const [metric, agg] of [['sleep_asleep_minutes', 'sum'], ['sleep_deep_minutes', 'sum'], ['sleep_bedtime_minutes', 'last']] as const) {
+        expect(answers(metric, agg, question), metric).toEqual({ to: today, days: [7, 7], now: 3, periodDays: 7 })
+      }
+    })
+
     it('refuses a period that starts after it', () => {
       expect(() => query.compare({ ...steps, from: '2026-12-28', to: '2026-12-31', today: '2026-12-27' }))
         .toThrow(/the period starts after today/)
