@@ -41,13 +41,15 @@ export interface WorkoutTotalsInput { from: string, to: string, by: Bucket, sour
 /** The weeks, Monday to Sunday, or calendar months covering a span, oldest first, each clipped to it. */
 export function bucketsIn(span: DateSpan, by: Bucket): BucketSpan[] {
   const buckets: BucketSpan[] = []
-  for (let day = span.from; day <= span.to;) {
+  if (span.to < span.from) return buckets
+  for (let day = span.from; ;) {
     const whole = periodBounds(by, day)
-    const to = minDate(whole.to, span.to)
+    // A date past 9999 has more digits and sorts before the span, so an end before its own start is one.
+    const to = whole.to < day ? span.to : minDate(whole.to, span.to)
     buckets.push({ from: day, to, partial: day !== whole.from || to !== whole.to })
-    day = shiftLocalDate(whole.to, 1)
+    if (to === span.to) return buckets
+    day = shiftLocalDate(to, 1)
   }
-  return buckets
 }
 
 /** The mean of each week's or month's values, by the pages' rule: none under 70% of its dates. */

@@ -79,6 +79,15 @@ describe('bucketsIn', () => {
   })
 })
 
+describe('bucketsIn at the ends of the calendar', () => {
+  it.each(['week', 'month'] as const)('ends by %s, in the last and the first year a date can name', (by) => {
+    for (const span of [{ from: '9999-11-20', to: '9999-12-31' }, { from: '9999-12-31', to: '9999-12-31' }, { from: '0000-01-01', to: '0000-02-10' }]) {
+      const buckets = bucketsIn(span, by)
+      expect(buckets.flatMap((b) => datesIn(b))).toEqual(datesIn(span))
+    }
+  })
+})
+
 describe('bucketMeans', () => {
   it('gives no value for a month with 20 of 30 days, and one with 21', () => {
     const days = (n: number) => new Map(datesIn({ from: '2026-06-01', to: `2026-06-${n}` }).map((d) => [d, 10]))
