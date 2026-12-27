@@ -26,6 +26,7 @@ apps/web/public/manifest.webmanifest text eol=lf
 apps/android/app/src/test/resources/glance/*.json text eol=lf
 apps/android/app/src/test/resources/recovery/*.json text eol=lf
 apps/android/app/src/test/resources/weight/*.json text eol=lf
+apps/android/app/src/test/resources/nutrition/*.json text eol=lf
 apps/android/app/src/test/resources/bodyage/*.json text eol=lf
 apps/android/app/src/test/resources/dashboard/*.json text eol=lf
 apps/android/app/src/test/resources/sleep/*.json text eol=lf
