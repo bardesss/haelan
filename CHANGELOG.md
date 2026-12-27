@@ -9,6 +9,13 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.34.0](https://github.com/bardesss/haelan/compare/v2.33.0...v2.34.0) (2026-12-27)
+
+
+### Features
+
+* **android:** streets under a route ([#828](https://github.com/bardesss/haelan/issues/828)) ([2e15807](https://github.com/bardesss/haelan/commit/2e1580778209855c49c2d1d70217b6a8a96f8314))
+
 ## [2.33.0](https://github.com/bardesss/haelan/compare/v2.32.0...v2.33.0) (2026-12-27)
 
 
