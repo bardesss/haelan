@@ -152,7 +152,7 @@ class RecordsTest : ReadTexts() {
         val screen = instrumentation.targetContext.resources.displayMetrics.widthPixels
         val days = await("the days, whole beside the chosen sport") { find("Days")?.takeIf { it.isVisibleToUser } }.bounds()
         assertTrue("$days", dp(days.left) >= EDGE)
-        shell("input swipe ${screen * 9 / 10} ${days.centerY()} ${screen / 10} ${days.centerY()} 400")
+        swipe(screen * 9 / 10 to days.centerY(), screen / 10 to days.centerY(), 400)
         // Whole on screen, with the margin of the page after it.
         await("the last sport") { find("Strength")?.takeIf { it.isVisibleToUser && dp(screen - it.bounds().right) >= EDGE } }
         press("Strength")
