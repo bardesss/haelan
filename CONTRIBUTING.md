@@ -118,7 +118,7 @@ past period only under the 6th. The four phone pictures, `android-*.png`, stand 
 a row in the README and on the site, in a section on the app. Each is a picture the Android app's emulator tests
 make in CI (artifacts `haelan-android-pictures-1` to `-3` of an Android run on master, kept for 14 days), in English, in the dark
 theme and with normal letters: `dashboard-full-dark-1.0-en-1`, `sleep-night-dark-1.0-en-1`,
-`workout-walk-dark-en-1` and `logbook-dark-1.0-en-1`. The phone's own bars are cut off, which leaves rows 66 to
+`streets-block-dark-en-1` and `logbook-dark-1.0-en-1`. The phone's own bars are cut off, which leaves rows 66 to
 1793 of 1920, and the rest is scaled from 1080x1728 to 720x1152. They show the made-up figures of the tests.
 
 After a change to the list, `pnpm readme:screenshots` writes the README's two blocks again.

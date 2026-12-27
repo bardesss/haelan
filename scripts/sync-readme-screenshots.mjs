@@ -94,6 +94,9 @@ export function readmeScreenshots() {
   return `${images}\n\n${wrap(`<sub>${above}${rest}. ${generated(inline.length + linked.length)}</sub>`)}\n`
 }
 
+// Under the row, because the picture of an activity shows streets not everybody sees.
+const MAP_NOTE = 'The streets under a route are off until an admin turns the map on.'
+
 /**
  * The row of phones, without its markers. HTML rather than markdown images, which take no width: at
  * their own 720 pixels these would stand below each other.
@@ -104,7 +107,7 @@ export function readmeAppScreenshots() {
     .map((shot) => `  <img src="assets/screenshots/${shot.file}" width="${PHONE_WIDTH}" alt="${attr(shot.alt)}">`)
     .join('\n')
   const names = joinWords(shots.map((shot) => shot.title))
-  return `<p>\n${images}\n</p>\n\n${wrap(`<sub>${names}. ${generated(shots.length)}</sub>`)}\n`
+  return `<p>\n${images}\n</p>\n\n${wrap(`<sub>${names}. ${generated(shots.length)} ${MAP_NOTE}</sub>`)}\n`
 }
 
 function replaceBlock(readme, open, close, block) {

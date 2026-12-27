@@ -106,7 +106,7 @@ export const SCREENSHOTS = [
   {
     file: 'android-activity.png',
     title: 'One activity',
-    alt: 'One walk in the app: its route drawn as a line from start to finish, a pace of 11:55 per kilometre, slower than the usual, beside the walks before it, then distance, time, heart rate and load, each against its usual range.',
+    alt: 'One walk in the app: its route drawn over streets, houses and a park, as it looks once an admin has turned the map on, a pace of 11:55 per kilometre, slower than the usual, beside the walks before it, then distance, time, heart rate and load, each against its usual range.',
     role: 'app',
     readme: 'app',
   },
