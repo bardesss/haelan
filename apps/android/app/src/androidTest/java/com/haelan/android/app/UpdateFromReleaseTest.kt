@@ -16,6 +16,7 @@ import com.haelan.android.glance.ui.DrawnScreen
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -123,7 +124,9 @@ class UpdateFromReleaseTest : DrawnScreen() {
         oldPhone()
         open()
         await("the stored dashboard") { said("7h 00m") }
-        press("Sleep")
+        press("More")
+        // One of the pages that stay the website's.
+        press("Settings")
         await("the app's own message") { find("This instance did not answer.") }
         picture("web-page-offline")
         // It has a page for every address, and no answers for the app itself.
@@ -137,6 +140,26 @@ class UpdateFromReleaseTest : DrawnScreen() {
 
         press("Dashboard")
         await("the dashboard as it was") { said("7h 00m") }
+    }
+
+    @Test
+    fun theOldSyncScreensNameOpensPhoneSyncWithTheChoicesThatWereMade() {
+        phoneSettings("en", 1f)
+        oldPhone()
+        val opened = instrumentation.addMonitor(AppActivity::class.java.name, null, false)
+        val old = ComponentName(context.packageName, "com.haelan.android.MainActivity")
+        context.startActivity(Intent().setComponent(old).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        app = checkNotNull(opened.waitForActivityWithTimeout(20_000)) { "the old name does not open the app" }
+
+        await("Phone sync") { find("Phone sync") }
+        assertNotNull("steps and weight are off", await("the count") { find("21 of 23") })
+        assertNotNull(find("2 waiting"))
+        press("What to sync")
+        await("the kinds") { find("6 of 7") }
+        press("Back")
+        await("Phone sync again") { find("21 of 23") }
+        press("Back")
+        await("More") { find("Records") }
     }
 
     private fun press(name: String) {

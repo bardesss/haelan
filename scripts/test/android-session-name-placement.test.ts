@@ -112,7 +112,7 @@ describe('SyncEngine.kt: session name stays a sibling of its payload', () => {
 
   it('exercise: name is not nested inside the exercise object', () => {
     // exercisePoint, not toExercisePoints: the per-record builder moved there so a route released
-    // one workout at a time (MainActivity's route walk) travels in the very same shape, and
+    // one workout at a time (RouteRelease's walk) travels in the very same shape, and
     // toExercisePoints is now only its map over a page.
     assertNameIsSiblingOfPayload('exercisePoint', 'exercise')
   })

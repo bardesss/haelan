@@ -308,7 +308,11 @@ describe('the Health page: the hero', () => {
     expect(tableRow(HERO_NL, '13 aug 2026')[0]).toBe('4 van 5')
     await renderAt(YEAR_URL, HEALTH_PERIOD_YEAR)
     const week = HEALTH_PERIOD_YEAR.hero.weekly!.find((point) => !Number.isInteger(point.value))!
-    expect(tableRow(HERO, formatLocalDateRange(week.from, week.to, 'en'))[0]).toBe(String(week.value))
+    const row = () => tableRow(HERO, formatLocalDateRange(week.from, week.to, 'en'))[0]
+    expect(row()).toBe(String(week.value))
+    // Somebody's first days come along on a year, and a week starts on one of them.
+    await renderAt(YEAR_URL, { ...HEALTH_PERIOD_YEAR, days: [{ localDate: week.from, outside: 4, of: 5 }] })
+    expect(row()).toBe(String(week.value))
   })
 
   it('names the oxygen chart\'s period to a screen reader as the app writes dates', async () => {

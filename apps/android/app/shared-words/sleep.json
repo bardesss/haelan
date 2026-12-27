@@ -1,0 +1,11 @@
+{
+  "sleep_last_night": "glance.sleep.title",
+  "sleep_span_night": "charts.columns.night",
+  "sleep_time_asleep": "sleep.night.hero.label",
+  "sleep_efficiency": "sleep.night.minis.efficiency",
+  "sleep_skin_temperature": "sleep.night.morning.skinTemperature",
+  "sleep_bedtime": "sleep.night.minis.bedtime",
+  "sleep_wake_time": "sleep.night.more.waketime",
+  "sleep_no_night": "sleep.night.missingTitle",
+  "sleep_no_nights": "sleep.nights.emptyTitle"
+}

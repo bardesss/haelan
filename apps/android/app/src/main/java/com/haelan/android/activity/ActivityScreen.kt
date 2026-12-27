@@ -51,6 +51,7 @@ import com.haelan.android.pages.DayFigure
 import com.haelan.android.pages.PageKey
 import com.haelan.android.pages.PageState
 import com.haelan.android.pages.PageState.Problem
+import com.haelan.android.pages.PeriodFigure
 import com.haelan.android.ui.AllFigures
 import com.haelan.android.ui.Bars
 import com.haelan.android.ui.CHART_STRING_IDS
@@ -72,6 +73,7 @@ import com.haelan.android.ui.chart
 import com.haelan.android.ui.chartSpan
 import com.haelan.android.ui.format.FigureText
 import com.haelan.android.ui.geometry.ChartData
+import com.haelan.android.ui.points
 import com.haelan.android.ui.week
 import kotlinx.coroutines.launch
 
@@ -317,10 +319,21 @@ private fun PeriodFigures(period: ActivityPeriod, page: PageKey, span: Span, con
             Tile(
                 stringResource(R.string.glance_week_active), words.figure(active.metric, activeValue, active.unit, active.precision),
                 detail = stringResource(R.string.activity_per_week).takeIf { active.metric in period.perWeek },
-                onOpen = { open(active.metric) },
+                onOpen = { open(active.metric) }.takeIf { active.hasPoints() },
             )
         }
         if (vo2Max != null) Tile(stringResource(R.string.activity_vo2max), words.vo2Max(vo2Max), detail = words.trend(vo2Max))
+    }
+    if (period.alone.isNotEmpty()) Tiles {
+        period.alone.forEach { figure ->
+            val value = figure.value
+            if (value != null) Tile(
+                stringResource(if (figure.metric == "distance") R.string.activity_distance else R.string.activity_energy),
+                words.figure(figure.metric, value, figure.unit, figure.precision),
+                detail = stringResource(if (figure.metric in period.perWeek) R.string.activity_per_week else R.string.activity_per_day),
+                onOpen = { open(figure.metric) }.takeIf { figure.hasPoints() },
+            )
+        }
     }
     val busiest = period.busiest
     val zones = period.zoneMinutes?.takeIf { it > 0 }
@@ -361,6 +374,9 @@ fun ActivityChart(route: AppRoute.Chart, context: PageContext) {
         )
     }
 }
+
+/** Whether a chart of this figure has anything to draw. Too few days in every week leave a year without a point. */
+internal fun PeriodFigure.hasPoints(): Boolean = points().any { it.value != null }
 
 /** [metric] of a period as a chart, or null when the person has none of it. */
 internal fun chartOf(period: ActivityPeriod, metric: String, title: String): ChartData? {
