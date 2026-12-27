@@ -1,6 +1,5 @@
 package com.haelan.android.start
 
-import android.util.Log
 import androidx.annotation.StringRes
 import com.haelan.android.InstanceClient
 import com.haelan.android.InstanceError
@@ -8,7 +7,6 @@ import com.haelan.android.R
 import com.haelan.android.SyncEngine
 import com.haelan.android.SyncTypes
 import com.haelan.android.sync.PermissionState
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -62,19 +60,6 @@ suspend fun usesPhone(server: String, cookie: String): Boolean? = withContext(Di
 internal fun usesPhoneIn(json: String): Boolean? = try {
     JSONObject(json).let { if (it.has("usesPhone")) it.getBoolean("usesPhone") else null }
 } catch (e: JSONException) {
-    null
-}
-
-/**
- * What Health Connect allows, as [ask] reads it, or null when it is not there or throws: that must
- * not undo a sign-in, and connecting the phone meets it again.
- */
-internal suspend fun allowedNow(log: (String) -> Unit = { Log.w("haelan-start", it) }, ask: suspend () -> Set<String>?): Set<String>? = try {
-    ask()
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    log("Health Connect did not say what it allows: $e")
     null
 }
 

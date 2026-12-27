@@ -153,7 +153,8 @@ internal fun PageContext.WithSync(syncWhenStale: Boolean, content: @Composable (
     val route = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { host.routes.answered(it) }
     SideEffect {
         host.signedOut = signedOut
-        host.openRoute = route::launch
+        // A question that does not open is never answered, so the walk that waits for it is told here.
+        host.openRoute = { id -> openHealthConnect(otherwise = { host.routes.answered(null) }) { route.launch(id) } }
     }
 
     LaunchedEffect(host) {
@@ -211,7 +212,9 @@ internal fun PageContext.WithSync(syncWhenStale: Boolean, content: @Composable (
                         if (askedInVain) open(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
                         else {
                             askedFor = sync.missingPermissions.toTypedArray()
-                            permissions.launch(PermissionState.ASKED)
+                            openHealthConnect(otherwise = { host.say(R.string.perm_unavailable, long = true) }) {
+                                permissions.launch(PermissionState.ASKED)
+                            }
                         }
                     is SyncProblem.NotSent, is SyncProblem.Stopped -> scope.launch { host.controller.syncNow() }
                     SyncProblem.Paused -> open(BatteryState(context).settings())
