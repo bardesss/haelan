@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { LOCAL_DATE } from '../dates.ts'
 import { METRICS } from '@haelan/core/metrics'
 import type { Tool } from '../contract.ts'
-import { untrusted, UNTRUSTED } from '../contract.ts'
+import { defineTool, untrusted, UNTRUSTED } from '../contract.ts'
 
 export const describePerson: Tool = {
   name: 'describe_person',
@@ -62,14 +62,15 @@ export const describePerson: Tool = {
   },
 }
 
-export const listMetrics: Tool = {
+export const listMetrics = defineTool({
   name: 'list_metrics',
   title: 'Metrics',
   description:
-    'Every metric this instance can answer for, with the aggregates each one allows and its unit. '
-    + 'Use it before query_series rather than guessing a name; a name that is not here is refused, '
-    + 'not answered empty.',
-  inputSchema: {},
+    'The metrics this person has daily figures for, each with its aggregates, unit, first and last '
+    + 'day and number of days. Use it before query_series rather than guessing a name.',
+  inputSchema: {
+    all: z.boolean().optional().describe('Also the metrics without data, with null dates and days.'),
+  },
   outputSchema: {
     metrics: z.array(z.object({
       metric: z.string(),
@@ -77,21 +78,28 @@ export const listMetrics: Tool = {
       unit: z.string(),
       precision: z.number(),
       direction: z.string(),
+      firstDate: z.string().nullable(),
+      lastDate: z.string().nullable(),
+      days: z.number().nullable().describe('Days with a value, not days in between.'),
     })),
   },
   // METRICS is a Record<string, MetricSpec> keyed by metric name, NOT an array, and MetricSpec
   // carries no `name` — the key is the name. `unit` is a required string, never null. Verified
   // against packages/core/src/derive/metrics.ts:30 before this plan was written; check it again
   // rather than trusting this comment.
-  run: () => ({
-    metrics: Object.entries(METRICS).map(([metric, spec]) => ({
-      metric,
-      aggs: [...spec.aggs],
-      unit: spec.unit,
-      precision: spec.precision,
-      direction: spec.direction,
-    })),
-  }),
-}
+  run: (q, args) => {
+    const found = q.metricDays()
+    return {
+      metrics: Object.entries(METRICS).filter(([metric]) => args.all === true || found.has(metric)).map(([metric, spec]) => ({
+        metric,
+        aggs: [...spec.aggs],
+        unit: spec.unit,
+        precision: spec.precision,
+        direction: spec.direction,
+        ...(found.get(metric) ?? { firstDate: null, lastDate: null, days: null }),
+      })),
+    }
+  },
+})
 
 export const personTools: Tool[] = [describePerson, listMetrics]

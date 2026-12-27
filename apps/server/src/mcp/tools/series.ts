@@ -1,13 +1,13 @@
 import { z } from 'zod'
-import { AGAINST_ARGS, againstOf, LOCAL_DATE, requireToolRange } from '../dates.ts'
-import { metricSpec } from '@haelan/core/metrics'
+import { AGAINST_ARGS, againstOf, BY_ARGS, LOCAL_DATE, requireToolRange } from '../dates.ts'
+import { metricSpec, roundMetricValue } from '@haelan/core/metrics'
 import type { MetricSpec } from '@haelan/core/metrics'
 import {
   BASELINE_WINDOW_DAYS, baselineWindow, dayCounts, daysBehindTrend, ZONE_FORMULA_BASIS,
 } from '@haelan/core'
 import type { DailyPoint } from '@haelan/core'
 import type { Tool } from '../contract.ts'
-import { budgetFor, defineTool, summaryOf, DEFAULT_DAILY_POINTS, REDUCTION, SUMMARY } from '../contract.ts'
+import { budgetFor, defineTool, summaryOf, DEFAULT_DAILY_POINTS, PERIOD_POINT, PERIOD_SENTENCE, REDUCTION, SUMMARY } from '../contract.ts'
 
 /**
  * The `source` every daily tool takes, described once and shared, because all five accept exactly
@@ -94,8 +94,15 @@ export const querySeries = defineTool({
   description:
     'A daily metric over a date range, oldest first. A long range is downsampled to a few hundred '
     + 'points and `reduction` says so, so read `summary` for the true extremes. Report findings with '
-    + 'their coverage.'
+    + 'their coverage. For months or years ask `by` week (from Monday) or month: `periods` then '
+    + 'replaces `points`, each a mean per day, or the last reading for VO2 max and the last value of '
+    + 'the smoothed line for weight and body composition. '
+    + PERIOD_SENTENCE
     + READING_SENTENCE,
+  notes:
+    'Each period is the figure the app\'s own page gives for that week or month. A mean counts only '
+    + 'the days that page counts: not a barely observed day, nor a day whose food looks partly '
+    + 'logged. `summary` is always over the days themselves.',
   inputSchema: {
     metric: z.string(),
     agg: z.string(),
@@ -103,8 +110,10 @@ export const querySeries = defineTool({
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     points: z.number().optional(),
     source: DAILY_SOURCE,
+    ...BY_ARGS,
   },
   outputSchema: {
+    periods: z.array(PERIOD_POINT),
     points: z.array(z.object({
       localDate: z.string(), value: z.number(),
       coverage: z.number().nullable(), source: z.string(),
@@ -116,6 +125,15 @@ export const querySeries = defineTool({
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
+    const { metric, agg, from, source, today } = args
+    if (args.by === 'week' || args.by === 'month') {
+      const periods = q.seriesBy({ metric, agg, from, to: args.to, by: args.by, source, today })
+        .map((p) => ({ ...p, value: p.value === null ? null : roundMetricValue(metric, p.value) }))
+      // Up to the last day the periods hold, so a day still running is not its lowest value.
+      const to = periods.at(-1)?.to
+      const days = to === undefined ? [] : q.series({ metric, agg, from, to, source }).points
+      return { periods, points: [], reduction: null, summary: summaryOf(days.map((p) => p.value)) }
+    }
     const result = q.series({
       metric: args.metric, agg: args.agg, from: args.from, to: args.to,
       points: budgetFor(args.points, DEFAULT_DAILY_POINTS), source: args.source,
@@ -124,6 +142,7 @@ export const querySeries = defineTool({
     // lttb keeps spikes, and a mean over the returned points overstates.
     const full = q.series({ metric: args.metric, agg: args.agg, from: args.from, to: args.to, source: args.source })
     return {
+      periods: [],
       points: result.points.map((p) => ({
         localDate: p.localDate, value: p.value, coverage: p.coverage, source: p.source,
         filled: p.filled, basis: p.basis,

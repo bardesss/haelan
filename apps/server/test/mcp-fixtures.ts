@@ -88,6 +88,22 @@ export const EXTRA_INPUTS: [tool: string, input: Record<string, unknown>, answer
     { kind: 'comparison', metric: 'steps', from: '2026-08-05', to: '2026-08-08', againstFrom: '2026-08-01', againstTo: '2026-08-03' },
     { evidence: { comparison: { current: 1200, previous: 1200, previousDays: 3, previousFrom: '2026-08-01', previousTo: '2026-08-03' } } },
   ],
+  [
+    'query_series',
+    { metric: 'steps', agg: 'sum', from: '2026-08-03', to: '2026-08-08', by: 'week' },
+    { points: [], periods: [{ from: '2026-08-03', to: '2026-08-08', partial: true, value: 1200, days: 6, of: 6 }] },
+  ],
+  // Alice's own scored days of August.
+  [
+    'recovery_index',
+    { from: '2026-08-01', to: RECOVERY_ON, by: 'month' },
+    { by: 'month', days: [], periods: [{ from: '2026-08-01', to: RECOVERY_ON, partial: true, value: 41, days: 8, of: 8 }] },
+  ],
+  [
+    'get_workouts',
+    { kind: 'exercise', from: '2026-08-01', to: '2026-08-31', by: 'month' },
+    { total: 1, workouts: [], periods: [{ partial: false, types: [{ type: null, count: 1, seconds: 3600, distanceMeters: null }] }] },
+  ],
 ]
 
 /**
@@ -142,9 +158,7 @@ export function numberLeak(json: string, fingerprint: string): string | null {
  * *nobody* anything would satisfy that perfectly - thirteen empty results contain no
  * fingerprints - and both isolation suites would stay green while proving nothing at all.
  *
- * A map rather than a list, and seven tools rather than fourteen, because not every tool answers
- * with a person's own data: `list_metrics` returns the metric catalogue, which is identical for
- * every member. Each value below is a string `seedToolData` wrote for alice, so a tool that
+ * Each value below is a string `seedToolData` wrote for alice, so a tool that
  * stopped reaching her rows fails here rather than passing quietly.
  */
 export const ALICE_FINGERPRINTS: Record<string, string> = {
@@ -153,6 +167,8 @@ export const ALICE_FINGERPRINTS: Record<string, string> = {
   get_intraday: '58',
   search_notes: 'alice-note-sentinel',
   get_events: 'alice-event-sentinel',
+  // Her steps start and stop on her own days: bart's go on to the 9th (BART_LAST_STEPS).
+  list_metrics: '"direction":"up","firstDate":"2026-08-01","lastDate":"2026-08-08","days":8',
   get_workouts: 'alice-run',
   sql_query: '1200',
   // Both the 08-05..08 period and its computed previous period (08-01..04) carry alice's own
@@ -186,6 +202,9 @@ export const ALICE_FINGERPRINTS: Record<string, string> = {
   // Her weigh-in of 1 August, in grams. Bart's reads 93200.
   worth_noting: '71400',
 }
+
+/** How list_metrics would show bart's extra day of steps, which is all that tells his dates from alice's. */
+export const BART_LAST_STEPS = '"lastDate":"2026-08-09"'
 
 const NINE_AM = Date.UTC(2026, 7, 1, 9, 0)
 const H = 3_600_000
@@ -304,6 +323,12 @@ export function seedToolData(db: DbOrTx): void {
       }).run()
     }
   }
+
+  // One day more for bart, so the dates list_metrics answers say whose they are.
+  db.insert(schema.daily).values({
+    personId: 'bart', localDate: '2026-08-09', metric: 'steps', agg: 'sum', source: 'merged',
+    value: 8800, coverage: 0.9, sourceMix: null, derivationVersion: DERIVATION_VERSION,
+  }).run()
 
   // Two weigh-ins far enough apart for worth_noting to name the second.
   for (const [personId, first, second] of [['alice', 71_900, 71_400], ['bart', 93_700, 93_200]] as const) {

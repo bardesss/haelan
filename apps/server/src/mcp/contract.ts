@@ -83,6 +83,27 @@ export const SUMMARY = z.object({
   first: z.number().nullable(), last: z.number().nullable(),
 })
 
+/** The dates of one week or month, and whether they are all of it. */
+export const PERIOD_SPAN = {
+  from: z.string(), to: z.string(),
+  partial: z.boolean().describe('The dates are not the whole week or month: the range cuts it off, or it is still running.'),
+}
+
+/** What an agent has to know to read a `periods` point, for each tool that means days into one. */
+export const PERIOD_SENTENCE =
+  '`value` is null under 70% of the days: not enough data, never zero. `partial: true` is not a whole '
+  + 'week or month. Give `today` when the range runs to it.'
+
+/** A figure per week or month, the shape of core's BucketPoint. */
+export const PERIOD_POINT = z.object({
+  ...PERIOD_SPAN,
+  value: z.number().nullable().describe('Null when too few of its days have a value for a mean: under 70%.'),
+  days: z.number().describe('Its days with a value that counts, out of `of`.'),
+  of: z.number(),
+  filledDays: z.number().optional().describe('How many of `days` were an intraday average. Absent for none.'),
+  formulaDays: z.number().optional().describe('How many of `days` were estimated from age and resting heart rate. Absent for none.'),
+})
+
 export const UNTRUSTED = z.object({ untrustedText: z.string().nullable(), truncated: z.boolean() })
 
 /**

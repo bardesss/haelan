@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { eq } from 'drizzle-orm'
 import * as fc from 'fast-check'
 import { z } from 'zod'
 import {
@@ -8,6 +9,7 @@ import {
 } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
+import { METRICS } from '@haelan/core/metrics'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
 import { budgetFor, MAX_POINTS, DEFAULT_DAILY_POINTS, PRAGMA_REFUSAL } from '../src/mcp/contract.ts'
 import { TOOL_INPUTS, insertSession, seedToolData } from './mcp-fixtures.ts'
@@ -130,11 +132,25 @@ describe('describe_person', () => {
 })
 
 describe('list_metrics', () => {
-  it('names every metric with the aggregates the catalogue allows it', () => {
-    const out = tool('list_metrics').run(q(), {}) as { metrics: { metric: string, aggs: string[] }[] }
-    const steps = out.metrics.find((m) => m.metric === 'steps')
-    expect(steps).toBeDefined()
-    expect(steps!.aggs.length).toBeGreaterThan(0)
+  type Listed = { metric: string, aggs: string[], firstDate: string | null, lastDate: string | null, days: number | null }
+  const list = (args: Record<string, unknown> = {}) => (tool('list_metrics').run(q(), args) as { metrics: Listed[] }).metrics
+
+  beforeEach(() => {
+    for (const localDate of ['2026-08-01', '2026-08-04']) seedDaily({ localDate, value: 1000 })
+    seedDaily({ localDate: '2026-08-06', value: 1000, source: 'watch' })
+  })
+
+  it('names only the metrics with a daily figure, with their days', () => {
+    expect(list()).toEqual([expect.objectContaining({
+      metric: 'steps', aggs: ['sum'], firstDate: '2026-08-01', lastDate: '2026-08-04', days: 2,
+    })])
+  })
+
+  it('names every metric with all, those without data with null dates and days', () => {
+    const all = list({ all: true })
+    expect(all.map((m) => m.metric)).toEqual(Object.keys(METRICS))
+    expect(all.find((m) => m.metric === 'steps')).toMatchObject({ days: 2 })
+    expect(all.find((m) => m.metric === 'weight')).toMatchObject({ firstDate: null, lastDate: null, days: null })
   })
 })
 
@@ -262,6 +278,40 @@ describe('query_series', () => {
         expect(out.reduction === null).toBe(out.points.length === seriesLength)
       },
     ), { numRuns: 40 })
+  })
+})
+
+describe('query_series, by week or month', () => {
+  type Answer = { points: unknown[], periods: Record<string, unknown>[], reduction: unknown, summary: { n: number, min: number | null } }
+  const year = { metric: 'steps', agg: 'sum', from: '2026-01-01', to: '2026-12-31' }
+  beforeEach(() => {
+    for (let i = 0; i < 365; i += 1) seedDaily({ localDate: dateOf(i), value: 5000 + i / 7 })
+  })
+
+  it('answers a year by month as twelve short periods and no points', () => {
+    const out = tool('query_series').run(q(), { ...year, by: 'month' }) as Answer
+    expect(out.points).toEqual([])
+    expect(out.reduction).toBeNull()
+    expect(out.periods).toHaveLength(12)
+    expect(out.periods[0]).toEqual({ from: '2026-01-01', to: '2026-01-31', partial: false, value: 5002, days: 31, of: 31 })
+    expect(out.summary.n).toBe(365)
+    expect(JSON.stringify(out).length).toBeLessThan(1_500)
+  })
+
+  it('stops before a day still running, and marks its month as not whole', () => {
+    test.db.update(schema.daily).set({ value: 3 }).where(eq(schema.daily.localDate, '2026-06-20')).run()
+    const out = tool('query_series').run(q(), { ...year, by: 'month', today: '2026-06-20' }) as Answer
+    expect(out.periods).toHaveLength(6)
+    expect(out.periods[5]).toMatchObject({ from: '2026-06-01', to: '2026-06-19', partial: true, days: 19, of: 19 })
+    expect(out.summary).toMatchObject({ n: 170, min: 5000 })
+  })
+
+  it('answers the days as before without by, and with by day', () => {
+    const asked = { ...year, to: '2026-01-03' }
+    const plain = tool('query_series').run(q(), asked) as Answer
+    expect(plain.points).toHaveLength(3)
+    expect(plain.periods).toEqual([])
+    expect(tool('query_series').run(q(), { ...asked, by: 'day' })).toEqual(plain)
   })
 })
 
@@ -826,6 +876,42 @@ describe('get_workouts', () => {
     expect(out.workouts.map((w) => w.sessionId)).toEqual(['run-2', 'run-3'])
     expect(out.workouts.every((w) => w.exerciseType === 'RUNNING')).toBe(true)
   })
+
+  describe('with sixty runs', () => {
+    type Answer = { total: number, workouts: { sessionId: string }[], periods: { from: string, types: { type: string, count: number }[] }[] }
+    const asked = { kind: 'exercise', from: '2026-01-01', to: '2026-12-31' }
+    const run = (args: Record<string, unknown>) => tool('get_workouts').run(q(), { ...asked, ...args }) as Answer
+    beforeEach(() => {
+      for (let i = 0; i < 60; i += 1) {
+        const startMs = Date.parse(`${dateOf(i)}T07:00:00Z`)
+        seedExerciseSession({ id: `run-${i}`, startMs, endMs: startMs + 1_800_000, localDate: dateOf(i), attrs: { exerciseType: 'RUNNING' } })
+      }
+    })
+
+    it('lists the newest fifty, oldest first, and says how many matched', () => {
+      const out = run({})
+      expect(out.total).toBe(60)
+      expect(out.workouts.map((w) => w.sessionId)).toEqual(Array.from({ length: 50 }, (_, i) => `run-${i + 10}`))
+      expect(run({ last: 60 }).workouts).toHaveLength(60)
+      expect(run({ last: 2 })).toMatchObject({ total: 60, workouts: [{ sessionId: 'run-58' }, { sessionId: 'run-59' }] })
+      expect(() => run({ last: 0 })).toThrow(ConfigError)
+    })
+
+    it('counts per week or month instead of listing', () => {
+      const out = run({ by: 'month', to: '2026-03-31' })
+      expect(out.workouts).toEqual([])
+      expect(out.total).toBe(60)
+      expect(out.periods.map((p) => [p.from, p.types.map((t) => t.count)])).toEqual([
+        ['2026-01-01', [31]], ['2026-02-01', [28]], ['2026-03-01', [1]],
+      ])
+      expect(run({ by: 'week', type: 'YOGA', to: '2026-01-11' }).periods.map((p) => p.types)).toEqual([[], []])
+    })
+
+    it('refuses nights and `last` with by week or month', () => {
+      expect(() => run({ kind: 'sleep', by: 'week' })).toThrow(/query_series/)
+      expect(() => run({ by: 'week', last: 3 })).toThrow(ConfigError)
+    })
+  })
 })
 
 describe('countsAsWorkout', () => {
@@ -1354,6 +1440,11 @@ describe('food names', () => {
       expect(unknown, name).toContain('nothing-here')
       expect(messageOf(() => call('alice-food')), name).toBe(unknown.replace('nothing-here', 'alice-food'))
     }
+  })
+
+  it('says in the description of sql_query how to count a day once', () => {
+    expect(tool('sql_query').description).toContain("source = 'merged'")
+    expect(tool('sql_query').description).toContain("'provider'")
   })
 
   it('says in the description of sql_query that the name is left out', () => {

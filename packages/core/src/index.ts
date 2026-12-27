@@ -348,6 +348,8 @@ export type {
   RecoveryPeriod, RecoveryPeriodInput, RecoveryDay, RecoveryStretch, RecoveryMethod, HrvStretchSpan, HrvStretchWeek,
 } from './query/recoveryPeriod.ts'
 export { carriedByOf } from './query/recoveryPeriod.ts'
+export type { Bucket, BucketPoint, BucketSpan, WorkoutBucket } from './query/periodBuckets.ts'
+export { bucketMeans, bucketsIn } from './query/periodBuckets.ts'
 export type { DayBreathing, HealthPeriod, HealthPeriodDay, HealthPeriodInput, OtherReading } from './query/healthPeriod.ts'
 export type { HealthEvent } from './query/healthEvents.ts'
 export type { HealthDay, HealthDayInput, LatestReading } from './query/healthDay.ts'
