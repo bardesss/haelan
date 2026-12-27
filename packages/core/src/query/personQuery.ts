@@ -58,6 +58,8 @@ import type { StoredEvent } from '../store/events.ts'
 import { writeProjection } from './projection.ts'
 import { readGlance } from './glance.ts'
 import { recordMarksUpTo } from './recordMarks.ts'
+import { readWorthNoting } from './worthNoting.ts'
+import type { WorthNotingDay } from './worthNoting.ts'
 import type { RecordMarks } from './recordMarks.ts'
 import type { Glance } from './glance.ts'
 import { readGlanceCalendar } from './glanceCalendar.ts'
@@ -317,6 +319,23 @@ export class PersonQuery {
   recordMarks(input: { to: string, workouts: boolean }): RecordMarks[] {
     requireDate('to', input.to)
     return recordMarksUpTo(this.#db, this.#personId, input)
+  }
+
+  /**
+   * The glance's worth noting items for each day of an inclusive range, oldest first, only the days
+   * that have any. Each day costs its own read of the whole record history, so a caller bounds the range.
+   */
+  worthNoting(input: { from: string, to: string }): WorthNotingDay[] {
+    requireRange(input.from, input.to)
+    // The glance's own test for a day with a workout, over the range in one read.
+    const withWorkout = new Set(this.sessions({ kind: 'exercise', ...input })
+      .filter((workout) => !workout.excluded).map((workout) => workout.localDate))
+    const days: WorthNotingDay[] = []
+    for (let day = input.from; day <= input.to; day = shiftLocalDate(day, 1)) {
+      const items = readWorthNoting(this, { day, hasWorkout: withWorkout.has(day) })
+      if (items.length > 0) days.push({ localDate: day, items })
+    }
+    return days
   }
 
   /** Body age over this person's whole archive up to `today`: see readBodyAge. */
