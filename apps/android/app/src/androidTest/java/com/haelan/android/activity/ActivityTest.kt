@@ -240,6 +240,19 @@ class ActivityTest : ReadTexts() {
     }
 
     @Test
+    fun aBusiestDayThatIsOverStaysThatDay() {
+        page(period(Span.DAYS_30), dashboard = dashboardOfYesterday()) { path ->
+            if (path.startsWith("activity/period?")) JSONObject(answer("30days")).apply { getJSONObject("high").put("localDate", today) }.toString() else full(path)
+        }
+        press("Busiest day")
+        await("that day") { find("Sun, Sep 6 · Steps") }
+        instrumentation.runOnMainSync { heard = "2026-09-07" }
+        instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        press("Log")
+        assertEquals(today, await("the day to log on") { logged.firstOrNull() })
+    }
+
+    @Test
     fun aSportOpensTheWebsitesActivityPage() {
         page(period(Span.DAYS_30))
         await("the month") { find("Steps a day") }

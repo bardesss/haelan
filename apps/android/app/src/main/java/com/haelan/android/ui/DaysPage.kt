@@ -84,7 +84,7 @@ fun PageContext.DaysPage(
                         over = end == today && !isToday(today),
                         openDay = { day ->
                             span = Span.DAY
-                            show(day)
+                            anchor = picked(day, today, isToday(today))
                         },
                         tooOld,
                     ),
