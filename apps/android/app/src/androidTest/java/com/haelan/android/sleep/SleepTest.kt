@@ -165,7 +165,7 @@ class SleepTest : ReadTexts() {
         pickInCalendar("August 20")
         instrumentation.runOnMainSync { today = "2026-08-21" }
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
-        assertNotNull("still the night that was picked", find("Thu, Aug 20"))
+        await("still the night that was picked") { find("Thu, Aug 20") }
         press("Log")
         assertEquals(TODAY, await("the day to log on") { logged.firstOrNull() })
     }

@@ -31,7 +31,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -196,7 +195,7 @@ class DashboardTest : ReadTexts() {
         runBlocking { checkNotNull(loader).refresh(PageKey.GLANCE) }
         await("the day, now a past one") { asked.firstOrNull { it == "glance?day=2026-08-20" } }
         instrumentation.uiAutomation.waitForIdle(500, 10_000)
-        assertNotNull(find("Thu, Aug 20"))
+        await("still the day that was picked") { find("Thu, Aug 20") }
         assertNull(find("Today"))
     }
 
