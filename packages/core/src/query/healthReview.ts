@@ -23,7 +23,7 @@ export interface ReviewFigure {
   area: ReviewArea
   metric: string
   unit: string
-  /** To the figure's own precision, weight in whole grams, and a decimal more where that would misstate the difference (`printed`). */
+  /** To the figure's own precision, weight in whole grams, and more decimals where that would misstate the difference (`printed`). */
   now: number
   before: number
   /** The difference of the two as they are given here. */
@@ -46,8 +46,12 @@ export interface ReviewGap {
   metric: string
   reason: Exclude<CompareReason, null>
   days: [now: number, before: number]
-  /** On `workouts_per_week` only: how many there were, which holds also where the days say too little for a rate. */
-  workouts?: [now: number, before: number]
+  /**
+   * On `workouts_per_week` only: how many there were, which holds also where the days say too little
+   * for a rate. Null for a period without steps or a workout, where 0 would say there were none: one
+   * before the first reading, or of today alone, which is left out.
+   */
+  workouts?: [now: number | null, before: number | null]
 }
 
 export interface HealthReview {
@@ -156,7 +160,7 @@ export function readHealthReview(q: PersonQuery, o: HealthReviewInput): HealthRe
     const comparison = steps.compared.comparison.outcome === 'not_enough'
       ? { ...steps.compared.comparison, metric: compared.comparison.metric }
       : compared.comparison
-    const count = (days: readonly DailyPoint[]) => days.reduce((sum, day) => sum + day.value, 0)
+    const count = (days: readonly DailyPoint[]) => (days.length === 0 ? null : days.reduce((sum, day) => sum + day.value, 0))
     const workouts: Reviewed = {
       ...format, compared: { ...compared, comparison }, workouts: [count(compared.sides[0]), count(compared.sides[1])],
     }
@@ -221,10 +225,13 @@ function workoutDays(steps: readonly DailyPoint[], workouts: readonly { localDat
   return [...days.values()]
 }
 
+/** Enough for any difference that could be a change. */
+const MORE_DECIMALS = 3
+
 /**
  * Rounded last: what counts as a change was decided on the exact values. Two values either side of a
- * half print a whole unit apart however close they are, so where the printed difference is off by
- * more than half of the real one, all three get a decimal more. A 0 under `same` misleads nobody.
+ * half print a whole unit apart however close they are, so all three get more decimals for as long as
+ * the printed difference is off by more than half of the real one. A 0 under `same` misleads nobody.
  */
 function printed(area: ReviewArea, c: MetricComparison, { unit, precision, days }: Format): ReviewFigure {
   const to = (decimals: number) => {
@@ -232,11 +239,12 @@ function printed(area: ReviewArea, c: MetricComparison, { unit, precision, days 
     const before = rounded(c.before! * days, decimals)
     return { now, before, delta: rounded(now - before, decimals) }
   }
-  const own = to(precision)
   const real = c.delta! * days
-  const misstated = Math.abs(own.delta - real) > Math.abs(real) / 2 && !(own.delta === 0 && c.outcome === 'same')
+  const misstates = (delta: number) => Math.abs(delta - real) > Math.abs(real) / 2 && !(delta === 0 && c.outcome === 'same')
+  let decimals = precision
+  while (decimals < precision + MORE_DECIMALS && misstates(to(decimals).delta)) decimals += 1
   return {
-    area, metric: c.metric, unit, ...(misstated ? to(precision + 1) : own),
+    area, metric: c.metric, unit, ...to(decimals),
     size: c.size === null ? null : rounded(c.size, 1),
     basis: c.basis, days: c.days,
     ...(c.estimatedDays.some((n) => n > 0) && { estimatedDays: c.estimatedDays }),

@@ -54,10 +54,12 @@ export const healthReviewTool = defineTool({
   notes:
     'The figures are the pages\' own, and what counts as a change is `compare_periods`\' rule. A daily '
     + 'figure is a mean over its days; weight and body fat are the Weight page\'s line, VO2 max the last '
-    + 'reading. Three differ from what a page prints: it gives workouts as a count, today\'s included; '
-    + 'its earlier VO2 max is not the last one of the earlier period; and a figure here gets a decimal '
-    + 'more where rounding would misstate a small difference. A refused `workouts_per_week` still gives '
-    + 'the plain number of workouts. Days after `today` are left out, and so is `today` itself for '
+    + 'reading. Some differ from what a page prints: it gives workouts as a count, today\'s included; '
+    + 'its earlier VO2 max is not the last one of the earlier period; it rounds weight to 100 grams, '
+    + 'where this gives whole grams; the breathing rate here is the one during sleep where the rate '
+    + 'over the day has too few days; and a figure here gets more decimals where rounding would '
+    + 'misstate a small difference. A refused `workouts_per_week` still gives the plain number of '
+    + 'workouts, or null for a period in which nothing was recorded. Days after `today` are left out, and so is `today` itself for '
     + 'steps, active minutes, hard minutes and workouts. A figure nobody measured in either period is '
     + 'in no list.',
   inputSchema: {
@@ -82,7 +84,10 @@ export const healthReviewTool = defineTool({
         'Too few days with a reading, too many days barely observed, or no reading to go by in one of the periods.',
       ),
       days: NOW_AND_BEFORE,
-      workouts: NOW_AND_BEFORE.optional().describe('The plain number of workouts in each period, when a rate a week cannot be given.'),
+      workouts: z.tuple([z.number().nullable(), z.number().nullable()]).optional().describe(
+        'The plain number of workouts in each period, when a rate a week cannot be given. Null where neither steps nor a workout was recorded, '
+        + 'as before the first reading or on today alone: that is not zero workouts.',
+      ),
     })).describe('Read in at least one of the periods, and not enough to compare.'),
   },
   run: (q, args) => {

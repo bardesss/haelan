@@ -124,7 +124,7 @@ export const EXTRA_INPUTS: [
     { from: '2025-11-01', to: '2025-11-30', today: '2025-12-15' },
     {
       improved: [], worsened: [], changed: [], notEnough: [],
-      unclear: [{ metric: 'sleep_bedtime_variability', now: 10.7, before: 10.7 }],
+      unclear: [{ metric: 'sleep_bedtime_variability', now: 10.69, before: 10.74 }],
       same: [
         { metric: 'sleep_asleep_minutes', now: 420, before: 420 },
         { metric: 'sleep_deep_minutes', now: 80, before: 80 },
