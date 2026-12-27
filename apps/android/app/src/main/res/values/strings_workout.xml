@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page of one activity. The website's own words, held to it by shared-words/workout.json. -->
+    <string name="workout_pace">Pace</string>
+    <string name="workout_speed">Speed</string>
+    <string name="workout_swim_pace">Swim pace</string>
+    <string name="workout_moving_time">Moving time</string>
+    <string name="workout_elapsed">Elapsed</string>
+    <string name="workout_duration">Duration</string>
+    <string name="workout_distance">Distance</string>
+    <string name="workout_calories">Calories</string>
+    <string name="workout_steps">Steps</string>
+    <string name="workout_heart_rate">Heart rate</string>
+    <string name="workout_highest">highest {{value}}</string>
+    <string name="workout_zone_light">Light</string>
+    <string name="workout_zone_moderate">Moderate</string>
+    <string name="workout_zone_vigorous">Vigorous</string>
+    <string name="workout_zone_peak">Peak</string>
+    <string name="workout_zones_estimated">zones estimated from your age and resting heart rate</string>
+    <string name="workout_route">The route drawn as a line</string>
+    <string name="workout_pending">your watch’s figures arrive with the next sync</string>
+    <string name="workout_filled">from your readings</string>
+    <string name="workout_filled_rate">from your readings, over the elapsed time</string>
+
+    <!-- Only the app says these: four figures stand beside each other, so their names are short. -->
+    <string name="workout_time">Time</string>
+    <string name="workout_load">Load</string>
+    <string name="workout_highest_short">Highest</string>
+    <string name="workout_nothing">This activity is not in your data.</string>
+</resources>

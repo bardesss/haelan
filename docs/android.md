@@ -72,11 +72,12 @@ Google's API can say that a route was recorded, but returns none of its points. 
 the route itself. Health Connect asks for permission for routes separately, and a route you did not
 allow does not arrive.
 
-A route is the most identifying thing haelan stores. The workout page draws it as a plain line, with
-no map library and no request leaving your network, and no AI tool returns one.
+A route is the most identifying thing haelan stores. The app and the website draw it as a plain line,
+with no map library and no request leaving your network, and no AI tool returns one.
 
-If you want streets under the line, an admin can turn on **Settings -> This server -> Map under
-routes**. The page then fetches map tiles from [OpenFreeMap](https://openfreemap.org), whose map data
+If you want streets under the line on the website, an admin can turn on **Settings -> This server ->
+Map under routes**. The app keeps the plain line; **All figures** under an activity opens the
+website's page of it. That page then fetches map tiles from [OpenFreeMap](https://openfreemap.org), whose map data
 comes from OpenStreetMap. OpenFreeMap sees the coordinates of every route it draws, including where
 each one starts and ends, which is usually home. It is off by default, and switching it back off stops
 it, also in a tab that is still open.

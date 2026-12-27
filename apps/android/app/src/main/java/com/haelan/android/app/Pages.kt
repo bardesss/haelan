@@ -40,6 +40,7 @@ import com.haelan.android.sync.PhoneSyncPage
 import com.haelan.android.sync.WhatToSyncPage
 import com.haelan.android.weight.WeightChartScreen
 import com.haelan.android.weight.WeightScreen
+import com.haelan.android.workout.WorkoutScreen
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
@@ -166,6 +167,7 @@ val PAGES: List<Page> = listOf(
     Page(AppRoute.Tab::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Day::class, AppTab.ACTIVITY) { route, context -> ActivityScreen(route, context) },
     Page(AppRoute.Chart::class, source = PERIOD) { route, context -> ActivityChart(route as AppRoute.Chart, context) },
+    Page(AppRoute.Workout::class) { route, context -> WorkoutScreen(route as AppRoute.Workout, context) },
     Page(AppRoute.Weight::class) { _, context -> WeightScreen(context) },
     Page(AppRoute.Chart::class, source = "weight/period") { route, context -> WeightChartScreen(route as AppRoute.Chart, context) },
     Page(AppRoute.Nutrition::class) { _, context -> NutritionScreen(context) },
