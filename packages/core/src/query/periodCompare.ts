@@ -210,7 +210,10 @@ export interface MetricComparison extends Comparison {
   metric: string
   /** Of `days`, how many are an intraday average or estimated by the zone formula rather than measured. */
   estimatedDays: [now: number, before: number]
-  /** Whether one device supplied most days on both sides: another one can look like a change in the person. */
+  /**
+   * Whether one device supplied most days on both sides: another one can look like a change in the
+   * person. One device is one row of the Sources page.
+   */
   device: 'same' | 'different' | 'unknown'
 }
 
@@ -293,9 +296,9 @@ const valuesOf = (points: readonly DailyPoint[]): Map<string, number> => new Map
 /**
  * One metric over two periods, for PersonQuery.compare and comparePeriods. `points` is every day read
  * from the start of the swings on, also the barely observed ones, without the days left out. The
- * caller has checked the metric, its aggregate and the source.
+ * caller has checked the metric, its aggregate and the source. `rowKeys` are read when not given.
  */
-export function readComparison(q: PersonQuery, o: CompareInput): {
+export function readComparison(q: PersonQuery, o: CompareInput, rowKeys?: ReadonlyMap<string, string>): {
   comparison: MetricComparison, spans: Spans, points: DailyPoint[]
   /** The days of each period that count, the later one first. */
   sides: readonly [DailyPoint[], DailyPoint[]]
@@ -319,7 +322,9 @@ export function readComparison(q: PersonQuery, o: CompareInput): {
       ...judged, metric,
       estimatedDays: [estimated(sides[0]), estimated(sides[1])],
       // Neither the merged days nor Google's own summary is a device, so there the days have to say.
-      device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE ? deviceOf(...sides) : 'same',
+      device: source === undefined || source === MERGED_SOURCE || source === PROVIDER_SOURCE
+        ? deviceOf(...sides, rowKeys ?? q.sourceRowKeys())
+        : 'same',
     },
     spans, points, sides,
   }
@@ -348,31 +353,34 @@ function judgeMetric(
   }
 }
 
-/** Whether the source behind most days is one and the same in both periods. */
-function deviceOf(now: readonly DailyPoint[], before: readonly DailyPoint[]): MetricComparison['device'] {
-  const later = mainSourcesOf(now)
-  const earlier = mainSourcesOf(before)
+/** Whether the device behind most days is one and the same in both periods. */
+function deviceOf(
+  now: readonly DailyPoint[], before: readonly DailyPoint[], rowKeys: ReadonlyMap<string, string>,
+): MetricComparison['device'] {
+  const later = mainDevicesOf(now, rowKeys)
+  const earlier = mainDevicesOf(before, rowKeys)
   if (later === null || earlier === null) return 'unknown'
-  return later.some((source) => earlier.includes(source)) ? 'same' : 'different'
+  return later.some((device) => earlier.includes(device)) ? 'same' : 'different'
 }
 
 /**
- * The source that won the most days, more than one when they won equally many. A day is won by the
- * first in its mix, which has the most hours. Null unless over half the days name a source: Google's
- * own daily summary does not.
+ * The device that won the most days, more than one when they won equally many. A day is won by the
+ * first source in its mix, which has the most hours. A source no longer in the table is a device of
+ * its own. Null unless over half the days name a source: Google's own daily summary does not.
  */
-function mainSourcesOf(points: readonly DailyPoint[]): string[] | null {
+function mainDevicesOf(points: readonly DailyPoint[], rowKeys: ReadonlyMap<string, string>): string[] | null {
   const days = new Map<string, number>()
   let named = 0
   for (const point of points) {
     const source = sourcesOf(point)[0]
     if (source === undefined) continue
     named += 1
-    days.set(source, (days.get(source) ?? 0) + 1)
+    const device = rowKeys.get(source) ?? source
+    days.set(device, (days.get(device) ?? 0) + 1)
   }
   if (named * 2 <= points.length) return null
   const most = Math.max(...days.values())
-  return [...days].filter(([, count]) => count === most).map(([source]) => source)
+  return [...days].filter(([, count]) => count === most).map(([device]) => device)
 }
 
 /** `readComparison` in the shape comparePeriods has always answered. */
@@ -391,6 +399,7 @@ export function insightOf({ comparison: c, spans, points, sides }: ReturnType<ty
     currentCoverage: coverage(spans.now), previousCoverage: coverage(spans.before),
     currentRange: spans.now, previousRange: spans.before,
     suppressed: c.outcome === 'not_enough', reason: c.reason,
+    ...(c.device !== 'same' && c.outcome !== 'not_enough' && { device: c.device }),
   }
 }
 

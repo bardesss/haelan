@@ -64,4 +64,10 @@ export interface Insight {
   /** `outcome` is `not_enough`. */
   suppressed: boolean
   reason: SuppressionReason | null
+  /**
+   * `different`: another device supplied most days of one period than of the other, which can look
+   * like a change in the person. `unknown`: too few days say which. Absent when it is the same one,
+   * and on a refusal.
+   */
+  device?: 'different' | 'unknown'
 }

@@ -7,6 +7,7 @@ import type { SessionKind } from '../src/db/schema/index.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
 import { NoteStore } from '../src/store/notes.ts'
 import { EventStore } from '../src/store/events.ts'
+import { SourceGroupStore } from '../src/store/sourceGroups.ts'
 
 let test: TestDatabase
 let alice: PersonQuery
@@ -74,6 +75,35 @@ describe('PersonQuery isolation', () => {
     }
     const chosen = { kind: 'chosen', from: '2026-08-01', to: '2026-08-07' } as const
     expect(bart.compare({ ...week, against: chosen })).toMatchObject({ now: 9000, before: 9000 })
+  })
+
+  it("counts devices by its own person's decisions, not by those of somebody with the same ones", () => {
+    for (const personId of ['alice', 'bart']) {
+      for (const [id, displayName] of [['google', 'Google Pixel Watch 4'], ['phone', 'Pixel Watch 4'], ['sense', 'Fitbit Sense']] as const) {
+        test.db.insert(sources).values({
+          id: `${personId}-${id}`, personId, externalId: id, displayName, kind: 'device', createdAtMs: 0,
+        }).run()
+      }
+      // The Sense for a week, then the watch by way of Google, then by way of the phone.
+      for (let day = 1; day <= 21; day += 1) {
+        const source = `${personId}-${day <= 7 ? 'sense' : day <= 14 ? 'google' : 'phone'}`
+        test.db.insert(daily).values({
+          personId, localDate: `2026-06-${String(day).padStart(2, '0')}`, metric: 'steps', agg: 'sum', source: 'merged',
+          value: 1000, coverage: 0.9, sourceMix: JSON.stringify([{ source, hours: 20 }]), derivationVersion: DERIVATION_VERSION,
+        }).run()
+      }
+    }
+    const devices = (person: PersonQuery) => [['2026-06-08', '2026-06-14'], ['2026-06-15', '2026-06-21']]
+      .map(([from, to]) => person.compare({ metric: 'steps', agg: 'sum', from: from!, to: to! }).device)
+    expect([devices(alice), devices(bart)]).toEqual([['different', 'same'], ['different', 'same']])
+
+    const groups = new SourceGroupStore(test.db)
+    const own = { personId: 'bart', nowMs: 1 }
+    groups.join({ ...own, sourceId: 'bart-google', joinedId: 'bart-sense' })
+    groups.setName({ ...own, sourceId: 'bart-google', name: 'My watch' })
+    groups.takeOut({ ...own, sourceId: 'bart-phone' })
+    expect([devices(alice), devices(bart)]).toEqual([['different', 'same'], ['same', 'different']])
+    expect([...alice.sourceRowKeys().keys()].sort()).toEqual(['alice-google', 'alice-phone', 'alice-sense'])
   })
 
   it('gives two people different answers to the identical question', () => {
