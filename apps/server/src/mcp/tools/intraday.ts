@@ -55,11 +55,12 @@ export const getSleep = defineTool({
   title: 'Sleep',
   description:
     'Sleep nights in a date range, one entry per night per source, with stage segments and any '
-    + 'separate naps. A night that crosses midnight is filed under the morning it ends on, so ask '
-    + 'for the date the person woke up: the date it began on gives the night before it, or nothing, '
-    + 'which does not mean they did not sleep. Read clock times at `startOffsetMinutes`, and from '
-    + '`offsetChangeAtMs` on at `endOffsetMinutes`. If the offsets differ and it is null, the moment '
-    + 'of the change is not known.',
+    + 'separate naps (`naps` holds their start times in ms, not durations). A night that crosses '
+    + 'midnight is filed under the morning it ends on, so ask for the date the person woke up: the '
+    + 'date it began on gives the night before it, or nothing, which does not mean they did not '
+    + 'sleep. Read clock times at `startOffsetMinutes`, and from `offsetChangeAtMs` on at '
+    + '`endOffsetMinutes`. If the offsets differ and it is null, the moment of the change is not '
+    + 'known.',
   inputSchema: {
     from: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
     to: LOCAL_DATE.describe('YYYY-MM-DD, inclusive'),
@@ -81,7 +82,7 @@ export const getSleep = defineTool({
         + 'startOffsetMinutes and from it on at endOffsetMinutes. Null when the offsets are the '
         + 'same, or when they differ through travel and the moment is not known.',
       ),
-      naps: z.array(z.number()),
+      naps: z.array(z.number()).describe('When each nap that did not join the night started, in ms. Not durations.'),
       segments: z.array(z.object({
         stage: z.string(), startMs: z.number(), endMs: z.number(),
       })),
