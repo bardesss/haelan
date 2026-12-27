@@ -116,7 +116,7 @@ class RecoveryTest : ReadTexts() {
 
     /** The button or row that says [text], scrolled to when it is below the screen. */
     private fun button(text: String) = await(text) {
-        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.says(text) } } ?: null.also { scrollOn() }
+        nodes().firstOrNull { node -> node.isClickable && node.within().any { it.says(text) } } ?: searchOn()
     }
 
     private fun press(text: String) = assertTrue(button(text).performAction(AccessibilityAction.ACTION_CLICK.id))

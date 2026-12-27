@@ -128,7 +128,7 @@ class ActivityTest : ReadTexts() {
 
     /** Presses what holds [text], further down the page if it has to. */
     private fun press(text: String) {
-        val node = await("\"$text\"") { button(text) ?: null.also { scrollOn() } }
+        val node = await("\"$text\"") { button(text) ?: searchOn() }
         assertTrue("\"$text\" can be pressed", node.performAction(AccessibilityAction.ACTION_CLICK.id))
     }
 
@@ -428,7 +428,7 @@ class ActivityTest : ReadTexts() {
         for (route in listOf(day(saturday), period(Span.DAYS_30), period(Span.MONTHS_12))) {
             page(route)
             if (route == day(saturday)) await("the second answer") { find("Active Zone Minutes") }
-            await("the end of $route") { button("All figures") ?: null.also { scrollOn() } }
+            await("the end of $route") { button("All figures") ?: searchOn() }
             // 1.3 times a screen of 892 dp.
             assertTrue("$route is ${wholeHeight()} dp tall", wholeHeight() <= 892 * 1.3f)
             instrumentation.runOnMainSync { activity?.finish() }

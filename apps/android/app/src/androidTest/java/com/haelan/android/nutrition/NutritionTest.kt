@@ -119,7 +119,7 @@ class NutritionTest : ReadTexts() {
 
     /** Presses what holds [text], further down the page if it has to. */
     private fun press(text: String) {
-        val node = await("\"$text\"") { button(text) ?: null.also { scrollOn() } }
+        val node = await("\"$text\"") { button(text) ?: searchOn() }
         assertTrue("\"$text\" can be pressed", node.performAction(AccessibilityAction.ACTION_CLICK.id))
     }
 
@@ -174,7 +174,7 @@ class NutritionTest : ReadTexts() {
         await("today") { find("Today · Calories") }
         dayBefore()
         for (text in listOf("Above your usual", "2,410\u00a0kcal", "Breakfast", "Oats, Banana, Milk", "No meal given", "Food without a name", "6 entries", "1.8\u00a0L")) {
-            await(text) { find(text) ?: null.also { scrollOn() } }
+            await(text) { find(text) ?: searchOn() }
         }
         press("All figures")
         assertEquals(AppRoute.Web("/nutrition?range=week&on=$SATURDAY", "Nutrition"), went())

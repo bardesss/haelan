@@ -178,7 +178,7 @@ class LogbookTest : ReadTexts() {
     }
 
     private fun press(text: String) {
-        val node = await(text) { (control(text) ?: null.also { scrollOn() })?.takeIf { it.isEnabled } }
+        val node = await(text) { (control(text) ?: searchOn())?.takeIf { it.isEnabled } }
         assertTrue(text, node.performAction(AccessibilityAction.ACTION_CLICK.id))
     }
 
@@ -198,12 +198,12 @@ class LogbookTest : ReadTexts() {
 
     private fun type(text: String) {
         val typed = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-        assertTrue(await("the note's field") { field()?.takeIf { it.isEnabled } ?: null.also { scrollOn() } }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, typed))
+        assertTrue(await("the note's field") { field()?.takeIf { it.isEnabled } ?: searchOn() }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, typed))
         await("the typed note") { field()?.takeIf { it.text?.toString() == text } }
     }
 
     private fun noted(text: String) =
-        await(text) { field()?.takeIf { it.text?.toString() == text } ?: null.also { scrollOn() } }
+        await(text) { field()?.takeIf { it.text?.toString() == text } ?: searchOn() }
 
     @Test
     fun aMoodTappedTwiceIsTakenBack() {
@@ -229,7 +229,7 @@ class LogbookTest : ReadTexts() {
         await("the tap counted at once") { control("Caffeine, 2 today") }
         held.countDown()
         await("the count taken back") { control("Caffeine, 1 today") }
-        await("the reason") { find("Too many today") ?: null.also { scrollOn() } }
+        await("the reason") { find("Too many today") ?: searchOn() }
     }
 
     @Test
@@ -253,7 +253,7 @@ class LogbookTest : ReadTexts() {
         await("when it is from") { nodes().firstOrNull { it.text?.startsWith("Shown from ") == true } }
         assertTrue("what was logged is still there", chosen("Good"))
         for (name in listOf("Bad", "Great", "Caffeine, 1 today", "Note")) {
-            assertFalse("$name is off", await(name) { control(name) ?: null.also { scrollOn() } }.isEnabled)
+            assertFalse("$name is off", await(name) { control(name) ?: searchOn() }.isEnabled)
         }
         picture("logbook-offline")
 
@@ -395,7 +395,7 @@ class LogbookTest : ReadTexts() {
     fun somebodyWhoNeverLoggedCanStart() {
         logbook(Server(overview = "empty-overview", today = "empty-today"))
         await("the page") { find("How do you feel?") }
-        await("the sentence") { find("Nothing logged yet") ?: null.also { scrollOn() } }
+        await("the sentence") { find("Nothing logged yet") ?: searchOn() }
         picture("logbook-empty")
     }
 

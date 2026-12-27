@@ -111,6 +111,20 @@ abstract class ReadTexts : DrawnScreen() {
     }
 
     /**
+     * Scrolls on for something that is not on screen yet, and from the end of the page back to its
+     * top: what is looked for can appear on a part that was already passed. Null, for an [await].
+     */
+    protected fun searchOn(): Nothing? {
+        if (scrollOn()) return null
+        fun at() = onMain { windows().last().scrollable()?.config?.get(SemanticsProperties.VerticalScrollAxisRange)?.value?.invoke() }
+        val end = at() ?: return null
+        if (end == 0f) return null
+        onMain { windows().last().scrollable()?.config?.get(SemanticsActions.ScrollBy)?.action?.invoke(0f, -end) }
+        await("the top of the page") { (at() ?: 0f).takeIf { it == 0f } }
+        return null
+    }
+
+    /**
      * What is wrong with the texts of the newest window. Asked before anything scrolls: after it, a
      * page's first texts lie under the bar above them.
      */

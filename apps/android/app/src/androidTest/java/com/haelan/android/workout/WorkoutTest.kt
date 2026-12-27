@@ -101,9 +101,9 @@ class WorkoutTest : ReadTexts() {
         assertNotNull("the bars", nodes().firstOrNull { it.contentDescription?.startsWith("Pace, ") == true })
         assertNotNull("the distance on its range", drawn("Below your usual"))
         for (text in listOf("Slower than your usual", "3.02\u00a0km", "114\u00a0bpm", "highest 121\u00a0bpm", "36:00", "Light", "21\u00a0min")) {
-            await(text) { find(text) ?: null.also { scrollOn() } }
+            await(text) { find(text) ?: searchOn() }
         }
-        val all = await("All figures") { button("All figures") ?: null.also { scrollOn() } }
+        val all = await("All figures") { button("All figures") ?: searchOn() }
         assertTrue(all.performAction(AccessibilityAction.ACTION_CLICK.id))
         assertEquals(AppRoute.Web("/activity/walk", "Walking"), await("the website") { opened.firstOrNull() })
     }
@@ -125,10 +125,10 @@ class WorkoutTest : ReadTexts() {
     fun aWalkWithoutReadingsKeepsItsZones() {
         fun without(vararg parts: String) = JSONObject(answer("walk")).apply { parts.forEach { getJSONObject("drawing").put(it, JSONObject.NULL) } }.toString()
         page("walk") { without("heartRate") }
-        await("the zones") { find("Light") ?: null.also { scrollOn() } }
+        await("the zones") { find("Light") ?: searchOn() }
         instrumentation.runOnMainSync { activity?.finish() }
         page("walk") { without("heartRate", "zones") }
-        await("the end") { button("All figures") ?: null.also { scrollOn() } }
+        await("the end") { button("All figures") ?: searchOn() }
         assertNull(find("Light"))
         assertNull(find("highest 121\u00a0bpm"))
     }
@@ -169,7 +169,7 @@ class WorkoutTest : ReadTexts() {
     @Test
     fun aPageIsAboutOneScreen() {
         page("walk")
-        await("the end") { button("All figures") ?: null.also { scrollOn() } }
+        await("the end") { button("All figures") ?: searchOn() }
         // 1.3 times a screen of 892 dp.
         assertTrue("the page is ${wholeHeight()} dp tall", wholeHeight() <= 892 * 1.3f)
     }

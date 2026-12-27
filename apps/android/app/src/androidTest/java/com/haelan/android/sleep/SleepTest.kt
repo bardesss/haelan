@@ -118,7 +118,7 @@ class SleepTest : ReadTexts() {
     }
 
     /** What [read] finds, further down the page if need be: what is scrolled away is in no accessibility tree. */
-    private fun <T : Any> reach(what: String, read: () -> T?): T = await(what) { read() ?: null.also { scrollOn() } }
+    private fun <T : Any> reach(what: String, read: () -> T?): T = await(what) { read() ?: searchOn() }
 
     private fun button(text: String): AccessibilityNodeInfo? =
         nodes().firstOrNull { node -> node.isClickable && node.within().any { it.text?.toString() == text || it.contentDescription?.toString() == text } }
