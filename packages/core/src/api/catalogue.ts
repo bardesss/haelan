@@ -122,6 +122,12 @@ export interface DataType {
    * `scope` and `filterMember` are never used for it.
    */
   companionOnly?: true
+  /**
+   * Only an app connected through a connector token can send it. Kept apart from `companionOnly`,
+   * which would let the phone's ingest route accept the type. As there, `actions` is empty and
+   * `scope` and `filterMember` are never used.
+   */
+  connectorOnly?: true
 }
 
 // agg records how we computed the row, not how a rollup should combine it. A value the source
@@ -517,6 +523,11 @@ export const DATA_TYPES: readonly DataType[] = [
     // See filterLowerBoundOnly's own doc comment: the document supports only `>=` for ECG, no
     // upper bound and no AND, which is a narrower grammar than every other listable type gets.
     filterLowerBoundOnly: true,
+  }),
+  // A connected app's workout with its sets (connectorWorkout.ts). `metric` is empty because any
+  // name here would be claimed by this type in metricDataType.ts, and `exercise` is Google's.
+  listable('connector-workout', 'connectorWorkout', null, ACTIVITY, '', '', '', {
+    target: 'sessions', actions: [], connectorOnly: true,
   }),
 ]
 

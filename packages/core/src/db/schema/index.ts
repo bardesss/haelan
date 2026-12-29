@@ -7,7 +7,7 @@ export { notes, events, overrides } from './annotations.ts'
 export { rawPayloads, companionDeletions } from './raw.ts'
 export { moods } from './moods.ts'
 export {
-  samples, companionRecordSamples, sessions, sessionSegments, sessionRoutes, daily, observations, metricDictionary,
+  samples, companionRecordSamples, sessions, sessionSegments, sessionRoutes, sessionSets, daily, observations, metricDictionary,
   SAMPLE_AGGS, SAMPLE_AGG_REFS, sampleAggOf, SESSION_KINDS,
 } from './derived.ts'
 export type { SampleAgg, SessionKind } from './derived.ts'

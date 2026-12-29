@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { connectorDataSource, CONNECTOR_SOURCE_PREFIX } from '../src/api/connectorWorkout.ts'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import { SourceRegistry, sourceIdOf } from '../src/store/sources.ts'
 import { sources } from '../src/db/schema/index.ts'
@@ -145,6 +146,16 @@ describe('SourceRegistry', () => {
     const row = ctx.db.select().from(sources).all()[0]
     expect(row?.kind).toBe('app')
     expect(row?.displayName).toBe('HEALTH_CONNECT')
+  })
+
+  it('makes one source of a connected app however its name is written, shown as first written', () => {
+    const id = registry.resolve('p1', connectorDataSource('openGym'), 1000)
+    expect(registry.resolve('p1', connectorDataSource('OPENGYM'), 1000)).toBe(id)
+    expect(registry.resolve('p1', connectorDataSource(' opengym '), 1000)).toBe(id)
+    expect(sourceIdOf('p1', connectorDataSource('OPENGYM'))).toBe(id)
+    const rows = ctx.db.select().from(sources).all()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ externalId: `${CONNECTOR_SOURCE_PREFIX}opengym`, displayName: 'openGym', kind: 'app' })
   })
 
   it('keeps one person sources separate from another', () => {

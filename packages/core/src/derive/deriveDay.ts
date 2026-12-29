@@ -12,6 +12,7 @@ import type { OverrideLike } from './overrides.ts'
 import { deriveSleepDay, mainSleepOf, sessionsFiledOn } from './sleep.ts'
 import type { SleepSessionLike } from './sleep.ts'
 import { mergeSleepDay } from './sleepMerge.ts'
+import { excludedConnectorCopies } from './connectorExclusion.ts'
 import { deriveExerciseDay, exerciseTypeOf } from './exercise.ts'
 import type { ExerciseSessionLike } from './exercise.ts'
 import { deriveCardioLoadDay } from './cardioLoad.ts'
@@ -166,22 +167,19 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
     eq(sessions.kind, 'exercise'),
   )).all()
 
-  const exerciseSessions: ExerciseSessionLike[] = applyToSessions(
-    exerciseRows.map((row) => ({
-      id: row.id, sourceId: row.sourceId, kind: row.kind, startMs: row.startMs, endMs: row.endMs,
-    })),
-    personOverrides,
-  ).map((kept) => {
-    const row = exerciseRows.find((r) => r.id === kept.id)!
-    return {
-      id: row.id,
-      sourceId: row.sourceId,
-      startMs: row.startMs,
-      endMs: row.endMs,
-      startOffsetMinutes: row.startOffsetMinutes,
-      exerciseType: exerciseTypeOf(row.attrs),
-    }
-  })
+  const keptExercise = new Set(applyToSessions(exerciseRows, personOverrides).map((kept) => kept.id))
+  const recordedExercise = exerciseRows.map((row) => ({
+    id: row.id,
+    sourceId: row.sourceId,
+    startMs: row.startMs,
+    endMs: row.endMs,
+    startOffsetMinutes: row.startOffsetMinutes,
+    exerciseType: exerciseTypeOf(row.attrs),
+    excluded: !keptExercise.has(row.id),
+  }))
+  // Asked with the excluded sessions still there, since those are what a connected app's copy follows.
+  const followers = excludedConnectorCopies(recordedExercise, input)
+  const exerciseSessions: ExerciseSessionLike[] = recordedExercise.filter((s) => !s.excluded && !followers.has(s.id))
 
   const perSourceExercise = [...new Set(exerciseSessions.map((s) => s.sourceId))].flatMap((source) =>
     deriveExerciseDay({

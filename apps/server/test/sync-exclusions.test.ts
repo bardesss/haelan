@@ -18,21 +18,21 @@ const CONTROL_TYPE = 'steps'
 
 // Asked of the runner rather than of the catalogue: a type Google does not have must leave no trace
 // of a fetch, neither in the status a person reads nor in the state and archive a run writes.
-describe('a type only the phone sends', () => {
+describe('a type only the phone or a connected app sends', () => {
   it('is in no backfill status, and a sync run asks Google nothing about it', async () => {
     harness = await withServer({ google: 'ok' })
     await harness.connectPerson()
-    const companionOnly = DATA_TYPES.filter((t) => t.companionOnly).map((t) => t.id)
-    expect(companionOnly).toHaveLength(3)
+    const neverFetched = DATA_TYPES.filter((t) => t.companionOnly || t.connectorOnly).map((t) => t.id)
+    expect(neverFetched).toHaveLength(4)
     const { runner, stores, instance } = harness.app.haelan
-    expect(runner.status('p1').backfill.filter((row) => companionOnly.includes(row.dataType))).toEqual([])
+    expect(runner.status('p1').backfill.filter((row) => neverFetched.includes(row.dataType))).toEqual([])
 
     await runner.trigger('manual')
 
-    expect(companionOnly.map((id) => stores.syncState.get('p1', id))).toEqual([null, null, null])
+    expect(neverFetched.map((id) => stores.syncState.get('p1', id))).toEqual([null, null, null, null])
     const fetched = new Set(instance.db.select().from(schema.rawPayloads).all().map((row) => row.dataType))
     expect(fetched.has(CONTROL_TYPE)).toBe(true)
-    expect(companionOnly.filter((id) => fetched.has(id))).toEqual([])
+    expect(neverFetched.filter((id) => fetched.has(id))).toEqual([])
   })
 })
 

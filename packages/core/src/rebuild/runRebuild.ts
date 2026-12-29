@@ -258,15 +258,15 @@ export function runRebuild(input: RebuildInput): RebuildReport {
             .map((row) => [row.id, { kind: row.kind, externalId: row.externalId }]),
         )
 
-        // Segments AND routes go with their sessions by cascade: session_segments.session_id and
-        // session_routes.session_id both declare ON DELETE cascade, and openDatabase sets
-        // PRAGMA foreign_keys = ON on every connection it makes, which is the only way this
-        // package opens one. Deleting either explicitly first would be a second statement doing
-        // what the first already does.
+        // Segments, routes AND sets go with their sessions by cascade: session_segments.session_id,
+        // session_routes.session_id and session_sets.session_id all declare ON DELETE cascade, and
+        // openDatabase sets PRAGMA foreign_keys = ON on every connection it makes, which is the only
+        // way this package opens one. Deleting any of them explicitly first would be a second
+        // statement doing what the first already does.
         //
-        // Routes are named here because this delete is exactly what makes replay's own route
-        // write load-bearing: everything it takes has to be put back from the archive, and a
-        // rebuild that took routes without replaying them lost a household's tracks permanently.
+        // Routes and sets are named here because this delete is exactly what makes the replay's own
+        // writes of them load-bearing: everything it takes has to be put back from the archive, and
+        // a rebuild that took routes without replaying them lost a household's tracks permanently.
         tx.delete(sessions).where(eq(sessions.personId, personId)).run()
         tx.delete(samples).where(eq(samples.personRef, keys.personRef(personId))).run()
         // Tier 2, rebuilt by the replay. companion_deletions is tier 1: the

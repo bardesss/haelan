@@ -175,6 +175,30 @@ export const sessionRoutes = sqliteTable('session_routes', {
   unique('session_routes_natural').on(t.sessionId, t.ordinal),
 ])
 
+// Tier 2, like sessionRoutes above, and cascaded the same way. The sets of a workout a connected app
+// sent. Kg and seconds, and every null means the app did not say.
+export const sessionSets = sqliteTable('session_sets', {
+  sessionId: text('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  // The set's place in the whole workout. Left and right share a set number, so that cannot order them.
+  ordinal: integer('ordinal').notNull(),
+  // Keeps apart one exercise done twice in a workout.
+  exerciseOrdinal: integer('exercise_ordinal').notNull(),
+  exerciseName: text('exercise_name').notNull(),
+  exerciseExternalId: text('exercise_external_id'),
+  // A JSON list of words.
+  muscles: text('muscles'),
+  exerciseNote: text('exercise_note'),
+  setNumber: integer('set_number').notNull(),
+  side: text('side', { enum: ['left', 'right'] }),
+  // Null for a work set.
+  kind: text('kind', { enum: ['warmup', 'drop'] }),
+  kg: real('kg'),
+  reps: integer('reps'),
+  seconds: real('seconds'),
+  rpe: real('rpe'),
+  rir: real('rir'),
+}, (t) => [primaryKey({ columns: [t.sessionId, t.ordinal] })])
+
 // Tier 2, not events. events is tier 1, user-authored, and survives every rebuild; an
 // observation is machine-written and a rebuild deletes and regenerates it. One table holding
 // both would force a rebuild to delete some rows and keep others, let a person delete something

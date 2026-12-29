@@ -3,6 +3,7 @@ import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 import { overrides as overridesTable, sessionRoutes, sessions, sourcePriority, sources } from '../src/db/schema/index.ts'
 import { sessionTarget } from '../src/derive/targetKey.ts'
+import { excludedConnectorCopies } from '../src/derive/connectorExclusion.ts'
 import { priorityFrom } from '../src/derive/priority.ts'
 import { DEFAULT_OVERLAP_RATIO } from '../src/derive/sessionOverlap.ts'
 import { enrichAttrs, mergeWorkouts } from '../src/query/mergedWorkouts.ts'
@@ -394,6 +395,35 @@ describe('sessionRateOf', () => {
     expect(sessionRateOf(ride({ activeDuration: '2400s', metricsSummary: { distanceMillimeters: 20_000_000, averageSpeedMillimetersPerSecond: 0 } }))).toBeNull()
     expect(sessionRateOf(attrsOf({ exerciseType: 'WEIGHTLIFTING', activeDuration: '2400s', metricsSummary: { distanceMillimeters: 20_000_000 } }))).toBeNull()
     expect(sessionRateOf(null)).toBeNull()
+  })
+})
+
+describe('mergeWorkouts, the copy of a connected app', () => {
+  const rule = {
+    priority: priorityFrom({
+      lists: new Map([['exercise', ['google', 'phone']]]),
+      sources: [{ id: 'google', kind: 'app' }, { id: 'phone', kind: 'app' }, { id: 'gym', kind: 'app', connector: true }],
+    }),
+    overlapRatio: DEFAULT_OVERLAP_RATIO,
+  }
+  const google = session({ id: 'google-run', sourceId: 'google', attrs: GOOGLE_RUN, excluded: true, excludeReason: 'google says' })
+  const phone = session({ id: 'phone-run', sourceId: 'phone', attrs: PHONE_RUN })
+  const gym = session({ id: 'gym-run', sourceId: 'gym', attrs: PHONE_RUN })
+
+  it('is excluded with the copy it follows, where the copy of another source is not', () => {
+    expect(mergeWorkouts([google, gym], rule))
+      .toMatchObject([{ id: 'google-run', alternateIds: ['gym-run'], excluded: true, excludeReason: 'google says' }])
+    expect(mergeWorkouts([google, phone], rule)).toMatchObject([{ id: 'phone-run', excluded: false }])
+  })
+
+  it('follows the best ranked of two excluded copies', () => {
+    const facts = [{ ...phone, excluded: true }, google, gym].map((s) => ({ ...s, exerciseType: 'RUNNING' }))
+    expect(excludedConnectorCopies(facts, rule)).toEqual(new Map([['gym-run', 'google-run']]))
+  })
+
+  it('takes no other copy with it when only the copy of the app is excluded', () => {
+    expect(mergeWorkouts([phone, { ...gym, excluded: true, excludeReason: 'mine' }], rule))
+      .toMatchObject([{ id: 'phone-run', excluded: false, excludeReason: null }])
   })
 })
 

@@ -19,6 +19,11 @@ describe('fallbackOrder', () => {
     const two: SourceFacts[] = [{ id: 'b', kind: 'device' }, { id: 'a', kind: 'device' }]
     expect(fallbackOrder(two)).toEqual(['a', 'b'])
   })
+
+  it('puts a connected app after every other source', () => {
+    expect(fallbackOrder([{ id: 'aa-gym', kind: 'app', connector: true }, ...SOURCES]))
+      .toEqual(['aa-watch', 'zz-phone', 'mm-typed', 'aa-gym'])
+  })
 })
 
 describe('priorityFrom', () => {
@@ -64,5 +69,18 @@ describe('priorityFrom', () => {
     const p = priorityFrom({ lists: new Map(), sources: SOURCES })
     expect(p.rank('steps', 'aa-watch')).toBeLessThan(p.rank('steps', 'zz-phone'))
     expect(p.rank('steps', 'zz-phone')).toBeLessThan(p.rank('steps', 'mm-typed'))
+  })
+
+  it('ranks a connected app where a list that names it says', () => {
+    const sources: SourceFacts[] = [...SOURCES, { id: 'aa-gym', kind: 'app', connector: true }]
+    const p = priorityFrom({ lists: new Map([['exercise', ['aa-gym', 'aa-watch']]]), sources })
+    expect(p.rank('exercise', 'aa-gym')).toBe(0)
+    expect(p.rank('exercise', 'aa-watch')).toBe(1)
+    expect(p.rank('steps', 'aa-gym')).toBe(UNRANKED_BASE + 3)
+  })
+
+  it('knows which sources are connected apps', () => {
+    const p = priorityFrom({ lists: new Map(), sources: [...SOURCES, { id: 'aa-gym', kind: 'app', connector: true }] })
+    expect(['aa-gym', 'zz-phone', 'unknown'].map((id) => p.isConnector?.(id))).toEqual([true, false, false])
   })
 })

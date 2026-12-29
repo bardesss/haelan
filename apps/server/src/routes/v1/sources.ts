@@ -252,8 +252,9 @@ function priorityBodyFor(
   const stored = app.haelan.instance.sourcePriority.lists(personId)
     .find((list) => list.metric === DEFAULT_LIST)
   const configuredIds = stored?.sourceIds ?? []
-  // fallbackOrder wants only id and kind; listNamed's rows carry both plus the display fields the
-  // listing already needs, so a caller that has them hands them over instead of reading them again.
+  // fallbackOrder wants only id, kind and connector; listNamed's rows carry those plus the display
+  // fields the listing already needs, so a caller that has them hands them over instead of reading
+  // them again.
   const rest = fallbackOrder(named)
     .filter((id) => !configuredIds.includes(id))
   return {

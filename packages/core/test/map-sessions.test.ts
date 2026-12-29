@@ -167,19 +167,19 @@ describe('mapSessions', () => {
 
   it('tolerates a body that parses to a JSON null rather than an object', () => {
     expect(() => mapSessions({ dataType: sleep, ...ctx, body: 'null' })).not.toThrow()
-    expect(mapSessions({ dataType: sleep, ...ctx, body: 'null' })).toEqual({ sessions: [], segments: [], routes: [] })
+    expect(mapSessions({ dataType: sleep, ...ctx, body: 'null' })).toEqual({ sessions: [], segments: [], routes: [], sets: [] })
   })
 
   it('tolerates a body that parses to a bare JSON number rather than an object', () => {
     expect(() => mapSessions({ dataType: sleep, ...ctx, body: '42' })).not.toThrow()
-    expect(mapSessions({ dataType: sleep, ...ctx, body: '42' })).toEqual({ sessions: [], segments: [], routes: [] })
+    expect(mapSessions({ dataType: sleep, ...ctx, body: '42' })).toEqual({ sessions: [], segments: [], routes: [], sets: [] })
   })
 
   it('tolerates dataPoints arriving as something other than an array', () => {
     const result = mapSessions({
       dataType: sleep, ...ctx, body: JSON.stringify({ dataPoints: { cursor1: aNight } }),
     })
-    expect(result).toEqual({ sessions: [], segments: [], routes: [] })
+    expect(result).toEqual({ sessions: [], segments: [], routes: [], sets: [] })
   })
 
   it('refuses a sample type, which needs the other mapper', () => {

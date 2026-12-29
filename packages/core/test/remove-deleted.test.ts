@@ -7,6 +7,7 @@ import type { GoogleRequest } from '../src/testing/fakeGoogle.ts'
 import { samplePoint, sleepPoint } from '../src/testing/payloads.ts'
 import { COMPANION_SOURCE, RawArchive } from '../src/store/rawArchive.ts'
 import { CompanionRecords } from '../src/store/companionRecords.ts'
+import { ConnectorWorkouts } from '../src/store/connectorWorkouts.ts'
 import { SampleKeys } from '../src/db/keys.ts'
 import { mapWindowSamples } from '../src/api/mapSamples.ts'
 import { PeopleStore } from '../src/store/people.ts'
@@ -26,7 +27,7 @@ import { sessionKindOf } from '../src/api/mapSessions.ts'
 import { runSync } from '../src/sync/runSync.ts'
 import { runBackfill } from '../src/sync/runBackfill.ts'
 import {
-  companionDeletions, companionRecordSamples, rawPayloads, samples, sessionRoutes, sessionSegments, sessions, syncState,
+  companionDeletions, companionRecordSamples, rawPayloads, samples, sessionRoutes, sessionSegments, sessionSets, sessions, syncState,
 } from '../src/db/schema/index.ts'
 
 const AMS = 'Europe/Amsterdam'
@@ -304,6 +305,24 @@ describe('entries deleted in Google Health', () => {
   })
 
   describe('are never removed', () => {
+    it('when a connected app sent them, whatever Google lists for their day', async () => {
+      await deletedAtGoogle('exercise')
+      // A missing entry is only asked for with a control of its source, so one is from before the fetched days.
+      const workouts = [['w1', GONE_AT], ['w2', '2026-08-01T06:00:00Z']].map(([id, startedAt]) => ({
+        id: id!, startedAt: startedAt!, endedAt: startedAt!.replace('06:00', '06:45'),
+        exercises: [{ name: 'kettlebell swing', sets: [{ set: 1, kg: 24, reps: 15 }] }],
+      }))
+      ctx.db.transaction((tx) => new ConnectorWorkouts(tx, new SourceRegistry(ctx.db))
+        .write({ personId: 'p1', sourceName: 'openGym', nowMs: clock, workouts }))
+      await sync()
+      // Google's own workout of that day did go, so the day was listed completely.
+      expect(tombstones()).toEqual([['p1', 'exercise', gone('exercise')]])
+      expect(stored('exercise', 'connector:opengym:w1')).toBe(true)
+      expect(stored('exercise', 'connector:opengym:w2')).toBe(true)
+      expect(ctx.db.select().from(sessionSets).all()).toHaveLength(2)
+      expect(google.asked).toEqual([kept('exercise'), gone('exercise'), kept('exercise')])
+    })
+
     it('when the list of their day fails', async () => {
       await deletedAtGoogle(FOOD)
       answer(listOfGoneDay(FOOD), () => new Response('{}', { status: 500 }))

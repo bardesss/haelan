@@ -30,6 +30,8 @@ export interface NamedSource {
    * on this side only: the demo's captured responses predate the field until they are next regenerated, and absent reads as null.
    */
   defaultName?: DefaultName | null
+  /** Whether it is a connected app. Optional for the same reason as `defaultName`. */
+  connector?: boolean
   /** The name of the device it is, while `alias` is that one and not its own. */
   deviceName?: string | null
 }

@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto'
 import type { DataType } from './catalogue.ts'
 import type { SessionKind } from '../db/schema/derived.ts'
+import { CONNECTOR_DATA_TYPE } from './connectorWorkout.ts'
+import { mapConnectorWorkouts } from './mapConnectorWorkouts.ts'
+import type { SetRow } from './mapConnectorWorkouts.ts'
 import { foodAttrsOf } from './mapFood.ts'
 import { parseInstant, valueAt } from './parse.ts'
-import type { Instant } from './parse.ts'
+import { localDateAt, sessionAttrsOf, stableId } from './sessionParts.ts'
 import { ConfigError } from '../errors.ts'
 
 export interface SessionRow {
@@ -49,15 +51,6 @@ export interface MapSessionsInput {
   rawPayloadId: string
 }
 
-// Derived from the natural key rather than random, so the trailing re-fetch window upserts the
-// same night instead of accumulating a copy of it every run.
-const stableId = (...parts: string[]) =>
-  createHash('sha256').update(parts.join(' ')).digest('hex').slice(0, 32)
-
-function localDateAt(instant: Instant): string {
-  return new Date(instant.utcMs + instant.tzOffsetMinutes * 60_000).toISOString().slice(0, 10)
-}
-
 /** The session kind a sessions data type writes. */
 export function sessionKindOf(dataType: { id: string }): SessionKind {
   switch (dataType.id) {
@@ -68,24 +61,33 @@ export function sessionKindOf(dataType: { id: string }): SessionKind {
   }
 }
 
-export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], segments: SegmentRow[], routes: RouteRow[] } {
+export interface MappedSessions {
+  sessions: SessionRow[]
+  segments: SegmentRow[]
+  routes: RouteRow[]
+  /** Only a connected app's workout has any. */
+  sets: SetRow[]
+}
+
+export function mapSessions(input: MapSessionsInput): MappedSessions {
   const t = input.dataType
   // A type may write here as its primary target, or as an extra one named in alsoTargets (Task
   // 8's ECG payload does both) - either is "mine", and only neither is a foreign type.
   if (t.target !== 'sessions' && !t.alsoTargets?.includes('sessions')) {
     throw new ConfigError(`${t.id} is not a session type`)
   }
+  if (t.id === CONNECTOR_DATA_TYPE) return { ...mapConnectorWorkouts(input), segments: [], routes: [] }
 
   let parsed: unknown
   try {
     parsed = JSON.parse(input.body)
   } catch {
-    return { sessions: [], segments: [], routes: [] }
+    return { sessions: [], segments: [], routes: [], sets: [] }
   }
 
   // JSON.parse accepts "null", "42", and other scalars without throwing, so the type still
   // needs checking before anything reaches into it for dataPoints.
-  if (typeof parsed !== 'object' || parsed === null) return { sessions: [], segments: [], routes: [] }
+  if (typeof parsed !== 'object' || parsed === null) return { sessions: [], segments: [], routes: [], sets: [] }
 
   const dataPoints = (parsed as { dataPoints?: unknown }).dataPoints
   // A drifted payload might carry dataPoints as a number or a cursor-keyed object rather than
@@ -169,42 +171,7 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
       // the 30th to 31st night, so the local date comes from the end instant and its own offset.
       // A food belongs to the day it began: a snack at 23:50 is part of that evening.
       localDate: localDateAt(kind === 'food' ? start : end),
-      // One shape covers every kind but food, which shares no field with the others and has its
-      // own in mapFood.ts, rather than a per-kind attrs structure. A sleep point
-      // resolves the exercise fields to null and vice versa; tier 2 still knows what kind of
-      // exercise a session was, and shortAwakenings survives instead of being silently dropped
-      // between tier 1 and the stage segments it deliberately does not become.
-      //
-      // M8a widened this from seven keys to fourteen. Five of the seven added fields - splits,
-      // exerciseEvents, activeDuration, displayName and exerciseMetadata.hasGps - were confirmed
-      // against a four-point sample in probe/findings/field-map.md; none of them reached tier 2, so
-      // a detail page could not be answered from the sessions table at all. A fuller read-only probe
-      // taken 2026-09-11, over 197 distinct sessions, replaced that sample: `notes` is observed
-      // there - rare, 4 of 197 - so it is mapped because the archive holds it, not only because the
-      // v4 schema does. `splitSummaries` is still mapped for the schema alone; it is absent from all
-      // 197 sessions, and every `splitType` this household's devices have ever recorded is
-      // `DISTANCE`, so no manual lap has ever appeared. `?? null` rather than a presence test:
-      // valueAt already answers undefined for a path the payload does not have, and null is what
-      // every other key here uses for the same absence. An empty array the provider really sent
-      // survives as an empty array, which is a different statement from a provider that sent no
-      // array at all.
-      attrs: JSON.stringify(kind === 'food' ? foodAttrsOf(payload) : {
-        type: valueAt(payload, 'type') ?? null,
-        mainSleep: valueAt(payload, 'metadata.mainSleep') ?? null,
-        stagesStatus: valueAt(payload, 'metadata.stagesStatus') ?? null,
-        summary: valueAt(payload, 'summary') ?? null,
-        metricsSummary: valueAt(payload, 'metricsSummary') ?? null,
-        shortAwakenings: valueAt(payload, 'shortAwakenings') ?? null,
-        exerciseType: valueAt(payload, 'exerciseType') ?? null,
-        splits: valueAt(payload, 'splits') ?? null,
-        splitSummaries: valueAt(payload, 'splitSummaries') ?? null,
-        exerciseEvents: valueAt(payload, 'exerciseEvents') ?? null,
-        activeDuration: valueAt(payload, 'activeDuration') ?? null,
-        displayName: valueAt(payload, 'displayName') ?? null,
-        notes: valueAt(payload, 'notes') ?? null,
-        exerciseMetadata: valueAt(payload, 'exerciseMetadata') ?? null,
-        routeConsentRequired: valueAt(payload, 'routeConsentRequired') ?? null,
-      }),
+      attrs: JSON.stringify(kind === 'food' ? foodAttrsOf(payload) : sessionAttrsOf(payload)),
       rawPayloadId: input.rawPayloadId,
     })
 
@@ -300,6 +267,7 @@ export function mapSessions(input: MapSessionsInput): { sessions: SessionRow[], 
     sessions: [...sessions.values()],
     segments: [...segments.values()].flatMap((forOne) => [...forOne.values()]),
     routes: [...routes.values()].flatMap((forOne) => [...forOne.values()]),
+    sets: [],
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
 import { eq } from 'drizzle-orm'
-import { samples, daily, sessions, sessionRoutes, syncState, deriveQueue } from '../src/db/schema/index.ts'
+import { samples, daily, sessions, sessionRoutes, sessionSets, syncState, deriveQueue } from '../src/db/schema/index.ts'
 import { createTestDatabase, seedPerson, seedSession } from '../src/testing/fixtures.ts'
 
 const columnNames = (table: Parameters<typeof getTableConfig>[0]) =>
@@ -95,6 +95,25 @@ describe('tier 2 and 3 schema', () => {
 
       const remaining = db.select().from(sessionRoutes).where(eq(sessionRoutes.sessionId, 'session-1')).all()
       expect(remaining.length).toBe(0)
+    } finally { cleanup() }
+  })
+
+  it('stores a set with nulls for what is not known, one per place in the workout, and deletes it with its session', () => {
+    const { db, cleanup } = createTestDatabase()
+    try {
+      seedPerson(db, 'p1')
+      seedSession(db, { id: 'session-1', personId: 'p1', kind: 'exercise', externalId: 'ext-1' })
+      const set = { sessionId: 'session-1', ordinal: 0, exerciseOrdinal: 0, exerciseName: 'plank', setNumber: 1, seconds: 40.5 }
+      db.insert(sessionSets).values(set).run()
+      expect(db.select().from(sessionSets).all()).toEqual([{
+        ...set, exerciseExternalId: null, muscles: null, exerciseNote: null,
+        side: null, kind: null, kg: null, reps: null, rpe: null, rir: null,
+      }])
+      expect(() => db.insert(sessionSets).values(set).run()).toThrow(/UNIQUE/)
+
+      db.delete(sessions).where(eq(sessions.id, 'session-1')).run()
+
+      expect(db.select().from(sessionSets).all()).toEqual([])
     } finally { cleanup() }
   })
 })
