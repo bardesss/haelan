@@ -5,7 +5,11 @@ import { drainPersonDerivation } from '../routes/v1/annotations.ts'
 import { requireScope } from './guard.ts'
 import { parseWorkoutId, parseWorkouts } from './workoutSchema.ts'
 
-/** Room for 200 full workouts, where Fastify's own limit of 1 MiB is not. */
+/**
+ * Room for a long history in one request, where Fastify's own limit of 1 MiB is not. Not for 200 of
+ * the largest workouts: 38 with 100 exercises of 100 sets each are about 7 MiB already. An app that
+ * is refused for the size sends fewer workouts at a time.
+ */
 const MAX_BODY_BYTES = 8 * 1024 * 1024
 
 /**

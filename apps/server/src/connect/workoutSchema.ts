@@ -14,6 +14,8 @@ const MAX_WORKOUTS = 200
 const MAX_EXERCISES = 100
 const MAX_SETS = 100
 const DAY_MS = 86_400_000
+/** An earlier start is a clock that was never set, or a time that was read wrong. */
+const FIRST_DATE = '1980-01-01'
 
 /** What a value of the wrong kind or size is told. Absent and null say so by themselves. */
 const says = (text: string) => ({
@@ -33,10 +35,19 @@ const whole = (min: number, max: number) => {
   return z.number(rule).int(rule).min(min, rule).max(max, rule)
 }
 
-/** Stored without the spaces around it, so that one of only spaces is empty. */
+const NO_NUL = says('must not contain a NUL character')
+const WELL_FORMED = says('contains half a character, such as an emoji cut in two (a lone surrogate)')
+
+/**
+ * Stored without the spaces around it, so that one of only spaces is empty. SQLite's own functions
+ * stop at a NUL character, and half a character cannot be written as UTF-8, so it would not be read
+ * back as it was sent.
+ */
 const text = (max: number) => {
   const rule = says(`must be text of 1 to ${max} characters`)
   return z.string(rule).trim().min(1, rule).max(max, rule)
+    .refine((value) => !value.includes('\0'), NO_NUL)
+    .refine((value) => !/\p{Surrogate}/u.test(value), WELL_FORMED)
 }
 
 const list = <T extends z.ZodType>(item: T, min: number, max: number, items: string) => {
@@ -48,7 +59,17 @@ const object = <T extends z.ZodRawShape>(shape: T) => z.strictObject(shape, says
 
 // The offset decides which day a workout is on, and Z does not say where the person was.
 const TIME = says('must be a date and time with an offset such as 2026-12-28T18:30:00+01:00, not ending in Z (UTC is +00:00)')
-const time = z.string(TIME).regex(/[+-]\d{2}:\d{2}$/, TIME).pipe(z.iso.datetime({ offset: true, ...TIME }))
+const OFFSET = says('must have an offset from -12:00 to +14:00')
+
+/** No place on earth has an offset outside these. */
+function isOffsetInUse(value: string): boolean {
+  const [, sign, hours, minutes] = /([+-])(\d{2}):(\d{2})$/.exec(value) ?? []
+  const offset = Number(hours) * 60 + Number(minutes)
+  return offset <= (sign === '-' ? 12 : 14) * 60
+}
+
+const time = z.string(TIME).regex(/[+-]\d{2}:\d{2}$/, TIME)
+  .pipe(z.iso.datetime({ offset: true, ...TIME }).refine(isOffsetInUse, OFFSET))
 
 const ID = says('must be 1 to 100 letters, digits, dots, dashes, underscores or colons')
 const workoutId = z.string(ID).regex(/^[A-Za-z0-9._:-]{1,100}$/, ID)
@@ -122,6 +143,7 @@ function timeProblemOf(workout: { startedAt: string, endedAt: string }, nowMs: n
   const startMs = Date.parse(workout.startedAt), endMs = Date.parse(workout.endedAt)
   if (endMs <= startMs) return 'endedAt must be after startedAt'
   if (endMs - startMs > DAY_MS) return 'endedAt must be at most 24 hours after startedAt'
+  if (workout.startedAt < FIRST_DATE) return `startedAt must not be before ${FIRST_DATE}`
   if (startMs - nowMs > DAY_MS) return 'startedAt is more than 24 hours ahead of the clock of this server'
   return null
 }

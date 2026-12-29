@@ -165,6 +165,20 @@ describe('admin passwd', () => {
       expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
     })
 
+  it('says that the password was changed, and why, when the revoking fails for any other reason', async () => {
+    const failing = vi.spyOn(McpTokenStore.prototype, 'revokeAllForAccount').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+    const run = capture([NEW_PASSWORD, NEW_PASSWORD])
+    const code = await runAdmin(['passwd', 'robin'], run.deps).finally(() => { failing.mockRestore() })
+    expect(code).toBe(1)
+    expect(run.out).toEqual([])
+    expect(run.err).toHaveLength(1)
+    expect(run.err[0]!.split('\n')[0]).toContain('the password for robin was changed')
+    expect(run.err[0]).toContain('disk I/O error')
+    expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
+  })
+
   it('clears the lockout, so the account it just rescued is not locked when it is used', async () => {
     await lockTheAccount()
     const locked = columns()

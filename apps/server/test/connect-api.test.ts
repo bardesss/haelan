@@ -199,6 +199,9 @@ describe('what is refused', () => {
     ['an end at the start', workout({ endedAt: `${DATE}T18:30:00+01:00` }), ['endedAt must be after startedAt']],
     ['a span of 25 hours', workout({ startedAt: '2026-01-30T18:30:00+01:00', endedAt: '2026-01-31T19:30:00+01:00' }), ['endedAt', '24 hours']],
     ['a start two days ahead', workout({ startedAt: '2026-02-04T03:40:00+01:00', endedAt: '2026-02-04T04:40:00+01:00' }), ['startedAt', 'ahead']],
+    ['an offset past -12:00', workout({ startedAt: `${DATE}T06:30:00-12:01` }), ['startedAt', '-12:00 to +14:00']],
+    ['an offset past +14:00', workout({ endedAt: '2026-02-02T09:15:00+15:00' }), ['endedAt', '-12:00 to +14:00']],
+    ['a start before 1980', workout({ startedAt: '1979-12-31T23:59:59+01:00', endedAt: '1980-01-01T00:30:00+01:00' }), ['startedAt', '1980-01-01']],
     ['an unknown type', workout({ type: 'KETTLEBELL' }), ['type', 'STRENGTH_TRAINING', 'YOGA']],
     ['no id', without(workout(), 'id'), ['id is missing']],
     ['an id with a slash', workout({ id: 'a/b' }), ['id must be']],
@@ -212,6 +215,11 @@ describe('what is refused', () => {
     ['a title of 201 characters', workout({ title: 'x'.repeat(201) }), ['title must be']],
     ['an external id of 201 characters', withExercise({ externalId: 'x'.repeat(201) }), ['exercises[0].externalId must be']],
     ['a note of 2001 characters', withExercise({ note: 'x'.repeat(2_001) }), ['exercises[0].note must be']],
+    ['a name with a NUL character', withExercise({ name: 'swi\0ng' }), ['exercises[0].name', 'NUL']],
+    ['a NUL character at the end of a title', workout({ title: 'Kettlebell\0' }), ['title', 'NUL']],
+    ['half an emoji in a note', withExercise({ note: 'heavy \ud83d' }), ['exercises[0].note', 'half a character']],
+    ['the other half in a muscle', withExercise({ muscles: ['\udcaaglutes'] }), ['exercises[0].muscles[0]', 'half a character']],
+    ['a NUL character in an external id', withExercise({ externalId: '05\x0049' }), ['exercises[0].externalId', 'NUL']],
     ['21 muscles', withExercise({ muscles: Array(21).fill('glutes') }), ['exercises[0].muscles']],
     ['a muscle that is no text', withExercise({ muscles: ['glutes', 5] }), ['exercises[0].muscles[1]']],
     ['a muscle of spaces', withExercise({ muscles: [' '] }), ['exercises[0].muscles[0]']],
@@ -280,9 +288,13 @@ describe('what is refused', () => {
       workout({ id: 'A.b_c:d-9', startedAt: '2026-01-30T18:30:00+01:00', endedAt: '2026-01-31T17:30:00+00:00' }),
       // Exactly 24 hours ahead.
       workout({ id: 'a'.repeat(100), startedAt: '2026-02-03T03:40:00+01:00', endedAt: '2026-02-03T04:40:00+01:00' }),
+      // The outermost offsets there are, and the first day that is taken.
+      workout({ id: 'w_west', startedAt: `${DATE}T06:30:00-12:00`, endedAt: `${DATE}T07:30:00-12:00` }),
+      workout({ id: 'w_east', startedAt: '1980-01-01T00:00:00+14:00', endedAt: '1980-01-01T01:00:00+14:00' }),
+      workout({ id: 'w_emoji', title: 'Heavy \u{1f4aa}\nday' }),
       workout({ id: 'w_4', exercises: [{ name: 'x'.repeat(200), note: 'x'.repeat(2_000), muscles: Array(20).fill('x'.repeat(50)), sets: Array(100).fill(set()) }] }),
     ] })
-    expect(response.json()).toEqual({ received: 4, changed: 4 })
+    expect(response.json()).toEqual({ received: 7, changed: 7 })
   })
 })
 
