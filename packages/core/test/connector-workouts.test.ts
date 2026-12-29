@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { CONNECTOR_DATA_TYPE, connectorExternalId } from '../src/api/connectorWorkout.ts'
 import type { ConnectorSet, ConnectorWorkout } from '../src/api/connectorWorkout.ts'
 import { companionDeletions, overrides, rawPayloads, sessionSets, sessions, sources } from '../src/db/schema/index.ts'
+import { ConfigError } from '../src/errors.ts'
 import { sessionTarget } from '../src/derive/targetKey.ts'
 import { replayPerson } from '../src/rebuild/replay.ts'
 import { runRebuild } from '../src/rebuild/runRebuild.ts'
@@ -80,7 +81,7 @@ describe('the workouts of a connected app', () => {
   it('stores a workout with its sets, the same live as after a rebuild', () => {
     expect(write([A])).toEqual({ changed: 1, localDates: ['2026-12-28'] })
     expect(stored().sessions).toMatchObject([{
-      externalId: 'opengym:w1', startMs: Date.parse(A.startedAt), endMs: Date.parse(A.endedAt), localDate: '2026-12-28',
+      externalId: 'connector:opengym:w1', startMs: Date.parse(A.startedAt), endMs: Date.parse(A.endedAt), localDate: '2026-12-28',
     }])
     expect(stored().sets.map((s) => [s.ordinal, s.exerciseName, s.setNumber, s.side, s.kg, s.reps, s.seconds])).toEqual([
       [0, 'kettlebell swing', 1, null, 24, 15, null],
@@ -91,9 +92,9 @@ describe('the workouts of a connected app', () => {
     const [row] = archived()
     expect(row).toMatchObject({ windowStartMs: Date.parse(A.startedAt), windowEndMs: Date.parse(A.endedAt) })
     expect(JSON.parse(row!.requestParams)).toEqual({
-      source: 'connector', dataType: CONNECTOR_DATA_TYPE, dataSource: 'opengym:w1',
+      source: 'connector', dataType: CONNECTOR_DATA_TYPE, dataSource: 'connector:opengym:w1',
     })
-    expect(h.db.select().from(sessions).where(eq(sessions.externalId, 'opengym:w1')).get()!.rawPayloadId).toBe(row!.id)
+    expect(h.db.select().from(sessions).where(eq(sessions.externalId, 'connector:opengym:w1')).get()!.rawPayloadId).toBe(row!.id)
     expectSameAfterRebuild()
   })
 
@@ -183,7 +184,7 @@ describe('the workouts of a connected app', () => {
     expect(write([A])).toEqual({ changed: 1, localDates: ['2026-12-28'] })
     expect(tombstones()).toEqual([])
     // The return has a row of its own that names the deletion it ended, though the body is the same.
-    expect(archived().map((row) => liftedBy(row.requestParams).map((d) => d.recordId))).toEqual([[], ['opengym:w1']])
+    expect(archived().map((row) => liftedBy(row.requestParams).map((d) => d.recordId))).toEqual([[], ['connector:opengym:w1']])
     expect(stored()).toEqual(first)
     expectSameAfterRebuild()
   })
@@ -194,8 +195,8 @@ describe('the workouts of a connected app', () => {
     remove('w1')
     remove('w2')
     expect(write([A])).toEqual({ changed: 1, localDates: ['2026-12-28'] })
-    expect(stored().sessions.map((s) => s.externalId)).toEqual(['opengym:w1'])
-    expect(tombstones().map((t) => t.recordId)).toEqual(['opengym:w2'])
+    expect(stored().sessions.map((s) => s.externalId)).toEqual(['connector:opengym:w1'])
+    expect(tombstones().map((t) => t.recordId)).toEqual(['connector:opengym:w2'])
     expectSameAfterRebuild()
   })
 
@@ -224,6 +225,46 @@ describe('the workouts of a connected app', () => {
     expect(stored('LiftLog')).toEqual(liftLog)
     expect(write([A], 'LiftLog')).toEqual({ changed: 0, localDates: [] })
     expectSameAfterRebuild()
+  })
+
+  it('leaves a Google workout without a name alone, whatever the app is called', () => {
+    // mapSessions names such a workout after its type and start.
+    const startMs = Date.parse('2026-12-28T07:00:00Z')
+    const google = `exercise:${startMs}`
+    h.deps.archive.put({
+      personId: h.personId, dataType: 'exercise', requestParams: { filter: 'x', pageToken: null },
+      windowStartMs: startMs, windowEndMs: startMs + HOUR_MS, fetchedAtMs: clock++, httpStatus: 200,
+      body: JSON.stringify({ dataPoints: [{
+        dataSource: { platform: 'FITBIT' },
+        exercise: {
+          interval: {
+            startTime: '2026-12-28T07:00:00Z', startUtcOffset: '3600s',
+            endTime: '2026-12-28T08:00:00Z', endUtcOffset: '3600s',
+          },
+          exerciseType: 'RUNNING',
+        },
+      }] }),
+    })
+    rebuild()
+    const ids = () => stored().sessions.map((s) => s.externalId)
+    expect(ids()).toEqual([google])
+
+    expect(remove(String(startMs), 'exercise')).toEqual({ deleted: false, localDates: [] })
+    expect(ids()).toEqual([google])
+    write([{ ...A, id: String(startMs) }], 'exercise')
+    expect(ids()).toHaveLength(2)
+    expect(remove(String(startMs), 'exercise').deleted).toBe(true)
+    expect(ids()).toEqual([google])
+    rebuild()
+    expect(ids()).toEqual([google])
+  })
+
+  it.each(['open:gym', ':', '', '   '])('refuses the source name %j and stores nothing', (sourceName) => {
+    const everything = () => [rawPayloads, sessions, sessionSets, sources, companionDeletions].map((t) => h.db.select().from(t).all())
+    const before = everything()
+    expect(() => write([A], sourceName)).toThrow(ConfigError)
+    expect(() => remove('w1', sourceName)).toThrow(ConfigError)
+    expect(everything()).toEqual(before)
   })
 
   it('leaves the workout of another person alone', () => {

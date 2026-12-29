@@ -5,6 +5,7 @@ import {
   CONNECTOR_DATA_TYPE, connectorBody, connectorDataSource, connectorExternalId,
 } from '../src/api/connectorWorkout.ts'
 import type { ConnectorWorkout } from '../src/api/connectorWorkout.ts'
+import { ConfigError } from '../src/errors.ts'
 import { mapSessions } from '../src/api/mapSessions.ts'
 import { workoutDetail, workoutSummary } from '../src/api/workoutSummary.ts'
 import { body as googleBody } from '../src/testing/payloads.ts'
@@ -35,13 +36,22 @@ const attrsOf = (workout: ConnectorWorkout) => JSON.parse(map(workout).sessions[
 
 describe('the archived body of a connected app\'s workout', () => {
   it('names the source in lower case in the id, and is the envelope every other body is', () => {
-    expect(connectorExternalId(' OpenGym ', 'W_1')).toBe('opengym:W_1')
+    expect(connectorExternalId(' OpenGym ', 'W_1')).toBe('connector:opengym:W_1')
     const body = connectorBody('openGym', kettlebell)
     expect(JSON.parse(body)).toEqual({
       dataSource: { platform: 'CONNECTOR', application: { packageName: 'openGym' } },
-      dataPoints: [{ name: 'opengym:w_1729967000000', connectorWorkout: kettlebell }],
+      dataPoints: [{ name: 'connector:opengym:w_1729967000000', connectorWorkout: kettlebell }],
     })
     expect(readEnvelope(body, 'dataPoints')).toMatchObject({ readable: true, points: [{}] })
+  })
+})
+
+describe('the id of a connected app\'s workout', () => {
+  it('is never shared by two apps, since only the workout id may hold a colon', () => {
+    expect(connectorExternalId('a', 'b:c')).toBe('connector:a:b:c')
+    for (const name of ['a:b', ':', '', '  ']) {
+      expect(() => connectorExternalId(name, 'c'), JSON.stringify(name)).toThrow(ConfigError)
+    }
   })
 })
 
@@ -51,7 +61,7 @@ describe('mapping a connected app\'s workout', () => {
     expect(sessions).toHaveLength(1)
     expect(sessions[0]).toMatchObject({
       personId: 'p1', sourceId: 's1', rawPayloadId: 'r1',
-      kind: 'exercise', externalId: 'opengym:w_1729967000000', localDate: '2026-12-28',
+      kind: 'exercise', externalId: 'connector:opengym:w_1729967000000', localDate: '2026-12-28',
       startMs: Date.parse('2026-12-28T17:30:00Z'), startOffsetMinutes: 60,
       endMs: Date.parse('2026-12-28T18:15:00Z'), endOffsetMinutes: 60,
     })

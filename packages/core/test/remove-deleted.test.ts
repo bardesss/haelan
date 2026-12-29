@@ -307,18 +307,20 @@ describe('entries deleted in Google Health', () => {
   describe('are never removed', () => {
     it('when a connected app sent them, whatever Google lists for their day', async () => {
       await deletedAtGoogle('exercise')
-      ctx.db.transaction((tx) => new ConnectorWorkouts(tx, new SourceRegistry(ctx.db)).write({
-        personId: 'p1', sourceName: 'openGym', nowMs: clock, workouts: [{
-          id: 'w1', startedAt: GONE_AT, endedAt: '2026-08-17T06:45:00Z',
-          exercises: [{ name: 'kettlebell swing', sets: [{ set: 1, kg: 24, reps: 15 }] }],
-        }],
+      // A missing entry is only asked for with a control of its source, so one is from before the fetched days.
+      const workouts = [['w1', GONE_AT], ['w2', '2026-08-01T06:00:00Z']].map(([id, startedAt]) => ({
+        id: id!, startedAt: startedAt!, endedAt: startedAt!.replace('06:00', '06:45'),
+        exercises: [{ name: 'kettlebell swing', sets: [{ set: 1, kg: 24, reps: 15 }] }],
       }))
+      ctx.db.transaction((tx) => new ConnectorWorkouts(tx, new SourceRegistry(ctx.db))
+        .write({ personId: 'p1', sourceName: 'openGym', nowMs: clock, workouts }))
       await sync()
       // Google's own workout of that day did go, so the day was listed completely.
       expect(tombstones()).toEqual([['p1', 'exercise', gone('exercise')]])
-      expect(stored('exercise', 'opengym:w1')).toBe(true)
-      expect(ctx.db.select().from(sessionSets).all()).toHaveLength(1)
-      expect(google.asked).not.toContain('opengym:w1')
+      expect(stored('exercise', 'connector:opengym:w1')).toBe(true)
+      expect(stored('exercise', 'connector:opengym:w2')).toBe(true)
+      expect(ctx.db.select().from(sessionSets).all()).toHaveLength(2)
+      expect(google.asked).toEqual([kept('exercise'), gone('exercise'), kept('exercise')])
     })
 
     it('when the list of their day fails', async () => {

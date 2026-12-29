@@ -1,3 +1,5 @@
+import { ConfigError } from '../errors.ts'
+
 /**
  * A workout as a connected app sends it, and the body it is archived as.
  *
@@ -52,9 +54,20 @@ export function connectorDataSource(sourceName: string): Record<string, unknown>
   return { platform: PLATFORM, application: { packageName: sourceName } }
 }
 
-/** The source is part of the id because a deletion matches on person and id alone. */
+/**
+ * The id a workout is stored under, `connector:<source>:<workout id>`.
+ *
+ * A deletion matches on person and record id alone, so no two senders may ever share one. The first
+ * part keeps it apart from what the mappers name themselves (`exercise:<start>`), and the source keeps
+ * apart two apps. A source name with a colon is refused, since `a` with `b:c` and `a:b` with `c` would
+ * be the same id.
+ */
 export function connectorExternalId(sourceName: string, workoutId: string): string {
-  return `${connectorSourceKey(sourceName)}:${workoutId}`
+  const source = connectorSourceKey(sourceName)
+  if (source === '' || source.includes(':')) {
+    throw new ConfigError('the source name of a connected app must not be empty or contain a colon')
+  }
+  return `connector:${source}:${workoutId}`
 }
 
 /** One workout in the envelope every archived body has, so a rebuild reads it like any other. */
