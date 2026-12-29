@@ -1954,7 +1954,7 @@ button.week-bar-slot { cursor: pointer; }
 }
 
 
-/* A secret that is shown once (McpTokens.tsx and ConnectedApps.tsx): the .copy-field it holds, on
+/* A secret that is shown once (TokenPanel.tsx): the .copy-field it holds, on
    a surface of its own, with the warning about it underneath. */
 .invite-link-panel {
   background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
@@ -2185,7 +2185,7 @@ button.week-bar-slot { cursor: pointer; }
   /* On the phone itself there is nothing to scan. */
   .phone-app-code, .phone-app-scan { display: none; }
 }
-/* McpTokens.tsx and ConnectedApps.tsx: the same row shape .member-row uses, one row per token
+/* TokenPanel.tsx: the same row shape .member-row uses, one row per token
    rather than a table, since a token carries the same kind of mixed name/state/action line a
    member does. min-width: 0 for the secret and its hint, long single lines that would otherwise
    stretch the card. */

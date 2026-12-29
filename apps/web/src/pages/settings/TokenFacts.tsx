@@ -2,16 +2,31 @@ import { useTranslation } from '../../i18n/index.js'
 import { mcpTokenWorks } from '../../data/useMcpTokens.js'
 import type { McpTokenRow } from '../../data/useMcpTokens.js'
 
-// What the pages with tokens share: AI access (McpTokens.tsx) and Connected apps (ConnectedApps.tsx).
+// The parts of TokenPanel.tsx and of the forms its two pages bring.
 
 // The same three the server accepts, and the same default. Two copies of a closed set, which the
 // route's own 400 is the backstop for: a select offering a fourth would be refused rather than
 // silently clamped.
-export const LIVES = [30, 90, 365] as const
+const LIVES = [30, 90, 365] as const
 export const DEFAULT_LIFE = 90
 
 export const formatWhen = (ms: number, language: string): string =>
   new Date(ms).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** How long a new token lasts. */
+export function LifeField({ days, onChange }: { days: number, onChange: (days: number) => void }) {
+  const { t } = useTranslation()
+  return (
+    <label className="field">
+      <span className="label">{t('settings.mcp.life')}</span>
+      <select className="input" value={days} onChange={(e) => onChange(Number(e.currentTarget.value))}>
+        {LIVES.map((life) => (
+          <option key={life} value={life}>{t('settings.mcp.lifeDays', { days: life })}</option>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 /** One token in a list. `source` is the name an app sends under; a token for an AI agent has none. */
 export function TokenFacts({ row, nowMs, source }: { row: McpTokenRow, nowMs: number, source?: string }) {
