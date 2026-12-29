@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
-import { daily, observations, samples, sessions, sessionSegments, sessionRoutes } from '../db/schema/index.ts'
+import { daily, observations, samples, sessions, sessionSegments, sessionRoutes, sessionSets } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
 import { dataTypeById } from '../api/catalogue.ts'
 import type { DataType } from '../api/catalogue.ts'
@@ -14,6 +14,7 @@ import { answerRowOf, liftedBy, pickPoints, repeatedPoints } from '../store/rawA
 import type { ArchivedPayload, RawArchive } from '../store/rawArchive.ts'
 import { CompanionRecords, SERIES_METRICS } from '../store/companionRecords.ts'
 import type { Deletion } from '../store/companionRecords.ts'
+import { replaceSessionSets } from '../store/connectorWorkouts.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import { readEnvelope } from '../api/envelope.ts'
 import { namesIn } from '../sync/runJob.ts'
@@ -89,6 +90,7 @@ export interface ReplayCounts {
   sessions: number
   segments: number
   routes: number
+  sets: number
   providerDaily: number
   observations: number
   /**
@@ -143,7 +145,7 @@ export interface ReplayCounts {
  */
 export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   const counts: ReplayCounts = {
-    samples: 0, sessions: 0, segments: 0, routes: 0, providerDaily: 0, observations: 0,
+    samples: 0, sessions: 0, segments: 0, routes: 0, sets: 0, providerDaily: 0, observations: 0,
     deletedRows: 0, sourceIds: new Set(), unmappable: 0, localDates: [], droppedPages: 0, payloadsWithData: 0, drops: [],
   }
   // A dropped unit can leave its date in this set: the set is in memory and a savepoint rollback
@@ -422,7 +424,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
         let written: string[] = []
         const committed = withPage(input.client, unit, collector, () => {
           const body = input.archive.getBody(input.personId, page.id)
-          const { sessions: rows, segments, routes } = mapSessions({
+          const { sessions: rows, segments, routes, sets } = mapSessions({
             dataType: t, personId: input.personId, resolveSource,
             body, rawPayloadId: page.id,
           })
@@ -462,6 +464,7 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
           for (const route of routes) {
             insertRoute.run(route as unknown as typeof sessionRoutes.$inferInsert)
           }
+          replaceSessionSets(tx, rows.map((row) => row.id), sets)
         })
         afterUnit(committed)
         if (committed) deletions.after(written)
@@ -601,6 +604,11 @@ export function replayPerson(tx: DbOrTx, input: ReplayInput): ReplayCounts {
   counts.routes = tx.select({ n: sql<number>`count(*)` })
     .from(sessionRoutes)
     .innerJoin(sessions, eq(sessionRoutes.sessionId, sessions.id))
+    .where(eq(sessions.personId, input.personId))
+    .get()?.n ?? 0
+  counts.sets = tx.select({ n: sql<number>`count(*)` })
+    .from(sessionSets)
+    .innerJoin(sessions, eq(sessionSets.sessionId, sessions.id))
     .where(eq(sessions.personId, input.personId))
     .get()?.n ?? 0
   counts.providerDaily = tx.select({ n: sql<number>`count(*)` })
