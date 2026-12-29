@@ -327,6 +327,40 @@ function recordPeriods(recorded: ReadonlyMap<string, unknown>): { base: string, 
   })
 }
 
+const ACTIVITY_PERIOD = /^\/api\/v1\/p\/[^/]+\/activity\/period$/
+
+interface ListedWorkout { id: string, noPage?: true }
+
+/** Every captured Activity period with, for a workout's id, whether both reads of its page are recorded. */
+function activityLists(recorded: ReadonlyMap<string, unknown>): { url: string, workouts: ListedWorkout[], opens: (id: string) => boolean }[] {
+  return [...recorded].flatMap(([url, body]) => {
+    const [path = ''] = url.split('?')
+    if (!ACTIVITY_PERIOD.test(path)) return []
+    const base = path.slice(0, -'/activity/period'.length)
+    const opens = (id: string) => ['workout', 'sessions'].every((read) => recorded.has(`${base}/${read}/${encodeURIComponent(id)}`))
+    return [{ url, workouts: (body as { workouts: ListedWorkout[] }).workouts, opens }]
+  })
+}
+
+/**
+ * Marks each workout an Activity list holds whose page is not recorded, so its row is drawn without a
+ * link (SessionRowView's `noPage`). The longer ranges and the earlier periods list more workouts than
+ * the capture has room to record. After the last page is mounted, or a workout recorded later stays marked.
+ */
+export function markWorkoutsWithoutPage(recorded: Map<string, unknown>): void {
+  for (const { url, workouts, opens } of activityLists(recorded)) {
+    if (workouts.every(({ id }) => opens(id))) continue
+    const marked = workouts.map((workout) => (opens(workout.id) ? workout : { ...workout, noPage: true as const }))
+    recorded.set(url, { ...(recorded.get(url) as object), workouts: marked })
+  }
+}
+
+/** Every workout an Activity list links to whose page the demo cannot open. */
+export function unreachableListedWorkouts(recorded: ReadonlyMap<string, unknown>): string[] {
+  return activityLists(recorded).flatMap(({ url, workouts, opens }) =>
+    workouts.filter(({ id, noPage }) => noPage !== true && !opens(id)).map(({ id }) => `${id} (from ${url})`)).sort()
+}
+
 /** The fields of a Records read the functions above follow. */
 interface RecordCards {
   records: { top: { localDate: string }[] }[]

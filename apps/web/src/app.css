@@ -2019,6 +2019,8 @@ button.week-bar-slot { cursor: pointer; }
 .session-row-go svg { width: 16px; height: 16px; }
 .session-row-link:hover .session-row-go,
 .session-row-link:focus-visible .session-row-go { color: var(--accent-soft); }
+/* A row that opens nothing (the demo's) keeps the chevron's column, so its figures end where the others do. */
+.session-row-no-page .session-row-go { visibility: hidden; }
 /* What a reader was adding up by hand. Quiet, and on the opposite edge from the date so the two
    read as one line rather than as a heading with a tail. */
 .session-day-summary {
@@ -2061,6 +2063,8 @@ button.week-bar-slot { cursor: pointer; }
    (a negative offset) rather than outward since the row already sits flush against its neighbours
    and an outward ring would overlap the row above or below it. */
 .session-row-link { display: block; color: inherit; text-decoration: none; }
+/* Stands in for the link where a row opens nothing, so the row in it is laid out the same. */
+.session-row-plain { display: block; }
 .session-row-link:hover .session-row { background: var(--surface-hover); }
 .session-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
@@ -2377,7 +2381,7 @@ button.week-bar-slot { cursor: pointer; }
   /* The workout's line, whose times no card repeats (PageHeader's wrapsOnPhone). Two lines' height
      even when it fits on one or is still empty, so the first card stays where it is. */
   .dash-date-wraps { white-space: normal; line-height: var(--leading-normal); min-height: calc(2em * var(--leading-normal)); }
-  .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .night-row-link { display: flex; align-items: center; }
+  .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .session-row-plain, .night-row-link { display: flex; align-items: center; }
   /* The source picker's real control: a bare <select> inside a label.button, so it inherits the
      label's box for everything except height, which the label never constrained in the first
      place (.button sizes to its content on every axis). */
