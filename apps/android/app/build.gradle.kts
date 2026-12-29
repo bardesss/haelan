@@ -316,7 +316,7 @@ dependencies {
     // because workout/StreetMap.kt hands it a client that reaches one host and no other. Keep it at
     // the version MapLibre asks for.
     implementation("org.maplibre.gl:android-sdk-opengl:13.8.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     testImplementation("junit:junit:4.13.2")
     // The platform's org.json is a stub under a JVM unit test (TypeChunkLimitTest's own comment:
