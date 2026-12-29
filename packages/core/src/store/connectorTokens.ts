@@ -1,11 +1,12 @@
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { CONNECTOR_SOURCE_PREFIX, connectorSourceKey, connectorSourceName } from '../api/connectorWorkout.ts'
 import type { DbOrTx } from '../db/open.ts'
-import { CONNECTOR_SCOPES, accounts, connectorTokens, sources } from '../db/schema/index.ts'
+import { CONNECTOR_SCOPES, accounts, connectorTokens } from '../db/schema/index.ts'
 import type { ConnectorScope, McpTokenRevokeReason } from '../db/schema/index.ts'
 import { ConfigError } from '../errors.ts'
 import { mcpTokenUsable, mintToken, tokenDigest } from './mcpTokens.ts'
 import type { McpToken } from './mcpTokens.ts'
+import { namedSourcesOf } from './sourceAliases.ts'
 
 /** Every connector token starts with this, so it can be told from an MCP token by eye. */
 export const CONNECTOR_TOKEN_PREFIX = 'hcon_'
@@ -97,19 +98,26 @@ export class ConnectorTokenStore {
    * How this account already spells the name, whatever its capitals.
    *
    * Capitals do not make another source, but the spelling is part of the archived body, so a new one
-   * would store every workout again. The stored source comes first, by the name the app sent and not
-   * the one the person gave it. An earlier token is next, for an app that has sent nothing yet, but
-   * only one that works or was used: a mistyped name ends with the token it was made for.
+   * would store every workout again. The stored source comes first, by the name the app sent. An
+   * earlier token is next, for an app that has sent nothing yet, but only one that works or was used:
+   * a mistyped name ends with the token it was made for.
+   *
+   * Last comes the name the person gave an app, which is the one they see and so may type when they
+   * renew its token. As a new source its history would split in two under one name. Two apps in one
+   * row share that name, and then nothing says which is meant.
    */
   #knownSpelling(accountId: string, name: string, nowMs: number): string | undefined {
     const key = connectorSourceKey(name)
-    const source = this.#db.select({ name: sources.displayName }).from(sources)
-      .innerJoin(accounts, eq(accounts.personId, sources.personId))
-      .where(and(eq(accounts.id, accountId), eq(sources.externalId, `${CONNECTOR_SOURCE_PREFIX}${key}`)))
-      .get()
-    return source?.name
-      ?? this.listForAccount(accountId).find((token) => connectorSourceKey(token.sourceName) === key
-        && (token.lastUsedAtMs !== null || connectorTokenUsable(token, nowMs)))?.sourceName
+    const account = this.#db.select({ personId: accounts.personId }).from(accounts).where(eq(accounts.id, accountId)).get()
+    const apps = account === undefined ? []
+      : namedSourcesOf(this.#db, account.personId).filter((source) => source.connector)
+    const stored = apps.find((app) => app.externalId === `${CONNECTOR_SOURCE_PREFIX}${key}`)
+    if (stored) return stored.displayName
+    const earlier = this.listForAccount(accountId).find((token) => connectorSourceKey(token.sourceName) === key
+      && (token.lastUsedAtMs !== null || connectorTokenUsable(token, nowMs)))
+    if (earlier) return earlier.sourceName
+    const given = apps.filter((app) => app.alias !== null && connectorSourceKey(app.alias) === key)
+    return given.length === 1 ? given[0]!.displayName : undefined
   }
 }
 

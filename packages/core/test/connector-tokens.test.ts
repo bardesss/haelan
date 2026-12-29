@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { eq } from 'drizzle-orm'
 import {
-  ConfigError, ConnectorTokenStore, CONNECTOR_TOKEN_PREFIX, McpTokenStore, SourceRegistry,
+  ConfigError, ConnectorTokenStore, CONNECTOR_TOKEN_PREFIX, McpTokenStore, SourceGroupStore, SourceRegistry,
   connectorDataSource, connectorExternalId, connectorTokenUsable, createTestDatabase, schema, seedPerson,
 } from '../src/index.ts'
 import type { TestDatabase } from '../src/index.ts'
@@ -176,7 +176,7 @@ describe('the spelling of a source name', () => {
     expect(tokens.listForAccount('acct-alice').map((t) => t.sourceName)).toEqual(['OPENGYM', 'OpenGym'])
   })
 
-  it('is taken from an earlier token when nothing was sent yet, a revoked one too', () => {
+  it('is taken from an earlier token when nothing was sent yet, a used one that was revoked too', () => {
     mint({ id: 't1', sourceName: 'OpenGym' })
     tokens.touch('t1', NOW)
     tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 1 })
@@ -199,6 +199,36 @@ describe('the spelling of a source name', () => {
     expect(mint({ id: 't2', sourceName: 'OpemGym', nowMs }).token.sourceName).toBe('OpemGym')
     // The token that works is the one to follow then, not the older one.
     expect(mint({ id: 't3', sourceName: 'opemgym', nowMs }).token.sourceName).toBe('OpemGym')
+  })
+
+  describe('when the typed name is one the person gave', () => {
+    const rename = (sourceId: string, name: string, personId = 'alice') =>
+      new SourceGroupStore(test.db).setName({ personId, sourceId, name, nowMs: NOW })
+
+    it.each(['My gym', ' my GYM '])('is that of the app they gave it to, for "%s"', (typed) => {
+      rename(storeSource('alice', 'openGym'), 'My gym')
+      expect(mint({ sourceName: typed }).token.sourceName).toBe('openGym')
+    })
+
+    it('is the typed one when an app is really called that', () => {
+      rename(storeSource('alice', 'openGym'), 'My gym')
+      storeSource('alice', 'my gym')
+      expect(mint({ sourceName: 'My gym' }).token.sourceName).toBe('my gym')
+    })
+
+    it('is the typed one when two apps have that name', () => {
+      const [first, second] = [storeSource('alice', 'openGym'), storeSource('alice', 'Kettle')]
+      rename(first, 'My gym')
+      new SourceGroupStore(test.db).join({ personId: 'alice', sourceId: first, joinedId: second, nowMs: NOW })
+      expect(mint({ sourceName: 'My gym' }).token.sourceName).toBe('My gym')
+    })
+
+    it('is the typed one when it is the name of a watch, or one another person gave', () => {
+      rename(new SourceRegistry(test.db).resolve('alice', { platform: 'FITBIT', device: { displayName: 'Watch' } }, NOW), 'My gym')
+      rename(storeSource('bob', 'openGym'), 'My app', 'bob')
+      expect(mint({ id: 't1', sourceName: 'My gym' }).token.sourceName).toBe('My gym')
+      expect(mint({ id: 't2', sourceName: 'My app' }).token.sourceName).toBe('My app')
+    })
   })
 
   it('is one source for both Unicode forms of a name, in the store and in the id of a workout', () => {
