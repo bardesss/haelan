@@ -119,8 +119,8 @@ describe('GET /sources', () => {
     const response = await list()
     expect(response.statusCode).toBe(200)
     expect(response.json().items).toEqual([
-      { id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null, name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null, deviceName: null },
-      { id: 'app', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', alias: null, name: 'com.example.steps', kind: 'app', createdAtMs: 20, defaultName: null, deviceName: null },
+      { id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null, name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null, deviceName: null, connector: false },
+      { id: 'app', externalId: 'HEALTH_CONNECT:com.example.steps', displayName: 'com.example.steps', alias: null, name: 'com.example.steps', kind: 'app', createdAtMs: 20, defaultName: null, deviceName: null, connector: false },
     ])
   })
 
@@ -391,7 +391,7 @@ describe('GET /sources, the groups', () => {
     expect(body.items.map((item: { id: string }) => item.id)).toEqual(['watch', 'app', 'watch2', 'hc1', 'hc2'])
     expect(body.items[0]).toEqual({
       id: 'watch', externalId: 'HEALTH_CONNECT:Pixel Watch 4', displayName: 'Pixel Watch 4', alias: null,
-      name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null, deviceName: null,
+      name: 'Pixel Watch 4', kind: 'device', createdAtMs: 10, defaultName: null, deviceName: null, connector: false,
     })
     expect(await groupWith('watch', false)).toEqual({
       key: expect.any(String), name: 'Pixel Watch 4', alias: null, defaultName: null,

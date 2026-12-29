@@ -1,6 +1,7 @@
 import { and, asc, eq, ne } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { people, sourceAliases, sources } from '../db/schema/index.ts'
+import { isConnectorSource } from '../api/connectorWorkout.ts'
 import { ConfigError } from '../errors.ts'
 import { localDateOf } from '../sync/localDate.ts'
 import { defaultNamesOf, englishDefaultName, namesApart } from '../api/sourceNames.ts'
@@ -30,6 +31,8 @@ export interface NamedSource {
    */
   name: string
   kind: 'device' | 'app' | 'manual'
+  /** Whether it is a connected app, so that `fallbackOrder` orders these as the merge does. */
+  connector: boolean
   createdAtMs: number
   /**
    * The default name this source has as a known app or as one of several sources with one name, so
@@ -127,6 +130,7 @@ export function namedSourcesOf(db: DbOrTx, personId: string, timezone?: string):
       deviceName,
       name: nameFor({ id: row.id, displayName: row.displayName, alias, defaultName }),
       kind: row.kind,
+      connector: isConnectorSource(row.externalId),
       createdAtMs: row.createdAtMs,
       defaultName,
     }

@@ -1,5 +1,6 @@
 import type { DbOrTx } from '../db/open.ts'
 import { groupSessions, DEFAULT_OVERLAP_RATIO } from '../derive/sessionOverlap.ts'
+import { excludedConnectorCopies } from '../derive/connectorExclusion.ts'
 import { splitWorkouts } from '../derive/workoutSessions.ts'
 import { countsAsWorkout, namesNoActivity } from '../api/exerciseCategory.ts'
 import type { Priority } from '../derive/priority.ts'
@@ -38,6 +39,10 @@ import type { SourceFilter } from './sourceFilter.ts'
  * the middle one splits a chain derivation then sees as two events; three sources for one workout
  * is not a shape any household here has.
  *
+ * A connected app's copy counts as excluded when another copy is (excludedConnectorCopies), here and
+ * in deriveDay. deriveDay sees one date at a time, so where the copies end on different sides of
+ * midnight the list has the app's copy excluded and its day still counts it.
+ *
  * **Enrichment.** The merged workout is the primary's row, with attrs filled field by field from
  * the next member that has a value where the primary stored null (enrichAttrs). The primary's
  * start, end, dates and source stand: which device's clock bounds the event is the priority
@@ -72,13 +77,14 @@ export interface MergeRule {
  */
 export function mergeWorkouts(list: readonly WorkoutSession[], rule: MergeRule): WorkoutSession[] {
   const byId = new Map(list.map((s) => [s.id, s]))
-  const { workouts, others } = splitWorkouts(
-    list.map((s) => ({
-      id: s.id, sourceId: s.sourceId, kind: s.kind, startMs: s.startMs, endMs: s.endMs,
-      exerciseType: s.kind === 'exercise' ? typeOf(s) : null,
-    })),
-    rule.overlapRatio,
-  )
+  const recorded = list.map((s) => ({
+    id: s.id, sourceId: s.sourceId, kind: s.kind, startMs: s.startMs, endMs: s.endMs,
+    exerciseType: s.kind === 'exercise' ? typeOf(s) : null, excluded: s.excluded,
+  }))
+  for (const [id, followed] of excludedConnectorCopies(recorded.filter((s) => s.kind === 'exercise'), rule)) {
+    byId.set(id, { ...byId.get(id)!, excluded: true, excludeReason: byId.get(followed)!.excludeReason })
+  }
+  const { workouts, others } = splitWorkouts(recorded, rule.overlapRatio)
   const groups = [workouts, others].flatMap((sessions) => groupSessions({
     sessions, priority: rule.priority, overlapRatio: rule.overlapRatio,
   }))

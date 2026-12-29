@@ -46,6 +46,9 @@ const PLATFORM = 'CONNECTOR'
 /** What the external id of every connected app's source starts with. */
 export const CONNECTOR_SOURCE_PREFIX = `${PLATFORM}:`
 
+/** Whether a source with this external id is a connected app. */
+export const isConnectorSource = (externalId: string): boolean => externalId.startsWith(CONNECTOR_SOURCE_PREFIX)
+
 /** What tells one connected app from another: its name, whatever the capitals and outer spaces. */
 export const connectorSourceKey = (sourceName: string): string => sourceName.trim().toLowerCase()
 

@@ -2,10 +2,11 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { samples, sessions, sourcePriority, sources } from '../db/schema/index.ts'
 import { SampleKeys } from '../db/keys.ts'
+import { isConnectorSource } from '../api/connectorWorkout.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
 import { ConfigError } from '../errors.ts'
 import { priorityFrom } from '../derive/priority.ts'
-import type { Priority, SourceFacts } from '../derive/priority.ts'
+import type { Priority } from '../derive/priority.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
 
 /**
@@ -29,8 +30,9 @@ export function loadPriority(db: DbOrTx, personId: string): Priority {
     else lists.set(row.metric, [row.sourceId])
   }
 
-  const facts = db.select({ id: sources.id, kind: sources.kind }).from(sources)
-    .where(eq(sources.personId, personId)).all() as SourceFacts[]
+  const facts = db.select({ id: sources.id, kind: sources.kind, externalId: sources.externalId }).from(sources)
+    .where(eq(sources.personId, personId)).all()
+    .map(({ externalId, ...source }) => ({ ...source, connector: isConnectorSource(externalId) }))
 
   return priorityFrom({ lists, sources: facts })
 }

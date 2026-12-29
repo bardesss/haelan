@@ -10,6 +10,8 @@
 export interface SourceFacts {
   id: string
   kind: 'device' | 'app' | 'manual'
+  /** Whether it is a connected app, which sends its own workouts through the API. */
+  connector?: boolean
 }
 
 export interface PriorityInput {
@@ -22,6 +24,8 @@ export interface PriorityInput {
 export interface Priority {
   /** Lower wins. Zero is best. */
   rank(metric: string, sourceId: string): number
+  /** Whether the source is a connected app. Absent means that none is. */
+  isConnector?(sourceId: string): boolean
 }
 
 /** The metric key of the person's default list, used by every metric without a list of its own. */
@@ -37,6 +41,12 @@ export const UNRANKED_BASE = 1_000_000
 // judgement: whoever's scale lies and whose typed weights are true reorders the list.
 const KIND_ORDER: Record<SourceFacts['kind'], number> = { device: 0, app: 1, manual: 2 }
 
+// A connected app comes after all of them, so its copy of a workout does not decide the start, end
+// or minutes of one that another source recorded too.
+const CONNECTOR_ORDER = 3
+
+const orderOf = (source: SourceFacts): number => (source.connector === true ? CONNECTOR_ORDER : KIND_ORDER[source.kind])
+
 /**
  * The order used where nothing is configured. It has to survive M2e's rebuild unchanged, which
  * is why the tie-break is the source id, derived from person and externalId, rather than
@@ -44,14 +54,16 @@ const KIND_ORDER: Record<SourceFacts['kind'], number> = { device: 0, app: 1, man
  */
 export function fallbackOrder(sources: readonly SourceFacts[]): string[] {
   return [...sources]
-    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort((a, b) => orderOf(a) - orderOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((s) => s.id)
 }
 
 export function priorityFrom(input: PriorityInput): Priority {
   const fallback = new Map(fallbackOrder(input.sources).map((id, at) => [id, at]))
+  const connectors = new Set(input.sources.filter((s) => s.connector === true).map((s) => s.id))
 
   return {
+    isConnector: (sourceId) => connectors.has(sourceId),
     rank(metric, sourceId) {
       // A metric's own list is a complete statement for that metric. It does not fall through to
       // the default for a source it omits, because the two lists' indices are not comparable.
