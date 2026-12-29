@@ -26,13 +26,10 @@ export type WorkoutFigureKey = 'pace' | 'speed' | 'swimPace' | 'distance' | 'mov
  *  takes its verdict's tone - workoutPage.ts's own WorkoutStripPoint. */
 export interface WorkoutStripPoint {
   sessionId: string, localDate: string, value: number | null, standing: GlanceStanding | null, judged: 'better' | 'worse' | null
-  /** Its page cannot be opened, so its dot opens nothing. Only the demo's capture sets it
-   *  (demo/capture/slice.ts); no server sends it. */
-  noPage?: true
 }
 
-/** The night before or after a workout. `noPage` as on a strip's point: drawn, and not linked to. */
-export interface WorkoutNight { localDate: string, asleep: PageFigure, deep: PageFigure, noPage?: true }
+/** The night before or after a workout. */
+export interface WorkoutNight { localDate: string, asleep: PageFigure, deep: PageFigure }
 
 /** A workout figure: a PageFigure whose strip is WorkoutStripPoint rather than GlanceStripDay,
  *  plus the key it is filed under (workoutPage.ts's own WorkoutFigure). */
@@ -100,8 +97,7 @@ export interface WorkoutPageData {
    *  speed, a swim's pace per 100 m), read as the hero reads it; null for a time hero, a comparison
    *  with a reason, or too few earlier readings (workoutPage.ts's rankOf). */
   rank: ComparisonFacet | null
-  /** `noPage` as on a strip's point: compared with, and not linked to. */
-  previous: { sessionId: string, localDate: string, values: Partial<Record<PreviousKey, number>>, noPage?: true } | null
+  previous: { sessionId: string, localDate: string, values: Partial<Record<PreviousKey, number>> } | null
   /** The category's Records bests (workoutPage.ts's best): one per kind the category keeps, null
    *  where none is held; `longest`, `furthest` and `most-climb` always present. Milliseconds for
    *  `longest`, whole metres for `furthest` and `most-climb`, whole seconds for each `fastest-*`. */

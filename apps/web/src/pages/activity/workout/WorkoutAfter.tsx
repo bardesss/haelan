@@ -42,7 +42,7 @@ export function WorkoutAfter({ page, span }: { page: WorkoutPageData, span: 6 | 
         {night !== null && night.deep.value !== null && <WorkoutFigureRow figure={night.deep} label={t('activity.workout.page.after.deep')} />}
         {hasResting && restingHeartRate !== null && <WorkoutFigureRow figure={restingHeartRate} label={t('activity.workout.page.after.restingHeartRate')} />}
       </FigureRows>
-      {night !== null && hasNight && night.noPage !== true && <Link to={nightPath(night.localDate)} className="card-link">{t('activity.workout.page.after.night')}</Link>}
+      {night !== null && hasNight && <Link to={nightPath(night.localDate)} className="card-link">{t('activity.workout.page.after.night')}</Link>}
     </SideCard>
   )
 }

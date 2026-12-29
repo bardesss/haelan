@@ -2,7 +2,7 @@
 // happy-dom: every case here mounts the Dashboard for real and lets its query settle. The
 // card-level cases that used to open this file went with GlanceCard; each redesigned card is held
 // on its own in dashboard-cards.test.tsx, and this file keeps what only the assembled page can show.
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Dashboard } from '../src/pages/Dashboard.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import { navigate } from '../src/router.js'
+import { limitLinks, navigate } from '../src/router.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import type { Session } from '../src/auth/session.js'
@@ -618,6 +618,22 @@ describe('the glance Dashboard', () => {
     const warm: WorthNoting = { kind: 'vital', metric: 'sleep_temperature', value: 34.6, standing: 'above' }
     const steps: WorthNoting = { kind: 'record', of: 'day', metric: 'steps', value: 21_304, more: 0 }
     const unknown = { kind: 'mood', value: 3 } as unknown as WorthNoting
+    it('keeps the words of an item whose page the demo has not recorded, without a link or an arrow', async () => {
+      limitLinks((to) => !to.startsWith('/health'))
+      onTestFinished(() => { limitLinks(() => true) })
+      const { restore } = await mountPage({ ...glanceBody(), worthNoting: [warm, steps] })
+      try {
+        const [plain, linked] = [...container!.querySelectorAll('.worth-noting > li')]
+        expect(plain!.textContent!.replaceAll('\u00a0', ' ')).toBe('Skin temperature 34.6 °C well above your usual')
+        expect(plain!.querySelector('a, svg')).toBeNull()
+        // The class that gives a row its height and place.
+        expect(plain!.querySelector('.worth-noting-link')).not.toBeNull()
+        expect(linked!.querySelector('a.worth-noting-link svg')).not.toBeNull()
+      } finally {
+        restore()
+      }
+    })
+
     const spoken = () => [...container!.querySelectorAll('.worth-noting a')].map((a) => a.textContent!.replaceAll('\u00a0', ' '))
 
     it.each<[string, WorthNoting[] | undefined]>([

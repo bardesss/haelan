@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../i18n/index.js'
-import { Link } from '../../router.js'
+import { Link, canOpen } from '../../router.js'
 
 /** What became of a press inside the panel, said above its actions. */
 export interface PointPanelNotice { kind: 'error' | 'status', text: string }
@@ -91,6 +91,7 @@ export function PointPanel({ title, subtitle = null, rows, children, open, actio
     had.current = { hasAction, hasPutBack }
   }, [hasAction, hasPutBack])
 
+  const way = open !== null && canOpen(open.to) ? open : null
   return (
     <div ref={panel} className="point-panel" role="dialog" aria-label={title}>
       <div className="point-panel-head">
@@ -118,9 +119,9 @@ export function PointPanel({ title, subtitle = null, rows, children, open, actio
       {notice !== null && (notice.kind === 'error'
         ? <p className="form-error" role="alert">{notice.text}</p>
         : <p className="annotate-note" role="status">{notice.text}</p>)}
-      {(open !== null || hasAction || onAnnotate !== null || hasPutBack) && (
+      {(way !== null || hasAction || onAnnotate !== null || hasPutBack) && (
         <div className="point-panel-actions">
-          {open !== null && <Link to={open.to} className="card-link">{open.text}</Link>}
+          {way !== null && <Link to={way.to} className="card-link">{way.text}</Link>}
           {action !== undefined && (
             <button type="button" className="button" aria-disabled={action.busy === true} onClick={() => { if (action.busy !== true) action.onPress() }}>{action.text}</button>
           )}

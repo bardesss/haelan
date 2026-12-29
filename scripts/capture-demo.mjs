@@ -1,6 +1,7 @@
 // Builds the static demo's fixture set: seeds a throwaway instance, mounts every page of the real
 // app against it through demo/capture/record.tsx, and writes what each page asked for into
-// demo/capture/out/ as a manifest plus one JSON file per response.
+// demo/capture/out/ as a manifest plus one JSON file per response. Then follows every link of that
+// recording (demo/capture/links.tsx).
 //
 // A script rather than a test, for the same reason build-site.mjs and seed-demo.mjs are: this
 // writes real files to a real (throwaway) directory and takes minutes to run, neither of which is
@@ -185,7 +186,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     try {
       execFileSync(
         process.execPath,
-        [join(rootDir, 'node_modules/vitest/vitest.mjs'), 'run', '-c', 'demo/capture/vitest.config.ts'],
+        [join(rootDir, 'node_modules/vitest/vitest.mjs'), 'run', '-c', 'demo/capture/vitest.config.ts', 'record.tsx'],
         {
           cwd: rootDir,
           stdio: 'inherit',
@@ -224,6 +225,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         + 're-measure and update the ceiling only after checking why the capture grew this much.',
       )
       process.exit(1)
+    }
+
+    console.log('following every link of the recording...')
+    try {
+      execFileSync(
+        process.execPath,
+        [join(rootDir, 'node_modules/vitest/vitest.mjs'), 'run', '-c', 'demo/capture/vitest.config.ts', 'links.tsx'],
+        { cwd: rootDir, stdio: 'inherit', env: { ...process.env, HAELAN_DEMO_OUT_DIR: outDir } },
+      )
+    } catch (error) {
+      throw new Error(`the demo leads to a page it has not recorded - see the list above: ${error.message}`)
     }
   } finally {
     // Deliberately after the recorder subprocess has exited: it closes the instance (and so the

@@ -34,11 +34,12 @@ export default defineConfig({
       { find: /^react\/jsx-runtime$/, replacement: join(WEB_NODE_MODULES, 'react/jsx-runtime') },
       { find: /^react$/, replacement: join(WEB_NODE_MODULES, 'react') },
       { find: /^react-dom\/client$/, replacement: join(WEB_NODE_MODULES, 'react-dom/client') },
+      { find: /^echarts\/core$/, replacement: join(WEB_NODE_MODULES, 'echarts/core') },
       { find: /^@tanstack\/react-query$/, replacement: join(WEB_NODE_MODULES, '@tanstack/react-query') },
     ],
   },
   test: {
-    include: ['demo/capture/record.tsx'],
+    include: ['demo/capture/record.tsx', 'demo/capture/links.tsx'],
     environment: 'happy-dom',
     // Same as the root config: happy-dom answers '(prefers-reduced-motion: reduce)' from this
     // setting, and the demo mounts the same chart-bearing pages that setting exists for - see

@@ -988,7 +988,7 @@ function workoutTimeOf(figure: PeriodFigure, rows: WorkoutListRow[], today: stri
 // ---- quick logging ------------------------------------------------------------------------------
 
 /** The demo person's local date at `ms`: the seed's zone, Europe/Amsterdam, as instant.ts has it. */
-function demoLocalDate(ms: number): string {
+export function demoLocalDate(ms: number): string {
   return localDateOf(ms, amsterdamOffsetSeconds(ms) / 60)
 }
 

@@ -921,15 +921,21 @@ try {
       if (!shown) continue
       const { page: wide, rows, sameLine } = await dayPage.evaluate(() => {
         const card = document.querySelector('.worth-noting').closest('.card')
-        const rows = [...card.querySelectorAll('a')].map((row) => ({
-          text: row.textContent, height: row.getBoundingClientRect().height,
-          fits: row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= card.getBoundingClientRect().right,
-        }))
+        // Each item by its own row, which is a link or, for a page the demo has not recorded, only words.
+        const rows = [...card.querySelectorAll('.worth-noting > li')].map((item) => {
+          const row = item.firstElementChild
+          if (row === null) return { text: '', height: 0, fits: false }
+          return {
+            text: row.textContent.trim(), height: row.getBoundingClientRect().height,
+            fits: row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= card.getBoundingClientRect().right,
+          }
+        })
         const label = card.querySelector('.label').getBoundingClientRect()
-        return { page: document.documentElement.scrollWidth, rows, sameLine: card.querySelector('a').getBoundingClientRect().top < label.bottom }
+        return { page: document.documentElement.scrollWidth, rows, sameLine: card.querySelector('.worth-noting > li').getBoundingClientRect().top < label.bottom }
       })
       check(wide <= width, `${where} makes the page ${wide}px wide`)
       check(rows.length === (all ? ALL_WORTH_NOTING.length : notingDay.items), `${where} has ${rows.length} items`)
+      check(rows.every((row) => row.text !== ''), `${where} has an item without words`)
       for (const row of rows) check(row.fits, `${where}: "${row.text}" does not fit its place`)
       if (width <= PHONE.width) for (const row of rows) check(row.height >= TOUCH_MIN, `${where}: "${row.text}" is ${row.height}px high, below ${TOUCH_MIN}px`)
       if (width > PHONE.width) check(sameLine, `${where}: the items are not beside their label`)

@@ -235,6 +235,8 @@ a.more-row, button.more-row { cursor: pointer; }
 .segmented { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .segment { appearance: none; border: 0; background: none; font: inherit; font-size: var(--font-size-xs); color: var(--text-muted); padding: 5px 11px; border-radius: 6px; cursor: pointer; }
 .segment:hover { color: var(--text-primary); }
+/* A range the demo has not recorded this period for. */
+.segment:disabled, .period-option:disabled { opacity: .35; cursor: default; }
 .segment[aria-pressed='true'] { background: var(--surface-card); color: var(--text-primary); font-weight: var(--weight-medium); }
 
 .stepper { display: flex; align-items: center; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
@@ -1310,7 +1312,7 @@ h2.label { margin: 0; }
 .worth-noting { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--font-size-xs); }
 .worth-noting-link { display: block; border-radius: var(--radius-sm); color: var(--text-muted); text-decoration: none; }
 .worth-noting-link strong { color: var(--text-primary); font-weight: var(--weight-semibold); }
-.worth-noting-link:hover { text-decoration: underline; }
+a.worth-noting-link:hover { text-decoration: underline; }
 .worth-noting-go { display: none; }
 @media (max-width: 620px) {
   .card:has(> .worth-noting) { display: block; }
@@ -2099,6 +2101,7 @@ button.week-bar-slot { cursor: pointer; }
 /* Copied from .session-row-link's own hover/focus rules, unchanged, so the two lists behave
    identically under a keyboard: same surface-hover on hover, same inward focus ring. */
 .night-row-link { display: block; color: inherit; text-decoration: none; break-inside: avoid; }
+.night-row-plain { display: block; break-inside: avoid; }
 .night-row-link:hover .night-row { background: var(--surface-hover); }
 .night-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 /* PanelRow.tsx (Weight's weigh-ins, Nutrition's food log): a night's row as a button, opening its panel under itself. */
@@ -2384,7 +2387,7 @@ button.week-bar-slot { cursor: pointer; }
   /* The workout's line, whose times no card repeats (PageHeader's wrapsOnPhone). Two lines' height
      even when it fits on one or is still empty, so the first card stays where it is. */
   .dash-date-wraps { white-space: normal; line-height: var(--leading-normal); min-height: calc(2em * var(--leading-normal)); }
-  .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .session-row-plain, .night-row-link { display: flex; align-items: center; }
+  .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .session-row-plain, .night-row-link, .night-row-plain { display: flex; align-items: center; }
   /* The source picker's real control: a bare <select> inside a label.button, so it inherits the
      label's box for everything except height, which the label never constrained in the first
      place (.button sizes to its content on every axis). */

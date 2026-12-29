@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, onTestFinished } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
@@ -12,6 +12,7 @@ import { ControlRow } from '../src/components/ControlRow.js'
 import type { PageControlsState } from '../src/controls/usePageControls.js'
 import { syncStatusKey } from '../src/data/useSyncStatus.js'
 import { sourceNamesKey } from '../src/data/useSourceNames.js'
+import { limitLinks } from '../src/router.js'
 import { ALL_SOURCES } from '../src/controls/source.js'
 
 let container: HTMLDivElement | null = null
@@ -103,6 +104,22 @@ describe('ControlRow', () => {
     const segments = [...container!.querySelectorAll('.segment')] as HTMLButtonElement[]
     act(() => { segments[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     expect(chosen).toHaveLength(1)
+  })
+
+  // The demo has recorded only some periods.
+  it('turns off a range without a page at this date, with its key, and never the one shown', () => {
+    const asked: string[] = []
+    limitLinks((to) => { asked.push(to); return to.includes('range=year') })
+    onTestFinished(() => { limitLinks(() => true) })
+    const chosen: string[] = []
+    mount(withQuery(<ControlRow controls={stubControls({ tab: 'week', setTab: (t) => chosen.push(t) })} sources={['merged']} />))
+    const segments = [...container!.querySelectorAll<HTMLButtonElement>('.segment')]
+    expect(segments.map((segment) => !segment.disabled)).toEqual([false, true, false, false, true])
+    expect(asked.every((to) => to.includes(`on=${stubControls().anchor}`))).toBe(true)
+    for (const key of ['1', '3', '5']) {
+      act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+    }
+    expect(chosen).toEqual(['year'])
   })
 
   it('steps backwards and forwards through the stepper buttons', () => {

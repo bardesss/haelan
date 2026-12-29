@@ -33,11 +33,12 @@ import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { answerLogbook, answersLogbook, logLists } from '../../apps/web/src/demo/logbook.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { markWorkoutsWithoutPage, nutritionWeekLinks, sliceToFirstDay, trimWorkoutLinks, unreachableActivityDays, unreachableDays, unreachableListedWorkouts, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkoutLinks, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
+import { nutritionWeekLinks, sliceToFirstDay, trimArrows, unreachableActivityDays, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
 import type { WorkoutSession, WorkoutSessionDetail } from '../../apps/web/src/data/useSessions.js'
+import type { NightPageData } from '../../apps/web/src/data/useNightPage.js'
 import type { WorkoutPageData } from '../../apps/web/src/data/useWorkoutPage.js'
 import type { Night } from '../../apps/web/src/data/useNights.js'
 import type { MetricSeries } from '../../apps/web/src/data/useSeries.js'
@@ -48,8 +49,7 @@ import type { MetricSeries } from '../../apps/web/src/data/useSeries.js'
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
 
 // The root vitest.config.ts sets this from a setup file (its own comment: React checks it before
-// deciding whether act() warnings apply). This config has no setup file of its own - one test file
-// is the whole of what it runs - so the flag is set here instead, at the same point every other
+// deciding whether act() warnings apply). This config has no setup file of its own, so the flag is set here instead, at the same point every other
 // happy-dom suite in this repository sets it.
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -481,32 +481,31 @@ describe('the capture sweep', () => {
     expect(withSets[0]!.sourceId, 'the watch leads, the app adds the sets').not.toBe(withSets[0]!.sets!.sourceId)
     // With only the app chosen as the source, Activity lists the app's own copy, which links to its own id.
     for (const id of withSets[0]!.alternateIds!) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
-    // Nothing mounts a workout's page after this. The check below can only name what the marking missed, so
-    // first: the week and the month a visitor opens on list no workout without a page.
-    markWorkoutsWithoutPage(server.recorded)
+    // The week and the month a visitor opens on list no workout without a page.
     for (const range of ['week', 'month']) {
-      const { workouts } = server.recorded.get(`${person}/activity/period?anchor=${DEMO_DATE}&range=${range}`) as { workouts: { id: string, noPage?: true }[] }
+      const { workouts } = server.recorded.get(`${person}/activity/period?anchor=${DEMO_DATE}&range=${range}`) as { workouts: { id: string }[] }
       expect(workouts.length, `workouts in the default ${range}`).toBeGreaterThan(0)
-      expect(workouts.filter(({ noPage }) => noPage === true), `workouts in the default ${range} without a page`).toEqual([])
+      expect(workouts.filter(({ id }) => ['workout', 'sessions'].some((read) => !server.recorded.has(`${person}/${read}/${encodeURIComponent(id)}`))), `workouts in the default ${range} without a page`).toEqual([])
     }
-    expect(unreachableListedWorkouts(server.recorded), 'workouts Activity links to that the demo cannot open').toEqual([])
-    // The arrows of the workout pages, walked back from the newest: every recorded workout once, and the
-    // same way forward again. The comparison with the previous workout is all still there.
-    const workoutPage = (id: string) => server.recorded.get(`${person}/workout/${id}`) as WorkoutPageData
-    const allPages = () => [...server.recorded.keys()].filter((url) => url.startsWith(`${person}/workout/`)).map((url) => url.split('/workout/')[1]!)
-    const compared = allPages().filter((id) => workoutPage(id).previous !== null)
-    trimWorkoutLinks(server.recorded)
-    expect(allPages().filter((id) => workoutPage(id).previous !== null), 'workouts compared with the previous one').toEqual(compared)
-    const own = allPages().filter((id) => workoutPage(id).sessionId === id)
-    const walk = (from: string | undefined, way: 'previous' | 'next') => {
-      const seen: string[] = []
-      for (let id = from ?? null; id !== null && !seen.includes(id); id = workoutPage(id).nav[way]) seen.push(id)
-      return seen
+    // Nothing mounts a workout's or a night's page after this. The arrows, walked back from the newest: every
+    // recorded page once, and the same way forward again.
+    trimArrows(server.recorded)
+    const walkAll = (read: 'workout' | 'night', keyOf: (page: WorkoutPageData | NightPageData) => string) => {
+      const page = (key: string) => server.recorded.get(`${person}/${read}/${key}`) as WorkoutPageData | NightPageData
+      const own = [...server.recorded.keys()].filter((url) => url.startsWith(`${person}/${read}/`))
+        .map((url) => url.split(`/${read}/`)[1]!).filter((key) => keyOf(page(key)) === key)
+      const walk = (from: string | undefined, way: 'previous' | 'next') => {
+        const seen: string[] = []
+        for (let key = from ?? null; key !== null && !seen.includes(key); key = page(key).nav[way]) seen.push(key)
+        return seen
+      }
+      const back = walk(own.find((key) => page(key).nav.next === null), 'previous')
+      expect(own.length, `recorded ${read} pages`).toBeGreaterThan(1)
+      expect([...back].sort(), `the ${read} pages the arrow back passes`).toEqual([...own].sort())
+      expect(walk(back.at(-1), 'next'), `the ${read} pages the arrow forward passes`).toEqual([...back].reverse())
     }
-    const back = walk(own.find((id) => workoutPage(id).nav.next === null), 'previous')
-    expect([...back].sort(), 'workouts the arrow back passes').toEqual([...own].sort())
-    expect(walk(back.at(-1), 'next'), 'workouts the arrow forward passes').toEqual([...back].reverse())
-    expect(unreachableWorkoutLinks(server.recorded), 'workouts and nights a workout page links to that the demo cannot open').toEqual([])
+    walkAll('workout', (page) => (page as WorkoutPageData).sessionId)
+    walkAll('night', (page) => (page as NightPageData).localDate)
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])

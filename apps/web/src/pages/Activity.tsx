@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { METRICS } from '@haelan/core/metrics'
 import { useTranslation } from '../i18n/index.js'
-import { navigate } from '../router.js'
+import { canOpen, navigate } from '../router.js'
 import { Card } from '../components/Card.js'
 import { EmptyState } from '../components/EmptyState.js'
 import { AnnotatePanel } from '../components/AnnotatePanel.js'
@@ -68,6 +68,7 @@ export function Activity() {
   const [annotateTarget, setAnnotateTarget] = useState<AnnotateTarget | null>(null)
   const labelOf = useActivityLabel()
   const nameOfMetric = useActivityName()
+  const canOpenDay = useCallback((localDate: string) => canOpen(dashboardLink(localDate)), [])
   const openDay = useCallback((localDate: string) => navigate(dashboardLink(localDate)), [])
 
   const { data } = query
@@ -136,7 +137,7 @@ export function Activity() {
             <p className="dash-caption">{weekly ? t('activity.period.lines.weekly') : t('activity.period.lines.daily', { period })}</p>
           </Card>
         )}
-        <ActivityHeatmapCard steps={hero} high={data.high} range={data.period.range} onOpenDay={openDay} />
+        <ActivityHeatmapCard steps={hero} high={data.high} range={data.period.range} canOpenDay={canOpenDay} onOpenDay={openDay} />
         {hasIntensity(data.intensity) && <ActivityIntensity intensity={data.intensity} range={data.period.range} />}
         {zonesShown && (
           <ActivityZoneMinutes zones={data.zoneMinutes} total={data.more.find((figure) => figure.metric === ZONE_MINUTES_METRIC) ?? null}
