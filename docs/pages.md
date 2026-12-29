@@ -83,6 +83,7 @@ swim, with cadence and running form only where they mean something. Heart rate r
 session with the pace or speed and cadence beneath it. Heart rate recovery is read one and two minutes
 after the end, and the night before sits beside the night after. A workout recorded with a GPS route
 is also set against earlier times on the same route, and a run names its fastest 1 km, mile and 5 km.
+A workout that a connected app logged sets for lists its exercises and sets, with totals and best sets.
 
 ## Recovery
 

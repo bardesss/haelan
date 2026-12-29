@@ -1,7 +1,5 @@
+import { hasNoType } from '@haelan/core/exercise-category'
 import type { Translate } from '../format.js'
-
-/** The API's own "not set" (packages/core/src/api/enums.ts), which names no activity. */
-const UNSET_TYPE = 'EXERCISE_TYPE_UNSPECIFIED'
 
 /**
  * Turns a raw constant such as CROSS_COUNTRY_SKI into "Cross country ski": lowercase, underscores
@@ -21,8 +19,17 @@ function humanise(type: string): string {
  * readable until `pnpm check:enums` reports it and it gets its name.
  */
 export function exerciseTypeLabel(t: Translate, type: string | null): string {
-  if (type === null || type === UNSET_TYPE) return t('activity.exerciseTypes.unknown')
+  if (hasNoType(type)) return t('activity.exerciseTypes.unknown')
   const key = `activity.exerciseTypes.${type}`
   const translated = t(key)
   return translated === key ? humanise(type) : translated
+}
+
+/**
+ * What one workout is called: its type, or its own title where nothing says what type it was, or else
+ * just "Workout". "Unknown" is for the type itself, in a filter or a total by type.
+ */
+export function workoutTitle(t: Translate, type: string | null, ownTitle: string | null | undefined): string {
+  if (!hasNoType(type)) return exerciseTypeLabel(t, type)
+  return ownTitle?.trim() || t('activity.workout.page.untitled')
 }

@@ -98,7 +98,7 @@ describe('the words of a record', () => {
 
   it('names the type only where it says more than the sport', () => {
     const type = (exerciseType: string | null) => recordTypeText(workoutRecord('run', 'longest', marks(['2026-05-01', 1]), { exerciseType }), nl)
-    expect([type('TRAIL_RUN'), type('RUNNING'), type(null)]).toEqual(['Trailrun', null, null])
+    expect([type('TRAIL_RUN'), type('RUNNING'), type(null), type('EXERCISE_TYPE_UNSPECIFIED')]).toEqual(['Trailrun', null, null, null])
   })
 
   it('titles a record with its sport, and a day as a best day', () => {

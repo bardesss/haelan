@@ -1205,6 +1205,26 @@
           "caption_one": "uit je hartslag in de minuten na het stoppen · gebruikelijk uit {{count}} training van dit type ervoor",
           "caption_other": "uit je hartslag in de minuten na het stoppen · gebruikelijk uit {{count}} trainingen van dit type ervoor"
         },
+        "sets": {
+          "label": "Oefeningen",
+          "from": "Uit {{source}}",
+          "sets_one": "{{count}} set",
+          "sets_other": "{{count}} sets",
+          "reps_one": "{{value}} herhaling",
+          "reps_other": "{{value}} herhalingen",
+          "timed": "{{value}} volgehouden",
+          "kgTotal": "{{value}} kg in totaal",
+          "best": "beste set",
+          "side": {
+            "left": "links",
+            "right": "rechts"
+          },
+          "kind": {
+            "warmup": "opwarmset",
+            "drop": "dropset"
+          },
+          "warmupsLeftOut": "Opwarmsets tellen niet mee in de totalen en de beste set"
+        },
         "form": {
           "label": "Loopvorm",
           "caption": "van je horloge, alleen bij hardlopen en wandelen"

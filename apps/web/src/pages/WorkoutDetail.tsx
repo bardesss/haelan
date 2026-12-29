@@ -12,6 +12,7 @@ import { AnnotatePanel } from '../components/AnnotatePanel.js'
 import { WorkoutTop, useOpenWorkout } from './activity/workout/WorkoutTop.js'
 import { WorkoutHero } from './activity/workout/WorkoutHero.js'
 import { WorkoutMinis } from './activity/workout/WorkoutMinis.js'
+import { WorkoutSets } from './activity/workout/WorkoutSets.js'
 import { WorkoutCompared } from './activity/workout/WorkoutCompared.js'
 import { WorkoutMap } from './activity/workout/WorkoutMap.js'
 import { WorkoutRouteUsual } from './activity/workout/WorkoutRouteUsual.js'
@@ -133,6 +134,7 @@ export function WorkoutDetail() {
       <div className="grid">
         <WorkoutHero page={page} onOpenWorkout={openWorkout} />
         <WorkoutMinis page={page} />
+        <WorkoutSets sets={query.data.sets} />
         <WorkoutCompared page={page} />
         <WorkoutMap session={query.data} page={page} />
         <WorkoutRouteUsual page={page} span={routeSpan} onOpenWorkout={openWorkout} />

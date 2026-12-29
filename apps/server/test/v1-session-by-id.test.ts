@@ -192,6 +192,28 @@ describe('GET /sessions/:sessionId', () => {
     expect(res.body).not.toContain('their-watch')
   })
 
+  it('sends the sets with the app they are from, whichever copy the id names, and null without any', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    seedWorkout(harness, { id: 'watched', attrs: { exerciseType: 'STRENGTH_TRAINING' } })
+    const read = async (id: string) => (await get(harness!, token, `/sessions/${id}`)).json()
+    expect((await read('watched')).sets).toBeNull()
+
+    db.insert(schema.sources).values({ id: 'openGym', personId: 'p1', externalId: 'openGym', displayName: 'openGym', kind: 'app', createdAtMs: 0 }).run()
+    seedWorkout(harness, { id: 'gym', sourceId: 'openGym', attrs: { exerciseType: 'STRENGTH_TRAINING' } })
+    const set = { sessionId: 'gym', exerciseOrdinal: 0, exerciseName: 'swing', reps: 10 }
+    db.insert(schema.sessionSets).values([
+      { ...set, ordinal: 0, setNumber: 1, kind: 'warmup', kg: 12 }, { ...set, ordinal: 1, setNumber: 2, kg: 24 },
+    ]).run()
+    const { id, sets } = await read('gym')
+    expect(id).toBe('watched')
+    expect(sets).toMatchObject({
+      sourceId: 'openGym', totals: { sets: 1, reps: 10, kg: 240, seconds: null },
+      exercises: [{ name: 'swing', sets: [{ set: 1, kind: 'warmup', kg: 12, reps: 10 }, { set: 2, kg: 24, reps: 10 }], best: { set: 2, kg: 24, reps: 10 } }],
+    })
+    expect((await read('watched')).sets).toEqual(sets)
+  })
+
   it('says when its sets make a workout count as strength training, and not once it is excluded', async () => {
     harness = await withServer(); const token = await harness.signIn()
     const strength = async (id: string) => (await get(harness!, token, `/sessions/${id}`)).json().strengthBySets

@@ -1,8 +1,8 @@
 import { useTranslation } from '../../i18n/index.js'
 import { formatNumber, formatSessionDateHeading, formatWeekdayDate } from '../../format.js'
 import type { WorkoutSession } from '../../data/useSessions.js'
-import { workoutSummary } from '@haelan/core/workout-summary'
-import { exerciseTypeLabel } from '../../data/exerciseTypeLabel.js'
+import { workoutDetail, workoutSummary } from '@haelan/core/workout-summary'
+import { workoutTitle } from '../../data/exerciseTypeLabel.js'
 import { countsAsWorkout, exerciseCategory } from '@haelan/core/exercise-category'
 import type { ExerciseCategory, SessionRate } from '@haelan/core/exercise-category'
 import { Icon } from '../../components/icons.js'
@@ -60,6 +60,8 @@ export const CATEGORY_ICONS: Record<ExerciseCategory, string> = {
 export interface SessionRowViewProps {
   id: string
   type: string | null
+  /** The workout's own title, the row's name where it has no type. */
+  name?: string | null
   startMs: number
   durationSeconds: number | null
   distanceMeters: number | null
@@ -93,7 +95,7 @@ export function SessionRowView(props: SessionRowViewProps) {
   // than reformatted, so the sr-only date below can never read a different day than the heading
   // a sighted reader sees above it.
   const dateHeading = formatSessionDateHeading(localDate, language)
-  const typeText = exerciseTypeLabel(t, props.type)
+  const typeText = workoutTitle(t, props.type, props.name)
   const category = exerciseCategory(props.type)
   // Not read off metricsSummary: every session has a start and an end, so a duration derived from
   // them is never one of the fields this row has to omit.
@@ -198,6 +200,7 @@ export function SessionRow({ session }: { session: WorkoutSession }) {
     <SessionRowView
       id={session.id}
       type={summary.exerciseType}
+      name={workoutDetail(session.attrs).displayName}
       startMs={session.startMs}
       durationSeconds={(session.endMs - session.startMs) / 1000}
       distanceMeters={summary.distanceMeters}

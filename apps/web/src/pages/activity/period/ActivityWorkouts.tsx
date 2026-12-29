@@ -19,7 +19,7 @@ const monthOf = (workout: WorkoutListRow) => workout.localDate.slice(0, 7)
 const grouped = (range: PeriodRange) => range === '3months' || range === 'year'
 
 const render = (workout: WorkoutListRow): ReactNode => (
-  <SessionRowView id={workout.id} type={workout.type} startMs={workout.startMs} durationSeconds={workout.durationSeconds}
+  <SessionRowView id={workout.id} type={workout.type} name={workout.name} startMs={workout.startMs} durationSeconds={workout.durationSeconds}
     distanceMeters={workout.distanceMeters} caloriesKcal={workout.caloriesKcal} averageHeartRateBpm={workout.averageHeartRateBpm}
     rate={workout.rate ?? null} elevationGainMeters={workout.elevationGainMeters}
     excluded={workout.excluded} localDate={workout.localDate} filled={workout.filled === true} dated />

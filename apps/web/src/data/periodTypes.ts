@@ -127,6 +127,8 @@ export interface WorkoutListRow {
   startMs: number
   endMs: number
   type: string | null
+  /** The workout's own title, sent only for one without a type. */
+  name?: string
   durationSeconds: number | null
   distanceMeters: number | null
   caloriesKcal: number | null

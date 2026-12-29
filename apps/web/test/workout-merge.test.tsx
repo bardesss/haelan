@@ -27,7 +27,7 @@ const SESSION: WorkoutSessionDetail = {
 }
 const NEAR: MergeCandidate = {
   id: 'w2', sourceId: 'app', sources: ['app'], startMs: Date.parse('2026-12-01T17:30:00Z'), endMs: Date.parse('2026-12-01T18:15:00Z'),
-  startOffsetMinutes: 60, endOffsetMinutes: 60, localDate: '2026-12-01', exerciseType: 'WEIGHTLIFTING',
+  startOffsetMinutes: 60, endOffsetMinutes: 60, localDate: '2026-12-01', exerciseType: 'WEIGHTLIFTING', name: null,
 }
 
 let container: HTMLDivElement
@@ -82,6 +82,14 @@ const line = () => container.querySelector('.detail-about-line')!.textContent
 const MERGE = 'Merge with another workout'
 
 describe('merging a workout with another', () => {
+  it('names a workout without a type by its own title', async () => {
+    candidates = [{ ...NEAR, exerciseType: null, name: 'Kettlebell' }, { ...NEAR, id: 'w3', exerciseType: null }]
+    await mount()
+    await press(MERGE)
+    expect(choices()[0]).toMatch(/^Kettlebell/)
+    expect(choices()[1]).toMatch(/^Workout/)
+  })
+
   it('offers the workouts near it in the order given, and merges with the one chosen', async () => {
     await mount()
     expect(button('Undo merge')).toBeUndefined()
