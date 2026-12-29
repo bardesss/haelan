@@ -203,6 +203,16 @@ describe('every tool, bound to one person, proved against a second', () => {
     }
   })
 
+  it("get_exercise_history finds nothing under the id of bart's exercise", async () => {
+    const history = CATALOGUE.find((t) => t.name === 'get_exercise_history')!
+    const range = { from: '2026-08-01', to: '2026-08-31' }
+    const idFor = async (personId: string) => (
+      await history.run(new PersonQuery(test.db, personId), { ...range, exercise: 'swing' }) as { matches: { exerciseId: string }[] }
+    ).matches[0]!.exerciseId
+    expect(await history.run(alice, { ...range, exerciseId: await idFor('alice') })).toMatchObject({ matches: [{}], history: [{}] })
+    expect(await history.run(alice, { ...range, exerciseId: await idFor('bart') })).toEqual({ matches: [], history: [] })
+  })
+
   // Not a guard on the loop above: nothing can guard a false *pass* by checking for absence,
   // which is all the loop's fingerprint assertions do. This documents the hazard itself, so the
   // next person to touch this file can see why every `run` here is awaited.

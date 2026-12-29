@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { z } from 'zod'
-import { ConfigError, DERIVATION_VERSION, PersonQuery, createTestDatabase, metricSpec, schema, seedPerson, shiftLocalDate } from '@haelan/core'
+import {
+  ConfigError, ConnectorWorkouts, DERIVATION_VERSION, PersonQuery, SourceRegistry, createTestDatabase, metricSpec, schema, seedPerson,
+  sessionTarget, shiftLocalDate,
+} from '@haelan/core'
 import type { HealthReview, TestDatabase } from '@haelan/core'
 import { buildMcpServer } from '../src/mcp/adapter.ts'
 import { CATALOGUE } from '../src/mcp/catalogue.ts'
@@ -93,7 +96,8 @@ describe('health_review', () => {
     seed('weight', (day) => 82_000 + 200 * Math.sin(day), { skip: (date) => date > '2026-05-04' && date < '2026-06-08' })
     seed('time_in_heart_rate_zone_peak_minutes', (day) => 9 + 2 * Math.sin(day), { basis: (date) => (date > '2026-06-20' ? 'zone_formula' : null) })
     const answer = review()
-    expect(answer).toEqual(new PersonQuery(fixture.db, 'robin').healthReview({ ...MONTH, against: { kind: 'before' } }))
+    // The one field core leaves to the tool is null for somebody whose apps sent no sets.
+    expect(answer).toEqual({ ...new PersonQuery(fixture.db, 'robin').healthReview({ ...MONTH, against: { kind: 'before' } }), strength: null })
     // Every optional field is in it, so the schema below is held to each.
     for (const field of ['"device":"different"', '"since":"2026-06-08"', '"estimatedDays":[9,0]']) expect(JSON.stringify(answer)).toContain(field)
     expect(answer.notEnough).toEqual([{ area: 'fitness', metric: 'daily_vo2_max', reason: 'few-readings', days: [30, 0] }])
@@ -108,6 +112,32 @@ describe('health_review', () => {
     expect(answer.against).toEqual({ from: '2025-01-01', to: '2025-06-30' })
     expect(JSON.stringify(answer).length).toBeLessThan(4_000)
     expect(z.strictObject(tool().outputSchema).parse(answer)).toEqual(answer)
+  })
+
+  it('says how many workouts have sets and which tool reads them, for the asked period alone', async () => {
+    const send = (date: string, exercises = [{ name: 'swing', sets: [{ set: 1, kg: 24, reps: 10 }] }]) =>
+      new ConnectorWorkouts(fixture.db, new SourceRegistry(fixture.db)).write({
+        personId: 'robin', sourceName: 'openGym', nowMs: 0, workouts: [{
+          id: date, startedAt: `${date}T18:00:00+02:00`, endedAt: `${date}T19:00:00+02:00`, exercises,
+        }],
+      })
+    const strength = () => (review() as unknown as { strength: unknown }).strength
+    // One without sets, and one in the period it is set against.
+    send('2026-06-10', [])
+    send('2026-05-10')
+    expect(strength()).toBeNull()
+    send('2026-06-12')
+    expect(strength()).toEqual({ workouts: 1, readWith: 'get_strength_sessions' })
+    expect(CATALOGUE.map((t) => t.name)).toContain('get_strength_sessions')
+    expect(z.strictObject(tool().outputSchema).parse(review())).toEqual(review())
+    expect(await textOf(MONTH)).toContain('strength.workouts 1')
+
+    // As in every other count, one the person took out does not count.
+    const { id } = fixture.db.select().from(schema.sessions).all().find((row) => row.localDate === '2026-06-12')!
+    fixture.db.insert(schema.overrides).values({
+      id: 'out', personId: 'robin', scope: 'session', targetKey: sessionTarget(id), action: 'exclude', reason: 'wrong', createdAtMs: 0,
+    }).run()
+    expect(strength()).toBeNull()
   })
 
   it('answers only the areas asked for', () => {

@@ -8,7 +8,7 @@
  */
 export const INSTRUCTIONS = `haelan holds one person's own health history. Every tool answers for that person only, and only reads.
 
-For how someone is doing or has progressed, start with \`health_review\`. \`describe_person\` gives the timezone and the sources, \`list_metrics\` the metric names. Dates are YYYY-MM-DD in the person's own timezone.
+For how someone is doing or has progressed, start with \`health_review\`. \`describe_person\` gives the timezone and the sources, \`list_metrics\` the metric names. For sets, reps and kg use \`get_strength_sessions\` and \`get_exercise_history\`. Dates are YYYY-MM-DD in the person's own timezone.
 
 When you report a figure:
 - Name the period, and how many days are behind it.

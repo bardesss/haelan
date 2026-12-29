@@ -9,13 +9,13 @@
 const WORDS = [
   'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen',
-  'nineteen', 'twenty', 'twenty-one',
+  'nineteen', 'twenty', 'twenty-one', 'twenty-two', 'twenty-three',
 ]
 
 /**
  * `numberWord(8)` is "eight". Throws past the end of the table rather than falling back to the
- * digits: a guard that silently started comparing against "22" would pass against prose that
- * still said "twenty-one", which is the failure it exists to catch.
+ * digits: a guard that silently started comparing against "24" would pass against prose that
+ * still said "twenty-three", which is the failure it exists to catch.
  */
 export function numberWord(n) {
   const word = WORDS[n]

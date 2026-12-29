@@ -72,7 +72,7 @@ A few people on one instance, each with their own account, their own sources and
 admin invites them. In the app nobody sees another person's health data, the admin included; whoever
 runs the machine can open the database.
 
-### Twenty-one typed tools for an AI agent
+### Twenty-three typed tools for an AI agent
 
 An agent you choose can read one person's data over [MCP](TOOLS.md), and cannot write. Ask it how
 your health is doing over any period, or start from one of four ready-made questions. It connects

@@ -166,6 +166,11 @@ describe('what the caller\'s SQL cannot reach', () => {
   })
 })
 
+it('reaches the sets of a workout, of this person alone', async () => {
+  expect((await run('SELECT exercise_name, kg, reps FROM session_sets ORDER BY ordinal')).rows)
+    .toEqual([['alice-swing', 42, 5], ['alice-swing', 42, 5]])
+})
+
 describe('the total size budget', () => {
   it('stops well short of materialising a wide result, and the sandbox is still usable after', async () => {
     // 60 columns of hex(randomblob(1000)) is ~2000 hex chars each - inside MAX_TEXT, so nothing

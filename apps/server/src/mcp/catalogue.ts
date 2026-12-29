@@ -5,6 +5,7 @@ import { seriesTools } from './tools/series.ts'
 import { intradayTools } from './tools/intraday.ts'
 import { annotationTools } from './tools/annotations.ts'
 import { workoutTools } from './tools/workouts.ts'
+import { strengthTools } from './tools/strength.ts'
 import { sqlTools } from './tools/sql.ts'
 import { recoveryTools } from './tools/recovery.ts'
 import { hrvDeviationTools } from './tools/hrvDeviation.ts'
@@ -18,5 +19,5 @@ import { highlightTools } from './tools/highlights.ts'
  */
 export const CATALOGUE: Tool[] = [
   ...personTools, ...reviewTools, ...seriesTools, ...intradayTools, ...annotationTools, ...workoutTools,
-  ...sqlTools, ...recoveryTools, ...hrvDeviationTools, ...bodyAgeTools, ...explainTools, ...highlightTools,
+  ...strengthTools, ...sqlTools, ...recoveryTools, ...hrvDeviationTools, ...bodyAgeTools, ...explainTools, ...highlightTools,
 ]

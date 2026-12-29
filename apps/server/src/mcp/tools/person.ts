@@ -37,6 +37,7 @@ export const describePerson: Tool = {
     // the answer can be rather than that it is text.
     sources: z.array(z.object({
       id: z.string(), name: UNTRUSTED, kind: z.enum(['device', 'app', 'manual']),
+      connectedApp: z.boolean().describe('Sends its workouts to haelan itself, rather than through Google or the phone.'),
       // Not untrusted: a date and an enum this instance computed, unlike the name a device chose
       // for itself. An agent reading a thin series otherwise has no way to learn that the device
       // behind it stopped reporting months ago.
@@ -55,7 +56,7 @@ export const describePerson: Tool = {
       displayName: untrusted(person.displayName),
       timezone: person.timezone,
       sources: person.sources.map((s) => ({
-        id: s.id, name: untrusted(s.name), kind: s.kind,
+        id: s.id, name: untrusted(s.name), kind: s.kind, connectedApp: s.connectedApp,
         lastReportedDate: s.lastReportedDate, status: s.status,
       })),
     }
