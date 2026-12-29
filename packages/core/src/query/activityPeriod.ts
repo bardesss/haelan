@@ -7,7 +7,7 @@ import { CARDIO_LOAD_METRIC } from '../api/cardioLoad.ts'
 import { workoutDetail, workoutSummary } from '../api/workoutSummary.ts'
 import type { PersonQuery } from './personQuery.ts'
 import type { WorkoutSession } from './sessions.ts'
-import { countsAsWorkout } from '../api/exerciseCategory.ts'
+import { countsAsWorkout, hasNoType } from '../api/exerciseCategory.ts'
 import type { SessionRate } from '../api/exerciseCategory.ts'
 import { ACTIVE_MINUTE_METRICS, judge, standingOf } from './glance.ts'
 import type { FigureDirection, GlanceStanding, Judged } from './glance.ts'
@@ -21,7 +21,10 @@ import { catalogueRead, orNull, periodChanges, periodHeader, readPeriodSeries, r
 export interface ActivityPeriodInput { range: PeriodRange, anchor: string, today: string, source?: string }
 export interface WorkoutListRow {
   id: string, sourceId: string, localDate: string, startMs: number, endMs: number
-  type: string | null, durationSeconds: number | null, distanceMeters: number | null
+  type: string | null
+  /** The workout's own title, only on one without a type, which has no other name. */
+  name?: string
+  durationSeconds: number | null, distanceMeters: number | null
   caloriesKcal: number | null, averageHeartRateBpm: number | null
   paceSecondsPerKm: number | null, elevationGainMeters: number | null, excluded: boolean
   /** The session's rate as its category reads it, rounded (sessions.ts's sessionRateOf). */
@@ -119,6 +122,7 @@ export function workoutListRow(w: WorkoutSession): WorkoutListRow {
   return {
     id: w.id, sourceId: w.sourceId, localDate: w.localDate, startMs: w.startMs, endMs: w.endMs,
     type: summary.exerciseType,
+    ...(hasNoType(summary.exerciseType) && detail.displayName !== null && { name: detail.displayName }),
     durationSeconds: detail.activeDurationSeconds ?? (w.endMs - w.startMs) / 1000,
     distanceMeters: summary.distanceMeters, caloriesKcal: summary.caloriesKcal, averageHeartRateBpm: summary.averageHeartRateBpm,
     paceSecondsPerKm: summary.paceSecondsPerKm, elevationGainMeters: summary.elevationGainMeters,

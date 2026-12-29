@@ -26,6 +26,13 @@ describe('SessionRow', () => {
     expect(html).toContain('<div class="session-row-detail">1.500\u00a0m · 2:40\u00a0/100\u202fm</div>')
   })
 
+  it.each([
+    [null, 'Kettlebell', 'Kettlebell'], ['EXERCISE_TYPE_UNSPECIFIED', 'Kettlebell', 'Kettlebell'], [null, null, 'Training'], [null, ' ', 'Training'],
+    ['WEIGHTLIFTING', 'Kettlebell', 'Gewichtheffen'],
+  ])('names a workout of type %s titled %s', (exerciseType, displayName, name) => {
+    expect(render(run({ exerciseType, displayName }))).toContain(`<span class="session-row-type">${name}</span>`)
+  })
+
   // The date used to be the first word on the visible line; SessionList now prints it once as a
   // heading above a run of same-day rows instead, which took it out of each row's own accessible
   // name. A screen reader user who lands on one row (arrow-key browsing, not just Tab, since a

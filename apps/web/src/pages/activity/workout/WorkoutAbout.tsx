@@ -4,7 +4,7 @@ import { useTranslation } from '../../../i18n/index.js'
 import type { WorkoutDetail } from '@haelan/core/workout-summary'
 import { Card } from '../../../components/Card.js'
 import { useSourceNames } from '../../../data/useSourceNames.js'
-import { exerciseTypeLabel } from '../../../data/exerciseTypeLabel.js'
+import { workoutTitle } from '../../../data/exerciseTypeLabel.js'
 import { syncButtonState, syncRefusal, useRunSync, useStatusSnapshot } from '../../../data/useStatusPanel.js'
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
 import { useRemoveOverride, useStrengthMarks, useWriteOverride } from '../../../data/useAnnotations.js'
@@ -37,7 +37,7 @@ import { gpsSentenceKey, wordsFor } from './workoutText.js'
 export function WorkoutAbout({ session, detail, exerciseType, pending = false, onAnnotate }: {
   session: WorkoutSessionDetail
   detail: WorkoutDetail
-  /** The page's own type, whose label is the page's title. */
+  /** The page's own type, which mostly names the page (workoutTitle). */
   exerciseType: string | null
   /** Whether the watch's figures are still to come (the page's `pending`). */
   pending?: boolean
@@ -57,13 +57,13 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   // Possibly undefined on an older cached response (WorkoutRoute.tsx's own comment on its prop).
   const gpsKey = gpsSentenceKey(detail, (session.route ?? []).length)
   const source = nameOf(session.sourceId)
-  // The name the provider gave the session, only when it is not the type again (it is, on nearly
-  // every workout), which the page's title already says. The provider names it in English whatever
+  // The name the provider gave the session, only when the page's title does not say it already (on nearly
+  // every workout it is the type again). The provider names it in English whatever
   // the reader's language ("Running" under "Hardlopen"), so the type's own id counts as the type too.
-  const type = exerciseTypeLabel(t, exerciseType)
   const bare = (text: string) => text.toLocaleLowerCase(i18n.language).replace(/[\s_]/g, '')
   const given = detail.displayName?.trim() ?? ''
-  const name = given !== '' && bare(given) !== bare(type) && bare(given) !== bare(exerciseType ?? '') ? given : null
+  const title = workoutTitle(t, exerciseType, given)
+  const name = given !== '' && bare(given) !== bare(title) && bare(given) !== bare(exerciseType ?? '') ? given : null
   const parts: ReactNode[] = [
     others.length > 0
       ? t('activity.workout.page.about.merged', { source, others: othersList })

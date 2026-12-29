@@ -1,4 +1,4 @@
-import { PLAIN_TYPE, RATE_FIGURES, rateOf } from '@haelan/core/exercise-category'
+import { hasNoType, PLAIN_TYPE, RATE_FIGURES, rateOf } from '@haelan/core/exercise-category'
 import type { ExerciseCategory } from '@haelan/core/exercise-category'
 import { effortDistancesOf } from '@haelan/core/fastest-efforts'
 import { METRICS } from '@haelan/core/metrics'
@@ -102,7 +102,7 @@ export function rateText(category: ExerciseCategory, value: number, language: st
 
 /** Named only where it says more than the sport does: "Trail run" under Running. A sport with no one plain type names every type. */
 export function recordTypeText({ category, exerciseType }: SessionRecordStory, { t }: TextContext): string | null {
-  return exerciseType === null || exerciseType === PLAIN_TYPE[category] ? null : exerciseTypeLabel(t, exerciseType)
+  return hasNoType(exerciseType) || exerciseType === PLAIN_TYPE[category] ? null : exerciseTypeLabel(t, exerciseType)
 }
 
 const secondsText = (seconds: number, { t, language }: TextContext) =>

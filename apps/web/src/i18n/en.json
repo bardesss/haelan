@@ -1205,6 +1205,26 @@
           "caption_one": "from your heart rate in the minutes after you stopped · usual from {{count}} workout of this type before it",
           "caption_other": "from your heart rate in the minutes after you stopped · usual from {{count}} workouts of this type before it"
         },
+        "sets": {
+          "label": "Exercises",
+          "from": "From {{source}}",
+          "sets_one": "{{count}} set",
+          "sets_other": "{{count}} sets",
+          "reps_one": "{{value}} rep",
+          "reps_other": "{{value}} reps",
+          "timed": "{{value}} timed",
+          "kgTotal": "{{value}} kg in total",
+          "best": "best set",
+          "side": {
+            "left": "left",
+            "right": "right"
+          },
+          "kind": {
+            "warmup": "warm-up",
+            "drop": "drop set"
+          },
+          "warmupsLeftOut": "Warm-ups are not in the totals or the best set"
+        },
         "form": {
           "label": "Running form",
           "caption": "from your watch, runs and walks only"

@@ -1222,10 +1222,11 @@ export class PersonQuery {
 
   /**
    * The sets a connected app logged for a workout, whichever of its copies the id names. Null for an
-   * id naming nothing, as `cardioLoad` answers, and for a workout without sets.
+   * id naming nothing, as `cardioLoad` answers, and for a workout without sets. Or for a `session` the
+   * caller already read, as there.
    */
-  workoutSets(input: { sessionId: string }): WorkoutSets | null {
-    const session = this.sessionById(input)
+  workoutSets(input: { sessionId: string } | { session: WorkoutSession }): WorkoutSets | null {
+    const session = 'session' in input ? input.session : this.sessionById(input)
     if (session === null) return null
     return readStrengthSessions(this.#db, [session]).sessions[0]?.sets ?? null
   }

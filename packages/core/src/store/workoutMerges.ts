@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, between, eq } from 'drizzle-orm'
 import { countsAsWorkout } from '../api/exerciseCategory.ts'
-import { workoutSummary } from '../api/workoutSummary.ts'
+import { workoutDetail, workoutSummary } from '../api/workoutSummary.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { sessions, workoutMerges } from '../db/schema/index.ts'
 import { exerciseTypeOf } from '../derive/exercise.ts'
@@ -19,7 +19,7 @@ export interface WorkoutMerge { id: string, localDates: string[] }
 
 export type MergeCandidate = Pick<
   WorkoutSession, 'id' | 'sourceId' | 'sources' | 'startMs' | 'startOffsetMinutes' | 'endMs' | 'endOffsetMinutes' | 'localDate'
-> & { exerciseType: string | null }
+> & { exerciseType: string | null, name: string | null }
 
 const typeOf = (workout: WorkoutSession) => workoutSummary(workout.attrs).exerciseType
 const counts = (workout: WorkoutSession) => workout.kind === 'exercise' && !workout.excluded && countsAsWorkout(typeOf(workout))
@@ -57,7 +57,7 @@ export class WorkoutMergeStore {
         id: other.id, sourceId: other.sourceId, sources: other.sources,
         startMs: other.startMs, startOffsetMinutes: other.startOffsetMinutes,
         endMs: other.endMs, endOffsetMinutes: other.endOffsetMinutes,
-        localDate: other.localDate, exerciseType: typeOf(other),
+        localDate: other.localDate, exerciseType: typeOf(other), name: workoutDetail(other.attrs).displayName,
       }))
   }
 
