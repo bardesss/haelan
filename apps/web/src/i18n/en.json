@@ -2980,7 +2980,7 @@
     },
     "empty": {
       "title": "Nothing here yet",
-      "detail": "Once a sync brings in a night or a day, it shows up here."
+      "detail": "Once a night or a day has arrived, it shows up here."
     },
     "dayNav": {
       "label": "Day",
@@ -3208,7 +3208,7 @@
     },
     "empty": {
       "title": "No body age yet",
-      "detail": "It is worked out from your VO₂max, resting heart rate, moderate-to-vigorous minutes, bedtimes and strength training once they have synced."
+      "detail": "It is worked out from your VO₂max, resting heart rate, moderate-to-vigorous minutes, bedtimes and strength training once they have arrived."
     }
   }
 }

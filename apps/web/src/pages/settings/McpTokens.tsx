@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useState } from 'react'
 import { useTranslation } from '../../i18n/index.js'
-import { useRefusal } from '../../refusal.js'
 import { useSession } from '../../auth/session.js'
 import { ErrorState } from '../../components/ErrorState.js'
 import { Loading } from '../../components/Loading.js'
-import { RowActions } from '../../components/SettingRow.js'
 import { CopyField } from '../../setup/CopyField.js'
-import { DEFAULT_LIFE, LIVES, TokenFacts, formatWhen } from './TokenFacts.js'
-import { mcpTokenWorks, useMcpCalls, useMcpTokens, useCreateMcpToken, useRevokeMcpToken } from '../../data/useMcpTokens.js'
-import type { McpCallRow, McpTokenRow, MintedToken } from '../../data/useMcpTokens.js'
+import { DEFAULT_LIFE, LifeField, formatWhen } from './TokenFacts.js'
+import { TokenPanel } from './TokenPanel.js'
+import type { TokenFormProps } from './TokenPanel.js'
+import { useMcpCalls, useMcpTokens, useCreateMcpToken, useRevokeMcpToken } from '../../data/useMcpTokens.js'
+import type { McpCallRow } from '../../data/useMcpTokens.js'
 
 /**
  * The tokens that let an agent on another machine read this account, and the calls they made.
@@ -22,200 +21,51 @@ import type { McpCallRow, McpTokenRow, MintedToken } from '../../data/useMcpToke
  * and an audit trail nobody looks at detects nothing. That is why the last-used stamp sits on the
  * token's own row rather than buried in the list, and why the list is twenty rows rather than a
  * thousand.
- *
- * Tokens that work are listed; ones that ended wait behind a button, since nothing can be done
- * about them any more. Revoke asks first: an agent stops at once and the token cannot come back.
  */
 export function McpTokens() {
   const { t } = useTranslation()
   const session = useSession()
-  const tokens = useMcpTokens()
-  const say = useRefusal()
-  const create = useCreateMcpToken()
-  const revoke = useRevokeMcpToken()
-
   // An instance whose address was never configured (setup incomplete, or skipped) answers with ''.
   // A bare "/mcp" is worse than silence: it reads as a real endpoint and is not one.
   const baseUrl = session.data?.baseUrl ?? ''
-  const endpoint = baseUrl === '' ? '' : `${baseUrl}/mcp`
-
-  const [label, setLabel] = useState('')
-  const [days, setDays] = useState<number>(DEFAULT_LIFE)
-  const [creating, setCreating] = useState(false)
-  const [showEnded, setShowEnded] = useState(false)
-  const [revoked, setRevoked] = useState<string | null>(null)
-  // Component state, never the query cache. A cached secret is one that reappears on a later
-  // render of a screen the reader thought they had left, on a value the server will never send
-  // again and cannot be asked for.
-  const [justMinted, setJustMinted] = useState<MintedToken | null>(null)
-
-  const createButton = useRef<HTMLButtonElement>(null)
-  const labelField = useRef<HTMLInputElement>(null)
-  const secretPanel = useRef<HTMLDivElement>(null)
-  // The button, the form and the new token take each other's place, and so does the focus. Set by
-  // the press that swaps them and read once the swap is on screen, so nothing takes it on arrival.
-  const focusNext = useRef<'button' | 'form' | 'secret' | null>(null)
-  useEffect(() => {
-    const next = focusNext.current
-    if (next === null) return
-    const target = next === 'button' ? createButton.current : next === 'form' ? labelField.current : secretPanel.current
-    if (target === null) return
-    focusNext.current = null
-    target.focus()
-  })
-
-  const closeForm = (): void => {
-    focusNext.current = 'button'
-    setCreating(false)
-    setLabel('')
-    setDays(DEFAULT_LIFE)
-    create.reset()
-  }
-
-  const submit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault()
-    if (create.isPending) return
-    create.mutate({ label, days }, {
-      onSuccess: (minted) => {
-        focusNext.current = 'secret'
-        setRevoked(null)
-        setJustMinted(minted)
-        setCreating(false)
-        setLabel('')
-        setDays(DEFAULT_LIFE)
-      },
-    })
-  }
-
-  const dismissSecret = (): void => {
-    focusNext.current = 'button'
-    setJustMinted(null)
-    create.reset()
-  }
-
-  const revokeToken = async (row: McpTokenRow): Promise<void> => {
-    setRevoked(null)
-    await revoke.mutateAsync({ id: row.id })
-    setRevoked(row.label)
-    // The row and its buttons have left the list, so the focus goes to what is under it.
-    if (justMinted?.token.id === row.id) dismissSecret()
-    else (createButton.current ?? labelField.current ?? secretPanel.current)?.focus()
-  }
-
-  if (tokens.isPending) return <Loading />
-  if (tokens.data === undefined) {
-    return <ErrorState onRetry={() => { void tokens.refetch() }} error={tokens.error} />
-  }
-
-  const nowMs = Date.now()
-  const working = tokens.data.tokens.filter((row) => mcpTokenWorks(row, nowMs))
-  const ended = tokens.data.tokens.filter((row) => !mcpTokenWorks(row, nowMs))
 
   return (
-    <div className="mcp-tokens">
-      <p className="field-hint">{t('settings.mcp.intro')}</p>
-
-      {working.length === 0
-        ? <p className="field-hint">{t(ended.length === 0 ? 'settings.mcp.empty' : 'settings.mcp.noneWorking')}</p>
-        : (
-          <ul className="mcp-token-list">
-            {working.map((row) => (
-              <li key={row.id} className="mcp-token">
-                <TokenFacts row={row} nowMs={nowMs} />
-                <RowActions actions={[{
-                  label: t('settings.mcp.revoke'),
-                  fullLabel: t('settings.mcp.revokeLabel', { label: row.label }),
-                  run: () => revokeToken(row),
-                  ask: {
-                    title: t('settings.mcp.revokeQuestion'),
-                    detail: t('settings.mcp.revokeConsequence'),
-                    confirm: t('settings.mcp.revoke'),
-                  },
-                }]} />
-              </li>
-            ))}
-          </ul>
-        )}
-      <p className="field-hint" role="status">{revoked === null ? null : t('settings.mcp.revokedNow', { label: revoked })}</p>
-
-      {justMinted !== null ? (
-        // role="alert" rather than a quiet caption: this is the one thing on the panel whose cost
-        // is paid entirely by somebody who did not read it in time. It takes the place of the button,
-        // so a second token cannot push the first out of view before it was copied.
-        <div className="invite-link-panel" role="alert" ref={secretPanel} tabIndex={-1}>
-          {/* Above the token's own field: the two things a client config needs sit together, and
-              a member who copies only the secret and skips the address has nowhere to send it. */}
-          {endpoint === ''
-            ? <p className="field-hint">{t('settings.mcp.endpointUnset')}</p>
-            : <CopyField label={t('settings.mcp.endpoint')} value={endpoint} />}
-          <CopyField label={t('settings.mcp.secretTitle')} value={justMinted.secret} />
-          <p className="field-hint">{t('settings.mcp.secretHint')}</p>
-          <div className="form-actions">
-            <button type="button" className="button"
-              onClick={dismissSecret}>
-              {t('settings.mcp.secretDone')}
-            </button>
-          </div>
-        </div>
-      ) : creating ? (
-        <form className="mcp-create" onSubmit={submit}>
-          <label className="field">
-            <span className="label">{t('settings.mcp.label')}</span>
-            <input className="input" value={label} required ref={labelField}
-              onChange={(e) => setLabel(e.currentTarget.value)} />
-            <span className="field-hint">{t('settings.mcp.labelHint')}</span>
-          </label>
-          <label className="field">
-            <span className="label">{t('settings.mcp.life')}</span>
-            <select className="input" value={days} onChange={(e) => setDays(Number(e.currentTarget.value))}>
-              {LIVES.map((life) => (
-                <option key={life} value={life}>{t('settings.mcp.lifeDays', { days: life })}</option>
-              ))}
-            </select>
-          </label>
-          {/* The server's own words where this app has none: a refused life names the three that are
-              allowed, which is the only part that tells the reader what to pick instead. */}
-          {create.isError && (
-            <p className="field-error" role="alert">{say(create.error, 'settings.mcp.failed')}</p>
-          )}
-          <div className="form-actions">
-            <button type="submit" className="button button-primary" aria-disabled={create.isPending}>
-              {create.isPending ? t('settings.mcp.minting') : t('settings.mcp.mint')}
-            </button>
-            <button type="button" className="button" disabled={create.isPending} onClick={closeForm}>
-              {t('settings.row.cancel')}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="form-actions">
-          <button type="button" className="button" ref={createButton}
-            onClick={() => { focusNext.current = 'form'; setCreating(true) }}>
-            {t('settings.mcp.mint')}
-          </button>
-        </div>
-      )}
-
-      {ended.length > 0 && (
-        <div className="mcp-ended">
-          <button type="button" className="button" aria-expanded={showEnded} onClick={() => setShowEnded((shown) => !shown)}>
-            {t('settings.mcp.showEnded')}
-          </button>
-          {showEnded && (
-            <ul className="mcp-token-list">
-              {ended.map((row) => <li key={row.id} className="mcp-token"><TokenFacts row={row} nowMs={nowMs} /></li>)}
-            </ul>
-          )}
-        </div>
-      )}
-
+    <TokenPanel tokens={useMcpTokens()} create={useCreateMcpToken()} revoke={useRevokeMcpToken()} Form={McpTokenForm}
+      address={baseUrl === ''
+        ? <p className="field-hint">{t('settings.mcp.endpointUnset')}</p>
+        : <CopyField label={t('settings.mcp.endpoint')} value={`${baseUrl}/mcp`} />}
+      texts={{
+        intro: t('settings.mcp.intro'),
+        empty: t('settings.mcp.empty'),
+        noneWorking: t('settings.mcp.noneWorking'),
+        revokeConsequence: t('settings.mcp.revokeConsequence'),
+        secretHint: t('settings.mcp.secretHint'),
+      }}>
       <h2 className="profile-subhead">{t('settings.mcp.callsTitle')}</h2>
       {/* Always, including when the list is empty. The sentence about arguments not being recorded
           is the part of this card worth reading, and hiding it behind "there are calls to show"
           would hide it from exactly the reader deciding whether to mint their first token. */}
       <p className="field-hint">{t('settings.mcp.callsHint')}</p>
       <CallsList />
-    </div>
+    </TokenPanel>
+  )
+}
+
+function McpTokenForm({ firstField, send, footer }: TokenFormProps<{ label: string, days: number }>) {
+  const { t } = useTranslation()
+  const [label, setLabel] = useState('')
+  const [days, setDays] = useState<number>(DEFAULT_LIFE)
+  return (
+    <form className="mcp-create" onSubmit={(event) => { event.preventDefault(); send({ label, days }) }}>
+      <label className="field">
+        <span className="label">{t('settings.mcp.label')}</span>
+        <input className="input" value={label} required ref={firstField}
+          onChange={(e) => setLabel(e.currentTarget.value)} />
+        <span className="field-hint">{t('settings.mcp.labelHint')}</span>
+      </label>
+      <LifeField days={days} onChange={setDays} />
+      {footer}
+    </form>
   )
 }
 

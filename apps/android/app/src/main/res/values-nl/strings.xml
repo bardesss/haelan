@@ -109,7 +109,7 @@
     <string name="glance_week_active">Actief</string>
     <string name="glance_subtitle_yesterday">gisteren</string>
     <string name="glance_empty_title">Nog niets te zien</string>
-    <string name="glance_empty_detail">Zodra een synchronisatie een nacht of een dag binnenhaalt, verschijnt die hier.</string>
+    <string name="glance_empty_detail">Zodra er een nacht of dag binnen is, verschijnt die hier.</string>
     <string name="glance_offline">Weergegeven van {{time}}, niet bereikbaar</string>
     <string name="glance_offline_day">Weergegeven van {{date}} {{time}}, niet bereikbaar</string>
     <string name="shell_error_title">Deze instantie gaf geen antwoord.</string>
