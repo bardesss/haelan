@@ -635,7 +635,7 @@ function categorySessions(q: PersonQuery, category: ExerciseCategory): WorkoutSe
 // Answers: the nearest workouts either side of this one, of any type, by (startMs, id); never past today.
 function navOf(q: PersonQuery, subject: WorkoutSession, today: string): WorkoutPage['nav'] {
   const before = (a: WorkoutSession, b: WorkoutSession) => a.startMs < b.startMs || (a.startMs === b.startMs && a.id < b.id)
-  const all = q.sessions({ kind: 'exercise', from: '1970-01-01', to: today })
+  const all = q.sessions({ kind: 'exercise', from: '1970-01-01', to: today, distinct: true })
   let previous: WorkoutSession | null = null
   let next: WorkoutSession | null = null
   for (const s of all) {

@@ -1,6 +1,7 @@
 import { Records } from './pages/Records.js'
 import type { ReactNode } from 'react'
 import { matchRoute } from './router.js'
+import { NIGHT_ROUTE, WORKOUT_ROUTE } from './routePaths.js'
 import { Dashboard } from './pages/Dashboard.js'
 import { Activity } from './pages/Activity.js'
 import { Sleep } from './pages/Sleep.js'
@@ -25,8 +26,7 @@ import { NightDetail } from './pages/NightDetail.js'
  *  The pages behind a row of Settings are reached from that row, so they name it too. */
 export interface Route { path: string, element: ReactNode, rail?: string }
 
-export const WORKOUT_ROUTE = '/activity/:sessionId'
-export const NIGHT_ROUTE = '/sleep/night/:localDate'
+export { NIGHT_ROUTE, WORKOUT_ROUTE }
 
 // `/` renders Dashboard because it is the Dashboard, which is a different thing from every other
 // entry here, each of which owns one page component. `/settings` was the exception to that until

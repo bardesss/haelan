@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
@@ -91,7 +91,7 @@ const mark = (id: string, session: string, action: 'confirm' | 'exclude'): Store
 
 describe('marking a workout as strength training', () => {
   it('stores the mark, says so, refreshes the body age, and takes it back', async () => {
-    await mount('WORKOUT')
+    await mount('CIRCUIT_TRAINING')
     expect(button()?.textContent).toBe('Count as strength training')
     expect(line()).not.toContain('counts as strength training')
     await press()
@@ -105,14 +105,102 @@ describe('marking a workout as strength training', () => {
   })
 
   it('reads and removes a mark stored on another copy of the workout', async () => {
-    stored = [{ id: 'o9', scope: 'session_strength', targetKey: sessionTarget('copy'), action: 'confirm', correctedValue: null, reason: 'r' }]
-    await mount('WORKOUT', ['copy'])
+    stored = [mark('o9', 'copy', 'confirm')]
+    await mount('CIRCUIT_TRAINING', ['copy'])
     await press()
     expect(stored).toEqual([])
   })
 
+  const question = () => container.querySelector('.workout-question')
+  const reply = async (text: string) => {
+    act(() => { [...question()!.querySelectorAll('button')].find((one) => one.textContent === text)!.click() })
+    await settle()
+  }
+
+  it.each(['WORKOUT', 'CARDIO_WORKOUT', 'OTHER', 'EXERCISE_TYPE_UNSPECIFIED', null].flatMap((type) => [
+    [type, 'Yes', 'confirm', ' counts as strength training'], [type, 'No', 'exclude', 'does not count as strength training'],
+  ] as const))('asks about %s, takes %s for an answer and takes it back', async (type, text, action, said) => {
+    await mount(type)
+    expect(question()?.textContent).toBe('Was this strength training?YesNo')
+    expect(button()).toBeNull()
+    await reply(text)
+    expect(stored).toMatchObject([{ scope: 'session_strength', targetKey: sessionTarget('w1'), action }])
+    expect(line()).toContain(said)
+    expect(client.getQueryState(bodyAgeKey('p1'))?.isInvalidated).toBe(true)
+    expect(question()).toBeNull()
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(said.trim())
+    expect(document.activeElement?.tagName).toBe('SUMMARY')
+    expect(button()?.textContent).toBe('Take back your answer about strength training')
+    await press()
+    expect(stored).toEqual([])
+    expect(question()).not.toBeNull()
+    expect(document.activeElement?.tagName).toBe('SUMMARY')
+  })
+
+  it('takes back the answers of every copy at once', async () => {
+    stored = [mark('o8', 'copy', 'confirm'), mark('o9', 'w1', 'exclude')]
+    await mount('WORKOUT', ['copy'])
+    await press()
+    expect(stored).toEqual([])
+    expect(question()).not.toBeNull()
+  })
+
   it.each([
-    ['CIRCUIT_TRAINING', true], [null, true], ['WEIGHTLIFTING', true], ['RUNNING', false], ['SAUNA', false],
+    ['a sport', 'RUNNING', {}], ['a strength type', 'WEIGHTLIFTING', {}], ['circuit training', 'CIRCUIT_TRAINING', {}],
+    ['a workout its sets count', 'WORKOUT', { hasWorkSets: true, strengthBySets: true }], ['an excluded workout', 'WORKOUT', { excluded: true }],
+  ])('does not ask about %s', async (_, type, over) => {
+    await mount(type, [], over)
+    expect(question()).toBeNull()
+  })
+
+  it('asks about a workout with warm-up sets alone', async () => {
+    await mount('WORKOUT', [], { hasWorkSets: false, strengthBySets: false })
+    expect(question()).not.toBeNull()
+  })
+
+  it('takes one answer, and holds the other button until the page shows it', async () => {
+    await mount('WORKOUT')
+    const [yes, no] = question()!.querySelectorAll('button')
+    const fetched = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') await held
+      return fetched(input, init)
+    }) as typeof fetch
+    act(() => { yes!.click() })
+    await act(async () => { await vi.waitFor(() => { expect(stored).toHaveLength(1) }) })
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 20) }) })
+    expect(no!.isConnected && no!.disabled).toBe(true)
+    release()
+    await settle()
+    expect(question()).toBeNull()
+    expect(stored).toMatchObject([{ action: 'confirm' }])
+  })
+
+  it.each([['WORKOUT', []], ['WORKOUT', [mark('o9', 'w1', 'exclude')]]])('is brought into view by a link to it, asked or answered', async (type, held) => {
+    const seen: string[] = []
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { seen.push(this.id) })
+    window.history.replaceState(null, '', '/activity/w1#about')
+    try {
+      stored = held
+      await mount(type)
+      expect(seen).toEqual(['about'])
+    } finally {
+      spy.mockRestore()
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('keeps asking when the answer did not save', async () => {
+    status = 500
+    await mount('WORKOUT')
+    await reply('No')
+    expect(question()?.querySelector('[role="alert"]')?.textContent).toBe('That did not save. Try again.')
+  })
+
+  it.each([
+    ['CIRCUIT_TRAINING', true], ['WEIGHTLIFTING', true], ['RUNNING', false], ['SAUNA', false],
   ])('for %s, offers it: %s', async (type, isOffered) => {
     await mount(type)
     expect(button() !== null).toBe(isOffered)
@@ -199,7 +287,7 @@ describe('marking a workout as strength training', () => {
 
   // Whichever request fails, the workout counts as it did, the page says so, and a second press finishes it.
   it.each([
-    ['WORKOUT', 'o8', []], ['WORKOUT', 'o9', []], ['WEIGHTLIFTING', 'o8', [{ targetKey: sessionTarget('w1'), action: 'exclude' }]],
+    ['CIRCUIT_TRAINING', 'o8', []], ['CIRCUIT_TRAINING', 'o9', []], ['WEIGHTLIFTING', 'o8', [{ targetKey: sessionTarget('w1'), action: 'exclude' }]],
   ])('changes nothing on a %s when %s cannot be removed, until it can', async (type, id, after) => {
     stored = [mark('o9', 'w1', 'confirm'), mark('o8', 'copy', 'confirm')]
     refused = [id]
@@ -217,7 +305,7 @@ describe('marking a workout as strength training', () => {
 
   it('says when the mark did not save', async () => {
     status = 500
-    await mount('WORKOUT')
+    await mount('CIRCUIT_TRAINING')
     await press()
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('That did not save. Try again.')
     expect(button()?.textContent).toBe('Count as strength training')

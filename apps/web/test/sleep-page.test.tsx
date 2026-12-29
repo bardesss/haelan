@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
@@ -8,6 +8,7 @@ import { act } from 'react'
 import * as echarts from 'echarts/core'
 import { Sleep } from '../src/pages/Sleep.js'
 import { nightPath } from '../src/pages/sleep/NightRow.js'
+import { limitLinks } from '../src/router.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { axisTickInterval, WIDE_WINDOW } from '../src/charts/schedule.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -154,6 +155,18 @@ describe('the Sleep page: header and requests', () => {
     expect(window.location.pathname).toBe(nightPath('2026-08-15'))
     expect(new URLSearchParams(window.location.search).get('source')).toBe('watch')
     expect(urls.filter((url) => url.includes('/sleep/period') && url.includes('anchor=2026-08-15'))).toEqual([])
+  })
+
+  // The demo has recorded only some nights, and not every one for every source.
+  it('draws a night without a page as a plain row, and leaves out a source its page was not recorded for', async () => {
+    const [plain, unsourced] = SLEEP_PERIOD_MONTH.nights
+    limitLinks((to) => !to.startsWith(nightPath(plain!.localDate)) && to !== `${nightPath(unsourced!.localDate)}?source=watch`)
+    onTestFinished(() => { limitLinks(() => true) })
+    await renderAt(`${MONTH_URL}&source=watch`, { period: SLEEP_PERIOD_MONTH })
+    const rows = [...container!.querySelectorAll('.night-row')]
+    expect(rows[0]!.closest('a')).toBeNull()
+    expect(rows[1]!.closest('a')?.getAttribute('href')).toBe(nightPath(unsourced!.localDate))
+    expect(rows[2]!.closest('a')?.getAttribute('href')).toMatch(/\?source=watch$/)
   })
 
   it('makes one period read, asks /sleep/nights on a month for the naps, and nothing from /series or /insights', async () => {

@@ -3,6 +3,7 @@ import { canonicalUrl } from './canonicalUrl.js'
 import { answerLogbook, withLog } from './logbook.js'
 import { DEMO_TODAY, applyOverlay, createOverlay, writeThrough } from './overlay.js'
 import { detectDemoLang } from './lang.js'
+import { recordedPages } from './recorded.js'
 
 /**
  * What a demo visitor reads when they trigger an action this static build has no meaning for
@@ -39,6 +40,8 @@ export type LoadJson = (file: string) => Promise<unknown>
 export interface DemoTransport {
   apiGet: <T>(path: string) => Promise<T>
   apiSend: <T>(method: string, path: string, body?: unknown) => Promise<T>
+  /** Whether the page at `to` was recorded (recorded.ts). Every page until the manifest has loaded, which any page's first read waits for. */
+  opens: (to: string) => boolean
 }
 
 /**
@@ -55,6 +58,7 @@ export function createDemoTransport(loadJson: LoadJson): DemoTransport {
   // first load settles must still share one fetch, or "loads the manifest once" would depend on
   // timing rather than being true by construction.
   let manifest: Promise<Record<string, string>> | null = null
+  let isRecorded: ((to: string) => boolean) | null = null
 
   // One overlay per transport, not one per module: apps/web/test/demo-overlay.test.ts and
   // demo-client.test.ts each build their own transport and must not see each other's writes, the
@@ -63,7 +67,10 @@ export function createDemoTransport(loadJson: LoadJson): DemoTransport {
 
   function loadManifest(): Promise<Record<string, string>> {
     if (manifest === null) {
-      manifest = (loadJson('manifest.json') as Promise<Record<string, string>>).catch((error: unknown) => {
+      manifest = (loadJson('manifest.json') as Promise<Record<string, string>>).then((files) => {
+        isRecorded = recordedPages(files)
+        return files
+      }).catch((error: unknown) => {
         // A transient failure must not become a permanent one. Caching the rejected promise
         // forever would fail every later read for a reason that may already have gone away (the
         // static host hiccuped once), with nothing short of a full page reload able to recover -
@@ -139,7 +146,7 @@ export function createDemoTransport(loadJson: LoadJson): DemoTransport {
     return apiSend<T>('GET', path)
   }
 
-  return { apiGet, apiSend }
+  return { apiGet, apiSend, opens: (to) => isRecorded === null || isRecorded(ofHighestSource(to)) }
 }
 
 /**
@@ -190,6 +197,9 @@ const defaultTransport = createDemoTransport(loadFromBundle)
 export function apiGet<T>(path: string): Promise<T> {
   return defaultTransport.apiGet<T>(path)
 }
+
+/** For the router's limitLinks (entry.tsx). */
+export const demoOpens = defaultTransport.opens
 
 export function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
   return defaultTransport.apiSend<T>(method, path, body)

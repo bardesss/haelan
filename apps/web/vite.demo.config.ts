@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, normalizePath } from 'vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { appVersion } from '../../scripts/app-version.ts'
@@ -8,7 +8,9 @@ import { join, normalize, resolve } from 'node:path'
 import { platform } from 'node:process'
 
 const real = fileURLToPath(new URL('src/api/client.ts', import.meta.url))
-const demo = fileURLToPath(new URL('src/demo/client.ts', import.meta.url))
+// Spelled as Vite spells it: with Windows' own slashes it is a second module beside the one entry.tsx
+// imports, whose manifest never loads.
+const demo = normalizePath(fileURLToPath(new URL('src/demo/client.ts', import.meta.url)))
 
 /**
  * Normalises a module id to an absolute filesystem path for comparison.
@@ -49,6 +51,12 @@ function demoTransport(): Plugin {
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
       if (resolved === null) return null
       return normalizeId(resolved.id) === realId ? demo : null
+    },
+    // The app reads through this module and entry.tsx asks it what opens, so both need the same one.
+    buildEnd(error) {
+      if (error !== undefined) return
+      const copies = [...this.getModuleIds()].filter((id) => normalizeId(id) === normalizeId(demo))
+      if (copies.length !== 1) this.error(`the demo build holds src/demo/client.ts ${copies.length} times: ${copies.join(', ')}`)
     },
   }
 }

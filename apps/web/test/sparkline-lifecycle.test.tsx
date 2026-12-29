@@ -407,6 +407,23 @@ describe('a strip whose dots open their day', () => {
     expect(tooltip(1)).toBe('Aug 12, 2026<br/>Steps: 8600<br/>Open this day')
     expect(tooltip(2)).toBe('Aug 12, 2026<br/>Steps: 9400')
   })
+
+  it('a point without an id opens nothing and does not offer to', () => {
+    const open = vi.fn()
+    act(() => {
+      root!.render(
+        <I18nProvider lng="en">
+          <Sparkline values={values} labels={labels} metric="steps" unit="Steps" label="steps" dots
+            formatValue={(v, absent) => (v === null ? absent : String(v))} pointIds={['a', undefined, 'c']}
+            onPointClick={open} opensDay={{ ...OPENS, current: 'c' }} />
+        </I18nProvider>,
+      )
+    })
+    act(() => { clickHandler!({ componentType: 'series', dataIndex: 1 }) })
+    expect(open).not.toHaveBeenCalled()
+    expect(tooltip(1)).toBe('Aug 11, 2026<br/>Steps: 8600')
+    expect(tooltip(0)).toBe('Aug 10, 2026<br/>Steps: 9000<br/>Open this day')
+  })
 })
 
 // The dashboard's strips judge every dot against its own day's usual (GlanceStripDay.band), so the

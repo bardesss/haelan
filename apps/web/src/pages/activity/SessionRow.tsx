@@ -6,7 +6,7 @@ import { workoutTitle } from '../../data/exerciseTypeLabel.js'
 import { countsAsWorkout, exerciseCategory } from '@haelan/core/exercise-category'
 import type { ExerciseCategory, SessionRate } from '@haelan/core/exercise-category'
 import { Icon } from '../../components/icons.js'
-import { Link } from '../../router.js'
+import { Link, canOpen } from '../../router.js'
 import { distanceText, sessionRateText } from './categoryText.js'
 import { noBreak } from '../detail/figureText.js'
 import { workoutPath } from './workout/workoutText.js'
@@ -131,63 +131,67 @@ export function SessionRowView(props: SessionRowViewProps) {
   // an excluded workout at derivation, and the two visibly disagreeing (fewer counted than listed,
   // one struck through) is what lets a reader see what they threw out, rather than wondering why a
   // session they remember is simply gone.
-  const rowClassName = props.excluded ? 'session-row session-row-excluded' : 'session-row'
+  // The demo has not recorded every workout's page: its row is then no link.
+  const opens = canOpen(workoutPath(props.id))
+  const rowClassName = ['session-row', props.excluded && 'session-row-excluded', !opens && 'session-row-no-page'].filter(Boolean).join(' ')
   // A row the phone's samples filled says so once, in the workout page's own words, so none of its
   // figures passes for the watch's own; with a filled rate, that the rate runs over the elapsed time.
   const filledNote = props.filled === true || rate?.fromElapsed === true
     ? t(rate?.fromElapsed === true ? 'activity.workout.page.filled.rate' : 'activity.workout.page.filled.figure')
     : null
 
+  const row = (
+    <div className={rowClassName}>
+      <div className="session-row-main">
+        {/* A glyph per category, never per type: the API declares 374 exercise types and a
+            real archive holds about a dozen, so an icon each would be drawings nobody sees. The
+            fallback is a real mark rather than nothing, so no row is the one that looks
+            unfinished - which is what an omitted cell did to the Records device column. */}
+        <span className="session-row-icon" data-category={category}>
+          <Icon name={CATEGORY_ICONS[category]} />
+        </span>
+        <span className="session-row-primary">
+          {/* Trailing space: this text node sits directly against session-row-type's own text
+              node with nothing between them in the accessibility tree, and without it a screen
+              reader concatenates the two into one word ("augustusCardiotraining"). */}
+          <span className="sr-only">{`${dateHeading} `}</span>
+          <span className="session-row-type">{typeText}</span>
+          {durationText !== null && <span className="session-row-duration">{durationText}</span>}
+        </span>
+        {stats.length > 0 && <span className="session-row-stats">{stats.join(SEPARATOR)}</span>}
+        {/* The row has linked to the workout page since M8b with nothing at rest to say so - a
+            hover background was the only hint, which a finger never sees. Decoration rather than
+            content: it repeats what the link already means, so it is hidden from a screen reader
+            instead of being read out as a separate thing. */}
+        <span className="session-row-go" aria-hidden="true"><Icon name="chevronRight" /></span>
+      </div>
+      {/* Omitted outright, not rendered empty: the fourth test pins a session with none of these
+          fields to one line, and an empty div here would still be a second line, just a blank one. */}
+      {detail.length > 0 && <div className="session-row-detail">{detail.join(SEPARATOR)}</div>}
+      {filledNote !== null && <div className="session-row-filled">{filledNote}</div>}
+      {/* On the Activity list alone (`dated`), whose caption counts the workouts above these rows: a
+          sauna there would otherwise be a row the count seems to have missed. */}
+      {props.dated === true && !props.excluded && !countsAsWorkout(props.type) && (
+        <div className="session-row-uncounted">{t('activity.sessions.notAWorkout')}</div>
+      )}
+      {/* excludeReason can be null even when excluded is true (a person can exclude without
+          typing a reason), so this falls back to a bare "Excluded" rather than printing "Excluded:
+          " with nothing after the colon. */}
+      {props.excluded && (
+        <div className="session-row-excluded-reason">
+          {excludeReason !== null
+            ? t('activity.sessions.excluded', { reason: excludeReason })
+            : t('activity.sessions.excludedNoReason')}
+        </div>
+      )}
+    </div>
+  )
+  if (!opens) return <div className="session-row-plain">{row}</div>
   return (
     // The row's own way into WorkoutDetail (M8b): the whole row is the target, not a link buried
     // inside it, so this wraps the existing body unchanged rather than adding a link somewhere
     // within it.
-    <Link to={workoutPath(props.id)} className="session-row-link">
-      <div className={rowClassName}>
-        <div className="session-row-main">
-          {/* A glyph per category, never per type: the API declares 374 exercise types and a
-              real archive holds about a dozen, so an icon each would be drawings nobody sees. The
-              fallback is a real mark rather than nothing, so no row is the one that looks
-              unfinished - which is what an omitted cell did to the Records device column. */}
-          <span className="session-row-icon" data-category={category}>
-            <Icon name={CATEGORY_ICONS[category]} />
-          </span>
-          <span className="session-row-primary">
-            {/* Trailing space: this text node sits directly against session-row-type's own text
-                node with nothing between them in the accessibility tree, and without it a screen
-                reader concatenates the two into one word ("augustusCardiotraining"). */}
-            <span className="sr-only">{`${dateHeading} `}</span>
-            <span className="session-row-type">{typeText}</span>
-            {durationText !== null && <span className="session-row-duration">{durationText}</span>}
-          </span>
-          {stats.length > 0 && <span className="session-row-stats">{stats.join(SEPARATOR)}</span>}
-          {/* The row has linked to the workout page since M8b with nothing at rest to say so - a
-              hover background was the only hint, which a finger never sees. Decoration rather than
-              content: it repeats what the link already means, so it is hidden from a screen reader
-              instead of being read out as a separate thing. */}
-          <span className="session-row-go" aria-hidden="true"><Icon name="chevronRight" /></span>
-        </div>
-        {/* Omitted outright, not rendered empty: the fourth test pins a session with none of these
-            fields to one line, and an empty div here would still be a second line, just a blank one. */}
-        {detail.length > 0 && <div className="session-row-detail">{detail.join(SEPARATOR)}</div>}
-        {filledNote !== null && <div className="session-row-filled">{filledNote}</div>}
-        {/* On the Activity list alone (`dated`), whose caption counts the workouts above these rows: a
-            sauna there would otherwise be a row the count seems to have missed. */}
-        {props.dated === true && !props.excluded && !countsAsWorkout(props.type) && (
-          <div className="session-row-uncounted">{t('activity.sessions.notAWorkout')}</div>
-        )}
-        {/* excludeReason can be null even when excluded is true (a person can exclude without
-            typing a reason), so this falls back to a bare "Excluded" rather than printing "Excluded:
-            " with nothing after the colon. */}
-        {props.excluded && (
-          <div className="session-row-excluded-reason">
-            {excludeReason !== null
-              ? t('activity.sessions.excluded', { reason: excludeReason })
-              : t('activity.sessions.excludedNoReason')}
-          </div>
-        )}
-      </div>
-    </Link>
+    <Link to={workoutPath(props.id)} className="session-row-link">{row}</Link>
   )
 }
 

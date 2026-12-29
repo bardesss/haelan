@@ -3,12 +3,13 @@
 // happy-dom, since the panel closes on a document's Escape and pointerdown. One act() per event:
 // a pointerdown and its click batched into one act() would hide a panel that closed on the
 // pointerdown before its own button's click could land.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, onTestFinished, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import type { ComponentProps } from 'react'
 import { I18nProvider } from '../src/i18n/index.js'
+import { limitLinks } from '../src/router.js'
 import { PointPanel } from '../src/pages/period/PointPanel.js'
 
 let container: HTMLDivElement
@@ -51,6 +52,15 @@ describe('PointPanel', () => {
     expect(link?.textContent).toBe('View night')
     expect(link?.getAttribute('href')).toBe('/sleep/night/2026-08-03')
     expect(container.querySelector('.point-panel-actions button')?.textContent).toBe('Exclude or add a note')
+  })
+
+  it('offers no way to a page that cannot be opened, and no empty row of actions', () => {
+    limitLinks(() => false)
+    onTestFinished(() => { limitLinks(() => true) })
+    mount({ onAnnotate: null })
+    expect(container.querySelectorAll('.point-panel-row')).toHaveLength(2)
+    expect(container.querySelector('a')).toBeNull()
+    expect(container.querySelector('.point-panel-actions')).toBeNull()
   })
 
   it('words the annotate button in Dutch', () => {

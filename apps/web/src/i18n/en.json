@@ -1289,6 +1289,10 @@
             "unmark": "Do not count as strength training",
             "reason": "Marked as strength training",
             "reasonNot": "Marked as not strength training",
+            "question": "Was this strength training?",
+            "yes": "Yes",
+            "no": "No",
+            "takeBack": "Take back your answer about strength training",
             "failed": "That did not save. Try again."
           },
           "pending": "your watch’s figures arrive with the next sync",
@@ -1370,8 +1374,9 @@
       },
       "heatmap": {
         "label": "Steps per day",
-        "caption": "every day {{period}} · a square per day, a column per week · tap a day to open it",
-        "captionGood": "every day {{period}} · a square per day, a column per week · ✦ your busiest day · tap a day to open it"
+        "caption": "every day {{period}} · a square per day, a column per week",
+        "captionGood": "every day {{period}} · a square per day, a column per week · ✦ your busiest day",
+        "open": "tap a day to open it"
       },
       "more": "More about moving"
     }
@@ -3217,8 +3222,10 @@
         }
       },
       "vigorousDouble": "vigorous minutes count double",
-      "generalWorkouts_one": "{{count}} general workout is not counted. Was it strength training? Mark it on its own page, under About this workout.",
-      "generalWorkouts_other": "{{count}} general workouts are not counted. Was one strength training? Mark it on its own page, under About this workout.",
+      "generalWorkouts_one": "{{count}} general workout is not counted. Was it strength training? Answer on its own page, under About this workout.",
+      "generalWorkouts_other": "{{count}} general workouts are not counted. Was one strength training? Answer on its own page, under About this workout.",
+      "generalWorkoutLink_one": "View this workout",
+      "generalWorkoutLink_other": "View the latest one",
       "fitnessAge": "fitness age {{age}}",
       "capped": "at its limit of {{cap}} years",
       "years": "{{years}} years",

@@ -94,7 +94,7 @@ function inChunks<T>(ids: readonly string[], read: (chunk: string[]) => T[]): T[
 /**
  * By workout id, the session whose sets it takes: the first of its copies that has any. Whole, since
  * two apps that logged one workout would otherwise count every set twice. A workout without sets is
- * left out. Whether that copy itself is excluded says nothing: `excluded` of the workout decides.
+ * left out. The copies of one workout are all kept or all excluded, so a kept one takes no excluded sets.
  */
 function setOwnersOf(db: DbOrTx, workouts: readonly WorkoutSession[]): Map<string, string> {
   const copiesOf = (workout: WorkoutSession) => [workout.id, ...workout.alternateIds]

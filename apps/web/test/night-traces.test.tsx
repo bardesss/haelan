@@ -140,6 +140,22 @@ function mount(node: ReactNode): { client: QueryClient, html: () => string } {
   return { client, html: () => container?.innerHTML ?? '' }
 }
 
+/**
+ * Waits until exactly this many rows are left and each has drawn its chart.
+ *
+ * flush() alone is too early here. While a trace is being read its row is on the page, summary and
+ * all. The traces start on the session's answer, and theirs can reach react-query before it has told
+ * the page about them. flush() then finds nothing in flight and the same page twice, still with all
+ * three rows on it.
+ */
+async function rowsDrawn(count: number): Promise<void> {
+  await pumpUntil(
+    () => container!.querySelectorAll('.night-trace').length === count
+      && container!.querySelectorAll('.night-trace [role="img"]').length === count,
+    `${count} rows, each with its chart`,
+  )
+}
+
 describe('the overnight traces', () => {
   // Slept in New York (UTC-4): the 23:00Z reading reads 19:00, the night's own clock, not 01:00 in
   // the reader's zone.
@@ -159,6 +175,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} />)
       await flush(client, html)
+      await pumpUntil(() => requested.some((url) => url.includes('metric=heart_rate')), 'the heart rate to be asked for')
       const hr = requested.find((url) => url.includes('metric=heart_rate'))
       expect(hr).toContain(`startMs=${NIGHT.startMs}`)
       expect(hr).toContain(`endMs=${NIGHT.endMs}`)
@@ -187,19 +204,9 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} />)
       await flush(client, html)
-      // spo2 and hrv both pin to `watch`, find nothing, and need a second, unpinned request
-      // before either can render as absent (useSourceTrace's own fallback rule) - three concurrent
-      // traces mean up to three such second-stage requests in flight together, each
-      // resolving through react-query's own setTimeout(0)-scheduled notification
-      // (notifyManager's default scheduler). Windows' coarse timer granularity (this repo's own
-      // measured ~10-14ms per setTimeout, see the flush()/pumpUntil budget comments) can land that
-      // notification a poll or two after flush() already reads "nothing in flight", so a second
-      // wait on the actual condition - not flush()'s own "stopped changing" heuristic - is what
-      // this assertion needs to be reliable here.
-      await pumpUntil(
-        () => (container?.querySelectorAll('.night-trace').length ?? -1) <= 1,
-        'the metrics with nothing recorded to finish falling back and disappear',
-      )
+      // spo2 and hrv find nothing at `watch` and are asked for once more, from every source, before
+      // their rows go.
+      await rowsDrawn(1)
       expect(container?.querySelectorAll('.night-trace')).toHaveLength(1)
     } finally { restore() }
   })
@@ -221,10 +228,8 @@ describe('the overnight traces', () => {
       // is what actually pins the wording.
       const expected = 'watch recorded no heart rate for this night, so this is every other device '
         + 'instead; this 1 point is the reading'
-      // All three metrics need the second, unpinned request here, which is exactly the shape the
-      // previous test's own comment on Windows timer granularity describes - flush() can settle a
-      // poll early on the cached "nothing in flight" state while the component's own re-render is
-      // still queued behind it.
+      // All three metrics need the second, unpinned request here, so flush() can be too early (see
+      // rowsDrawn above).
       //
       // The wait is for the line to EXIST, not for it to already say the sentence: waiting on the
       // sentence and then asserting the same sentence is a condition that can only ever time out,
@@ -252,6 +257,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} />)
       await flush(client, html)
+      await rowsDrawn(NIGHT_TRACE_METRICS.length)
       expect(container?.querySelectorAll('.night-trace')).toHaveLength(NIGHT_TRACE_METRICS.length)
     } finally { restore() }
   })
@@ -263,7 +269,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} />)
       await flush(client, html)
-      await pumpUntil(() => container?.querySelector('.night-trace-summary') !== null, 'the summary to render')
+      await rowsDrawn(1)
       // 03:00Z read at the night's +02:00 is 05:00.
       expect(container!.querySelector('.night-trace-summary')?.textContent).toBe('lowest 56\u00a0bpm at 05:00')
     } finally { restore() }
@@ -275,7 +281,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} heartRateDip={'13 %'} />)
       await flush(client, html)
-      await pumpUntil(() => container?.querySelector('.night-trace-summary') !== null, 'the summary to render')
+      await rowsDrawn(1)
       expect([...container!.querySelectorAll('.night-trace-summary')].map((p) => p.textContent))
         .toEqual(['lowest 56 bpm at 05:00', '13 % below your resting heart rate'])
     } finally { restore() }
@@ -288,7 +294,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} heartRateDip={'13 %'} />)
       await flush(client, html)
-      await pumpUntil(() => container!.querySelectorAll('.night-trace [role="img"]').length === 3, 'all three rows to draw')
+      await rowsDrawn(3)
       const rows = [...container!.querySelectorAll('.night-trace')]
       expect(rows.map((row) => row.querySelectorAll('.night-trace-summary').length)).toEqual([2, 1, 1])
     } finally { restore() }
@@ -299,7 +305,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} heartRateDip={null} />)
       await flush(client, html)
-      await pumpUntil(() => container?.querySelector('.night-trace-summary') !== null, 'the summary to render')
+      await rowsDrawn(1)
       expect(container!.querySelectorAll('.night-trace-summary')).toHaveLength(1)
     } finally { restore() }
   })
@@ -309,7 +315,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} />)
       await flush(client, html)
-      await pumpUntil(() => container?.querySelector('.night-trace-summary') !== null, 'the summary to render')
+      await rowsDrawn(1)
       expect(container!.querySelector('.night-trace-summary')?.textContent).toBe('highest 62\u00a0ms at 01:30')
     } finally { restore() }
   })
@@ -323,7 +329,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} />)
       await flush(client, html)
-      await pumpUntil(() => container!.querySelectorAll('.night-trace [role="img"]').length === 3, 'all three rows to draw')
+      await rowsDrawn(3)
       expect([...container!.querySelectorAll('.night-trace .label')].map((label) => label.textContent))
         .toEqual(['Heart rate', 'HRV', 'Blood oxygen'])
       expect(container!.querySelector('.night-traces > .dash-caption')?.textContent)
@@ -337,7 +343,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} />)
       await flush(client, html)
-      await pumpUntil(() => container?.querySelector('.night-trace [role="img"]') !== null, 'the heart rate row to draw')
+      await rowsDrawn(1)
       const describedBy = container!.querySelector('.night-trace [role="img"]')!.getAttribute('aria-describedby')
       expect(describedBy).not.toBeNull()
       expect(document.getElementById(describedBy!)?.textContent).toBe('Heart ratelowest 56\u00a0bpm at 05:00')
@@ -374,7 +380,7 @@ describe('the overnight traces', () => {
       thin.heart_rate = { ...thin.heart_rate!, meanFigure: { ...thin.heart_rate!.meanFigure, baseline: { center: 60, low: 56, high: 64, thin: true } } }
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={thin} />)
       await flush(client, html)
-      await pumpUntil(() => container?.querySelector('.night-trace [role="img"]') !== null, 'the heart rate row to draw')
+      await rowsDrawn(1)
       expect(container!.querySelector('.night-traces > .dash-caption')).toBeNull()
     } finally { restore() }
   })
@@ -385,7 +391,7 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource={null} traces={traces()} />)
       await flush(client, html)
-      await pumpUntil(() => container?.querySelector('.night-trace [role="img"]') !== null, 'the HRV row to draw')
+      await rowsDrawn(1)
       expect(container!.querySelector('.night-trace [role="img"]')?.getAttribute('aria-label')).toBe('HRV through the night')
       expect(container!.querySelector('.night-trace .label')?.textContent).toBe('HRV')
     } finally { restore() }
@@ -396,7 +402,8 @@ describe('the overnight traces', () => {
     try {
       const { client, html } = mount(<NightTraces night={NIGHT} chosenSource="phone" />)
       await flush(client, html)
-      expect(container?.querySelectorAll('.night-trace')).toHaveLength(0)
+      // Every row is there while it is read, so none are left only once all three came back empty.
+      await pumpUntil(() => container?.querySelector('.night-trace') === null, 'the rows with nothing recorded to go')
       // Nothing recorded draws nothing, the caption included.
       expect(container?.querySelector('.night-traces')).toBeNull()
       expect(requested.some((url) => url.includes('metric=heart_rate') && !url.includes('source='))).toBe(false)

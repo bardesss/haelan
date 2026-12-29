@@ -305,8 +305,9 @@ export function Sparkline({
   // One id per entry of `values`, for a strip whose points are not days: the workout hero's, where
   // two sessions can share a date. A click then hands `onPointClick` the point's id rather than its
   // date, and `opensDay.current` names the point shown by its id, so a same-day sibling stays
-  // openable. The labels stay dates, for the tooltip and the table. Undefined keeps dates.
-  pointIds?: readonly string[]
+  // openable. The labels stay dates, for the tooltip and the table. Undefined keeps dates; one
+  // undefined entry is a point that opens nothing.
+  pointIds?: readonly (string | undefined)[]
   // Runs of points to shade behind the strip, each from its first index to its last (both inclusive,
   // into `values`): Recovery's HRV stretch, or on 3 months and Year the weeks a run touches. In the
   // accent wash, under the band steps and the readings so the dots stay on top. Silent, and only
@@ -634,9 +635,11 @@ export function Sparkline({
   // is the only place the tapped day is ever written down outside the tooltip.
   const describe = useCallback((event: ECElementEvent) => {
     const point = pointOf(event)
+    // A dot without a page to open.
+    if (pointIds !== undefined && point === undefined && event.componentType === 'series') return null
     const date = dayPointDate(labels, marks, event)
     return point === undefined || point === current || date === undefined ? undefined : words[labels.indexOf(date)]
-  }, [pointOf, labels, words, marks, current])
+  }, [pointOf, pointIds, labels, words, marks, current])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
   // above bottoms out in `onPointClick?.(...)`, so handing useChart a pair it can never act on

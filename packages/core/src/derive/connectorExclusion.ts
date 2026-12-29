@@ -6,7 +6,7 @@ import type { Priority } from './priority.ts'
  * The copies of connected apps that are excluded because another copy of the same workout is: the
  * session id of each, to the id of the excluded copy it follows, the best ranked one if there are more.
  *
- * A kept copy outranks an excluded one, so without this an app that sends its history would bring
+ * A kept copy stands when another is excluded, so without this an app that sends its history would bring
  * back every workout the person threw out. Only for connected apps: a copy from any other source
  * still stands when one copy is excluded.
  *

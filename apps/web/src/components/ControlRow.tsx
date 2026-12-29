@@ -5,6 +5,8 @@ import { Icon } from './icons.js'
 import { ExportInBrowser } from './InBrowser.js'
 import { PeriodSheet } from './PeriodSheet.js'
 import { RANGE_KEYS } from '../controls/range.js'
+import type { RangeKey } from '../controls/range.js'
+import { canOpen, useRoute, withQuery } from '../router.js'
 import type { PageControlsState } from '../controls/usePageControls.js'
 import { useSourceNames } from '../data/useSourceNames.js'
 import { useSyncStatus } from '../data/useSyncStatus.js'
@@ -51,6 +53,7 @@ export function ControlRow({
   const { t, i18n } = useTranslation()
   const { nameOf } = useSourceNames()
   const isPhone = useIsPhone()
+  const route = useRoute()
   const [sheetOpen, setSheetOpen] = useState(false)
   // Still read here after M10 moved the sync button out, and deliberately so. The button was an
   // instance-wide action that had no business on a page; the notice below is the opposite - it
@@ -61,6 +64,9 @@ export function ControlRow({
   // The period today falls in is the last one there is anything to show for, as on the dashboard,
   // whose arrow stops at today. The button and its key stop together.
   const isLatest = controls.to >= controls.today
+
+  // The demo has not recorded every period: a range it lacks at this date is off, with its key.
+  const rangeOpens = (range: RangeKey) => range === controls.tab || canOpen(withQuery(route, { range, on: controls.anchor }))
 
   // The period keys belong to this row, because this row holds the controls they drive: a page
   // with no control row (Records, Settings) has no period to step, and gets none of these keys.
@@ -76,7 +82,7 @@ export function ControlRow({
     if (event.key === 't' || event.key === 'T') { controls.setAnchor(controls.today); return }
     const index = Number(event.key) - 1
     const range = Number.isInteger(index) ? RANGE_KEYS[index] : undefined
-    if (range !== undefined) controls.setTab(range)
+    if (range !== undefined && rangeOpens(range)) controls.setTab(range)
   })
 
   // Shown exactly as handed over. controls.source has already been resolved against this same
@@ -141,7 +147,7 @@ export function ControlRow({
           <button type="button" className="icon-button" aria-label={t('controlRow.nextPeriod')} disabled={isLatest}
             onClick={() => controls.step(1)}><Icon name="chevronRight" /></button>
         </div>
-        <PeriodSheet controls={controls} sources={sources} exportPath={exportPath} label={period} yearCompare={yearCompare}
+        <PeriodSheet controls={controls} rangeOpens={rangeOpens} sources={sources} exportPath={exportPath} label={period} yearCompare={yearCompare}
           open={sheetOpen} onClose={() => setSheetOpen(false)} />
       </div>
     )
@@ -155,7 +161,7 @@ export function ControlRow({
             aria-keyshortcuts: the "?" overview is the complete list, but a key is learned fastest
             from the thing it presses. */}
         {RANGE_KEYS.map((key, index) => (
-          <button key={key} type="button" className="segment" aria-pressed={key === controls.tab}
+          <button key={key} type="button" className="segment" aria-pressed={key === controls.tab} disabled={!rangeOpens(key)}
             title={t('shortcuts.withKey', { label: t(`controlRow.ranges.${key}`), key: index + 1 })}
             aria-keyshortcuts={String(index + 1)}
             onClick={() => controls.setTab(key)}>

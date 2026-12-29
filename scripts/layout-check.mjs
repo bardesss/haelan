@@ -35,6 +35,10 @@ const RAW_ROUTES = JSON.parse(await readFile(resolve('scripts/layout-check-route
 // band below the breakpoint is swept. Demo-specific, so it stays here rather than in the shared
 // module: the boot harness has no rail and no control row to sweep.
 const BAND_ROUTE = '/activity'
+// Long enough for a "Show all", with workouts the demo has a page of and ones it has not.
+const WORKOUTS_ROUTE = '/activity?range=3months'
+// What the list shows before it (ExpandableList.tsx).
+const LIST_VISIBLE = 7
 // The Records page's category cards take the row between 900 and 1200px and pair above it
 // (PATTERNS.md, "Per sport"): two layouts no width above reaches, so each is measured once here.
 const RECORDS_ROUTE = '/records'
@@ -120,6 +124,8 @@ let settingRowsOpened = 0
 let sourceRowsOpened = 0
 let sourceListsOpened = 0
 let joinFormsOpened = 0
+// The workouts on Activity, all shown, on a phone and a wide window in each language.
+let workoutListsSeen = 0
 // The corrections list, measured with rows once per language.
 let correctionsListsSeen = 0
 // Every table on every route, opened and measured at each of TABLE_WIDTHS, both languages together.
@@ -766,6 +772,45 @@ try {
     check(scrollWidth <= clientWidth, `${BAND_ROUTE} is ${scrollWidth}px wide in a ${clientWidth}px viewport`)
   }
 
+  // The workouts on Activity, all of them shown: in columns on a wide window, where none may be split over
+  // two, and one under the other on a phone. Every row is as wide as its list, or its figures and its
+  // arrow end somewhere else than the others', and nothing in it stands out of it.
+  for (const [locale, viewport] of LOCALES.flatMap((name) => [[name, PHONE], [name, WIDE]])) {
+    const context = await browser.newContext({ viewport, locale })
+    try {
+      const listPage = await context.newPage()
+      const where = `the workouts on ${WORKOUTS_ROUTE} in ${locale} at ${viewport.width}px`
+      await listPage.goto(routeUrl(WORKOUTS_ROUTE), { waitUntil: 'networkidle' })
+      const card = listPage.locator('.card:has(.session-row)')
+      await card.locator('.period-list-toggle').click()
+      await listPage.waitForTimeout(SETTLE_MS)
+      const rows = await card.locator('.session-row').evaluateAll((nodes) => nodes.map((node) => ({
+        text: (node.textContent ?? '').trim().slice(0, 40),
+        pieces: node.getClientRects().length,
+        width: Math.round(node.getBoundingClientRect().width),
+        // A month's heading is as wide as the column it stands in.
+        place: Math.round(node.closest('.period-list-group').querySelector('.period-list-heading').getBoundingClientRect().width),
+        left: Math.round(node.getBoundingClientRect().left),
+        whole: getComputedStyle(node).breakInside === 'avoid',
+        figures: node.querySelector('.session-row-stats') !== null,
+        spills: node.scrollWidth > node.clientWidth + 1,
+        arrow: Math.round(node.getBoundingClientRect().right - node.querySelector('.session-row-go').getBoundingClientRect().right),
+      })))
+      check(rows.length > LIST_VISIBLE, `${where}: ${rows.length} rows, too few to tell`)
+      // Whether a column happens to end inside a row is up to the workouts, so the rule is read as well.
+      if (viewport === WIDE) check(new Set(rows.map((row) => row.left)).size > 1, `${where}: one column, so no row could be split`)
+      check(rows.some((row) => !row.figures), `${where}: no row without figures, whose arrow is the one that can shift`)
+      const named = (kind, wrong) => check(wrong.length === 0, `${where}: ${wrong.length} of ${rows.length} ${kind}: ${wrong.slice(0, 3).map((row) => `"${row.text}"`).join(', ')}`)
+      named('split over two columns, or free to be', rows.filter((row) => row.pieces !== 1 || !row.whole))
+      named('not as wide as the list', rows.filter((row) => row.pieces === 1 && row.width !== row.place))
+      named('wider than their place', rows.filter((row) => row.spills))
+      named('with an arrow before the end of the row', rows.filter((row) => row.pieces === 1 && row.arrow !== 0))
+      workoutListsSeen += 1
+    } finally {
+      await context.close()
+    }
+  }
+
   // The Records page above the band: no sideways scroll, no record wider than its card, and above
   // 1200px the half-width sports really do pair, or this would be measuring the stacked layout twice
   // and calling it the paired one.
@@ -876,15 +921,21 @@ try {
       if (!shown) continue
       const { page: wide, rows, sameLine } = await dayPage.evaluate(() => {
         const card = document.querySelector('.worth-noting').closest('.card')
-        const rows = [...card.querySelectorAll('a')].map((row) => ({
-          text: row.textContent, height: row.getBoundingClientRect().height,
-          fits: row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= card.getBoundingClientRect().right,
-        }))
+        // Each item by its own row, which is a link or, for a page the demo has not recorded, only words.
+        const rows = [...card.querySelectorAll('.worth-noting > li')].map((item) => {
+          const row = item.firstElementChild
+          if (row === null) return { text: '', height: 0, fits: false }
+          return {
+            text: row.textContent.trim(), height: row.getBoundingClientRect().height,
+            fits: row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= card.getBoundingClientRect().right,
+          }
+        })
         const label = card.querySelector('.label').getBoundingClientRect()
-        return { page: document.documentElement.scrollWidth, rows, sameLine: card.querySelector('a').getBoundingClientRect().top < label.bottom }
+        return { page: document.documentElement.scrollWidth, rows, sameLine: card.querySelector('.worth-noting > li').getBoundingClientRect().top < label.bottom }
       })
       check(wide <= width, `${where} makes the page ${wide}px wide`)
       check(rows.length === (all ? ALL_WORTH_NOTING.length : notingDay.items), `${where} has ${rows.length} items`)
+      check(rows.every((row) => row.text !== ''), `${where} has an item without words`)
       for (const row of rows) check(row.fits, `${where}: "${row.text}" does not fit its place`)
       if (width <= PHONE.width) for (const row of rows) check(row.height >= TOUCH_MIN, `${where}: "${row.text}" is ${row.height}px high, below ${TOUCH_MIN}px`)
       if (width > PHONE.width) check(sameLine, `${where}: the items are not beside their label`)
@@ -1610,6 +1661,7 @@ console.log(
     + `and ${settingRowsOpened} settings rows and ${sourceRowsOpened} source rows opened in ${LOCALES.length} languages, `
     + `and the logbook with its window opened in ${logbooksSeen} languages, `
     + `and what is worth noting on ${notingDay.day}, as captured and with all four items, in ${LOCALES.length} languages from ${NARROW_PHONE}px up, `
+    + `and the workouts on ${WORKOUTS_ROUTE}, all shown, ${workoutListsSeen} times (${PHONE.width} and ${WIDE.width}px, ${LOCALES.length} languages), `
     + `and the corrections list with rows in it on a phone in ${correctionsListsSeen} languages, `
     + `and ${tablesSeen} tables measured on the same routes at ${TABLE_WIDTHS.join(', ')}px, their numbers shown, with nothing to scroll sideways.`,
 )

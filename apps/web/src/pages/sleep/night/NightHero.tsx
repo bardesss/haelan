@@ -4,6 +4,8 @@ import { Card } from '../../../components/Card.js'
 import { BasisContext } from '../../../components/basis.js'
 import { verdictTone } from '../../../components/FigureRow.js'
 import { Sparkline } from '../../../charts/Sparkline.js'
+import { canOpen } from '../../../router.js'
+import { nightPath } from '../NightRow.js'
 import { useOpensDay } from '../../dashboard/cardShared.js'
 import type { PageFigure } from '../../../data/useNightPage.js'
 import { formatFigureValue, stripOf, verdictLine } from '../../detail/figureText.js'
@@ -14,7 +16,8 @@ import { formatFigureValue, stripOf, verdictLine } from '../../detail/figureText
  * same lead the dashboard's night card draws. The verdict is the server's (verdictLine only words
  * it); a thin usual says so rather than claiming one. Like the dashboard's strip, the band's edges
  * are labelled and a dot opens its own night (useOpensDay, worded for a night), and each dot takes the tone of its
- * night's verdict (the server's judged, as the words beside it do).
+ * night's verdict (the server's judged, as the words beside it do). A night whose page cannot be
+ * opened (canOpen) keeps its dot, which then opens nothing.
  *
  * Nothing at all when the night has no time asleep, so the grid closes up rather than holding a
  * card that says nothing. The strip, its arrays and its formatter are memoised on the figure: a
@@ -32,7 +35,9 @@ export function NightHero({ asleep, localDate, onOpenNight }: {
   const verdictId = useId()
   const captionId = useId()
   const strip = useMemo(() => stripOf(asleep), [asleep])
-  const opens = useOpensDay(localDate, onOpenNight, 'night')
+  const pointIds = useMemo(() => strip?.labels.map((night) => (canOpen(nightPath(night)) ? night : undefined)), [strip])
+  const opensAny = pointIds?.some((night) => night !== undefined && night !== localDate) === true
+  const opens = useOpensDay(localDate, opensAny ? onOpenNight : undefined, 'night')
   const formatValue = useMemo(
     () => (value: number | null, absent: string) => (value === null ? absent : formatFigureValue(asleep, value, language, t)),
     [asleep, language, t],
@@ -65,7 +70,7 @@ export function NightHero({ asleep, localDate, onOpenNight }: {
             <BasisContext.Provider value={verdict !== null ? verdictId : captionId}>
               <Sparkline values={strip.values} labels={strip.labels} label={label} unit={label} metric={asleep.metric}
                 formatValue={formatValue} baseline={band} bands={strip.bands} bandLabels={bandLabels}
-                pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} height={64} dots tableToggle={false} {...opens} />
+                pointStandings={strip.pointStandings} pointJudged={strip.pointJudged} height={64} dots tableToggle={false} pointIds={pointIds} {...opens} />
             </BasisContext.Provider>
             <p id={captionId} className="dash-caption">{t('sleep.night.hero.strip')}</p>
           </div>

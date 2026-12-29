@@ -47,6 +47,8 @@ export interface BodyAgeRead extends BodyAgeHistory {
    * marked as strength or as not and that no sets count: any may be a gym session the strength factor cannot see.
    */
   generalWorkouts: number
+  /** The newest of `generalWorkouts`, so that a page can lead to it. Left out when there is none. */
+  generalWorkoutId?: string
 }
 
 const FIXED_METRICS = ['resting_heart_rate', 'daily_hrv', 'sleep_bedtime_minutes', 'active_minutes_light', 'active_minutes_moderate', 'active_minutes_vigorous']
@@ -67,7 +69,7 @@ const BODY_AGE_METHOD: BodyAgeMethod = {
  * exactly what production reads. A person with no daily rows at all gets `from` = `today` and
  * empty series, which scores to an empty history rather than an error.
  */
-export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: string }): { input: BodyAgeInput, from: string, generalWorkoutDates: string[] } {
+export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: string }): { input: BodyAgeInput, from: string, generalWorkouts: { id: string, localDate: string }[] } {
   const person = db.select().from(people).where(eq(people.id, personId)).get()
   const earliest = db.select({ first: min(daily.localDate) }).from(daily)
     .where(and(eq(daily.personId, personId), inArray(daily.metric, [...VO2_METRICS, ...FIXED_METRICS])))
@@ -110,11 +112,12 @@ export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: s
   const bySets = strengthBySets(db, kept)
   const isStrength = (s: WorkoutSession) => answerOf(s) ?? (categoryOf(s) === 'strength' || bySets.has(s.id))
   const strengthSessionDates = kept.filter(isStrength).map((s) => s.localDate)
-  const generalWorkoutDates = kept.filter((s) => !isStrength(s) && answerOf(s) === undefined && isGeneralWorkout(exerciseTypeOf(s))).map((s) => s.localDate)
+  const generalWorkouts = kept.filter((s) => !isStrength(s) && answerOf(s) === undefined && isGeneralWorkout(exerciseTypeOf(s)))
+    .sort((a, b) => b.startMs - a.startMs).map(({ id, localDate }) => ({ id, localDate }))
 
   return {
     from,
-    generalWorkoutDates,
+    generalWorkouts,
     input: {
       birthDate: person?.birthDate ?? null,
       sex: person?.sex ?? null,
@@ -132,8 +135,9 @@ export function readBodyAge(db: DbOrTx, personId: string, input: { today: string
   const read = readBodyAgeInput(db, personId, input)
   const history = bodyAgeHistory(read.input, input.today)
   const window = history.current?.enough ? history.current.window : null
-  const generalWorkouts = window === null ? 0 : read.generalWorkoutDates.filter((d) => d >= window.from && d <= window.to).length
-  return { ...history, method: BODY_AGE_METHOD, generalWorkouts }
+  const asked = window === null ? [] : read.generalWorkouts.filter((w) => w.localDate >= window.from && w.localDate <= window.to)
+  const newest = asked[0]
+  return { ...history, method: BODY_AGE_METHOD, generalWorkouts: asked.length, ...(newest === undefined ? {} : { generalWorkoutId: newest.id }) }
 }
 
 /** By session id, whether this person said it was strength training, whatever its type and sets say. */

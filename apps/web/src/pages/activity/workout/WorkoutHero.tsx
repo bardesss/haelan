@@ -127,7 +127,9 @@ export function WorkoutHero({ page, onOpenWorkout }: {
   // ids, Sparkline's pointIds): two sessions of a type can share a day, and by date only one of
   // them could be reached. The one already open is this session, not this day (useOpensDay's
   // `current`), so a same-day sibling still opens.
-  const opens = useOpensDay(page.sessionId, onOpenWorkout, words.context ?? 'workout')
+  // Nothing to offer where no other dot has a workout to open (canOpen).
+  const opensAny = strip?.ids.some((id) => id !== undefined && id !== page.sessionId) === true
+  const opens = useOpensDay(page.sessionId, opensAny ? onOpenWorkout : undefined, words.context ?? 'workout')
   // A filled rate's own dot, among rates the watch took over moving time, carries the same words
   // as the line under the verdict: the strip's annotation for this session's own point, found by
   // its id rather than its date, since a same-type sibling on the same day is a dot of its own and

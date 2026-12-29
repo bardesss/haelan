@@ -169,6 +169,31 @@ describe('the flush helpers', () => {
     await expect(flush(queryClient, () => '<span>landed</span>', 400)).resolves.toBeUndefined()
   })
 
+  // The cache has an answer before the page is told of it (#894). Here every answer starts the next
+  // request, and each is there at once, so nothing is ever in flight between two pumps while the
+  // page goes on saying the same thing.
+  it.each([0, 1, 4, 15])('waits until the page is told of every answer, the first %i ms late', async (late) => {
+    function Chain() {
+      const [step, setStep] = useState(1)
+      const read = useQuery({
+        queryKey: ['step', step],
+        queryFn: async () => {
+          if (step === 1 && late > 0) await new Promise((resolve) => setTimeout(resolve, late))
+          return step
+        },
+      })
+      useEffect(() => { if (read.data !== undefined && read.data < 5) setStep(read.data + 1) }, [read.data])
+      return <span>{read.data === 5 ? 'arrived' : 'Loading'}</span>
+    }
+    const queryClient = new QueryClient()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() => { root!.render(<QueryClientProvider client={queryClient}><Chain /></QueryClientProvider>) })
+    await flush(queryClient, () => container!.innerHTML)
+    expect(container.textContent).toBe('arrived')
+  })
+
   // A page still producing results is slow, not stuck, and the budget has to tell them apart or a
   // busy machine fails passing tests. The HTML changes on every tick so flush can never call this
   // settled, which leaves the budget as the only thing that can end it: a fixed one would end it

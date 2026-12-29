@@ -1,12 +1,14 @@
 import { groupSources, homeKeyOf } from '@haelan/core/source-groups'
 import { shownByDefault } from '@haelan/core/status-panel'
+import { countsAsWorkout } from '@haelan/core/exercise-category'
 import { parseDayMetricTarget, parseSampleTarget, parseSessionTarget, sampleTarget, sessionTarget } from '@haelan/core/target-key'
 import { ApiError } from '../api/apiError.js'
 import type { OverriddenSession } from '../data/useAnnotations.js'
 import type { Night } from '../data/useNights.js'
 import type { NamedSourceWithActivity, SourceGroupWithActivity } from '../data/useSourceNames.js'
 import type { PriorityBody } from '../data/useSourcePriority.js'
-import type { BodyFigure, LinePoint, NutritionDayData, NutritionPeriodData, PeriodFigure, PeriodHigh, WeightPeriodData } from '../data/periodTypes.js'
+import type { ActivityPeriodData, BodyFigure, FigureDirection, Judged, LinePoint, NutritionDayData, NutritionPeriodData, PeriodFigure, PeriodHigh, PeriodUsual, WeightPeriodData, WorkoutListRow } from '../data/periodTypes.js'
+import type { GlanceStanding } from '../data/useGlance.js'
 import { DEMO_CLOCK_MS, amsterdamOffsetSeconds } from './instant.js'
 
 // Mirrors OverrideAction in apps/web/src/data/useAnnotations.ts, mirrored there by value for the
@@ -158,6 +160,7 @@ const SESSION_ITEM = /^\/api\/v1\/p\/[^/]+\/sessions\/([^/]+)$/
 // day-metric exclusion is left out of both on purpose, as composeGlance leaves it out of the
 // glance's figures, so the calendar's dots and the day they open still agree.
 const GLANCE = /^\/api\/v1\/p\/[^/]+\/glance$/
+const ACTIVITY_PERIOD = /^\/api\/v1\/p\/[^/]+\/activity\/period$/
 const QUICK_LOG = /^\/api\/v1\/p\/[^/]+\/quick-log$/
 const QUICK_LOG_PRESETS = /^\/api\/v1\/p\/[^/]+\/quick-log\/presets$/
 const MOODS_LIST = /^\/api\/v1\/p\/[^/]+\/moods$/
@@ -194,6 +197,7 @@ export function applyOverlay(url: string, body: unknown, overlay: Overlay): unkn
   const sessionItem = path.match(SESSION_ITEM)
   if (sessionItem) return composeSessionDetail(sessionItem[1]!, body, overlay)
   if (GLANCE.test(path)) return composeGlance(body, overlay)
+  if (ACTIVITY_PERIOD.test(path)) return composeActivityPeriod(body as ActivityPeriodData, overlay)
   if (MOODS_LIST.test(path)) return composeMoods(params, body, overlay)
   if (QUICK_LOG_PRESETS.test(path)) return overlay.presets === null ? body : { kinds: overlay.presets }
   return body
@@ -923,10 +927,68 @@ function composeGlance(body: unknown, overlay: Overlay): unknown {
   return { ...glance, day: { ...glance.day, workouts: markSessionRows(workouts, overlay) } }
 }
 
+/** A changed value against its recorded usual, by core's standingOf and judge. One the server left unjudged, as in a running period, stays so. */
+function rejudged(value: number, usual: PeriodUsual | null, was: GlanceStanding | null, direction: FigureDirection): { standing: GlanceStanding | null, judged: Judged } {
+  if (was === null || usual === null) return { standing: null, judged: null }
+  const standing = value < usual.low ? 'below' : value > usual.high ? 'above' : 'within'
+  if (standing === 'within' || direction === 'neutral') return { standing, judged: null }
+  return { standing, judged: (standing === 'above') === (direction === 'up') ? 'better' : 'worse' }
+}
+
+/**
+ * Activity's own list, which has `excluded` on each workout and no reason. As on the server an excluded
+ * workout stays in the list and leaves what is added up from it: the count, its month's, its type's and
+ * the workout time, all worked out again from the rows that are left. Every other figure stays as recorded.
+ */
+function composeActivityPeriod(data: ActivityPeriodData, overlay: Overlay): ActivityPeriodData {
+  if (!hasSessionOverride(overlay)) return data
+  const now = new Set(data.workouts.filter((row) => !row.excluded && sessionOverrideFor(overlay, row.id)?.action === 'exclude'))
+  if (now.size === 0) return data
+  const out = [...now].filter((row) => countsAsWorkout(row.type))
+  const left = data.workouts.filter((row) => !row.excluded && !now.has(row) && countsAsWorkout(row.type))
+  const secondsOf = (rows: WorkoutListRow[]) => rows.reduce((sum, row) => sum + (row.durationSeconds ?? 0), 0)
+  return {
+    ...data,
+    workouts: data.workouts.map((row) => (now.has(row) ? { ...row, excluded: true } : row)),
+    workoutCount: data.workoutCount - out.length,
+    workoutMonths: data.workoutMonths.flatMap((month) => {
+      const own = out.filter((row) => row.localDate.startsWith(month.month))
+      return own.length === month.count ? [] : [{ ...month, count: month.count - own.length, seconds: month.seconds - secondsOf(own) }]
+    }),
+    types: data.types.flatMap((type) => {
+      const own = out.filter((row) => row.type === type.type)
+      if (own.length === 0) return [type]
+      const count = type.count - own.length
+      if (count === 0) return []
+      // An estimate from the phone's samples is on the row and never in the sum.
+      const distances = left.flatMap((row) => (row.type !== type.type || row.filled === true || row.distanceMeters === null ? [] : [row.distanceMeters]))
+      return [{
+        ...type, count, seconds: type.seconds - secondsOf(own), ...rejudged(count, type.usualCount, type.standing, 'up'),
+        distanceMeters: distances.length === 0 ? null : distances.reduce((sum, distance) => sum + distance, 0),
+      }]
+    }).sort((a, b) => b.count - a.count),
+    more: out.length === 0 ? data.more : data.more.flatMap((figure) => (figure.metric === 'workout_minutes' ? workoutTimeOf(figure, left, data.period.today) : [figure])),
+  }
+}
+
+/** The workout time over `rows`, none without a day: a figure counts to yesterday, and its average is over the days with a workout. */
+function workoutTimeOf(figure: PeriodFigure, rows: WorkoutListRow[], today: string): PeriodFigure[] {
+  const timed = rows.filter((row) => row.localDate < today)
+  const days = new Set(timed.map((row) => row.localDate)).size
+  if (days === 0) return []
+  const total = timed.reduce((sum, row) => sum + Math.round((row.endMs - row.startMs) / 60_000), 0)
+  const value = Math.round(total / days)
+  const ofTotal = rejudged(total, figure.usualTotal, figure.totalStanding, figure.direction)
+  return [{
+    ...figure, total, days, value, ...rejudged(value, figure.usual, figure.standing, figure.direction),
+    totalStanding: ofTotal.standing, totalJudged: ofTotal.judged,
+  }]
+}
+
 // ---- quick logging ------------------------------------------------------------------------------
 
 /** The demo person's local date at `ms`: the seed's zone, Europe/Amsterdam, as instant.ts has it. */
-function demoLocalDate(ms: number): string {
+export function demoLocalDate(ms: number): string {
   return localDateOf(ms, amsterdamOffsetSeconds(ms) / 60)
 }
 

@@ -188,8 +188,8 @@ export class OverrideStore {
 
   /**
    * Every local day a write to this target re-derives, sorted and without repeats: the target's own
-   * day, the nights either side of a sleep session, the days a workout was merged with by hand, and the workout days a heart rate reading
-   * feeds. Empty when nothing names a day yet. The same list `#markAffected` marks, for the reason
+   * day, the nights either side of a sleep session, the days tied to a workout by a merge by hand or by a
+   * copy across midnight, and the workout days a heart rate reading feeds. Empty when nothing names a day yet. The same list `#markAffected` marks, for the reason
    * `affectedLocalDate` gives.
    */
   affectedLocalDates(input: { personId: string, scope: OverrideScope, targetKey: string }): string[] {

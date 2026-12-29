@@ -1,9 +1,11 @@
 import { useTranslation } from '../../i18n/index.js'
 import type { Translate } from '../../format.js'
 import { formatNumber, formatSignedNumber } from '../../format.js'
+import { Link } from '../../router.js'
 import { Card } from '../../components/Card.js'
 import { verdictTone } from '../../components/FigureRow.js'
 import { emphasise } from '../detail/periodText.js'
+import { WORKOUT_ABOUT_ID } from '../activity/workout/WorkoutAbout.js'
 import { EmphasisedText } from '../period/EmphasisedText.js'
 import type { BodyAgeAvailable, BodyAgeFactor, BodyAgeFactorKey, BodyAgeMethod } from '../../data/useBodyAge.js'
 
@@ -71,8 +73,10 @@ function compareLine(factor: BodyAgeFactor, current: BodyAgeAvailable, method: B
   return parts.join(SEPARATOR)
 }
 
-function FactorRow({ factor, current, method, generalWorkouts }: {
+function FactorRow({ factor, current, method, generalWorkouts, generalWorkoutId }: {
   factor: BodyAgeFactor, current: BodyAgeAvailable, method: BodyAgeMethod, generalWorkouts: number
+  /** The newest of them, where the question is answered. */
+  generalWorkoutId: string | undefined
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.language
@@ -112,7 +116,12 @@ function FactorRow({ factor, current, method, generalWorkouts }: {
         </span>
         <span className="body-age-factor-note">{compareLine(factor, current, method, language, t)}</span>
         {key === 'strength' && generalWorkouts > 0 && (
-          <span className="body-age-factor-note">{t('bodyAge.factors.generalWorkouts', { count: generalWorkouts })}</span>
+          <span className="body-age-factor-note">
+            {t('bodyAge.factors.generalWorkouts', { count: generalWorkouts })}
+            {generalWorkoutId !== undefined && (
+              <>{' '}<Link to={`/activity/${encodeURIComponent(generalWorkoutId)}#${WORKOUT_ABOUT_ID}`} className="card-link">{t('bodyAge.factors.generalWorkoutLink', { count: generalWorkouts })}</Link></>
+            )}
+          </span>
         )}
       </div>
       <DivergingBar value={factor.years} cap={cap} tone={tone} />
@@ -127,13 +136,15 @@ function FactorRow({ factor, current, method, generalWorkouts }: {
  * cap, and the years in their tone), a factor that does not count saying why, then the one factor
  * with the most room when the server names one. A caption under the rows says what a bar is.
  */
-export function FactorRows({ current, method, generalWorkouts }: { current: BodyAgeAvailable, method: BodyAgeMethod, generalWorkouts: number }) {
+export function FactorRows({ current, method, generalWorkouts, generalWorkoutId }: {
+  current: BodyAgeAvailable, method: BodyAgeMethod, generalWorkouts: number, generalWorkoutId: string | undefined
+}) {
   const { t, i18n } = useTranslation()
   const room = current.mostRoom
   return (
     <Card span={12} label={t('bodyAge.factors.label')}>
       <div className="body-age-factors">
-        {current.factors.map((factor) => <FactorRow key={factor.key} factor={factor} current={current} method={method} generalWorkouts={generalWorkouts} />)}
+        {current.factors.map((factor) => <FactorRow key={factor.key} factor={factor} current={current} method={method} generalWorkouts={generalWorkouts} generalWorkoutId={generalWorkoutId} />)}
       </div>
       {room !== null && (
         <p className="body-age-room"><EmphasisedText line={emphasise(t, 'bodyAge.factors.room', {

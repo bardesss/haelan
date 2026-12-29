@@ -989,6 +989,81 @@ describe('a session-scope exclusion', () => {
     ])
   })
 
+  // Activity lists its workouts out of /activity/period, with `excluded` on each and no reason.
+  describe('on Activity', () => {
+    const HOUR = 3_600_000
+    const row = (id: string, type: string, localDate: string, over = {}) => ({
+      id, type, localDate, startMs: 0, endMs: HOUR, durationSeconds: 3000, distanceMeters: 5000 as number | null, filled: false, excluded: false, ...over,
+    })
+    const usualCount = { center: 1, low: 1, high: 1, thin: false }
+    const time = {
+      metric: 'workout_minutes', direction: 'neutral', value: 80, total: 240, days: 3,
+      usual: { low: 70, high: 100 }, standing: 'within', judged: null,
+      usualTotal: { low: 100, high: 200 }, totalStanding: 'above', totalJudged: null, daily: [],
+    }
+    const captured = {
+      period: { today: '2026-09-07' },
+      workoutCount: 5,
+      workouts: [
+        row('today', 'WALKING', '2026-09-07', { filled: true }), row('walk2', 'WALKING', '2026-09-06', { distanceMeters: 1000 }),
+        row(SESSION_ID, 'RUNNING', '2026-09-06'), row('sauna', 'SAUNA', '2026-09-06'), row('gone', 'RUNNING', '2026-09-05', { excluded: true }),
+        row('walk3', 'WALKING', '2026-09-04', { distanceMeters: null }), row('run2', 'RUNNING', '2026-08-30'),
+      ],
+      workoutMonths: [{ month: '2026-09', count: 4, seconds: 12_000 }, { month: '2026-08', count: 1, seconds: 3000 }],
+      types: [
+        // The day with a filled distance counts, and its estimate is not in the sum.
+        { type: 'WALKING', count: 3, seconds: 9000, distanceMeters: 1000, usualCount, standing: 'above', judged: 'better' },
+        { type: 'RUNNING', count: 2, seconds: 6000, distanceMeters: 10_000, usualCount, standing: 'above', judged: 'better' },
+      ],
+      more: [{ metric: 'floors', total: 10 }, time],
+      hero: { metric: 'steps', value: 8000 },
+    }
+    const url = `/api/v1/p/${PERSON}/activity/period?anchor=2026-09-06&range=3months`
+    const after = (...ids: string[]) => {
+      const overlay = createOverlay()
+      for (const id of ids) {
+        writeThrough('POST', `/api/v1/p/${PERSON}/overrides`, { scope: 'session', targetKey: sessionTarget(id), action: 'exclude', reason: 'GPS lost signal' }, overlay)
+      }
+      return { overlay, data: applyOverlay(url, captured, overlay) as typeof captured }
+    }
+
+    it('marks the workout in the list and works out again what is added up from it', () => {
+      const { data } = after(SESSION_ID)
+      expect(data.workouts).toEqual(captured.workouts.map((own) => (own.id === SESSION_ID ? { ...own, excluded: true } : own)))
+      expect(data.workoutCount).toBe(4)
+      expect(data.workoutMonths).toEqual([{ month: '2026-09', count: 3, seconds: 9000 }, captured.workoutMonths[1]])
+      expect(data.types).toEqual([captured.types[0], { ...captured.types[1], count: 1, seconds: 3000, distanceMeters: 5000, standing: 'within', judged: null }])
+      expect(data.more).toEqual([captured.more[0], { ...time, total: 180, value: 60, standing: 'below', totalStanding: 'within' }])
+      expect(data.hero).toBe(captured.hero)
+    })
+
+    it('leaves an estimated distance out of the sum, and prints no distance where none is left', () => {
+      expect(after('today').data.types[0]).toMatchObject({ count: 2, distanceMeters: 1000 })
+      expect(after('walk2').data.types.find(({ type }) => type === 'WALKING')).toMatchObject({ count: 2, distanceMeters: null })
+    })
+
+    it("takes today's workout out of the count, and out of no time, which runs to yesterday", () => {
+      const { data } = after('today')
+      expect(data.workoutCount).toBe(4)
+      expect(data.more[1]).toEqual(time)
+    })
+
+    it('drops a month, a type and the time with the last workout in each', () => {
+      const { data } = after(SESSION_ID, 'run2', 'walk2', 'walk3')
+      expect(data.workoutMonths).toEqual([{ month: '2026-09', count: 1, seconds: 3000 }])
+      expect(data.types.map(({ type, count }) => [type, count])).toEqual([['WALKING', 1]])
+      expect(data.more).toEqual([captured.more[0]])
+    })
+
+    it('changes no count for one that was in none, and nothing once it is put back', () => {
+      const { overlay, data } = after('sauna', 'gone')
+      expect(data.workouts.filter(({ excluded }) => excluded).map(({ id }) => id)).toEqual(['sauna', 'gone'])
+      expect({ ...data, workouts: captured.workouts }).toEqual(captured)
+      for (const id of [...overlay.overrides.keys()]) writeThrough('DELETE', `/api/v1/p/${PERSON}/overrides/${id}`, undefined, overlay)
+      expect(applyOverlay(url, captured, overlay)).toBe(captured)
+    })
+  })
+
   it('names each copy of a merged workout in the list of corrections', () => {
     const overlay = createOverlay()
     const list = `/api/v1/p/${PERSON}/overrides`

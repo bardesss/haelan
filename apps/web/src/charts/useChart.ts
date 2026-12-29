@@ -61,8 +61,10 @@ export type ChartPointHandlers = {
    * The point in the reader's own words - a formatted date, a time of day - or undefined when the
    * click landed on something that is not a point (an axis, the grid, empty space). Undefined
    * means "not a selection", so the previous one stands, exactly as `onClick` does nothing there.
+   * Null is a point that opens nothing (canOpen): the tooltip has moved to it, so the previous
+   * selection goes.
    */
-  describe: (event: ECElementEvent) => string | undefined
+  describe: (event: ECElementEvent) => string | null | undefined
   /** One tap acts below the breakpoint as well, with no control beside it: what it opens says all the tooltip does, and more. */
   direct?: true
 }
@@ -118,7 +120,8 @@ export function useChart(
     const choose = (hit: ECElementEvent | null, at: { x: number, y: number } | null) => {
       const handlers = pointRef.current
       if (!handlers) return
-      const names = (event: ECElementEvent) => handlers.describe(event) !== undefined
+      const names = (event: ECElementEvent) => typeof handlers.describe(event) === 'string'
+      if (hit !== null && handlers.describe(hit) === null) { setTapped(null); setTappedName(null); return }
       // Not a point: the axis, an edge label of the band.
       if (hit !== null && !names(hit)) return
       const chosen = at === null ? (hit === null ? null : { event: hit, tooltipAt: null }) : chooseByTooltip(chart, at, hit, names)

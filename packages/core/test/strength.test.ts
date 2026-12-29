@@ -99,13 +99,15 @@ describe('the sets of a workout', () => {
     expect(query().workoutSets({ sessionId: id })).toMatchObject({ sourceId: sourceNamed(lower), totals: { sets: 1 } })
   })
 
-  it('gives the sets of an app whose own copy is excluded while the workout counts', () => {
+  it('gives a kept workout no sets of a copy that is excluded, which keeps them itself', () => {
     const watched = watch()
-    exclude(send([exercise('swing', lifts([24, 15]))]))
+    const app = send([exercise('swing', lifts([24, 15]))])
+    exclude(app)
     expect(query().sessionById({ sessionId: watched })).toMatchObject({ excluded: false })
-    expect(query().workoutSets({ sessionId: watched })).toMatchObject({ totals: { sets: 1 } })
-    expect(query().strengthCount(RANGE)).toBe(1)
-    expect(query().exerciseHistory({ exercise: 'swing', ...RANGE }).history).toHaveLength(1)
+    expect(query().workoutSets({ sessionId: watched })).toBeNull()
+    expect(query().workoutSets({ sessionId: app })).toMatchObject({ totals: { sets: 1 } })
+    expect(query().strengthCount(RANGE)).toBe(0)
+    expect(query().exerciseHistory({ exercise: 'swing', ...RANGE }).history).toHaveLength(0)
   })
 
   it('is null for a workout without sets, and for one of somebody else', () => {

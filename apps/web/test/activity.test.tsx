@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import { Activity } from '../src/pages/Activity.js'
+import { limitLinks } from '../src/router.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import type { ActivityPeriodData, TypeTotal } from '../src/data/periodTypes.js'
@@ -27,7 +28,7 @@ vi.mock('../src/charts/Sparkline.js', () => ({
 }))
 
 // The heatmap, stubbed the same way: a test reads the scale, the good day and the click it was handed.
-type HeatmapProps = { label: string, max: number, good?: string | null, days: { date: string }[], onPointClick?: (localDate: string) => void }
+type HeatmapProps = { label: string, max: number, good?: string | null, days: { date: string }[], canOpen?: (localDate: string) => boolean, onPointClick?: (localDate: string) => void }
 const { heatmaps } = vi.hoisted(() => ({ heatmaps: [] as HeatmapProps[] }))
 vi.mock('../src/charts/ActivityHeatmap.js', () => ({
   ActivityHeatmap: (props: HeatmapProps) => {
@@ -313,9 +314,25 @@ describe('the Activity page: sections', () => {
     expect(heatmap.days).toHaveLength(365)
     // The scale runs to the server's busiest day; not a good one, so nothing is ringed.
     expect([heatmap.max, heatmap.good]).toEqual([ACTIVITY_PERIOD_YEAR.high!.value, null])
+    expect(heatmap.canOpen!('2025-03-04')).toBe(true)
     act(() => { heatmap.onPointClick!('2025-03-04') })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(`${window.location.pathname}${window.location.search}`).toBe('/?day=2025-03-04')
+  })
+
+  it('offers no tap on the heatmap where not every day opens, and no press where none does', async () => {
+    const caption = () => cardFor('Steps per day')!.querySelector(':scope > .dash-caption')?.textContent
+    try {
+      limitLinks((to) => to === '/?day=2025-03-04')
+      await renderAt(YEAR_URL, { period: ACTIVITY_PERIOD_YEAR })
+      expect(caption()).toBe('every day this year · a square per day, a column per week')
+      expect(heatmaps.at(-1)!.onPointClick).toBeDefined()
+      limitLinks(() => false)
+      await renderAt(YEAR_URL, { period: ACTIVITY_PERIOD_YEAR })
+      expect(heatmaps.at(-1)!.onPointClick).toBeUndefined()
+    } finally {
+      limitLinks(() => true)
+    }
   })
 
   it("rings the busiest day on the heatmap when the server judged it good, and the caption names it ✦, in both languages", async () => {
@@ -479,6 +496,18 @@ describe('the Activity page: the workouts', () => {
     const [first, ...rest] = ACTIVITY_PERIOD_MONTH.workouts
     await renderAt(MONTH_URL, { period: month({ workouts: [{ ...first!, type: null, name: 'Kettlebell and pull-ups' }, ...rest] }) })
     expect(workoutRows()[0]!.querySelector('.session-row-type')?.textContent).toBe('Kettlebell and pull-ups')
+  })
+
+  it('draws a workout the demo has no page of without a link, and every other with one', async () => {
+    const [first, ...rest] = ACTIVITY_PERIOD_MONTH.workouts
+    limitLinks((to) => to !== `/activity/${first!.id}`)
+    onTestFinished(() => { limitLinks(() => true) })
+    await renderAt(MONTH_URL, { period: month({ workouts: [first!, ...rest] }) })
+    const [without, ...others] = [...workoutRows()]
+    expect(without!.closest('a')).toBeNull()
+    expect(without!.classList.contains('session-row-no-page')).toBe(true)
+    expect(others.length).toBeGreaterThan(0)
+    expect(others.every((row) => row.closest('a.session-row-link') !== null && !row.classList.contains('session-row-no-page'))).toBe(true)
   })
 
   // A row the phone's samples filled (the server's `filled`) says so once; the watch's own say nothing.

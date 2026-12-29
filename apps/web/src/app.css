@@ -235,6 +235,8 @@ a.more-row, button.more-row { cursor: pointer; }
 .segmented { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .segment { appearance: none; border: 0; background: none; font: inherit; font-size: var(--font-size-xs); color: var(--text-muted); padding: 5px 11px; border-radius: 6px; cursor: pointer; }
 .segment:hover { color: var(--text-primary); }
+/* A range the demo has not recorded this period for. */
+.segment:disabled, .period-option:disabled { opacity: .35; cursor: default; }
 .segment[aria-pressed='true'] { background: var(--surface-card); color: var(--text-primary); font-weight: var(--weight-medium); }
 
 .stepper { display: flex; align-items: center; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
@@ -635,6 +637,9 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]), html:ha
    header carried, and the one button. */
 .workout-about-body { display: flex; flex-direction: column; gap: var(--space-2); }
 .workout-about-body .workout-actions { justify-content: flex-start; }
+/* The one question the About card asks, above its fold: the words, then their two buttons. */
+.workout-question { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--font-size-sm); }
+.workout-question .form-error { flex-basis: 100%; }
 /* The workouts to merge with, under the buttons and never beside them. */
 .workout-merge { flex-basis: 100%; }
 .workout-merge-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); max-width: 32rem; }
@@ -1307,7 +1312,7 @@ h2.label { margin: 0; }
 .worth-noting { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--font-size-xs); }
 .worth-noting-link { display: block; border-radius: var(--radius-sm); color: var(--text-muted); text-decoration: none; }
 .worth-noting-link strong { color: var(--text-primary); font-weight: var(--weight-semibold); }
-.worth-noting-link:hover { text-decoration: underline; }
+a.worth-noting-link:hover { text-decoration: underline; }
 .worth-noting-go { display: none; }
 @media (max-width: 620px) {
   .card:has(> .worth-noting) { display: block; }
@@ -1438,6 +1443,7 @@ button.week-bar-slot { cursor: pointer; }
 .body-age-factor:first-child { border-top: 0; padding-top: 0; }
 .body-age-factor-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .body-age-factor-note { font-size: var(--font-size-xs); color: var(--text-muted); }
+.body-age-factor-note .card-link { margin: 0; }
 .body-age-factor-years { font-size: var(--font-size-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
 .body-age-factor-years.better { color: var(--positive); }
 .body-age-factor-years.worse { color: var(--negative); }
@@ -1988,7 +1994,9 @@ button.week-bar-slot { cursor: pointer; }
    first line splits into a type/duration group on the left and a calories/heart rate group on
    the right; the second, when it renders at all, is a single muted line of whatever the session
    actually recorded. */
-.session-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); }
+/* Whole in the expanded list's columns, as a night's row is, and as wide as the link around it, which is a
+   flex box on a phone: a row as wide as its own words ends its figures somewhere else than the next. */
+.session-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; flex: 1; min-width: 0; }
 .session-row:last-child { border-bottom: 0; }
 /* Tracks, not space-between. The figures were the third item of a flex row whose first item is a
    name of any length, so they landed wherever that name happened to end and no two rows agreed.
@@ -2011,10 +2019,13 @@ button.week-bar-slot { cursor: pointer; }
 .session-row-icon svg { width: 18px; height: 18px; }
 /* Says the row opens something. It has linked to the workout page since M8b with only a hover
    background to suggest it, which a finger never sees. Quiet until the row is hovered or focused. */
-.session-row-go { display: inline-flex; align-self: center; color: var(--text-faint); flex: none; }
+/* In the last column by name: a row without figures would put it in theirs. */
+.session-row-go { display: inline-flex; align-self: center; color: var(--text-faint); flex: none; grid-column: 4; }
 .session-row-go svg { width: 16px; height: 16px; }
 .session-row-link:hover .session-row-go,
 .session-row-link:focus-visible .session-row-go { color: var(--accent-soft); }
+/* A row that opens nothing (the demo's) keeps the chevron's column, so its figures end where the others do. */
+.session-row-no-page .session-row-go { visibility: hidden; }
 /* What a reader was adding up by hand. Quiet, and on the opposite edge from the date so the two
    read as one line rather than as a heading with a tail. */
 .session-day-summary {
@@ -2057,6 +2068,8 @@ button.week-bar-slot { cursor: pointer; }
    (a negative offset) rather than outward since the row already sits flush against its neighbours
    and an outward ring would overlap the row above or below it. */
 .session-row-link { display: block; color: inherit; text-decoration: none; }
+/* Stands in for the link where a row opens nothing, so the row in it is laid out the same. */
+.session-row-plain { display: block; }
 .session-row-link:hover .session-row { background: var(--surface-hover); }
 .session-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
@@ -2088,6 +2101,7 @@ button.week-bar-slot { cursor: pointer; }
 /* Copied from .session-row-link's own hover/focus rules, unchanged, so the two lists behave
    identically under a keyboard: same surface-hover on hover, same inward focus ring. */
 .night-row-link { display: block; color: inherit; text-decoration: none; break-inside: avoid; }
+.night-row-plain { display: block; break-inside: avoid; }
 .night-row-link:hover .night-row { background: var(--surface-hover); }
 .night-row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 /* PanelRow.tsx (Weight's weigh-ins, Nutrition's food log): a night's row as a button, opening its panel under itself. */
@@ -2373,7 +2387,7 @@ button.week-bar-slot { cursor: pointer; }
   /* The workout's line, whose times no card repeats (PageHeader's wrapsOnPhone). Two lines' height
      even when it fits on one or is still empty, so the first card stays where it is. */
   .dash-date-wraps { white-space: normal; line-height: var(--leading-normal); min-height: calc(2em * var(--leading-normal)); }
-  .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .night-row-link { display: flex; align-items: center; }
+  .chart-table-toggle, .chart-annotate, .card-link, .session-row-link, .session-row-plain, .night-row-link, .night-row-plain { display: flex; align-items: center; }
   /* The source picker's real control: a bare <select> inside a label.button, so it inherits the
      label's box for everything except height, which the label never constrained in the first
      place (.button sizes to its content on every axis). */

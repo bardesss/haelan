@@ -80,7 +80,8 @@ export const byRank = (priority: Priority) => (a: SessionLike, b: SessionLike): 
   || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 )
 
-function overlaps(a: SessionLike, b: SessionLike, ratio: number): boolean {
+/** Whether two sessions share more than `ratio` of the shorter of them. */
+export function overlaps(a: Pick<SessionLike, 'startMs' | 'endMs'>, b: Pick<SessionLike, 'startMs' | 'endMs'>, ratio: number): boolean {
   const shorter = Math.min(a.endMs - a.startMs, b.endMs - b.startMs)
   // A zero length session has no duration to be a fraction of, so it never joins anything.
   if (shorter <= 0) return false

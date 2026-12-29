@@ -4,6 +4,7 @@ import { isInAndroidApp } from '../auth/inAndroidApp.js'
 import { Icon } from './icons.js'
 import { ExportInBrowser } from './InBrowser.js'
 import { RANGE_KEYS } from '../controls/range.js'
+import type { RangeKey } from '../controls/range.js'
 import type { PageControlsState } from '../controls/usePageControls.js'
 import { ALL_SOURCES } from '../controls/source.js'
 import { useSourceNames } from '../data/useSourceNames.js'
@@ -21,8 +22,10 @@ import { useSourceNames } from '../data/useSourceNames.js'
  * taps to save the rare one. The arrows stay on the row outside; this holds what you touch once in
  * a while - which range, which day, which source, and the export.
  */
-export function PeriodSheet({ controls, sources, exportPath, open, onClose, label, yearCompare = false }: {
+export function PeriodSheet({ controls, rangeOpens, sources, exportPath, open, onClose, label, yearCompare = false }: {
   controls: PageControlsState
+  /** Whether a range has a page at this date (ControlRow's own rule). */
+  rangeOpens: (range: RangeKey) => boolean
   sources: string[]
   exportPath?: string
   open: boolean
@@ -84,7 +87,7 @@ export function PeriodSheet({ controls, sources, exportPath, open, onClose, labe
             leaving the sheet up over the page they just changed makes them dismiss it twice. */}
         <div className="period-options" role="group" aria-label={t('controlRow.timeRangeLabel')}>
           {RANGE_KEYS.map((key) => (
-            <button key={key} type="button" className="period-option" aria-pressed={key === controls.tab}
+            <button key={key} type="button" className="period-option" aria-pressed={key === controls.tab} disabled={!rangeOpens(key)}
               onClick={() => { controls.setTab(key); onClose() }}>
               {t(`controlRow.ranges.${key}`)}
             </button>

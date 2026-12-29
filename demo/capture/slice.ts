@@ -99,14 +99,18 @@ export function islandGlance(captured: Glance, day: string): Glance {
  * Rewrites the captured glances and calendars in place so the demo's archive begins on `firstDay`:
  * no glance steps back past it or offers a dot before it, every calendar names it as the first day
  * and lists no day before it, and a calendar month wholly before it is dropped, since the calendar
- * never pages back past the first day's own month. A best day before it stands alone (islandGlance).
+ * never pages back past the first day's own month. A best day before it stands alone (islandGlance), and
+ * its own month's calendar is left with nothing to pick, for the calendar opened on that day.
  */
 export function sliceToFirstDay(recorded: Map<string, unknown>, firstDay: string): void {
+  const lone = new Map<string, CalendarBody>()
   for (const [url, body] of [...recorded]) {
     const [path = '', search = ''] = url.split('?')
     if (GLANCE.test(path)) {
       const day = new URLSearchParams(search).get('day')
       const alone = day !== null && day < firstDay
+      const month = day?.slice(0, 7)
+      if (alone && month !== undefined && month < firstDay.slice(0, 7)) lone.set(`${path}/calendar?month=${month}`, { month, firstDay, days: [] })
       recorded.set(url, alone ? islandGlance(body as Glance, day) : trimGlance(body as Glance, firstDay))
     } else if (CALENDAR.test(path)) {
       const month = new URLSearchParams(search).get('month')
@@ -118,6 +122,7 @@ export function sliceToFirstDay(recorded: Map<string, unknown>, firstDay: string
       recorded.set(url, { ...calendar, firstDay, days: calendar.days.filter((day) => day.localDate >= firstDay) })
     }
   }
+  for (const [url, calendar] of lone) recorded.set(url, calendar)
 }
 
 /**
@@ -325,6 +330,58 @@ function recordPeriods(recorded: ReadonlyMap<string, unknown>): { base: string, 
     return (body as RecordCards).totals.flatMap(({ range, top }) => top.map(({ from }) => (
       { base, page: `/activity?range=${range}&on=${from}`, url: `${base}/activity/period?anchor=${from}&range=${range}` })))
   })
+}
+
+interface Stepped { nav: { previous: string | null, next: string | null } }
+interface Stop { session: { startMs: number }, body: { sessionId: string } }
+
+/**
+ * Leads each arrow of a captured workout or night page to the nearest page in its direction that is
+ * recorded, or turns it off (null) where there is none. Every other link to a page that is not recorded is
+ * the demo's own to leave out (apps/web/src/demo/recorded.ts); an arrow can still go somewhere, and only
+ * here is there an order to go by. After the last page is mounted, or a page recorded later is stepped over.
+ */
+export function trimArrows(recorded: Map<string, unknown>): void {
+  trimWorkoutArrows(recorded)
+  trimNightArrows(recorded)
+}
+
+function trimWorkoutArrows(recorded: Map<string, unknown>): void {
+  const pages = [...recorded].flatMap(([url, page]) => {
+    const [path = ''] = url.split('?')
+    if (!WORKOUT.test(path)) return []
+    const [base = '', id = ''] = path.split('/workout/')
+    const session = recorded.get(`${base}/sessions/${id}`) as { startMs: number } | undefined
+    return session === undefined ? [] : [{ url, base, id: decodeURIComponent(id), body: page as Stepped & { sessionId: string }, session }]
+  })
+  // In the server's order (workoutPage.ts's navOf). Without the second address of a merged workout, which
+  // answers with the page of the workout it was merged into.
+  const before = (a: Stop, b: Stop) => a.session.startMs < b.session.startMs || (a.session.startMs === b.session.startMs && a.body.sessionId < b.body.sessionId)
+  const stops = pages.filter(({ id, body }) => id === body.sessionId).sort((a, b) => (before(a, b) ? -1 : 1))
+  for (const page of pages) {
+    const { url, base, body } = page
+    const around = stops.filter((stop) => stop.base === base)
+    recorded.set(url, { ...body, nav: {
+      previous: body.nav.previous === null ? null : around.filter((stop) => before(stop, page)).at(-1)?.id ?? null,
+      next: body.nav.next === null ? null : around.find((stop) => before(page, stop))?.id ?? null,
+    } })
+  }
+}
+
+const NIGHT = /^(\/api\/v1\/p\/[^/]+\/night\/)(\d{4}-\d{2}-\d{2})$/
+
+function trimNightArrows(recorded: Map<string, unknown>): void {
+  const pages = [...recorded].flatMap(([url, page]) => {
+    const [, base, night] = NIGHT.exec(url) ?? []
+    return base === undefined || night === undefined ? [] : [{ url, base, night, body: page as Stepped }]
+  })
+  for (const { url, base, night, body } of pages) {
+    const nights = pages.filter((page) => page.base === base).map((page) => page.night).sort()
+    recorded.set(url, { ...body, nav: {
+      previous: body.nav.previous === null ? null : nights.filter((other) => other < night).at(-1) ?? null,
+      next: body.nav.next === null ? null : nights.find((other) => other > night) ?? null,
+    } })
+  }
 }
 
 /** The fields of a Records read the functions above follow. */

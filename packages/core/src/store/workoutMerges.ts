@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { countsAsWorkout } from '../api/exerciseCategory.ts'
 import { workoutDetail, workoutSummary } from '../api/workoutSummary.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { sessions, workoutMerges } from '../db/schema/index.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
 import { ConfigError } from '../errors.ts'
-import { mergedWorkoutFor, mergeRuleFor, readMergedWorkouts } from '../query/mergedWorkouts.ts'
+import { mergedWorkoutFor, mergeRuleFor, mergesHolding, mergesUndoneWith, readMergedWorkouts } from '../query/mergedWorkouts.ts'
 import { readSession } from '../query/sessions.ts'
 import type { WorkoutSession } from '../query/sessions.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
-import { datesMergedWith, handMergedOn, readHandPairs } from './handPairs.ts'
+import { datesMergedWith } from './handPairs.ts'
 
 /** A merge that was made or undone, with the days whose figures it changes, sorted. */
 export interface WorkoutMerge { id: string, localDates: string[] }
@@ -79,14 +79,21 @@ export class WorkoutMergeStore {
     })
   }
 
-  /** Undoes a merge, or answers null when this person has none by that id. */
+  /**
+   * Undoes a merge, or answers null when this person has none by that id. Others that would hold the two
+   * workouts together all the same go with it (undoneWith).
+   */
   remove(input: { personId: string, id: string, nowMs: number }): WorkoutMerge | null {
     const { personId, id } = input
     return this.#db.transaction((tx) => {
-      const pair = readHandPairs(tx, personId).find((one) => one.id === id)
+      const rule = mergeRuleFor(tx, personId)
+      const pair = rule.pairs?.find((one) => one.id === id)
+      const undone = pair === undefined ? []
+        : mergesUndoneWith(tx, { personId, session: { id: pair.a, localDate: pair.aDate }, rule, id })
       // Before the delete, while the days still hang together.
-      const localDates = pair === undefined ? [] : this.#mark(tx, personId, [pair.aDate, pair.bDate], input.nowMs)
-      const { changes } = tx.delete(workoutMerges).where(and(eq(workoutMerges.id, id), eq(workoutMerges.personId, personId))).run()
+      const localDates = this.#mark(tx, personId, undone.flatMap(({ aDate, bDate }) => [aDate, bDate]), input.nowMs)
+      const { changes } = tx.delete(workoutMerges)
+        .where(and(inArray(workoutMerges.id, [id, ...undone.map((one) => one.id)]), eq(workoutMerges.personId, personId))).run()
       return changes === 0 ? null : { id, localDates }
     })
   }
@@ -96,14 +103,7 @@ export class WorkoutMergeStore {
    * null. One whose two workouts became one recording by their times since is not among them.
    */
   latestOf(personId: string, workout: { id: string, localDate: string }): string | null {
-    const pairs = readHandPairs(this.#db, personId)
-    const { groups } = handMergedOn(this.#db, {
-      personId, localDate: workout.localDate, pairs, rule: mergeRuleFor(this.#db, personId),
-    })
-    const group = groups.find(({ members }) => members.some(({ id }) => id === workout.id))
-    if (group === undefined) return null
-    const partOf = (id: string) => group.parts.findIndex((part) => part.some((member) => member.id === id))
-    return pairs.filter(({ a, b }) => partOf(a) !== -1 && partOf(b) !== -1 && partOf(a) !== partOf(b)).at(-1)?.id ?? null
+    return mergesHolding(this.#db, { personId, session: workout, rule: mergeRuleFor(this.#db, personId) }).at(-1)?.id ?? null
   }
 
   #workout(db: DbOrTx, personId: string, sessionId: string): WorkoutSession | null {
