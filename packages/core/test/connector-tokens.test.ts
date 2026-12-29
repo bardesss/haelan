@@ -178,9 +178,27 @@ describe('the spelling of a source name', () => {
 
   it('is taken from an earlier token when nothing was sent yet, a revoked one too', () => {
     mint({ id: 't1', sourceName: 'OpenGym' })
+    tokens.touch('t1', NOW)
     tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 1 })
     expect(mint({ id: 't2', sourceName: 'OPENGYM' }).token.sourceName).toBe('OpenGym')
     expect(tokens.listForAccount('acct-alice').map((t) => t.sourceName)).toEqual(['OpenGym', 'OpenGym'])
+  })
+
+  it('is taken from an earlier token that works, though it was never used', () => {
+    mint({ id: 't1', sourceName: 'OpenGym', days: 30 })
+    expect(mint({ id: 't2', sourceName: 'OPENGYM', nowMs: NOW + 30 * DAY - 1 }).token.sourceName).toBe('OpenGym')
+  })
+
+  // Somebody who mistyped the name takes the token back and makes another.
+  it.each([
+    ['revoked', () => { tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 1 }) }, NOW + 2],
+    ['expired', () => {}, NOW + 30 * DAY],
+  ])('is not taken from a token that was never used once it is %s', (_what, end, nowMs) => {
+    mint({ id: 't1', sourceName: 'opemGYM', days: 30 })
+    end()
+    expect(mint({ id: 't2', sourceName: 'OpemGym', nowMs }).token.sourceName).toBe('OpemGym')
+    // The token that works is the one to follow then, not the older one.
+    expect(mint({ id: 't3', sourceName: 'opemgym', nowMs }).token.sourceName).toBe('OpemGym')
   })
 
   it('is one source for both Unicode forms of a name, in the store and in the id of a workout', () => {

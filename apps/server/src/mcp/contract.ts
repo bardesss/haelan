@@ -43,9 +43,10 @@ export interface Tool<I extends z.ZodRawShape = z.ZodRawShape, O extends z.ZodRa
     z.infer<z.ZodObject<O>> | Promise<z.infer<z.ZodObject<O>>>
   /**
    * What an agent has to be told in words about this answer, after the summary sentence; null for
-   * nothing. Only a sentence from this repository's own source: never a string out of the answer.
+   * nothing. Only a sentence from this repository's own source: never a string out of the answer or
+   * out of what was asked.
    */
-  remark?(answer: z.infer<z.ZodObject<O>>): string | null
+  remark?(answer: z.infer<z.ZodObject<O>>, args: z.infer<z.ZodObject<I>>): string | null
 }
 
 /**

@@ -50,7 +50,7 @@ export class ConnectorTokenStore {
     }
     const token: ConnectorToken = {
       ...common,
-      sourceName: this.#knownSpelling(input.accountId, typed) ?? typed,
+      sourceName: this.#knownSpelling(input.accountId, typed, input.nowMs) ?? typed,
       scopes: CONNECTOR_SCOPES,
     }
     this.#db.insert(connectorTokens).values({ ...token, tokenHash }).run()
@@ -98,16 +98,18 @@ export class ConnectorTokenStore {
    *
    * Capitals do not make another source, but the spelling is part of the archived body, so a new one
    * would store every workout again. The stored source comes first, by the name the app sent and not
-   * the one the person gave it. An earlier token is next, for an app that has sent nothing yet.
+   * the one the person gave it. An earlier token is next, for an app that has sent nothing yet, but
+   * only one that works or was used: a mistyped name ends with the token it was made for.
    */
-  #knownSpelling(accountId: string, name: string): string | undefined {
+  #knownSpelling(accountId: string, name: string, nowMs: number): string | undefined {
     const key = connectorSourceKey(name)
     const source = this.#db.select({ name: sources.displayName }).from(sources)
       .innerJoin(accounts, eq(accounts.personId, sources.personId))
       .where(and(eq(accounts.id, accountId), eq(sources.externalId, `${CONNECTOR_SOURCE_PREFIX}${key}`)))
       .get()
     return source?.name
-      ?? this.listForAccount(accountId).find((token) => connectorSourceKey(token.sourceName) === key)?.sourceName
+      ?? this.listForAccount(accountId).find((token) => connectorSourceKey(token.sourceName) === key
+        && (token.lastUsedAtMs !== null || connectorTokenUsable(token, nowMs)))?.sourceName
   }
 }
 

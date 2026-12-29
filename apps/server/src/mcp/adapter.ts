@@ -247,7 +247,7 @@ function register(
       let remark: string | null
       try {
         structuredContent = await tool.run(query, args) as Record<string, unknown>
-        remark = tool.remark?.(structuredContent) ?? null
+        remark = tool.remark?.(structuredContent, args) ?? null
       } catch (error) {
         // Reported before it is rethrown. A refused call is the half of the log that matters most
         // - the SDK turns this throw into a tool result with `isError` set, which an agent reads

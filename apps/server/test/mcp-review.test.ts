@@ -183,7 +183,7 @@ describe('health_review', () => {
     const { same, ...rest } = review()
     expect(same).toHaveLength(1)
     for (const list of ['improved', 'worsened', 'changed', 'unclear', 'same']) {
-      expect(tool().remark!({ ...rest, same: [], [list]: same }), list).toBe(DEVICE_SENTENCE)
+      expect(tool().remark!({ ...rest, same: [], [list]: same }, MONTH), list).toBe(DEVICE_SENTENCE)
     }
   })
 

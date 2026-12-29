@@ -4,6 +4,11 @@ import type { Tool } from '../contract.ts'
 import { defineTool, MAX_TEXT, PRAGMA_REFUSAL, referencesPragma } from '../contract.ts'
 import { makeProjectionDir, runSql, SQL_ROW_CAP, SQL_DEADLINE_MS } from '../runSql.ts'
 
+/** Beside an answer that read the sets: `notes` reach no agent, and the description has no room for it. */
+const SESSION_SETS_SENTENCE =
+  '`session_sets` holds the sets of every copy of a workout, the warm-ups and the sets of excluded workouts, so for '
+  + 'totals and records use get_strength_sessions or get_exercise_history.'
+
 /**
  * The fast refusal: an agent reasonably trying `PRAGMA table_info(...)` gets a sentence before a
  * projection is built. It is not the boundary - sqlWorker.ts refuses the same text itself, so a
@@ -73,6 +78,7 @@ export const sqlQuery = defineTool({
     const result = await runSql({ projectionPath: projection.path, sql: args.sql, cleanup: projection.remove })
     return { ...result, rowsMayContainUntrustedText: true as const }
   },
+  remark: (_answer, { sql }) => (/\bsession_sets\b/i.test(sql) ? SESSION_SETS_SENTENCE : null),
 })
 
 export const sqlTools: Tool[] = [sqlQuery]
