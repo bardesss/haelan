@@ -48,7 +48,7 @@ import { readRouteSummaries, readWorkoutCardioLoad, readWorkoutSplits, readWorko
 import type { CardioLoad, ZoneBounds } from '../api/cardioLoad.ts'
 import type { FilledSplit } from '../api/splitHeartRate.ts'
 import type { RoutePoint, RouteSummary } from './workoutDerived.ts'
-import { countWithSets, readExerciseHistory, readStrengthSessions } from './strength.ts'
+import { countWithSets, readExerciseHistory, readStrengthSessions, strengthBySets } from './strength.ts'
 import type { ExerciseHistory, StrengthSessions, WorkoutSets } from './strength.ts'
 import { bodyReadingsOf } from './bodyReadings.ts'
 import { smoothsByDays, trendByDays, trendOf } from './trend.ts'
@@ -1232,6 +1232,11 @@ export class PersonQuery {
     const session = this.sessionById(input)
     if (session === null) return null
     return readStrengthSessions(this.#db, [session]).sessions[0]?.sets ?? null
+  }
+
+  /** Whether this workout, read by this query, is strength training for the body age by its sets alone. */
+  strengthBySets(session: WorkoutSession): boolean {
+    return strengthBySets(this.#db, [session]).has(session.id)
   }
 
   /**

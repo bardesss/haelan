@@ -46,6 +46,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   const { namesOf } = useSourceNames()
   const marks = useStrengthMarks([session.id, ...(session.alternateIds ?? [])])
   const isMarked = marks !== undefined && marks.length > 0
+  const countsBySets = session.strengthBySets === true
   // The other sources, filtered on the primary's id rather than sliced off the front, so a
   // response that lists the primary anywhere still reads right (the old header's own rule).
   const others = (session.sources ?? []).filter((id) => id !== session.sourceId)
@@ -68,7 +69,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
     ...(pending ? [<PendingSync key="pending" />] : []),
     ...(name === null ? [] : [t('activity.workout.page.about.named', { name })]),
     ...(session.excluded ? [t('activity.workout.page.about.excluded')] : []),
-    ...(isMarked ? [t('activity.workout.page.about.strength.marked')] : []),
+    ...(isMarked || countsBySets ? [t('activity.workout.page.about.strength.marked')] : []),
     t('activity.workout.page.about.action'),
   ]
 
@@ -93,7 +94,8 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
           {gpsKey !== null && <p className="workout-gps basis">{t(gpsKey, wordsFor(exerciseType))}</p>}
           <div className="workout-actions">
             <button type="button" className="button" onClick={onAnnotate}>{t('common.annotate')}</button>
-            {marks !== undefined && (isMarked || canBeStrength(exerciseType)) && <StrengthMark sessionId={session.id} marks={marks} />}
+            {/* A mark would not change a workout that its sets count already, and nor would taking one away. */}
+            {marks !== undefined && !countsBySets && (isMarked || canBeStrength(exerciseType)) && <StrengthMark sessionId={session.id} marks={marks} />}
           </div>
         </div>
       </details>

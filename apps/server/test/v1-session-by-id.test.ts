@@ -192,6 +192,22 @@ describe('GET /sessions/:sessionId', () => {
     expect(res.body).not.toContain('their-watch')
   })
 
+  it('says when its sets make a workout count as strength training, and not once it is excluded', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const strength = async (id: string) => (await get(harness!, token, `/sessions/${id}`)).json().strengthBySets
+    seedWorkout(harness, { id: 'gym', attrs: { exerciseType: 'WORKOUT' } })
+    expect(await strength('gym')).toBe(false)
+    harness.app.haelan.instance.db.insert(schema.sessionSets).values({
+      sessionId: 'gym', ordinal: 0, exerciseOrdinal: 0, exerciseName: 'swing', setNumber: 1,
+    }).run()
+    expect(await strength('gym')).toBe(true)
+    await harness.app.inject({
+      method: 'POST', url: '/api/v1/p/p1/overrides', headers: { authorization: `Bearer ${token}` },
+      payload: { scope: 'session', targetKey: JSON.stringify({ session: 'gym' }), action: 'exclude', reason: 'r' },
+    })
+    expect(await strength('gym')).toBe(false)
+  })
+
   it('carries the exclusion and its reason', async () => {
     harness = await withServer(); const token = await harness.signIn()
     seedWorkout(harness, { id: 'run1' })

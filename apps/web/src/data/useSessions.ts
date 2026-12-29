@@ -53,6 +53,9 @@ export interface RoutePoint {
  *  this app never reads `detail.autoSplits` / `detail.laps` for rendering, only these. */
 export interface WorkoutSessionDetail extends WorkoutSession {
   cardioLoad: CardioLoad | null
+  /** Whether its sets make it strength training for the body age, mark or no mark. Absent from an
+   *  older capture or cached response, which means no. */
+  strengthBySets?: boolean
   autoSplits: FilledSplit[]
   laps: FilledSplit[]
   route: RoutePoint[]

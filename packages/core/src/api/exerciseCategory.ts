@@ -186,6 +186,21 @@ export function isGeneralWorkout(type: string | null): boolean {
   return namesNoActivity(type) || type === 'CARDIO_WORKOUT'
 }
 
+// The endurance sports outside the run, walk, ride and swim categories: 'cardio' holds rowing beside
+// HIIT, and the rest are 'other'.
+const OTHER_ENDURANCE: ReadonlySet<string> = new Set([
+  'ROWING', 'ROWING_MACHINE', 'KAYAKING', 'ELLIPTICAL', 'STAIRCLIMBER', 'SKI_ERG', 'CROSS_COUNTRY_SKI', 'ROLLER_SKIING',
+  'SNOWSHOEING', 'SPEED_SKATING', 'TRIATHLON', 'DUATHLON', 'SWIM_RUN',
+])
+
+/**
+ * Whether the type clearly names an endurance sport, which a few logged sets do not turn into strength
+ * training: a run with push-ups after it stays a run.
+ */
+export function isEndurance(type: string | null): boolean {
+  return ['run', 'walk', 'ride', 'swim'].includes(exerciseCategory(type)) || (type !== null && OTHER_ENDURANCE.has(type))
+}
+
 const NOT_FOR_RECORDS: ReadonlySet<string> = new Set([
   'TREADMILL', 'STATIONARY_BIKE', 'SPINNING', 'ASSAULT_BIKE', 'ELECTRIC_BIKE', 'TREADMILL_WALK',
   'SOULCYCLE', 'LES_MILLS_THE_TRIP', 'AQUA_CYCLING',

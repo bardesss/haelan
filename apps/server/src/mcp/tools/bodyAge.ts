@@ -74,8 +74,8 @@ export const bodyAgeTool = defineTool({
     ),
     fitnessAge: z.number().nullable(),
     generalWorkouts: z.number().describe(
-      'Workouts in the window recorded under a general type (WORKOUT, CARDIO_WORKOUT), not marked as strength by '
-      + 'the person. The strength factor does not count them, though any may have been strength training. '
+      'Workouts in the window recorded under a general type (WORKOUT, CARDIO_WORKOUT), without logged work sets and not '
+      + 'marked as strength by the person. The strength factor does not count them, though any may have been strength training. '
       + '0 when `enough` is false, because nothing was counted.',
     ),
     factors: z.array(FACTOR).describe('Empty when `enough` is false.'),

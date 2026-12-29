@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_TYPES } from '../src/api/enums.ts'
 import {
-  EXERCISE_CATEGORIES, PLAIN_TYPE, RECORD_CATEGORY_ORDER, countsAsWorkout, countsForDistanceRecords, exerciseCategory, isIndoor, rateOf,
+  EXERCISE_CATEGORIES, PLAIN_TYPE, RECORD_CATEGORY_ORDER, countsAsWorkout, countsForDistanceRecords, exerciseCategory, isEndurance, isIndoor, rateOf,
 } from '../src/api/exerciseCategory.ts'
 
 describe('the exercise category map', () => {
@@ -81,6 +81,23 @@ describe('countsForDistanceRecords', () => {
 
   it('counts a session with no type', () => {
     expect(countsForDistanceRecords(null)).toBe(true)
+  })
+})
+
+describe('isEndurance', () => {
+  it('names every run, walk, ride and swim, and the sports beside them that are nothing else', () => {
+    const others = EXERCISE_TYPES.filter((type) => isEndurance(type) && !['run', 'walk', 'ride', 'swim'].includes(exerciseCategory(type)))
+    expect(others).toEqual([
+      'CROSS_COUNTRY_SKI', 'DUATHLON', 'ELLIPTICAL', 'KAYAKING', 'ROLLER_SKIING', 'ROWING', 'ROWING_MACHINE', 'SKI_ERG',
+      'SNOWSHOEING', 'SPEED_SKATING', 'STAIRCLIMBER', 'SWIM_RUN', 'TRIATHLON',
+    ])
+    for (const type of EXERCISE_TYPES) {
+      if (['run', 'walk', 'ride', 'swim'].includes(exerciseCategory(type))) expect(isEndurance(type), type).toBe(true)
+    }
+  })
+
+  it.each([null, 'WORKOUT', 'CARDIO_WORKOUT', 'HIIT', 'CROSSFIT', 'WEIGHTLIFTING', 'SOMETHING_NEW'])('leaves %s open', (type) => {
+    expect(isEndurance(type)).toBe(false)
   })
 })
 

@@ -1,8 +1,10 @@
-import { asc, eq, getTableColumns, inArray } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, isNull, ne, or } from 'drizzle-orm'
+import { countsAsWorkout, isEndurance } from '../api/exerciseCategory.ts'
 import { stableId } from '../api/sessionParts.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { sessionSets, sessions } from '../db/schema/index.ts'
 import type { WorkoutSession } from './sessions.ts'
+import { exerciseTypeOf } from './workoutDerived.ts'
 
 /**
  * The sets that connected apps sent, read on the merged workouts they belong to.
@@ -233,6 +235,21 @@ export function readStrengthSessions(db: DbOrTx, workouts: readonly WorkoutSessi
 /** How many of the workouts count and have sets. */
 export function countWithSets(db: DbOrTx, workouts: readonly WorkoutSession[]): number {
   return setOwnersOf(db, workouts.filter((workout) => !workout.excluded)).size
+}
+
+/**
+ * The ids of the workouts that count as strength training by their sets, whatever they were recorded
+ * as: not excluded, a set that is not a warm-up, and no type that clearly says endurance.
+ */
+export function strengthBySets(db: DbOrTx, workouts: readonly WorkoutSession[]): Set<string> {
+  const possible = workouts.filter((workout) => {
+    const type = exerciseTypeOf(workout)
+    return !workout.excluded && countsAsWorkout(type) && !isEndurance(type)
+  })
+  const owners = setOwnersOf(db, possible)
+  const worked = new Set(inChunks([...owners.values()], (ids) => db.selectDistinct({ id: sessionSets.sessionId }).from(sessionSets)
+    .where(and(inArray(sessionSets.sessionId, ids), or(isNull(sessionSets.kind), ne(sessionSets.kind, 'warmup')))).all()).map((row) => row.id))
+  return new Set([...owners].filter(([, owner]) => worked.has(owner)).map(([id]) => id))
 }
 
 interface FoundExercise {
