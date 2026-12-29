@@ -102,7 +102,9 @@ A workout counts as strength training by its type, by the sets a connected app s
 you marked it on its own page. Warm-up sets alone do not count. Sets do not make a run, a walk, a ride,
 a swim or another endurance sport count: that is up to you, and its page lets you mark it when it has
 sets. A run, a walk, a ride or a swim without sets cannot be marked. A workout that counts and was not
-strength training can be told not to, on the same page. Either answer is listed under
+strength training can be told not to, on the same page. A workout with a general type or none, and no
+sets, asks there whether it was strength training; the body age leads to the latest one without an
+answer, and stops asking about it after a yes or a no. Every answer is listed under
 **Settings -> Corrections**, and removing it there leaves the choice to the type and the sets again.
 
 ## Health

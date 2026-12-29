@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
 import type { WorkoutDetail } from '@haelan/core/workout-summary'
@@ -7,10 +7,9 @@ import { useSourceNames } from '../../../data/useSourceNames.js'
 import { workoutTitle } from '../../../data/exerciseTypeLabel.js'
 import { syncButtonState, syncRefusal, useRunSync, useStatusSnapshot } from '../../../data/useStatusPanel.js'
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
-import { useRemoveOverride, useStrengthMarks, useWriteOverride } from '../../../data/useAnnotations.js'
-import type { StoredOverride } from '../../../data/useAnnotations.js'
-import { countsAsWorkout, exerciseCategory } from '@haelan/core/exercise-category'
-import { parseSessionTarget, sessionTarget } from '@haelan/core/target-key'
+import { useStrengthMarks } from '../../../data/useAnnotations.js'
+import { countsAsWorkout, exerciseCategory, isGeneralWorkout } from '@haelan/core/exercise-category'
+import { StrengthMark, StrengthQuestion } from './StrengthAnswer.js'
 import { WorkoutMerge } from './WorkoutMerge.js'
 import { gpsSentenceKey, wordsFor } from './workoutText.js'
 
@@ -30,6 +29,9 @@ import { gpsSentenceKey, wordsFor } from './workoutText.js'
  * A workout the watch has not summarised yet (the server's `pending`: a phone-only workout with no
  * Google copy) says so in the line, "your watch's figures arrive with the next sync", beside a
  * button that starts one (PendingSync). A state line, as PATTERNS.md puts every state, not a hero line.
+ *
+ * A workout nothing says the kind of asks whether it was strength training, above the fold: a question
+ * behind a fold is not asked, and the body age's own question leads here (StrengthQuestion).
  *
  * The button only asks the page to open the annotate panel (`onAnnotate`): the panel is an overlay
  * over the whole page, so it is rendered there rather than inside a card inside a fold. It keeps its
@@ -51,9 +53,15 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   const countsBySets = session.strengthBySets === true
   const countsByItself = countsBySets || (countsAsWorkout(exerciseType) && exerciseCategory(exerciseType) === 'strength')
   const isStrength = answer === undefined ? countsByItself : answer === 'confirm'
+  // Nothing says what this one was, so only the person can. As core's `generalWorkouts`, which the body age asks about.
+  const isOpen = isGeneralWorkout(exerciseType) && !countsByItself
+  const asksStrength = marks !== undefined && !session.excluded && isOpen && answer === undefined
   // An excluded workout counts nowhere, so there is nothing to say or to choose until it is back.
-  const offersStrength = marks !== undefined && !session.excluded
+  const offersStrength = marks !== undefined && !session.excluded && !asksStrength
     && (answer !== undefined || isStrength || canBeStrength(exerciseType, session.hasWorkSets === true))
+  // The pressed button goes with what it did, and this one stays (WorkoutMerge's own rule).
+  const fold = useRef<HTMLElement>(null)
+  const keepFocus = () => fold.current?.focus()
   const canMerge = session.mergeId !== undefined && !session.excluded && countsAsWorkout(exerciseType)
   // The other sources, filtered on the primary's id rather than sliced off the front, so a
   // response that lists the primary anywhere still reads right (the old header's own rule).
@@ -89,8 +97,9 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
       <p className="detail-about-line">
         {parts.map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}
       </p>
+      {asksStrength && <StrengthQuestion sessionId={session.id} onAnswered={keepFocus} />}
       <details className="detail-about">
-        <summary>{t('activity.workout.page.about.details')}</summary>
+        <summary ref={fold}>{t('activity.workout.page.about.details')}</summary>
         <div className="workout-about-body">
           {others.length > 0 && (
             <p className="workout-also basis">{t('activity.workout.alsoRecordedBy', { sources: othersList })}</p>
@@ -106,7 +115,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
           <div className="workout-actions">
             <button type="button" className="button" onClick={onAnnotate}>{t('common.annotate')}</button>
             {offersStrength && (
-              <StrengthMark sessionId={session.id} marks={marks} isStrength={isStrength} countsByItself={countsByItself} />
+              <StrengthMark sessionId={session.id} marks={marks} isStrength={isStrength} countsByItself={countsByItself} isOpen={isOpen} onTakenBack={keepFocus} />
             )}
             {session.mergeId !== undefined && (
               <WorkoutMerge sessionId={session.id} mergeId={session.mergeId} canMerge={canMerge} />
@@ -125,57 +134,6 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
 function canBeStrength(exerciseType: string | null, hasWorkSets: boolean): boolean {
   const category = exerciseCategory(exerciseType)
   return countsAsWorkout(exerciseType) && category !== 'strength' && (hasWorkSets || ['cardio', 'other'].includes(category))
-}
-
-/**
- * Says of this workout that it was strength training, or that it was not, for the body age. The type it
- * was recorded with stays as it is, on this page and everywhere else.
- *
- * The button always does what it says. Where the workout would count that way by itself, by its type or
- * its sets, taking the stored answers away is enough. Otherwise the opposite answer is stored, on the
- * best ranked copy, whose answer decides. Those of the other copies go first, the lowest ranked before
- * the rest, so that removing the new one later does not bring an older one back. In that order nothing
- * changes how the workout counts until the last request, so a failure on the way really did not save.
- */
-function StrengthMark({ sessionId, marks, isStrength, countsByItself }: {
-  sessionId: string
-  /** The answers stored on its copies, the deciding one first. */
-  marks: readonly StoredOverride[]
-  isStrength: boolean
-  countsByItself: boolean
-}): ReactNode {
-  const { t } = useTranslation()
-  const write = useWriteOverride()
-  const remove = useRemoveOverride()
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  const toggle = async () => {
-    const own = marks.find((mark) => parseSessionTarget(mark.targetKey) === sessionId)
-    const onlyRemoves = countsByItself !== isStrength
-    setState('busy')
-    try {
-      for (const mark of [...marks].reverse()) {
-        if (onlyRemoves || mark !== own) await remove.mutateAsync({ overrideId: mark.id })
-      }
-      if (!onlyRemoves) {
-        await write.mutateAsync({
-          scope: 'session_strength', targetKey: sessionTarget(sessionId), action: isStrength ? 'exclude' : 'confirm',
-          reason: t(`activity.workout.page.about.strength.${isStrength ? 'reasonNot' : 'reason'}`),
-          replaces: own?.id ?? null,
-        })
-      }
-      setState('idle')
-    } catch {
-      setState('failed')
-    }
-  }
-  return (
-    <>
-      <button type="button" className="button" disabled={state === 'busy'} onClick={() => { void toggle() }}>
-        {t(`activity.workout.page.about.strength.${isStrength ? 'unmark' : 'mark'}`)}
-      </button>
-      {state === 'failed' && <p className="form-error" role="alert">{t('activity.workout.page.about.strength.failed')}</p>}
-    </>
-  )
 }
 
 /**

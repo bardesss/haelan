@@ -636,6 +636,9 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]), html:ha
 .workout-about-body { display: flex; flex-direction: column; gap: var(--space-2); }
 .workout-about-body .workout-actions { justify-content: flex-start; }
 /* The workouts to merge with, under the buttons and never beside them. */
+/* The one question the About card asks, above its fold: the words, then their two buttons. */
+.workout-question { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--font-size-sm); }
+.workout-question .form-error { flex-basis: 100%; }
 .workout-merge { flex-basis: 100%; }
 .workout-merge-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); max-width: 32rem; }
 .workout-merge-list .button { width: 100%; height: auto; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); text-align: left; white-space: normal; }
@@ -1438,6 +1441,7 @@ button.week-bar-slot { cursor: pointer; }
 .body-age-factor:first-child { border-top: 0; padding-top: 0; }
 .body-age-factor-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .body-age-factor-note { font-size: var(--font-size-xs); color: var(--text-muted); }
+.body-age-factor-note .card-link { margin: 0; }
 .body-age-factor-years { font-size: var(--font-size-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
 .body-age-factor-years.better { color: var(--positive); }
 .body-age-factor-years.worse { color: var(--negative); }

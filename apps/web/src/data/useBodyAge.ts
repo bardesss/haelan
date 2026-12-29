@@ -90,6 +90,8 @@ export interface BodyAgeRead {
   method: BodyAgeMethod
   /** Kept workouts in the window recorded under a general type, unmarked. Optional: a demo capture or cached answer older than it has none. */
   generalWorkouts?: number
+  /** The newest of those workouts. Absent without one, and from an older answer. */
+  generalWorkoutId?: string
 }
 
 export function bodyAgeKey(personId: string): readonly unknown[] {

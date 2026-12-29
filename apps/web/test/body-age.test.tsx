@@ -281,8 +281,10 @@ describe('the body age page', () => {
     expect(notes(2)[0]).toContain(double)
     await render(read({ generalWorkouts: 1 }), lng)
     expect(notes(4)[1]).toContain(one)
-    await render(read({ generalWorkouts: 2 }), lng)
+    expect(cardFor(label)!.querySelector('a')).toBeNull()
+    await render(read({ generalWorkouts: 2, generalWorkoutId: 'w 7' }), lng)
     expect(notes(4)[1]).toContain(two)
+    expect(cardFor(label)!.querySelector('.body-age-factor-note a')?.getAttribute('href')).toBe('/activity/w%207#strength')
   })
 
   it('says why a factor does not count', async () => {
