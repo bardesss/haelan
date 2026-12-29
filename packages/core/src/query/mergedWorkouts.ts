@@ -1,8 +1,11 @@
+import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
+import { overrides } from '../db/schema/index.ts'
 import { excludedFollowers, handGroups, pairsAmong, workoutGroups } from '../derive/handMerge.ts'
 import type { GroupRule, WorkoutGroup } from '../derive/handMerge.ts'
 import { countsAsWorkout, namesNoActivity } from '../api/exerciseCategory.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
+import { splitWorkouts } from '../derive/workoutSessions.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
 import { datesMergedInto, overlapRatioOf, readHandPairs } from '../store/handPairs.ts'
 import type { StoredPair } from '../store/handPairs.ts'
@@ -58,7 +61,8 @@ import type { SourceFilter } from './sourceFilter.ts'
  * **Not a workout.** A sauna or a train journey (countsAsWorkout) is listed like any session but
  * grouped apart from the workouts, through the split the count uses (splitWorkouts), so it neither
  * swallows a walk nor lends it a distance. The phone's unnamed copy of one is the same event, and
- * the merged session carries the name whichever source ranks first.
+ * the merged session carries the name whichever source ranks first. Excluding the sauna excludes that
+ * copy too (copiesOfExcluded), here and in deriveDay, with the same limit at midnight.
  *
  * **Filling.** A workout with no metricsSummary left after merging is a phone copy whose Google copy
  * has not arrived; the two readers below fill it from its own samples (fillFromSamples.ts), after
@@ -129,8 +133,8 @@ function readRecorded(db: DbOrTx, input: {
 /**
  * The workouts of a read narrowed to some sources. What is excluded and what was merged by hand can
  * hang on a copy of another source, so both are worked out over every source, a day wider on either
- * side, and then applied to the rows asked for. Without a kept copy of a connected app among them and
- * without a merge near them, nothing more is read.
+ * side, and then applied to the rows asked for. Without a merge near them, a kept copy of a
+ * connected app among them, or an unnamed one of a person who excluded a session, nothing more is read.
  *
  * One device merges its own sources by time too. One source by name answers its own rows, and only
  * what the person merged is one.
@@ -144,18 +148,30 @@ function readNarrowed(db: DbOrTx, input: {
   const to = shiftLocalDateClamped(input.to, 1)
   const merges = (input.rule.pairs ?? []).some(({ aDate, bDate }) => [aDate, bDate].some((date) => date >= from && date <= to))
   let rule: GroupRule = { ...input.rule, pairs: [] }
-  if (merges || rows.some((s) => !s.excluded && input.rule.priority.isConnector?.(s.sourceId) === true)) {
+  const canFollow = (s: WorkoutSession) => !s.excluded && input.rule.priority.isConnector?.(s.sourceId) === true
+  let copies = new Set<string>()
+  if (merges || rows.some(canFollow) || (rows.some((s) => namesNoActivity(typeOf(s))) && hasExcludedSession(db, input.personId))) {
     const around = readRecorded(db, { personId: input.personId, from, to, rule: input.rule })
     const marked = new Map(around.map((s) => [s.id, s]))
     const recorded = recordedOf(around)
     markFollowers(marked, recorded, input.rule)
     for (const { id } of rows) byId.set(id, marked.get(id) ?? byId.get(id)!)
+    copies = new Set(splitWorkouts(recorded, input.rule.overlapRatio).others.map(({ id }) => id))
     if (merges) rule = { ...rule, pairs: pairsAmong(workoutGroups(recorded, input.rule), (id) => byId.has(id)) }
   }
   // Marked already, over all sources: marked again over these few, a part could seem to be out as a whole.
   const own = recordedOf([...byId.values()])
-  return mergedOf(typeof input.sourceId === 'string' ? handGroups(own, rule) : workoutGroups(own, rule), byId)
+  if (typeof input.sourceId === 'string') return mergedOf(handGroups(own, rule), byId)
+  // Among these rows alone, the excluded copy of a sauna that another device recorded passes for a
+  // workout. Grouped apart, so it neither joins two workouts nor fills one in.
+  const isStray = (s: { id: string }) => copies.has(s.id) && byId.get(s.id)!.excluded
+  const strays = splitWorkouts(own, rule.overlapRatio).workouts.filter(isStray)
+  const rest = own.filter((s) => !strays.includes(s))
+  return mergedOf([...workoutGroups(rest, rule), ...workoutGroups(strays, rule)], byId)
 }
+
+const hasExcludedSession = (db: DbOrTx, personId: string): boolean => db.select({ id: overrides.id }).from(overrides)
+  .where(and(eq(overrides.personId, personId), eq(overrides.scope, 'session'), eq(overrides.action, 'exclude'))).get() !== undefined
 
 const typeOf = (session: WorkoutSession) => workoutSummary(session.attrs).exerciseType
 
@@ -163,7 +179,7 @@ function mergeGroup(members: readonly WorkoutSession[]): WorkoutSession {
   const primary = members[0]!
   if (members.length === 1) return primary
   const merged = enrichAttrs(members.map((m) => m.attrs))
-  // An excluded sauna names nothing for a copy that was kept: derivation drops it before it splits.
+  // An excluded sauna names nothing for a copy that was kept, which is then the copy of another session.
   const named = members.find((m) => !countsAsWorkout(typeOf(m)) && (!m.excluded || primary.excluded))
     // A watch files a gym session as a bare WORKOUT where another app names it, and the bare word is
     // no more an answer than a null: the best ranked copy that names the activity does.

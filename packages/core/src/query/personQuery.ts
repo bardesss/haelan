@@ -1067,8 +1067,8 @@ export class PersonQuery {
     // Exercise with no source named is the one read that merges: one workout per event, whichever
     // sources recorded it (mergedWorkouts.ts). Naming a source is asking for that device's own
     // rows, so it keeps the raw answer it always had, and sleep keeps its own nightly merge. Only what
-    // the person merged by hand is one there too, and only for that and for whether a connected app's
-    // row is excluded are the other sources looked at (readNarrowed).
+    // the person merged by hand is one there too, and only for that and for whether a row is excluded
+    // with another copy are the other sources looked at (readNarrowed).
     // A device merges over its own sources, and then lists those of the source each day is counted from.
     const filter = this.#filterOf(input.sourceId, input.kind === 'exercise' ? 'exercise' : DEFAULT_LIST)
     if (input.kind === 'exercise') {

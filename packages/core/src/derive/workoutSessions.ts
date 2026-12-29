@@ -24,12 +24,36 @@ export function splitWorkouts<T extends TypedSession>(
 ): { workouts: T[], others: T[] } {
   const named = sessions.filter((s) => !countsAsWorkout(s.exerciseType))
   if (named.length === 0) return { workouts: [...sessions], others: [] }
-  const isCopy = (s: T) => namesNoActivity(s.exerciseType) && named.some((other) => {
-    const shared = Math.min(s.endMs, other.endMs) - Math.max(s.startMs, other.startMs)
-    return shared > overlapRatio * Math.max(s.endMs - s.startMs, other.endMs - other.startMs)
-  })
+  const isOther = (s: T) => !countsAsWorkout(s.exerciseType) || named.some((other) => isCopyOf(s, other, overlapRatio))
   const workouts: T[] = []
   const others: T[] = []
-  for (const s of sessions) (!countsAsWorkout(s.exerciseType) || isCopy(s) ? others : workouts).push(s)
+  for (const s of sessions) (isOther(s) ? others : workouts).push(s)
   return { workouts, others }
+}
+
+/** Whether an unnamed session is the phone's copy of this one, which is not a workout. */
+function isCopyOf(s: TypedSession, other: TypedSession, overlapRatio: number): boolean {
+  if (!namesNoActivity(s.exerciseType)) return false
+  const shared = Math.min(s.endMs, other.endMs) - Math.max(s.startMs, other.startMs)
+  return shared > overlapRatio * Math.max(s.endMs - s.startMs, other.endMs - other.startMs)
+}
+
+/**
+ * The unnamed copies of sessions that are not a workout and that are all out, each with the one it is
+ * out with. By itself such a copy reads as a workout, so a sauna the person threw out would come back
+ * as an hour of training. A copy of one that was kept as well stays with that one.
+ *
+ * With these out too, splitting only what was kept puts every session where splitting all of them does,
+ * which is what lets the day's figures leave out the excluded sessions before they split.
+ */
+export function copiesOfExcluded<T extends TypedSession>(
+  sessions: readonly T[], isOut: (session: T) => boolean, overlapRatio: number,
+): { copy: T, of: T }[] {
+  const named = sessions.filter((s) => !countsAsWorkout(s.exerciseType))
+  if (!named.some(isOut)) return []
+  return sessions.flatMap((copy) => {
+    if (isOut(copy)) return []
+    const originals = named.filter((other) => isCopyOf(copy, other, overlapRatio))
+    return originals.length > 0 && originals.every(isOut) ? [{ copy, of: originals[0]! }] : []
+  })
 }

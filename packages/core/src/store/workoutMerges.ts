@@ -1,18 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { and, between, eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { countsAsWorkout } from '../api/exerciseCategory.ts'
 import { workoutDetail, workoutSummary } from '../api/workoutSummary.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { sessions, workoutMerges } from '../db/schema/index.ts'
-import { exerciseTypeOf } from '../derive/exercise.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
-import { splitWorkouts } from '../derive/workoutSessions.ts'
 import { ConfigError } from '../errors.ts'
 import { mergedWorkoutFor, mergeRuleFor, readMergedWorkouts } from '../query/mergedWorkouts.ts'
 import { readSession } from '../query/sessions.ts'
 import type { WorkoutSession } from '../query/sessions.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
-import { datesMergedWith, handMergedOn, overlapRatioOf, readHandPairs } from './handPairs.ts'
+import { datesMergedWith, handMergedOn, readHandPairs } from './handPairs.ts'
 
 /** A merge that was made or undone, with the days whose figures it changes, sorted. */
 export interface WorkoutMerge { id: string, localDates: string[] }
@@ -45,13 +43,11 @@ export class WorkoutMergeStore {
    */
   candidates(personId: string, sessionId: string): MergeCandidate[] {
     const workout = this.#workout(this.#db, personId, sessionId)
-    if (workout === null) return []
-    const canMerge = this.#canMerge(this.#db, personId, workout)
-    if (!canMerge(workout)) return []
+    if (workout === null || !counts(workout)) return []
     const gap = (other: WorkoutSession) => Math.max(0, other.startMs - workout.endMs, workout.startMs - other.endMs)
     const apart = (other: WorkoutSession) => Math.abs(other.startMs - workout.startMs)
     return readMergedWorkouts(this.#db, { personId, ...around(workout), rule: mergeRuleFor(this.#db, personId) })
-      .filter((other) => other.id !== workout.id && canMerge(other))
+      .filter((other) => other.id !== workout.id && counts(other))
       .sort((a, b) => gap(a) - gap(b) || apart(a) - apart(b))
       .map((other) => ({
         id: other.id, sourceId: other.sourceId, sources: other.sources,
@@ -72,8 +68,7 @@ export class WorkoutMergeStore {
       const other = this.#workout(tx, personId, input.withSessionId)
       if (workout === null || other === null) throw new ConfigError('there is no such workout')
       if (workout.id === other.id) throw new ConfigError('these are one workout already')
-      const canMerge = this.#canMerge(tx, personId, workout)
-      if (!canMerge(workout) || !canMerge(other)) throw new ConfigError('only a workout that counts can be merged')
+      if (!counts(workout) || !counts(other)) throw new ConfigError('only a workout that counts can be merged')
       const { from, to } = around(workout)
       if (other.localDate < from || other.localDate > to) throw new ConfigError('these workouts are more than a day apart')
 
@@ -114,21 +109,6 @@ export class WorkoutMergeStore {
   #workout(db: DbOrTx, personId: string, sessionId: string): WorkoutSession | null {
     const session = readSession(db, { personId, sessionId })
     return session?.kind === 'exercise' ? mergedWorkoutFor(db, { personId, session, rule: mergeRuleFor(db, personId) }) : null
-  }
-
-  /**
-   * Whether a merge would join a workout near this one, this one included. The unnamed copy of a sauna
-   * the person excluded is listed as a workout, but it groups with the sauna, where a merge does nothing.
-   */
-  #canMerge(db: DbOrTx, personId: string, near: WorkoutSession): (workout: WorkoutSession) => boolean {
-    // A day wider than what is offered, for a sauna on the other side of midnight.
-    const { from, to } = around(near)
-    const recorded = db.select().from(sessions).where(and(
-      eq(sessions.personId, personId), eq(sessions.kind, 'exercise'),
-      between(sessions.localDate, shiftLocalDateClamped(from, -1), shiftLocalDateClamped(to, 1)),
-    )).all().map((row) => ({ ...row, exerciseType: exerciseTypeOf(row.attrs) }))
-    const joins = new Set(splitWorkouts(recorded, overlapRatioOf(db)).workouts.map(({ id }) => id))
-    return (workout) => counts(workout) && joins.has(workout.id)
   }
 
   #nameOf(tx: DbOrTx, sessionId: string): WorkoutName {
