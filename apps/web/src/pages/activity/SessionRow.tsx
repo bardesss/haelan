@@ -6,7 +6,7 @@ import { workoutTitle } from '../../data/exerciseTypeLabel.js'
 import { countsAsWorkout, exerciseCategory } from '@haelan/core/exercise-category'
 import type { ExerciseCategory, SessionRate } from '@haelan/core/exercise-category'
 import { Icon } from '../../components/icons.js'
-import { Link } from '../../router.js'
+import { Link, canOpen } from '../../router.js'
 import { distanceText, sessionRateText } from './categoryText.js'
 import { noBreak } from '../detail/figureText.js'
 import { workoutPath } from './workout/workoutText.js'
@@ -79,8 +79,6 @@ export interface SessionRowViewProps {
   /** The date at the head of the second line ("Wed, Sep 30 · 8.7 km"), for a list with no date
    *  headings of its own (the Activity overview's workouts, the approved mockup's). */
   dated?: boolean
-  /** Draws the row without its link, for a workout the demo has no page of (WorkoutListRow's `noPage`). */
-  noPage?: boolean
 }
 
 /** The row, from flat props, for callers that hold a summary and not a merged session. */
@@ -133,7 +131,9 @@ export function SessionRowView(props: SessionRowViewProps) {
   // an excluded workout at derivation, and the two visibly disagreeing (fewer counted than listed,
   // one struck through) is what lets a reader see what they threw out, rather than wondering why a
   // session they remember is simply gone.
-  const rowClassName = ['session-row', props.excluded && 'session-row-excluded', props.noPage === true && 'session-row-no-page'].filter(Boolean).join(' ')
+  // The demo has not recorded every workout's page: its row is then no link.
+  const opens = canOpen(workoutPath(props.id))
+  const rowClassName = ['session-row', props.excluded && 'session-row-excluded', !opens && 'session-row-no-page'].filter(Boolean).join(' ')
   // A row the phone's samples filled says so once, in the workout page's own words, so none of its
   // figures passes for the watch's own; with a filled rate, that the rate runs over the elapsed time.
   const filledNote = props.filled === true || rate?.fromElapsed === true
@@ -186,7 +186,7 @@ export function SessionRowView(props: SessionRowViewProps) {
       )}
     </div>
   )
-  if (props.noPage === true) return <div className="session-row-plain">{row}</div>
+  if (!opens) return <div className="session-row-plain">{row}</div>
   return (
     // The row's own way into WorkoutDetail (M8b): the whole row is the target, not a link buried
     // inside it, so this wraps the existing body unchanged rather than adding a link somewhere

@@ -3,6 +3,8 @@ import type { WorkoutFigure } from '../../data/useWorkoutPage.js'
 import { formatClock, formatDuration, formatNumber, formatSignedNumber } from '../../format.js'
 import type { Translate } from '../../format.js'
 import { stripBands } from '../dashboard/cardShared.js'
+import { canOpen } from '../../router.js'
+import { workoutPath } from '../activity/workout/workoutText.js'
 import { directionWords } from '../../charts/base.js'
 import type { PointJudged, PointStanding } from '../../charts/base.js'
 
@@ -319,8 +321,8 @@ export function workoutStripOf(figure: WorkoutFigure): {
     values: figure.strip.map((point) => point.value),
     labels: figure.strip.map((point) => point.localDate),
     // Each point's session, which is what its dot opens: two sessions can share a date. None for a
-    // session without a page (the demo's `noPage`).
-    ids: figure.strip.map((point) => (point.noPage === true ? undefined : point.sessionId)),
+    // session whose page cannot be opened.
+    ids: figure.strip.map((point) => (canOpen(workoutPath(point.sessionId)) ? point.sessionId : undefined)),
     pointStandings: figure.strip.map((point) => point.standing),
     pointJudged: figure.strip.map((point) => point.judged),
     bands: band === null ? undefined : figure.strip.map(() => band),

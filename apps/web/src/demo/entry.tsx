@@ -1,7 +1,8 @@
 import { installDemoClock } from './demoClock.js'
 import { DEMO_CLOCK_MS, DEMO_CLOCK_CEILING_MS } from './instant.js'
 import { mountDemoBanner } from './DemoBanner.js'
-import { demoRefusalMessage } from './client.js'
+import { demoOpens, demoRefusalMessage } from './client.js'
+import { limitLinks } from '../router.js'
 
 // DEMO_CLOCK_MS, not DEMO_INSTANT_MS. The recorder swept every page with its DOM clock started at
 // DEMO_CLOCK_MS (instant.ts: midday of the last day the seed actually wrote data for, which
@@ -20,6 +21,9 @@ installDemoClock(DEMO_CLOCK_MS, DEMO_CLOCK_CEILING_MS)
 // component tree exactly what a real instance ships. See DemoBanner.tsx's own comment for why this
 // banner does not go through I18nProvider either.
 mountDemoBanner()
+
+// Only some of the days, nights and workouts are recorded: the rest are drawn without a link.
+limitLinks(demoOpens)
 
 /**
  * ControlRow's "download totals" link (apps/web/src/components/ControlRow.tsx) renders a plain

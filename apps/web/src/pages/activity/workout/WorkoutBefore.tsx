@@ -48,7 +48,7 @@ export function WorkoutBefore({ page, span }: { page: WorkoutPageData, span: 6 |
         {recovery !== null && <WorkoutFigureRow figure={indexFigure(recovery.index)} label={t('activity.workout.page.before.recoveryIndex')} />}
         {restingHeartRate !== null && <WorkoutFigureRow figure={restingHeartRate} label={t('activity.workout.page.before.restingHeartRate')} />}
       </FigureRows>
-      {night !== null && night.asleep.value !== null && night.noPage !== true && <Link to={nightPath(night.localDate)} className="card-link">{t('activity.workout.page.before.night')}</Link>}
+      {night !== null && night.asleep.value !== null && <Link to={nightPath(night.localDate)} className="card-link">{t('activity.workout.page.before.night')}</Link>}
     </SideCard>
   )
 }

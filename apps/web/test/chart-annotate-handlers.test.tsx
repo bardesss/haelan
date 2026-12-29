@@ -171,6 +171,23 @@ describe('the heatmap, whose squares open their day', () => {
   })
 })
 
+describe('a heatmap day that opens nothing', () => {
+  it('is neither opened nor named', () => {
+    const opened: string[] = []
+    const click = () => act(() => { clickHandler!({ componentType: 'series', seriesIndex: 0, dataIndex: 0, value: [0, 1, 7100] }) })
+    const heatmap = (canOpen: () => boolean) => <ActivityHeatmap days={DAYS} max={10_000} label="Steps" canOpen={canOpen} onPointClick={(day) => { opened.push(day) }} />
+    mount(heatmap(() => false))
+    const idle = annotateControl()?.textContent
+    click()
+    expect(annotateControl()?.textContent).toBe(idle)
+    mount(heatmap(() => true))
+    click()
+    expect(annotateControl()?.textContent).not.toBe(idle)
+    act(() => { annotateControl()!.click() })
+    expect(opened).toHaveLength(1)
+  })
+})
+
 describe('the annotate control names a recorded point at its own offset', () => {
   // 04:00Z taken in New York (UTC-4) is 00:00 there; the session's zone here is UTC, which would
   // name it 04:00. The control's name is describe()'s, read at the offset the chart was given.

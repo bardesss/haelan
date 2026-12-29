@@ -1,6 +1,6 @@
 import { useTranslation } from '../../../i18n/index.js'
 import { Card } from '../../../components/Card.js'
-import { Link } from '../../../router.js'
+import { Link, canOpen } from '../../../router.js'
 import { formatShortDate } from '../../../format.js'
 import type { WorkoutFigure, WorkoutPageData, RecordRef } from '../../../data/useWorkoutPage.js'
 import { formatFigureDifference, formatFigureRange, formatFigureValue } from '../../detail/figureText.js'
@@ -100,7 +100,7 @@ export function WorkoutCompared({ page }: { page: WorkoutPageData }) {
                 <th scope="col">{t('activity.workout.page.compared.this', words)}</th>
                 {previous !== null && (
                   <th scope="col">
-                    {previous.noPage === true ? previousName : <Link to={workoutPath(previous.sessionId)} className="card-link">{previousName}</Link>}
+                    {canOpen(workoutPath(previous.sessionId)) ? <Link to={workoutPath(previous.sessionId)} className="card-link">{previousName}</Link> : previousName}
                   </th>
                 )}
                 {withUsual && <th scope="col" className="workout-compared-usual">{t('activity.workout.page.compared.usual')}</th>}

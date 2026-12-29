@@ -18,10 +18,12 @@ export function drawsHeatmap(range: PeriodRange): boolean {
  * day ringed and ✦ when the server judged it good, which the caption then names. A square opens
  * that day on the dashboard (`onOpenDay`), where its figures are.
  */
-export function ActivityHeatmapCard({ steps, high, range, onOpenDay }: {
+export function ActivityHeatmapCard({ steps, high, range, canOpenDay, onOpenDay }: {
   steps: PeriodFigure
   high: PeriodHigh | null
   range: PeriodRange
+  /** Whether a day's dashboard can be opened (canOpen); a square of one that cannot does nothing. */
+  canOpenDay: (localDate: string) => boolean
   onOpenDay: (localDate: string) => void
 }) {
   const { t } = useTranslation()
@@ -33,7 +35,7 @@ export function ActivityHeatmapCard({ steps, high, range, onOpenDay }: {
   const label = t('activity.period.heatmap.label')
   return (
     <Card span={12} label={label}>
-      <ActivityHeatmap days={days} max={high?.value ?? 0} label={label} good={high?.good === true ? high.localDate : null} onPointClick={onOpenDay} />
+      <ActivityHeatmap days={days} max={high?.value ?? 0} label={label} good={high?.good === true ? high.localDate : null} canOpen={canOpenDay} onPointClick={onOpenDay} />
       <p className="dash-caption">
         {t(high?.good === true ? 'activity.period.heatmap.captionGood' : 'activity.period.heatmap.caption', { period: thisPeriod(range, t) })}
       </p>

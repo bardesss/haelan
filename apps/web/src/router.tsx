@@ -148,11 +148,28 @@ export function useRoute(): string {
   )
 }
 
+let opens: (to: string) => boolean = () => true
+
+/**
+ * Says which pages of this build can be opened, for the demo, which is a recording of some of them
+ * (demo/entry.tsx). An instance never calls this, and opens every page.
+ */
+export function limitLinks(rule: (to: string) => boolean): void {
+  opens = rule
+}
+
+/** Whether the page at `to` can be opened: always, outside the demo. What cannot is drawn without its way in. */
+export function canOpen(to: string): boolean {
+  return opens(to)
+}
+
+/** A link to one of the app's own pages, or nothing where that page cannot be opened (canOpen). */
 export function Link({ to, className, children, ...rest }: {
   to: string
   className?: string
   children: ReactNode
 } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'>) {
+  if (!canOpen(to)) return null
   return (
     <a
       href={withBase(to)}

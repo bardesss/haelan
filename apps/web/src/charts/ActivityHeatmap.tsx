@@ -55,7 +55,7 @@ export function heatmapClickDate(
 // chart-lifecycle.test.tsx guards against.
 const EMPTY = Object.freeze([]) as never[]
 
-export function ActivityHeatmap({ days, max, label, annotations = EMPTY, excluded = EMPTY, good = null, onPointClick }: {
+export function ActivityHeatmap({ days, max, label, annotations = EMPTY, excluded = EMPTY, good = null, onPointClick, canOpen }: {
   days: DayRow[]
   max: number
   label: string
@@ -68,6 +68,8 @@ export function ActivityHeatmap({ days, max, label, annotations = EMPTY, exclude
   /** A good day (the overview's ✦, PATTERNS.md): ringed on the canvas, ✦ in its table row. */
   good?: string | null
   onPointClick?: (localDate: string) => void
+  /** The days a click opens, where that is not every one. */
+  canOpen?: (localDate: string) => boolean
 }) {
   const { t, i18n } = useTranslation()
   // Memoised: an unstable build identity makes useChart dispose and recreate the chart.
@@ -230,18 +232,22 @@ export function ActivityHeatmap({ days, max, label, annotations = EMPTY, exclude
   }, [cells, days, weeks, max, weekdayLabels, marks, excluded, good, t, i18n.language])
 
   const markDates = useMemo(() => marks.map((mark) => mark.date), [marks])
-  const onClick = useCallback((event: ECElementEvent) => {
+  const dateOf = useCallback((event: ECElementEvent) => {
     const date = heatmapClickDate(cells, markDates, event)
+    return date !== undefined && canOpen?.(date) === false ? undefined : date
+  }, [cells, markDates, canOpen])
+  const onClick = useCallback((event: ECElementEvent) => {
+    const date = dateOf(event)
     if (date !== undefined) onPointClick?.(date)
-  }, [cells, markDates, onPointClick])
+  }, [dateOf, onPointClick])
 
   // The same resolver as onClick, so the annotate control below the breakpoint names exactly the
   // point a click would have opened. A calendar cell is 10 pixels of colour carrying no text, so
   // reading back which day was tapped matters more here than on any other chart.
   const describe = useCallback((event: ECElementEvent) => {
-    const date = heatmapClickDate(cells, markDates, event)
+    const date = dateOf(event)
     return date === undefined ? undefined : pointName({ date }, i18n.language)
-  }, [cells, markDates, i18n.language])
+  }, [dateOf, i18n.language])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
   // above bottoms out in `onPointClick?.(...)`, so handing useChart a pair it can never act on

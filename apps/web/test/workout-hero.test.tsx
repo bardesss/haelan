@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, onTestFinished, vi, beforeEach } from 'vitest'
 import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -7,6 +7,7 @@ import { WorkoutHero } from '../src/pages/activity/workout/WorkoutHero.js'
 import { WorkoutAfter } from '../src/pages/activity/workout/WorkoutAfter.js'
 import { WorkoutBefore } from '../src/pages/activity/workout/WorkoutBefore.js'
 import { WorkoutCompared } from '../src/pages/activity/workout/WorkoutCompared.js'
+import { limitLinks } from '../src/router.js'
 import { PREVIOUS_DATE, PREVIOUS_ID, WORKOUT_DATE, WORKOUT_ID, workoutPageFixture } from './fixtures/workoutPage.js'
 
 // The strip's props, read the way night-hero.test.tsx reads the night's: echarts never mounts
@@ -23,6 +24,12 @@ vi.mock('../src/charts/Sparkline.js', () => ({
 const render = (onOpenWorkout?: (sessionId: string) => void) => renderToStaticMarkup(
   <I18nProvider lng="en"><WorkoutHero page={workoutPageFixture()} onOpenWorkout={onOpenWorkout} /></I18nProvider>,
 )
+
+// The demo has recorded only some pages (router.tsx's limitLinks).
+const withoutPages = (...paths: string[]) => {
+  limitLinks((to) => !paths.includes(to))
+  onTestFinished(() => { limitLinks(() => true) })
+}
 
 describe('the workout page\'s hero strip', () => {
   beforeEach(() => { sparklineProps = null })
@@ -79,7 +86,8 @@ describe('the workout page\'s hero strip', () => {
   it('gives a dot whose workout has no page no id to open, and keeps the dot', () => {
     const page = workoutPageFixture()
     const pace = page.figures.pace!
-    const strip = pace.strip.map((p, i) => (i === 2 ? { ...p, noPage: true as const } : p))
+    const { strip } = pace
+    withoutPages(`/activity/${strip[2]!.sessionId}`)
     renderToStaticMarkup(
       <I18nProvider lng="en"><WorkoutHero page={{ ...page, figures: { ...page.figures, pace: { ...pace, strip } } }} onOpenWorkout={vi.fn()} /></I18nProvider>,
     )
@@ -90,7 +98,8 @@ describe('the workout page\'s hero strip', () => {
   it('offers no workout to open where no other dot has a page', () => {
     const page = workoutPageFixture()
     const pace = page.figures.pace!
-    const strip = pace.strip.map((p) => (p.sessionId === page.sessionId ? p : { ...p, noPage: true as const }))
+    const { strip } = pace
+    withoutPages(...strip.filter((p) => p.sessionId !== page.sessionId).map((p) => `/activity/${p.sessionId}`))
     renderToStaticMarkup(
       <I18nProvider lng="en"><WorkoutHero page={{ ...page, figures: { ...page.figures, pace: { ...pace, strip } } }} onOpenWorkout={vi.fn()} /></I18nProvider>,
     )
@@ -106,11 +115,11 @@ describe('the workout page\'s hero strip', () => {
     )
     const links = (markup: string) => markup.split('/sleep/night/').length - 1
     expect(links(html({}))).toBe(2)
-    const plain = html({
-      before: { ...page.before, night: { ...page.before.night!, noPage: true } }, after: { ...page.after, night: { ...page.after.night!, noPage: true } },
-    })
+    const linked = html({})
+    withoutPages(...[page.before.night!, page.after.night!].map((night) => `/sleep/night/${night.localDate}`))
+    const plain = html({})
     expect(links(plain)).toBe(0)
-    expect(plain.split('Asleep')).toHaveLength(html({}).split('Asleep').length)
+    expect(plain.split('Asleep')).toHaveLength(linked.split('Asleep').length)
   })
 
   it('compares with a previous workout that has no page, without a link to it', () => {
@@ -121,7 +130,8 @@ describe('the workout page\'s hero strip', () => {
     const link = `/activity/${PREVIOUS_ID}`
     const linked = html(page.previous)
     expect(linked.split(link)).toHaveLength(3)
-    const plain = html({ ...page.previous!, noPage: true })
+    withoutPages(link)
+    const plain = html(page.previous)
     expect(plain).not.toContain(link)
     const words = (markup: string) => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
     expect(words(plain)).toBe(words(linked).replace('View the previous one ', ''))

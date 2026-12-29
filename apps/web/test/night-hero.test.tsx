@@ -1,9 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, onTestFinished, vi, beforeEach } from 'vitest'
 import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '../src/i18n/index.js'
 import type { Sparkline } from '../src/charts/Sparkline.js'
 import { NightHero } from '../src/pages/sleep/night/NightHero.js'
+import { limitLinks } from '../src/router.js'
+import { nightPath } from '../src/pages/sleep/NightRow.js'
 import { NIGHT_DATE, nightPageFixture } from './fixtures/nightPage.js'
 
 // The strip's props, read the way dashboard-cards.test.tsx reads the dashboard's own strips: echarts
@@ -39,6 +41,26 @@ describe('the night page\'s hero strip', () => {
     // Worded for what a dot opens: a night, not a day (the dashboard's strips open a day).
     expect(sparklineProps!.opensDay?.tail).toBe('Open this night')
     expect(sparklineProps!.opensDay?.idle).toBe('Tap a night to open it')
+  })
+
+  // The demo has recorded only some nights.
+  it('keeps the dot of a night without a page, with nothing to open', () => {
+    limitLinks((to) => to !== nightPath('2026-09-03'))
+    onTestFinished(() => { limitLinks(() => true) })
+    render(vi.fn())
+    const { labels, pointIds, values, onPointClick } = sparklineProps!
+    expect(labels).toContain('2026-09-03')
+    expect(pointIds).toEqual(labels.map((night) => (night === '2026-09-03' ? undefined : night)))
+    expect(values).toHaveLength(labels.length)
+    expect(onPointClick).toBeDefined()
+  })
+
+  it('offers no night to open where no other dot has a page', () => {
+    limitLinks((to) => to === nightPath(NIGHT_DATE))
+    onTestFinished(() => { limitLinks(() => true) })
+    render(vi.fn())
+    expect(sparklineProps!.onPointClick).toBeUndefined()
+    expect(sparklineProps!.opensDay).toBeUndefined()
   })
 
   it('is a plain strip with nowhere to open a night', () => {
