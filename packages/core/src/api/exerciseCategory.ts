@@ -171,6 +171,11 @@ export function countsAsWorkout(type: string | null): boolean {
   return type === null || !NOT_A_WORKOUT.has(type)
 }
 
+/** Whether a session was recorded without any type, or with the API's own word for a type that was never set. */
+export function hasNoType(type: string | null): type is null | 'EXERCISE_TYPE_UNSPECIFIED' {
+  return type === null || type === 'EXERCISE_TYPE_UNSPECIFIED'
+}
+
 const UNNAMED: ReadonlySet<string> = new Set(['WORKOUT', 'OTHER', 'ACTIVITY', 'EXERCISE_TYPE_UNSPECIFIED'])
 
 /** Whether the type says only that something was recorded, not what: the phone's word for a type it has none for. */

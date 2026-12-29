@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
-import { exerciseTypeLabel } from '../../../data/exerciseTypeLabel.js'
+import { workoutTitle } from '../../../data/exerciseTypeLabel.js'
 import { useMergeCandidates, useMergeWorkouts, useUndoMerge } from '../../../data/useWorkoutMerges.js'
 import type { MergeCandidate } from '../../../data/useWorkoutMerges.js'
 import { useSourceNames } from '../../../data/useSourceNames.js'
@@ -90,7 +90,7 @@ function CandidateText({ workout }: { workout: MergeCandidate }): ReactNode {
   const sources = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(workout.sources.map(namesOf(workout.sources)))
   return (
     <>
-      <span className="workout-merge-type">{exerciseTypeLabel(t, workout.exerciseType)}</span>
+      <span className="workout-merge-type">{workoutTitle(t, workout.exerciseType, workout.name)}</span>
       <span className="workout-merge-when">
         {t('activity.workout.page.about.merge.when', { date: formatWeekdayDate(workout.localDate, i18n.language), from, to })}{' · '}{sources}
       </span>

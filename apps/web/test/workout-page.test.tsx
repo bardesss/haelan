@@ -300,6 +300,23 @@ describe('the workout page', () => {
     } finally { restore() }
   })
 
+  it.each([['Kettlebell', 'Kettlebell'], [undefined, 'Workout']])('titles a workout without a type, called %s, %s', async (displayName, title) => {
+    const restore = stub({ run1: { ...RUN, attrs: { displayName } } })
+    const inner = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (!url.includes('/workout/')) return inner(input, init)
+      return new Response(JSON.stringify({ ...workoutPageFor(url), exerciseType: null }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as typeof fetch
+    try {
+      const { client, html } = mount(<WorkoutDetail />)
+      await settled(client, html)
+      expect(container!.querySelector('h1')!.textContent).toBe(title)
+      // The title says it, so the line at the foot does not say it again.
+      expect(container!.querySelector('.detail-about-line')!.textContent).not.toContain('Kettlebell')
+    } finally { restore() }
+  })
+
   it('falls back to the exercise type when the workout has no name of its own', async () => {
     const restore = stub({ run1: { ...RUN, attrs: { ...(RUN.attrs as object), displayName: undefined } } })
     try {
