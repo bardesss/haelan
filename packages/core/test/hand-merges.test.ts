@@ -333,7 +333,7 @@ describe('workouts merged by hand', () => {
       const app = send('w1', DAY, 60)
       merge('watch', app)
       exclude('watch')
-      expect(listed()).toMatchObject([{ id: 'phone', excluded: false }])
+      expect(listed()).toMatchObject([{ id: 'watch', alternateIds: [], excluded: true }, { id: 'phone', alternateIds: [app], excluded: false }])
       expect(days()).toEqual({ [DATE]: [1, 40] })
       // Read by its own source, the app's copy stands as it does in the whole.
       expect(listed({ sourceId: sourceOf(app) })).toMatchObject([{ id: app, excluded: false }])

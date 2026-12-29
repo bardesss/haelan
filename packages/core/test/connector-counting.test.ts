@@ -138,7 +138,7 @@ describe('a workout that a connected app sends too', () => {
     record('phone', HEALTH_CONNECT, 1, 40)
     exclude('watch', 'not mine')
     const app = send(-2, 50)
-    expect(listed()).toMatchObject([{ id: 'phone', alternateIds: ['watch', app], excluded: false }])
+    expect(listed()).toMatchObject([{ id: 'watch', alternateIds: [app], excluded: true }, { id: 'phone', alternateIds: [], excluded: false }])
     expect(day()).toMatchObject({ workout_count: 1, workout_minutes: 40 })
   })
 
@@ -207,7 +207,7 @@ describe('a workout that a connected app sends too', () => {
       expect(totalled(sourceOf(app))).toBe(0)
       expect(day(sourceOf(app))).toEqual({})
       // The workout is not excluded, and neither is the copy of a source that is no connected app.
-      expect(listed()).toMatchObject([{ id: 'phone', excluded: false }])
+      expect(listed()).toMatchObject([{ id: 'watch', excluded: true }, { id: 'phone', excluded: false }])
       expect(narrowed(sourceOf('phone'))).toMatchObject([{ id: 'phone', excluded: false }])
       expect(totalled(sourceOf('phone'))).toBe(1)
     })
@@ -232,14 +232,13 @@ describe('a workout that a connected app sends too', () => {
     })
   })
 
-  it('is listed as excluded but still counted when the excluded copy is on the day before', () => {
-    // An accepted limit: a day is derived from its own sessions alone.
+  it('is listed as excluded and not counted when the excluded copy is on the day before', () => {
     record('watch', WATCH, 0, 45, 'STRENGTH_TRAINING', '2026-12-27')
     exclude('watch', 'not mine')
     const app = send(-2, 50)
     expect(new PersonQuery(t.db, PERSON).sessionById({ sessionId: app })).toMatchObject({ id: 'watch', excluded: true })
     expect(narrowed(sourceOf(app))).toMatchObject([{ id: app, excluded: true }])
-    expect(count()).toBe(1)
+    expect(count()).toBe(0)
   })
 
   it('has one default order on the Sources page and in the merge', () => {

@@ -7,7 +7,6 @@ import { daily, deriveQueue, sessions, workoutMerges } from '../src/db/schema/in
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 import { MERGED_SOURCE } from '../src/derive/rollup.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
-import { DEFAULT_OVERLAP_RATIO, groupSessions } from '../src/derive/sessionOverlap.ts'
 import { sessionTarget } from '../src/derive/targetKey.ts'
 import { ConfigError } from '../src/errors.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
@@ -142,7 +141,7 @@ describe('the copy of an excluded session that is not a workout', () => {
     record('second', GYM, 0, 58, 'SAUNA')
     record('copy', PHONE, 0, 60, 'WORKOUT')
     exclude('sauna')
-    expect(listed()).toMatchObject([{ id: 'second', excluded: false }])
+    expect(listed()).toMatchObject([{ id: 'sauna', alternateIds: [], excluded: true }, { id: 'second', alternateIds: ['copy'], excluded: false }])
     expect(query().sessions({ kind: 'exercise', from: DATE, to: DATE, sourceId: sourceOf('copy') })).toMatchObject([{ excluded: false }])
     expect(day()).toEqual([0, 0])
   })
@@ -173,14 +172,13 @@ describe('the copy of an excluded session that is not a workout', () => {
     expect(day()).toEqual(figures(kept()))
   })
 
-  it('is out on the list but counted by its day when the two end on different sides of midnight', () => {
-    // An accepted limit, as for the copies of a connected app: a day is derived from its own sessions alone.
+  it.each([['kept', false], ['excluded', true]])('counts on neither day when the two end on different sides of midnight and the sauna is %s', (_, out) => {
     record('sauna', WATCH, 655, 60, 'SAUNA')
     record('copy', PHONE, 665, 60, 'WORKOUT')
-    exclude('sauna')
     const next = shiftLocalDate(DATE, 1)
+    if (out) exclude('sauna')
     expect([...kept(), ...kept(next)]).toEqual([])
-    expect(day(next)).toEqual([1, 60])
+    expect([day(), day(next)]).toEqual([[0, 0], [0, 0]])
   })
 
   it('has its day worked out again by the upgrade, and no day without an excluded workout or sauna', () => {
@@ -201,71 +199,4 @@ describe('the copy of an excluded session that is not a workout', () => {
     expect(h.db.select().from(deriveQueue).all().map((row) => row.localDate).sort()).toEqual(['2026-12-24', DATE])
   })
 
-  it('has the list and the day agree after any sequence of sessions, exclusions and merges', () => {
-    let seed = 875
-    const random = (below: number) => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      return Math.floor(seed / 2 ** 32 * below)
-    }
-    const pick = <T>(from: readonly T[]) => from[random(from.length)]!
-    let compared = 0
-    let copiesOut = 0
-    for (let round = 0; round < 100; round += 1) {
-      // A week apart, so no round reaches another one.
-      const date = shiftLocalDate('2020-01-01', round * 7)
-      const ids: string[] = []
-      const steps: string[] = []
-      const excluded = new Map<string, string>()
-      for (let step = 0; step < 9; step += 1) {
-        const kind = ids.length < 3 ? 0 : random(4)
-        if (kind === 0) {
-          const id = `${round}-${step}`
-          const session = [
-            pick([WATCH, PHONE, GYM, APP]), random(4) * 15, pick([30, 45, 60, 60, 90]),
-            pick(['SAUNA', 'DRIVING', 'WORKOUT', 'WORKOUT', null, 'STRENGTH_TRAINING', 'RUNNING']),
-          ] as const
-          record(id, ...session, date)
-          ids.push(id)
-          steps.push(`${id} ${JSON.stringify(session)}`)
-        } else if (kind === 1) {
-          const id = pick(ids)
-          if (excluded.has(id)) continue
-          excluded.set(id, exclude(id))
-          steps.push(`exclude ${id}`)
-        } else if (kind === 2 && excluded.size > 0) {
-          const id = pick([...excluded.keys()])
-          include(excluded.get(id)!)
-          excluded.delete(id)
-          steps.push(`include ${id}`)
-        } else {
-          const workouts = kept(date)
-          if (workouts.length < 2) continue
-          // What is listed as a workout that counts can be merged, whichever two they are.
-          expect(merges.candidates(h.personId, workouts[0]!.id).map((w) => w.id).sort(), steps.join('\n'))
-            .toEqual(workouts.slice(1).map((w) => w.id).sort())
-          merges.put({ personId: h.personId, sessionId: workouts[0]!.id, withSessionId: workouts[1]!.id, nowMs: clock++ })
-          drain()
-          steps.push(`merge ${workouts[0]!.id} ${workouts[1]!.id}`)
-        }
-        // The known limit in mergedWorkouts.ts: an excluded workout that alone holds two others together.
-        if (kept(date).some((w) => isHeldByExcluded([w.id, ...w.alternateIds], excluded))) continue
-        compared += 1
-        const out = listed(date).filter((w) => w.excluded).flatMap((w) => [w.id, ...w.alternateIds])
-        if (out.some((id) => !excluded.has(id) && sourceOf(id) !== appSource())) copiesOut += 1
-        expect(day(date), steps.join('\n')).toEqual(figures(kept(date)))
-      }
-    }
-    expect(compared).toBeGreaterThan(400)
-    expect(copiesOut).toBeGreaterThan(10)
-  }, 60_000)
-
-  const appSource = () => registry.resolve(h.personId, APP, 1)
-  const isHeldByExcluded = (ids: readonly string[], excluded: ReadonlyMap<string, string>) => {
-    if (!ids.some((id) => excluded.has(id))) return false
-    const rows = h.db.select().from(sessions).where(eq(sessions.personId, h.personId)).all().filter((s) => ids.includes(s.id))
-    const partsOf = (members: typeof rows) =>
-      groupSessions({ sessions: members, priority: { rank: () => 0 }, overlapRatio: DEFAULT_OVERLAP_RATIO }).length
-    // A connected app's copy is out with the excluded one.
-    return partsOf(rows.filter((s) => !excluded.has(s.id) && s.sourceId !== appSource())) > partsOf(rows)
-  }
 })

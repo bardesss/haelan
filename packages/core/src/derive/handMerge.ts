@@ -14,12 +14,12 @@ export interface GroupRule {
   pairs?: readonly HandPair[]
 }
 
-export interface RecordedSession extends SessionLike { exerciseType: string | null }
+export interface RecordedSession extends SessionLike { exerciseType: string | null, excluded: boolean }
 
 export interface WorkoutGroup {
-  /** Every copy of the workout, best ranked first. */
+  /** Every copy of the workout, best ranked first: all of them kept, or all of them excluded. */
   members: SessionLike[]
-  /** The workouts as they are without a merge by hand, one if there is none. */
+  /** The workouts as they are without a merge by hand, one if there is none, excluded copies and all. */
   parts: SessionLike[][]
   byHand: boolean
 }
@@ -27,15 +27,36 @@ export interface WorkoutGroup {
 /**
  * Exercise sessions as workouts: first the ones that are one recording by their times, as ever, and
  * then the ones the person merged. The merged list and the day's figures both group through here.
+ * `excluded` is taken as it is given, so mark the copies that follow another one first (excludedFollowers).
+ *
+ * An excluded copy is a group apart from the kept ones, so it links no two kept workouts and fills none
+ * in. What the person merged by hand stays one with a copy of it excluded.
  *
  * A pair joins workouts only. One that names a session that turns out not to be a workout
  * (splitWorkouts), as when a corrected copy says it was a sauna, does nothing for as long as it is so.
  */
 export function workoutGroups(sessions: readonly RecordedSession[], rule: GroupRule): WorkoutGroup[] {
+  const isOut = excludedAmong(sessions)
+  return linkedGroups(sessions, rule).flatMap((group) => {
+    const kept = group.members.filter((member) => !isOut(member))
+    const out = group.members.filter(isOut)
+    if (kept.length === 0 || out.length === 0) return [group]
+    return [...(group.byHand ? [{ ...group, members: kept }] : byTime(kept, rule)), ...byTime(out, rule)]
+  })
+}
+
+/** The same with every copy in the group it would be in if none were excluded. */
+function linkedGroups(sessions: readonly RecordedSession[], rule: GroupRule): WorkoutGroup[] {
   const { workouts, others } = splitWorkouts(sessions, rule.overlapRatio)
-  const byTime = (part: readonly RecordedSession[]) => groupSessions({ sessions: part, ...rule })
-    .map(({ primary, alternates }) => alone([primary, ...alternates]))
-  return [...joined(byTime(workouts), rule), ...byTime(others)]
+  return [...joined(byTime(workouts, rule), rule), ...byTime(others, rule)]
+}
+
+const byTime = (sessions: readonly SessionLike[], rule: GroupRule): WorkoutGroup[] =>
+  groupSessions({ sessions, ...rule }).map(({ primary, alternates }) => alone([primary, ...alternates]))
+
+function excludedAmong(sessions: readonly RecordedSession[]): (session: { id: string }) => boolean {
+  const excluded = new Set(sessions.filter((s) => s.excluded).map((s) => s.id))
+  return ({ id }) => excluded.has(id)
 }
 
 /** Sessions joined only where the person merged them, for a read of one source, which lists its own rows. */
@@ -56,16 +77,30 @@ export function pairsAmong(groups: readonly WorkoutGroup[], isRead: (id: string)
 }
 
 /**
- * The sessions a day's figures count, out of the day's own and those of the workouts merged by hand
- * that reach into it: of each such workout only the best ranked session given, and only on its own day.
+ * The sessions of one source that its own figures count on a day: those filed on it, and of each workout
+ * merged by hand only the best ranked one, on its own day.
  */
-export function countedOn<T extends { id: string, localDate: string }>(
+export function countedOfSource<T extends { id: string, localDate: string }>(
   sessions: readonly T[], groups: readonly WorkoutGroup[], localDate: string,
 ): T[] {
   const given = new Set(sessions.map(({ id }) => id))
   const dropped = new Set(groups.filter(({ byHand }) => byHand)
     .flatMap(({ members }) => members.filter(({ id }) => given.has(id)).slice(1).map(({ id }) => id)))
   return sessions.filter((session) => session.localDate === localDate && !dropped.has(session.id))
+}
+
+/**
+ * The workouts a day counts, each as its best ranked copy, out of kept sessions of that day and the days
+ * around it: like the list, a workout is on the day of that copy alone, whichever day the others are on.
+ */
+export function countedWorkouts<T extends RecordedSession & { localDate: string }>(
+  sessions: readonly T[], groups: readonly WorkoutGroup[], rule: GroupRule, localDate: string,
+): T[] {
+  const byId = new Map(sessions.map((session) => [session.id, session]))
+  const pairs = pairsAmong(groups, (id) => byId.has(id))
+  return joined(byTime(splitWorkouts(sessions, rule.overlapRatio).workouts, rule), { ...rule, pairs })
+    .map(({ members }) => byId.get(members[0]!.id)!)
+    .filter((session) => session.localDate === localDate)
 }
 
 function joined(groups: WorkoutGroup[], { priority, pairs = [] }: GroupRule): WorkoutGroup[] {
@@ -92,7 +127,7 @@ function joined(groups: WorkoutGroup[], { priority, pairs = [] }: GroupRule): Wo
  * because only one of its own copies is excluded, throws out nothing.
  */
 export function excludedFollowers(
-  sessions: readonly (RecordedSession & { excluded: boolean })[], rule: GroupRule,
+  sessions: readonly RecordedSession[], rule: GroupRule,
 ): Map<string, string> {
   const follows = excludedConnectorCopies(sessions, rule)
   const excluded = new Set(sessions.filter((s) => s.excluded).map((s) => s.id))
@@ -103,7 +138,7 @@ export function excludedFollowers(
     follows.set(copy.id, follows.get(of.id) ?? of.id)
   }
   if ((rule.pairs ?? []).length === 0) return follows
-  for (const { members, parts, byHand } of workoutGroups(sessions, rule)) {
+  for (const { members, parts, byHand } of linkedGroups(sessions, rule)) {
     const out = byHand ? parts.find((part) => part.every(isOut)) : undefined
     // A copy only follows one that is excluded itself, so a part that is out as a whole has one of those.
     const followed = out?.find(({ id }) => excluded.has(id))

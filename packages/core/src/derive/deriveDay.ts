@@ -12,10 +12,9 @@ import type { OverrideLike } from './overrides.ts'
 import { deriveSleepDay, mainSleepOf, sessionsFiledOn } from './sleep.ts'
 import type { SleepSessionLike } from './sleep.ts'
 import { mergeSleepDay } from './sleepMerge.ts'
-import { countedOn, excludedFollowers } from './handMerge.ts'
-import { handMergedOn, readHandPairs } from '../store/handPairs.ts'
-import { deriveExerciseDay, exerciseTypeOf } from './exercise.ts'
-import type { ExerciseSessionLike } from './exercise.ts'
+import { countedOfSource, countedWorkouts, excludedFollowers, workoutGroups } from './handMerge.ts'
+import { exerciseRowsAround, readHandPairs } from '../store/handPairs.ts'
+import { deriveExerciseDay } from './exercise.ts'
 import { deriveCardioLoadDay } from './cardioLoad.ts'
 import { deriveWorkoutZonesDay } from './workoutZones.ts'
 import { deriveActivityBandsDay, expandBandExclusions, mergeActivityBandsDay } from './activityBands.ts'
@@ -162,22 +161,13 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
     priority: input.priority,
   })
 
-  const exerciseRows = tx.select().from(sessions).where(and(
-    eq(sessions.personId, input.personId),
-    eq(sessions.localDate, input.localDate),
-    eq(sessions.kind, 'exercise'),
-  )).all()
-
-  // A workout merged by hand counts on the day of its best ranked copy alone, so its copies on other
-  // days are looked at too. Everything else on the day is the day's own.
+  // A workout counts on the day of its best ranked copy alone, as in the list, so the sessions its other
+  // copies can be among are looked at too.
   const pairs = readHandPairs(tx, input.personId)
-  const byHand = handMergedOn(tx, { personId: input.personId, localDate: input.localDate, pairs, rule: input })
-  const consideredRows = [
-    ...exerciseRows, ...[...byHand.rows.values()].filter((row) => row.localDate !== input.localDate),
-  ]
-
-  const keptExercise = new Set(applyToSessions(consideredRows, personOverrides).map((kept) => kept.id))
-  const recordedExercise = consideredRows.map((row) => ({
+  const rule = { priority: input.priority, overlapRatio: input.overlapRatio, pairs }
+  const exerciseRows = exerciseRowsAround(tx, { personId: input.personId, localDate: input.localDate, pairs })
+  const keptExercise = new Set(applyToSessions(exerciseRows, personOverrides).map((kept) => kept.id))
+  const recordedExercise = exerciseRows.map((row) => ({
     id: row.id,
     sourceId: row.sourceId,
     kind: row.kind,
@@ -185,22 +175,27 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
     startMs: row.startMs,
     endMs: row.endMs,
     startOffsetMinutes: row.startOffsetMinutes,
-    exerciseType: exerciseTypeOf(row.attrs),
+    exerciseType: row.exerciseType,
     excluded: !keptExercise.has(row.id),
   }))
   // Asked with the excluded sessions still there, since those are what another copy follows.
-  const followers = excludedFollowers(recordedExercise, { priority: input.priority, overlapRatio: input.overlapRatio, pairs })
-  const exerciseSessions = recordedExercise.filter((s) => !s.excluded && !followers.has(s.id))
+  const followers = excludedFollowers(recordedExercise, rule)
+  const markedExercise = recordedExercise.map((s) => ({ ...s, excluded: s.excluded || followers.has(s.id) }))
+  const groups = workoutGroups(markedExercise, rule)
+  const keptSessions = markedExercise.filter((s) => !s.excluded)
+  // Without a kept session of its own, a day counts nothing, whatever is on the days around it.
+  const exerciseSessions = keptSessions.some((s) => s.localDate === input.localDate) ? keptSessions : []
 
-  const counted = <T extends ExerciseSessionLike & { localDate: string }>(given: readonly T[]) =>
-    countedOn(given, byHand.groups, input.localDate)
+  const counted = (given: readonly (typeof exerciseSessions)[number][], source: string) => (source === MERGED_SOURCE
+    ? countedWorkouts(given, groups, rule, input.localDate)
+    : countedOfSource(given, groups, input.localDate))
 
   const perSourceExercise = [...new Set(exerciseSessions.map((s) => s.sourceId))].flatMap((source) =>
     deriveExerciseDay({
       personId: input.personId,
       localDate: input.localDate,
       source,
-      sessions: counted(exerciseSessions.filter((s) => s.sourceId === source)),
+      sessions: counted(exerciseSessions.filter((s) => s.sourceId === source), source),
       priority: input.priority,
       overlapRatio: input.overlapRatio,
     }))
@@ -209,7 +204,7 @@ export function deriveDayInto(tx: DbOrTx, input: DeriveDayInput): number {
     personId: input.personId,
     localDate: input.localDate,
     source: MERGED_SOURCE,
-    sessions: counted(exerciseSessions),
+    sessions: counted(exerciseSessions, MERGED_SOURCE),
     priority: input.priority,
     overlapRatio: input.overlapRatio,
   })
