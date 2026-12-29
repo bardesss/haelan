@@ -408,7 +408,7 @@ export function useWriteOverride(when: When = atOnce): UseMutationResult<Overrid
     onSuccess: (result, input) => when(() => {
       if (personId === undefined) return
       // Unconditional, unlike invalidateAffected below: the row is written to the store before
-      // applyOverride ever runs (annotations.ts commits the write, then drains), so the override
+      // applyChange ever runs (annotations.ts commits the write, then drains), so the override
       // exists whether or not the drain caught up. The overrides resource key carries no from/to
       // (overridesPath sends none, since GET /overrides ignores range), so overlapsAffected can
       // never match it; without this line the management list would never learn a write happened,
@@ -459,7 +459,7 @@ export function useRemoveOverride(): UseMutationResult<OverrideWriteResult, ApiE
     onSuccess: (result) => {
       if (personId === undefined) return
       // Same reasoning as useWriteOverride's own call: the row is gone from the store before
-      // applyOverride runs, regardless of what the drain then does, so the list has to learn about
+      // applyChange runs, regardless of what the drain then does, so the list has to learn about
       // a removal unconditionally too.
       invalidateResource(queryClient, personId, 'overrides')
       invalidateResource(queryClient, personId, 'body-age')

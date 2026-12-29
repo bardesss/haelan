@@ -428,7 +428,7 @@ describe('useWriteOverride, applied false', () => {
   })
 
   // The case the coordinator's original brief would have left broken: the row is written to the
-  // store before applyOverride ever runs (annotations.ts commits, then drains), so the overrides
+  // store before applyChange ever runs (annotations.ts commits, then drains), so the overrides
   // list has a new row to show regardless of whether the drain caught up. Gating this refetch on
   // applied the way the date ranged invalidation is gated would mean a write that saved but did
   // not yet apply never reaches the management list at all.
