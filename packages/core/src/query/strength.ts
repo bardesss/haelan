@@ -27,7 +27,7 @@ export interface StrengthSet {
 
 /** Without the warm-ups. Each figure adds up the sets that have it, and is null when none has. */
 export interface StrengthTotals {
-  /** Left and right of one number are one set. */
+  /** Left and right of one number and kind are one set. */
   sets: number
   reps: number | null
   /** Kg times reps, over the sets that have both. */
@@ -119,8 +119,12 @@ const exerciseIdOf = (row: SetRow): string => stableId(
   row.sourceId, row.exerciseExternalId === null ? `name:${plain(row.exerciseName)}` : `id:${row.exerciseExternalId}`,
 ).slice(0, 16)
 
-/** Normalised, since an accented letter can be written in two ways that look the same. */
-const plain = (name: string): string => name.normalize('NFC').trim().toLowerCase()
+/**
+ * A name whatever its capitals and white space. Normalised, since an accented letter can be written in
+ * two ways that look the same, and again after lower-casing, since some letters have one character only
+ * in lower case.
+ */
+const plain = (name: string): string => name.normalize('NFC').toLowerCase().normalize('NFC').trim().replace(/\s+/g, ' ')
 
 function setOf(row: SetRow): StrengthSet {
   const { side, kind, kg, reps, seconds, rpe, rir } = row
@@ -136,18 +140,21 @@ function setOf(row: SetRow): StrengthSet {
   }
 }
 
-/** Null without a value to add, so that nothing logged never reads as zero. */
+/**
+ * Null without a value to add, so that nothing logged never reads as zero. To two decimals, since
+ * adding up kg or seconds can leave a tail such as 6.8999999999999995.
+ */
 function sumOf(values: readonly (number | null)[]): number | null {
   const known = values.filter((value) => value !== null)
-  return known.length === 0 ? null : known.reduce((sum, value) => sum + value, 0)
+  return known.length === 0 ? null : Number(known.reduce((sum, value) => sum + value, 0).toFixed(2))
 }
 
 function totalsOf(rows: readonly SetRow[]): StrengthTotals {
   const counted = rows.filter((row) => row.kind !== 'warmup')
   // Under one number there can also be a drop, or two sets of an app that numbers them all 1. So only
-  // a right with a left of its own is not counted.
+  // a right with a left of its own and of its own kind is not counted.
   const lefts = new Map<string, number>()
-  const numberOf = (row: SetRow) => `${row.exerciseOrdinal} ${row.setNumber}`
+  const numberOf = (row: SetRow) => `${row.exerciseOrdinal} ${row.setNumber} ${row.kind}`
   for (const row of counted) if (row.side === 'left') lefts.set(numberOf(row), (lefts.get(numberOf(row)) ?? 0) + 1)
   let paired = 0
   for (const row of counted) {

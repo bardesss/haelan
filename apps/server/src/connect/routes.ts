@@ -7,8 +7,9 @@ import { parseWorkoutId, parseWorkouts } from './workoutSchema.ts'
 
 /**
  * Room for a long history in one request, where Fastify's own limit of 1 MiB is not. Not for 200 of
- * the largest workouts: 38 with 100 exercises of 100 sets each are about 7 MiB already. An app that
- * is refused for the size sends fewer workouts at a time.
+ * the largest workouts: 38 with 100 exercises of 100 sets each are over 7 MiB when a set is only its
+ * number and its reps, and about 19 MiB with kg, side and rpe. An app that is refused for the size
+ * sends fewer workouts at a time.
  */
 const MAX_BODY_BYTES = 8 * 1024 * 1024
 

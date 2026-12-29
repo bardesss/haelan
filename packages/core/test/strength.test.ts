@@ -140,6 +140,23 @@ describe('the sets of a workout', () => {
     expect(totals).toEqual({ sets: 4, reps: 29, kg: 384, seconds: null })
   })
 
+  it('counts a work set of the left and a drop of the right under one number as two sets', () => {
+    const { totals } = only(send([exercise('press', [
+      { set: 1, kg: 16, reps: 8, side: 'left' }, { set: 1, kg: 12, reps: 8, side: 'right', kind: 'drop' },
+      { set: 2, kg: 12, reps: 8, side: 'left', kind: 'drop' }, { set: 2, kg: 12, reps: 8, side: 'right', kind: 'drop' },
+    ])]))
+    expect(totals.sets).toBe(3)
+  })
+
+  it('gives totals without a tail of decimals', () => {
+    // 2.3 * 3 is 6.8999999999999995, and 0.1 + 0.2 is 0.30000000000000004.
+    const sets = query().workoutSets({ sessionId: send([
+      exercise('raise', [{ set: 1, kg: 2.3, reps: 3 }]), exercise('hold', [{ set: 1, seconds: 0.1 }, { set: 2, seconds: 0.2 }]),
+    ]) })!
+    expect(sets.exercises.map(({ totals }) => [totals.kg, totals.seconds])).toEqual([[6.9, null], [null, 0.3]])
+    expect(sets.totals).toMatchObject({ kg: 6.9, seconds: 0.3 })
+  })
+
   it('takes the heaviest set as best, then the most reps', () => {
     const swing = only(send([exercise('swing', lifts([24, 12], [24, 15], [16, 20]))]))
     expect(swing.best).toEqual({ set: 2, kg: 24, reps: 15 })
@@ -211,6 +228,36 @@ describe('the workouts with sets of a period', () => {
     expect(listed.map(({ session }) => session.localDate)).toEqual(['2026-12-12', '2026-12-14'])
   })
 
+  // A workout is on the date it ends. The watch ranks first in both, and the period ends or starts
+  // between the dates of the two copies.
+  it.each([
+    { date: '2026-12-27', watchEnds: '2026-12-27T23:55:00+01:00', sentOn: '2026-12-28', appEnds: '2026-12-28T00:05:00+01:00' },
+    { date: '2026-12-28', watchEnds: '2026-12-28T00:05:00+01:00', sentOn: '2026-12-27', appEnds: '2026-12-27T23:55:00+01:00' },
+  ])('lists a workout with copies on two sides of midnight once, on $date', ({ date, watchEnds, sentOn, appEnds }) => {
+    const startedAt = '2026-12-27T23:00:00+01:00'
+    const id = watch(date, 'night')
+    t.db.update(sessions).set({ startMs: Date.parse(startedAt), endMs: Date.parse(watchEnds) }).where(eq(sessions.id, id)).run()
+    t.db.transaction((tx) => new ConnectorWorkouts(tx, registry).write({
+      personId: PERSON, sourceName: 'openGym', nowMs: 2,
+      workouts: [{ id: 'late', startedAt, endedAt: appEnds, exercises: [exercise('swing', lifts([24, 10]))] }],
+    }))
+    // Without this the two would be on one date and prove nothing.
+    expect(t.db.select().from(sessions).all().map((row) => row.localDate).sort()).toEqual([date, sentOn].sort())
+
+    const listed = (range: { from: string, to: string }) => query().strengthSessions(range)
+      .sessions.map(({ session, sets }) => [session.id, session.localDate, sets.totals.sets])
+    const before = { from: '2026-12-01', to: '2026-12-27' }
+    const after = { from: '2026-12-28', to: '2026-12-31' }
+    const inside = date === before.to ? before : after
+    const outside = date === before.to ? after : before
+    expect(listed(inside)).toEqual([[id, date, 1]])
+    expect(listed(outside)).toEqual([])
+    expect(listed(RANGE)).toEqual([[id, date, 1]])
+    expect(query().strengthCount(inside)).toBe(1)
+    expect(query().exerciseHistory({ exercise: 'swing', ...inside }).history).toMatchObject([{ sessionId: id, localDate: date }])
+    expect(query().exerciseHistory({ exercise: 'swing', ...outside }).matches).toEqual([])
+  })
+
   it('answers nothing for somebody without sets', () => {
     watch()
     expect(query().strengthSessions(RANGE)).toEqual({ total: 0, sessions: [] })
@@ -273,6 +320,20 @@ describe('the history of an exercise', () => {
     send([exercise('de\u0301veloppe\u0301', lifts([18, 5]))], { date: '2026-12-10' })
     send([exercise('d\u00e9velopp\u00e9', lifts([18, 5]))], { date: '2026-12-12' })
     expect(history('d\u00e9v')).toMatchObject({ matches: [{ sessions: 2 }], history: [{}, {}] })
+  })
+
+  it('finds a name whose lower case is written in two ways', () => {
+    // Capital J with a caron has no character of its own, and its lower case has one.
+    send([exercise('J\u030c-curl', lifts([18, 5]))], { date: '2026-12-10' })
+    send([exercise('\u01f0-curl', lifts([18, 5]))], { date: '2026-12-12' })
+    expect(history('\u01f0-c')).toMatchObject({ matches: [{ sessions: 2 }], history: [{}, {}] })
+  })
+
+  it('takes a run of white space inside a name as one space', () => {
+    send([exercise('bench  press', lifts([60, 5]))], { date: '2026-12-10' })
+    send([exercise('bench\u00a0press', lifts([60, 5]))], { date: '2026-12-11' })
+    send([exercise('bench press', lifts([60, 5]))], { date: '2026-12-12' })
+    expect(history('bench \t press')).toMatchObject({ matches: [{ sessions: 3 }], history: [{}, {}, {}] })
   })
 
   it('tells an external id from a name that reads the same', () => {
