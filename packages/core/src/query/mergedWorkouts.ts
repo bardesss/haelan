@@ -1,12 +1,11 @@
 import type { DbOrTx } from '../db/open.ts'
-import { groupSessions, DEFAULT_OVERLAP_RATIO } from '../derive/sessionOverlap.ts'
-import { excludedConnectorCopies } from '../derive/connectorExclusion.ts'
-import { splitWorkouts } from '../derive/workoutSessions.ts'
+import { excludedFollowers, handGroups, pairsAmong, workoutGroups } from '../derive/handMerge.ts'
+import type { GroupRule, WorkoutGroup } from '../derive/handMerge.ts'
 import { countsAsWorkout, namesNoActivity } from '../api/exerciseCategory.ts'
-import type { Priority } from '../derive/priority.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
-import { SettingsStore } from '../store/settings.ts'
+import { datesMergedInto, overlapRatioOf, readHandPairs } from '../store/handPairs.ts'
+import type { StoredPair } from '../store/handPairs.ts'
 import { workoutSummary } from '../api/workoutSummary.ts'
 import { readSessions, sessionRateOf } from './sessions.ts'
 import { samplesFiller } from './fillFromSamples.ts'
@@ -43,6 +42,12 @@ import type { SourceFilter } from './sourceFilter.ts'
  * in deriveDay. deriveDay sees one date at a time, so where the copies end on different sides of
  * midnight the list has the app's copy excluded and its day still counts it.
  *
+ * **Merged by hand.** Two workouts the person made one (workout_merges) are joined after the grouping
+ * by time and answer exactly as if they had been one recording: the best ranked copy of all is the
+ * primary, on whichever day it is. A read therefore also reads the days that a merge ties to its
+ * range (datesMergedInto). When one of the two is excluded as a whole, so is the merged workout
+ * (excludedFollowers).
+ *
  * **Enrichment.** The merged workout is the primary's row, with attrs filled field by field from
  * the next member that has a value where the primary stored null (enrichAttrs). The primary's
  * start, end, dates and source stand: which device's clock bounds the event is the priority
@@ -63,30 +68,28 @@ import type { SourceFilter } from './sourceFilter.ts'
  * history read. mergeWorkouts itself stays pure and unfilled.
  */
 
-/** What a merged read needs besides the rows: the ranking and the overlap threshold. */
-export interface MergeRule {
-  priority: Priority
-  overlapRatio: number
+/** What a merged read needs besides the rows: the ranking, the overlap threshold and the person's own merges. */
+export interface MergeRule extends GroupRule {
+  pairs?: readonly StoredPair[]
 }
 
 /**
  * Groups exercise sessions into events and answers one merged workout per event, oldest first
  * by (startMs, id), the order readSessions answers in. A session of any other kind passes through
- * untouched; groupSessions never groups across kinds, and this never sees a sleep row from its
+ * untouched; workoutGroups never groups across kinds, and this never sees a sleep row from its
  * own callers, but a pure function should not have to trust that.
  */
 export function mergeWorkouts(list: readonly WorkoutSession[], rule: MergeRule): WorkoutSession[] {
   const byId = new Map(list.map((s) => [s.id, s]))
   const recorded = recordedOf(list)
   markFollowers(byId, recorded, rule)
-  const { workouts, others } = splitWorkouts(recorded, rule.overlapRatio)
-  const groups = [workouts, others].flatMap((sessions) => groupSessions({
-    sessions, priority: rule.priority, overlapRatio: rule.overlapRatio,
-  }))
+  return mergedOf(workoutGroups(recorded, rule), byId)
+}
 
+function mergedOf(groups: readonly WorkoutGroup[], byId: ReadonlyMap<string, WorkoutSession>): WorkoutSession[] {
   const merged = groups.map((group) => {
-    const ranked = [group.primary, ...group.alternates].map((member) => byId.get(member.id)!)
-    // A stable partition, so the priority order groupSessions settled on survives within each half.
+    const ranked = group.members.map((member) => byId.get(member.id)!)
+    // A stable partition, so the priority order workoutGroups settled on survives within each half.
     const members = [...ranked.filter((m) => !m.excluded), ...ranked.filter((m) => m.excluded)]
     return mergeGroup(members)
   })
@@ -99,34 +102,59 @@ const recordedOf = (list: readonly WorkoutSession[]) => list.map((s) => ({
   exerciseType: s.kind === 'exercise' ? typeOf(s) : null, excluded: s.excluded,
 }))
 
-/** Marks in `byId` the connected apps' copies that are excluded, with the reason of the copy each follows. */
+/** Marks in `byId` the copies that are excluded because another one is (excludedFollowers), with the reason of the copy each follows. */
 function markFollowers(
   byId: Map<string, WorkoutSession>, recorded: ReturnType<typeof recordedOf>, rule: MergeRule,
 ): void {
-  for (const [id, followed] of excludedConnectorCopies(recorded.filter((s) => s.kind === 'exercise'), rule)) {
+  for (const [id, followed] of excludedFollowers(recorded.filter((s) => s.kind === 'exercise'), rule)) {
     byId.set(id, { ...byId.get(id)!, excluded: true, excludeReason: byId.get(followed)!.excludeReason })
   }
 }
 
 /**
- * The rows of a read narrowed to some sources, still unmerged, with a connected app's copy marked as
- * the merge marks it. The copy it follows is mostly another source's, so all of them are read: over
- * the whole range asked for and a day on either side, so that the mark is the same however few of the
- * rows are asked for. Without a kept copy of a connected app among the rows, nothing more is read.
+ * The exercise rows of a period, with those of the days a merge by hand ties to it: the rows a read
+ * has to group to answer that period.
  */
-export function withFollowersMarked(db: DbOrTx, rows: readonly WorkoutSession[], input: {
-  personId: string, from: string, to: string, rule: MergeRule
+function readRecorded(db: DbOrTx, input: {
+  personId: string, from: string, to: string, rule: MergeRule, sourceId?: SourceFilter
 }): WorkoutSession[] {
-  if (!rows.some((s) => !s.excluded && input.rule.priority.isConnector?.(s.sourceId) === true)) return [...rows]
-  const around = readSessions(db, {
-    personId: input.personId,
-    kind: 'exercise',
-    from: shiftLocalDateClamped(input.from, -1),
-    to: shiftLocalDateClamped(input.to, 1),
-  })
-  const byId = new Map(around.map((s) => [s.id, s]))
-  markFollowers(byId, recordedOf(around), input.rule)
-  return rows.map((row) => byId.get(row.id) ?? row)
+  const { personId, sourceId } = input
+  const periods = [
+    { from: input.from, to: input.to },
+    ...datesMergedInto(input.rule.pairs ?? [], input.from, input.to).map((date) => ({ from: date, to: date })),
+  ]
+  return periods.flatMap((period) => readSessions(db, { personId, kind: 'exercise', ...period, sourceId }))
+}
+
+/**
+ * The workouts of a read narrowed to some sources. What is excluded and what was merged by hand can
+ * hang on a copy of another source, so both are worked out over every source, a day wider on either
+ * side, and then applied to the rows asked for. Without a kept copy of a connected app among them and
+ * without a merge near them, nothing more is read.
+ *
+ * One device merges its own sources by time too. One source by name answers its own rows, and only
+ * what the person merged is one.
+ */
+function readNarrowed(db: DbOrTx, input: {
+  personId: string, from: string, to: string, rule: MergeRule, sourceId: string | readonly string[]
+}): WorkoutSession[] {
+  const rows = readRecorded(db, input)
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const from = shiftLocalDateClamped(input.from, -1)
+  const to = shiftLocalDateClamped(input.to, 1)
+  const merges = (input.rule.pairs ?? []).some(({ aDate, bDate }) => [aDate, bDate].some((date) => date >= from && date <= to))
+  let rule: GroupRule = { ...input.rule, pairs: [] }
+  if (merges || rows.some((s) => !s.excluded && input.rule.priority.isConnector?.(s.sourceId) === true)) {
+    const around = readRecorded(db, { personId: input.personId, from, to, rule: input.rule })
+    const marked = new Map(around.map((s) => [s.id, s]))
+    const recorded = recordedOf(around)
+    markFollowers(marked, recorded, input.rule)
+    for (const { id } of rows) byId.set(id, marked.get(id) ?? byId.get(id)!)
+    if (merges) rule = { ...rule, pairs: pairsAmong(workoutGroups(recorded, input.rule), (id) => byId.has(id)) }
+  }
+  // Marked already, over all sources: marked again over these few, a part could seem to be out as a whole.
+  const own = recordedOf([...byId.values()])
+  return mergedOf(typeof input.sourceId === 'string' ? handGroups(own, rule) : workoutGroups(own, rule), byId)
 }
 
 const typeOf = (session: WorkoutSession) => workoutSummary(session.attrs).exerciseType
@@ -197,13 +225,14 @@ export function enrichAttrs(values: readonly unknown[], path = ''): unknown {
 }
 
 /**
- * The person's own ranking and the instance's overlap ratio, the two inputs runDerive reads
- * before it calls deriveExerciseDay, so the list and the count group with one rule.
+ * The person's own ranking and merges and the instance's overlap ratio, which the derivation reads
+ * too, so the list and the count group with one rule.
  */
 export function mergeRuleFor(db: DbOrTx, personId: string): MergeRule {
   return {
     priority: loadPriority(db, personId),
-    overlapRatio: new SettingsStore(db).get()?.sessionOverlapRatio ?? DEFAULT_OVERLAP_RATIO,
+    overlapRatio: overlapRatioOf(db),
+    pairs: readHandPairs(db, personId),
   }
 }
 
@@ -228,7 +257,7 @@ export function readMergedWorkouts(db: DbOrTx, input: {
   type?: string
   last?: number
   rule: MergeRule
-  /** The sources of one device; every source without it. */
+  /** The sources of one device, or one source by name (readNarrowed); every source without it. */
   sourceId?: SourceFilter
   /** Fill a workout still waiting for Google's copy from its samples; only for rows a read displays. */
   fill?: boolean
@@ -237,10 +266,9 @@ export function readMergedWorkouts(db: DbOrTx, input: {
 }): WorkoutSession[] {
   const from = shiftLocalDateClamped(input.from, -1)
   const to = shiftLocalDateClamped(input.to, 1)
-  const raw = readSessions(db, { personId: input.personId, kind: 'exercise', from, to, sourceId: input.sourceId })
-  const marked = input.sourceId === undefined ? raw
-    : withFollowersMarked(db, raw, { personId: input.personId, from, to, rule: input.rule })
-  const merged = mergeWorkouts(marked, input.rule)
+  const read = { personId: input.personId, from, to, rule: input.rule }
+  const merged = input.sourceId === undefined ? mergeWorkouts(readRecorded(db, read), input.rule)
+    : readNarrowed(db, { ...read, sourceId: input.sourceId })
   // A device's day is one source's, as its figures are. What is no workout is counted by none of
   // them, so it is looked at apart and hides no workout.
   const ofDay = typeof input.sourceId === 'object'
@@ -276,11 +304,11 @@ export function mergedWorkoutFor(db: DbOrTx, input: {
 }): WorkoutSession {
   const { session } = input
   if (session.kind !== 'exercise') return session
-  const around = readSessions(db, {
+  const around = readRecorded(db, {
     personId: input.personId,
-    kind: 'exercise',
     from: shiftLocalDateClamped(session.localDate, -1),
     to: shiftLocalDateClamped(session.localDate, 1),
+    rule: input.rule,
   })
   const merged = mergeWorkouts(around, input.rule)
   const found = merged.find((w) => w.id === session.id || w.alternateIds.includes(session.id)) ?? session

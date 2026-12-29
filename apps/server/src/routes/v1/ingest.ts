@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { eq, sql } from 'drizzle-orm'
 import {
   COMPANION_SOURCE, CompanionRecords, ConfigError, RawArchive, SampleKeys, TransientError, archiveForReplay,
-  companionAccepts, dataTypeById,
+  companionAccepts, dataTypeById, datesMergedBefore,
   isKnownTimezone, isOriginScoped, mapSessions, mapWindowSamples, sampleDirtyDates, schema, sleepNeighbourDates,
 } from '@haelan/core'
 import type { DataType, DbOrTx, RouteRow, SampleRow, SegmentRow, SessionRow } from '@haelan/core'
@@ -401,6 +401,7 @@ function writeSessions(
     // and the day it left is only rewritten if the queue is told it is dirty.
     const previous = tx.select({ localDate: schema.sessions.localDate })
       .from(schema.sessions).where(eq(schema.sessions.id, row.id)).get()
+    for (const date of datesMergedBefore(tx, row)) localDates.add(date)
     if (previous && previous.localDate !== row.localDate) localDates.add(previous.localDate)
     tx.insert(schema.sessions).values({ ...row, rawPayloadId }).onConflictDoUpdate({
       target: [schema.sessions.personId, schema.sessions.sourceId, schema.sessions.kind, schema.sessions.externalId],

@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { deriveQueue, sessions } from '../db/schema/index.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
+import { datesMergedWith } from './handPairs.ts'
 
 export interface QueueEntry { personId: string, localDate: string }
 
@@ -21,11 +22,16 @@ export class DeriveQueue {
    * `tx` lets a caller enrol the mark in a transaction it already opened, so a window's rows
    * and the fact that its day is dirty commit or roll back together. A day marked for rows that
    * were rolled back would derive from data that is not there.
+   *
+   * The days a workout merged by hand ties to this one go with it: which of them the workout counts
+   * on can change with either.
    */
   markDirty(input: QueueEntry & { nowMs: number }, tx: DbOrTx = this.#db): void {
-    tx.insert(deriveQueue).values({
-      personId: input.personId, localDate: input.localDate, queuedAtMs: input.nowMs,
-    }).onConflictDoNothing().run()
+    for (const localDate of [input.localDate, ...datesMergedWith(tx, input.personId, input.localDate)]) {
+      tx.insert(deriveQueue).values({
+        personId: input.personId, localDate, queuedAtMs: input.nowMs,
+      }).onConflictDoNothing().run()
+    }
   }
 
   markRange(input: { personId: string, fromLocalDate: string, toLocalDate: string, nowMs: number }): void {

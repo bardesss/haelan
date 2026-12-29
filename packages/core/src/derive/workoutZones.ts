@@ -62,12 +62,17 @@ const ZONE_METRIC_NAMES = new Set<string>(Object.values(ZONE_METRICS))
 // sixty seconds and this division always lands on a whole number.
 const SECONDS_PER_MINUTE = 60
 
-export function deriveWorkoutZonesDay(tx: DbOrTx, input: {
+export function deriveWorkoutZonesDay<T extends ExerciseSessionLike>(tx: DbOrTx, input: {
   personId: string
   localDate: string
   birthDate: string | null
-  /** The day's exercise sessions, session exclusions already applied. */
-  sessions: readonly ExerciseSessionLike[]
+  /**
+   * The day's exercise sessions, session exclusions already applied, with those of other days that a
+   * workout of this day was merged with by hand.
+   */
+  sessions: readonly T[]
+  /** Which of one target's sessions the day counts: one for each workout merged by hand (countedOn). */
+  counted: (sessions: readonly T[]) => T[]
   /** This pass's `[...derived, ...merged]`, before day_metric exclusions. */
   rows: readonly DailyRow[]
   /** The day's day_metric exclusions, so a resting heart rate or a ceiling thrown out is not used. */
@@ -86,12 +91,12 @@ export function deriveWorkoutZonesDay(tx: DbOrTx, input: {
   const targets = [...new Set(input.sessions.map((s) => s.sourceId)), MERGED_SOURCE]
   const out: DailyRow[] = []
   for (const target of targets) {
-    const recorded = (target === MERGED_SOURCE ? input.sessions : input.sessions.filter((s) => s.sourceId === target))
+    const recorded = input.counted((target === MERGED_SOURCE ? input.sessions : input.sessions.filter((s) => s.sourceId === target))
       // The intraday window's own cap, the one fillOne skips a workout by: a span longer than any
       // workout is a session left open by a crashed app, and summing two days of resting heart
       // rate into its zones would hand the day a load nobody ran. Dropped before grouping, so a
       // stuck session cannot win a group and take a real workout recorded inside it down with it.
-      .filter((s) => s.endMs - s.startMs <= INTRADAY_WINDOW_MAX_MS)
+      .filter((s) => s.endMs - s.startMs <= INTRADAY_WINDOW_MAX_MS))
     const own = splitWorkouts(recorded, input.overlapRatio).workouts
     // Through groupSessions even for one source's own list, exactly as deriveExerciseDay does: a
     // resync can store the same workout twice under one source, and for the merged view the same

@@ -41,7 +41,8 @@ describe('a connector token opens the connect routes only', () => {
   })
 
   it.each([
-    ['GET', '/api/v1/p/p1/sessions'], ['GET', '/api/v1/p/p1/source-priority'], ['POST', '/api/v1/p/p1/ingest/weight'],
+    ['GET', '/api/v1/p/p1/sessions'], ['POST', '/api/v1/p/p1/workout-merges'],
+    ['GET', '/api/v1/p/p1/sessions/s1/merge-candidates'], ['GET', '/api/v1/p/p1/source-priority'], ['POST', '/api/v1/p/p1/ingest/weight'],
     ['GET', '/api/settings/maintenance'], ['GET', '/api/profile/mcp-tokens'], ['GET', '/api/profile/connector-tokens'],
     ['GET', '/api/auth/me'], ['POST', '/mcp'],
   ] as const)('is refused with 401 on %s %s', async (method, url) => {

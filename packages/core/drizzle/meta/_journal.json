@@ -302,6 +302,13 @@
       "when": 1798534787569,
       "tag": "0042_loving_gauntlet",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798549712650,
+      "tag": "0043_romantic_jimmy_woo",
+      "breakpoints": true
     }
   ]
 }

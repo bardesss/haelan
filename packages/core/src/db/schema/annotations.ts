@@ -33,3 +33,23 @@ export const overrides = sqliteTable('overrides', {
   reason: text('reason').notNull(),
   createdAtMs: integer('created_at_ms').notNull(),
 }, (t) => [unique('overrides_person_target').on(t.personId, t.scope, t.targetKey)])
+
+/**
+ * Two workouts the person made one, by the source and external id of the best ranked copy of each,
+ * which a rebuild and a correction leave as they are. Tier 1, like an override.
+ *
+ * No foreign key to `sources`: a rebuild can drop a source and make it again under another id
+ * (retargetMerges). A row whose workout is gone does nothing, and does its work again when that
+ * workout comes back. The first end sorts before the second, so one pair is one row.
+ */
+export const workoutMerges = sqliteTable('workout_merges', {
+  id: text('id').primaryKey(),
+  personId: text('person_id').notNull().references(() => people.id),
+  firstSourceId: text('first_source_id').notNull(),
+  firstExternalId: text('first_external_id').notNull(),
+  secondSourceId: text('second_source_id').notNull(),
+  secondExternalId: text('second_external_id').notNull(),
+  createdAtMs: integer('created_at_ms').notNull(),
+}, (t) => [
+  unique('workout_merges_pair').on(t.personId, t.firstSourceId, t.firstExternalId, t.secondSourceId, t.secondExternalId),
+])

@@ -1,7 +1,8 @@
 import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
-import { overrides, samples, sessions } from '../db/schema/index.ts'
+import { overrides, samples, sessions, workoutMerges } from '../db/schema/index.ts'
 import { getSource } from '../store/sources.ts'
+import { inOrder } from '../store/workoutMerges.ts'
 import { SampleKeys } from '../db/keys.ts'
 import type { SessionKind } from '../db/schema/index.ts'
 import {
@@ -91,6 +92,32 @@ export function retargetOverrides(tx: DbOrTx, input: RetargetInput): RetargetOut
   }
 
   return outcome
+}
+
+/**
+ * Moves the workouts merged by hand to the source ids a rebuild gave their recordings, for the reason
+ * retargetOverrides gives. A merge names its workouts by source and external id, so one only has to
+ * move when its source is gone, and then only if one workout alone has that external id. Any other is
+ * left as it is: a merge without its workout does nothing until the workout is back.
+ */
+export function retargetMerges(tx: DbOrTx, personId: string): void {
+  const moved = (end: { sourceId: string, externalId: string }) => {
+    if (getSource(tx, personId, end.sourceId) !== undefined) return end
+    const rows = tx.select({ sourceId: sessions.sourceId }).from(sessions).where(and(
+      eq(sessions.personId, personId), eq(sessions.kind, 'exercise'), eq(sessions.externalId, end.externalId),
+    )).all()
+    return rows.length === 1 ? { ...end, sourceId: rows[0]!.sourceId } : end
+  }
+  for (const row of tx.select().from(workoutMerges).where(eq(workoutMerges.personId, personId)).all()) {
+    const ends = inOrder(
+      moved({ sourceId: row.firstSourceId, externalId: row.firstExternalId }),
+      moved({ sourceId: row.secondSourceId, externalId: row.secondExternalId }),
+    )
+    if (ends.firstSourceId === row.firstSourceId && ends.secondSourceId === row.secondSourceId) continue
+    // Taken out and put back, so that a pair already stored under these ids is kept rather than refused.
+    tx.delete(workoutMerges).where(eq(workoutMerges.id, row.id)).run()
+    tx.insert(workoutMerges).values({ ...row, ...ends }).onConflictDoNothing().run()
+  }
 }
 
 interface Unresolved { reason: string }

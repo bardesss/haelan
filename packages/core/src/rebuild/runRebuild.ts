@@ -24,7 +24,7 @@ import { ObservationStore } from '../store/observations.ts'
 import { peopleNeedingRebuild } from './versions.ts'
 import { replayPerson } from './replay.ts'
 import { lacksRepeats, LiveReadings } from './liveReadings.ts'
-import { retargetOverrides } from './retarget.ts'
+import { retargetMerges, retargetOverrides } from './retarget.ts'
 import type { OldSession, OrphanedOverride } from './retarget.ts'
 import type { Drop } from './withPage.ts'
 
@@ -293,6 +293,7 @@ export function runRebuild(input: RebuildInput): RebuildReport {
         const dropped = dropUnreferencedSources(tx, personId, keys, counts.sourceIds)
 
         const retarget = retargetOverrides(tx, { personId, oldSessions })
+        retargetMerges(tx, personId)
 
         const priority = input.priority.load(personId)
         const birthDate = input.peopleStore.get(personId)?.birthDate ?? null

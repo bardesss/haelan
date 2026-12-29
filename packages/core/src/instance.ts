@@ -10,6 +10,7 @@ import { SourceVisibilityStore } from './store/sourceVisibility.ts'
 import { SourceGroupStore } from './store/sourceGroups.ts'
 import { ExcludedDataTypeStore } from './store/excludedDataTypes.ts'
 import { OverrideStore } from './store/overrides.ts'
+import { WorkoutMergeStore } from './store/workoutMerges.ts'
 import { SettingsStore } from './store/settings.ts'
 import { NoteStore } from './store/notes.ts'
 import { EventStore } from './store/events.ts'
@@ -32,6 +33,7 @@ export interface Instance {
   sourceGroups: SourceGroupStore
   excludedDataTypes: ExcludedDataTypeStore
   overrides: OverrideStore
+  workoutMerges: WorkoutMergeStore
   notes: NoteStore
   events: EventStore
   moods: MoodStore
@@ -68,6 +70,7 @@ export function openHaelan(dir: string, env: NodeJS.ProcessEnv = process.env): I
       sourceGroups: new SourceGroupStore(db),
       excludedDataTypes: new ExcludedDataTypeStore(db),
       overrides: new OverrideStore(db, deriveQueue),
+      workoutMerges: new WorkoutMergeStore(db, deriveQueue),
       notes: new NoteStore(db),
       events: new EventStore(db),
       moods: new MoodStore(db),

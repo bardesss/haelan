@@ -42,7 +42,7 @@ import { readExcludedNightSessions, readSleepNights } from './sleepNights.ts'
 import type { Night } from './sleepNights.ts'
 import { readSessions, readSession } from './sessions.ts'
 import type { WorkoutSession } from './sessions.ts'
-import { mergedWorkoutFor, mergeRuleFor, readMergedWorkouts, withFollowersMarked } from './mergedWorkouts.ts'
+import { mergedWorkoutFor, mergeRuleFor, readMergedWorkouts } from './mergedWorkouts.ts'
 import { isBare, samplesFiller } from './fillFromSamples.ts'
 import { readRouteSummaries, readWorkoutCardioLoad, readWorkoutSplits, readWorkoutRoute, readWorkoutZoneBounds } from './workoutDerived.ts'
 import type { CardioLoad, ZoneBounds } from '../api/cardioLoad.ts'
@@ -1066,12 +1066,14 @@ export class PersonQuery {
     requireOptionalPositiveInteger('last', input.last)
     // Exercise with no source named is the one read that merges: one workout per event, whichever
     // sources recorded it (mergedWorkouts.ts). Naming a source is asking for that device's own
-    // rows, so it keeps the raw answer it always had, and sleep keeps its own nightly merge. Only a
-    // connected app's row looks at the other sources, for whether it is excluded (withFollowersMarked).
+    // rows, so it keeps the raw answer it always had, and sleep keeps its own nightly merge. Only what
+    // the person merged by hand is one there too, and only for that and for whether a connected app's
+    // row is excluded are the other sources looked at (readNarrowed).
     // A device merges over its own sources, and then lists those of the source each day is counted from.
     const filter = this.#filterOf(input.sourceId, input.kind === 'exercise' ? 'exercise' : DEFAULT_LIST)
-    if (input.kind === 'exercise' && typeof filter !== 'string') {
-      return readMergedWorkouts(this.#db, {
+    if (input.kind === 'exercise') {
+      const own = typeof filter === 'string'
+      const workouts = readMergedWorkouts(this.#db, {
         personId: this.#personId,
         from: input.from,
         to: input.to,
@@ -1079,30 +1081,24 @@ export class PersonQuery {
         last: input.last,
         rule: mergeRuleFor(this.#db, this.#personId),
         sourceId: filter,
-        fill: input.fill ?? false,
+        fill: input.fill === true && !own,
         nowMs: input.nowMs,
       })
+      return input.fill === true && own ? this.fillWorkouts(workouts, { nowMs: input.nowMs, sourceId: input.sourceId }) : workouts
     }
-    let raw = readSessions(this.#db, {
+    const raw = readSessions(this.#db, {
       personId: this.#personId,
       kind: input.kind,
       from: input.from,
       to: input.to,
       sourceId: filter,
-      type: input.type,
       last: typeof filter === 'object' ? undefined : input.last,
     })
-    if (input.kind === 'exercise' && typeof filter === 'string' && raw.length > 0
-      && isConnectorSource(getSource(this.#db, this.#personId, filter)?.externalId ?? '')) {
-      raw = withFollowersMarked(this.#db, raw, {
-        personId: this.#personId, from: input.from, to: input.to, rule: mergeRuleFor(this.#db, this.#personId),
-      })
-    }
     if (typeof filter === 'object') {
       const nights = ofHighestCounted(raw, filter, (one) => one.sourceId, (one) => one.localDate, (one) => !one.excluded)
       return input.last === undefined ? nights : nights.slice(-input.last)
     }
-    return input.fill === true ? this.fillWorkouts(raw, { nowMs: input.nowMs, sourceId: input.sourceId }) : raw
+    return raw
   }
 
   /**

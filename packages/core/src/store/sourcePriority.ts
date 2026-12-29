@@ -5,6 +5,7 @@ import { SampleKeys } from '../db/keys.ts'
 import { isConnectorSource } from '../api/connectorWorkout.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
 import { ConfigError } from '../errors.ts'
+import { readHandPairs } from './handPairs.ts'
 import { priorityFrom } from '../derive/priority.ts'
 import type { Priority } from '../derive/priority.ts'
 import { shiftLocalDate } from '../derive/localDay.ts'
@@ -200,6 +201,9 @@ export class SourcePriorityStore {
       HAVING COUNT(DISTINCT source_id) > 1
     `)
     for (const row of sessionRows) contested.add(row.localDate)
+
+    // Two workouts merged by hand compete too, each of which can be alone on its day.
+    for (const { aDate, bDate } of readHandPairs(this.#db, personId)) contested.add(aDate).add(bDate)
 
     const widened = new Set<string>()
     for (const localDate of contested) {

@@ -12,6 +12,7 @@ import { sessionSets, sessions } from '../db/schema/index.ts'
 import { ConfigError } from '../errors.ts'
 import { archiveForReplay } from '../sync/repeatedAnswer.ts'
 import { CompanionRecords } from './companionRecords.ts'
+import { datesMergedBefore } from './handPairs.ts'
 import { RawArchive } from './rawArchive.ts'
 import type { SourceRegistry } from './sources.ts'
 
@@ -119,6 +120,7 @@ export class ConnectorWorkouts {
       personId, dataType: DATA_TYPE, fetchEpisodeId, lifted, keys: this.#keys, payloadIds: [put.id],
       repeated: put.deduplicated ? [{ payloadId: put.id, atMs: nowMs }] : [], rows: () => [],
     })[0]!
+    for (const date of datesMergedBefore(this.#tx, session)) localDates.add(date)
     const previous = this.#upsert({ ...session, rawPayloadId })
     if (previous !== undefined) localDates.add(previous)
     localDates.add(session.localDate)

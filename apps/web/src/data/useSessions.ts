@@ -59,6 +59,9 @@ export interface WorkoutSessionDetail extends WorkoutSession {
   /** Whether those sets alone make it strength training for the body age: not for a strength type,
    *  which counts by itself, nor for an endurance one, which counts by a mark only. */
   strengthBySets?: boolean
+  /** The merge by hand that undoing takes away, or null for none. Absent where nothing can be merged:
+   *  an older cached response, and the demo. */
+  mergeId?: string | null
   autoSplits: FilledSplit[]
   laps: FilledSplit[]
   route: RoutePoint[]

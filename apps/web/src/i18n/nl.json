@@ -1250,6 +1250,17 @@
           "merged": "Opgenomen door {{source}}, samengevoegd met {{others}}",
           "named": "genaamd “{{name}}”",
           "excluded": "uitgesloten",
+          "merge": {
+            "byHand": "met de hand samengevoegd",
+            "open": "Samenvoegen met een andere training",
+            "undo": "Samenvoegen ongedaan maken",
+            "choose": "Kies de training die dezelfde is. Je kunt dit ongedaan maken.",
+            "when": "{{date}}, {{from}} tot {{to}}",
+            "loading": "Trainingen in de buurt zoeken…",
+            "none": "Er is geen training om mee samen te voegen van de dag ervoor tot de dag erna.",
+            "notLoaded": "De andere trainingen zijn niet geladen. Probeer het opnieuw.",
+            "failed": "Dat is niet opgeslagen. Probeer het opnieuw."
+          },
           "strength": {
             "marked": "telt als krachttraining",
             "bySets": "telt als krachttraining door de sets",
@@ -1260,6 +1271,7 @@
           },
           "pending": "de cijfers van je horloge komen met de volgende synchronisatie",
           "action": "uitsluiten of een notitie toevoegen",
+          "actionMerge": "uitsluiten, samenvoegen of een notitie toevoegen",
           "details": "Details"
         },
         "filled": {

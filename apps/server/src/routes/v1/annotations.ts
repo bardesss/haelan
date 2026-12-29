@@ -46,7 +46,7 @@ interface WriteResult {
   /**
    * Null when the write named a day nothing has yet: an override can be written for a sample or
    * a session a backfill has not reached, and the store marks nothing in that case. See
-   * applyOverride for why that answers `applied: true`.
+   * applyChange for why that answers `applied: true`.
    */
   affected: AffectedRange | null
   applied: boolean
@@ -130,7 +130,7 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
     // already, and registerV1's error handler turns its ConfigError into the shared 400
     // and its OverrideChangedError into a 409.
     const id = overrides.put({ personId, scope, targetKey, action, correctedValue, reason, nowMs: app.haelan.now(), replaces })
-    return reply.send({ id, ...applyOverride(app, personId, dates) })
+    return reply.send({ id, ...applyChange(app, personId, dates) })
   })
 
   app.delete<{ Params: OverrideParams }>('/p/:personId/overrides/:overrideId', async (request, reply) => {
@@ -154,7 +154,7 @@ export function registerAnnotationRoutes(app: FastifyInstance): void {
       personId, scope: stored.scope, targetKey: stored.targetKey,
     })
     overrides.remove({ personId, id: overrideId, nowMs: app.haelan.now() })
-    return reply.send({ id: overrideId, ...applyOverride(app, personId, dates) })
+    return reply.send({ id: overrideId, ...applyChange(app, personId, dates) })
   })
 
   // The four routes below take no drain, no loop, no budget and no `applied` field, which is not
@@ -312,9 +312,9 @@ function roundCorrectedValue(item: ListedOverride): ListedOverride {
  * itself. There is nothing queued to apply, so nothing is claimed to be pending either. The dates
  * are sorted, so the range spans every day the write re-derived, neighbour nights included.
  */
-function applyOverride(app: FastifyInstance, personId: string, dates: readonly string[]): WriteResult {
+export function applyChange(app: FastifyInstance, personId: string, dates: readonly string[], source?: string): WriteResult {
   if (dates.length === 0) return { affected: null, applied: true }
-  drainPersonDerivation(app, personId)
+  drainPersonDerivation(app, personId, source)
   return {
     affected: { from: dates[0]!, to: dates[dates.length - 1]! },
     applied: !dates.some((date) => stillQueued(app, personId, date)),

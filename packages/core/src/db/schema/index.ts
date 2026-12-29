@@ -3,7 +3,7 @@ import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 
 export { people, sources, sourcePriority, sourceAliases, sourcePanelVisibility, sourceUngrouped, sourceGroupJoins, sourceGroupNames } from './people.ts'
 export { oauthClient, credentials } from './credentials.ts'
-export { notes, events, overrides } from './annotations.ts'
+export { notes, events, overrides, workoutMerges } from './annotations.ts'
 export { rawPayloads, companionDeletions } from './raw.ts'
 export { moods } from './moods.ts'
 export {

@@ -78,6 +78,17 @@ function seedSession(h: Harness, input: { personId: string, sourceId: string, ki
   }).run()
 }
 
+/** Two workouts on two days, so that each has the other to be merged with. */
+function seedTwoWorkouts(h: Harness, personId: string, sourceId: string): void {
+  seedSession(h, { personId, sourceId, kind: 'exercise' })
+  const startMs = Date.parse('2026-08-02T09:00:00Z')
+  h.app.haelan.instance.db.insert(schema.sessions).values({
+    id: `${personId}-other-workout`, personId, sourceId, kind: 'exercise', externalId: `${personId}-other-workout`,
+    startMs, startOffsetMinutes: 0, endMs: startMs + 3_600_000, endOffsetMinutes: 0,
+    localDate: '2026-08-02', attrs: JSON.stringify({}), rawPayloadId: null,
+  }).run()
+}
+
 // glance's own seed, kept apart from seedSession above: that helper's session is a fixed one hour
 // on 2026-08-01, which readLastNight (glance.ts) would only show as last night if `nowMs` were
 // also moved there, and moving the shared harness's clock inside this table breaks every other
@@ -427,6 +438,16 @@ const ROUTES: readonly RouteCase[] = [
     path: (p) => `/api/v1/p/${p}/sessions/${p}-exercise-session`,
     seedOwn: (h) => seedSession(h, { personId: 'p1', sourceId: 'own-source-ok', kind: 'exercise' }),
     seedOther: (h, personId) => seedSession(h, { personId, sourceId: 'leaked-source-999999', kind: 'exercise' }),
+    ownNeedle: 'own-source-ok',
+    otherNeedle: 'leaked-source-999999',
+  },
+  {
+    name: 'sessions/:sessionId/merge-candidates',
+    template: '/api/v1/p/:personId/sessions/:sessionId/merge-candidates',
+    // Another person's session under one's own path is in v1-workout-merges.test.ts.
+    path: (p) => `/api/v1/p/${p}/sessions/${p}-exercise-session/merge-candidates`,
+    seedOwn: (h) => seedTwoWorkouts(h, 'p1', 'own-source-ok'),
+    seedOther: (h, personId) => seedTwoWorkouts(h, personId, 'leaked-source-999999'),
     ownNeedle: 'own-source-ok',
     otherNeedle: 'leaked-source-999999',
   },
@@ -1060,6 +1081,9 @@ describe('the versioned surface, beyond the per-route table', () => {
     'POST /api/v1/p/:personId/quick-log',
     'PUT /api/v1/p/:personId/moods/:localDate',
     'DELETE /api/v1/p/:personId/moods/:localDate',
+    // Exercised in v1-workout-merges.test.ts.
+    'POST /api/v1/p/:personId/workout-merges',
+    'DELETE /api/v1/p/:personId/workout-merges/:mergeId',
   ]
 
   // A mutating request is refused by the origin hook unless these two agree, so a write test that
