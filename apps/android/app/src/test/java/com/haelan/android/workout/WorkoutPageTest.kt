@@ -95,6 +95,25 @@ class WorkoutPageTest {
     }
 
     @Test
+    fun `a strength workout has the exercises of the app that logged them`() {
+        val exercises = WorkoutPage.parse(answer("strength")).exercises!!
+        assertEquals("openGym" to 8, exercises.source to exercises.total)
+        assertEquals(6, exercises.first.size)
+        assertEquals(Exercise("Kettlebell swing", 3, BestSet(24.0, 15.0, null)), exercises.first.first())
+        assertEquals(Exercise("Plank", 2, BestSet(null, null, 60.0)), exercises.first[2])
+        assertEquals("only a warm-up", Exercise("Goblet squat", 0, null), exercises.first[4])
+        assertEquals("only failed lifts", Exercise("Pull-up", 2, null), exercises.first[5])
+    }
+
+    @Test
+    fun `without sets, or from an older server, there are no exercises`() {
+        assertNull(WorkoutPage.parse(answer("walk")).exercises)
+        val older = changed("strength") { remove("exercises") }
+        assertNull(older.exercises)
+        assertTrue(older.lead.isNotEmpty())
+    }
+
+    @Test
     fun `an answer that is no activity is refused`() {
         assertThrows(JSONException::class.java) { WorkoutPage.parse("""{"localDate":"2026-09-05"}""") }
     }

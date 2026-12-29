@@ -18,5 +18,10 @@
   "workout_route": "activity.workout.route.description",
   "workout_pending": "activity.workout.page.about.pending",
   "workout_filled": "activity.workout.page.filled.figure",
-  "workout_filled_rate": "activity.workout.page.filled.rate"
+  "workout_filled_rate": "activity.workout.page.filled.rate",
+  "workout_exercises": "activity.workout.page.sets.label",
+  "workout_sets_one": "activity.workout.page.sets.sets_one",
+  "workout_sets_other": "activity.workout.page.sets.sets_other",
+  "workout_reps_one": "activity.workout.page.sets.reps_one",
+  "workout_reps_other": "activity.workout.page.sets.reps_other"
 }

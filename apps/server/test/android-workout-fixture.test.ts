@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { DERIVATION_VERSION, insertSample, schema } from '@haelan/core'
+import { ConnectorWorkouts, DERIVATION_VERSION, insertSample, schema, SourceRegistry } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -153,5 +153,36 @@ describe('the Android workout fixtures', () => {
     const { h, get } = await person()
     insertActivity(h, { id: 'first', localDate: SATURDAY, startUtc: '07:00', minutes: 28, exerciseType: 'RUNNING', metres: 4600, kcal: 301 })
     matchesFixture('first.json', await get('first'))
+  })
+
+  // Every kind of exercise the card has to word, and two more than it lists.
+  it('a strength workout with the sets of a gym app', async () => {
+    const { h, get } = await person()
+    const gym = insertActivity(h, {
+      id: 'strength', localDate: SATURDAY, startUtc: '09:00', minutes: 48, exerciseType: 'STRENGTH_TRAINING', bpm: 112, kcal: 310, zones: [1500, 1080, 300, 0],
+    })
+    insertHeartRate(h, gym, 48, (i) => Math.round(108 + 16 * Math.sin(i / 2)))
+    insertCeilings(h, SATURDAY)
+    h.app.haelan.instance.db.transaction((tx) => new ConnectorWorkouts(tx, new SourceRegistry(tx)).write({
+      personId: 'p1', sourceName: 'openGym', nowMs: NOW, workouts: [{
+        id: 'gym-1', startedAt: `${SATURDAY}T11:00:00+02:00`, endedAt: `${SATURDAY}T11:48:00+02:00`, type: 'STRENGTH_TRAINING',
+        exercises: [
+          { name: 'Kettlebell swing', sets: [
+            { set: 1, kind: 'warmup', kg: 12, reps: 15 }, { set: 2, kg: 24, reps: 15 }, { set: 3, kg: 24, reps: 12 }, { set: 4, kind: 'drop', kg: 16, reps: 20 },
+          ] },
+          { name: 'Kettlebell press', sets: [
+            { set: 1, side: 'left', kg: 16, reps: 8 }, { set: 1, side: 'right', kg: 16, reps: 7 },
+            { set: 2, side: 'left', kg: 16, reps: 6 }, { set: 2, side: 'right', kg: 16, reps: 6 },
+          ] },
+          { name: 'Plank', sets: [{ set: 1, seconds: 60 }, { set: 2, seconds: 45 }] },
+          { name: 'Single-leg Romanian deadlift with a slow lowering phase', sets: [{ set: 1, kg: 22.5, reps: 10 }] },
+          { name: 'Goblet squat', sets: [{ set: 1, kind: 'warmup', kg: 8, reps: 10 }] },
+          { name: 'Pull-up', sets: [{ set: 1, reps: 0 }, { set: 2, reps: 0 }] },
+          { name: 'Push-up', sets: [{ set: 1, reps: 12 }] },
+          { name: 'Carry', sets: [{ set: 1, kg: 24, seconds: 40 }] },
+        ],
+      }],
+    }))
+    matchesFixture('strength.json', await get('strength'))
   })
 })

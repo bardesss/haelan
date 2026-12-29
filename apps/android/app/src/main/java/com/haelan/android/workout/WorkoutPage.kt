@@ -32,6 +32,15 @@ data class ZoneBounds(val moderate: Double, val vigorous: Double, val peak: Doub
 
 enum class Zone { LIGHT, MODERATE, VIGOROUS, PEAK }
 
+/** The best set of an exercise. At least one of these is known; what is null was not logged. */
+data class BestSet(val kg: Double?, val reps: Double?, val seconds: Double?)
+
+/** An exercise with how many [sets] of it were done, warm-ups aside. */
+data class Exercise(val name: String, val sets: Int, val best: BestSet?)
+
+/** What another app, [source], logged of a workout: the [first] of [total] exercises, in the order they were done. */
+data class Exercises(val source: String, val total: Int, val first: List<Exercise>)
+
 /** The page of one activity, as `workout/:id` sends it. */
 data class WorkoutPage(
     val localDate: String,
@@ -53,6 +62,8 @@ data class WorkoutPage(
     val heartRate: HeartRate?,
     /** Whole minutes in each zone that has any. */
     val zones: Map<Zone, Double>,
+    /** Null without sets, and from a server before them. */
+    val exercises: Exercises?,
 ) {
     companion object {
         /** Throws [org.json.JSONException] on an answer that is not this one. */
@@ -87,8 +98,16 @@ data class WorkoutPage(
                 zones = drawing?.part("zones")?.let { zones ->
                     Zone.entries.mapNotNull { zone -> zones.number(zone.name.lowercase())?.takeIf { it > 0 }?.let { zone to it } }.toMap()
                 }.orEmpty(),
+                exercises = page.part("exercises")?.let { logged ->
+                    Exercises(logged.getString("source"), logged.getInt("total"), logged.getJSONArray("first").objects().map(::exercise))
+                },
             )
         }
+
+        private fun exercise(one: JSONObject) = Exercise(
+            one.getString("name"), one.getInt("sets"),
+            one.part("best")?.let { BestSet(it.number("kg"), it.number("reps"), it.number("seconds")) },
+        )
     }
 }
 

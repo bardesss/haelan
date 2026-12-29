@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { DERIVATION_VERSION, insertSample, schema, shiftLocalDate } from '@haelan/core'
+import { ConnectorWorkouts, DERIVATION_VERSION, insertSample, schema, shiftLocalDate, SourceRegistry } from '@haelan/core'
+import type { ConnectorExercise } from '@haelan/core'
 import { RECOVERY_HARVEST_EVENT_KIND } from '@haelan/core/recovery-index'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
@@ -809,5 +810,88 @@ describe('roundWorkoutFigure', () => {
 
   it('still breaks the line of a reading a minute where one is missing', async () => {
     expect(await lineOf([0, 1, 2, 3, 5, 6, 7, 8, 9].map((minute) => ['watch', minute] as const))).toEqual({ everySeconds: 60, gaps: 1 })
+  })
+})
+
+describe('the exercises GET /workout/:sessionId sends for the app', () => {
+  const DATE = '2026-09-04'
+
+  /** A server with p1's half hour on a watch, from 07:00 to 07:30. */
+  async function watched(): Promise<{ h: Harness, token: string }> {
+    const h = harness = await withServer()
+    h.clock.nowMs = NOW_MS
+    const token = await h.signIn()
+    seedSource(h, 'watch')
+    seedRun(h, { id: 'watched', sourceId: 'watch', localDate: DATE, pace: 300, exerciseType: 'STRENGTH_TRAINING' })
+    return { h, token }
+  }
+
+  /** The same half hour, or the one from `from`, as openGym sends it. */
+  function send(h: Harness, exercises: ConnectorExercise[], from = '07:00'): void {
+    const { db } = h.app.haelan.instance
+    const time = (minutes: number) => new Date(at(DATE, from) + minutes * 60_000).toISOString().replace('.000Z', '+00:00')
+    db.transaction((tx) => new ConnectorWorkouts(tx, new SourceRegistry(tx)).write({
+      personId: 'p1', sourceName: 'openGym', nowMs: NOW_MS,
+      workouts: [{ id: `gym-${from}`, startedAt: time(0), endedAt: time(30), type: 'STRENGTH_TRAINING', exercises }],
+    }))
+  }
+
+  const exercisesOf = async (h: Harness, token: string, id = 'watched') => (await get(h, token, `/workout/${id}`)).json().exercises
+
+  it('are null for a workout without sets', async () => {
+    const { h, token } = await watched()
+    expect(await exercisesOf(h, token)).toBeNull()
+  })
+
+  it('are the app\'s, on the workout of the watch, in the order they were done', async () => {
+    const { h, token } = await watched()
+    send(h, [
+      { name: 'Swing', note: 'felt good', muscles: ['glutes'], sets: [
+        { set: 1, kind: 'warmup', kg: 60, reps: 5 }, { set: 2, kg: 24, reps: 15, rpe: 8 }, { set: 3, kg: 24, reps: 12 }, { set: 4, kind: 'drop', kg: 16, reps: 20 },
+      ] },
+      { name: 'Press', sets: [
+        { set: 1, side: 'left', kg: 16, reps: 8 }, { set: 1, side: 'right', kg: 16, reps: 7 },
+        { set: 2, side: 'left', kg: 14.005, reps: 8 }, { set: 2, side: 'right', kg: 14.005, reps: 8 },
+      ] },
+      { name: 'Plank', sets: [{ set: 1, seconds: 45.126 }] },
+    ])
+    expect(await exercisesOf(h, token)).toEqual({
+      source: 'openGym',
+      total: 3,
+      first: [
+        { name: 'Swing', sets: 3, best: { kg: 24, reps: 15 } },
+        { name: 'Press', sets: 2, best: { kg: 16, reps: 8 } },
+        { name: 'Plank', sets: 1, best: { seconds: 45.13 } },
+      ],
+    })
+  })
+
+  it('have no best set when every set was a warm-up or a failed lift', async () => {
+    const { h, token } = await watched()
+    send(h, [
+      { name: 'Squat', sets: [{ set: 1, kind: 'warmup', kg: 20, reps: 10 }] },
+      { name: 'Bench', sets: [{ set: 1, kg: 80, reps: 0 }] },
+    ])
+    expect((await exercisesOf(h, token)).first).toEqual([{ name: 'Squat', sets: 0, best: null }, { name: 'Bench', sets: 1, best: null }])
+  })
+
+  it('are the first six, with how many there were', async () => {
+    const { h, token } = await watched()
+    send(h, Array.from({ length: 8 }, (_, i) => ({ name: `Exercise ${i + 1}`, sets: [{ set: 1, reps: 10 }] })))
+    const { total, first } = await exercisesOf(h, token)
+    expect(total).toBe(8)
+    expect((first as { name: string }[]).map(({ name }) => name)).toEqual([1, 2, 3, 4, 5, 6].map((i) => `Exercise ${i}`))
+  })
+
+  // An hour apart, so nothing joins them by itself.
+  it('are there once two workouts are merged by hand', async () => {
+    const { h, token } = await watched()
+    send(h, [{ name: 'Swing', sets: [{ set: 1, kg: 24, reps: 15 }] }], '08:30')
+    const { db, workoutMerges } = h.app.haelan.instance
+    const gym = db.select().from(schema.sessions).all().find(({ id }) => id !== 'watched')!.id
+    expect(await exercisesOf(h, token)).toBeNull()
+    workoutMerges.put({ personId: 'p1', sessionId: gym, withSessionId: 'watched', nowMs: NOW_MS })
+    expect(await exercisesOf(h, token)).toMatchObject({ source: 'openGym', total: 1 })
+    expect(await exercisesOf(h, token, gym)).toMatchObject({ source: 'openGym', total: 1 })
   })
 })

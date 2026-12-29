@@ -1,5 +1,6 @@
 package com.haelan.android.workout
 
+import com.haelan.android.R
 import com.haelan.android.glance.GlanceJudgement
 import com.haelan.android.ui.format.DUTCH
 import com.haelan.android.ui.format.DUTCH_LOCALE
@@ -7,6 +8,7 @@ import com.haelan.android.ui.format.ENGLISH
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -117,5 +119,55 @@ class WorkoutPageWordsTest {
         val sauna = WorkoutPage.parse(answer("sauna"))
         assertEquals(listOf("Heart rate 98 bpm", "Highest 103 bpm"), english.leads(sauna))
         assertNull("said once", english.highest(sauna))
+    }
+
+    private val strength = WorkoutPage.parse(answer("strength")).exercises!!
+
+    private fun WorkoutPageWords.best(kg: Double? = null, reps: Double? = null, seconds: Double? = null) =
+        exercises(Exercises("openGym", 1, listOf(Exercise("Row", 1, BestSet(kg, reps, seconds))))).single().let { it.best!!.plain() to it.spoken.plain() }
+
+    @Test
+    fun `each exercise has its sets and its best one`() {
+        assertEquals(
+            listOf(
+                "Kettlebell swing" to "3 sets, best 24 kg × 15", "Kettlebell press" to "2 sets, best 16 kg × 8", "Plank" to "2 sets, best 60 s",
+                "Single-leg Romanian deadlift with a slow lowering phase" to "1 set, best 22.5 kg × 10",
+                "Goblet squat" to "0 sets, null", "Pull-up" to "2 sets, null",
+            ),
+            english.exercises(strength).map { it.name to "${it.sets}, ${it.best}".plain() },
+        )
+        assertEquals("beste 22,5 kg × 10", dutch.exercises(strength)[3].best!!.plain())
+    }
+
+    @Test
+    fun `a best set is whatever was logged of it`() {
+        assertEquals("best 12 reps" to "Row, 1 set, best 12 reps", english.best(reps = 12.0))
+        assertEquals("beste 1 herhaling" to "Row, 1 set, beste 1 herhaling", dutch.best(reps = 1.0))
+        assertEquals("best 24 kg × 40 s" to "Row, 1 set, best 24 kg, 40 s", english.best(kg = 24.0, seconds = 40.0))
+        assertEquals("best 24 kg × 8 · 40 s" to "Row, 1 set, best 24 kg, 8 reps, 40 s", english.best(24.0, 8.0, 40.0))
+        assertEquals("best 8 reps · 45.5 s", english.best(reps = 8.0, seconds = 45.5).first)
+        assertEquals("best 60 s", english.best(seconds = 60.0).first)
+        assertEquals("best 1:30", english.best(seconds = 90.0).first)
+        assertEquals("beste 1.020,25 kg × 1", dutch.best(1020.25, 1.0).first)
+    }
+
+    @Test
+    fun `an exercise is read out with its reps in words`() {
+        val spoken = english.exercises(strength).map { it.spoken.plain() }
+        assertEquals("Kettlebell swing, 3 sets, best 24 kg, 15 reps", spoken.first())
+        assertEquals("Goblet squat, 0 sets", spoken[4])
+        assertEquals("Kettlebell swing, 3 sets, beste 24 kg, 15 herhalingen", dutch.exercises(strength).first().spoken.plain())
+    }
+
+    @Test
+    fun `exercises that are not listed are counted`() {
+        assertEquals("and 2 more" to "en nog 2", english.moreExercises(strength) to dutch.moreExercises(strength))
+        assertNull(english.moreExercises(strength.copy(total = 6)))
+    }
+
+    @Test
+    fun `every text has its resource in both languages`() {
+        val wrong = WORKOUT_STRING_IDS.filter { (key, id) -> R.string::class.java.getField(key).getInt(null) != id || !ENGLISH.has(key) || !DUTCH.has(key) }
+        assertTrue("${wrong.keys}", wrong.isEmpty())
     }
 }
