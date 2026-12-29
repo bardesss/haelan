@@ -7,7 +7,7 @@ import type { Tool } from '../contract.ts'
 import {
   budgetFor, defineTool, sourceNamesOf, summaryOf, untrusted, DEFAULT_INTRADAY_POINTS, NAMED_SOURCE, PERIOD_SPAN, REDUCTION, SUMMARY, UNTRUSTED,
 } from '../contract.ts'
-import { EXERCISES, setsFieldsOf, SETS_FROM } from './strength.ts'
+import { EXERCISES, setsFieldsOf, SETS_FROM, SETS_SENTENCE } from './strength.ts'
 
 // The fields workoutSummary reads, repeated on both tools: get_workouts is the list a
 // caller filters to find a session id, and get_workout answers the same headline numbers again
@@ -403,6 +403,7 @@ export const getWorkout = defineTool({
       }),
     }
   },
+  remark: ({ exercises }) => (exercises.length === 0 ? null : SETS_SENTENCE),
 })
 
 export const workoutTools: Tool[] = [getWorkouts, getWorkout]
