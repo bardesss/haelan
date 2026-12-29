@@ -58,7 +58,10 @@ const list = <T extends z.ZodType>(item: T, min: number, max: number, items: str
 const object = <T extends z.ZodRawShape>(shape: T) => z.strictObject(shape, says('must be an object'))
 
 // The offset decides which day a workout is on, and Z does not say where the person was.
-const TIME = says('must be a date and time with an offset such as 2026-12-28T18:30:00+01:00, not ending in Z (UTC is +00:00)')
+const TIME = says('must be a date and time with seconds and an offset, such as 2026-12-28T18:30:00+01:00 (UTC is +00:00, not Z)')
+const TIME_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?[+-]\d{2}:\d{2}$/
+const NO_SUCH_DATE = says('has a date that does not exist')
+const NO_SUCH_TIME = says('has a time or offset that does not exist')
 const OFFSET = says('must have an offset from -12:00 to +14:00')
 
 /** No place on earth has an offset outside these. */
@@ -68,8 +71,10 @@ function isOffsetInUse(value: string): boolean {
   return offset <= (sign === '-' ? 12 : 14) * 60
 }
 
-const time = z.string(TIME).regex(/[+-]\d{2}:\d{2}$/, TIME)
-  .pipe(z.iso.datetime({ offset: true, ...TIME }).refine(isOffsetInUse, OFFSET))
+// Each step only sees what the one before it let through, so its message says the one thing that is wrong.
+const time = z.string(TIME).regex(TIME_SHAPE, TIME)
+  .pipe(z.string().refine((value) => z.iso.date().safeParse(value.slice(0, 10)).success, NO_SUCH_DATE))
+  .pipe(z.iso.datetime({ offset: true, ...NO_SUCH_TIME }).refine(isOffsetInUse, OFFSET))
 
 const ID = says('must be 1 to 100 letters, digits, dots, dashes, underscores or colons')
 const workoutId = z.string(ID).regex(/^[A-Za-z0-9._:-]{1,100}$/, ID)
