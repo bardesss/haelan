@@ -31,7 +31,9 @@ export const sqlQuery = defineTool({
     + `a time, so a second concurrent call is refused. At most ${SQL_ROW_CAP} rows come back; when `
     + 'more matched, `truncated` is true and the answer is a prefix rather than the whole of it. A '
     + `query still running after ${SQL_DEADLINE_MS / 1000} seconds is abandoned - a slow aggregate `
-    + 'over a wide range should narrow its own WHERE clause rather than risk it.',
+    + 'over a wide range should narrow its own WHERE clause rather than risk it.\n\n'
+    + '`session_sets` also holds the warm-ups and the sets of excluded workouts, which the other tools leave '
+    + 'out of their totals.',
   inputSchema: {
     sql: z.string().describe('One SELECT. No writes, no ATTACH, no second statement, no PRAGMA.'),
   },

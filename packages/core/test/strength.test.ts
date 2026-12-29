@@ -262,7 +262,7 @@ describe('the workouts with sets of a period', () => {
     watch()
     expect(query().strengthSessions(RANGE)).toEqual({ total: 0, sessions: [] })
     expect(query().strengthCount(RANGE)).toBe(0)
-    expect(query().exerciseHistory({ exercise: 'swing', ...RANGE })).toEqual({ matches: [], history: [] })
+    expect(query().exerciseHistory({ exercise: 'swing', ...RANGE })).toEqual({ matches: [], history: [], best: null, otherMatches: 0 })
   })
 })
 
@@ -284,6 +284,24 @@ describe('the history of an exercise', () => {
       },
     ])
     expect(history('swing', { last: 1 })).toMatchObject({ matches: [{ sessions: 2 }], history: [{ localDate: '2026-12-12' }] })
+  })
+
+  it('gives the best set of the whole period, also when `last` leaves its workout out', () => {
+    send([exercise('swing', [{ set: 1, kg: 120, reps: 5, kind: 'warmup' }, { set: 2, kg: 90, reps: 5 }])], { date: '2026-12-08' })
+    const watched = watch('2026-12-10')
+    send([exercise('swing', lifts([99, 3], [99, 5]))], { date: '2026-12-10' })
+    // As heavy with as many reps, but later.
+    send([exercise('swing', lifts([99, 5]))], { date: '2026-12-12' })
+    send([exercise('swing', lifts([20, 10]))], { date: '2026-12-14' })
+    exclude(send([exercise('swing', lifts([140, 5]))], { date: '2026-12-16' }))
+    const record = { sessionId: watched, localDate: '2026-12-10', set: { set: 2, kg: 99, reps: 5 } }
+    expect(history('swing').best).toEqual(record)
+    expect(history('swing', { last: 1 })).toMatchObject({ history: [{ localDate: '2026-12-14', best: { kg: 20 } }], best: record })
+  })
+
+  it('has no best set over a period with only warm-ups', () => {
+    send([exercise('swing', [{ set: 1, kg: 16, reps: 5, kind: 'warmup' }])])
+    expect(history('swing')).toMatchObject({ history: [{ best: null }], best: null })
   })
 
   it('takes an exercise done twice in a workout as one', () => {
@@ -355,20 +373,23 @@ describe('the history of an exercise', () => {
 
   it('prefers a full name over a partial one', () => {
     send([exercise('press', lifts([40, 5])), exercise('kettlebell press', lifts([16, 8]))])
-    expect(history('Press')).toMatchObject({ matches: [{ name: 'press' }], history: [{ totals: { kg: 200 } }] })
-    expect(history('pres')).toMatchObject({ matches: [{ name: 'kettlebell press' }, { name: 'press' }], history: [] })
+    expect(history('Press')).toMatchObject({ matches: [{ name: 'press' }], history: [{ totals: { kg: 200 } }], otherMatches: 1 })
+    expect(history('pres')).toMatchObject({
+      matches: [{ name: 'kettlebell press' }, { name: 'press' }], history: [], best: null, otherMatches: 0,
+    })
+    expect(history('kettle')).toMatchObject({ history: [{}], otherMatches: 0 })
   })
 
   it('leaves an excluded workout out of the history', () => {
     send([exercise('swing', lifts([24, 10]))], { date: '2026-12-10' })
     exclude(send([exercise('swing', lifts([32, 10])), exercise('row', lifts([32, 10]))], { date: '2026-12-12' }))
     expect(history('swing')).toMatchObject({ matches: [{ sessions: 1, lastDate: '2026-12-10' }], history: [{ localDate: '2026-12-10' }] })
-    expect(history('row')).toEqual({ matches: [], history: [] })
+    expect(history('row')).toEqual({ matches: [], history: [], best: null, otherMatches: 0 })
   })
 
   it('answers empty lists for an id that names nothing', () => {
     send([exercise('swing', lifts([24, 10]))])
-    expect(query().exerciseHistory({ exerciseId: '0123456789abcdef', ...RANGE })).toEqual({ matches: [], history: [] })
+    expect(query().exerciseHistory({ exerciseId: '0123456789abcdef', ...RANGE })).toEqual({ matches: [], history: [], best: null, otherMatches: 0 })
   })
 
   it('refuses both, neither and a blank name', () => {

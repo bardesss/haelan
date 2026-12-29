@@ -93,7 +93,8 @@ export const healthReviewTool = defineTool({
       workouts: z.number(),
       readWith: z.literal('get_strength_sessions'),
     }).nullable().describe(
-      'How many workouts of `period` have logged sets, reps or kg, and the tool that reads them. Null when none has.',
+      'How many workouts of `period` have logged sets, reps or kg, and the tool that reads them. '
+      + 'Excluded workouts are not counted. Null when none has.',
     ),
   },
   run: (q, args) => {

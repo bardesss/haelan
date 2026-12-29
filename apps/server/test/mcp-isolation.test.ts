@@ -210,7 +210,7 @@ describe('every tool, bound to one person, proved against a second', () => {
       await history.run(new PersonQuery(test.db, personId), { ...range, exercise: 'swing' }) as { matches: { exerciseId: string }[] }
     ).matches[0]!.exerciseId
     expect(await history.run(alice, { ...range, exerciseId: await idFor('alice') })).toMatchObject({ matches: [{}], history: [{}] })
-    expect(await history.run(alice, { ...range, exerciseId: await idFor('bart') })).toEqual({ matches: [], history: [] })
+    expect(await history.run(alice, { ...range, exerciseId: await idFor('bart') })).toEqual({ matches: [], history: [], best: null, otherMatches: 0 })
   })
 
   // Not a guard on the loop above: nothing can guard a false *pass* by checking for absence,

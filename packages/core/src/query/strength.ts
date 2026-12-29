@@ -58,6 +58,10 @@ export interface ExerciseMatch { exerciseId: string, sourceId: string, name: str
 
 export interface ExerciseHistory {
   matches: ExerciseMatch[]
+  /** How many more have the asked name as a part of theirs, where the one called exactly that went first. */
+  otherMatches: number
+  /** Over every workout of the period, also those `last` leaves out of the history. */
+  best: { sessionId: string, localDate: string, set: StrengthSet } | null
   history: { sessionId: string, localDate: string, sets: StrengthSet[], totals: StrengthTotals, best: StrengthSet | null }[]
 }
 
@@ -172,7 +176,7 @@ function totalsOf(rows: readonly SetRow[]): StrengthTotals {
 }
 
 /** The heaviest, then the most reps, then the longest. Of equal ones the first. A failed lift is none. */
-function bestOf(rows: readonly SetRow[]): StrengthSet | null {
+function bestOf(rows: readonly SetRow[]): SetRow | null {
   let best: SetRow | null = null
   for (const row of rows) {
     if (row.kind === 'warmup' || row.reps === 0) continue
@@ -180,10 +184,21 @@ function bestOf(rows: readonly SetRow[]): StrengthSet | null {
       : (row.kg ?? 0) - (best.kg ?? 0) || (row.reps ?? 0) - (best.reps ?? 0) || (row.seconds ?? 0) - (best.seconds ?? 0)
     if (ahead > 0) best = row
   }
-  return best === null ? null : setOf(best)
+  return best
 }
 
-const figuresOf = (rows: readonly SetRow[]) => ({ sets: rows.map(setOf), totals: totalsOf(rows), best: bestOf(rows) })
+function figuresOf(rows: readonly SetRow[]) {
+  const best = bestOf(rows)
+  return { sets: rows.map(setOf), totals: totalsOf(rows), best: best === null ? null : setOf(best) }
+}
+
+/** The best set of all these workouts, which come oldest first, so of equal ones the earliest. */
+function recordOf(done: FoundExercise['done']): ExerciseHistory['best'] {
+  const row = bestOf(done.flatMap(({ rows }) => rows))
+  if (row === null) return null
+  const { workout } = done.find(({ rows }) => rows.includes(row))!
+  return { sessionId: workout.id, localDate: workout.localDate, set: setOf(row) }
+}
 
 /** `rows` are all the sets of one session, so there is at least one. */
 function workoutSetsOf(rows: readonly SetRow[]): WorkoutSets {
@@ -254,8 +269,8 @@ function exercisesIn(db: DbOrTx, workouts: readonly WorkoutSession[]): FoundExer
  * The exercises a name or an id fits, the most recent first, and the history when that is one.
  *
  * A name fits as part of any name the exercise has had. One exercise that is now called exactly that
- * goes before all of those. `workouts` come oldest first, and so does the history, of which `last`
- * keeps the newest.
+ * goes before all of those, and `otherMatches` counts them. `workouts` come oldest first, and so does
+ * the history, of which `last` keeps the newest.
  */
 export function readExerciseHistory(
   db: DbOrTx, workouts: readonly WorkoutSession[],
@@ -263,18 +278,23 @@ export function readExerciseHistory(
 ): ExerciseHistory {
   const all = exercisesIn(db, workouts)
   let matched: FoundExercise[]
+  let otherMatches = 0
   if ('exerciseId' in which) {
     matched = all.filter(({ match }) => match.exerciseId === which.exerciseId)
   } else {
     const asked = plain(which.exercise)
     const full = all.filter(({ match }) => plain(match.name) === asked)
-    matched = full.length === 1 ? full : all.filter(({ names }) => [...names].some((name) => name.includes(asked)))
+    const partly = all.filter(({ names }) => [...names].some((name) => name.includes(asked)))
+    matched = full.length === 1 ? full : partly
+    otherMatches = partly.length - matched.length
   }
   const done = matched.length === 1 ? matched[0]!.done : []
   return {
     matches: matched.map(({ match }) => match).sort((a, b) => (
       b.lastDate.localeCompare(a.lastDate) || a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId)
     )),
+    otherMatches,
+    best: recordOf(done),
     history: (last === undefined ? done : done.slice(-last)).map(({ workout, rows }) => ({
       sessionId: workout.id, localDate: workout.localDate, ...figuresOf(rows),
     })),
