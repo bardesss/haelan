@@ -71,6 +71,31 @@ describe('the workout merge routes', () => {
     expect(stored()).toEqual([])
   })
 
+  it('derives the other day too when the phone corrects a copy that the merge does not name', async () => {
+    const { instance } = h.app.haelan
+    const upload = async (startTime: string, endTime: string) => {
+      const response = await call('POST', 'p1/ingest/exercise', { dataPoints: [{
+        name: 'users/me/dataTypes/exercise/dataPoints/copy',
+        dataSource: { platform: 'HEALTH_CONNECT', recordingMethod: 'ACTIVELY_MEASURED' },
+        exercise: { interval: { startTime, startUtcOffset: '0s', endTime, endUtcOffset: '0s' }, exerciseType: 'RUNNING' },
+      }] })
+      expect(response.statusCode).toBe(200)
+      return response.json() as { affected: unknown }
+    }
+    record('run', '2026-01-10T23:05:00Z')
+    record('earlier', '2026-01-10T12:00:00Z')
+    await call('POST', 'p1/workout-merges', { sessionId: 'run', withSessionId: 'earlier' })
+    await upload('2026-01-10T23:05:00Z', '2026-01-11T00:05:00Z')
+    const copy = instance.db.select().from(schema.sessions).all().find((row) => row.localDate === '2026-01-11')!
+    const sourceIds = [copy.sourceId, 'p1-watch']
+    instance.sourcePriority.put({ personId: 'p1', metric: 'exercise', sourceIds, nowMs: 1 })
+
+    const { affected } = await upload('2026-01-11T15:00:00Z', '2026-01-11T16:00:00Z')
+    expect(affected).toEqual({ from: '2026-01-10', to: '2026-01-11' })
+    expect(await listed()).toEqual(['earlier', copy.id])
+    expect(counted()).toEqual([['2026-01-10', 1], ['2026-01-11', 1]])
+  })
+
   describe('of another person', () => {
     let theirs: string
     beforeEach(async () => {

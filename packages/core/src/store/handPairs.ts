@@ -78,12 +78,42 @@ export function handMergedOn(
 
 /**
  * The other days whose figures hang on this one, through a workout merged by hand: it counts on the
- * day of its best ranked copy, and a change on either day can make that another copy. Ask before a
- * session is deleted, since a merge without it says nothing.
+ * day of its best ranked copy, and a change on either day can make that another copy.
  */
 export function datesMergedWith(db: DbOrTx, personId: string, localDate: string): string[] {
+  const dates = datesTiedTo(db, personId, localDate, readHandPairs(db, personId))
+  dates.delete(localDate)
+  return [...dates].sort()
+}
+
+/**
+ * Every day whose figures hang on a workout merged by hand that a session on this day can be part of
+ * or can take apart, this day included when it is one. Ask before a session is written over or deleted:
+ * afterwards nothing may tie its day to the others any more. A copy ends on the other side of midnight
+ * from the rest at most, so the days beside this one are asked about too.
+ */
+export function datesMergedNear(db: DbOrTx, personId: string, localDate: string): string[] {
   const pairs = readHandPairs(db, personId)
-  if (pairs.length === 0) return []
+  return [...new Set([-1, 0, 1].flatMap((by) =>
+    [...datesTiedTo(db, personId, shiftLocalDateClamped(localDate, by), pairs)]))].sort()
+}
+
+/**
+ * The days that have to be derived again with a session that is about to be written, because of a merge
+ * by hand near where it was or will be: a corrected copy can leave a merged workout, and a sauna can
+ * turn the phone's copy of one into something else.
+ */
+export function datesMergedBefore(
+  db: DbOrTx, row: Pick<typeof sessions.$inferInsert, 'id' | 'personId' | 'kind' | 'localDate'>,
+): string[] {
+  if (row.kind !== 'exercise') return []
+  const previous = db.select({ localDate: sessions.localDate }).from(sessions).where(eq(sessions.id, row.id)).get()
+  return [...new Set([previous?.localDate ?? row.localDate, row.localDate])]
+    .flatMap((date) => datesMergedNear(db, row.personId, date))
+}
+
+function datesTiedTo(db: DbOrTx, personId: string, localDate: string, pairs: readonly StoredPair[]): Set<string> {
+  if (pairs.length === 0) return new Set()
   const { groups, rows } = handMergedOn(db, {
     personId, localDate, pairs,
     // Which copy is best does not matter for which days they are on.
@@ -92,8 +122,7 @@ export function datesMergedWith(db: DbOrTx, personId: string, localDate: string)
   const dates = new Set(groups.flatMap(({ members }) => members.map(({ id }) => rows.get(id)!.localDate)))
   // Also of a pair that no longer makes one workout, as when a copy turns out to be a sauna.
   for (const { aDate, bDate } of pairs) if (aDate === localDate || bDate === localDate) dates.add(aDate).add(bDate)
-  dates.delete(localDate)
-  return [...dates].sort()
+  return dates
 }
 
 export const overlapRatioOf = (db: DbOrTx): number => new SettingsStore(db).get()?.sessionOverlapRatio ?? DEFAULT_OVERLAP_RATIO

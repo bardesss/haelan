@@ -437,6 +437,64 @@ describe('workouts merged by hand', () => {
     expect(ids()).toEqual(['watch', idOf('w1', 'openGym')])
   })
 
+  it('neither offers nor stores a merge with the copy of an excluded sauna, which would join nothing', () => {
+    record('run', WATCH, 300, 30)
+    record('sauna', WATCH, 0, 60, { exerciseType: 'SAUNA' })
+    record('copy', PHONE, 0, 60, { exerciseType: 'WORKOUT' })
+    exclude('sauna')
+    expect(ids()).toEqual(['copy', 'run'])
+    expect(merges.candidates(h.personId, 'run')).toEqual([])
+    expect(merges.candidates(h.personId, 'copy')).toEqual([])
+    for (const [a, b] of [['run', 'copy'], ['copy', 'run']] as const) expect(() => merge(a, b)).toThrow(ConfigError)
+    expect(h.db.select().from(workoutMerges).all()).toEqual([])
+  })
+
+  describe('with a copy that the merge does not name, on the day before', () => {
+    let app: string
+    /** The figures as they are when every day is worked out again. */
+    const afresh = () => {
+      queue.markRange({ personId: h.personId, fromLocalDate: FROM, toLocalDate: TO, nowMs: clock })
+      drain()
+      return days()
+    }
+    beforeEach(() => {
+      record('phone', PHONE, 330, 65, { exerciseType: 'WORKOUT' }) // 23:00 to 00:05
+      record('later', WATCH, 16 * 60, 30)
+      app = send('w1', 330, 50) // 23:00 to 23:50
+      h.deps.priority.put({
+        personId: h.personId, metric: 'exercise', sourceIds: [app, 'phone', 'later'].map(sourceOf), nowMs: clock,
+      })
+      drain()
+    })
+
+    it.each<[string, () => unknown]>([
+      ['no longer overlaps after a correction', () => send('w1', 120, 30)],
+      ['turns out to be a sauna', () => send('w1', 330, 50, { type: 'SAUNA' })],
+      ['is deleted', () => unsend('w1')],
+    ])('has the right figures on both days when that copy %s', (_, change) => {
+      unsend('w1')
+      merge('phone', 'later')
+      send('w1', 330, 50)
+      expect(days()).toEqual({ [DATE]: [1, 50] })
+      change()
+      const left = days()
+      expect(left[NEXT]).toBeDefined()
+      expect(left).toEqual(afresh())
+    })
+
+    it('has the right figures on both days when a sauna comes and goes there', () => {
+      unsend('w1')
+      merge('phone', 'later')
+      const before = days()
+      send('w1', 330, 50, { type: 'SAUNA' })
+      const during = days()
+      expect(during).not.toEqual(before)
+      expect(during).toEqual(afresh())
+      unsend('w1')
+      expect(days()).toEqual(before)
+    })
+  })
+
   it('is one person\'s own', () => {
     record('watch', WATCH, 0, 45)
     const app = send('w1', 90, 60)

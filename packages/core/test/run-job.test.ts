@@ -17,7 +17,8 @@ import { dayWindows } from '../src/sync/windows.ts'
 import { RevokedError } from '../src/api/tokens.ts'
 import { AuthError } from '../src/errors.ts'
 import { samplePoint, sleepPoint, body } from '../src/testing/payloads.ts'
-import { companionDeletions, companionRecordSamples, observations, samples, sessions, sources, syncState, syncWindowFailures } from '../src/db/schema/index.ts'
+import { WorkoutMergeStore } from '../src/store/workoutMerges.ts'
+import { companionDeletions, companionRecordSamples, deriveQueue, observations, samples, sessions, sources, syncState, syncWindowFailures } from '../src/db/schema/index.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
 
 const AMS = 'Europe/Amsterdam'
@@ -50,6 +51,36 @@ describe('runJob', () => {
     seedPerson(ctx.db, 'p1', { timezone: AMS })
   })
   afterEach(() => { ctx.cleanup(); vi.restoreAllMocks() })
+
+  it('marks the other day of a merge by hand when Google corrects a copy that the merge does not name', async () => {
+    const at = (time: string) => Date.parse(`2026-08-${time}:00Z`)
+    const point = (startTime: string, endTime: string) => ({
+      name: 'users/me/dataTypes/exercise/dataPoints/copy', dataSource: { platform: 'FITBIT' },
+      exercise: { interval: { startTime, startUtcOffset: '0s', endTime, endUtcOffset: '0s' }, exerciseType: 'RUNNING' },
+    })
+    const deps = build(vi.fn())
+    const sourceId = deps.sources.resolve('p1', { platform: 'HEALTH_CONNECT' }, 1)
+    const workouts = [['run', '17T23:05', '18T00:05', '18'], ['later', '19T09:00', '19T10:00', '19']] as const
+    for (const [id, from, to, day] of workouts) {
+      ctx.db.insert(sessions).values({
+        id, personId: 'p1', sourceId, kind: 'exercise', externalId: id, startMs: at(from), startOffsetMinutes: 0,
+        endMs: at(to), endOffsetMinutes: 0, localDate: `2026-08-${day}`, attrs: '{"exerciseType":"RUNNING"}', rawPayloadId: null,
+      }).run()
+    }
+    const queue = new DeriveQueue(ctx.db)
+    new WorkoutMergeStore(ctx.db, queue).put({ personId: 'p1', sessionId: 'run', withSessionId: 'later', nowMs: 1 })
+    const marked = async (startTime: string, endTime: string) => {
+      ctx.db.delete(deriveQueue).run()
+      await runJob({
+        personId: 'p1', dataType: dataTypeById('exercise')!, timezone: 'UTC', fromMs: at('17T00:00'), toMs: at('18T00:00'),
+        deps: { ...build(vi.fn().mockImplementation(async () => new Response(body([point(startTime, endTime)]), { status: 200 }))), deriveQueue: queue },
+      })
+      return ctx.db.select().from(deriveQueue).all().map((row) => row.localDate).sort()
+    }
+    await marked('2026-08-17T23:05:00Z', '2026-08-17T23:55:00Z')
+    // Away from the run, so that nothing ties its day to the merge once it is written.
+    expect(await marked('2026-08-17T12:00:00Z', '2026-08-17T12:50:00Z')).toEqual(['2026-08-17', '2026-08-18', '2026-08-19'])
+  })
 
   it('fetches each day of the window and writes rows', async () => {
     // mockImplementation rather than mockResolvedValue: a job spans several day windows and

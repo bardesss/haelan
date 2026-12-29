@@ -7,6 +7,7 @@ import type { RawArchive } from '../store/rawArchive.ts'
 import type { SourceRegistry } from '../store/sources.ts'
 import type { SyncStateStore } from '../store/syncState.ts'
 import type { DeriveQueue } from '../store/deriveQueue.ts'
+import { datesMergedBefore } from '../store/handPairs.ts'
 import { RevokedError } from '../api/tokens.ts'
 import { AuthError, CredentialsUnreadableError, HaelanError, MissingScopeError, RateLimitedError, TransientError } from '../errors.ts'
 import { dayWindows } from './windows.ts'
@@ -469,6 +470,7 @@ function writeSessions(tx: Parameters<Parameters<Database['transaction']>[0]>[0]
       // one, and the day it left is only rewritten if the queue is told it is dirty.
       const previous = tx.select({ localDate: sessions.localDate })
         .from(sessions).where(eq(sessions.id, row.id)).get()
+      for (const date of datesMergedBefore(tx, row)) localDates.add(date)
       if (previous && previous.localDate !== row.localDate) localDates.add(previous.localDate)
       // Every field the mapper derives, not a subset: localDate is computed from one end's offset,
       // so refreshing one without the other leaves a row whose local date and its own offset

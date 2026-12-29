@@ -9,7 +9,7 @@ import { dataTypeById } from '../api/catalogue.ts'
 import type { DataType } from '../api/catalogue.ts'
 import { sessionKindOf } from '../api/mapSessions.ts'
 import { localDateOf } from '../derive/localDay.ts'
-import { datesMergedWith } from './handPairs.ts'
+import { datesMergedNear } from './handPairs.ts'
 import { RawArchive } from './rawArchive.ts'
 
 export interface DeletedRows { rowsDeleted: number, localDates: string[] }
@@ -203,7 +203,7 @@ export class CompanionRecords {
       for (const row of statements.sessionDates.all(which)) {
         dates.add(row.localDate)
         // Asked while the session is still there: its workout can count on another day from now on.
-        if (which.kind === 'exercise') for (const date of datesMergedWith(this.#db, personId, row.localDate)) dates.add(date)
+        if (which.kind === 'exercise') for (const date of datesMergedNear(this.#db, personId, row.localDate)) dates.add(date)
       }
       // Segments, routes and sets go by cascade (runRebuild.ts deletes sessions the same way).
       rowsDeleted += statements.dropSessions.run(which).changes
