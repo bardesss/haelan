@@ -6,11 +6,11 @@ import type { DbOrTx } from '../db/open.ts'
 import { sessions, workoutMerges } from '../db/schema/index.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
 import { ConfigError } from '../errors.ts'
-import { mergedWorkoutFor, mergeRuleFor, readMergedWorkouts } from '../query/mergedWorkouts.ts'
+import { mergedWorkoutFor, mergeRuleFor, mergesHolding, readMergedWorkouts } from '../query/mergedWorkouts.ts'
 import { readSession } from '../query/sessions.ts'
 import type { WorkoutSession } from '../query/sessions.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
-import { datesMergedWith, handMergedOn, readHandPairs } from './handPairs.ts'
+import { datesMergedWith, readHandPairs } from './handPairs.ts'
 
 /** A merge that was made or undone, with the days whose figures it changes, sorted. */
 export interface WorkoutMerge { id: string, localDates: string[] }
@@ -96,14 +96,7 @@ export class WorkoutMergeStore {
    * null. One whose two workouts became one recording by their times since is not among them.
    */
   latestOf(personId: string, workout: { id: string, localDate: string }): string | null {
-    const pairs = readHandPairs(this.#db, personId)
-    const { groups } = handMergedOn(this.#db, {
-      personId, localDate: workout.localDate, pairs, rule: mergeRuleFor(this.#db, personId),
-    })
-    const group = groups.find(({ members }) => members.some(({ id }) => id === workout.id))
-    if (group === undefined) return null
-    const partOf = (id: string) => group.parts.findIndex((part) => part.some((member) => member.id === id))
-    return pairs.filter(({ a, b }) => partOf(a) !== -1 && partOf(b) !== -1 && partOf(a) !== partOf(b)).at(-1)?.id ?? null
+    return mergesHolding(this.#db, { personId, session: workout, rule: mergeRuleFor(this.#db, personId) }).at(-1)?.id ?? null
   }
 
   #workout(db: DbOrTx, personId: string, sessionId: string): WorkoutSession | null {

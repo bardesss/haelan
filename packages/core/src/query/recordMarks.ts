@@ -93,13 +93,11 @@ export function dayMarksOf(metric: string, rows: readonly DayRow[]): RecordMark[
  * The merge is mergeWorkouts with the person's own rule, the one PersonQuery.sessions and the
  * workout page's best read through, over the whole history.
  *
- * Exclusion is the merge's: a merged workout is excluded only when every copy is, because a kept
- * copy always outranks an excluded one. A connected app's copy is excluded with any other copy that
+ * Exclusion is the merge's: an excluded copy is a workout apart from the kept ones, which it gives
+ * nothing, here as on the workout page. A connected app's copy is excluded with any other copy that
  * is, so it never keeps a workout by itself that was thrown out elsewhere. Excluding the watch's
  * copy therefore leaves the phone's standing as the workout, as it already did when this read raw
- * rows, but not the app's. The other difference from the raw read is enrichment: an excluded copy
- * can still fill a field the kept primary stored null, exactly as it does on the workout page, which
- * is the figure a record has to agree with.
+ * rows, but not the app's.
  */
 export function keptWorkouts(db: DbOrTx, personId: string): WorkoutSession[] {
   const raw = readSessions(db, { personId, kind: 'exercise', from: '0000-01-01', to: '9999-12-31' })

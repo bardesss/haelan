@@ -339,7 +339,7 @@ What to expect at the edges:
 - A session that overlaps the watch by half or less stays a workout of its own, and then both count. The
   person can join them on the workout's page with **Merge with another workout**, and undo that there.
 - One long session that spans two watch workouts joins all three into one.
-- If the copies end on different sides of midnight, the list shows one workout, but both days count one.
+- If the copies end on different sides of midnight, it is one workout, on the day of the copy that decides.
 
 If your app also writes its workouts to Health Connect, that copy can rank as high as the watch. Advise your
 users to turn that off, or to put the watch first under **Settings -> Sources**.

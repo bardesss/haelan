@@ -23,8 +23,8 @@ export class DeriveQueue {
    * and the fact that its day is dirty commit or roll back together. A day marked for rows that
    * were rolled back would derive from data that is not there.
    *
-   * The days a workout merged by hand ties to this one go with it: which of them the workout counts
-   * on can change with either.
+   * The days tied to this one by a workout merged by hand, or by one with copies on either side of
+   * midnight, go with it: which of them the workout counts on can change with either.
    */
   markDirty(input: QueueEntry & { nowMs: number }, tx: DbOrTx = this.#db): void {
     for (const localDate of [input.localDate, ...datesMergedWith(tx, input.personId, input.localDate)]) {

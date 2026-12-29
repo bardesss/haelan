@@ -176,21 +176,16 @@ describe('mergeWorkouts', () => {
     expect(out.map((w) => w.id)).toEqual(['google-run', 'nap'])
   })
 
-  it('lets a kept member stand for the event when the primary was excluded, as derivation does', () => {
-    // deriveDay drops an excluded session before grouping, so the phone's copy is the workout it
-    // counts. The list has to name the same one or the count and the rows beneath it disagree.
-    const [out] = merge([
+  it('lists a kept copy and an excluded one apart, so neither fills the other in', () => {
+    const out = merge([
       session({ id: 'google-run', sourceId: 'google', attrs: GOOGLE_RUN, excluded: true, excludeReason: 'duplicate' }),
       session({ id: 'phone-run', sourceId: 'phone', attrs: PHONE_RUN }),
     ])
-    expect(out!.id).toBe('phone-run')
-    expect(out!.excluded).toBe(false)
-    expect(out!.excludeReason).toBeNull()
-    expect(out!.sources).toEqual(['phone', 'google'])
-    expect(out!.alternateIds).toEqual(['google-run'])
-    // Excluded is a statement about counting the event, not about the data being wrong: the
-    // excluded copy still fills what the kept one never recorded.
-    expect((out!.attrs as Record<string, unknown>).displayName).toBe('Morning Run')
+    expect(out.map((w) => [w.id, w.alternateIds, w.sources, w.excluded, w.excludeReason])).toEqual([
+      ['google-run', [], ['google'], true, 'duplicate'],
+      ['phone-run', [], ['phone'], false, null],
+    ])
+    expect((out[1]!.attrs as Record<string, unknown>).displayName).toBeNull()
   })
 
   it('is excluded when every member is, carrying the primary\'s reason', () => {
@@ -298,8 +293,8 @@ describe('PersonQuery workouts, merged', () => {
     }).run()
 
     exclude('google-run')
-    const [half] = q().sessions({ kind: 'exercise', from: '2026-09-20', to: '2026-09-20' })
-    expect([half!.id, half!.excluded]).toEqual(['phone-run', false])
+    const half = q().sessions({ kind: 'exercise', from: '2026-09-20', to: '2026-09-20' })
+    expect(half.map((w) => [w.id, w.excluded])).toEqual([['google-run', true], ['phone-run', false]])
 
     exclude('phone-run')
     const [whole] = q().sessions({ kind: 'exercise', from: '2026-09-20', to: '2026-09-20' })
@@ -413,7 +408,7 @@ describe('mergeWorkouts, the copy of a connected app', () => {
   it('is excluded with the copy it follows, where the copy of another source is not', () => {
     expect(mergeWorkouts([google, gym], rule))
       .toMatchObject([{ id: 'google-run', alternateIds: ['gym-run'], excluded: true, excludeReason: 'google says' }])
-    expect(mergeWorkouts([google, phone], rule)).toMatchObject([{ id: 'phone-run', excluded: false }])
+    expect(mergeWorkouts([google, phone], rule)).toMatchObject([{ id: 'google-run', excluded: true }, { id: 'phone-run', excluded: false }])
   })
 
   it('follows the best ranked of two excluded copies', () => {
@@ -423,7 +418,7 @@ describe('mergeWorkouts, the copy of a connected app', () => {
 
   it('takes no other copy with it when only the copy of the app is excluded', () => {
     expect(mergeWorkouts([phone, { ...gym, excluded: true, excludeReason: 'mine' }], rule))
-      .toMatchObject([{ id: 'phone-run', excluded: false, excludeReason: null }])
+      .toMatchObject([{ id: 'gym-run', excluded: true, excludeReason: 'mine' }, { id: 'phone-run', excluded: false, excludeReason: null }])
   })
 })
 

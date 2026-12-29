@@ -67,12 +67,12 @@ export function deriveWorkoutZonesDay<T extends ExerciseSessionLike>(tx: DbOrTx,
   localDate: string
   birthDate: string | null
   /**
-   * The day's exercise sessions, session exclusions already applied, with those of other days that a
-   * workout of this day was merged with by hand.
+   * The kept exercise sessions of the day and of the days its workouts can have copies on, none when the
+   * day itself has none.
    */
   sessions: readonly T[]
-  /** Which of one target's sessions the day counts: one for each workout merged by hand (countedOn). */
-  counted: (sessions: readonly T[]) => T[]
+  /** Which of one target's sessions the day counts (countedWorkouts, and countedOfSource for a source). */
+  counted: (sessions: readonly T[], target: string) => T[]
   /** This pass's `[...derived, ...merged]`, before day_metric exclusions. */
   rows: readonly DailyRow[]
   /** The day's day_metric exclusions, so a resting heart rate or a ceiling thrown out is not used. */
@@ -96,7 +96,7 @@ export function deriveWorkoutZonesDay<T extends ExerciseSessionLike>(tx: DbOrTx,
       // workout is a session left open by a crashed app, and summing two days of resting heart
       // rate into its zones would hand the day a load nobody ran. Dropped before grouping, so a
       // stuck session cannot win a group and take a real workout recorded inside it down with it.
-      .filter((s) => s.endMs - s.startMs <= INTRADAY_WINDOW_MAX_MS))
+      .filter((s) => s.endMs - s.startMs <= INTRADAY_WINDOW_MAX_MS), target)
     const own = splitWorkouts(recorded, input.overlapRatio).workouts
     // Through groupSessions even for one source's own list, exactly as deriveExerciseDay does: a
     // resync can store the same workout twice under one source, and for the merged view the same
