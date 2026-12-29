@@ -149,7 +149,7 @@ describe('Password', () => {
   it('sends both, empties the fields, and reads the tokens again, since they stopped working', async () => {
     const page = await openSettings({ server: { ...answers(), 'PUT /api/profile/password': undefined } })
     await fill(page)
-    expect(page.body('Password').textContent).toContain('Your AI tokens stop working when you change it.')
+    expect(page.body('Password').textContent).toContain('Your AI and app tokens stop working when you change it.')
     const reads = () => ['mcp-tokens', 'connector-tokens'].map((list) =>
       page.sent.filter(({ call }) => call === `GET /api/profile/${list}`).length)
     const before = reads()

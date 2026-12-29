@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { I18nProvider } from '../src/i18n/index.js'
+import { I18nProvider, initI18n } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
 import { ConnectedApps } from '../src/pages/settings/ConnectedApps.js'
@@ -159,6 +159,16 @@ describe('the tokens on /settings/apps', () => {
     await make(client)
     expect([...container.querySelectorAll('code')].map((el) => el.textContent)).toEqual([SECRET])
     expect(text()).toContain('This server has no address yet.')
+  })
+
+  // Only an admin has that page, and most people who read this are not one.
+  it.each([
+    ['en', 'An admin of this server can set it in Settings, This server, Address.'],
+    ['nl', 'Een beheerder van deze server kan het instellen bij Instellingen, Deze server, Adres.'],
+  ])('says who can set the address (%s)', (lng, who) => {
+    const say = initI18n(lng).t
+    expect(say('settings.apps.addressUnset')).toContain(who)
+    expect(say('settings.mcp.endpointUnset')).toContain(who)
   })
 
   it('shows the name the server answered, which can be spelled as an earlier token has it', async () => {
