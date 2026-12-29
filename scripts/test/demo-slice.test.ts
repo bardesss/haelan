@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { islandGlance, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableActivityDays, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from '../../demo/capture/slice.ts'
+import { islandGlance, markWorkoutsWithoutPage, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableActivityDays, unreachableDays, unreachableListedWorkouts, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -150,6 +150,38 @@ describe('unreachableWorkouts', () => {
       [`${P}/sessions/ccc`, { id: 'ccc' }],
     ])
     expect(unreachableWorkouts(recorded)).toEqual([])
+  })
+})
+
+describe('markWorkoutsWithoutPage and unreachableListedWorkouts', () => {
+  // The views #885 counted, which read a workout list each: every range, an earlier period and one source.
+  const views = ['anchor=2026-09-06&range=week', 'anchor=2026-07-06&range=month', 'anchor=2026-03-06&range=3months', 'anchor=2025-09-06&range=year', 'anchor=2026-09-06&range=week&source=abc']
+    .map((query) => `${P}/activity/period?${query}`)
+  const recordedWith = (...pages: string[]) => new Map<string, unknown>([
+    ...views.map((url) => [url, { workoutCount: 2, workouts: [{ id: 'aaa' }, { id: 'bbb' }] }] as const),
+    ...pages.map((page) => [`${P}/${page}`, {}] as const),
+  ])
+
+  it('names every listed workout that links to a page the demo lacks, in each view', () => {
+    // A page needs both of its reads.
+    const recorded = recordedWith('sessions/aaa', 'workout/aaa', 'sessions/bbb')
+    expect(unreachableListedWorkouts(recorded)).toEqual(views.map((url) => `bbb (from ${url})`).sort())
+  })
+
+  it('marks those workouts, so none of them is a link', () => {
+    const recorded = recordedWith('sessions/aaa', 'workout/aaa')
+    const captured = recorded.get(views[0]!)
+    markWorkoutsWithoutPage(recorded)
+    expect(unreachableListedWorkouts(recorded)).toEqual([])
+    for (const url of views) expect(recorded.get(url)).toEqual({ workoutCount: 2, workouts: [{ id: 'aaa' }, { id: 'bbb', noPage: true }] })
+    expect(captured, 'the recorded body itself is left alone').toEqual({ workoutCount: 2, workouts: [{ id: 'aaa' }, { id: 'bbb' }] })
+  })
+
+  it('leaves a list whose workouts all open as it was', () => {
+    const recorded = recordedWith('sessions/aaa', 'workout/aaa', 'sessions/bbb', 'workout/bbb')
+    const before = recorded.get(views[0]!)
+    markWorkoutsWithoutPage(recorded)
+    expect(recorded.get(views[0]!)).toBe(before)
   })
 })
 

@@ -33,7 +33,7 @@ import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { answerLogbook, answersLogbook, logLists } from '../../apps/web/src/demo/logbook.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { nutritionWeekLinks, sliceToFirstDay, unreachableActivityDays, unreachableDays, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
+import { markWorkoutsWithoutPage, nutritionWeekLinks, sliceToFirstDay, unreachableActivityDays, unreachableDays, unreachableListedWorkouts, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
@@ -480,6 +480,15 @@ describe('the capture sweep', () => {
     expect(withSets[0]!.sourceId, 'the watch leads, the app adds the sets').not.toBe(withSets[0]!.sets!.sourceId)
     // With only the app chosen as the source, Activity lists the app's own copy, which links to its own id.
     for (const id of withSets[0]!.alternateIds!) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
+    // Nothing mounts a workout's page after this. The check below can only name what the marking missed, so
+    // first: the week and the month a visitor opens on list no workout without a page.
+    markWorkoutsWithoutPage(server.recorded)
+    for (const range of ['week', 'month']) {
+      const { workouts } = server.recorded.get(`${person}/activity/period?anchor=${DEMO_DATE}&range=${range}`) as { workouts: { id: string, noPage?: true }[] }
+      expect(workouts.length, `workouts in the default ${range}`).toBeGreaterThan(0)
+      expect(workouts.filter(({ noPage }) => noPage === true), `workouts in the default ${range} without a page`).toEqual([])
+    }
+    expect(unreachableListedWorkouts(server.recorded), 'workouts Activity links to that the demo cannot open').toEqual([])
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])

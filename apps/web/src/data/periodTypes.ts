@@ -141,6 +141,9 @@ export interface WorkoutListRow {
   /** The workout's rate as its category reads it, rounded (core's sessionRateOf); null for none,
    *  absent from a capture older than it. */
   rate?: SessionRate | null
+  /** Its page cannot be opened, so its row is no link. Only the demo's capture sets it
+   *  (demo/capture/slice.ts); no server sends it. */
+  noPage?: true
 }
 
 /** A calendar month of the workouts list ("2026-08"): its counted workouts and their time. */

@@ -481,6 +481,16 @@ describe('the Activity page: the workouts', () => {
     expect(workoutRows()[0]!.querySelector('.session-row-type')?.textContent).toBe('Kettlebell and pull-ups')
   })
 
+  it('draws a workout the demo has no page of without a link, and every other with one', async () => {
+    const [first, ...rest] = ACTIVITY_PERIOD_MONTH.workouts
+    await renderAt(MONTH_URL, { period: month({ workouts: [{ ...first!, noPage: true }, ...rest] }) })
+    const [without, ...others] = [...workoutRows()]
+    expect(without!.closest('a')).toBeNull()
+    expect(without!.classList.contains('session-row-no-page')).toBe(true)
+    expect(others.length).toBeGreaterThan(0)
+    expect(others.every((row) => row.closest('a.session-row-link') !== null && !row.classList.contains('session-row-no-page'))).toBe(true)
+  })
+
   // A row the phone's samples filled (the server's `filled`) says so once; the watch's own say nothing.
   it('marks a filled row as from your readings', async () => {
     const [first, ...rest] = ACTIVITY_PERIOD_MONTH.workouts
