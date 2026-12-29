@@ -21,6 +21,11 @@
     <string name="workout_pending">de cijfers van je horloge komen met de volgende synchronisatie</string>
     <string name="workout_filled">uit je metingen</string>
     <string name="workout_filled_rate">uit je metingen, over de verstreken tijd</string>
+    <string name="workout_exercises">Oefeningen</string>
+    <string name="workout_sets_one">{{count}} set</string>
+    <string name="workout_sets_other">{{count}} sets</string>
+    <string name="workout_reps_one">{{value}} herhaling</string>
+    <string name="workout_reps_other">{{value}} herhalingen</string>
 
     <!-- Only the app says these: four figures stand beside each other, so their names are short. -->
     <string name="workout_time">Tijd</string>
@@ -28,11 +33,8 @@
     <string name="workout_highest_short">Hoogste</string>
     <string name="workout_route_streets">De route getekend op een kaart van de straten</string>
     <string name="workout_nothing">Deze activiteit staat niet in je gegevens.</string>
-    <string name="workout_exercises">Oefeningen</string>
-    <string name="workout_sets_one">{{count}} set</string>
-    <string name="workout_sets_other">{{count}} sets</string>
-    <string name="workout_reps_one">{{count}} herhaling</string>
-    <string name="workout_reps_other">{{count}} herhalingen</string>
+
+    <!-- On the card of the exercises. The website names the best set in a sentence of its own. -->
     <string name="workout_best_set">beste {{value}}</string>
     <string name="workout_exercises_more">en nog {{count}}</string>
 </resources>

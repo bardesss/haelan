@@ -103,8 +103,8 @@ class WorkoutPageWords(private val words: Strings, private val locale: Locale) {
 
     private fun kilograms(kg: Double) = "${amount(kg)}${NBSP}kg"
 
-    /** In seconds as a gym says it, up to two minutes. */
-    private fun time(seconds: Double) = if (seconds < 120) "${amount(seconds)}${NBSP}s" else stopwatch(seconds)
+    /** Seconds as such up to a minute, and a stopwatch after it. */
+    private fun time(seconds: Double) = if (seconds <= 60) "${amount(seconds)}${NBSP}s" else stopwatch(seconds)
 
     /** With the decimals it was logged with, of which the server sends two at most. */
     private fun amount(value: Double): String {
@@ -113,7 +113,7 @@ class WorkoutPageWords(private val words: Strings, private val locale: Locale) {
     }
 
     private fun counted(key: String, count: Double) =
-        t(if (count == 1.0) "${key}_one" else "${key}_other", "count" to amount(count)).replace(" ", NBSP)
+        t(if (count == 1.0) "${key}_one" else "${key}_other", "count" to amount(count), "value" to amount(count)).replace(" ", NBSP)
 
     private fun text(figure: DayFigure): FigureText? =
         figure.value?.let { figureText(figure.metric, it, figure.unit, figure.precision, words, locale) }

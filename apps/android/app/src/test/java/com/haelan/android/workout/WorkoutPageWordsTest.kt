@@ -146,7 +146,8 @@ class WorkoutPageWordsTest {
         assertEquals("best 24 kg × 40 s" to "Row, 1 set, best 24 kg, 40 s", english.best(kg = 24.0, seconds = 40.0))
         assertEquals("best 24 kg × 8 · 40 s" to "Row, 1 set, best 24 kg, 8 reps, 40 s", english.best(24.0, 8.0, 40.0))
         assertEquals("best 8 reps · 45.5 s", english.best(reps = 8.0, seconds = 45.5).first)
-        assertEquals("best 2:00", english.best(seconds = 120.0).first)
+        assertEquals("best 60 s", english.best(seconds = 60.0).first)
+        assertEquals("best 1:30", english.best(seconds = 90.0).first)
         assertEquals("beste 1.020,25 kg × 1", dutch.best(1020.25, 1.0).first)
     }
 

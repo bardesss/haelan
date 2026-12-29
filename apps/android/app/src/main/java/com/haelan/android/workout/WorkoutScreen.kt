@@ -164,7 +164,8 @@ private fun HeartRateCard(page: WorkoutPage, words: WorkoutPageWords) {
 /** What another app logged of this workout, an exercise to a row. Every single set is on the website. */
 @Composable
 private fun ExercisesCard(exercises: Exercises, words: WorkoutPageWords) {
-    val gap = dimensionResource(R.dimen.space_3)
+    // Closer than on the other cards, so that six exercises stay about one screen.
+    val gap = dimensionResource(R.dimen.space_2)
     val type = MaterialTheme.typography
     val muted = colorResource(R.color.text_muted)
     PartCard {
