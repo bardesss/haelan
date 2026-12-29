@@ -15,6 +15,7 @@ import { SyncPage } from './pages/settings/SyncPage.js'
 import { SourcesPage } from './pages/settings/SourcesPage.js'
 import { CorrectionsPage } from './pages/settings/CorrectionsPage.js'
 import { AiPage } from './pages/settings/AiPage.js'
+import { AppsPage } from './pages/settings/AppsPage.js'
 import { WorkoutDetail } from './pages/WorkoutDetail.js'
 import { NightDetail } from './pages/NightDetail.js'
 
@@ -52,6 +53,7 @@ export const ROUTES: readonly Route[] = [
   { path: '/settings/sources', element: <SourcesPage />, rail: '/settings' },
   { path: '/settings/corrections', element: <CorrectionsPage />, rail: '/settings' },
   { path: '/settings/ai', element: <AiPage />, rail: '/settings' },
+  { path: '/settings/apps', element: <AppsPage />, rail: '/settings' },
   { path: WORKOUT_ROUTE, element: <WorkoutDetail />, rail: '/activity' },
   { path: NIGHT_ROUTE, element: <NightDetail />, rail: '/sleep' },
 ]

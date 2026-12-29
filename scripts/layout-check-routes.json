@@ -14,6 +14,7 @@
   "/settings/sources",
   "/settings/corrections",
   "/settings/ai",
+  "/settings/apps",
   "/activity/:sessionId",
   "/sleep/night/:localDate"
 ]

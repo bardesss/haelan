@@ -23,6 +23,7 @@ import { dayLogOf, overviewOf, pageOf } from '@haelan/core/logbook'
 import type { LogbookSource } from '@haelan/core/logbook'
 import { Settings } from '../src/pages/Settings.js'
 import { AiPage } from '../src/pages/settings/AiPage.js'
+import { AppsPage } from '../src/pages/settings/AppsPage.js'
 import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
 import { SourcesPage } from '../src/pages/settings/SourcesPage.js'
 import { SyncPage } from '../src/pages/settings/SyncPage.js'
@@ -144,6 +145,11 @@ function stubFetch(overrides: readonly unknown[] = []): () => void {
     if (url.includes('/mcp-tokens')) {
       return json({ tokens: [{
         id: 't1', label: 'the laptop', createdAtMs: 1, expiresAtMs: Date.now() + 86_400_000, lastUsedAtMs: null, revokedAtMs: null, revokedReason: null,
+      }] })
+    }
+    if (url.includes('/connector-tokens')) {
+      return json({ tokens: [{
+        id: 'c1', label: 'the home server', sourceName: 'openGym', createdAtMs: 1, expiresAtMs: Date.now() + 86_400_000, lastUsedAtMs: null, revokedAtMs: null, revokedReason: null,
       }] })
     }
     if (url.includes('/mcp-calls')) return json({ calls: [] })
@@ -323,6 +329,7 @@ const pages = {
   SettingsSources: await settledPage(SourcesPage, '/settings/sources', 'en'),
   SettingsCorrections: await settledPage(CorrectionsPage, '/settings/corrections', 'en'),
   SettingsAi: await settledPage(AiPage, '/settings/ai', 'en'),
+  SettingsApps: await settledPage(AppsPage, '/settings/apps', 'en'),
 }
 // Recovery rather than the Dashboard this used to settle in Dutch: it carries the heart rate range
 // chart whose table states absence (it moved there from the Dashboard).
@@ -381,7 +388,7 @@ restore()
 const HAS_ABSENCE_CHART: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: false, Health: true, Weight: false,
   Nutrition: false, Logbook: false, Settings: false,
-  SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false,
+  SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false, SettingsApps: false,
 }
 
 // Whether a page carries any chart at all. Settings has none: it is a table, not a metric page, so
@@ -393,7 +400,7 @@ const HAS_ABSENCE_CHART: Record<string, boolean> = {
 const IS_CHART_PAGE: Record<string, boolean> = {
   Activity: true, Recovery: true, Sleep: true, Health: true, Weight: true,
   Nutrition: true, Logbook: true, Settings: false,
-  SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false,
+  SettingsSync: false, SettingsSources: false, SettingsCorrections: false, SettingsAi: false, SettingsApps: false,
 }
 
 // Everything inside the accessible tables, which is where a chart's own numbers and absence words

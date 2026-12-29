@@ -2390,6 +2390,20 @@
       "revokedNow": "{{label}} no longer works.",
       "showEnded": "Show ended tokens"
     },
+    "apps": {
+      "title": "Connected apps",
+      "intro": "A token lets one app send workouts to this account. It cannot read anything.",
+      "empty": "No apps connected yet.",
+      "noneWorking": "None of your tokens work any more, so no app can send anything.",
+      "source": "Which app is this",
+      "sourceHint": "Its workouts get this name as their source. Use the same name again for a new token, and the history stays together.",
+      "sourceIs": "Source: {{name}}",
+      "labelHint": "The machine the app runs on, for example, so you can tell later which token to revoke.",
+      "address": "Address for the app",
+      "addressUnset": "This server has no address yet. Set one in Settings, This server, Address. The app needs it to send anything.",
+      "secretHint": "This is the only time the token is shown. Put it in the app, together with the address.",
+      "revokeConsequence": "The app can no longer send anything. Workouts it already sent stay."
+    },
     "overrides": {
       "page": "Corrections",
       "title": "Corrections and exclusions",
