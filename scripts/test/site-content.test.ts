@@ -41,7 +41,7 @@ describe('the landing page', () => {
   it('names connected apps as a way in, and links to how they connect', () => {
     const lede = /<p class="lede">([\s\S]*?)<\/p>/.exec(html)![1]
     expect(lede).toContain('href="https://github.com/bardesss/haelan/blob/master/docs/connect.md"')
-    expect(/<meta name="description" content="([^"]+)"/.exec(html)![1]).toMatch(/other apps/i)
+    expect(/<meta name="description" content="([^"]+)"/.exec(html)![1]).toMatch(/the apps you train with/)
   })
 
   it('leads with the demo, which is the one thing a visitor can do from here', () => {
