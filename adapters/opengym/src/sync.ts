@@ -79,6 +79,7 @@ export class Sync {
     }
     if (all) {
       if (found.withoutTimes > 0) log(`left out ${plural(found.withoutTimes, 'workout')} without a start and end time`)
+      if (found.withoutId > 0) log(`left out ${plural(found.withoutId, 'workout')} without an id`)
       if (found.withoutSets > 0) log(`left out ${plural(found.withoutSets, 'workout')} without sets of reps or time, such as cardio`)
       if (found.distanceSets > 0) log(`left out ${plural(found.distanceSets, 'set')} with only a distance`)
     }

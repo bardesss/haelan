@@ -429,6 +429,22 @@ jobs:
             exit 1
           fi
 
+      # The same tags on the other image, so nothing about them is decided twice. First,
+      # because a failure here then leaves every tag of Haelan where it was.
+      - name: Tag both architectures of the adapter as one image
+        working-directory: /tmp/adapter-digests
+        run: |
+          digests=(*)
+          if [ ${#digests[@]} -ne 2 ]; then
+            echo "::error::expected one digest of the adapter per architecture, found ${#digests[@]}"
+            exit 1
+          fi
+          image="ghcr.io/${{ github.repository }}-opengym"
+          docker buildx imagetools create \
+            $(jq -cr --arg image "$image" '.tags | map("-t " + $image + ":" + (split(":") | last)) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "$image@sha256:%s " *)
+          docker buildx imagetools inspect "$image:${{ needs.release-please.outputs.version }}"
+
       # The multi-architecture tag, assembled from the exact digests that were booted. The old
       # single-job shape rebuilt everything a third time in order to push, and its own comment
       # admitted the gap that left: what reached the registry was only *probably* the bits that
@@ -447,21 +463,6 @@ jobs:
             $(printf 'ghcr.io/${{ github.repository }}@sha256:%s ' *)
           docker buildx imagetools inspect \
             "ghcr.io/${{ github.repository }}:${{ needs.release-please.outputs.version }}"
-
-      # The same tags on the other image, so nothing about them is decided twice.
-      - name: Tag both architectures of the adapter as one image
-        working-directory: /tmp/adapter-digests
-        run: |
-          digests=(*)
-          if [ ${#digests[@]} -ne 2 ]; then
-            echo "::error::expected one digest of the adapter per architecture, found ${#digests[@]}"
-            exit 1
-          fi
-          image="ghcr.io/${{ github.repository }}-opengym"
-          docker buildx imagetools create \
-            $(jq -cr --arg image "$image" '.tags | map("-t " + $image + ":" + (split(":") | last)) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf "$image@sha256:%s " *)
-          docker buildx imagetools inspect "$image:${{ needs.release-please.outputs.version }}"
 
       # This is what makes the release exist for anyone who is not a maintainer, and it is
       # deliberately the last thing that happens. Until it runs the release is a draft: invisible

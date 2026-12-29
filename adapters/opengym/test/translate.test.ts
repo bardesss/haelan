@@ -77,6 +77,17 @@ describe('a workout of openGym as Haelan takes it', () => {
     expect([...present]).toEqual(['a', 'b', 'c'])
   })
 
+  it('leaves out a time that is no date, and still sends the others', () => {
+    const entries = [{ id: BENCH, sets: [{ r: 5, done: true }] }]
+    const { workouts, withoutTimes } = sent(profile([workout(entries, { id: 'nano', start: START * 1e6, end: START * 1e6 + 1e12 }), workout(entries)]))
+    expect(workouts.map(({ id }) => id)).toEqual(['w1'])
+    expect(withoutTimes).toBe(1)
+  })
+
+  it('counts a workout without an id', () => {
+    expect(sent(profile([workout([], { id: undefined })]))).toMatchObject({ workouts: [], withoutId: 1 })
+  })
+
   it('does not break on rows that are not what they should be', () => {
     expect(sent({ unit: 'kg', workouts: [null, 5, [], {}, workout([null, { id: BENCH }, { id: BENCH, sets: 'x' }])] }).workouts).toEqual([])
   })
@@ -154,6 +165,11 @@ describe('the sets', () => {
     ])).toEqual([{ set: 1, reps: 5, rir: 0 }, { set: 2, reps: 5, rpe: 9.5 }, { set: 3, reps: 5, rir: 1 }, { set: 4, reps: 5, kind: 'warmup' }])
   })
 
+  it('reads the mark for failure of a set with a left and a right', () => {
+    expect(sets([{ failure: true, sides: { L: { w: 16, r: 8, done: true }, R: { w: 16, r: 7, done: true, rir: 2 } } }])?.map(({ rir }) => rir))
+      .toEqual([0, 2])
+  })
+
   it('counts a set that holds only metres, and does not send it', () => {
     const { workouts, distanceSets, withoutSets } = sent(profile([workout([
       { id: BENCH, target: { mode: 'distance' }, sets: [{ w: 24, m: 40, r: 0, done: true }] },
@@ -184,6 +200,14 @@ describe('the exercises', () => {
     const cardio = { id: 'run', target: { mode: 'cardio' }, sets: [{ min: 30, speed: 10, done: true }] }
     expect(sent(profile([workout([cardio])]))).toMatchObject({ workouts: [], withoutSets: 1 })
     expect(sent(profile([workout([cardio, { id: BENCH, sets: [{ r: 5, done: true }] }])])).workouts[0]?.exercises).toHaveLength(1)
+  })
+
+  it('knows a copy of an assistance machine by its equipment and name', () => {
+    const copy = { id: 'c1', n: 'Assisted pull-up 2', eq: 'leverage machine' }
+    const kgOf = (custom: object) => exercise({ id: 'c1', sets: [{ w: 40, r: 8, done: true }] }, { customEx: [custom] })?.sets[0]?.kg
+    expect(kgOf(copy)).toBeUndefined()
+    expect(kgOf({ ...copy, assisted: false })).toBe(40)
+    expect(kgOf({ ...copy, eq: 'band' })).toBe(40)
   })
 
   it('puts the help of an assistance machine in the note and not in kg', () => {

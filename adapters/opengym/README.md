@@ -86,7 +86,7 @@ These are not sent:
 - sets you did not tick, and a workout that is still going on
 - cardio, which your watch already covers
 - sets with only a distance, such as a farmer's walk in metres
-- workouts without a start and end time, which some imports have
+- workouts without a start and end time, which some imports have, or without an id
 
 The log says how many were left out. When Haelan refuses a workout, the log names it with the reason and
 the others are still sent.
@@ -101,8 +101,11 @@ the others are still sent.
   again so that your history stays together.
 - **An exercise with a number for a name** is newer than this adapter's list. A newer version of the
   adapter corrects the name by itself. Your own exercises always have your names.
+- **A workout you change until nothing of it can be sent**, such as one with only cardio left, keeps its
+  last sets in Haelan. Delete it in openGym to remove it.
 - Everything is sent again once a day. A Haelan restored from a backup is complete again within a day,
-  or at once when you restart the adapter.
+  or at once when you restart the adapter. A workout you deleted in openGym after that backup comes back
+  in Haelan, and the adapter does not delete it a second time.
 
 ## For developers
 

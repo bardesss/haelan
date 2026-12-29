@@ -37,6 +37,7 @@ export interface Translation {
   /** Workouts that are not sent, by reason. */
   withoutTimes: number
   withoutSets: number
+  withoutId: number
   /** Sets that hold metres and neither reps nor seconds. Haelan has no field for them. */
   distanceSets: number
   /** Ids that neither the catalogue nor the profile can name. */
@@ -51,6 +52,9 @@ const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.filter(isR
 const number = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const above0 = (value: unknown): number | null => { const found = number(value); return found !== null && found > 0 ? found : null }
 const within = (value: unknown, max: number): number | null => { const found = number(value); return found !== null && found >= 0 && found <= max ? found : null }
+
+/** Milliseconds up to the year 9999. Past that a date throws, and one workout would stop all of them. */
+const momentOf = (value: unknown): number | null => { const found = above0(value); return found !== null && found < 253_370_000_000_000 ? found : null }
 
 /** Text as Haelan accepts it, or null: no NUL, no half of a character that was cut in two, not empty. */
 function text(value: unknown, max: number): string | null {
@@ -111,6 +115,10 @@ function modeOf(target: Row, isCardio: boolean): Mode {
   return target.min != null || target.speed != null || isCardio ? 'cardio' : 'reps'
 }
 
+/** openGym's own rule (assistedShape in frontend/src/lib/exercises.ts): the mark, else the name of a machine. */
+const isAssisted = ({ assisted, eq, n }: Row): boolean =>
+  (typeof assisted === 'boolean' ? assisted : eq === 'leverage machine' && /\bassist(ed)?\b/i.test(String(n)))
+
 interface Known { externalId: string, name: string, assisted: boolean, cardio: boolean }
 
 function exerciseOf(id: string, own: Map<string, Row>, unknown: Set<string>): Known {
@@ -121,7 +129,7 @@ function exerciseOf(id: string, own: Map<string, Row>, unknown: Set<string>): Kn
   const name = text(custom?.n, 200) ?? listed?.name ?? externalId
   return {
     externalId, name,
-    assisted: typeof custom?.assisted === 'boolean' ? custom.assisted : listed?.assisted ?? false,
+    assisted: custom === undefined ? listed?.assisted ?? false : isAssisted(custom),
     cardio: custom === undefined ? listed?.cardio ?? false : custom.bp === 'cardio',
   }
 }
@@ -130,7 +138,9 @@ interface SetReader { mode: Mode, assisted: boolean, kgPerUnit: number }
 interface ReadSet { set: ConnectSet, helpKg: number | null }
 
 /** One set, or one side of it, with a row for each of its weight drops after it. */
-function readSet(row: Row, at: Pick<ConnectSet, 'set' | 'side'>, warmup: boolean, reader: SetReader): ReadSet[] {
+function readSet(row: Row, whole: Row, at: Pick<ConnectSet, 'set' | 'side'>, reader: SetReader): ReadSet[] {
+  // Both marks are on the whole set, also when left and right have rows of their own.
+  const warmup = isWarmup(whole), toFailure = whole.failure === true
   const read = (weight: unknown, reps: unknown, seconds: unknown, more: Partial<ConnectSet>): ReadSet[] => {
     // openGym writes 0 where nothing was entered, and for body weight.
     const load = above0(weight)
@@ -153,7 +163,7 @@ function readSet(row: Row, at: Pick<ConnectSet, 'set' | 'side'>, warmup: boolean
   }
   const rpe = within(row.rpe, 10)
   // A set to failure that was not rated is RIR 0, as openGym reads it.
-  const rir = within(row.rir, 20) ?? (row.failure === true && !warmup && rpe === null ? 0 : null)
+  const rir = within(row.rir, 20) ?? (toFailure && !warmup && rpe === null ? 0 : null)
   // The bursts of a rest-pause set are not read: its reps are already their total.
   const drops = row.type === 'dropset' ? rows(row.drops) : []
   return [
@@ -175,7 +185,7 @@ function readSets(sets: Row[], reader: SetReader): { read: ReadSet[], distanceSe
   let numbered = 0
   const add = (row: Row, whole: Row, side: 'left' | 'right' | null) => {
     if (row.done !== true) return
-    const found = readSet(row, { set: numbered, ...(side !== null && { side }) }, isWarmup(whole), reader)
+    const found = readSet(row, whole, { set: numbered, ...(side !== null && { side }) }, reader)
     if (found.length === 0 && above0(row.m) !== null) distanceSets++
     read.push(...found)
   }
@@ -201,15 +211,19 @@ export function translate(document: Row, timeZone: string): Translation {
   const kgPerUnit = document.unit === 'lb' ? LB_IN_KG : 1
   const workouts = new Map<string, ConnectWorkout>()
   const result = {
-    present: new Set<string>(), withoutTimes: 0, withoutSets: 0, distanceSets: 0, unknownExercises: new Set<string>(),
+    present: new Set<string>(), withoutTimes: 0, withoutSets: 0, withoutId: 0, distanceSets: 0, unknownExercises: new Set<string>(),
   }
 
   for (const workout of rows(document.workouts)) {
     const id = workoutId(workout.id)
-    if (id === null) continue
+    // Without one it could not be corrected or deleted later. Only very old records have none.
+    if (id === null) {
+      result.withoutId++
+      continue
+    }
     result.present.add(id)
 
-    const start = above0(workout.start), end = above0(workout.end)
+    const start = momentOf(workout.start), end = momentOf(workout.end)
     // To the second, as they are sent. An import without a time has an end equal to its start.
     if (start === null || end === null || Math.floor(end / 1000) <= Math.floor(start / 1000)) {
       result.withoutTimes++

@@ -264,6 +264,16 @@ describe('the settings', () => {
     })
   })
 
+  it('refuses an address with a password or a query, and does not repeat it', () => {
+    for (const HAELAN_URL of ['https://me:hunter2@haelan.test', 'https://haelan.test/?key=hunter2']) {
+      expect(() => readConfig({ ...good, HAELAN_URL })).toThrow(/^HAELAN_URL must (?!.*hunter2)/)
+    }
+  })
+
+  it('refuses a token with a line break, and does not repeat it', () => {
+    expect(() => readConfig({ ...good, OPENGYM_TOKEN: 'ogt_hunter2\nabc' })).toThrow(/^OPENGYM_TOKEN must (?!.*hunter2)/)
+  })
+
   it('names everything that is wrong at once', () => {
     expect(() => readConfig({ ...good, OPENGYM_URL: 'gym', HAELAN_TOKEN: ' ', INTERVAL_MINUTES: '0', TZ: 'Mars/Base' }))
       .toThrow(/OPENGYM_URL.*HAELAN_TOKEN.*INTERVAL_MINUTES.*TZ/)

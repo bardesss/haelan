@@ -17,17 +17,28 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     if (value === '') problems.push(`${name} is not set`)
     return value
   }
+  const token = (name: string): string => {
+    const value = required(name)
+    // One with a line break in it is refused by fetch, in a message that repeats the token.
+    if (value !== '' && !/^[\x21-\x7e]+$/.test(value)) problems.push(`${name} must be one word without spaces or line breaks`)
+    return value
+  }
   const address = (name: string): string => {
     const value = required(name)
-    if (value !== '' && !/^https?:\/\/[^/]/.test(value)) problems.push(`${name} must start with http:// or https://`)
+    if (value === '') return value
+    const url = /^https?:\/\//.test(value) && URL.canParse(value) ? new URL(value) : null
+    if (url === null) problems.push(`${name} must be an address that starts with http:// or https://`)
+    // Addresses are in the log, and fetch takes none with a password. The value itself is not repeated here.
+    else if (url.username !== '' || url.password !== '') problems.push(`${name} must not have a user name or password in it`)
+    else if (url.search !== '' || url.hash !== '') problems.push(`${name} must end before any ? or #`)
     return value.replace(/\/+$/, '')
   }
   const config = {
     opengymUrl: address('OPENGYM_URL'),
-    opengymToken: required('OPENGYM_TOKEN'),
+    opengymToken: token('OPENGYM_TOKEN'),
     // Haelan shows the address with this path beside a new token, so both forms are taken.
     haelanUrl: address('HAELAN_URL').replace(/\/api\/connect\/v1$/, ''),
-    haelanToken: required('HAELAN_TOKEN'),
+    haelanToken: token('HAELAN_TOKEN'),
     intervalMs: Number(env.INTERVAL_MINUTES?.trim() || 5) * 60_000,
     timeZone: env.TZ?.trim() || 'UTC',
     dataDir: env.DATA_DIR?.trim() || '/data',

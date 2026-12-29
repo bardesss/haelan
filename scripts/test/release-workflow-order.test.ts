@@ -208,7 +208,8 @@ describe('the release workflow', () => {
 
     const tag = indexOf('Tag both architectures of the adapter')
     expect(tag, 'the adapter gets no tag').toBeGreaterThan(indexOf('The version tags exist'))
-    expect(tag).toBeLessThan(indexOf('The release stops being a draft'))
+    // A failure then leaves `latest` of Haelan at the version before, as the step for a failure says.
+    expect(tag).toBeLessThan(indexOf('Tag both architectures as one image'))
 
     // download-artifact takes every name that fits, and the publish job counts two digests of Haelan.
     expect(yaml).toContain('name: adapter-digest-${{ matrix.arch }}')
