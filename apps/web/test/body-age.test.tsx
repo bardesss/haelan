@@ -271,9 +271,9 @@ describe('the body age page', () => {
   })
 
   it.each([
-    ['en', 'What moves it', '1 general workout is not counted.', '2 general workouts are not counted.', 'vigorous minutes count double'],
-    ['nl', 'Wat het beweegt', '1 algemene training telt niet mee.', '2 algemene trainingen tellen niet mee.', 'zware minuten tellen dubbel'],
-  ] as const)('in %s, says which workouts strength training leaves out, and how activity counts', async (lng, label, one, two, double) => {
+    ['en', 'What moves it', '1 general workout is not counted.', '2 general workouts are not counted.', 'vigorous minutes count double', 'View this workout', 'View the latest one'],
+    ['nl', 'Wat het beweegt', '1 algemene training telt niet mee.', '2 algemene trainingen tellen niet mee.', 'zware minuten tellen dubbel', 'Bekijk deze training', 'Bekijk de laatste'],
+  ] as const)('in %s, says which workouts strength training leaves out, and how activity counts', async (lng, label, one, two, double, only, link) => {
     const notes = (row: number) => [...[...cardFor(label)!.querySelectorAll('.body-age-factor')][row]!.querySelectorAll('.body-age-factor-note')]
       .map((note) => note.textContent ?? '')
     await render(FULL, lng)
@@ -284,7 +284,10 @@ describe('the body age page', () => {
     expect(cardFor(label)!.querySelector('a')).toBeNull()
     await render(read({ generalWorkouts: 2, generalWorkoutId: 'w 7' }), lng)
     expect(notes(4)[1]).toContain(two)
-    expect(cardFor(label)!.querySelector('.body-age-factor-note a')?.getAttribute('href')).toBe('/activity/w%207#strength')
+    expect(cardFor(label)!.querySelector('.body-age-factor-note a')?.getAttribute('href')).toBe('/activity/w%207#about')
+    expect(cardFor(label)!.querySelector('.body-age-factor-note a')?.textContent).toBe(link)
+    await render(read({ generalWorkouts: 1, generalWorkoutId: 'w7' }), lng)
+    expect(cardFor(label)!.querySelector('.body-age-factor-note a')?.textContent).toBe(only)
   })
 
   it('says why a factor does not count', async () => {

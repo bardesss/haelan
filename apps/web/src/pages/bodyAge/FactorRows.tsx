@@ -5,7 +5,7 @@ import { Link } from '../../router.js'
 import { Card } from '../../components/Card.js'
 import { verdictTone } from '../../components/FigureRow.js'
 import { emphasise } from '../detail/periodText.js'
-import { STRENGTH_QUESTION_ID } from '../activity/workout/StrengthAnswer.js'
+import { WORKOUT_ABOUT_ID } from '../activity/workout/WorkoutAbout.js'
 import { EmphasisedText } from '../period/EmphasisedText.js'
 import type { BodyAgeAvailable, BodyAgeFactor, BodyAgeFactorKey, BodyAgeMethod } from '../../data/useBodyAge.js'
 
@@ -119,7 +119,7 @@ function FactorRow({ factor, current, method, generalWorkouts, generalWorkoutId 
           <span className="body-age-factor-note">
             {t('bodyAge.factors.generalWorkouts', { count: generalWorkouts })}
             {generalWorkoutId !== undefined && (
-              <>{' '}<Link to={`/activity/${encodeURIComponent(generalWorkoutId)}#${STRENGTH_QUESTION_ID}`} className="card-link">{t('bodyAge.factors.generalWorkoutLink', { count: generalWorkouts })}</Link></>
+              <>{' '}<Link to={`/activity/${encodeURIComponent(generalWorkoutId)}#${WORKOUT_ABOUT_ID}`} className="card-link">{t('bodyAge.factors.generalWorkoutLink', { count: generalWorkouts })}</Link></>
             )}
           </span>
         )}

@@ -358,6 +358,14 @@ export function useStrengthMarks(sessionIds: readonly string[]): StoredOverride[
   return query.data?.items?.filter((row) => rankOf(row) >= 0).sort((a, b) => rankOf(a) - rankOf(b))
 }
 
+/** Waits for the list a write or a removal has just asked for again, so that a page can hold its buttons until it shows it. */
+export function useOverridesRead(): () => Promise<void> {
+  const personId = useSession().data?.personId
+  const queryClient = useQueryClient()
+  // Not cancelled: that joins the read under way instead of starting a second one.
+  return () => queryClient.invalidateQueries({ queryKey: queryKeys.resource(personId ?? '', 'overrides') }, { cancelRefetch: false })
+}
+
 /** What is stored on one day of a metric, or undefined. */
 export function storedOn(overrides: readonly StoredOverride[] | undefined, metric: string, localDate: string): StoredOverride | undefined {
   return overrides?.find((row) => {

@@ -1,13 +1,9 @@
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
-import { useRemoveOverride, useWriteOverride } from '../../../data/useAnnotations.js'
+import { useOverridesRead, useRemoveOverride, useWriteOverride } from '../../../data/useAnnotations.js'
 import type { StoredOverride } from '../../../data/useAnnotations.js'
-import { useHashArrival } from '../../../ui/hashArrival.js'
 import { parseSessionTarget, sessionTarget } from '@haelan/core/target-key'
-
-/** What the body age page's link names after its #. */
-export const STRENGTH_QUESTION_ID = 'strength'
 
 /**
  * Stores that a workout was strength training (true) or was not (false), or takes every answer away
@@ -22,6 +18,7 @@ function useStrengthAnswer(sessionId: string, marks: readonly StoredOverride[], 
   const { t } = useTranslation()
   const write = useWriteOverride()
   const remove = useRemoveOverride()
+  const listRead = useOverridesRead()
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const say = async (answer: boolean | null) => {
     const own = marks.find((mark) => parseSessionTarget(mark.targetKey) === sessionId)
@@ -37,6 +34,8 @@ function useStrengthAnswer(sessionId: string, marks: readonly StoredOverride[], 
           replaces: own?.id ?? null,
         })
       }
+      // The old buttons stand until the list is read again, and a second press would be refused.
+      await listRead()
       setState('idle')
       onDone?.()
     } catch {
@@ -53,15 +52,14 @@ function Failed(): ReactNode {
 
 /**
  * "Was this strength training?", on a workout whose type leaves it open, that no sets count and that
- * nobody answered for: the ones the body age says it does not count (core's `generalWorkouts`).
+ * nobody answered for, however old. The body age asks about those in its own window (core's `generalWorkouts`).
  */
 export function StrengthQuestion({ sessionId, onAnswered }: { sessionId: string, onAnswered: () => void }): ReactNode {
   const { t } = useTranslation()
   const questionId = useId()
   const { say, isBusy, failed } = useStrengthAnswer(sessionId, [], onAnswered)
-  useHashArrival(STRENGTH_QUESTION_ID, true)
   return (
-    <div id={STRENGTH_QUESTION_ID} className="workout-question" role="group" aria-labelledby={questionId}>
+    <div className="workout-question" role="group" aria-labelledby={questionId}>
       <span id={questionId}>{t('activity.workout.page.about.strength.question')}</span>
       {[true, false].map((answer) => (
         <button key={String(answer)} type="button" className="button" disabled={isBusy} onClick={() => { void say(answer) }}>

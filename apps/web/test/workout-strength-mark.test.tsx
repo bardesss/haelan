@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { act } from 'react'
@@ -128,6 +128,7 @@ describe('marking a workout as strength training', () => {
     expect(line()).toContain(said)
     expect(client.getQueryState(bodyAgeKey('p1'))?.isInvalidated).toBe(true)
     expect(question()).toBeNull()
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(said.trim())
     expect(document.activeElement?.tagName).toBe('SUMMARY')
     expect(button()?.textContent).toBe('Take back your answer about strength training')
     await press()
@@ -150,6 +151,45 @@ describe('marking a workout as strength training', () => {
   ])('does not ask about %s', async (_, type, over) => {
     await mount(type, [], over)
     expect(question()).toBeNull()
+  })
+
+  it('asks about a workout with warm-up sets alone', async () => {
+    await mount('WORKOUT', [], { hasWorkSets: false, strengthBySets: false })
+    expect(question()).not.toBeNull()
+  })
+
+  it('takes one answer, and holds the other button until the page shows it', async () => {
+    await mount('WORKOUT')
+    const [yes, no] = question()!.querySelectorAll('button')
+    const fetched = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') await held
+      return fetched(input, init)
+    }) as typeof fetch
+    act(() => { yes!.click() })
+    await act(async () => { await vi.waitFor(() => { expect(stored).toHaveLength(1) }) })
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 20) }) })
+    expect(no!.isConnected && no!.disabled).toBe(true)
+    release()
+    await settle()
+    expect(question()).toBeNull()
+    expect(stored).toMatchObject([{ action: 'confirm' }])
+  })
+
+  it.each([['WORKOUT', []], ['WORKOUT', [mark('o9', 'w1', 'exclude')]]])('is brought into view by a link to it, asked or answered', async (type, held) => {
+    const seen: string[] = []
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { seen.push(this.id) })
+    window.history.replaceState(null, '', '/activity/w1#about')
+    try {
+      stored = held
+      await mount(type)
+      expect(seen).toEqual(['about'])
+    } finally {
+      spy.mockRestore()
+      window.history.replaceState(null, '', '/')
+    }
   })
 
   it('keeps asking when the answer did not save', async () => {

@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { useIsFetching } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
 import type { WorkoutDetail } from '@haelan/core/workout-summary'
@@ -9,9 +10,13 @@ import { syncButtonState, syncRefusal, useRunSync, useStatusSnapshot } from '../
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
 import { useStrengthMarks } from '../../../data/useAnnotations.js'
 import { countsAsWorkout, exerciseCategory, isGeneralWorkout } from '@haelan/core/exercise-category'
+import { useHashArrival } from '../../../ui/hashArrival.js'
 import { StrengthMark, StrengthQuestion } from './StrengthAnswer.js'
 import { WorkoutMerge } from './WorkoutMerge.js'
 import { gpsSentenceKey, wordsFor } from './workoutText.js'
+
+/** What a link to this card names after its #. */
+export const WORKOUT_ABOUT_ID = 'about'
 
 /**
  * The workout page's last card, folded shut by default (the mockup's "Over deze training"), the
@@ -53,7 +58,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   const countsBySets = session.strengthBySets === true
   const countsByItself = countsBySets || (countsAsWorkout(exerciseType) && exerciseCategory(exerciseType) === 'strength')
   const isStrength = answer === undefined ? countsByItself : answer === 'confirm'
-  // Nothing says what this one was, so only the person can. As core's `generalWorkouts`, which the body age asks about.
+  // Nothing says what this one was, so only the person can. The rule of core's `generalWorkouts`.
   const isOpen = isGeneralWorkout(exerciseType) && !countsByItself
   const asksStrength = marks !== undefined && !session.excluded && isOpen && answer === undefined
   // An excluded workout counts nowhere, so there is nothing to say or to choose until it is back.
@@ -61,7 +66,11 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
     && (answer !== undefined || isStrength || canBeStrength(exerciseType, session.hasWorkSets === true))
   // The pressed button goes with what it did, and this one stays (WorkoutMerge's own rule).
   const fold = useRef<HTMLElement>(null)
-  const keepFocus = () => fold.current?.focus()
+  const [answeredHere, setAnsweredHere] = useState(false)
+  const onAnswered = () => { setAnsweredHere(true); fold.current?.focus() }
+  // The last card, so everything above it has to have its height first: whatever still loads for the first time.
+  const loading = useIsFetching({ predicate: (query) => query.state.status === 'pending' })
+  useHashArrival(WORKOUT_ABOUT_ID, marks !== undefined && loading === 0)
   const canMerge = session.mergeId !== undefined && !session.excluded && countsAsWorkout(exerciseType)
   // The other sources, filtered on the primary's id rather than sliced off the front, so a
   // response that lists the primary anywhere still reads right (the old header's own rule).
@@ -78,6 +87,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   const given = detail.displayName?.trim() ?? ''
   const title = workoutTitle(t, exerciseType, given)
   const name = given !== '' && bare(given) !== bare(title) && bare(given) !== bare(exerciseType ?? '') ? given : null
+  const said = answer === undefined ? null : t(`activity.workout.page.about.strength.${isStrength ? 'marked' : 'unmarked'}`)
   const parts: ReactNode[] = [
     others.length > 0
       ? t('activity.workout.page.about.merged', { source, others: othersList })
@@ -87,17 +97,19 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
     ...(name === null ? [] : [t('activity.workout.page.about.named', { name })]),
     ...(session.excluded ? [t('activity.workout.page.about.excluded')] : []),
     ...(session.excluded ? []
-      : answer !== undefined ? [t(`activity.workout.page.about.strength.${isStrength ? 'marked' : 'unmarked'}`)]
+      : said !== null ? [said]
       : countsBySets ? [t('activity.workout.page.about.strength.bySets')] : []),
     t(`activity.workout.page.about.${canMerge ? 'actionMerge' : 'action'}`),
   ]
 
   return (
-    <Card span={12} label={t('activity.workout.page.about.label', wordsFor(exerciseType))}>
+    <Card span={12} id={WORKOUT_ABOUT_ID} label={t('activity.workout.page.about.label', wordsFor(exerciseType))}>
       <p className="detail-about-line">
         {parts.map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}
       </p>
-      {asksStrength && <StrengthQuestion sessionId={session.id} onAnswered={keepFocus} />}
+      {/* The line above changes away from the focus, so an answer given here is also said. */}
+      <p className="sr-only" role="status">{answeredHere ? said : null}</p>
+      {asksStrength && <StrengthQuestion sessionId={session.id} onAnswered={onAnswered} />}
       <details className="detail-about">
         <summary ref={fold}>{t('activity.workout.page.about.details')}</summary>
         <div className="workout-about-body">
@@ -115,7 +127,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
           <div className="workout-actions">
             <button type="button" className="button" onClick={onAnnotate}>{t('common.annotate')}</button>
             {offersStrength && (
-              <StrengthMark sessionId={session.id} marks={marks} isStrength={isStrength} countsByItself={countsByItself} isOpen={isOpen} onTakenBack={keepFocus} />
+              <StrengthMark sessionId={session.id} marks={marks} isStrength={isStrength} countsByItself={countsByItself} isOpen={isOpen} onTakenBack={onAnswered} />
             )}
             {session.mergeId !== undefined && (
               <WorkoutMerge sessionId={session.id} mergeId={session.mergeId} canMerge={canMerge} />
