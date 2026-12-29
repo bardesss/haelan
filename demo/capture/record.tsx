@@ -477,6 +477,9 @@ describe('the capture sweep', () => {
       .filter((session) => (session?.sets?.exercises.length ?? 0) > 0)
     expect(withSets.length, 'workouts with sets in the default week and month').toBe(1)
     expect(withSets[0]!.alternateIds?.length, 'the copies merged into it').toBe(1)
+    expect(withSets[0]!.sourceId, 'the watch leads, the app adds the sets').not.toBe(withSets[0]!.sets!.sourceId)
+    // With only the app chosen as the source, Activity lists the app's own copy, which links to its own id.
+    for (const id of withSets[0]!.alternateIds!) await mount(WORKOUT_ROUTE.replace(':sessionId', id))
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])

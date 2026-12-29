@@ -147,7 +147,8 @@ try {
   })
 
   // Before the rebuild, so the figures of its day are worked out with everything else.
-  seedStrengthWorkout()
+  // Its day is the third from the end, so a shorter span has no such day.
+  if (days >= 3) seedStrengthWorkout()
 
   const report = runRebuild({
     db: instance.db,
@@ -341,7 +342,7 @@ function seedStrengthWorkout() {
   const during = Array.from({ length: minutes }, (_, k) =>
     Math.round(88 + 30 * (1 - Math.exp(-k / 6)) + 0.12 * k + 10 * Math.sin(k * 1.9)))
   const heartRate = dataTypeById('heart-rate')
-  archive('heart-rate', watch.endMs + 4 * minute, [...during, 108, 99, 93].map((bpm, k) => samplePoint({
+  archive('heart-rate', watch.endMs + 3 * minute, [...during, 108, 99, 93].map((bpm, k) => samplePoint({
     payloadKey: heartRate.payloadKey, valuePath: heartRate.valuePath, value: String(bpm),
     physicalTime: new Date(watch.startMs + k * minute).toISOString(), utcOffset: '7200s',
   })))

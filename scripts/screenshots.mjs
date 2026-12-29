@@ -85,7 +85,7 @@ export const SCREENSHOTS = [
   {
     file: 'sources.png',
     title: 'Sources',
-    alt: 'The Sources page in Settings: four devices and apps in the order that decides which one counts, each with how many days it reported. The first row is open, with a field for its name, a choice to show it in the status panel, buttons to move it, and one to merge it with another row.',
+    alt: 'The Sources page in Settings: five devices and apps in the order that decides which one counts, each with how many days it reported. The first row is open, with a field for its name, a choice to show it in the status panel, buttons to move it, and one to merge it with another row.',
     role: 'gallery',
     readme: 'link',
   },

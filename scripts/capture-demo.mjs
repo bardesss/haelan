@@ -85,10 +85,10 @@ import { fileURLToPath } from 'node:url'
  * a log per day, 400 files. Its log reaches back 8 weeks, but the dashboard's days stayed at five: with
  * 56 days of dashboards the same capture was 18 092 719 bytes, over the ceiling.
  *
- * Re-measured 2026-12-29 with a strength workout from a connected app: 1764 files, 16 877 167 bytes
+ * Re-measured 2026-12-29 with a strength workout from a connected app: 1766 files, 16 893 020 bytes
  * (16.1 MB), 94% of the ceiling below, against 1720 files and 16 603 668 bytes just before it. Its own
- * page is 3 files. The other 41 are the pages read for that app alone, since it is one more choice in
- * the source picker of each.
+ * pages, of the watch's copy and the app's, are 5 files. The other 41 are the pages read for that app
+ * alone, since it is one more choice in the source picker of each.
  *
  * MAX_CAPTURE_BYTES was 15 669 056, 1.5x the 2026-09-23 measurement, until 2026-12-25. It was raised
  * on purpose to 18 000 000: those workouts did not fit under the old one, and the Logbook page still
