@@ -211,11 +211,17 @@ async function execute(
     // The token of a connected app is minted the same way, so it ends for the same reason.
     connectorTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
   } catch (err) {
-    // This tool does not migrate (see runAdmin), so after an upgrade a table can still be missing.
-    if (!isMissingTable(err)) throw err
-    deps.err(`the password for ${command.username} was changed, and any lockout cleared, but not every token could be revoked:\n`
-      + 'this database is from an older version. Start the server once, which updates it, and then run this\n'
-      + 'again to revoke the tokens too.')
+    // Both answered here and not in runAdmin, which can only say that nothing was changed. The table
+    // can be missing because this tool does not migrate, so right after an upgrade it is not there yet.
+    const reason = isMissingTable(err)
+      ? 'this database is from an older version. Start the server once, which updates it, and then run this\n'
+        + 'again to revoke the tokens too.'
+      : isBusy(err)
+        ? 'the database is busy, most likely with a rebuild. Wait for it to finish and run this again to revoke\n'
+          + 'the tokens too.'
+        : null
+    if (reason === null) throw err
+    deps.err(`the password for ${command.username} was changed, and any lockout cleared, but not every token could be revoked:\n${reason}`)
     return 1
   }
   deps.out(`password set for ${command.username}, and any lockout cleared.`)

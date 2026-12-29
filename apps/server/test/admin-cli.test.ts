@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import BetterSqlite3 from 'better-sqlite3'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { AccountStore, ConnectorTokenStore, EventStore, McpTokenStore, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { HARVEST_KIND, parseHarvestLines, runAdmin } from '../src/admin.ts'
@@ -145,6 +146,24 @@ describe('admin passwd', () => {
     expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
     expect(new McpTokenStore(fixture.db).listForAccount('a1')).toMatchObject([{ revokedAtMs: NOW_MS }])
   })
+
+  it.each([['MCP', McpTokenStore], ['connector', ConnectorTokenStore]])(
+    'says that the password was changed when a lock then stops the revoking of the %s tokens', async (_kind, store) => {
+      const locked = vi.spyOn(store.prototype, 'revokeAllForAccount').mockImplementation(() => {
+        throw new BetterSqlite3.SqliteError('database is locked', 'SQLITE_BUSY')
+      })
+      const run = capture([NEW_PASSWORD, NEW_PASSWORD])
+      const code = await runAdmin(['passwd', 'robin'], run.deps)
+      locked.mockRestore()
+      expect(code).toBe(1)
+      expect(run.out).toEqual([])
+      expect(run.err).toHaveLength(1)
+      expect(run.err[0]).toContain('the password for robin was changed')
+      expect(run.err[0]).toContain('not every token could be revoked')
+      expect(run.err[0]).toContain('run this again')
+      expect(run.err[0]).not.toContain('nothing was changed')
+      expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
+    })
 
   it('clears the lockout, so the account it just rescued is not locked when it is used', async () => {
     await lockTheAccount()
