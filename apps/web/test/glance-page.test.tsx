@@ -322,7 +322,7 @@ describe('the glance Dashboard', () => {
       expect(container!.querySelectorAll('.card')).toHaveLength(1)
       expect(container!.querySelector('h1')?.textContent).toBe('Good morning')
       expect(container!.querySelector('.empty')?.textContent)
-        .toBe('Nothing here yetOnce your first night or day has arrived, it shows up here.')
+        .toBe('Nothing here yetOnce a night or a day has arrived, it shows up here.')
       // Not the not_synced words, which mean the person turned a data type off.
       expect(container!.textContent).not.toContain('Not being synced')
     } finally { restore() }

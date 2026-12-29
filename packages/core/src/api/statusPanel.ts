@@ -177,7 +177,8 @@ export function rowChoice(
  *
  * A connected app always has its own line. In one row with a source of the phone it would otherwise
  * be left out as soon as the phone brought in the same workout. While another source of its row still
- * reports, an app that stopped is not marked as quiet: only the old date on its line shows it.
+ * reports, an app that stopped is not marked as quiet: only the old date on its line shows it, until
+ * the line drops out of the panel (shownByDefault).
  */
 export function composeStatus(input: StatusInput): StatusPanel {
   let hiddenDevices = 0

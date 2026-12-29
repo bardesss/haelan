@@ -20,7 +20,7 @@
     <string name="body_age_add_profile">Add your birth date and sex in Settings to see your body age</string>
     <string name="body_age_no_vo2_max">No VO₂max reading in the last {{months}} months</string>
     <string name="body_age_empty_title">No body age yet</string>
-    <string name="body_age_empty_detail">It is worked out from your VO₂max, resting heart rate, moderate-to-vigorous minutes, bedtimes and strength training once they have synced.</string>
+    <string name="body_age_empty_detail">It is worked out from your VO₂max, resting heart rate, moderate-to-vigorous minutes, bedtimes and strength training once they have arrived.</string>
 
     <!-- Only the app says this: what the numbers beside the bars are. -->
     <string name="body_age_column">years</string>

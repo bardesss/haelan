@@ -20,7 +20,7 @@
     <string name="body_age_add_profile">Vul je geboortedatum en geslacht in bij Instellingen om je lichaamsleeftijd te zien</string>
     <string name="body_age_no_vo2_max">Geen VO₂max-meting in de afgelopen {{months}} maanden</string>
     <string name="body_age_empty_title">Nog geen lichaamsleeftijd</string>
-    <string name="body_age_empty_detail">Hij wordt berekend uit je VO₂max, rusthartslag, matige tot zware activiteit, bedtijden en krachttraining zodra die gesynchroniseerd zijn.</string>
+    <string name="body_age_empty_detail">Hij wordt berekend uit je VO₂max, rusthartslag, matige tot zware activiteit, bedtijden en krachttraining zodra die binnen zijn.</string>
 
     <!-- Only the app says this: what the numbers beside the bars are. -->
     <string name="body_age_column">jaar</string>

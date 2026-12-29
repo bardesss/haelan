@@ -123,7 +123,7 @@
     <string name="glance_week_active">Active</string>
     <string name="glance_subtitle_yesterday">yesterday</string>
     <string name="glance_empty_title">Nothing here yet</string>
-    <string name="glance_empty_detail">Once your first night or day has arrived, it shows up here.</string>
+    <string name="glance_empty_detail">Once a night or a day has arrived, it shows up here.</string>
     <!-- The phone's own freshness lines, which the web has no counterpart for (the browser is
          online or shows nothing): worded in the spec, the unreachable page in the web's shell.error. -->
     <string name="glance_offline">Shown from {{time}}, not reachable</string>

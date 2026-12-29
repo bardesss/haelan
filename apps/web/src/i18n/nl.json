@@ -2979,7 +2979,7 @@
     },
     "empty": {
       "title": "Nog niets te zien",
-      "detail": "Zodra je eerste nacht of dag binnen is, verschijnt die hier."
+      "detail": "Zodra er een nacht of dag binnen is, verschijnt die hier."
     },
     "dayNav": {
       "label": "Dag",
@@ -3207,7 +3207,7 @@
     },
     "empty": {
       "title": "Nog geen lichaamsleeftijd",
-      "detail": "Hij wordt berekend uit je VO₂max, rusthartslag, matige tot zware activiteit, bedtijden en krachttraining zodra die gesynchroniseerd zijn."
+      "detail": "Hij wordt berekend uit je VO₂max, rusthartslag, matige tot zware activiteit, bedtijden en krachttraining zodra die binnen zijn."
     }
   }
 }
