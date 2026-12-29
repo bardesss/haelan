@@ -3,6 +3,7 @@ import {
   ACTIONS, DATA_TYPES, companionAccepts, dataTypeById, horizonDaysFor, supports,
   INTRADAY_HORIZON_DAYS, USER_HORIZON_CHOICES,
 } from '../src/api/catalogue.ts'
+import { CONNECTOR_DATA_TYPE } from '../src/api/connectorWorkout.ts'
 
 describe('data type catalogue', () => {
   it('declares every type the v1 pages need', () => {
@@ -59,13 +60,14 @@ describe('data type catalogue', () => {
 
   it('gives every type at least one action it can actually be read with', () => {
     // The companion-only types are never read from Google at all, so they have no action either.
+    // Neither is the workout a connected app sends.
     // Nor can the four an app may write but not read (catalogue-group-c.test.ts pins those).
     const WRITE_ONLY = ['ovulation-test', 'moods', 'symptoms', 'menstrual-period']
     // food is the last exception: every action here is a windowed date-range read (list) or a
     // civil-interval one (rollUp/dailyRollUp/reconcile), and Food carries no field either shape
     // could be built from. An empty set is what keeps dueJobs (syncState.ts) from ever scheduling
     // a fetch this codebase cannot actually make, rather than declaring an action untrue of it.
-    for (const t of DATA_TYPES.filter((t) => t.id !== 'food' && !t.companionOnly && !WRITE_ONLY.includes(t.id))) {
+    for (const t of DATA_TYPES.filter((t) => t.id !== 'food' && !t.companionOnly && !t.connectorOnly && !WRITE_ONLY.includes(t.id))) {
       expect(t.actions.length, t.id).toBeGreaterThan(0)
       for (const action of t.actions) expect(ACTIONS).toContain(action)
     }
@@ -139,6 +141,22 @@ describe('the companion-only types', () => {
         valuePath: 'massGrams', actions: [], companionOnly: true,
       })
     }
+  })
+})
+
+describe('the connector-only type', () => {
+  // The id and payload key end up in archived payloads, so they are pinned here.
+  it('is the workout a connected app sends, which nothing fetches and no metric belongs to', () => {
+    expect(DATA_TYPES.filter((t) => t.connectorOnly).map((t) => t.id)).toEqual(['connector-workout'])
+    expect(dataTypeById(CONNECTOR_DATA_TYPE)).toMatchObject({
+      payloadKey: 'connectorWorkout', target: 'sessions', metric: '', actions: [], filterMember: null, tier: 'daily',
+    })
+  })
+
+  it('is refused from the phone app', () => {
+    const type = dataTypeById(CONNECTOR_DATA_TYPE)!
+    expect(type.companionOnly).toBeUndefined()
+    expect(companionAccepts(type)).toBe(false)
   })
 })
 

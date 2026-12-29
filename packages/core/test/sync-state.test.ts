@@ -102,6 +102,13 @@ describe('SyncStateStore', () => {
     expect(due.filter((id) => companionOnly.includes(id))).toEqual([])
   })
 
+  it('never lists a job for a type only a connected app sends', () => {
+    const connectorOnly = DATA_TYPES.filter((t) => t.connectorOnly).map((t) => t.id)
+    expect(connectorOnly).toHaveLength(1)
+    const due = store.dueJobs(['p1'], 1000).map((j) => j.dataType)
+    expect(due.filter((id) => connectorOnly.includes(id))).toEqual([])
+  })
+
   it('keeps one person state separate from another', () => {
     seedPerson(ctx.db, 'p2')
     store.recordSuccess({ personId: 'p1', dataType: 'steps', highWaterMs: 5000, nowMs: 6000 })

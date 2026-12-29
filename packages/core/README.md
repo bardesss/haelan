@@ -23,7 +23,7 @@ enforced, which is what stops a mistyped person id orphaning rows.
 
 Tier 1 is durable truth and is never regenerated: `people`, `sources`, `oauth_client`,
 `credentials`, `notes`, `events`, `overrides`, `raw_payloads`. Tier 2 (`samples`, `sessions`,
-`session_segments`) and tier 3 (`daily`) are a cache that `rebuild` regenerates from tier 1.
+`session_segments`, `session_sets`) and tier 3 (`daily`) are a cache that `rebuild` regenerates from tier 1.
 
 Three rules the schema exists to enforce:
 

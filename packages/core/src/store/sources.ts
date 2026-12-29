@@ -1,5 +1,6 @@
 ﻿import { createHash } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
+import { CONNECTOR_SOURCE_PREFIX, connectorSourceKey } from '../api/connectorWorkout.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { sources } from '../db/schema/index.ts'
 import { joinSourceGroup } from './joinSourceGroup.ts'
@@ -39,6 +40,9 @@ export function isOriginScoped(dataSource: Record<string, unknown>): boolean {
  * on one phone would share a source. Google payloads carry a device and a package together too
  * and must not be re-keyed, so the change is gated on a marker rather than on the shape. The
  * phone sets the marker, and only when it has both names does the source key on both.
+ *
+ * A connected app is known by the name its token carries, whatever its capitals, so a new token for
+ * the same app keeps the same source.
  */
 function describe(dataSource: unknown): Described {
   if (!isRecord(dataSource)) return { externalId: 'unknown', displayName: 'unknown', kind: 'app' }
@@ -51,6 +55,13 @@ function describe(dataSource: unknown): Described {
   const packageName = isRecord(application) && typeof application['packageName'] === 'string'
     ? application['packageName']
     : null
+  if (`${platform}:` === CONNECTOR_SOURCE_PREFIX && packageName !== null) {
+    return {
+      externalId: `${CONNECTOR_SOURCE_PREFIX}${connectorSourceKey(packageName)}`,
+      displayName: packageName.trim(),
+      kind: 'app',
+    }
+  }
   const isManual = dataSource['recordingMethod'] === 'MANUAL'
 
   if (isOriginScoped(dataSource) && deviceName !== null && packageName !== null) {

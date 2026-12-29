@@ -49,6 +49,11 @@ describe('GET /data-types', () => {
     expect(ids.filter((id: string) => companionOnly.includes(id))).toEqual([])
   })
 
+  it('leaves out the type only a connected app sends', async () => {
+    const ids = (await list()).json().items.map((i: { id: string }) => i.id)
+    expect(ids).not.toContain('connector-workout')
+  })
+
   it('marks what the person excluded', async () => {
     await put(['hydration-log'])
     const items = (await list()).json().items
@@ -123,6 +128,14 @@ describe('PUT /data-types', () => {
     const response = await put(['floors', id])
     expect(response.statusCode).toBe(400)
     expect(response.json().error).toMatchObject({ kind: 'config', message: expect.stringContaining('only sent by the phone app') })
+    const items = (await list()).json().items
+    expect(items.every((i: { excluded: boolean }) => i.excluded === false)).toBe(true)
+  })
+
+  it('refuses the type only a connected app sends', async () => {
+    const response = await put(['floors', 'connector-workout'])
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error).toMatchObject({ kind: 'config', message: expect.stringContaining('only sent by a connected app') })
     const items = (await list()).json().items
     expect(items.every((i: { excluded: boolean }) => i.excluded === false)).toBe(true)
   })

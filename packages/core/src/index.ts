@@ -36,6 +36,11 @@ export { mapSamples, mapWindowSamples } from './api/mapSamples.ts'
 export type { SampleRow } from './api/mapSamples.ts'
 export { mapSessions } from './api/mapSessions.ts'
 export type { SessionRow, SegmentRow, RouteRow } from './api/mapSessions.ts'
+export type { SetRow } from './api/mapConnectorWorkouts.ts'
+export {
+  CONNECTOR_DATA_TYPE, CONNECTOR_SOURCE_PREFIX, connectorBody, connectorDataSource, connectorExternalId,
+} from './api/connectorWorkout.ts'
+export type { ConnectorExercise, ConnectorSet, ConnectorWorkout } from './api/connectorWorkout.ts'
 export { mapObservations } from './api/mapObservations.ts'
 export type { MapObservationsInput } from './api/mapObservations.ts'
 export {

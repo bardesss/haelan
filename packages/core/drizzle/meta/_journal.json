@@ -288,6 +288,13 @@
       "when": 1798280101284,
       "tag": "0040_remarkable_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798531792076,
+      "tag": "0041_colossal_klaw",
+      "breakpoints": true
     }
   ]
 }

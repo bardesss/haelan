@@ -9,7 +9,7 @@ import type { Database } from '../src/db/open.ts'
 
 const TABLES = [
   'people', 'sources', 'source_priority', 'oauth_client', 'credentials', 'notes', 'events',
-  'overrides', 'raw_payloads', 'samples', 'sessions', 'session_segments', 'daily', 'sync_state',
+  'overrides', 'raw_payloads', 'samples', 'sessions', 'session_segments', 'session_sets', 'daily', 'sync_state',
   'derive_queue',
 ]
 
