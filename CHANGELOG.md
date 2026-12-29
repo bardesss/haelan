@@ -9,6 +9,30 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.37.0](https://github.com/bardesss/haelan/compare/v2.36.0...v2.37.0) (2026-12-29)
+
+
+### Features
+
+* ask whether a general workout was strength training ([#889](https://github.com/bardesss/haelan/issues/889)) ([35529a8](https://github.com/bardesss/haelan/commit/35529a89fb2def860d70f4d0ce2d6b40745cbda1))
+* copy strength workouts from openGym with a separate adapter ([#868](https://github.com/bardesss/haelan/issues/868)) ([2ff5e5d](https://github.com/bardesss/haelan/commit/2ff5e5d751dec1e5a7e38df128369f8ef2c78569))
+* let a person say that a workout is not strength training ([#881](https://github.com/bardesss/haelan/issues/881)) ([4d06a83](https://github.com/bardesss/haelan/commit/4d06a833b64e5a7572b07aad074f56912b9331e2))
+* merge two workouts by hand and undo it ([#876](https://github.com/bardesss/haelan/issues/876)) ([0b30668](https://github.com/bardesss/haelan/commit/0b30668c0cd8671eb4e8b995c7ea8bac2ed41720))
+* show a workout with sets in the public demo ([#890](https://github.com/bardesss/haelan/issues/890)) ([35c8bf9](https://github.com/bardesss/haelan/commit/35c8bf97275f3af9deb3f1c7a1d047b3ef2ccb6a))
+* show the exercises and sets on the workout page ([#879](https://github.com/bardesss/haelan/issues/879)) ([594562c](https://github.com/bardesss/haelan/commit/594562cdec169f9b235e24decfb389fa88197a99))
+* show the exercises of a workout in the app ([#880](https://github.com/bardesss/haelan/issues/880)) ([30cbcab](https://github.com/bardesss/haelan/commit/30cbcaba7b79a47df9d2f897b16024546d2c25d7))
+
+
+### Bug Fixes
+
+* exclude the copy of an excluded sauna, so the list and the day agree ([#888](https://github.com/bardesss/haelan/issues/888)) ([bd4fa7f](https://github.com/bardesss/haelan/commit/bd4fa7f015c993fc54d93e31bdfe33189bfebc71))
+* keep a workout row whole and as wide as its list ([#896](https://github.com/bardesss/haelan/issues/896)) ([#902](https://github.com/bardesss/haelan/issues/902)) ([c645246](https://github.com/bardesss/haelan/commit/c6452465e42abcaf81e252d91eb02680bb6f460e))
+* link only the workouts the demo can open, and mark excluded ones on Activity ([#897](https://github.com/bardesss/haelan/issues/897)) ([4a4ad4d](https://github.com/bardesss/haelan/commit/4a4ad4d107d26eba1969d47ac11752e6d6475b1a))
+* list and count a workout alike around an exclusion and around midnight ([#899](https://github.com/bardesss/haelan/issues/899)) ([2be2af9](https://github.com/bardesss/haelan/commit/2be2af92d88b04d2cfcb149acca83862c0db471e))
+* list for one device the workouts its figures count, and what is excluded ([#900](https://github.com/bardesss/haelan/issues/900)) ([89f9d71](https://github.com/bardesss/haelan/commit/89f9d717297d2740e909ba58dee2f88308c50470))
+* open only recorded nights, days and periods from the demo ([#905](https://github.com/bardesss/haelan/issues/905)) ([957541b](https://github.com/bardesss/haelan/commit/957541b7435b9151f8abb61b258754a4df83fa69))
+* open only recorded pages from the demo's workout page ([#892](https://github.com/bardesss/haelan/issues/892)) ([#904](https://github.com/bardesss/haelan/issues/904)) ([222a92c](https://github.com/bardesss/haelan/commit/222a92c2903ca8d8190625fa870ffaedf62cdb40))
+
 ## [2.36.0](https://github.com/bardesss/haelan/compare/v2.35.0...v2.36.0) (2026-12-29)
 
 
