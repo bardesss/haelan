@@ -116,11 +116,13 @@
     },
     "connection": {
       "google": "Google Health",
-      "phone": "Phone app"
+      "phone": "Phone app",
+      "apps": "Connected apps"
     },
     "delivered": {
       "google": "synced {{when}}",
       "phone": "uploaded {{when}}",
+      "apps": "received {{when}}",
       "never": "nothing yet"
     },
     "lastDay": "{{day}}",

@@ -222,6 +222,44 @@ describe('the popover, on a desktop', () => {
     expect(names).toEqual(['Pixel Watch 4', 'Withings scale', 'Health Connect'])
   })
 
+  describe('with a connected app', () => {
+    const app = (over: Partial<StatusConnection['devices'][number]> = {}): StatusConnection => ({
+      kind: 'apps', lastDeliveryAtMs: NOW - 3 * 3_600_000, problem: null,
+      devices: [{ sourceId: 'gym', name: 'openGym', lastReportedDate: '2026-09-22', stale: false, choice: null, metrics: [], ...over }],
+    })
+    const section = () => [...popover()!.querySelectorAll('.status-connection')].at(-1)!
+
+    it.each([
+      ['en', 'Connected apps', 'received 3 hours ago'],
+      ['nl', 'Gekoppelde apps', 'ontvangen 3 uur geleden'],
+    ])('lists it by itself, with no sync button, in %s', (lng, name, when) => {
+      mount(panel({ connections: [google(), app()] }), lng)
+      press(icon())
+      expect(section().getAttribute('aria-label')).toBe(name)
+      expect(section().querySelector('.status-connection-name')!.textContent).toBe(name)
+      expect(section().querySelector('.status-connection-when')!.textContent).toBe(when)
+      expect(section().querySelector('.status-device-name')!.textContent).toBe('openGym')
+      expect(section().querySelector('button')).toBeNull()
+      expect(popover()!.querySelectorAll('.status-sync')).toHaveLength(1)
+    })
+
+    it('does not say that nothing is connected when it is the only one', () => {
+      mount({ ...panel({ connections: [app()] }), sync: null })
+      expect(icon().getAttribute('aria-label')).toBe('Status: all sources up to date')
+      press(icon())
+      expect(popover()!.textContent).not.toContain('Nothing is connected yet.')
+      expect(syncButton()).toBeNull()
+    })
+
+    it.each(['en', 'nl'])('names neither Google nor syncing when it went quiet, in %s', (lng) => {
+      mount({ ...panel({ connections: [app({ stale: true, metrics: ['workout_count'] })], problems: 1 }), sync: null }, lng)
+      press(icon())
+      expect(section().querySelector('.status-device')!.getAttribute('data-stale')).toBe('true')
+      expect(section().querySelector('.status-device-day')!.textContent).toMatch(/^(gone quiet since|stilgevallen sinds) /)
+      expect(section().textContent).not.toMatch(/google|sync/i)
+    })
+  })
+
   it('moves focus into the popover when it opens', () => {
     mount(panel())
     press(icon())

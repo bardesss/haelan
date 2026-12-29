@@ -244,3 +244,64 @@ describe('GET /api/status', () => {
     expect(await google()).toMatchObject({ problem: null, missingPermission: null })
   })
 })
+
+describe('GET /api/status with a connected app', () => {
+  type Body = {
+    connections: { kind: string, lastDeliveryAtMs: number | null, devices: { sourceId: string, name: string, lastReportedDate: string, stale: boolean }[] }[]
+    sync: unknown, problems: number, hiddenDevices: number
+  }
+  const read = async (token: string) => (await status(harness!, token)).json() as Body
+
+  /** Sends one workout on `date` through the API the app uses. */
+  async function deliver(date: string, accountId = 'a1'): Promise<void> {
+    const h = harness!
+    const { secret } = h.app.haelan.stores.connectorTokens.create({
+      id: `${accountId}-${date}`, accountId, label: 'the home server', sourceName: 'openGym', days: 90, nowMs: h.clock.nowMs,
+    })
+    const response = await h.app.inject({
+      method: 'POST', url: '/api/connect/v1/workouts', headers: { authorization: `Bearer ${secret}` },
+      payload: { workouts: [{ id: `w-${date}`, startedAt: `${date}T18:30:00+01:00`, endedAt: `${date}T19:15:00+01:00` }] },
+    })
+    expect(response.statusCode).toBe(200)
+  }
+
+  it('is a connection of its own beside Google', async () => {
+    harness = await withServer({ google: 'ok' })
+    await harness.connectPerson()
+    const token = await harness.signIn()
+    await deliver('2026-01-30')
+    const deliveredAtMs = harness.clock.nowMs
+    const body = await read(token)
+    expect(body.connections).toMatchObject([
+      { kind: 'google', devices: [] },
+      { kind: 'apps', lastDeliveryAtMs: deliveredAtMs, devices: [{ name: 'openGym', lastReportedDate: '2026-01-30', stale: false }] },
+    ])
+    expect(body.problems).toBe(0)
+  })
+
+  it('is the one connection without Google and phone, also when it is hidden', async () => {
+    harness = await withServer()
+    // The harness gives the first person a Google connection, and this one none.
+    const wilma = await harness.addPerson({ id: 'p2', displayName: 'Wilma', username: 'wilma' })
+    const token = await harness.signIn('wilma')
+    expect((await read(token)).connections).toEqual([])
+    await deliver('2026-01-30', wilma.accountId)
+    const shown = await read(token)
+    expect(shown).toMatchObject({ connections: [{ kind: 'apps', devices: [{ name: 'openGym' }] }], sync: null, hiddenDevices: 0 })
+
+    const hidden = await harness.app.inject({
+      method: 'PUT', url: `/api/v1/p/p2/sources/${shown.connections[0]!.devices[0]!.sourceId}/panel`,
+      headers: { authorization: `Bearer ${token}`, ...ORIGIN }, payload: { visible: false },
+    })
+    expect(hidden.statusCode).toBe(200)
+    expect(await read(token)).toMatchObject({ connections: [{ kind: 'apps', devices: [] }], hiddenDevices: 1 })
+  })
+
+  it('shows nothing of the app of another person', async () => {
+    harness = await withServer()
+    const token = await harness.signIn()
+    const wilma = await harness.addPerson({ id: 'p2', displayName: 'Wilma', username: 'wilma' })
+    await deliver('2026-01-30', wilma.accountId)
+    expect((await read(token)).connections).toMatchObject([{ kind: 'google', devices: [] }])
+  })
+})

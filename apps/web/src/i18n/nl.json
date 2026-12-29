@@ -116,11 +116,13 @@
     },
     "connection": {
       "google": "Google Health",
-      "phone": "Telefoon-app"
+      "phone": "Telefoon-app",
+      "apps": "Gekoppelde apps"
     },
     "delivered": {
       "google": "gesynchroniseerd {{when}}",
       "phone": "geüpload {{when}}",
+      "apps": "ontvangen {{when}}",
       "never": "nog niets"
     },
     "lastDay": "{{day}}",

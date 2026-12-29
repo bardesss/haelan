@@ -8,6 +8,7 @@ function input(over: Partial<StatusInput> = {}): StatusInput {
     today: '2026-09-24', nowMs: 10_000_000,
     google: { state: 'connected' }, run: RUN,
     phone: { lastUploadAtMs: null, sourceIds: new Set() },
+    apps: { lastDeliveryAtMs: null, sourceIds: new Set() },
     activity: [], names: new Map(), choices: new Map(), syncFailures: [],
     ...over,
   }
@@ -213,5 +214,76 @@ describe('composeStatus, one line per device', () => {
     const panel = both({ google: { state: 'none' }, activity: [seen('g', '2026-09-24'), seen('hc', '2026-09-23')] })
     expect(lines(panel)).toEqual([['phone', [['hc', 'Watch', '2026-09-23']]]])
     expect(both({ google: { state: 'none' }, activity: [seen('g', '2026-09-24')] }).hiddenDevices).toBe(0)
+  })
+})
+
+describe('a connected app', () => {
+  const TODAY = '2026-09-24'
+  const apps = { lastDeliveryAtMs: 9_500_000, sourceIds: new Set(['gym']) }
+  const lines = (over: Partial<StatusInput>) => composeStatus(input({ apps, ...over })).connections
+    .map((c) => [c.kind, c.devices.map((d) => d.sourceId)])
+
+  it('has a connection of its own beside Google and the phone', () => {
+    const over = {
+      phone: { lastUploadAtMs: 9_000_000, sourceIds: new Set(['hc']) },
+      activity: [seen('watch', TODAY), seen('hc', TODAY), seen('gym', TODAY)],
+    }
+    expect(lines(over)).toEqual([['google', ['watch']], ['phone', ['hc']], ['apps', ['gym']]])
+    const panel = composeStatus(input({ apps, ...over }))
+    expect(panel.connections[2]).toEqual({
+      kind: 'apps', lastDeliveryAtMs: 9_500_000, problem: null, devices: [expect.objectContaining({ sourceId: 'gym' })],
+    })
+    expect(panel.problems).toBe(0)
+  })
+
+  it.each(['connected', 'revoked', 'credentials_unreadable'] as const)('is not under Google when that is %s', (state) => {
+    expect(lines({ google: { state }, activity: [seen('gym', TODAY)] })).toEqual([['google', []], ['apps', ['gym']]])
+  })
+
+  it('is the one connection when nothing else is there, with nothing to sync', () => {
+    const over = { google: { state: 'none' as const }, activity: [seen('old-google-device', TODAY), seen('gym', TODAY)] }
+    expect(lines(over)).toEqual([['apps', ['gym']]])
+    expect(composeStatus(input({ apps, ...over }))).toMatchObject({ sync: null, problems: 0, hiddenDevices: 0 })
+  })
+
+  it('is one problem when it went quiet, and none of Google', () => {
+    const panel = composeStatus(input({ apps, activity: [seen('gym', '2026-09-01', 'stale', false, ['workout_count'])] }))
+    expect(panel.connections.map((c) => [c.kind, c.problem])).toEqual([['google', null], ['apps', null]])
+    expect(panel.connections[1]!.devices).toMatchObject([{ stale: true, metrics: ['workout_count'] }])
+    expect(panel.problems).toBe(1)
+  })
+
+  it('is hidden by choice or after 30 days, and the connection stays, as that of the phone does', () => {
+    const over = { google: { state: 'none' as const }, activity: [seen('gym', TODAY)], choices: new Map([['gym', false]]) }
+    expect(lines(over)).toEqual([['apps', []]])
+    expect(composeStatus(input({ apps, ...over })).hiddenDevices).toBe(1)
+    expect(lines({ activity: [seen('gym', '2026-08-24')] })).toEqual([['google', []], ['apps', []]])
+  })
+
+  // The app also writes to Health Connect, or the person joined the two rows.
+  describe('in one row with a source of the phone', () => {
+    const row = (gym: ReturnType<typeof seen>, hc: ReturnType<typeof seen>, choices = new Map<string, boolean>()) => composeStatus(input({
+      apps, google: { state: 'none' }, phone: { lastUploadAtMs: 9_000_000, sourceIds: new Set(['hc']) },
+      activity: [gym, hc], choices,
+      groups: [{ name: 'openGym', defaultName: null, sourceIds: ['hc', 'gym'], ownIds: ['hc', 'gym'] }],
+    }))
+    const of = (panel: ReturnType<typeof row>) => panel.connections.map((c) => [c.kind, c.devices.map((d) => [d.sourceId, d.name, d.lastReportedDate])])
+
+    it('has a line under each', () => {
+      expect(of(row(seen('gym', '2026-09-20'), seen('hc', TODAY))))
+        .toEqual([['phone', [['hc', 'openGym', TODAY]]], ['apps', [['gym', 'openGym', '2026-09-20']]]])
+    })
+
+    it('shows the one that is still there when the other stopped long ago, and hides none', () => {
+      const panel = row(seen('gym', TODAY), seen('hc', '2026-03-01', 'stale'))
+      expect(of(panel)).toEqual([['phone', []], ['apps', [['gym', 'openGym', TODAY]]]])
+      expect(panel).toMatchObject({ problems: 0, hiddenDevices: 0 })
+    })
+
+    it('is hidden from both, as one source', () => {
+      const panel = row(seen('gym', TODAY), seen('hc', TODAY), new Map([['gym', false], ['hc', false]]))
+      expect(of(panel)).toEqual([['phone', []], ['apps', []]])
+      expect(panel.hiddenDevices).toBe(1)
+    })
   })
 })
