@@ -446,9 +446,10 @@ describe('mergeWorkouts, sessions that are not a workout', () => {
     }
   })
 
-  it('lets a kept unnamed copy stand once the sauna itself is excluded, as the count does', () => {
-    const out = merge([sauna({ excluded: true }), unnamed()])
-    expect(out.map((w) => [w.id, typeOf(w), w.excluded])).toEqual([['p-copy', 'WORKOUT', false]])
+  it('excludes the unnamed copy with the sauna, so it does not come back as a workout', () => {
+    const out = merge([sauna({ excluded: true, excludeReason: 'mine' }), unnamed()])
+    expect(out.map((w) => [w.id, w.alternateIds, typeOf(w), w.excluded, w.excludeReason]))
+      .toEqual([['g-sauna', ['p-copy'], 'SAUNA', true, 'mine']])
   })
 
   it('never merges a walk into the train journey around it, so the walk keeps its own distance', () => {

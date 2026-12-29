@@ -437,12 +437,12 @@ describe('workouts merged by hand', () => {
     expect(ids()).toEqual(['watch', idOf('w1', 'openGym')])
   })
 
-  it('neither offers nor stores a merge with the copy of an excluded sauna, which would join nothing', () => {
+  it('neither offers nor stores a merge with the copy of an excluded sauna, which is excluded with it', () => {
     record('run', WATCH, 300, 30)
     record('sauna', WATCH, 0, 60, { exerciseType: 'SAUNA' })
     record('copy', PHONE, 0, 60, { exerciseType: 'WORKOUT' })
     exclude('sauna')
-    expect(ids()).toEqual(['copy', 'run'])
+    expect(listed().map((w) => [w.id, w.excluded])).toEqual([['sauna', true], ['run', false]])
     expect(merges.candidates(h.personId, 'run')).toEqual([])
     expect(merges.candidates(h.personId, 'copy')).toEqual([])
     for (const [a, b] of [['run', 'copy'], ['copy', 'run']] as const) expect(() => merge(a, b)).toThrow(ConfigError)

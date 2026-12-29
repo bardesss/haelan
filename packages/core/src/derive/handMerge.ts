@@ -2,7 +2,7 @@ import { excludedConnectorCopies } from './connectorExclusion.ts'
 import type { SessionLike } from './overrides.ts'
 import type { Priority } from './priority.ts'
 import { byRank, groupSessions } from './sessionOverlap.ts'
-import { splitWorkouts } from './workoutSessions.ts'
+import { copiesOfExcluded, splitWorkouts } from './workoutSessions.ts'
 
 /** The ids of two exercise sessions whose workouts the person made one. */
 export interface HandPair { a: string, b: string }
@@ -86,17 +86,22 @@ function joined(groups: WorkoutGroup[], { priority, pairs = [] }: GroupRule): Wo
 
 /**
  * The copies that are excluded because another one is, each to the id of the excluded copy it follows:
- * those of connected apps (excludedConnectorCopies), and every copy of a workout merged by hand of
- * which one part is thrown out as a whole. A kept part would otherwise bring back what the person threw
+ * those of connected apps (excludedConnectorCopies), the unnamed ones of a session that is not a workout
+ * (copiesOfExcluded), and every copy of a workout merged by hand of which one part is thrown out as a whole. A kept part would otherwise bring back what the person threw
  * out. A part that still stands, because only one of its own copies is excluded, throws out nothing.
  */
 export function excludedFollowers(
   sessions: readonly (RecordedSession & { excluded: boolean })[], rule: GroupRule,
 ): Map<string, string> {
   const follows = excludedConnectorCopies(sessions, rule)
-  if ((rule.pairs ?? []).length === 0 || !sessions.some((s) => s.excluded)) return follows
   const excluded = new Set(sessions.filter((s) => s.excluded).map((s) => s.id))
+  if (excluded.size === 0) return follows
   const isOut = ({ id }: SessionLike) => excluded.has(id) || follows.has(id)
+  // The original can be an app's that follows another itself, and then both follow that one.
+  for (const { copy, of } of copiesOfExcluded(sessions, isOut, rule.overlapRatio)) {
+    follows.set(copy.id, follows.get(of.id) ?? of.id)
+  }
+  if ((rule.pairs ?? []).length === 0) return follows
   for (const { members, parts, byHand } of workoutGroups(sessions, rule)) {
     const out = byHand ? parts.find((part) => part.every(isOut)) : undefined
     // A copy only follows one that is excluded itself, so a part that is out as a whole has one of those.
