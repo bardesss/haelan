@@ -71,6 +71,7 @@ function screen() {
       // A figure keeps its parts together on a line, which reads the same as a space.
       said: `${value('text')} ${value('content-desc')}`.replace(/&#160;|\u00a0/g, ' ').trim(),
       field: value('class') === 'android.widget.EditText',
+      focused: value('focused') === 'true',
       x: Math.round((left + right) / 2),
       y: Math.round((top + bottom) / 2),
     }
@@ -81,12 +82,27 @@ const open = () => shell(`am start -W -n ${APP}/.LoginActivity -a android.intent
 const night = () => screen().find((part) => part.said.includes(NIGHT))
 const log = () => adb('logcat', '-d')
 
+/**
+ * Fills in the sign-in screen, one field after the other. On a slow emulator a tap or a letter can
+ * still be on its way when `input` returns, and then the next text lands in the field before it. So
+ * this types only once the field has the focus, and goes on only once its whole text is there.
+ */
 async function signIn() {
-  const fields = () => screen().filter((part) => part.field)
-  await until('the three fields of the sign-in screen', () => fields().length === 3)
-  for (const [place, text] of [`http://127.0.0.1:${PORT}`, 'robin', 'made-up'].entries()) {
-    tap(fields()[place])
+  const field = (place) => {
+    const fields = screen().filter((part) => part.field)
+    return fields.length === 3 ? fields[place] : undefined
+  }
+  const texts = [
+    ['address', `http://127.0.0.1:${PORT}`],
+    ['username', 'robin'],
+    // Shown as dots or as it is, depending on the version, so only its length is compared.
+    ['password', 'made-up', (said) => said.length === 'made-up'.length],
+  ]
+  for (const [place, [name, text, arrived = (said) => said === text]] of texts.entries()) {
+    tap(await until(`the ${name} field of the sign-in screen`, () => field(place)))
+    await until(`the focus in the ${name} field`, () => field(place)?.focused)
     shell(`input text '${text}'`)
+    await until(`the ${name} in its own field`, () => arrived(field(place)?.said ?? ''))
   }
   tap(await until('the sign-in button', () => screen().findLast((part) => part.said === 'Sign in')))
 }
