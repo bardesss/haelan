@@ -37,8 +37,14 @@ describe('the image builds on a pinned base', () => {
     expect(bases[0]).toMatch(/^node:\d+-alpine@sha256:[0-9a-f]{64}$/)
   })
 
+  it('builds the openGym adapter on the same one', () => {
+    const baseOf = (path: string) => /^FROM (\S+)/m.exec(readFileSync(new URL(path, root), 'utf8'))?.[1]
+    expect(baseOf('adapters/opengym/Dockerfile')).toBe(baseOf('Dockerfile'))
+  })
+
   it('keeps Dependabot updating that pin', () => {
     const dependabot = readFileSync(new URL('.github/dependabot.yml', root), 'utf8')
     expect(dependabot).toContain('package-ecosystem: docker')
+    expect(dependabot).toContain("directories: ['/', '/adapters/opengym']")
   })
 })

@@ -63,7 +63,8 @@ updates:
   # Docker has version updates only, no Dependabot security updates, so this weekly run is the
   # only thing that proposes a rebuilt base.
   - package-ecosystem: docker
-    directory: /
+    # The adapter has a Dockerfile of its own on the same base, and the group moves both at once.
+    directories: ['/', '/adapters/opengym']
     schedule:
       interval: weekly
       day: monday

@@ -307,6 +307,17 @@ jobs:
           tags: haelan:release-${{ matrix.arch }}
       - run: bash scripts/check-image-boots.sh haelan:release-${{ matrix.arch }} linux/${{ matrix.arch }}
 
+      # The openGym adapter goes out with Haelan under the same version, by the same rule: started
+      # on both architectures before either is pushed, and no tag until the publish job.
+      - name: Build the adapter for ${{ matrix.arch }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: adapters/opengym
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: haelan-opengym:release-${{ matrix.arch }}
+      - run: bash scripts/check-adapter-boots.sh haelan-opengym:release-${{ matrix.arch }}
+
       # Pushed by digest: layers and a manifest, no tag. The cache populated by the build above is
       # what makes this second invocation cheap, and push-by-digest is what keeps the registry free
       # of a half-released tag if the other architecture fails after this one succeeded.
@@ -318,6 +329,14 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
 
+      - name: Push the adapter for ${{ matrix.arch }} by digest
+        id: push-adapter
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: adapters/opengym
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }}-opengym,push-by-digest=true,name-canonical=true,push=true
+
       - name: Hand the digest to the publish job
         run: |
           mkdir -p /tmp/digests
@@ -328,10 +347,25 @@ jobs:
           fi
           touch "/tmp/digests/${digest#sha256:}"
 
+          mkdir -p /tmp/adapter-digests
+          digest="${{ steps.push-adapter.outputs.digest }}"
+          if [ -z "$digest" ]; then
+            echo "::error::the ${{ matrix.arch }} push of the adapter reported no digest"
+            exit 1
+          fi
+          touch "/tmp/adapter-digests/${digest#sha256:}"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: digest-${{ matrix.arch }}
           path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          # Not digest-*: the publish job collects those as the two halves of Haelan's own image.
+          name: adapter-digest-${{ matrix.arch }}
+          path: /tmp/adapter-digests/*
           if-no-files-found: error
           retention-days: 1
 
@@ -349,6 +383,11 @@ jobs:
         with:
           path: /tmp/digests
           pattern: digest-*
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: /tmp/adapter-digests
+          pattern: adapter-digest-*
           merge-multiple: true
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -408,6 +447,21 @@ jobs:
             $(printf 'ghcr.io/${{ github.repository }}@sha256:%s ' *)
           docker buildx imagetools inspect \
             "ghcr.io/${{ github.repository }}:${{ needs.release-please.outputs.version }}"
+
+      # The same tags on the other image, so nothing about them is decided twice.
+      - name: Tag both architectures of the adapter as one image
+        working-directory: /tmp/adapter-digests
+        run: |
+          digests=(*)
+          if [ ${#digests[@]} -ne 2 ]; then
+            echo "::error::expected one digest of the adapter per architecture, found ${#digests[@]}"
+            exit 1
+          fi
+          image="ghcr.io/${{ github.repository }}-opengym"
+          docker buildx imagetools create \
+            $(jq -cr --arg image "$image" '.tags | map("-t " + $image + ":" + (split(":") | last)) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "$image@sha256:%s " *)
+          docker buildx imagetools inspect "$image:${{ needs.release-please.outputs.version }}"
 
       # This is what makes the release exist for anyone who is not a maintainer, and it is
       # deliberately the last thing that happens. Until it runs the release is a draft: invisible

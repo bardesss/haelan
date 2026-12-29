@@ -198,6 +198,23 @@ describe('the release workflow', () => {
     expect(imageYaml, 'arm64 must build on an arm64 runner').toMatch(/runner: ubuntu-[\d.]+-arm/)
   })
 
+  it('publishes the openGym adapter by the same rules, and never mixes up the two images', () => {
+    const check = indexIn(imageSteps, 'check-adapter-boots.sh')
+    const push = indexIn(imageSteps, 'Push the adapter')
+    expect(check, 'the image job no longer starts the adapter').toBeGreaterThanOrEqual(0)
+    expect(push, 'the adapter is pushed before it was started').toBeGreaterThan(check)
+    // Before anything is pushed, so that an adapter that does not start leaves nothing of Haelan either.
+    expect(check).toBeLessThan(indexIn(imageSteps, 'Push '))
+
+    const tag = indexOf('Tag both architectures of the adapter')
+    expect(tag, 'the adapter gets no tag').toBeGreaterThan(indexOf('The version tags exist'))
+    expect(tag).toBeLessThan(indexOf('The release stops being a draft'))
+
+    // download-artifact takes every name that fits, and the publish job counts two digests of Haelan.
+    expect(yaml).toContain('name: adapter-digest-${{ matrix.arch }}')
+    expect(yaml).toMatch(/^\s+pattern: digest-\*$/m)
+  })
+
   // The reason this whole shape exists. Emulating V8 under qemu is a known way to meet an
   // instruction it cannot execute, and when it happens buildx hangs on a dead process rather than
   // failing: 1.32.0 spent 78 minutes that way against a 7 minute pipeline and had to be cancelled
