@@ -386,6 +386,14 @@ describe('readActivityPeriod', () => {
     expect(readActivityPeriod(q(), input(AUGUST)).maxHeartRate).toBeNull()
   })
 
+  it('carries the title of a workout without a type', () => {
+    seedDays()
+    seedWorkout('2026-08-03', null)
+    test.db.update(sessions).set({ attrs: JSON.stringify(attrsOf({ displayName: 'Kettlebell' })) }).run()
+    seedWorkout('2026-08-02', null)
+    expect(readActivityPeriod(q(), input(AUGUST)).workouts.map(({ type, name }) => [type, name])).toEqual([[null, 'Kettlebell'], [null, undefined]])
+  })
+
   it("carries each workout's pace and climb", () => {
     seedDays()
     seedWorkout('2026-08-03', 'RUNNING', { distanceMm: 5_000_000, extra: { averagePaceSecondsPerMeter: 0.318, elevationGainMillimeters: 58_000 } })

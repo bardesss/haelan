@@ -13,6 +13,8 @@ export interface MergeCandidate extends Pick<
 > {
   sources: string[]
   exerciseType: string | null
+  /** Its own title; absent from a server without it. */
+  name?: string | null
 }
 
 /** The other workouts from the day before to the day after, nearest first. Read once the reader asks for them. */

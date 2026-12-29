@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { I18nProvider } from '../src/i18n/index.js'
 import type { Session } from '../src/auth/session.js'
-import type { RoutePoint, WorkoutSession } from '../src/data/useSessions.js'
+import type { RoutePoint, WorkoutSession, WorkoutSets } from '../src/data/useSessions.js'
 import type { FilledSplit } from '@haelan/core/split-heart-rate'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -230,6 +230,22 @@ describe('the workout page', () => {
     } finally { restore() }
   })
 
+  const SET_TOTALS = { sets: 1, reps: 15, kg: 360, seconds: null }
+  const LOGGED: WorkoutSets = { sourceId: 'openGym', totals: SET_TOTALS, exercises: [{
+    exerciseId: 'e1', name: 'kettlebell swing', muscles: [], note: null, totals: SET_TOTALS, best: null, sets: [{ set: 1, kg: 24, reps: 15 }],
+  }] }
+  it.each([
+    ['the exercises a connected app logged', LOGGED, ['kettlebell swing']],
+    ['nothing about sets for a workout without any', null, []],
+  ])('shows %s', async (_, sets, names) => {
+    const restore = stub({ run1: { ...RUN, sets } as WorkoutSession })
+    try {
+      const { client, html } = mount(<WorkoutDetail />)
+      await settled(client, html)
+      expect([...container!.querySelectorAll('.workout-exercise-name')].map((name) => name.textContent)).toEqual(names)
+    } finally { restore() }
+  })
+
   // The route answers one workout for a run two sources recorded (mergedWorkouts.ts), and the
   // heading names the primary's source as it always has. The other copy is named on a line of its
   // own, by the name the person gave it, so the reader can see the phone saw this run too.
@@ -297,6 +313,23 @@ describe('the workout page', () => {
       const { client, html } = mount(<WorkoutDetail />)
       await settled(client, html)
       expect(container!.querySelector('.workout-also')).toBeNull()
+    } finally { restore() }
+  })
+
+  it.each([['Kettlebell', 'Kettlebell'], [undefined, 'Workout']])('titles a workout without a type, called %s, %s', async (displayName, title) => {
+    const restore = stub({ run1: { ...RUN, attrs: { displayName } } })
+    const inner = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (!url.includes('/workout/')) return inner(input, init)
+      return new Response(JSON.stringify({ ...workoutPageFor(url), exerciseType: null }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as typeof fetch
+    try {
+      const { client, html } = mount(<WorkoutDetail />)
+      await settled(client, html)
+      expect(container!.querySelector('h1')!.textContent).toBe(title)
+      // The title says it, so the line at the foot does not say it again.
+      expect(container!.querySelector('.detail-about-line')!.textContent).not.toContain('Kettlebell')
     } finally { restore() }
   })
 

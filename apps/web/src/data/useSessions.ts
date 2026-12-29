@@ -46,6 +46,37 @@ export interface RoutePoint {
   verticalAccuracyMetres: number | null
 }
 
+/** One set as the app sent it, core's StrengthSet (query/strength.ts), redefined for the reason above. A field
+ *  that is absent was not logged. Left and right are two of these with one number. */
+export interface StrengthSet {
+  set: number
+  side?: 'left' | 'right'
+  /** Absent for a work set. */
+  kind?: 'warmup' | 'drop'
+  kg?: number
+  reps?: number
+  seconds?: number
+  rpe?: number
+  rir?: number
+}
+/** Without the warm-ups. Null where no set has the figure. */
+export interface StrengthTotals { sets: number, reps: number | null, kg: number | null, seconds: number | null }
+export interface StrengthExercise {
+  exerciseId: string
+  name: string
+  muscles: string[]
+  note: string | null
+  sets: StrengthSet[]
+  totals: StrengthTotals
+  best: StrengthSet | null
+}
+export interface WorkoutSets {
+  /** The connected app they are from, which is mostly not the source of the workout. */
+  sourceId: string
+  exercises: StrengthExercise[]
+  totals: StrengthTotals
+}
+
 /** The by-id route (GET /p/:personId/sessions/:sessionId) carries these beside every other
  *  session field; the list route deliberately does not, which is why this extends WorkoutSession
  *  rather than being folded into it. `autoSplits` and `laps` are already filled from the
@@ -53,6 +84,8 @@ export interface RoutePoint {
  *  this app never reads `detail.autoSplits` / `detail.laps` for rendering, only these. */
 export interface WorkoutSessionDetail extends WorkoutSession {
   cardioLoad: CardioLoad | null
+  /** What a connected app logged for it, or null. Absent from an older capture or cached response. */
+  sets?: WorkoutSets | null
   /** Whether a connected app logged a set for it that is not a warm-up. Absent from an older capture
    *  or cached response, which means no, as below. */
   hasWorkSets?: boolean
