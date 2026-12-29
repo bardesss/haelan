@@ -38,6 +38,12 @@ describe('the landing page', () => {
     expect(html).toMatch(/AGPL/)
   })
 
+  it('names connected apps as a way in, and links to how they connect', () => {
+    const lede = /<p class="lede">([\s\S]*?)<\/p>/.exec(html)![1]
+    expect(lede).toContain('href="https://github.com/bardesss/haelan/blob/master/docs/connect.md"')
+    expect(/<meta name="description" content="([^"]+)"/.exec(html)![1]).toMatch(/the apps you train with/)
+  })
+
   it('leads with the demo, which is the one thing a visitor can do from here', () => {
     // Relative, so the link survives the site moving under a domain. The page shipped once with
     // its primary button pointing at the README's local instructions instead, left over from
