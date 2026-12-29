@@ -126,7 +126,7 @@ private const val VALUE_UNDER_FROM = 1.3f
 /**
  * A row of more than one line of [words], with its [value] at the end, or under the words at large
  * letters, which leave no room for both beside each other. [modifier] has its height, its room and
- * what a press does. Belongs in [FigureRows].
+ * what a press does. Belongs in [FigureRows], or in a [PartCard] with a heading.
  */
 @Composable
 fun ValueRow(

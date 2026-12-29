@@ -28,4 +28,11 @@
     <string name="workout_highest_short">Highest</string>
     <string name="workout_route_streets">The route drawn on a map of the streets</string>
     <string name="workout_nothing">This activity is not in your data.</string>
+    <string name="workout_exercises">Exercises</string>
+    <string name="workout_sets_one">{{count}} set</string>
+    <string name="workout_sets_other">{{count}} sets</string>
+    <string name="workout_reps_one">{{count}} rep</string>
+    <string name="workout_reps_other">{{count}} reps</string>
+    <string name="workout_best_set">best {{value}}</string>
+    <string name="workout_exercises_more">and {{count}} more</string>
 </resources>

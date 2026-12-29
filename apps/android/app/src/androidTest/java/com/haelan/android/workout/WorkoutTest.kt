@@ -369,6 +369,58 @@ class WorkoutTest : ReadTexts() {
         assertTrue("the page is ${wholeHeight()} dp tall", wholeHeight() <= 892 * 1.3f)
     }
 
+    /** Each exercise is one stop of a screen reader, which hears its reps in words. */
+    @Test
+    fun aStrengthWorkoutHasItsExercises() {
+        page("strength")
+        await("the title") { find("Strength training") }
+        for (text in listOf("Exercises", "openGym", "and 2 more")) await(text) { find(text) ?: searchOn() }
+        for (spoken in listOf("Kettlebell swing, 3\u00a0sets, best 24\u00a0kg, 15\u00a0reps", "Plank, 2\u00a0sets, best 60\u00a0s", "Goblet squat, 0\u00a0sets")) {
+            await(spoken) { drawn(spoken) ?: searchOn() }
+        }
+        assertNull("said twice", find("Kettlebell swing"))
+        await("all figures") { button("All figures") ?: searchOn() }
+    }
+
+    @Test
+    fun withoutSetsNothingIsSaidOfExercises() {
+        val before = JSONObject(answer("strength")).apply { remove("exercises") }.toString()
+        for ((name, body) in listOf("strength" to before, "first" to answer("first"))) {
+            page(name) { body }
+            await("the end") { button("All figures") ?: searchOn() }
+            assertNull(find("Exercises"))
+            instrumentation.runOnMainSync { activity?.finish() }
+        }
+    }
+
+    /** The page as the server sends it, and with a name as long as an app may send one. */
+    @Test
+    fun theExercisesAreReadableAtEverySizeInBothLanguages() {
+        val longest = JSONObject(answer("strength")).apply {
+            getJSONObject("exercises").getJSONArray("first").getJSONObject(0).put("name", "Kettlebell clean and press ".repeat(8).take(200).trim())
+        }.toString()
+        val wrong = mutableListOf<String>()
+        for (language in listOf("en", "nl")) for (letters in listOf(1f, 2f)) {
+            phoneSettings(language, letters)
+            for (theme in listOf("light", "dark")) {
+                dark(theme == "dark")
+                for ((name, body) in listOf("strength" to answer("strength"), "long-name" to longest)) {
+                    page("strength", language, letters) { body }
+                    await("the figures") { find("48:00") }
+                    val picture = "exercises-$name-$theme-$language-${letters.toInt()}"
+                    wrong += faultsOnScreen().map { "$picture: $it" }
+                    if (name == "strength" && letters == 1f && wholeHeight() > 892 * 1.3f) wrong += "$picture is ${wholeHeight()} dp tall"
+                    picture(picture)
+                    var part = 2
+                    while (scrollOn()) picture("$picture-${part++}")
+                    instrumentation.runOnMainSync { activity?.finish() }
+                    instrumentation.waitForIdleSync()
+                }
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
     @Test
     fun everyPageIsReadableAtEverySizeInBothLanguages() {
         val wrong = mutableListOf<String>()

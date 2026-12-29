@@ -7,6 +7,7 @@ import {
   roundWorkoutFigure, sendHashed,
 } from './shared.ts'
 import { workoutDrawing } from './workoutDrawing.ts'
+import { workoutExercises } from './workoutExercises.ts'
 
 interface PersonParams { personId: string }
 interface NightParams extends PersonParams { localDate: string }
@@ -263,6 +264,9 @@ export function registerDetailRoutes(app: FastifyInstance): void {
       return reply.code(statusFor('not_found')).send(errorBody('not_found', 'no_such_session', `no session '${sessionId}'`))
     }
     const log = readDayLog(app.haelan.instance, person, page.localDate, today)
-    return sendHashed(reply, request, { ...roundWorkoutPage(page), log, drawing: workoutDrawing(personQuery, page, nowMs) })
+    return sendHashed(reply, request, {
+      ...roundWorkoutPage(page), log, drawing: workoutDrawing(personQuery, page, nowMs),
+      exercises: workoutExercises(personQuery, page.sessionId, nameOf),
+    })
   })
 }

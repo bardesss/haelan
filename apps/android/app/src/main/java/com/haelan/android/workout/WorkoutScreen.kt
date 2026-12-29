@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +19,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +44,7 @@ import com.haelan.android.ui.PartCard
 import com.haelan.android.ui.RangeBar
 import com.haelan.android.ui.RangeValues
 import com.haelan.android.ui.Tile
+import com.haelan.android.ui.ValueRow
 import com.haelan.android.ui.ZoneBar
 import com.haelan.android.ui.ZonePart
 import com.haelan.android.ui.format.FigureText
@@ -98,6 +102,7 @@ private fun WorkoutFigures(page: WorkoutPage, words: WorkoutPageWords, streets: 
     val lead = words.lead(page)
     if (lead.isNotEmpty()) LeadFigures(lead)
     if (page.heartRate != null || page.zones.isNotEmpty()) HeartRateCard(page, words)
+    page.exercises?.let { ExercisesCard(it, words) }
     AllFigures(onAll)
 }
 
@@ -156,8 +161,30 @@ private fun HeartRateCard(page: WorkoutPage, words: WorkoutPageWords) {
     }
 }
 
+/** What another app logged of this workout, an exercise to a row. Every single set is on the website. */
+@Composable
+private fun ExercisesCard(exercises: Exercises, words: WorkoutPageWords) {
+    val gap = dimensionResource(R.dimen.space_3)
+    val type = MaterialTheme.typography
+    val muted = colorResource(R.color.text_muted)
+    PartCard {
+        FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.workout_exercises), style = type.bodyMedium, color = muted)
+            Text(exercises.source, style = type.bodyMedium, color = colorResource(R.color.text_primary))
+        }
+        HorizontalDivider(Modifier.padding(top = gap), color = colorResource(R.color.border_subtle))
+        words.exercises(exercises).forEach { line ->
+            ValueRow(line.sets, Modifier.padding(top = gap).clearAndSetSemantics { contentDescription = line.spoken }) {
+                Text(line.name, style = type.bodyLarge, color = colorResource(R.color.text_primary))
+                line.best?.let { Text(it, style = type.bodyMedium, color = muted) }
+            }
+        }
+        words.moreExercises(exercises)?.let { Text(it, Modifier.padding(top = gap), style = type.bodyMedium, color = muted) }
+    }
+}
+
 /** What only this page says. A map for the reason GLANCE_STRING_IDS is one. */
-private val WORKOUT_STRING_IDS: Map<String, Int> = mapOf(
+internal val WORKOUT_STRING_IDS: Map<String, Int> = mapOf(
     "workout_pace" to R.string.workout_pace,
     "workout_speed" to R.string.workout_speed,
     "workout_swim_pace" to R.string.workout_swim_pace,
@@ -180,6 +207,12 @@ private val WORKOUT_STRING_IDS: Map<String, Int> = mapOf(
     "workout_pending" to R.string.workout_pending,
     "workout_filled" to R.string.workout_filled,
     "workout_filled_rate" to R.string.workout_filled_rate,
+    "workout_sets_one" to R.string.workout_sets_one,
+    "workout_sets_other" to R.string.workout_sets_other,
+    "workout_reps_one" to R.string.workout_reps_one,
+    "workout_reps_other" to R.string.workout_reps_other,
+    "workout_best_set" to R.string.workout_best_set,
+    "workout_exercises_more" to R.string.workout_exercises_more,
 ) + GLANCE_STRING_IDS + CHART_STRING_IDS
 
 @Composable
