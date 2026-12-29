@@ -2,7 +2,7 @@ import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import type { FastifyInstance } from 'fastify'
 import {
-  AccountStore, CredentialStore, McpCallLog, McpTokenStore, PeopleStore, RawArchive, SessionStore,
+  AccountStore, ConnectorTokenStore, CredentialStore, McpCallLog, McpTokenStore, PeopleStore, RawArchive, SessionStore,
   SettingsStore, SourceRegistry, SyncStateStore,
 } from '@haelan/core'
 import type {
@@ -18,6 +18,7 @@ import { registerSettings } from './routes/settings.ts'
 import { registerMaintenance } from './routes/maintenance.ts'
 import { registerMemberRoutes } from './routes/members.ts'
 import { registerProfile } from './routes/profile.ts'
+import { registerConnectorTokenRoutes } from './routes/connectorTokens.ts'
 import { registerMcpTokenRoutes } from './routes/mcpTokens.ts'
 import { registerInviteRoutes } from './routes/invite.ts'
 import { registerV1 } from './routes/v1/index.ts'
@@ -131,6 +132,7 @@ export interface Stores {
   excludedDataTypes: ExcludedDataTypeStore
   mcpTokens: McpTokenStore
   mcpCalls: McpCallLog
+  connectorTokens: ConnectorTokenStore
   rebuildState: RebuildStateStore
 }
 
@@ -169,6 +171,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     excludedDataTypes: deps.instance.excludedDataTypes,
     mcpTokens: new McpTokenStore(deps.instance.db),
     mcpCalls: new McpCallLog(deps.instance.db),
+    connectorTokens: new ConnectorTokenStore(deps.instance.db),
     rebuildState: deps.instance.rebuildState,
   }
   // The runner takes the context and the context holds the runner, so it is assigned rather
@@ -200,6 +203,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   registerMaintenance(app)
   registerProfile(app)
   registerMcpTokenRoutes(app)
+  registerConnectorTokenRoutes(app)
   registerInviteRoutes(app)
   registerSetupGate(app)
   // Registered through app.register, not called directly like the routes above: the /api/v1

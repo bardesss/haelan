@@ -1,0 +1,183 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { eq } from 'drizzle-orm'
+import {
+  ConfigError, ConnectorTokenStore, CONNECTOR_TOKEN_PREFIX, McpTokenStore, SourceRegistry,
+  connectorDataSource, connectorExternalId, connectorTokenUsable, createTestDatabase, schema, seedPerson,
+} from '../src/index.ts'
+import type { TestDatabase } from '../src/index.ts'
+
+const NOW = 1_770_000_000_000
+const DAY = 86_400_000
+
+let test: TestDatabase
+let tokens: ConnectorTokenStore
+
+const addAccount = (personId: string) => {
+  seedPerson(test.db, personId)
+  test.db.insert(schema.accounts).values({
+    id: `acct-${personId}`, personId, username: personId,
+    passwordHash: 'x', isAdmin: false, failedAttempts: 0, lockedUntilMs: null,
+    createdAtMs: NOW, disabledAtMs: null,
+  }).run()
+}
+
+beforeEach(() => {
+  test = createTestDatabase()
+  addAccount('alice')
+  addAccount('bob')
+  tokens = new ConnectorTokenStore(test.db)
+})
+afterEach(() => test.cleanup())
+
+type Input = Parameters<ConnectorTokenStore['create']>[0]
+const mint = (over: Partial<Input> = {}) => tokens.create({
+  id: 't1', accountId: 'acct-alice', label: 'the home server', sourceName: 'openGym', days: 90, nowMs: NOW, ...over,
+})
+
+const refusal = (act: () => unknown): unknown => {
+  try {
+    act()
+  } catch (error) {
+    expect(error).toBeInstanceOf(ConfigError)
+    return (error as ConfigError).code
+  }
+  throw new Error('nothing was refused')
+}
+
+describe('ConnectorTokenStore', () => {
+  it('returns the secret once and stores only its digest', () => {
+    const { secret, token } = mint()
+    expect(secret.startsWith(CONNECTOR_TOKEN_PREFIX)).toBe(true)
+    expect(token).toEqual({
+      id: 't1', accountId: 'acct-alice', label: 'the home server', sourceName: 'openGym', scopes: ['workouts:write'],
+      createdAtMs: NOW, expiresAtMs: NOW + 90 * DAY, lastUsedAtMs: null, revokedAtMs: null, revokedReason: null,
+    })
+
+    const row = test.db.select().from(schema.connectorTokens).where(eq(schema.connectorTokens.id, 't1')).get()!
+    expect(JSON.stringify(row)).not.toContain(secret)
+    expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/)
+    // Neither the hash nor the secret is part of what a list answers.
+    expect(tokens.listForAccount('acct-alice')).toEqual([token])
+  })
+
+  it('stores the scopes as JSON text', () => {
+    mint()
+    expect(test.db.$client.prepare('select scopes from connector_tokens').get()).toEqual({ scopes: '["workouts:write"]' })
+  })
+
+  it('matches a presented secret and refuses one that was never issued', () => {
+    const { secret, token } = mint()
+    expect(tokens.match(secret)).toEqual(token)
+    expect(tokens.match(`${CONNECTOR_TOKEN_PREFIX}not-a-real-token`)).toBeNull()
+  })
+
+  it('shares no secret with the MCP tokens', () => {
+    const mcp = new McpTokenStore(test.db)
+    const { secret } = mint()
+    const { secret: mcpSecret } = mcp.create({ id: 'm1', accountId: 'acct-alice', label: 'laptop', days: 90, nowMs: NOW })
+    expect(mcp.match(secret)).toBeNull()
+    expect(tokens.match(mcpSecret)).toBeNull()
+  })
+
+  it('refuses a token with no label', () => {
+    expect(refusal(() => mint({ label: '   ' }))).toBe('token_label_required')
+  })
+
+  it('refuses a life that is not one of the three offered', () => {
+    expect(() => mint({ days: 7 })).toThrow(ConfigError)
+  })
+
+  it.each([
+    ['empty', ''], ['only spaces', '   '], ['41 characters', 'a'.repeat(41)], ['a colon', 'a:b'],
+    ['a line break', 'a\nb'], ['a slash', 'a/b'],
+  ])('refuses a source name that is %s', (_what, sourceName) => {
+    expect(refusal(() => mint({ sourceName }))).toBe('source_name_invalid')
+    expect(tokens.listForAccount('acct-alice')).toEqual([])
+  })
+
+  it.each([
+    ['a'.repeat(40), 'a'.repeat(40)],
+    // Trimmed before it is measured.
+    [`  ${'a'.repeat(40)} `, 'a'.repeat(40)],
+    ['My gym_app-2.0', 'My gym_app-2.0'],
+    ['Krachthonk Zoë', 'Krachthonk Zoë'],
+  ])('accepts the source name "%s", as storing a workout does', (sourceName, stored) => {
+    const { token } = mint({ sourceName })
+    expect(token.sourceName).toBe(stored)
+    expect(connectorExternalId(token.sourceName, 'w1')).toBe(`connector:${stored.toLowerCase()}:w1`)
+  })
+
+  it('calls an expired token unusable without deleting it', () => {
+    const { token } = mint({ days: 30 })
+    expect(connectorTokenUsable(token, NOW + 30 * DAY - 1)).toBe(true)
+    expect(connectorTokenUsable(token, NOW + 30 * DAY)).toBe(false)
+  })
+
+  it('revokes as a stamp, scoped to the owning account, and only once', () => {
+    mint()
+    expect(tokens.revoke({ id: 't1', accountId: 'acct-bob', nowMs: NOW + 1 })).toBe(false)
+    expect(tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 1 })).toBe(true)
+    expect(tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 999 })).toBe(false)
+
+    const [row] = tokens.listForAccount('acct-alice')
+    expect(row).toMatchObject({ revokedAtMs: NOW + 1, revokedReason: 'manual' })
+    expect(connectorTokenUsable(row!, NOW + 2)).toBe(false)
+  })
+
+  it('revokes every live token of one account, and leaves an earlier reason standing', () => {
+    mint({ id: 't1' })
+    mint({ id: 't2' })
+    mint({ id: 't3', accountId: 'acct-bob' })
+    tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 1 })
+    expect(tokens.revokeAllForAccount('acct-alice', NOW + 2, 'password_reset')).toBe(1)
+
+    const byId = (id: string) => tokens.listForAccount('acct-alice').find((t) => t.id === id)
+    expect(byId('t1')).toMatchObject({ revokedAtMs: NOW + 1, revokedReason: 'manual' })
+    expect(byId('t2')).toMatchObject({ revokedAtMs: NOW + 2, revokedReason: 'password_reset' })
+    expect(tokens.listForAccount('acct-bob')).toMatchObject([{ id: 't3', revokedAtMs: null, revokedReason: null }])
+  })
+
+  it('moves lastUsedAtMs on touch and leaves expiry alone', () => {
+    const { token } = mint()
+    tokens.touch('t1', NOW + 5)
+    expect(tokens.listForAccount('acct-alice')).toEqual([{ ...token, lastUsedAtMs: NOW + 5 }])
+  })
+})
+
+// The spelling is part of the archived body, so another one would store every workout again.
+describe('the spelling of a source name', () => {
+  const storeSource = (personId: string, sourceName: string) =>
+    new SourceRegistry(test.db).resolve(personId, connectorDataSource(sourceName), NOW)
+
+  it('is taken from the source the person already has, not from the name they gave it', () => {
+    const sourceId = storeSource('alice', 'OpenGym')
+    test.db.insert(schema.sourceAliases).values({ sourceId, personId: 'alice', alias: 'Kettlebells', updatedAtMs: NOW }).run()
+    // An earlier token in yet another spelling, so the source is seen to win from it.
+    test.db.insert(schema.connectorTokens).values({
+      id: 't0', accountId: 'acct-alice', label: 'old', sourceName: 'OPENGYM', scopes: ['workouts:write'],
+      tokenHash: 'h', createdAtMs: NOW - 1, expiresAtMs: NOW + DAY,
+    }).run()
+
+    expect(mint({ sourceName: ' opengym ' }).token.sourceName).toBe('OpenGym')
+    expect(tokens.listForAccount('acct-alice').map((t) => t.sourceName)).toEqual(['OPENGYM', 'OpenGym'])
+  })
+
+  it('is taken from an earlier token when nothing was sent yet, a revoked one too', () => {
+    mint({ id: 't1', sourceName: 'OpenGym' })
+    tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 1 })
+    expect(mint({ id: 't2', sourceName: 'OPENGYM' }).token.sourceName).toBe('OpenGym')
+    expect(tokens.listForAccount('acct-alice').map((t) => t.sourceName)).toEqual(['OpenGym', 'OpenGym'])
+  })
+
+  it('is never taken from another person', () => {
+    storeSource('bob', 'OpenGym')
+    mint({ id: 't1', accountId: 'acct-bob', sourceName: 'OpenGym' })
+    expect(mint({ id: 't2', sourceName: 'opengym' }).token.sourceName).toBe('opengym')
+  })
+
+  it('is kept as typed for another app', () => {
+    storeSource('alice', 'OpenGym')
+    mint({ id: 't1', sourceName: 'OpenGym' })
+    expect(mint({ id: 't2', sourceName: 'opengym 2' }).token.sourceName).toBe('opengym 2')
+  })
+})

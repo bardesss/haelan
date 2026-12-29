@@ -33,6 +33,7 @@
     "birthdayInFuture": "A birthday cannot be in the future.",
     "sourceNameTaken": "Another source already has that name. Pick another one.",
     "tokenLabelRequired": "Fill in what the token is for.",
+    "sourceNameInvalid": "Use 1 to 40 letters, digits, spaces, dots, dashes or underscores for the app's name.",
     "backupsToKeep": "Keep 0 to 365 backups.",
     "backupInterval": "Pick 1 to 8760 hours between backups.",
     "addressUnusable": "haelan cannot use that as an address.",

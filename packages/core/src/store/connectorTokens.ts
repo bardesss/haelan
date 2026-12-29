@@ -1,0 +1,113 @@
+import { and, asc, eq, isNull } from 'drizzle-orm'
+import { CONNECTOR_SOURCE_PREFIX, connectorSourceKey } from '../api/connectorWorkout.ts'
+import type { DbOrTx } from '../db/open.ts'
+import { CONNECTOR_SCOPES, accounts, connectorTokens, sources } from '../db/schema/index.ts'
+import type { ConnectorScope, McpTokenRevokeReason } from '../db/schema/index.ts'
+import { ConfigError } from '../errors.ts'
+import { mcpTokenUsable, mintToken, tokenDigest } from './mcpTokens.ts'
+import type { McpToken } from './mcpTokens.ts'
+
+/** Every connector token starts with this, so it can be told from an MCP token by eye. */
+export const CONNECTOR_TOKEN_PREFIX = 'hcon_'
+
+/** What an MCP token has, and which app it is for and what that app may do. */
+export interface ConnectorToken extends McpToken {
+  sourceName: string
+  scopes: readonly ConnectorScope[]
+}
+
+/** The same rule as an MCP token: not revoked and not expired. */
+export function connectorTokenUsable(token: ConnectorToken, nowMs: number): boolean {
+  return mcpTokenUsable(token, nowMs)
+}
+
+/** No colon among them: connectorExternalId (api/connectorWorkout.ts) refuses one. */
+const SOURCE_NAME = /^[\p{L}\p{Nd} ._-]{1,40}$/u
+
+/**
+ * The tokens of connected apps, kept as McpTokenStore keeps its own: see there for why a row is
+ * stamped rather than deleted, and why each answer is scoped to an account.
+ */
+export class ConnectorTokenStore {
+  readonly #db: DbOrTx
+
+  constructor(db: DbOrTx) { this.#db = db }
+
+  /** The secret is returned here and never again. The token has the source name as it was stored. */
+  create(input: {
+    id: string, accountId: string, label: string, sourceName: string, days: number, nowMs: number
+  }): { token: ConnectorToken, secret: string } {
+    const { token: common, secret, tokenHash } = mintToken(CONNECTOR_TOKEN_PREFIX, input)
+    const typed = input.sourceName.trim()
+    if (!SOURCE_NAME.test(typed)) {
+      throw new ConfigError(
+        'a source name has 1 to 40 letters, digits, spaces, dots, dashes or underscores',
+        { code: 'source_name_invalid' },
+      )
+    }
+    const token: ConnectorToken = {
+      ...common,
+      sourceName: this.#knownSpelling(input.accountId, typed) ?? typed,
+      scopes: CONNECTOR_SCOPES,
+    }
+    this.#db.insert(connectorTokens).values({ ...token, tokenHash }).run()
+    return { token, secret }
+  }
+
+  listForAccount(accountId: string): ConnectorToken[] {
+    return this.#db.select().from(connectorTokens)
+      .where(eq(connectorTokens.accountId, accountId))
+      .orderBy(asc(connectorTokens.createdAtMs)).all().map(toToken)
+  }
+
+  /** The row a presented secret hashes to, usable or not: that is for the caller to ask. */
+  match(secret: string): ConnectorToken | null {
+    const row = this.#db.select().from(connectorTokens)
+      .where(eq(connectorTokens.tokenHash, tokenDigest(secret))).get()
+    return row ? toToken(row) : null
+  }
+
+  /** Records that the token was accepted. Its expiry does not move. */
+  touch(id: string, nowMs: number): void {
+    this.#db.update(connectorTokens).set({ lastUsedAtMs: nowMs }).where(eq(connectorTokens.id, id)).run()
+  }
+
+  /** False for a token that is already revoked, belongs to another account or does not exist. */
+  revoke(input: { id: string, accountId: string, nowMs: number }): boolean {
+    return this.#db.update(connectorTokens).set({ revokedAtMs: input.nowMs, revokedReason: 'manual' })
+      .where(and(
+        eq(connectorTokens.id, input.id),
+        eq(connectorTokens.accountId, input.accountId),
+        isNull(connectorTokens.revokedAtMs),
+      ))
+      .run().changes > 0
+  }
+
+  /** Ends every live token of this account, on each path that sets a new password. */
+  revokeAllForAccount(accountId: string, nowMs: number, reason: McpTokenRevokeReason): number {
+    return this.#db.update(connectorTokens).set({ revokedAtMs: nowMs, revokedReason: reason })
+      .where(and(eq(connectorTokens.accountId, accountId), isNull(connectorTokens.revokedAtMs)))
+      .run().changes
+  }
+
+  /**
+   * How this account already spells the name, whatever its capitals.
+   *
+   * Capitals do not make another source, but the spelling is part of the archived body, so a new one
+   * would store every workout again. The stored source comes first, by the name the app sent and not
+   * the one the person gave it. An earlier token is next, for an app that has sent nothing yet.
+   */
+  #knownSpelling(accountId: string, name: string): string | undefined {
+    const key = connectorSourceKey(name)
+    const source = this.#db.select({ name: sources.displayName }).from(sources)
+      .innerJoin(accounts, eq(accounts.personId, sources.personId))
+      .where(and(eq(accounts.id, accountId), eq(sources.externalId, `${CONNECTOR_SOURCE_PREFIX}${key}`)))
+      .get()
+    return source?.name
+      ?? this.listForAccount(accountId).find((token) => connectorSourceKey(token.sourceName) === key)?.sourceName
+  }
+}
+
+function toToken({ tokenHash: _, ...token }: typeof connectorTokens.$inferSelect): ConnectorToken {
+  return token
+}

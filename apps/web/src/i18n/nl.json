@@ -33,6 +33,7 @@
     "birthdayInFuture": "Een geboortedatum kan niet in de toekomst liggen.",
     "sourceNameTaken": "Een andere bron heet al zo. Kies een andere naam.",
     "tokenLabelRequired": "Vul in waar het token voor is.",
+    "sourceNameInvalid": "Gebruik voor de naam van de app 1 tot 40 letters, cijfers, spaties, punten, streepjes of lage streepjes.",
     "backupsToKeep": "Bewaar 0 tot en met 365 back-ups.",
     "backupInterval": "Kies 1 tot en met 8760 uur tussen twee back-ups.",
     "addressUnusable": "Dat kan haelan niet als adres gebruiken.",

@@ -22,7 +22,7 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import {
-  AccountStore, ConfigError, DATABASE_FILENAME, EventStore, HaelanError, McpTokenStore, PeopleStore,
+  AccountStore, ConfigError, ConnectorTokenStore, DATABASE_FILENAME, EventStore, HaelanError, McpTokenStore, PeopleStore,
   closeDatabase, localDateInZone, openDatabase, startOfLocalDay,
 } from '@haelan/core'
 import type { Database } from '@haelan/core'
@@ -155,7 +155,8 @@ export async function runAdmin(argv: readonly string[], deps: AdminDeps): Promis
   try {
     db = openDatabase(dataDir)
     return await execute(
-      parsed.command, new AccountStore(db), new McpTokenStore(db), new PeopleStore(db), new EventStore(db), deps,
+      parsed.command, new AccountStore(db), new McpTokenStore(db), new ConnectorTokenStore(db),
+      new PeopleStore(db), new EventStore(db), deps,
     )
   } catch (err) {
     if (isBusy(err)) {
@@ -177,8 +178,8 @@ export async function runAdmin(argv: readonly string[], deps: AdminDeps): Promis
 }
 
 async function execute(
-  command: Command, accounts: AccountStore, mcpTokens: McpTokenStore, people: PeopleStore, events: EventStore,
-  deps: AdminDeps,
+  command: Command, accounts: AccountStore, mcpTokens: McpTokenStore, connectorTokens: ConnectorTokenStore,
+  people: PeopleStore, events: EventStore, deps: AdminDeps,
 ): Promise<number> {
   if (command.name === 'list') {
     listAccounts(accounts, deps)
@@ -206,6 +207,8 @@ async function execute(
   // set by someone who does not trust whatever currently proves this account's identity, and an
   // agent credential minted under the old proof must not survive the person deciding that.
   mcpTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
+  // The token of a connected app is minted the same way, so it ends for the same reason.
+  connectorTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
   deps.out(`password set for ${command.username}, and any lockout cleared.`)
   return 0
 }

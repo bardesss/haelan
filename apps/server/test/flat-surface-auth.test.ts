@@ -210,6 +210,22 @@ const FLAT_ROUTES: readonly FlatRoute[] = [
   },
 
   {
+    route: 'GET /api/profile/connector-tokens',
+    auth: 'session',
+    why: 'it lists the caller\'s own tokens for connected apps; the account is the one the session resolves to',
+  },
+  {
+    route: 'POST /api/profile/connector-tokens',
+    auth: 'session',
+    why: 'the member\'s own act, as with an MCP token: there is no admin path to a token for somebody else',
+  },
+  {
+    route: 'DELETE /api/profile/connector-tokens/:id',
+    auth: 'session',
+    why: 'the store scopes the revocation to the caller\'s own account, so an id from elsewhere is a 404 rather than a revocation',
+  },
+
+  {
     route: 'POST /mcp',
     auth: 'mcp_token',
     why: 'the agent surface: its own credential, checked at onRequest, and invisible until this instance has minted one',

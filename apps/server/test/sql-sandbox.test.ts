@@ -144,7 +144,7 @@ describe('what the caller\'s SQL cannot reach', () => {
   })
 
   it('reaches no table that holds a credential', async () => {
-    for (const forbidden of ['accounts', 'credentials', 'mcp_tokens', 'auth_sessions']) {
+    for (const forbidden of ['accounts', 'credentials', 'mcp_tokens', 'connector_tokens', 'auth_sessions']) {
       await expect(run(`SELECT * FROM ${forbidden}`)).rejects.toThrow(/no such table/)
     }
   })

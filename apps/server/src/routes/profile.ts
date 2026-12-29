@@ -205,6 +205,8 @@ export function registerProfile(app: FastifyInstance): void {
       // choice (see the comment below); an agent credential surviving the same button press would
       // leave the thing the person is actually worried about untouched.
       stores().mcpTokens.revokeAllForAccount(accountId, app.haelan.now(), 'password_changed')
+      // The tokens of connected apps for the same reason.
+      stores().connectorTokens.revokeAllForAccount(accountId, app.haelan.now(), 'password_changed')
       // No 200 body worth sending, and nothing the client should re-read: the session survives
       // (auth_sessions keys on the account id, not on anything this touched) and every other
       // session this account holds survives too. Signing the others out would be a defensible

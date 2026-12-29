@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { AccountStore, EventStore, McpTokenStore, createTestDatabase, seedPerson } from '@haelan/core'
+import { AccountStore, ConnectorTokenStore, EventStore, McpTokenStore, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { HARVEST_KIND, parseHarvestLines, runAdmin } from '../src/admin.ts'
 import type { AdminDeps } from '../src/admin.ts'
@@ -118,6 +118,16 @@ describe('admin passwd', () => {
     expect(reloaded!.id).toBe('t1')
     expect(reloaded!.revokedAtMs).not.toBeNull()
     expect(reloaded!.revokedReason).toBe('password_reset')
+  })
+
+  it('revokes every connector token this account holds, for the same reason', async () => {
+    const connectorTokens = new ConnectorTokenStore(fixture.db)
+    connectorTokens.create({
+      id: 'c1', accountId: 'a1', label: 'the home server', sourceName: 'openGym', days: 90, nowMs: CREATED_MS,
+    })
+    expect(await runAdmin(['passwd', 'robin'], capture([NEW_PASSWORD, NEW_PASSWORD]).deps)).toBe(0)
+    expect(connectorTokens.listForAccount('a1'))
+      .toMatchObject([{ id: 'c1', revokedAtMs: NOW_MS, revokedReason: 'password_reset' }])
   })
 
   it('clears the lockout, so the account it just rescued is not locked when it is used', async () => {

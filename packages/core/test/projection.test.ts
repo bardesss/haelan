@@ -117,7 +117,7 @@ describe('the projection', () => {
     close()
     // Named one by one rather than as a count: these four are the reason the projection exists
     // at all, and a future table that joins them should fail this line by name.
-    for (const forbidden of ['accounts', 'credentials', 'mcp_tokens', 'auth_sessions']) {
+    for (const forbidden of ['accounts', 'credentials', 'mcp_tokens', 'connector_tokens', 'auth_sessions']) {
       expect(names).not.toContain(forbidden)
     }
   })
