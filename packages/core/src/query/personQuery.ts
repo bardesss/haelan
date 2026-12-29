@@ -48,6 +48,8 @@ import { readRouteSummaries, readWorkoutCardioLoad, readWorkoutSplits, readWorko
 import type { CardioLoad, ZoneBounds } from '../api/cardioLoad.ts'
 import type { FilledSplit } from '../api/splitHeartRate.ts'
 import type { RoutePoint, RouteSummary } from './workoutDerived.ts'
+import { countWithSets, readExerciseHistory, readStrengthSessions } from './strength.ts'
+import type { ExerciseHistory, StrengthSessions, WorkoutSets } from './strength.ts'
 import { bodyReadingsOf } from './bodyReadings.ts'
 import { smoothsByDays, trendByDays, trendOf } from './trend.ts'
 import type { TrendPoint } from './trend.ts'
@@ -1223,6 +1225,50 @@ export class PersonQuery {
   }
 
   /**
+   * The sets a connected app logged for a workout, whichever of its copies the id names. Null for an
+   * id naming nothing, as `cardioLoad` answers, and for a workout without sets.
+   */
+  workoutSets(input: { sessionId: string }): WorkoutSets | null {
+    const session = this.sessionById(input)
+    if (session === null) return null
+    return readStrengthSessions(this.#db, [session]).sessions[0]?.sets ?? null
+  }
+
+  /**
+   * The workouts with sets of a period, oldest first and the excluded ones marked, as `sessions` lists
+   * them. `last` keeps the newest, and `total` counts them all.
+   */
+  strengthSessions(input: { from: string, to: string, last?: number }): StrengthSessions {
+    requireOptionalPositiveInteger('last', input.last)
+    return readStrengthSessions(this.#db, this.sessions({ kind: 'exercise', from: input.from, to: input.to }), input.last)
+  }
+
+  /**
+   * One exercise over time, oldest first, without the excluded workouts. Named by part of its name, or
+   * by an `exerciseId` of an earlier answer. A name that fits several gives those as `matches` and no
+   * history, since two exercises in one history would compare weights that do not compare.
+   *
+   * Names and matches come from the workouts of the period alone.
+   */
+  exerciseHistory(input: { exercise?: string, exerciseId?: string, from: string, to: string, last?: number }): ExerciseHistory {
+    const { exercise, exerciseId, from, to } = input
+    if ((exercise === undefined) === (exerciseId === undefined)) {
+      throw new ConfigError('give either exercise, a part of its name, or exerciseId')
+    }
+    if ((exercise ?? exerciseId)!.trim() === '') {
+      throw new ConfigError(`${exercise === undefined ? 'exerciseId' : 'exercise'} must not be empty`)
+    }
+    requireOptionalPositiveInteger('last', input.last)
+    const which = exercise === undefined ? { exerciseId: exerciseId! } : { exercise }
+    return readExerciseHistory(this.#db, this.sessions({ kind: 'exercise', from, to }), which, input.last)
+  }
+
+  /** How many workouts of a period count and have sets. */
+  strengthCount(input: { from: string, to: string }): number {
+    return countWithSets(this.#db, this.sessions({ kind: 'exercise', from: input.from, to: input.to }))
+  }
+
+  /**
    * A smoothed line over the daily series. Days with no row are absent from the input to
    * `trendOf` rather than zero, the same treatment `series` already gives a day with no data.
    *
@@ -1374,6 +1420,7 @@ export class PersonQuery {
         id: row.id,
         name: names.get(row.id)!,
         kind: row.kind,
+        connectedApp: row.connector,
         // null for a source with no daily rows as well as for a call that asked for none: an
         // agent is told "not known" rather than handed a guess either way.
         lastReportedDate: activity.get(row.id)?.lastReportedDate ?? null,
@@ -1476,6 +1523,8 @@ export interface DescribedPerson {
     id: string
     name: string
     kind: 'device' | 'app' | 'manual'
+    /** Whether it sends its data through the API for connected apps, rather than Google or the phone. */
+    connectedApp: boolean
     /**
      * Both null unless `describe` was given a `today` to judge against. An agent reading a thin
      * series has no other way to learn that the device behind it stopped reporting, but the

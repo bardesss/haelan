@@ -46,6 +46,10 @@ beforeEach(() => {
       id: `${p}-segment-sentinel`, sessionId: `${p}-run`, stage: 'light',
       startMs: NINE_AM, endMs: NINE_AM + 1_800_000,
     }).run()
+    test.db.insert(schema.sessionSets).values({
+      sessionId: `${p}-run`, ordinal: 0, exerciseOrdinal: 0, exerciseName: `${p}-exercise-sentinel`, setNumber: 1,
+      kg: p === 'alice' ? 24 : 32, reps: 15,
+    }).run()
     test.db.insert(schema.observations).values({
       id: `${p}-obs-sentinel`, personId: p, sourceId: `${p}-watch`, kind: 'mood',
       startedAtMs: NINE_AM, startedAtOffsetMinutes: 0, localDate: '2026-08-01',
@@ -102,7 +106,7 @@ describe('the projection', () => {
     }
   })
 
-  it('holds exactly the seven declared tables and nothing else', () => {
+  it('holds exactly the eight declared tables and nothing else', () => {
     const { db, close } = openProjection('alice')
     const names = db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
       .all().map((r) => (r as { name: string }).name)
@@ -141,6 +145,7 @@ describe('the projection', () => {
       daily,
       sessions: db.prepare('SELECT * FROM sessions').all(),
       sessionSegments: db.prepare('SELECT * FROM session_segments').all(),
+      sessionSets: db.prepare('SELECT * FROM session_sets').all(),
       notes: db.prepare('SELECT * FROM notes').all(),
       events: db.prepare('SELECT * FROM events').all(),
       observations: db.prepare('SELECT * FROM observations').all(),
@@ -155,13 +160,14 @@ describe('the projection', () => {
     expect(dump).toContain('alice-note-sentinel')
     expect(dump).toContain('alice-segment-sentinel')
     expect(dump).toContain('alice-observation-sentinel')
+    expect(dump).toContain('alice-exercise-sentinel')
     // The join that resolves observations.source_name is the one Finding 1 scoped: this is the
     // assertion that would fail if `AND src.person_id = ?` were ever dropped from it, rather than
     // only the SQL saying so.
     expect(dump).toContain("alice's watch")
     for (const fingerprint of [
       'bart', 'bart-note-sentinel', 'bart-event-sentinel',
-      'bart-segment-sentinel', 'bart-observation-sentinel', "bart's watch",
+      'bart-segment-sentinel', 'bart-observation-sentinel', 'bart-exercise-sentinel', "bart's watch",
     ]) {
       expect(dump).not.toContain(fingerprint)
     }
@@ -248,6 +254,19 @@ describe('the projection', () => {
     expect(cols).not.toContain('source_id')
     expect(cols).not.toContain('raw_payload_id')
     expect(row.source_name).toBe("alice's watch")
+  })
+
+  it('holds the sets of this person, with every column of the table', () => {
+    const { db, close } = openProjection('alice')
+    const rows = db.prepare('SELECT * FROM session_sets').all()
+    const columns = (from: Database.Database) => from.prepare("SELECT name FROM pragma_table_info('session_sets')").pluck().all()
+    const copied = columns(db)
+    close()
+    expect(rows).toEqual([{
+      session_id: 'alice-run', ordinal: 0, exercise_ordinal: 0, exercise_name: 'alice-exercise-sentinel', exercise_external_id: null,
+      muscles: null, exercise_note: null, set_number: 1, side: null, kind: null, kg: 24, reps: 15, seconds: null, rpe: null, rir: null,
+    }])
+    expect(copied).toEqual(columns(test.db.$client))
   })
 
   it('copies a food entry for MCP without its name', () => {

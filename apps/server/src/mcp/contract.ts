@@ -171,7 +171,7 @@ export const PRAGMA_REFUSAL =
 /**
  * Whether the raw text mentions `pragma` at all, in any case, with no comment stripping. Deliberately
  * blunt: a PRAGMA behind a comment, or a `pragma_*` table function, is as much a leak as the
- * statement, and no real query over the projection's seven tables needs the word.
+ * statement, and no real query over the projection's eight tables needs the word.
  */
 export function referencesPragma(sql: string): boolean {
   return /pragma/i.test(sql)

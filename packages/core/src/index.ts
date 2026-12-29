@@ -266,6 +266,9 @@ export type { Thinned } from './query/downsample.ts'
 export type { IntradayPoint, IntradayResult } from './query/intraday.ts'
 export type { Night, NightSegment } from './query/sleepNights.ts'
 export type { WorkoutSession } from './query/sessions.ts'
+export type {
+  ExerciseHistory, ExerciseMatch, StrengthExercise, StrengthSessions, StrengthSet, StrengthTotals, WorkoutSets,
+} from './query/strength.ts'
 export type { TrendPoint } from './query/trend.ts'
 export { daysBehindTrend } from './query/trend.ts'
 
