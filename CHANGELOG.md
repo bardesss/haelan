@@ -9,6 +9,15 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.36.0](https://github.com/bardesss/haelan/compare/v2.35.0...v2.36.0) (2026-12-29)
+
+
+### Features
+
+* connect your own app and let the coach read its sets ([#864](https://github.com/bardesss/haelan/issues/864)) ([70a92f5](https://github.com/bardesss/haelan/commit/70a92f5769bd702cac2a78217013dcf74448c0b7))
+* **core:** store workouts with sets from a connected app ([#860](https://github.com/bardesss/haelan/issues/860)) ([4c25ce6](https://github.com/bardesss/haelan/commit/4c25ce6213acc1b1b2403f3a7c0982e4d50604a7))
+* count a workout with logged sets as strength training in body age ([#866](https://github.com/bardesss/haelan/issues/866)) ([0bdf772](https://github.com/bardesss/haelan/commit/0bdf7724f163bf1f6059f47e0a8246b19ed2ff4b))
+
 ## [2.35.0](https://github.com/bardesss/haelan/compare/v2.34.0...v2.35.0) (2026-12-27)
 
 
