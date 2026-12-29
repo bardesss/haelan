@@ -112,7 +112,7 @@ describe('merging a workout with another', () => {
     candidates = []
     await mount()
     await press(MERGE)
-    expect(container.textContent).toContain('There is no other workout from the day before to the day after.')
+    expect(container.textContent).toContain('There is no workout to merge with from the day before to the day after.')
     act(() => { root.unmount() })
     root = createRoot(container)
     candidates = null

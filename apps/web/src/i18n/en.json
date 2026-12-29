@@ -1257,7 +1257,7 @@
             "choose": "Choose the workout that is the same one. You can undo it.",
             "when": "{{date}}, {{from}} to {{to}}",
             "loading": "Looking for workouts nearby…",
-            "none": "There is no other workout from the day before to the day after.",
+            "none": "There is no workout to merge with from the day before to the day after.",
             "notLoaded": "The other workouts did not load. Try again.",
             "failed": "That did not save. Try again."
           },

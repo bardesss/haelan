@@ -1257,7 +1257,7 @@
             "choose": "Kies de training die dezelfde is. Je kunt dit ongedaan maken.",
             "when": "{{date}}, {{from}} tot {{to}}",
             "loading": "Trainingen in de buurt zoeken…",
-            "none": "Er is geen andere training van de dag ervoor tot de dag erna.",
+            "none": "Er is geen training om mee samen te voegen van de dag ervoor tot de dag erna.",
             "notLoaded": "De andere trainingen zijn niet geladen. Probeer het opnieuw.",
             "failed": "Dat is niet opgeslagen. Probeer het opnieuw."
           },
