@@ -85,15 +85,19 @@ describe('merging a workout with another', () => {
   it('offers the workouts near it in the order given, and merges with the one chosen', async () => {
     await mount()
     expect(button('Undo merge')).toBeUndefined()
-    expect(line()).not.toContain('merged')
+    expect(line()).toBe('Recorded by watch · exclude, merge or add a note')
     await press(MERGE)
     expect(choices()).toHaveLength(2)
     expect(choices()[0]).toMatch(/^Weightlifting.*18:30 to 19:15/)
+    let wasDisabled: boolean | null = null
+    button(MERGE)!.addEventListener('focus', (event) => { wasDisabled = (event.currentTarget as HTMLButtonElement).disabled })
     await press('Weightlifting')
     expect(writes).toEqual([{ method: 'POST', url: '/api/v1/p/p1/workout-merges', body: { sessionId: 'w1', withSessionId: 'w2' } }])
     expect(client.getQueryState(bodyAgeKey('p1'))?.isInvalidated).toBe(true)
     expect(choices()).toEqual([])
     expect(document.activeElement).toBe(button(MERGE))
+    // A browser gives a disabled button no focus, which happy-dom does.
+    expect(wasDisabled).toBe(false)
   })
 
   it('says a workout was merged by hand and undoes it', async () => {

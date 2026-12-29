@@ -25,7 +25,8 @@ export function WorkoutMerge({ sessionId, mergeId, canMerge }: {
   const merge = useMergeWorkouts()
   const undo = useUndoMerge()
   const isPending = merge.isPending || undo.isPending
-  // The pressed button goes with what it did, so the focus goes to the one that stays.
+  // The pressed button goes with what it did, so the focus goes to the one that stays. That one is
+  // never disabled: a disabled button takes no focus, and this runs before the next render.
   const choose = (withSessionId: string) => {
     undo.reset()
     merge.mutate({ sessionId, withSessionId }, { onSuccess: () => { setOpen(false); opener.current?.focus() } })
@@ -38,7 +39,7 @@ export function WorkoutMerge({ sessionId, mergeId, canMerge }: {
     <>
       {canMerge && (
         <button ref={opener} type="button" className="button" aria-expanded={open} aria-controls={open ? listId : undefined}
-          disabled={isPending} onClick={() => { merge.reset(); setOpen(!open) }}>
+          onClick={() => { merge.reset(); setOpen(!open) }}>
           {t('activity.workout.page.about.merge.open')}
         </button>
       )}
@@ -89,7 +90,7 @@ function CandidateText({ workout }: { workout: MergeCandidate }): ReactNode {
   const sources = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(workout.sources.map(namesOf(workout.sources)))
   return (
     <>
-      <span>{exerciseTypeLabel(t, workout.exerciseType)}</span>
+      <span className="workout-merge-type">{exerciseTypeLabel(t, workout.exerciseType)}</span>
       <span className="workout-merge-when">
         {t('activity.workout.page.about.merge.when', { date: formatWeekdayDate(workout.localDate, i18n.language), from, to })}{' · '}{sources}
       </span>

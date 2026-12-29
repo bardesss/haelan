@@ -48,6 +48,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   const marks = useStrengthMarks([session.id, ...(session.alternateIds ?? [])])
   const isMarked = marks !== undefined && marks.length > 0
   const countsBySets = session.strengthBySets === true
+  const canMerge = session.mergeId !== undefined && !session.excluded && countsAsWorkout(exerciseType)
   // The other sources, filtered on the primary's id rather than sliced off the front, so a
   // response that lists the primary anywhere still reads right (the old header's own rule).
   const others = (session.sources ?? []).filter((id) => id !== session.sourceId)
@@ -73,7 +74,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
     ...(session.excluded ? [t('activity.workout.page.about.excluded')] : []),
     ...(isMarked ? [t('activity.workout.page.about.strength.marked')]
       : countsBySets ? [t('activity.workout.page.about.strength.bySets')] : []),
-    t('activity.workout.page.about.action'),
+    t(`activity.workout.page.about.${canMerge ? 'actionMerge' : 'action'}`),
   ]
 
   return (
@@ -100,7 +101,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
             {/* A mark would not change a workout that its sets count already, and nor would taking one away. */}
             {marks !== undefined && !countsBySets && (isMarked || canBeStrength(exerciseType, session.hasWorkSets === true)) && <StrengthMark sessionId={session.id} marks={marks} />}
             {session.mergeId !== undefined && (
-              <WorkoutMerge sessionId={session.id} mergeId={session.mergeId} canMerge={!session.excluded && countsAsWorkout(exerciseType)} />
+              <WorkoutMerge sessionId={session.id} mergeId={session.mergeId} canMerge={canMerge} />
             )}
           </div>
         </div>

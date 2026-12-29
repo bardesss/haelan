@@ -1271,6 +1271,7 @@
           },
           "pending": "your watch’s figures arrive with the next sync",
           "action": "exclude or add a note",
+          "actionMerge": "exclude, merge or add a note",
           "details": "Details"
         },
         "filled": {

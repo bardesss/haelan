@@ -82,7 +82,7 @@ export interface AnnotationRange {
 /**
  * The range a saved override actually touched, or null when it touched none.
  *
- * Null is not an error case: apps/server/src/routes/v1/annotations.ts's applyOverride returns it
+ * Null is not an error case: apps/server/src/routes/v1/annotations.ts's applyChange returns it
  * when the target names a sample or a session no backfill has reached yet, which the store marks
  * nothing for. There is no local day to report and nothing derived is stale, so this is the type
  * being honest about a real response shape rather than the narrower `{ from, to }` the brief's own

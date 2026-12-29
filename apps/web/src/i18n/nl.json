@@ -1271,6 +1271,7 @@
           },
           "pending": "de cijfers van je horloge komen met de volgende synchronisatie",
           "action": "uitsluiten of een notitie toevoegen",
+          "actionMerge": "uitsluiten, samenvoegen of een notitie toevoegen",
           "details": "Details"
         },
         "filled": {
