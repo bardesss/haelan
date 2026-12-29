@@ -4,6 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '../src/i18n/index.js'
 import type { Sparkline } from '../src/charts/Sparkline.js'
 import { WorkoutHero } from '../src/pages/activity/workout/WorkoutHero.js'
+import { WorkoutAfter } from '../src/pages/activity/workout/WorkoutAfter.js'
+import { WorkoutBefore } from '../src/pages/activity/workout/WorkoutBefore.js'
+import { WorkoutCompared } from '../src/pages/activity/workout/WorkoutCompared.js'
 import { PREVIOUS_DATE, PREVIOUS_ID, WORKOUT_DATE, WORKOUT_ID, workoutPageFixture } from './fixtures/workoutPage.js'
 
 // The strip's props, read the way night-hero.test.tsx reads the night's: echarts never mounts
@@ -70,6 +73,58 @@ describe('the workout page\'s hero strip', () => {
     sparklineProps!.onPointClick!(ids[6]!)
     expect(open.mock.calls).toEqual([[strip[7]!.sessionId], [strip[8]!.sessionId], [strip[6]!.sessionId]])
     expect(new Set([strip[7]!.sessionId, strip[8]!.sessionId, strip[6]!.sessionId]).size).toBe(3)
+  })
+
+  // The demo records only some workouts: a dot without a page stays on the strip and has nothing to open.
+  it('gives a dot whose workout has no page no id to open, and keeps the dot', () => {
+    const page = workoutPageFixture()
+    const pace = page.figures.pace!
+    const strip = pace.strip.map((p, i) => (i === 2 ? { ...p, noPage: true as const } : p))
+    renderToStaticMarkup(
+      <I18nProvider lng="en"><WorkoutHero page={{ ...page, figures: { ...page.figures, pace: { ...pace, strip } } }} onOpenWorkout={vi.fn()} /></I18nProvider>,
+    )
+    expect(sparklineProps!.pointIds).toEqual(strip.map((p, i) => (i === 2 ? undefined : p.sessionId)))
+    expect(sparklineProps!.values).toEqual(strip.map((p) => p.value))
+  })
+
+  it('offers no workout to open where no other dot has a page', () => {
+    const page = workoutPageFixture()
+    const pace = page.figures.pace!
+    const strip = pace.strip.map((p) => (p.sessionId === page.sessionId ? p : { ...p, noPage: true as const }))
+    renderToStaticMarkup(
+      <I18nProvider lng="en"><WorkoutHero page={{ ...page, figures: { ...page.figures, pace: { ...pace, strip } } }} onOpenWorkout={vi.fn()} /></I18nProvider>,
+    )
+    expect(sparklineProps!.values).toHaveLength(strip.length)
+    expect(sparklineProps!.opensDay).toBeUndefined()
+    expect(sparklineProps!.onPointClick).toBeUndefined()
+  })
+
+  it('draws the nights around a workout without a link where they have no page', () => {
+    const page = workoutPageFixture()
+    const html = (over: Partial<typeof page>) => renderToStaticMarkup(
+      <I18nProvider lng="en"><WorkoutBefore page={{ ...page, ...over }} span={6} /><WorkoutAfter page={{ ...page, ...over }} span={6} /></I18nProvider>,
+    )
+    const links = (markup: string) => markup.split('/sleep/night/').length - 1
+    expect(links(html({}))).toBe(2)
+    const plain = html({
+      before: { ...page.before, night: { ...page.before.night!, noPage: true } }, after: { ...page.after, night: { ...page.after.night!, noPage: true } },
+    })
+    expect(links(plain)).toBe(0)
+    expect(plain.split('Asleep')).toHaveLength(html({}).split('Asleep').length)
+  })
+
+  it('compares with a previous workout that has no page, without a link to it', () => {
+    const page = workoutPageFixture()
+    const html = (previous: typeof page.previous) => renderToStaticMarkup(
+      <I18nProvider lng="en"><WorkoutHero page={{ ...page, previous }} /><WorkoutCompared page={{ ...page, previous }} /></I18nProvider>,
+    )
+    const link = `/activity/${PREVIOUS_ID}`
+    const linked = html(page.previous)
+    expect(linked.split(link)).toHaveLength(3)
+    const plain = html({ ...page.previous!, noPage: true })
+    expect(plain).not.toContain(link)
+    const words = (markup: string) => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+    expect(words(plain)).toBe(words(linked).replace('View the previous one ', ''))
   })
 
   it('is a plain strip with nowhere to open a workout', () => {
