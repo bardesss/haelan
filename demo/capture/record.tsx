@@ -49,8 +49,7 @@ import type { MetricSeries } from '../../apps/web/src/data/useSeries.js'
 for (const variable of CHART_VARS) document.documentElement.style.setProperty(variable, '#000000')
 
 // The root vitest.config.ts sets this from a setup file (its own comment: React checks it before
-// deciding whether act() warnings apply). This config has no setup file of its own - one test file
-// is the whole of what it runs - so the flag is set here instead, at the same point every other
+// deciding whether act() warnings apply). This config has no setup file of its own, so the flag is set here instead, at the same point every other
 // happy-dom suite in this repository sets it.
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

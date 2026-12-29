@@ -635,9 +635,11 @@ export function Sparkline({
   // is the only place the tapped day is ever written down outside the tooltip.
   const describe = useCallback((event: ECElementEvent) => {
     const point = pointOf(event)
+    // A dot without a page to open.
+    if (pointIds !== undefined && point === undefined && event.componentType === 'series') return null
     const date = dayPointDate(labels, marks, event)
     return point === undefined || point === current || date === undefined ? undefined : words[labels.indexOf(date)]
-  }, [pointOf, labels, words, marks, current])
+  }, [pointOf, pointIds, labels, words, marks, current])
 
   // Conditional on the caller having somewhere to send a click, not unconditional: `onClick`
   // above bottoms out in `onPointClick?.(...)`, so handing useChart a pair it can never act on

@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { I18nProvider } from '../src/i18n/index.js'
 import { queryKeys } from '../src/api/queryKeys.js'
 import type { Session } from '../src/auth/session.js'
+import { limitLinks } from '../src/router.js'
 import { ControlRow } from '../src/components/ControlRow.js'
 import type { PageControlsState } from '../src/controls/usePageControls.js'
 import { sourceNamesKey } from '../src/data/useSourceNames.js'
@@ -137,6 +138,18 @@ describe('the control row on a phone', () => {
     const options = [...container!.querySelectorAll('.period-option')]
     expect(options).toHaveLength(5)
     expect(options.filter((o) => o.getAttribute('aria-pressed') === 'true')).toHaveLength(1)
+  })
+
+  it('turns off a range without a page at this date, and never the current one', () => {
+    limitLinks((to) => to.includes('range=month'))
+    try {
+      mount(withQuery(<ControlRow controls={stubControls({ tab: 'week' })} sources={[]} />))
+      click(chip())
+      const off = [...container!.querySelectorAll<HTMLButtonElement>('.period-option')].map((option) => option.disabled)
+      expect(off).toEqual([true, false, false, true, true])
+    } finally {
+      limitLinks(() => true)
+    }
   })
 
   // Choosing is the answer the reader opened the sheet for. Leaving it up over the page they just

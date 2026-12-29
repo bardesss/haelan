@@ -1,11 +1,13 @@
 // The last check of a capture: follows every link in the finished recording. It mounts every recorded page
-// with the demo's own transport and its rule for what opens (demo/recorded.ts), opens every panel on it,
-// gathers where each link, dot, bar and arrow leads, and mounts those pages too. A page that asks for
-// anything that was not recorded fails, with the page that leads to it. So a new kind of link needs no
-// check of its own.
+// with the demo's own transport and its rule for what opens (demo/recorded.ts), presses what opens a
+// panel or another page (PRESSES, and the points of its charts), gathers where each link leads, and
+// mounts those pages too. A page that asks for anything that was not recorded, breaks or has no route
+// fails, with the page that leads to it. A new link needs nothing here; a new kind of button that opens
+// a page needs a line in PRESSES.
 //
-// Left out on purpose: the control row's arrows, date and source, which can go past the recording (the
-// demo's banner says it holds only part of the archive). Its ranges are followed.
+// Not pressed: the days of the calendar, which slice.ts checks (unreachableDays), and the control row's
+// arrows, date, source and comparison with last year, which can go past the recording (the demo's
+// banner says it holds only part of the archive). Its ranges are.
 //
 // Run by scripts/capture-demo.mjs after the recorder, on the files that ship.
 import { readFileSync } from 'node:fs'
@@ -17,7 +19,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { getInstanceByDom } from 'echarts/core'
 import { App } from '../../apps/web/src/Shell.js'
 import { I18nProvider } from '../../apps/web/src/i18n/index.js'
-import { canOpen, limitLinks, navigate, withQuery } from '../../apps/web/src/router.js'
+import { canOpen, limitLinks, matchRoute, navigate, withQuery } from '../../apps/web/src/router.js'
 import { NIGHT_ROUTE, ROUTES, WORKOUT_ROUTE } from '../../apps/web/src/routes.js'
 import { CHART_VARS } from '../../apps/web/src/charts/tokens.js'
 import { ApiError, createDemoTransport } from '../../apps/web/src/demo/client.js'
@@ -51,7 +53,7 @@ const outDir = process.env.HAELAN_DEMO_OUT_DIR ?? 'demo/capture/out'
 const read = (file: string): unknown => JSON.parse(readFileSync(join(outDir, file), 'utf8'))
 const transport = createDemoTransport(async (file) => read(file))
 
-/** What the page now shown asked for and the recording does not have. */
+/** What the page now shown asked for and the recording does not have, and what broke on it. */
 const missed = new Set<string>()
 
 /** The page a recorded read belongs to, or null for a read no page is named after. */
@@ -71,17 +73,25 @@ beforeAll(async () => {
   const original = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    if ((init?.method ?? 'GET') !== 'GET') throw new Error(`following a link sent ${init!.method} ${url}`)
+    if ((init?.method ?? 'GET') !== 'GET') {
+      missed.add(`${init!.method} ${url}`)
+      return new Response('{}', { status: 500 })
+    }
     const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     try {
       return answer(200, await transport.apiGet(url))
     } catch (error) {
-      if (!(error instanceof ApiError)) throw error
-      missed.add(url)
+      missed.add(error instanceof ApiError ? url : `${url}: ${String(error)}`)
       return answer(404, { error: 'not_recorded' })
     }
   }) as typeof globalThis.fetch
   restore.push(() => { globalThis.fetch = original })
+  // What ErrorBoundary says when it draws an error in the place of a card or a page.
+  const say = console.error
+  vi.spyOn(console, 'error').mockImplementation((...said: unknown[]) => {
+    if (said[0] === 'a card failed to render') missed.add(`${said[0]}: ${String(said[1])}`)
+    say(...said)
+  })
   vi.setSystemTime(DEMO_CLOCK_MS)
   restore.push(() => { vi.useRealTimers() })
   // The manifest is in after the first read, so the first page is already held to the rule.
@@ -103,7 +113,8 @@ const PANEL = 'a row or tile with a panel'
 const PRESSES = {
   'a "show all"': '.period-list-toggle',
   [PANEL]: 'main button[aria-haspopup="dialog"][aria-expanded="false"]',
-  'an arrow': '.day-nav-btn:not(:disabled)',
+  'an arrow': '.day-nav-btn[aria-keyshortcuts^="Arrow"]:not(:disabled)',
+  'the calendar': '.day-nav-btn[aria-haspopup]',
   'a week bar': 'button.week-bar-slot',
   'a range': '.controls .segment[aria-pressed="false"]:not(:disabled)',
 }
@@ -187,6 +198,7 @@ describe('the links of the finished recording', () => {
     // A Map gives what is added to it while it is walked, so a page found on the way is shown as well.
     for (const [path, origin] of from) {
       missed.clear()
+      if (!ROUTES.some((route) => matchRoute(route.path, path.split('?')[0]!))) missed.add('no page at this address')
       await show(path)
       if (missed.size > 0) {
         dead.push(`${path} (from ${origin}): ${[...missed].join(', ')}`)
@@ -210,8 +222,10 @@ describe('the links of the finished recording', () => {
     container.remove()
 
     console.log(`followed ${from.size} pages: ${[...pressed].map(([what, times]) => `${what} ${times}x`).join(', ')}`)
+    expect(dead, `${dead.length} pages the demo leads to and cannot show`).toEqual([])
     // A renamed class would otherwise pass over every one of its links.
     expect([...Object.keys(PRESSES), 'a point of a chart'].filter((what) => !pressed.has(what)), 'openers no page has').toEqual([])
-    expect(dead, `${dead.length} pages the demo leads to and has not recorded`).toEqual([])
+    // The rule recognises these by one read of their traces, and would otherwise drop the source from every link.
+    expect([...from.keys()].filter((path) => /^\/sleep\/night\/.*\?source=/.test(path)), 'nights on one source').not.toEqual([])
   }, 30 * 60_000)
 })

@@ -320,6 +320,21 @@ describe('the Activity page: sections', () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe('/?day=2025-03-04')
   })
 
+  it('offers no tap on the heatmap where not every day opens, and no press where none does', async () => {
+    const caption = () => cardFor('Steps per day')!.querySelector(':scope > .dash-caption')?.textContent
+    try {
+      limitLinks((to) => to === '/?day=2025-03-04')
+      await renderAt(YEAR_URL, { period: ACTIVITY_PERIOD_YEAR })
+      expect(caption()).toBe('every day this year · a square per day, a column per week')
+      expect(heatmaps.at(-1)!.onPointClick).toBeDefined()
+      limitLinks(() => false)
+      await renderAt(YEAR_URL, { period: ACTIVITY_PERIOD_YEAR })
+      expect(heatmaps.at(-1)!.onPointClick).toBeUndefined()
+    } finally {
+      limitLinks(() => true)
+    }
+  })
+
   it("rings the busiest day on the heatmap when the server judged it good, and the caption names it ✦, in both languages", async () => {
     const period = { ...ACTIVITY_PERIOD_YEAR, high: { ...ACTIVITY_PERIOD_YEAR.high!, good: true } }
     await renderAt(YEAR_URL, { period })

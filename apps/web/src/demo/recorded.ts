@@ -1,6 +1,6 @@
 import { ALL_SOURCES } from '../controls/source.js'
 import { readQuery, routeParams } from '../router.js'
-import { NIGHT_ROUTE, WORKOUT_ROUTE } from '../routes.js'
+import { NIGHT_ROUTE, WORKOUT_ROUTE } from '../routePaths.js'
 import { canonicalUrl } from './canonicalUrl.js'
 import { DEMO_TODAY, demoLocalDate } from './overlay.js'
 
@@ -11,8 +11,8 @@ const PERSON = /^\/api\/v1\/p\/[^/]+/
  * drawn from: a day, a night, a workout, or an overview page on a period. Any other page was
  * recorded, and so is each overview page as it opens, without a range in its address.
  *
- * demo/capture/links.tsx mounts every page this lets through, so a page that starts to need another
- * read fails the capture rather than showing a visitor an error.
+ * demo/capture/links.tsx mounts every page the demo links to by this rule, so a page that starts to
+ * need another read fails the capture rather than showing a visitor an error.
  */
 export function recordedPages(files: Record<string, string>): (to: string) => boolean {
   const urls = Object.keys(files)

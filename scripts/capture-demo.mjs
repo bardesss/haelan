@@ -1,6 +1,7 @@
 // Builds the static demo's fixture set: seeds a throwaway instance, mounts every page of the real
 // app against it through demo/capture/record.tsx, and writes what each page asked for into
-// demo/capture/out/ as a manifest plus one JSON file per response.
+// demo/capture/out/ as a manifest plus one JSON file per response. Then follows every link of that
+// recording (demo/capture/links.tsx).
 //
 // A script rather than a test, for the same reason build-site.mjs and seed-demo.mjs are: this
 // writes real files to a real (throwaway) directory and takes minutes to run, neither of which is

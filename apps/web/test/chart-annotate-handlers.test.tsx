@@ -172,6 +172,18 @@ describe('the heatmap, whose squares open their day', () => {
 })
 
 describe('a heatmap day that opens nothing', () => {
+  it('takes the choice of an earlier tap with it', () => {
+    let opens = true
+    mount(<ActivityHeatmap days={DAYS} max={10_000} label="Steps" canOpen={() => opens} onPointClick={() => {}} />)
+    const idle = annotateControl()?.textContent
+    const click = () => act(() => { clickHandler!({ componentType: 'series', seriesIndex: 0, dataIndex: 0, value: [0, 1, 7100] }) })
+    click()
+    expect(annotateControl()?.textContent).not.toBe(idle)
+    opens = false
+    click()
+    expect(annotateControl()?.textContent).toBe(idle)
+  })
+
   it('is neither opened nor named', () => {
     const opened: string[] = []
     const click = () => act(() => { clickHandler!({ componentType: 'series', seriesIndex: 0, dataIndex: 0, value: [0, 1, 7100] }) })
