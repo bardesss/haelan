@@ -221,7 +221,7 @@ export {
   HRV_DEVIATION_BAND, HRV_DEVIATION_LOOKBACK_DAYS, HRV_DEVIATION_MIN_RUN, HRV_WEEK_DAYS, HRV_WEEK_MIN_READINGS,
 } from './query/hrvDeviation.ts'
 export type { HrvDeviationDay, HrvDeviationRun, HrvReading, HrvSide } from './query/hrvDeviation.ts'
-export { readReportingDates, readSourceActivity } from './query/sourceActivity.ts'
+export { readLastDelivery, readReportingDates, readSourceActivity } from './query/sourceActivity.ts'
 export { readBodyAge, readBodyAgeInput } from './query/bodyAgeRead.ts'
 export type { BodyAgeMethod, BodyAgeRead } from './query/bodyAgeRead.ts'
 export { readAllTime } from './query/allTime.ts'

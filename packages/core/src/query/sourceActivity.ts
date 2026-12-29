@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import { CONNECTOR_SOURCE_PREFIX } from '../api/connectorWorkout.ts'
 import { FOOD_METRICS } from '../api/nutrients.ts'
 import {
   cadenceOf, continuedElsewhere, routineMetrics, routineWindowStart, withoutVerdict,
@@ -30,7 +31,8 @@ import type { DbOrTx } from '../db/open.ts'
  *
  * Per CONTRIBUTING.md's rule for a reader whose output is printed:
  *
- * - **Session kinds:** none. This reads `daily` rows, not sessions.
+ * - **Session kinds:** every kind, but only for a connected app, whose reporting dates are the days
+ *   of its sessions. For every other source this reads `daily` rows, not sessions.
  * - **Override actions:** both, applied upstream, and this reader re-applies neither.
  *   `applyToDay` (derive/overrides.ts) filters an excluded metric's rows out before they are
  *   written, so an excluded day has no `daily` row for this to see, and a correction's value is
@@ -44,6 +46,7 @@ import type { DbOrTx } from '../db/open.ts'
  *   measured at 3,380ms against 23ms - the entire reason this reads `daily`. So an excluded day
  *   does shorten a source's apparent history here. The effect on a cadence judged over at least
  *   14 reporting dates is marginal, and no household in this project has excluded anything.
+ *   A connected app does keep such a day, for its session is still there.
  * - **Thinned:** no. It reads dates, never a point budget.
  */
 
@@ -75,7 +78,13 @@ export interface SourceActivity extends SourceCadence {
   routineMetrics: string[]
 }
 
-/** The local dates each source reported on, oldest first. A source with no daily row is not in it. */
+/**
+ * The local dates each source reported on, oldest first. A source with no daily row is not in it.
+ *
+ * Those of a connected app are the days of its workouts instead. An app sends its whole history at
+ * once and the days are derived oldest first, so by `daily` it would have stopped long ago until the
+ * last of them is done. Its sessions are few, and found by the index on person and source.
+ */
 export function readReportingDates(db: DbOrTx, personId: string): Map<string, string[]> {
   // 'merged' and 'provider' are written by derivation itself rather than by a device, so they
   // cannot go stale and reporting them as sources would be a category error.
@@ -90,7 +99,32 @@ export function readReportingDates(db: DbOrTx, personId: string): Map<string, st
     if (dates) dates.push(row.localDate)
     else bySource.set(row.source, [row.localDate])
   }
+
+  const ofApps = db.all<{ source: string, localDate: string | null }>(sql`
+    SELECT DISTINCT s.id AS source, w.local_date AS localDate FROM sources s
+      LEFT JOIN sessions w ON w.person_id = s.person_id AND w.source_id = s.id
+     WHERE s.person_id = ${personId} AND substr(s.external_id, 1, ${CONNECTOR_SOURCE_PREFIX.length}) = ${CONNECTOR_SOURCE_PREFIX}
+     ORDER BY s.id, w.local_date`)
+  for (const { source } of ofApps) bySource.delete(source)
+  for (const { source, localDate } of ofApps) {
+    if (localDate === null) continue
+    const dates = bySource.get(source)
+    if (dates) dates.push(localDate)
+    else bySource.set(source, [localDate])
+  }
   return bySource
+}
+
+/**
+ * When the newest of the sessions these sources have now was received, or null without any. For the
+ * connected apps on the status panel. Something sent again unchanged is not stored, so it does not count.
+ */
+export function readLastDelivery(db: DbOrTx, personId: string, sourceIds: readonly string[]): number | null {
+  if (sourceIds.length === 0) return null
+  const ids = sql.join(sourceIds.map((id) => sql`${id}`), sql`, `)
+  return db.get<{ atMs: number | null }>(sql`
+    SELECT MAX(r.fetched_at_ms) AS atMs FROM sessions w JOIN raw_payloads r ON r.id = w.raw_payload_id
+     WHERE w.person_id = ${personId} AND w.source_id IN (${ids})`).atMs
 }
 
 /** `dates` is for a caller that needs them as well, so the read behind them is done once. */
