@@ -13,6 +13,7 @@ import { VO2_METRICS } from './activityPeriod.ts'
 import { PersonQuery } from './personQuery.ts'
 import type { SeriesResult } from './personQuery.ts'
 import type { WorkoutSession } from './sessions.ts'
+import { strengthBySets } from './strength.ts'
 import { categoryOf, exerciseTypeOf } from './workoutDerived.ts'
 
 /**
@@ -42,8 +43,8 @@ export interface BodyAgeMethod {
 export interface BodyAgeRead extends BodyAgeHistory {
   method: BodyAgeMethod
   /**
-   * Kept workouts in the current window recorded under a general type (isGeneralWorkout) and that
-   * nobody marked as strength: any of them may be a gym session the strength factor cannot see.
+   * Kept workouts in the current window recorded under a general type (isGeneralWorkout), that nobody
+   * marked as strength and that no sets count: any may be a gym session the strength factor cannot see.
    */
   generalWorkouts: number
 }
@@ -103,7 +104,9 @@ export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: s
   const kept = q.sessions({ kind: 'exercise', from, to: input.today }).filter((s) => !s.excluded)
   const marked = markedStrengthIds(db, personId)
   // A mark names one recording, which may be any copy of the merged workout.
-  const isStrength = (s: WorkoutSession) => categoryOf(s) === 'strength' || [s.id, ...s.alternateIds].some((id) => marked.has(id))
+  const isNamedStrength = (s: WorkoutSession) => categoryOf(s) === 'strength' || [s.id, ...s.alternateIds].some((id) => marked.has(id))
+  const bySets = strengthBySets(db, kept.filter((s) => !isNamedStrength(s)))
+  const isStrength = (s: WorkoutSession) => isNamedStrength(s) || bySets.has(s.id)
   const strengthSessionDates = kept.filter(isStrength).map((s) => s.localDate)
   const generalWorkoutDates = kept.filter((s) => !isStrength(s) && isGeneralWorkout(exerciseTypeOf(s))).map((s) => s.localDate)
 

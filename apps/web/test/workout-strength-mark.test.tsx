@@ -51,13 +51,13 @@ afterEach(() => {
   globalThis.fetch = original
 })
 
-async function mount(exerciseType: string | null, alternateIds: string[] = []): Promise<void> {
+async function mount(exerciseType: string | null, alternateIds: string[] = [], over: Partial<WorkoutSessionDetail> = {}): Promise<void> {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(queryKeys.session(), PERSON)
   client.setQueryData(bodyAgeKey('p1'), { current: null })
   const session: WorkoutSessionDetail = {
     id: 'w1', sourceId: 'watch', sources: ['watch'], alternateIds, startMs: 0, endMs: 1, startOffsetMinutes: 0, endOffsetMinutes: 0,
-    localDate: '2026-12-01', attrs: { exerciseType }, excluded: false, excludeReason: null, cardioLoad: null, autoSplits: [], laps: [], route: [],
+    localDate: '2026-12-01', attrs: { exerciseType }, excluded: false, excludeReason: null, cardioLoad: null, autoSplits: [], laps: [], route: [], ...over,
   }
   act(() => {
     root.render(
@@ -101,6 +101,39 @@ describe('marking a workout as strength training', () => {
   ])('for %s, offers it: %s', async (type, isOffered) => {
     await mount(type)
     expect(button() !== null).toBe(isOffered)
+  })
+
+  it('says that a workout counts by its sets, and offers nothing that would not change it', async () => {
+    await mount('WORKOUT', [], { strengthBySets: true })
+    expect(line()).toContain('counts as strength training because of its sets')
+    expect(button()).toBeNull()
+  })
+
+  it.each(['WALKING', 'RUNNING', 'BIKING', 'SWIMMING_POOL', 'ROWING'])('offers the mark on %s with work sets, and takes it back', async (type) => {
+    await mount(type, ['copy'], { hasWorkSets: true, strengthBySets: false })
+    expect(line()).not.toContain('counts as strength training')
+    expect(button()?.textContent).toBe('Count as strength training')
+    await press()
+    expect(stored).toMatchObject([{ scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm' }])
+    expect(line()).toContain('counts as strength training')
+    expect(button()?.textContent).toBe('Stop counting as strength training')
+    await press()
+    expect(stored).toEqual([])
+    expect(button()?.textContent).toBe('Count as strength training')
+  })
+
+  it.each(['WEIGHTLIFTING', 'SAUNA'])('offers nothing on %s with work sets', async (type) => {
+    await mount(type, [], { hasWorkSets: true, strengthBySets: false })
+    expect(line()).not.toContain('counts as strength training')
+    expect(button()).toBeNull()
+  })
+
+  it('offers no way to stop counting where the sets would count it still', async () => {
+    stored = [{ id: 'o9', scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm', correctedValue: null, reason: 'r' }]
+    await mount('WORKOUT', [], { strengthBySets: true })
+    expect(line()?.match(/counts as strength training/g)).toHaveLength(1)
+    expect(line()).not.toContain('because of its sets')
+    expect(button()).toBeNull()
   })
 
   it('says when the mark did not save', async () => {

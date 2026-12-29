@@ -97,6 +97,11 @@ how regular your bedtime is, and strength training. The page shows how many year
 takes away, how the sum is made and which studies it rests on. It is an estimate from published
 associations, not a measurement. It needs your birthday and sex, under **Settings -> You**.
 
+A workout counts as strength training by its type, by the sets a connected app sent for it, or because
+you marked it on its own page. Warm-up sets alone do not count. Sets do not make a run, a walk, a ride,
+a swim or another endurance sport count: that is up to you, and its page lets you mark it when it has
+sets. A run, a walk, a ride or a swim without sets cannot be marked.
+
 ## Health
 
 How many of five vitals are outside their usual, and which: resting heart rate, HRV, breathing rate,

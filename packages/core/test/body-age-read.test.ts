@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { createTestDatabase, seedPerson } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
-import { daily, people, sessions, sources } from '../src/db/schema/index.ts'
+import { daily, people, sessions, sessionSets, sources } from '../src/db/schema/index.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { OverrideStore } from '../src/store/overrides.ts'
 import { sessionTarget } from '../src/derive/targetKey.ts'
@@ -43,7 +43,7 @@ function seed(metric: string, agg: 'last' | 'sum', value: (date: string, i: numb
   test.db.insert(daily).values(rows).run()
 }
 
-function seedWorkout(localDate: string, exerciseType: string, sourceId = 'watch') {
+function seedWorkout(localDate: string, exerciseType: string | null, sourceId = 'watch') {
   const id = `${exerciseType}-${localDate}`
   const startMs = Date.parse(`${localDate}T07:00:00Z`) - OFFSET * 60_000
   test.db.insert(sessions).values({
@@ -51,6 +51,13 @@ function seedWorkout(localDate: string, exerciseType: string, sourceId = 'watch'
     startMs, startOffsetMinutes: OFFSET, endMs: startMs + 40 * 60_000, endOffsetMinutes: OFFSET, localDate, rawPayloadId: null,
     attrs: JSON.stringify({ exerciseType, activeDuration: '1800s', metricsSummary: null }),
   }).run()
+}
+
+/** The sets a connected app sent for a session, one per kind given. Null is a work set. */
+function seedSets(sessionId: string, ...kinds: ('warmup' | 'drop' | null)[]) {
+  test.db.insert(sessionSets).values(kinds.map((kind, i) => ({
+    sessionId, ordinal: i, exerciseOrdinal: 0, exerciseName: 'swing', setNumber: i + 1, kind, kg: 24, reps: 10,
+  }))).run()
 }
 
 function seedEverything(vo2Metric = 'daily_vo2_max') {
@@ -203,6 +210,98 @@ describe('readBodyAge', () => {
       write('session_strength', `WORKOUT-${shiftLocalDate(TODAY, -1)}`)
       write('session', `WORKOUT-${shiftLocalDate(TODAY, -2)}`)
       expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(2)
+    })
+
+    it.each([null, 'WORKOUT', 'CARDIO_WORKOUT', 'HIIT', 'YOGA'])('counts a workout with a work set, recorded as %s', (type) => {
+      seedEverything()
+      seedWorkout(day, type)
+      expect(strengthDates()).toEqual([])
+      seedSets(`${type}-${day}`, 'warmup', null)
+      expect(strengthDates()).toEqual([day])
+    })
+
+    it('counts a drop set as a set, and warm-ups alone as none', () => {
+      seedEverything()
+      seedWorkout(day, 'WORKOUT')
+      seedWorkout(shiftLocalDate(day, -1), 'WORKOUT')
+      seedSets(`WORKOUT-${day}`, 'drop')
+      seedSets(`WORKOUT-${shiftLocalDate(day, -1)}`, 'warmup', 'warmup')
+      expect(strengthDates()).toEqual([day])
+    })
+
+    it.each(['RUNNING', 'HIKING', 'BIKING', 'SWIMMING_POOL', 'ROWING', 'ROWING_MACHINE', 'SAUNA'])('leaves a session recorded as %s out whatever its sets, unless it is marked', (type) => {
+      seedEverything()
+      seedWorkout(day, type)
+      seedSets(`${type}-${day}`, null)
+      expect(strengthDates()).toEqual([])
+      write('session_strength', `${type}-${day}`)
+      expect(strengthDates()).toEqual([day])
+    })
+
+    it('leaves out an excluded workout with sets', () => {
+      seedEverything()
+      seedWorkout(day, 'WORKOUT')
+      seedSets(`WORKOUT-${day}`, null)
+      write('session', `WORKOUT-${day}`)
+      expect(strengthDates()).toEqual([])
+    })
+
+    describe('merged with the copy of an app', () => {
+      beforeEach(() => {
+        test.db.insert(sources).values({ id: 'app', personId: 'p1', externalId: 'app', displayName: 'app', kind: 'app', createdAtMs: 0 }).run()
+        seedEverything()
+        seedWorkout(day, 'HIIT')
+        seedWorkout(day, 'WORKOUT', 'app')
+      })
+
+      it.each(['HIIT', 'WORKOUT'])('counts once by the sets of the %s copy', (type) => {
+        seedSets(`${type}-${day}`, null)
+        expect(strengthDates()).toEqual([day])
+      })
+
+      it('leaves a walk of the watch out by the sets of the app, and lets a mark by hand decide', () => {
+        const date = shiftLocalDate(day, -1)
+        seedWorkout(date, 'WALKING')
+        seedWorkout(date, 'WORKOUT', 'app')
+        seedSets(`WORKOUT-${date}`, null)
+        const [walk] = q().sessions({ kind: 'exercise', from: date, to: date })
+        expect(walk).toMatchObject({ id: `WALKING-${date}`, alternateIds: [`WORKOUT-${date}`] })
+        expect([q().hasWorkSets(walk!), q().strengthBySets(walk!)]).toEqual([true, false])
+        expect(strengthDates()).toEqual([])
+        const id = write('session_strength', walk!.id)
+        expect(strengthDates()).toEqual([date])
+        overrides().remove({ personId: 'p1', id, nowMs: 2 })
+        expect(strengthDates()).toEqual([])
+      })
+
+      it('takes the sets of the copy the strength tools read, so both agree', () => {
+        const [workout] = q().sessions({ kind: 'exercise', from: day, to: day })
+        seedSets(workout!.id, 'warmup')
+        seedSets(workout!.alternateIds[0]!, null)
+        expect(q().workoutSets({ sessionId: workout!.id })?.totals.sets).toBe(0)
+        expect(strengthDates()).toEqual([])
+      })
+    })
+
+    it('counts a strength type with sets once', () => {
+      seedEverything()
+      seedWorkout(day, 'WEIGHTLIFTING')
+      seedSets(`WEIGHTLIFTING-${day}`, null)
+      expect(strengthDates()).toEqual([day])
+      // By its type: the page must not give the sets as the reason.
+      expect(q().strengthBySets(q().sessions({ kind: 'exercise', from: day, to: day })[0]!)).toBe(false)
+    })
+
+    it('asks about a general workout no longer once its sets count it', () => {
+      seedEverything()
+      seedWorkout(day, 'WORKOUT')
+      seedWorkout(shiftLocalDate(day, -1), 'WORKOUT')
+      const general = () => readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts
+      expect(general()).toBe(2)
+      seedSets(`WORKOUT-${day}`, null)
+      expect(general()).toBe(1)
+      seedSets(`WORKOUT-${shiftLocalDate(day, -1)}`, 'warmup')
+      expect(general()).toBe(1)
     })
   })
 
