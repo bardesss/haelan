@@ -37,7 +37,7 @@ import { nutritionWeekLinks, sliceToFirstDay, unreachableActivityDays, unreachab
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
-import type { WorkoutSession } from '../../apps/web/src/data/useSessions.js'
+import type { WorkoutSession, WorkoutSessionDetail } from '../../apps/web/src/data/useSessions.js'
 import type { Night } from '../../apps/web/src/data/useNights.js'
 import type { MetricSeries } from '../../apps/web/src/data/useSeries.js'
 
@@ -471,6 +471,12 @@ describe('the capture sweep', () => {
     expect(unreachableDays(server.recorded, DEMO_DATE), 'days the dashboard opens that the demo cannot answer').toEqual([])
     expect(unreachableActivityDays(server.recorded), 'days whose distance, energy and zone minutes the demo cannot answer').toEqual([])
     expect(unreachableWorkouts(server.recorded), 'workouts a glance lists that the demo cannot open').toEqual([])
+    // The strength workout of a connected app (seed-demo.mjs): on its page with the sets, and merged with
+    // the watch's, which is where its heart rate comes from.
+    const withSets = sessions.map(({ id }) => server.recorded.get(`${person}/sessions/${id}`) as WorkoutSessionDetail | undefined)
+      .filter((session) => (session?.sets?.exercises.length ?? 0) > 0)
+    expect(withSets.length, 'workouts with sets in the default week and month').toBe(1)
+    expect(withSets[0]!.alternateIds?.length, 'the copies merged into it').toBe(1)
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])
