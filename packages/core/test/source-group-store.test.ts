@@ -6,7 +6,7 @@ import { daily, deriveQueue, sourcePriority, sources } from '../src/db/schema/in
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { SourceAliasStore } from '../src/store/sourceAliases.ts'
 import { SourceGroupStore } from '../src/store/sourceGroups.ts'
-import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
+import { SourcePriorityStore, loadPriority } from '../src/store/sourcePriority.ts'
 import { SourceRegistry, sourceIdOf } from '../src/store/sources.ts'
 import { SourceVisibilityStore } from '../src/store/sourceVisibility.ts'
 
@@ -102,6 +102,55 @@ describe('the place of a source that is new', () => {
     })).toThrow('the window failed')
     expect(listOf('*')).toEqual([HC1, WATCH].map(id))
     expect(panel.list('p1').size).toBe(2)
+  })
+})
+
+// The person ranked the app's copies through Health Connect, never the workouts it sends itself.
+describe('the place of a connected app with the name of a known app', () => {
+  const app = (packageName: string) => ({ platform: 'HEALTH_CONNECT', application: { packageName } })
+  const HEVY = app('com.hevy'), STRAVA = app('com.strava')
+  const CONNECTED = { platform: 'CONNECTOR', application: { packageName: 'Hevy' } }
+  /** As the merge ranks them for a metric, best first. */
+  const merged = (metric: string, ...list: unknown[]) => {
+    const { rank: rankOf } = loadPriority(test.db, 'p1')
+    return list.map(id).sort((a, b) => rankOf(metric, a) - rankOf(metric, b))
+  }
+  beforeEach(() => { for (const known of [HEVY, STRAVA]) arrive(known, 1) })
+
+  it('is the end of each list that holds a source of its group, below the watch', () => {
+    rank('*', HC1, HC2, HEVY, WATCH, STRAVA, SCALE)
+    rank('exercise', HEVY, WATCH)
+    rank('steps', WATCH, HC1)
+    arrive(CONNECTED)
+    expect(groups.list('p1').find((row) => row.sourceIds.includes(id(CONNECTED)))?.sourceIds).toEqual([HEVY, CONNECTED].map(id))
+    expect(listOf('*')).toEqual([HC1, HC2, HEVY, WATCH, STRAVA, SCALE, CONNECTED].map(id))
+    expect(listOf('exercise')).toEqual([HEVY, WATCH, CONNECTED].map(id))
+    expect(listOf('steps')).toEqual([WATCH, HC1].map(id))
+  })
+
+  it('is the same on the Sources page and in the merge', () => {
+    rank('*', HC1, HC2, HEVY, WATCH, STRAVA, SCALE)
+    arrive(CONNECTED)
+    const expected = [HC1, HC2, HEVY, WATCH, STRAVA, SCALE, CONNECTED]
+    expect(groups.order('p1')).toEqual(expected.map(id))
+    expect(merged('workout_count', ...[...expected].reverse())).toEqual(expected.map(id))
+  })
+
+  it('does not draw a later source of the group to the end with it', () => {
+    rank('*', HEVY, WATCH, HC1, HC2, STRAVA, SCALE)
+    arrive(CONNECTED)
+    const PHONE_HEVY = { platform: 'HEALTH_CONNECT', device: { displayName: 'Pixel 10' }, application: { packageName: 'com.hevy' }, originScoped: true }
+    arrive(PHONE_HEVY)
+    expect(listOf('*')).toEqual([HEVY, PHONE_HEVY, WATCH, HC1, HC2, STRAVA, SCALE, CONNECTED].map(id))
+  })
+
+  it('is what a source of the group joins when the list holds no other of it', () => {
+    test.db.delete(sources).where(eq(sources.id, id(HEVY))).run()
+    arrive(CONNECTED)
+    rank('*', CONNECTED, WATCH)
+    registry.forget('p1')
+    arrive(HEVY)
+    expect(listOf('*')).toEqual([CONNECTED, HEVY, WATCH].map(id))
   })
 })
 
