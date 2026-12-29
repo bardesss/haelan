@@ -20,7 +20,7 @@ export default defineConfig({
   // test while being correct in the app - the direction of drift that stays hidden longest.
   define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   test: {
-    include: ['packages/**/test/**/*.test.ts?(x)', 'apps/**/test/**/*.test.ts?(x)', 'scripts/test/**/*.test.ts'],
+    include: ['packages/**/test/**/*.test.ts?(x)', 'apps/**/test/**/*.test.ts?(x)', 'adapters/**/test/**/*.test.ts', 'scripts/test/**/*.test.ts'],
     // Well above vitest's 5s default, because a lot of this suite is not unit work: a sync run
     // walks eighteen data types, gzips a payload per window and commits each one through
     // SQLite, and argon2 is deliberately expensive. Under the parallelism of a full run those

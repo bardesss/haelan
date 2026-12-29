@@ -36,3 +36,13 @@ jobs:
 
       - name: Boot it from an empty volume, twice
         run: bash scripts/check-image-boots.sh haelan:ci
+
+      - name: Build the openGym adapter
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: adapters/opengym
+          load: true
+          tags: haelan-opengym:ci
+
+      - name: Start the openGym adapter
+        run: bash scripts/check-adapter-boots.sh haelan-opengym:ci
