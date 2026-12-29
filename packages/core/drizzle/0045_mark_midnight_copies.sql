@@ -10,3 +10,15 @@ JOIN `sessions` b ON b.`person_id` = a.`person_id` AND b.`kind` = 'exercise'
 	AND b.`start_ms` < a.`end_ms` AND a.`start_ms` < b.`end_ms`
 WHERE a.`kind` = 'exercise'
 ON CONFLICT DO NOTHING;
+--> statement-breakpoint
+-- An exclusion near a merge by hand counts in another way too: the merge stands for the copies that are
+-- kept, and an excluded one no longer decides what else it joins (standIns in derive/handMerge.ts). So the
+-- days of the merged workouts are worked out again as well, two for a merge at most.
+INSERT INTO `derive_queue` (`person_id`, `local_date`, `queued_at_ms`)
+SELECT DISTINCT s.`person_id`, s.`local_date`, unixepoch() * 1000
+FROM `workout_merges` m
+JOIN `sessions` s ON s.`person_id` = m.`person_id` AND s.`kind` = 'exercise'
+	AND ((s.`source_id` = m.`first_source_id` AND s.`external_id` = m.`first_external_id`)
+		OR (s.`source_id` = m.`second_source_id` AND s.`external_id` = m.`second_external_id`))
+WHERE true
+ON CONFLICT DO NOTHING;

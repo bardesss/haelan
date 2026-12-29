@@ -122,7 +122,7 @@ export const getWorkouts = defineTool({
         }))
       return { total: periods.flatMap((p) => p.types).reduce((sum, t) => sum + t.count, 0), periods, workouts: [] }
     }
-    const asked = { kind: args.kind, from: args.from, to: args.to, sourceId: args.source, type: args.type }
+    const asked = { kind: args.kind, from: args.from, to: args.to, sourceId: args.source, type: args.type, distinct: true }
     const matches = q.sessions(asked)
     // `last` goes through core, which refuses one that is not a positive whole number.
     const sessions = args.last === undefined ? matches.slice(-DEFAULT_LAST) : q.sessions({ ...asked, last: args.last })

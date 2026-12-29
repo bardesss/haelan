@@ -1035,6 +1035,9 @@ export class PersonQuery {
    * badly: the last run. Both are validated here rather than in the reader, because this is the
    * boundary an HTTP query string and a model's tool arguments arrive at.
    *
+   * `distinct` leaves out an excluded copy that is listed beside the kept workout it is of, for a read
+   * that counts workouts or steps through them. `last` does so by itself.
+   *
    * `fill` is for a read that displays its rows: a merged workout still waiting for Google's copy is
    * then filled from its own samples (fillFromSamples.ts). A history or baseline read leaves it out,
    * so an estimate never enters a usual, a comparison or a record. A read of one named source fills
@@ -1048,6 +1051,7 @@ export class PersonQuery {
     sourceId?: string
     type?: string
     last?: number
+    distinct?: boolean
     fill?: boolean
     nowMs?: number
   }): WorkoutSession[] {
@@ -1079,6 +1083,7 @@ export class PersonQuery {
         to: input.to,
         type: input.type,
         last: input.last,
+        distinct: input.distinct,
         rule: mergeRuleFor(this.#db, this.#personId),
         sourceId: filter,
         fill: input.fill === true && !own,

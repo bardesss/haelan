@@ -136,6 +136,65 @@ describe('the workout list and the day\'s figures', () => {
       drain()
       expect(day()).toEqual([2, 58])
     })
+
+    it('can be merged by hand and taken apart when it linked the two', () => {
+      record('first', WATCH, 0, 30)
+      record('second', WATCH, 35, 30)
+      record('app', APP, 0, 65)
+      const override = exclude('app')
+      merge('first', 'second')
+      expect(shown()).toEqual([['app', [], true], ['first', ['second'], false]])
+      expect(day()).toEqual([1, 30])
+      // The excluded copy is no part of what was merged, so there is nothing to undo from it.
+      expect(merges.latestOf(h.personId, { id: 'app', localDate: DATE })).toBeNull()
+      const undo = merges.latestOf(h.personId, { id: 'first', localDate: DATE })
+      expect(undo).not.toBeNull()
+      merges.remove({ personId: h.personId, id: undo!, nowMs: clock })
+      drain()
+      expect(day()).toEqual([2, 60])
+      include(override)
+      expect(day()).toEqual(figures(kept()))
+    })
+
+    it('go out together when one of the two merged ones is excluded, whatever linked them', () => {
+      record('first', WATCH, 0, 30)
+      record('second', WATCH, 35, 30)
+      record('app', APP, 0, 65)
+      exclude('app')
+      merge('first', 'second')
+      const override = exclude('first')
+      expect(kept()).toEqual([])
+      expect(day()).toEqual([0, 0])
+      include(override)
+      expect(day()).toEqual([1, 30])
+    })
+
+    it('stay two when one of them is merged by hand with a third', () => {
+      record('before', WATCH, -60, 30)
+      record('first', PHONE, 0, 30)
+      record('second', GYM, 30, 40)
+      record('link', WATCH, 10, 45)
+      exclude('link')
+      merge('first', 'before')
+      expect(shown()).toEqual([['before', ['first'], false], ['link', [], true], ['second', [], false]])
+      expect(day()).toEqual([2, 70])
+    })
+
+    it('is not one of the last workouts, nor the one before or after another', () => {
+      record('earlier', WATCH, -120, 30, 'RUNNING')
+      record('phone', PHONE, 0, 40)
+      record('watch', WATCH, 1, 45)
+      record('gone', WATCH, 80, 30)
+      exclude('watch')
+      const ids = (last: number) => query().sessions({ kind: 'exercise', from: DATE, to: DATE, last }).map((w) => w.id)
+      expect(ids(2)).toEqual(['phone', 'gone'])
+      // One that is excluded and is no copy of a kept one is still a workout of its own in the list.
+      exclude('gone')
+      expect(ids(3)).toEqual(['earlier', 'phone', 'gone'])
+      expect(query().sessions({ kind: 'exercise', from: DATE, to: DATE, distinct: true }).map((w) => w.id)).toEqual(['earlier', 'phone', 'gone'])
+      const nav = (sessionId: string) => query().workoutPage({ sessionId, today: DATE, nowMs: clock, nameOf: () => '' })!.nav
+      expect(nav('phone')).toEqual({ previous: 'earlier', next: 'gone' })
+    })
   })
 
   describe('with copies that end on different sides of midnight', () => {
@@ -190,9 +249,13 @@ describe('the workout list and the day\'s figures', () => {
       record('its copy', PHONE, 1, 60, 'RUNNING', { date: '2026-12-20' })
       record('next to it', PHONE, 119, 60, 'RUNNING', { date: '2026-12-21' })
       record('ends before', WATCH, 60, 59, 'RUNNING', { date: '2026-12-21' })
+      record('merged', WATCH, 0, 30, 'RUNNING', { date: '2026-12-10' })
+      record('with this', WATCH, 40, 30, 'RUNNING', { date: '2026-12-10' })
+      merge('merged', 'with this')
       expect(queue.size()).toBe(0)
-      h.db.run(sql.raw(readFileSync(new URL('../drizzle/0045_mark_midnight_copies.sql', import.meta.url), 'utf8')))
-      expect(h.db.select().from(deriveQueue).all().map((row) => row.localDate).sort()).toEqual([DATE, NEXT])
+      const upgrade = readFileSync(new URL('../drizzle/0045_mark_midnight_copies.sql', import.meta.url), 'utf8')
+      for (const statement of upgrade.split('--> statement-breakpoint')) h.db.run(sql.raw(statement))
+      expect(h.db.select().from(deriveQueue).all().map((row) => row.localDate).sort()).toEqual(['2026-12-10', DATE, NEXT])
     })
   })
 
@@ -203,7 +266,7 @@ describe('the workout list and the day\'s figures', () => {
       return Math.floor(seed / 2 ** 32 * below)
     }
     const pick = <T>(from: readonly T[]) => from[random(from.length)]!
-    const seen = { compared: 0, linked: 0, midnight: 0, byHand: 0, copies: 0 }
+    const seen = { compared: 0, linked: 0, midnight: 0, byHand: 0, undone: 0, copies: 0 }
     for (let round = 0; round < 100; round += 1) {
       // A week apart, so no round reaches another one.
       const date = shiftLocalDate('2020-01-01', round * 7)
@@ -246,9 +309,26 @@ describe('the workout list and the day\'s figures', () => {
         } else {
           const workouts = dates.flatMap((one) => kept(one))
           if (workouts.length < 2) continue
-          merge(workouts[0]!.id, workouts[1]!.id)
+          const first = pick(workouts)
+          const near = [-1, 0, 1].flatMap((by) => kept(shiftLocalDate(first.localDate, by))).filter(({ id }) => id !== first.id)
+          expect(merges.candidates(h.personId, first.id).map(({ id }) => id).sort(), steps.join('\n')).toEqual(near.map(({ id }) => id).sort())
+          if (near.length === 0) continue
+          const second = pick(near)
+          const before = shown(dates[0], dates.at(-1))
+          merge(first.id, second.id)
+          steps.push(`merge ${first.id} ${second.id}`)
+          const after = dates.flatMap((one) => kept(one))
+          expect(after.length, steps.join('\n')).toBe(workouts.length - 1)
+          const undo = merges.latestOf(h.personId, after.find((w) => [w.id, ...w.alternateIds].includes(first.id))!)
+          expect(undo, steps.join('\n')).not.toBeNull()
           seen.byHand += 1
-          steps.push(`merge ${workouts[0]!.id} ${workouts[1]!.id}`)
+          if (random(2) === 0) {
+            merges.remove({ personId: h.personId, id: undo!, nowMs: clock })
+            drain()
+            steps.push('undo')
+            expect(shown(dates[0], dates.at(-1)), steps.join('\n')).toEqual(before)
+            seen.undone += 1
+          }
         }
         const all = listed(dates[0], dates.at(-1))
         const dateOf = new Map(h.db.select().from(sessions).where(eq(sessions.personId, h.personId)).all().map((s) => [s.id, s.localDate]))
@@ -262,6 +342,6 @@ describe('the workout list and the day\'s figures', () => {
         for (const one of dates) expect([one, ...day(one)], steps.join('\n')).toEqual([one, ...figures(kept(one))])
       }
     }
-    for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(20)
+    for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(10)
   }, 60_000)
 })

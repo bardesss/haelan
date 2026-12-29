@@ -913,6 +913,16 @@ describe('get_workouts', () => {
       expect(() => run({ last: 0 })).toThrow(ConfigError)
     })
 
+    it('leaves out an excluded copy of a run that is kept, which the total does not count either', () => {
+      const startMs = Date.parse(`${dateOf(59)}T07:01:00Z`)
+      seedExerciseSession({ id: 'copy', startMs, endMs: startMs + 1_800_000, localDate: dateOf(59), attrs: { exerciseType: 'RUNNING' } })
+      test.db.insert(schema.overrides).values({
+        id: 'out', personId: 'robin', scope: 'session', targetKey: sessionTarget('copy'), action: 'exclude', reason: 'double', createdAtMs: 0,
+      }).run()
+      expect(run({ last: 1 })).toMatchObject({ total: 60, workouts: [{ sessionId: 'run-59' }] })
+      expect(run({}).workouts.at(-1)).toMatchObject({ sessionId: 'run-59' })
+    })
+
     it('counts per week or month instead of listing', () => {
       const out = run({ by: 'month', to: '2026-03-31' })
       expect(out.workouts).toEqual([])
