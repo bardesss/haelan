@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { AccountStore, EventStore, McpTokenStore, createTestDatabase, seedPerson } from '@haelan/core'
+import BetterSqlite3 from 'better-sqlite3'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { AccountStore, ConnectorTokenStore, EventStore, McpTokenStore, createTestDatabase, seedPerson } from '@haelan/core'
 import type { TestDatabase } from '@haelan/core'
 import { HARVEST_KIND, parseHarvestLines, runAdmin } from '../src/admin.ts'
 import type { AdminDeps } from '../src/admin.ts'
@@ -118,6 +119,64 @@ describe('admin passwd', () => {
     expect(reloaded!.id).toBe('t1')
     expect(reloaded!.revokedAtMs).not.toBeNull()
     expect(reloaded!.revokedReason).toBe('password_reset')
+  })
+
+  it('revokes every connector token this account holds, for the same reason', async () => {
+    const connectorTokens = new ConnectorTokenStore(fixture.db)
+    connectorTokens.create({
+      id: 'c1', accountId: 'a1', label: 'the home server', sourceName: 'openGym', days: 90, nowMs: CREATED_MS,
+    })
+    expect(await runAdmin(['passwd', 'robin'], capture([NEW_PASSWORD, NEW_PASSWORD]).deps)).toBe(0)
+    expect(connectorTokens.listForAccount('a1'))
+      .toMatchObject([{ id: 'c1', revokedAtMs: NOW_MS, revokedReason: 'password_reset' }])
+  })
+
+  it('says that the password was changed when the database is too old to have connector tokens', async () => {
+    new McpTokenStore(fixture.db).create({ id: 't1', accountId: 'a1', label: 'a laptop agent', days: 90, nowMs: CREATED_MS })
+    // As on a database whose server has not started since the upgrade.
+    fixture.db.$client.exec('drop table connector_tokens')
+
+    const run = capture([NEW_PASSWORD, NEW_PASSWORD])
+    expect(await runAdmin(['passwd', 'robin'], run.deps)).toBe(1)
+    expect(run.out).toEqual([])
+    expect(run.err).toHaveLength(1)
+    expect(run.err[0]).toContain('the password for robin was changed')
+    expect(run.err[0]).toContain('Start the server once')
+    expect(run.err[0]).not.toContain('no such table')
+    expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
+    expect(new McpTokenStore(fixture.db).listForAccount('a1')).toMatchObject([{ revokedAtMs: NOW_MS }])
+  })
+
+  it.each([['MCP', McpTokenStore], ['connector', ConnectorTokenStore]])(
+    'says that the password was changed when a lock then stops the revoking of the %s tokens', async (_kind, store) => {
+      const locked = vi.spyOn(store.prototype, 'revokeAllForAccount').mockImplementation(() => {
+        throw new BetterSqlite3.SqliteError('database is locked', 'SQLITE_BUSY')
+      })
+      const run = capture([NEW_PASSWORD, NEW_PASSWORD])
+      const code = await runAdmin(['passwd', 'robin'], run.deps)
+      locked.mockRestore()
+      expect(code).toBe(1)
+      expect(run.out).toEqual([])
+      expect(run.err).toHaveLength(1)
+      expect(run.err[0]).toContain('the password for robin was changed')
+      expect(run.err[0]).toContain('not every token could be revoked')
+      expect(run.err[0]).toContain('run this again')
+      expect(run.err[0]).not.toContain('nothing was changed')
+      expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
+    })
+
+  it('says that the password was changed, and why, when the revoking fails for any other reason', async () => {
+    const failing = vi.spyOn(McpTokenStore.prototype, 'revokeAllForAccount').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+    const run = capture([NEW_PASSWORD, NEW_PASSWORD])
+    const code = await runAdmin(['passwd', 'robin'], run.deps).finally(() => { failing.mockRestore() })
+    expect(code).toBe(1)
+    expect(run.out).toEqual([])
+    expect(run.err).toHaveLength(1)
+    expect(run.err[0]!.split('\n')[0]).toContain('the password for robin was changed')
+    expect(run.err[0]).toContain('disk I/O error')
+    expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
   })
 
   it('clears the lockout, so the account it just rescued is not locked when it is used', async () => {

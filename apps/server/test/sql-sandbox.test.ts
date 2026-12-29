@@ -144,7 +144,7 @@ describe('what the caller\'s SQL cannot reach', () => {
   })
 
   it('reaches no table that holds a credential', async () => {
-    for (const forbidden of ['accounts', 'credentials', 'mcp_tokens', 'auth_sessions']) {
+    for (const forbidden of ['accounts', 'credentials', 'mcp_tokens', 'connector_tokens', 'auth_sessions']) {
       await expect(run(`SELECT * FROM ${forbidden}`)).rejects.toThrow(/no such table/)
     }
   })
@@ -164,6 +164,11 @@ describe('what the caller\'s SQL cannot reach', () => {
     expect((await run('SELECT count(*) FROM sessions')).rows[0]?.[0]).toBeGreaterThan(0)
     await expect(run('SELECT * FROM session_routes')).rejects.toThrow(/no such table/)
   })
+})
+
+it('reaches the sets of a workout, of this person alone', async () => {
+  expect((await run('SELECT exercise_name, kg, reps FROM session_sets ORDER BY ordinal')).rows)
+    .toEqual([['alice-swing', 42, 5], ['alice-swing', 42, 5]])
 })
 
 describe('the total size budget', () => {

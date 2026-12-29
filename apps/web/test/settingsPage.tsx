@@ -55,6 +55,7 @@ export function yourData(personId: string): Record<string, Answer> {
     [`GET /api/v1/p/${personId}/source-priority`]: { configured: false, order: [] },
     [`GET /api/v1/p/${personId}/overrides`]: { items: [] },
     'GET /api/profile/mcp-tokens': { tokens: [] },
+    'GET /api/profile/connector-tokens': { tokens: [] },
     'GET /api/status': { connections: [], sync: null, problems: 0, hiddenDevices: 0 },
   }
 }

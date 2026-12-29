@@ -295,7 +295,7 @@ describe('Household', () => {
     await page.press(page.button('Reset password'))
     const input = (): HTMLInputElement => page.container.querySelector<HTMLInputElement>('input[type=password]')!
     expect(document.activeElement).toBe(input())
-    expect(page.body('Robin').textContent).toContain('At least 8 characters. They stay signed in, but their AI tokens stop working.')
+    expect(page.body('Robin').textContent).toContain('At least 8 characters. They stay signed in, but their AI and app tokens stop working.')
     await page.type(input(), 'short')
     await page.press(page.button('Set password'))
     expect(page.alert()).toBe('too short')

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  AccountStore, McpCallLog, McpTokenStore, PeopleStore, SessionStore,
+  AccountStore, ConnectorTokenStore, McpCallLog, McpTokenStore, PeopleStore, SessionStore,
   SettingsStore, SourceRegistry, SyncStateStore, openHaelan,
 } from '@haelan/core'
 import type { Instance } from '@haelan/core'
@@ -46,6 +46,7 @@ function withInstance<T>(fn: (instance: Instance, stores: Stores) => T): T {
     excludedDataTypes: instance.excludedDataTypes,
     mcpTokens: new McpTokenStore(instance.db),
     mcpCalls: new McpCallLog(instance.db),
+    connectorTokens: new ConnectorTokenStore(instance.db),
     // Like credentials and archive above: the instance already owns one of these, and app.ts's
     // own construction hands the same instance-owned store on rather than building a second.
     rebuildState: instance.rebuildState,

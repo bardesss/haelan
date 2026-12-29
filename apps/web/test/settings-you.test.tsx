@@ -149,14 +149,15 @@ describe('Password', () => {
   it('sends both, empties the fields, and reads the tokens again, since they stopped working', async () => {
     const page = await openSettings({ server: { ...answers(), 'PUT /api/profile/password': undefined } })
     await fill(page)
-    expect(page.body('Password').textContent).toContain('Your AI tokens stop working when you change it.')
-    const reads = () => page.sent.filter(({ call }) => call === 'GET /api/profile/mcp-tokens').length
+    expect(page.body('Password').textContent).toContain('Your AI and app tokens stop working when you change it.')
+    const reads = () => ['mcp-tokens', 'connector-tokens'].map((list) =>
+      page.sent.filter(({ call }) => call === `GET /api/profile/${list}`).length)
     const before = reads()
     await save(page, 'Password', 'Change password')
     expect(page.writes()).toEqual([{ call: 'PUT /api/profile/password', body: { currentPassword: 'the old one', newPassword: 'the new one 2' } }])
     expect(field(page, 'Password', 'New password').value).toBe('')
     expect(page.body('Password').textContent).toContain('Password changed. You are still signed in.')
-    expect(reads()).toBe(before + 1)
+    expect(reads()).toEqual(before.map((count) => count + 1))
   })
 
   it('is gone after closing the row, which does not say Not saved', async () => {

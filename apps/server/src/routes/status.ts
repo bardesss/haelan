@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { COMPANION_SOURCE, composeStatus, effectiveTimezone, localDateInZone, missingPermission, readSourceActivity } from '@haelan/core'
+import { COMPANION_SOURCE, composeStatus, effectiveTimezone, localDateInZone, missingPermission, readLastDelivery, readSourceActivity } from '@haelan/core'
 import { errorBody } from '../api/envelope.ts'
 
 /**
@@ -72,6 +72,7 @@ export function registerStatus(app: FastifyInstance): void {
       })
     const failing = syncFailures.length
     const named = instance.sourceAliases.listNamed(personId, person?.timezone)
+    const appSources = named.filter((source) => source.connector).map((source) => source.id)
     return composeStatus({
       today,
       nowMs,
@@ -84,6 +85,7 @@ export function registerStatus(app: FastifyInstance): void {
         cooldownRemainingMs: run.cooldownRemainingMs,
       },
       phone: { lastUploadAtMs, sourceIds: phoneSources },
+      apps: { lastDeliveryAtMs: readLastDelivery(instance.db, personId, appSources), sourceIds: new Set(appSources) },
       activity: readSourceActivity(instance.db, personId, { today }),
       names: new Map(named.map((s) => [s.id, s.name])),
       // Null beside an alias: a panel row carries no alias to check first, so it must not be

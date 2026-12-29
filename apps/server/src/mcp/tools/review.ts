@@ -89,10 +89,19 @@ export const healthReviewTool = defineTool({
         + 'as before the first reading or on today alone: that is not zero workouts.',
       ),
     })).describe('Read in at least one of the periods, and not enough to compare.'),
+    strength: z.object({
+      workouts: z.number(),
+      readWith: z.literal('get_strength_sessions'),
+    }).nullable().describe(
+      'How many workouts of `period` have logged sets, reps or kg, and the tool that reads them. '
+      + 'Excluded workouts are not counted. Null when none has.',
+    ),
   },
   run: (q, args) => {
     requireToolRange(args.from, args.to)
-    return q.healthReview({ from: args.from, to: args.to, today: args.today, against: againstOf(args), areas: args.areas })
+    const review = q.healthReview({ from: args.from, to: args.to, today: args.today, against: againstOf(args), areas: args.areas })
+    const workouts = q.strengthCount(review.period)
+    return { ...review, strength: workouts === 0 ? null : { workouts, readWith: 'get_strength_sessions' as const } }
   },
   remark: ({ improved, worsened, changed, unclear, same, notEnough }) => {
     const figures = [improved, worsened, changed, unclear, same].flat()

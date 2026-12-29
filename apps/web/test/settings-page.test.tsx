@@ -23,7 +23,7 @@ describe('the settings page', () => {
     const page = await openSettings()
     expect(page.container.querySelector('.dash-date')!.textContent).toBe('Alex · admin')
     expect(page.cards()).toEqual(['You', 'Your data', 'Household', 'This server'])
-    expect(page.names('data')).toEqual(['Google', 'Android phone', 'What to sync', 'Sources', 'Corrections', 'AI access'])
+    expect(page.names('data')).toEqual(['Google', 'Android phone', 'What to sync', 'Sources', 'Corrections', 'AI access', 'Connected apps'])
     expect(page.names('server')).toEqual(['Address', 'How far back', 'Backups', 'Storage', 'Updates', 'Map under routes', 'History'])
     expect((await openSettings({ lng: 'nl' })).cards()).toEqual(['Jij', 'Je gegevens', 'Huishouden', 'Deze server'])
   })

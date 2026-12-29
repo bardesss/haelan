@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createTestDatabase, seedPerson, seedOverride } from '../src/testing/fixtures.ts'
 import type { TestDatabase } from '../src/testing/fixtures.ts'
-import { daily } from '../src/db/schema/index.ts'
+import { daily, sessions } from '../src/db/schema/index.ts'
 import { DERIVATION_VERSION } from '../src/derive/version.ts'
-import { readSourceActivity } from '../src/query/sourceActivity.ts'
+import { readLastDelivery, readSourceActivity } from '../src/query/sourceActivity.ts'
+import { ConnectorWorkouts } from '../src/store/connectorWorkouts.ts'
+import { SourceRegistry } from '../src/store/sources.ts'
 
 let test: TestDatabase
 beforeEach(() => { test = createTestDatabase(); seedPerson(test.db, 'p1') })
@@ -109,6 +111,52 @@ describe('readSourceActivity', () => {
     seedDates({ sourceId: 's-watch', from: '2026-01-01', days: 20 })
     expect(readSourceActivity(test.db, 'p1', { today: '2026-01-21' }).map((a) => a.sourceId))
       .toEqual(['s-watch'])
+  })
+
+  describe('of a connected app', () => {
+    /** Sends a workout every second day from `from`, and answers the source it is stored under. */
+    const send = (from: string, count: number, nowMs = 5, personId = 'p1'): string => {
+      const at = (i: number, time: string) =>
+        `${new Date(Date.parse(`${from}T00:00:00Z`) + i * 2 * 86_400_000).toISOString().slice(0, 10)}T${time}+01:00`
+      new ConnectorWorkouts(test.db, new SourceRegistry(test.db)).write({
+        personId, sourceName: 'openGym', nowMs,
+        workouts: Array.from({ length: count }, (_, i) => ({ id: `${from}-${i}`, startedAt: at(i, '18:30:00'), endedAt: at(i, '19:15:00') })),
+      })
+      return test.db.select().from(sessions).all().find((session) => session.personId === personId)!.sourceId
+    }
+
+    it('takes the dates from its workouts, for a first import derives the oldest days first', () => {
+      const sourceId = send('2026-01-01', 30)
+      seedDates({ sourceId, from: '2026-01-01', days: 14, everyDays: 2, metric: 'workout_count' })
+      expect(readSourceActivity(test.db, 'p1', { today: '2026-03-01' })).toMatchObject([
+        { sourceId, lastReportedDate: '2026-02-28', reportingDates: 30, medianGapDays: 2, status: 'reporting' },
+      ])
+    })
+
+    it('still calls it stale when its last workout is long ago', () => {
+      const sourceId = send('2026-01-01', 20)
+      seedDates({ sourceId, from: '2026-01-01', days: 20, everyDays: 2, metric: 'workout_count' })
+      expect(readSourceActivity(test.db, 'p1', { today: '2026-03-20' })).toMatchObject([
+        { lastReportedDate: '2026-02-08', status: 'stale', routineMetrics: ['workout_count'] },
+      ])
+    })
+
+    it('leaves it out once its last workout was deleted', () => {
+      const sourceId = send('2026-01-01', 1)
+      seedDates({ sourceId, from: '2026-01-01', days: 1, metric: 'workout_count' })
+      test.db.delete(sessions).run()
+      expect(readSourceActivity(test.db, 'p1', { today: '2026-01-02' })).toEqual([])
+    })
+
+    it('says when it last sent a workout, of this person alone', () => {
+      seedPerson(test.db, 'p2')
+      const sourceId = send('2026-01-01', 2, 5)
+      send('2025-01-01', 1, 7)
+      const theirs = send('2026-01-01', 1, 9, 'p2')
+      expect(readLastDelivery(test.db, 'p1', [sourceId])).toBe(7)
+      expect(readLastDelivery(test.db, 'p1', [theirs])).toBeNull()
+      expect(readLastDelivery(test.db, 'p1', [])).toBeNull()
+    })
   })
 
   describe('a stale source whose data kept arriving under another source', () => {

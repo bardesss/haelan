@@ -173,6 +173,30 @@ export const mcpTokens = sqliteTable('mcp_tokens', {
   revokedReason: text('revoked_reason', { enum: MCP_TOKEN_REVOKE_REASONS }),
 })
 
+/** What a connector token may do. Reading is not among them, and nothing else is offered yet. */
+export const CONNECTOR_SCOPES = ['workouts:write'] as const
+export type ConnectorScope = (typeof CONNECTOR_SCOPES)[number]
+
+/**
+ * The credential an external app sends workouts with. A table of its own rather than a column on
+ * `mcp_tokens`, so neither kind can ever be looked up as the other. The columns the two share mean
+ * the same in both.
+ */
+export const connectorTokens = sqliteTable('connector_tokens', {
+  id: text('id').primaryKey(),
+  accountId: text('account_id').notNull().references(() => accounts.id),
+  label: text('label').notNull(),
+  // The app's name, spelled as its workouts are archived under (store/connectorTokens.ts).
+  sourceName: text('source_name').notNull(),
+  scopes: text('scopes', { mode: 'json' }).$type<readonly ConnectorScope[]>().notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAtMs: integer('created_at_ms').notNull(),
+  expiresAtMs: integer('expires_at_ms').notNull(),
+  lastUsedAtMs: integer('last_used_at_ms'),
+  revokedAtMs: integer('revoked_at_ms'),
+  revokedReason: text('revoked_reason', { enum: MCP_TOKEN_REVOKE_REASONS }),
+})
+
 export const MCP_CALL_OUTCOMES = ['ok', 'error', 'refused'] as const
 export type McpCallOutcome = (typeof MCP_CALL_OUTCOMES)[number]
 

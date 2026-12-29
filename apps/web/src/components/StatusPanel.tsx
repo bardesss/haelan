@@ -63,8 +63,8 @@ export function StatusPanel({ status, today, syncPending, outcome, onSync }: {
             <span className="status-connection-when">{deliveredLabel(connection, nowMs, language, t)}</span>
             {/* Only on Google, and only while the server says there is something to sync by hand:
                 sync is null for a revoked or unreadable connection, where a press would start a run
-                with no credentials to run on. The phone uploads on its own schedule and nothing here
-                can make it hurry. */}
+                with no credentials to run on. The phone and the connected apps send on their own
+                schedule and nothing here can make them hurry. */}
             {connection.kind === 'google' && status.sync !== null && (
               <SyncButton sync={status.sync} pending={syncPending} onSync={onSync} />
             )}
@@ -281,7 +281,7 @@ function SyncButton({ sync, pending, onSync }: {
 type Translate = ReturnType<typeof useTranslation>['t']
 
 /**
- * "synced 7 minutes ago", "uploaded 55 minutes ago". formatSince is the members list's own
+ * "synced 7 minutes ago", "uploaded 55 minutes ago", "received 3 hours ago". formatSince is the members list's own
  * relative formatter, reused rather than rewritten: it already picks minutes, hours or days by
  * magnitude in the reader's language and clamps a skewed clock to zero. Days rather than a date
  * past a day, on purpose: a connection that went quiet a week ago reads more plainly as "6 days
@@ -290,7 +290,7 @@ type Translate = ReturnType<typeof useTranslation>['t']
 function deliveredLabel(connection: StatusConnection, nowMs: number, language: string, t: Translate): string {
   if (connection.lastDeliveryAtMs === null) return t('status.delivered.never')
   const when = formatSince(connection.lastDeliveryAtMs, nowMs, language)
-  return connection.kind === 'google' ? t('status.delivered.google', { when }) : t('status.delivered.phone', { when })
+  return t(`status.delivered.${connection.kind}`, { when })
 }
 
 /**

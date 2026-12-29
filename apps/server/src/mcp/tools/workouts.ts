@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { BY_ARGS, LOCAL_DATE, requireToolRange } from '../dates.ts'
 import { ConfigError } from '@haelan/core'
-import type { PersonQuery } from '@haelan/core'
 import { workoutSummary, workoutDetail } from '@haelan/core/workout-summary'
 import { countsAsWorkout } from '@haelan/core/exercise-category'
 import type { Tool } from '../contract.ts'
-import { budgetFor, defineTool, summaryOf, untrusted, DEFAULT_INTRADAY_POINTS, PERIOD_SPAN, REDUCTION, SUMMARY, UNTRUSTED } from '../contract.ts'
+import {
+  budgetFor, defineTool, sourceNamesOf, summaryOf, untrusted, DEFAULT_INTRADAY_POINTS, NAMED_SOURCE, PERIOD_SPAN, REDUCTION, SUMMARY, UNTRUSTED,
+} from '../contract.ts'
+import { EXERCISES, setsFieldsOf, SETS_FROM, SETS_SENTENCE } from './strength.ts'
 
 // The fields workoutSummary reads, repeated on both tools: get_workouts is the list a
 // caller filters to find a session id, and get_workout answers the same headline numbers again
@@ -49,19 +51,11 @@ function summaryFields(session: { kind: string, attrs: unknown }) {
 // agent asks for one device's own copy. The name runs through describe()'s alias-then-display-name
 // choice, the one every other surface uses, and sits in the untrusted envelope for the reason
 // describe_person gives: a device chose it, or the person typed it.
-const WORKOUT_SOURCES = z.array(z.object({ sourceId: z.string(), name: UNTRUSTED })).describe(
+const WORKOUT_SOURCES = z.array(NAMED_SOURCE).describe(
   'Every source that recorded this workout, the one `sourceId` names first. More than one when '
   + 'two devices recorded the same event and it is answered once; `sourceId` is what the `source` '
   + 'argument takes, to read one device\'s own copy.',
 )
-
-/** Source id to the name this person sees for it, read once per tool call. */
-function sourceNamesOf(q: PersonQuery): (sourceId: string) => { sourceId: string, name: ReturnType<typeof untrusted> } {
-  const names = new Map(q.describe().sources.map((s) => [s.id, s.name]))
-  // An id with no registered source falls back to the id itself, as nameFor does for a source with
-  // no display name: a name that says nothing is still better than dropping the source.
-  return (sourceId) => ({ sourceId, name: untrusted(names.get(sourceId) ?? sourceId) })
-}
 
 /** How many matches come back when `last` is not given. */
 const DEFAULT_LAST = 50
@@ -246,7 +240,7 @@ export const getWorkout = defineTool({
   title: 'One workout',
   description:
     'One workout in full: get_workouts\' numbers plus heart rate zones, mobility, splits, laps, '
-    + 'pauses and a trace over it. Empty splits or laps mean none were recorded. A split\'s heart '
+    + 'sets, pauses and a trace over it. Empty splits or laps mean none were recorded. A split\'s heart '
     + 'rate with source `trace` is the mean of the session\'s own samples; null means none in it. The '
     + 'trace is the recording device\'s. Only if it has no samples and you gave no `source` are other '
     + 'sources blended (`traceSource: otherSources`), so an empty trace for a `source` proves '
@@ -314,6 +308,8 @@ export const getWorkout = defineTool({
     autoSplits: z.array(WORKOUT_SPLIT),
     laps: z.array(WORKOUT_SPLIT),
     events: z.array(WORKOUT_EVENT),
+    exercises: EXERCISES.describe('What a connected app logged for this workout. Empty when no app sent sets.'),
+    setsFrom: SETS_FROM.nullable(),
     trace: z.array(TRACE),
     cardioLoad: CARDIO_LOAD,
   },
@@ -358,6 +354,7 @@ export const getWorkout = defineTool({
       autoSplits: splits.autoSplits,
       laps: splits.laps,
       events: detail.events,
+      ...setsFieldsOf(q, q.workoutSets({ sessionId: args.sessionId })),
       cardioLoad,
       trace: metrics.map((metric) => {
         // Pinned to the recording device by default. `intraday` and `sleepNights` deliberately
@@ -406,6 +403,7 @@ export const getWorkout = defineTool({
       }),
     }
   },
+  remark: ({ exercises }) => (exercises.length === 0 ? null : SETS_SENTENCE),
 })
 
 export const workoutTools: Tool[] = [getWorkouts, getWorkout]

@@ -1,7 +1,7 @@
 export const PANEL_DEFAULT_WINDOW_DAYS = 30
 export const PHONE_QUIET_MS = 24 * 3_600_000
 
-export type ConnectionKind = 'google' | 'phone'
+export type ConnectionKind = 'google' | 'phone' | 'apps'
 export type ConnectionProblem = 'revoked' | 'credentials_unreadable' | 'sync_failed' | 'missing_permission' | 'phone_quiet'
 
 /**
@@ -69,8 +69,8 @@ export interface StatusConnection {
   devices: StatusDevice[]          // visible devices only, most recent first
   /**
    * The Google connection's failing data types, newest error first; an empty array when none
-   * fail. Absent on the phone, whose uploads are not synced per data type and so have nothing in
-   * sync_state to report.
+   * fail. Absent on the phone and the connected apps, whose uploads are not synced per data type
+   * and so have nothing in sync_state to report.
    *
    * Optional in the type rather than required because the demo answers /api/status from a
    * capture, and a capture recorded before this field existed carries none: the panel must read an
@@ -124,6 +124,8 @@ export interface StatusInput {
   google: { state: 'none' | 'connected' | 'revoked' | 'credentials_unreadable' }
   run: StatusSync
   phone: { lastUploadAtMs: number | null, sourceIds: ReadonlySet<string> }
+  /** The connected apps (NamedSource.connector), and when the last workout of any of them came in. */
+  apps: { lastDeliveryAtMs: number | null, sourceIds: ReadonlySet<string> }
   activity: ReadonlyArray<{
     sourceId: string, lastReportedDate: string | null, status: 'reporting' | 'stale' | 'unjudged',
     continuedElsewhere: boolean, routineMetrics: readonly string[],
@@ -169,14 +171,18 @@ export function rowChoice(
  *
  * Attribution: nothing in the database records which connection a source's data came through,
  * but a companion upload's archive row names the source it resolved to (requestParams.dataSource),
- * so the phone's sources are exactly that set and every other source came from Google. A device
- * that reaches Haelan both ways has a source for each and one line here, under the connection that
- * brought its last day in.
+ * so the phone's sources are exactly that set, a connected app's source says so itself, and every
+ * other source came from Google. A device that reaches Haelan through both Google and the phone has
+ * a source for each and one line here, under the connection that brought its last day in.
+ *
+ * A connected app always has its own line. In one row with a source of the phone it would otherwise
+ * be left out as soon as the phone brought in the same workout, and nobody would see it stop.
  */
 export function composeStatus(input: StatusInput): StatusPanel {
   let hiddenDevices = 0
   const google: StatusDevice[] = []
   const phone: StatusDevice[] = []
+  const apps: StatusDevice[] = []
 
   const activity = new Map(input.activity.map((seen) => [seen.sourceId, seen]))
   const lastOf = (id: string): string | null => activity.get(id)?.lastReportedDate ?? null
@@ -190,36 +196,48 @@ export function composeStatus(input: StatusInput): StatusPanel {
     // attributed to Google (from a connection that was later removed). Those sources belong
     // to a connection this panel no longer shows at all, so they are dropped silently rather
     // than counted hidden — "hidden" means "visible connection, invisible device".
-    const members = group.sourceIds.flatMap((id) => activity.get(id) ?? [])
-      .filter((seen) => input.google.state !== 'none' || input.phone.sourceIds.has(seen.sourceId))
-    if (members.length === 0) continue
-    // The highest on a tie, for they come highest first.
-    const latest = members.reduce((best, seen) => ((seen.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? seen : best))
+    const seen = group.sourceIds.flatMap((id) => activity.get(id) ?? [])
+    const isApp = (one: { sourceId: string }): boolean => input.apps.sourceIds.has(one.sourceId)
+    const ofApps = seen.filter(isApp)
+    const others = seen.filter((one) => !isApp(one) && (input.google.state !== 'none' || input.phone.sourceIds.has(one.sourceId)))
+    const lines = [others, ofApps].filter((members) => members.length > 0)
+    if (lines.length === 0) continue
 
     const choice = rowChoice(group.ownIds, input.choices, lastOf, input.today)
-    if (!(choice ?? shownByDefault(latest.lastReportedDate, input.today))) { hiddenDevices += 1; continue }
     // A source that continued reporting under a new source id (renamed/replaced device) isn't
     // stale from the person's point of view: something is still reporting, just elsewhere.
-    const stale = latest.status === 'stale' && !latest.continuedElsewhere && !members.some((seen) => seen.status === 'reporting')
-    const device: StatusDevice = {
-      sourceId: latest.sourceId,
-      name: group.name,
-      defaultName: group.defaultName,
-      lastReportedDate: latest.lastReportedDate,
-      stale,
-      choice,
-      // Gated on `stale` here rather than trusted from the input: a renamed watch has a routine
-      // list too (it is what continuedElsewhere was judged over), and printing it beside a row
-      // that is not marked quiet would read as a list of what that device still sends.
-      metrics: stale ? [...latest.routineMetrics] : [],
+    const reporting = lines.flat().some((one) => one.status === 'reporting')
+    let shown = false
+    for (const members of lines) {
+      // The highest on a tie, for they come highest first.
+      const latest = members.reduce((best, one) => ((one.lastReportedDate ?? '') > (best.lastReportedDate ?? '') ? one : best))
+      if (!(choice ?? shownByDefault(latest.lastReportedDate, input.today))) continue
+      shown = true
+      const stale = latest.status === 'stale' && !latest.continuedElsewhere && !reporting
+      const device: StatusDevice = {
+        sourceId: latest.sourceId,
+        name: group.name,
+        defaultName: group.defaultName,
+        lastReportedDate: latest.lastReportedDate,
+        stale,
+        choice,
+        // Gated on `stale` here rather than trusted from the input: a renamed watch has a routine
+        // list too (it is what continuedElsewhere was judged over), and printing it beside a row
+        // that is not marked quiet would read as a list of what that device still sends.
+        metrics: stale ? [...latest.routineMetrics] : [],
+      }
+      const connection = members === ofApps ? apps : input.phone.sourceIds.has(latest.sourceId) ? phone : google
+      connection.push(device)
     }
-    ;(input.phone.sourceIds.has(latest.sourceId) ? phone : google).push(device)
+    // Counted as a row, since a row is what the Sources page shows and hides.
+    if (!shown) hiddenDevices += 1
   }
 
   const newestFirst = (a: StatusDevice, b: StatusDevice) =>
     (b.lastReportedDate ?? '').localeCompare(a.lastReportedDate ?? '') || a.name.localeCompare(b.name)
   google.sort(newestFirst)
   phone.sort(newestFirst)
+  apps.sort(newestFirst)
 
   const connections: StatusConnection[] = []
   if (input.google.state !== 'none') {
@@ -241,6 +259,10 @@ export function composeStatus(input: StatusInput): StatusPanel {
   if (input.phone.lastUploadAtMs !== null) {
     const quiet = input.nowMs - input.phone.lastUploadAtMs > PHONE_QUIET_MS
     connections.push({ kind: 'phone', lastDeliveryAtMs: input.phone.lastUploadAtMs, problem: quiet ? 'phone_quiet' : null, devices: phone })
+  }
+  if (input.apps.lastDeliveryAtMs !== null) {
+    // Never a problem of its own: how often somebody trains is no schedule. A quiet app is a stale row.
+    connections.push({ kind: 'apps', lastDeliveryAtMs: input.apps.lastDeliveryAtMs, problem: null, devices: apps })
   }
 
   const problems = connections.filter((c) => c.problem !== null).length

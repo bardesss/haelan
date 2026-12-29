@@ -1,5 +1,5 @@
 import {
-  schema, DERIVATION_VERSION, insertSample, NoteStore, EventStore, metricSpec, shiftLocalDate,
+  schema, ConnectorWorkouts, DERIVATION_VERSION, insertSample, NoteStore, EventStore, SourceRegistry, metricSpec, shiftLocalDate,
 } from '@haelan/core'
 import type { DbOrTx } from '@haelan/core'
 import { recoveryWindowStart, RECOVERY_METRIC_SOURCES } from '@haelan/core/recovery-index'
@@ -50,6 +50,9 @@ export const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   get_events: { from: '2026-08-01', to: '2026-08-01' },
   get_workouts: { kind: 'exercise', from: '2026-08-01', to: '2026-08-01' },
   get_workout: { sessionId: 'alice-run' },
+  get_strength_sessions: { from: '2026-08-01', to: '2026-08-31' },
+  // Fits an exercise of each of the two, so a read that reached bart's would answer two matches and no history.
+  get_exercise_history: { exercise: 'swing', from: '2026-08-01', to: '2026-08-31' },
   // A query that would return bart's rows if the projection carried any. `daily` has no person
   // column, so this is every daily row the bound person can see - which is exactly what the
   // isolation suites then check for a second person's fingerprints.
@@ -115,6 +118,8 @@ export const EXTRA_INPUTS: [
     { from: '2026-07-10', to: RECOVERY_ON, today: '2026-08-09', againstFrom: '2026-06-10', againstTo: '2026-07-08', areas: ['recovery'] },
     {
       against: { from: '2026-06-10', to: '2026-07-08' },
+      // Hers alone: bart has two.
+      strength: { workouts: 1, readWith: 'get_strength_sessions' },
       same: [{ metric: 'resting_heart_rate', now: 54.9, before: 54.4, days: [30, 29] }, { metric: 'daily_hrv', now: 50, before: 49, days: [30, 29] }],
     },
   ],
@@ -229,7 +234,7 @@ export const BART_TEXT_FINGERPRINTS = [
  * groups of four between hyphens, and one of them was exactly that. numberLeak therefore takes the
  * generated ids out before it looks.
  */
-export const BART_NUMBER_FINGERPRINTS = ['8800', '176', '93200']
+export const BART_NUMBER_FINGERPRINTS = ['8800', '176', '93200', '637', '1911']
 
 const GENERATED_ID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
 
@@ -261,6 +266,10 @@ export const ALICE_FINGERPRINTS: Record<string, string> = {
   // Her steps start and stop on her own days: bart's go on to the 9th (BART_LAST_STEPS).
   list_metrics: '"direction":"up","firstDate":"2026-08-01","lastDate":"2026-08-08","days":8',
   get_workouts: 'alice-run',
+  // The sets of her app, on the workout of her watch, and in each a total only her sets add up to.
+  get_workout: '"totals":{"sets":2,"reps":10,"kg":420,',
+  get_strength_sessions: '"totals":{"sets":2,"reps":10,"kg":420,',
+  get_exercise_history: '"totals":{"sets":2,"reps":10,"kg":420,',
   sql_query: '1200',
   // Both the 08-05..08 period and its computed previous period (08-01..04) carry alice's own
   // 1200, so a suppressed answer (every field null) fails this the same way a missing tool would.
@@ -316,6 +325,19 @@ export function insertSession(
     id, personId, sourceId, kind, externalId: id, startMs, startOffsetMinutes: 0,
     endMs, endOffsetMinutes: 0, localDate, attrs: JSON.stringify(attrs), rawPayloadId: null,
   }).run()
+}
+
+/**
+ * A workout an app of this person sent, from 9 to 10 as the watch's run of 1 August, whose copy it is
+ * there. No type, so the merged workout keeps what the watch says of it. Each set is `[kg, reps]`.
+ */
+function insertStrengthWorkout(db: DbOrTx, personId: string, date: string, sets: [kg: number, reps: number][]): void {
+  new ConnectorWorkouts(db, new SourceRegistry(db)).write({
+    personId, sourceName: `${personId}-gym`, nowMs: 0, workouts: [{
+      id: date, startedAt: `${date}T09:00:00+00:00`, endedAt: `${date}T10:00:00+00:00`,
+      exercises: [{ name: `${personId}-swing`, sets: sets.map(([kg, reps], at) => ({ set: at + 1, kg, reps })) }],
+    }],
+  })
 }
 
 // RECOVERY_METRIC_SOURCES (@haelan/core/recovery-index) is the one place that says which metric
@@ -444,6 +466,10 @@ export function seedToolData(db: DbOrTx): void {
 
   insertSession(db, 'alice-run', 'alice', 'alice-watch', 'exercise', NINE_AM, NINE_AM + H, '2026-08-01')
   insertSession(db, 'bart-run', 'bart', 'bart-watch', 'exercise', NINE_AM, NINE_AM + H, '2026-08-01')
+  // Bart once more on a day of his own, so that a count of workouts with sets says whose it is.
+  insertStrengthWorkout(db, 'alice', '2026-08-01', [[42, 5], [42, 5]])
+  insertStrengthWorkout(db, 'bart', '2026-08-01', [[637, 3]])
+  insertStrengthWorkout(db, 'bart', '2026-08-03', [[637, 3]])
   insertSession(db, 'alice-night', 'alice', 'alice-watch', 'sleep', BEDTIME, BEDTIME + 8 * H, '2026-08-02')
   insertSession(db, 'bart-night', 'bart', 'bart-watch', 'sleep', BEDTIME, BEDTIME + 8 * H, '2026-08-02')
 

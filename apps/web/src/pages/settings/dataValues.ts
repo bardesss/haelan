@@ -2,21 +2,23 @@ import { useSession } from '../../auth/session.js'
 import { useTranslation } from '../../i18n/index.js'
 import { formatSince } from '../../format.js'
 import { localToday } from '../../controls/range.js'
+import { useConnectorTokens } from '../../data/useConnectorTokens.js'
 import { useDataTypes } from '../../data/useDataTypes.js'
 import { mcpTokenWorks, useMcpTokens } from '../../data/useMcpTokens.js'
+import type { McpTokenRow } from '../../data/useMcpTokens.js'
 import { useOverridesList } from '../../data/useOverridesList.js'
 import { sourceLabel, useSourceNames } from '../../data/useSourceNames.js'
 import { useSourcePriority } from '../../data/useSourcePriority.js'
 
 /**
- * How one of the four lists stands. The row on Settings prints `text`, the page behind it `line`:
+ * How one of the five lists stands. The row on Settings prints `text`, the page behind it `line`:
  * the same fact, with the noun the row's own name already gives ("5" beside Sources, "5 sources"
  * under the page's title). Both are null while the read is out and after it failed.
  */
 export interface SettingsValue {
   text: string | null
   line: string | null
-  /** Nothing is synced: the one value of the four that is wrong rather than a choice. */
+  /** Nothing is synced: the one value of the five that is wrong rather than a choice. */
   bad: boolean
   failed: boolean
 }
@@ -65,9 +67,16 @@ export function useCorrectionsValue(): SettingsValue {
 }
 
 export function useAiValue(): SettingsValue {
+  return useTokensValue(useMcpTokens())
+}
+
+export function useAppsValue(): SettingsValue {
+  return useTokensValue(useConnectorTokens())
+}
+
+function useTokensValue({ data, isError }: { data: { tokens: McpTokenRow[] } | undefined, isError: boolean }): SettingsValue {
   const { t, i18n } = useTranslation()
   const session = useSession()
-  const { data, isError } = useMcpTokens()
   if (session.data === undefined) return WAITING
   if (data === undefined) return isError ? FAILED : WAITING
   const nowMs = Date.now()

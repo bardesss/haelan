@@ -33,6 +33,7 @@
     "birthdayInFuture": "A birthday cannot be in the future.",
     "sourceNameTaken": "Another source already has that name. Pick another one.",
     "tokenLabelRequired": "Fill in what the token is for.",
+    "sourceNameInvalid": "Use 1 to 40 letters, digits, spaces, dots, dashes or underscores for the app's name.",
     "backupsToKeep": "Keep 0 to 365 backups.",
     "backupInterval": "Pick 1 to 8760 hours between backups.",
     "addressUnusable": "haelan cannot use that as an address.",
@@ -115,11 +116,13 @@
     },
     "connection": {
       "google": "Google Health",
-      "phone": "Phone app"
+      "phone": "Phone app",
+      "apps": "Connected apps"
     },
     "delivered": {
       "google": "synced {{when}}",
       "phone": "uploaded {{when}}",
+      "apps": "received {{when}}",
       "never": "nothing yet"
     },
     "lastDay": "{{day}}",
@@ -2201,7 +2204,7 @@
       "profile": "Name and sign-in",
       "password": "Password",
       "change": "Change it",
-      "tokensStop": "Your AI tokens stop working when you change it.",
+      "tokensStop": "Your AI and app tokens stop working when you change it.",
       "birthday": "Birthday and sex",
       "birthdayNone": "Not set · needed for body age",
       "male": "male",
@@ -2364,7 +2367,7 @@
       "failed": "That token was not created: {{reason}}",
       "secretTitle": "Copy this now",
       "endpoint": "Point your agent at",
-      "endpointUnset": "This instance has no address configured yet. Set one in Settings, This server, Address before pointing an agent here.",
+      "endpointUnset": "This instance has no address configured yet. An admin of this server can set it in Settings, This server, Address. An agent can only connect after that.",
       "secretHint": "This is the only time the token is shown. Send it as an Authorization: Bearer header to the address above.",
       "secretDone": "I have copied it",
       "created": "Created {{when}}",
@@ -2388,6 +2391,20 @@
       "revokeConsequence": "Whatever uses it stops at once.",
       "revokedNow": "{{label}} no longer works.",
       "showEnded": "Show ended tokens"
+    },
+    "apps": {
+      "title": "Connected apps",
+      "intro": "A token lets one app send workouts to this account. It cannot read anything.",
+      "empty": "No apps connected yet.",
+      "noneWorking": "None of your tokens work any more, so no app can send anything.",
+      "source": "Which app is this",
+      "sourceHint": "Its workouts get this name as their source. Use the same name again for a new token, and the history stays together.",
+      "sourceIs": "Source: {{name}}",
+      "labelHint": "The machine the app runs on, for example, so you can tell later which token to revoke.",
+      "address": "Address for the app",
+      "addressUnset": "This server has no address yet. An admin of this server can set it in Settings, This server, Address. The app needs it to send anything.",
+      "secretHint": "This is the only time the token is shown. Put it in the app, together with the address.",
+      "revokeConsequence": "The app can no longer send anything. Workouts it already sent stay."
     },
     "overrides": {
       "page": "Corrections",
@@ -2520,7 +2537,7 @@
       "restore": "Restore",
       "reset": "Reset password",
       "resetLabel": "New password for {{name}}",
-      "resetHint": "At least 8 characters. They stay signed in, but their AI tokens stop working.",
+      "resetHint": "At least 8 characters. They stay signed in, but their AI and app tokens stop working.",
       "resetSubmit": "Set password",
       "resetDone": "Password set for {{name}}. Their existing sessions stay signed in.",
       "lastLogin": "Signed in {{when}}",

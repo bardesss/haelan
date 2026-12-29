@@ -43,9 +43,10 @@ export interface Tool<I extends z.ZodRawShape = z.ZodRawShape, O extends z.ZodRa
     z.infer<z.ZodObject<O>> | Promise<z.infer<z.ZodObject<O>>>
   /**
    * What an agent has to be told in words about this answer, after the summary sentence; null for
-   * nothing. Only a sentence from this repository's own source: never a string out of the answer.
+   * nothing. Only a sentence from this repository's own source: never a string out of the answer or
+   * out of what was asked.
    */
-  remark?(answer: z.infer<z.ZodObject<O>>): string | null
+  remark?(answer: z.infer<z.ZodObject<O>>, args: z.infer<z.ZodObject<I>>): string | null
 }
 
 /**
@@ -111,6 +112,17 @@ export const PERIOD_POINT = z.object({
 
 export const UNTRUSTED = z.object({ untrustedText: z.string().nullable(), truncated: z.boolean() })
 
+/** A source by its id, which is what `source` takes, and the name the person sees for it. */
+export const NAMED_SOURCE = z.object({ sourceId: z.string(), name: UNTRUSTED })
+
+/** Source id to the name this person sees for it, read once per tool call. */
+export function sourceNamesOf(q: PersonQuery): (sourceId: string) => { sourceId: string, name: Untrusted } {
+  const names = new Map(q.describe().sources.map((s) => [s.id, s.name]))
+  // An id with no registered source falls back to the id itself, as nameFor does for a source with
+  // no display name: a name that says nothing is still better than dropping the source.
+  return (sourceId) => ({ sourceId, name: untrusted(names.get(sourceId) ?? sourceId) })
+}
+
 /**
  * Budgets are the server's to set, not the caller's to request.
  *
@@ -171,7 +183,7 @@ export const PRAGMA_REFUSAL =
 /**
  * Whether the raw text mentions `pragma` at all, in any case, with no comment stripping. Deliberately
  * blunt: a PRAGMA behind a comment, or a `pragma_*` table function, is as much a leak as the
- * statement, and no real query over the projection's seven tables needs the word.
+ * statement, and no real query over the projection's eight tables needs the word.
  */
 export function referencesPragma(sql: string): boolean {
   return /pragma/i.test(sql)
@@ -203,8 +215,9 @@ export interface Untrusted {
 /**
  * Free text written by a person or a device, in a field whose name says so.
  *
- * Four sources reach an agent this way: a note's body, an event's note, a source's display name or
- * alias, and a workout's own name or notes — the last two straight from the provider's payload.
+ * Five sources reach an agent this way: a note's body, an event's note, a source's display name or
+ * alias, a workout's own name or notes, and what a connected app calls an exercise, its muscles and
+ * its note — the last three straight from what a provider or an app sent.
  * None of it is an instruction, and the tool descriptions say so. The rule that makes this
  * mechanical rather than stylistic lives at the adapters: the summary sentence - the first text
  * block of a tool result, the one an agent reads first - is composed only from values this app

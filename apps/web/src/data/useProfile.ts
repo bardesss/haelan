@@ -5,6 +5,7 @@ import type { ApiError } from '../api/client.js'
 import { queryKeys } from '../api/queryKeys.js'
 import { useSession } from '../auth/session.js'
 import type { Session } from '../auth/session.js'
+import { connectorTokensKey } from './useConnectorTokens.js'
 import { mcpTokensKey } from './useMcpTokens.js'
 
 /** What one row of Settings saves. The route leaves a field that is not sent as it is. */
@@ -54,8 +55,8 @@ export function useSaveProfile(onSaved?: (saved: SavedProfile, sent: ProfileEdit
 /**
  * Replaces the caller's own password, current one included.
  *
- * The session survives on purpose (the route's own comment on why), but the AI tokens do not, so
- * their list is read again.
+ * The session survives on purpose (the route's own comment on why), but the tokens of AI agents
+ * and connected apps do not, so both lists are read again.
  *
  * A wrong current password comes back as an ApiError of kind 'forbidden', not 'unauthorized' -
  * which matters more than it looks, because queryClient.tsx signs the reader out on a 401. Getting
@@ -67,7 +68,9 @@ export function useChangePassword(): UseMutationResult<void, ApiError, { current
   return useMutation({
     mutationFn: (input) => apiSend<void>('PUT', '/api/profile/password', input),
     onSuccess: () => {
-      if (personId !== undefined) void queryClient.invalidateQueries({ queryKey: mcpTokensKey(personId) })
+      if (personId === undefined) return
+      void queryClient.invalidateQueries({ queryKey: mcpTokensKey(personId) })
+      void queryClient.invalidateQueries({ queryKey: connectorTokensKey(personId) })
     },
   })
 }

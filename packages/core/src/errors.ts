@@ -66,7 +66,7 @@ export class DataQualityError extends HaelanError {
  */
 export type RefusalCode =
   | 'username_required' | 'username_taken' | 'password_too_short' | 'name_required' | 'unknown_timezone'
-  | 'birthday_in_future' | 'source_name_taken' | 'token_label_required'
+  | 'birthday_in_future' | 'source_name_taken' | 'token_label_required' | 'source_name_invalid'
   | 'backups_to_keep' | 'backup_interval'
   | 'address_unusable' | 'address_scheme' | 'address_has_login' | 'address_is_ip' | 'address_needs_https' | 'address_not_public'
   | 'not_a_client_id'

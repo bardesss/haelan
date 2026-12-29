@@ -100,6 +100,22 @@ describe('a tool result over the real protocol', () => {
     await client.close()
   })
 
+  it.each([
+    ['SELECT count(*) FROM session_sets', true],
+    ['select count(*) from "SESSION_SETS"', true],
+    ['SELECT count(*) FROM sessions', false],
+  ])('says after %s whether its sets can be added up', async (sql, said) => {
+    const client = await connected()
+    const result = await client.callTool({ name: 'sql_query', arguments: { sql } })
+    const summary = textBlocks(result.content)[0]!
+    expect(summary).toMatch(/^sql_query: columns 1, rows 1, /)
+    const sentence = '`session_sets` holds the sets of every copy of a workout, the warm-ups and the sets of excluded workouts, so for '
+      + 'totals and records use get_strength_sessions or get_exercise_history.'
+    expect(summary.endsWith(`. ${sentence}`)).toBe(said)
+    expect(summary.includes('session_sets')).toBe(said)
+    await client.close()
+  })
+
   it('answers a generic refusal for an unexpected throw, and logs the real one', async () => {
     const leak = new Error('SQLITE_CORRUPT: database disk image is malformed at /data/haelan.db')
     vi.spyOn(PersonQuery.prototype, 'describe').mockImplementation(() => { throw leak })

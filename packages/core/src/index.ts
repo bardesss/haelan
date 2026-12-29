@@ -194,6 +194,10 @@ export { McpCallLog, MCP_CALL_LOG_TTL_MS } from './store/mcpCalls.ts'
 export type { McpCall } from './store/mcpCalls.ts'
 export type { McpCallOutcome, McpTokenRevokeReason } from './db/schema/index.ts'
 export { MCP_TOKEN_REVOKE_REASONS } from './db/schema/index.ts'
+export { ConnectorTokenStore, connectorTokenUsable, CONNECTOR_TOKEN_PREFIX } from './store/connectorTokens.ts'
+export type { ConnectorToken } from './store/connectorTokens.ts'
+export { CONNECTOR_SCOPES } from './db/schema/index.ts'
+export type { ConnectorScope } from './db/schema/index.ts'
 export { groupSessions, DEFAULT_OVERLAP_RATIO } from './derive/sessionOverlap.ts'
 export type { SessionGroup, GroupSessionsInput } from './derive/sessionOverlap.ts'
 
@@ -217,7 +221,7 @@ export {
   HRV_DEVIATION_BAND, HRV_DEVIATION_LOOKBACK_DAYS, HRV_DEVIATION_MIN_RUN, HRV_WEEK_DAYS, HRV_WEEK_MIN_READINGS,
 } from './query/hrvDeviation.ts'
 export type { HrvDeviationDay, HrvDeviationRun, HrvReading, HrvSide } from './query/hrvDeviation.ts'
-export { readReportingDates, readSourceActivity } from './query/sourceActivity.ts'
+export { readLastDelivery, readReportingDates, readSourceActivity } from './query/sourceActivity.ts'
 export { readBodyAge, readBodyAgeInput } from './query/bodyAgeRead.ts'
 export type { BodyAgeMethod, BodyAgeRead } from './query/bodyAgeRead.ts'
 export { readAllTime } from './query/allTime.ts'
@@ -262,6 +266,9 @@ export type { Thinned } from './query/downsample.ts'
 export type { IntradayPoint, IntradayResult } from './query/intraday.ts'
 export type { Night, NightSegment } from './query/sleepNights.ts'
 export type { WorkoutSession } from './query/sessions.ts'
+export type {
+  ExerciseHistory, ExerciseMatch, StrengthExercise, StrengthSessions, StrengthSet, StrengthTotals, WorkoutSets,
+} from './query/strength.ts'
 export type { TrendPoint } from './query/trend.ts'
 export { daysBehindTrend } from './query/trend.ts'
 

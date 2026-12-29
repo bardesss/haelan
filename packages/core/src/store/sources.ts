@@ -1,6 +1,6 @@
 ﻿import { createHash } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
-import { CONNECTOR_PLATFORM, CONNECTOR_SOURCE_PREFIX, connectorSourceKey } from '../api/connectorWorkout.ts'
+import { CONNECTOR_PLATFORM, CONNECTOR_SOURCE_PREFIX, connectorSourceKey, connectorSourceName } from '../api/connectorWorkout.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { sources } from '../db/schema/index.ts'
 import { joinSourceGroup } from './joinSourceGroup.ts'
@@ -58,7 +58,7 @@ function describe(dataSource: unknown): Described {
   if (platform === CONNECTOR_PLATFORM && packageName !== null) {
     return {
       externalId: `${CONNECTOR_SOURCE_PREFIX}${connectorSourceKey(packageName)}`,
-      displayName: packageName.trim(),
+      displayName: connectorSourceName(packageName),
       kind: 'app',
     }
   }

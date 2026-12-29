@@ -6,7 +6,7 @@ import { daily, deriveQueue, sourcePriority, sources } from '../src/db/schema/in
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { SourceAliasStore } from '../src/store/sourceAliases.ts'
 import { SourceGroupStore } from '../src/store/sourceGroups.ts'
-import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
+import { SourcePriorityStore, loadPriority } from '../src/store/sourcePriority.ts'
 import { SourceRegistry, sourceIdOf } from '../src/store/sources.ts'
 import { SourceVisibilityStore } from '../src/store/sourceVisibility.ts'
 
@@ -102,6 +102,63 @@ describe('the place of a source that is new', () => {
     })).toThrow('the window failed')
     expect(listOf('*')).toEqual([HC1, WATCH].map(id))
     expect(panel.list('p1').size).toBe(2)
+  })
+})
+
+// The person ranked the app's copies through Health Connect, never the workouts it sends itself.
+describe('the place of a connected app with the name of a known app', () => {
+  const HEVY = { platform: 'HEALTH_CONNECT', application: { packageName: 'com.hevy' } }
+  const CONNECTED = { platform: 'CONNECTOR', application: { packageName: 'Hevy' } }
+  const LATER_WATCH = device('Pixel Watch 5')
+  /** The order of the Sources page, which has to be how the merge ranks the same sources. */
+  const order = () => {
+    const page = groups.order('p1')
+    const { rank: rankOf } = loadPriority(test.db, 'p1')
+    expect([...page].reverse().sort((a, b) => rankOf('workout_count', a) - rankOf('workout_count', b))).toEqual(page)
+    return page
+  }
+  const rowOf = (dataSource: unknown) => groups.list('p1').find((row) => row.sourceIds.includes(id(dataSource)))!
+  beforeEach(() => { arrive(HEVY, 1) })
+
+  it('is in no stored list, so the watch in it leads', () => {
+    rank('*', HEVY, WATCH)
+    rank('exercise', WATCH, HEVY)
+    arrive(CONNECTED)
+    expect(listOf('*')).toEqual([HEVY, WATCH].map(id))
+    expect(listOf('exercise')).toEqual([WATCH, HEVY].map(id))
+    expect(order().slice(0, 2)).toEqual([HEVY, WATCH].map(id))
+    expect(order().at(-1)).toBe(id(CONNECTED))
+  })
+
+  it.each([['before', [LATER_WATCH, CONNECTED]], ['after', [CONNECTED, LATER_WATCH]]])(
+    'is below a watch that is not in the list either, which came %s it', (_when, arrivals) => {
+      rank('*', HEVY, WATCH)
+      for (const one of arrivals) arrive(one)
+      expect(listOf('*')).toEqual([HEVY, WATCH].map(id))
+      expect(order()).toContain(id(LATER_WATCH))
+      expect(order().at(-1)).toBe(id(CONNECTED))
+    })
+
+  it('is in the row of that app all the same, which stands where the listed one does', () => {
+    rank('*', HEVY, WATCH)
+    arrive(CONNECTED)
+    expect(rowOf(CONNECTED).sourceIds).toEqual([HEVY, CONNECTED].map(id))
+    expect(groups.list('p1')[0]!.sourceIds).toContain(id(CONNECTED))
+    expect(order().indexOf(id(CONNECTED))).toBeGreaterThan(order().indexOf(id(WATCH)))
+  })
+
+  it('is what the person makes it by saving an order', () => {
+    rank('*', HEVY, WATCH)
+    arrive(CONNECTED)
+    rank('*', CONNECTED, HEVY, WATCH, HC1, HC2, SCALE)
+    new SourceRegistry(test.db).resolve('p1', CONNECTED, 200)
+    expect(order()).toEqual([CONNECTED, HEVY, WATCH, HC1, HC2, SCALE].map(id))
+  })
+
+  it('is hidden from the status panel when that app is', () => {
+    show(HEVY, false)
+    arrive(CONNECTED)
+    expect(panel.list('p1').get(id(CONNECTED))).toBe(false)
   })
 })
 

@@ -204,6 +204,8 @@ export function registerMemberRoutes(app: FastifyInstance): void {
     // credential the reset leaves standing would be the one door this recovery path forgot to
     // close.
     stores().mcpTokens.revokeAllForAccount(accountId, app.haelan.now(), 'password_reset')
+    // The tokens of connected apps for the same reason.
+    stores().connectorTokens.revokeAllForAccount(accountId, app.haelan.now(), 'password_reset')
     return reply.code(204).send()
   })
 

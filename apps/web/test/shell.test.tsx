@@ -29,6 +29,7 @@ import { SyncPage } from '../src/pages/settings/SyncPage.js'
 import { SourcesPage } from '../src/pages/settings/SourcesPage.js'
 import { CorrectionsPage } from '../src/pages/settings/CorrectionsPage.js'
 import { AiPage } from '../src/pages/settings/AiPage.js'
+import { AppsPage } from '../src/pages/settings/AppsPage.js'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { NightDetail } from '../src/pages/NightDetail.js'
 
@@ -77,7 +78,7 @@ describe('the route table', () => {
   it('has an entry for every page the design names', () => {
     expect(ROUTES.map((r) => r.path).sort()).toEqual(
       ['/', '/activity', '/activity/:sessionId', '/health', '/logbook', '/nutrition',
-        '/records', '/recovery', '/body-age', '/settings', '/settings/sync', '/settings/sources', '/settings/corrections', '/settings/ai',
+        '/records', '/recovery', '/body-age', '/settings', '/settings/sync', '/settings/sources', '/settings/corrections', '/settings/ai', '/settings/apps',
         '/sleep', NIGHT_ROUTE, '/weight'].sort(),
     )
   })
@@ -119,6 +120,7 @@ describe('the route table', () => {
       '/settings/sources': SourcesPage,
       '/settings/corrections': CorrectionsPage,
       '/settings/ai': AiPage,
+      '/settings/apps': AppsPage,
       '/activity/:sessionId': WorkoutDetail,
       [NIGHT_ROUTE]: NightDetail,
     }

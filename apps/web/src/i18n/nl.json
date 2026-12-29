@@ -33,6 +33,7 @@
     "birthdayInFuture": "Een geboortedatum kan niet in de toekomst liggen.",
     "sourceNameTaken": "Een andere bron heet al zo. Kies een andere naam.",
     "tokenLabelRequired": "Vul in waar het token voor is.",
+    "sourceNameInvalid": "Gebruik voor de naam van de app 1 tot 40 letters, cijfers, spaties, punten, streepjes of lage streepjes.",
     "backupsToKeep": "Bewaar 0 tot en met 365 back-ups.",
     "backupInterval": "Kies 1 tot en met 8760 uur tussen twee back-ups.",
     "addressUnusable": "Dat kan haelan niet als adres gebruiken.",
@@ -115,11 +116,13 @@
     },
     "connection": {
       "google": "Google Health",
-      "phone": "Telefoon-app"
+      "phone": "Telefoon-app",
+      "apps": "Gekoppelde apps"
     },
     "delivered": {
       "google": "gesynchroniseerd {{when}}",
       "phone": "geüpload {{when}}",
+      "apps": "ontvangen {{when}}",
       "never": "nog niets"
     },
     "lastDay": "{{day}}",
@@ -2201,7 +2204,7 @@
       "profile": "Naam en inloggen",
       "password": "Wachtwoord",
       "change": "Wijzigen",
-      "tokensStop": "Je AI-tokens werken niet meer als je het wijzigt.",
+      "tokensStop": "Je AI- en app-tokens werken niet meer als je het wijzigt.",
       "birthday": "Geboortedatum en geslacht",
       "birthdayNone": "Niet ingevuld · nodig voor lichaamsleeftijd",
       "male": "man",
@@ -2364,7 +2367,7 @@
       "failed": "Dit token is niet aangemaakt: {{reason}}",
       "secretTitle": "Kopieer dit nu",
       "endpoint": "Wijs je agent naar",
-      "endpointUnset": "Deze server heeft nog geen adres ingesteld. Stel er een in bij Instellingen, Deze server, Adres voordat je hier een agent op richt.",
+      "endpointUnset": "Deze server heeft nog geen adres. Een beheerder van deze server kan het instellen bij Instellingen, Deze server, Adres. Pas daarna kan een agent verbinden.",
       "secretHint": "Dit wordt maar één keer getoond. Stuur het mee als een Authorization: Bearer header naar het adres hierboven.",
       "secretDone": "Ik heb het gekopieerd",
       "created": "Aangemaakt {{when}}",
@@ -2388,6 +2391,20 @@
       "revokeConsequence": "Wat het gebruikt, stopt meteen.",
       "revokedNow": "{{label}} werkt niet meer.",
       "showEnded": "Toon beëindigde tokens"
+    },
+    "apps": {
+      "title": "Gekoppelde apps",
+      "intro": "Met een token kan één app trainingen naar dit account sturen. De app kan er niets mee lezen.",
+      "empty": "Nog geen apps gekoppeld.",
+      "noneWorking": "Geen van je tokens werkt nog, dus geen enkele app kan iets sturen.",
+      "source": "Welke app is dit",
+      "sourceHint": "De trainingen krijgen deze naam als bron. Gebruik dezelfde naam voor een nieuw token, dan blijft de geschiedenis bij elkaar.",
+      "sourceIs": "Bron: {{name}}",
+      "labelHint": "Bijvoorbeeld de machine waar de app op draait, zodat je later weet welk token je moet intrekken.",
+      "address": "Adres voor de app",
+      "addressUnset": "Deze server heeft nog geen adres. Een beheerder van deze server kan het instellen bij Instellingen, Deze server, Adres. De app heeft het nodig om iets te sturen.",
+      "secretHint": "Het token wordt alleen nu getoond. Vul het in de app in, samen met het adres.",
+      "revokeConsequence": "De app kan niets meer sturen. Trainingen die al binnen zijn, blijven staan."
     },
     "overrides": {
       "page": "Correcties",
@@ -2520,7 +2537,7 @@
       "restore": "Herstellen",
       "reset": "Wachtwoord opnieuw instellen",
       "resetLabel": "Nieuw wachtwoord voor {{name}}",
-      "resetHint": "Minimaal 8 tekens. Bestaande sessies blijven ingelogd, maar AI-tokens werken niet meer.",
+      "resetHint": "Minimaal 8 tekens. Bestaande sessies blijven ingelogd, maar AI- en app-tokens werken niet meer.",
       "resetSubmit": "Wachtwoord instellen",
       "resetDone": "Wachtwoord ingesteld voor {{name}}. Bestaande sessies blijven ingelogd.",
       "lastLogin": "Aangemeld {{when}}",

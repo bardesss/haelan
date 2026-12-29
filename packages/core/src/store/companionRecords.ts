@@ -200,7 +200,7 @@ export class CompanionRecords {
       // workout that happened to share one must not take each other with them.
       const which = { personId, kind: sessionKindOf(dataType), ids }
       for (const row of statements.sessionDates.all(which)) dates.add(row.localDate)
-      // Segments and routes go by cascade (runRebuild.ts deletes sessions the same way).
+      // Segments, routes and sets go by cascade (runRebuild.ts deletes sessions the same way).
       rowsDeleted += statements.dropSessions.run(which).changes
     }
     return { rowsDeleted, localDates: [...dates].sort() }

@@ -22,7 +22,7 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import {
-  AccountStore, ConfigError, DATABASE_FILENAME, EventStore, HaelanError, McpTokenStore, PeopleStore,
+  AccountStore, ConfigError, ConnectorTokenStore, DATABASE_FILENAME, EventStore, HaelanError, McpTokenStore, PeopleStore,
   closeDatabase, localDateInZone, openDatabase, startOfLocalDay,
 } from '@haelan/core'
 import type { Database } from '@haelan/core'
@@ -155,7 +155,8 @@ export async function runAdmin(argv: readonly string[], deps: AdminDeps): Promis
   try {
     db = openDatabase(dataDir)
     return await execute(
-      parsed.command, new AccountStore(db), new McpTokenStore(db), new PeopleStore(db), new EventStore(db), deps,
+      parsed.command, new AccountStore(db), new McpTokenStore(db), new ConnectorTokenStore(db),
+      new PeopleStore(db), new EventStore(db), deps,
     )
   } catch (err) {
     if (isBusy(err)) {
@@ -177,8 +178,8 @@ export async function runAdmin(argv: readonly string[], deps: AdminDeps): Promis
 }
 
 async function execute(
-  command: Command, accounts: AccountStore, mcpTokens: McpTokenStore, people: PeopleStore, events: EventStore,
-  deps: AdminDeps,
+  command: Command, accounts: AccountStore, mcpTokens: McpTokenStore, connectorTokens: ConnectorTokenStore,
+  people: PeopleStore, events: EventStore, deps: AdminDeps,
 ): Promise<number> {
   if (command.name === 'list') {
     listAccounts(accounts, deps)
@@ -205,7 +206,23 @@ async function execute(
   // end this account's MCP tokens is the same one either route acts on: a password set here is
   // set by someone who does not trust whatever currently proves this account's identity, and an
   // agent credential minted under the old proof must not survive the person deciding that.
-  mcpTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
+  try {
+    mcpTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
+    // The token of a connected app is minted the same way, so it ends for the same reason.
+    connectorTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
+  } catch (err) {
+    // Answered here and not in runAdmin, which does not know that the password was changed. The table
+    // can be missing because this tool does not migrate, so right after an upgrade it is not there yet.
+    const reason = isMissingTable(err)
+      ? 'this database is from an older version. Start the server once, which updates it, and then run this\n'
+        + 'again to revoke the tokens too.'
+      : isBusy(err)
+        ? 'the database is busy, most likely with a rebuild. Wait for it to finish and run this again to revoke\n'
+          + 'the tokens too.'
+        : `${messageOf(err)}\nOnce that is solved, run this again to revoke the tokens too.`
+    deps.err(`the password for ${command.username} was changed, and any lockout cleared, but not every token could be revoked:\n${reason}`)
+    return 1
+  }
   deps.out(`password set for ${command.username}, and any lockout cleared.`)
   return 0
 }
@@ -352,6 +369,8 @@ function isBusy(err: unknown): boolean {
   return err instanceof Error && 'code' in err
     && typeof err.code === 'string' && err.code.startsWith('SQLITE_BUSY')
 }
+
+const isMissingTable = (err: unknown): boolean => err instanceof Error && err.message.startsWith('no such table')
 
 const messageOf = (err: unknown): string => err instanceof Error ? err.message : String(err)
 

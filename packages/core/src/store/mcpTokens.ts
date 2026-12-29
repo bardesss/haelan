@@ -43,9 +43,38 @@ export function mcpTokenUsable(token: McpToken, nowMs: number): boolean {
   return token.revokedAtMs === null && token.expiresAtMs > nowMs
 }
 
-const digest = (secret: string): string => createHash('sha256').update(secret).digest('hex')
+/** What is stored of a secret, and what a presented one is looked up by. */
+export const tokenDigest = (secret: string): string => createHash('sha256').update(secret).digest('hex')
 
 const DAY_MS = 86_400_000
+
+/**
+ * A new secret with the fields every kind of token has, checked but not stored. Shared with
+ * ConnectorTokenStore, so both kinds have the same lives and the same rule for a label.
+ */
+export function mintToken(
+  prefix: string, input: { id: string, accountId: string, label: string, days: number, nowMs: number },
+): { token: McpToken, secret: string, tokenHash: string } {
+  const label = input.label.trim()
+  if (label === '') {
+    throw new ConfigError('a token needs a label, so you can tell later which one to revoke', { code: 'token_label_required' })
+  }
+  if (!(MCP_TOKEN_DAYS as readonly number[]).includes(input.days)) {
+    throw new ConfigError(`a token lasts ${MCP_TOKEN_DAYS.join(', ')} days, not ${input.days}`)
+  }
+  const secret = prefix + randomBytes(32).toString('base64url')
+  const token: McpToken = {
+    id: input.id,
+    accountId: input.accountId,
+    label,
+    createdAtMs: input.nowMs,
+    expiresAtMs: input.nowMs + input.days * DAY_MS,
+    lastUsedAtMs: null,
+    revokedAtMs: null,
+    revokedReason: null,
+  }
+  return { token, secret, tokenHash: tokenDigest(secret) }
+}
 
 export class McpTokenStore {
   readonly #db: DbOrTx
@@ -58,25 +87,8 @@ export class McpTokenStore {
    * reason.
    */
   create(input: { id: string, accountId: string, label: string, days: number, nowMs: number }): { token: McpToken, secret: string } {
-    const label = input.label.trim()
-    if (label === '') {
-      throw new ConfigError('a token needs a label, so you can tell later which one to revoke', { code: 'token_label_required' })
-    }
-    if (!(MCP_TOKEN_DAYS as readonly number[]).includes(input.days)) {
-      throw new ConfigError(`a token lasts ${MCP_TOKEN_DAYS.join(', ')} days, not ${input.days}`)
-    }
-    const secret = MCP_TOKEN_PREFIX + randomBytes(32).toString('base64url')
-    const token: McpToken = {
-      id: input.id,
-      accountId: input.accountId,
-      label,
-      createdAtMs: input.nowMs,
-      expiresAtMs: input.nowMs + input.days * DAY_MS,
-      lastUsedAtMs: null,
-      revokedAtMs: null,
-      revokedReason: null,
-    }
-    this.#db.insert(mcpTokens).values({ ...token, tokenHash: digest(secret) }).run()
+    const { token, secret, tokenHash } = mintToken(MCP_TOKEN_PREFIX, input)
+    this.#db.insert(mcpTokens).values({ ...token, tokenHash }).run()
     return { token, secret }
   }
 
@@ -107,7 +119,7 @@ export class McpTokenStore {
    */
   match(secret: string): McpToken | null {
     const row = this.#db.select().from(mcpTokens)
-      .where(eq(mcpTokens.tokenHash, digest(secret))).get()
+      .where(eq(mcpTokens.tokenHash, tokenDigest(secret))).get()
     return row ? toToken(row) : null
   }
 

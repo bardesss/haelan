@@ -14,6 +14,7 @@ export const OWN_WORDS: Record<RefusalCode, string> & Record<string, string> = {
   birthday_in_future: 'refusal.birthdayInFuture',
   source_name_taken: 'refusal.sourceNameTaken',
   token_label_required: 'refusal.tokenLabelRequired',
+  source_name_invalid: 'refusal.sourceNameInvalid',
   backups_to_keep: 'refusal.backupsToKeep',
   backup_interval: 'refusal.backupInterval',
   address_unusable: 'refusal.addressUnusable',

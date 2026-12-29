@@ -25,6 +25,8 @@ const typeIdFrom = (url: string): string => url.match(/\/dataTypes\/([^/]+)\/dat
 
 export interface WithServerOptions {
   google?: GoogleMode
+  /** What the Google stub lists for a data type, by its id, whichever window is asked for. Nothing without it. */
+  googlePoints?: Readonly<Record<string, readonly unknown[]>>
   /** Replaces the pass through limiter, so a test can park a run mid flight and release it. */
   limiter?: RateLimiter
   /**
@@ -75,7 +77,7 @@ const GOOGLE_STUB_ROOT = 'http://stub.invalid'
 
 // Answers the two endpoints the consent round trip touches, by URL, so no test ever reaches
 // Google. Anything else throws rather than returning a plausible empty answer.
-function stubFetch(mode: GoogleMode): typeof globalThis.fetch {
+function stubFetch(mode: GoogleMode, points: WithServerOptions['googlePoints'] = {}): typeof globalThis.fetch {
   const lastLowerBoundByType = new Map<string, number>()
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input)
@@ -134,7 +136,7 @@ function stubFetch(mode: GoogleMode): typeof globalThis.fetch {
       }
       lastLowerBoundByType.set(type, lowerMs)
     }
-    if (url.includes('/dataPoints')) return new Response(body([]), { status: 200 })
+    if (url.includes('/dataPoints')) return new Response(body([...points[typeIdFrom(url)] ?? []]), { status: 200 })
     throw new Error(`the stub was asked for ${url}, which it does not serve`)
   }) as unknown as typeof globalThis.fetch
 }
@@ -170,7 +172,7 @@ export async function withServer(options: WithServerOptions = {}): Promise<Harne
     instance,
     now: () => clock.nowMs,
     fetch: options.google
-      ? stubFetch(options.google)
+      ? stubFetch(options.google, options.googlePoints)
       : async () => { throw new Error('no stub fetch installed for this test') },
     ...(options.google
       ? {

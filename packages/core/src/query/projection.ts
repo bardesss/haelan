@@ -7,7 +7,7 @@ import { listedNamesOf, namedSourcesOf } from '../store/sourceAliases.ts'
 /**
  * The tables an agent's SQL can see, and the only ones.
  *
- * Seven, and `samples` is deliberately not among them: 2.1 million rows, 85% of the database with
+ * Eight, and `samples` is deliberately not among them: 2.1 million rows, 85% of the database with
  * its indexes, and the one table whose integer-ref shape is actively hostile to hand-written SQL.
  * Intraday is what `get_intraday` and `get_workout` serve, at the resolution the data holds.
  *
@@ -17,7 +17,7 @@ import { listedNamesOf, namedSourcesOf } from '../store/sourceAliases.ts'
  * joins `sessions.id` to it, so there is no column, even a foreign key, for a query to follow.
  */
 export const PROJECTION_TABLES = [
-  'daily', 'sessions', 'session_segments', 'notes', 'events', 'observations', 'sources',
+  'daily', 'sessions', 'session_segments', 'session_sets', 'notes', 'events', 'observations', 'sources',
 ] as const
 
 /**
@@ -56,6 +56,11 @@ CREATE TABLE sessions (
 );
 CREATE TABLE session_segments (
   id text, session_id text, stage text, start_ms integer, end_ms integer
+);
+CREATE TABLE session_sets (
+  session_id text, ordinal integer, exercise_ordinal integer,
+  exercise_name text, exercise_external_id text, muscles text, exercise_note text,
+  set_number integer, side text, kind text, kg real, reps integer, seconds real, rpe real, rir real
 );
 CREATE TABLE notes (id text, local_date text, body text, updated_at_ms integer);
 CREATE TABLE events (
@@ -148,6 +153,11 @@ export function writeProjection(db: DbOrTx, personId: string, destPath: string):
         WHERE s.person_id = ?`).run(personId)
       out.prepare(`INSERT INTO session_segments SELECT g.id, g.session_id, g.stage, g.start_ms, g.end_ms
         FROM live.session_segments g JOIN live.sessions s ON s.id = g.session_id
+        WHERE s.person_id = ?`).run(personId)
+      out.prepare(`INSERT INTO session_sets SELECT t.session_id, t.ordinal, t.exercise_ordinal,
+        t.exercise_name, t.exercise_external_id, t.muscles, t.exercise_note,
+        t.set_number, t.side, t.kind, t.kg, t.reps, t.seconds, t.rpe, t.rir
+        FROM live.session_sets t JOIN live.sessions s ON s.id = t.session_id
         WHERE s.person_id = ?`).run(personId)
       out.prepare(`INSERT INTO notes SELECT id, local_date, body, updated_at_ms
         FROM live.notes WHERE person_id = ?`).run(personId)
