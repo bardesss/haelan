@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { overrides } from '../db/schema/index.ts'
-import { excludedFollowers, handGroups, pairsAmong, regrouped, workoutGroups } from '../derive/handMerge.ts'
+import { deviceGroups, excludedFollowers, handGroups, pairsAmong, workoutGroups } from '../derive/handMerge.ts'
 import type { GroupRule, WorkoutGroup } from '../derive/handMerge.ts'
 import { countsAsWorkout, namesNoActivity } from '../api/exerciseCategory.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
@@ -12,7 +12,6 @@ import { workoutSummary } from '../api/workoutSummary.ts'
 import { readSessions, sessionRateOf } from './sessions.ts'
 import { samplesFiller } from './fillFromSamples.ts'
 import type { WorkoutSession } from './sessions.ts'
-import { ofHighestCounted } from './sourceFilter.ts'
 import { overlaps } from '../derive/sessionOverlap.ts'
 import type { SourceFilter } from './sourceFilter.ts'
 
@@ -95,7 +94,7 @@ function mergedOf(groups: readonly WorkoutGroup[], byId: ReadonlyMap<string, Wor
 }
 
 const recordedOf = (list: Iterable<WorkoutSession>) => [...list].map((s) => ({
-  id: s.id, sourceId: s.sourceId, kind: s.kind, startMs: s.startMs, endMs: s.endMs,
+  id: s.id, sourceId: s.sourceId, kind: s.kind, startMs: s.startMs, endMs: s.endMs, localDate: s.localDate,
   exerciseType: s.kind === 'exercise' ? typeOf(s) : null, excluded: s.excluded,
 }))
 
@@ -127,8 +126,8 @@ function readRecorded(db: DbOrTx, input: {
  * side, and then applied to the rows asked for. Without a merge near them, a kept copy of a
  * connected app among them, or an unnamed one of a person who excluded a session, nothing more is read.
  *
- * One device merges its own sources by time too. One source by name answers its own rows, and only
- * what the person merged is one.
+ * One device answers the workouts its figures count (deviceGroups). One source by name answers its own
+ * rows, and only what the person merged is one.
  */
 function readNarrowed(db: DbOrTx, input: {
   personId: string, from: string, to: string, rule: MergeRule, sourceId: string | readonly string[]
@@ -138,18 +137,20 @@ function readNarrowed(db: DbOrTx, input: {
   const from = shiftLocalDateClamped(input.from, -1)
   const to = shiftLocalDateClamped(input.to, 1)
   const merges = (input.rule.pairs ?? []).some(({ aDate, bDate }) => [aDate, bDate].some((date) => date >= from && date <= to))
-  let rule: GroupRule = { ...input.rule, pairs: [] }
+  let groups: WorkoutGroup[] = []
   const canFollow = (s: WorkoutSession) => !s.excluded && input.rule.priority.isConnector?.(s.sourceId) === true
   if (merges || rows.some(canFollow) || (rows.some((s) => namesNoActivity(typeOf(s))) && hasExcludedSession(db, input.personId))) {
     const around = readRecorded(db, { personId: input.personId, from, to, rule: input.rule })
     const marked = new Map(around.map((s) => [s.id, s]))
     markFollowers(marked, input.rule)
     for (const { id } of rows) byId.set(id, marked.get(id) ?? byId.get(id)!)
-    if (merges) rule = { ...rule, pairs: pairsAmong(workoutGroups(recordedOf(marked.values()), input.rule), (id) => byId.has(id)) }
+    if (merges) groups = workoutGroups(recordedOf(marked.values()), input.rule)
   }
   // Marked already, over all sources: marked again over these few, a part could seem to be out as a whole.
   const own = recordedOf(byId.values())
-  return mergedOf(typeof input.sourceId === 'string' ? handGroups(own, rule) : regrouped(own, rule), byId)
+  return mergedOf(typeof input.sourceId === 'string'
+    ? handGroups(own, { ...input.rule, pairs: pairsAmong(groups, (id) => byId.has(id)) })
+    : deviceGroups(own, groups, input.rule, input.sourceId), byId)
 }
 
 const hasExcludedSession = (db: DbOrTx, personId: string): boolean => db.select({ id: overrides.id }).from(overrides)
@@ -268,14 +269,9 @@ export function readMergedWorkouts(db: DbOrTx, input: {
   const read = { personId: input.personId, from, to, rule: input.rule }
   const merged = input.sourceId === undefined ? mergeWorkouts(readRecorded(db, read), input.rule)
     : readNarrowed(db, { ...read, sourceId: input.sourceId })
-  // A device's day is one source's, as its figures are. What is no workout is counted by none of
-  // them, so it is looked at apart and hides no workout.
-  const ofDay = typeof input.sourceId === 'object'
-    ? ofHighestCounted(merged, input.sourceId, (w) => w.sourceId, (w) => `${w.localDate} ${countsAsWorkout(typeOf(w))}`, (w) => !w.excluded)
-    : merged
   // One source by name answers its own rows, each of which is one of its recordings.
   const distinct = (input.distinct === true || input.last !== undefined) && typeof input.sourceId !== 'string'
-  const inRange = (distinct ? withoutExcludedCopies(ofDay, input.rule.overlapRatio) : ofDay)
+  const inRange = (distinct ? withoutExcludedCopies(merged, input.rule.overlapRatio) : merged)
     .filter((w) => w.localDate >= input.from && w.localDate <= input.to)
   const matched = input.type === undefined
     ? inRange

@@ -176,6 +176,9 @@ const DEVICE_ROLLED_EQUIVALENT: Readonly<Record<string, { metric: string, agg: s
   daily_spo2: { metric: 'spo2', agg: 'mean' },
 }
 
+/** The figures that are nothing but a day's workouts counted (derive/exercise.ts). */
+const WORKOUT_FIGURES: ReadonlySet<string> = new Set(['workout_count', 'workout_minutes'])
+
 /**
  * The metrics that count as "this day has something to show" for the dashboard's day navigation
  * (`daysWithData`, `nearestDayWithData`): the glance's own day figures, plus the intraday heart
@@ -849,7 +852,8 @@ export class PersonQuery {
   /**
    * What a validated `source` narrows a read to. A device becomes its sources, highest first in the
    * order that holds for `metric`: a figure then takes each day from the first one that has it. A
-   * device of one source is that source.
+   * device of one source is that source. What counts workouts takes the order of the workouts
+   * themselves, as the list and the merged figures do.
    */
   #filterOf(source: string | undefined, metric = DEFAULT_LIST): SourceFilter {
     const device = source === undefined ? null : deviceSourceId(source)
@@ -857,7 +861,8 @@ export class PersonQuery {
     const { all } = rowMembersOf(this.#db, this.#personId, device)
     if (all.length === 1) return all[0]
     const priority = loadPriority(this.#db, this.#personId)
-    return all.sort((a, b) => priority.rank(metric, a) - priority.rank(metric, b))
+    const list = WORKOUT_FIGURES.has(metric) ? 'exercise' : metric
+    return all.sort((a, b) => priority.rank(list, a) - priority.rank(list, b))
   }
 
   /**

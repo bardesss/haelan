@@ -12,6 +12,8 @@ import { PersonQuery } from '../src/query/personQuery.ts'
 import type { WorkoutSession } from '../src/query/sessions.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
 import { datesMergedBefore, datesMergedNear } from '../src/store/handPairs.ts'
+import { SourceGroupStore } from '../src/store/sourceGroups.ts'
+import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
 import { SourceRegistry } from '../src/store/sources.ts'
 import { WorkoutMergeStore } from '../src/store/workoutMerges.ts'
 import { seedRebuildable } from '../src/testing/fixtures.ts'
@@ -97,6 +99,75 @@ describe('the workout list and the day\'s figures', () => {
   const figures = (workouts: readonly WorkoutSession[]): [number, number] =>
     [workouts.length, workouts.reduce((sum, w) => sum + (w.endMs - w.startMs) / MINUTE, 0)]
   const shown = (from = DATE, to = NEXT) => listed(from, to).map((w) => [w.id, w.alternateIds, w.excluded])
+
+  const sourceOf = (dataSource: unknown) => registry.resolve(h.personId, dataSource, 1)
+  /** Makes the watch and the phone one device, and answers what to ask for it by. */
+  const device = () => {
+    new SourceGroupStore(h.db).join({ personId: h.personId, sourceId: sourceOf(WATCH), joinedId: sourceOf(PHONE), nowMs: clock })
+    return `device:${sourceOf(WATCH)}`
+  }
+  const listedOn = (sourceId: string, from = DATE, to = from) => query().sessions({ kind: 'exercise', from, to, sourceId })
+  const rowsOn = (sourceId: string, from = DATE, to = NEXT) => listedOn(sourceId, from, to).map((w) => [w.id, w.alternateIds, w.excluded])
+  const figuresOn = (source: string, date = DATE): [number, number] => {
+    const value = (metric: string, agg: string) => query().series({ metric, agg, from: date, to: date, source }).points[0]?.value ?? 0
+    return [value('workout_count', 'count'), value('workout_minutes', 'sum')]
+  }
+  const countedOn = (sourceId: string, date = DATE) =>
+    figures(listedOn(sourceId, date).filter((w) => !w.excluded && countsAsWorkout(typeOf(w))))
+
+  describe('of one device of two sources', () => {
+    it('have the copy of each on its own day around midnight, which is what its figures count', () => {
+      record('watch', WATCH, 60, 58)
+      record('phone', PHONE, 65, 60)
+      const both = device()
+      expect(rowsOn(both)).toEqual([['watch', [], false], ['phone', [], false]])
+      expect([figuresOn(both), figuresOn(both, NEXT)]).toEqual([[1, 58], [1, 60]])
+      // Over all sources it is one.
+      expect(shown()).toEqual([['watch', ['phone'], false]])
+    })
+
+    it('have the ones of the source that is counted, not one that another copy links', () => {
+      record('first', WATCH, 0, 30)
+      record('second', WATCH, 35, 30)
+      record('whole', PHONE, 0, 65)
+      const both = device()
+      expect(rowsOn(both)).toEqual([['first', [], false], ['second', [], false]])
+      expect(countedOn(both)).toEqual(figuresOn(both))
+    })
+
+    it('still fill in the workout that is counted from the other copy', () => {
+      record('watch', WATCH, 0, 45)
+      record('phone', PHONE, 1, 45, 'RUNNING', { kcal: 300 })
+      const [workout] = listedOn(device())
+      expect([workout!.id, workout!.alternateIds, workoutSummary(workout!.attrs).caloriesKcal]).toEqual(['watch', ['phone'], 300])
+    })
+
+    it('show what is excluded beside what is kept, where it can be taken back', () => {
+      record('watch', WATCH, 0, 45)
+      record('phone', PHONE, 1, 45)
+      record('other', PHONE, 60, 30)
+      const both = device()
+      const override = exclude('phone')
+      expect(rowsOn(both)).toEqual([['watch', [], false], ['phone', [], true]])
+      expect(countedOn(both)).toEqual(figuresOn(both))
+      include(override)
+      expect(rowsOn(both)).toEqual([['watch', ['phone'], false]])
+      exclude('watch')
+      expect(rowsOn(both)).toEqual([['watch', [], true], ['phone', [], false], ['other', [], false]])
+      expect(figuresOn(both)).toEqual([2, 75])
+      expect(query().sessions({ kind: 'exercise', from: DATE, to: DATE, sourceId: both, last: 2 }).map((w) => w.id)).toEqual(['phone', 'other'])
+    })
+
+    it('are from one source when workouts have an order of their own', () => {
+      record('watch', WATCH, 0, 45)
+      record('phone', PHONE, 1, 40)
+      const both = device()
+      new SourcePriorityStore(h.db, queue).put({ personId: h.personId, metric: 'exercise', sourceIds: [sourceOf(PHONE), sourceOf(WATCH)], nowMs: clock })
+      drain()
+      expect(rowsOn(both)).toEqual([['phone', ['watch'], false]])
+      expect(figuresOn(both)).toEqual([1, 40])
+    })
+  })
 
   describe('with an excluded recording among kept ones', () => {
     it('are two workouts when it alone linked the two, and it stays listed as excluded', () => {
@@ -266,7 +337,9 @@ describe('the workout list and the day\'s figures', () => {
       return Math.floor(seed / 2 ** 32 * below)
     }
     const pick = <T>(from: readonly T[]) => from[random(from.length)]!
-    const seen = { compared: 0, linked: 0, midnight: 0, byHand: 0, undone: 0, copies: 0 }
+    const both = device()
+    const ofDevice = new Set([sourceOf(WATCH), sourceOf(PHONE)])
+    const seen = { compared: 0, device: 0, linked: 0, midnight: 0, byHand: 0, undone: 0, copies: 0 }
     for (let round = 0; round < 100; round += 1) {
       // A week apart, so no round reaches another one.
       const date = shiftLocalDate('2020-01-01', round * 7)
@@ -340,6 +413,16 @@ describe('the workout list and the day\'s figures', () => {
         // No session is lost or listed twice.
         expect(all.flatMap((w) => [w.id, ...w.alternateIds]).sort(), steps.join('\n')).toEqual([...ids].sort())
         for (const one of dates) expect([one, ...day(one)], steps.join('\n')).toEqual([one, ...figures(kept(one))])
+        for (const one of dates) expect([one, ...countedOn(both, one)], steps.join('\n')).toEqual([one, ...figuresOn(both, one)])
+        const own = listedOn(both, dates[0], dates.at(-1))
+        const ownIds = own.flatMap((w) => [w.id, ...w.alternateIds])
+        expect(new Set(ownIds).size, steps.join('\n')).toBe(ownIds.length)
+        const sourceById = new Map(h.db.select().from(sessions).where(eq(sessions.personId, h.personId)).all().map((s) => [s.id, s.sourceId]))
+        // What is excluded over all sources is so here, and none of it is left out.
+        const out = (list: readonly WorkoutSession[]) => list.filter((w) => w.excluded).flatMap((w) => [w.id, ...w.alternateIds])
+          .filter((id) => ofDevice.has(sourceById.get(id)!)).sort()
+        expect(out(own), steps.join('\n')).toEqual(out(all))
+        if (own.some((w) => !w.excluded) && out(own).length > 0) seen.device += 1
       }
     }
     for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(10)
