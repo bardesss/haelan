@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull } from 'drizzle-orm'
-import { CONNECTOR_SOURCE_PREFIX, connectorSourceKey } from '../api/connectorWorkout.ts'
+import { CONNECTOR_SOURCE_PREFIX, connectorSourceKey, connectorSourceName } from '../api/connectorWorkout.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { CONNECTOR_SCOPES, accounts, connectorTokens, sources } from '../db/schema/index.ts'
 import type { ConnectorScope, McpTokenRevokeReason } from '../db/schema/index.ts'
@@ -21,8 +21,11 @@ export function connectorTokenUsable(token: ConnectorToken, nowMs: number): bool
   return mcpTokenUsable(token, nowMs)
 }
 
-/** No colon among them: connectorExternalId (api/connectorWorkout.ts) refuses one. */
-const SOURCE_NAME = /^[\p{L}\p{Nd} ._-]{1,40}$/u
+/**
+ * No colon among them: connectorExternalId (api/connectorWorkout.ts) refuses one. Marks may follow a
+ * letter, since many scripts write their vowels with them, and count towards the 40.
+ */
+const SOURCE_NAME = /^(?=.{1,40}$)(?:\p{L}\p{M}*|[\p{Nd} ._-])+$/u
 
 /**
  * The tokens of connected apps, kept as McpTokenStore keeps its own: see there for why a row is
@@ -38,7 +41,7 @@ export class ConnectorTokenStore {
     id: string, accountId: string, label: string, sourceName: string, days: number, nowMs: number
   }): { token: ConnectorToken, secret: string } {
     const { token: common, secret, tokenHash } = mintToken(CONNECTOR_TOKEN_PREFIX, input)
-    const typed = input.sourceName.trim()
+    const typed = connectorSourceName(input.sourceName)
     if (!SOURCE_NAME.test(typed)) {
       throw new ConfigError(
         'a source name has 1 to 40 letters, digits, spaces, dots, dashes or underscores',
@@ -108,6 +111,11 @@ export class ConnectorTokenStore {
   }
 }
 
-function toToken({ tokenHash: _, ...token }: typeof connectorTokens.$inferSelect): ConnectorToken {
-  return token
+/** Each field by name, so a private column that is added later is not answered by itself. */
+function toToken(row: typeof connectorTokens.$inferSelect): ConnectorToken {
+  return {
+    id: row.id, accountId: row.accountId, label: row.label, sourceName: row.sourceName, scopes: row.scopes,
+    createdAtMs: row.createdAtMs, expiresAtMs: row.expiresAtMs,
+    lastUsedAtMs: row.lastUsedAtMs, revokedAtMs: row.revokedAtMs, revokedReason: row.revokedReason,
+  }
 }

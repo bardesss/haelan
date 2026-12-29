@@ -50,8 +50,19 @@ export const CONNECTOR_SOURCE_PREFIX = `${CONNECTOR_PLATFORM}:`
 /** Whether a source with this external id is a connected app. */
 export const isConnectorSource = (externalId: string): boolean => externalId.startsWith(CONNECTOR_SOURCE_PREFIX)
 
-/** What tells one connected app from another: its name, whatever the capitals and outer spaces. */
-export const connectorSourceKey = (sourceName: string): string => sourceName.trim().toLowerCase()
+/**
+ * A source name as it is stored and shown. An accented letter can be written as one character or as a
+ * letter with a mark after it, which look the same, so both become the first.
+ */
+export const connectorSourceName = (sourceName: string): string => sourceName.normalize('NFC').trim()
+
+/**
+ * What tells one connected app from another: its name, whatever the capitals, outer spaces and Unicode
+ * form. Normalised again at the end, since some small letters exist as one character where the capital
+ * does not.
+ */
+export const connectorSourceKey = (sourceName: string): string =>
+  connectorSourceName(sourceName).toLowerCase().normalize('NFC')
 
 /** The `dataSource` SourceRegistry (store/sources.ts) resolves to this app's source. */
 export function connectorDataSource(sourceName: string): Record<string, unknown> {

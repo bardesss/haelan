@@ -130,6 +130,22 @@ describe('admin passwd', () => {
       .toMatchObject([{ id: 'c1', revokedAtMs: NOW_MS, revokedReason: 'password_reset' }])
   })
 
+  it('says that the password was changed when the database is too old to have connector tokens', async () => {
+    new McpTokenStore(fixture.db).create({ id: 't1', accountId: 'a1', label: 'a laptop agent', days: 90, nowMs: CREATED_MS })
+    // As on a database whose server has not started since the upgrade.
+    fixture.db.$client.exec('drop table connector_tokens')
+
+    const run = capture([NEW_PASSWORD, NEW_PASSWORD])
+    expect(await runAdmin(['passwd', 'robin'], run.deps)).toBe(1)
+    expect(run.out).toEqual([])
+    expect(run.err).toHaveLength(1)
+    expect(run.err[0]).toContain('the password for robin was changed')
+    expect(run.err[0]).toContain('Start the server once')
+    expect(run.err[0]).not.toContain('no such table')
+    expect(await accounts.login({ username: 'robin', password: NEW_PASSWORD, nowMs: NOW_MS })).toMatchObject({ ok: true })
+    expect(new McpTokenStore(fixture.db).listForAccount('a1')).toMatchObject([{ revokedAtMs: NOW_MS }])
+  })
+
   it('clears the lockout, so the account it just rescued is not locked when it is used', async () => {
     await lockTheAccount()
     const locked = columns()

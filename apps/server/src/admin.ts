@@ -206,9 +206,18 @@ async function execute(
   // end this account's MCP tokens is the same one either route acts on: a password set here is
   // set by someone who does not trust whatever currently proves this account's identity, and an
   // agent credential minted under the old proof must not survive the person deciding that.
-  mcpTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
-  // The token of a connected app is minted the same way, so it ends for the same reason.
-  connectorTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
+  try {
+    mcpTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
+    // The token of a connected app is minted the same way, so it ends for the same reason.
+    connectorTokens.revokeAllForAccount(accountId, deps.now(), 'password_reset')
+  } catch (err) {
+    // This tool does not migrate (see runAdmin), so after an upgrade a table can still be missing.
+    if (!isMissingTable(err)) throw err
+    deps.err(`the password for ${command.username} was changed, and any lockout cleared, but not every token could be revoked:\n`
+      + 'this database is from an older version. Start the server once, which updates it, and then run this\n'
+      + 'again to revoke the tokens too.')
+    return 1
+  }
   deps.out(`password set for ${command.username}, and any lockout cleared.`)
   return 0
 }
@@ -355,6 +364,8 @@ function isBusy(err: unknown): boolean {
   return err instanceof Error && 'code' in err
     && typeof err.code === 'string' && err.code.startsWith('SQLITE_BUSY')
 }
+
+const isMissingTable = (err: unknown): boolean => err instanceof Error && err.message.startsWith('no such table')
 
 const messageOf = (err: unknown): string => err instanceof Error ? err.message : String(err)
 

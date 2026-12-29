@@ -90,6 +90,8 @@ describe('ConnectorTokenStore', () => {
   it.each([
     ['empty', ''], ['only spaces', '   '], ['41 characters', 'a'.repeat(41)], ['a colon', 'a:b'],
     ['a line break', 'a\nb'], ['a slash', 'a/b'],
+    ['a mark with no letter before it', '\u0301a'], ['a mark after a space', 'a \u0301b'],
+    ['a letter with 40 marks', `x${'\u0301'.repeat(40)}`],
   ])('refuses a source name that is %s', (_what, sourceName) => {
     expect(refusal(() => mint({ sourceName }))).toBe('source_name_invalid')
     expect(tokens.listForAccount('acct-alice')).toEqual([])
@@ -101,10 +103,22 @@ describe('ConnectorTokenStore', () => {
     [`  ${'a'.repeat(40)} `, 'a'.repeat(40)],
     ['My gym_app-2.0', 'My gym_app-2.0'],
     ['Krachthonk Zoë', 'Krachthonk Zoë'],
+    ['Krachthonk Zoe\u0308', 'Krachthonk Zo\u00eb'],
+    ['हिन्दी', 'हिन्दी'],
+    // Longer than 40 only as it was typed.
+    ['e\u0308'.repeat(40), '\u00eb'.repeat(40)],
   ])('accepts the source name "%s", as storing a workout does', (sourceName, stored) => {
     const { token } = mint({ sourceName })
     expect(token.sourceName).toBe(stored)
     expect(connectorExternalId(token.sourceName, 'w1')).toBe(`connector:${stored.toLowerCase()}:w1`)
+  })
+
+  it('answers only the fields it names, so a later private column stays out of the list', () => {
+    const { token, secret } = mint()
+    // What a read answers once the schema has such a column.
+    const row = { ...test.db.select().from(schema.connectorTokens).get()!, laterSecret: 'private' }
+    const withColumn = { select: () => ({ from: () => ({ where: () => ({ get: () => row }) }) }) }
+    expect(new ConnectorTokenStore(withColumn as unknown as TestDatabase['db']).match(secret)).toEqual(token)
   })
 
   it('calls an expired token unusable without deleting it', () => {
@@ -167,6 +181,19 @@ describe('the spelling of a source name', () => {
     tokens.revoke({ id: 't1', accountId: 'acct-alice', nowMs: NOW + 1 })
     expect(mint({ id: 't2', sourceName: 'OPENGYM' }).token.sourceName).toBe('OpenGym')
     expect(tokens.listForAccount('acct-alice').map((t) => t.sourceName)).toEqual(['OpenGym', 'OpenGym'])
+  })
+
+  it('is one source for both Unicode forms of a name, in the store and in the id of a workout', () => {
+    const composed = 'Zo\u00eb', decomposed = 'ZOE\u0308'
+    expect(storeSource('alice', decomposed)).toBe(storeSource('alice', composed))
+    expect(connectorExternalId(decomposed, 'w1')).toBe(connectorExternalId(composed, 'w1'))
+    expect(test.db.select().from(schema.sources).all()).toMatchObject([{ externalId: 'CONNECTOR:zo\u00eb', displayName: 'ZO\u00cb' }])
+    expect(mint({ sourceName: decomposed.toLowerCase() }).token.sourceName).toBe('ZO\u00cb')
+  })
+
+  it('is one source when only the small letter exists as one character', () => {
+    // J with a caron is always two characters, and its small form also exists as one.
+    expect(connectorExternalId('J\u030c', 'w1')).toBe(connectorExternalId('\u01f0', 'w1'))
   })
 
   it('is never taken from another person', () => {
