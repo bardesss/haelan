@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/bardesss/haelan/compare/android-v0.19.1...android-v0.20.0) (2026-12-29)
+
+
+### Features
+
+* show the exercises of a workout in the app ([#880](https://github.com/bardesss/haelan/issues/880)) ([30cbcab](https://github.com/bardesss/haelan/commit/30cbcaba7b79a47df9d2f897b16024546d2c25d7))
+
 ## [0.19.1](https://github.com/bardesss/haelan/compare/android-v0.19.0...android-v0.19.1) (2026-12-27)
 
 
