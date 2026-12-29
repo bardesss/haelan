@@ -87,8 +87,9 @@ function joined(groups: WorkoutGroup[], { priority, pairs = [] }: GroupRule): Wo
 /**
  * The copies that are excluded because another one is, each to the id of the excluded copy it follows:
  * those of connected apps (excludedConnectorCopies), the unnamed ones of a session that is not a workout
- * (copiesOfExcluded), and every copy of a workout merged by hand of which one part is thrown out as a whole. A kept part would otherwise bring back what the person threw
- * out. A part that still stands, because only one of its own copies is excluded, throws out nothing.
+ * (copiesOfExcluded), and every copy of a workout merged by hand of which one part is thrown out as a
+ * whole. A kept part would otherwise bring back what the person threw out. A part that still stands,
+ * because only one of its own copies is excluded, throws out nothing.
  */
 export function excludedFollowers(
   sessions: readonly (RecordedSession & { excluded: boolean })[], rule: GroupRule,

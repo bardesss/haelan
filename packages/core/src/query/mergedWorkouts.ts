@@ -1,8 +1,11 @@
+import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
+import { overrides } from '../db/schema/index.ts'
 import { excludedFollowers, handGroups, pairsAmong, workoutGroups } from '../derive/handMerge.ts'
 import type { GroupRule, WorkoutGroup } from '../derive/handMerge.ts'
 import { countsAsWorkout, namesNoActivity } from '../api/exerciseCategory.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
+import { splitWorkouts } from '../derive/workoutSessions.ts'
 import { loadPriority } from '../store/sourcePriority.ts'
 import { datesMergedInto, overlapRatioOf, readHandPairs } from '../store/handPairs.ts'
 import type { StoredPair } from '../store/handPairs.ts'
@@ -130,8 +133,8 @@ function readRecorded(db: DbOrTx, input: {
 /**
  * The workouts of a read narrowed to some sources. What is excluded and what was merged by hand can
  * hang on a copy of another source, so both are worked out over every source, a day wider on either
- * side, and then applied to the rows asked for. Without a merge near them, and without a kept row among
- * them that can follow another copy, nothing more is read.
+ * side, and then applied to the rows asked for. Without a merge near them, a kept copy of a
+ * connected app among them, or an unnamed one of a person who excluded a session, nothing more is read.
  *
  * One device merges its own sources by time too. One source by name answers its own rows, and only
  * what the person merged is one.
@@ -145,20 +148,30 @@ function readNarrowed(db: DbOrTx, input: {
   const to = shiftLocalDateClamped(input.to, 1)
   const merges = (input.rule.pairs ?? []).some(({ aDate, bDate }) => [aDate, bDate].some((date) => date >= from && date <= to))
   let rule: GroupRule = { ...input.rule, pairs: [] }
-  const canFollow = (s: WorkoutSession) => !s.excluded
-    && (input.rule.priority.isConnector?.(s.sourceId) === true || namesNoActivity(typeOf(s)))
-  if (merges || rows.some(canFollow)) {
+  const canFollow = (s: WorkoutSession) => !s.excluded && input.rule.priority.isConnector?.(s.sourceId) === true
+  let copies = new Set<string>()
+  if (merges || rows.some(canFollow) || (rows.some((s) => namesNoActivity(typeOf(s))) && hasExcludedSession(db, input.personId))) {
     const around = readRecorded(db, { personId: input.personId, from, to, rule: input.rule })
     const marked = new Map(around.map((s) => [s.id, s]))
     const recorded = recordedOf(around)
     markFollowers(marked, recorded, input.rule)
     for (const { id } of rows) byId.set(id, marked.get(id) ?? byId.get(id)!)
+    copies = new Set(splitWorkouts(recorded, input.rule.overlapRatio).others.map(({ id }) => id))
     if (merges) rule = { ...rule, pairs: pairsAmong(workoutGroups(recorded, input.rule), (id) => byId.has(id)) }
   }
   // Marked already, over all sources: marked again over these few, a part could seem to be out as a whole.
   const own = recordedOf([...byId.values()])
-  return mergedOf(typeof input.sourceId === 'string' ? handGroups(own, rule) : workoutGroups(own, rule), byId)
+  if (typeof input.sourceId === 'string') return mergedOf(handGroups(own, rule), byId)
+  // Among these rows alone, the excluded copy of a sauna that another device recorded passes for a
+  // workout. Grouped apart, so it neither joins two workouts nor fills one in.
+  const isStray = (s: { id: string }) => copies.has(s.id) && byId.get(s.id)!.excluded
+  const strays = splitWorkouts(own, rule.overlapRatio).workouts.filter(isStray)
+  const rest = own.filter((s) => !strays.includes(s))
+  return mergedOf([...workoutGroups(rest, rule), ...workoutGroups(strays, rule)], byId)
 }
+
+const hasExcludedSession = (db: DbOrTx, personId: string): boolean => db.select({ id: overrides.id }).from(overrides)
+  .where(and(eq(overrides.personId, personId), eq(overrides.scope, 'session'), eq(overrides.action, 'exclude'))).get() !== undefined
 
 const typeOf = (session: WorkoutSession) => workoutSummary(session.attrs).exerciseType
 

@@ -14,6 +14,7 @@ import { PersonQuery } from '../src/query/personQuery.ts'
 import { keptWorkouts } from '../src/query/recordMarks.ts'
 import type { WorkoutSession } from '../src/query/sessions.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
+import { SourceGroupStore } from '../src/store/sourceGroups.ts'
 import { SourceRegistry } from '../src/store/sources.ts'
 import { WorkoutMergeStore } from '../src/store/workoutMerges.ts'
 import { seedRebuildable } from '../src/testing/fixtures.ts'
@@ -121,6 +122,21 @@ describe('the copy of an excluded session that is not a workout', () => {
     expect(day(DATE, phone)).toEqual([0, 0])
   })
 
+  it.each([['followed', false], ['was excluded itself', true]])('joins and fills no workout in the reads of its device, when it %s', (_, itself) => {
+    record('sauna', WATCH, 0, 60, 'SAUNA')
+    record('copy', PHONE, 0, 60, 'WORKOUT')
+    h.db.update(sessions).set({ attrs: JSON.stringify({ exerciseType: 'WORKOUT', metricsSummary: { caloriesKcal: 555 } }) })
+      .where(eq(sessions.id, 'copy')).run()
+    record('gym1', GYM, 0, 25, 'STRENGTH_TRAINING')
+    record('gym2', GYM, 32, 25, 'STRENGTH_TRAINING')
+    exclude('sauna')
+    if (itself) exclude('copy')
+    new SourceGroupStore(h.db).join({ personId: h.personId, sourceId: sourceOf('copy'), joinedId: sourceOf('gym1'), nowMs: clock })
+    const workouts = kept(DATE, `device:${sourceOf('copy')}`)
+    expect(workouts.map((w) => [w.id, w.alternateIds, workoutSummary(w.attrs).caloriesKcal])).toEqual([['gym1', [], null], ['gym2', [], null]])
+    expect(figures(workouts)).toEqual(day(DATE, sourceOf('gym1')))
+  })
+
   it('stands with another session of that kind that was kept', () => {
     record('sauna', WATCH, 0, 60, 'SAUNA')
     record('second', GYM, 0, 58, 'SAUNA')
@@ -167,7 +183,7 @@ describe('the copy of an excluded session that is not a workout', () => {
     expect(day(next)).toEqual([1, 60])
   })
 
-  it('has its day worked out again by the upgrade, and no day without an excluded session of this kind', () => {
+  it('has its day worked out again by the upgrade, and no day without an excluded workout or sauna', () => {
     record('sauna', WATCH, 0, 60, 'SAUNA')
     record('second', GYM, 100, 60, 'SAUNA')
     record('other day', WATCH, 0, 60, 'SAUNA', '2026-12-20')

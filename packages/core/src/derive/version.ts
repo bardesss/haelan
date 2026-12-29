@@ -52,6 +52,6 @@
  *    counts it under 11, and nothing marks that day dirty on its own.
  *
  * Not bumped when the unnamed copy of an excluded sauna became excluded with it (copiesOfExcluded):
- * only a day with an excluded session can differ, and migration 0044 queues exactly those.
+ * only a day with an excluded session can differ, and migration 0044 queues every day with one.
  */
 export const DERIVATION_VERSION = 12
