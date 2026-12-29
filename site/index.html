@@ -6,7 +6,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Hælan: a local mirror for your own health data</title>
-    <meta name="description" content="A self-hosted dashboard and local mirror for your own health data, read from Google's Health API or, for an all-Android household, from a companion app with no Google Cloud project. One household, one instance, no telemetry." />
+    <meta name="description" content="One place for your health and sport data, on your own server. Reads Google's Health API and, through an Android app, Health Connect. Other apps can send their workouts. One household per instance, no telemetry." />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="favicon.ico" sizes="48x48 32x32 16x16" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -26,9 +26,11 @@
         <p class="eyebrow"><img class="mark" src="mark.svg" alt="" width="20" height="20" />Hælan</p>
         <h1>Your health data, kept where you can reach it.</h1>
         <p class="lede">
-          A self-hosted dashboard and a complete local mirror, read from Google's Health API or,
-          for an all-Android household, from a companion app with no Google Cloud project. Every
-          day you have recorded, kept in one SQLite file for good.
+          One place for your health and sport data, on your own server. Your watch, your phone and
+          your training app do the recording; haelan brings it together and keeps the whole history
+          in one file on your own disk. Data comes in from Google's Health API, from Health Connect
+          through an Android app that needs no Google Cloud project, and from
+          <a href="https://github.com/bardesss/haelan/blob/master/docs/connect.md">any app that sends its workouts</a>.
         </p>
         <!-- Relative, not absolute: the demo is published beside this page by the same build, so
              it follows wherever the site is served from, under /haelan/ today and under a domain
@@ -185,8 +187,10 @@ volumes:
       </p>
       <p class="footer-meta">
         AGPL-3.0-only. No telemetry: this page loads nothing from anyone but the host serving it,
-        and your instance talks to no one but Google, unless you turn on its update check, the map under routes or
-        access for an AI agent.
+        and your instance contacts no one but Google, to fetch the data of whoever connected it. Three
+        more things can send something out, and all are off until you turn them on: the update check,
+        the map under routes and access for an AI agent. Apps you connect send their workouts to your
+        instance and cannot read your health data.
       </p>
     </footer>
 
