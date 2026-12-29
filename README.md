@@ -2,9 +2,11 @@
 
 # Hælan
 
-**A self-hosted dashboard for your own health data, with the whole history in one file on your own
-disk.** It reads Google's Health API, or Health Connect through an Android app that needs no Google
-Cloud project. One household per instance, and no telemetry.
+**One place for your health and sport data, on your own server.** Your watch, your phone and your
+training app do the recording. haelan brings it together, keeps the whole history in one file on your own
+disk, and lets an AI agent you choose read it through one MCP server. Data comes in from Google's Health
+API, from Health Connect through an Android app, and from [any app that sends its
+workouts](#connect-your-own-app). One household per instance, and no telemetry.
 
 **[Open the demo](https://bardesss.github.io/haelan/demo/)**: generated data, no account, nothing to
 install.
@@ -112,6 +114,8 @@ picks their own.
 | History at the start | 1, 2 or 5 years, your choice; the last year of it minute by minute | About 30 days |
 | Not included | Workout routes | ECGs, rhythm alerts and Google's daily summaries |
 
+Other apps can add their workouts later: see [Connect your own app](#connect-your-own-app).
+
 Plan for about 2 GB of disk for one person after two years, most of it backups.
 [Storage](docs/storage-and-backups.md) has the measurements.
 
@@ -189,6 +193,21 @@ Health Connect permissions, and sign in with the address of your instance and yo
 
 [The Android app](docs/android.md) covers routes, workouts that arrive twice and what the phone
 cannot send. Building it yourself is in [`apps/android/README.md`](apps/android/README.md).
+
+## Connect your own app
+
+An app that logs workouts can send them to haelan, with exercises, sets, reps and kg. haelan lays them
+over what your watch recorded of the same session, so heart rate and sets become one workout. An agent
+can then answer questions such as "what did I lift last time?" and "did I lift less after a bad night?".
+
+- **You log in [openGym](https://github.com/DuarteSantos8/openGym):** the
+  [openGym adapter](adapters/opengym/README.md) copies your workouts, in a container of its own.
+- **You use or build another app:** [Connect your own app](docs/connect.md) describes the API, with an
+  example you can send with `curl`, and how to write an adapter. The API is experimental until a second,
+  different app uses it.
+
+Each app gets a token of its own under **Settings -> Connected apps**. It can send workouts and cannot
+read anything.
 
 ## Try it without a Google account
 
@@ -315,6 +334,8 @@ Google Cloud project, or uses the Android app.
 - Being open to the internet. haelan is meant for your own network, reached through a reverse proxy or
   Tailscale.
 - Writing data back to Google. haelan only reads.
+- Being a training app. Routines, timers and logging sets belong in the app you train with. haelan is for
+  what needs data from more than one source.
 
 ## More documentation
 
@@ -323,6 +344,7 @@ Google Cloud project, or uses the Android app.
 - [Upgrading](docs/upgrading.md), [storage and backups](docs/storage-and-backups.md) and
   [Proxmox](docs/proxmox.md)
 - [Tools for an AI agent](TOOLS.md)
+- [Connect your own app](docs/connect.md), and the [openGym adapter](adapters/opengym/README.md)
 - [Roadmap](ROADMAP.md) and [changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md): development setup, layout, translations and what would be accepted
 
