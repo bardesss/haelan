@@ -333,10 +333,12 @@ export function requirePersonId(personId: string | undefined): string {
 export const isOverrideChanged = (error: unknown): boolean => error instanceof ApiError && error.kind === 'conflict'
 
 /**
- * The ids of the overrides marking any copy of one workout as strength training: none is unmarked,
- * and more than one is two copies marked before they were merged. Undefined until the list is in.
+ * The overrides saying of any copy of one workout that it was strength training (`confirm`) or was not
+ * (`exclude`), in the order of `sessionIds`, best ranked first: the first is the one that decides, as in
+ * core's readBodyAgeInput. More than one is copies marked before they were merged. Undefined until the
+ * list is in.
  */
-export function useStrengthMarks(sessionIds: readonly string[]): string[] | undefined {
+export function useStrengthMarks(sessionIds: readonly string[]): StoredOverride[] | undefined {
   const session = useSession()
   const personId = session.data?.personId
   const query = useQuery({
@@ -345,14 +347,15 @@ export function useStrengthMarks(sessionIds: readonly string[]): string[] | unde
     enabled: personId !== undefined,
     queryFn: () => apiGet<{ items: StoredOverride[] }>(overridesPath(personId!)),
   })
-  return query.data?.items?.filter((row) => {
-    if (row.scope !== 'session_strength') return false
+  const rankOf = (row: StoredOverride): number => {
+    if (row.scope !== 'session_strength') return -1
     try {
-      return sessionIds.includes(parseSessionTarget(row.targetKey))
+      return sessionIds.indexOf(parseSessionTarget(row.targetKey))
     } catch {
-      return false // Not a key this build can read, as in storedOn.
+      return -1 // Not a key this build can read, as in storedOn.
     }
-  }).map((row) => row.id)
+  }
+  return query.data?.items?.filter((row) => rankOf(row) >= 0).sort((a, b) => rankOf(a) - rankOf(b))
 }
 
 /** What is stored on one day of a metric, or undefined. */

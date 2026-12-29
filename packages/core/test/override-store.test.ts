@@ -412,9 +412,9 @@ describe('OverrideStore', () => {
     expect(queue.size()).toBe(0)
   })
 
-  describe('a workout marked as strength', () => {
-    const put = (scope: 'session' | 'session_strength', action: 'exclude' | 'correct' | 'confirm', correctedValue?: number) => store.put({
-      personId: 'p1', scope, targetKey: sessionTarget('s1'), action, correctedValue, reason: 'r', nowMs: 1,
+  describe('a workout marked as strength, or as not', () => {
+    const put = (scope: 'session' | 'session_strength', action: 'exclude' | 'correct' | 'confirm', over: { correctedValue?: number, replaces?: string | null } = {}) => store.put({
+      personId: 'p1', scope, targetKey: sessionTarget('s1'), action, reason: 'r', nowMs: 1, ...over,
     })
 
     it('sits beside an exclusion of the same session, and marks no day, since no stored figure reads it', () => {
@@ -430,12 +430,23 @@ describe('OverrideStore', () => {
       ])
     })
 
-    it('can only be confirmed, and only once', () => {
-      expect(() => put('session_strength', 'exclude')).toThrow(ConfigError)
-      expect(() => put('session_strength', 'correct', 1)).toThrow(ConfigError)
-      expect(() => put('session_strength', 'confirm', 1)).toThrow(ConfigError)
-      put('session_strength', 'confirm')
+    it('is one of the two answers, without a value, and never both', () => {
+      expect(() => put('session_strength', 'correct', { correctedValue: 1 })).toThrow(ConfigError)
+      expect(() => put('session_strength', 'confirm', { correctedValue: 1 })).toThrow(ConfigError)
+      expect(() => put('session_strength', 'exclude', { correctedValue: 1 })).toThrow(ConfigError)
+      put('session_strength', 'exclude')
+      expect(() => put('session_strength', 'exclude')).toThrow(OverrideChangedError)
       expect(() => put('session_strength', 'confirm')).toThrow(OverrideChangedError)
+      expect(store.listFor('p1').map((o) => o.action)).toEqual(['exclude'])
+      expect(queue.size()).toBe(0)
+    })
+
+    it('gives way to the other answer for a caller that names it, and for no other', () => {
+      const first = put('session_strength', 'confirm', { replaces: null })
+      expect(() => put('session_strength', 'exclude', { replaces: null })).toThrow(OverrideChangedError)
+      expect(() => put('session_strength', 'exclude', { replaces: 'another' })).toThrow(OverrideChangedError)
+      const second = put('session_strength', 'exclude', { replaces: first })
+      expect(store.listFor('p1').map((o) => [o.id, o.action])).toEqual([[second, 'exclude']])
     })
   })
 })

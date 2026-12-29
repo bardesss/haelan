@@ -27,7 +27,8 @@ export interface PutOverrideInput {
   nowMs: number
   /**
    * The override the caller believes this target holds, or null for none. Left out means
-   * none, except on a day of nutrition, where it means whatever is there.
+   * none, except on a day of nutrition, where it means whatever is there. Whether a workout was
+   * strength training is the other answer that can be replaced, and only by naming the one it replaces.
    */
   replaces?: string | null
 }
@@ -71,7 +72,8 @@ export class OverrideStore {
 
   /**
    * A day of nutrition holds one override at a time, and a new one takes the place of the last:
-   * excluded and complete are two answers to the same question. On every other target a second
+   * excluded and complete are two answers to the same question. So are the two answers to whether a
+   * workout was strength training, where a caller has to say which it `replaces`. On every other target a second
    * override is refused with an OverrideChangedError, and so is a caller on any target that says
    * what it `replaces` when something else is stored by now. Nothing is written then.
    */
@@ -96,7 +98,8 @@ export class OverrideStore {
   }
 
   #dropReplaced(tx: DbOrTx, input: PutOverrideInput): void {
-    const isReplaceable = input.scope === 'day_metric' && parseDayMetricTarget(input.targetKey).metric === CONFIRMABLE
+    const isReplaceable = input.scope === 'session_strength' ? input.replaces !== undefined
+      : input.scope === 'day_metric' && parseDayMetricTarget(input.targetKey).metric === CONFIRMABLE
     // Compared parsed, because a key is stored as it was sent: other spacing or field order is
     // the same day under a text the unique index does not recognise.
     const target = canonicalKey(input.scope, input.targetKey)
@@ -291,9 +294,6 @@ function validate(input: PutOverrideInput): void {
   else if (namesSession(input.scope)) parseSessionTarget(input.targetKey)
   else parseDayMetricTarget(input.targetKey)
 
-  if (input.scope === 'session_strength' && input.action !== 'confirm') {
-    throw new ConfigError('a session_strength override can only confirm that the session was strength training')
-  }
   if (input.action === 'confirm') {
     if (input.scope !== 'session_strength' && (input.scope !== 'day_metric' || parseDayMetricTarget(input.targetKey).metric !== CONFIRMABLE)) {
       throw new ConfigError(`a confirming override can only name a day of ${CONFIRMABLE} or a session_strength`)

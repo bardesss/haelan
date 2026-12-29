@@ -1283,10 +1283,12 @@
           },
           "strength": {
             "marked": "counts as strength training",
+            "unmarked": "does not count as strength training",
             "bySets": "counts as strength training because of its sets",
             "mark": "Count as strength training",
-            "unmark": "Stop counting as strength training",
+            "unmark": "Do not count as strength training",
             "reason": "Marked as strength training",
+            "reasonNot": "Marked as not strength training",
             "failed": "That did not save. Try again."
           },
           "pending": "your watch’s figures arrive with the next sync",
@@ -2479,7 +2481,8 @@
         "exclude": "Exclude",
         "correct": "Correct",
         "confirm": "Marked as complete",
-        "strength": "Counts as strength training"
+        "strength": "Counts as strength training",
+        "notStrength": "Does not count as strength training"
       },
       "correctedTo": "Correct to {{value}}",
       "remove": "Remove",

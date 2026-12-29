@@ -26,6 +26,7 @@ let root: Root
 let client: QueryClient
 let stored: StoredOverride[]
 let status: number
+let written: number
 const original = globalThis.fetch
 
 beforeEach(() => {
@@ -33,6 +34,7 @@ beforeEach(() => {
   root = createRoot(container)
   stored = []
   status = 200
+  written = 0
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } })
@@ -40,7 +42,13 @@ beforeEach(() => {
     if (init?.method === undefined || init.method === 'GET') return json({ items: stored })
     if (status !== 200) return json({ error: { kind: 'internal', message: 'no' } }, status)
     if (init.method === 'DELETE') stored = stored.filter((row) => row.id !== url.split('/overrides/')[1])
-    else stored = [...stored, { id: `o${stored.length + 1}`, correctedValue: null, ...JSON.parse(String(init.body)) as Omit<StoredOverride, 'id' | 'correctedValue'> }]
+    else {
+      const { replaces = null, ...row } = JSON.parse(String(init.body)) as Omit<StoredOverride, 'id' | 'correctedValue'> & { replaces?: string | null }
+      const held = stored.find((one) => one.scope === row.scope && one.targetKey === row.targetKey)
+      if ((held?.id ?? null) !== replaces) return json({ error: { kind: 'conflict', message: 'no' } }, 409)
+      written += 1
+      stored = [...stored.filter((one) => one !== held), { id: `w${written}`, correctedValue: null, ...row }]
+    }
     return json({ id: 'o1', affected: null, applied: true })
   }) as typeof fetch
 })
@@ -81,7 +89,7 @@ describe('marking a workout as strength training', () => {
     expect(line()).not.toContain('counts as strength training')
     await press()
     expect(stored).toMatchObject([{ scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm' }])
-    expect(button()?.textContent).toBe('Stop counting as strength training')
+    expect(button()?.textContent).toBe('Do not count as strength training')
     expect(line()).toContain('counts as strength training')
     expect(client.getQueryState(bodyAgeKey('p1'))?.isInvalidated).toBe(true)
     await press()
@@ -97,16 +105,28 @@ describe('marking a workout as strength training', () => {
   })
 
   it.each([
-    ['CIRCUIT_TRAINING', true], [null, true], ['WEIGHTLIFTING', false], ['RUNNING', false], ['SAUNA', false],
+    ['CIRCUIT_TRAINING', true], [null, true], ['WEIGHTLIFTING', true], ['RUNNING', false], ['SAUNA', false],
   ])('for %s, offers it: %s', async (type, isOffered) => {
     await mount(type)
     expect(button() !== null).toBe(isOffered)
   })
 
-  it('says that a workout counts by its sets, and offers nothing that would not change it', async () => {
-    await mount('WORKOUT', [], { strengthBySets: true })
-    expect(line()).toContain('counts as strength training because of its sets')
-    expect(button()).toBeNull()
+  it.each([
+    ['its sets', 'WORKOUT', { hasWorkSets: true, strengthBySets: true }, 'counts as strength training because of its sets'],
+    ['its type', 'WEIGHTLIFTING', { hasWorkSets: true, strengthBySets: false }, null],
+  ])('takes a workout that counts by %s out, and back in', async (_, type, over, before) => {
+    await mount(type, [], over)
+    if (before === null) expect(line()).not.toContain('strength training')
+    else expect(line()).toContain(before)
+    expect(button()?.textContent).toBe('Do not count as strength training')
+    await press()
+    expect(stored).toMatchObject([{ scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'exclude', reason: 'Marked as not strength training' }])
+    expect(line()).toContain('does not count as strength training')
+    expect(line()).not.toContain('because of its sets')
+    expect(button()?.textContent).toBe('Count as strength training')
+    await press()
+    expect(stored).toEqual([])
+    expect(button()?.textContent).toBe('Do not count as strength training')
   })
 
   it.each(['WALKING', 'RUNNING', 'BIKING', 'SWIMMING_POOL', 'ROWING'])('offers the mark on %s with work sets, and takes it back', async (type) => {
@@ -116,23 +136,45 @@ describe('marking a workout as strength training', () => {
     await press()
     expect(stored).toMatchObject([{ scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm' }])
     expect(line()).toContain('counts as strength training')
-    expect(button()?.textContent).toBe('Stop counting as strength training')
+    expect(button()?.textContent).toBe('Do not count as strength training')
     await press()
     expect(stored).toEqual([])
     expect(button()?.textContent).toBe('Count as strength training')
   })
 
-  it.each(['WEIGHTLIFTING', 'SAUNA'])('offers nothing on %s with work sets', async (type) => {
-    await mount(type, [], { hasWorkSets: true, strengthBySets: false })
+  it('offers nothing on a sauna with work sets', async () => {
+    await mount('SAUNA', [], { hasWorkSets: true, strengthBySets: false })
     expect(line()).not.toContain('counts as strength training')
     expect(button()).toBeNull()
   })
 
-  it('offers no way to stop counting where the sets would count it still', async () => {
+  // Taking the mark away left such a workout counting by its type, or by sets that came later.
+  it.each([['WEIGHTLIFTING', {}], ['WORKOUT', { hasWorkSets: true, strengthBySets: true }]])('takes a marked %s out that would count without its mark', async (type, over) => {
     stored = [{ id: 'o9', scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm', correctedValue: null, reason: 'r' }]
-    await mount('WORKOUT', [], { strengthBySets: true })
+    await mount(type, [], over)
     expect(line()?.match(/counts as strength training/g)).toHaveLength(1)
     expect(line()).not.toContain('because of its sets')
+    await press()
+    expect(stored).toMatchObject([{ targetKey: sessionTarget('w1'), action: 'exclude' }])
+    expect(button()?.textContent).toBe('Count as strength training')
+  })
+
+  it('goes by the answer on the best ranked copy, and leaves one answer behind', async () => {
+    const mark = (id: string, session: string, action: 'confirm' | 'exclude'): StoredOverride => ({
+      id, scope: 'session_strength', targetKey: sessionTarget(session), action, correctedValue: null, reason: 'r',
+    })
+    stored = [mark('o8', 'copy', 'confirm'), mark('o9', 'w1', 'exclude')]
+    await mount('RUNNING', ['copy'], { hasWorkSets: true })
+    expect(line()).toContain('does not count as strength training')
+    await press()
+    expect(stored).toMatchObject([{ targetKey: sessionTarget('w1'), action: 'confirm' }])
+    expect(line()).toContain(' counts as strength training')
+  })
+
+  it('says and offers nothing about strength on an excluded workout, which counts nowhere', async () => {
+    stored = [{ id: 'o9', scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm', correctedValue: null, reason: 'r' }]
+    await mount('WORKOUT', [], { excluded: true })
+    expect(line()).not.toContain('strength training')
     expect(button()).toBeNull()
   })
 

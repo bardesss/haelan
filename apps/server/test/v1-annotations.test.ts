@@ -496,17 +496,20 @@ describe('event and day override writes refuse junk', () => {
     expect(harness.app.haelan.instance.overrides.listFor('p1')).toHaveLength(0)
   })
 
-  it('stores a workout marked as strength, affecting no day, and refuses to exclude at that scope', async () => {
+  it('stores a workout marked as strength or as not, affecting no day, and one answer at a time', async () => {
     harness = await withServer(); const token = await harness.signIn()
-    const post = (action: string) => harness!.app.inject({
+    const post = (action: string, over = {}) => harness!.app.inject({
       method: 'POST', url: '/api/v1/p/p1/overrides', headers: { authorization: `Bearer ${token}`, ...ORIGIN },
-      payload: { scope: 'session_strength', targetKey: JSON.stringify({ session: 'w1' }), action, reason: 'kettlebells' },
+      payload: { scope: 'session_strength', targetKey: JSON.stringify({ session: 'w1' }), action, reason: 'kettlebells', ...over },
     })
-    expect((await post('exclude')).statusCode).toBe(400)
+    expect((await post('correct', { correctedValue: 1 })).statusCode).toBe(400)
     const response = await post('confirm')
     expect(response.statusCode).toBe(200)
     expect(response.json()).toMatchObject({ affected: null, applied: true })
     expect((await post('confirm')).statusCode).toBe(409)
+    expect((await post('exclude')).statusCode).toBe(409)
+    expect((await post('exclude', { replaces: response.json().id })).json()).toMatchObject({ affected: null, applied: true })
+    expect(harness.app.haelan.instance.overrides.listFor('p1').map((o) => o.action)).toEqual(['exclude'])
   })
 
   it.each(['2026-13-45', 'yesterday'])('answers 400 for a day_metric override on %s, and stores nothing', async (localDate) => {

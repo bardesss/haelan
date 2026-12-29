@@ -1064,7 +1064,7 @@ An estimate from published associations. VO2 max and resting heart rate are read
   - **key** ('vo2Max' | 'restingHeartRate' | 'hrv' | 'activity' | 'sleepRegularity' | 'strength')
   - **years** (number)
 - **fitnessAge** (number, nullable)
-- **generalWorkouts** (number) — Workouts in the window recorded under a general type (WORKOUT, CARDIO_WORKOUT), without logged work sets and not marked as strength by the person. The strength factor does not count them, though any may have been strength training. 0 when `enough` is false, because nothing was counted.
+- **generalWorkouts** (number) — Workouts in the window recorded under a general type (WORKOUT, CARDIO_WORKOUT), without logged work sets and that the person marked neither as strength nor as not strength. The strength factor does not count them, though any may have been strength training. 0 when `enough` is false, because nothing was counted.
 - **factors** (array of object) — Empty when `enough` is false.
   - **key** ('vo2Max' | 'restingHeartRate' | 'hrv' | 'activity' | 'sleepRegularity' | 'strength')
   - **value** (number, nullable) — The person's own figure in the factor's unit. Null when `missing` is set.
