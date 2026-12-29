@@ -1212,7 +1212,7 @@
           "sets_other": "{{count}} sets",
           "reps_one": "{{value}} herhaling",
           "reps_other": "{{value}} herhalingen",
-          "timed": "{{value}} op tijd",
+          "timed": "{{value}} volgehouden",
           "kgTotal": "{{value}} kg in totaal",
           "best": "beste set",
           "side": {

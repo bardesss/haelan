@@ -475,6 +475,12 @@ describe('the Activity page: the workouts', () => {
     expect(cardFor('Workouts')!.querySelectorAll('.session-row-uncounted')).toHaveLength(1)
   })
 
+  it('calls a workout without a type by its own title', async () => {
+    const [first, ...rest] = ACTIVITY_PERIOD_MONTH.workouts
+    await renderAt(MONTH_URL, { period: month({ workouts: [{ ...first!, type: null, name: 'Kettlebell and pull-ups' }, ...rest] }) })
+    expect(workoutRows()[0]!.querySelector('.session-row-type')?.textContent).toBe('Kettlebell and pull-ups')
+  })
+
   // A row the phone's samples filled (the server's `filled`) says so once; the watch's own say nothing.
   it('marks a filled row as from your readings', async () => {
     const [first, ...rest] = ACTIVITY_PERIOD_MONTH.workouts

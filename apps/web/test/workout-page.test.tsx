@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { I18nProvider } from '../src/i18n/index.js'
 import type { Session } from '../src/auth/session.js'
-import type { RoutePoint, WorkoutSession } from '../src/data/useSessions.js'
+import type { RoutePoint, WorkoutSession, WorkoutSets } from '../src/data/useSessions.js'
 import type { FilledSplit } from '@haelan/core/split-heart-rate'
 import { WorkoutDetail } from '../src/pages/WorkoutDetail.js'
 import { CHART_VARS } from '../src/charts/tokens.js'
@@ -227,6 +227,22 @@ describe('the workout page', () => {
       const { client, html } = mount(<WorkoutDetail />)
       await settled(client, html)
       expect(container!.querySelector('.dash-header .dash-date')!.textContent).toContain('02:00–02:54')
+    } finally { restore() }
+  })
+
+  const SET_TOTALS = { sets: 1, reps: 15, kg: 360, seconds: null }
+  const LOGGED: WorkoutSets = { sourceId: 'openGym', totals: SET_TOTALS, exercises: [{
+    exerciseId: 'e1', name: 'kettlebell swing', muscles: [], note: null, totals: SET_TOTALS, best: null, sets: [{ set: 1, kg: 24, reps: 15 }],
+  }] }
+  it.each([
+    ['the exercises a connected app logged', LOGGED, ['kettlebell swing']],
+    ['nothing about sets for a workout without any', null, []],
+  ])('shows %s', async (_, sets, names) => {
+    const restore = stub({ run1: { ...RUN, sets } as WorkoutSession })
+    try {
+      const { client, html } = mount(<WorkoutDetail />)
+      await settled(client, html)
+      expect([...container!.querySelectorAll('.workout-exercise-name')].map((name) => name.textContent)).toEqual(names)
     } finally { restore() }
   })
 

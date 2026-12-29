@@ -190,7 +190,7 @@ A set needs `reps`, `seconds` or both. `kg`, `seconds`, `rpe` and `rir` can have
 
 - **Left and right** are two rows with the same `set` number, because their figures can differ. They count
   as one set, and their reps and kg are added up. With two different numbers they count as two sets.
-- **Warm-ups** are stored and shown to the agent, but stay out of totals and best sets.
+- **Warm-ups** are stored, and shown on the workout's page and to the agent, but stay out of totals and best sets.
 - **Drop sets** get a row of kind `drop` for each lower weight, after the set they follow and with the same
   `set` number. Each row counts as a set.
 - **`kg` is the weight as the person logged it.** With two dumbbells, some apps log one and some log both.
@@ -336,7 +336,8 @@ does not tell you: the answer is the same as for any other workout.
 
 What to expect at the edges:
 
-- A session that overlaps the watch by half or less stays a workout of its own, and then both count.
+- A session that overlaps the watch by half or less stays a workout of its own, and then both count. The
+  person can join them on the workout's page with **Merge with another workout**, and undo that there.
 - One long session that spans two watch workouts joins all three into one.
 - If the copies end on different sides of midnight, the list shows one workout, but both days count one.
 
@@ -359,7 +360,8 @@ Total kg is kg times reps. The best set is the heaviest, then the one with the m
 Histories of two apps are kept apart, also for an exercise with the same name. Names, titles and notes
 reach the agent marked as untrusted text, so do not use them for instructions to it.
 
-On the website your workout is on the Activity page like any other. The sets are read over MCP.
+On the website your workout is on the Activity page like any other. Its own page shows the exercises and
+sets, with the notes, the totals and the best sets, and names your app as their source.
 
 ## Writing an adapter
 

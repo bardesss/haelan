@@ -639,7 +639,7 @@ html:has(dialog.log-sheet[open]), html:has(dialog.annotate-panel[open]), html:ha
 .workout-merge { flex-basis: 100%; }
 .workout-merge-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); max-width: 32rem; }
 .workout-merge-list .button { width: 100%; height: auto; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); text-align: left; white-space: normal; }
-.workout-merge-type { font-size: var(--font-size-sm); color: var(--text-primary); }
+.workout-merge-type { font-size: var(--font-size-sm); color: var(--text-primary); overflow-wrap: anywhere; }
 .workout-merge-when { font-variant-numeric: tabular-nums; }
 /* A value the phone's samples filled, its note on a line of its own under it in the table. */
 /* The pending clause's sync button sits in the About line's text, not on a line of its own. */
@@ -1036,7 +1036,7 @@ h2.label { margin: 0; }
    buttons onto a second line (spec M9c, "Phone"). */
 .dash-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .dash-heading { flex: 1 1 auto; min-width: 0; }
-.dash-title { font-size: var(--font-size-lg); margin: 0 0 var(--space-1); }
+.dash-title { font-size: var(--font-size-lg); margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .day-nav { display: flex; flex-wrap: nowrap; flex-shrink: 0; gap: var(--space-1); }
 /* The previous day's cards, held on screen while the day stepped to loads (useGlance's placeholder). */
 .dashboard-grid-stale { opacity: .6; transition: opacity .15s; }
@@ -2024,7 +2024,7 @@ button.week-bar-slot { cursor: pointer; }
 /* The prominent half of the line now that the date is gone: font-weight 600 is the same weight
    .rail-item[aria-current='page'] and .segment[aria-pressed='true'] already use for "this one is
    the point", not a new value invented for this row. */
-.session-row-type { color: var(--text-primary); font-weight: var(--weight-medium); }
+.session-row-type { color: var(--text-primary); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
 /* The secondary half beside it: text-secondary and font-size-xs are the same pairing
    .stepper-label already uses for a label that supports the element next to it rather than
    standing on its own. */

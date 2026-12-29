@@ -44,6 +44,12 @@ describe('the exercises and sets of a workout', () => {
     expect(lead(NOTHING)).toBe('From openGym')
   })
 
+  it('keeps the decimals of a time, under a minute and over it', () => {
+    const sets = of([exercise([{ set: 1, seconds: 59.5 }, { set: 2, seconds: 90.5 }, { set: 3, seconds: 125.25 }, { set: 4, seconds: 60 }])])
+    expect(setsOf(render(sets))).toEqual(['59.5 s', '1:30.5', '2:05.25', '1:00'])
+    expect(setsOf(render(sets, 'nl'))).toEqual(['59,5 s', '1:30,5', '2:05,25', '1:00'])
+  })
+
   it('prints kg, reps and seconds, whichever were logged', () => {
     const page = render(of([exercise([
       { set: 1, kg: 24, reps: 15 }, { set: 2, kg: 22.5, seconds: 40 }, { set: 3, reps: 12 }, { set: 4, reps: 1 }, { set: 5, seconds: 90 },

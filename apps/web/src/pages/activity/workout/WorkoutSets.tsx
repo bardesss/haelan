@@ -138,7 +138,12 @@ const repsText = (reps: number, language: string, t: Translate) =>
   noBreak(t('activity.workout.page.sets.reps', { count: reps, value: numberText(reps, language) }))
 
 /** Seconds as such under a minute, a stopwatch from there, as the fastest efforts word a difference. */
-const timeText = (seconds: number, language: string) => (seconds < 60 ? noBreak(`${numberText(seconds, language)} s`) : formatStopwatch(seconds))
+function timeText(seconds: number, language: string): string {
+  if (seconds < 60) return noBreak(`${numberText(seconds, language)} s`)
+  const whole = Math.floor(seconds)
+  // "1:30.5": the stopwatch counts whole seconds, and the part it drops was logged too.
+  return `${formatStopwatch(whole)}${numberText(seconds - whole, language).slice(1)}`
+}
 
 /** As many decimals as were logged, up to the two that the server adds up to. */
 const numberText = (value: number, language: string) => value.toLocaleString(language, { maximumFractionDigits: 2 })
