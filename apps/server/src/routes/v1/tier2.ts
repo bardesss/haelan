@@ -245,6 +245,7 @@ export function registerTier2Routes(app: FastifyInstance): void {
     // the list route would be the worst version of this mistake, not a milder one.
     return sendHashed(reply, request, {
       ...session,
+      hasWorkSets: personQuery.hasWorkSets(session),
       strengthBySets: personQuery.strengthBySets(session),
       // The session filled above, not the id read and filled again.
       cardioLoad: personQuery.cardioLoad({ session }),

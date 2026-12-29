@@ -88,15 +88,17 @@ describe('isEndurance', () => {
   it('names every run, walk, ride and swim, and the sports beside them that are nothing else', () => {
     const others = EXERCISE_TYPES.filter((type) => isEndurance(type) && !['run', 'walk', 'ride', 'swim'].includes(exerciseCategory(type)))
     expect(others).toEqual([
-      'CROSS_COUNTRY_SKI', 'DUATHLON', 'ELLIPTICAL', 'KAYAKING', 'ROLLER_SKIING', 'ROWING', 'ROWING_MACHINE', 'SKI_ERG',
-      'SNOWSHOEING', 'SPEED_SKATING', 'STAIRCLIMBER', 'SWIM_RUN', 'TRIATHLON',
+      'AQUATHLON', 'BACKCOUNTRY_SKIING', 'BIATHLON', 'CANOEING', 'CROSS_COUNTRY_SKI', 'DRAGON_BOATING', 'DUATHLON',
+      'ELLIPTICAL', 'ICE_SKATING', 'KAYAKING', 'ORIENTEERING', 'OUTRIGGER_CANOEING', 'RACING_WHEELCHAIR', 'ROLLERBLADING',
+      'ROLLER_SKATING', 'ROLLER_SKIING', 'ROWING', 'ROWING_MACHINE', 'SKATING', 'SKIJORING', 'SKI_ERG', 'SNOWSHOEING',
+      'SPEED_SKATING', 'SPLITBOARDING', 'STAIRCLIMBER', 'SURFSKI', 'SWIM_RUN', 'TRIATHLON', 'WATER_JOGGING',
     ])
     for (const type of EXERCISE_TYPES) {
       if (['run', 'walk', 'ride', 'swim'].includes(exerciseCategory(type))) expect(isEndurance(type), type).toBe(true)
     }
   })
 
-  it.each([null, 'WORKOUT', 'CARDIO_WORKOUT', 'HIIT', 'CROSSFIT', 'WEIGHTLIFTING', 'SOMETHING_NEW'])('leaves %s open', (type) => {
+  it.each([null, 'WORKOUT', 'CARDIO_WORKOUT', 'HIIT', 'CROSSFIT', 'HYROX', 'ROW_HOUSE', 'JUMPING_ROPE', 'STEP_TRAINING', 'WEIGHTLIFTING', 'SOMETHING_NEW'])('leaves %s open', (type) => {
     expect(isEndurance(type)).toBe(false)
   })
 })

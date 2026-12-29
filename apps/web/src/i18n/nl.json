@@ -1252,6 +1252,7 @@
           "excluded": "uitgesloten",
           "strength": {
             "marked": "telt als krachttraining",
+            "bySets": "telt als krachttraining door de sets",
             "mark": "Tel als krachttraining",
             "unmark": "Niet meer als krachttraining tellen",
             "reason": "Gemarkeerd als krachttraining",

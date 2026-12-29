@@ -1,5 +1,5 @@
 import { and, asc, eq, getTableColumns, inArray, isNull, ne, or } from 'drizzle-orm'
-import { countsAsWorkout, isEndurance } from '../api/exerciseCategory.ts'
+import { countsAsWorkout, exerciseCategory, isEndurance } from '../api/exerciseCategory.ts'
 import { stableId } from '../api/sessionParts.ts'
 import type { DbOrTx } from '../db/open.ts'
 import { sessionSets, sessions } from '../db/schema/index.ts'
@@ -237,19 +237,23 @@ export function countWithSets(db: DbOrTx, workouts: readonly WorkoutSession[]): 
   return setOwnersOf(db, workouts.filter((workout) => !workout.excluded)).size
 }
 
-/**
- * The ids of the workouts that count as strength training by their sets, whatever they were recorded
- * as: not excluded, a set that is not a warm-up, and no type that clearly says endurance.
- */
-export function strengthBySets(db: DbOrTx, workouts: readonly WorkoutSession[]): Set<string> {
-  const possible = workouts.filter((workout) => {
-    const type = exerciseTypeOf(workout)
-    return !workout.excluded && countsAsWorkout(type) && !isEndurance(type)
-  })
-  const owners = setOwnersOf(db, possible)
+/** The ids of the workouts with a set that is not a warm-up, whatever their type and excluded or not. */
+export function withWorkSets(db: DbOrTx, workouts: readonly WorkoutSession[]): Set<string> {
+  const owners = setOwnersOf(db, workouts)
   const worked = new Set(inChunks([...owners.values()], (ids) => db.selectDistinct({ id: sessionSets.sessionId }).from(sessionSets)
     .where(and(inArray(sessionSets.sessionId, ids), or(isNull(sessionSets.kind), ne(sessionSets.kind, 'warmup')))).all()).map((row) => row.id))
   return new Set([...owners].filter(([, owner]) => worked.has(owner)).map(([id]) => id))
+}
+
+/**
+ * The ids of the workouts that their sets alone make strength training: not excluded, a set that is
+ * not a warm-up, and a type that says neither strength, which counts by itself, nor endurance.
+ */
+export function strengthBySets(db: DbOrTx, workouts: readonly WorkoutSession[]): Set<string> {
+  return withWorkSets(db, workouts.filter((workout) => {
+    const type = exerciseTypeOf(workout)
+    return !workout.excluded && countsAsWorkout(type) && exerciseCategory(type) !== 'strength' && !isEndurance(type)
+  }))
 }
 
 interface FoundExercise {

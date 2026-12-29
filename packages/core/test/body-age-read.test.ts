@@ -259,6 +259,21 @@ describe('readBodyAge', () => {
         expect(strengthDates()).toEqual([day])
       })
 
+      it('leaves a walk of the watch out by the sets of the app, and lets a mark by hand decide', () => {
+        const date = shiftLocalDate(day, -1)
+        seedWorkout(date, 'WALKING')
+        seedWorkout(date, 'WORKOUT', 'app')
+        seedSets(`WORKOUT-${date}`, null)
+        const [walk] = q().sessions({ kind: 'exercise', from: date, to: date })
+        expect(walk).toMatchObject({ id: `WALKING-${date}`, alternateIds: [`WORKOUT-${date}`] })
+        expect([q().hasWorkSets(walk!), q().strengthBySets(walk!)]).toEqual([true, false])
+        expect(strengthDates()).toEqual([])
+        const id = write('session_strength', walk!.id)
+        expect(strengthDates()).toEqual([date])
+        overrides().remove({ personId: 'p1', id, nowMs: 2 })
+        expect(strengthDates()).toEqual([])
+      })
+
       it('takes the sets of the copy the strength tools read, so both agree', () => {
         const [workout] = q().sessions({ kind: 'exercise', from: day, to: day })
         seedSets(workout!.id, 'warmup')
@@ -273,6 +288,8 @@ describe('readBodyAge', () => {
       seedWorkout(day, 'WEIGHTLIFTING')
       seedSets(`WEIGHTLIFTING-${day}`, null)
       expect(strengthDates()).toEqual([day])
+      // By its type: the page must not give the sets as the reason.
+      expect(q().strengthBySets(q().sessions({ kind: 'exercise', from: day, to: day })[0]!)).toBe(false)
     })
 
     it('asks about a general workout no longer once its sets count it', () => {

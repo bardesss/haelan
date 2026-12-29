@@ -1252,6 +1252,7 @@
           "excluded": "excluded",
           "strength": {
             "marked": "counts as strength training",
+            "bySets": "counts as strength training because of its sets",
             "mark": "Count as strength training",
             "unmark": "Stop counting as strength training",
             "reason": "Marked as strength training",

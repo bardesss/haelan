@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { DERIVATION_VERSION, PersonQuery, insertSample, schema } from '@haelan/core'
+import { DERIVATION_VERSION, PersonQuery, insertSample, readBodyAgeInput, schema } from '@haelan/core'
 import { withServer } from './harness.ts'
 import type { Harness } from './harness.ts'
 
@@ -206,6 +206,38 @@ describe('GET /sessions/:sessionId', () => {
       payload: { scope: 'session', targetKey: JSON.stringify({ session: 'gym' }), action: 'exclude', reason: 'r' },
     })
     expect(await strength('gym')).toBe(false)
+  })
+
+  it('says that a walk of the watch has the work sets of an app, and counts it only while it is marked', async () => {
+    harness = await withServer(); const token = await harness.signIn()
+    const db = harness.app.haelan.instance.db
+    seedWorkout(harness, { id: 'walk', attrs: { exerciseType: 'WALKING' } })
+    // An app, so that the watch ranks first.
+    db.insert(schema.sources).values({ id: 'openGym', personId: 'p1', externalId: 'openGym', displayName: 'openGym', kind: 'app', createdAtMs: 0 }).run()
+    seedWorkout(harness, { id: 'gym', sourceId: 'openGym', attrs: { exerciseType: 'WORKOUT' } })
+    const set = { sessionId: 'gym', exerciseOrdinal: 0, exerciseName: 'swing' }
+    db.insert(schema.sessionSets).values({ ...set, ordinal: 0, setNumber: 1, kind: 'warmup' }).run()
+    // The body age reads from the first day with any figure.
+    db.insert(schema.daily).values({
+      personId: 'p1', localDate: '2026-08-18', metric: 'resting_heart_rate', agg: 'last', source: 'merged', value: 60,
+      coverage: 1, sourceMix: null, derivationVersion: DERIVATION_VERSION, updatedAtMs: null,
+    }).run()
+    const read = async () => (await get(harness!, token, '/sessions/gym')).json()
+    const counted = () => readBodyAgeInput(db, 'p1', { today: '2026-08-18' }).input.strengthSessionDates
+    expect(await read()).toMatchObject({ id: 'walk', alternateIds: ['gym'], attrs: { exerciseType: 'WALKING' }, hasWorkSets: false })
+
+    db.insert(schema.sessionSets).values({ ...set, ordinal: 1, setNumber: 2 }).run()
+    expect(await read()).toMatchObject({ hasWorkSets: true, strengthBySets: false })
+    expect(counted()).toEqual([])
+
+    const headers = { authorization: `Bearer ${token}` }
+    const marked = await harness.app.inject({
+      method: 'POST', url: '/api/v1/p/p1/overrides', headers,
+      payload: { scope: 'session_strength', targetKey: JSON.stringify({ session: 'walk' }), action: 'confirm', reason: 'r' },
+    })
+    expect(counted()).toEqual(['2026-08-18'])
+    await harness.app.inject({ method: 'DELETE', url: `/api/v1/p/p1/overrides/${marked.json().id}`, headers })
+    expect(counted()).toEqual([])
   })
 
   it('carries the exclusion and its reason', async () => {

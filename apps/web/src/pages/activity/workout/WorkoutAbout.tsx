@@ -69,7 +69,8 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
     ...(pending ? [<PendingSync key="pending" />] : []),
     ...(name === null ? [] : [t('activity.workout.page.about.named', { name })]),
     ...(session.excluded ? [t('activity.workout.page.about.excluded')] : []),
-    ...(isMarked || countsBySets ? [t('activity.workout.page.about.strength.marked')] : []),
+    ...(isMarked ? [t('activity.workout.page.about.strength.marked')]
+      : countsBySets ? [t('activity.workout.page.about.strength.bySets')] : []),
     t('activity.workout.page.about.action'),
   ]
 
@@ -95,7 +96,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
           <div className="workout-actions">
             <button type="button" className="button" onClick={onAnnotate}>{t('common.annotate')}</button>
             {/* A mark would not change a workout that its sets count already, and nor would taking one away. */}
-            {marks !== undefined && !countsBySets && (isMarked || canBeStrength(exerciseType)) && <StrengthMark sessionId={session.id} marks={marks} />}
+            {marks !== undefined && !countsBySets && (isMarked || canBeStrength(exerciseType, session.hasWorkSets === true)) && <StrengthMark sessionId={session.id} marks={marks} />}
           </div>
         </div>
       </details>
@@ -103,9 +104,13 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   )
 }
 
-/** A workout whose type leaves room for it: a run or a swim does not, and one typed as strength already counts. */
-function canBeStrength(exerciseType: string | null): boolean {
-  return countsAsWorkout(exerciseType) && ['cardio', 'other'].includes(exerciseCategory(exerciseType))
+/**
+ * A workout whose type leaves room for it, or a run, walk, ride or swim with work sets, which do not
+ * count it by themselves. One typed as strength counts already.
+ */
+function canBeStrength(exerciseType: string | null, hasWorkSets: boolean): boolean {
+  const category = exerciseCategory(exerciseType)
+  return countsAsWorkout(exerciseType) && category !== 'strength' && (hasWorkSets || ['cardio', 'other'].includes(category))
 }
 
 /**

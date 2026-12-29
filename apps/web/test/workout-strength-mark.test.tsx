@@ -105,7 +105,26 @@ describe('marking a workout as strength training', () => {
 
   it('says that a workout counts by its sets, and offers nothing that would not change it', async () => {
     await mount('WORKOUT', [], { strengthBySets: true })
+    expect(line()).toContain('counts as strength training because of its sets')
+    expect(button()).toBeNull()
+  })
+
+  it.each(['WALKING', 'RUNNING', 'BIKING', 'SWIMMING_POOL', 'ROWING'])('offers the mark on %s with work sets, and takes it back', async (type) => {
+    await mount(type, ['copy'], { hasWorkSets: true, strengthBySets: false })
+    expect(line()).not.toContain('counts as strength training')
+    expect(button()?.textContent).toBe('Count as strength training')
+    await press()
+    expect(stored).toMatchObject([{ scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm' }])
     expect(line()).toContain('counts as strength training')
+    expect(button()?.textContent).toBe('Stop counting as strength training')
+    await press()
+    expect(stored).toEqual([])
+    expect(button()?.textContent).toBe('Count as strength training')
+  })
+
+  it.each(['WEIGHTLIFTING', 'SAUNA'])('offers nothing on %s with work sets', async (type) => {
+    await mount(type, [], { hasWorkSets: true, strengthBySets: false })
+    expect(line()).not.toContain('counts as strength training')
     expect(button()).toBeNull()
   })
 
@@ -113,6 +132,7 @@ describe('marking a workout as strength training', () => {
     stored = [{ id: 'o9', scope: 'session_strength', targetKey: sessionTarget('w1'), action: 'confirm', correctedValue: null, reason: 'r' }]
     await mount('WORKOUT', [], { strengthBySets: true })
     expect(line()?.match(/counts as strength training/g)).toHaveLength(1)
+    expect(line()).not.toContain('because of its sets')
     expect(button()).toBeNull()
   })
 
