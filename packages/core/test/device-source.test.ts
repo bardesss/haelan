@@ -163,7 +163,7 @@ describe('a whole device as the source', () => {
     expect(query.fillWorkouts(workouts, { sourceId: WATCH }).map((w) => w.id)).toEqual(['w1h'])
     // Thrown out, it leaves its source nothing that counts, so the day is the other's.
     throwOut('w1h')
-    expect(query.sessions({ kind: 'exercise', from: D1, to: D1, sourceId: WATCH }).map((w) => w.id)).toEqual(['w1l', 'w2l'])
+    expect(query.sessions({ kind: 'exercise', from: D1, to: D1, sourceId: WATCH }).map((w) => [w.id, w.excluded])).toEqual([['w1h', true], ['w1l', false], ['w2l', false]])
   })
 
   it('lists a sauna beside the workouts of another source, for no figure counts it', () => {

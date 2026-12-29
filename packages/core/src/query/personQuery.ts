@@ -176,6 +176,9 @@ const DEVICE_ROLLED_EQUIVALENT: Readonly<Record<string, { metric: string, agg: s
   daily_spo2: { metric: 'spo2', agg: 'mean' },
 }
 
+/** The figures that are nothing but a day's workouts counted (derive/exercise.ts). */
+const WORKOUT_FIGURES: ReadonlySet<string> = new Set(['workout_count', 'workout_minutes'])
+
 /**
  * The metrics that count as "this day has something to show" for the dashboard's day navigation
  * (`daysWithData`, `nearestDayWithData`): the glance's own day figures, plus the intraday heart
@@ -347,7 +350,7 @@ export class PersonQuery {
       gte(daily.localDate, input.from),
       lte(daily.localDate, input.to),
     )).orderBy(asc(daily.localDate)).all()
-    const read = typeof filter === 'object' ? ofHighest(rows, filter, (row) => row.source, (row) => row.localDate) : rows
+    const read = typeof filter === 'object' ? this.#ofDevice(rows, filter) : rows
     return [...new Set(read.filter((row) => row.basis === ZONE_FORMULA_BASIS).map((row) => row.localDate))]
   }
 
@@ -849,15 +852,36 @@ export class PersonQuery {
   /**
    * What a validated `source` narrows a read to. A device becomes its sources, highest first in the
    * order that holds for `metric`: a figure then takes each day from the first one that has it. A
-   * device of one source is that source.
+   * device of one source is that source. What counts workouts takes the order of the workouts
+   * themselves, as the list and the merged figures do.
    */
   #filterOf(source: string | undefined, metric = DEFAULT_LIST): SourceFilter {
     const device = source === undefined ? null : deviceSourceId(source)
     if (device === null) return source
     const { all } = rowMembersOf(this.#db, this.#personId, device)
     if (all.length === 1) return all[0]
+    return this.#ranked(all, WORKOUT_FIGURES.has(metric) ? 'exercise' : metric)
+  }
+
+  #ranked(sourceIds: readonly string[], metric: string): string[] {
     const priority = loadPriority(this.#db, this.#personId)
-    return all.sort((a, b) => priority.rank(metric, a) - priority.rank(metric, b))
+    return [...sourceIds].sort((a, b) => priority.rank(metric, a) - priority.rank(metric, b))
+  }
+
+  /**
+   * The daily rows of a device, each day from the highest of its sources that has one. Zone minutes and a
+   * load worked out by the formula come from the workouts of the day (derive/workoutZones.ts), so a
+   * day with only those takes the order of the workouts.
+   */
+  #ofDevice<T extends { localDate: string, source: string, basis: string | null }>(rows: readonly T[], ranked: readonly string[]): T[] {
+    const highest = (some: readonly T[], order: readonly string[]) => ofHighest(some, order, (row) => row.source, (row) => row.localDate)
+    if (!rows.some((row) => row.basis === ZONE_FORMULA_BASIS)) return highest(rows, ranked)
+    const recorded = new Set(rows.filter((row) => row.basis !== ZONE_FORMULA_BASIS).map((row) => row.localDate))
+    return [
+      ...highest(rows.filter((row) => recorded.has(row.localDate)), ranked),
+      ...highest(rows.filter((row) => !recorded.has(row.localDate)), this.#ranked(ranked, 'exercise')),
+    ]
+      .sort((a, b) => (a.localDate < b.localDate ? -1 : a.localDate > b.localDate ? 1 : 0))
   }
 
   /**
@@ -1493,7 +1517,7 @@ export class PersonQuery {
     )).orderBy(asc(daily.localDate)).all() as Omit<DailyPoint, 'filled'>[]
     // Every row read here is the requested name's own: merged, provider, or a specific device,
     // never DEVICE_ROLLED_EQUIVALENT's stand-in. Only withFilledDays marks a row filled.
-    const read = typeof source === 'object' ? ofHighest(rows, source, (row) => row.source, (row) => row.localDate) : rows
+    const read = typeof source === 'object' ? this.#ofDevice(rows, source) : rows
     return read.map((row) => ({ ...row, filled: false }))
   }
 }

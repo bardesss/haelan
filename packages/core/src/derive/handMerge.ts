@@ -1,7 +1,8 @@
+import { countsAsWorkout } from '../api/exerciseCategory.ts'
 import { excludedConnectorCopies } from './connectorExclusion.ts'
 import type { SessionLike } from './overrides.ts'
 import type { Priority } from './priority.ts'
-import { byRank, groupSessions } from './sessionOverlap.ts'
+import { byRank, groupSessions, overlaps } from './sessionOverlap.ts'
 import { copiesOfExcluded, splitWorkouts } from './workoutSessions.ts'
 
 /** The ids of two exercise sessions whose workouts the person made one, with the id of the merge itself. */
@@ -40,7 +41,7 @@ export function workoutGroups(sessions: readonly RecordedSession[], rule: GroupR
 }
 
 /** The same for a part of the sessions, with the pairs that hold among those (pairsAmong) taken as they are. */
-export function regrouped(sessions: readonly RecordedSession[], rule: GroupRule): WorkoutGroup[] {
+function regrouped(sessions: readonly RecordedSession[], rule: GroupRule): WorkoutGroup[] {
   const isOut = excludedAmong(sessions)
   const { workouts, others } = splitWorkouts(sessions, rule.overlapRatio)
   const apart = (some: readonly RecordedSession[]) =>
@@ -107,10 +108,90 @@ export function pairsAmong(groups: readonly WorkoutGroup[], isRead: (id: string)
 export function countedOfSource<T extends { id: string, localDate: string }>(
   sessions: readonly T[], groups: readonly WorkoutGroup[], localDate: string,
 ): T[] {
+  return bestByHand(sessions, groups).filter((session) => session.localDate === localDate)
+}
+
+/** The sessions of one source without those that are, by hand, one workout with a better ranked one of it. */
+function bestByHand<T extends { id: string }>(sessions: readonly T[], groups: readonly WorkoutGroup[]): T[] {
   const given = new Set(sessions.map(({ id }) => id))
   const dropped = new Set(groups.filter(({ byHand }) => byHand)
     .flatMap(({ members }) => members.filter(({ id }) => given.has(id)).slice(1).map(({ id }) => id)))
-  return sessions.filter((session) => session.localDate === localDate && !dropped.has(session.id))
+  return sessions.filter(({ id }) => !dropped.has(id))
+}
+
+/**
+ * The workouts of one device of several sources, as its figures count them. A figure of a device takes
+ * each day whole from the highest source that has it, so a day has the workouts that source counts by
+ * itself (countedOfSource), each on its own day: a workout two sources filed on either side of midnight is
+ * on both days when both of those are counted from the source that filed it there.
+ *
+ * The copies of the other sources are members of the workout they belong to, after the counted one. A
+ * kept workout of theirs that is in no counted one is left out, and what is excluded is all there.
+ * What is no workout has no figure, so of those a day has the ones of the highest source with any.
+ *
+ * `sessions` are those of the device, marked already (excludedFollowers), `groups` the workouts over
+ * every source, and `ranked` the sources of the device, highest first.
+ */
+export function deviceGroups<T extends RecordedSession & { localDate: string }>(
+  sessions: readonly T[], groups: readonly WorkoutGroup[], rule: GroupRule, ranked: readonly string[],
+): WorkoutGroup[] {
+  const byId = new Map(sessions.map((session) => [session.id, session]))
+  const dateOf = (id: string) => byId.get(id)!.localDate
+  const kept = sessions.filter((session) => !session.excluded)
+
+  const counted = new Map<string, WorkoutGroup[]>()
+  for (const source of ranked) {
+    const ofDay = grouped(bestByHand(kept.filter(({ sourceId }) => sourceId === source), groups), ({ localDate }) => localDate)
+    for (const [date, own] of ofDay) {
+      const { workouts } = splitWorkouts(own, rule.overlapRatio)
+      if (workouts.length > 0 && !counted.has(date)) counted.set(date, byTime(workouts, rule))
+    }
+  }
+  const out = [...counted.values()].flat()
+  const holding = new Map(out.flatMap((group) => group.members.map(({ id }) => [id, group] as const)))
+
+  const others: WorkoutGroup[] = []
+  const isNamedOther = ({ id }: { id: string }) => !countsAsWorkout(byId.get(id)!.exerciseType)
+  const otherIds = new Set(splitWorkouts(sessions, rule.overlapRatio).others.map(({ id }) => id))
+  for (const group of regrouped(sessions, { ...rule, pairs: pairsAmong(groups, (id) => byId.has(id)) })) {
+    if (byId.get(group.members[0]!.id)!.excluded) {
+      out.push(group)
+      continue
+    }
+    const rest = group.members.filter(({ id }) => !holding.has(id))
+    if (otherIds.has(group.members[0]!.id)) {
+      // Without an unnamed copy of it, which its source counts when it has no sauna to tell it by. Alone, such
+      // a copy reads as a workout, and one no source of the day counts is left out like any other.
+      if (rest.some(isNamedOther)) others.push({ ...group, members: rest })
+      continue
+    }
+    const within = [...new Set(group.members.flatMap(({ id }) => holding.get(id) ?? []))]
+    for (const member of rest) copyOf(member, within, dateOf, rule)?.members.push(member)
+  }
+  const place = ({ members }: WorkoutGroup) => ranked.indexOf(members[0]!.sourceId)
+  for (const ofDay of grouped(others, ({ members }) => dateOf(members[0]!.id)).values()) {
+    const highest = Math.min(...ofDay.map(place))
+    out.push(...ofDay.filter((group) => place(group) === highest))
+  }
+  return out
+}
+
+function grouped<T>(list: readonly T[], keyOf: (one: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>()
+  for (const one of list) out.set(keyOf(one), [...(out.get(keyOf(one)) ?? []), one])
+  return out
+}
+
+/** Which of these workouts, made of one group, a session of that group is a copy of, if that is clear. */
+function copyOf(
+  session: SessionLike, workouts: readonly WorkoutGroup[], dateOf: (id: string) => string, { overlapRatio }: GroupRule,
+): WorkoutGroup | undefined {
+  if (workouts.length <= 1) return workouts[0]
+  const near = workouts.filter(({ members: [primary] }) =>
+    dateOf(primary!.id) === dateOf(session.id) && overlaps(primary!, session, overlapRatio))
+  // Merged by hand, the parts of one source share no time, and one of them is counted for all.
+  const found = near.length > 0 ? near : workouts.filter(({ members: [primary] }) => primary!.sourceId === session.sourceId)
+  return found.length === 1 ? found[0] : undefined
 }
 
 /**
@@ -143,6 +224,30 @@ function joined(groups: WorkoutGroup[], { priority, pairs = [] }: GroupRule): Wo
     for (const member of from.members) groupOf.set(member.id, into)
   }
   return [...new Set(groupOf.values())]
+}
+
+/**
+ * The merges to take away to undo one of those that hold a workout together, that one first. Mostly it is
+ * the only one. Merges can go in a circle, when a later copy joins two of the merged workouts by time, and
+ * then the newest others go too, as few as it takes to have the two workouts apart.
+ */
+export function undoneWith(sessions: readonly RecordedSession[], rule: GroupRule, id: string): string[] {
+  const held = workoutGroups(sessions, rule).flatMap(({ heldBy }) => heldBy)
+  const undone = held.find((pair) => pair.id === id)
+  if (undone === undefined) return [id]
+  const holds = (pairs: readonly HandPair[]) => workoutGroups(sessions, { ...rule, pairs }).some(({ members }) =>
+    [undone.a, undone.b].every((end) => members.some((member) => member.id === end)))
+  let left = (rule.pairs ?? []).filter((pair) => pair.id !== id)
+  if (!holds(left)) return [id]
+  const inQuestion = new Set(held.map((pair) => pair.id))
+  const gone = [id]
+  const others = left.filter((pair) => inQuestion.has(pair.id))
+  left = left.filter((pair) => !inQuestion.has(pair.id))
+  for (const pair of others) {
+    if (holds([...left, pair])) gone.push(pair.id!)
+    else left.push(pair)
+  }
+  return gone
 }
 
 /**
