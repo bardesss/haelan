@@ -482,6 +482,8 @@ export function useRemoveOverride(): UseMutationResult<OverrideWriteResult, ApiE
       // the dashboard's list of today's workouts as well.
       invalidateGlance(queryClient, personId)
     },
+    // Perhaps removed elsewhere already, and then only a fresh list keeps the next try from failing too.
+    onError: () => { if (personId !== undefined) invalidateResource(queryClient, personId, 'overrides') },
   })
 }
 

@@ -474,7 +474,7 @@ describe('POST /overrides', () => {
     })
     expect(write.statusCode).toBe(400)
     expect(write.json().error.kind).toBe('config')
-    expect(write.json().error.message).toContain('can only exclude')
+    expect(write.json().error.message).toContain('cannot correct a figure')
   })
 
   it('answers 400 for a correcting override that carries no value', async () => {

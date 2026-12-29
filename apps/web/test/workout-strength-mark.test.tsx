@@ -27,6 +27,7 @@ let client: QueryClient
 let stored: StoredOverride[]
 let status: number
 let written: number
+let refused: string[]
 const original = globalThis.fetch
 
 beforeEach(() => {
@@ -35,12 +36,14 @@ beforeEach(() => {
   stored = []
   status = 200
   written = 0
+  refused = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } })
     if (!url.includes('/overrides')) return json({ items: [] })
     if (init?.method === undefined || init.method === 'GET') return json({ items: stored })
     if (status !== 200) return json({ error: { kind: 'internal', message: 'no' } }, status)
+    if (init.method === 'DELETE' && refused.some((id) => url.endsWith(id))) return json({ error: { kind: 'internal', message: 'no' } }, 500)
     if (init.method === 'DELETE') stored = stored.filter((row) => row.id !== url.split('/overrides/')[1])
     else {
       const { replaces = null, ...row } = JSON.parse(String(init.body)) as Omit<StoredOverride, 'id' | 'correctedValue'> & { replaces?: string | null }
@@ -81,6 +84,10 @@ const settle = () => flush(client, () => container.innerHTML)
 const button = () => container.querySelector<HTMLButtonElement>('.workout-actions .button + .button')
 const line = () => container.querySelector('.detail-about-line')?.textContent
 const press = async () => { act(() => { button()!.click() }); await settle() }
+
+const mark = (id: string, session: string, action: 'confirm' | 'exclude'): StoredOverride => ({
+  id, scope: 'session_strength', targetKey: sessionTarget(session), action, correctedValue: null, reason: 'r',
+})
 
 describe('marking a workout as strength training', () => {
   it('stores the mark, says so, refreshes the body age, and takes it back', async () => {
@@ -160,9 +167,6 @@ describe('marking a workout as strength training', () => {
   })
 
   it('goes by the answer on the best ranked copy, and leaves one answer behind', async () => {
-    const mark = (id: string, session: string, action: 'confirm' | 'exclude'): StoredOverride => ({
-      id, scope: 'session_strength', targetKey: sessionTarget(session), action, correctedValue: null, reason: 'r',
-    })
     stored = [mark('o8', 'copy', 'confirm'), mark('o9', 'w1', 'exclude')]
     await mount('RUNNING', ['copy'], { hasWorkSets: true })
     expect(line()).toContain('does not count as strength training')
@@ -176,6 +180,39 @@ describe('marking a workout as strength training', () => {
     await mount('WORKOUT', [], { excluded: true })
     expect(line()).not.toContain('strength training')
     expect(button()).toBeNull()
+  })
+
+  it('stores the answer on the best ranked copy, and takes that of the other away', async () => {
+    stored = [mark('o8', 'copy', 'confirm')]
+    await mount('WEIGHTLIFTING', ['copy'])
+    await press()
+    expect(stored).toMatchObject([{ targetKey: sessionTarget('w1'), action: 'exclude' }])
+  })
+
+  it('takes every answer away where the workout counts by itself', async () => {
+    stored = [mark('o8', 'copy', 'confirm'), mark('o9', 'w1', 'exclude')]
+    await mount('WEIGHTLIFTING', ['copy'])
+    await press()
+    expect(stored).toEqual([])
+    expect(button()?.textContent).toBe('Do not count as strength training')
+  })
+
+  // Whichever request fails, the workout counts as it did, the page says so, and a second press finishes it.
+  it.each([
+    ['WORKOUT', 'o8', []], ['WORKOUT', 'o9', []], ['WEIGHTLIFTING', 'o8', [{ targetKey: sessionTarget('w1'), action: 'exclude' }]],
+  ])('changes nothing on a %s when %s cannot be removed, until it can', async (type, id, after) => {
+    stored = [mark('o9', 'w1', 'confirm'), mark('o8', 'copy', 'confirm')]
+    refused = [id]
+    await mount(type, ['copy'])
+    await press()
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('That did not save. Try again.')
+    expect(button()?.textContent).toBe('Do not count as strength training')
+    expect(line()).toContain(' counts as strength training')
+    refused = []
+    await press()
+    expect(stored).toMatchObject(after)
+    expect(stored).toHaveLength(after.length)
+    expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
   it('says when the mark did not save', async () => {

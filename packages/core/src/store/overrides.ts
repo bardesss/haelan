@@ -304,7 +304,7 @@ function validate(input: PutOverrideInput): void {
   }
   if (input.action === 'correct' && input.scope !== 'sample') {
     throw new ConfigError(
-      `a ${input.scope} override can only exclude a figure, not correct it: a corrected figure at `
+      `a ${input.scope} override cannot correct a figure: a corrected figure at `
       + 'that scope names none of the values derived from it, and nothing per source to be inspected against',
     )
   }

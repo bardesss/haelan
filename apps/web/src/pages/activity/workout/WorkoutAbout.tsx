@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
 import type { WorkoutDetail } from '@haelan/core/workout-summary'
@@ -133,8 +133,9 @@ function canBeStrength(exerciseType: string | null, hasWorkSets: boolean): boole
  *
  * The button always does what it says. Where the workout would count that way by itself, by its type or
  * its sets, taking the stored answers away is enough. Otherwise the opposite answer is stored, on the
- * best ranked copy, whose answer decides; those of the other copies go after it, so that removing this one
- * later does not bring an older one back.
+ * best ranked copy, whose answer decides. Those of the other copies go first, the lowest ranked before
+ * the rest, so that removing the new one later does not bring an older one back. In that order nothing
+ * changes how the workout counts until the last request, so a failure on the way really did not save.
  */
 function StrengthMark({ sessionId, marks, isStrength, countsByItself }: {
   sessionId: string
@@ -146,25 +147,33 @@ function StrengthMark({ sessionId, marks, isStrength, countsByItself }: {
   const { t } = useTranslation()
   const write = useWriteOverride()
   const remove = useRemoveOverride()
-  const toggle = () => {
-    write.reset()
-    remove.reset()
-    const removeAll = (rows: readonly StoredOverride[]) => { for (const { id } of rows) remove.mutate({ overrideId: id }) }
-    if (countsByItself !== isStrength) return removeAll(marks)
-    const targetKey = sessionTarget(sessionId)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const toggle = async () => {
     const own = marks.find((mark) => parseSessionTarget(mark.targetKey) === sessionId)
-    write.mutate({
-      scope: 'session_strength', targetKey, action: isStrength ? 'exclude' : 'confirm',
-      reason: t(`activity.workout.page.about.strength.${isStrength ? 'reasonNot' : 'reason'}`),
-      replaces: own?.id ?? null,
-    }, { onSuccess: () => { removeAll(marks.filter((mark) => mark !== own)) } })
+    const onlyRemoves = countsByItself !== isStrength
+    setState('busy')
+    try {
+      for (const mark of [...marks].reverse()) {
+        if (onlyRemoves || mark !== own) await remove.mutateAsync({ overrideId: mark.id })
+      }
+      if (!onlyRemoves) {
+        await write.mutateAsync({
+          scope: 'session_strength', targetKey: sessionTarget(sessionId), action: isStrength ? 'exclude' : 'confirm',
+          reason: t(`activity.workout.page.about.strength.${isStrength ? 'reasonNot' : 'reason'}`),
+          replaces: own?.id ?? null,
+        })
+      }
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
   }
   return (
     <>
-      <button type="button" className="button" disabled={write.isPending || remove.isPending} onClick={toggle}>
+      <button type="button" className="button" disabled={state === 'busy'} onClick={() => { void toggle() }}>
         {t(`activity.workout.page.about.strength.${isStrength ? 'unmark' : 'mark'}`)}
       </button>
-      {(write.isError || remove.isError) && <p className="form-error" role="alert">{t('activity.workout.page.about.strength.failed')}</p>}
+      {state === 'failed' && <p className="form-error" role="alert">{t('activity.workout.page.about.strength.failed')}</p>}
     </>
   )
 }

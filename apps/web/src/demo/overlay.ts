@@ -388,7 +388,8 @@ function affectedRangeFor(scope: string, targetKey: string, overlay: Overlay): A
   return null
 }
 
-/** As OverrideStore.put does: a workout was strength training or it was not, and a new answer replaces the other. */
+/** A workout was strength training or it was not, and a new answer replaces the other. OverrideStore.put
+ *  asks the caller to name the one it `replaces`; one visitor alone has nobody to clash with. */
 function dropAnswer(targetKey: string, overlay: Overlay): void {
   for (const [id, held] of overlay.overrides) {
     if (held.scope === 'session_strength' && parseSessionTarget(held.targetKey) === parseSessionTarget(targetKey)) overlay.overrides.delete(id)
