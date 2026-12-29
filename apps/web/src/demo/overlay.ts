@@ -859,11 +859,14 @@ function composeSessionDetail(sessionId: string, captured: unknown, overlay: Ove
   // Recorded on every read, whether or not this session carries an override (yet): see
   // affectedRangeFor's own comment for why a session-scope write has no date of its own to send,
   // and why this is where one has to come from instead.
-  const { kind, startMs, startOffsetMinutes, localDate, attrs } = body as unknown as OverriddenSession & { attrs?: { exerciseType?: string | null } }
+  const { kind, startMs, startOffsetMinutes, localDate, attrs, alternateIds } = body as unknown as OverriddenSession
+    & { attrs?: { exerciseType?: string | null }, alternateIds?: string[] }
   if (typeof localDate === 'string') {
-    overlay.sessions.set(sessionId, {
+    const read = {
       kind, startMs, startOffsetMinutes, localDate, ...(kind === 'exercise' ? { exerciseType: attrs?.exerciseType ?? null } : {}),
-    })
+    }
+    // Excluding a merged workout writes one row for each copy, and the corrections name them all.
+    for (const id of [sessionId, ...alternateIds ?? []]) overlay.sessions.set(id, read)
   }
 
   const override = sessionOverrideFor(overlay, sessionId)

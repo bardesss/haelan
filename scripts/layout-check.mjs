@@ -145,27 +145,8 @@ if (!existsSync(join(DIST, 'index.html'))) {
   process.exit(1)
 }
 
-// What these two routes' checks actually prove, and what they do not. The workout page
-// (`/activity/:sessionId`) shows exactly one intraday heart-rate point for every session this
-// seed can produce, not merely for whichever one this capture happened to pick: seedArchive
-// (packages/core/src/testing/seed.ts) writes a heart_rate sample once an hour, on the hour, for
-// the whole archive, and every workout it schedules lasts under an hour and starts on the hour -
-// so a workout's own window can never straddle two hourly grid points, only ever contain the one
-// at its start. Confirmed against this worktree's own capture: all three recorded workout windows
-// (26, 45 and 55 minutes) answer exactly 1 point, regardless of which session is chosen. Widening
-// that would mean teaching the shared seed generator to sample heart rate more densely during a
-// workout's own hour, which several tests outside this task pin exact counts against (
-// apps/server/test/upgrade-rehearsal.test.ts's per-metric heart_rate count, `samples: 9220`,
-// and friends, hand-verified by running the fixture and reading real row counts back) - a change
-// with a real, measured cost this task's own brief did not ask for, not merely a longer capture.
-// So: not widened. This route's checks below assert the honest, smaller claim - a page carrying
-// one data point does not overflow and its controls are still tappable.
-//
-// The night page (`/sleep/night/:localDate`) is not in the same spot: the seed writes heart rate,
-// HRV and SpO2 every five minutes through every seeded night (seed.ts, since the seeded nights
-// gained what the night page shows), so each night's traces are real ones - this worktree's own
-// capture answers roughly 60 to 100 points per metric for each night window recorded, not a
-// single dot. Its checks below are the fuller claim the workout page's cannot honestly make.
+// The workout and the night page draw real traces: the seed writes heart rate every minute of a
+// workout, and heart rate, HRV and SpO2 every five minutes of a night.
 //
 // The two parameterised routes' real ids, read out of the built demo's own capture manifest
 // (vite.demo.config.ts's demoFixtures plugin copies demo/capture/out/ to dist-demo/demo-api/)

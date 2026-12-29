@@ -61,6 +61,11 @@ const { SCOPES } = await import('../packages/core/src/api/oauth.ts')
 const { quickLogInstant } = await import('../packages/core/src/query/quickLog.ts')
 const { PersonQuery } = await import('../packages/core/src/query/personQuery.ts')
 const { oneNightPerDate } = await import('../packages/core/src/api/nights.ts')
+const { ConnectorWorkouts } = await import('../packages/core/src/store/connectorWorkouts.ts')
+const { SourceRegistry } = await import('../packages/core/src/store/sources.ts')
+const { dataTypeById } = await import('../packages/core/src/api/catalogue.ts')
+const { body, samplePoint } = await import('../packages/core/src/testing/payloads.ts')
+const { parseWorkouts } = await import('../apps/server/src/connect/workoutSchema.ts')
 const { shiftLocalDate } = await import('../packages/core/src/derive/localDay.ts')
 const { zoneOffsetMinutes } = await import('../packages/core/src/sync/localDate.ts')
 // The instant the demo's browser, recorder and capture server are all pinned to (instant.ts says
@@ -140,6 +145,10 @@ try {
     phoneWorkout: true, dailyVo2Max: true, spotReadings: true, rhythmEvents: true,
     irregularWeight: true, foodLog: true,
   })
+
+  // Before the rebuild, so the figures of its day are worked out with everything else.
+  // Its day is the third from the end, so a shorter span has no such day.
+  if (days >= 3) seedStrengthWorkout()
 
   const report = runRebuild({
     db: instance.db,
@@ -306,4 +315,103 @@ function seedQuickLog() {
   }
   for (const [days, body] of notes) instance.notes.put({ personId: PERSON_ID, localDate: ago(days), body, nowMs: DEMO_CLOCK_MS })
   console.log(`quick logging on: ${moods} moods, ${events} events and ${notes.length} notes from ${firstDay} to ${today}`)
+}
+
+/**
+ * One evening of strength training two days before the demo day, recorded twice: by the watch, with
+ * heart rate and calories, and by a connected app, with the exercises and sets. The two overlap, so
+ * the app shows them as one workout.
+ *
+ * Every figure is fixed, not drawn, so the rest of the archive stays what it was. The minutes stay
+ * clear of the hour, where the seed's daily heart rate curve has its reading.
+ */
+function seedStrengthWorkout() {
+  const minute = 60_000
+  const date = '2026-09-04'
+  const at = (hhmm) => Date.parse(`${date}T${hhmm}:00+02:00`)
+
+  const watch = { startMs: at('18:04'), endMs: at('18:51') }
+  const archive = (dataType, endMs, points) => instance.archive.put({
+    personId: PERSON_ID, dataType, requestParams: { filter: `strength workout ${date}`, pageSize: 10_000, pageToken: null },
+    fetchEpisodeId: `seed-strength-${dataType}`, windowStartMs: watch.startMs, windowEndMs: endMs, fetchedAtMs: endMs,
+    httpStatus: 200, body: body(points),
+  })
+  // A minute's average: a warm-up, then up with each set and down with each rest, and 3 minutes of
+  // recovery after the end.
+  const minutes = (watch.endMs - watch.startMs) / minute
+  const during = Array.from({ length: minutes }, (_, k) =>
+    Math.round(88 + 30 * (1 - Math.exp(-k / 6)) + 0.12 * k + 10 * Math.sin(k * 1.9)))
+  const heartRate = dataTypeById('heart-rate')
+  archive('heart-rate', watch.endMs + 3 * minute, [...during, 108, 99, 93].map((bpm, k) => samplePoint({
+    payloadKey: heartRate.payloadKey, valuePath: heartRate.valuePath, value: String(bpm),
+    physicalTime: new Date(watch.startMs + k * minute).toISOString(), utcOffset: '7200s',
+  })))
+  const event = (ms, exerciseEventType) =>
+    ({ eventTime: new Date(ms).toISOString(), eventUtcOffset: '7200s', exerciseEventType })
+  archive('exercise', watch.endMs, [{
+    name: 'users/me/dataTypes/exercise/dataPoints/seed-strength',
+    dataSource: { platform: 'FITBIT', recordingMethod: 'DERIVED' },
+    exercise: {
+      interval: {
+        startTime: new Date(watch.startMs).toISOString(), startUtcOffset: '7200s',
+        endTime: new Date(watch.endMs).toISOString(), endUtcOffset: '7200s',
+      },
+      exerciseType: 'WEIGHTLIFTING',
+      activeDuration: `${minutes * 60}s`,
+      exerciseEvents: [event(watch.startMs, 'START'), event(watch.endMs, 'PAUSE'), event(watch.endMs, 'STOP')],
+      exerciseMetadata: { hasGps: false },
+      metricsSummary: {
+        caloriesKcal: 284,
+        averageHeartRateBeatsPerMinute: String(Math.round(during.reduce((sum, bpm) => sum + bpm, 0) / during.length)),
+      },
+    },
+  }])
+
+  // What the app sends to POST /api/connect/v1/workouts, through that route's own check and store.
+  // Not through the route, which needs a token: the demo's settings would then list one that nobody
+  // can revoke there.
+  const nowMs = at('19:00')
+  const workouts = parseWorkouts({
+    workouts: [{
+      id: 'demo-1',
+      startedAt: `${date}T18:02:00+02:00`,
+      endedAt: `${date}T18:50:00+02:00`,
+      type: 'STRENGTH_TRAINING',
+      title: 'Full body',
+      exercises: [
+        {
+          name: 'Back squat', externalId: 'back-squat', muscles: ['quadriceps', 'glutes'],
+          sets: [
+            { set: 1, kg: 40, reps: 10, kind: 'warmup' },
+            { set: 2, kg: 80, reps: 8, rpe: 7 },
+            { set: 3, kg: 80, reps: 8, rpe: 8 },
+            { set: 4, kg: 80, reps: 7, rpe: 9 },
+          ],
+        },
+        {
+          name: 'Bench press', externalId: 'bench-press', muscles: ['chest', 'triceps'],
+          sets: [
+            { set: 1, kg: 40, reps: 10, kind: 'warmup' },
+            { set: 2, kg: 62.5, reps: 8 },
+            { set: 3, kg: 62.5, reps: 7 },
+            { set: 4, kg: 62.5, reps: 6 },
+          ],
+        },
+        {
+          name: 'One-arm dumbbell row', externalId: 'one-arm-row', muscles: ['back', 'biceps'],
+          note: 'Left side first, it is the weaker one',
+          sets: [
+            { set: 1, kg: 26, reps: 10, side: 'left' },
+            { set: 1, kg: 26, reps: 12, side: 'right' },
+            { set: 2, kg: 26, reps: 9, side: 'left' },
+            { set: 2, kg: 26, reps: 11, side: 'right' },
+          ],
+        },
+        { name: 'Plank', externalId: 'plank', muscles: ['core'], sets: [{ set: 1, seconds: 50 }] },
+      ],
+    }],
+  }, nowMs)
+  instance.db.transaction((tx) => {
+    new ConnectorWorkouts(tx, new SourceRegistry(instance.db)).write({ personId: PERSON_ID, sourceName: 'My gym app', workouts, nowMs })
+  })
 }

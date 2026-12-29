@@ -989,6 +989,17 @@ describe('a session-scope exclusion', () => {
     ])
   })
 
+  it('names each copy of a merged workout in the list of corrections', () => {
+    const overlay = createOverlay()
+    const list = `/api/v1/p/${PERSON}/overrides`
+    applyOverlay(detailUrl, { ...REAL_SESSION_DETAIL, alternateIds: ['the-other-copy'] }, overlay)
+    for (const id of [SESSION_ID, 'the-other-copy']) {
+      writeThrough('POST', list, { scope: 'session', targetKey: sessionTarget(id), action: 'exclude', reason: 'x' }, overlay)
+    }
+    const { items } = applyOverlay(list, { items: [] }, overlay) as { items: { session?: { localDate: string } }[] }
+    expect(items.map((item) => item.session?.localDate)).toEqual(['2026-09-06', '2026-09-06'])
+  })
+
   it('leaves an unrelated session out of the exclusion', () => {
     const overlay = createOverlay()
     writeThrough('POST', `/api/v1/p/${PERSON}/overrides`, {
